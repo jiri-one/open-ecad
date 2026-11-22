@@ -2,7 +2,7 @@
 import 'dart:math' as math;
 
 import 'package:ecad_core/terminal_symbol_geometry.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 void paintTerminalSymbol(
   Canvas canvas,

@@ -1,12 +1,13 @@
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/workspace_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'continuation_fixtures.dart';
+import 'tooltip_finder.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -212,7 +213,7 @@ void main() {
       expect(app.activeSheetId, 'target-sheet');
       expect(app.selectedIds, {'other-0'});
       expect(app.viewport.continuationFocus, const Vec2(950, 650));
-      await tester.tap(find.byTooltip('Přejít na protějšek · F'));
+      await tester.tap(findTooltip('Přejít na protějšek · F'));
       await tester.pumpAndSettle();
       expect(find.text('Vybrat protějšek'), findsOneWidget);
       await tester.enterText(

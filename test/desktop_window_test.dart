@@ -1,6 +1,6 @@
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -11,6 +11,7 @@ import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/widgets/project_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
+import 'tooltip_finder.dart';
 
 class _Persistence extends ProjectPersistence {
   bool fail = false;
@@ -90,7 +91,7 @@ void main() {
       addTearDown(app.dispose);
       await tester.pumpWidget(OpenEcadApp(controller: app));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Zobrazit projekt a knihovnu'));
+      await tester.tap(findTooltip('Zobrazit projekt a knihovnu'));
       await tester.pumpAndSettle();
       final canvas = tester.element(find.byType(SchematicCanvas));
       expect(find.byType(ProjectPanel), findsNothing);
@@ -110,9 +111,9 @@ void main() {
         expect(tester.takeException(), isNull);
       }
 
-      await tester.tap(find.byTooltip('Minimalizovat'));
+      await tester.tap(findTooltip('Minimalizovat'));
       expect(calls.last.method, 'minimize');
-      await tester.tap(find.byTooltip('Maximalizovat'));
+      await tester.tap(findTooltip('Maximalizovat'));
       expect(calls.last.method, 'maximize');
       maximized = true;
       await event('maximize');
@@ -122,7 +123,7 @@ void main() {
             .enableResizeEdges,
         isEmpty,
       );
-      await tester.tap(find.byTooltip('Obnovit velikost okna'));
+      await tester.tap(findTooltip('Obnovit velikost okna'));
       expect(calls.last.method, 'unmaximize');
       maximized = false;
       await event('unmaximize');
@@ -145,7 +146,7 @@ void main() {
       persistence.fail = true;
       app.renameProject('Edited window test');
       await tester.pump();
-      await tester.tap(find.byTooltip('Zavřít okno'));
+      await tester.tap(findTooltip('Zavřít okno'));
       expect(calls.last.method, 'close');
       await event('close');
       expect(find.textContaining('Neuložené změny'), findsNothing);
@@ -153,12 +154,9 @@ void main() {
       expect(calls.where((c) => c.method == 'destroy'), isEmpty);
       await tester.tap(find.text('Pokračovat v úpravách'));
       await tester.pumpAndSettle();
-      expect(
-        find.byTooltip('Zkusit automatické uložení znovu'),
-        findsOneWidget,
-      );
+      expect(findTooltip('Zkusit automatické uložení znovu'), findsOneWidget);
       persistence.fail = false;
-      await tester.tap(find.byTooltip('Zkusit automatické uložení znovu'));
+      await tester.tap(findTooltip('Zkusit automatické uložení znovu'));
       await tester.pumpAndSettle();
       expect(app.changesSaved, isTrue);
       final workspace =

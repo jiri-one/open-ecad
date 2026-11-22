@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -13,6 +13,7 @@ import 'package:open_ecad/services/sheet_navigation.dart';
 import 'package:open_ecad/widgets/project_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'model_fixtures.dart';
+import 'tooltip_finder.dart';
 
 EcadProject pagesProject(String name) => EcadProject(
   id: 'navigation',
@@ -168,8 +169,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     expect(workspace.active.activeSheetId, 'first');
-    await tester.ensureVisible(find.byTooltip('Vlastnosti listu'));
-    await tester.tap(find.byTooltip('Vlastnosti listu'));
+    await tester.ensureVisible(findTooltip('Vlastnosti listu'));
+    await tester.tap(findTooltip('Vlastnosti listu'));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
     expect(workspace.active.activeSheetId, 'first');
@@ -232,7 +233,7 @@ void main() {
             .onPressed,
         isNotNull,
       );
-      final toggle = find.byTooltip('Zobrazit projekt a knihovnu');
+      final toggle = findTooltip('Zobrazit projekt a knihovnu');
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
@@ -306,7 +307,7 @@ void main() {
       workspace.openSheet(workspace.active, 'last');
       await tester.pumpAndSettle();
       await tester.tap(
-        find.byTooltip('Project A · 1 First page'),
+        findTooltip('Project A · 1 First page'),
         buttons: kSecondaryMouseButton,
       );
       await tester.pumpAndSettle();

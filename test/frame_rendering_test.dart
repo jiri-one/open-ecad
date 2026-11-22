@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/theme.dart';
@@ -15,6 +15,7 @@ import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/widgets/report_view.dart';
+import 'tooltip_finder.dart';
 
 class _MemoryPersistence extends ProjectPersistence {
   @override
@@ -493,7 +494,7 @@ void main() {
       find.text('${pages.first.number} · 1/${pages.length}'),
       findsOneWidget,
     );
-    await tester.tap(find.byTooltip('Další strana reportu'));
+    await tester.tap(findTooltip('Další strana reportu'));
     await tester.pumpAndSettle();
     expect(find.text('${pages[1].number} · 2/${pages.length}'), findsOneWidget);
   });

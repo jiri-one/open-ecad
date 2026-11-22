@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
@@ -12,6 +12,7 @@ import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'continuation_fixtures.dart';
+import 'tooltip_finder.dart';
 
 Future<void> shortcut(
   WidgetTester tester,
@@ -539,7 +540,7 @@ void main() {
       await shortcut(tester, LogicalKeyboardKey.keyC);
       await tester.tap(find.byType(TextField).last);
       await tester.pump();
-      await tester.tap(find.byTooltip('Vložit ze schránky · Ctrl V'));
+      await tester.tap(findTooltip('Vložit ze schránky · Ctrl V'));
       await tester.pumpAndSettle();
       expect(app.pastePreview, isNotNull);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);

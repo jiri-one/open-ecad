@@ -3,7 +3,7 @@ import 'package:open_ecad/widgets/diagnostic_text.dart';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -14,6 +14,7 @@ import 'package:open_ecad/widgets/components.dart';
 import 'package:open_ecad/widgets/properties_panel.dart';
 import 'package:open_ecad/widgets/project_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'tooltip_finder.dart';
 
 Future<EditorController> mountWorkspace(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({});
@@ -50,7 +51,7 @@ void main() {
         40,
       );
       expect(
-        tester.getRect(find.byTooltip('Celý list · Home')).top,
+        tester.getRect(findTooltip('Celý list · Home')).top,
         greaterThanOrEqualTo(canvas.bottom),
       );
       expect(tester.takeException(), isNull);
@@ -63,13 +64,13 @@ void main() {
       final app = await mountWorkspace(tester);
       tester.view.physicalSize = const Size(960, 900);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Sada nástrojů'));
+      await tester.tap(findTooltip('Sada nástrojů'));
       await tester.pumpAndSettle();
       await tester.tap(
         find.widgetWithText(CheckedPopupMenuItem<Object>, 'Kreslení'),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Sada nástrojů'));
+      await tester.tap(findTooltip('Sada nástrojů'));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Obdélník ·'));
       await tester.pumpAndSettle();
@@ -87,7 +88,7 @@ void main() {
     tester,
   ) async {
     final app = await mountWorkspace(tester);
-    await tester.tap(find.byTooltip('Nastavení programu'));
+    await tester.tap(findTooltip('Nastavení programu'));
     await tester.pumpAndSettle();
     await tester.tap(
       find.widgetWithText(CheckedPopupMenuItem<String>, 'Barevný'),
@@ -238,7 +239,7 @@ void main() {
     app.setSheet(second.id);
     app.setSheet(first.id);
     await tester.pumpAndSettle();
-    final tab = find.byTooltip(
+    final tab = findTooltip(
       '${app.project.name} · ${second.number} ${second.name}',
     );
     await tester.ensureVisible(tab);

@@ -1,12 +1,13 @@
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'continuation_fixtures.dart';
+import 'tooltip_finder.dart';
 
 Future<void> chooseEarth(WidgetTester tester) async {
   await tester.tap(find.text('Značky'));
@@ -16,7 +17,7 @@ Future<void> chooseEarth(WidgetTester tester) async {
   );
   await tester.enterText(search, 'Ochranné uzemnění');
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('Vložit: Ochranné uzemnění'));
+  await tester.tap(findTooltip('Vložit: Ochranné uzemnění'));
   await tester.pump();
 }
 

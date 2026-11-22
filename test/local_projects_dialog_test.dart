@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'tooltip_finder.dart';
 
 EcadProject _project(String name) => EcadProject(
   id: 'synthetic-project',
@@ -48,18 +49,18 @@ void main() {
       await tester.pumpWidget(OpenEcadApp(controller: app));
       await tester.pumpAndSettle();
       expect(app.autosaveError, contains('Synthetic quota'));
-      await tester.tap(find.byTooltip('Soubor'));
+      await tester.tap(findTooltip('Soubor'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Místní projekty…'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Odstranit místní projekt'));
+      await tester.tap(findTooltip('Odstranit místní projekt'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Odstranit'));
       await tester.pumpAndSettle();
       expect(await persistence.loadProjectSummary('closed'), isNull);
       await tester.tap(find.widgetWithText(TextButton, 'Zavřít'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Zkusit automatické uložení znovu'));
+      await tester.tap(findTooltip('Zkusit automatické uložení znovu'));
       await tester.pumpAndSettle();
       expect(app.changesSaved, isTrue);
       expect(app.autosaveError, isNull);

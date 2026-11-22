@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/theme.dart';
@@ -12,6 +12,7 @@ import 'package:open_ecad/widgets/project_panel.dart';
 import 'package:open_ecad/widgets/sheet_context_menu.dart';
 import 'package:open_ecad/widgets/sheet_filter_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'tooltip_finder.dart';
 
 import 'device_editing_feedback_test.dart' show MemoryPersistence;
 
@@ -194,7 +195,7 @@ void main() {
       expect(find.text('Nalezeno: 0 / 3'), findsOneWidget);
       await _click(tester, find.text('Zrušit'));
       expect(_visibleSheets(tester), {'heating'});
-      await _click(tester, find.byTooltip('Zrušit filtr listů'));
+      await _click(tester, findTooltip('Zrušit filtr listů'));
       expect(_visibleSheets(tester), {'heating', 'water', 'terminals'});
       expect(tester.widget<TextField>(quick).controller!.text, isEmpty);
       expect(app.project, same(original));
@@ -224,7 +225,7 @@ void main() {
             .isSelected,
         isTrue,
       );
-      await _click(tester, find.byTooltip('Zrušit filtr listů'));
+      await _click(tester, findTooltip('Zrušit filtr listů'));
       expect(_visibleSheets(tester), {'heating', 'water', 'terminals'});
       expect(app.project, same(project));
       expect(app.activeSheetId, active);
@@ -284,7 +285,7 @@ void main() {
       expect(find.text('Libovolná orientace'), findsOneWidget);
       await _click(tester, find.text('Použít filtr'));
       expect(_visibleSheets(tester), {'heating', 'water', 'terminals'});
-      expect(find.byTooltip('Zrušit filtr listů'), findsNothing);
+      expect(findTooltip('Zrušit filtr listů'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -307,7 +308,7 @@ void main() {
       expect(find.byType(SheetFilterDialog), findsNothing);
       expect(workspace.active.project, same(original));
       expect(workspace.active.canUndo, isFalse);
-      await _click(tester, find.byTooltip('Zrušit filtr listů'));
+      await _click(tester, findTooltip('Zrušit filtr listů'));
       expect(tester.takeException(), isNull);
     },
   );

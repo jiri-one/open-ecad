@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +18,7 @@ import 'package:open_ecad/widgets/components.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'model_fixtures.dart';
+import 'tooltip_finder.dart';
 
 Future<EditorController> mount(WidgetTester tester, {double scale = 1}) async {
   SharedPreferences.setMockInitialValues({
@@ -50,7 +51,7 @@ void expectUnclipped(WidgetTester tester, Finder text) {
 }
 
 Future<void> openSettings(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Nastavení programu'));
+  await tester.tap(findTooltip('Nastavení programu'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Písmo rozhraní…'));
   await tester.pumpAndSettle();
@@ -229,10 +230,10 @@ void main() {
               reason: '$size, $scale, $appearance, $tab',
             );
           }
-          await tester.tap(find.byTooltip('Zobrazit vlastnosti'));
+          await tester.tap(findTooltip('Zobrazit vlastnosti'));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          await tester.tap(find.byTooltip('Zobrazit asistenta'));
+          await tester.tap(findTooltip('Zobrazit asistenta'));
           await tester.pumpAndSettle();
         }
       }
@@ -304,7 +305,7 @@ void main() {
     'dropdown labels keep their line height and open items can wrap',
     (tester) async {
       await mount(tester, scale: 2);
-      await tester.tap(find.byTooltip('Nastavení programu'));
+      await tester.tap(findTooltip('Nastavení programu'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kreslicí kurzor…'));
       await tester.pumpAndSettle();
@@ -373,7 +374,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: tab);
       }
-      await tester.tap(find.byTooltip('Zobrazit vlastnosti'));
+      await tester.tap(findTooltip('Zobrazit vlastnosti'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

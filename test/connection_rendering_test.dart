@@ -2,7 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/project_export.dart';

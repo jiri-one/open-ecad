@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +15,7 @@ import 'package:open_ecad/services/pdf_frame_import.dart';
 import 'package:open_ecad/widgets/pdf_frame_import_dialog.dart';
 
 import 'pdf_import_fixtures.dart';
+import 'tooltip_finder.dart';
 
 class _ImmediateImport extends ProjectImportService {
   @override
@@ -111,7 +112,7 @@ void main() {
               .widget<EditorWorkspace>(find.byType(EditorWorkspace))
               .workspace!;
       for (final cancel in [true, false]) {
-        await tester.tap(find.byTooltip('Soubor'));
+        await tester.tap(findTooltip('Soubor'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Importovat PDF jako grafiku…'));
         await tester.pumpAndSettle();
@@ -156,7 +157,7 @@ void main() {
         isNull,
       );
       expect(find.text('Prohlédnuto 1 z 2 stran'), findsOneWidget);
-      await tester.tap(find.byTooltip('Další strana'));
+      await tester.tap(findTooltip('Další strana'));
       await tester.pumpAndSettle();
       expect(find.text('Prohlédnuto 2 z 2 stran'), findsOneWidget);
       await tester.tap(find.text('Upozornění převodu (1)'));
@@ -193,7 +194,7 @@ void main() {
       await tester.tap(border);
       await tester.pumpAndSettle();
       expect(find.text('K odstranění: 0 z 3'), findsOneWidget);
-      await tester.tap(find.byTooltip('Vrátit poslední výběr'));
+      await tester.tap(findTooltip('Vrátit poslední výběr'));
       await tester.pumpAndSettle();
       expect(find.text('K odstranění: 1 z 3'), findsOneWidget);
       await tester.tap(find.text('Zkontrolovat výsledek'));
@@ -243,7 +244,7 @@ void main() {
       await replacement(tester);
       await tester.tap(find.byKey(const ValueKey('pdf-object-page1-border1')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Další strana'));
+      await tester.tap(findTooltip('Další strana'));
       await tester.pumpAndSettle();
       expect(
         tester
@@ -260,7 +261,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('pdf-object-page2-image2')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Předchozí strana'));
+      await tester.tap(findTooltip('Předchozí strana'));
       await tester.pumpAndSettle();
       expect(
         tester
@@ -268,7 +269,7 @@ void main() {
             .selectedIds,
         {'border1'},
       );
-      await tester.tap(find.byTooltip('Obnovit stranu'));
+      await tester.tap(findTooltip('Obnovit stranu'));
       await tester.pumpAndSettle();
       expect(
         tester
@@ -278,7 +279,7 @@ void main() {
             .value,
         isFalse,
       );
-      await tester.tap(find.byTooltip('Další strana'));
+      await tester.tap(findTooltip('Další strana'));
       await tester.pumpAndSettle();
       expect(
         tester
@@ -357,7 +358,7 @@ void main() {
             .selectedIds,
         {'text1'},
       );
-      await tester.tap(find.byTooltip('Přiblížit náhled'));
+      await tester.tap(findTooltip('Přiblížit náhled'));
       await tester.pumpAndSettle();
       expect(
         tester
@@ -367,7 +368,7 @@ void main() {
             .getMaxScaleOnAxis(),
         greaterThan(1),
       );
-      await tester.tap(find.byTooltip('Celá strana'));
+      await tester.tap(findTooltip('Celá strana'));
       await tester.pumpAndSettle();
       await tester.tapAt(sourcePoint(tester, page, const Vec2(10, 160)));
       await tester.pumpAndSettle();

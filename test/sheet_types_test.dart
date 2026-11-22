@@ -2,7 +2,7 @@ import 'model_fixtures.dart';
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
@@ -12,6 +12,7 @@ import 'package:open_ecad/widgets/components.dart';
 import 'package:open_ecad/widgets/project_panel.dart';
 import 'package:open_ecad/widgets/properties_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'tooltip_finder.dart';
 
 Future<EditorController> _mount(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({});
@@ -241,7 +242,7 @@ void main() {
     ) async {
       final app = await _mount(tester);
       final pages = app.project.pages.length;
-      await tester.tap(find.byTooltip('Přidat list').first);
+      await tester.tap(findTooltip('Přidat list').first);
       await tester.pumpAndSettle();
       expect(find.text('Nový list'), findsOneWidget);
       expect(
@@ -267,7 +268,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(ProjectPanel),
-          matching: find.byTooltip(SheetType.form.label),
+          matching: findTooltip(SheetType.form.label),
         ),
         findsOneWidget,
       );
@@ -284,7 +285,7 @@ void main() {
       final app = await _mount(tester);
       app.setSheet(app.project.pages[1].id);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Přidat list').last);
+      await tester.tap(findTooltip('Přidat list').last);
       await tester.pumpAndSettle();
       expect(_inDialog('Nové schéma'), findsOneWidget);
       await tester.tap(_inDialog(SheetType.cabinetLayout.label));
@@ -302,7 +303,7 @@ void main() {
       expect(app.sheet.type, SheetType.cabinetLayout, reason: app.status);
       expect(app.sheet.graphics, isEmpty);
 
-      await tester.tap(find.byTooltip('Přidat list').last);
+      await tester.tap(findTooltip('Přidat list').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Zrušit'));
       await tester.pumpAndSettle();
@@ -330,13 +331,13 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(ProjectPanel),
-          matching: find.byTooltip(SheetType.cabinetLayout.label),
+          matching: findTooltip(SheetType.cabinetLayout.label),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
-          of: find.byTooltip(SheetType.cabinetLayout.label),
+          of: findTooltip(SheetType.cabinetLayout.label),
           matching: find.text('03'),
         ),
         findsOneWidget,
@@ -357,8 +358,8 @@ void main() {
         DeleteDevices(app.sheet.id, app.sheet.devices.map((d) => d.id).toSet()),
       ], 'Remove occurrences');
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byTooltip('Vlastnosti listu'));
-      await tester.tap(find.byTooltip('Vlastnosti listu'));
+      await tester.ensureVisible(findTooltip('Vlastnosti listu'));
+      await tester.tap(findTooltip('Vlastnosti listu'));
       await tester.pumpAndSettle();
       await tester.tap(
         find.widgetWithText(CheckedPopupMenuItem<String>, SheetType.form.label),

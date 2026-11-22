@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart' show PortSide, Vec2;
 import 'package:ecad_core/terminal_symbol_geometry.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/editor/terminal_symbol_painter.dart';
 import 'package:open_ecad/widgets/terminal_symbol_dialog.dart';

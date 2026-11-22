@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -13,6 +13,7 @@ import 'package:open_ecad/widgets/sheet_context_menu.dart';
 import 'package:open_ecad/widgets/sheet_filter.dart';
 import 'package:open_ecad/widgets/sheet_navigator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'tooltip_finder.dart';
 
 import 'device_editing_feedback_test.dart' show MemoryPersistence;
 
@@ -250,7 +251,7 @@ void main() {
     for (final sheet in sheets) {
       _expectSingleLine(tester, sheet);
       expect(
-        find.byTooltip('${fullPageDesignation(sheet)} · ${sheet.name}'),
+        findTooltip('${fullPageDesignation(sheet)} · ${sheet.name}'),
         findsOneWidget,
       );
       final typeTooltip = find.descendant(

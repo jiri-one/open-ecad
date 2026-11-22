@@ -1,5 +1,5 @@
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
@@ -7,6 +7,7 @@ import 'package:open_ecad/app/controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'continuation_fixtures.dart';
+import 'tooltip_finder.dart';
 
 Future<void> editSource(WidgetTester tester, EditorController app) async {
   await selectContinuation(tester, app);
@@ -60,7 +61,7 @@ void main() {
       final app = continuationController();
       await mountContinuations(tester, app);
       final before = app.project.toJson();
-      await tester.tap(find.byTooltip('Vložit pokračovací odkaz'));
+      await tester.tap(findTooltip('Vložit pokračovací odkaz'));
       await tester.pump();
       expect(app.mode, CanvasMode.continuation);
       await tester.tapAt(continuationPoint(tester, app, const Vec2(1113, 913)));
@@ -105,7 +106,7 @@ void main() {
     (tester) async {
       final app = continuationController();
       await mountContinuations(tester, app);
-      await tester.tap(find.byTooltip('Vložit pokračovací odkaz'));
+      await tester.tap(findTooltip('Vložit pokračovací odkaz'));
       await tester.pump();
       await tester.tapAt(continuationPoint(tester, app, const Vec2(1100, 900)));
       await tester.pumpAndSettle();

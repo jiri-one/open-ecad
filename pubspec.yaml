@@ -21,6 +21,7 @@ dependencies:
   image: ^4.5.4
   web: ^1.1.1
   window_manager: ^0.5.2
+  material_ui: ^1.11.1
 
 dev_dependencies:
   integration_test:

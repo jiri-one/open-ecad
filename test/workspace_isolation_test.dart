@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -9,6 +9,7 @@ import 'package:open_ecad/app/workspace_controller.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'tooltip_finder.dart';
 
 EcadProject syntheticProject(String name) {
   final breaker = createBuiltinComponent(
@@ -137,7 +138,7 @@ void main() {
       await tester.tapAt(point(tester, from, a));
       await tester.pump();
       expect(a.sheet.wires, isEmpty);
-      await tester.tap(find.byTooltip('B · 01 Synthetic sheet'));
+      await tester.tap(findTooltip('B · 01 Synthetic sheet'));
       await tester.pumpAndSettle();
       expect(workspace.active, same(b));
       b.viewport.reset();
@@ -179,7 +180,7 @@ void main() {
     final workspace =
         tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).workspace!;
     final opening = workspace.open(path: 'synthetic-b.oecad');
-    await tester.tap(find.byTooltip('Soubor'));
+    await tester.tap(findTooltip('Soubor'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Přejmenovat projekt…'));
     await tester.pumpAndSettle();
@@ -229,12 +230,12 @@ void main() {
               .workspace!;
       final opening = workspace.open(path: 'synthetic-b.oecad');
       if (action == 'sheet') {
-        final tab = find.byTooltip('A · 01 Synthetic sheet');
+        final tab = findTooltip('A · 01 Synthetic sheet');
         await tester.tap(tab);
         await tester.pump(const Duration(milliseconds: 60));
         await tester.tap(tab);
       } else {
-        await tester.tap(find.byTooltip('Přidat list').last);
+        await tester.tap(findTooltip('Přidat list').last);
       }
       await tester.pumpAndSettle();
       final field = find.descendant(
@@ -279,7 +280,7 @@ void main() {
     await tester.pumpAndSettle();
     final workspace =
         tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).workspace!;
-    await tester.tap(find.byTooltip('Soubor'));
+    await tester.tap(findTooltip('Soubor'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Přejmenovat projekt…'));
     await tester.pumpAndSettle();
@@ -331,7 +332,7 @@ void main() {
       final oldState = tester.state(find.byType(SchematicCanvas));
       await tester.tapAt(point(tester, const Vec2(400, 380), a));
       await tester.pump();
-      await tester.tap(find.byTooltip('B · 01 Synthetic sheet'));
+      await tester.tap(findTooltip('B · 01 Synthetic sheet'));
       await tester.pumpAndSettle();
       expect(oldState.mounted, isFalse);
       expect(tester.state(find.byType(SchematicCanvas)), isNot(same(oldState)));

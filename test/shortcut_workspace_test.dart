@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -8,6 +8,7 @@ import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/keyboard_shortcuts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'tooltip_finder.dart';
 
 Future<EditorController> mount(
   WidgetTester tester,
@@ -65,17 +66,15 @@ void main() {
       final app = await mount(tester, shortcuts);
       await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
       expect(app.activeSheetId, 'first');
-      expect(find.byTooltip('Následující list · F8'), findsOneWidget);
+      expect(findTooltip('Následující list · F8'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.f8);
       await tester.pumpAndSettle();
       expect(app.activeSheetId, 'second');
       await tester.sendKeyEvent(LogicalKeyboardKey.f7);
       await tester.pumpAndSettle();
       expect(app.activeSheetId, 'first');
-      await tester.ensureVisible(
-        find.byTooltip('Ovládání a klávesové zkratky'),
-      );
-      await tester.tap(find.byTooltip('Ovládání a klávesové zkratky'));
+      await tester.ensureVisible(findTooltip('Ovládání a klávesové zkratky'));
+      await tester.tap(findTooltip('Ovládání a klávesové zkratky'));
       await tester.pumpAndSettle();
       expect(find.textContaining('F8 — Následující list'), findsOneWidget);
       expect(app.dirty, isFalse);
@@ -176,8 +175,8 @@ void main() {
     'program settings opens the shortcut configuration without editing the project',
     (tester) async {
       final app = await mount(tester, const KeyboardShortcuts.defaults());
-      await tester.ensureVisible(find.byTooltip('Nastavení programu'));
-      await tester.tap(find.byTooltip('Nastavení programu'));
+      await tester.ensureVisible(findTooltip('Nastavení programu'));
+      await tester.tap(findTooltip('Nastavení programu'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Klávesové zkratky…'));
       await tester.pumpAndSettle();
@@ -194,8 +193,8 @@ void main() {
     'saving a shortcut through program settings takes effect immediately',
     (tester) async {
       final app = await mount(tester, const KeyboardShortcuts.defaults());
-      await tester.ensureVisible(find.byTooltip('Nastavení programu'));
-      await tester.tap(find.byTooltip('Nastavení programu'));
+      await tester.ensureVisible(findTooltip('Nastavení programu'));
+      await tester.tap(findTooltip('Nastavení programu'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Klávesové zkratky…'));
       await tester.pumpAndSettle();
@@ -217,7 +216,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Následující list · F8'), findsOneWidget);
+      expect(findTooltip('Následující list · F8'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
       expect(app.activeSheetId, 'first');
       await tester.sendKeyEvent(LogicalKeyboardKey.f8);

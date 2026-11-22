@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -13,6 +13,7 @@ import 'package:open_ecad/widgets/inventory.dart';
 import 'package:open_ecad/widgets/report_view.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'tooltip_finder.dart';
 
 EcadProject empty(String name) => EcadProject(
   id: 'same_project',
@@ -538,7 +539,7 @@ void main() {
       final revision = app.project.revision;
       await tester.tap(find.text('Edit'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Odstranit port'));
+      await tester.tap(findTooltip('Odstranit port'));
       await tester.pumpAndSettle();
       await saveDialog(tester);
       expect(find.byType(AlertDialog), findsOneWidget);
@@ -596,7 +597,7 @@ void main() {
       workspace.add(b);
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(field('Popis')).controller!.text, 'B');
-      await tester.tap(find.byTooltip('A · 01 První list'));
+      await tester.tap(findTooltip('A · 01 První list'));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(field('Popis')).controller!.text, 'A');
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -618,7 +619,7 @@ void main() {
       expect(workspace.documents, hasLength(2));
       workspace.openSheet(b, 'same_sheet');
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Soubor'));
+      await tester.tap(findTooltip('Soubor'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Zavřít aktivní projekt'));
       await tester.pumpAndSettle();

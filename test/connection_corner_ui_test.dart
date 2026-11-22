@@ -2,7 +2,7 @@
 import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -16,6 +16,7 @@ import 'package:open_ecad/editor/wire_hover_overlay.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'wiring_fixtures.dart';
+import 'tooltip_finder.dart';
 
 class MemoryPersistence extends ProjectPersistence {
   @override
@@ -58,7 +59,7 @@ void main() {
         await tester.pumpWidget(OpenEcadApp(controller: app));
         app.viewport.reset();
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Spojovací roh'));
+        await tester.tap(findTooltip('Spojovací roh'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Spojovací roh ${orientation.glyph}'));
         await tester.pumpAndSettle();
@@ -207,7 +208,7 @@ void main() {
       );
       expect(find.byType(DrawingCursorRegion), findsOneWidget);
       expect(regions().any((r) => r.cursor == SystemMouseCursors.none), isTrue);
-      await tester.tap(find.byTooltip('Nastavení programu'));
+      await tester.tap(findTooltip('Nastavení programu'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kreslicí kurzor…'));
       await tester.pumpAndSettle();

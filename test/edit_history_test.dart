@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/widgets/edit_history.dart';
+import 'tooltip_finder.dart';
 
 const _a = 'Přejmenování A';
 const _b = 'Přejmenování B';
@@ -106,7 +107,7 @@ void main() {
       expect(find.text(_a), findsOneWidget);
       expect(find.text(_b), findsOneWidget);
       expect(find.text(_c), findsOneWidget);
-      expect(find.byTooltip('Vrátit: $_c (Ctrl+Z)'), findsOneWidget);
+      expect(findTooltip('Vrátit: $_c (Ctrl+Z)'), findsOneWidget);
       expect(find.text('K vrácení: 3 · K obnovení: 0'), findsOneWidget);
 
       await tester.tap(find.text('Vrátit tyto 2 kroky'));
@@ -115,8 +116,8 @@ void main() {
       expect(engine.project.name, 'A');
       expect(find.text('Po akci: $_a'), findsOneWidget);
       expect(find.text('K vrácení: 1 · K obnovení: 2'), findsOneWidget);
-      expect(find.byTooltip('Vrátit: $_a (Ctrl+Z)'), findsOneWidget);
-      expect(find.byTooltip('Obnovit: $_b (Ctrl+Y)'), findsOneWidget);
+      expect(findTooltip('Vrátit: $_a (Ctrl+Z)'), findsOneWidget);
+      expect(findTooltip('Obnovit: $_b (Ctrl+Y)'), findsOneWidget);
 
       await tester.tap(find.text('Obnovit tyto 2 kroky'));
       await tester.pumpAndSettle();
@@ -144,8 +145,8 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byTooltip('Vrátit: $_b (Ctrl+Z)'));
-    await tester.tap(find.byTooltip('Obnovit: $_c (Ctrl+Y)'));
+    await tester.tap(findTooltip('Vrátit: $_b (Ctrl+Z)'));
+    await tester.tap(findTooltip('Obnovit: $_c (Ctrl+Y)'));
     expect(undo, [1]);
     expect(redo, [1]);
   });
@@ -187,7 +188,7 @@ void main() {
       'Není co obnovit. (Ctrl+Y)',
     ]) {
       final button = find.ancestor(
-        of: find.byTooltip(tooltip),
+        of: findTooltip(tooltip),
         matching: find.byType(IconButton),
       );
       expect(tester.widget<IconButton>(button).onPressed, isNull);

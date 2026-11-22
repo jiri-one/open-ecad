@@ -1,11 +1,12 @@
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/app/workspace_controller.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/project_persistence.dart';
+import 'tooltip_finder.dart';
 
 EcadProject continuationProject({
   int sameSheet = 1,
@@ -119,7 +120,7 @@ Future<WorkspaceController> mountContinuations(
   await tester.pumpWidget(OpenEcadApp(controller: app));
   await tester.pumpAndSettle();
   if (!panel) {
-    await tester.tap(find.byTooltip('Zobrazit asistenta'));
+    await tester.tap(findTooltip('Zobrazit asistenta'));
     await tester.pumpAndSettle();
   }
   app.viewport.reset();

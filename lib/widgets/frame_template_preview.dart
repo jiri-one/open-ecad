@@ -2,7 +2,7 @@
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../services/frame_layout.dart';
 

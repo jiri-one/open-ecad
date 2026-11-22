@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -12,6 +12,7 @@ import 'package:open_ecad/services/wire_hover_info.dart';
 import 'package:open_ecad/widgets/structure_tree.dart';
 import 'package:open_ecad/widgets/terminal_symbol_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'tooltip_finder.dart';
 import 'device_editing_feedback_test.dart' as ui;
 
 EcadProject structuredScene() {
@@ -221,8 +222,8 @@ void main() {
       addTearDown(app.dispose);
       final original = app.project.components.first.reference!.full;
       await ui.mountEditor(tester, app);
-      await tester.ensureVisible(find.byTooltip('Vlastnosti listu'));
-      await tester.tap(find.byTooltip('Vlastnosti listu'));
+      await tester.ensureVisible(findTooltip('Vlastnosti listu'));
+      await tester.tap(findTooltip('Vlastnosti listu'));
       await tester.pumpAndSettle();
       await ui.click(tester, 'Číslo, papír a vlastnosti…');
       await tester.enterText(ui.field('Označení umístění (+)'), 'ROOM/3');
@@ -255,7 +256,7 @@ void main() {
           find
               .descendant(
                 of: branch,
-                matching: find.byTooltip('Přejmenovat větev'),
+                matching: findTooltip('Přejmenovat větev'),
               )
               .first;
       await tester.ensureVisible(rename);
@@ -300,7 +301,7 @@ void main() {
       );
       addTearDown(app.dispose);
       await ui.mountEditor(tester, app);
-      await tester.tap(find.byTooltip('Svorka · 1–4 směry'));
+      await tester.tap(findTooltip('Svorka · 1–4 směry'));
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('terminal-symbol-side-right')),

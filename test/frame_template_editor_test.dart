@@ -2,10 +2,11 @@
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/widgets/frame_template_editor.dart';
 import 'package:open_ecad/widgets/frame_template_preview.dart';
+import 'tooltip_finder.dart';
 
 FrameTemplate template() => FrameTemplate(
   id: 'synthetic',
@@ -165,7 +166,7 @@ void main() {
     );
     FrameTemplate? result;
     await openEditor(tester, (v) => result = v, initial: t);
-    await tester.tap(find.byTooltip('Papír náhledu'));
+    await tester.tap(findTooltip('Papír náhledu'));
     await tester.pumpAndSettle();
     await click(tester, 'A4 na šířku');
     await click(tester, 'Použít v návrhu');
@@ -285,9 +286,9 @@ void main() {
       await number(tester, 'line-1-y1', '30');
       await number(tester, 'line-1-x2', '155');
       await number(tester, 'line-1-y2', '30');
-      await tester.ensureVisible(find.byTooltip('Odstranit oddělovač 1'));
+      await tester.ensureVisible(findTooltip('Odstranit oddělovač 1'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Odstranit oddělovač 1'));
+      await tester.tap(findTooltip('Odstranit oddělovač 1'));
       await tester.pumpAndSettle();
       await click(tester, 'Použít v návrhu');
       expect(result!.titleBlock.fields, hasLength(3));
@@ -323,7 +324,7 @@ void main() {
         find.byKey(const ValueKey('frame-custom-binding')),
         'bad.key',
       );
-      await tester.tap(find.byTooltip('Vložit vlastní údaj'));
+      await tester.tap(findTooltip('Vložit vlastní údaj'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Klíč musí začínat'), findsOneWidget);
       await click(tester, 'Použít v návrhu');

@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../app/typography.dart';
 import 'inventory.dart';

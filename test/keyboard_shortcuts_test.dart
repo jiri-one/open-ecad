@@ -2,12 +2,13 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/services/keyboard_shortcuts.dart';
 import 'package:open_ecad/widgets/keyboard_shortcuts_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'tooltip_finder.dart';
 
 const _defaults = KeyboardShortcuts.defaults();
 const _custom = ShortcutBinding(
@@ -641,7 +642,7 @@ void main() {
         tester,
         find.descendant(
           of: _binding(EditorCommand.openProject, 1),
-          matching: find.byTooltip('Odebrat zkratku'),
+          matching: findTooltip('Odebrat zkratku'),
         ),
       );
       expect(find.text('F8'), findsNothing);

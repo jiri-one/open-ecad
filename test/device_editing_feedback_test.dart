@@ -1,5 +1,5 @@
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -8,6 +8,7 @@ import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/editor/mounting_canvas.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'tooltip_finder.dart';
 
 EcadProject editingProject() {
   final seed = createBuiltinComponent(
@@ -91,7 +92,7 @@ Future<void> mountEditor(WidgetTester tester, EditorController app) async {
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(OpenEcadApp(controller: app));
   await tester.pumpAndSettle();
-  await tester.tap(find.byTooltip('Zobrazit asistenta'));
+  await tester.tap(findTooltip('Zobrazit asistenta'));
   await tester.pumpAndSettle();
   app.viewport.reset();
   await tester.pump();
@@ -236,7 +237,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
       await click(tester, 'Zavřít');
-      await tester.tap(find.byTooltip('Zobrazit vlastnosti'));
+      await tester.tap(findTooltip('Zobrazit vlastnosti'));
       await tester.pumpAndSettle();
       expect(field('Označení'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());

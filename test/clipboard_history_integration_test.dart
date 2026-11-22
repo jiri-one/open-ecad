@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'clipboard_workspace_test.dart' show shortcut;
 import 'continuation_fixtures.dart';
+import 'tooltip_finder.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -22,11 +23,8 @@ void main() {
       app.renameSheet('Second');
       final revision = app.project.revision;
       await tester.pumpAndSettle();
-      expect(
-        find.byTooltip('Vrátit · Ctrl Z\n${app.undoLabel}'),
-        findsOneWidget,
-      );
-      await tester.tap(find.byTooltip('Historie úprav'));
+      expect(findTooltip('Vrátit · Ctrl Z\n${app.undoLabel}'), findsOneWidget);
+      await tester.tap(findTooltip('Historie úprav'));
       await tester.pumpAndSettle();
       expect(find.text('Aktuální stav'), findsOneWidget);
       expect(find.text('Vrátit tyto 3 kroky'), findsOneWidget);
@@ -48,7 +46,7 @@ void main() {
       expect(app.canUndo, isFalse);
       expect(app.redoHistory.length, 3);
       expect(app.project.name, 'Synthetic continuation editor');
-      await tester.tap(find.byTooltip('Historie úprav'));
+      await tester.tap(findTooltip('Historie úprav'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Obnovit tyto 2 kroky'));
       await tester.pumpAndSettle();
@@ -79,7 +77,7 @@ void main() {
         app.renameProject('First');
         app.renameSheet('Second');
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Historie úprav'));
+        await tester.tap(findTooltip('Historie úprav'));
         await tester.pumpAndSettle();
         switch (change) {
           case 'switch':
@@ -129,7 +127,7 @@ void main() {
       await selectContinuation(tester, app);
       await shortcut(tester, LogicalKeyboardKey.keyC);
       await shortcut(tester, LogicalKeyboardKey.keyV);
-      await tester.tap(find.byTooltip('Historie úprav'));
+      await tester.tap(findTooltip('Historie úprav'));
       await tester.pumpAndSettle();
       pending.complete({'text': copied});
       await tester.pumpAndSettle();
