@@ -700,6 +700,7 @@ class TerminalSymbolSpec extends SymbolSpec {
   TerminalSymbolSpec({
     required this.terminalId,
     Set<PortSide> sides = const {PortSide.top, PortSide.bottom},
+    this.hideStripLabel = false,
   }) : sides = Set.unmodifiable(sides) {
     if (sides.isEmpty) {
       throw const EcadException(
@@ -710,15 +711,21 @@ class TerminalSymbolSpec extends SymbolSpec {
   }
   final String terminalId;
   final Set<PortSide> sides;
-  TerminalSymbolSpec copyWith({String? terminalId, Set<PortSide>? sides}) =>
-      TerminalSymbolSpec(
-        terminalId: terminalId ?? this.terminalId,
-        sides: sides ?? this.sides,
-      );
+  final bool hideStripLabel;
+  TerminalSymbolSpec copyWith({
+    String? terminalId,
+    Set<PortSide>? sides,
+    bool? hideStripLabel,
+  }) => TerminalSymbolSpec(
+    terminalId: terminalId ?? this.terminalId,
+    sides: sides ?? this.sides,
+    hideStripLabel: hideStripLabel ?? this.hideStripLabel,
+  );
   @override
   Map<String, Object?> toJson() => {
     'type': 'terminal',
     'terminalId': terminalId,
+    if (hideStripLabel) 'hideStripLabel': true,
     'sides': [
       for (final side in PortSide.values)
         if (sides.contains(side)) side.name,
@@ -728,7 +735,7 @@ class TerminalSymbolSpec extends SymbolSpec {
     final map = jsonObject(
       value,
       'TerminalSymbolSpec',
-      allowed: const {'type', 'terminalId', 'sides'},
+      allowed: const {'type', 'terminalId', 'sides', 'hideStripLabel'},
     );
     if (map['type'] != 'terminal') {
       throw const EcadException(
@@ -750,6 +757,7 @@ class TerminalSymbolSpec extends SymbolSpec {
     return TerminalSymbolSpec(
       terminalId: jsonString(map, 'terminalId', max: 128),
       sides: sides,
+      hideStripLabel: jsonBool(map, 'hideStripLabel', fallback: false),
     );
   }
 }

@@ -51,6 +51,7 @@ class ProjectEngine {
     List<EcadCommand> commands, {
     String label = '',
     int? expectedRevision,
+    void Function(EcadProject)? validateCandidate,
   }) {
     _checkRevision(expectedRevision);
     if (commands.isEmpty || commands.length > ProjectLimits.maxCommands) {
@@ -72,6 +73,7 @@ class ProjectEngine {
     }
     final candidate = draft.build(revision);
     requireValidProject(candidate);
+    validateCandidate?.call(candidate);
     final editedWireIds = {
       for (final command in commands)
         if (command is AddWire)

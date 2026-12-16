@@ -5,6 +5,7 @@ import '../services/ecad_services.dart';
 import '../services/keyboard_shortcuts.dart';
 import '../widgets/components.dart';
 import '../widgets/sheet_types.dart';
+import '../widgets/terminal_editor.dart';
 import 'controller.dart';
 import 'theme.dart';
 
@@ -539,11 +540,18 @@ Future<void> showCommandPalette(
       () => app.exportProject(pdf: false),
     ),
     for (final kind in DeviceKind.values)
-      PaletteCommand(
-        'Vložit ${SymbolCatalog.definitionFor(kind).label.toLowerCase()}',
-        Icons.add_box_outlined,
-        () => app.setMode(CanvasMode.place, kind: kind),
-      ),
+      if (kind == DeviceKind.terminal)
+        PaletteCommand(
+          'Vložit svorku…',
+          Icons.add_box_outlined,
+          () => chooseTerminalTool(context, app),
+        )
+      else
+        PaletteCommand(
+          'Vložit ${SymbolCatalog.definitionFor(kind).label.toLowerCase()}',
+          Icons.add_box_outlined,
+          () => app.setMode(CanvasMode.place, kind: kind),
+        ),
     for (final theme in EcadAppearance.values)
       PaletteCommand(
         'Motiv: ${theme.label}',

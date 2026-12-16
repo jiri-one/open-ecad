@@ -12,6 +12,7 @@ Future<Set<PortSide>?> showTerminalSymbolDialog(
   double radius = TerminalSymbolGeometry.defaultRadius,
   double portDistance = TerminalSymbolGeometry.defaultPortDistance,
   String title = 'Svorková značka',
+  Widget? stripSelector,
 }) => showDialog<Set<PortSide>>(
   context: context,
   builder:
@@ -21,6 +22,7 @@ Future<Set<PortSide>?> showTerminalSymbolDialog(
         radius: radius,
         portDistance: portDistance,
         title: title,
+        stripSelector: stripSelector,
       ),
 );
 
@@ -32,6 +34,7 @@ class TerminalSymbolDialog extends StatefulWidget {
     this.radius = TerminalSymbolGeometry.defaultRadius,
     this.portDistance = TerminalSymbolGeometry.defaultPortDistance,
     this.title = 'Svorková značka',
+    this.stripSelector,
   });
 
   final Set<PortSide> initialSides;
@@ -39,6 +42,7 @@ class TerminalSymbolDialog extends StatefulWidget {
   final double radius;
   final double portDistance;
   final String title;
+  final Widget? stripSelector;
 
   @override
   State<TerminalSymbolDialog> createState() => _TerminalSymbolDialogState();
@@ -64,6 +68,10 @@ class _TerminalSymbolDialogState extends State<TerminalSymbolDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.stripSelector case final selector?) ...[
+                selector,
+                const SizedBox(height: 16),
+              ],
               const Text('Vyberte jeden až čtyři směry vývodů.'),
               const SizedBox(height: 12),
               Wrap(

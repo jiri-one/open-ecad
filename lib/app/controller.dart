@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../services/schematic_clipboard.dart';
+import '../services/schematic_placement.dart';
 import '../services/mounting_annotations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -98,6 +99,7 @@ class EditorController extends ChangeNotifier {
   String placingContinuationLabel = '';
   Set<PortSide> terminalSides = const {PortSide.top, PortSide.bottom};
   String? terminalStripId;
+  bool _startNewStrip = false;
   CornerOrientation cornerOrientation = CornerOrientation.topLeft;
   bool showGrid = true;
   SidePanel sidePanel = SidePanel.assistant;
@@ -338,6 +340,7 @@ class EditorController extends ChangeNotifier {
     showingProposal = false;
     activeSheetId = id;
     terminalStripId = null;
+    _startNewStrip = false;
     selectedIds = {};
     mode = CanvasMode.select;
     placingKind = null;
@@ -364,6 +367,8 @@ class EditorController extends ChangeNotifier {
         commands,
         label: label,
         expectedRevision: expectedRevision,
+        validateCandidate:
+            (candidate) => checkSchematicPlacement(project, candidate),
       );
       status = label;
       _changed();
@@ -624,7 +629,7 @@ class EditorController extends ChangeNotifier {
       kind: kind,
       designation:
           '-${nextLocalDesignation(project, sheet.structure, definition.prefix)}',
-      position: position,
+      position: position.snapped(SchematicCanvas.gridSpacing),
     );
     if (execute([
       AddComponent(
@@ -649,32 +654,41 @@ class EditorController extends ChangeNotifier {
     setMode(CanvasMode.corner);
   }
 
-  void setTerminalTool(Set<PortSide> sides, {String? stripId}) {
+  TerminalStrip? get insertionStrip {
+    if (_startNewStrip) return null;
+    if (terminalStripId case final id?) return project.terminalStripById(id);
+    return project.terminalStrips
+        .where((s) => s.reference.context == sheet.structure)
+        .firstOrNull;
+  }
+
+  ComponentReference get _nextStripReference => ComponentReference(
+    context: sheet.structure,
+    localDesignation: nextLocalDesignation(project, sheet.structure, 'X'),
+  );
+  String get nextStripDesignation => _nextStripReference.full;
+
+  void setTerminalTool(
+    Set<PortSide> sides, {
+    String? stripId,
+    bool newStrip = false,
+  }) {
     terminalSides = Set.unmodifiable(sides);
     terminalStripId = stripId;
+    _startNewStrip = newStrip;
     setMode(CanvasMode.place, kind: DeviceKind.terminal);
   }
 
   void placeTerminal(Vec2 position) {
-    var strip = project.terminalStripById(terminalStripId ?? '');
-    strip ??=
-        project.terminalStrips
-            .where((s) => s.reference.context == sheet.structure)
-            .firstOrNull;
+    var strip = insertionStrip;
     final creatingStrip = strip == null;
-    strip ??= TerminalStrip(
-      id: newId('strip'),
-      reference: ComponentReference(
-        context: sheet.structure,
-        localDesignation: nextLocalDesignation(project, sheet.structure, 'X'),
-      ),
-    );
+    strip ??= TerminalStrip(id: newId('strip'), reference: _nextStripReference);
     final seed = createTerminalComponent(
       componentId: newId('component'),
       deviceId: newId('device'),
       stripId: strip.id,
       number: nextTerminalNumber(project, strip),
-      position: position,
+      position: position.snapped(SchematicCanvas.gridSpacing),
       sides: terminalSides,
     );
     if (execute([
@@ -683,6 +697,9 @@ class EditorController extends ChangeNotifier {
       AddDevice(sheet.id, seed.device),
     ], 'Svorka vložena')) {
       terminalStripId = strip.id;
+      _startNewStrip = false;
+      status =
+          'Vložena svorka ${strip.reference.full}:${seed.component.terminal!.number}';
       selectedIds = {seed.device.id};
       sidePanel = SidePanel.properties;
       notifyListeners();
@@ -1112,10 +1129,13 @@ class EditorController extends ChangeNotifier {
     var creatingStrip = false;
     TerminalAssignment? terminal;
     if (source.terminal != null) {
-      strip =
-          project.terminalStrips
-              .where((s) => s.reference.context == sheet.structure)
-              .firstOrNull;
+      strip = project.terminalStripById(source.terminal!.stripId);
+      if (strip?.reference.context != sheet.structure) {
+        strip =
+            project.terminalStrips
+                .where((s) => s.reference.context == sheet.structure)
+                .firstOrNull;
+      }
       creatingStrip = strip == null;
       strip ??= TerminalStrip(
         id: newId('strip'),
@@ -1336,7 +1356,7 @@ class EditorController extends ChangeNotifier {
       componentId: component.id,
       functionId: functionId,
       symbol: symbol,
-      position: position ?? Vec2.zero,
+      position: position?.snapped(SchematicCanvas.gridSpacing) ?? Vec2.zero,
       mode: mode,
     );
     if (position == null) {
@@ -1505,6 +1525,7 @@ class EditorController extends ChangeNotifier {
     _requestId++;
     activeSheetId = project.pages.first.id;
     terminalStripId = null;
+    _startNewStrip = false;
     selectedIds = {};
     showGrid = project.pages.first.sourcePage == null;
     mode = CanvasMode.select;

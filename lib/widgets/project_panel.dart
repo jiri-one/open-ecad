@@ -3,13 +3,54 @@ import 'package:flutter/material.dart';
 import '../app/controller.dart';
 import '../app/workspace_controller.dart';
 import '../services/keyboard_shortcuts.dart';
+import 'components.dart';
 import 'inventory.dart';
 import 'sheet_navigator.dart';
 import 'sheet_filter.dart';
 import 'sheet_filter_dialog.dart';
+import 'sheet_types.dart';
+import 'terminal_editor.dart';
 import '../app/theme.dart';
 import '../app/typography.dart';
 import '../editor/schematic_canvas.dart';
+
+extension on DeviceKind {
+  String get category => switch (this) {
+    DeviceKind.supply ||
+    DeviceKind.transformer ||
+    DeviceKind.motor => 'Napájení a pohony',
+    DeviceKind.breaker ||
+    DeviceKind.threePoleBreaker ||
+    DeviceKind.disconnector ||
+    DeviceKind.threePoleDisconnector ||
+    DeviceKind.fuse => 'Jištění a odpojování',
+    DeviceKind.contactor ||
+    DeviceKind.contactNo ||
+    DeviceKind.contactNc ||
+    DeviceKind.pushbuttonNo ||
+    DeviceKind.coil => 'Spínání a ovládání',
+    DeviceKind.currentTransformer ||
+    DeviceKind.ammeter ||
+    DeviceKind.voltmeter ||
+    DeviceKind.lamp => 'Měření a signalizace',
+    DeviceKind.terminal || DeviceKind.earth => 'Svorky a uzemnění',
+  };
+
+  int? get variantPoles => switch (this) {
+    DeviceKind.breaker || DeviceKind.disconnector => 1,
+    DeviceKind.threePoleBreaker || DeviceKind.threePoleDisconnector => 3,
+    _ => null,
+  };
+
+  String get searchText {
+    final variant = switch (variantPoles) {
+      1 => '1f 1P jednopólový',
+      3 => '3f 3P',
+      _ => '',
+    };
+    return foldForSearch('${SymbolCatalog.definitionFor(this).label} $variant');
+  }
+}
 
 class ProjectPanel extends StatefulWidget {
   const ProjectPanel({
@@ -33,6 +74,7 @@ class ProjectPanel extends StatefulWidget {
 
 class _ProjectPanelState extends State<ProjectPanel> {
   String search = '';
+  int? _poleFilter;
   final searchController = TextEditingController();
   final sheetSearchController = TextEditingController();
   ValueNotifier<SheetFilter>? _filterState;
@@ -236,19 +278,19 @@ class _ProjectPanelState extends State<ProjectPanel> {
   );
 
   Widget _buildLibrary(EditorController app, EcadColors c) {
-    final kinds =
-        DeviceKind.values
-            .where(
-              (kind) => SymbolCatalog.definitionFor(
-                kind,
-              ).label.toLowerCase().contains(search.toLowerCase()),
-            )
-            .toList();
+    final terms = foldForSearch(search.trim()).split(RegExp(r'\s+'));
+    final groups = <String, List<DeviceKind>>{};
+    for (final kind in DeviceKind.values) {
+      if (_poleFilter != null && kind.variantPoles != _poleFilter) continue;
+      if (search.isNotEmpty && !terms.every(kind.searchText.contains)) continue;
+      (groups[kind.category] ??= []).add(kind);
+    }
+    final kinds = groups.values.expand((group) => group).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
           child: TextField(
             controller: searchController,
             onChanged: (value) => setState(() => search = value),
@@ -264,6 +306,46 @@ class _ProjectPanelState extends State<ProjectPanel> {
             ),
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: SegmentedButton<int?>(
+            showSelectedIcon: false,
+            style: SegmentedButton.styleFrom(
+              padding: EdgeInsets.zero,
+              selectedBackgroundColor: c.accent,
+              selectedForegroundColor: c.onAccent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(5),
+              ),
+            ),
+            segments: const [
+              ButtonSegment(
+                value: null,
+                label: Text('Vše'),
+                tooltip: 'Všechny značky',
+              ),
+              ButtonSegment(
+                value: 1,
+                label: Text('1f'),
+                tooltip: 'Jednopólové jističe a odpojovače',
+              ),
+              ButtonSegment(
+                value: 3,
+                label: Text('3f'),
+                tooltip: 'Třípólové jističe a odpojovače',
+              ),
+            ],
+            selected: {_poleFilter},
+            onSelectionChanged: (value) {
+              setState(() => _poleFilter = value.single);
+              if (_poleFilter != null &&
+                  app.mode == CanvasMode.place &&
+                  app.placingKind?.variantPoles != _poleFilter) {
+                app.cancelTool();
+              }
+            },
+          ),
+        ),
         Expanded(
           child:
               kinds.isEmpty
@@ -272,7 +354,10 @@ class _ProjectPanelState extends State<ProjectPanel> {
                     child: Text('Žádný odpovídající symbol.'),
                   )
                   : ListView.builder(
-                    key: const PageStorageKey('device-library'),
+                    key:
+                        search.isEmpty && _poleFilter == null
+                            ? const PageStorageKey('device-library')
+                            : ValueKey((search, _poleFilter)),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     itemCount: kinds.length + 1,
                     itemBuilder: (context, index) {
@@ -282,14 +367,19 @@ class _ProjectPanelState extends State<ProjectPanel> {
                       final active =
                           app.mode == CanvasMode.place &&
                           app.placingKind == kind;
-                      return Tooltip(
+                      final tile = Tooltip(
                         message: 'Vložit: ${definition.label}',
                         child: Semantics(
                           button: true,
                           selected: active,
                           child: InkWell(
                             onTap:
-                                () => app.setMode(CanvasMode.place, kind: kind),
+                                kind == DeviceKind.terminal
+                                    ? () => chooseTerminalTool(context, app)
+                                    : () => app.setMode(
+                                      CanvasMode.place,
+                                      kind: kind,
+                                    ),
                             borderRadius: BorderRadius.circular(4),
                             child: Container(
                               constraints: const BoxConstraints(minHeight: 51),
@@ -350,12 +440,28 @@ class _ProjectPanelState extends State<ProjectPanel> {
                                       ],
                                     ),
                                   ),
-                                  const Icon(Icons.add, size: 14),
+                                  if (kind.variantPoles case final poles?)
+                                    Text(
+                                      '${poles}P',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    )
+                                  else
+                                    const Icon(Icons.add, size: 14),
                                 ],
                               ),
                             ),
                           ),
                         ),
+                      );
+                      if (index > 0 &&
+                          kinds[index - 1].category == kind.category) {
+                        return tile;
+                      }
+                      return Column(
+                        children: [SectionCaption(kind.category), tile],
                       );
                     },
                   ),

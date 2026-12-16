@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/ecad_services.dart';
+import 'package:open_ecad/services/export_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _ControlledPersistence extends ProjectPersistence {
@@ -93,6 +94,9 @@ class _DelayedAssistant extends AssistantService {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ExportFonts.load);
+
   group('document-bound project copies', () {
     for (final sameDemoId in [false, true]) {
       test(

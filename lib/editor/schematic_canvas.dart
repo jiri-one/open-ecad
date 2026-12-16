@@ -21,6 +21,7 @@ import '../services/device_hover_info.dart';
 import '../services/wire_route_description.dart';
 import '../services/keyboard_shortcuts.dart';
 import '../services/schematic_annotations.dart';
+import '../services/schematic_placement.dart';
 import '../services/pointer_warp.dart';
 import '../services/schematic_clipboard.dart';
 import 'spatial_index.dart';
@@ -277,6 +278,7 @@ class SchematicCanvas extends StatefulWidget {
     required this.onSelectionChanged,
     required this.onMoveDevices,
     required this.onPlaceDevice,
+    this.onPlacementError,
     required this.onConnect,
     required this.onDeleteWire,
     this.onMoveSelection,
@@ -327,6 +329,7 @@ class SchematicCanvas extends StatefulWidget {
   final void Function(String sourceId, DeviceOccurrence target)? onFollowDevice;
   final ValueChanged<Vec2>? onPlaceContinuation;
   final void Function(DeviceKind kind, Vec2 position) onPlaceDevice;
+  final ValueChanged<String>? onPlacementError;
   final void Function(WireEndpoint from, WireEndpoint to) onConnect;
   final ValueChanged<String> onDeleteWire;
 
@@ -590,12 +593,8 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
   Vec2 _drawingPoint(Offset point) =>
       widget.showGrid ? _snap(point) : Vec2(point.dx, point.dy);
 
-  Vec2 _snap(Offset world) => Vec2(
-    (world.dx / SchematicCanvas.gridSpacing).round() *
-        SchematicCanvas.gridSpacing,
-    (world.dy / SchematicCanvas.gridSpacing).round() *
-        SchematicCanvas.gridSpacing,
-  );
+  Vec2 _snap(Offset world) =>
+      Vec2(world.dx, world.dy).snapped(SchematicCanvas.gridSpacing);
 
   Rect get _worldViewport => Rect.fromPoints(
     _toWorld(Offset.zero),
@@ -824,7 +823,10 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
                 quarterTurns: device.rotation ~/ 90,
               ).hitTest(Vec2(point.dx, point.dy), tolerance: tolerance)
               : _scene.deviceBounds[id]!.inflate(tolerance).contains(point);
-      if (order > topmost && hit) {
+      final onLabel =
+          _scene.terminalLabels[id]?.any((l) => l.bounds.contains(point)) ??
+          false;
+      if (order > topmost && (hit || onLabel)) {
         result = id;
         topmost = order;
       }
@@ -967,7 +969,17 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     if (!widget.readOnly &&
         widget.mode == CanvasMode.place &&
         widget.placingKind != null) {
-      widget.onPlaceDevice(widget.placingKind!, _snap(world));
+      final kind = widget.placingKind!;
+      final position = _snap(world);
+      if (_scene.occupancy.blocksInsertion(
+        kind,
+        placementBounds(kind, position),
+      )) {
+        widget.onPlacementError?.call(occupiedMessage);
+      } else {
+        _pointerWorld = null;
+        widget.onPlaceDevice(kind, position);
+      }
       return;
     }
 
@@ -1717,21 +1729,7 @@ Offset _portPosition(
   return _offset(preview == null ? actual : actual + preview - device.position);
 }
 
-Rect _deviceRect(Device device) {
-  final definition = geometryFor(device);
-  final radians = device.rotation * math.pi / 180;
-  final width =
-      definition.width * radians.cos().abs() +
-      definition.height * radians.sin().abs();
-  final height =
-      definition.width * radians.sin().abs() +
-      definition.height * radians.cos().abs();
-  return Rect.fromCenter(
-    center: _offset(device.position),
-    width: width,
-    height: height,
-  ).inflate(4);
-}
+Rect _deviceRect(Device device) => symbolBounds(device).inflate(4);
 
 class _Scene {
   _Scene(this.sheet, this.project) {
@@ -1771,7 +1769,12 @@ class _Scene {
       deviceOrder[device.id] = order;
       final bounds = _deviceRect(device);
       deviceBounds[device.id] = bounds;
-      index.insert('d:${device.id}', bounds.inflate(45));
+      var visible = bounds.inflate(45);
+      for (final label
+          in terminalLabels[device.id] ?? const <TerminalLabel>[]) {
+        visible = visible.expandToInclude(label.bounds);
+      }
+      index.insert('d:${device.id}', visible);
       if (resolver case final r?) {
         final links = layoutDeviceCrossReferences(r, device);
         references[device.id] = links;
@@ -1803,6 +1806,11 @@ class _Scene {
   final Map<String, ConnectionCorner> corners = {};
   late final ProjectResolver? resolver =
       project == null ? null : ProjectResolver(project!);
+  late final occupancy = SchematicOccupancy(sheet, resolver);
+  late final terminalLabels =
+      resolver == null
+          ? const <String, List<TerminalLabel>>{}
+          : layoutTerminalLabels(resolver!, sheet);
   late final ContinuationIndex? continuations =
       project == null ? null : ContinuationIndex(project!);
   late final DocumentPage? documentPage =
@@ -1923,11 +1931,6 @@ class _Scene {
       },
     );
   }
-}
-
-extension on double {
-  double sin() => math.sin(this);
-  double cos() => math.cos(this);
 }
 
 class _SchematicPainter extends CustomPainter {
@@ -2243,45 +2246,41 @@ class _SchematicPainter extends CustomPainter {
     }
 
     if (placingKind != null && pointerWorld != null) {
-      final snapped = Offset(
-        (pointerWorld!.dx / SchematicCanvas.gridSpacing).round() *
-            SchematicCanvas.gridSpacing,
-        (pointerWorld!.dy / SchematicCanvas.gridSpacing).round() *
-            SchematicCanvas.gridSpacing,
-      );
-      final definition = SymbolCatalog.definitionFor(placingKind!);
-      final box = Rect.fromCenter(
-        center: snapped,
-        width: definition.width + 18,
-        height: definition.height + 18,
-      );
-      canvas.drawRect(box, Paint()..color = palette.paper);
+      final snapped = Vec2(
+        pointerWorld!.dx,
+        pointerWorld!.dy,
+      ).snapped(SchematicCanvas.gridSpacing);
+      final body = placementBounds(placingKind!, snapped);
+      final blocked = scene.occupancy.blocksInsertion(placingKind!, body);
+      final box = body.inflate(2);
+      final color = blocked ? const Color(0xffcf3939) : palette.selection;
       _drawDashedPath(
         canvas,
         Path()..addRect(box),
         Paint()
-          ..color = palette.selection
+          ..color = color
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1 / zoom,
       );
-      canvas.save();
-      canvas.translate(snapped.dx, snapped.dy);
-      if (placingKind == DeviceKind.terminal) {
-        paintTerminalSymbol(
-          canvas,
-          TerminalSymbolGeometry(sides: terminalSides),
-          ink: palette.selection,
-          paper: palette.paper,
-        );
-      } else {
-        _paintSymbol(canvas, placingKind!, palette.selection, palette.paper);
+      if (!blocked) {
+        canvas.save();
+        canvas.translate(snapped.x, snapped.y);
+        if (placingKind == DeviceKind.terminal) {
+          paintTerminalSymbol(
+            canvas,
+            TerminalSymbolGeometry(sides: terminalSides),
+            ink: color,
+          );
+        } else {
+          _paintSymbol(canvas, placingKind!, color, palette.paper);
+        }
+        canvas.restore();
       }
-      canvas.restore();
       _label(
         canvas,
-        'KLIKNUTÍM VLOŽIT',
-        Offset(box.right + 10, box.top + 2),
-        color: palette.selection,
+        blocked ? 'OBSAZENO' : 'KLIKNUTÍM VLOŽIT',
+        Offset(box.left, box.top - 15),
+        color: color,
         size: 9,
         weight: FontWeight.w600,
       );
@@ -2373,8 +2372,8 @@ class _SchematicPainter extends CustomPainter {
 
   void _drawGrid(Canvas canvas, Rect area) {
     if (area.isEmpty) return;
-    var spacing = palette.highContrast ? 40.0 : 20.0;
-    while (spacing * zoom < 11) {
+    var spacing = SchematicCanvas.gridSpacing;
+    while (spacing * zoom < 7) {
       spacing *= 2;
     }
     final startX = (area.left / spacing).ceil() * spacing;
@@ -2441,7 +2440,16 @@ class _SchematicPainter extends CustomPainter {
     final definition = geometryFor(device);
     final originalBounds = scene.deviceBounds[device.id]!;
     final bounds = originalBounds.shift(position - _offset(device.position));
-    if (selected) {
+    if (selected && device.symbol is TerminalSymbolSpec) {
+      canvas.drawCircle(
+        position,
+        TerminalSymbolGeometry.defaultRadius + 2,
+        Paint()
+          ..color = palette.selection
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1 / zoom,
+      );
+    } else if (selected) {
       final selectionBounds = bounds.inflate(7);
       canvas.drawRect(
         selectionBounds,
@@ -2521,43 +2529,41 @@ class _SchematicPainter extends CustomPainter {
     // Geometry remains visible and accessible; selecting a device restores its
     // full detail regardless of zoom.
     if (zoom >= 0.45 || selected) {
-      final terminal = device.symbol is TerminalSymbolSpec;
-      final labels =
-          terminal
-              ? TerminalSymbolGeometry(
-                sides: (device.symbol as TerminalSymbolSpec).sides,
-                center: Vec2(position.dx, position.dy),
-                quarterTurns: device.rotation ~/ 90,
-              ).labelLayout()
-              : null;
-      final textX = labels?.designationOrigin.x ?? bounds.right + 14;
-      _label(
-        canvas,
-        terminal && scene.component(device) != null
-            ? scene.resolver!.terminalStripLabel(scene.component(device)!)
-            : scene.label(device),
-        Offset(textX, labels?.designationOrigin.y ?? position.dy - 17),
-        color: selected ? palette.selection : palette.ink,
-        size: 11,
-        weight: FontWeight.w600,
-        background: palette.paper,
-      );
-      final subtitle =
-          terminal
-              ? scene.component(device)?.terminal?.number ?? ''
-              : scene.subtitle(device).isNotEmpty
+      final ink = selected ? palette.selection : palette.ink;
+      if (device.symbol is TerminalSymbolSpec) {
+        for (final label
+            in scene.terminalLabels[device.id] ?? const <TerminalLabel>[]) {
+          _label(
+            canvas,
+            label.text,
+            label.bounds.topLeft + (position - _offset(device.position)),
+            color: ink,
+            size: label.size,
+            weight: label.bold ? FontWeight.w600 : FontWeight.w400,
+          );
+        }
+      } else {
+        final textX = bounds.right + 14;
+        _label(
+          canvas,
+          scene.label(device),
+          Offset(textX, position.dy - 17),
+          color: ink,
+          size: 11,
+          weight: FontWeight.w600,
+        );
+        _label(
+          canvas,
+          scene.subtitle(device).isNotEmpty
               ? scene.subtitle(device)
-              : (device.kind == null
-                  ? 'Obecný blok'
-                  : _deviceLabel(device.kind!));
-      _label(
-        canvas,
-        subtitle,
-        Offset(textX, labels?.numberOrigin.y ?? position.dy + 1),
-        color: palette.muted,
-        size: 8.5,
-        background: palette.paper,
-      );
+              : device.kind == null
+              ? 'Obecný blok'
+              : schematicKindName(device.kind!),
+          Offset(textX, position.dy + 1),
+          color: palette.muted,
+          size: 8.5,
+        );
+      }
       for (final reference
           in scene.references[device.id] ?? const <DeviceCrossReference>[]) {
         final rect = reference.bounds.shift(
@@ -2570,7 +2576,6 @@ class _SchematicPainter extends CustomPainter {
           rect.topLeft,
           color: active ? palette.selection : palette.muted,
           size: 8.5,
-          background: palette.paper,
         );
         if (active) {
           canvas.drawLine(
@@ -2593,7 +2598,6 @@ class _SchematicPainter extends CustomPainter {
           annotation.bounds.topLeft + delta,
           color: palette.ink,
           size: 9,
-          background: palette.paper,
         );
       }
     }
@@ -2694,7 +2698,7 @@ class _SchematicPainter extends CustomPainter {
       properties: SemanticsProperties(
         label:
             '${scene.label(device)}, '
-            '${(device.kind == null ? 'Obecný blok' : _deviceLabel(device.kind!))}'
+            '${(device.kind == null ? 'Obecný blok' : schematicKindName(device.kind!))}'
             '${scene.subtitle(device).isEmpty ? '' : ', ${scene.subtitle(device)}'}',
         hint: 'Vybrat přístroj',
         button: true,
@@ -2834,7 +2838,7 @@ class SymbolPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: _deviceLabel(kind),
+    label: schematicKindName(kind),
     image: true,
     child: SizedBox.square(
       dimension: size,
@@ -2842,28 +2846,6 @@ class SymbolPreview extends StatelessWidget {
     ),
   );
 }
-
-String _deviceLabel(DeviceKind kind) => switch (kind) {
-  DeviceKind.supply => 'Napájení',
-  DeviceKind.breaker => 'Jistič',
-  DeviceKind.threePoleBreaker => 'Třípólový jistič',
-  DeviceKind.fuse => 'Pojistka',
-  DeviceKind.disconnector => 'Odpojovač',
-  DeviceKind.threePoleDisconnector => 'Třípólový odpojovač',
-  DeviceKind.contactor => 'Stykač',
-  DeviceKind.motor => 'Motor',
-  DeviceKind.transformer => 'Transformátor',
-  DeviceKind.currentTransformer => 'Transformátor proudu',
-  DeviceKind.terminal => 'Svorka',
-  DeviceKind.earth => 'Ochranné uzemnění',
-  DeviceKind.contactNo => 'Spínací kontakt',
-  DeviceKind.contactNc => 'Rozpínací kontakt',
-  DeviceKind.pushbuttonNo => 'Spínací tlačítko',
-  DeviceKind.coil => 'Cívka relé',
-  DeviceKind.lamp => 'Kontrolka',
-  DeviceKind.ammeter => 'Ampérmetr',
-  DeviceKind.voltmeter => 'Voltmetr',
-};
 
 class _SymbolPreviewPainter extends CustomPainter {
   const _SymbolPreviewPainter(this.kind, this.palette);

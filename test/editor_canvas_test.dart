@@ -156,6 +156,8 @@ void main() {
       placed: (_, point) => placements.add(point),
     );
     await tester.tapAt(const Offset(553, 273));
+    await tester.tapAt(const Offset(404, 303));
+    await tester.tapAt(const Offset(439, 309));
     expect(placements, [const Vec2(550, 270)]);
     final moves = <Map<String, Vec2>>[];
     await _mount(

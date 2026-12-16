@@ -371,14 +371,28 @@ class SchematicFragment {
         for (final f in c.electrical?.functions ?? <ComponentFunction>[])
           f.id: newId('function'),
     };
+    final targetStrips = <String, TerminalStrip>{};
     for (final c in data.components) {
       TerminalAssignment? terminal;
       if (c.terminal != null) {
-        var strip =
-            [
-              ...project.terminalStrips,
-              ...strips,
-            ].where((s) => s.reference.context == target.structure).firstOrNull;
+        final sourceId = c.terminal!.stripId;
+        final local =
+            data.terminalStripById(sourceId)!.reference.localDesignation;
+        var strip = targetStrips[sourceId];
+        if (strip == null && sameDocument) {
+          final existing = project.terminalStripById(sourceId);
+          if (existing?.reference.context == target.structure) strip = existing;
+        }
+        strip ??=
+            project.terminalStrips
+                .where(
+                  (s) =>
+                      s.reference.context == target.structure &&
+                      referenceKey(s.reference.localDesignation) ==
+                          referenceKey(local) &&
+                      !targetStrips.containsValue(s),
+                )
+                .firstOrNull;
         if (strip == null) {
           strip = TerminalStrip(
             id: newId('strip'),
@@ -394,6 +408,7 @@ class SchematicFragment {
           strips.add(strip);
           commands.add(AddTerminalStrip(strip));
         }
+        targetStrips[sourceId] = strip;
         terminal = c.terminal!.copyWith(
           stripId: strip.id,
           number: nextTerminalNumber(allocation(), strip),
