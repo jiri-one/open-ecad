@@ -622,24 +622,14 @@ class EditorController extends ChangeNotifier {
       placeTerminal(position);
       return;
     }
-    final seed = createBuiltinComponent(
-      componentId: newId('component'),
-      deviceId: newId('device'),
-      kind: kind,
-      designation:
-          '-${nextLocalDesignation(project, sheet.structure, definition.prefix)}',
-      position: position.snapped(SchematicCanvas.gridSpacing),
+    final seed = nextSchematicDevice(
+      project,
+      sheet,
+      kind,
+      position.snapped(SchematicCanvas.gridSpacing),
     );
     if (execute([
-      AddComponent(
-        seed.component.copyWith(
-          designation: null,
-          reference: ComponentReference(
-            context: sheet.structure,
-            localDesignation: seed.component.designation!,
-          ),
-        ),
-      ),
+      AddComponent(seed.component),
       AddDevice(activeSheetId, seed.device),
     ], 'Vložen ${definition.label.toLowerCase()}')) {
       selectedIds = {seed.device.id};
@@ -1031,7 +1021,6 @@ class EditorController extends ChangeNotifier {
     final revision = project.revision;
     try {
       final commands = placement.commandsAt(position);
-      cancelClipboardPreview();
       if (execute(
         commands,
         'Vložení ze schránky',
@@ -1344,21 +1333,23 @@ class EditorController extends ChangeNotifier {
       mode: mode,
     );
     if (position == null) {
-      final size = geometryFor(device);
-      Vec2? free;
-      for (var y = 200.0; y < sheet.height - 130 && free == null; y += 180) {
-        for (var x = 190.0; x < sheet.width - 190 && free == null; x += 300) {
-          if (sheet.devices.every((d) {
-            final other = geometryFor(d);
-            return (d.position.x - x).abs() >
-                    (size.width + other.width) / 2 + 80 ||
-                (d.position.y - y).abs() >
-                    (size.height + other.height) / 2 + 50;
-          })) {
-            free = Vec2(x, y);
-          }
-        }
-      }
+      final updated =
+          commands.whereType<UpdateComponent>().firstOrNull?.component;
+      final current =
+          updated == null
+              ? resolver
+              : ProjectResolver(
+                project.copyWith(
+                  components: [
+                    for (final c in project.components)
+                      c.id == updated.id ? updated : c,
+                  ],
+                ),
+              );
+      final free = SchematicOccupancy(
+        sheet,
+        current,
+      ).freeOccurrencePosition(device);
       if (free == null) {
         status =
             'Na listu není dost volného místa. Přesuňte zobrazení nebo přidejte list.';

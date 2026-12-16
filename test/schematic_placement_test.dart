@@ -54,6 +54,125 @@ void main() {
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('successive assistant previews can both be applied', () async {
+    final app = _editor();
+    for (var i = 0; i < 2; i++) {
+      await app.sendPrompt('Přidej třípólový jistič');
+      expect(app.showingProposal, isTrue, reason: app.status);
+      app.applyProposal();
+      expect(app.sheet.devices, hasLength(i + 1), reason: app.status);
+      expect(app.sheet.devices.last.kind, DeviceKind.threePoleBreaker);
+    }
+  });
+
+  test(
+    'explicit colliding coordinates never produce an applicable proposal',
+    () {
+      final app = _editor();
+      app.placeDevice(DeviceKind.breaker, const Vec2(300, 200));
+      final proposal = app.assistant.fromActions(
+        [
+          {'op': 'insert_device', 'kind': 'breaker', 'x': 300, 'y': 200},
+        ],
+        project: app.project,
+        sheetId: app.sheet.id,
+      );
+      expect(proposal.canApply, isFalse);
+      expect(proposal.message, contains(occupiedMessage));
+    },
+  );
+
+  void extendDescription(EditorController app) {
+    final first = app.project.components.first;
+    app.execute([
+      UpdateComponent(
+        first.copyWith(
+          description: 'Jistič zásuvkového okruhu v kuchyni a jídelně',
+        ),
+      ),
+    ], 'Popis');
+  }
+
+  test('further occurrence skips positions blocked by a long caption', () {
+    final app = _editor();
+    app.placeDevice(DeviceKind.breaker, const Vec2(300, 200));
+    extendDescription(app);
+    expect(
+      app.addOccurrence(
+        app.project.components.single,
+        functionId: app.sheet.devices.single.functionId,
+        kind: DeviceKind.breaker,
+        mode: OccurrenceMode.reference,
+      ),
+      isTrue,
+      reason: app.status,
+    );
+    expect(app.sheet.devices, hasLength(2));
+  });
+
+  test('duplicate shifts past the existing description', () {
+    final app = _editor();
+    app.placeDevice(DeviceKind.breaker, const Vec2(300, 200));
+    extendDescription(app);
+    app.select({app.sheet.devices.single.id});
+    app.duplicateSelection();
+    expect(app.sheet.devices, hasLength(2), reason: app.status);
+    expect(app.sheet.devices.last.position.x, greaterThan(460));
+  });
+
+  test(
+    'moving a group preserves pre-existing overlaps but cannot create new ones',
+    () {
+      final app = _editor();
+      app.placeDevice(DeviceKind.breaker, const Vec2(300, 200));
+      app.placeDevice(DeviceKind.breaker, const Vec2(460, 200));
+      app.placeTerminal(const Vec2(300, 500));
+      extendDescription(app);
+      void move(double dy) => app.moveDevices({
+        for (final d in app.sheet.devices.take(2))
+          d.id: d.position + Vec2(0, dy),
+      });
+      move(100);
+      expect(app.sheet.devices.first.position.y, 300);
+      final original = app.project;
+      move(200);
+      expect(app.project, same(original));
+      expect(app.status, occupiedMessage);
+    },
+  );
+
+  test('a terminal number clears the port immediately above it', () {
+    final app = _editor();
+    app.placeDevice(DeviceKind.breaker, const Vec2(300, 200));
+    app.placeTerminal(const Vec2(300, 250));
+    final ports = layoutPortAnnotations(app.resolver, app.sheet.devices.first);
+    final labels = layoutTerminalLabels(app.resolver, app.sheet);
+    final number = labels[app.sheet.devices.last.id]!.last.bounds;
+    expect(ports.any((p) => p.bounds.overlaps(number)), isFalse);
+    expect((number.center.dy - 250).abs(), lessThan(20));
+  });
+
+  test('the extra description line in PDF and SVG also reserves space', () {
+    final app = _editor();
+    app.placeDevice(DeviceKind.breaker, const Vec2(300, 200));
+    extendDescription(app);
+    final original = app.project;
+    const position = Vec2(360, 230);
+    final body = placementBounds(DeviceKind.terminal, position);
+    final device = app.sheet.devices.single;
+    final caption = SchematicCaptions().forDevice(
+      symbolBounds(device),
+      device,
+      app.resolver,
+    );
+    expect(caption.overlaps(body), isFalse);
+    final occupancy = SchematicOccupancy(app.sheet, app.resolver);
+    expect(occupancy.blocksInsertion(DeviceKind.terminal, body), isTrue);
+    app.placeTerminal(position);
+    expect(app.project, same(original));
+    expect(app.status, occupiedMessage);
+  });
+
   test('occupied clicks do not consume numbers, strips or undo steps', () {
     final app = _editor();
     app.placeDevice(DeviceKind.threePoleBreaker, const Vec2(302, 196));
@@ -227,6 +346,12 @@ void main() {
       await ui.mountEditor(tester, app);
       await ui.doubleClickSymbol(tester);
       await ui.click(tester, 'Skrýt označení svorkovnice');
+      await ui.click(tester, 'Vybrat svorkovnici na listu');
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(
+        find.text('Před výběrem svorkovnice použijte změny vlastností.'),
+        findsOneWidget,
+      );
       await ui.click(tester, 'Použít vlastnosti');
       final saved = EcadProject.fromJson(
         jsonDecode(jsonEncode(app.project.toJson())),

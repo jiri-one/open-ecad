@@ -95,8 +95,14 @@ Map<String, List<TerminalLabel>> layoutTerminalLabels(
       );
     } else {
       body = symbolBounds(device);
-      final caption = captions.forDevice(body, device, resolver);
-      occupied.insert(caption, caption);
+    }
+    for (final bounds in deviceAnnotationBounds(
+      resolver,
+      device,
+      null,
+      captions,
+    )) {
+      occupied.insert(bounds, bounds);
     }
     occupied.insert(body, body);
   }
@@ -153,6 +159,13 @@ TerminalLabel _placeTerminalLabel(
             : bounds.translate(0, vertical ? -13 : -14);
   }
   var conflicts = occupied.query(bounds);
+  if (!designation && conflicts.isNotEmpty) {
+    final below = Offset(right.dx, center.y + 2) & painter.size;
+    if (occupied.query(below).isEmpty) {
+      bounds = below;
+      conflicts = {};
+    }
+  }
   while (conflicts.isNotEmpty) {
     final top = conflicts.map((r) => r.top).reduce(math.min);
     bounds = bounds.translate(0, top - bounds.bottom - 2);
@@ -220,17 +233,28 @@ Iterable<Rect> deviceAnnotationBounds(
   List<TerminalLabel>? terminalLabels,
   SchematicCaptions captions,
 ) sync* {
-  final component = resolver.components[device.componentId]!;
   final ports = layoutPortAnnotations(resolver, device);
   yield* ports.map((p) => p.bounds);
   yield* layoutDeviceCrossReferences(resolver, device).map((r) => r.bounds);
-  if (terminalLabels != null) {
-    yield* terminalLabels.map((label) => label.bounds);
+  if (device.symbol is TerminalSymbolSpec) {
+    if (terminalLabels != null) {
+      yield* terminalLabels.map((label) => label.bounds);
+    }
     return;
   }
   final body = symbolBounds(device);
   yield captions.forDevice(body, device, resolver).inflate(2);
 
+  yield* exportCaptionBounds(resolver, device, body, ports);
+}
+
+Iterable<Rect> exportCaptionBounds(
+  ProjectResolver resolver,
+  Device device,
+  Rect body,
+  List<PortAnnotation> ports,
+) sync* {
+  final component = resolver.components[device.componentId]!;
   final designation = resolver.fullDesignation(component);
   final x = exportCaptionX(body, ports);
   yield _textBounds(
@@ -246,15 +270,9 @@ Iterable<Rect> deviceAnnotationBounds(
     component,
     resolver.articles[component.articleId],
   );
-  final references = resolver.otherOccurrences(device);
+  final references = resolver.crossReferences(device);
   if (references.isNotEmpty) {
-    lines.addAll(
-      wrapSchematicText(
-        'viz ${references.map((target) => '${fullPageDesignation(target.sheet)}${resolver.isMainFunction(target.device) ? ' (H)' : ''} · ${target.device.position.x}/${target.device.position.y}').join(', ')}'
-            .replaceAll(RegExp(r'\s+'), ' '),
-        42,
-      ),
-    );
+    lines.addAll(wrapSchematicText('viz $references', 42));
   }
   for (final (i, line) in lines.indexed) {
     yield _textBounds(

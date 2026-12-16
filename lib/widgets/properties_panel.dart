@@ -449,25 +449,40 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
             value: hideStripLabel,
             onChanged: (value) => setState(() => hideStripLabel = value!),
           ),
-          OutlinedButton(
-            onPressed: () {
-              if (app.activeSheetId != widget.sheetId) return;
-              if (ModalRoute.of(context) is DialogRoute) Navigator.pop(context);
-              final resolver = app.resolver;
-              final strip = component.terminal!.stripId;
-              app.cancelTool();
-              app.select({
-                for (final member in app.sheet.devices)
-                  if (resolver
-                          .components[member.componentId]
-                          ?.terminal
-                          ?.stripId ==
-                      strip)
-                    member.id,
-              });
-            },
-            child: const Text('Vybrat svorkovnici na listu'),
-          ),
+          if (app.activeSheetId == widget.sheetId)
+            OutlinedButton(
+              onPressed: () {
+                if (designation.text != component.terminal!.number ||
+                    description.text != component.description ||
+                    x.text != decimal(device.position.x) ||
+                    y.text != decimal(device.position.y) ||
+                    hideStripLabel !=
+                        (device.symbol as TerminalSymbolSpec).hideStripLabel) {
+                  setState(
+                    () =>
+                        error =
+                            'Před výběrem svorkovnice použijte změny vlastností.',
+                  );
+                  return;
+                }
+                if (ModalRoute.of(context) is DialogRoute) {
+                  Navigator.pop(context);
+                }
+                final resolver = app.resolver;
+                final strip = component.terminal!.stripId;
+                app.cancelTool();
+                app.select({
+                  for (final member in app.sheet.devices)
+                    if (resolver
+                            .components[member.componentId]
+                            ?.terminal
+                            ?.stripId ==
+                        strip)
+                      member.id,
+                });
+              },
+              child: const Text('Vybrat svorkovnici na listu'),
+            ),
         ],
         const SizedBox(height: 12),
         formField('Popis', description),

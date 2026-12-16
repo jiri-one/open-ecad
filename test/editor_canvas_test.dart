@@ -92,6 +92,20 @@ Future<void> _mount(
 }
 
 void main() {
+  testWidgets('drag reports a collision until the group clears it', (
+    tester,
+  ) async {
+    await _mount(tester, controller: SchematicViewportController());
+    final pointer = await tester.startGesture(const Offset(400, 300));
+    await pointer.moveTo(const Offset(400, 450));
+    await tester.pump();
+    expect(find.textContaining('OBSAZENO'), findsOneWidget);
+    await pointer.moveTo(const Offset(400, 350));
+    await tester.pump();
+    expect(find.textContaining('OBSAZENO'), findsNothing);
+    await pointer.up();
+  });
+
   testWidgets('drag selects a component and commits one snapped move', (
     tester,
   ) async {

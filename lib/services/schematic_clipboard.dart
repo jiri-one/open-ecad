@@ -591,6 +591,9 @@ class ClipboardPlacement {
   final Set<String> selectedIds;
 
   List<EcadCommand> commandsAt(Vec2 position) {
+    if (!position.x.isFinite || !position.y.isFinite) {
+      throw const FormatException('Neplatná poloha vložení.');
+    }
     final sheet = preview.pages.single;
     final delta = position - anchor;
     final commands = <EcadCommand>[

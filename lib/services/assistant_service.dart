@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:math' as math;
+import 'dart:ui' show Offset, Rect;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:http/http.dart' as http;
 
 import 'ollama_provider.dart';
 import 'provider_settings.dart';
+import 'schematic_annotations.dart';
+import 'schematic_placement.dart';
 
 enum AssistantAction { none, undo, redo, validate }
 
@@ -37,7 +40,13 @@ class AssistantProposal {
   EcadProject preview(EcadProject project) {
     if (!canApply) return project;
     final engine = ProjectEngine(project);
-    engine.execute(commands, label: label, expectedRevision: baseRevision);
+    engine.execute(
+      commands,
+      label: label,
+      expectedRevision: baseRevision,
+      validateCandidate:
+          (candidate) => checkSchematicPlacement(project, candidate),
+    );
     return engine.project;
   }
 }
@@ -318,10 +327,6 @@ class AssistantService {
           throw const FormatException('Návrh překračuje limit 100 změn.');
         }
       }
-      if (builder.commands.isNotEmpty) {
-        final engine = ProjectEngine(project);
-        engine.execute(builder.commands, expectedRevision: project.revision);
-      }
       final defaultMessage = switch (action) {
         AssistantAction.undo => 'Vrátit poslední změnu projektu.',
         AssistantAction.redo => 'Znovu provést poslední vrácenou změnu.',
@@ -330,7 +335,7 @@ class AssistantService {
         AssistantAction.none =>
           '${builder.commands.length} změn je připraveno. Prohlédněte náhled a potvrďte použití.',
       };
-      return AssistantProposal(
+      final proposal = AssistantProposal(
         label:
             label ??
             (labels.isEmpty ? 'Příkaz asistenta' : labels.toSet().join(' + ')),
@@ -343,6 +348,8 @@ class AssistantService {
         action: action,
         source: source,
       );
+      proposal.preview(project);
+      return proposal;
     } on Object catch (error) {
       return _unsupported(project, _errorText(error), source: source);
     }
@@ -398,6 +405,7 @@ class AssistantService {
   );
 
   static String _errorText(Object error) {
+    if (error is EcadException) return error.message;
     final message = error.toString().replaceFirst(
       RegExp(r'^(?:FormatException|Bad state):\s*'),
       '',
@@ -589,7 +597,7 @@ class _CommandBuilder {
 
   late final _paper = _placementArea();
 
-  _PlacementBox _placementArea() {
+  Rect _placementArea() {
     final area = frameContentUnits(
       sheet,
       layoutFrameGeometry(
@@ -597,7 +605,7 @@ class _CommandBuilder {
         resolveSheetFrame(_project, sheet),
       ),
     );
-    return _PlacementBox(
+    return Rect.fromLTRB(
       area.x,
       area.y,
       area.x + area.width,
@@ -605,11 +613,11 @@ class _CommandBuilder {
     );
   }
 
-  Vec2 _freePosition(_PlacementBox footprint) {
+  Vec2 _freePosition(Rect footprint) {
     final occupied = _occupiedFootprints();
     bool fits(Vec2 position) {
-      final candidate = footprint.translated(position);
-      return _paper.contains(candidate) &&
+      final candidate = footprint.translate(position.x, position.y);
+      return _paper.expandToInclude(candidate) == _paper &&
           !occupied.any((existing) => existing.overlaps(candidate));
     }
 
@@ -629,9 +637,8 @@ class _CommandBuilder {
     );
   }
 
-  /// Connected devices reserve their whole branch, including labels and route
-  /// waypoints. This remains true after saving/reopening, without layout state.
-  List<_PlacementBox> _occupiedFootprints() {
+  // Keep the entire connected branch free, including wire bends.
+  List<Rect> _occupiedFootprints() {
     final resolver = ProjectResolver(_snapshot);
     final byId = {for (final device in devices) device.id: device};
     final links = <String, List<Wire>>{};
@@ -640,18 +647,22 @@ class _CommandBuilder {
       (links[wire.to.ownerId] ??= []).add(wire);
     }
     final visited = <String>{};
-    final result = <_PlacementBox>[];
+    final result = <Rect>[];
     for (final device in devices) {
       if (!visited.add(device.id)) continue;
       var bounds = _deviceFootprint(device, resolver);
       final queue = [device.id];
       for (var index = 0; index < queue.length; index++) {
         final id = queue[index];
-        bounds = bounds.union(_deviceFootprint(byId[id]!, resolver));
+        if (index > 0) {
+          bounds = bounds.expandToInclude(
+            _deviceFootprint(byId[id]!, resolver),
+          );
+        }
         for (final wire in links[id] ?? const <Wire>[]) {
           for (final point in wire.waypoints) {
-            bounds = bounds.union(
-              _PlacementBox(point.x - 8, point.y - 8, point.x + 8, point.y + 8),
+            bounds = bounds.expandToInclude(
+              Rect.fromCircle(center: Offset(point.x, point.y), radius: 8),
             );
           }
           final other =
@@ -664,55 +675,23 @@ class _CommandBuilder {
     return result;
   }
 
-  _PlacementBox _deviceFootprint(Device device, ProjectResolver resolver) {
-    final definition = geometryFor(device);
-    final component = resolver.components[device.componentId]!;
-    final angle = device.rotation * math.pi / 180;
-    final halfWidth =
-        (definition.width * math.cos(angle).abs() +
-            definition.height * math.sin(angle).abs()) /
-        2;
-    final halfHeight =
-        (definition.height * math.cos(angle).abs() +
-            definition.width * math.sin(angle).abs()) /
-        2;
-    final subtitle = component.description;
-    var labelWidth = math.max(
-      _textWidth(resolver.fullDesignation(component), 12),
-      _textWidth(subtitle, 9),
-    );
-    var labelBottom = 22.0;
-    if (component.description.isNotEmpty) {
-      // SVG export wraps descriptions at 45 characters; keep that text clear.
-      labelWidth = math.max(
-        labelWidth,
-        math.min(_textWidth(component.description, 9), 285),
-      );
-      labelBottom = 30 + ((component.description.length / 45).ceil()) * 13.0;
-    }
-    return _PlacementBox(
-      device.position.x - halfWidth - 6,
-      device.position.y - math.max(halfHeight + 6, 25),
-      device.position.x + halfWidth + 16 + labelWidth + 6,
-      device.position.y + math.max(halfHeight + 6, labelBottom),
-    );
-  }
+  final _captions = SchematicCaptions();
 
-  static double _textWidth(String value, double size) {
-    var width = 0.0;
-    for (final rune in value.runes) {
-      final character = String.fromCharCode(rune);
-      final factor =
-          'MW@%&#'.contains(character)
-              ? .95
-              : 'ilI1.,:;|! \'`'.contains(character)
-              ? .32
-              : character.toUpperCase() == character
-              ? .72
-              : .58;
-      width += size * factor;
+  Rect _deviceFootprint(Device device, ProjectResolver resolver) {
+    if (device.symbol is TerminalSymbolSpec) {
+      // Leave space for the strip designation and the terminal number.
+      return const Rect.fromLTRB(
+        -16,
+        -25,
+        64,
+        22,
+      ).translate(device.position.x, device.position.y);
     }
-    return width;
+    return placementAreas(
+      device,
+      resolver,
+      _captions,
+    ).reduce((a, b) => a.expandToInclude(b)).inflate(6);
   }
 
   Device? insert(
@@ -729,7 +708,7 @@ class _CommandBuilder {
         id: _id('marker'),
         linkId: link.id,
         position:
-            position ?? _freePosition(const _PlacementBox(-20, -20, 90, 35)),
+            position ?? _freePosition(const Rect.fromLTRB(-20, -20, 90, 35)),
         glyph: ContinuationGlyph.earth,
       );
       commands.addAll([
@@ -813,7 +792,7 @@ class _CommandBuilder {
 
   void motorBranch(String rating) {
     // Reserve the whole branch so labels and the PE continuation remain clear.
-    final footprint = _PlacementBox(-32, -35, 280, 500);
+    const footprint = Rect.fromLTRB(-32, -35, 280, 500);
     final origin = _freePosition(footprint);
     final supply = insert(DeviceKind.supply, position: origin);
     final breaker = insert(
@@ -951,14 +930,16 @@ class _CommandBuilder {
     }
     final minX = selected.map((device) => device.position.x).reduce(math.min);
     final maxX = selected.map((device) => device.position.x).reduce(math.max);
-    final spacing = math.max(160.0, maxX - minX + 160);
+    final spacing = maxX - minX + 160;
+    var dx = 0.0;
+    late final double firstOffset;
     for (var copy = 1; copy <= count; copy++) {
       final componentIds = {
         for (final id in selected.map((d) => d.componentId).toSet())
           id: _id('component'),
       };
       final ids = <String, String>{};
-      final dx = spacing * copy;
+      final copies = <Device>[];
       final clones =
           <
             String,
@@ -1066,13 +1047,23 @@ class _CommandBuilder {
             ],
           ),
         };
-        final clone = device.copyWith(
-          id: id,
-          componentId: cloned.component.id,
-          functionId: cloned.functions[device.functionId],
-          symbol: symbol,
-          position: Vec2(device.position.x + dx, device.position.y),
+        copies.add(
+          device.copyWith(
+            id: id,
+            componentId: cloned.component.id,
+            functionId: cloned.functions[device.functionId],
+            symbol: symbol,
+          ),
         );
+      }
+      final occupied = SchematicOccupancy(
+        sheet.copyWith(devices: devices),
+        ProjectResolver(_snapshot),
+      );
+      dx = occupied.freeOffsetToRight(copies, dx + spacing);
+      if (copy == 1) firstOffset = dx;
+      for (final device in copies) {
+        final clone = device.copyWith(position: device.position + Vec2(dx, 0));
         commands.add(AddDevice(sheet.id, clone));
         devices.add(clone);
       }
@@ -1096,34 +1087,6 @@ class _CommandBuilder {
         wires.add(clone);
       }
     }
-    return Vec2(spacing, 0);
+    return Vec2(firstOffset, 0);
   }
-}
-
-class _PlacementBox {
-  const _PlacementBox(this.left, this.top, this.right, this.bottom);
-  final double left, top, right, bottom;
-
-  _PlacementBox translated(Vec2 delta) => _PlacementBox(
-    left + delta.x,
-    top + delta.y,
-    right + delta.x,
-    bottom + delta.y,
-  );
-  _PlacementBox union(_PlacementBox other) => _PlacementBox(
-    math.min(left, other.left),
-    math.min(top, other.top),
-    math.max(right, other.right),
-    math.max(bottom, other.bottom),
-  );
-  bool contains(_PlacementBox other) =>
-      left <= other.left &&
-      top <= other.top &&
-      right >= other.right &&
-      bottom >= other.bottom;
-  bool overlaps(_PlacementBox other) =>
-      left < other.right &&
-      right > other.left &&
-      top < other.bottom &&
-      bottom > other.top;
 }
