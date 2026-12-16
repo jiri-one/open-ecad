@@ -98,8 +98,7 @@ class EditorController extends ChangeNotifier {
   ContinuationGlyph placingContinuationGlyph = ContinuationGlyph.arrow;
   String placingContinuationLabel = '';
   Set<PortSide> terminalSides = const {PortSide.top, PortSide.bottom};
-  String? terminalStripId;
-  bool _startNewStrip = false;
+  String? _terminalStripId;
   CornerOrientation cornerOrientation = CornerOrientation.topLeft;
   bool showGrid = true;
   SidePanel sidePanel = SidePanel.assistant;
@@ -339,8 +338,7 @@ class EditorController extends ChangeNotifier {
     _proposalPreview = null;
     showingProposal = false;
     activeSheetId = id;
-    terminalStripId = null;
-    _startNewStrip = false;
+    _terminalStripId = null;
     selectedIds = {};
     mode = CanvasMode.select;
     placingKind = null;
@@ -390,6 +388,7 @@ class EditorController extends ChangeNotifier {
     showingProposal = false;
     if (!project.pages.any((p) => p.id == activeSheetId)) {
       activeSheetId = project.pages.first.id;
+      _terminalStripId = null;
     }
     selectedIds = selectedIds.intersection({
       ...sheet.devices.map((d) => d.id),
@@ -654,12 +653,14 @@ class EditorController extends ChangeNotifier {
     setMode(CanvasMode.corner);
   }
 
+  TerminalStrip? get _defaultStrip =>
+      project.terminalStrips
+          .where((s) => s.reference.context == sheet.structure)
+          .firstOrNull;
+
   TerminalStrip? get insertionStrip {
-    if (_startNewStrip) return null;
-    if (terminalStripId case final id?) return project.terminalStripById(id);
-    return project.terminalStrips
-        .where((s) => s.reference.context == sheet.structure)
-        .firstOrNull;
+    final id = _terminalStripId;
+    return id == null ? _defaultStrip : project.terminalStripById(id);
   }
 
   ComponentReference get _nextStripReference => ComponentReference(
@@ -668,21 +669,19 @@ class EditorController extends ChangeNotifier {
   );
   String get nextStripDesignation => _nextStripReference.full;
 
-  void setTerminalTool(
-    Set<PortSide> sides, {
-    String? stripId,
-    bool newStrip = false,
-  }) {
+  TerminalStrip _newStrip([String? id]) =>
+      TerminalStrip(id: id ?? newId('strip'), reference: _nextStripReference);
+
+  void setTerminalTool(Set<PortSide> sides, {required TerminalStrip? strip}) {
     terminalSides = Set.unmodifiable(sides);
-    terminalStripId = stripId;
-    _startNewStrip = newStrip;
+    // A pending ID distinguishes a new strip from the sheet default.
+    _terminalStripId = strip?.id ?? newId('strip');
     setMode(CanvasMode.place, kind: DeviceKind.terminal);
   }
 
   void placeTerminal(Vec2 position) {
-    var strip = insertionStrip;
-    final creatingStrip = strip == null;
-    strip ??= TerminalStrip(id: newId('strip'), reference: _nextStripReference);
+    final existing = insertionStrip;
+    final strip = existing ?? _newStrip(_terminalStripId);
     final seed = createTerminalComponent(
       componentId: newId('component'),
       deviceId: newId('device'),
@@ -692,12 +691,11 @@ class EditorController extends ChangeNotifier {
       sides: terminalSides,
     );
     if (execute([
-      if (creatingStrip) AddTerminalStrip(strip),
+      if (existing == null) AddTerminalStrip(strip),
       AddComponent(seed.component),
       AddDevice(sheet.id, seed.device),
     ], 'Svorka vložena')) {
-      terminalStripId = strip.id;
-      _startNewStrip = false;
+      _terminalStripId = strip.id;
       status =
           'Vložena svorka ${strip.reference.full}:${seed.component.terminal!.number}';
       selectedIds = {seed.device.id};
@@ -1125,26 +1123,16 @@ class EditorController extends ChangeNotifier {
             )
             ?.group(0) ??
         'A';
-    TerminalStrip? strip;
-    var creatingStrip = false;
+    final commands = <EcadCommand>[];
     TerminalAssignment? terminal;
-    if (source.terminal != null) {
-      strip = project.terminalStripById(source.terminal!.stripId);
-      if (strip?.reference.context != sheet.structure) {
-        strip =
-            project.terminalStrips
-                .where((s) => s.reference.context == sheet.structure)
-                .firstOrNull;
+    if (source.terminal case final original?) {
+      var strip = project.terminalStripById(original.stripId);
+      if (strip?.reference.context != sheet.structure) strip = _defaultStrip;
+      if (strip == null) {
+        strip = _newStrip();
+        commands.add(AddTerminalStrip(strip));
       }
-      creatingStrip = strip == null;
-      strip ??= TerminalStrip(
-        id: newId('strip'),
-        reference: ComponentReference(
-          context: sheet.structure,
-          localDesignation: nextLocalDesignation(project, sheet.structure, 'X'),
-        ),
-      );
-      terminal = source.terminal!.copyWith(
+      terminal = original.copyWith(
         stripId: strip.id,
         number: nextTerminalNumber(project, strip),
       );
@@ -1182,12 +1170,8 @@ class EditorController extends ChangeNotifier {
                 ],
               ),
     );
-    return execute([
-          if (creatingStrip) AddTerminalStrip(strip!),
-          AddComponent(copy),
-        ], 'Nový skutečný kus vytvořen')
-        ? copy
-        : null;
+    commands.add(AddComponent(copy));
+    return execute(commands, 'Nový skutečný kus vytvořen') ? copy : null;
   }
 
   bool updateSheet(Sheet value) =>
@@ -1524,8 +1508,7 @@ class EditorController extends ChangeNotifier {
     autosaveStatus = 'Ukládání…';
     _requestId++;
     activeSheetId = project.pages.first.id;
-    terminalStripId = null;
-    _startNewStrip = false;
+    _terminalStripId = null;
     selectedIds = {};
     showGrid = project.pages.first.sourcePage == null;
     mode = CanvasMode.select;

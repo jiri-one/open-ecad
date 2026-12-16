@@ -285,7 +285,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
       if (search.isNotEmpty && !terms.every(kind.searchText.contains)) continue;
       (groups[kind.category] ??= []).add(kind);
     }
-    final kinds = groups.values.expand((group) => group).toList();
+    final sections = groups.entries.toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -348,7 +348,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
         ),
         Expanded(
           child:
-              kinds.isEmpty
+              sections.isEmpty
                   ? const Padding(
                     padding: EdgeInsets.all(16),
                     child: Text('Žádný odpovídající symbol.'),
@@ -359,114 +359,101 @@ class _ProjectPanelState extends State<ProjectPanel> {
                             ? const PageStorageKey('device-library')
                             : ValueKey((search, _poleFilter)),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    itemCount: kinds.length + 1,
+                    itemCount: sections.length + 1,
                     itemBuilder: (context, index) {
-                      if (index == kinds.length) return _libraryHelp(c);
-                      final kind = kinds[index];
-                      final definition = SymbolCatalog.definitionFor(kind);
-                      final active =
-                          app.mode == CanvasMode.place &&
-                          app.placingKind == kind;
-                      final tile = Tooltip(
-                        message: 'Vložit: ${definition.label}',
-                        child: Semantics(
-                          button: true,
-                          selected: active,
-                          child: InkWell(
-                            onTap:
-                                kind == DeviceKind.terminal
-                                    ? () => chooseTerminalTool(context, app)
-                                    : () => app.setMode(
-                                      CanvasMode.place,
-                                      kind: kind,
-                                    ),
-                            borderRadius: BorderRadius.circular(4),
-                            child: Container(
-                              constraints: const BoxConstraints(minHeight: 51),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              margin: const EdgeInsets.only(bottom: 3),
-                              decoration: BoxDecoration(
-                                color: active ? c.subtle : Colors.transparent,
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(
-                                  color:
-                                      active
-                                          ? c.foreground
-                                          : Colors.transparent,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  SizedBox(
-                                    width: 34,
-                                    child: SymbolPreview(
-                                      kind: kind,
-                                      palette: c.canvasPalette,
-                                      size: 30,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 11),
-                                  Expanded(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          definition.label,
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        Text(
-                                          '${definition.prefix} · ${definition.ports.length} ${switch (definition.ports.length) {
-                                            1 => 'připojovací bod',
-                                            < 5 => 'připojovací body',
-                                            _ => 'připojovacích bodů',
-                                          }}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: c.muted,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (kind.variantPoles case final poles?)
-                                    Text(
-                                      '${poles}P',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    )
-                                  else
-                                    const Icon(Icons.add, size: 14),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                      if (index > 0 &&
-                          kinds[index - 1].category == kind.category) {
-                        return tile;
-                      }
+                      if (index == sections.length) return _libraryHelp(c);
+                      final group = sections[index];
                       return Column(
-                        children: [SectionCaption(kind.category), tile],
+                        children: [
+                          SectionCaption(group.key),
+                          for (final kind in group.value)
+                            _libraryTile(app, c, kind),
+                        ],
                       );
                     },
                   ),
         ),
       ],
+    );
+  }
+
+  Widget _libraryTile(EditorController app, EcadColors c, DeviceKind kind) {
+    final definition = SymbolCatalog.definitionFor(kind);
+    final active = app.mode == CanvasMode.place && app.placingKind == kind;
+    return Tooltip(
+      message: 'Vložit: ${definition.label}',
+      child: Semantics(
+        button: true,
+        selected: active,
+        child: InkWell(
+          onTap:
+              kind == DeviceKind.terminal
+                  ? () => chooseTerminalTool(context, app)
+                  : () => app.setMode(CanvasMode.place, kind: kind),
+          borderRadius: BorderRadius.circular(4),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 51),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            margin: const EdgeInsets.only(bottom: 3),
+            decoration: BoxDecoration(
+              color: active ? c.subtle : Colors.transparent,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                color: active ? c.foreground : Colors.transparent,
+              ),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 34,
+                  child: SymbolPreview(
+                    kind: kind,
+                    palette: c.canvasPalette,
+                    size: 30,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        definition.label,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        '${definition.prefix} · ${definition.ports.length} ${switch (definition.ports.length) {
+                          1 => 'připojovací bod',
+                          < 5 => 'připojovací body',
+                          _ => 'připojovacích bodů',
+                        }}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: c.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                if (kind.variantPoles case final poles?)
+                  Text(
+                    '${poles}P',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  )
+                else
+                  const Icon(Icons.add, size: 14),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

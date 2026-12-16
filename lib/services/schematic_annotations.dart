@@ -35,21 +35,20 @@ class SchematicCaptions {
     return size;
   });
 
+  static Offset origin(Rect body) =>
+      Offset(body.right + 18, body.center.dy - 17);
+  static const detailOffset = Offset(0, 18);
+
+  static String subtitle(DeviceKind? kind, String description) {
+    if (description.isNotEmpty) return description;
+    return kind == null ? 'Obecný blok' : schematicKindName(kind);
+  }
+
   Rect bounds(Rect body, DeviceKind? kind, String description, String label) {
-    final subtitle =
-        description.isNotEmpty
-            ? description
-            : kind == null
-            ? 'Obecný blok'
-            : schematicKindName(kind);
+    final start = origin(body);
     final name = _measure(label, true);
-    final detail = _measure(subtitle, false);
-    return Rect.fromLTWH(
-      body.right + 14,
-      body.center.dy - 17,
-      math.max(name.width, detail.width) + 4,
-      math.max(name.height, 18 + detail.height),
-    );
+    final detail = _measure(subtitle(kind, description), false);
+    return (start & name).expandToInclude((start + detailOffset) & detail);
   }
 
   Rect forDevice(Rect body, Device device, ProjectResolver? resolver) {
@@ -102,10 +101,6 @@ Map<String, List<TerminalLabel>> layoutTerminalLabels(
     occupied.insert(body, body);
   }
   final result = <String, List<TerminalLabel>>{};
-  final strips = {
-    for (final strip in resolver.project.terminalStrips)
-      strip.id: strip.reference.full,
-  };
   for (final entry in rows.entries) {
     final vertical = entry.key.$1;
     double along(Device d) => vertical ? d.position.y : d.position.x;
@@ -116,8 +111,6 @@ Map<String, List<TerminalLabel>> layoutTerminalLabels(
       final component = resolver.components[device.componentId]!;
       final terminal = component.terminal!;
       final spec = device.symbol as TerminalSymbolSpec;
-      final center = device.position;
-      final labels = result[device.id] = [];
       // Separate runs need their own designation, even on the same sheet.
       final first =
           terminal.stripId != lastStrip ||
@@ -125,51 +118,82 @@ Map<String, List<TerminalLabel>> layoutTerminalLabels(
               4 * TerminalSymbolGeometry.defaultPortDistance;
       lastPosition = along(device);
       lastStrip = terminal.stripId;
-      void add(String text, {required bool designation}) {
-        final size = designation ? 11.0 : 9.0;
-        final painter = reportTextPainter(text, size, bold: designation);
-        final x =
-            designation && !vertical
-                ? center.x - 7 - painter.width
-                : center.x + 4;
-        final y =
-            center.y - 2 - painter.height - (designation && vertical ? 13 : 0);
-        var bounds = Rect.fromLTWH(x, y, painter.width, painter.height);
-        // An adjacent strip or a long terminal number can occupy the same gap.
-        if (designation && !vertical && occupied.query(bounds).isNotEmpty) {
-          bounds = Rect.fromLTWH(
-            center.x + 4,
-            y - 14,
-            painter.width,
-            painter.height,
-          );
-        }
-        var conflicts = occupied.query(bounds);
-        while (conflicts.isNotEmpty) {
-          final top = conflicts.map((r) => r.top).reduce(math.min);
-          bounds = bounds.shift(Offset(0, top - bounds.bottom - 2));
-          conflicts = occupied.query(bounds);
-        }
-        occupied.insert(bounds, bounds);
-        labels.add((
-          text: text,
-          bounds: bounds,
-          baseline:
-              bounds.top +
-              painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
-          size: size,
-          bold: designation,
-        ));
-        painter.dispose();
-      }
-
-      if (first && !spec.hideStripLabel) {
-        add(strips[terminal.stripId]!, designation: true);
-      }
-      add(terminal.number, designation: false);
+      result[device.id] = [
+        if (first && !spec.hideStripLabel)
+          _placeTerminalLabel(
+            occupied,
+            device.position,
+            resolver.terminalStripLabel(component),
+            designation: true,
+            vertical: vertical,
+          ),
+        _placeTerminalLabel(occupied, device.position, terminal.number),
+      ];
     }
   }
   return result;
+}
+
+TerminalLabel _placeTerminalLabel(
+  SpatialIndex<Rect> occupied,
+  Vec2 center,
+  String text, {
+  bool designation = false,
+  bool vertical = false,
+}) {
+  final size = designation ? 11.0 : 9.0;
+  final painter = reportTextPainter(text, size, bold: designation);
+  final right = Offset(center.x + 4, center.y - 2 - painter.height);
+  var bounds = right & painter.size;
+  if (designation) {
+    final left = Offset(center.x - 7 - painter.width, right.dy) & painter.size;
+    bounds =
+        !vertical && occupied.query(left).isEmpty
+            ? left
+            : bounds.translate(0, vertical ? -13 : -14);
+  }
+  var conflicts = occupied.query(bounds);
+  while (conflicts.isNotEmpty) {
+    final top = conflicts.map((r) => r.top).reduce(math.min);
+    bounds = bounds.translate(0, top - bounds.bottom - 2);
+    conflicts = occupied.query(bounds);
+  }
+  occupied.insert(bounds, bounds);
+  final baseline =
+      bounds.top +
+      painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+  painter.dispose();
+  return (
+    text: text,
+    bounds: bounds,
+    baseline: baseline,
+    size: size,
+    bold: designation,
+  );
+}
+
+double exportCaptionX(Rect body, List<PortAnnotation> ports) => ports
+    .fold<double>(body.right + 16, (x, p) => math.max(x, p.bounds.right + 12));
+
+List<String> exportCaptionLines(
+  Device device,
+  Component component,
+  Article? article,
+) {
+  final function = component.electrical?.functionById(device.functionId);
+  final subtitle = [
+    if (device.mode == OccurrenceMode.reference) 'Reference',
+    if (article?.specification.isNotEmpty ?? false)
+      article!.specification
+    else if (function != null)
+      function.name
+    else if (device.kind != null)
+      schematicKindName(device.kind!),
+  ].join(' · ');
+  return [
+    ...wrapSchematicText(subtitle, 42),
+    ...wrapSchematicText(component.description, 42),
+  ];
 }
 
 Rect _textBounds(
@@ -194,6 +218,7 @@ Iterable<Rect> deviceAnnotationBounds(
   ProjectResolver resolver,
   Device device,
   List<TerminalLabel>? terminalLabels,
+  SchematicCaptions captions,
 ) sync* {
   final component = resolver.components[device.componentId]!;
   final ports = layoutPortAnnotations(resolver, device);
@@ -203,40 +228,11 @@ Iterable<Rect> deviceAnnotationBounds(
     yield* terminalLabels.map((label) => label.bounds);
     return;
   }
-  final geometry = geometryFor(device);
-  final bounds = rotatedBounds(
-    device.position,
-    geometry.width,
-    geometry.height,
-    device.rotation,
-  );
-  final right = bounds.x + bounds.width;
-  final designation = resolver.fullDesignation(component);
-  final subtitle =
-      component.description.isNotEmpty
-          ? component.description
-          : device.kind == null
-          ? 'Obecný blok'
-          : schematicKindName(device.kind!);
-  yield _textBounds(
-    designation,
-    right + 14,
-    device.position.y - 17,
-    11,
-    bold: true,
-  ).inflate(2);
-  yield _textBounds(
-    subtitle,
-    right + 14,
-    device.position.y + 1,
-    8.5,
-  ).inflate(2);
+  final body = symbolBounds(device);
+  yield captions.forDevice(body, device, resolver).inflate(2);
 
-  // Exports include article/function descriptions and wrapped references.
-  final x = ports.fold<double>(
-    right + 16,
-    (x, p) => math.max(x, p.bounds.right + 12),
-  );
+  final designation = resolver.fullDesignation(component);
+  final x = exportCaptionX(body, ports);
   yield _textBounds(
     designation,
     x,
@@ -245,21 +241,11 @@ Iterable<Rect> deviceAnnotationBounds(
     bold: true,
     baseline: true,
   );
-  final article = resolver.articles[component.articleId];
-  final function = component.electrical?.functionById(device.functionId);
-  final exportSubtitle = [
-    if (device.mode == OccurrenceMode.reference) 'Reference',
-    if (article?.specification.isNotEmpty ?? false)
-      article!.specification
-    else if (function != null)
-      function.name
-    else if (device.kind != null)
-      schematicKindName(device.kind!),
-  ].join(' · ');
-  final lines = [
-    ...wrapSchematicText(exportSubtitle, 42),
-    ...wrapSchematicText(component.description, 42),
-  ];
+  final lines = exportCaptionLines(
+    device,
+    component,
+    resolver.articles[component.articleId],
+  );
   final references = resolver.otherOccurrences(device);
   if (references.isNotEmpty) {
     lines.addAll(
@@ -367,13 +353,6 @@ List<DeviceCrossReference> layoutDeviceCrossReferences(
 ) {
   final targets = resolver.otherOccurrences(device);
   if (targets.isEmpty) return const [];
-  final geometry = geometryFor(device);
-  final bounds = rotatedBounds(
-    device.position,
-    geometry.width,
-    geometry.height,
-    device.rotation,
-  );
   final terminal =
       device.symbol is TerminalSymbolSpec
           ? TerminalSymbolGeometry(
@@ -382,7 +361,9 @@ List<DeviceCrossReference> layoutDeviceCrossReferences(
             quarterTurns: device.rotation ~/ 90,
           ).labelLayout()
           : null;
-  var x = terminal?.designationOrigin.x ?? bounds.x + bounds.width + 18;
+  var x =
+      terminal?.designationOrigin.x ??
+      SchematicCaptions.origin(symbolBounds(device)).dx;
   if (terminal == null) {
     for (final port in layoutPortAnnotations(resolver, device)) {
       if (port.bounds.right + 12 > x) x = port.bounds.right + 12;

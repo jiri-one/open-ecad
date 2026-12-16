@@ -54,7 +54,7 @@ Future<void> chooseTerminalTool(
     );
     return;
   }
-  owner.setTerminalTool(sides, stripId: strip?.id, newStrip: strip == null);
+  owner.setTerminalTool(sides, strip: strip);
 }
 
 Future<bool?> editTerminalDirections(
