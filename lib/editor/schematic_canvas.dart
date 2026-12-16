@@ -1729,8 +1729,6 @@ Offset _portPosition(
   return _offset(preview == null ? actual : actual + preview - device.position);
 }
 
-Rect _deviceRect(Device device) => symbolBounds(device).inflate(4);
-
 class _Scene {
   _Scene(this.sheet, this.project) {
     corners.addAll({for (final c in sheet.corners) c.id: c});
@@ -1767,7 +1765,7 @@ class _Scene {
     for (final (order, device) in sheet.devices.indexed) {
       devices[device.id] = device;
       deviceOrder[device.id] = order;
-      final bounds = _deviceRect(device);
+      final bounds = symbolBounds(device).inflate(4);
       deviceBounds[device.id] = bounds;
       var visible = bounds.inflate(45);
       for (final label
@@ -2543,23 +2541,19 @@ class _SchematicPainter extends CustomPainter {
           );
         }
       } else {
-        final textX = bounds.right + 14;
+        final origin = SchematicCaptions.origin(bounds.deflate(4));
         _label(
           canvas,
           scene.label(device),
-          Offset(textX, position.dy - 17),
+          origin,
           color: ink,
           size: 11,
           weight: FontWeight.w600,
         );
         _label(
           canvas,
-          scene.subtitle(device).isNotEmpty
-              ? scene.subtitle(device)
-              : device.kind == null
-              ? 'Obecný blok'
-              : schematicKindName(device.kind!),
-          Offset(textX, position.dy + 1),
+          SchematicCaptions.subtitle(device.kind, scene.subtitle(device)),
+          origin + SchematicCaptions.detailOffset,
           color: palette.muted,
           size: 8.5,
         );

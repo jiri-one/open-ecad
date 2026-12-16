@@ -71,20 +71,18 @@ class ProjectResolver {
   final Map<String, Component> components;
   final Map<String, MountingLayout> layouts;
   final Map<String, Sheet> sheets;
+  late final _strips = {for (final s in project.terminalStrips) s.id: s};
 
   StructureContext contextFor(Component component) =>
       component.terminal == null
           ? component.reference?.context ?? const StructureContext.empty()
-          : project
-                  .terminalStripById(component.terminal!.stripId)
-                  ?.reference
-                  .context ??
+          : _strips[component.terminal!.stripId]?.reference.context ??
               const StructureContext.empty();
 
   String fullDesignation(Component component) {
     final terminal = component.terminal;
     if (terminal == null) return component.designation ?? '';
-    final strip = project.terminalStripById(terminal.stripId);
+    final strip = _strips[terminal.stripId];
     return '${strip?.reference.full ?? '?'}:${terminal.number}';
   }
 
@@ -94,7 +92,7 @@ class ProjectResolver {
       return component.reference?.relativeTo(context) ??
           component.designation ??
           '';
-    final strip = project.terminalStripById(terminal.stripId);
+    final strip = _strips[terminal.stripId];
     return '${strip?.reference.relativeTo(context) ?? '?'}:${terminal.number}';
   }
 
@@ -102,13 +100,10 @@ class ProjectResolver {
       component.terminal == null
           ? component.reference?.key ??
               referenceKey(component.designation ?? '')
-          : '${project.terminalStripById(component.terminal!.stripId)?.reference.key}:${referenceKey(component.terminal!.number)}';
+          : '${_strips[component.terminal!.stripId]?.reference.key}:${referenceKey(component.terminal!.number)}';
 
   String terminalStripLabel(Component component) =>
-      project
-          .terminalStripById(component.terminal?.stripId ?? '')
-          ?.reference
-          .full ??
+      _strips[component.terminal?.stripId]?.reference.full ??
       fullDesignation(component);
 
   DimensionsMm dimensionsFor(Component component) {

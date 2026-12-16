@@ -193,20 +193,14 @@ List<String> _overlapDiagnostics(
     visual.dispose();
   }
   final terminalLabels = layoutTerminalLabels(resolver, sheet);
+  final captions = SchematicCaptions();
   for (final device in sheet.devices) {
-    final symbol = geometryFor(device);
-    final corners = [
-      for (final x in [-symbol.width / 2, symbol.width / 2])
-        for (final y in [-symbol.height / 2, symbol.height / 2])
-          device.position + Vec2(x, y).rotated(device.rotation),
-    ];
-    for (final p in corners) {
-      check(device.id, Rect.fromLTWH(p.x, p.y, 0, 0));
-    }
+    check(device.id, symbolBounds(device));
     for (final bounds in deviceAnnotationBounds(
       resolver,
       device,
       terminalLabels[device.id],
+      captions,
     )) {
       check(device.id, bounds);
     }

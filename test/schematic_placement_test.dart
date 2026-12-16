@@ -130,7 +130,7 @@ void main() {
         ascii.decode((await exporter.pdf(app.project)).take(4).toList()),
         '%PDF',
       );
-      app.setTerminalTool({PortSide.top, PortSide.bottom}, newStrip: true);
+      app.setTerminalTool({PortSide.top, PortSide.bottom}, strip: null);
       app.placeTerminal(const Vec2(340, 350));
       final all =
           layoutTerminalLabels(
@@ -153,7 +153,7 @@ void main() {
   test('copying terminals preserves separate strips and numbers in each', () {
     final app = _editor();
     app.placeTerminal(const Vec2(200, 200));
-    app.setTerminalTool({PortSide.top, PortSide.bottom}, newStrip: true);
+    app.setTerminalTool({PortSide.top, PortSide.bottom}, strip: null);
     app.placeTerminal(const Vec2(200, 300));
     final second = app.project.components.last;
     app.duplicateSelection();
@@ -183,6 +183,43 @@ void main() {
       '-X1:2',
       '-X2:4',
     ]);
+  });
+
+  test('a reused strip name cannot merge two copied strips', () {
+    final app = _editor();
+    app.placeTerminal(const Vec2(200, 200));
+    app.setTerminalTool({PortSide.top, PortSide.bottom}, strip: null);
+    app.placeTerminal(const Vec2(220, 200));
+    final fragment = SchematicFragment.capture(
+      project: app.project,
+      sheet: app.sheet,
+      selectedIds: app.sheet.devices.map((d) => d.id).toSet(),
+      sessionId: 'session',
+      instanceId: 'instance',
+      generation: 1,
+    );
+    final [first, second] = app.project.terminalStrips;
+    final moved = ComponentReference(
+      context: StructureContext(locationPath: ['OTHER']),
+      localDesignation: 'X1',
+    );
+    expect(
+      app.execute([
+        UpdateTerminalStrip(first.copyWith(reference: moved)),
+        UpdateTerminalStrip(second.copyWith(reference: first.reference)),
+      ], 'Rename'),
+      isTrue,
+    );
+    final paste = fragment.prepare(
+      project: app.project,
+      target: app.sheet,
+      sessionId: 'session',
+      instanceId: 'instance',
+      generation: 1,
+    );
+    final [a, b] = paste.preview.components;
+    expect(b.terminal!.stripId, second.id);
+    expect(a.terminal!.stripId, isNot(second.id));
   });
 
   test('rotated terminal columns regroup after moving a member', () {

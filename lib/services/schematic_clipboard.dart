@@ -372,27 +372,22 @@ class SchematicFragment {
           f.id: newId('function'),
     };
     final targetStrips = <String, TerminalStrip>{};
-    for (final c in data.components) {
-      TerminalAssignment? terminal;
-      if (c.terminal != null) {
-        final sourceId = c.terminal!.stripId;
-        final local =
-            data.terminalStripById(sourceId)!.reference.localDesignation;
-        var strip = targetStrips[sourceId];
-        if (strip == null && sameDocument) {
-          final existing = project.terminalStripById(sourceId);
-          if (existing?.reference.context == target.structure) strip = existing;
+    if (data.terminalStrips.isNotEmpty) {
+      final sourceIds = data.terminalStrips.map((s) => s.id).toSet();
+      final byName = <String, TerminalStrip>{};
+      // A renamed strip still belongs to its original ID, even if a name was reused.
+      for (final strip in project.terminalStrips) {
+        if (strip.reference.context != target.structure) continue;
+        if (sameDocument && sourceIds.contains(strip.id)) {
+          targetStrips[strip.id] = strip;
+        } else {
+          byName[referenceKey(strip.reference.localDesignation)] = strip;
         }
-        strip ??=
-            project.terminalStrips
-                .where(
-                  (s) =>
-                      s.reference.context == target.structure &&
-                      referenceKey(s.reference.localDesignation) ==
-                          referenceKey(local) &&
-                      !targetStrips.containsValue(s),
-                )
-                .firstOrNull;
+      }
+      for (final source in data.terminalStrips) {
+        if (targetStrips.containsKey(source.id)) continue;
+        final name = referenceKey(source.reference.localDesignation);
+        var strip = byName.remove(name);
         if (strip == null) {
           strip = TerminalStrip(
             id: newId('strip'),
@@ -408,8 +403,14 @@ class SchematicFragment {
           strips.add(strip);
           commands.add(AddTerminalStrip(strip));
         }
-        targetStrips[sourceId] = strip;
-        terminal = c.terminal!.copyWith(
+        targetStrips[source.id] = strip;
+      }
+    }
+    for (final c in data.components) {
+      TerminalAssignment? terminal;
+      if (c.terminal case final source?) {
+        final strip = targetStrips[source.stripId]!;
+        terminal = source.copyWith(
           stripId: strip.id,
           number: nextTerminalNumber(allocation(), strip),
         );
@@ -554,14 +555,7 @@ class SchematicFragment {
         for (final id in articleIds.values.toSet())
           project.articleById(id) ?? articles.firstWhere((a) => a.id == id),
       ],
-      terminalStrips: [
-        for (final id
-            in components
-                .map((c) => c.terminal?.stripId)
-                .whereType<String>()
-                .toSet())
-          project.terminalStripById(id) ?? strips.firstWhere((s) => s.id == id),
-      ],
+      terminalStrips: targetStrips.values.toList(),
       continuationLinks: [
         for (final id in linkIds.values.toSet())
           project.continuationLinkById(id) ??

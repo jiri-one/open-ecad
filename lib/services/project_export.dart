@@ -309,18 +309,6 @@ class ProjectExportService {
   }) {
     final component = resolver.components[device.componentId]!;
     final article = resolver.articles[component.articleId];
-    final geometry = geometryFor(device);
-    final bounds = rotatedBounds(
-      device.position,
-      geometry.width,
-      geometry.height,
-      device.rotation,
-    );
-    final labels = layoutPortAnnotations(resolver, device);
-    final labelX = labels.fold<double>(
-      bounds.x + bounds.width + 16,
-      (x, label) => math.max(x, label.bounds.right + 12),
-    );
     final buffer =
         StringBuffer()..writeln(
           '<g data-device="${_xml(device.id)}" transform="translate(${_n(device.position.x)} ${_n(device.position.y)}) rotate(${_n(device.rotation)})" stroke="#26374d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">',
@@ -360,6 +348,8 @@ class ProjectExportService {
         );
     }
     buffer.writeln('</g>');
+    final labels = layoutPortAnnotations(resolver, device);
+    final labelX = exportCaptionX(symbolBounds(device), labels);
     for (final label in labels) {
       final p = label.port.geometry.point;
       final r = label.bounds;
@@ -376,20 +366,7 @@ class ProjectExportService {
     buffer.writeln(
       '<text x="${_n(labelX)}" y="${_n(device.position.y - 5)}" font-size="12" font-weight="600">${_xml(resolver.fullDesignation(component))}</text>',
     );
-    final function = component.electrical?.functionById(device.functionId);
-    final subtitle = [
-      if (device.mode == OccurrenceMode.reference) 'Reference',
-      if (article?.specification.isNotEmpty ?? false)
-        article!.specification
-      else if (function != null)
-        function.name
-      else if (device.kind != null)
-        schematicKindName(device.kind!),
-    ].join(' · ');
-    final lines = [
-      ...wrapSchematicText(subtitle, 42),
-      ...wrapSchematicText(component.description, 42),
-    ];
+    final lines = exportCaptionLines(device, component, article);
     for (var i = 0; i < lines.length; i++) {
       buffer.writeln(
         '<text x="${_n(labelX)}" y="${_n(device.position.y + 11 + i * 13)}" font-size="9" fill="#526276">${_xml(lines[i])}</text>',
