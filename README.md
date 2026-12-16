@@ -148,9 +148,9 @@ cívku, kontakt s opakovaným pohledem, výstavbu a dva živé přehledy. Ukazuj
 Obsahuje záměrně otevřené připojovací body a neurčený materiál.
 Je sestavený přímo z kódu aplikace; uživatelské projektové soubory se nezveřejňují.
 
-Při návrhu výstavby používejte [zásady rozmístění v rozvaděči](docs/cabinet-layout.md):
-svorkovnice k místu vstupu kabelů a přístroje s největším ztrátovým teplem
-co nejvýše, se zachováním chladicích odstupů a přístupu pro zapojení.
+[Zásady rozmístění v rozvaděči](docs/cabinet-layout.md) popisují, jak zohlednit
+směr přívodů kabelů, ztrátové teplo a potřebné odstupy. Najdete v nich také
+postup pro seskupení svorek a kontrolu rozměrů a počtu dílů v kusovníku.
 
 ## Rámečky a razítko
 

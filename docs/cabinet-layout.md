@@ -3,6 +3,16 @@
 Montážní dispozice vychází ze směru přívodů kabelů a ze ztrátového tepla
 přístrojů. Samotné vměstnání obrysů na DIN lišty nestačí.
 
+## Papír a rámeček
+
+Nový montážní list dědí rámeček projektu. Open ECAD pro něj nejdřív zkusí
+A4 na šířku. Pokud se rámeček nevejde, zkusí A3 na šířku a pak rozměry
+existujících listů. Velikost výkresu při této volbě neposuzuje.
+
+Pro montážní výkres použijte obdélníkový rámeček s razítkem. Když se výstavba
+v potřebném měřítku nevejde, zvolte větší normalizovaný formát nebo rozdělte
+pohled do více listů. Obrys montážní desky kreslete uvnitř rámečku.
+
 ## Svorkovnice u vstupů kabelů
 
 Před rozmístěním přístrojů určete, kudy do skříně vstupují jednotlivé kabely.
@@ -15,6 +25,63 @@ koncovky, poloměry ohybu a přístup nástroje. Kabely nemají zbytečně proch
 přes přístroje. Vnitřní rozbočovací svorky lze umístit u zařízení, které
 propojují; od svorek vnějších kabelů je ve výkresu rozlište. Zachovejte potřebné
 oddělení obvodů a tras. Neznámý směr vstupu označte jako předpoklad k potvrzení.
+
+## Sestavení svorkovnice
+
+Nejdřív seskupte svorky podle obvodu, napětí a funkce připojení. Pojistkové
+držáky stejného napájení patří zpravidla k sobě. Společné označení svorkovnice
+samo o sobě svorky elektricky nepropojí.
+
+### Dorazy, přepážky a štítky
+
+- **Koncový doraz** mechanicky zajišťuje sestavu na DIN liště. Může nést
+  štítek následující svorkovnice. Na společné hranici počítejte doraz jednou.
+- **Koncová přepážka** zakrývá otevřený bok svorky tam, kde to vyžaduje výrobce.
+  Zkontrolujte profil sousedního dílu včetně krajních PE svorek. Doraz smí
+  přepážku nahradit jen při výrobcem potvrzené kompatibilitě a úplném zakrytí.
+- **Sousední svorky** mohou dosedat přímo na sebe i při různých potenciálech,
+  pokud to pro dané napětí a kombinaci dílů dovoluje výrobce. Změna artiklu
+  nebo potenciálu sama o sobě neurčuje polohu dorazu ani přepážky.
+
+V této sestavě mají dvě svorkovnice společný prostřední doraz.
+Štítky se čtou zleva doprava.
+
+```text
+doraz [-XA] | svorkovnice -XA | doraz [-XB] | svorkovnice -XB | doraz [konec]
+```
+
+Počet `n + 1` platí pro `n` sousedních svorkovnic s dorazem na každé hranici
+a na obou koncích sestavy. Při mezeře, vloženém přístroji nebo přechodu na
+další lištu spočítejte dorazy podle skutečného uspořádání každé části.
+
+### Napájení, ochranný vodič a rezervy
+
+U senzorových a vícepatrových svorek určete napájecí pozice a propojujte
+pouze patra se společným potenciálem. Pro konkrétní svorky ověřte rozteč,
+počet pólů, proudovou zatížitelnost a kompatibilitu hřebenů. Signály čidel
+a samostatně spínané výstupy ponechte oddělené.
+
+PE svorky seskupte na průběžné pospojené liště, pokud to dovolují kabelové
+trasy. Počítejte potřebné kontakty pro ochranné vodiče a výslovně uveďte
+rezervu. U každé lišty ověřte její pospojení i to, zda zvolená svorka
+zajišťuje výrobcem deklarovaný ochranný kontakt s lištou. Mechanický doraz
+ochranný kontakt nenahrazuje.
+
+## Kontrola rozměrů a kusovníku
+
+1. Sepište skutečné pořadí dílů na každé liště. Sečtěte katalogové šířky
+   svorek a dorazů, tloušťky přepážek a mezery. Ověřte prostor pro hřebeny,
+   montáž a ohyb vodičů. Chybějící rozměry označte k ověření.
+2. Každé fyzické tělo započítejte jednou, i když má několik pater nebo se
+   objevuje ve více pohledech. Rozvinutý přehled více lišt zachovává skutečné
+   montážní hranice. Zkontrolujte dorazy, přepážky, štítky, napájecí pozice,
+   hřebeny a samostatné pojistkové vložky.
+3. Oddělte osazené rezervní svorky, volné náhradní kusy a přebytek z balení.
+   Osazená rezerva sama nepřidává vstup ani výstup řídicího systému.
+
+Příslušenství a izolovaná patra kontrolujte podle dokumentace výrobce.
+Asistent umí vložit průchozí svorku s jedním vodivým uzlem. Dorazy, přepážky
+ani hřebeny nezastupujte elektrickými značkami svorek.
 
 ## Přístroje podle ztrátového tepla
 
@@ -42,5 +109,5 @@ hloubku, přístup ke svorkám a konektorům a dostatečné návrhové délky vo
 Po přesunu přístrojů aktualizujte všechny pohledy a navazující podklady.
 
 Open ECAD umožňuje ruční montážní návrh. Současný validátor ověřuje integritu
-dokumentu a konektivitu; tyto zásady rozmístění ani teplotní bilanci
-automaticky neposuzuje. Autor je musí uplatnit při návrhu a přejímce.
+dokumentu a konektivitu. Rozmístění, kompatibilitu příslušenství a teplotní
+bilanci musí autor ověřit při návrhu a přejímce.
