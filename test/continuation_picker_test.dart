@@ -195,14 +195,16 @@ EcadProject _smallProject() => EcadProject(
 );
 
 void main() {
+  const family = 'PickerReadability';
+  setUpAll(() async {
+    await (FontLoader(family)
+      ..addFont(rootBundle.load('assets/fonts/NotoSans-Regular.ttf'))).load();
+  });
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets(
     'combined system and app magnification leaves a usable result viewport',
     (tester) async {
-      const family = 'PickerReadability';
-      await (FontLoader(family)
-        ..addFont(rootBundle.load('assets/fonts/NotoSans-Regular.ttf'))).load();
       tester.view.physicalSize = const Size(960, 640);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
