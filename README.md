@@ -304,7 +304,9 @@ V panelu **Značky** jsou symboly seskupené podle funkce. Filtry **1f** a **3f*
 nabízejí jednopólové a třípólové varianty jističů a odpojovačů. Hledat lze
 i bez diakritiky, například `jistic 3f`. Náhled se přichytí k rastru po
 10 jednotkách. Při oddálení se část bodů mřížky skryje. Když se zobrazí
-**OBSAZENO**, posuňte kurzor na volné místo.
+**OBSAZENO**, posuňte kurzor na volné místo. Upozornění platí také při
+přesunu a vkládání ze schránky. Po kliknutí na obsazené místo zůstane
+náhled ze schránky aktivní, takže nemusíte znovu stisknout Ctrl+V.
 
 U značky **Svorka** zvolte svorkovnici a směry vývodů. Nová svorkovnice
 vznikne s první vloženou svorkou. Každým dalším kliknutím vložíte další
@@ -314,7 +316,8 @@ použijte rozteč 20 jednotek. Vkládání ukončíte klávesou **Esc**.
 Označení svorkovnice se vykreslí jednou na začátku souvislé řady, a to
 i v PDF a SVG. Dvojklikem na první svorku otevřete vlastnosti. Volbu
 **Skrýt označení svorkovnice** potvrďte tlačítkem **Použít vlastnosti**.
-Čísla svorek, zapojení a kusovník zůstanou zachované. Tlačítkem
+Nastavení patří konkrétní svorce. Pokud před ni vložíte další svorku,
+začátek řady se změní. Čísla svorek, zapojení a kusovník zůstanou zachované. Tlačítkem
 **Vybrat svorkovnici na listu** vyberete všechny její značky pro společný přesun.
 
 ## Kopírování a historie úprav

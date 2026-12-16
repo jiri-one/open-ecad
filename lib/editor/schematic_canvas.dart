@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data' show Float32List;
 import 'dart:ui' as ui;
 
 import 'package:ecad_core/ecad_core.dart';
@@ -543,6 +544,47 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
   Vec2 _pastePoint(Offset world) {
     final anchor = widget.pastePreview?.anchor ?? Vec2.zero;
     return anchor + _drawingPoint(world - _offset(anchor));
+  }
+
+  bool get _blockedPreview {
+    final preview = widget.pastePreview,
+        source = _pasteScene,
+        position = _pastePosition;
+    if (preview != null && source != null && position != null) {
+      return _scene.occupancy.blocksPaste(
+        source.occupancy,
+        _offset(position - preview.anchor),
+      );
+    }
+    return _previewPositions.isNotEmpty &&
+        _scene.occupancy.blocksMove(_previewPositions);
+  }
+
+  Widget _placementHint(BuildContext context, bool blocked) {
+    final colors = Theme.of(context).colorScheme;
+    return Positioned(
+      left: 12,
+      top: 12,
+      child: IgnorePointer(
+        child: Card(
+          color: blocked ? colors.errorContainer : null,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              blocked
+                  ? 'OBSAZENO · Zvolte volné místo'
+                  : 'Kliknutím vložit · ${widget.shortcuts.labelFor(EditorCommand.cancelTool)} zrušit',
+              style: blocked ? TextStyle(color: colors.onErrorContainer) : null,
+              key: ValueKey(
+                widget.pastePreview == null
+                    ? 'move-preview'
+                    : 'clipboard-preview',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   _SchematicPainter? get _pastePainter {
@@ -1479,6 +1521,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
         }
         final selected =
             _drag == _DragKind.marquee ? _marqueeSelection : widget.selectedIds;
+        final blocked = _blockedPreview;
         return CanvasHoverOverlay(
           contextIdentity: widget.documentIdentity ?? widget.controller,
           info:
@@ -1650,22 +1693,8 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
                                   _scene.documentPage!.diagnostics,
                                 ),
                               ),
-                            if (widget.pastePreview != null)
-                              Positioned(
-                                left: 12,
-                                top: 12,
-                                child: IgnorePointer(
-                                  child: Card(
-                                    child: Padding(
-                                      padding: EdgeInsets.all(8),
-                                      child: Text(
-                                        'Kliknutím vložit · ${widget.shortcuts.labelFor(EditorCommand.cancelTool)} zrušit',
-                                        key: ValueKey('clipboard-preview'),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
+                            if (widget.pastePreview != null || blocked)
+                              _placementHint(context, blocked),
                             if (_continuationFocus != null)
                               Positioned(
                                 left:
@@ -1804,6 +1833,7 @@ class _Scene {
   final Map<String, ConnectionCorner> corners = {};
   late final ProjectResolver? resolver =
       project == null ? null : ProjectResolver(project!);
+  ({(Rect, double, double) key, Float32List points})? grid;
   late final occupancy = SchematicOccupancy(sheet, resolver);
   late final terminalLabels =
       resolver == null
@@ -2381,25 +2411,37 @@ class _SchematicPainter extends CustomPainter {
           ..color = palette.grid
           ..strokeWidth = (palette.highContrast ? 0.6 : 1.0) / zoom
           ..strokeCap = StrokeCap.round;
-    final points = <Offset>[];
-    for (var y = startY; y < area.bottom; y += spacing) {
-      for (var x = startX; x < area.right; x += spacing) {
-        if (palette.highContrast) {
-          final arm = 1.5 / zoom;
-          points.addAll([
-            Offset(x - arm, y),
-            Offset(x + arm, y),
-            Offset(x, y - arm),
-            Offset(x, y + arm),
-          ]);
-        } else {
-          points.add(Offset(x, y));
+    final arm = palette.highContrast ? 1.5 / zoom : 0.0;
+    final key = (area, spacing, arm);
+    if (scene.grid?.key != key) {
+      final columns = ((area.right - startX) / spacing).ceil();
+      final rows = ((area.bottom - startY) / spacing).ceil();
+      if (columns <= 0 || rows <= 0) return;
+      final points = Float32List(
+        columns * rows * (palette.highContrast ? 8 : 2),
+      );
+      var i = 0;
+      for (var row = 0; row < rows; row++) {
+        final y = startY + row * spacing;
+        for (var column = 0; column < columns; column++) {
+          final x = startX + column * spacing;
+          points[i++] = x - arm;
+          points[i++] = y;
+          if (palette.highContrast) {
+            points[i++] = x + arm;
+            points[i++] = y;
+            points[i++] = x;
+            points[i++] = y - arm;
+            points[i++] = x;
+            points[i++] = y + arm;
+          }
         }
       }
+      scene.grid = (key: key, points: points);
     }
-    canvas.drawPoints(
+    canvas.drawRawPoints(
       palette.highContrast ? ui.PointMode.lines : ui.PointMode.points,
-      points,
+      scene.grid!.points,
       paint,
     );
   }

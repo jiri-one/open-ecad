@@ -77,6 +77,46 @@ void main() {
         .setMockMethodCallHandler(SystemChannels.platform, null),
   );
 
+  testWidgets(
+    'a blocked paste can be moved and retried without another Ctrl V',
+    (tester) async {
+      final app = continuationController(continuationProject(sameSheet: 0));
+      await mountContinuations(tester, app);
+      app.select({'symbol'});
+      await tester.pump();
+      await shortcut(tester, LogicalKeyboardKey.keyC);
+      await shortcut(tester, LogicalKeyboardKey.keyV);
+      await tester.pumpAndSettle();
+      final original = app.project;
+      final preview = app.pastePreview!;
+      final target = continuationPoint(tester, app, preview.anchor);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: target - const Offset(30, 0));
+      await mouse.moveTo(target);
+      await tester.pump();
+      expect(find.textContaining('OBSAZENO'), findsOneWidget);
+      await mouse.down(target);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(app.project, same(original));
+      expect(app.pastePreview, same(preview));
+      final free = continuationPoint(tester, app, const Vec2(1350, 900));
+      await mouse.moveTo(free);
+      await tester.pump();
+      expect(find.textContaining('OBSAZENO'), findsNothing);
+      await mouse.down(free);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(app.sheet.devices, hasLength(2));
+      expect(app.pastePreview, isNull);
+      expect(reads, 1);
+      app.undo();
+      expect(app.sheet.devices, hasLength(1));
+      await mouse.removePointer();
+      await unmountContinuations(tester);
+    },
+  );
+
   for (final grid in [true, false]) {
     testWidgets(
       'paste preserves relative geometry with off-grid graphics, grid: $grid',
