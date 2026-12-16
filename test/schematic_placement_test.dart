@@ -28,6 +28,27 @@ EditorController _editor() {
   return app;
 }
 
+SchematicFragment _copy(EditorController app, Iterable<Device> devices) =>
+    SchematicFragment.capture(
+      project: app.project,
+      sheet: app.sheet,
+      selectedIds: devices.map((device) => device.id).toSet(),
+      sessionId: 'session',
+      instanceId: 'instance',
+      generation: 1,
+    );
+
+ClipboardPlacement _preparePaste(
+  EditorController app,
+  SchematicFragment fragment,
+) => fragment.prepare(
+  project: app.project,
+  target: app.sheet,
+  sessionId: 'session',
+  instanceId: 'instance',
+  generation: 1,
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
@@ -74,21 +95,8 @@ void main() {
     app.moveSelection(devices: {terminal.id: fuse.position}, graphics: {});
     expect(app.project, same(original));
     expect(app.status, occupiedMessage);
-    final fragment = SchematicFragment.capture(
-      project: original,
-      sheet: app.sheet,
-      selectedIds: {terminal.id},
-      sessionId: 'session',
-      instanceId: 'instance',
-      generation: 1,
-    );
-    final paste = fragment.prepare(
-      project: original,
-      target: app.sheet,
-      sessionId: 'session',
-      instanceId: 'instance',
-      generation: 1,
-    );
+    final fragment = _copy(app, [terminal]);
+    final paste = _preparePaste(app, fragment);
     expect(app.execute(paste.commandsAt(fuse.position), 'Paste'), isFalse);
     expect(app.project, same(original));
     app.moveDevices({fuse.id: terminal.position, terminal.id: fuse.position});
@@ -160,21 +168,8 @@ void main() {
     expect(app.resolver.fullDesignation(app.project.components.last), '-X2:2');
     final copy = app.duplicateInventoryComponent(second)!;
     expect(app.resolver.fullDesignation(copy), '-X2:3');
-    final fragment = SchematicFragment.capture(
-      project: app.project,
-      sheet: app.sheet,
-      selectedIds: app.sheet.devices.take(2).map((d) => d.id).toSet(),
-      sessionId: 'session',
-      instanceId: 'instance',
-      generation: 1,
-    );
-    final paste = fragment.prepare(
-      project: app.project,
-      target: app.sheet,
-      sessionId: 'session',
-      instanceId: 'instance',
-      generation: 1,
-    );
+    final fragment = _copy(app, app.sheet.devices.take(2));
+    final paste = _preparePaste(app, fragment);
     expect(
       app.execute(paste.commandsAt(const Vec2(600, 200)), 'Paste'),
       isTrue,
@@ -190,14 +185,7 @@ void main() {
     app.placeTerminal(const Vec2(200, 200));
     app.setTerminalTool({PortSide.top, PortSide.bottom}, strip: null);
     app.placeTerminal(const Vec2(220, 200));
-    final fragment = SchematicFragment.capture(
-      project: app.project,
-      sheet: app.sheet,
-      selectedIds: app.sheet.devices.map((d) => d.id).toSet(),
-      sessionId: 'session',
-      instanceId: 'instance',
-      generation: 1,
-    );
+    final fragment = _copy(app, app.sheet.devices);
     final [first, second] = app.project.terminalStrips;
     final moved = ComponentReference(
       context: StructureContext(locationPath: ['OTHER']),
@@ -210,13 +198,7 @@ void main() {
       ], 'Rename'),
       isTrue,
     );
-    final paste = fragment.prepare(
-      project: app.project,
-      target: app.sheet,
-      sessionId: 'session',
-      instanceId: 'instance',
-      generation: 1,
-    );
+    final paste = _preparePaste(app, fragment);
     final [a, b] = paste.preview.components;
     expect(b.terminal!.stripId, second.id);
     expect(a.terminal!.stripId, isNot(second.id));
