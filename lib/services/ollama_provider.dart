@@ -62,6 +62,11 @@ class OllamaProvider {
                       'Selection operations refer to the supplied selected IDs. Never invent a selection. '
                       'Use motor_branch for a single-line supply, breaker, contactor, motor and protective earth branch. '
                       'Devices are occurrences of physical components. Rename changes the shared component; duplicate creates a new physical component. Earth is a continuation marker, not a component. Device coordinates are optional; omit them for automatic placement. '
+                      'Use insert_device with kind terminal for one feed-through terminal. '
+                      'For an explicit terminal designation, use the local strip and number, e.g. X9:7. '
+                      'Strip membership alone does not connect terminals electrically. '
+                      'End clamps, end plates, bridges and multiple isolated levels in one terminal are unsupported. '
+                      'Never simulate them with terminal symbols or merge isolated connections. '
                       'No engineering calculations, code, shell commands, external tools or file operations are available. '
                       'If unsupported or ambiguous, return actions: [] and explain in Czech. '
                       'Write a concise Czech label and message describing the actual proposal.',

@@ -563,6 +563,41 @@ void main() {
       },
     );
 
+    test('unsupported strip accessories leave the drawing unchanged', () async {
+      const message = 'Koncové dorazy nelze vložit jako elektrické svorky.';
+      final client = MockClient((request) async {
+        final messages = jsonDecode(request.body)['messages'] as List;
+        final instructions = messages.first['content'] as String;
+        expect(instructions, contains('X9:7'));
+        expect(instructions, contains('End clamps'));
+        return http.Response(
+          jsonEncode({
+            'message': {
+              'content': jsonEncode({
+                'label': 'Dorazy',
+                'message': message,
+                'actions': [],
+              }),
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+      addTearDown(client.close);
+      final proposal = await AssistantService(
+        httpClient: client,
+      ).proposeWithOllama(
+        'Přidej koncové dorazy svorkovnice.',
+        project: project,
+        sheetId: 'sheet_power',
+        settings: const AiProviderSettings(),
+      );
+      expect(proposal.canApply, isFalse);
+      expect(proposal.commands, isEmpty);
+      expect(proposal.message, contains(message));
+    });
+
     test('model output never escapes the command allowlist', () async {
       final service = AssistantService(
         httpClient: MockClient(
