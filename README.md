@@ -298,6 +298,25 @@ Navigace nemění dokument ani historii úprav. Odkazy vycházejí z identity
 komponenty; stejný text označení na samostatných kusech ani grafický import
 PDF je automaticky nepropojí.
 
+## Vkládání značek a svorek
+
+V panelu **Značky** jsou symboly seskupené podle funkce. Filtry **1f** a **3f**
+nabízejí jednopólové a třípólové varianty jističů a odpojovačů. Hledat lze
+i bez diakritiky, například `jistic 3f`. Náhled se přichytí k rastru po
+10 jednotkách. Při oddálení se část bodů mřížky skryje. Když se zobrazí
+**OBSAZENO**, posuňte kurzor na volné místo.
+
+U značky **Svorka** zvolte svorkovnici a směry vývodů. Nová svorkovnice
+vznikne s první vloženou svorkou. Každým dalším kliknutím vložíte další
+samostatně číslovanou svorku. Pro přímé napojení na třípólovou značku
+použijte rozteč 20 jednotek. Vkládání ukončíte klávesou **Esc**.
+
+Označení svorkovnice se vykreslí jednou na začátku souvislé řady, a to
+i v PDF a SVG. Dvojklikem na první svorku otevřete vlastnosti. Volbu
+**Skrýt označení svorkovnice** potvrďte tlačítkem **Použít vlastnosti**.
+Čísla svorek, zapojení a kusovník zůstanou zachované. Tlačítkem
+**Vybrat svorkovnici na listu** vyberete všechny její značky pro společný přesun.
+
 ## Kopírování a historie úprav
 
 Schránka kresby kopíruje vybrané značky, přístroje, grafiku, spojovací rohy a

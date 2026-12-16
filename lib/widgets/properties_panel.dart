@@ -354,6 +354,10 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
         component.designation,
   );
   late final description = TextEditingController(text: component.description);
+  late bool hideStripLabel = switch (widget.device.symbol) {
+    TerminalSymbolSpec s => s.hideStripLabel,
+    _ => false,
+  };
   late final x = TextEditingController(text: decimal(widget.device.position.x));
   late final y = TextEditingController(text: decimal(widget.device.position.y));
   String? error;
@@ -368,6 +372,10 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
   void save() {
     try {
       final next = widget.device.copyWith(
+        symbol: switch (widget.device.symbol) {
+          TerminalSymbolSpec s => s.copyWith(hideStripLabel: hideStripLabel),
+          _ => null,
+        },
         position: Vec2(
           double.parse(x.text.replaceAll(',', '.')),
           double.parse(y.text.replaceAll(',', '.')),
@@ -432,6 +440,35 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
           component.terminal == null ? 'Označení' : 'Číslo svorky',
           designation,
         ),
+        if (device.symbol is TerminalSymbolSpec) ...[
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('Skrýt označení svorkovnice'),
+            subtitle: const Text('U této svorky na začátku řady'),
+            value: hideStripLabel,
+            onChanged: (value) => setState(() => hideStripLabel = value!),
+          ),
+          OutlinedButton(
+            onPressed: () {
+              if (app.activeSheetId != widget.sheetId) return;
+              if (ModalRoute.of(context) is DialogRoute) Navigator.pop(context);
+              final resolver = app.resolver;
+              final strip = component.terminal!.stripId;
+              app.cancelTool();
+              app.select({
+                for (final member in app.sheet.devices)
+                  if (resolver
+                          .components[member.componentId]
+                          ?.terminal
+                          ?.stripId ==
+                      strip)
+                    member.id,
+              });
+            },
+            child: const Text('Vybrat svorkovnici na listu'),
+          ),
+        ],
         const SizedBox(height: 12),
         formField('Popis', description),
         const SizedBox(height: 12),

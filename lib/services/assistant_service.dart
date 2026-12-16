@@ -979,8 +979,13 @@ class _CommandBuilder {
               device.kind == null
                   ? 'A'
                   : SymbolCatalog.definitionFor(device.kind!).prefix;
-          final strip =
-              component.terminal == null ? null : _stripForInsertion();
+          TerminalStrip? strip;
+          if (component.terminal case final terminal?) {
+            strip = _strips.where((s) => s.id == terminal.stripId).firstOrNull;
+            if (strip?.reference.context != sheet.structure) {
+              strip = _stripForInsertion();
+            }
+          }
           final terminals = {
             for (final t
                 in component.electrical?.terminals ?? <ComponentTerminal>[])

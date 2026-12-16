@@ -192,6 +192,7 @@ List<String> _overlapDiagnostics(
     check(graphic.id, visual.bounds);
     visual.dispose();
   }
+  final terminalLabels = layoutTerminalLabels(resolver, sheet);
   for (final device in sheet.devices) {
     final symbol = geometryFor(device);
     final corners = [
@@ -202,7 +203,11 @@ List<String> _overlapDiagnostics(
     for (final p in corners) {
       check(device.id, Rect.fromLTWH(p.x, p.y, 0, 0));
     }
-    for (final bounds in deviceAnnotationBounds(resolver, device)) {
+    for (final bounds in deviceAnnotationBounds(
+      resolver,
+      device,
+      terminalLabels[device.id],
+    )) {
       check(device.id, bounds);
     }
   }

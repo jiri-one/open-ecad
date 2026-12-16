@@ -21,7 +21,7 @@ import '../widgets/recovery_dialog.dart';
 import '../widgets/pdf_frame_import_dialog.dart';
 import '../widgets/inventory.dart';
 import '../widgets/diagnostic_text.dart';
-import '../widgets/terminal_symbol_dialog.dart';
+import '../widgets/terminal_editor.dart';
 import '../widgets/continuation_editor.dart';
 import '../widgets/continuation_picker.dart';
 import '../widgets/edit_history.dart';
@@ -1021,6 +1021,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                       app.createGraphic,
                                                   onPlaceDevice:
                                                       app.placeDevice,
+                                                  onPlacementError:
+                                                      app.reportStatus,
                                                   onConnect: app.connect,
                                                   onDeleteWire: app.deleteWire,
                                                   onEditDevice:
@@ -1504,18 +1506,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     ),
   );
 
-  Future<void> _terminalTool() async {
-    final owner = app, generation = app.documentGeneration;
-    final sides = await showTerminalSymbolDialog(
-      context,
-      initialSides: owner.terminalSides,
-      title: 'Vložit průchozí svorku',
-    );
-    if (sides != null && owner.isDocumentCurrent(generation)) {
-      owner.setTerminalTool(sides);
-    }
-  }
-
   Widget _toolGroupMenu({bool showLabel = true}) => PopupMenuButton<Object>(
     tooltip: 'Sada nástrojů',
     padding: EdgeInsets.zero,
@@ -1530,7 +1520,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       } else {
         switch (value) {
           case 'terminal':
-            _terminalTool();
+            chooseTerminalTool(context, app);
           case 'continuation':
             startContinuation();
           case 'follow':
@@ -1696,7 +1686,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       _barButton(
         Icons.radio_button_unchecked,
         'Svorka · 1–4 směry',
-        _terminalTool,
+        () => chooseTerminalTool(context, app),
         selected:
             app.mode == CanvasMode.place &&
             app.placingKind == DeviceKind.terminal,

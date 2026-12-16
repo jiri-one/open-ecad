@@ -282,6 +282,98 @@ void main() {
   );
 
   testWidgets(
+    'terminal tool starts a strip with its first placement and resumes an existing one',
+    (tester) async {
+      final app = EditorController(
+        initialProject: structuredScene(),
+        persistence: ui.MemoryPersistence(),
+      );
+      addTearDown(app.dispose);
+      await ui.mountEditor(tester, app);
+      app.placeTerminal(const Vec2(800, 450));
+      await tester.pumpAndSettle();
+      final first = app.project.terminalStrips.single;
+      final initial = app.project;
+      final tool = findTooltip('Svorka · 1–4 směry');
+      final strips = find.descendant(
+        of: find.byType(TerminalSymbolDialog),
+        matching: find.byType(DropdownButtonFormField<String>),
+      );
+      Future<void> choose(String name) async {
+        await tester.tap(strips);
+        await tester.pumpAndSettle();
+        await ui.click(tester, name);
+      }
+
+      await tester.tap(tool);
+      await tester.pumpAndSettle();
+      expect(find.text('Číslo další svorky: 2'), findsOneWidget);
+      await choose('Nová svorkovnice =FUNC+ROOM/1-X2');
+      await ui.click(tester, 'Zrušit');
+      expect(app.project, same(initial));
+      expect(app.insertionStrip, first);
+
+      await tester.tap(tool);
+      await tester.pumpAndSettle();
+      await choose('Nová svorkovnice =FUNC+ROOM/1-X2');
+      await ui.click(tester, 'Uložit');
+      expect(app.project, same(initial));
+      final center = tester.getCenter(find.byType(SchematicCanvas));
+      await tester.tapAt(center + const Offset(-180, 130));
+      await tester.pumpAndSettle();
+      final second = app.project.terminalStrips.last;
+      expect(second.reference.full, '=FUNC+ROOM/1-X2');
+      expect(app.project.components.last.terminal!.stripId, second.id);
+      expect(app.project.components.last.terminal!.number, '1');
+      app.undo();
+      expect(app.project.terminalStrips.single.id, first.id);
+      app.redo();
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.hintText == 'Hledat příkaz…',
+        ),
+        'svork',
+      );
+      await tester.pumpAndSettle();
+      await ui.click(tester, 'Vložit svorku…');
+      expect(find.text(second.reference.full), findsOneWidget);
+      await choose(first.reference.full);
+      await ui.click(tester, 'Uložit');
+      await tester.tapAt(center + const Offset(180, 130));
+      await tester.pumpAndSettle();
+      expect(app.project.terminalStrips, hasLength(2));
+      expect(app.project.components.last.terminal!.stripId, first.id);
+      expect(app.project.components.last.terminal!.number, '2');
+    },
+  );
+
+  testWidgets('terminal choice cannot carry over to another sheet', (
+    tester,
+  ) async {
+    final app = EditorController(
+      initialProject: structuredScene(),
+      persistence: ui.MemoryPersistence(),
+    );
+    addTearDown(app.dispose);
+    await ui.mountEditor(tester, app);
+    await tester.tap(findTooltip('Svorka · 1–4 směry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nová svorkovnice =FUNC+ROOM/1-X1'), findsOneWidget);
+    app.setSheet('other');
+    await tester.pumpAndSettle();
+    await ui.click(tester, 'Uložit');
+    expect(app.mode, CanvasMode.select);
+    expect(app.project.terminalStrips, isEmpty);
+    expect(app.status, contains('Zvolte svorkovnici znovu'));
+  });
+
+  testWidgets(
     'toolbar inserts a circular terminal and the symbol edits directions without creating pieces',
     (tester) async {
       final app = EditorController(

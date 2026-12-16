@@ -278,8 +278,11 @@ class ProjectExportService {
     for (final marker in sheet.continuations) {
       buffer.write(_continuationSvg(resolver, sheet, marker, links: links));
     }
+    final terminalLabels = layoutTerminalLabels(resolver, sheet);
     for (final device in sheet.devices) {
-      buffer.write(_deviceSvg(resolver, device, links: links));
+      buffer.write(
+        _deviceSvg(resolver, device, terminalLabels[device.id], links: links),
+      );
     }
     for (final corner in sheet.corners) {
       buffer.writeln(
@@ -300,7 +303,8 @@ class ProjectExportService {
 
   String _deviceSvg(
     ProjectResolver resolver,
-    Device device, {
+    Device device,
+    List<TerminalLabel>? terminalLabels, {
     _PdfPageLinks? links,
   }) {
     final component = resolver.components[device.componentId]!;
@@ -328,12 +332,17 @@ class ProjectExportService {
           center: device.position,
           quarterTurns: device.rotation ~/ 90,
         );
-        final label = terminal.labelLayout();
+        final texts =
+            terminalLabels!
+                .map(
+                  (label) =>
+                      '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="${_n(label.size)}"${label.bold ? ' font-weight="600"' : ''}>${_xml(label.text)}</text>',
+                )
+                .join();
         return '<g data-device="${_xml(device.id)}" stroke="#26374d" stroke-width="1.6" fill="none">'
             '${terminal.arms.map((a) => '<line x1="${_n(a.start.x)}" y1="${_n(a.start.y)}" x2="${_n(a.end.x)}" y2="${_n(a.end.y)}"/>').join()}'
             '<circle cx="${_n(terminal.center.x)}" cy="${_n(terminal.center.y)}" r="${_n(terminal.radius)}" fill="#ffffff"/>'
-            '</g><text x="${_n(label.designationOrigin.x)}" y="${_n(label.designationOrigin.y + 10)}" font-size="11">${_xml(resolver.terminalStripLabel(component))}</text>'
-            '<text x="${_n(label.numberOrigin.x)}" y="${_n(label.numberOrigin.y + 10)}" font-size="11">${_xml(component.terminal!.number)}</text>'
+            '</g>$texts'
             '${_deviceReferencesSvg(resolver, device, links: links)}';
       case BuiltinSymbolSpec(:final kind):
         buffer.write(
@@ -354,13 +363,9 @@ class ProjectExportService {
     for (final label in labels) {
       final p = label.port.geometry.point;
       final r = label.bounds;
-      buffer
-        ..writeln(
-          '<circle cx="${_n(p.x)}" cy="${_n(p.y)}" r="2.4" fill="#ffffff" stroke="#26374d" stroke-width="1"/>',
-        )
-        ..writeln(
-          '<rect x="${_n(r.left)}" y="${_n(r.top)}" width="${_n(r.width)}" height="${_n(r.height)}" fill="#ffffff"/>',
-        );
+      buffer.writeln(
+        '<circle cx="${_n(p.x)}" cy="${_n(p.y)}" r="2.4" fill="#ffffff" stroke="#26374d" stroke-width="1"/>',
+      );
       final lines = label.text.split('\n');
       for (var i = 0; i < lines.length; i++) {
         buffer.writeln(

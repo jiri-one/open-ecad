@@ -1,0 +1,22 @@
+name: Assign issues from JirkaS200
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  assign:
+    if: github.repository_id == '1418731233' && github.event.issue.user.id == 342505062
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add the repository owner as an assignee
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER/assignees" \
+            -f "assignees[]=$GITHUB_REPOSITORY_OWNER" --jq '.assignees[].login' |
+            grep -Fx "$GITHUB_REPOSITORY_OWNER"

@@ -5,6 +5,58 @@ import 'inventory.dart';
 import 'structure_fields.dart';
 import 'terminal_symbol_dialog.dart';
 
+Future<void> chooseTerminalTool(
+  BuildContext context,
+  EditorController owner,
+) async {
+  final generation = owner.documentGeneration;
+  final project = owner.project;
+  final sheetId = owner.activeSheetId;
+  final newDesignation = owner.nextStripDesignation;
+  var strip = owner.insertionStrip;
+  final sides = await showTerminalSymbolDialog(
+    context,
+    initialSides: owner.terminalSides,
+    title: 'Vložit průchozí svorku',
+    stripSelector: StatefulBuilder(
+      builder:
+          (context, refresh) => DropdownButtonFormField<String>(
+            initialValue: strip?.id ?? '',
+            itemHeight: null,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: 'Svorkovnice',
+              helperText:
+                  strip == null
+                      ? 'Vznikne vložením první svorky.'
+                      : 'Číslo další svorky: ${nextTerminalNumber(project, strip!)}',
+            ),
+            items: [
+              for (final existing in project.terminalStrips)
+                DropdownMenuItem(
+                  value: existing.id,
+                  child: Text(existing.reference.full),
+                ),
+              DropdownMenuItem(
+                value: '',
+                child: Text('Nová svorkovnice $newDesignation'),
+              ),
+            ],
+            onChanged:
+                (id) => refresh(() => strip = project.terminalStripById(id!)),
+          ),
+    ),
+  );
+  if (sides == null || !owner.isDocumentCurrent(generation)) return;
+  if (owner.activeSheetId != sheetId || owner.project != project) {
+    owner.reportStatus(
+      'Projekt nebo list se změnil. Zvolte svorkovnici znovu.',
+    );
+    return;
+  }
+  owner.setTerminalTool(sides, stripId: strip?.id, newStrip: strip == null);
+}
+
 Future<bool?> editTerminalDirections(
   BuildContext context,
   EditorController owner,

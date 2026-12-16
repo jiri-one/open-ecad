@@ -344,6 +344,24 @@ Wire _wire(String id, Device from, String fromPort, Device to, String toPort) =>
       to: TerminalRef(deviceId: to.id, portId: toPort),
     );
 
+Future<(EditorController, Finder)> _openLibrary(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(1440, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final app = EditorController();
+  addTearDown(app.dispose);
+  await tester.pumpWidget(OpenEcadApp(controller: app));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(Tab, 'Značky'));
+  await tester.pumpAndSettle();
+  final search = find.byWidgetPredicate(
+    (widget) =>
+        widget is TextField && widget.decoration?.hintText == 'Najít symbol…',
+  );
+  return (app, search);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -562,20 +580,7 @@ void main() {
   testWidgets('library finds, describes and places the new symbols', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1440, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final app = EditorController();
-    addTearDown(app.dispose);
-    await tester.pumpWidget(OpenEcadApp(controller: app));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(Tab, 'Značky'));
-    await tester.pumpAndSettle();
-    final search = find.byWidgetPredicate(
-      (widget) =>
-          widget is TextField && widget.decoration?.hintText == 'Najít symbol…',
-    );
+    final (app, search) = await _openLibrary(tester);
     for (final (query, labels, subtitle) in [
       (
         'třípól',
@@ -626,6 +631,69 @@ void main() {
     expect(app.sheet.deviceById(placed.id)!.rotation, 90);
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(milliseconds: 500));
+  });
+
+  testWidgets('library groups symbols and filters actual pole variants', (
+    tester,
+  ) async {
+    final (app, search) = await _openLibrary(tester);
+    expect(find.text('Napájení a pohony'), findsOneWidget);
+    expect(find.text('Jištění a odpojování'), findsOneWidget);
+    for (final (filter, breaker, disconnector, poles) in [
+      ('1f', DeviceKind.breaker, DeviceKind.disconnector, '1P'),
+      (
+        '3f',
+        DeviceKind.threePoleBreaker,
+        DeviceKind.threePoleDisconnector,
+        '3P',
+      ),
+    ]) {
+      await tester.tap(find.text(filter));
+      await tester.pumpAndSettle();
+      expect(find.text('Napájení a pohony'), findsNothing);
+      expect(find.byType(SymbolPreview), findsNWidgets(2));
+      for (final kind in [breaker, disconnector]) {
+        final label = SymbolCatalog.definitionFor(kind).label;
+        final tile = find.byTooltip('Vložit: $label');
+        expect(
+          find.descendant(of: tile, matching: find.text(poles)),
+          findsOneWidget,
+        );
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+        expect(app.placingKind, kind);
+      }
+    }
+    await tester.enterText(search, ' jistic ');
+    await tester.pumpAndSettle();
+    expect(find.text('Třípólový jistič'), findsOneWidget);
+    expect(find.text('Jistič'), findsNothing);
+    await tester.tap(find.text('Vše'));
+    await tester.pumpAndSettle();
+    expect(find.text('Jistič'), findsOneWidget);
+    await tester.enterText(search, 'odpojovac 3F');
+    await tester.pumpAndSettle();
+    expect(find.text('Třípólový odpojovač'), findsOneWidget);
+    expect(find.text('Odpojovač'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('library terminal opens the strip and port chooser', (
+    tester,
+  ) async {
+    final (app, search) = await _openLibrary(tester);
+    final project = app.project;
+    await tester.enterText(search, 'Svorka');
+    await tester.pumpAndSettle();
+    expect(find.text('Svorky a uzemnění'), findsOneWidget);
+    await tester.tap(find.byTooltip('Vložit: Svorka'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vložit průchozí svorku'), findsOneWidget);
+    expect(find.text('Svorkovnice'), findsOneWidget);
+    await tester.tap(find.text('Zrušit'));
+    await tester.pumpAndSettle();
+    expect(app.placingKind, isNull);
+    expect(app.project, same(project));
   });
 
   testWidgets('wire tool and selection address individual poles', (

@@ -108,7 +108,7 @@ void main() {
           id: 'terminal$i',
           kind: DeviceKind.terminal,
           designation: '-X${i + 1}',
-          position: Vec2(40.0 + (i % 40) * 30, 60.0 + (i ~/ 40) * 50),
+          position: Vec2(40.0 + (i % 40) * 130, 60.0 + (i ~/ 40) * 50),
         ),
     ];
     final project = _project().copyWith(
@@ -149,7 +149,7 @@ void main() {
       id: 'terminal$i',
       kind: DeviceKind.terminal,
       designation: '-X${i + 1}',
-      position: Vec2(40.0 + (i % 20) * 50, 150.0 + (i ~/ 20) * 80),
+      position: Vec2(40.0 + (i % 20) * 130, 150.0 + (i ~/ 20) * 80),
     );
     final chain = [
       for (var i = 0; i < 59; i++)
