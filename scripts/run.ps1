@@ -30,7 +30,7 @@ if ($env:ECAD_FLUTTER_BIN) {
 }
 
 if (-not $ecadFlutterCommand) {
-    throw 'Flutter was not found. Install Flutter 3.47.7, add flutter\bin to PATH, or set ECAD_FLUTTER_BIN.'
+    throw 'Flutter was not found. Install Flutter 3.50.3, add flutter\bin to PATH, or set ECAD_FLUTTER_BIN.'
 }
 
 & $ecadFlutterCommand.Source --no-version-check --suppress-analytics run -d windows @args

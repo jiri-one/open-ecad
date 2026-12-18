@@ -357,7 +357,7 @@ if (-not $SkipBuild) {
     $flutterName = 'flutter.bat'
     if ($env:ECAD_FLUTTER_BIN) { $flutterName = $env:ECAD_FLUTTER_BIN }
     $flutter = Get-Command $flutterName -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $flutter) { throw 'Flutter was not found. Install Flutter 3.47.7 and add its bin directory to PATH, or set ECAD_FLUTTER_BIN.' }
+    if (-not $flutter) { throw 'Flutter was not found. Install Flutter 3.50.3 and add its bin directory to PATH, or set ECAD_FLUTTER_BIN.' }
     Push-Location -LiteralPath $project
     try {
         & $flutter.Source --no-version-check --suppress-analytics pub get

@@ -45,7 +45,7 @@ který může obsahovat další nezapsané změny.
 ## Příprava počítače pro sestavení
 
 - Windows x64, PowerShell 5.1 nebo novější.
-- Flutter **3.47.7** / Dart **3.13.5**, Git a `flutter` dostupný v `PATH`.
+- Flutter **3.50.3** / Dart **3.14.3**, Git a `flutter` dostupný v `PATH`.
   Alternativně nastavte `ECAD_FLUTTER_BIN` na úplnou cestu k `flutter.bat`.
 - Visual Studio s workloadem **Desktop development with C++**, nástroji MSVC
   pro x64, CMake a Windows SDK. Podrobnosti uvádí

@@ -14,7 +14,7 @@ ZIP rozbalte celý do nové složky a spusťte `open_ecad.exe`.
 
 ## Spuštění
 
-Aktuální sestavení používá **Flutter 3.47.7 / Dart 3.13.5**. Stejnou verzi Flutteru
+Aktuální sestavení používá **Flutter 3.50.3 / Dart 3.14.3**. Stejnou verzi Flutteru
 používá CI. Skripty upřednostňují již nainstalované SDK z `PATH`.
 
 ```bash

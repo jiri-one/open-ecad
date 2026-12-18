@@ -27,7 +27,7 @@ else
 fi
 
 if [[ -z "$ECAD_SDK_COMMAND" ]]; then
-  printf '%s\n' 'Flutter was not found. Install Flutter 3.47.7, add flutter/bin to PATH, or set ECAD_FLUTTER_BIN.' >&2
+  printf '%s\n' 'Flutter was not found. Install Flutter 3.50.3, add flutter/bin to PATH, or set ECAD_FLUTTER_BIN.' >&2
   exit 127
 fi
 
