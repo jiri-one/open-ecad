@@ -23,7 +23,17 @@ final class QueryPage<T> {
       QueryWindow.maxLimit,
       'limit',
     );
-    final batch = rows.skip(offset).take(limit + 1).toList();
+    // A filtered iterable may keep skipping even after the source is exhausted.
+    final batch = <T>[];
+    var remaining = offset;
+    for (final row in rows) {
+      if (remaining > 0) {
+        remaining--;
+        continue;
+      }
+      batch.add(row);
+      if (batch.length > limit) break;
+    }
     nextOffset = batch.length > limit ? offset + limit : null;
     items = List.unmodifiable(batch.take(limit));
   }
@@ -347,31 +357,7 @@ class ProjectQueries {
   late final _wired = {
     for (final w in _index.wires) ...[w.from, w.to],
   };
-  late final _nodes = {
-    for (final node in _index.wiredNodes) _nodeId(node): node,
-  };
-  final _netIds = <ElectricalNode, String>{};
-  final _netPins = <String, List<String>>{};
-
-  static String _nodeId(ElectricalNode n) =>
-      n.terminalId ?? n.linkId ?? n.cornerId!;
-
-  String? _netId(ElectricalNode node) {
-    if (!_index.wiredNodes.contains(node)) return null;
-    if (_netIds[node] case final id?) return id;
-    final members = _index.net(node);
-    // Union roots depend on wire order. Node IDs are unique project-wide.
-    final id = members
-        .map(_nodeId)
-        .reduce((a, b) => a.compareTo(b) < 0 ? a : b);
-    final pins = _netPins[id] = <String>[];
-    for (final member in members) {
-      _netIds[member] = id;
-      if (member.terminalId case final pin?) pins.add(pin);
-    }
-    pins.sort();
-    return id;
-  }
+  late final _nets = _Networks(_index);
 
   TerminalConnection _terminal(
     String componentId,
@@ -380,7 +366,7 @@ class ProjectQueries {
     componentId: componentId,
     terminalId: terminal.id,
     designation: terminal.designation,
-    netId: _netId(ElectricalNode.terminal(componentId, terminal.id)),
+    netId: _nets.ids[ElectricalNode.terminal(componentId, terminal.id)],
   );
 
   QueryPage<TerminalConnection> terminals(
@@ -429,30 +415,23 @@ class ProjectQueries {
     );
   }
 
-  ElectricalNode? _net(String id) {
-    final node = _nodes[id];
-    return node != null && _netId(node) == id ? node : null;
-  }
-
   QueryPage<TerminalConnection> netTerminals(
     String netId, {
     String? exceptTerminalId,
     QueryWindow window = const QueryWindow(),
   }) {
-    if (_net(netId) == null) return QueryPage._(_project, window, const []);
-    final ids = _netPins[netId]!.where((id) => id != exceptTerminalId);
+    final pins = _nets.terminals[netId] ?? const <ElectricalNode>[];
     return QueryPage._(
       _project,
       window,
-      ids.map((id) {
-        final componentId = _nodes[id]!.componentId!;
+      pins.where((node) => node.terminalId != exceptTerminalId).map((node) {
+        final componentId = node.componentId!;
         final model = _resolver.components[componentId]!.electrical!;
-        return _terminal(componentId, model.terminalById(id)!);
+        return _terminal(componentId, model.terminalById(node.terminalId!)!);
       }),
     );
   }
 
-  late final _wires = [..._index.wires]..sort((a, b) => a.id.compareTo(b.id));
   late final _ownerSheets = {
     for (final sheet in _project.pages) ...{
       for (final device in sheet.devices) device.id: sheet.id,
@@ -466,15 +445,13 @@ class ProjectQueries {
     String? terminalId,
     QueryWindow window = const QueryWindow(),
   }) {
-    final node = _net(netId);
-    if (node == null) return QueryPage._(_project, window, const []);
-    final wires = _wires.where((w) {
-      final from = _index.portNodes[w.from]!, to = _index.portNodes[w.to]!;
-      return _index.connected(node, from) &&
-          (terminalId == null ||
-              from.terminalId == terminalId ||
-              to.terminalId == terminalId);
-    });
+    final group = _nets.wires[netId] ?? const <Wire>[];
+    final wires = group.where(
+      (w) =>
+          terminalId == null ||
+          _index.portNodes[w.from]!.terminalId == terminalId ||
+          _index.portNodes[w.to]!.terminalId == terminalId,
+    );
     return QueryPage._(
       _project,
       window,
@@ -522,9 +499,57 @@ class ProjectQueries {
           position: marker.position,
           glyph: marker.glyph,
           wired: _wired.contains(ContinuationRef(markerId: id)),
-          netId: _netId(ElectricalNode.link(marker.linkId)),
+          netId: _nets.ids[ElectricalNode.link(marker.linkId)],
         );
       }),
     );
   }
+}
+
+class _Networks {
+  _Networks(ConnectivityIndex index) {
+    // ConnectivityIndex.net scans every node, even for a two-node net.
+    final neighbors = <ElectricalNode, List<ElectricalNode>>{};
+    for (final wire in index.wires) {
+      final a = index.portNodes[wire.from]!, b = index.portNodes[wire.to]!;
+      (neighbors[a] ??= []).add(b);
+      (neighbors[b] ??= []).add(a);
+    }
+    for (final start in index.wiredNodes) {
+      if (ids.containsKey(start)) continue;
+      final members = <ElectricalNode>[];
+      final pending = [start];
+      var id = _nodeId(start);
+      while (pending.isNotEmpty) {
+        final node = pending.removeLast();
+        final adjacent = neighbors.remove(node);
+        if (adjacent == null) continue;
+        pending.addAll(adjacent);
+        members.add(node);
+        final candidate = _nodeId(node);
+        if (candidate.compareTo(id) < 0) id = candidate;
+      }
+      for (final node in members) {
+        ids[node] = id;
+        if (node.terminalId != null) (terminals[id] ??= []).add(node);
+      }
+    }
+    for (final wire in index.wires) {
+      final id = ids[index.portNodes[wire.from]]!;
+      (wires[id] ??= []).add(wire);
+    }
+    for (final group in terminals.values) {
+      group.sort((a, b) => a.terminalId!.compareTo(b.terminalId!));
+    }
+    for (final group in wires.values) {
+      group.sort((a, b) => a.id.compareTo(b.id));
+    }
+  }
+
+  final ids = <ElectricalNode, String>{};
+  final terminals = <String, List<ElectricalNode>>{};
+  final wires = <String, List<Wire>>{};
+
+  static String _nodeId(ElectricalNode n) =>
+      n.terminalId ?? n.linkId ?? n.cornerId!;
 }

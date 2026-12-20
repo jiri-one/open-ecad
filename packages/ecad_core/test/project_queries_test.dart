@@ -201,6 +201,22 @@ List<T> _all<T>(ProjectQueries q, QueryPage<T> Function(QueryWindow) read) {
   return items;
 }
 
+class _ProbeWire extends Wire {
+  _ProbeWire()
+    : super(
+        id: 'w0',
+        from: const CornerRef(cornerId: 'a0', portId: 'a'),
+        to: const CornerRef(cornerId: 'b0', portId: 'b'),
+      );
+
+  int reads = 0;
+  @override
+  WireEndpoint get from {
+    reads++;
+    return super.from;
+  }
+}
+
 void main() {
   test('a through terminal reaches both sheets via a corner and a link', () {
     final q = ProjectQueries(_project());
@@ -364,6 +380,119 @@ void main() {
     expect(alternate.netWires('corner').items, hasLength(2));
     expect(q.netWires('corner').items, hasLength(4));
   });
+
+  test('a large offset stops at the end of filtered results', () {
+    final q = ProjectQueries(_project());
+    const far = QueryWindow(offset: 1000000000, limit: 1);
+    for (final page in <QueryPage<Object>>[
+      q.components(window: far),
+      q.components(represented: false, window: far),
+      q.articles(assigned: false, window: far),
+      q.bomItems(represented: true, window: far),
+      q.netTerminals('corner', window: far),
+      q.netWires('corner', window: far),
+    ]) {
+      expect(page.items, isEmpty);
+      expect(page.offset, far.offset);
+      expect(page.nextOffset, isNull);
+    }
+  });
+
+  test('queries on 8000 disjoint nets do not revisit other nets', () {
+    const size = 8000;
+    const width = 32;
+    final probe = _ProbeWire();
+    final project = EcadProject(
+      id: 'project',
+      name: 'Isolated pairs',
+      pages: [
+        for (var start = 0; start < size; start += width)
+          Sheet(
+            id: 's$start',
+            number: '$start',
+            name: 'Pairs',
+            corners: [
+              for (var i = start; i < start + width; i++) ...[
+                ConnectionCorner(
+                  id: 'a$i',
+                  position: Vec2(100, 50.0 + (i - start) * 15),
+                ),
+                ConnectionCorner(
+                  id: 'b$i',
+                  orientation: CornerOrientation.topRight,
+                  position: Vec2(200, 50.0 + (i - start) * 15),
+                ),
+              ],
+            ],
+            wires: [
+              for (var i = start; i < start + width; i++)
+                if (i == 0)
+                  probe
+                else
+                  Wire(
+                    id: 'w$i',
+                    from: CornerRef(cornerId: 'a$i', portId: 'a'),
+                    to: CornerRef(cornerId: 'b$i', portId: 'b'),
+                  ),
+            ],
+          ),
+      ],
+    );
+    final q = ProjectQueries(project);
+    expect(ConnectivityIndex.build(project).wiredNodes, hasLength(2 * size));
+    const one = QueryWindow(limit: 1);
+    expect(q.netTerminals('a0', window: one).items, isEmpty);
+    expect(q.netWires('a0', window: one).items.single.wireId, 'w0');
+    probe.reads = 0;
+    for (var i = 1; i < size; i++) {
+      final page = q.netTerminals('a$i', window: one);
+      expect(page.items, isEmpty);
+      expect(page.nextOffset, isNull);
+      expect(q.netWires('a$i', window: one).items.single.wireId, 'w$i');
+    }
+    expect(probe.reads, 0);
+  });
+
+  test(
+    'cycles, parallel routes and two ends on one node preserve every wire',
+    () {
+      Wire route(String id, String a, String b) => Wire(
+        id: id,
+        from: TerminalRef(deviceId: a, portId: 'bottom'),
+        to: TerminalRef(deviceId: b, portId: 'top'),
+      );
+      final p = terminalProject(
+        const {
+          'a': Vec2(100, 100),
+          'b': Vec2(200, 200),
+          'c': Vec2(300, 300),
+          'd': Vec2(400, 400),
+        },
+        wires: [
+          route('bc', 'b', 'c'),
+          route('ca', 'c', 'a'),
+          route('ab', 'a', 'b'),
+          route('parallel', 'a', 'b'),
+          route('loop', 'd', 'd'),
+        ],
+      );
+      final q = ProjectQueries(p);
+      final net = q.terminals('component_a').items.single.netId!;
+      expect(
+        q.netTerminals(net).items.map((t) => t.componentId),
+        unorderedEquals(['component_a', 'component_b', 'component_c']),
+      );
+      expect(q.netWires(net).items.map((w) => w.wireId), [
+        'ab',
+        'bc',
+        'ca',
+        'parallel',
+      ]);
+      final loop = q.terminals('component_d').items.single;
+      expect(q.netTerminals(loop.netId!).items, [loop]);
+      expect(q.netWires(loop.netId!).items.single.wireId, 'loop');
+    },
+  );
 
   test('random transactions agree with full graph and inventory scans', () {
     final random = Random(213);
