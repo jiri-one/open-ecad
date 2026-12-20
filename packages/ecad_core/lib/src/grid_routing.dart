@@ -7,6 +7,30 @@ class _Budget {
   bool truncated = false;
 }
 
+class _Leg {
+  _Leg(Vec2 from, this.to, this.anchorLine) : span = _bounds(from, to);
+
+  final Vec2 to;
+  final RouteBox span;
+  final RouteBox? anchorLine;
+
+  double outside(Vec2 a, Vec2 b, double length) {
+    final line = anchorLine;
+    if (line == null) return 0;
+    final horizontal = line.top == line.bottom;
+    if (horizontal
+        ? a.y != line.top || b.y != line.top
+        : a.x != line.left || b.x != line.left) {
+      return length;
+    }
+    double project(Vec2 p) =>
+        horizontal
+            ? p.x.clamp(line.left, line.right)
+            : p.y.clamp(line.top, line.bottom);
+    return length - (project(a) - project(b)).abs();
+  }
+}
+
 class _Step {
   _Step(
     this.point,
@@ -14,17 +38,26 @@ class _Step {
     this.cost,
     this.estimate,
     this.order,
-    this.previous,
-  );
+    this.previous, {
+    this.offAxis = 0,
+    this.reverses = false,
+  });
 
   final Vec2 point, direction;
-  final double cost, estimate;
+  final double cost, estimate, offAxis;
   final int order;
+  final bool reverses;
   final _Step? previous;
+
+  bool noWorseThan(double otherCost, double otherOffAxis) =>
+      cost < otherCost || cost == otherCost && offAxis <= otherOffAxis;
 
   int compareTo(_Step other) {
     final total = (cost + estimate).compareTo(other.cost + other.estimate);
     if (total != 0) return total;
+    if (reverses != other.reverses) return reverses ? 1 : -1;
+    final detour = offAxis.compareTo(other.offAxis);
+    if (detour != 0) return detour;
     final nearer = estimate.compareTo(other.estimate);
     return nearer != 0 ? nearer : order.compareTo(other.order);
   }
@@ -43,6 +76,8 @@ class _GridRouter {
 
   final _Corridor corridor;
   final _Budget budget;
+  int _repairs = 3;
+  bool incompleteRepair = false;
   static const _grid = 10.0;
   static const _margins = [40.0, 120.0, 320.0, 640.0];
   static const _maxLead = 640.0;
@@ -109,32 +144,108 @@ class _GridRouter {
     final via = corridor.wire.waypoints;
     final first = _onLead(start, via);
     final last = via.length - _onLead(end, via.reversed);
-    final anchors = [if (first < last) ...via.sublist(first, last), end.last];
-    for (final p in anchors) {
+    final legs = <_Leg>[];
+    var previous = start.last;
+    final endIndex = math.max(first, last);
+    for (var i = first; i <= endIndex; i++) {
+      final p = i < last ? via[i] : end.last;
       final point = _bounds(p, p);
       corridor.include(point);
       if (corridor.obstacles.obstruction(p, p, point, null, null) != null) {
         return null;
       }
+      if (p == previous) continue;
+      RouteBox? line;
+      // Leads can already contain the first or last manual anchor.
+      if (i > 0 && i < via.length && i <= last) {
+        final a = via[i - 1], b = via[i];
+        if (a.x == b.x || a.y == b.y) line = _bounds(a, b);
+      }
+      legs.add(_Leg(previous, p, line));
+      previous = p;
     }
-    final path = [...start];
-    Vec2 heading(List<Vec2> run) =>
-        run.length < 2
-            ? Vec2.zero
-            : WireRouter.direction(run[run.length - 2], run.last);
-    for (final (i, target) in anchors.indexed) {
-      if (target == path.last) continue;
-      final leg = _leg(
-        path.last,
-        target,
-        heading(path),
-        i == anchors.length - 1 ? heading(end) : Vec2.zero,
+    final parts = [start];
+    for (final (i, leg) in legs.indexed) {
+      final last = i == legs.length - 1;
+      final path = _leg(
+        previous: parts.last,
+        leg: leg,
+        exit: last ? _heading(end) : Vec2.zero,
+        onward: last ? Vec2.zero : WireRouter.direction(leg.to, legs[i + 1].to),
       );
-      if (leg == null) return null;
-      path.addAll(leg.skip(1));
+      if (path == null) return null;
+      parts.add(path);
     }
-    path.addAll(end.reversed.skip(1));
-    return List.unmodifiable(WireRouter.simplify(path));
+    parts.add(end.reversed.toList());
+    if (legs.isNotEmpty && via.isNotEmpty) _repair(parts, legs);
+    return List.unmodifiable(
+      WireRouter.simplify([
+        ...start,
+        for (final part in parts.skip(1)) ...part.skip(1),
+      ]),
+    );
+  }
+
+  static Vec2 _heading(List<Vec2> run) =>
+      run.length < 2
+          ? Vec2.zero
+          : WireRouter.direction(run[run.length - 2], run.last);
+
+  void _repair(List<List<Vec2>> parts, List<_Leg> legs) {
+    bool retry(int i) {
+      if (i == 0 || i == parts.length - 1 || _repairs == 0) return false;
+      if (budget.remaining <= 0) {
+        incompleteRepair = true;
+        return false;
+      }
+      _repairs--;
+      // Fixed tracks keep search costs independent of the path taken.
+      final fixed = _Index<Null>();
+      for (final (j, part) in parts.indexed) {
+        if (j == i) continue;
+        for (var k = 1; k < part.length; k++) {
+          fixed.add(_bounds(part[k - 1], part[k]), null);
+        }
+      }
+      final next = parts[i + 1];
+      final path = _leg(
+        previous: parts[i - 1],
+        leg: legs[i - 1],
+        exit:
+            next.length < 2
+                ? Vec2.zero
+                : WireRouter.direction(next[1], next.first),
+        fixed: fixed,
+      );
+      if (path == null) {
+        if (budget.remaining <= 0) incompleteRepair = true;
+        return false;
+      }
+      parts[i] = path;
+      return true;
+    }
+
+    // A forced U-turn can masquerade as a short loop before a clear continuation.
+    for (var i = 1; i < legs.length && _repairs > 0; i++) {
+      final next = parts[i + 1];
+      final direction = WireRouter.direction(next.first, next.last);
+      if (direction == Vec2.zero || direction != -_heading(parts[i])) continue;
+      final following = parts[i + 2];
+      if (following.length > 1 &&
+          WireRouter.direction(following[0], following[1]) == -direction)
+        continue;
+      final pass = corridor.check(next.first, next.last);
+      if (pass.hit != null || pass.crossings != 0) continue;
+      parts[i + 1] = [next.first, next.last];
+      if (!retry(i)) parts[i + 1] = next;
+    }
+    while (_repairs > 0) {
+      final overlap = _firstOverlap(parts);
+      if (overlap == null) break;
+      if (!retry(overlap.last) &&
+          (overlap.first == overlap.last || !retry(overlap.first)))
+        break;
+    }
   }
 
   static int _onLead(List<Vec2> lead, Iterable<Vec2> points) {
@@ -200,16 +311,23 @@ class _GridRouter {
     }
   }
 
-  List<Vec2>? _leg(Vec2 from, Vec2 to, Vec2 heading, Vec2 exit) {
-    final span = _bounds(from, to);
+  List<Vec2>? _leg({
+    required List<Vec2> previous,
+    required _Leg leg,
+    required Vec2 exit,
+    Vec2 onward = Vec2.zero,
+    _Index<Null>? fixed,
+  }) {
     for (final margin in _margins) {
-      final window = RouteBox(
-        span.left - margin,
-        span.top - margin,
-        span.right + margin,
-        span.bottom + margin,
+      final result = _search(
+        previous.last,
+        leg,
+        _heading(previous),
+        exit,
+        onward,
+        fixed,
+        margin,
       );
-      final result = _search(from, to, heading, exit, window);
       if (result != null || budget.remaining <= 0) return result;
     }
     return null;
@@ -217,11 +335,14 @@ class _GridRouter {
 
   List<Vec2>? _search(
     Vec2 from,
-    Vec2 to,
+    _Leg leg,
     Vec2 heading,
     Vec2 exit,
-    RouteBox window,
+    Vec2 onward,
+    _Index<Null>? fixed,
+    double margin,
   ) {
+    final to = leg.to, span = leg.span;
     double estimate(Vec2 p, Vec2 incoming) {
       final dx = to.x - p.x, dy = to.y - p.y;
       if (dx == 0 && dy == 0) return 0;
@@ -241,51 +362,71 @@ class _GridRouter {
 
     var order = 0;
     final frontier = SplayTreeSet<_Step>((a, b) => a.compareTo(b));
-    final costs = <(Vec2, Vec2), double>{(from, heading): 0};
-    frontier.add(
-      _Step(from, heading, 0, estimate(from, heading), order++, null),
+    final initial = _Step(
+      from,
+      heading,
+      0,
+      estimate(from, heading),
+      order++,
+      null,
     );
+    final best = {(from, heading): initial};
+    frontier.add(initial);
     while (frontier.isNotEmpty && budget.remaining > 0) {
       final current = frontier.first;
       frontier.remove(current);
       final p = current.point;
       final previous = current.direction;
-      if (current.cost != costs[(p, previous)]) continue;
+      if (current != best[(p, previous)]) continue;
       budget.remaining--;
       if (p == to) return current.path();
       for (final next in _neighbours(p, to)) {
-        if (next.x < window.left ||
-            next.x > window.right ||
-            next.y < window.top ||
-            next.y > window.bottom)
+        if (next.x < span.left - margin ||
+            next.x > span.right + margin ||
+            next.y < span.top - margin ||
+            next.y > span.bottom + margin)
           continue;
         final direction = WireRouter.direction(p, next);
-        if (direction == -previous || (next == to && direction == exit))
-          continue;
+        if (next != to && WireRouter.onSegment(p, next, to)) continue;
+        final done = next == to;
+        if (direction == -previous || (done && direction == exit)) continue;
         final bend = previous != Vec2.zero && direction != previous;
-        final turnAtEnd = next == to && exit != Vec2.zero && direction != -exit;
+        final turnAtEnd = done && exit != Vec2.zero && direction != -exit;
+        final length = p.distanceTo(next);
+        final offAxis = current.offAxis + leg.outside(p, next, length);
         var cost =
             current.cost +
-            p.distanceTo(next) +
+            length +
             (bend ? _bend : 0) +
             (turnAtEnd ? _bend : 0);
-        final known = costs[(next, direction)] ?? double.infinity;
-        if (cost >= known) continue;
+        final key = (next, direction);
+        final known = best[key];
+        if (known != null && known.noWorseThan(cost, offAxis)) continue;
         final pass = corridor.check(p, next);
         if (pass.hit != null) continue;
-        cost += pass.crossings * _crossing;
-        if (cost >= known) continue;
-        costs[(next, direction)] = cost;
-        frontier.add(
-          _Step(
-            next,
-            direction,
-            cost,
-            estimate(next, direction),
-            order++,
-            current,
-          ),
+        if (pass.crossings > 0) {
+          cost += pass.crossings * _crossing;
+          if (known != null && known.noWorseThan(cost, offAxis)) continue;
+        }
+        if (fixed != null) {
+          final step = _bounds(p, next);
+          if (fixed
+              .near(step)
+              .any((entry) => step.sharedTrack(entry.$1) != null))
+            continue;
+        }
+        final step = _Step(
+          next,
+          direction,
+          cost,
+          estimate(next, direction),
+          order++,
+          bend ? current : current.previous ?? current,
+          offAxis: offAxis,
+          reverses: done && direction == -onward,
         );
+        best[key] = step;
+        frontier.add(step);
       }
     }
     return null;

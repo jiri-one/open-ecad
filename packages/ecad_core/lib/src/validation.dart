@@ -962,6 +962,16 @@ class _Validation {
             position: point,
           );
         }
+        if (route.selfOverlap case final point?) {
+          add(
+            'wire_self_overlap',
+            Msg.wireSelfOverlap(wire.id, point.x, point.y),
+            warning: true,
+            sheetId: sheet.id,
+            wireId: wire.id,
+            position: point,
+          );
+        }
         if (route.missedWaypoint case final missed?) {
           add(
             'wire_waypoints_bypassed',

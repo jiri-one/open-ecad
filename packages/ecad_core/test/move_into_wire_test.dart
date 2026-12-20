@@ -90,6 +90,113 @@ void main() {
   });
 
   for (final existing in [false, true]) {
+    test(
+      'an anchored detour keeps both arms on insertion, existing $existing',
+      () {
+        const start = TerminalRef(deviceId: 'a', portId: 'bottom');
+        const end = TerminalRef(deviceId: 'b', portId: 'top');
+        const position = Vec2(230, 200);
+        final run = Wire(
+          id: 'run',
+          from: start,
+          to: end,
+          waypoints: const [Vec2(100, 200), Vec2(300, 200)],
+        );
+        final blocked = Wire(
+          id: 'blocked',
+          from: const TerminalRef(deviceId: 'c', portId: 'bottom'),
+          to: const TerminalRef(deviceId: 'd', portId: 'top'),
+          waypoints: const [Vec2(500, 200)],
+        );
+        final base = terminalProject(
+          const {
+            'a': Vec2(100, 100),
+            'b': Vec2(300, 300),
+            'obstacle': Vec2(150, 200),
+            'c': Vec2(500, 100),
+            'd': Vec2(500, 300),
+            'wall': Vec2(500, 200),
+          },
+          wires: [run, blocked],
+        );
+        final fuse = syntheticDevice(
+          id: 'f',
+          kind: DeviceKind.fuse,
+          position: position,
+          rotation: 270,
+        );
+        final before =
+            existing
+                ? replay(base, [
+                  AddComponent(syntheticComponent(fuse)),
+                  AddDevice(
+                    'sheet',
+                    fuse.copyWith(position: const Vec2(230, 400)),
+                  ),
+                ])
+                : base;
+        final sheet = before.pages.single;
+        final conflict = SheetRouting(sheet).route(blocked).conflict;
+        expect(conflict, isNotNull);
+        final local =
+            existing
+                ? MovePreview(sheet, const {
+                  'f': position,
+                }, offerInsertion: true)
+                : MovePreview.place(sheet, fuse);
+        expect(local.unverified, isFalse);
+        expect(local.problem, isNull);
+        expect(local.removed.single.id, run.id);
+        expect(local.added, hasLength(2));
+        final cut = local.insertion!;
+        expect(cut.first.waypoints, const [
+          Vec2(100, 200),
+          Vec2(100, 220),
+          Vec2(160, 220),
+          Vec2(160, 200),
+        ]);
+        expect(cut.second.waypoints, const [Vec2(300, 200)]);
+        final commands = <EcadCommand>[
+          if (existing)
+            MoveIntoWire(
+              WireInsertion.moveTarget(before, sheet.id, 'f', position)!,
+            )
+          else ...[
+            AddComponent(syntheticComponent(fuse)),
+            InsertIntoWire(sheet.id, from: start, to: end, device: fuse),
+          ],
+        ];
+        final preview = SchematicPreview(before, sheet.id, commands);
+        expect(preview.state, PreviewState.proposed);
+        final engine = ProjectEngine(before);
+        preview.commit(engine);
+        final after = engine.project.pages.single;
+        final saved = SheetRouting(after);
+        final retained = after.wires.singleWhere((w) => w.id == blocked.id);
+        expect(retained.toJson(), blocked.toJson());
+        expect(saved.route(retained).conflict, conflict);
+        expect(connected(engine.project, start, _input), isTrue);
+        expect(connected(engine.project, _output, end), isTrue);
+        expect(connected(engine.project, start, end), isFalse);
+        for (final arm in [cut.first, cut.second]) {
+          final wire = after.wires.singleWhere(
+            (w) => w.joins(arm.from, arm.to),
+          );
+          final confirmed = preview.routes.entries.singleWhere(
+            (e) => e.key.id == wire.id,
+          );
+          expect(confirmed.key.toJson(), wire.toJson());
+          expect(wire.toJson(), arm.copyWith(id: wire.id).toJson());
+          final route = saved.route(wire);
+          expect(route.unverified, isFalse);
+          expect(route.conflict, isNull);
+          expect(route.selfOverlap, isNull);
+          expect(route.points, local.routes[arm]!.points);
+          expect(route.points, confirmed.value.points);
+        }
+      },
+    );
+
     for (final automatic in [false, true]) {
       test(
         'local split matches both saved routes, existing $existing, automatic $automatic',

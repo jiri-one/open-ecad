@@ -19,6 +19,34 @@ extension on RouteBox {
       right >= other.left - _eps &&
       top <= other.bottom + _eps &&
       bottom >= other.top - _eps;
+
+  Vec2? sharedTrack(RouteBox other) {
+    if (!touches(other)) return null;
+    final vertical = right - left < WireRouter.tolerance;
+    if (vertical != (other.right - other.left < WireRouter.tolerance))
+      return null;
+    final x = math.max(left, other.left), y = math.max(top, other.top);
+    final dx = math.min(right, other.right) - x;
+    final dy = math.min(bottom, other.bottom) - y;
+    if ((vertical ? dy : dx) <= _eps) return null;
+    return Vec2(x + dx / 2, y + dy / 2);
+  }
+}
+
+({int first, int last, Vec2 point})? _firstOverlap(List<List<Vec2>> parts) {
+  final runs = _Index<int>();
+  for (final (i, path) in parts.indexed) {
+    for (var j = 1; j < path.length; j++) {
+      final span = _bounds(path[j - 1], path[j]);
+      for (final (run, previous) in runs.near(span)) {
+        if (span.sharedTrack(run) case final point?) {
+          return (first: previous, last: i, point: point);
+        }
+      }
+      runs.add(span, i);
+    }
+  }
+  return null;
 }
 
 class _Index<T> {

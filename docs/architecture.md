@@ -63,17 +63,24 @@ elektrické spojení nevytváří.
 
 `SheetRouting` nejprve rezervuje přímé automatické spoje a průchodné
 ortogonální trasy z `WireRouter`. Pro ostatní vodiče v pořadí na listu
-hledá A* na rastru 10 cestu mezi jednotlivými zadanými body. K poloze
-patří směr příjezdu, protože každý ohyb i křížení zvyšuje cenu cesty.
-Hledání postupně rozšiřuje okolí úseku a má omezený počet kroků.
+hledá A* na rastru 10 cestu po úsecích mezi zadanými body. Stav tvoří
+poloha a směr příjezdu. Při stejné ceně za délku, ohyby a křížení má
+přednost příjezd ke kotvě bez otočky proti směru dalšího úseku. Mezi
+kotvami na jedné vodorovné nebo svislé ose pak rozhoduje kratší část
+trasy mimo jejich přímou spojnici.
+Hledání postupně rozšiřuje okolí každého úseku a má omezený počet kroků.
 Výjezd mimo rastr míří po ose vývodu k nejbližší čáře rastru. Při kolizi
 se zkusí opačná strana a postupně i vzdálenější čáry na obou koncích.
 Neověřená ani kolizní trasa neblokuje ostatní vodiče. Výpočet postupuje
 v pořadí rezervací jen po požadovaný vodič.
 
 Po zjednodušení trasy se znovu ověří oba výjezdy, pořadí bodů a každý
-úsek vůči tělesům, vývodům, ramenům rohů a ostatním vodičům. Odbočky
-ze stejného vývodu mohou sdílet jeho krátký výjezd. Cizí vodič lze
+úsek vůči tělesům, vývodům, ramenům rohů a ostatním vodičům. Úseky téhož
+vodiče se smějí v bodě dotknout nebo překřížit. Při otočce nebo překrytí
+vlastní trasy lze až třikrát v rámci téhož rozpočtu přepočítat dotčený
+úsek s ostatními úseky jako pevnými překážkami. Přetrvávající překrytí
+ohlásí `wire_self_overlap`. Vodič zůstane vykreslený a zapojený.
+Odbočky ze stejného vývodu mohou sdílet jeho krátký výjezd. Cizí vodič lze
 pouze kolmo překřížit uvnitř přímého úseku. Křížení sítě nespojí.
 Editor, diagnostika a export sdílejí výslednou geometrii i souřadnice
 kolize. Neprůchodný nový spoj jádro odmítne s kódem `no_route`. Při

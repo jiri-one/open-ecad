@@ -17,15 +17,18 @@ part 'schematic_move.dart';
 class WireRoute {
   const WireRoute._(
     this.points,
-    this._obstruction, [
+    this._obstruction, {
     this.missedWaypoint,
     this.unverified = false,
-  ]);
+    this.selfOverlap,
+  });
   final bool unverified;
   final List<Vec2> points;
   final Vec2? _obstruction;
   final Vec2? missedWaypoint;
+  final Vec2? selfOverlap;
   Vec2? get conflict => _obstruction ?? missedWaypoint;
+  bool get _needsDetour => conflict != null || selfOverlap != null;
 
   static Vec2? _firstMissed(List<Vec2> points, List<Vec2> via) {
     if (via.isEmpty) return null;
@@ -268,11 +271,7 @@ class SheetRouting {
         simple =
             changes.untouched(wire)
                 ? previous
-                : WireRoute._(
-                  previous.points,
-                  _conflict(corridor, previous.points),
-                  previous.missedWaypoint,
-                );
+                : _check(corridor, previous.points, previous.missedWaypoint);
       } else {
         simple = _verify(
           corridor,
@@ -282,10 +281,10 @@ class SheetRouting {
       _trials[wire] = (corridor: corridor, simple: simple);
       if (!identical(trial?.simple, simple))
         changes?.region?.check(corridor.tested);
-      if (simple.conflict == null) {
+      if (!simple._needsDetour) {
         yield reserve(wire, simple);
       } else {
-        if (trial != null && trial.simple.conflict == null)
+        if (trial != null && !trial.simple._needsDetour)
           changes!.changed(trial.simple);
         pending.add((corridor, simple));
       }
@@ -362,11 +361,20 @@ class SheetRouting {
     ).route(wire);
   }
 
-  WireRoute _verify(_Corridor corridor, List<Vec2> path) => WireRoute._(
+  WireRoute _verify(_Corridor corridor, List<Vec2> path) => _check(
+    corridor,
     path,
-    _conflict(corridor, path),
     WireRoute._firstMissed(path, corridor.wire.waypoints),
   );
+
+  WireRoute _check(_Corridor corridor, List<Vec2> path, Vec2? missed) {
+    final hit = _conflict(corridor, path);
+    final overlap =
+        hit == null && missed == null && path.length > 2
+            ? _firstOverlap([path])?.point
+            : null;
+    return WireRoute._(path, hit, missedWaypoint: missed, selfOverlap: overlap);
+  }
 
   WireRoute _detour(_Corridor corridor, WireRoute simple) {
     final budget = _previewBudget ?? _Budget(16000);
@@ -383,19 +391,31 @@ class SheetRouting {
     final budget = grid.budget;
     for (final path in grid.routes(bodies)) {
       final result = _verify(corridor, path);
-      if (result.conflict == null) return result;
+      if (result.conflict != null) continue;
+      if (grid.incompleteRepair && _previewBudget != null) {
+        budget.truncated = true;
+        return WireRoute._(path, null, unverified: true);
+      }
+      return result;
     }
+    // A later simple wire may now occupy the fallback.
+    final fallback =
+        simple.selfOverlap == null ? simple : _verify(corridor, simple.points);
     if (budget.remaining <= 0) {
-      if (_previewBudget == null) return WireRoute._(const [], simple.conflict);
+      if (_previewBudget == null) {
+        return fallback.conflict == null
+            ? fallback
+            : WireRoute._(const [], fallback.conflict);
+      }
       budget.truncated = true;
       return WireRoute._(
-        simple.points,
-        simple.conflict,
-        simple.missedWaypoint,
-        true,
+        fallback.points,
+        fallback.conflict,
+        missedWaypoint: fallback.missedWaypoint,
+        unverified: true,
       );
     }
-    return simple;
+    return fallback;
   }
 
   Vec2? _conflict(_Corridor corridor, List<Vec2> path) {

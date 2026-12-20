@@ -667,6 +667,8 @@ abstract final class Msg {
   );
   static CoreText blockedWire(String wireId, double x, double y) =>
       CoreText._('blockedWire', {'wireId': wireId, 'x': x, 'y': y});
+  static CoreText wireSelfOverlap(String wireId, double x, double y) =>
+      CoreText._('wireSelfOverlap', {'wireId': wireId, 'x': x, 'y': y});
   static CoreText theCurrentRouteBypassesRetainedManualAnchors(
     String wireId,
     double x,
@@ -1305,6 +1307,8 @@ const _messages = {
         "Obrysy komponent se na této ploše překrývají.",
     'blockedWire':
         "Vodič {wireId} v bodě (x = {x}, y = {y}) nemá volnou trasu. Posuňte přístroj nebo upravte lomové body.",
+    'wireSelfOverlap':
+        "Vodič {wireId} vede v bodě (x = {x}, y = {y}) po vlastní stopě. Upravte lomové body.",
     'theCurrentRouteBypassesRetainedManualAnchors':
         "Trasa vodiče {wireId} obchází uložený lomový bod (x = {x}, y = {y}).",
     'aTerminalHasMultipleWiringOccurrences':
@@ -1885,6 +1889,8 @@ const _messages = {
         "Component outlines overlap on this surface.",
     'blockedWire':
         "Wire {wireId} has no clear route at (x = {x}, y = {y}). Move the device or adjust the waypoints.",
+    'wireSelfOverlap':
+        "Wire {wireId} retraces its path at (x = {x}, y = {y}). Adjust the waypoints.",
     'theCurrentRouteBypassesRetainedManualAnchors':
         "Wire {wireId} bypasses the saved waypoint at (x = {x}, y = {y}).",
     'aTerminalHasMultipleWiringOccurrences':

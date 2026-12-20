@@ -265,6 +265,7 @@
   "componentOutlineExceedsTheMountingSurface": "Obrys komponenty přesahuje montážní plochu.",
   "componentOutlinesOverlapOnThisSurface": "Obrysy komponent se na této ploše překrývají.",
   "blockedWire": "Vodič {wireId} v bodě (x = {x}, y = {y}) nemá volnou trasu. Posuňte přístroj nebo upravte lomové body.",
+  "wireSelfOverlap": "Vodič {wireId} vede v bodě (x = {x}, y = {y}) po vlastní stopě. Upravte lomové body.",
   "theCurrentRouteBypassesRetainedManualAnchors": "Trasa vodiče {wireId} obchází uložený lomový bod (x = {x}, y = {y}).",
   "aTerminalHasMultipleWiringOccurrences": "Vývod má více zapojovacích zobrazení.",
   "terminalIsUnconnected": "Vývod {label} není připojen vodičem.",

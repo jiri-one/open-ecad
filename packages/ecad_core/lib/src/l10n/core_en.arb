@@ -768,6 +768,20 @@
       }
     }
   },
+  "wireSelfOverlap": "Wire {wireId} retraces its path at (x = {x}, y = {y}). Adjust the waypoints.",
+  "@wireSelfOverlap": {
+    "placeholders": {
+      "wireId": {
+        "type": "String"
+      },
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      }
+    }
+  },
   "theCurrentRouteBypassesRetainedManualAnchors": "Wire {wireId} bypasses the saved waypoint at (x = {x}, y = {y}).",
   "@theCurrentRouteBypassesRetainedManualAnchors": {
     "placeholders": {
