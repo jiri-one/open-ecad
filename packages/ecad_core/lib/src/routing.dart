@@ -236,6 +236,40 @@ abstract final class WireRouter {
     final endChanged = !_same(oldEnd, newEnd);
     if (!startChanged && !endChanged) return wire;
     final original = wire.waypoints;
+    Device? mirrored(WireEndpoint ref) {
+      if (ref is! TerminalRef) return null;
+      final a = before[ref.deviceId]!, b = after[ref.deviceId]!;
+      return a.mirrored != b.mirrored &&
+              a.rotation == b.rotation &&
+              a.position == b.position
+          ? a
+          : null;
+    }
+
+    final start = startChanged ? mirrored(wire.from) : null;
+    final end = endChanged ? mirrored(wire.to) : null;
+    if ((!startChanged || start != null) && (!endChanged || end != null)) {
+      final points = [...original];
+      void fromStart() {
+        if (start != null) {
+          _mirrorLead(points, start, oldStart, newStart, false);
+        }
+      }
+
+      void fromEnd() {
+        if (end != null) _mirrorLead(points, end, oldEnd, newEnd, true);
+      }
+
+      // A shared bend must see the two reflections in reverse order on the way back.
+      if (start?.mirrored == true) {
+        fromEnd();
+        fromStart();
+      } else {
+        fromStart();
+        fromEnd();
+      }
+      return wire.copyWith(waypoints: points);
+    }
     final shift = newStart.point - oldStart.point;
     if (startChanged &&
         endChanged &&
@@ -252,18 +286,6 @@ abstract final class WireRouter {
     final backward = forward.reversed.toList();
     final startRun = _run(original, forward, oldStart.point);
     final endRun = _run(original, backward, oldEnd.point);
-    Vec2 Function(Vec2)? reflection(WireEndpoint ref) {
-      if (ref is! TerminalRef) return null;
-      final a = before[ref.deviceId]!, b = after[ref.deviceId]!;
-      if (a.mirrored == b.mirrored ||
-          a.rotation != b.rotation ||
-          a.position != b.position) {
-        return null;
-      }
-      final source = a.transform, target = b.transform;
-      return (p) => target.toWorld(source.toLocal(p));
-    }
-
     final startWritten = <int>{};
     if (startChanged) {
       _drag(
@@ -273,7 +295,6 @@ abstract final class WireRouter {
         startRun,
         oldStart,
         newStart,
-        reflect: reflection(wire.from),
         keep: {...endRun.on, ...endRun.line},
         locked: const {},
         written: startWritten,
@@ -287,13 +308,50 @@ abstract final class WireRouter {
         endRun,
         oldEnd,
         newEnd,
-        reflect: reflection(wire.to),
         keep: {...startRun.on, ...startRun.line},
         locked: startWritten,
         written: <int>{},
       );
     }
     return wire.copyWith(waypoints: points.map(_tidy).toList());
+  }
+
+  static void _mirrorLead(
+    List<Vec2> points,
+    Device device,
+    WireTerminal before,
+    WireTerminal after,
+    bool reverse,
+  ) {
+    final verticalAxis = device.rotation % 180 == 0;
+    double across(Vec2 p) => verticalAxis ? p.x : p.y;
+    double along(Vec2 p) => verticalAxis ? p.y : p.x;
+    final oldLine = across(before.point), newLine = across(after.point);
+    final axis = across(device.position);
+    final reversed = before.direction != after.direction;
+    double reflect(double x) =>
+        x == oldLine
+            ? newLine
+            : x == newLine
+            ? oldLine
+            : 2 * axis - x;
+    double? previous;
+    for (var i = 0; i < points.length; i++) {
+      final index = reverse ? points.length - 1 - i : i;
+      final point = points[index];
+      final x = across(point), y = along(point);
+      if (reversed) {
+        if (y != along(before.point)) break;
+      } else {
+        // A collapsed bend still has two consecutive equal coordinates along the axis.
+        if (x != oldLine && x != newLine || y == previous) break;
+      }
+      previous = y;
+      final next = reflect(x);
+      // A rounded reflection cannot recover an arbitrary sub-grid coordinate.
+      if (reflect(next) != x) break;
+      points[index] = verticalAxis ? Vec2(next, y) : Vec2(y, next);
+    }
   }
 
   /// Waypoint indices next to a terminal, in [order] from it: those on the
@@ -330,7 +388,6 @@ abstract final class WireRouter {
     ({List<int> on, List<int> line, bool vertical}) run,
     WireTerminal before,
     WireTerminal after, {
-    required Vec2 Function(Vec2)? reflect,
     required Set<int> keep,
     required Set<int> locked,
     required Set<int> written,
@@ -345,14 +402,6 @@ abstract final class WireRouter {
       if (y != null) written.add(2 * index + 1);
     }
 
-    // Clamping a reversed lead to the minimum clearance loses its bend distance.
-    if (reflect != null && before.direction == -after.direction) {
-      for (final index in run.on.followedBy(run.line)) {
-        final point = reflect(original[index]);
-        place(index, x: point.x, y: point.y);
-      }
-      return;
-    }
     final shift = after.point - before.point;
     for (final index in run.on) {
       place(

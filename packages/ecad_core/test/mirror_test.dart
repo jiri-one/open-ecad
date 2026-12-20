@@ -100,6 +100,90 @@ void main() {
     }
   }
 
+  for (final reverse in [false, true]) {
+    for (final turn in [0.0, 90.0, 180.0, 270.0]) {
+      test(
+        'manual bends survive two mirrors and reload, turn $turn, reversed $reverse',
+        () {
+          const center = Vec2(300, 300);
+          Vec2 at(Vec2 p) => center + (p - center).rotated(turn);
+          final q = block('q', center, PortSide.top);
+          final spec = q.symbol as PortBlockSpec;
+          final device = q.copyWith(
+            rotation: turn,
+            symbol: spec.copyWith(
+              ports: [spec.ports.single.copyWith(fraction: .25)],
+            ),
+          );
+          final peer = block(
+            'b',
+            at(const Vec2(400, 100)),
+            PortSide.bottom,
+          ).copyWith(rotation: turn);
+          const start = TerminalRef(deviceId: 'q', portId: 'port');
+          const end = TerminalRef(deviceId: 'b', portId: 'port');
+          for (final bends in const [
+            [Vec2(295, 200), Vec2(305, 200), Vec2(305, 160), Vec2(400, 160)],
+            [
+              Vec2(295, 290),
+              Vec2(295, 266),
+              Vec2(295, 240),
+              Vec2(305, 240),
+              Vec2(305, 170),
+              Vec2(350, 170),
+              Vec2(350, 140),
+              Vec2(400, 140),
+            ],
+            [
+              Vec2(295, 201.25),
+              Vec2(340, 201.25),
+              Vec2(340, 158.75),
+              Vec2(400, 158.75),
+            ],
+            [Vec2(295, 220), Vec2(295, 220), Vec2(400, 220)],
+          ]) {
+            final wire = Wire(
+              id: 'wire',
+              from: reverse ? end : start,
+              to: reverse ? start : end,
+              waypoints: (reverse ? bends.reversed : bends).map(at).toList(),
+            );
+            final sheet = Sheet(
+              id: 's',
+              number: '1',
+              name: 'Wiring',
+              devices: [device, peer],
+              wires: [wire],
+            );
+            final project = syntheticProject(
+              id: 'p',
+              name: 'Manual',
+              pages: [sheet],
+            );
+            final once = ProjectEngine(project)..execute([command]);
+            final changed = once.project.pages.single;
+            final adjusted = changed.wires.single.waypoints;
+            expect(adjusted, hasLength(bends.length));
+            expect(
+              reverse ? adjusted.last : adjusted.first,
+              at(Vec2(305, bends.first.y)),
+            );
+            final loaded = EcadProject.fromJson(
+              jsonDecode(jsonEncode(once.project)),
+            );
+            final twice = ProjectEngine(loaded)..execute([command]);
+            final restored = twice.project.pages.single;
+            expect(restored.toJson(), sheet.toJson());
+            expect(
+              SheetRouting(restored).route(restored.wires.single).points,
+              SheetRouting(sheet).route(wire).points,
+            );
+          }
+        },
+      );
+    }
+  }
+
   test('a mirror cannot silently exchange automatic nets', () {
     final source = wiredPoles(automatic: true);
     final engine = ProjectEngine(source);
