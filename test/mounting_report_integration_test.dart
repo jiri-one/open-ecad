@@ -123,7 +123,7 @@ void main() {
   }
 
   test(
-    'report quantity cells use comma across UI layout, SVG and CSV; JSON and text keep dots',
+    'Czech drawings use decimal commas while CSV and JSON keep decimal points',
     () async {
       final p = EcadProject(
         id: 'p',
@@ -181,7 +181,19 @@ void main() {
           exporter.svg(p, sheetId: sheet.id),
           contains('>$quantity</text>'),
         );
-        expect(exporter.csv(p, sheetId: sheet.id), contains('"$quantity"'));
+        final csv = exporter.csv(p, sheetId: sheet.id);
+        final canonical =
+            sheet.report!.kind == BomReportKind.articles ? '2.75 + ?' : '2.75';
+        expect(csv, contains('"$canonical"'));
+        expect(csv, isNot(contains('2,75')));
+        expect(
+          csv,
+          contains(
+            sheet.report!.kind == BomReportKind.articles
+                ? 'CODE.2.75'
+                : 'Text 2.75',
+          ),
+        );
         expect(
           texts,
           contains(

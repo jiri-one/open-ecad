@@ -187,7 +187,7 @@ void main() {
       await tester.pumpAndSettle();
       await selectNetwork(tester, 'RETURN · second-network');
       expect(
-        find.textContaining('Přepojení změní elektrickou síť'),
+        find.textContaining('Přepojení změní síť tohoto pokračovacího odkazu'),
         findsOneWidget,
       );
       await continuationClick(tester, 'Uložit');

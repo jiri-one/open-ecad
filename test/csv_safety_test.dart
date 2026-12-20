@@ -41,7 +41,7 @@ void main() {
       final csv = ProjectExportService().csv(project, sheetId: sheet.id);
       expect(csv, contains('"\'$text"'));
       expect(csv, contains('"Part, ""quoted"""'));
-      expect(csv, contains('"ks","1","0","0","0","1"'));
+      expect(csv, contains('"piece","1","0","0","0","1"'));
       expect(project.articles.single.manufacturer, text);
     }
   });
