@@ -74,6 +74,9 @@ under the MIT license. The Dart tests use synthetic geometry.
 | `test/pin_snap_test.dart` | `crates/openecraft-core/src/spatial/tests.rs` | Excluding hidden targets |
 | `test/move_into_wire_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Placed and moved symbols splitting a wire once, retaining anchors across crossings and refusing incompatible poles or an intervening branch |
 | `test/move_into_wire_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` | Two distinct wire sections after replaying a cut |
+| `test/schematic_preview_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Frame visibility, occupied endpoints, port directions after reopening, independent crossings, facing poles and off-grid placement previews |
+| `test/schematic_preview_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` | Manual and automatic connections without duplicates |
+| `test/schematic_preview_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Matching connection changes for arrow keys and dragging |
 
 ```text
 MIT License

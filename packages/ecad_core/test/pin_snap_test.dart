@@ -4,7 +4,6 @@
 // openecraft-canvas/src/editor/tests.rs: rotation, edits and wire midpoints.
 // openecraft-core/src/spatial/tests.rs: hidden targets. See THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
-import 'package:ecad_core/src/pin_snap.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';

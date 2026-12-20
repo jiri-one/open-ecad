@@ -693,6 +693,7 @@ abstract final class Msg {
   static const anotherConnectionOrWireOccupiesThisPoint = CoreText._(
     'anotherConnectionOrWireOccupiesThisPoint',
   );
+  static const schematicPreviewChanged = CoreText._('schematicPreviewChanged');
   static const wireCutChanged = CoreText._('wireCutChanged');
   static const wireCutSeparate = CoreText._('wireCutSeparate');
   static const cannotIdentifyASingleWireToSplit = CoreText._(
@@ -1316,6 +1317,8 @@ const _messages = {
         "Oba vývody musí ležet na stejném přímém úseku a mířit podél vodiče.",
     'anotherConnectionOrWireOccupiesThisPoint':
         "V místě vložení je další přípoj nebo vodič. Zvolte volný úsek.",
+    'schematicPreviewChanged':
+        "Výkres se změnil. Zobrazte náhled úpravy znovu.",
     'wireCutChanged': "Vodič nebo jeho trasa se změnily. Vyberte úsek znovu.",
     'wireCutSeparate': "Rozdělení vodiče potvrďte odděleně od ostatních změn.",
     'cannotIdentifyASingleWireToSplit':
@@ -1894,6 +1897,7 @@ const _messages = {
         "Both terminals must lie on the same straight segment and point along the wire.",
     'anotherConnectionOrWireOccupiesThisPoint':
         "Another connection or wire occupies this point. Choose a clear segment.",
+    'schematicPreviewChanged': "The drawing changed. Preview the edit again.",
     'wireCutChanged':
         "The wire or its route changed. Select the segment again.",
     'wireCutSeparate': "Confirm the wire split separately from other edits.",

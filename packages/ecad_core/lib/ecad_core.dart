@@ -17,6 +17,8 @@ export 'src/model.dart';
 export 'src/project_queries.dart';
 export 'src/routing.dart';
 export 'src/sheet_routing.dart';
+export 'src/schematic_preview.dart';
+export 'src/pin_snap.dart';
 export 'src/sheet_templates.dart';
 export 'src/validation.dart';
 

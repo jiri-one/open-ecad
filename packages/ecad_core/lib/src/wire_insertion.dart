@@ -6,7 +6,6 @@ import 'catalog.dart';
 import 'commands.dart';
 import 'model.dart';
 import 'routing.dart';
-import 'schematic_move.dart';
 import 'sheet_routing.dart';
 
 typedef WireSplit = ({Wire original, Wire first, Wire second});

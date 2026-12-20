@@ -272,6 +272,7 @@
   "continuationArrowHasNoCounterpart": "Šipka pokračování nemá protějšek.",
   "bothTerminalsMustLieOnTheSame": "Oba vývody musí ležet na stejném přímém úseku a mířit podél vodiče.",
   "anotherConnectionOrWireOccupiesThisPoint": "V místě vložení je další přípoj nebo vodič. Zvolte volný úsek.",
+  "schematicPreviewChanged": "Výkres se změnil. Zobrazte náhled úpravy znovu.",
   "wireCutChanged": "Vodič nebo jeho trasa se změnily. Vyberte úsek znovu.",
   "wireCutSeparate": "Rozdělení vodiče potvrďte odděleně od ostatních změn.",
   "cannotIdentifyASingleWireToSplit": "V tomto místě nelze určit jediný vodič k rozdělení.",
