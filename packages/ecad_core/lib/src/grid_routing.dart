@@ -4,6 +4,7 @@ part of 'sheet_routing.dart';
 class _Budget {
   _Budget(this.remaining);
   int remaining;
+  bool truncated = false;
 }
 
 class _Step {
@@ -150,15 +151,29 @@ class _GridRouter {
     Vec2 exit,
     RouteBox window,
   ) {
-    double estimate(Vec2 p) {
-      final dx = (to.x - p.x).abs(), dy = (to.y - p.y).abs();
-      return dx + dy + (dx > _eps && dy > _eps ? _bend : 0);
+    double estimate(Vec2 p, Vec2 incoming) {
+      final dx = to.x - p.x, dy = to.y - p.y;
+      if (dx == 0 && dy == 0) return 0;
+      final x = Vec2(dx.sign, 0), y = Vec2(0, dy.sign);
+      // Even a detour must include a step along each required axis.
+      double turns(Vec2 first, Vec2 last) =>
+          (incoming != Vec2.zero && incoming != first ? _bend : 0) +
+          (exit != Vec2.zero && -exit != last ? _bend : 0);
+      final bends =
+          dx == 0
+              ? turns(y, y)
+              : dy == 0
+              ? turns(x, x)
+              : _bend + math.min(turns(x, y), turns(y, x));
+      return dx.abs() + dy.abs() + bends;
     }
 
     var order = 0;
     final frontier = SplayTreeSet<_Step>((a, b) => a.compareTo(b));
     final costs = <(Vec2, Vec2), double>{(from, heading): 0};
-    frontier.add(_Step(from, heading, 0, estimate(from), order++, null));
+    frontier.add(
+      _Step(from, heading, 0, estimate(from, heading), order++, null),
+    );
     while (frontier.isNotEmpty && budget.remaining > 0) {
       final current = frontier.first;
       frontier.remove(current);
@@ -191,7 +206,14 @@ class _GridRouter {
         if (cost >= known) continue;
         costs[(next, direction)] = cost;
         frontier.add(
-          _Step(next, direction, cost, estimate(next), order++, current),
+          _Step(
+            next,
+            direction,
+            cost,
+            estimate(next, direction),
+            order++,
+            current,
+          ),
         );
       }
     }

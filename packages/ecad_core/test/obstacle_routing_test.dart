@@ -90,6 +90,21 @@ void main() {
     },
   );
 
+  test('a detour leaves a later clear track undisturbed', () {
+    final s = sheet(
+      [
+        ...row(),
+        barrier('box', const Vec2(250, 200)),
+        block('c', const Vec2(50, 190), PortSide.right),
+        block('d', const Vec2(550, 190), PortSide.left),
+      ],
+      wires: [horizontal, vertical],
+    );
+    final path = checked(s, horizontal);
+    expect(path.any((p) => p.y > 200), isTrue);
+    expect(checked(s, vertical), const [Vec2(60, 190), Vec2(540, 190)]);
+  });
+
   test('a foreign pin and even the middle of a corner arm block the track', () {
     final pin = block('other', const Vec2(240, 190), PortSide.bottom);
     const corner = ConnectionCorner(id: 'tap', position: Vec2(333, 195));
@@ -211,7 +226,7 @@ void main() {
       [...row(), barrier('block', const Vec2(260, 200))],
       wires: [horizontal],
     );
-    final preview = SheetRouting.preview(s, limit: 1).route(horizontal);
+    final preview = RoutingPreview(limit: 1).forSheet(s).route(horizontal);
     expect(preview.unverified, isTrue);
     expect(preview.conflict, isNotNull);
     expect(checked(s, horizontal), isNot(preview.points));

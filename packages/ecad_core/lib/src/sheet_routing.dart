@@ -42,12 +42,17 @@ class WireRoute {
   }
 }
 
+class RoutingPreview {
+  RoutingPreview({int limit = 1200}) : _budget = _Budget(limit);
+  final _Budget _budget;
+  bool get unverified => _budget.truncated;
+  SheetRouting forSheet(Sheet sheet) => SheetRouting._(sheet, _budget);
+}
+
 class SheetRouting {
   factory SheetRouting(Sheet sheet) => _cache[sheet] ??= SheetRouting._(sheet);
   static final _cache = Expando<SheetRouting>();
-  SheetRouting._(this._sheet) : _previewBudget = null;
-  SheetRouting.preview(this._sheet, {int limit = 400})
-    : _previewBudget = _Budget(limit);
+  SheetRouting._(this._sheet, [this._previewBudget]);
   final _Budget? _previewBudget;
   final Sheet _sheet;
   late final ports = Map<WireEndpoint, WireTerminal>.unmodifiable({
@@ -96,21 +101,38 @@ class SheetRouting {
     return index;
   }
 
-  Map<Wire, WireRoute> _plan() {
+  Map<Wire, WireRoute> _plan({WireTerminal? pointer}) {
     final routes = <Wire, WireRoute>{};
-    // Fixed automatic runs go first, then manual wires in document order.
-    for (final wire in [
-      ...AutoConnect.automaticWires(_sheet),
-      ..._sheet.wires,
-    ]) {
-      final start = ports[wire.from], end = ports[wire.to];
-      if (start == null || end == null) continue;
-      final route =
-          wire.isAutomatic
-              ? WireRoute._([start.point, end.point], null)
-              : _route(wire, start, end);
+    void reserve(Wire wire, WireRoute route) {
       routes[wire] = route;
       _obstacles.reserve(wire, route.points);
+    }
+
+    for (final wire in AutoConnect.automaticWires(_sheet)) {
+      reserve(
+        wire,
+        WireRoute._([ports[wire.from]!.point, ports[wire.to]!.point], null),
+      );
+    }
+    // A detour must not occupy the exit of a later, already clear wire.
+    final pending = <(_Corridor, WireRoute)>[];
+    for (final wire in _sheet.wires) {
+      final start = ports[wire.from];
+      final end = ports[wire.to] ?? (wire.id == '@preview' ? pointer : null);
+      if (start == null || end == null) continue;
+      final corridor = _Corridor(_obstacles, wire, start, end);
+      final simple = _verify(
+        corridor,
+        WireRouter.route(start, end, wire.waypoints),
+      );
+      if (simple.conflict == null) {
+        reserve(wire, simple);
+      } else {
+        pending.add((corridor, simple));
+      }
+    }
+    for (final (corridor, simple) in pending) {
+      reserve(corridor.wire, _detour(corridor, simple));
     }
     return routes;
   }
@@ -138,15 +160,13 @@ class SheetRouting {
       to: to ?? const ContinuationRef(markerId: ''),
       waypoints: via,
     );
-    final routing = SheetRouting.preview(
+    final routing = RoutingPreview().forSheet(
       sheet.copyWith(wires: [...sheet.wires, wire]),
     );
-    final start = routing.ports[from];
-    if (start == null) return const WireRoute._([], null);
-    if (to != null) return routing.route(wire);
-    // The prospective wire occupies its start pin even before the second click.
-    routing._plan();
-    return routing._route(wire, start, WireTerminal(pointer));
+    return routing._plan(
+          pointer: to == null ? WireTerminal(pointer) : null,
+        )[wire] ??
+        const WireRoute._([], null);
   }
 
   WireRoute route(Wire wire) {
@@ -161,33 +181,35 @@ class SheetRouting {
         ports[wire.to]!.point,
       ], null);
     }
-    final candidate = _sheet.copyWith(
-      wires: [
-        for (final old in _sheet.wires)
-          if (old.id != wire.id) old,
-        wire,
-      ],
-    );
-    return SheetRouting(candidate).route(wire);
+    final wires = _sheet.wires.toList();
+    final index = wires.indexWhere((old) => old.id == wire.id);
+    if (index < 0) {
+      wires.add(wire);
+    } else {
+      wires[index] = wire;
+    }
+    return SheetRouting._(
+      _sheet.copyWith(wires: wires),
+      _previewBudget,
+    ).route(wire);
   }
 
-  WireRoute _route(Wire wire, WireTerminal start, WireTerminal end) {
-    final corridor = _Corridor(_obstacles, wire, start, end);
-    WireRoute verify(List<Vec2> path) => WireRoute._(
-      path,
-      _conflict(corridor, path),
-      WireRoute._firstMissed(path, wire.waypoints),
-    );
-    final simple = verify(WireRouter.route(start, end, wire.waypoints));
-    if (simple.conflict == null) return simple;
+  WireRoute _verify(_Corridor corridor, List<Vec2> path) => WireRoute._(
+    path,
+    _conflict(corridor, path),
+    WireRoute._firstMissed(path, corridor.wire.waypoints),
+  );
+
+  WireRoute _detour(_Corridor corridor, WireRoute simple) {
     final budget = _previewBudget ?? _Budget(16000);
     final path = _GridRouter(corridor, budget).route(bodies);
     if (path != null) {
-      final result = verify(path);
+      final result = _verify(corridor, path);
       if (result.conflict == null) return result;
     }
     if (budget.remaining <= 0) {
       if (_previewBudget == null) return WireRoute._(const [], simple.conflict);
+      budget.truncated = true;
       return WireRoute._(
         simple.points,
         simple.conflict,
