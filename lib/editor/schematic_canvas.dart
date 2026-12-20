@@ -1882,16 +1882,19 @@ class _Scene {
     }
     for (final wire in layout?.routes.keys ?? AutoConnect.wires(sheet)) {
       wires[wire.id] = wire;
-      final points =
-          layout?.routes[wire]?.map(_offset).toList() ?? route(wire, const {});
+      final route = SheetRouting(sheet).route(wire);
+      final points = route.points.map(_offset).toList();
       wirePoints[wire.id] = points;
-      if (points.isEmpty) continue;
+      if (points.isEmpty && route.conflict == null) continue;
       var bounds = points.fold<Rect>(
-        Rect.fromCircle(center: points.first, radius: 1),
+        Rect.fromCircle(
+          center: points.firstOrNull ?? _offset(route.conflict!),
+          radius: 1,
+        ),
         (rect, point) =>
             rect.expandToInclude(Rect.fromCircle(center: point, radius: 1)),
       );
-      if (SheetRouting(sheet).route(wire).missedWaypoint case final point?) {
+      if (route.conflict case final point?) {
         bounds = bounds.expandToInclude(
           Rect.fromCircle(center: _offset(point), radius: 1),
         );
@@ -2004,33 +2007,6 @@ class _Scene {
       afterMarkers,
       afterCorners,
     ).map(_offset).toList();
-  }
-
-  WireTerminal? terminal(WireEndpoint reference, Map<String, Vec2> positions) {
-    if (positions.isEmpty) {
-      return WireRouter.endpoint(reference, devices, markers, corners);
-    }
-    return WireRouter.endpoint(
-      reference,
-      {
-        for (final d in devices.values)
-          d.id:
-              positions.containsKey(d.id)
-                  ? d.copyWith(position: positions[d.id])
-                  : d,
-      },
-      {
-        for (final m in markers.values)
-          m.id:
-              positions.containsKey(m.id)
-                  ? m.copyWith(position: positions[m.id])
-                  : m,
-      },
-      {
-        for (final c in corners.values)
-          c.id: c.copyWith(position: positions[c.id]),
-      },
-    );
   }
 }
 
@@ -2286,16 +2262,15 @@ class _SchematicPainter extends CustomPainter {
     }
 
     if (wireStart != null && pointerWorld != null) {
-      final from = scene.terminal(wireStart!, previewPositions);
-      if (from != null) {
-        final to =
-            (hoverPort == null
-                ? null
-                : scene.terminal(hoverPort!, previewPositions)) ??
-            WireTerminal(Vec2(pointerWorld!.dx, pointerWorld!.dy));
-        final path = _pathFromPoints(
-          WireRouter.route(from, to, via).map(_offset).toList(),
-        );
+      final route = SheetRouting.previewConnection(
+        scene.sheet,
+        wireStart!,
+        Vec2(pointerWorld!.dx, pointerWorld!.dy),
+        to: hoverPort,
+        via: via,
+      );
+      if (route.points.isNotEmpty) {
+        final path = _pathFromPoints(route.points.map(_offset).toList());
         for (final point in via) {
           canvas.drawCircle(
             _offset(point),
@@ -2307,7 +2282,12 @@ class _SchematicPainter extends CustomPainter {
           canvas,
           path,
           Paint()
-            ..color = palette.selection
+            ..color =
+                route.unverified
+                    ? const Color(0xffbf6500)
+                    : route.conflict != null
+                    ? const Color(0xffc62828)
+                    : palette.selection
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.6,
           dashLength: 6,
@@ -2561,7 +2541,7 @@ class _SchematicPainter extends CustomPainter {
         outline,
       );
     }
-    if (selected) {
+    if (selected && points.isNotEmpty) {
       for (final point in [points.first, points.last]) {
         canvas.drawCircle(point, 3 / zoom, Paint()..color = palette.selection);
       }

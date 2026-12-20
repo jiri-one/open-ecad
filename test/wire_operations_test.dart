@@ -169,17 +169,57 @@ void main() {
     }
   });
 
-  test('assistant and editor reject the same blocked route', () {
+  test('assistant, wire preview and editor take the same detour', () {
     final project = _project(blocked: true);
     final proposal = AssistantService().fromActions(
       [_connect],
       project: project,
       sheetId: 's',
     );
+    expect(proposal.canApply, isTrue, reason: proposal.message);
+    final preview = proposal.preview(project);
+    final sheet = preview.pages.single;
+    final wire = sheet.wires.single;
+    final route = SheetRouting(sheet).route(wire);
+    expect(route.conflict, isNull);
+    expect(route.points.length, greaterThan(4));
+    expect(wire.waypoints, _via);
+    final transient = SheetRouting.previewConnection(
+      project.pages.single,
+      _a,
+      const Vec2(500, 490),
+      to: _b,
+      via: _via,
+    );
+    expect(transient.unverified, isFalse);
+    expect(transient.points, route.points);
+    final engine = ProjectEngine(project)..execute(proposal.commands);
+    expect(engine.project.toJson(), preview.toJson());
+    final app = _editor(project)..connect(_a, _b, _via);
+    expect(
+      app.resolver.wirePath(app.sheet, app.sheet.wires.single),
+      route.points,
+    );
+    expect(app.undoHistory, hasLength(1));
+  });
+
+  test('assistant and editor reject the same blocked waypoint', () {
+    final project = _project(blocked: true);
+    const via = [Vec2(300, 300), Vec2(400, 300), Vec2(500, 300)];
+    final proposal = AssistantService().fromActions(
+      [
+        {
+          ..._connect,
+          'via': [for (final p in via) p.toJson()],
+        },
+      ],
+      project: project,
+      sheetId: 's',
+    );
     expect(proposal.code, 'no_route');
     expect(proposal.message, contains('Posuňte přístroj'));
     expect(proposal.preview(project), same(project));
-    final app = _editor(project)..connect(_a, _b, _via);
+    final app = _editor(project)..connect(_a, _b, via);
     expect(app.status, proposal.message);
     expect(app.project, same(project));
     expect(app.canUndo, isFalse);

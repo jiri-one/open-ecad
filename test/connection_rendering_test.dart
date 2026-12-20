@@ -137,10 +137,13 @@ EcadProject _earthScene() {
   );
 }
 
-EcadProject _blocked() {
+EcadProject _blocked({bool pinned = true}) {
   final p = _earthScene();
   final sheet = p.pages.single;
-  final wire = AutoConnect.wires(sheet).single.copyWith(id: 'run');
+  final wire = AutoConnect.wires(sheet).single.copyWith(
+    id: 'run',
+    waypoints: pinned ? const [Vec2(300, 300)] : const [],
+  );
   final other = createBuiltinComponent(
     componentId: 'other',
     deviceId: 'f',
@@ -196,6 +199,57 @@ void main() {
     final page = _pdfPage(await export.pdf(project));
     expect(page, contains('300 300 cm'));
     expect(page, contains(RegExp(r'0 -4 m\s+0 1 l')));
+  });
+
+  testWidgets('canvas, SVG and PDF agree on an unpinned detour', (
+    tester,
+  ) async {
+    final project = _blocked(pinned: false);
+    final sheet = project.pages.single;
+    final path = ProjectResolver(project).wirePath(sheet, sheet.wires.single);
+    expect(path.length, greaterThan(2));
+    await _mount(tester, project);
+    final bounds = <Rect>[];
+    expect(
+      find
+          .descendant(
+            of: find.byType(SchematicCanvas),
+            matching: find.byType(CustomPaint),
+          )
+          .first,
+      paints..everything((method, args) {
+        if (method == #drawPath &&
+            ((args.last as Paint).strokeWidth - 1.35).abs() < .001) {
+          bounds.add((args.first as Path).getBounds());
+        }
+        return true;
+      }),
+    );
+    final points = [for (final p in path) Offset(p.x, p.y)];
+    expect(bounds.single, (Path()..addPolygon(points, false)).getBounds());
+    await tester.runAsync(() async {
+      final export = ProjectExportService();
+      final svg = export.svg(project);
+      expect(svg, isNot(contains('data-no-route')));
+      expect(
+        svg,
+        contains(
+          'points="${path.map((p) => '${p.x.toInt()},${p.y.toInt()}').join(' ')}"',
+        ),
+      );
+      final page = _pdfPage(await export.pdf(project));
+      expect(
+        page,
+        contains(
+          RegExp(
+            [
+              for (final (i, p) in path.indexed)
+                '${p.x.toInt()} ${p.y.toInt()} ${i == 0 ? 'm' : 'l'}',
+            ].join(r'\s+'),
+          ),
+        ),
+      );
+    });
   });
 
   testWidgets('the automatic wire stops at the earth lead above the bars', (
