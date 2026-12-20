@@ -192,6 +192,10 @@ class _MountingCanvasState extends State<MountingCanvas> {
     widget.app.viewport.bindNavigation(
       this,
       hasActiveGesture: () => _activePointers.isNotEmpty || moving != null,
+      capture: () => transformation.capture(widget.app.activeSheetId),
+      restore: (view) {
+        transformation.restore(view);
+      },
       fit: _fit,
       zoom: (factor) {
         final current = transformation.value.getMaxScaleOnAxis();
@@ -204,6 +208,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
   }
 
   void _fit() {
+    if (!transformation.value.isIdentity()) widget.app.viewport.remember();
     // Replace the viewer/controller pair so its old fling cannot overwrite fit.
     final previous = transformation;
     previous.removeListener(_zoomChanged);
@@ -458,10 +463,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
                           : () => showMountPlacementDialog(context, app),
                   child: Text(l10n.placeComponent),
                 ),
-                TextButton(
-                  onPressed: () => transformation.value = Matrix4.identity(),
-                  child: Text(l10n.fitSheet),
-                ),
+                TextButton(onPressed: _fit, child: Text(l10n.fitSheet)),
                 LayoutDiagnostics(messages),
               ],
             ),
@@ -551,6 +553,10 @@ class _MountingCanvasState extends State<MountingCanvas> {
                               }
                             },
                             child: InteractiveViewer(
+                              onInteractionStart:
+                                  (_) => widget.app.viewport.remember(
+                                    continuous: true,
+                                  ),
                               key: ObjectKey(transformation),
                               transformationController: transformation,
                               minScale: .5,

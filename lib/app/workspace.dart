@@ -2023,6 +2023,25 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     height: interfaceRowHeight(context) - 1,
     child: Row(
       children: [
+        ListenableBuilder(
+          listenable: app.viewport,
+          builder:
+              (_, _) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final forward in [false, true])
+                    _pageButton(
+                      forward ? Icons.arrow_forward : Icons.arrow_back,
+                      forward ? l10n.nextView : l10n.previousView,
+                      app.ioBusy ||
+                              app.showingProposal ||
+                              !app.viewport.canStep(forward, app.project)
+                          ? null
+                          : () => app.stepView(forward: forward),
+                    ),
+                ],
+              ),
+        ),
         _pageButton(
           Icons.chevron_left,
           actionLabel(l10n.previousSheet, EditorCommand.previousSheet),

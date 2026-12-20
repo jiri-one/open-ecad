@@ -1363,5 +1363,7 @@
   "renumberNow": "Přečíslovat listy",
   "sheetSectionMoved": "Sekce přesunuta",
   "sheetSeparatorChanged": "Oddělovač sekcí změněn",
-  "dragSheetRow": "Přetažením změňte pořadí nebo sekci"
+  "dragSheetRow": "Přetažením změňte pořadí nebo sekci",
+  "previousView": "Předchozí pohled",
+  "nextView": "Následující pohled"
 }

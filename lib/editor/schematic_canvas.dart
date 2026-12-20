@@ -19,6 +19,7 @@ import '../services/frame_layout.dart';
 import 'drawing_cursor.dart';
 import 'middle_button_double_click.dart';
 import 'sheet_viewport.dart';
+import 'view_history.dart';
 import 'terminal_symbol_painter.dart';
 import 'wire_hover_overlay.dart';
 import 'canvas_hover_overlay.dart';
@@ -147,8 +148,87 @@ class SchematicViewportController extends ChangeNotifier {
   final _transform = ValueNotifier<(Offset, double)>((Offset.zero, 1));
   Listenable get transformChanges => _transform;
 
+  final _history = ViewHistory();
+  final _clock = Stopwatch()..start();
+  SheetView? Function()? _externalView;
+  ValueChanged<SheetView>? _externalRestore;
+  SheetView? _pendingView;
+  bool _muted = false;
+  int _request = 0;
+  bool _scheduled = false;
+
+  SheetView? get currentView =>
+      _pendingView ?? _externalView?.call() ?? _canvas?._currentView;
+  void remember({bool continuous = false}) {
+    if (_muted || _pendingView != null) return;
+    final view = currentView;
+    if (view == null) return;
+    _history.record(view, continuous: continuous ? _clock.elapsed : null);
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (hasListeners) notifyListeners();
+    });
+  }
+
+  void clearViews() {
+    _request++;
+    _pendingView = null;
+    _history.clear();
+  }
+
+  bool canStep(bool forward, EcadProject project) => _history.canStep(
+    forward,
+    currentView,
+    (id) => project.sheetById(id) != null,
+  );
+
+  void stepView(bool forward, EcadProject project, void Function(String) open) {
+    final current = currentView;
+    if (current == null || hasActiveGesture) return;
+    final target = _history.step(
+      forward,
+      current,
+      (id) => project.sheetById(id) != null,
+    );
+    if (target == null) return;
+    final waitingForCanvas = _pendingView != null;
+    final ticket = ++_request;
+    _pendingView = target;
+    open(target.sheetId);
+    void restore() {
+      if (ticket != _request) return;
+      _pendingView = null;
+      if (currentView?.sheetId != target.sheetId) return;
+      if (_externalRestore != null) {
+        _externalRestore!(target);
+      } else {
+        _canvas?._restoreView(target);
+      }
+      notifyListeners();
+    }
+
+    if (!waitingForCanvas &&
+        current.sheetId == target.sheetId &&
+        (_externalView?.call() ?? _canvas?._currentView)?.sheetId ==
+            target.sheetId) {
+      restore();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => restore());
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
+  }
+
+  void leaveSheet(String id) {
+    if (currentView?.sheetId == id) remember();
+    _request++;
+    _pendingView = null;
+  }
+
   @override
   void dispose() {
+    clearViews();
     _transform.dispose();
     super.dispose();
   }
@@ -206,11 +286,13 @@ class SchematicViewportController extends ChangeNotifier {
     required String sheetId,
     required String deviceId,
     required double zoom,
+    bool record = true,
   }) {
     final canvas = _revealTarget(documentIdentity, sheetId);
     if (canvas == null) return false;
     final device = canvas._scene.devices[deviceId];
     if (device == null) return false;
+    if (record) remember();
     canvas._revealPoint(device.position, zoom);
     return true;
   }
@@ -239,6 +321,7 @@ class SchematicViewportController extends ChangeNotifier {
       }
       target = Vec2(centre.dx, centre.dy);
     }
+    remember();
     canvas._revealPoint(target, zoom, wireId: wireId);
     return true;
   }
@@ -253,6 +336,10 @@ class SchematicViewportController extends ChangeNotifier {
     if (canvas == null) return false;
     final marker = canvas._scene.markers[markerId];
     if (marker == null) return false;
+    if (zoom == null &&
+        !canvas._worldViewport.contains(_offset(marker.position))) {
+      remember();
+    }
     canvas._revealContinuation(marker, zoom: zoom);
     return true;
   }
@@ -311,9 +398,13 @@ class SchematicViewportController extends ChangeNotifier {
     Object owner, {
     required VoidCallback fit,
     required ValueChanged<double> zoom,
+    SheetView? Function()? capture,
+    ValueChanged<SheetView>? restore,
     bool Function()? hasActiveGesture,
   }) {
     _navigationOwner = owner;
+    _externalView = capture;
+    _externalRestore = restore;
     _externalFit = fit;
     _externalZoom = zoom;
     _externalHasActiveGesture = hasActiveGesture;
@@ -325,6 +416,8 @@ class SchematicViewportController extends ChangeNotifier {
   void unbindNavigation(Object owner) {
     if (_navigationOwner != owner) return;
     _navigationOwner = null;
+    _externalView = null;
+    _externalRestore = null;
     _externalFit = null;
     _externalZoom = null;
     _externalHasActiveGesture = null;
@@ -333,6 +426,7 @@ class SchematicViewportController extends ChangeNotifier {
   void reportZoom(double zoom) => _update(zoom, 0, 0);
   void zoomIn() {
     if (_externalZoom != null) {
+      remember();
       _externalZoom!(1.2);
     } else {
       _canvas?._zoomAt(_canvas!._viewport.center(Offset.zero), 1.2);
@@ -341,17 +435,23 @@ class SchematicViewportController extends ChangeNotifier {
 
   void zoomOut() {
     if (_externalZoom != null) {
+      remember();
       _externalZoom!(1 / 1.2);
     } else {
       _canvas?._zoomAt(_canvas!._viewport.center(Offset.zero), 1 / 1.2);
     }
   }
 
-  void fit() {
-    if (_externalFit != null) {
-      _externalFit!();
-    } else {
-      _canvas?._fit();
+  void fit({bool record = true}) {
+    _muted = !record;
+    try {
+      if (_externalFit != null) {
+        _externalFit!();
+      } else {
+        _canvas?._fit();
+      }
+    } finally {
+      _muted = false;
     }
   }
 
@@ -923,7 +1023,28 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     });
   }
 
+  SheetView? get _currentView =>
+      _viewport.isEmpty
+          ? null
+          : (
+            sheetId: widget.sheet.id,
+            center: _toWorld(_viewport.center(Offset.zero)),
+            zoom: _zoom,
+            page: 0,
+          );
+
+  void _restoreView(SheetView view) {
+    _clearHover();
+    setState(() {
+      _fitted = false;
+      _zoom = view.zoom;
+      _pan = _viewport.center(Offset.zero) - view.center * _zoom;
+    });
+    _scheduleStats();
+  }
+
   void _fit({bool rebuild = true}) {
+    if (rebuild && !_fitted) widget.controller.remember();
     _clearHover();
     if (_viewport.isEmpty) return;
     void update() {
@@ -973,6 +1094,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   void _reset() {
+    widget.controller.remember();
     _clearHover();
     if (_viewport.isEmpty) return;
     setState(() {
@@ -994,7 +1116,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     );
   }
 
-  void _zoomAt(Offset anchor, double factor) {
+  void _zoomAt(Offset anchor, double factor, {bool continuous = false}) {
     _clearHover();
     final world = _toWorld(anchor);
     final next = _clampZoom(_zoom * factor);
@@ -1002,6 +1124,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       setState(_clearHover);
       return;
     }
+    widget.controller.remember(continuous: continuous);
     setState(() {
       _fitted = false;
       _zoom = next;
@@ -1754,6 +1877,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       }
       switch (_drag) {
         case _DragKind.pan:
+          if (_pan == _panOrigin) widget.controller.remember();
           _fitted = false;
           _pan = _panOrigin! + event.localPosition - _downLocal!;
         case _DragKind.move:
@@ -2528,12 +2652,14 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                             _zoomAt(
                               scroll.localPosition,
                               math.exp(-scroll.scrollDelta.dy * 0.0015),
+                              continuous: true,
                             );
                           },
                         );
                       }
                     },
                     onPointerPanZoomStart: (_) {
+                      widget.controller.remember();
                       _middleDoubleClick.reset();
                       setState(() {
                         _clearHover();

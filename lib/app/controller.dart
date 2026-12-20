@@ -501,10 +501,20 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setSheet(String id, {bool fitViewport = true}) {
+  void stepView({bool forward = false}) {
+    if (ioBusy || showingProposal || viewport.hasActiveGesture) return;
+    viewport.stepView(
+      forward,
+      project,
+      (id) => setSheet(id, fitViewport: false, recordView: false),
+    );
+  }
+
+  void setSheet(String id, {bool fitViewport = true, bool recordView = true}) {
     if (project.sheetById(id) == null) return;
     cancelClipboardPreview();
     if (activeSheetId == id) return;
+    if (recordView) viewport.leaveSheet(activeSheetId);
     viewport.cancelGesture();
     if (busy) {
       conversation.add(
@@ -528,7 +538,7 @@ class EditorController extends ChangeNotifier {
     placingContinuationGlyph = ContinuationGlyph.arrow;
     placingContinuationLabel = '';
     notifyListeners();
-    if (fitViewport) viewport.fit();
+    if (fitViewport) viewport.fit(record: false);
   }
 
   bool execute(
@@ -1206,6 +1216,7 @@ class EditorController extends ChangeNotifier {
     final generation = documentGeneration;
     final revision = project.revision;
     final zoom = viewport.zoom;
+    final sameSheet = sheetId == activeSheetId;
     setSheet(sheetId, fitViewport: false);
     select({deviceId});
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1222,6 +1233,7 @@ class EditorController extends ChangeNotifier {
         sheetId: sheetId,
         deviceId: deviceId,
         zoom: zoom,
+        record: sameSheet,
       )) {
         final page = fullPageDesignation(sheet);
         final designation = resolver.fullDesignation(componentFor(destination));
@@ -2050,6 +2062,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void _resetDocumentView() {
+    viewport.clearViews();
     _startupFailed = false;
     lastOpenError = null;
     _persistable = true;
@@ -2083,7 +2096,7 @@ class EditorController extends ChangeNotifier {
     _resetDocumentView();
     _setStatus(() => demo ? l10n.exampleProjectOpened : l10n.newProjectCreated);
     _changed();
-    viewport.fit();
+    viewport.fit(record: false);
   }
 
   Future<bool> openProject({bool importPdf = false, String? path}) async {
@@ -2129,7 +2142,7 @@ class EditorController extends ChangeNotifier {
                 : l10n.projectOpened,
       );
       _changed();
-      viewport.fit();
+      viewport.fit(record: false);
       return true;
     } catch (error) {
       if (_isCurrentDocument(generation)) {
@@ -2153,7 +2166,7 @@ class EditorController extends ChangeNotifier {
       if (!_isCurrentDocument(generation + 1) || !_showLoadedProject(result)) {
         return false;
       }
-      viewport.fit();
+      viewport.fit(record: false);
       return true;
     } catch (error) {
       if (_isCurrentDocument(generation)) {

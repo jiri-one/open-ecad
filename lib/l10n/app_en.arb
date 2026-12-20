@@ -2884,5 +2884,7 @@
   "renumberNow": "Renumber sheets",
   "sheetSectionMoved": "Section moved",
   "sheetSeparatorChanged": "Section separator changed",
-  "dragSheetRow": "Drag to change the order or section"
+  "dragSheetRow": "Drag to change the order or section",
+  "previousView": "Previous view",
+  "nextView": "Next view"
 }
