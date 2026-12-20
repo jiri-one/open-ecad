@@ -44,7 +44,8 @@ class _Client {
         'jsonrpc': '2.0',
         'id': id,
         'method': method,
-        'params': {if (modern) '_meta': _meta, ...params},
+        if (modern || params.isNotEmpty)
+          'params': {if (modern) '_meta': _meta, ...params},
       }),
     );
     final response = await receive();
@@ -138,6 +139,43 @@ void main() {
     addTearDown(process.kill);
     return _Client(process);
   }
+
+  test('only modern discovery and tool listings carry caching hints', () async {
+    final client = await start();
+    for (final method in ['server/discover', 'tools/list']) {
+      final result = await client.send(method);
+      expect(result['ttlMs'], 0);
+      expect(result['cacheScope'], 'public');
+    }
+    final call = await client.send('tools/call', {'name': 'project_info'});
+    expect(call, isNot(contains('ttlMs')));
+    expect(call, isNot(contains('cacheScope')));
+    await client.close();
+  });
+
+  test('ping is available throughout the handshake protocol only', () async {
+    final client = await start();
+    await client.send('ping', {}, -32601);
+    client.modern = false;
+    expect(await client.send('ping'), isEmpty);
+    await client.send('tools/list', {}, -32602);
+    await client.send('initialize', {
+      'protocolVersion': '2025-11-25',
+      'capabilities': <String, Object>{},
+      'clientInfo': _client,
+    });
+    expect(await client.send('ping'), isEmpty);
+    client.process.stdin.writeln(
+      '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+    );
+    expect(await client.send('ping'), isEmpty);
+    final list = await client.send('tools/list');
+    expect(list, isNot(contains('ttlMs')));
+    expect(list, isNot(contains('cacheScope')));
+    client.modern = true;
+    await client.send('ping', {}, -32601);
+    await client.close();
+  });
 
   test(
     'initialize and page through every project collection without writing',

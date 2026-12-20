@@ -84,7 +84,7 @@ class McpProtocol {
             {'supported': _versions, 'requested': version},
           );
         }
-      } else if (!_initialized && method != 'initialize') {
+      } else if (!_initialized && method != 'initialize' && method != 'ping') {
         throw const EcadException(
           'Provide MCP request metadata or initialize first.',
           code: 'invalid_schema',
@@ -117,7 +117,7 @@ class McpProtocol {
             'supportedVersions': _versions,
             'capabilities': _capabilities,
           };
-        case 'ping':
+        case 'ping' when !modern:
           fields({});
           result = {};
         case 'tools/list':
@@ -145,6 +145,10 @@ class McpProtocol {
           if (modern) ...{
             'resultType': 'complete',
             '_meta': {'${_ns}serverInfo': _server},
+            if (method == 'server/discover' || method == 'tools/list') ...{
+              'ttlMs': 0,
+              'cacheScope': 'public',
+            },
           },
           ...result,
         },
