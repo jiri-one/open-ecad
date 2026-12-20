@@ -64,6 +64,33 @@ String _pdfPage(List<int> bytes) {
   return streams.where((s) => s.contains('BT') && s.contains('ET')).single;
 }
 
+Future<void> expectExportedGridRoute(
+  EcadProject project,
+  List<Vec2> path,
+) async {
+  final export = ProjectExportService();
+  final svg = export.svg(project);
+  expect(svg, isNot(contains('data-no-route')));
+  expect(
+    svg,
+    contains(
+      'points="${path.map((p) => '${p.x.toInt()},${p.y.toInt()}').join(' ')}"',
+    ),
+  );
+  final page = _pdfPage(await export.pdf(project));
+  expect(
+    page,
+    contains(
+      RegExp(
+        [
+          for (final (i, p) in path.indexed)
+            '${p.x.toInt()} ${p.y.toInt()} ${i == 0 ? 'm' : 'l'}',
+        ].join(r'\s+'),
+      ),
+    ),
+  );
+}
+
 Future<void> _mount(WidgetTester tester, EcadProject p) async {
   tester.view.physicalSize = const Size(1100, 780);
   tester.view.devicePixelRatio = 1;
@@ -313,29 +340,7 @@ void main() {
     );
     final points = [for (final p in path) Offset(p.x, p.y)];
     expect(bounds.single, (Path()..addPolygon(points, false)).getBounds());
-    await tester.runAsync(() async {
-      final export = ProjectExportService();
-      final svg = export.svg(project);
-      expect(svg, isNot(contains('data-no-route')));
-      expect(
-        svg,
-        contains(
-          'points="${path.map((p) => '${p.x.toInt()},${p.y.toInt()}').join(' ')}"',
-        ),
-      );
-      final page = _pdfPage(await export.pdf(project));
-      expect(
-        page,
-        contains(
-          RegExp(
-            [
-              for (final (i, p) in path.indexed)
-                '${p.x.toInt()} ${p.y.toInt()} ${i == 0 ? 'm' : 'l'}',
-            ].join(r'\s+'),
-          ),
-        ),
-      );
-    });
+    await tester.runAsync(() => expectExportedGridRoute(project, path));
   });
 
   testWidgets('the automatic wire stops at the earth lead above the bars', (

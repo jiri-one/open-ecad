@@ -1103,7 +1103,7 @@ void main() {
 
   for (final automatic in [false, true]) {
     test(
-      'a later clear route invalidates an earlier detour, automatic $automatic',
+      'only an automatic track precedes an earlier detour, automatic $automatic',
       () {
         final s = sheet(
           [
@@ -1118,11 +1118,17 @@ void main() {
         final y = initial.points.firstWhere((p) => p.y != 200).y;
         final move = {'c': Vec2(50, y), 'd': Vec2(550, y)};
         final preview = MovePreview(s, move);
-        expect(preview.reused, isNot(contains(horizontal.id)));
+        expect(preview.isReused(horizontal.id), !automatic);
         final route = preview.routes[horizontal]!;
-        expect(route.points, isNot(initial.points));
+        expect(
+          route.points,
+          automatic ? isNot(initial.points) : initial.points,
+        );
         final after = SheetRouting(moveSchematicSelection(s, move));
-        expect(route.points, after.route(horizontal).points);
+        for (final entry in preview.routes.entries) {
+          expect(entry.value.points, after.route(entry.key).points);
+          expect(entry.value.problem, isNull);
+        }
         expect(route.conflict, isNull);
       },
     );

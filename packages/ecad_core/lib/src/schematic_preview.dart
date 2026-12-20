@@ -61,7 +61,9 @@ class SchematicPreview {
     }
     problem = error;
     state =
-        error != null
+        error?.code == unverifiedRouteCode
+            ? PreviewState.unverified
+            : error != null
             ? PreviewState.rejected
             : preview.unverified
             ? PreviewState.unverified
@@ -110,11 +112,11 @@ class SchematicPreview {
   EcadException? _routeProblem(Map<Wire, WireRoute> paths) {
     late final previous = {for (final w in _before.wires) w.id: w};
     for (final entry in paths.entries) {
-      final conflict = entry.value.conflict;
-      if (conflict == null) continue;
+      final problem = entry.value.problem;
+      if (problem == null) continue;
       final old = previous[entry.key.id];
       if (!canKeepRouteConflict(SheetRouting(_before), old)) {
-        return noRouteAt(conflict);
+        return problem;
       }
     }
     return null;

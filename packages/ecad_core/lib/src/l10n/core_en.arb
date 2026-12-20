@@ -757,8 +757,37 @@
   "aPlacedComponentRequiresWidthAndHeight": "A placed component requires width and height in mm.",
   "componentOutlineExceedsTheMountingSurface": "Component outline exceeds the mounting surface.",
   "componentOutlinesOverlapOnThisSurface": "Component outlines overlap on this surface.",
+  "routeUnverified": "The route search reached its limit. The wire could not be verified. Adjust the waypoints and try again.",
+  "unverifiedWire": "The route of wire {wireId} could not be verified near (x = {x}, y = {y}). Adjust the waypoints.",
+  "@unverifiedWire": {
+    "placeholders": {
+      "wireId": {
+        "type": "String"
+      },
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      }
+    }
+  },
   "blockedWire": "Wire {wireId} has no clear route at (x = {x}, y = {y}). Move the device or adjust the waypoints.",
   "@blockedWire": {
+    "placeholders": {
+      "wireId": {
+        "type": "String"
+      },
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      }
+    }
+  },
+  "wireSelfOverlap": "Wire {wireId} retraces its path at (x = {x}, y = {y}). Adjust the waypoints.",
+  "@wireSelfOverlap": {
     "placeholders": {
       "wireId": {
         "type": "String"

@@ -79,6 +79,8 @@ the repository root.
 | `test/schematic_preview_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Frame visibility, occupied endpoints, port directions after reopening, independent crossings, facing poles and off-grid placement previews |
 | `test/schematic_preview_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` | Manual and automatic connections without duplicates |
 | `test/schematic_preview_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Matching connection changes for arrow keys and dragging |
+| `test/routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Free and pinned routes after a move, `moving_keeps_the_corners_of_a_connection_unless_rerouting_is_on` (line 1044) |
+| `test/obstacle_routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Crossing and detour costs beyond a waypoint, `a_rerouted_connection_takes_the_way_of_the_least_weight` (line 1066) |
 | Widget `test/editor_spatial_index_test.dart` | `crates/openecraft-core/src/spatial/tests.rs` | Segment ends, midpoints, intersections and the snap radius |
 | Widget `test/editor_canvas_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-core/src/spatial/tests.rs` | Refreshing axes, excluding reference pins and separating wire geometry from symbol placement |
 | Widget `test/wire_operations_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Placing and moving a rotated symbol, matching mouse and arrow previews |
@@ -94,6 +96,7 @@ the repository root.
 | Widget `test/editor_canvas_test.dart`, `test/gesture_revision_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-core/src/spatial/tests.rs` | Directional and additive windows, wire and pin access through graphics, ordered choices, preview hits, cancellation and deletion |
 | Widget `test/schematic_selection_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-core/src/spatial/tests.rs`, `crates/openecraft-design/src/ops/tests.rs`, `crates/openecraft-api/src/builtin/tests.rs` | Hollow outlines, notches, edge contact, selection IDs, bounds and copies, stable drawing order and indexed queries on 50,000 synthetic objects |
 | Widget `test/drawing_cursor_test.dart`, `test/shortcut_workspace_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Snapped crosshair guides, idle repaints, placement designation and remapped tool hints |
+| Widget `test/wire_routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Dragging past an unconnected pin, `a_leg_that_would_touch_a_neighbouring_connection_point_becomes_a_jog` (line 1244) |
 
 ```text
 MIT License

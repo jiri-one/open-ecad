@@ -66,6 +66,9 @@ class _Rows {
 class _MoveIndex {
   _MoveIndex(this.plan) {
     all = {for (final w in AutoConnect.wires(sheet)) w.id: w};
+    automaticEnds = {
+      for (final w in plan._automatic) ...[w.from, w.to],
+    };
     devices = {for (final (i, d) in sheet.devices.indexed) d.id: i};
     markers = {for (final (i, m) in sheet.continuations.indexed) m.id: i};
     corners = {for (final (i, c) in sheet.corners.indexed) c.id: i};
@@ -85,7 +88,7 @@ class _MoveIndex {
         }
       }
       bounds[w] = box;
-      paths.add(box, w);
+      dependencies.add(box, w);
     }
     for (final entry in plan.ports.entries) {
       final pin = entry.value;
@@ -113,11 +116,12 @@ class _MoveIndex {
   Sheet get sheet => plan._sheet;
   late final Map<String, Wire> all;
   late final Map<String, int> devices, markers, corners, graphics;
+  late final Set<WireEndpoint> automaticEnds;
   final order = <Wire, int>{};
   final attached = <String, List<Wire>>{};
   final pins = <String, List<WireEndpoint>>{};
   final busy = <WireEndpoint>{};
-  final paths = _Index<Wire>();
+  final dependencies = _Index<Wire>();
   final bounds = <Wire, RouteBox>{};
   final lanes = _Index<_Axis>();
   final lines = <_Axis, _Lane>{};
@@ -189,7 +193,7 @@ class _MoveRegion {
     for (final (_, pin) in obstacles.pins.near(area)) {
       _owner(pin.ownerId);
     }
-    for (final (_, wire) in index.paths.near(area)) {
+    for (final (_, wire) in index.dependencies.near(area)) {
       _wire(wire);
     }
     for (final (_, axis) in index.lanes.near(area)) {
@@ -201,6 +205,17 @@ class _MoveRegion {
     final axis = _axisOf(pin);
     final old = _lines[axis] ?? index.lines[axis] ?? const _Lane();
     _lines[axis] = old.include(pin);
+  }
+
+  Sheet? connection(Wire wire, WireTerminal start, WireTerminal end) {
+    _owner(wire.from.ownerId);
+    _owner(wire.to.ownerId);
+    var area = _bounds(start.point, end.point);
+    for (final p in WireRouter.route(start, end, wire.waypoints)) {
+      area = _union(area, _bounds(p, p));
+    }
+    _pending.add(area);
+    return collect();
   }
 
   Sheet? select(Map<String, Vec2> positions, Device? placement) {
@@ -218,7 +233,7 @@ class _MoveRegion {
       xs.add(p.x, p);
       ys.add(p.y, p);
       if (!index.busy.contains(entry.key)) _extend(pin);
-      _pending.add(_bounds(p, p));
+      _pending.add(pin.lead);
     }
     for (final (_, area) in xs.adjacent.followedBy(ys.adjacent)) {
       _pending.add(area);
@@ -230,7 +245,9 @@ class _MoveRegion {
     final changed = changedCorners(original, moved._sheet);
     if (changed.length == 1) {
       final c = changed.single;
-      for (final (_, w) in index.paths.near(_bounds(c.position, c.position))) {
+      for (final (_, w) in index.dependencies.near(
+        _bounds(c.position, c.position),
+      )) {
         _extend(index.plan.ports[w.from]!);
         _extend(index.plan.ports[w.to]!);
       }
@@ -243,8 +260,7 @@ class _MoveRegion {
       _owner(id);
       if (index.plan.bodies[id] case final box?) _pending.add(box);
       for (final ref in index.pins[id] ?? const <WireEndpoint>[]) {
-        final p = index.plan.ports[ref]!.point;
-        _pending.add(_bounds(p, p));
+        _pending.add(index.plan.ports[ref]!.lead);
       }
       for (final w in index.attached[id] ?? const <Wire>[]) {
         _wire(w);

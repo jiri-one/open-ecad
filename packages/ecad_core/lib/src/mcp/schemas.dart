@@ -111,7 +111,12 @@ final _sheetItem = {
         'waypoints': _points,
         'route': _points,
       },
-      {'conflict': _point, 'fromLeadLimit': _integer, 'toLeadLimit': _integer},
+      {
+        'conflict': _point,
+        'unverified': _bool,
+        'fromLeadLimit': _integer,
+        'toLeadLimit': _integer,
+      },
     ),
   ],
 };

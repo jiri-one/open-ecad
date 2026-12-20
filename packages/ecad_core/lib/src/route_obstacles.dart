@@ -10,6 +10,11 @@ RouteBox _bounds(Vec2 a, Vec2 b) => RouteBox(
   math.max(a.y, b.y),
 );
 
+extension on WireTerminal {
+  Vec2 get leadEnd => point + direction * WireRouter.clearance;
+  RouteBox get lead => _bounds(point, leadEnd);
+}
+
 extension on RouteBox {
   Vec2 get first => Vec2(left, top);
   Vec2 get last => Vec2(right, bottom);
@@ -19,6 +24,34 @@ extension on RouteBox {
       right >= other.left - _eps &&
       top <= other.bottom + _eps &&
       bottom >= other.top - _eps;
+
+  Vec2? sharedTrack(RouteBox other) {
+    if (!touches(other)) return null;
+    final vertical = right - left < WireRouter.tolerance;
+    if (vertical != (other.right - other.left < WireRouter.tolerance))
+      return null;
+    final x = math.max(left, other.left), y = math.max(top, other.top);
+    final dx = math.min(right, other.right) - x;
+    final dy = math.min(bottom, other.bottom) - y;
+    if ((vertical ? dy : dx) <= _eps) return null;
+    return Vec2(x + dx / 2, y + dy / 2);
+  }
+}
+
+({int first, int last, Vec2 point})? _firstOverlap(List<List<Vec2>> parts) {
+  final runs = _Index<int>();
+  for (final (i, path) in parts.indexed) {
+    for (var j = 1; j < path.length; j++) {
+      final span = _bounds(path[j - 1], path[j]);
+      for (final (run, previous) in runs.near(span)) {
+        if (span.sharedTrack(run) case final point?) {
+          return (first: previous, last: i, point: point);
+        }
+      }
+      runs.add(span, i);
+    }
+  }
+  return null;
 }
 
 class _Index<T> {
@@ -79,8 +112,10 @@ class _Index<T> {
 
 class _Obstacles {
   final bodies = _Index<String>();
+  late final regions = _BodyRegions(bodies);
   final pins = _Index<WireEndpoint>();
   final runs = _Index<Wire>();
+  final exits = <Vec2>{};
 
   void reserve(Wire wire, List<Vec2> path) {
     for (var i = 1; i < path.length; i++) {
@@ -138,6 +173,21 @@ class _Corridor {
     }
   }
 
+  bool blockedAnchor(Vec2 p) {
+    bool? vertical;
+    for (final (run, other) in obstacles.runs.near(_bounds(p, p))) {
+      if (_sharedExit(other, p, p)) continue;
+      if (p.distanceSquaredTo(run.first) <= _eps * _eps ||
+          p.distanceSquaredTo(run.last) <= _eps * _eps)
+        return true;
+      // At the intersection of two occupied axes every approach would share a track.
+      final axis = run.right - run.left < _eps;
+      if (vertical != null && axis != vertical) return true;
+      vertical = axis;
+    }
+    return false;
+  }
+
   _Passage check(Vec2 a, Vec2 b, {bool first = false, bool last = false}) {
     final span = _bounds(a, b);
     include(span);
@@ -176,7 +226,7 @@ class _Corridor {
   bool _sharedExit(Wire other, Vec2 p, Vec2 q) {
     bool onLead(WireTerminal terminal) {
       final a = terminal.point;
-      final b = a + terminal.direction * WireRouter.clearance;
+      final b = terminal.leadEnd;
       return WireRouter.onSegment(a, b, p) && WireRouter.onSegment(a, b, q);
     }
 

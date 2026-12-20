@@ -1018,8 +1018,20 @@ class _Validation {
         final route = routing.route(wire);
         if (route.conflict case final point?) {
           add(
-            noRouteCode,
-            Msg.blockedWire(wire.id, point.x, point.y),
+            route.unverified ? unverifiedRouteCode : noRouteCode,
+            route.unverified
+                ? Msg.unverifiedWire(wire.id, point.x, point.y)
+                : Msg.blockedWire(wire.id, point.x, point.y),
+            warning: true,
+            sheetId: sheet.id,
+            wireId: wire.id,
+            position: point,
+          );
+        }
+        if (route.selfOverlap case final point?) {
+          add(
+            'wire_self_overlap',
+            Msg.wireSelfOverlap(wire.id, point.x, point.y),
             warning: true,
             sheetId: sheet.id,
             wireId: wire.id,

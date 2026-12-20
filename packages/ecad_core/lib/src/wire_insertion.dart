@@ -160,7 +160,7 @@ class WireInsertion {
     required RouteBox bounds,
   }) sync* {
     final route = _routing.route(wire);
-    if (route.conflict case final point?) throw noRouteAt(point);
+    if (route.problem case final problem?) throw problem;
     final path = route.points;
     final runs = [for (var i = 1; i < path.length; i++) (path[i - 1], path[i])]
       ..sort((a, b) => b.$1.distanceTo(b.$2).compareTo(a.$1.distanceTo(a.$2)));
@@ -305,11 +305,12 @@ class WireInsertion {
     if (pins == null) throw _invalidCut;
     final original = between(from, to);
     final route = _routing.route(original);
+    if (route.unverified) throw route.problem!;
     final cut = _cut(route.points, pins);
     if (cut == null) throw _invalidCut;
     final a = cut.entry, b = cut.exit;
     if (_occupiedAt(device, original, cut)) throw _occupied;
-    if (route.conflict case final point?) throw noRouteAt(point);
+    if (route.problem case final problem?) throw problem;
 
     // The consent refers to the original path, before the move reroutes it.
     final placed =
@@ -342,7 +343,7 @@ class WireInsertion {
       if (_preview == null) {
         for (final branch in [first, second]) {
           final next = SheetRouting(result).route(branch);
-          if (next.conflict case final point?) throw noRouteAt(point);
+          if (next.problem case final problem?) throw problem;
         }
       }
     }
@@ -353,9 +354,9 @@ class WireInsertion {
       for (final wire in result.wires) {
         final old = prior[wire.id];
         if (old == null) continue;
-        if (routing.route(wire).conflict case final point?) {
+        if (routing.route(wire).problem case final problem?) {
           if (!canKeepRouteConflict(_routing, old, movedIntoWire: device.id)) {
-            throw noRouteAt(point);
+            throw problem;
           }
         }
       }

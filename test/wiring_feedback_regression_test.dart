@@ -255,10 +255,9 @@ void main() {
       name: 'Warning',
       number: '1',
       showFrame: false,
-      width: 205000,
       devices: [
         _block('a', const Vec2(100, 200), PortSide.right),
-        _block('b', const Vec2(200000, 200), PortSide.left),
+        _block('b', const Vec2(900000, 200), PortSide.left),
         _block('c', const Vec2(250, 100), PortSide.bottom),
         _block('d', const Vec2(450, 320), PortSide.top),
       ],
@@ -266,6 +265,7 @@ void main() {
     );
     final routing = SheetRouting(sheet);
     expect(routing.route(short).conflict, isNull);
+    expect(routing.route(long).unverified, isTrue);
     expect(routing.route(long).points, isEmpty);
     expect(routing.route(long).conflict, const Vec2(250, 200));
     final app = await _mount(tester, sheet, {});

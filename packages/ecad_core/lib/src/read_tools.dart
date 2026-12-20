@@ -427,6 +427,7 @@ class ProjectReadTools {
         'automatic': w.isAutomatic,
         'route': [for (final p in route.points) p.toJson()],
         if (route.conflict case final conflict?) 'conflict': conflict.toJson(),
+        if (route.unverified) 'unverified': true,
       };
     }
   }

@@ -292,8 +292,14 @@ class ProjectExportService {
     }
     for (final entry in layout.routes.entries) {
       final points = entry.value;
-      final conflict = SheetRouting(sheet).route(entry.key).conflict;
-      final stroke = conflict == null ? '#26374d' : '#c62828';
+      final route = SheetRouting(sheet).route(entry.key);
+      final conflict = route.conflict;
+      final stroke =
+          route.unverified
+              ? '#bf6500'
+              : conflict == null
+              ? '#26374d'
+              : '#c62828';
       if (points.length >= 2) {
         buffer.writeln(
           '<polyline points="${points.map((point) => '${_n(point.x)},${_n(point.y)}').join(' ')}" '
@@ -302,7 +308,7 @@ class ProjectExportService {
       }
       if (conflict != null) {
         buffer.writeln(
-          '<g data-no-route="${_xml(entry.key.id)}" transform="translate(${_n(conflict.x)} ${_n(conflict.y)})">'
+          '<g data-${route.unverified ? 'route-unverified' : 'no-route'}="${_xml(entry.key.id)}" transform="translate(${_n(conflict.x)} ${_n(conflict.y)})">'
           '<circle cx="0" cy="0" r="7" stroke="$stroke" stroke-width="2" fill="#ffffff"/>'
           '<path d="M0 -4 L0 1 M0 3 L0 4" stroke="$stroke" stroke-width="2"/></g>',
         );

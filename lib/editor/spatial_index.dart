@@ -46,11 +46,17 @@ class SpatialIndex<T> {
           .map((entry) => entry.key)
           .toSet();
     }
-    final candidates = {..._largeItems};
-    for (final cell in _coveredCells(area)) {
-      candidates.addAll(_cells[cell] ?? <T>{});
+    final candidates = <T>{};
+    void collect(Set<T> items) {
+      for (final item in items) {
+        if (matches(_bounds[item]!)) candidates.add(item);
+      }
     }
-    candidates.removeWhere((item) => !matches(_bounds[item]!));
+
+    collect(_largeItems);
+    for (final cell in _coveredCells(area)) {
+      if (_cells[cell] case final items?) collect(items);
+    }
     return candidates;
   }
 
