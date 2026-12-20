@@ -381,7 +381,4 @@ class SheetRouting {
       _obstacles.obstruction(a, b, _bounds(a, b), from, to);
 }
 
-const noRoute = EcadException(
-  'Pro vodič nelze najít volnou trasu. Posuňte přístroj nebo upravte lomové body.',
-  code: 'no_route',
-);
+const noRoute = EcadException(Msg.noRoute, code: 'no_route');

@@ -28,7 +28,7 @@ T jsonEnum<T extends Enum>(
   for (final value in values) {
     if (value.name == name) return value;
   }
-  throw EcadException('Unknown $key "$name".', code: 'invalid_schema');
+  throw EcadException(Msg.unknownValue(key, name), code: 'invalid_schema');
 }
 
 class Quantity {
@@ -48,7 +48,7 @@ class Quantity {
     if (n == null) return null;
     if (n < 0 || n > maxBaseUnits) {
       throw const EcadException(
-        'Quantity is outside the supported range.',
+        Msg.quantityIsOutsideTheSupportedRange,
         code: 'invalid_quantity',
       );
     }
@@ -58,7 +58,7 @@ class Quantity {
   static String formatBaseUnits(QuantityUnit unit, int n) {
     if (n < 0 || n > ProjectLimits.maxRevision) {
       throw const EcadException(
-        'Quantity total is outside the exact integer range.',
+        Msg.quantityTotalIsOutsideTheExactInteger,
         code: 'invalid_quantity',
       );
     }
@@ -78,7 +78,7 @@ class Quantity {
             : r'^[0-9]{1,12}(\.[0-9]{1,3})?$';
     if (!RegExp(pattern).hasMatch(amount)) {
       throw const EcadException(
-        'Quantity must be a positive decimal string (pieces integral, metres to mm).',
+        Msg.quantityMustBeAPositiveDecimalString,
         code: 'invalid_quantity',
       );
     }
@@ -90,7 +90,7 @@ class Quantity {
                 int.parse(parts.length == 1 ? '0' : parts[1].padRight(3, '0'));
     if (n <= 0 || n > maxBaseUnits) {
       throw const EcadException(
-        'Quantity is outside the supported range.',
+        Msg.quantityIsOutsideTheSupportedRange,
         code: 'invalid_quantity',
       );
     }
@@ -115,7 +115,7 @@ class Quantity {
     if (!map.containsKey('amount') ||
         (map['amount'] != null && map['amount'] is! String)) {
       throw const EcadException(
-        'Quantity amount must be a string or null.',
+        Msg.quantityAmountMustBeAStringOr,
         code: 'invalid_schema',
       );
     }
@@ -137,7 +137,7 @@ sealed class SymbolSpec {
       'terminal' => TerminalSymbolSpec.fromJson(value),
       _ =>
         throw const EcadException(
-          'Unknown symbol type.',
+          Msg.unknownSymbolType,
           code: 'invalid_schema',
         ),
     };
@@ -686,7 +686,7 @@ class BuiltinSymbolSpec extends SymbolSpec {
     );
     if (map['type'] != 'builtin')
       throw const EcadException(
-        'Invalid symbol discriminator.',
+        Msg.invalidSymbolDiscriminator,
         code: 'invalid_schema',
       );
     return BuiltinSymbolSpec(
@@ -704,7 +704,7 @@ class TerminalSymbolSpec extends SymbolSpec {
   }) : sides = Set.unmodifiable(sides) {
     if (sides.isEmpty) {
       throw const EcadException(
-        'A terminal requires at least one connection direction.',
+        Msg.aTerminalRequiresAtLeastOneConnection,
         code: 'invalid_terminal_symbol',
       );
     }
@@ -739,7 +739,7 @@ class TerminalSymbolSpec extends SymbolSpec {
     );
     if (map['type'] != 'terminal') {
       throw const EcadException(
-        'Invalid symbol discriminator.',
+        Msg.invalidSymbolDiscriminator,
         code: 'invalid_schema',
       );
     }
@@ -749,7 +749,7 @@ class TerminalSymbolSpec extends SymbolSpec {
       final side = PortSide.values.where((s) => s.name == value).firstOrNull;
       if (side == null || !sides.add(side)) {
         throw const EcadException(
-          'Terminal directions must be distinct valid sides.',
+          Msg.terminalDirectionsMustBeDistinctValidSides,
           code: 'invalid_terminal_symbol',
         );
       }
@@ -838,7 +838,7 @@ class PortBlockSpec extends SymbolSpec {
     );
     if (map['type'] != 'block')
       throw const EcadException(
-        'Invalid symbol discriminator.',
+        Msg.invalidSymbolDiscriminator,
         code: 'invalid_schema',
       );
     return PortBlockSpec(
@@ -1219,7 +1219,7 @@ class Device {
 Map<String, String> jsonStringMap(Object? value, int max) {
   final map = jsonObject(value, 'bindings');
   if (map.length > max)
-    throw const EcadException('Too many bindings.', code: 'limit_exceeded');
+    throw const EcadException(Msg.tooManyBindings, code: 'limit_exceeded');
   return map.map(
     (k, v) => MapEntry(
       jsonString({'key': k}, 'key', max: 128),

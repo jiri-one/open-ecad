@@ -150,7 +150,7 @@ void main() {
       });
       for (final row in report.rows) {
         expect(row.cells.take(2), ['', '']);
-        expect(row.cells.skip(3), ['ks', '1', '0', '0', '0', '1']);
+        expect(row.cells.skip(3), ['pcs', '1', '0', '0', '0', '1']);
       }
       expect(project.articles, isEmpty);
       expect(

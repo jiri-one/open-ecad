@@ -14,7 +14,7 @@ import 'wire_insertion.dart';
 void requireRevision(EcadProject project, int? expectedRevision) {
   if (expectedRevision != null && expectedRevision != project.revision) {
     throw EcadException(
-      'This edit targets revision $expectedRevision; the project is at revision ${project.revision}.',
+      Msg.revisionMismatch(expectedRevision, project.revision),
       code: 'stale_revision',
     );
   }
@@ -34,7 +34,7 @@ class ProjectEngine {
   ProjectEngine(EcadProject project, {this.historyLimit = 100})
     : _project = project {
     if (historyLimit < 1 || historyLimit > 1000) {
-      throw const EcadException('History limit must be between 1 and 1000.');
+      throw const EcadException(Msg.historyLimitMustBeBetween1And);
     }
     requireValidProject(project);
   }
@@ -67,13 +67,13 @@ class ProjectEngine {
     requireRevision(_project, expectedRevision);
     if (commands.isEmpty || commands.length > ProjectLimits.maxCommands) {
       throw const EcadException(
-        'A transaction requires 1–1000 commands.',
+        Msg.aTransactionRequires11000Commands,
         code: 'invalid_command',
       );
     }
     if (label.length > 200 || label.contains('\u0000')) {
       throw const EcadException(
-        'Transaction label exceeds the format limits.',
+        Msg.transactionLabelExceedsTheFormatLimits,
         code: 'invalid_command',
       );
     }
@@ -124,7 +124,7 @@ class ProjectEngine {
     requireRevision(_project, expectedRevision);
     if (count < 1 || count > source.length) {
       throw const EcadException(
-        'History step count must be positive and within available history.',
+        Msg.historyStepCountMustBePositiveAnd,
         code: 'invalid_history_count',
       );
     }
@@ -148,7 +148,7 @@ class ProjectEngine {
   int _nextRevision([int count = 1]) {
     if (count > ProjectLimits.maxRevision - _project.revision) {
       throw const EcadException(
-        'Project revision limit reached.',
+        Msg.projectRevisionLimitReached,
         code: 'limit_exceeded',
       );
     }
@@ -177,6 +177,7 @@ class _Draft {
   late final _strips = _Items(_project.terminalStrips, (v) => v.id);
   late final _layouts = _Items(_project.mountingLayouts, (v) => v.id);
   late final _frameTemplates = _Items(_project.frameTemplates, (v) => v.id);
+  String? _documentLanguage;
   FrameChoice? _defaultFrame;
   Map<String, String>? _documentFields;
   final List<Sheet> _pages;
@@ -191,6 +192,7 @@ class _Draft {
     name: _name,
     frameTemplates: _frameTemplates.toList(),
     defaultFrame: _defaultFrame,
+    documentLanguage: _documentLanguage,
     documentFields: _documentFields,
     description: _description,
     articles: _articles.toList(),
@@ -221,6 +223,8 @@ class _Draft {
         _replace(_frameTemplates, command.template, command.template.id);
       case DeleteFrameTemplate():
         _remove(_frameTemplates, command.templateId);
+      case SetDocumentLanguage():
+        _documentLanguage = command.language;
       case SetProjectFrame():
         _defaultFrame = command.choice;
       case SetProjectDocumentFields():
@@ -243,7 +247,7 @@ class _Draft {
             previous.unit != command.article.unit &&
             _components.toList().any((c) => c.articleId == previous.id)) {
           throw const EcadException(
-            'The unit of a used article cannot change; assign another article.',
+            Msg.theUnitOfAUsedArticleCannot,
             code: 'article_unit_in_use',
           );
         }
@@ -315,7 +319,7 @@ class _Draft {
             command.ids.toSet().length != _pages.length ||
             command.ids.any((id) => !_pageIndex.containsKey(id))) {
           throw const EcadException(
-            'Reorder requires each sheet ID exactly once.',
+            Msg.reorderRequiresEachSheetIdExactlyOnce,
             code: 'invalid_command',
           );
         }
@@ -330,7 +334,7 @@ class _Draft {
       case AddSheet():
         if (_pages.length >= ProjectLimits.maxPages) {
           throw const EcadException(
-            'Sheet limit reached.',
+            Msg.sheetLimitReached,
             code: 'limit_exceeded',
           );
         }
@@ -340,7 +344,7 @@ class _Draft {
         final draft = _sheet(command.sheetId);
         if (draft.devices.contains(command.device.id)) {
           throw const EcadException(
-            'Přístroj už na listu existuje.',
+            Msg.theDeviceAlreadyExistsOnThisSheet,
             code: 'duplicate_id',
           );
         }
@@ -352,7 +356,7 @@ class _Draft {
         final devices = _sheet(command.sheetId).devices;
         if (devices.contains(command.device.id)) {
           throw EcadException(
-            'Device ${command.device.id} already exists.',
+            Msg.deviceAlreadyExists(command.device.id),
             code: 'duplicate_id',
           );
         }
@@ -398,7 +402,7 @@ class _Draft {
         };
         if (replacements.length != command.devices.length) {
           throw const EcadException(
-            'Update requires distinct device IDs.',
+            Msg.updateRequiresDistinctDeviceIds,
             code: 'invalid_command',
           );
         }
@@ -418,7 +422,7 @@ class _Draft {
         final wires = _sheet(command.sheetId).wires;
         if (!wires.contains(command.wireId)) {
           throw EcadException(
-            'Wire ${command.wireId} does not exist on this sheet.',
+            Msg.wireDoesNotExistOnThisSheet(command.wireId),
             code: 'missing_wire',
           );
         }
@@ -430,7 +434,7 @@ class _Draft {
             graphics.length + command.graphics.length >
                 ProjectLimits.maxGraphics) {
           throw const EcadException(
-            'Add requires drawing elements within the project limit.',
+            Msg.addRequiresDrawingElementsWithinTheProject,
             code: 'invalid_command',
           );
         }
@@ -438,7 +442,7 @@ class _Draft {
         for (final graphic in command.graphics) {
           if (graphics.contains(graphic.id) || !added.add(graphic.id)) {
             throw EcadException(
-              'Drawing element ${graphic.id} already exists.',
+              Msg.drawingElementAlreadyExists(graphic.id),
               code: 'duplicate_id',
             );
           }
@@ -455,7 +459,7 @@ class _Draft {
         };
         if (replacements.length != command.graphics.length) {
           throw const EcadException(
-            'Update requires distinct drawing element IDs.',
+            Msg.updateRequiresDistinctDrawingElementIds,
             code: 'invalid_command',
           );
         }
@@ -489,7 +493,7 @@ class _Draft {
       command.replacement,
     ].any((path) => path.length > 16 || !path.every(validReferenceSegment))) {
       throw const EcadException(
-        'Invalid structure path.',
+        Msg.invalidStructurePath,
         code: 'invalid_structure',
       );
     }
@@ -556,42 +560,33 @@ class _Draft {
 
   static void _add<T extends Object>(_Items<T> items, T value, String id) {
     if (items.contains(id))
-      throw EcadException(
-        'Identifier $id already exists.',
-        code: 'duplicate_id',
-      );
+      throw EcadException(Msg.existingId(id), code: 'duplicate_id');
     items.add(value);
   }
 
   static void _replace<T extends Object>(_Items<T> items, T value, String id) {
     if (!items.contains(id))
-      throw EcadException(
-        'Identifier $id does not exist.',
-        code: 'missing_reference',
-      );
+      throw EcadException(Msg.missingId(id), code: 'missing_reference');
     items.update([id], (_) => value);
   }
 
   static void _remove<T extends Object>(_Items<T> items, String id) {
     if (!items.contains(id))
-      throw EcadException(
-        'Identifier $id does not exist.',
-        code: 'missing_reference',
-      );
+      throw EcadException(Msg.missingId(id), code: 'missing_reference');
     items.removeAll([id]);
   }
 
   static void _requireDevices(_Items<Device> devices, Iterable<String> ids) {
     if (ids.isEmpty || ids.length > ProjectLimits.maxDevices) {
       throw const EcadException(
-        'At least one device ID is required.',
+        Msg.atLeastOneDeviceIdIsRequired,
         code: 'invalid_command',
       );
     }
     final missing = devices.missing(ids);
     if (missing.isNotEmpty) {
       throw EcadException(
-        'Unknown devices: ${missing.join(', ')}.',
+        Msg.unknownDevices(missing.join(', ')),
         code: 'missing_device',
       );
     }
@@ -603,14 +598,14 @@ class _Draft {
   ) {
     if (ids.isEmpty || ids.length > ProjectLimits.maxGraphics) {
       throw const EcadException(
-        'A bounded nonempty set of drawing element IDs is required.',
+        Msg.aBoundedNonemptySetOfDrawingElement,
         code: 'invalid_command',
       );
     }
     final missing = graphics.missing(ids);
     if (missing.isNotEmpty) {
       throw EcadException(
-        'Unknown drawing elements: ${missing.join(', ')}.',
+        Msg.unknownDrawingElements(missing.join(', ')),
         code: 'missing_graphic',
       );
     }
@@ -685,7 +680,7 @@ class _SheetDraft {
           build(),
         ).any((w) => removed.contains(w.from) || removed.contains(w.to))) {
       throw const EcadException(
-        'Disconnect a terminal port before removing its direction.',
+        Msg.disconnectATerminalPortBeforeRemovingIts,
         code: 'connected_terminal_port',
       );
     }
@@ -740,7 +735,7 @@ class _SheetDraft {
     final old = markers.last(marker.id);
     if (old == null)
       throw const EcadException(
-        'Unknown continuation marker.',
+        Msg.unknownContinuationMarker,
         code: 'missing_reference',
       );
     final before = {for (final m in markers.toList()) m.id: m};

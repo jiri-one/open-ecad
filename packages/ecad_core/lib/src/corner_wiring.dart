@@ -241,7 +241,7 @@ Wire? _cutTarget(
     if (hit != null) {
       if (deferCrossings) return null;
       throw const EcadException(
-        'V tomto bodě je více vodičů. Vložte roh na jediný vodič.',
+        Msg.severalWiresMeetHerePlaceTheCorner,
         code: 'ambiguous_corner',
       );
     }
@@ -321,7 +321,7 @@ List<Wire> insertCornerIntoWires(
         (branch.length > 1 &&
             distance <= ConnectionCorner.armLength + WireRouter.tolerance)) {
       throw const EcadException(
-        'The corner arm does not fit before the next endpoint or bend.',
+        Msg.theCornerArmDoesNotFitBefore,
         code: 'corner_clearance',
       );
     }

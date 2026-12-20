@@ -8,17 +8,22 @@ import 'model.dart';
 /// or linked to the project data.
 abstract final class SheetTemplates {
   /// Relative widths sum to 1.
-  static const formColumns = <(String, double)>[
-    ('Č.', 0.07),
-    ('Označení', 0.2),
-    ('Popis', 0.46),
-    ('Poznámka', 0.27),
+  static List<(String, double)> get formColumns => columns(Languages.current);
+  static List<(String, double)> columns(String language) => <(String, double)>[
+    (Msg.no.render(language), 0.07),
+    (Msg.designation.render(language), 0.2),
+    (Msg.description.render(language), 0.46),
+    (Msg.note.render(language), 0.27),
   ];
   static const formRows = 18;
   static const _ink = '#17212B';
   static const _captionSize = 11.0;
 
-  static List<DrawingElement> blankForm({RectUnits? contentBounds}) {
+  static List<DrawingElement> blankForm({
+    RectUnits? contentBounds,
+    String? language,
+  }) {
+    final formColumns = columns(language ?? Languages.current);
     const left = 65.0;
     const top = 124.0;
     const width = 970.0;
@@ -94,7 +99,7 @@ abstract final class SheetTemplates {
         b.width <= 0 ||
         b.height <= 0) {
       throw const EcadException(
-        'Form content bounds must be positive and finite.',
+        Msg.formContentBoundsMustBePositiveAnd,
         code: 'invalid_geometry',
       );
     }

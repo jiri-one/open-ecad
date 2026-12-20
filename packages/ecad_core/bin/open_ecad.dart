@@ -6,42 +6,54 @@ import 'dart:typed_data';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:ecad_core/src/mcp/server.dart';
 
-const _usage = '''Open ECAD — portable project tools
-
-Usage:
-  dart run ecad_core:open_ecad mcp project.oecad
-  dart run ecad_core:open_ecad sample [output.ecad.json|-]
-  dart run ecad_core:open_ecad validate project.ecad.json [--json]
-  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]
-      [--expected-revision N]
-
-MCP serves one read-only project file over stdio.
-For other commands, use - to read one input from stdin or write output to stdout.
-Apply accepts a command array or {"commands": [...], "expectedRevision": N, "label": "..."}.
-All commands are applied atomically with the same engine as the editor.
-Validation checks document integrity, not electrical safety or compliance.
-Exit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.
-''';
+String get _usage => Msg.cliUsage(Languages.supported.join('|')).render();
 
 Future<void> main(List<String> arguments) async {
+  final env = Platform.environment;
+  Languages.current = Languages.resolve(
+    [
+      env['LC_ALL'],
+      env['LC_MESSAGES'],
+      env['LANG'],
+      Platform.localeName,
+    ].whereType<String>().firstWhere((v) => v.isNotEmpty, orElse: () => 'en'),
+  );
+  final args = arguments.toList();
+  final index = args.indexOf('--lang');
+  if (index >= 0) {
+    if (index + 1 >= args.length ||
+        !Languages.supported.contains(args[index + 1]) ||
+        args.lastIndexOf('--lang') != index) {
+      exitCode = _usageError();
+      return;
+    }
+    Languages.current = args[index + 1];
+    args.removeRange(index, index + 2);
+  }
+  void fail(EcadException error) {
+    stderr.writeln(
+      args.contains('--json')
+          ? _terminalJson(jsonEncode(error.toJson()))
+          : _plain('${error.code}: ${error.message}'),
+    );
+    exitCode = 2;
+  }
+
   try {
-    exitCode = await _run(arguments);
+    exitCode = await _run(args);
   } on EcadException catch (error) {
-    stderr.writeln(_plain('${error.code}: ${error.message}'));
-    exitCode = 2;
-  } on FormatException catch (error) {
-    stderr.writeln(_plain('invalid_json: ${error.message}'));
-    exitCode = 2;
+    fail(error);
+  } on FormatException {
+    fail(const EcadException(Msg.invalidJson, code: 'invalid_json'));
   } on FileSystemException catch (error) {
     stderr.writeln(
       _plain(
-        'file_error: ${error.message}${error.path == null ? '' : ' (${error.path})'}',
+        'file_error: ${Msg.fileError.render()}${error.path == null ? '' : ' (${error.path})'}',
       ),
     );
     exitCode = 2;
-  } on ProcessException catch (error) {
-    stderr.writeln(_plain('file_error: ${error.message}'));
-    exitCode = 2;
+  } on ProcessException {
+    fail(const EcadException(Msg.fileError, code: 'file_error'));
   }
 }
 
@@ -98,8 +110,7 @@ Future<int> _run(List<String> arguments) async {
             const JsonEncoder.withIndent('  ').convert({
               'valid': errors == 0,
               'revision': project.revision,
-              'scope':
-                  'Document integrity and connectivity; not electrical safety or compliance.',
+              'scope': Msg.validationScope.render(),
               'diagnostics': diagnostics.map((d) => d.toJson()).toList(),
             }),
           ),
@@ -107,17 +118,25 @@ Future<int> _run(List<String> arguments) async {
       } else {
         stdout.writeln(
           _plain(
-            '${project.name}: ${project.pages.length} sheets, revision ${project.revision}',
+            Msg.projectSummary(
+              project.name,
+              project.pages.length,
+              project.revision,
+            ).render(),
           ),
         );
         for (final diagnostic in diagnostics) {
           stdout.writeln(
-            _plain('${diagnostic.severity.name}: ${diagnostic.message}'),
+            _plain(
+              '${switch (diagnostic.severity) {
+                DiagnosticSeverity.info => Msg.info,
+                DiagnosticSeverity.warning => Msg.warning,
+                DiagnosticSeverity.error => Msg.error,
+              }.render()}: ${diagnostic.message}',
+            ),
           );
         }
-        stdout.writeln(
-          '$errors structural errors. Validation does not certify electrical safety or compliance.',
-        );
+        stdout.writeln(Msg.validationSummary(errors).render());
       }
       return errors == 0 ? 0 : 1;
     case 'apply':
@@ -130,7 +149,7 @@ Future<int> _run(List<String> arguments) async {
             expectedRevision < 0 ||
             expectedRevision > ProjectLimits.maxRevision) {
           throw const EcadException(
-            'Expected revision must be a nonnegative integer.',
+            Msg.expectedRevisionMustBeANonnegativeInteger,
             code: 'invalid_command',
           );
         }
@@ -143,7 +162,7 @@ Future<int> _run(List<String> arguments) async {
       }
       final project = EcadProject.fromJson(await _readJson(args[0]));
       final payload = await _readJson(args[1]);
-      String label = 'CLI transaction';
+      String label = Msg.cliTransaction.render();
       Object? commandData = payload;
       if (payload is Map) {
         final envelope = jsonObject(
@@ -158,7 +177,7 @@ Future<int> _run(List<String> arguments) async {
           if (expectedRevision != null &&
               expectedRevision != declaredRevision) {
             throw const EcadException(
-              'Revision argument conflicts with the transaction envelope.',
+              Msg.revisionArgumentConflictsWithTheTransactionEnvelope,
               code: 'stale_revision',
             );
           }
@@ -188,7 +207,7 @@ int _usageError() {
 
 Future<Object?> _readJson(String path) async {
   const tooLarge = EcadException(
-    'Input exceeds the 128 MiB file limit.',
+    Msg.inputExceedsThe128MibFileLimit,
     code: 'limit_exceeded',
   );
   if (path != '-' && await File(path).length() > ProjectLimits.maxFileBytes) {
@@ -211,7 +230,7 @@ Future<void> _writeJson(String path, Object? data) async {
   final encoded = utf8.encode('${path == '-' ? _terminalJson(json) : json}\n');
   if (encoded.length > ProjectLimits.maxFileBytes) {
     throw const EcadException(
-      'Output exceeds the 128 MiB file limit.',
+      Msg.outputExceedsThe128MibFileLimit,
       code: 'limit_exceeded',
     );
   }
@@ -231,7 +250,10 @@ Future<void> _writeJson(String path, Object? data) async {
         temporary.path,
       ]);
       if (changed.exitCode != 0) {
-        throw FileSystemException('Cannot preserve file permissions', path);
+        throw FileSystemException(
+          Msg.cannotPreserveFilePermissions.render(),
+          path,
+        );
       }
     }
     await temporary.rename(destination.path);
@@ -253,7 +275,7 @@ Future<File> _saveTarget(String path) async {
   // Creating a missing target through a dangling link could write anywhere.
   if (!await file.exists()) {
     throw FileSystemException(
-      'Output is a symbolic link without an existing target file',
+      Msg.outputIsASymbolicLinkWithoutAn.render(),
       path,
     );
   }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:math' as math;
 
+import 'l10n/messages.dart';
+export 'l10n/messages.dart';
 import 'graphics.dart';
 import 'drawing_frames.dart';
 import 'domain.dart';
@@ -43,8 +45,16 @@ abstract final class ProjectLimits {
 }
 
 class EcadException implements Exception {
-  const EcadException(this.message, {this.code = 'invalid_project'});
-  final String message;
+  const EcadException(this.text, {this.code = 'invalid_project'});
+  final CoreText text;
+  String get message => text.render();
+  Map<String, Object> get parameters => text.parameters;
+  Map<String, Object> toJson() => {
+    'code': code,
+    'messageKey': text.key,
+    'parameters': parameters,
+    'message': message,
+  };
   final String code;
 
   @override
@@ -71,7 +81,7 @@ class Vec2 {
   double distanceSquaredTo(Vec2 other) => (this - other).lengthSquared;
   Vec2 snapped(double grid) {
     if (!grid.isFinite || grid <= 0) {
-      throw const EcadException('Grid spacing must be positive and finite.');
+      throw const EcadException(Msg.gridSpacingMustBePositiveAndFinite);
     }
     return Vec2((x / grid).round() * grid, (y / grid).round() * grid);
   }
@@ -120,7 +130,7 @@ sealed class WireEndpoint {
       'corner' => CornerRef.fromJson(value),
       _ =>
         throw const EcadException(
-          'Unknown endpoint kind.',
+          Msg.unknownEndpointKind,
           code: 'invalid_schema',
         ),
     };
@@ -185,7 +195,7 @@ class ConnectionCorner {
         CornerOrientation.values.where((v) => v.name == name).firstOrNull;
     if (orientation == null) {
       throw const EcadException(
-        'Unknown corner orientation.',
+        Msg.unknownCornerOrientation,
         code: 'invalid_schema',
       );
     }
@@ -217,7 +227,7 @@ class CornerRef extends WireEndpoint {
     );
     if (map['kind'] != 'corner') {
       throw const EcadException(
-        'Invalid endpoint kind.',
+        Msg.invalidEndpointKind,
         code: 'invalid_schema',
       );
     }
@@ -253,7 +263,7 @@ class ContinuationRef extends WireEndpoint {
     );
     if (map['kind'] != 'continuation')
       throw const EcadException(
-        'Invalid endpoint kind.',
+        Msg.invalidEndpointKind,
         code: 'invalid_schema',
       );
     return ContinuationRef(markerId: jsonString(map, 'markerId', max: 128));
@@ -285,7 +295,7 @@ class TerminalRef extends WireEndpoint {
     );
     if (map['kind'] != 'symbol')
       throw const EcadException(
-        'Invalid endpoint kind.',
+        Msg.invalidEndpointKind,
         code: 'invalid_schema',
       );
     return TerminalRef(
@@ -361,14 +371,15 @@ class Wire {
 }
 
 enum SheetType {
-  multiLine('Vícepólové schéma'),
-  singleLine('Jednopólové schéma'),
-  cabinetLayout('Výstavba rozvaděče'),
-  form('Formulář'),
-  billOfMaterials('Kusovník');
+  multiLine(Msg.multiLineSchematic),
+  singleLine(Msg.singleLineSchematic),
+  cabinetLayout(Msg.cabinetLayout),
+  form(Msg.form),
+  billOfMaterials(Msg.billOfMaterials);
 
-  const SheetType(this.label);
-  final String label;
+  const SheetType(this.title);
+  final CoreText title;
+  String get label => title.render();
 }
 
 /// An absent [key] means "unspecified" and takes [fallback]; null or an
@@ -382,7 +393,7 @@ SheetType jsonSheetType(
   for (final type in SheetType.values) {
     if (type.name == name) return type;
   }
-  throw EcadException('Unknown sheet type "$name".', code: 'invalid_schema');
+  throw EcadException(Msg.unknownSheetType(name), code: 'invalid_schema');
 }
 
 class Sheet {
@@ -564,13 +575,13 @@ class Sheet {
             : jsonInteger(map, 'sourcePage', max: ProjectLimits.maxSourcePage);
     if (width <= 0 || height <= 0) {
       throw const EcadException(
-        'Sheet width and height must be positive.',
+        Msg.sheetWidthAndHeightMustBePositive,
         code: 'invalid_geometry',
       );
     }
     if (sourcePage == 0) {
       throw const EcadException(
-        'Source page is numbered from 1.',
+        Msg.sourcePageIsNumberedFrom1,
         code: 'invalid_metadata',
       );
     }
@@ -640,7 +651,7 @@ class Sheet {
 FrameChoice _sheetFrame(FrameChoice? frame, bool? showFrame) {
   if (frame != null && showFrame != null) {
     throw const EcadException(
-      'Specify frame or showFrame, not both.',
+      Msg.specifyFrameOrShowframeNotBoth,
       code: 'invalid_frame_choice',
     );
   }
@@ -658,6 +669,7 @@ class EcadProject {
     required this.name,
     this.description = '',
     this.revision = 0,
+    String? documentLanguage,
     List<FrameTemplate>? frameTemplates,
     this.defaultFrame = const FrameChoice.template(FrameTemplates.builtinId),
     Map<String, String> documentFields = const {},
@@ -667,7 +679,8 @@ class EcadProject {
     List<ContinuationLink> continuationLinks = const [],
     List<TerminalStrip> terminalStrips = const [],
     List<MountingLayout> mountingLayouts = const [],
-  }) : frameTemplates = List.unmodifiable(
+  }) : documentLanguage = documentLanguage ?? Languages.current,
+       frameTemplates = List.unmodifiable(
          frameTemplates ?? [FrameTemplates.builtin],
        ),
        documentFields = Map.unmodifiable(documentFields),
@@ -684,6 +697,7 @@ class EcadProject {
   final String name;
   final String description;
   final int revision;
+  final String documentLanguage;
   final List<FrameTemplate> frameTemplates;
   final FrameChoice defaultFrame;
   final Map<String, String> documentFields;
@@ -716,6 +730,7 @@ class EcadProject {
     String? name,
     String? description,
     int? revision,
+    String? documentLanguage,
     List<FrameTemplate>? frameTemplates,
     FrameChoice? defaultFrame,
     Map<String, String>? documentFields,
@@ -730,6 +745,7 @@ class EcadProject {
     name: name ?? this.name,
     description: description ?? this.description,
     revision: revision ?? this.revision,
+    documentLanguage: documentLanguage ?? this.documentLanguage,
     frameTemplates: frameTemplates ?? this.frameTemplates,
     defaultFrame: defaultFrame ?? this.defaultFrame,
     documentFields: documentFields ?? this.documentFields,
@@ -748,6 +764,7 @@ class EcadProject {
     'name': name,
     'description': description,
     'revision': revision,
+    'documentLanguage': documentLanguage,
     'frameTemplates': frameTemplates.map((v) => v.toJson()).toList(),
     'defaultFrame': defaultFrame.toJson(),
     'documentFields': documentFields,
@@ -772,6 +789,7 @@ class EcadProject {
         'name',
         'description',
         'revision',
+        'documentLanguage',
         'frameTemplates',
         'defaultFrame',
         'documentFields',
@@ -788,7 +806,7 @@ class EcadProject {
         version is! int ||
         (version != formatVersion && version != 5 && version != 4)) {
       throw const EcadException(
-        'Unsupported project format or formatVersion.',
+        Msg.unsupportedProjectFormatOrFormatversion,
         code: 'unsupported_format',
       );
     }
@@ -837,7 +855,7 @@ class EcadProject {
         if (terminals > ProjectLimits.maxTerminals ||
             terminalRefs > ProjectLimits.maxTerminalReferences) {
           throw const EcadException(
-            'Too many electrical terminals or references.',
+            Msg.tooManyElectricalTerminalsOrReferences,
             code: 'limit_exceeded',
           );
         }
@@ -852,7 +870,7 @@ class EcadProject {
           ).length;
       if (placements > ProjectLimits.maxDevices)
         throw const EcadException(
-          'Too many mounting placements.',
+          Msg.tooManyMountingPlacements,
           code: 'limit_exceeded',
         );
     }
@@ -894,7 +912,7 @@ class EcadProject {
           final bindings = jsonObject(symbol['bindings'], 'bindings');
           if (bindings.length > 256)
             throw const EcadException(
-              'Too many symbol bindings.',
+              Msg.tooManySymbolBindings,
               code: 'limit_exceeded',
             );
           portCount += bindings.length;
@@ -904,7 +922,7 @@ class EcadProject {
           markerCount > ProjectLimits.maxDevices ||
           cornerCount > ProjectLimits.maxDevices)
         throw const EcadException(
-          'Too many symbol ports or continuation markers.',
+          Msg.tooManySymbolPortsOrContinuationMarkers,
           code: 'limit_exceeded',
         );
       deviceCount +=
@@ -921,7 +939,7 @@ class EcadProject {
           wireCount > ProjectLimits.maxWires ||
           graphicCount > ProjectLimits.maxGraphics) {
         throw const EcadException(
-          'Project exceeds the device, wire, or drawing element limit.',
+          Msg.projectExceedsTheDeviceWireOrDrawing,
           code: 'limit_exceeded',
         );
       }
@@ -944,7 +962,7 @@ class EcadProject {
         if (segmentCount > ProjectLimits.maxTotalPathSegments ||
             imageChars > ProjectLimits.maxTotalImageBase64Chars) {
           throw const EcadException(
-            'Project exceeds the path segment or embedded image limit.',
+            Msg.projectExceedsThePathSegmentOrEmbedded,
             code: 'limit_exceeded',
           );
         }
@@ -955,6 +973,12 @@ class EcadProject {
       name: jsonString(map, 'name', max: 200),
       description: jsonString(map, 'description', fallback: '', max: 8192),
       revision: revision,
+      documentLanguage: jsonString(
+        map,
+        'documentLanguage',
+        fallback: 'en',
+        max: 8,
+      ),
       frameTemplates:
           version < 6 && !map.containsKey('frameTemplates')
               ? null
@@ -993,7 +1017,7 @@ int _idCounter = 0;
 /// An opaque identifier suitable for offline projects; not a security token.
 String newId(String prefix) {
   if (!RegExp(r'^[a-zA-Z][a-zA-Z0-9_-]{0,23}$').hasMatch(prefix)) {
-    throw const EcadException('ID prefix must contain 1–24 simple characters.');
+    throw const EcadException(Msg.idPrefixMustContain124Simple);
   }
   final time = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
   final counter = (_idCounter++).toRadixString(36);
@@ -1012,14 +1036,14 @@ Map<String, Object?> jsonObject(
   Set<String>? allowed,
 }) {
   if (value is! Map || value.keys.any((Object? key) => key is! String)) {
-    throw EcadException('$context must be an object.', code: 'invalid_schema');
+    throw EcadException(Msg.objectExpected(context), code: 'invalid_schema');
   }
   final map = Map<String, Object?>.from(value);
   if (allowed != null) {
     final unknown = map.keys.where((key) => !allowed.contains(key)).toList();
     if (unknown.isNotEmpty) {
       throw EcadException(
-        'Unknown $context fields: ${unknown.join(', ')}.',
+        Msg.unknownFields(context, unknown.join(', ')),
         code: 'invalid_schema',
       );
     }
@@ -1035,10 +1059,7 @@ String jsonString(
 }) {
   final value = map.containsKey(key) ? map[key] : fallback;
   if (value is! String || value.length > max || value.contains('\u0000')) {
-    throw EcadException(
-      '$key must be a string of at most $max characters without NUL.',
-      code: 'invalid_schema',
-    );
+    throw EcadException(Msg.stringExpected(key, max), code: 'invalid_schema');
   }
   return value;
 }
@@ -1049,7 +1070,7 @@ double jsonNumber(Map<String, Object?> map, String key, {double? fallback}) {
       !value.isFinite ||
       value.abs() > ProjectLimits.maxCoordinate) {
     throw EcadException(
-      '$key must be finite and within ±${ProjectLimits.maxCoordinate.toInt()}.',
+      Msg.numberExpected(key, ProjectLimits.maxCoordinate.toInt()),
       code: 'invalid_geometry',
     );
   }
@@ -1059,7 +1080,7 @@ double jsonNumber(Map<String, Object?> map, String key, {double? fallback}) {
 bool jsonBool(Map<String, Object?> map, String key, {required bool fallback}) {
   final value = map.containsKey(key) ? map[key] : fallback;
   if (value is! bool) {
-    throw EcadException('$key must be a boolean.', code: 'invalid_schema');
+    throw EcadException(Msg.booleanExpected(key), code: 'invalid_schema');
   }
   return value;
 }
@@ -1072,10 +1093,7 @@ int jsonInteger(
 }) {
   final value = map.containsKey(key) ? map[key] : fallback;
   if (value is! int || value < 0 || value > max) {
-    throw EcadException(
-      '$key must be an integer between 0 and $max.',
-      code: 'invalid_schema',
-    );
+    throw EcadException(Msg.integerExpected(key, max), code: 'invalid_schema');
   }
   return value;
 }
@@ -1089,10 +1107,7 @@ List<Object?> jsonList(
   final value =
       !map.containsKey(key) && optional ? const <Object?>[] : map[key];
   if (value is! List || value.length > max) {
-    throw EcadException(
-      '$key must be a list of at most $max items.',
-      code: 'limit_exceeded',
-    );
+    throw EcadException(Msg.listExpected(key, max), code: 'limit_exceeded');
   }
   return List<Object?>.from(value);
 }

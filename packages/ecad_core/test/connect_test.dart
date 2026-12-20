@@ -191,7 +191,7 @@ void main() {
       expect(issue.wireId, command.wire.id);
       expect(issue.sheetId, sheet.id);
       expect(issue.toJson()['position'], const Vec2(200, 200).toJson());
-      expect(issue.message, contains('Posuňte přístroj'));
+      expect(issue.text.render('cs'), contains('Posuňte přístroj'));
       expect(issue.severity, DiagnosticSeverity.warning);
       engine.undo();
       expect(

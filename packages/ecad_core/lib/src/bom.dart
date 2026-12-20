@@ -11,18 +11,23 @@ class QuantityTotal {
   final int knownBaseUnits;
   final Set<String> unknownComponentIds;
   bool get isKnown => unknownComponentIds.isEmpty;
-  String display(QuantityUnit unit) {
-    final known = _quantityCell(Quantity.formatBaseUnits(unit, knownBaseUnits));
+  String display(QuantityUnit unit, [String? language]) {
+    final known = _quantityCell(
+      Quantity.formatBaseUnits(unit, knownBaseUnits),
+      language,
+    );
     return isKnown
         ? known
         : knownBaseUnits == 0
-        ? 'neurčeno'
-        : '$known + neurčeno';
+        ? Msg.unspecified.render(language)
+        : Msg.partiallySpecified(known).render(language);
   }
 }
 
-String _quantityCell(String? amount) =>
-    amount?.replaceAll('.', ',') ?? 'neurčeno';
+String _quantityCell(String? amount, String? language) =>
+    amount == null
+        ? Msg.unspecified.render(language)
+        : Languages.decimal(amount, language ?? Languages.current);
 
 class BomArticleRow {
   BomArticleRow({
@@ -176,7 +181,7 @@ BomProjection buildBom(EcadProject project) {
     (d) => d.severity == DiagnosticSeverity.error,
   );
   if (errors.isNotEmpty)
-    throw EcadException(errors.first.message, code: errors.first.code);
+    throw EcadException(errors.first.text, code: errors.first.code);
   final resolver = ProjectResolver(project);
   final articles = resolver.articles;
   final components = resolver.components;
@@ -346,7 +351,7 @@ ReportData buildReport(EcadProject project, Sheet sheet) {
       sheet.type != SheetType.billOfMaterials ||
       !identical(project.sheetById(sheet.id), sheet))
     throw const EcadException(
-      'Report sheet must belong to this project snapshot.',
+      Msg.reportSheetMustBelongToThisProject,
       code: 'invalid_report',
     );
   return (_reportData[project] ??= {}).putIfAbsent(
@@ -356,11 +361,13 @@ ReportData buildReport(EcadProject project, Sheet sheet) {
 }
 
 ReportData _buildReport(EcadProject project, Sheet sheet) {
+  final language = project.documentLanguage;
   final spec = sheet.report!;
   final bom = buildBom(project);
   final resolver = ProjectResolver(project);
   final articleReport = spec.kind == BomReportKind.articles;
-  String unit(QuantityUnit u) => u == QuantityUnit.piece ? 'ks' : 'm';
+  String unit(QuantityUnit u) =>
+      u == QuantityUnit.piece ? Msg.pcs.render(language) : 'm';
   String unassignedName(String id) {
     final component = project.componentById(id)!;
     final designation = resolver.fullDesignation(component).trim();
@@ -378,27 +385,27 @@ ReportData _buildReport(EcadProject project, Sheet sheet) {
     columns:
         articleReport
             ? [
-              'Výrobce',
-              'Objednací označení',
-              'Název / specifikace',
-              'Jednotka',
-              'Osazeno',
-              'Rezerva',
-              'K dispozici',
-              'V dodávce',
-              'Pořídit',
+              Msg.manufacturer.render(language),
+              Msg.partNumber.render(language),
+              Msg.nameSpecification.render(language),
+              Msg.unit.render(language),
+              Msg.installed.render(language),
+              Msg.spare.render(language),
+              Msg.available.render(language),
+              Msg.included.render(language),
+              Msg.toPurchase.render(language),
             ]
             : [
-              'Označení / popis',
-              'Artikl',
-              'Množství',
-              'Jednotka',
-              'Účel',
-              'Zdroj',
-              'Součást dodávky',
-              'Umístění',
-              'Listy',
-              'Poznámka',
+              Msg.designationDescription.render(language),
+              Msg.article.render(language),
+              Msg.quantity.render(language),
+              Msg.unit.render(language),
+              Msg.purpose.render(language),
+              Msg.source.render(language),
+              Msg.includedIn.render(language),
+              Msg.location.render(language),
+              Msg.sheets.render(language),
+              Msg.note.render(language),
             ],
     rows:
         articleReport
@@ -417,11 +424,11 @@ ReportData _buildReport(EcadProject project, Sheet sheet) {
                           r.article!.specification,
                         ].where((s) => s.isNotEmpty).join(' · '),
                     unit(r.unit),
-                    r.installed.display(r.unit),
-                    r.spare.display(r.unit),
-                    r.available.display(r.unit),
-                    r.included.display(r.unit),
-                    r.toPurchase.display(r.unit),
+                    r.installed.display(r.unit, language),
+                    r.spare.display(r.unit, language),
+                    r.available.display(r.unit, language),
+                    r.included.display(r.unit, language),
+                    r.toPurchase.display(r.unit, language),
                   ],
                 ),
             ]
@@ -435,16 +442,22 @@ ReportData _buildReport(EcadProject project, Sheet sheet) {
                       resolver.fullDesignation(r.component),
                       r.component.description,
                     ].where((s) => s.isNotEmpty).join(' · '),
-                    r.article?.name ?? 'Bez artiklu',
-                    _quantityCell(r.component.quantity.amount),
+                    r.article?.name ?? Msg.noArticle.render(language),
+                    _quantityCell(r.component.quantity.amount, language),
                     unit(r.component.quantity.unit),
                     r.component.usage == ComponentUsage.installed
-                        ? 'Osazeno'
-                        : 'Rezerva',
+                        ? Msg.installed.render(language)
+                        : Msg.spare.render(language),
                     switch (r.component.procurement.source) {
-                      ProcurementSource.available => 'K dispozici',
-                      ProcurementSource.included => 'V dodávce',
-                      ProcurementSource.purchase => 'Pořídit',
+                      ProcurementSource.available => Msg.available.render(
+                        language,
+                      ),
+                      ProcurementSource.included => Msg.included.render(
+                        language,
+                      ),
+                      ProcurementSource.purchase => Msg.toPurchase.render(
+                        language,
+                      ),
                     },
                     r.includedInDesignation ??
                         r.component.procurement.includedInComponentId ??

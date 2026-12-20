@@ -13,15 +13,15 @@ typedef _Pin = ({TerminalRef ref, Vec2 point, Vec2 direction});
 typedef _Cut = ({int segment, _Pin entry, _Pin exit});
 
 const _invalidCut = EcadException(
-  'Oba vývody musí ležet na stejném přímém úseku a mířit podél vodiče.',
+  Msg.bothTerminalsMustLieOnTheSame,
   code: 'invalid_wire_insertion',
 );
 const _occupied = EcadException(
-  'V místě vložení je další přípoj nebo vodič. Zvolte volný úsek.',
+  Msg.anotherConnectionOrWireOccupiesThisPoint,
   code: 'wire_insertion_occupied',
 );
 const _ambiguous = EcadException(
-  'V tomto místě nelze určit jediný vodič k rozdělení.',
+  Msg.cannotIdentifyASingleWireToSplit,
   code: 'ambiguous_wire',
 );
 
@@ -35,7 +35,7 @@ class WireInsertion {
     final matches = _wires.where((w) => w.joins(from, to));
     if (matches.isEmpty) {
       throw const EcadException(
-        'Mezi těmito vývody není přímý spoj.',
+        Msg.thereIsNoDirectWireBetweenThese,
         code: 'missing_wire',
       );
     }
@@ -196,7 +196,7 @@ class WireInsertion {
       if (command.firstWireId == original.id ||
           command.secondWireId == original.id) {
         throw const EcadException(
-          'Každá část vodiče potřebuje nové ID.',
+          Msg.eachWireSectionNeedsANewId,
           code: 'duplicate_id',
         );
       }

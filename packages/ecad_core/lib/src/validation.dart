@@ -11,7 +11,7 @@ class Diagnostic {
   const Diagnostic({
     required this.severity,
     required this.code,
-    required this.message,
+    required this.text,
     this.sheetId,
     this.deviceId,
     this.portLabel,
@@ -25,7 +25,9 @@ class Diagnostic {
   });
   final DiagnosticSeverity severity;
   final String code;
-  final String message;
+  final CoreText text;
+  String get message => text.render();
+  Map<String, Object> get parameters => text.parameters;
   final String? sheetId;
   final String? deviceId;
   final String? portLabel;
@@ -40,6 +42,8 @@ class Diagnostic {
   Map<String, Object?> toJson() => {
     'severity': severity.name,
     'code': code,
+    'messageKey': text.key,
+    'parameters': parameters,
     'message': message,
     if (sheetId != null) 'sheetId': sheetId,
     if (deviceId != null) 'deviceId': deviceId,
@@ -80,7 +84,7 @@ class _Validation {
 
   void add(
     String code,
-    String message, {
+    CoreText text, {
     bool warning = false,
     String? sheetId,
     String? deviceId,
@@ -98,7 +102,7 @@ class _Validation {
         severity:
             warning ? DiagnosticSeverity.warning : DiagnosticSeverity.error,
         code: code,
-        message: message,
+        text: text,
         sheetId: sheetId,
         deviceId: deviceId,
         portLabel: portLabel,
@@ -115,9 +119,8 @@ class _Validation {
 
   void id(String value) {
     if (!ProjectLimits.identifier.hasMatch(value))
-      add('invalid_id', 'Invalid identifier "$value".');
-    if (!ids.add(value))
-      add('duplicate_id', 'Identifier "$value" is used more than once.');
+      add('invalid_id', Msg.invalidIdentifier(value));
+    if (!ids.add(value)) add('duplicate_id', Msg.repeatedIdentifier(value));
   }
 
   bool text(String value, int max, {bool required = false}) =>
@@ -143,20 +146,20 @@ class _Validation {
     try {
       validateProjectFrames(project);
     } on EcadException catch (error) {
-      add(error.code, error.message);
+      add(error.code, error.text);
     }
     if (!text(project.name, 200, required: true) ||
         !text(project.description, 8192))
-      add(
-        'invalid_metadata',
-        'Project requires a bounded name and description.',
-      );
+      add('invalid_metadata', Msg.projectRequiresABoundedNameAndDescription);
+    if (!Languages.supported.contains(project.documentLanguage)) {
+      add('invalid_language', Msg.invalidLanguage);
+    }
     if (project.revision < 0 || project.revision > ProjectLimits.maxRevision)
-      add('invalid_revision', 'Project revision is out of range.');
+      add('invalid_revision', Msg.projectRevisionIsOutOfRange);
     if (project.pages.isEmpty || project.pages.length > ProjectLimits.maxPages)
       add(
         'invalid_page_count',
-        'A project requires 1–${ProjectLimits.maxPages} sheets.',
+        Msg.aProjectRequires1Sheets(ProjectLimits.maxPages),
       );
     final terminalCount = project.components.fold<int>(
       0,
@@ -223,7 +226,7 @@ class _Validation {
             ProjectLimits.maxWires ||
         project.pages.fold<int>(0, (n, s) => n + s.graphics.length) >
             ProjectLimits.maxGraphics) {
-      add('limit_exceeded', 'Project exceeds domain collection limits.');
+      add('limit_exceeded', Msg.projectExceedsDomainCollectionLimits);
       return List.unmodifiable(diagnostics);
     }
     for (final article in project.articles) {
@@ -235,10 +238,10 @@ class _Validation {
       id(strip.id);
       if (!validStructure(strip.reference.context) ||
           !validReferenceSegment(strip.reference.localDesignation)) {
-        add('invalid_structure', 'Terminal strip reference is invalid.');
+        add('invalid_structure', Msg.terminalStripReferenceIsInvalid);
       }
       if (!designations.add(referenceKey(strip.reference.full))) {
-        add('duplicate_designation', 'Terminal strip designation is repeated.');
+        add('duplicate_designation', Msg.terminalStripDesignationIsRepeated);
       }
     }
     for (final component in project.components) {
@@ -249,7 +252,9 @@ class _Validation {
               !componentKeys.add(resolver.componentDesignationKey(component))))
         add(
           'duplicate_designation',
-          'Component designation "${resolver.fullDesignation(component)}" is repeated.',
+          Msg.componentDesignationIsRepeated(
+            resolver.fullDesignation(component),
+          ),
           componentId: component.id,
         );
     }
@@ -261,7 +266,7 @@ class _Validation {
         if (!path.add(current.id)) {
           add(
             'procurement_cycle',
-            'Included supply references form a cycle.',
+            Msg.includedSupplyReferencesFormACycle,
             componentId: component.id,
           );
           break;
@@ -275,11 +280,11 @@ class _Validation {
     for (final link in project.continuationLinks) {
       id(link.id);
       if (!text(link.label, 200, required: true))
-        add('invalid_metadata', 'Continuation requires a bounded label.');
+        add('invalid_metadata', Msg.continuationRequiresABoundedLabel);
       if (!linkLabels.add(link.label.trim().toLowerCase()))
         add(
           'duplicate_link_label',
-          'Continuation label "${link.label}" is repeated.',
+          Msg.continuationLabelIsRepeated(link.label),
         );
     }
     validateMounting();
@@ -294,7 +299,7 @@ class _Validation {
           !pageLabels.add(referenceKey(fullPageDesignation(sheet))))
         add(
           'duplicate_sheet_number',
-          'Sheet number "${fullPageDesignation(sheet)}" is repeated.',
+          Msg.sheetNumberIsRepeated(fullPageDesignation(sheet)),
           sheetId: sheet.id,
         );
       for (final graphic in sheet.graphics) {
@@ -303,13 +308,13 @@ class _Validation {
         imageChars += graphic.imageData.length;
         if (segments > ProjectLimits.maxTotalPathSegments ||
             imageChars > ProjectLimits.maxTotalImageBase64Chars) {
-          add('limit_exceeded', 'Project exceeds path or image limits.');
+          add('limit_exceeded', Msg.projectExceedsPathOrImageLimits);
           return List.unmodifiable(diagnostics);
         }
         try {
           requireValidDrawingElement(graphic);
         } on EcadException catch (e) {
-          add(e.code, e.message, sheetId: sheet.id, graphicId: graphic.id);
+          add(e.code, e.text, sheetId: sheet.id, graphicId: graphic.id);
         }
       }
     }
@@ -326,7 +331,9 @@ class _Validation {
             (int.tryParse(number.substring(prefix.length)) ?? 0) >= 2)
           add(
             'reserved_sheet_number',
-            'Sheet number "${fullPageDesignation(sheet)}" is reserved for report continuation pages.',
+            Msg.sheetNumberIsReservedForReportContinuation(
+              fullPageDesignation(sheet),
+            ),
             sheetId: sheet.id,
           );
       }
@@ -346,13 +353,13 @@ class _Validation {
         !text(a.note, 8192))
       add(
         'invalid_metadata',
-        'Article text exceeds format limits.',
+        Msg.articleTextExceedsFormatLimits,
         articleId: a.id,
       );
     if (!dimensions(a.dimensionsMm))
       add(
         'invalid_dimensions',
-        'Article dimensions must be positive finite mm.',
+        Msg.articleDimensionsMustBePositiveFiniteMm,
         articleId: a.id,
       );
     if (a.sourceUrl != null) {
@@ -364,7 +371,7 @@ class _Validation {
           uri.userInfo.isNotEmpty)
         add(
           'invalid_source_url',
-          'Article source must be an HTTP(S) URL without credentials.',
+          Msg.articleSourceMustBeAnHttpS,
           articleId: a.id,
         );
     }
@@ -372,7 +379,7 @@ class _Validation {
         (a.partNumber ?? '').trim().isEmpty)
       add(
         'incomplete_article',
-        'Article "${a.name}" lacks manufacturer or part number.',
+        Msg.articleLacksManufacturerOrPartNumber(a.name),
         articleId: a.id,
         warning: true,
       );
@@ -384,14 +391,14 @@ class _Validation {
     if (q != null && (q <= 0 || q > Quantity.maxBaseUnits))
       add(
         'invalid_quantity',
-        'Component quantity must be positive or unspecified.',
+        Msg.componentQuantityMustBePositiveOrUnspecified,
         componentId: c.id,
       );
     if (c.kind == ComponentKind.physical &&
         (q != 1 || c.quantity.unit != QuantityUnit.piece))
       add(
         'physical_quantity',
-        'A physical component is exactly one piece.',
+        Msg.aPhysicalComponentIsExactlyOnePiece,
         componentId: c.id,
       );
     if (!text(
@@ -407,7 +414,7 @@ class _Validation {
         !text(c.location, 200))
       add(
         'invalid_metadata',
-        'Component text is invalid or its designation is missing.',
+        Msg.componentTextIsInvalidOrItsDesignation,
         componentId: c.id,
       );
     if (c.reference case final ref?) {
@@ -415,7 +422,7 @@ class _Validation {
           !validReferenceSegment(ref.localDesignation)) {
         add(
           'invalid_structure',
-          'Component reference contains an invalid segment.',
+          Msg.componentReferenceContainsAnInvalidSegment,
           componentId: c.id,
         );
       }
@@ -439,7 +446,7 @@ class _Validation {
               terminal.connectionPoints.length) {
         add(
           'invalid_terminal',
-          'A single-level through terminal requires one conductive node, one function, a known strip, a number and distinct connection point labels.',
+          Msg.aSingleLevelThroughTerminalRequiresOne,
           componentId: c.id,
         );
       }
@@ -448,26 +455,26 @@ class _Validation {
     if (c.articleId != null && article == null)
       add(
         'missing_article',
-        'Component references an unknown article.',
+        Msg.componentReferencesAnUnknownArticle,
         componentId: c.id,
       );
     if (article != null && article.unit != c.quantity.unit)
       add(
         'unit_mismatch',
-        'Component and article units differ.',
+        Msg.componentAndArticleUnitsDiffer,
         componentId: c.id,
       );
     if (c.articleId == null)
       add(
         'unassigned_article',
-        'Component has no article.',
+        Msg.componentHasNoArticle,
         warning: true,
         componentId: c.id,
       );
     if (q == null)
       add(
         'unknown_quantity',
-        'Material quantity is unspecified.',
+        Msg.materialQuantityIsUnspecified,
         warning: true,
         componentId: c.id,
       );
@@ -478,13 +485,13 @@ class _Validation {
           !resolver.components.containsKey(parentId))
         add(
           'invalid_procurement',
-          'Included supply requires another existing component.',
+          Msg.includedSupplyRequiresAnotherExistingComponent,
           componentId: c.id,
         );
     } else if (parentId != null) {
       add(
         'invalid_procurement',
-        'Only included supply may reference another component.',
+        Msg.onlyIncludedSupplyMayReferenceAnotherComponent,
         componentId: c.id,
       );
     }
@@ -492,7 +499,7 @@ class _Validation {
         (c.kind == ComponentKind.material && c.mountingSizeOverrideMm != null))
       add(
         'invalid_dimensions',
-        'Mounting dimensions belong to physical components and must be positive mm.',
+        Msg.mountingDimensionsBelongToPhysicalComponentsAnd,
         componentId: c.id,
       );
     final electrical = c.electrical;
@@ -500,7 +507,7 @@ class _Validation {
     if (c.kind != ComponentKind.physical || c.usage != ComponentUsage.installed)
       add(
         'invalid_electrical_model',
-        'Only installed physical components may have electrical functions.',
+        Msg.onlyInstalledPhysicalComponentsMayHaveElectrical,
         componentId: c.id,
       );
     final terminals = electrical.terminals.map((t) => t.id).toSet();
@@ -511,13 +518,13 @@ class _Validation {
           !text(terminal.signal, 200))
         add(
           'invalid_metadata',
-          'Terminal requires a bounded designation and signal.',
+          Msg.terminalRequiresABoundedDesignationAndSignal,
           componentId: c.id,
         );
       if (!names.add(terminal.designation.trim().toLowerCase()))
         add(
           'duplicate_terminal_designation',
-          'Terminal designations must be unique within a component.',
+          Msg.terminalDesignationsMustBeUniqueWithinA,
           componentId: c.id,
         );
     }
@@ -526,7 +533,7 @@ class _Validation {
       if (!text(function.name, 200, required: true))
         add(
           'invalid_metadata',
-          'Function requires a bounded name.',
+          Msg.functionRequiresABoundedName,
           componentId: c.id,
         );
       if (function.terminalIds.length > 256 ||
@@ -534,7 +541,7 @@ class _Validation {
           function.terminalIds.any((id) => !terminals.contains(id)))
         add(
           'invalid_function_terminals',
-          'Function terminals must be distinct references within their component.',
+          Msg.functionTerminalsMustBeDistinctReferencesWithin,
           componentId: c.id,
         );
     }
@@ -546,7 +553,7 @@ class _Validation {
         resolver.mainOccurrence(d.componentId)?.device.id != d.id) {
       add(
         'duplicate_main_function',
-        'A component can have only one main function.',
+        Msg.aComponentCanHaveOnlyOneMain,
         sheetId: sheet.id,
         deviceId: d.id,
         componentId: d.componentId,
@@ -555,7 +562,7 @@ class _Validation {
     if (!point(d.position) || !rotation(d.rotation))
       add(
         'invalid_geometry',
-        'Occurrence requires a finite position and a 0/90/180/270 rotation.',
+        Msg.occurrenceRequiresAFinitePositionAndA,
         sheetId: sheet.id,
         deviceId: d.id,
       );
@@ -564,7 +571,7 @@ class _Validation {
     if (component == null)
       add(
         'missing_component',
-        'Occurrence references an unknown component.',
+        Msg.occurrenceReferencesAnUnknownComponent,
         sheetId: sheet.id,
         deviceId: d.id,
       );
@@ -573,13 +580,13 @@ class _Validation {
             component.usage != ComponentUsage.installed))
       add(
         'invalid_occurrence',
-        'Only installed physical components may appear in a schematic.',
+        Msg.onlyInstalledPhysicalComponentsMayAppearIn,
         deviceId: d.id,
       );
     if (function == null)
       add(
         'missing_function',
-        'Occurrence references an unknown function in its component.',
+        Msg.occurrenceReferencesAnUnknownFunctionInIts,
         deviceId: d.id,
       );
     final bindings = <String, String>{};
@@ -592,7 +599,7 @@ class _Validation {
             )) {
           add(
             'invalid_terminal',
-            'Terminal symbol requires a physical terminal and its connection points.',
+            Msg.terminalSymbolRequiresAPhysicalTerminalAnd,
             deviceId: d.id,
           );
         }
@@ -601,7 +608,7 @@ class _Validation {
         if (definition.isLogical)
           add(
             'logical_symbol',
-            'Use a continuation marker for logical symbols.',
+            Msg.useAContinuationMarkerForLogicalSymbols,
             deviceId: d.id,
           );
         final expected = definition.ports.map((p) => p.id).toSet();
@@ -611,7 +618,7 @@ class _Validation {
             !expected.every(assignment.connectionPoints.containsKey)) {
           add(
             'invalid_terminal',
-            'Terminal is missing connection point names.',
+            Msg.terminalIsMissingConnectionPointNames,
             deviceId: d.id,
           );
         }
@@ -620,7 +627,7 @@ class _Validation {
             (definition.isFeedthrough && map.values.toSet().length != 1))
           add(
             'invalid_port_binding',
-            'Every catalogue port requires exactly one binding.',
+            Msg.everyCataloguePortRequiresExactlyOneBinding,
             deviceId: d.id,
           );
         bindings.addAll(map);
@@ -628,7 +635,7 @@ class _Validation {
         if (!positive(width) || !positive(height))
           add(
             'invalid_geometry',
-            'Block dimensions must be positive.',
+            Msg.blockDimensionsMustBePositive,
             deviceId: d.id,
           );
         final positions = <(PortSide, double)>{};
@@ -637,7 +644,7 @@ class _Validation {
               bindings.containsKey(p.id))
             add(
               'invalid_port',
-              'Block port IDs must be distinct valid local identifiers.',
+              Msg.blockPortIdsMustBeDistinctValid,
               deviceId: d.id,
             );
           if (!p.fraction.isFinite ||
@@ -646,7 +653,7 @@ class _Validation {
               !positions.add((p.side, p.fraction)))
             add(
               'invalid_port_geometry',
-              'Block ports require distinct positions strictly inside an edge.',
+              Msg.blockPortsRequireDistinctPositionsStrictlyInside,
               deviceId: d.id,
             );
           bindings[p.id] = p.terminalId;
@@ -656,7 +663,7 @@ class _Validation {
         bindings.values.any((t) => !function.terminalIds.contains(t)))
       add(
         'invalid_port_binding',
-        'Ports must reference terminals of the selected function.',
+        Msg.portsMustReferenceTerminalsOfTheSelected,
         deviceId: d.id,
       );
   }
@@ -667,7 +674,7 @@ class _Validation {
         (s.documentCode.isNotEmpty && !validReferenceSegment(s.documentCode))) {
       add(
         'invalid_structure',
-        'Sheet structure or document code is invalid.',
+        Msg.sheetStructureOrDocumentCodeIsInvalid,
         sheetId: s.id,
       );
     }
@@ -677,7 +684,7 @@ class _Validation {
         !positive(s.paperSizeMm.height))
       add(
         'invalid_geometry',
-        'Sheet and paper sizes must be positive.',
+        Msg.sheetAndPaperSizesMustBePositive,
         sheetId: s.id,
       );
     if (!text(s.name, 200, required: true) ||
@@ -686,7 +693,7 @@ class _Validation {
             (s.sourcePage! < 1 || s.sourcePage! > ProjectLimits.maxSourcePage)))
       add(
         'invalid_metadata',
-        'Sheet metadata exceeds format limits.',
+        Msg.sheetMetadataExceedsFormatLimits,
         sheetId: s.id,
       );
     final electrical =
@@ -702,14 +709,14 @@ class _Validation {
             (s.report == null || s.graphics.isNotEmpty)))
       add(
         'incompatible_sheet_content',
-        'Sheet type is incompatible with its content.',
+        Msg.sheetTypeIsIncompatibleWithItsContent,
         sheetId: s.id,
       );
     if (s.report case final report?) {
       if (!text(report.title, 200) || !text(report.note, 8192))
         add(
           'invalid_metadata',
-          'Report text exceeds format limits.',
+          Msg.reportTextExceedsFormatLimits,
           sheetId: s.id,
         );
     }
@@ -717,7 +724,7 @@ class _Validation {
       if (!resolver.layouts.containsKey(view.layoutId))
         add(
           'missing_layout',
-          'View references an unknown mounting layout.',
+          Msg.viewReferencesAnUnknownMountingLayout,
           sheetId: s.id,
         );
       if (!point(view.originMm) ||
@@ -725,7 +732,7 @@ class _Validation {
           !positive(view.scaleDenominator))
         add(
           'invalid_geometry',
-          'Mounting view has invalid origin, viewport or scale.',
+          Msg.mountingViewHasInvalidOriginViewportOr,
           sheetId: s.id,
         );
       if (view.viewport.x < 0 ||
@@ -734,7 +741,7 @@ class _Validation {
           view.viewport.y + view.viewport.height > s.height)
         add(
           'viewport_outside_sheet',
-          'Mounting viewport exceeds the sheet.',
+          Msg.mountingViewportExceedsTheSheet,
           warning: true,
           sheetId: s.id,
         );
@@ -747,7 +754,7 @@ class _Validation {
       if (!point(corner.position)) {
         add(
           'invalid_geometry',
-          'Connection corner requires a finite position.',
+          Msg.connectionCornerRequiresAFinitePosition,
           sheetId: s.id,
         );
       }
@@ -757,13 +764,13 @@ class _Validation {
       if (!point(m.position))
         add(
           'invalid_geometry',
-          'Continuation position must be finite.',
+          Msg.continuationPositionMustBeFinite,
           markerId: m.id,
         );
       if (project.continuationLinkById(m.linkId) == null)
         add(
           'missing_link',
-          'Continuation references an unknown link.',
+          Msg.continuationReferencesAnUnknownLink,
           markerId: m.id,
         );
     }
@@ -776,23 +783,19 @@ class _Validation {
           w.waypoints.any((p) => !point(p)))
         add(
           'invalid_geometry',
-          'Wire route exceeds format limits.',
+          Msg.wireRouteExceedsFormatLimits,
           sheetId: s.id,
           wireId: w.id,
         );
       if (w.from == w.to)
-        add(
-          'same_endpoint',
-          'Wire connects an endpoint to itself.',
-          wireId: w.id,
-        );
+        add('same_endpoint', Msg.wireConnectsAnEndpointToItself, wireId: w.id);
       for (final endpoint in [w.from, w.to]) {
         switch (endpoint) {
           case CornerRef(:final cornerId, :final portId):
             if (s.cornerById(cornerId)?.direction(portId) == null) {
               add(
                 'invalid_corner_endpoint',
-                'Wire references an unknown corner port on this sheet.',
+                Msg.wireReferencesAnUnknownCornerPortOn,
                 sheetId: s.id,
                 wireId: w.id,
               );
@@ -802,20 +805,20 @@ class _Validation {
             if (device == null) {
               add(
                 'missing_device',
-                'Wire references an occurrence outside its sheet.',
+                Msg.wireReferencesAnOccurrenceOutsideItsSheet,
                 sheetId: s.id,
                 wireId: w.id,
               );
             } else if (device.mode != OccurrenceMode.wiring) {
               add(
                 'reference_endpoint',
-                'Reference occurrences cannot accept wires.',
+                Msg.referenceOccurrencesCannotAcceptWires,
                 wireId: w.id,
               );
             } else if (geometryFor(device).portById(portId) == null) {
               add(
                 'invalid_port',
-                'Wire ${w.id} references unknown port "$portId".',
+                Msg.wireReferencesUnknownPort(w.id, portId),
                 wireId: w.id,
               );
             }
@@ -823,7 +826,7 @@ class _Validation {
             if (!markerMap.containsKey(markerId))
               add(
                 'missing_marker',
-                'Wire references a continuation outside its sheet.',
+                Msg.wireReferencesAContinuationOutsideItsSheet,
                 sheetId: s.id,
                 wireId: w.id,
               );
@@ -833,7 +836,7 @@ class _Validation {
           connections.contains((w.to, w.from)))
         add(
           'duplicate_connection',
-          'Two wires connect the same endpoints.',
+          Msg.twoWiresConnectTheSameEndpoints,
           warning: true,
           wireId: w.id,
         );
@@ -852,7 +855,7 @@ class _Validation {
           !positive(layout.heightMm))
         add(
           'invalid_geometry',
-          'Mounting surface requires a name and positive mm dimensions.',
+          Msg.mountingSurfaceRequiresANameAndPositive,
           layoutId: layout.id,
         );
       if (layout.surfaceComponentId != null) {
@@ -862,7 +865,7 @@ class _Validation {
             surface.usage != ComponentUsage.installed)
           add(
             'invalid_surface_component',
-            'Mounting surface must reference an installed physical component.',
+            Msg.mountingSurfaceMustReferenceAnInstalledPhysical,
             layoutId: layout.id,
           );
       }
@@ -877,27 +880,27 @@ class _Validation {
             component.id == layout.surfaceComponentId)
           add(
             'invalid_placement',
-            'Placement must reference an installed physical component distinct from the surface.',
+            Msg.placementMustReferenceAnInstalledPhysicalComponent,
             layoutId: layout.id,
             componentId: placement.componentId,
           );
         if (!placed.add(placement.componentId))
           add(
             'duplicate_placement',
-            'A physical component may be placed only once; add another view instead.',
+            Msg.aPhysicalComponentMayBePlacedOnly,
             componentId: placement.componentId,
           );
         if (!point(placement.centerMm) || !rotation(placement.rotation))
           add(
             'invalid_geometry',
-            'Placement requires mm coordinates and a quarter-turn rotation.',
+            Msg.placementRequiresMmCoordinatesAndAQuarter,
             layoutId: layout.id,
           );
         final box = resolver.mountingBounds(placement);
         if (box == null) {
           add(
             'missing_mounting_dimensions',
-            'A placed component requires width and height in mm.',
+            Msg.aPlacedComponentRequiresWidthAndHeight,
             componentId: placement.componentId,
           );
           continue;
@@ -908,7 +911,7 @@ class _Validation {
             box.y + box.height > layout.heightMm + toleranceMm)
           add(
             'placement_outside_surface',
-            'Component outline exceeds the mounting surface.',
+            Msg.componentOutlineExceedsTheMountingSurface,
             warning: true,
             componentId: placement.componentId,
             layoutId: layout.id,
@@ -926,7 +929,7 @@ class _Validation {
       if (overlaps)
         add(
           'mounting_overlap',
-          'Component outlines overlap on this surface.',
+          Msg.componentOutlinesOverlapOnThisSurface,
           warning: true,
           layoutId: layout.id,
         );
@@ -952,7 +955,7 @@ class _Validation {
         if (route.conflict case final point?) {
           add(
             noRoute.code,
-            'Vodič ${wire.id} v bodě (${point.x}, ${point.y}) nemá volnou trasu. Posuňte přístroj nebo upravte lomové body.',
+            Msg.blockedWire(wire.id, point.x, point.y),
             warning: true,
             sheetId: sheet.id,
             wireId: wire.id,
@@ -962,7 +965,7 @@ class _Validation {
         if (route.missedWaypoint != null) {
           add(
             'wire_waypoints_bypassed',
-            'The current route bypasses retained manual anchors.',
+            Msg.theCurrentRouteBypassesRetainedManualAnchors,
             warning: true,
             sheetId: sheet.id,
             wireId: wire.id,
@@ -978,7 +981,7 @@ class _Validation {
           if (!seen.add(port.node)) {
             add(
               'repeated_wiring_terminal',
-              'A terminal has multiple wiring occurrences.',
+              Msg.aTerminalHasMultipleWiringOccurrences,
               warning: true,
               sheetId: sheet.id,
               deviceId: device.id,
@@ -987,7 +990,7 @@ class _Validation {
           } else if (!index.wiredNodes.contains(port.node)) {
             add(
               'unconnected_port',
-              'Terminal ${port.label} is unconnected.',
+              Msg.terminalIsUnconnected(port.label),
               warning: true,
               sheetId: sheet.id,
               deviceId: device.id,
@@ -1000,7 +1003,7 @@ class _Validation {
         if (!used.contains(ContinuationRef(markerId: marker.id)))
           add(
             'unconnected_continuation',
-            'Continuation has no local wire.',
+            Msg.continuationHasNoLocalWire,
             warning: true,
             sheetId: sheet.id,
             markerId: marker.id,
@@ -1009,7 +1012,7 @@ class _Validation {
             markersByLink[marker.linkId] == 1)
           add(
             'orphan_continuation',
-            'Continuation arrow has no counterpart.',
+            Msg.continuationArrowHasNoCounterpart,
             warning: true,
             sheetId: sheet.id,
             markerId: marker.id,
@@ -1033,7 +1036,7 @@ void requireValidProject(EcadProject project) {
       diagnostics.where((d) => d.severity == DiagnosticSeverity.error).toList();
   if (errors.isNotEmpty) {
     throw EcadException(
-      errors.take(6).map((e) => e.message).join(' '),
+      errors.take(6).map((e) => e.text).reduce(Msg.combined),
       code: errors.first.code,
     );
   }

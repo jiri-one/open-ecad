@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:math' as math;
 
-import 'model.dart' show PortSide, RectUnits, Vec2;
+import 'model.dart' show Msg, PortSide, RectUnits, Vec2;
 
 class TerminalSymbolPort {
   const TerminalSymbolPort({
@@ -53,11 +53,11 @@ class TerminalSymbolGeometry {
       throw ArgumentError.value(
         sides,
         'sides',
-        'At least one side is required.',
+        Msg.atLeastOneSideIsRequired.render(),
       );
     }
     if (!center.x.isFinite || !center.y.isFinite) {
-      throw ArgumentError.value(center, 'center', 'Must be finite.');
+      throw ArgumentError.value(center, 'center', Msg.mustBeFinite.render());
     }
     _positive(radius, 'radius');
     _positive(portDistance, 'portDistance');
@@ -65,7 +65,7 @@ class TerminalSymbolGeometry {
       throw ArgumentError.value(
         portDistance,
         'portDistance',
-        'Must exceed the circle radius.',
+        Msg.mustExceedTheCircleRadius.render(),
       );
     }
     final orderedSides = Set<PortSide>.unmodifiable(
@@ -160,7 +160,11 @@ class TerminalSymbolGeometry {
   }) {
     _positive(lineHeight, 'lineHeight');
     if (!gap.isFinite || gap < 0) {
-      throw ArgumentError.value(gap, 'gap', 'Must be nonnegative and finite.');
+      throw ArgumentError.value(
+        gap,
+        'gap',
+        Msg.mustBeNonnegativeAndFinite.render(),
+      );
     }
     // Upright lines straddle a possible rightward conductor without crossing it.
     final x = center.x + portDistance + gap;
@@ -176,7 +180,7 @@ class TerminalSymbolGeometry {
       throw ArgumentError.value(
         tolerance,
         'tolerance',
-        'Must be nonnegative and finite.',
+        Msg.mustBeNonnegativeAndFinite.render(),
       );
     }
     if (!point.x.isFinite || !point.y.isFinite) return false;
@@ -194,7 +198,11 @@ class TerminalSymbolGeometry {
 
   static void _positive(double value, String name) {
     if (!value.isFinite || value <= 0) {
-      throw ArgumentError.value(value, name, 'Must be positive and finite.');
+      throw ArgumentError.value(
+        value,
+        name,
+        Msg.mustBePositiveAndFinite.render(),
+      );
     }
   }
 }

@@ -1,1 +1,821 @@
-{"@@locale":"en","invalidLanguage":"Unsupported language."}
+{
+  "@@locale": "en",
+  "invalidLanguage": "Unsupported language.",
+  "unspecified": "unspecified",
+  "partiallySpecified": "{known} + unspecified",
+  "@partiallySpecified": {
+    "placeholders": {
+      "known": {
+        "type": "String"
+      }
+    }
+  },
+  "reportSheetMustBelongToThisProject": "Report sheet must belong to this project snapshot.",
+  "manufacturer": "Manufacturer",
+  "partNumber": "Part number",
+  "nameSpecification": "Name / specification",
+  "available": "Available",
+  "included": "Included",
+  "toPurchase": "To purchase",
+  "designationDescription": "Designation / description",
+  "quantity": "Quantity",
+  "purpose": "Purpose",
+  "includedIn": "Included in",
+  "location": "Location",
+  "note": "Note",
+  "noArticle": "No article",
+  "unknownPortOn": "Unknown port \"{portId}\" on {id}.",
+  "@unknownPortOn": {
+    "placeholders": {
+      "portId": {
+        "type": "String"
+      },
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "feedThroughTerminal": "Feed-through terminal",
+  "useAContinuationMarkerForALogical": "Use a continuation marker for a logical symbol.",
+  "unknownStructureAspect": "Unknown structure aspect.",
+  "moveRequires120000DevicePositions": "Move requires 1–20000 device positions.",
+  "updateRequiresDistinctDeviceIds": "Update requires distinct device IDs.",
+  "deleteRequiresDistinctDeviceIds": "Delete requires distinct device IDs.",
+  "addRequiresAtLeastOneDrawingElement": "Add requires at least one drawing element.",
+  "updateRequiresDistinctDrawingElementIds": "Update requires distinct drawing element IDs.",
+  "moveRequiresABoundedNonemptySetOf": "Move requires a bounded nonempty set of drawing positions.",
+  "deleteRequiresDistinctDrawingElementIds": "Delete requires distinct drawing element IDs.",
+  "unknownCommandType": "Unknown command type \"{type}\".",
+  "@unknownCommandType": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "commandBatchMustContain11000Commands": "Command batch must contain 1–1000 commands.",
+  "invalidIdentifier": "Invalid identifier \"{id}\".",
+  "@invalidIdentifier": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "continuationLabelMustContain1200Characters": "Continuation label must contain 1–200 characters and no NUL.",
+  "continuationPositionMustBeFiniteAndWithin": "Continuation position must be finite and within coordinate limits.",
+  "unknownSheet": "Unknown sheet \"{sheetId}\".",
+  "@unknownSheet": {
+    "placeholders": {
+      "sheetId": {
+        "type": "String"
+      }
+    }
+  },
+  "continuationsRequireAnElectricalSheet": "Continuations require an electrical sheet.",
+  "continuationDoesNotExistOnSheet": "Continuation \"{id}\" does not exist on sheet \"{sheetId}\".",
+  "@continuationDoesNotExistOnSheet": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      },
+      "sheetId": {
+        "type": "String"
+      }
+    }
+  },
+  "aContinuationMarkerAndItsGroupRequire": "A continuation marker and its group require distinct identifiers.",
+  "unknownContinuationGroup": "Unknown continuation group \"{linkId}\".",
+  "@unknownContinuationGroup": {
+    "placeholders": {
+      "linkId": {
+        "type": "String"
+      }
+    }
+  },
+  "identifierAlreadyExists": "Identifier \"{id}\" already exists.",
+  "@identifierAlreadyExists": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "changingASharedContinuationLabelRequiresExplicit": "Changing a shared continuation label requires explicit renaming.",
+  "continuationLabelAlreadyBelongsToAnotherGroup": "Continuation label \"{name}\" already belongs to another group.",
+  "@continuationLabelAlreadyBelongsToAnotherGroup": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "severalWiresMeetHerePlaceTheCorner": "Several wires meet here. Place the corner on a single wire.",
+  "theCornerArmDoesNotFitBefore": "The corner arm does not fit before the next endpoint or bend.",
+  "exampleOneComponentMultipleViews": "Example · one component, multiple views",
+  "fictionalEditingExampleUnsuitableForConstruction": "Fictional editing example. Unsuitable for construction.",
+  "sampleRelay": "Sample relay",
+  "sampleFunction": "Sample function",
+  "sampleBulkMaterial": "Sample bulk material",
+  "relayCoil": "Relay coil",
+  "normallyOpenContact": "Normally open contact",
+  "totalLength": "Total length",
+  "miscellaneousMaterialToBeSpecified": "Miscellaneous material to be specified",
+  "sampleMountingSurface": "Sample mounting surface",
+  "coil": "Coil",
+  "contactAndRepeatedView": "Contact and repeated view",
+  "mountingLayout": "Mounting layout",
+  "billOfMaterials": "Bill of materials",
+  "materialSummary": "Material summary",
+  "seznamKomponent": "Seznam komponent",
+  "unknownValue": "Unknown {field} \"{value}\".",
+  "@unknownValue": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "quantityIsOutsideTheSupportedRange": "Quantity is outside the supported range.",
+  "quantityTotalIsOutsideTheExactInteger": "Quantity total is outside the exact integer range.",
+  "quantityMustBeAPositiveDecimalString": "Quantity must be a positive decimal string (pieces integral, metres to mm).",
+  "quantityAmountMustBeAStringOr": "Quantity amount must be a string or null.",
+  "unknownSymbolType": "Unknown symbol type.",
+  "invalidSymbolDiscriminator": "Invalid symbol discriminator.",
+  "aTerminalRequiresAtLeastOneConnection": "A terminal requires at least one connection direction.",
+  "terminalDirectionsMustBeDistinctValidSides": "Terminal directions must be distinct valid sides.",
+  "tooManyBindings": "Too many bindings.",
+  "theProjectFrameCannotInherit": "The project frame cannot inherit.",
+  "aTemplateChoiceRequiresAValidTemplate": "A template choice requires a valid template ID.",
+  "frameChoiceContainsPropertiesIncompatibleWithIts": "Frame choice contains properties incompatible with its mode.",
+  "invalidFrameTemplateIdentity": "Invalid frame template identity \"{id}\".",
+  "@invalidFrameTemplateIdentity": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidDimensionsInFrameTemplate": "Invalid dimensions in frame template \"{id}\".",
+  "@invalidDimensionsInFrameTemplate": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidZonesInFrameTemplate": "Invalid zones in frame template \"{id}\".",
+  "@invalidZonesInFrameTemplate": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "tooManyTitleBlockItemsIn": "Too many title block items in \"{id}\".",
+  "@tooManyTitleBlockItemsIn": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidTitleBlockLineIn": "Invalid title block line in \"{id}\".",
+  "@invalidTitleBlockLineIn": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidFrameFieldId": "Invalid or duplicate frame field ID \"{fieldId}\" in \"{templateId}\".",
+  "@invalidFrameFieldId": {
+    "placeholders": {
+      "fieldId": {
+        "type": "String"
+      },
+      "templateId": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidFrameFieldGeometry": "Invalid frame field geometry \"{templateId}/{fieldId}\".",
+  "@invalidFrameFieldGeometry": {
+    "placeholders": {
+      "templateId": {
+        "type": "String"
+      },
+      "fieldId": {
+        "type": "String"
+      }
+    }
+  },
+  "frameTemplateTextBudgetExceeded": "Frame template text budget exceeded.",
+  "unsupportedFrameTemplateFormat": "Unsupported frame template format.",
+  "frameDefinitionIsTooLarge": "Frame definition is too large.",
+  "frameTextExceedsItsBudget": "Frame text exceeds its budget.",
+  "unknownFrameBinding": "Unknown frame binding \"{key}\".",
+  "@unknownFrameBinding": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "malformedFrameBinding": "Malformed frame binding.",
+  "tooManyDocumentFields": "Too many document fields.",
+  "invalidDocumentField": "Invalid document field \"{key}\".",
+  "@invalidDocumentField": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "documentFieldTextBudgetExceeded": "Document field text budget exceeded.",
+  "unknownFrameTemplate": "Unknown frame template \"{templateId}\".",
+  "@unknownFrameTemplate": {
+    "placeholders": {
+      "templateId": {
+        "type": "String"
+      }
+    }
+  },
+  "duplicateFrameTemplate": "Duplicate frame template \"{templateId}\".",
+  "@duplicateFrameTemplate": {
+    "placeholders": {
+      "templateId": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidFramePaperSize": "Invalid frame paper size.",
+  "frameDoesNotFitThePaperMargins": "Frame \"{id}\" does not fit the paper margins.",
+  "@frameDoesNotFitThePaperMargins": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "titleBlockDoesNotFitThePaper": "Title block \"{id}\" does not fit the paper.",
+  "@titleBlockDoesNotFitThePaper": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "frameLeavesNoUsableContentRectangle": "Frame \"{id}\" leaves no usable content rectangle.",
+  "@frameLeavesNoUsableContentRectangle": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "frameCoordinateZonesAreTooSmall": "Frame coordinate zones are too small.",
+  "invalidPhysicalFramePageContext": "Invalid physical frame page context.",
+  "invalidMountingScaleForFrameBinding": "Invalid mounting scale for frame binding.",
+  "boundFrameFieldExceedsTextBudget": "Bound frame field \"{id}\" exceeds text budget.",
+  "@boundFrameFieldExceedsTextBudget": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "frameGeometryMustMatchTheTargetSheet": "Frame geometry must match the target sheet paper.",
+  "tooManyFrameTemplates": "Too many frame templates.",
+  "projectFrameTextBudgetExceeded": "Project frame text budget exceeded.",
+  "sheetError": "Sheet \"{sheetId}\": {reason}",
+  "@sheetError": {
+    "placeholders": {
+      "sheetId": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "CoreText"
+      }
+    }
+  },
+  "historyLimitMustBeBetween1And": "History limit must be between 1 and 1000.",
+  "aTransactionRequires11000Commands": "A transaction requires 1–1000 commands.",
+  "transactionLabelExceedsTheFormatLimits": "Transaction label exceeds the format limits.",
+  "historyStepCountMustBePositiveAnd": "History step count must be positive and within available history.",
+  "revisionMismatch": "This edit targets revision {expected}; the project is at revision {actual}.",
+  "@revisionMismatch": {
+    "placeholders": {
+      "expected": {
+        "type": "int"
+      },
+      "actual": {
+        "type": "int"
+      }
+    }
+  },
+  "projectRevisionLimitReached": "Project revision limit reached.",
+  "sheetDoesNotExist": "Sheet {id} does not exist.",
+  "@sheetDoesNotExist": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "theUnitOfAUsedArticleCannot": "The unit of a used article cannot change; assign another article.",
+  "reorderRequiresEachSheetIdExactlyOnce": "Reorder requires each sheet ID exactly once.",
+  "sheetLimitReached": "Sheet limit reached.",
+  "theDeviceAlreadyExistsOnThisSheet": "The device already exists on this sheet.",
+  "deviceAlreadyExists": "Device {id} already exists.",
+  "@deviceAlreadyExists": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "wireDoesNotExistOnThisSheet": "Wire {wireId} does not exist on this sheet.",
+  "@wireDoesNotExistOnThisSheet": {
+    "placeholders": {
+      "wireId": {
+        "type": "String"
+      }
+    }
+  },
+  "addRequiresDrawingElementsWithinTheProject": "Add requires drawing elements within the project limit.",
+  "drawingElementAlreadyExists": "Drawing element {id} already exists.",
+  "@drawingElementAlreadyExists": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidStructurePath": "Invalid structure path.",
+  "existingId": "Identifier {id} already exists.",
+  "@existingId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "missingId": "Identifier {id} does not exist.",
+  "@missingId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "atLeastOneDeviceIdIsRequired": "At least one device ID is required.",
+  "unknownDevices": "Unknown devices: {ids}.",
+  "@unknownDevices": {
+    "placeholders": {
+      "ids": {
+        "type": "String"
+      }
+    }
+  },
+  "aBoundedNonemptySetOfDrawingElement": "A bounded nonempty set of drawing element IDs is required.",
+  "unknownDrawingElements": "Unknown drawing elements: {ids}.",
+  "@unknownDrawingElements": {
+    "placeholders": {
+      "ids": {
+        "type": "String"
+      }
+    }
+  },
+  "disconnectATerminalPortBeforeRemovingIts": "Disconnect a terminal port before removing its direction.",
+  "unknownContinuationMarker": "Unknown continuation marker.",
+  "frameFittingRequiresGraphicOnlySheets": "Frame fitting requires graphic-only sheets.",
+  "duplicateGraphicId": "Duplicate graphic ID.",
+  "frameFittingSelectionContainsMissingGraphics": "Frame fitting selection contains missing graphics.",
+  "noFiniteArtworkOrContentBoundsTo": "No finite artwork or content bounds to fit.",
+  "graphicTransformMustBeFiniteWithPositive": "Graphic transform must be finite with positive scale.",
+  "unknownPathVerb": "Unknown path verb \"{code}\".",
+  "@unknownPathVerb": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "pathVerbRequiresPoints": "Path verb {code} requires {pointCount} points.",
+  "@pathVerbRequiresPoints": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      },
+      "pointCount": {
+        "type": "int"
+      }
+    }
+  },
+  "unknownDrawingKind": "Unknown drawing kind \"{kindName}\".",
+  "@unknownDrawingKind": {
+    "placeholders": {
+      "kindName": {
+        "type": "String"
+      }
+    }
+  },
+  "drawingPositionRotationOrBoundsAreInvalid": "Drawing position, rotation, or bounds are invalid.",
+  "drawingStrokeWidthOpacityOrFontSize": "Drawing stroke width, opacity, or font size is invalid.",
+  "drawingLineCapAndJoinMustBe": "Drawing line cap and join must be 0, 1, or 2.",
+  "drawingColorsMustBeRrggbbOrNull": "Drawing colors must be #RRGGBB or null.",
+  "drawingDashPatternMustContainBoundedNonnegative": "Drawing dash pattern must contain bounded nonnegative lengths with a positive total.",
+  "drawingTextExceedsTheFormatLimits": "Drawing text exceeds the format limits.",
+  "drawingPathExceedsTheSegmentLimit": "Drawing path exceeds the segment limit.",
+  "drawingPayloadDoesNotMatchItsKind": "Drawing payload does not match its kind.",
+  "drawingPathMustNotBeEmpty": "Drawing path must not be empty.",
+  "drawingPathContainsInvalidPointsOrVerb": "Drawing path contains invalid points or verb arity.",
+  "drawingPathMustBeginEachSubpathWith": "Drawing path must begin each subpath with M.",
+  "imageDataMustBeRawBase64Containing": "Image data must be raw base64 containing a PNG with bounded dimensions.",
+  "embeddedImageExceedsTheByteLimit": "Embedded image exceeds the byte limit.",
+  "gridSpacingMustBePositiveAndFinite": "Grid spacing must be positive and finite.",
+  "unknownEndpointKind": "Unknown endpoint kind.",
+  "unknownCornerOrientation": "Unknown corner orientation.",
+  "invalidEndpointKind": "Invalid endpoint kind.",
+  "multiLineSchematic": "Multi-line schematic",
+  "singleLineSchematic": "Single-line schematic",
+  "cabinetLayout": "Cabinet layout",
+  "form": "Form",
+  "unknownSheetType": "Unknown sheet type \"{name}\".",
+  "@unknownSheetType": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sheetWidthAndHeightMustBePositive": "Sheet width and height must be positive.",
+  "sourcePageIsNumberedFrom1": "Source page is numbered from 1.",
+  "specifyFrameOrShowframeNotBoth": "Specify frame or showFrame, not both.",
+  "unsupportedProjectFormatOrFormatversion": "Unsupported project format or formatVersion.",
+  "tooManyElectricalTerminalsOrReferences": "Too many electrical terminals or references.",
+  "tooManyMountingPlacements": "Too many mounting placements.",
+  "tooManySymbolBindings": "Too many symbol bindings.",
+  "tooManySymbolPortsOrContinuationMarkers": "Too many symbol ports or continuation markers.",
+  "projectExceedsTheDeviceWireOrDrawing": "Project exceeds the device, wire, or drawing element limit.",
+  "projectExceedsThePathSegmentOrEmbedded": "Project exceeds the path segment or embedded image limit.",
+  "idPrefixMustContain124Simple": "ID prefix must contain 1–24 simple characters.",
+  "objectExpected": "{context} must be an object.",
+  "@objectExpected": {
+    "placeholders": {
+      "context": {
+        "type": "String"
+      }
+    }
+  },
+  "unknownFields": "Unknown {context} fields: {fields}.",
+  "@unknownFields": {
+    "placeholders": {
+      "context": {
+        "type": "String"
+      },
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
+  "stringExpected": "{key} must be a string of at most {max} characters without NUL.",
+  "@stringExpected": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "numberExpected": "{key} must be finite and within ±{max}.",
+  "@numberExpected": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "booleanExpected": "{key} must be a boolean.",
+  "@booleanExpected": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "integerExpected": "{key} must be an integer between 0 and {max}.",
+  "@integerExpected": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "listExpected": "{key} must be a list of at most {max} items.",
+  "@listExpected": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "noRoute": "No clear route for the wire. Move the device or adjust the waypoints.",
+  "no": "No.",
+  "designation": "Designation",
+  "formContentBoundsMustBePositiveAnd": "Form content bounds must be positive and finite.",
+  "atLeastOneSideIsRequired": "At least one side is required.",
+  "mustBeFinite": "Must be finite.",
+  "mustExceedTheCircleRadius": "Must exceed the circle radius.",
+  "mustBeNonnegativeAndFinite": "Must be nonnegative and finite.",
+  "mustBePositiveAndFinite": "Must be positive and finite.",
+  "severalTerminalsShareThisPointChooseAnother": "Several terminals share this point. Choose another terminal.",
+  "thisEditWouldMergeSeparateNetsConnect": "This edit would merge separate nets. Connect the terminals explicitly with a wire.",
+  "thisEditWouldBreakAnExistingConnection": "This edit would break an existing connection. Keep it wired or disconnect the terminals first.",
+  "aConnectionCornerAlreadyOccupiesThisPoint": "A connection corner already occupies this point.",
+  "aWireAlreadyConnectsTheseTerminalsOn": "A wire already connects these terminals on sheet {number}.",
+  "@aWireAlreadyConnectsTheseTerminalsOn": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolsAndOverlapOnSheet": "Symbols {firstId} and {secondId} overlap on sheet {sheet}.",
+  "@symbolsAndOverlapOnSheet": {
+    "placeholders": {
+      "firstId": {
+        "type": "String"
+      },
+      "secondId": {
+        "type": "String"
+      },
+      "sheet": {
+        "type": "String"
+      }
+    }
+  },
+  "repeatedIdentifier": "Identifier \"{value}\" is used more than once.",
+  "@repeatedIdentifier": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "projectRequiresABoundedNameAndDescription": "Project requires a bounded name and description.",
+  "projectRevisionIsOutOfRange": "Project revision is out of range.",
+  "aProjectRequires1Sheets": "A project requires 1–{maxPages} sheets.",
+  "@aProjectRequires1Sheets": {
+    "placeholders": {
+      "maxPages": {
+        "type": "int"
+      }
+    }
+  },
+  "projectExceedsDomainCollectionLimits": "Project exceeds domain collection limits.",
+  "terminalStripReferenceIsInvalid": "Terminal strip reference is invalid.",
+  "terminalStripDesignationIsRepeated": "Terminal strip designation is repeated.",
+  "componentDesignationIsRepeated": "Component designation \"{designation}\" is repeated.",
+  "@componentDesignationIsRepeated": {
+    "placeholders": {
+      "designation": {
+        "type": "String"
+      }
+    }
+  },
+  "includedSupplyReferencesFormACycle": "Included supply references form a cycle.",
+  "continuationRequiresABoundedLabel": "Continuation requires a bounded label.",
+  "continuationLabelIsRepeated": "Continuation label \"{label}\" is repeated.",
+  "@continuationLabelIsRepeated": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "sheetNumberIsRepeated": "Sheet number \"{sheet}\" is repeated.",
+  "@sheetNumberIsRepeated": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      }
+    }
+  },
+  "projectExceedsPathOrImageLimits": "Project exceeds path or image limits.",
+  "sheetNumberIsReservedForReportContinuation": "Sheet number \"{sheet}\" is reserved for report continuation pages.",
+  "@sheetNumberIsReservedForReportContinuation": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      }
+    }
+  },
+  "articleTextExceedsFormatLimits": "Article text exceeds format limits.",
+  "articleDimensionsMustBePositiveFiniteMm": "Article dimensions must be positive finite mm.",
+  "articleSourceMustBeAnHttpS": "Article source must be an HTTP(S) URL without credentials.",
+  "articleLacksManufacturerOrPartNumber": "Article \"{name}\" lacks manufacturer or part number.",
+  "@articleLacksManufacturerOrPartNumber": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "componentQuantityMustBePositiveOrUnspecified": "Component quantity must be positive or unspecified.",
+  "aPhysicalComponentIsExactlyOnePiece": "A physical component is exactly one piece.",
+  "componentTextIsInvalidOrItsDesignation": "Component text is invalid or its designation is missing.",
+  "componentReferenceContainsAnInvalidSegment": "Component reference contains an invalid segment.",
+  "aSingleLevelThroughTerminalRequiresOne": "A single-level through terminal requires one conductive node, one function, a known strip, a number and distinct connection point labels.",
+  "componentReferencesAnUnknownArticle": "Component references an unknown article.",
+  "componentAndArticleUnitsDiffer": "Component and article units differ.",
+  "componentHasNoArticle": "Component has no article.",
+  "materialQuantityIsUnspecified": "Material quantity is unspecified.",
+  "includedSupplyRequiresAnotherExistingComponent": "Included supply requires another existing component.",
+  "onlyIncludedSupplyMayReferenceAnotherComponent": "Only included supply may reference another component.",
+  "mountingDimensionsBelongToPhysicalComponentsAnd": "Mounting dimensions belong to physical components and must be positive mm.",
+  "onlyInstalledPhysicalComponentsMayHaveElectrical": "Only installed physical components may have electrical functions.",
+  "terminalRequiresABoundedDesignationAndSignal": "Terminal requires a bounded designation and signal.",
+  "terminalDesignationsMustBeUniqueWithinA": "Terminal designations must be unique within a component.",
+  "functionRequiresABoundedName": "Function requires a bounded name.",
+  "functionTerminalsMustBeDistinctReferencesWithin": "Function terminals must be distinct references within their component.",
+  "aComponentCanHaveOnlyOneMain": "A component can have only one main function.",
+  "occurrenceRequiresAFinitePositionAndA": "Occurrence requires a finite position and a 0/90/180/270 rotation.",
+  "occurrenceReferencesAnUnknownComponent": "Occurrence references an unknown component.",
+  "onlyInstalledPhysicalComponentsMayAppearIn": "Only installed physical components may appear in a schematic.",
+  "occurrenceReferencesAnUnknownFunctionInIts": "Occurrence references an unknown function in its component.",
+  "terminalSymbolRequiresAPhysicalTerminalAnd": "Terminal symbol requires a physical terminal and its connection points.",
+  "useAContinuationMarkerForLogicalSymbols": "Use a continuation marker for logical symbols.",
+  "terminalIsMissingConnectionPointNames": "Terminal is missing connection point names.",
+  "everyCataloguePortRequiresExactlyOneBinding": "Every catalogue port requires exactly one binding.",
+  "blockDimensionsMustBePositive": "Block dimensions must be positive.",
+  "blockPortIdsMustBeDistinctValid": "Block port IDs must be distinct valid local identifiers.",
+  "blockPortsRequireDistinctPositionsStrictlyInside": "Block ports require distinct positions strictly inside an edge.",
+  "portsMustReferenceTerminalsOfTheSelected": "Ports must reference terminals of the selected function.",
+  "sheetStructureOrDocumentCodeIsInvalid": "Sheet structure or document code is invalid.",
+  "sheetAndPaperSizesMustBePositive": "Sheet and paper sizes must be positive.",
+  "sheetMetadataExceedsFormatLimits": "Sheet metadata exceeds format limits.",
+  "sheetTypeIsIncompatibleWithItsContent": "Sheet type is incompatible with its content.",
+  "reportTextExceedsFormatLimits": "Report text exceeds format limits.",
+  "viewReferencesAnUnknownMountingLayout": "View references an unknown mounting layout.",
+  "mountingViewHasInvalidOriginViewportOr": "Mounting view has invalid origin, viewport or scale.",
+  "mountingViewportExceedsTheSheet": "Mounting viewport exceeds the sheet.",
+  "connectionCornerRequiresAFinitePosition": "Connection corner requires a finite position.",
+  "continuationPositionMustBeFinite": "Continuation position must be finite.",
+  "continuationReferencesAnUnknownLink": "Continuation references an unknown link.",
+  "wireRouteExceedsFormatLimits": "Wire route exceeds format limits.",
+  "wireConnectsAnEndpointToItself": "Wire connects an endpoint to itself.",
+  "wireReferencesAnUnknownCornerPortOn": "Wire references an unknown corner port on this sheet.",
+  "wireReferencesAnOccurrenceOutsideItsSheet": "Wire references an occurrence outside its sheet.",
+  "referenceOccurrencesCannotAcceptWires": "Reference occurrences cannot accept wires.",
+  "wireReferencesUnknownPort": "Wire {id} references unknown port \"{portId}\".",
+  "@wireReferencesUnknownPort": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      },
+      "portId": {
+        "type": "String"
+      }
+    }
+  },
+  "wireReferencesAContinuationOutsideItsSheet": "Wire references a continuation outside its sheet.",
+  "twoWiresConnectTheSameEndpoints": "Two wires connect the same endpoints.",
+  "mountingSurfaceRequiresANameAndPositive": "Mounting surface requires a name and positive mm dimensions.",
+  "mountingSurfaceMustReferenceAnInstalledPhysical": "Mounting surface must reference an installed physical component.",
+  "placementMustReferenceAnInstalledPhysicalComponent": "Placement must reference an installed physical component distinct from the surface.",
+  "aPhysicalComponentMayBePlacedOnly": "A physical component may be placed only once; add another view instead.",
+  "placementRequiresMmCoordinatesAndAQuarter": "Placement requires mm coordinates and a quarter-turn rotation.",
+  "aPlacedComponentRequiresWidthAndHeight": "A placed component requires width and height in mm.",
+  "componentOutlineExceedsTheMountingSurface": "Component outline exceeds the mounting surface.",
+  "componentOutlinesOverlapOnThisSurface": "Component outlines overlap on this surface.",
+  "blockedWire": "Wire {wireId} has no clear route at ({x}, {y}). Move the device or adjust the waypoints.",
+  "@blockedWire": {
+    "placeholders": {
+      "wireId": {
+        "type": "String"
+      },
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      }
+    }
+  },
+  "theCurrentRouteBypassesRetainedManualAnchors": "The current route bypasses retained manual anchors.",
+  "aTerminalHasMultipleWiringOccurrences": "A terminal has multiple wiring occurrences.",
+  "terminalIsUnconnected": "Terminal {label} is unconnected.",
+  "@terminalIsUnconnected": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "continuationHasNoLocalWire": "Continuation has no local wire.",
+  "continuationArrowHasNoCounterpart": "Continuation arrow has no counterpart.",
+  "bothTerminalsMustLieOnTheSame": "Both terminals must lie on the same straight segment and point along the wire.",
+  "anotherConnectionOrWireOccupiesThisPoint": "Another connection or wire occupies this point. Choose a clear segment.",
+  "cannotIdentifyASingleWireToSplit": "Cannot identify a single wire to split here.",
+  "thereIsNoDirectWireBetweenThese": "There is no direct wire between these terminals.",
+  "eachWireSectionNeedsANewId": "Each wire section needs a new ID.",
+  "validationScope": "Document integrity and connectivity; not electrical safety or compliance.",
+  "projectSummary": "{name}: {sheets} sheets, revision {revision}",
+  "@projectSummary": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "sheets": {
+        "type": "int"
+      },
+      "revision": {
+        "type": "int"
+      }
+    }
+  },
+  "validationSummary": "Structural errors: {errors}. Validation does not certify electrical safety or compliance.",
+  "@validationSummary": {
+    "placeholders": {
+      "errors": {
+        "type": "int"
+      }
+    }
+  },
+  "expectedRevisionMustBeANonnegativeInteger": "Expected revision must be a nonnegative integer.",
+  "cliTransaction": "CLI transaction",
+  "revisionArgumentConflictsWithTheTransactionEnvelope": "Revision argument conflicts with the transaction envelope.",
+  "inputExceedsThe128MibFileLimit": "Input exceeds the 128 MiB file limit.",
+  "outputExceedsThe128MibFileLimit": "Output exceeds the 128 MiB file limit.",
+  "cannotPreserveFilePermissions": "Cannot preserve file permissions",
+  "outputIsASymbolicLinkWithoutAn": "Output is a symbolic link without an existing target file",
+  "pcs": "pcs",
+  "unit": "Unit",
+  "installed": "Installed",
+  "spare": "Spare",
+  "article": "Article",
+  "source": "Source",
+  "sheets": "Sheets",
+  "components": "Components",
+  "description": "Description",
+  "cliUsage": "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+  "@cliUsage": {
+    "placeholders": {
+      "languages": {
+        "type": "String"
+      }
+    }
+  },
+  "info": "Information",
+  "warning": "warning",
+  "error": "error",
+  "invalidJson": "Invalid JSON input.",
+  "fileError": "File operation failed.",
+  "occupied": "A symbol, label or wire occupies this position. Choose a clear position.",
+  "clearSegment": "No suitable straight segment on this wire. Move the device or adjust the route.",
+  "oppositePorts": "Only devices with two opposite terminals can be inserted into a wire.",
+  "missingTerminal": "Terminal “{name}” does not exist on this sheet.",
+  "@missingTerminal": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ambiguousTerminal": "Terminal “{name}” is ambiguous. Specify the designation and terminal.",
+  "@ambiguousTerminal": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "combined": "{first} {next}",
+  "@combined": {
+    "placeholders": {
+      "first": {
+        "type": "CoreText"
+      },
+      "next": {
+        "type": "CoreText"
+      }
+    }
+  },
+  "generic": "Generic"
+}

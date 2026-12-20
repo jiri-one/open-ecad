@@ -58,13 +58,13 @@ List<EcadCommand> continuationEditCommands(
 }) {
   for (final id in [sheetId, marker.id, marker.linkId]) {
     if (!_identifier.hasMatch(id)) {
-      throw EcadException('Invalid identifier "$id".', code: 'invalid_id');
+      throw EcadException(Msg.invalidIdentifier(id), code: 'invalid_id');
     }
   }
   final name = label.trim();
   if (name.isEmpty || label.length > 200 || label.contains('\u0000')) {
     throw const EcadException(
-      'Continuation label must contain 1–200 characters and no NUL.',
+      Msg.continuationLabelMustContain1200Characters,
       code: 'invalid_metadata',
     );
   }
@@ -74,36 +74,36 @@ List<EcadCommand> continuationEditCommands(
       position.x.abs() > ProjectLimits.maxCoordinate ||
       position.y.abs() > ProjectLimits.maxCoordinate) {
     throw const EcadException(
-      'Continuation position must be finite and within coordinate limits.',
+      Msg.continuationPositionMustBeFiniteAndWithin,
       code: 'invalid_geometry',
     );
   }
   final sheet = project.sheetById(sheetId);
   if (sheet == null) {
-    throw EcadException('Unknown sheet "$sheetId".', code: 'missing_reference');
+    throw EcadException(Msg.unknownSheet(sheetId), code: 'missing_reference');
   }
   if (sheet.type != SheetType.multiLine && sheet.type != SheetType.singleLine) {
     throw const EcadException(
-      'Continuations require an electrical sheet.',
+      Msg.continuationsRequireAnElectricalSheet,
       code: 'incompatible_sheet_content',
     );
   }
   if (!isNewMarker && sheet.continuationById(marker.id) == null) {
     throw EcadException(
-      'Continuation "${marker.id}" does not exist on sheet "$sheetId".',
+      Msg.continuationDoesNotExistOnSheet(marker.id, sheetId),
       code: 'missing_reference',
     );
   }
   if (marker.id == marker.linkId) {
     throw const EcadException(
-      'A continuation marker and its group require distinct identifiers.',
+      Msg.aContinuationMarkerAndItsGroupRequire,
       code: 'duplicate_id',
     );
   }
   final link = project.continuationLinkById(marker.linkId);
   if (!createLink && link == null) {
     throw EcadException(
-      'Unknown continuation group "${marker.linkId}".',
+      Msg.unknownContinuationGroup(marker.linkId),
       code: 'missing_link',
     );
   }
@@ -112,7 +112,7 @@ List<EcadCommand> continuationEditCommands(
     for (final id in _projectIds(project)) {
       if (newIds.contains(id)) {
         throw EcadException(
-          'Identifier "$id" already exists.',
+          Msg.identifierAlreadyExists(id),
           code: 'duplicate_id',
         );
       }
@@ -123,7 +123,7 @@ List<EcadCommand> continuationEditCommands(
       !renameLink &&
       link!.label.trim().toLowerCase() != labelKey) {
     throw const EcadException(
-      'Changing a shared continuation label requires explicit renaming.',
+      Msg.changingASharedContinuationLabelRequiresExplicit,
       code: 'rename_required',
     );
   }
@@ -132,7 +132,7 @@ List<EcadCommand> continuationEditCommands(
       if (other.id != marker.linkId &&
           other.label.trim().toLowerCase() == labelKey) {
         throw EcadException(
-          'Continuation label "$name" already belongs to another group.',
+          Msg.continuationLabelAlreadyBelongsToAnotherGroup(name),
           code: 'duplicate_link_label',
         );
       }

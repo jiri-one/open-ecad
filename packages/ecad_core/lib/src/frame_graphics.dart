@@ -19,7 +19,7 @@ List<DrawingElement> fitGraphicsToFrame(
         sheet.report != null ||
         sheet.type == SheetType.billOfMaterials) {
       throw const EcadException(
-        'Frame fitting requires graphic-only sheets.',
+        Msg.frameFittingRequiresGraphicOnlySheets,
         code: 'incompatible_sheet_content',
       );
     }
@@ -28,11 +28,11 @@ List<DrawingElement> fitGraphicsToFrame(
   final ids = <String>{};
   for (final graphic in source.graphics) {
     if (!ids.add(graphic.id))
-      throw const EcadException('Duplicate graphic ID.', code: 'duplicate_id');
+      throw const EcadException(Msg.duplicateGraphicId, code: 'duplicate_id');
   }
   if (!ids.containsAll(retainedGraphicIds)) {
     throw const EcadException(
-      'Frame fitting selection contains missing graphics.',
+      Msg.frameFittingSelectionContainsMissingGraphics,
       code: 'missing_graphic',
     );
   }
@@ -66,7 +66,7 @@ List<DrawingElement> fitGraphicsToFrame(
       content.width <= 0 ||
       content.height <= 0) {
     throw const EcadException(
-      'No finite artwork or content bounds to fit.',
+      Msg.noFiniteArtworkOrContentBoundsTo,
       code: 'invalid_frame_layout',
     );
   }
@@ -96,7 +96,7 @@ DrawingElement transformGraphic(
       !offset.x.isFinite ||
       !offset.y.isFinite) {
     throw const EcadException(
-      'Graphic transform must be finite with positive scale.',
+      Msg.graphicTransformMustBeFiniteWithPositive,
       code: 'invalid_geometry',
     );
   }

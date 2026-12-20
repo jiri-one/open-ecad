@@ -4,9 +4,1678 @@ part of 'messages.dart';
 
 abstract final class Msg {
   static const invalidLanguage = CoreText._('invalidLanguage');
+  static const unspecified = CoreText._('unspecified');
+  static CoreText partiallySpecified(String known) =>
+      CoreText._('partiallySpecified', {'known': known});
+  static const reportSheetMustBelongToThisProject = CoreText._(
+    'reportSheetMustBelongToThisProject',
+  );
+  static const manufacturer = CoreText._('manufacturer');
+  static const partNumber = CoreText._('partNumber');
+  static const nameSpecification = CoreText._('nameSpecification');
+  static const available = CoreText._('available');
+  static const included = CoreText._('included');
+  static const toPurchase = CoreText._('toPurchase');
+  static const designationDescription = CoreText._('designationDescription');
+  static const quantity = CoreText._('quantity');
+  static const purpose = CoreText._('purpose');
+  static const includedIn = CoreText._('includedIn');
+  static const location = CoreText._('location');
+  static const note = CoreText._('note');
+  static const noArticle = CoreText._('noArticle');
+  static CoreText unknownPortOn(String portId, String id) =>
+      CoreText._('unknownPortOn', {'portId': portId, 'id': id});
+  static const feedThroughTerminal = CoreText._('feedThroughTerminal');
+  static const useAContinuationMarkerForALogical = CoreText._(
+    'useAContinuationMarkerForALogical',
+  );
+  static const unknownStructureAspect = CoreText._('unknownStructureAspect');
+  static const moveRequires120000DevicePositions = CoreText._(
+    'moveRequires120000DevicePositions',
+  );
+  static const updateRequiresDistinctDeviceIds = CoreText._(
+    'updateRequiresDistinctDeviceIds',
+  );
+  static const deleteRequiresDistinctDeviceIds = CoreText._(
+    'deleteRequiresDistinctDeviceIds',
+  );
+  static const addRequiresAtLeastOneDrawingElement = CoreText._(
+    'addRequiresAtLeastOneDrawingElement',
+  );
+  static const updateRequiresDistinctDrawingElementIds = CoreText._(
+    'updateRequiresDistinctDrawingElementIds',
+  );
+  static const moveRequiresABoundedNonemptySetOf = CoreText._(
+    'moveRequiresABoundedNonemptySetOf',
+  );
+  static const deleteRequiresDistinctDrawingElementIds = CoreText._(
+    'deleteRequiresDistinctDrawingElementIds',
+  );
+  static CoreText unknownCommandType(String type) =>
+      CoreText._('unknownCommandType', {'type': type});
+  static const commandBatchMustContain11000Commands = CoreText._(
+    'commandBatchMustContain11000Commands',
+  );
+  static CoreText invalidIdentifier(String id) =>
+      CoreText._('invalidIdentifier', {'id': id});
+  static const continuationLabelMustContain1200Characters = CoreText._(
+    'continuationLabelMustContain1200Characters',
+  );
+  static const continuationPositionMustBeFiniteAndWithin = CoreText._(
+    'continuationPositionMustBeFiniteAndWithin',
+  );
+  static CoreText unknownSheet(String sheetId) =>
+      CoreText._('unknownSheet', {'sheetId': sheetId});
+  static const continuationsRequireAnElectricalSheet = CoreText._(
+    'continuationsRequireAnElectricalSheet',
+  );
+  static CoreText continuationDoesNotExistOnSheet(String id, String sheetId) =>
+      CoreText._('continuationDoesNotExistOnSheet', {
+        'id': id,
+        'sheetId': sheetId,
+      });
+  static const aContinuationMarkerAndItsGroupRequire = CoreText._(
+    'aContinuationMarkerAndItsGroupRequire',
+  );
+  static CoreText unknownContinuationGroup(String linkId) =>
+      CoreText._('unknownContinuationGroup', {'linkId': linkId});
+  static CoreText identifierAlreadyExists(String id) =>
+      CoreText._('identifierAlreadyExists', {'id': id});
+  static const changingASharedContinuationLabelRequiresExplicit = CoreText._(
+    'changingASharedContinuationLabelRequiresExplicit',
+  );
+  static CoreText continuationLabelAlreadyBelongsToAnotherGroup(String name) =>
+      CoreText._('continuationLabelAlreadyBelongsToAnotherGroup', {
+        'name': name,
+      });
+  static const severalWiresMeetHerePlaceTheCorner = CoreText._(
+    'severalWiresMeetHerePlaceTheCorner',
+  );
+  static const theCornerArmDoesNotFitBefore = CoreText._(
+    'theCornerArmDoesNotFitBefore',
+  );
+  static const exampleOneComponentMultipleViews = CoreText._(
+    'exampleOneComponentMultipleViews',
+  );
+  static const fictionalEditingExampleUnsuitableForConstruction = CoreText._(
+    'fictionalEditingExampleUnsuitableForConstruction',
+  );
+  static const sampleRelay = CoreText._('sampleRelay');
+  static const sampleFunction = CoreText._('sampleFunction');
+  static const sampleBulkMaterial = CoreText._('sampleBulkMaterial');
+  static const relayCoil = CoreText._('relayCoil');
+  static const normallyOpenContact = CoreText._('normallyOpenContact');
+  static const totalLength = CoreText._('totalLength');
+  static const miscellaneousMaterialToBeSpecified = CoreText._(
+    'miscellaneousMaterialToBeSpecified',
+  );
+  static const sampleMountingSurface = CoreText._('sampleMountingSurface');
+  static const coil = CoreText._('coil');
+  static const contactAndRepeatedView = CoreText._('contactAndRepeatedView');
+  static const mountingLayout = CoreText._('mountingLayout');
+  static const billOfMaterials = CoreText._('billOfMaterials');
+  static const materialSummary = CoreText._('materialSummary');
+  static const seznamKomponent = CoreText._('seznamKomponent');
+  static CoreText unknownValue(String field, String value) =>
+      CoreText._('unknownValue', {'field': field, 'value': value});
+  static const quantityIsOutsideTheSupportedRange = CoreText._(
+    'quantityIsOutsideTheSupportedRange',
+  );
+  static const quantityTotalIsOutsideTheExactInteger = CoreText._(
+    'quantityTotalIsOutsideTheExactInteger',
+  );
+  static const quantityMustBeAPositiveDecimalString = CoreText._(
+    'quantityMustBeAPositiveDecimalString',
+  );
+  static const quantityAmountMustBeAStringOr = CoreText._(
+    'quantityAmountMustBeAStringOr',
+  );
+  static const unknownSymbolType = CoreText._('unknownSymbolType');
+  static const invalidSymbolDiscriminator = CoreText._(
+    'invalidSymbolDiscriminator',
+  );
+  static const aTerminalRequiresAtLeastOneConnection = CoreText._(
+    'aTerminalRequiresAtLeastOneConnection',
+  );
+  static const terminalDirectionsMustBeDistinctValidSides = CoreText._(
+    'terminalDirectionsMustBeDistinctValidSides',
+  );
+  static const tooManyBindings = CoreText._('tooManyBindings');
+  static const theProjectFrameCannotInherit = CoreText._(
+    'theProjectFrameCannotInherit',
+  );
+  static const aTemplateChoiceRequiresAValidTemplate = CoreText._(
+    'aTemplateChoiceRequiresAValidTemplate',
+  );
+  static const frameChoiceContainsPropertiesIncompatibleWithIts = CoreText._(
+    'frameChoiceContainsPropertiesIncompatibleWithIts',
+  );
+  static CoreText invalidFrameTemplateIdentity(String id) =>
+      CoreText._('invalidFrameTemplateIdentity', {'id': id});
+  static CoreText invalidDimensionsInFrameTemplate(String id) =>
+      CoreText._('invalidDimensionsInFrameTemplate', {'id': id});
+  static CoreText invalidZonesInFrameTemplate(String id) =>
+      CoreText._('invalidZonesInFrameTemplate', {'id': id});
+  static CoreText tooManyTitleBlockItemsIn(String id) =>
+      CoreText._('tooManyTitleBlockItemsIn', {'id': id});
+  static CoreText invalidTitleBlockLineIn(String id) =>
+      CoreText._('invalidTitleBlockLineIn', {'id': id});
+  static CoreText invalidFrameFieldId(String fieldId, String templateId) =>
+      CoreText._('invalidFrameFieldId', {
+        'fieldId': fieldId,
+        'templateId': templateId,
+      });
+  static CoreText invalidFrameFieldGeometry(
+    String templateId,
+    String fieldId,
+  ) => CoreText._('invalidFrameFieldGeometry', {
+    'templateId': templateId,
+    'fieldId': fieldId,
+  });
+  static const frameTemplateTextBudgetExceeded = CoreText._(
+    'frameTemplateTextBudgetExceeded',
+  );
+  static const unsupportedFrameTemplateFormat = CoreText._(
+    'unsupportedFrameTemplateFormat',
+  );
+  static const frameDefinitionIsTooLarge = CoreText._(
+    'frameDefinitionIsTooLarge',
+  );
+  static const frameTextExceedsItsBudget = CoreText._(
+    'frameTextExceedsItsBudget',
+  );
+  static CoreText unknownFrameBinding(String key) =>
+      CoreText._('unknownFrameBinding', {'key': key});
+  static const malformedFrameBinding = CoreText._('malformedFrameBinding');
+  static const tooManyDocumentFields = CoreText._('tooManyDocumentFields');
+  static CoreText invalidDocumentField(String key) =>
+      CoreText._('invalidDocumentField', {'key': key});
+  static const documentFieldTextBudgetExceeded = CoreText._(
+    'documentFieldTextBudgetExceeded',
+  );
+  static CoreText unknownFrameTemplate(String templateId) =>
+      CoreText._('unknownFrameTemplate', {'templateId': templateId});
+  static CoreText duplicateFrameTemplate(String templateId) =>
+      CoreText._('duplicateFrameTemplate', {'templateId': templateId});
+  static const invalidFramePaperSize = CoreText._('invalidFramePaperSize');
+  static CoreText frameDoesNotFitThePaperMargins(String id) =>
+      CoreText._('frameDoesNotFitThePaperMargins', {'id': id});
+  static CoreText titleBlockDoesNotFitThePaper(String id) =>
+      CoreText._('titleBlockDoesNotFitThePaper', {'id': id});
+  static CoreText frameLeavesNoUsableContentRectangle(String id) =>
+      CoreText._('frameLeavesNoUsableContentRectangle', {'id': id});
+  static const frameCoordinateZonesAreTooSmall = CoreText._(
+    'frameCoordinateZonesAreTooSmall',
+  );
+  static const invalidPhysicalFramePageContext = CoreText._(
+    'invalidPhysicalFramePageContext',
+  );
+  static const invalidMountingScaleForFrameBinding = CoreText._(
+    'invalidMountingScaleForFrameBinding',
+  );
+  static CoreText boundFrameFieldExceedsTextBudget(String id) =>
+      CoreText._('boundFrameFieldExceedsTextBudget', {'id': id});
+  static const frameGeometryMustMatchTheTargetSheet = CoreText._(
+    'frameGeometryMustMatchTheTargetSheet',
+  );
+  static const tooManyFrameTemplates = CoreText._('tooManyFrameTemplates');
+  static const projectFrameTextBudgetExceeded = CoreText._(
+    'projectFrameTextBudgetExceeded',
+  );
+  static CoreText sheetError(String sheetId, CoreText reason) =>
+      CoreText._('sheetError', {'sheetId': sheetId, 'reason': reason});
+  static const historyLimitMustBeBetween1And = CoreText._(
+    'historyLimitMustBeBetween1And',
+  );
+  static const aTransactionRequires11000Commands = CoreText._(
+    'aTransactionRequires11000Commands',
+  );
+  static const transactionLabelExceedsTheFormatLimits = CoreText._(
+    'transactionLabelExceedsTheFormatLimits',
+  );
+  static const historyStepCountMustBePositiveAnd = CoreText._(
+    'historyStepCountMustBePositiveAnd',
+  );
+  static CoreText revisionMismatch(int expected, int actual) =>
+      CoreText._('revisionMismatch', {'expected': expected, 'actual': actual});
+  static const projectRevisionLimitReached = CoreText._(
+    'projectRevisionLimitReached',
+  );
+  static CoreText sheetDoesNotExist(String id) =>
+      CoreText._('sheetDoesNotExist', {'id': id});
+  static const theUnitOfAUsedArticleCannot = CoreText._(
+    'theUnitOfAUsedArticleCannot',
+  );
+  static const reorderRequiresEachSheetIdExactlyOnce = CoreText._(
+    'reorderRequiresEachSheetIdExactlyOnce',
+  );
+  static const sheetLimitReached = CoreText._('sheetLimitReached');
+  static const theDeviceAlreadyExistsOnThisSheet = CoreText._(
+    'theDeviceAlreadyExistsOnThisSheet',
+  );
+  static CoreText deviceAlreadyExists(String id) =>
+      CoreText._('deviceAlreadyExists', {'id': id});
+  static CoreText wireDoesNotExistOnThisSheet(String wireId) =>
+      CoreText._('wireDoesNotExistOnThisSheet', {'wireId': wireId});
+  static const addRequiresDrawingElementsWithinTheProject = CoreText._(
+    'addRequiresDrawingElementsWithinTheProject',
+  );
+  static CoreText drawingElementAlreadyExists(String id) =>
+      CoreText._('drawingElementAlreadyExists', {'id': id});
+  static const invalidStructurePath = CoreText._('invalidStructurePath');
+  static CoreText existingId(String id) => CoreText._('existingId', {'id': id});
+  static CoreText missingId(String id) => CoreText._('missingId', {'id': id});
+  static const atLeastOneDeviceIdIsRequired = CoreText._(
+    'atLeastOneDeviceIdIsRequired',
+  );
+  static CoreText unknownDevices(String ids) =>
+      CoreText._('unknownDevices', {'ids': ids});
+  static const aBoundedNonemptySetOfDrawingElement = CoreText._(
+    'aBoundedNonemptySetOfDrawingElement',
+  );
+  static CoreText unknownDrawingElements(String ids) =>
+      CoreText._('unknownDrawingElements', {'ids': ids});
+  static const disconnectATerminalPortBeforeRemovingIts = CoreText._(
+    'disconnectATerminalPortBeforeRemovingIts',
+  );
+  static const unknownContinuationMarker = CoreText._(
+    'unknownContinuationMarker',
+  );
+  static const frameFittingRequiresGraphicOnlySheets = CoreText._(
+    'frameFittingRequiresGraphicOnlySheets',
+  );
+  static const duplicateGraphicId = CoreText._('duplicateGraphicId');
+  static const frameFittingSelectionContainsMissingGraphics = CoreText._(
+    'frameFittingSelectionContainsMissingGraphics',
+  );
+  static const noFiniteArtworkOrContentBoundsTo = CoreText._(
+    'noFiniteArtworkOrContentBoundsTo',
+  );
+  static const graphicTransformMustBeFiniteWithPositive = CoreText._(
+    'graphicTransformMustBeFiniteWithPositive',
+  );
+  static CoreText unknownPathVerb(String code) =>
+      CoreText._('unknownPathVerb', {'code': code});
+  static CoreText pathVerbRequiresPoints(String code, int pointCount) =>
+      CoreText._('pathVerbRequiresPoints', {
+        'code': code,
+        'pointCount': pointCount,
+      });
+  static CoreText unknownDrawingKind(String kindName) =>
+      CoreText._('unknownDrawingKind', {'kindName': kindName});
+  static const drawingPositionRotationOrBoundsAreInvalid = CoreText._(
+    'drawingPositionRotationOrBoundsAreInvalid',
+  );
+  static const drawingStrokeWidthOpacityOrFontSize = CoreText._(
+    'drawingStrokeWidthOpacityOrFontSize',
+  );
+  static const drawingLineCapAndJoinMustBe = CoreText._(
+    'drawingLineCapAndJoinMustBe',
+  );
+  static const drawingColorsMustBeRrggbbOrNull = CoreText._(
+    'drawingColorsMustBeRrggbbOrNull',
+  );
+  static const drawingDashPatternMustContainBoundedNonnegative = CoreText._(
+    'drawingDashPatternMustContainBoundedNonnegative',
+  );
+  static const drawingTextExceedsTheFormatLimits = CoreText._(
+    'drawingTextExceedsTheFormatLimits',
+  );
+  static const drawingPathExceedsTheSegmentLimit = CoreText._(
+    'drawingPathExceedsTheSegmentLimit',
+  );
+  static const drawingPayloadDoesNotMatchItsKind = CoreText._(
+    'drawingPayloadDoesNotMatchItsKind',
+  );
+  static const drawingPathMustNotBeEmpty = CoreText._(
+    'drawingPathMustNotBeEmpty',
+  );
+  static const drawingPathContainsInvalidPointsOrVerb = CoreText._(
+    'drawingPathContainsInvalidPointsOrVerb',
+  );
+  static const drawingPathMustBeginEachSubpathWith = CoreText._(
+    'drawingPathMustBeginEachSubpathWith',
+  );
+  static const imageDataMustBeRawBase64Containing = CoreText._(
+    'imageDataMustBeRawBase64Containing',
+  );
+  static const embeddedImageExceedsTheByteLimit = CoreText._(
+    'embeddedImageExceedsTheByteLimit',
+  );
+  static const gridSpacingMustBePositiveAndFinite = CoreText._(
+    'gridSpacingMustBePositiveAndFinite',
+  );
+  static const unknownEndpointKind = CoreText._('unknownEndpointKind');
+  static const unknownCornerOrientation = CoreText._(
+    'unknownCornerOrientation',
+  );
+  static const invalidEndpointKind = CoreText._('invalidEndpointKind');
+  static const multiLineSchematic = CoreText._('multiLineSchematic');
+  static const singleLineSchematic = CoreText._('singleLineSchematic');
+  static const cabinetLayout = CoreText._('cabinetLayout');
+  static const form = CoreText._('form');
+  static CoreText unknownSheetType(String name) =>
+      CoreText._('unknownSheetType', {'name': name});
+  static const sheetWidthAndHeightMustBePositive = CoreText._(
+    'sheetWidthAndHeightMustBePositive',
+  );
+  static const sourcePageIsNumberedFrom1 = CoreText._(
+    'sourcePageIsNumberedFrom1',
+  );
+  static const specifyFrameOrShowframeNotBoth = CoreText._(
+    'specifyFrameOrShowframeNotBoth',
+  );
+  static const unsupportedProjectFormatOrFormatversion = CoreText._(
+    'unsupportedProjectFormatOrFormatversion',
+  );
+  static const tooManyElectricalTerminalsOrReferences = CoreText._(
+    'tooManyElectricalTerminalsOrReferences',
+  );
+  static const tooManyMountingPlacements = CoreText._(
+    'tooManyMountingPlacements',
+  );
+  static const tooManySymbolBindings = CoreText._('tooManySymbolBindings');
+  static const tooManySymbolPortsOrContinuationMarkers = CoreText._(
+    'tooManySymbolPortsOrContinuationMarkers',
+  );
+  static const projectExceedsTheDeviceWireOrDrawing = CoreText._(
+    'projectExceedsTheDeviceWireOrDrawing',
+  );
+  static const projectExceedsThePathSegmentOrEmbedded = CoreText._(
+    'projectExceedsThePathSegmentOrEmbedded',
+  );
+  static const idPrefixMustContain124Simple = CoreText._(
+    'idPrefixMustContain124Simple',
+  );
+  static CoreText objectExpected(String context) =>
+      CoreText._('objectExpected', {'context': context});
+  static CoreText unknownFields(String context, String fields) =>
+      CoreText._('unknownFields', {'context': context, 'fields': fields});
+  static CoreText stringExpected(String key, int max) =>
+      CoreText._('stringExpected', {'key': key, 'max': max});
+  static CoreText numberExpected(String key, int max) =>
+      CoreText._('numberExpected', {'key': key, 'max': max});
+  static CoreText booleanExpected(String key) =>
+      CoreText._('booleanExpected', {'key': key});
+  static CoreText integerExpected(String key, int max) =>
+      CoreText._('integerExpected', {'key': key, 'max': max});
+  static CoreText listExpected(String key, int max) =>
+      CoreText._('listExpected', {'key': key, 'max': max});
+  static const noRoute = CoreText._('noRoute');
+  static const no = CoreText._('no');
+  static const designation = CoreText._('designation');
+  static const formContentBoundsMustBePositiveAnd = CoreText._(
+    'formContentBoundsMustBePositiveAnd',
+  );
+  static const atLeastOneSideIsRequired = CoreText._(
+    'atLeastOneSideIsRequired',
+  );
+  static const mustBeFinite = CoreText._('mustBeFinite');
+  static const mustExceedTheCircleRadius = CoreText._(
+    'mustExceedTheCircleRadius',
+  );
+  static const mustBeNonnegativeAndFinite = CoreText._(
+    'mustBeNonnegativeAndFinite',
+  );
+  static const mustBePositiveAndFinite = CoreText._('mustBePositiveAndFinite');
+  static const severalTerminalsShareThisPointChooseAnother = CoreText._(
+    'severalTerminalsShareThisPointChooseAnother',
+  );
+  static const thisEditWouldMergeSeparateNetsConnect = CoreText._(
+    'thisEditWouldMergeSeparateNetsConnect',
+  );
+  static const thisEditWouldBreakAnExistingConnection = CoreText._(
+    'thisEditWouldBreakAnExistingConnection',
+  );
+  static const aConnectionCornerAlreadyOccupiesThisPoint = CoreText._(
+    'aConnectionCornerAlreadyOccupiesThisPoint',
+  );
+  static CoreText aWireAlreadyConnectsTheseTerminalsOn(String number) =>
+      CoreText._('aWireAlreadyConnectsTheseTerminalsOn', {'number': number});
+  static CoreText symbolsAndOverlapOnSheet(
+    String firstId,
+    String secondId,
+    String sheet,
+  ) => CoreText._('symbolsAndOverlapOnSheet', {
+    'firstId': firstId,
+    'secondId': secondId,
+    'sheet': sheet,
+  });
+  static CoreText repeatedIdentifier(String value) =>
+      CoreText._('repeatedIdentifier', {'value': value});
+  static const projectRequiresABoundedNameAndDescription = CoreText._(
+    'projectRequiresABoundedNameAndDescription',
+  );
+  static const projectRevisionIsOutOfRange = CoreText._(
+    'projectRevisionIsOutOfRange',
+  );
+  static CoreText aProjectRequires1Sheets(int maxPages) =>
+      CoreText._('aProjectRequires1Sheets', {'maxPages': maxPages});
+  static const projectExceedsDomainCollectionLimits = CoreText._(
+    'projectExceedsDomainCollectionLimits',
+  );
+  static const terminalStripReferenceIsInvalid = CoreText._(
+    'terminalStripReferenceIsInvalid',
+  );
+  static const terminalStripDesignationIsRepeated = CoreText._(
+    'terminalStripDesignationIsRepeated',
+  );
+  static CoreText componentDesignationIsRepeated(String designation) =>
+      CoreText._('componentDesignationIsRepeated', {
+        'designation': designation,
+      });
+  static const includedSupplyReferencesFormACycle = CoreText._(
+    'includedSupplyReferencesFormACycle',
+  );
+  static const continuationRequiresABoundedLabel = CoreText._(
+    'continuationRequiresABoundedLabel',
+  );
+  static CoreText continuationLabelIsRepeated(String label) =>
+      CoreText._('continuationLabelIsRepeated', {'label': label});
+  static CoreText sheetNumberIsRepeated(String sheet) =>
+      CoreText._('sheetNumberIsRepeated', {'sheet': sheet});
+  static const projectExceedsPathOrImageLimits = CoreText._(
+    'projectExceedsPathOrImageLimits',
+  );
+  static CoreText sheetNumberIsReservedForReportContinuation(String sheet) =>
+      CoreText._('sheetNumberIsReservedForReportContinuation', {
+        'sheet': sheet,
+      });
+  static const articleTextExceedsFormatLimits = CoreText._(
+    'articleTextExceedsFormatLimits',
+  );
+  static const articleDimensionsMustBePositiveFiniteMm = CoreText._(
+    'articleDimensionsMustBePositiveFiniteMm',
+  );
+  static const articleSourceMustBeAnHttpS = CoreText._(
+    'articleSourceMustBeAnHttpS',
+  );
+  static CoreText articleLacksManufacturerOrPartNumber(String name) =>
+      CoreText._('articleLacksManufacturerOrPartNumber', {'name': name});
+  static const componentQuantityMustBePositiveOrUnspecified = CoreText._(
+    'componentQuantityMustBePositiveOrUnspecified',
+  );
+  static const aPhysicalComponentIsExactlyOnePiece = CoreText._(
+    'aPhysicalComponentIsExactlyOnePiece',
+  );
+  static const componentTextIsInvalidOrItsDesignation = CoreText._(
+    'componentTextIsInvalidOrItsDesignation',
+  );
+  static const componentReferenceContainsAnInvalidSegment = CoreText._(
+    'componentReferenceContainsAnInvalidSegment',
+  );
+  static const aSingleLevelThroughTerminalRequiresOne = CoreText._(
+    'aSingleLevelThroughTerminalRequiresOne',
+  );
+  static const componentReferencesAnUnknownArticle = CoreText._(
+    'componentReferencesAnUnknownArticle',
+  );
+  static const componentAndArticleUnitsDiffer = CoreText._(
+    'componentAndArticleUnitsDiffer',
+  );
+  static const componentHasNoArticle = CoreText._('componentHasNoArticle');
+  static const materialQuantityIsUnspecified = CoreText._(
+    'materialQuantityIsUnspecified',
+  );
+  static const includedSupplyRequiresAnotherExistingComponent = CoreText._(
+    'includedSupplyRequiresAnotherExistingComponent',
+  );
+  static const onlyIncludedSupplyMayReferenceAnotherComponent = CoreText._(
+    'onlyIncludedSupplyMayReferenceAnotherComponent',
+  );
+  static const mountingDimensionsBelongToPhysicalComponentsAnd = CoreText._(
+    'mountingDimensionsBelongToPhysicalComponentsAnd',
+  );
+  static const onlyInstalledPhysicalComponentsMayHaveElectrical = CoreText._(
+    'onlyInstalledPhysicalComponentsMayHaveElectrical',
+  );
+  static const terminalRequiresABoundedDesignationAndSignal = CoreText._(
+    'terminalRequiresABoundedDesignationAndSignal',
+  );
+  static const terminalDesignationsMustBeUniqueWithinA = CoreText._(
+    'terminalDesignationsMustBeUniqueWithinA',
+  );
+  static const functionRequiresABoundedName = CoreText._(
+    'functionRequiresABoundedName',
+  );
+  static const functionTerminalsMustBeDistinctReferencesWithin = CoreText._(
+    'functionTerminalsMustBeDistinctReferencesWithin',
+  );
+  static const aComponentCanHaveOnlyOneMain = CoreText._(
+    'aComponentCanHaveOnlyOneMain',
+  );
+  static const occurrenceRequiresAFinitePositionAndA = CoreText._(
+    'occurrenceRequiresAFinitePositionAndA',
+  );
+  static const occurrenceReferencesAnUnknownComponent = CoreText._(
+    'occurrenceReferencesAnUnknownComponent',
+  );
+  static const onlyInstalledPhysicalComponentsMayAppearIn = CoreText._(
+    'onlyInstalledPhysicalComponentsMayAppearIn',
+  );
+  static const occurrenceReferencesAnUnknownFunctionInIts = CoreText._(
+    'occurrenceReferencesAnUnknownFunctionInIts',
+  );
+  static const terminalSymbolRequiresAPhysicalTerminalAnd = CoreText._(
+    'terminalSymbolRequiresAPhysicalTerminalAnd',
+  );
+  static const useAContinuationMarkerForLogicalSymbols = CoreText._(
+    'useAContinuationMarkerForLogicalSymbols',
+  );
+  static const terminalIsMissingConnectionPointNames = CoreText._(
+    'terminalIsMissingConnectionPointNames',
+  );
+  static const everyCataloguePortRequiresExactlyOneBinding = CoreText._(
+    'everyCataloguePortRequiresExactlyOneBinding',
+  );
+  static const blockDimensionsMustBePositive = CoreText._(
+    'blockDimensionsMustBePositive',
+  );
+  static const blockPortIdsMustBeDistinctValid = CoreText._(
+    'blockPortIdsMustBeDistinctValid',
+  );
+  static const blockPortsRequireDistinctPositionsStrictlyInside = CoreText._(
+    'blockPortsRequireDistinctPositionsStrictlyInside',
+  );
+  static const portsMustReferenceTerminalsOfTheSelected = CoreText._(
+    'portsMustReferenceTerminalsOfTheSelected',
+  );
+  static const sheetStructureOrDocumentCodeIsInvalid = CoreText._(
+    'sheetStructureOrDocumentCodeIsInvalid',
+  );
+  static const sheetAndPaperSizesMustBePositive = CoreText._(
+    'sheetAndPaperSizesMustBePositive',
+  );
+  static const sheetMetadataExceedsFormatLimits = CoreText._(
+    'sheetMetadataExceedsFormatLimits',
+  );
+  static const sheetTypeIsIncompatibleWithItsContent = CoreText._(
+    'sheetTypeIsIncompatibleWithItsContent',
+  );
+  static const reportTextExceedsFormatLimits = CoreText._(
+    'reportTextExceedsFormatLimits',
+  );
+  static const viewReferencesAnUnknownMountingLayout = CoreText._(
+    'viewReferencesAnUnknownMountingLayout',
+  );
+  static const mountingViewHasInvalidOriginViewportOr = CoreText._(
+    'mountingViewHasInvalidOriginViewportOr',
+  );
+  static const mountingViewportExceedsTheSheet = CoreText._(
+    'mountingViewportExceedsTheSheet',
+  );
+  static const connectionCornerRequiresAFinitePosition = CoreText._(
+    'connectionCornerRequiresAFinitePosition',
+  );
+  static const continuationPositionMustBeFinite = CoreText._(
+    'continuationPositionMustBeFinite',
+  );
+  static const continuationReferencesAnUnknownLink = CoreText._(
+    'continuationReferencesAnUnknownLink',
+  );
+  static const wireRouteExceedsFormatLimits = CoreText._(
+    'wireRouteExceedsFormatLimits',
+  );
+  static const wireConnectsAnEndpointToItself = CoreText._(
+    'wireConnectsAnEndpointToItself',
+  );
+  static const wireReferencesAnUnknownCornerPortOn = CoreText._(
+    'wireReferencesAnUnknownCornerPortOn',
+  );
+  static const wireReferencesAnOccurrenceOutsideItsSheet = CoreText._(
+    'wireReferencesAnOccurrenceOutsideItsSheet',
+  );
+  static const referenceOccurrencesCannotAcceptWires = CoreText._(
+    'referenceOccurrencesCannotAcceptWires',
+  );
+  static CoreText wireReferencesUnknownPort(String id, String portId) =>
+      CoreText._('wireReferencesUnknownPort', {'id': id, 'portId': portId});
+  static const wireReferencesAContinuationOutsideItsSheet = CoreText._(
+    'wireReferencesAContinuationOutsideItsSheet',
+  );
+  static const twoWiresConnectTheSameEndpoints = CoreText._(
+    'twoWiresConnectTheSameEndpoints',
+  );
+  static const mountingSurfaceRequiresANameAndPositive = CoreText._(
+    'mountingSurfaceRequiresANameAndPositive',
+  );
+  static const mountingSurfaceMustReferenceAnInstalledPhysical = CoreText._(
+    'mountingSurfaceMustReferenceAnInstalledPhysical',
+  );
+  static const placementMustReferenceAnInstalledPhysicalComponent = CoreText._(
+    'placementMustReferenceAnInstalledPhysicalComponent',
+  );
+  static const aPhysicalComponentMayBePlacedOnly = CoreText._(
+    'aPhysicalComponentMayBePlacedOnly',
+  );
+  static const placementRequiresMmCoordinatesAndAQuarter = CoreText._(
+    'placementRequiresMmCoordinatesAndAQuarter',
+  );
+  static const aPlacedComponentRequiresWidthAndHeight = CoreText._(
+    'aPlacedComponentRequiresWidthAndHeight',
+  );
+  static const componentOutlineExceedsTheMountingSurface = CoreText._(
+    'componentOutlineExceedsTheMountingSurface',
+  );
+  static const componentOutlinesOverlapOnThisSurface = CoreText._(
+    'componentOutlinesOverlapOnThisSurface',
+  );
+  static CoreText blockedWire(String wireId, double x, double y) =>
+      CoreText._('blockedWire', {'wireId': wireId, 'x': x, 'y': y});
+  static const theCurrentRouteBypassesRetainedManualAnchors = CoreText._(
+    'theCurrentRouteBypassesRetainedManualAnchors',
+  );
+  static const aTerminalHasMultipleWiringOccurrences = CoreText._(
+    'aTerminalHasMultipleWiringOccurrences',
+  );
+  static CoreText terminalIsUnconnected(String label) =>
+      CoreText._('terminalIsUnconnected', {'label': label});
+  static const continuationHasNoLocalWire = CoreText._(
+    'continuationHasNoLocalWire',
+  );
+  static const continuationArrowHasNoCounterpart = CoreText._(
+    'continuationArrowHasNoCounterpart',
+  );
+  static const bothTerminalsMustLieOnTheSame = CoreText._(
+    'bothTerminalsMustLieOnTheSame',
+  );
+  static const anotherConnectionOrWireOccupiesThisPoint = CoreText._(
+    'anotherConnectionOrWireOccupiesThisPoint',
+  );
+  static const cannotIdentifyASingleWireToSplit = CoreText._(
+    'cannotIdentifyASingleWireToSplit',
+  );
+  static const thereIsNoDirectWireBetweenThese = CoreText._(
+    'thereIsNoDirectWireBetweenThese',
+  );
+  static const eachWireSectionNeedsANewId = CoreText._(
+    'eachWireSectionNeedsANewId',
+  );
+  static const validationScope = CoreText._('validationScope');
+  static CoreText projectSummary(String name, int sheets, int revision) =>
+      CoreText._('projectSummary', {
+        'name': name,
+        'sheets': sheets,
+        'revision': revision,
+      });
+  static CoreText validationSummary(int errors) =>
+      CoreText._('validationSummary', {'errors': errors});
+  static const expectedRevisionMustBeANonnegativeInteger = CoreText._(
+    'expectedRevisionMustBeANonnegativeInteger',
+  );
+  static const cliTransaction = CoreText._('cliTransaction');
+  static const revisionArgumentConflictsWithTheTransactionEnvelope = CoreText._(
+    'revisionArgumentConflictsWithTheTransactionEnvelope',
+  );
+  static const inputExceedsThe128MibFileLimit = CoreText._(
+    'inputExceedsThe128MibFileLimit',
+  );
+  static const outputExceedsThe128MibFileLimit = CoreText._(
+    'outputExceedsThe128MibFileLimit',
+  );
+  static const cannotPreserveFilePermissions = CoreText._(
+    'cannotPreserveFilePermissions',
+  );
+  static const outputIsASymbolicLinkWithoutAn = CoreText._(
+    'outputIsASymbolicLinkWithoutAn',
+  );
+  static const pcs = CoreText._('pcs');
+  static const unit = CoreText._('unit');
+  static const installed = CoreText._('installed');
+  static const spare = CoreText._('spare');
+  static const article = CoreText._('article');
+  static const source = CoreText._('source');
+  static const sheets = CoreText._('sheets');
+  static const components = CoreText._('components');
+  static const description = CoreText._('description');
+  static CoreText cliUsage(String languages) =>
+      CoreText._('cliUsage', {'languages': languages});
+  static const info = CoreText._('info');
+  static const warning = CoreText._('warning');
+  static const error = CoreText._('error');
+  static const invalidJson = CoreText._('invalidJson');
+  static const fileError = CoreText._('fileError');
+  static const occupied = CoreText._('occupied');
+  static const clearSegment = CoreText._('clearSegment');
+  static const oppositePorts = CoreText._('oppositePorts');
+  static CoreText missingTerminal(String name) =>
+      CoreText._('missingTerminal', {'name': name});
+  static CoreText ambiguousTerminal(String name) =>
+      CoreText._('ambiguousTerminal', {'name': name});
+  static CoreText combined(CoreText first, CoreText next) =>
+      CoreText._('combined', {'first': first, 'next': next});
+  static const generic = CoreText._('generic');
 }
 
 const _messages = {
-  'cs': {'invalidLanguage': "Nepodporovaný jazyk."},
-  'en': {'invalidLanguage': "Unsupported language."},
+  'cs': {
+    'invalidLanguage': "Nepodporovaný jazyk.",
+    'unspecified': "neurčeno",
+    'partiallySpecified': "{known} + neurčeno",
+    'reportSheetMustBelongToThisProject':
+        "List výkazu musí patřit do této verze projektu.",
+    'manufacturer': "Výrobce",
+    'partNumber': "Objednací označení",
+    'nameSpecification': "Název / specifikace",
+    'available': "K dispozici",
+    'included': "V dodávce",
+    'toPurchase': "Pořídit",
+    'designationDescription': "Označení / popis",
+    'quantity': "Množství",
+    'purpose': "Účel",
+    'includedIn': "Součást dodávky",
+    'location': "Umístění",
+    'note': "Poznámka",
+    'noArticle': "Bez artiklu",
+    'unknownPortOn': "Neznámý port „{portId}“ na přístroji {id}.",
+    'feedThroughTerminal': "Průchozí svorka",
+    'useAContinuationMarkerForALogical':
+        "Pro logickou značku použijte pokračovací odkaz.",
+    'unknownStructureAspect': "Neznámý aspekt struktury.",
+    'moveRequires120000DevicePositions':
+        "Přesun vyžaduje 1 až 20 000 poloh přístrojů.",
+    'updateRequiresDistinctDeviceIds':
+        "ID aktualizovaných přístrojů musí být různá.",
+    'deleteRequiresDistinctDeviceIds':
+        "ID odstraňovaných přístrojů musí být různá.",
+    'addRequiresAtLeastOneDrawingElement':
+        "Přidejte alespoň jeden grafický prvek.",
+    'updateRequiresDistinctDrawingElementIds':
+        "ID aktualizovaných grafických prvků musí být různá.",
+    'moveRequiresABoundedNonemptySetOf':
+        "Pro přesun zadejte polohy grafických prvků v povoleném rozsahu.",
+    'deleteRequiresDistinctDrawingElementIds':
+        "ID odstraňovaných grafických prvků musí být různá.",
+    'unknownCommandType': "Neznámý typ příkazu „{type}“.",
+    'commandBatchMustContain11000Commands':
+        "Dávka musí obsahovat 1 až 1 000 příkazů.",
+    'invalidIdentifier': "Neplatný identifikátor „{id}“.",
+    'continuationLabelMustContain1200Characters':
+        "Název pokračování musí mít 1 až 200 znaků bez znaku NUL.",
+    'continuationPositionMustBeFiniteAndWithin':
+        "Poloha pokračování musí být konečná a v rozsahu souřadnic.",
+    'unknownSheet': "Neznámý list „{sheetId}“.",
+    'continuationsRequireAnElectricalSheet':
+        "Pokračování lze přidat jen do elektrického schématu.",
+    'continuationDoesNotExistOnSheet':
+        "Pokračování „{id}“ na listu „{sheetId}“ neexistuje.",
+    'aContinuationMarkerAndItsGroupRequire':
+        "Značka pokračování a její skupina musí mít různá ID.",
+    'unknownContinuationGroup': "Neznámá skupina pokračování „{linkId}“.",
+    'identifierAlreadyExists': "Identifikátor „{id}“ už existuje.",
+    'changingASharedContinuationLabelRequiresExplicit':
+        "Sdílený název pokračování změňte výslovným přejmenováním.",
+    'continuationLabelAlreadyBelongsToAnotherGroup':
+        "Název pokračování „{name}“ už patří jiné skupině.",
+    'severalWiresMeetHerePlaceTheCorner':
+        "V tomto bodě je více vodičů. Vložte roh na jediný vodič.",
+    'theCornerArmDoesNotFitBefore':
+        "Rameno rohu se nevejde před další konec nebo zalomení vodiče.",
+    'exampleOneComponentMultipleViews': "Ukázka · jeden kus, více zobrazení",
+    'fictionalEditingExampleUnsuitableForConstruction':
+        "Syntetická ukázka editace; nejde o realizační dokumentaci.",
+    'sampleRelay': "Ukázkové relé",
+    'sampleFunction': "Ukázková funkce",
+    'sampleBulkMaterial': "Ukázkový metrážový materiál",
+    'relayCoil': "Cívka relé",
+    'normallyOpenContact': "Spínací kontakt",
+    'totalLength': "Souhrnná délka",
+    'miscellaneousMaterialToBeSpecified': "Dosud neurčený drobný materiál",
+    'sampleMountingSurface': "Ukázková montážní plocha",
+    'coil': "Cívka",
+    'contactAndRepeatedView': "Kontakt a opakovaný pohled",
+    'mountingLayout': "Výstavba",
+    'billOfMaterials': "Kusovník",
+    'materialSummary': "Materiálový přehled",
+    'seznamKomponent': "Component list",
+    'unknownValue': "Neznámá hodnota „{value}“ pro {field}.",
+    'quantityIsOutsideTheSupportedRange':
+        "Množství je mimo podporovaný rozsah.",
+    'quantityTotalIsOutsideTheExactInteger':
+        "Součet množství přesahuje rozsah přesných celých čísel.",
+    'quantityMustBeAPositiveDecimalString':
+        "Množství zadejte jako kladné číslo v textu (celé kusy, metry s přesností na mm).",
+    'quantityAmountMustBeAStringOr': "Množství musí být text nebo null.",
+    'unknownSymbolType': "Neznámý typ značky.",
+    'invalidSymbolDiscriminator': "Neplatný identifikátor typu značky.",
+    'aTerminalRequiresAtLeastOneConnection':
+        "Svorka musí mít alespoň jeden směr připojení.",
+    'terminalDirectionsMustBeDistinctValidSides':
+        "Směry svorky musí odpovídat různým platným stranám.",
+    'tooManyBindings': "Příliš mnoho vazeb.",
+    'theProjectFrameCannotInherit': "Projekt nemůže dědit rámeček.",
+    'aTemplateChoiceRequiresAValidTemplate': "Zvolte platné ID šablony.",
+    'frameChoiceContainsPropertiesIncompatibleWithIts':
+        "Vlastnosti rámečku neodpovídají zvolenému režimu.",
+    'invalidFrameTemplateIdentity': "Neplatné ID šablony rámečku „{id}“.",
+    'invalidDimensionsInFrameTemplate':
+        "Neplatné rozměry v šabloně rámečku „{id}“.",
+    'invalidZonesInFrameTemplate': "Neplatné zóny v šabloně rámečku „{id}“.",
+    'tooManyTitleBlockItemsIn':
+        "Příliš mnoho položek razítka v šabloně „{id}“.",
+    'invalidTitleBlockLineIn': "Neplatná čára razítka v šabloně „{id}“.",
+    'invalidFrameFieldId':
+        "Neplatné nebo duplicitní ID pole „{fieldId}“ v šabloně „{templateId}“.",
+    'invalidFrameFieldGeometry':
+        "Neplatná geometrie pole „{templateId}/{fieldId}“.",
+    'frameTemplateTextBudgetExceeded':
+        "Šablona rámečku obsahuje příliš mnoho textu.",
+    'unsupportedFrameTemplateFormat': "Nepodporovaný formát šablony rámečku.",
+    'frameDefinitionIsTooLarge': "Definice rámečku je příliš velká.",
+    'frameTextExceedsItsBudget': "Rámeček obsahuje příliš mnoho textu.",
+    'unknownFrameBinding': "Neznámá vazba rámečku „{key}“.",
+    'malformedFrameBinding': "Chybný zápis vazby rámečku.",
+    'tooManyDocumentFields': "Příliš mnoho polí dokumentace.",
+    'invalidDocumentField': "Neplatné pole dokumentace „{key}“.",
+    'documentFieldTextBudgetExceeded':
+        "Pole dokumentace obsahují příliš mnoho textu.",
+    'unknownFrameTemplate': "Neznámá šablona rámečku „{templateId}“.",
+    'duplicateFrameTemplate': "Duplicitní šablona rámečku „{templateId}“.",
+    'invalidFramePaperSize': "Neplatný formát papíru pro rámeček.",
+    'frameDoesNotFitThePaperMargins':
+        "Rámeček „{id}“ se nevejde mezi okraje papíru.",
+    'titleBlockDoesNotFitThePaper': "Razítko „{id}“ se nevejde na papír.",
+    'frameLeavesNoUsableContentRectangle':
+        "Rámeček „{id}“ nezanechává místo pro obsah.",
+    'frameCoordinateZonesAreTooSmall':
+        "Souřadnicové zóny rámečku jsou příliš malé.",
+    'invalidPhysicalFramePageContext':
+        "Neplatné údaje fyzické stránky rámečku.",
+    'invalidMountingScaleForFrameBinding':
+        "Neplatné měřítko montáže pro vazbu rámečku.",
+    'boundFrameFieldExceedsTextBudget':
+        "Pole rámečku „{id}“ po dosazení obsahuje příliš mnoho textu.",
+    'frameGeometryMustMatchTheTargetSheet':
+        "Geometrie rámečku musí odpovídat papíru cílového listu.",
+    'tooManyFrameTemplates': "Příliš mnoho šablon rámečků.",
+    'projectFrameTextBudgetExceeded':
+        "Rámečky v projektu obsahují příliš mnoho textu.",
+    'sheetError': "List „{sheetId}“: {reason}",
+    'historyLimitMustBeBetween1And': "Limit historie musí být od 1 do 1 000.",
+    'aTransactionRequires11000Commands':
+        "Transakce musí obsahovat 1 až 1 000 příkazů.",
+    'transactionLabelExceedsTheFormatLimits':
+        "Název transakce překračuje limity formátu.",
+    'historyStepCountMustBePositiveAnd':
+        "Počet kroků musí být kladný a nesmí přesáhnout dostupnou historii.",
+    'revisionMismatch':
+        "Úprava se týká revize {expected}, projekt má revizi {actual}.",
+    'projectRevisionLimitReached': "Dosažen limit revizí projektu.",
+    'sheetDoesNotExist': "List {id} neexistuje.",
+    'theUnitOfAUsedArticleCannot':
+        "Jednotku používaného artiklu nelze změnit. Přiřaďte jiný artikl.",
+    'reorderRequiresEachSheetIdExactlyOnce':
+        "Při změně pořadí uveďte ID každého listu právě jednou.",
+    'sheetLimitReached': "Dosažen limit počtu listů.",
+    'theDeviceAlreadyExistsOnThisSheet': "Přístroj už na listu existuje.",
+    'deviceAlreadyExists': "Přístroj {id} už existuje.",
+    'wireDoesNotExistOnThisSheet': "Vodič {wireId} na tomto listu neexistuje.",
+    'addRequiresDrawingElementsWithinTheProject':
+        "Přidejte grafické prvky v rámci limitu projektu.",
+    'drawingElementAlreadyExists': "Grafický prvek {id} už existuje.",
+    'invalidStructurePath': "Neplatná cesta ve struktuře.",
+    'existingId': "Identifikátor {id} už existuje.",
+    'missingId': "Identifikátor {id} neexistuje.",
+    'atLeastOneDeviceIdIsRequired': "Uveďte alespoň jedno ID přístroje.",
+    'unknownDevices': "Neznámé přístroje: {ids}.",
+    'aBoundedNonemptySetOfDrawingElement':
+        "Zadejte ID alespoň jednoho grafického prvku a dodržte povolený počet.",
+    'unknownDrawingElements': "Neznámé grafické prvky: {ids}.",
+    'disconnectATerminalPortBeforeRemovingIts':
+        "Před odebráním směru odpojte příslušný port svorky.",
+    'unknownContinuationMarker': "Neznámá značka pokračování.",
+    'frameFittingRequiresGraphicOnlySheets':
+        "Přizpůsobení rámečku vyžaduje listy obsahující pouze grafiku.",
+    'duplicateGraphicId': "Duplicitní ID grafického prvku.",
+    'frameFittingSelectionContainsMissingGraphics':
+        "Ve výběru pro přizpůsobení rámečku chybí grafické prvky.",
+    'noFiniteArtworkOrContentBoundsTo':
+        "Nelze určit konečné meze grafiky nebo obsahu.",
+    'graphicTransformMustBeFiniteWithPositive':
+        "Transformace grafiky musí mít konečné hodnoty a kladné měřítko.",
+    'unknownPathVerb': "Neznámá operace cesty „{code}“.",
+    'pathVerbRequiresPoints':
+        "Operace cesty {code} vyžaduje tento počet bodů: {pointCount}.",
+    'unknownDrawingKind': "Neznámý druh grafiky „{kindName}“.",
+    'drawingPositionRotationOrBoundsAreInvalid':
+        "Neplatná poloha, natočení nebo meze grafiky.",
+    'drawingStrokeWidthOpacityOrFontSize':
+        "Neplatná šířka čáry, krytí nebo velikost písma.",
+    'drawingLineCapAndJoinMustBe':
+        "Zakončení a spojení čar musí mít hodnotu 0, 1 nebo 2.",
+    'drawingColorsMustBeRrggbbOrNull':
+        "Barva musí být ve tvaru #RRGGBB nebo null.",
+    'drawingDashPatternMustContainBoundedNonnegative':
+        "Délky čárkování musí být nezáporné, v povoleném rozsahu a s kladným součtem.",
+    'drawingTextExceedsTheFormatLimits':
+        "Text grafiky překračuje limity formátu.",
+    'drawingPathExceedsTheSegmentLimit': "Cesta má příliš mnoho úseků.",
+    'drawingPayloadDoesNotMatchItsKind':
+        "Data grafiky neodpovídají jejímu druhu.",
+    'drawingPathMustNotBeEmpty': "Cesta nesmí být prázdná.",
+    'drawingPathContainsInvalidPointsOrVerb':
+        "Neplatné body nebo počet argumentů operace cesty.",
+    'drawingPathMustBeginEachSubpathWith':
+        "Každá dílčí cesta musí začínat příkazem M.",
+    'imageDataMustBeRawBase64Containing':
+        "Obrázek musí být PNG v povolených rozměrech kódovaný přímo v base64.",
+    'embeddedImageExceedsTheByteLimit': "Vložený obrázek je příliš velký.",
+    'gridSpacingMustBePositiveAndFinite':
+        "Rozteč mřížky musí být kladné konečné číslo.",
+    'unknownEndpointKind': "Neznámý typ koncového bodu.",
+    'unknownCornerOrientation': "Neznámá orientace rohu.",
+    'invalidEndpointKind': "Neplatný druh koncového bodu.",
+    'multiLineSchematic': "Vícepólové schéma",
+    'singleLineSchematic': "Jednopólové schéma",
+    'cabinetLayout': "Výstavba rozvaděče",
+    'form': "Formulář",
+    'unknownSheetType': "Neznámý typ listu „{name}“.",
+    'sheetWidthAndHeightMustBePositive': "Šířka i výška listu musí být kladné.",
+    'sourcePageIsNumberedFrom1': "Číslování zdrojových stran začíná od 1.",
+    'specifyFrameOrShowframeNotBoth':
+        "Zadejte pouze jednu z voleb frame a showFrame.",
+    'unsupportedProjectFormatOrFormatversion':
+        "Nepodporovaný formát nebo verze projektu.",
+    'tooManyElectricalTerminalsOrReferences':
+        "Příliš mnoho vývodů nebo odkazů.",
+    'tooManyMountingPlacements': "Příliš mnoho montážních umístění.",
+    'tooManySymbolBindings': "Příliš mnoho vazeb značek.",
+    'tooManySymbolPortsOrContinuationMarkers':
+        "Příliš mnoho portů značek nebo pokračovacích odkazů.",
+    'projectExceedsTheDeviceWireOrDrawing':
+        "Projekt obsahuje příliš mnoho přístrojů, vodičů nebo grafických prvků.",
+    'projectExceedsThePathSegmentOrEmbedded':
+        "Projekt překračuje limit úseků cest nebo vložených obrázků.",
+    'idPrefixMustContain124Simple':
+        "Předpona ID musí obsahovat 1 až 24 jednoduchých znaků.",
+    'objectExpected': "Položka {context} musí být objekt.",
+    'unknownFields': "Neznámá pole objektu {context}: {fields}.",
+    'stringExpected':
+        "Položka {key} musí být text o délce nejvýše {max} znaků bez NUL.",
+    'numberExpected': "Položka {key} musí být konečné číslo v rozsahu ±{max}.",
+    'booleanExpected': "Položka {key} musí být logická hodnota.",
+    'integerExpected': "Položka {key} musí být celé číslo od 0 do {max}.",
+    'listExpected': "Položka {key} musí být seznam s nejvýše {max} položkami.",
+    'noRoute':
+        "Pro vodič nelze najít volnou trasu. Posuňte přístroj nebo upravte lomové body.",
+    'no': "Č.",
+    'designation': "Označení",
+    'formContentBoundsMustBePositiveAnd':
+        "Meze obsahu formuláře musí být kladné a konečné.",
+    'atLeastOneSideIsRequired': "Uveďte alespoň jednu stranu.",
+    'mustBeFinite': "Hodnota musí být konečná.",
+    'mustExceedTheCircleRadius': "Hodnota musí přesahovat poloměr kružnice.",
+    'mustBeNonnegativeAndFinite': "Hodnota musí být nezáporná a konečná.",
+    'mustBePositiveAndFinite': "Hodnota musí být kladná a konečná.",
+    'severalTerminalsShareThisPointChooseAnother':
+        "V tomto bodě je více vývodů. Zvolte jiný vývod.",
+    'thisEditWouldMergeSeparateNetsConnect':
+        "Úprava by propojila oddělené sítě. Propojte vývody výslovně vodičem.",
+    'thisEditWouldBreakAnExistingConnection':
+        "Úprava by přerušila stávající spojení. Zachovejte je vodičem nebo nejprve odpojte vývody.",
+    'aConnectionCornerAlreadyOccupiesThisPoint':
+        "V tomto bodě už je spojovací roh.",
+    'aWireAlreadyConnectsTheseTerminalsOn':
+        "Tyto vývody na listu {number} už spojuje vodič.",
+    'symbolsAndOverlapOnSheet':
+        "Značky {firstId} a {secondId} se na listu {sheet} překrývají.",
+    'repeatedIdentifier': "Identifikátor „{value}“ je použit vícekrát.",
+    'projectRequiresABoundedNameAndDescription':
+        "Zadejte název a dodržte délku názvu a popisu projektu.",
+    'projectRevisionIsOutOfRange': "Revize projektu je mimo povolený rozsah.",
+    'aProjectRequires1Sheets': "Projekt musí obsahovat 1 až {maxPages} listů.",
+    'projectExceedsDomainCollectionLimits':
+        "Projekt překračuje povolený počet položek.",
+    'terminalStripReferenceIsInvalid': "Neplatný odkaz na svorkovnici.",
+    'terminalStripDesignationIsRepeated': "Označení svorkovnice se opakuje.",
+    'componentDesignationIsRepeated':
+        "Označení komponenty „{designation}“ se opakuje.",
+    'includedSupplyReferencesFormACycle':
+        "Odkazy na součást dodávky tvoří kruh.",
+    'continuationRequiresABoundedLabel':
+        "Vyplňte název pokračování v povolené délce.",
+    'continuationLabelIsRepeated': "Název pokračování „{label}“ se opakuje.",
+    'sheetNumberIsRepeated': "Číslo listu „{sheet}“ se opakuje.",
+    'projectExceedsPathOrImageLimits':
+        "Projekt překračuje limity cest nebo obrázků.",
+    'sheetNumberIsReservedForReportContinuation':
+        "Číslo listu „{sheet}“ je vyhrazeno pro další strany výkazu.",
+    'articleTextExceedsFormatLimits': "Text artiklu překračuje limity formátu.",
+    'articleDimensionsMustBePositiveFiniteMm':
+        "Rozměry artiklu musí být kladná konečná čísla v mm.",
+    'articleSourceMustBeAnHttpS':
+        "Zdroj artiklu musí být adresa HTTP(S) bez přihlašovacích údajů.",
+    'articleLacksManufacturerOrPartNumber':
+        "Artiklu „{name}“ chybí výrobce nebo objednací označení.",
+    'componentQuantityMustBePositiveOrUnspecified':
+        "Množství komponenty musí být kladné nebo neurčené.",
+    'aPhysicalComponentIsExactlyOnePiece':
+        "Fyzická komponenta představuje právě jeden kus.",
+    'componentTextIsInvalidOrItsDesignation':
+        "Chybí označení komponenty nebo je její text neplatný.",
+    'componentReferenceContainsAnInvalidSegment':
+        "Odkaz na komponentu obsahuje neplatný úsek.",
+    'aSingleLevelThroughTerminalRequiresOne':
+        "Jednopatrová průchozí svorka vyžaduje jeden vodivý uzel, jednu funkci, známou svorkovnici, číslo a různá označení přípojných bodů.",
+    'componentReferencesAnUnknownArticle':
+        "Komponenta odkazuje na neznámý artikl.",
+    'componentAndArticleUnitsDiffer': "Jednotka komponenty a artiklu se liší.",
+    'componentHasNoArticle': "Komponentě chybí přiřazený artikl.",
+    'materialQuantityIsUnspecified': "Množství materiálu není určeno.",
+    'includedSupplyRequiresAnotherExistingComponent':
+        "Součást dodávky musí odkazovat na jinou existující komponentu.",
+    'onlyIncludedSupplyMayReferenceAnotherComponent':
+        "Na jinou komponentu smí odkazovat jen součást dodávky.",
+    'mountingDimensionsBelongToPhysicalComponentsAnd':
+        "Montážní rozměry patří fyzickým komponentám a musí být kladné v mm.",
+    'onlyInstalledPhysicalComponentsMayHaveElectrical':
+        "Elektrické funkce mohou mít jen fyzické komponenty určené k instalaci.",
+    'terminalRequiresABoundedDesignationAndSignal':
+        "Vyplňte označení vývodu a dodržte délku označení a signálu.",
+    'terminalDesignationsMustBeUniqueWithinA':
+        "Označení vývodů musí být v rámci komponenty jedinečná.",
+    'functionRequiresABoundedName': "Vyplňte název funkce v povolené délce.",
+    'functionTerminalsMustBeDistinctReferencesWithin':
+        "Funkce musí odkazovat na různé vývody své komponenty.",
+    'aComponentCanHaveOnlyOneMain':
+        "Komponenta může mít jen jednu hlavní funkci.",
+    'occurrenceRequiresAFinitePositionAndA':
+        "Zobrazení vyžaduje konečnou polohu a natočení 0, 90, 180 nebo 270°.",
+    'occurrenceReferencesAnUnknownComponent':
+        "Zobrazení odkazuje na neznámou komponentu.",
+    'onlyInstalledPhysicalComponentsMayAppearIn':
+        "Ve schématu lze zobrazit jen fyzické komponenty určené k instalaci.",
+    'occurrenceReferencesAnUnknownFunctionInIts':
+        "Zobrazení odkazuje na neznámou funkci komponenty.",
+    'terminalSymbolRequiresAPhysicalTerminalAnd':
+        "Značka svorky vyžaduje fyzickou svorku a její přípojné body.",
+    'useAContinuationMarkerForLogicalSymbols':
+        "Pro logické značky použijte pokračovací odkaz.",
+    'terminalIsMissingConnectionPointNames':
+        "Chybí názvy přípojných bodů svorky.",
+    'everyCataloguePortRequiresExactlyOneBinding':
+        "Každý port katalogové značky vyžaduje právě jednu vazbu.",
+    'blockDimensionsMustBePositive': "Rozměry bloku musí být kladné.",
+    'blockPortIdsMustBeDistinctValid':
+        "ID portů bloku musí být různá platná místní ID.",
+    'blockPortsRequireDistinctPositionsStrictlyInside':
+        "Porty bloku musí mít různé polohy uvnitř hrany.",
+    'portsMustReferenceTerminalsOfTheSelected':
+        "Porty musí odkazovat na vývody vybrané funkce.",
+    'sheetStructureOrDocumentCodeIsInvalid':
+        "Neplatná struktura listu nebo kód dokumentu.",
+    'sheetAndPaperSizesMustBePositive':
+        "Rozměry listu a papíru musí být kladné.",
+    'sheetMetadataExceedsFormatLimits':
+        "Údaje listu překračují limity formátu.",
+    'sheetTypeIsIncompatibleWithItsContent':
+        "Typ listu neodpovídá jeho obsahu.",
+    'reportTextExceedsFormatLimits': "Text výkazu překračuje limity formátu.",
+    'viewReferencesAnUnknownMountingLayout':
+        "Pohled odkazuje na neznámou montážní plochu.",
+    'mountingViewHasInvalidOriginViewportOr':
+        "Neplatný počátek, výřez nebo měřítko montážního pohledu.",
+    'mountingViewportExceedsTheSheet':
+        "Výřez montážního pohledu přesahuje list.",
+    'connectionCornerRequiresAFinitePosition':
+        "Spojovací roh vyžaduje konečné souřadnice.",
+    'continuationPositionMustBeFinite': "Poloha pokračování musí být konečná.",
+    'continuationReferencesAnUnknownLink':
+        "Pokračování odkazuje na neznámou vazbu.",
+    'wireRouteExceedsFormatLimits': "Trasa vodiče překračuje limity formátu.",
+    'wireConnectsAnEndpointToItself':
+        "Vodič spojuje koncový bod se sebou samým.",
+    'wireReferencesAnUnknownCornerPortOn':
+        "Vodič odkazuje na neznámý port rohu na tomto listu.",
+    'wireReferencesAnOccurrenceOutsideItsSheet':
+        "Vodič odkazuje na zobrazení mimo svůj list.",
+    'referenceOccurrencesCannotAcceptWires':
+        "Referenční zobrazení nemůže přijímat vodiče.",
+    'wireReferencesUnknownPort':
+        "Vodič {id} odkazuje na neznámý port „{portId}“.",
+    'wireReferencesAContinuationOutsideItsSheet':
+        "Vodič odkazuje na pokračování mimo svůj list.",
+    'twoWiresConnectTheSameEndpoints':
+        "Dva vodiče spojují stejné koncové body.",
+    'mountingSurfaceRequiresANameAndPositive':
+        "Montážní plocha vyžaduje název a kladné rozměry v mm.",
+    'mountingSurfaceMustReferenceAnInstalledPhysical':
+        "Montážní plocha musí odkazovat na fyzickou komponentu určenou k instalaci.",
+    'placementMustReferenceAnInstalledPhysicalComponent':
+        "Umístění musí odkazovat na instalovanou fyzickou komponentu odlišnou od montážní plochy.",
+    'aPhysicalComponentMayBePlacedOnly':
+        "Fyzickou komponentu lze umístit jen jednou. Přidejte další pohled.",
+    'placementRequiresMmCoordinatesAndAQuarter':
+        "Umístění vyžaduje souřadnice v mm a natočení po 90°.",
+    'aPlacedComponentRequiresWidthAndHeight':
+        "Umístěná komponenta vyžaduje šířku a výšku v mm.",
+    'componentOutlineExceedsTheMountingSurface':
+        "Obrys komponenty přesahuje montážní plochu.",
+    'componentOutlinesOverlapOnThisSurface':
+        "Obrysy komponent se na této ploše překrývají.",
+    'blockedWire':
+        "Vodič {wireId} v bodě ({x}, {y}) nemá volnou trasu. Posuňte přístroj nebo upravte lomové body.",
+    'theCurrentRouteBypassesRetainedManualAnchors':
+        "Současná trasa obchází uložené ruční lomové body.",
+    'aTerminalHasMultipleWiringOccurrences':
+        "Vývod má více zapojovacích zobrazení.",
+    'terminalIsUnconnected': "Vývod {label} není připojen vodičem.",
+    'continuationHasNoLocalWire': "Pokračování nemá místní vodič.",
+    'continuationArrowHasNoCounterpart': "Šipka pokračování nemá protějšek.",
+    'bothTerminalsMustLieOnTheSame':
+        "Oba vývody musí ležet na stejném přímém úseku a mířit podél vodiče.",
+    'anotherConnectionOrWireOccupiesThisPoint':
+        "V místě vložení je další přípoj nebo vodič. Zvolte volný úsek.",
+    'cannotIdentifyASingleWireToSplit':
+        "V tomto místě nelze určit jediný vodič k rozdělení.",
+    'thereIsNoDirectWireBetweenThese': "Mezi těmito vývody není přímý spoj.",
+    'eachWireSectionNeedsANewId': "Každá část vodiče potřebuje nové ID.",
+    'validationScope':
+        "Kontrola celistvosti dokumentu a spojů neověřuje elektrickou bezpečnost ani shodu s normami.",
+    'projectSummary': "{name}: počet listů {sheets}, revize {revision}",
+    'validationSummary':
+        "Počet chyb struktury: {errors}. Kontrola nepotvrzuje elektrickou bezpečnost ani shodu s normami.",
+    'expectedRevisionMustBeANonnegativeInteger':
+        "Očekávaná revize musí být nezáporné celé číslo.",
+    'cliTransaction': "Transakce CLI",
+    'revisionArgumentConflictsWithTheTransactionEnvelope':
+        "Zadaná revize se liší od revize v transakci.",
+    'inputExceedsThe128MibFileLimit': "Vstup překračuje limit 128 MiB.",
+    'outputExceedsThe128MibFileLimit': "Výstup překračuje limit 128 MiB.",
+    'cannotPreserveFilePermissions': "Nelze zachovat oprávnění souboru",
+    'outputIsASymbolicLinkWithoutAn':
+        "Výstup je symbolický odkaz na neexistující soubor",
+    'pcs': "ks",
+    'unit': "Jednotka",
+    'installed': "Osazeno",
+    'spare': "Rezerva",
+    'article': "Artikl",
+    'source': "Zdroj",
+    'sheets': "Listy",
+    'components': "Komponenty",
+    'description': "Popis",
+    'cliUsage':
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+    'info': "Informace",
+    'warning': "Varování",
+    'error': "Chyba",
+    'invalidJson': "Neplatný vstup JSON.",
+    'fileError': "Operace se souborem selhala.",
+    'occupied':
+        "Místo je obsazené značkou, popisem nebo vodičem. Zvolte volné místo.",
+    'clearSegment':
+        "Na vodiči není vhodný volný přímý úsek. Posuňte přístroj nebo upravte trasu.",
+    'oppositePorts':
+        "Do vodiče lze vložit jen přístroj se dvěma protilehlými vývody.",
+    'missingTerminal': "Vývod „{name}“ na listu neexistuje.",
+    'ambiguousTerminal':
+        "Vývod „{name}“ není jednoznačný. Upřesněte označení a vývod.",
+    'combined': "{first} {next}",
+    'generic': "Obecný",
+  },
+  'en': {
+    'invalidLanguage': "Unsupported language.",
+    'unspecified': "unspecified",
+    'partiallySpecified': "{known} + unspecified",
+    'reportSheetMustBelongToThisProject':
+        "Report sheet must belong to this project snapshot.",
+    'manufacturer': "Manufacturer",
+    'partNumber': "Part number",
+    'nameSpecification': "Name / specification",
+    'available': "Available",
+    'included': "Included",
+    'toPurchase': "To purchase",
+    'designationDescription': "Designation / description",
+    'quantity': "Quantity",
+    'purpose': "Purpose",
+    'includedIn': "Included in",
+    'location': "Location",
+    'note': "Note",
+    'noArticle': "No article",
+    'unknownPortOn': "Unknown port \"{portId}\" on {id}.",
+    'feedThroughTerminal': "Feed-through terminal",
+    'useAContinuationMarkerForALogical':
+        "Use a continuation marker for a logical symbol.",
+    'unknownStructureAspect': "Unknown structure aspect.",
+    'moveRequires120000DevicePositions':
+        "Move requires 1–20000 device positions.",
+    'updateRequiresDistinctDeviceIds': "Update requires distinct device IDs.",
+    'deleteRequiresDistinctDeviceIds': "Delete requires distinct device IDs.",
+    'addRequiresAtLeastOneDrawingElement':
+        "Add requires at least one drawing element.",
+    'updateRequiresDistinctDrawingElementIds':
+        "Update requires distinct drawing element IDs.",
+    'moveRequiresABoundedNonemptySetOf':
+        "Move requires a bounded nonempty set of drawing positions.",
+    'deleteRequiresDistinctDrawingElementIds':
+        "Delete requires distinct drawing element IDs.",
+    'unknownCommandType': "Unknown command type \"{type}\".",
+    'commandBatchMustContain11000Commands':
+        "Command batch must contain 1–1000 commands.",
+    'invalidIdentifier': "Invalid identifier \"{id}\".",
+    'continuationLabelMustContain1200Characters':
+        "Continuation label must contain 1–200 characters and no NUL.",
+    'continuationPositionMustBeFiniteAndWithin':
+        "Continuation position must be finite and within coordinate limits.",
+    'unknownSheet': "Unknown sheet \"{sheetId}\".",
+    'continuationsRequireAnElectricalSheet':
+        "Continuations require an electrical sheet.",
+    'continuationDoesNotExistOnSheet':
+        "Continuation \"{id}\" does not exist on sheet \"{sheetId}\".",
+    'aContinuationMarkerAndItsGroupRequire':
+        "A continuation marker and its group require distinct identifiers.",
+    'unknownContinuationGroup': "Unknown continuation group \"{linkId}\".",
+    'identifierAlreadyExists': "Identifier \"{id}\" already exists.",
+    'changingASharedContinuationLabelRequiresExplicit':
+        "Changing a shared continuation label requires explicit renaming.",
+    'continuationLabelAlreadyBelongsToAnotherGroup':
+        "Continuation label \"{name}\" already belongs to another group.",
+    'severalWiresMeetHerePlaceTheCorner':
+        "Several wires meet here. Place the corner on a single wire.",
+    'theCornerArmDoesNotFitBefore':
+        "The corner arm does not fit before the next endpoint or bend.",
+    'exampleOneComponentMultipleViews':
+        "Example · one component, multiple views",
+    'fictionalEditingExampleUnsuitableForConstruction':
+        "Fictional editing example. Unsuitable for construction.",
+    'sampleRelay': "Sample relay",
+    'sampleFunction': "Sample function",
+    'sampleBulkMaterial': "Sample bulk material",
+    'relayCoil': "Relay coil",
+    'normallyOpenContact': "Normally open contact",
+    'totalLength': "Total length",
+    'miscellaneousMaterialToBeSpecified':
+        "Miscellaneous material to be specified",
+    'sampleMountingSurface': "Sample mounting surface",
+    'coil': "Coil",
+    'contactAndRepeatedView': "Contact and repeated view",
+    'mountingLayout': "Mounting layout",
+    'billOfMaterials': "Bill of materials",
+    'materialSummary': "Material summary",
+    'seznamKomponent': "Seznam komponent",
+    'unknownValue': "Unknown {field} \"{value}\".",
+    'quantityIsOutsideTheSupportedRange':
+        "Quantity is outside the supported range.",
+    'quantityTotalIsOutsideTheExactInteger':
+        "Quantity total is outside the exact integer range.",
+    'quantityMustBeAPositiveDecimalString':
+        "Quantity must be a positive decimal string (pieces integral, metres to mm).",
+    'quantityAmountMustBeAStringOr':
+        "Quantity amount must be a string or null.",
+    'unknownSymbolType': "Unknown symbol type.",
+    'invalidSymbolDiscriminator': "Invalid symbol discriminator.",
+    'aTerminalRequiresAtLeastOneConnection':
+        "A terminal requires at least one connection direction.",
+    'terminalDirectionsMustBeDistinctValidSides':
+        "Terminal directions must be distinct valid sides.",
+    'tooManyBindings': "Too many bindings.",
+    'theProjectFrameCannotInherit': "The project frame cannot inherit.",
+    'aTemplateChoiceRequiresAValidTemplate':
+        "A template choice requires a valid template ID.",
+    'frameChoiceContainsPropertiesIncompatibleWithIts':
+        "Frame choice contains properties incompatible with its mode.",
+    'invalidFrameTemplateIdentity': "Invalid frame template identity \"{id}\".",
+    'invalidDimensionsInFrameTemplate':
+        "Invalid dimensions in frame template \"{id}\".",
+    'invalidZonesInFrameTemplate': "Invalid zones in frame template \"{id}\".",
+    'tooManyTitleBlockItemsIn': "Too many title block items in \"{id}\".",
+    'invalidTitleBlockLineIn': "Invalid title block line in \"{id}\".",
+    'invalidFrameFieldId':
+        "Invalid or duplicate frame field ID \"{fieldId}\" in \"{templateId}\".",
+    'invalidFrameFieldGeometry':
+        "Invalid frame field geometry \"{templateId}/{fieldId}\".",
+    'frameTemplateTextBudgetExceeded': "Frame template text budget exceeded.",
+    'unsupportedFrameTemplateFormat': "Unsupported frame template format.",
+    'frameDefinitionIsTooLarge': "Frame definition is too large.",
+    'frameTextExceedsItsBudget': "Frame text exceeds its budget.",
+    'unknownFrameBinding': "Unknown frame binding \"{key}\".",
+    'malformedFrameBinding': "Malformed frame binding.",
+    'tooManyDocumentFields': "Too many document fields.",
+    'invalidDocumentField': "Invalid document field \"{key}\".",
+    'documentFieldTextBudgetExceeded': "Document field text budget exceeded.",
+    'unknownFrameTemplate': "Unknown frame template \"{templateId}\".",
+    'duplicateFrameTemplate': "Duplicate frame template \"{templateId}\".",
+    'invalidFramePaperSize': "Invalid frame paper size.",
+    'frameDoesNotFitThePaperMargins':
+        "Frame \"{id}\" does not fit the paper margins.",
+    'titleBlockDoesNotFitThePaper':
+        "Title block \"{id}\" does not fit the paper.",
+    'frameLeavesNoUsableContentRectangle':
+        "Frame \"{id}\" leaves no usable content rectangle.",
+    'frameCoordinateZonesAreTooSmall': "Frame coordinate zones are too small.",
+    'invalidPhysicalFramePageContext': "Invalid physical frame page context.",
+    'invalidMountingScaleForFrameBinding':
+        "Invalid mounting scale for frame binding.",
+    'boundFrameFieldExceedsTextBudget':
+        "Bound frame field \"{id}\" exceeds text budget.",
+    'frameGeometryMustMatchTheTargetSheet':
+        "Frame geometry must match the target sheet paper.",
+    'tooManyFrameTemplates': "Too many frame templates.",
+    'projectFrameTextBudgetExceeded': "Project frame text budget exceeded.",
+    'sheetError': "Sheet \"{sheetId}\": {reason}",
+    'historyLimitMustBeBetween1And':
+        "History limit must be between 1 and 1000.",
+    'aTransactionRequires11000Commands':
+        "A transaction requires 1–1000 commands.",
+    'transactionLabelExceedsTheFormatLimits':
+        "Transaction label exceeds the format limits.",
+    'historyStepCountMustBePositiveAnd':
+        "History step count must be positive and within available history.",
+    'revisionMismatch':
+        "This edit targets revision {expected}; the project is at revision {actual}.",
+    'projectRevisionLimitReached': "Project revision limit reached.",
+    'sheetDoesNotExist': "Sheet {id} does not exist.",
+    'theUnitOfAUsedArticleCannot':
+        "The unit of a used article cannot change; assign another article.",
+    'reorderRequiresEachSheetIdExactlyOnce':
+        "Reorder requires each sheet ID exactly once.",
+    'sheetLimitReached': "Sheet limit reached.",
+    'theDeviceAlreadyExistsOnThisSheet':
+        "The device already exists on this sheet.",
+    'deviceAlreadyExists': "Device {id} already exists.",
+    'wireDoesNotExistOnThisSheet':
+        "Wire {wireId} does not exist on this sheet.",
+    'addRequiresDrawingElementsWithinTheProject':
+        "Add requires drawing elements within the project limit.",
+    'drawingElementAlreadyExists': "Drawing element {id} already exists.",
+    'invalidStructurePath': "Invalid structure path.",
+    'existingId': "Identifier {id} already exists.",
+    'missingId': "Identifier {id} does not exist.",
+    'atLeastOneDeviceIdIsRequired': "At least one device ID is required.",
+    'unknownDevices': "Unknown devices: {ids}.",
+    'aBoundedNonemptySetOfDrawingElement':
+        "A bounded nonempty set of drawing element IDs is required.",
+    'unknownDrawingElements': "Unknown drawing elements: {ids}.",
+    'disconnectATerminalPortBeforeRemovingIts':
+        "Disconnect a terminal port before removing its direction.",
+    'unknownContinuationMarker': "Unknown continuation marker.",
+    'frameFittingRequiresGraphicOnlySheets':
+        "Frame fitting requires graphic-only sheets.",
+    'duplicateGraphicId': "Duplicate graphic ID.",
+    'frameFittingSelectionContainsMissingGraphics':
+        "Frame fitting selection contains missing graphics.",
+    'noFiniteArtworkOrContentBoundsTo':
+        "No finite artwork or content bounds to fit.",
+    'graphicTransformMustBeFiniteWithPositive':
+        "Graphic transform must be finite with positive scale.",
+    'unknownPathVerb': "Unknown path verb \"{code}\".",
+    'pathVerbRequiresPoints': "Path verb {code} requires {pointCount} points.",
+    'unknownDrawingKind': "Unknown drawing kind \"{kindName}\".",
+    'drawingPositionRotationOrBoundsAreInvalid':
+        "Drawing position, rotation, or bounds are invalid.",
+    'drawingStrokeWidthOpacityOrFontSize':
+        "Drawing stroke width, opacity, or font size is invalid.",
+    'drawingLineCapAndJoinMustBe':
+        "Drawing line cap and join must be 0, 1, or 2.",
+    'drawingColorsMustBeRrggbbOrNull':
+        "Drawing colors must be #RRGGBB or null.",
+    'drawingDashPatternMustContainBoundedNonnegative':
+        "Drawing dash pattern must contain bounded nonnegative lengths with a positive total.",
+    'drawingTextExceedsTheFormatLimits':
+        "Drawing text exceeds the format limits.",
+    'drawingPathExceedsTheSegmentLimit':
+        "Drawing path exceeds the segment limit.",
+    'drawingPayloadDoesNotMatchItsKind':
+        "Drawing payload does not match its kind.",
+    'drawingPathMustNotBeEmpty': "Drawing path must not be empty.",
+    'drawingPathContainsInvalidPointsOrVerb':
+        "Drawing path contains invalid points or verb arity.",
+    'drawingPathMustBeginEachSubpathWith':
+        "Drawing path must begin each subpath with M.",
+    'imageDataMustBeRawBase64Containing':
+        "Image data must be raw base64 containing a PNG with bounded dimensions.",
+    'embeddedImageExceedsTheByteLimit':
+        "Embedded image exceeds the byte limit.",
+    'gridSpacingMustBePositiveAndFinite':
+        "Grid spacing must be positive and finite.",
+    'unknownEndpointKind': "Unknown endpoint kind.",
+    'unknownCornerOrientation': "Unknown corner orientation.",
+    'invalidEndpointKind': "Invalid endpoint kind.",
+    'multiLineSchematic': "Multi-line schematic",
+    'singleLineSchematic': "Single-line schematic",
+    'cabinetLayout': "Cabinet layout",
+    'form': "Form",
+    'unknownSheetType': "Unknown sheet type \"{name}\".",
+    'sheetWidthAndHeightMustBePositive':
+        "Sheet width and height must be positive.",
+    'sourcePageIsNumberedFrom1': "Source page is numbered from 1.",
+    'specifyFrameOrShowframeNotBoth': "Specify frame or showFrame, not both.",
+    'unsupportedProjectFormatOrFormatversion':
+        "Unsupported project format or formatVersion.",
+    'tooManyElectricalTerminalsOrReferences':
+        "Too many electrical terminals or references.",
+    'tooManyMountingPlacements': "Too many mounting placements.",
+    'tooManySymbolBindings': "Too many symbol bindings.",
+    'tooManySymbolPortsOrContinuationMarkers':
+        "Too many symbol ports or continuation markers.",
+    'projectExceedsTheDeviceWireOrDrawing':
+        "Project exceeds the device, wire, or drawing element limit.",
+    'projectExceedsThePathSegmentOrEmbedded':
+        "Project exceeds the path segment or embedded image limit.",
+    'idPrefixMustContain124Simple':
+        "ID prefix must contain 1–24 simple characters.",
+    'objectExpected': "{context} must be an object.",
+    'unknownFields': "Unknown {context} fields: {fields}.",
+    'stringExpected':
+        "{key} must be a string of at most {max} characters without NUL.",
+    'numberExpected': "{key} must be finite and within ±{max}.",
+    'booleanExpected': "{key} must be a boolean.",
+    'integerExpected': "{key} must be an integer between 0 and {max}.",
+    'listExpected': "{key} must be a list of at most {max} items.",
+    'noRoute':
+        "No clear route for the wire. Move the device or adjust the waypoints.",
+    'no': "No.",
+    'designation': "Designation",
+    'formContentBoundsMustBePositiveAnd':
+        "Form content bounds must be positive and finite.",
+    'atLeastOneSideIsRequired': "At least one side is required.",
+    'mustBeFinite': "Must be finite.",
+    'mustExceedTheCircleRadius': "Must exceed the circle radius.",
+    'mustBeNonnegativeAndFinite': "Must be nonnegative and finite.",
+    'mustBePositiveAndFinite': "Must be positive and finite.",
+    'severalTerminalsShareThisPointChooseAnother':
+        "Several terminals share this point. Choose another terminal.",
+    'thisEditWouldMergeSeparateNetsConnect':
+        "This edit would merge separate nets. Connect the terminals explicitly with a wire.",
+    'thisEditWouldBreakAnExistingConnection':
+        "This edit would break an existing connection. Keep it wired or disconnect the terminals first.",
+    'aConnectionCornerAlreadyOccupiesThisPoint':
+        "A connection corner already occupies this point.",
+    'aWireAlreadyConnectsTheseTerminalsOn':
+        "A wire already connects these terminals on sheet {number}.",
+    'symbolsAndOverlapOnSheet':
+        "Symbols {firstId} and {secondId} overlap on sheet {sheet}.",
+    'repeatedIdentifier': "Identifier \"{value}\" is used more than once.",
+    'projectRequiresABoundedNameAndDescription':
+        "Project requires a bounded name and description.",
+    'projectRevisionIsOutOfRange': "Project revision is out of range.",
+    'aProjectRequires1Sheets': "A project requires 1–{maxPages} sheets.",
+    'projectExceedsDomainCollectionLimits':
+        "Project exceeds domain collection limits.",
+    'terminalStripReferenceIsInvalid': "Terminal strip reference is invalid.",
+    'terminalStripDesignationIsRepeated':
+        "Terminal strip designation is repeated.",
+    'componentDesignationIsRepeated':
+        "Component designation \"{designation}\" is repeated.",
+    'includedSupplyReferencesFormACycle':
+        "Included supply references form a cycle.",
+    'continuationRequiresABoundedLabel':
+        "Continuation requires a bounded label.",
+    'continuationLabelIsRepeated':
+        "Continuation label \"{label}\" is repeated.",
+    'sheetNumberIsRepeated': "Sheet number \"{sheet}\" is repeated.",
+    'projectExceedsPathOrImageLimits': "Project exceeds path or image limits.",
+    'sheetNumberIsReservedForReportContinuation':
+        "Sheet number \"{sheet}\" is reserved for report continuation pages.",
+    'articleTextExceedsFormatLimits': "Article text exceeds format limits.",
+    'articleDimensionsMustBePositiveFiniteMm':
+        "Article dimensions must be positive finite mm.",
+    'articleSourceMustBeAnHttpS':
+        "Article source must be an HTTP(S) URL without credentials.",
+    'articleLacksManufacturerOrPartNumber':
+        "Article \"{name}\" lacks manufacturer or part number.",
+    'componentQuantityMustBePositiveOrUnspecified':
+        "Component quantity must be positive or unspecified.",
+    'aPhysicalComponentIsExactlyOnePiece':
+        "A physical component is exactly one piece.",
+    'componentTextIsInvalidOrItsDesignation':
+        "Component text is invalid or its designation is missing.",
+    'componentReferenceContainsAnInvalidSegment':
+        "Component reference contains an invalid segment.",
+    'aSingleLevelThroughTerminalRequiresOne':
+        "A single-level through terminal requires one conductive node, one function, a known strip, a number and distinct connection point labels.",
+    'componentReferencesAnUnknownArticle':
+        "Component references an unknown article.",
+    'componentAndArticleUnitsDiffer': "Component and article units differ.",
+    'componentHasNoArticle': "Component has no article.",
+    'materialQuantityIsUnspecified': "Material quantity is unspecified.",
+    'includedSupplyRequiresAnotherExistingComponent':
+        "Included supply requires another existing component.",
+    'onlyIncludedSupplyMayReferenceAnotherComponent':
+        "Only included supply may reference another component.",
+    'mountingDimensionsBelongToPhysicalComponentsAnd':
+        "Mounting dimensions belong to physical components and must be positive mm.",
+    'onlyInstalledPhysicalComponentsMayHaveElectrical':
+        "Only installed physical components may have electrical functions.",
+    'terminalRequiresABoundedDesignationAndSignal':
+        "Terminal requires a bounded designation and signal.",
+    'terminalDesignationsMustBeUniqueWithinA':
+        "Terminal designations must be unique within a component.",
+    'functionRequiresABoundedName': "Function requires a bounded name.",
+    'functionTerminalsMustBeDistinctReferencesWithin':
+        "Function terminals must be distinct references within their component.",
+    'aComponentCanHaveOnlyOneMain':
+        "A component can have only one main function.",
+    'occurrenceRequiresAFinitePositionAndA':
+        "Occurrence requires a finite position and a 0/90/180/270 rotation.",
+    'occurrenceReferencesAnUnknownComponent':
+        "Occurrence references an unknown component.",
+    'onlyInstalledPhysicalComponentsMayAppearIn':
+        "Only installed physical components may appear in a schematic.",
+    'occurrenceReferencesAnUnknownFunctionInIts':
+        "Occurrence references an unknown function in its component.",
+    'terminalSymbolRequiresAPhysicalTerminalAnd':
+        "Terminal symbol requires a physical terminal and its connection points.",
+    'useAContinuationMarkerForLogicalSymbols':
+        "Use a continuation marker for logical symbols.",
+    'terminalIsMissingConnectionPointNames':
+        "Terminal is missing connection point names.",
+    'everyCataloguePortRequiresExactlyOneBinding':
+        "Every catalogue port requires exactly one binding.",
+    'blockDimensionsMustBePositive': "Block dimensions must be positive.",
+    'blockPortIdsMustBeDistinctValid':
+        "Block port IDs must be distinct valid local identifiers.",
+    'blockPortsRequireDistinctPositionsStrictlyInside':
+        "Block ports require distinct positions strictly inside an edge.",
+    'portsMustReferenceTerminalsOfTheSelected':
+        "Ports must reference terminals of the selected function.",
+    'sheetStructureOrDocumentCodeIsInvalid':
+        "Sheet structure or document code is invalid.",
+    'sheetAndPaperSizesMustBePositive':
+        "Sheet and paper sizes must be positive.",
+    'sheetMetadataExceedsFormatLimits': "Sheet metadata exceeds format limits.",
+    'sheetTypeIsIncompatibleWithItsContent':
+        "Sheet type is incompatible with its content.",
+    'reportTextExceedsFormatLimits': "Report text exceeds format limits.",
+    'viewReferencesAnUnknownMountingLayout':
+        "View references an unknown mounting layout.",
+    'mountingViewHasInvalidOriginViewportOr':
+        "Mounting view has invalid origin, viewport or scale.",
+    'mountingViewportExceedsTheSheet': "Mounting viewport exceeds the sheet.",
+    'connectionCornerRequiresAFinitePosition':
+        "Connection corner requires a finite position.",
+    'continuationPositionMustBeFinite': "Continuation position must be finite.",
+    'continuationReferencesAnUnknownLink':
+        "Continuation references an unknown link.",
+    'wireRouteExceedsFormatLimits': "Wire route exceeds format limits.",
+    'wireConnectsAnEndpointToItself': "Wire connects an endpoint to itself.",
+    'wireReferencesAnUnknownCornerPortOn':
+        "Wire references an unknown corner port on this sheet.",
+    'wireReferencesAnOccurrenceOutsideItsSheet':
+        "Wire references an occurrence outside its sheet.",
+    'referenceOccurrencesCannotAcceptWires':
+        "Reference occurrences cannot accept wires.",
+    'wireReferencesUnknownPort':
+        "Wire {id} references unknown port \"{portId}\".",
+    'wireReferencesAContinuationOutsideItsSheet':
+        "Wire references a continuation outside its sheet.",
+    'twoWiresConnectTheSameEndpoints': "Two wires connect the same endpoints.",
+    'mountingSurfaceRequiresANameAndPositive':
+        "Mounting surface requires a name and positive mm dimensions.",
+    'mountingSurfaceMustReferenceAnInstalledPhysical':
+        "Mounting surface must reference an installed physical component.",
+    'placementMustReferenceAnInstalledPhysicalComponent':
+        "Placement must reference an installed physical component distinct from the surface.",
+    'aPhysicalComponentMayBePlacedOnly':
+        "A physical component may be placed only once; add another view instead.",
+    'placementRequiresMmCoordinatesAndAQuarter':
+        "Placement requires mm coordinates and a quarter-turn rotation.",
+    'aPlacedComponentRequiresWidthAndHeight':
+        "A placed component requires width and height in mm.",
+    'componentOutlineExceedsTheMountingSurface':
+        "Component outline exceeds the mounting surface.",
+    'componentOutlinesOverlapOnThisSurface':
+        "Component outlines overlap on this surface.",
+    'blockedWire':
+        "Wire {wireId} has no clear route at ({x}, {y}). Move the device or adjust the waypoints.",
+    'theCurrentRouteBypassesRetainedManualAnchors':
+        "The current route bypasses retained manual anchors.",
+    'aTerminalHasMultipleWiringOccurrences':
+        "A terminal has multiple wiring occurrences.",
+    'terminalIsUnconnected': "Terminal {label} is unconnected.",
+    'continuationHasNoLocalWire': "Continuation has no local wire.",
+    'continuationArrowHasNoCounterpart':
+        "Continuation arrow has no counterpart.",
+    'bothTerminalsMustLieOnTheSame':
+        "Both terminals must lie on the same straight segment and point along the wire.",
+    'anotherConnectionOrWireOccupiesThisPoint':
+        "Another connection or wire occupies this point. Choose a clear segment.",
+    'cannotIdentifyASingleWireToSplit':
+        "Cannot identify a single wire to split here.",
+    'thereIsNoDirectWireBetweenThese':
+        "There is no direct wire between these terminals.",
+    'eachWireSectionNeedsANewId': "Each wire section needs a new ID.",
+    'validationScope':
+        "Document integrity and connectivity; not electrical safety or compliance.",
+    'projectSummary': "{name}: {sheets} sheets, revision {revision}",
+    'validationSummary':
+        "Structural errors: {errors}. Validation does not certify electrical safety or compliance.",
+    'expectedRevisionMustBeANonnegativeInteger':
+        "Expected revision must be a nonnegative integer.",
+    'cliTransaction': "CLI transaction",
+    'revisionArgumentConflictsWithTheTransactionEnvelope':
+        "Revision argument conflicts with the transaction envelope.",
+    'inputExceedsThe128MibFileLimit': "Input exceeds the 128 MiB file limit.",
+    'outputExceedsThe128MibFileLimit': "Output exceeds the 128 MiB file limit.",
+    'cannotPreserveFilePermissions': "Cannot preserve file permissions",
+    'outputIsASymbolicLinkWithoutAn':
+        "Output is a symbolic link without an existing target file",
+    'pcs': "pcs",
+    'unit': "Unit",
+    'installed': "Installed",
+    'spare': "Spare",
+    'article': "Article",
+    'source': "Source",
+    'sheets': "Sheets",
+    'components': "Components",
+    'description': "Description",
+    'cliUsage':
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+    'info': "Information",
+    'warning': "warning",
+    'error': "error",
+    'invalidJson': "Invalid JSON input.",
+    'fileError': "File operation failed.",
+    'occupied':
+        "A symbol, label or wire occupies this position. Choose a clear position.",
+    'clearSegment':
+        "No suitable straight segment on this wire. Move the device or adjust the route.",
+    'oppositePorts':
+        "Only devices with two opposite terminals can be inserted into a wire.",
+    'missingTerminal': "Terminal “{name}” does not exist on this sheet.",
+    'ambiguousTerminal':
+        "Terminal “{name}” is ambiguous. Specify the designation and terminal.",
+    'combined': "{first} {next}",
+    'generic': "Generic",
+  },
 };

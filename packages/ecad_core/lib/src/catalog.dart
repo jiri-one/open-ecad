@@ -152,7 +152,7 @@ abstract final class SymbolCatalog {
     final port = geometryFor(device).portById(portId);
     if (port == null) {
       throw EcadException(
-        'Unknown port "$portId" on ${device.id}.',
+        Msg.unknownPortOn(portId, device.id),
         code: 'invalid_port',
       );
     }
@@ -262,7 +262,10 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
   );
   final function = ComponentFunction(
     id: newId('function'),
-    name: kind == DeviceKind.terminal ? 'Průchozí svorka' : definition.label,
+    name:
+        kind == DeviceKind.terminal
+            ? Msg.feedThroughTerminal.render()
+            : definition.label,
     terminalIds: [terminal.id],
   );
   return (
@@ -303,7 +306,7 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
   final definition = definitionFor(kind);
   if (definition.isLogical)
     throw const EcadException(
-      'Use a continuation marker for a logical symbol.',
+      Msg.useAContinuationMarkerForALogical,
       code: 'logical_symbol',
     );
   final terminals = [
