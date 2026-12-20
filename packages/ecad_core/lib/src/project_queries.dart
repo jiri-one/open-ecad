@@ -1,0 +1,530 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'bom.dart';
+import 'model.dart';
+import 'resolver.dart';
+import 'validation.dart';
+
+final class QueryWindow {
+  const QueryWindow({this.offset = 0, this.limit = 50});
+  static const maxLimit = 100;
+  final int offset;
+  final int limit;
+}
+
+final class QueryPage<T> {
+  QueryPage._(EcadProject project, QueryWindow window, Iterable<T> rows)
+    : projectId = project.id,
+      revision = project.revision,
+      offset = window.offset {
+    RangeError.checkNotNegative(offset, 'offset');
+    final limit = RangeError.checkValueInInterval(
+      window.limit,
+      1,
+      QueryWindow.maxLimit,
+      'limit',
+    );
+    final batch = rows.skip(offset).take(limit + 1).toList();
+    nextOffset = batch.length > limit ? offset + limit : null;
+    items = List.unmodifiable(batch.take(limit));
+  }
+
+  final String projectId;
+  final int revision;
+  final int offset;
+  late final int? nextOffset;
+  late final List<T> items;
+}
+
+typedef ComponentUse =
+    ({
+      String componentId,
+      String designation,
+      String? stripId,
+      String? terminalNumber,
+      String? articleId,
+      String rowKey,
+      ComponentKind kind,
+      ComponentUsage usage,
+      Quantity quantity,
+      Procurement procurement,
+      int occurrences,
+      int mountingViews,
+      String? placementId,
+    });
+
+typedef BomItemUse =
+    ({
+      String rowKey,
+      String? articleId,
+      QuantityUnit unit,
+      int knownBaseUnits,
+      int unknownQuantities,
+      int components,
+      int represented,
+    });
+
+typedef ArticleUse = ({String articleId, String? rowKey, int components});
+
+typedef SchematicOccurrence =
+    ({
+      String sheetId,
+      String componentId,
+      String deviceId,
+      String functionId,
+      Vec2 position,
+      OccurrenceMode mode,
+      bool isMain,
+    });
+
+typedef MountingOccurrence =
+    ({
+      String componentId,
+      String layoutId,
+      String? placementId,
+      Vec2? centerMm,
+      double? rotation,
+      String? sheetId,
+    });
+
+typedef TerminalConnection =
+    ({
+      String componentId,
+      String terminalId,
+      String designation,
+      String? netId,
+    });
+
+typedef WiringPort =
+    ({
+      String componentId,
+      String terminalId,
+      String sheetId,
+      TerminalRef ref,
+      String label,
+      bool wired,
+    });
+
+typedef NetWire =
+    ({
+      String netId,
+      String sheetId,
+      String wireId,
+      WireEndpoint from,
+      WireEndpoint to,
+      ElectricalNode fromNode,
+      ElectricalNode toNode,
+      bool automatic,
+    });
+
+typedef MarkerOccurrence =
+    ({
+      String linkId,
+      String sheetId,
+      String markerId,
+      Vec2 position,
+      ContinuationGlyph glyph,
+      bool wired,
+      String? netId,
+    });
+
+class ProjectQueries {
+  ProjectQueries(this._project) {
+    requireValidProject(_project);
+  }
+
+  final EcadProject _project;
+  String get projectId => _project.id;
+  int get revision => _project.revision;
+
+  ProjectQueries updated(EcadProject next) {
+    if (next.id != projectId) throw ArgumentError.value(next.id, 'next.id');
+    // Two proposals may share a revision number but have different contents.
+    return identical(next, _project) ? this : ProjectQueries(next);
+  }
+
+  late final _index = ConnectivityIndex.build(_project);
+  ProjectResolver get _resolver => _index.resolver;
+  late final _devices = {
+    for (final s in _project.pages)
+      for (final d in s.devices) d.id: (sheet: s, device: d),
+  };
+  late final _markers = {
+    for (final s in _project.pages)
+      for (final m in s.continuations) m.id: (sheet: s, marker: m),
+  };
+  late final _bom = buildBom(_project);
+  late final _components = {
+    for (final row in _bom.components) row.component.id: row,
+  };
+  late final _byComponent = {
+    for (final row in _bom.articles)
+      for (final id in row.componentIds) id: row,
+  };
+  late final _byArticle = {
+    for (final row in _bom.articles)
+      if (row.articleId != null) row.articleId!: row,
+  };
+
+  QueryPage<ComponentUse> components({
+    String? componentId,
+    String? designation,
+    String? stripId,
+    String? terminalNumber,
+    String? articleId,
+    String? rowKey,
+    bool? represented,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    final rows = _components.values.where((row) {
+      final c = row.component;
+      return (componentId == null || c.id == componentId) &&
+          (designation == null ||
+              referenceKey(_resolver.fullDesignation(c)) ==
+                  referenceKey(designation)) &&
+          (stripId == null || c.terminal?.stripId == stripId) &&
+          (terminalNumber == null || c.terminal?.number == terminalNumber) &&
+          (articleId == null || c.articleId == articleId) &&
+          (rowKey == null || _byComponent[c.id]!.rowKey == rowKey) &&
+          (represented == null || row.hasRepresentation == represented);
+    });
+    return QueryPage._(
+      _project,
+      window,
+      rows.map((row) {
+        final c = row.component;
+        return (
+          componentId: c.id,
+          designation: _resolver.fullDesignation(c),
+          stripId: c.terminal?.stripId,
+          terminalNumber: c.terminal?.number,
+          articleId: c.articleId,
+          rowKey: _byComponent[c.id]!.rowKey,
+          kind: c.kind,
+          usage: c.usage,
+          quantity: c.quantity,
+          procurement: c.procurement,
+          occurrences: row.occurrences.length,
+          mountingViews: row.mountingSheetIds.length,
+          placementId: row.placementId,
+        );
+      }),
+    );
+  }
+
+  QueryPage<BomItemUse> bomItems({
+    bool? represented,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    final items = _bom.articles.map(
+      (row) => (
+        rowKey: row.rowKey,
+        articleId: row.articleId,
+        unit: row.unit,
+        knownBaseUnits: row.requiredTotal.knownBaseUnits,
+        unknownQuantities: row.requiredTotal.unknownComponentIds.length,
+        components: row.componentIds.length,
+        represented:
+            row.componentIds
+                .where((id) => _components[id]!.hasRepresentation)
+                .length,
+      ),
+    );
+    return QueryPage._(
+      _project,
+      window,
+      items.where(
+        (r) => represented == null || (r.represented > 0) == represented,
+      ),
+    );
+  }
+
+  QueryPage<ArticleUse> articles({
+    bool? assigned,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    final ids = _resolver.articles.keys.toList()..sort();
+    return QueryPage._(
+      _project,
+      window,
+      ids
+          .where(
+            (id) => assigned == null || _byArticle.containsKey(id) == assigned,
+          )
+          .map(
+            (id) => (
+              articleId: id,
+              rowKey: _byArticle[id]?.rowKey,
+              components: _byArticle[id]?.componentIds.length ?? 0,
+            ),
+          ),
+    );
+  }
+
+  QueryPage<SchematicOccurrence> occurrences(
+    String componentId, {
+    String? exceptDeviceId,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    final ids = [
+      for (final entry in _devices.values)
+        if (entry.device.componentId == componentId &&
+            entry.device.id != exceptDeviceId)
+          entry.device.id,
+    ]..sort();
+    return QueryPage._(
+      _project,
+      window,
+      ids.map((id) {
+        final item = _devices[id]!;
+        final device = item.device;
+        return (
+          sheetId: item.sheet.id,
+          componentId: componentId,
+          deviceId: id,
+          functionId: device.functionId,
+          position: device.position,
+          mode: device.mode,
+          isMain: _resolver.isMainFunction(device),
+        );
+      }),
+    );
+  }
+
+  QueryPage<SchematicOccurrence> crossReferences(
+    String deviceId, {
+    QueryWindow window = const QueryWindow(),
+  }) {
+    final source = _devices[deviceId];
+    if (source == null) return QueryPage._(_project, window, const []);
+    return occurrences(
+      source.device.componentId,
+      exceptDeviceId: deviceId,
+      window: window,
+    );
+  }
+
+  QueryPage<MountingOccurrence> mounting(
+    String componentId, {
+    QueryWindow window = const QueryWindow(),
+  }) {
+    final row = _components[componentId];
+    if (row == null) return QueryPage._(_project, window, const []);
+    final views = <String, List<String>>{};
+    for (final id in row.mountingSheetIds) {
+      final layoutId = _resolver.sheets[id]!.mountingView!.layoutId;
+      (views[layoutId] ??= []).add(id);
+    }
+    final layouts =
+        _project.mountingLayouts
+            .where(
+              (l) =>
+                  l.surfaceComponentId == componentId || l.id == row.layoutId,
+            )
+            .toList()
+          ..sort((a, b) => a.id.compareTo(b.id));
+    return QueryPage._(
+      _project,
+      window,
+      layouts.expand((layout) {
+        final placement =
+            layout.placements.where((p) => p.id == row.placementId).firstOrNull;
+        final sheetIds = views[layout.id]?..sort();
+        // A cropped or absent view does not remove a physical placement.
+        return (sheetIds ?? <String?>[null]).map(
+          (id) => (
+            componentId: componentId,
+            layoutId: layout.id,
+            placementId: placement?.id,
+            centerMm: placement?.centerMm,
+            rotation: placement?.rotation,
+            sheetId: id,
+          ),
+        );
+      }),
+    );
+  }
+
+  late final _wired = {
+    for (final w in _index.wires) ...[w.from, w.to],
+  };
+  late final _nodes = {
+    for (final node in _index.wiredNodes) _nodeId(node): node,
+  };
+  final _netIds = <ElectricalNode, String>{};
+  final _netPins = <String, List<String>>{};
+
+  static String _nodeId(ElectricalNode n) =>
+      n.terminalId ?? n.linkId ?? n.cornerId!;
+
+  String? _netId(ElectricalNode node) {
+    if (!_index.wiredNodes.contains(node)) return null;
+    if (_netIds[node] case final id?) return id;
+    final members = _index.net(node);
+    // Union roots depend on wire order. Node IDs are unique project-wide.
+    final id = members
+        .map(_nodeId)
+        .reduce((a, b) => a.compareTo(b) < 0 ? a : b);
+    final pins = _netPins[id] = <String>[];
+    for (final member in members) {
+      _netIds[member] = id;
+      if (member.terminalId case final pin?) pins.add(pin);
+    }
+    pins.sort();
+    return id;
+  }
+
+  TerminalConnection _terminal(
+    String componentId,
+    ComponentTerminal terminal,
+  ) => (
+    componentId: componentId,
+    terminalId: terminal.id,
+    designation: terminal.designation,
+    netId: _netId(ElectricalNode.terminal(componentId, terminal.id)),
+  );
+
+  QueryPage<TerminalConnection> terminals(
+    String componentId, {
+    QueryWindow window = const QueryWindow(),
+  }) {
+    final terminals = [
+      ...?_resolver.components[componentId]?.electrical?.terminals,
+    ]..sort((a, b) => a.id.compareTo(b.id));
+    return QueryPage._(
+      _project,
+      window,
+      terminals.map((t) => _terminal(componentId, t)),
+    );
+  }
+
+  QueryPage<WiringPort> ports(
+    String componentId, {
+    String? terminalId,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    final refs = [
+      for (final MapEntry(key: ref, value: node) in _index.portNodes.entries)
+        if (ref is TerminalRef &&
+            node.componentId == componentId &&
+            (terminalId == null || node.terminalId == terminalId))
+          ref,
+    ]..sort((a, b) {
+      final order = a.deviceId.compareTo(b.deviceId);
+      return order != 0 ? order : a.portId.compareTo(b.portId);
+    });
+    return QueryPage._(
+      _project,
+      window,
+      refs.map((ref) {
+        final item = _devices[ref.deviceId]!;
+        return (
+          componentId: componentId,
+          terminalId: _index.portNodes[ref]!.terminalId!,
+          sheetId: item.sheet.id,
+          ref: ref,
+          label: _resolver.port(item.device, ref.portId)!.label,
+          wired: _wired.contains(ref),
+        );
+      }),
+    );
+  }
+
+  ElectricalNode? _net(String id) {
+    final node = _nodes[id];
+    return node != null && _netId(node) == id ? node : null;
+  }
+
+  QueryPage<TerminalConnection> netTerminals(
+    String netId, {
+    String? exceptTerminalId,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    if (_net(netId) == null) return QueryPage._(_project, window, const []);
+    final ids = _netPins[netId]!.where((id) => id != exceptTerminalId);
+    return QueryPage._(
+      _project,
+      window,
+      ids.map((id) {
+        final componentId = _nodes[id]!.componentId!;
+        final model = _resolver.components[componentId]!.electrical!;
+        return _terminal(componentId, model.terminalById(id)!);
+      }),
+    );
+  }
+
+  late final _wires = [..._index.wires]..sort((a, b) => a.id.compareTo(b.id));
+  late final _ownerSheets = {
+    for (final sheet in _project.pages) ...{
+      for (final device in sheet.devices) device.id: sheet.id,
+      for (final marker in sheet.continuations) marker.id: sheet.id,
+      for (final corner in sheet.corners) corner.id: sheet.id,
+    },
+  };
+
+  QueryPage<NetWire> netWires(
+    String netId, {
+    String? terminalId,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    final node = _net(netId);
+    if (node == null) return QueryPage._(_project, window, const []);
+    final wires = _wires.where((w) {
+      final from = _index.portNodes[w.from]!, to = _index.portNodes[w.to]!;
+      return _index.connected(node, from) &&
+          (terminalId == null ||
+              from.terminalId == terminalId ||
+              to.terminalId == terminalId);
+    });
+    return QueryPage._(
+      _project,
+      window,
+      wires.map(
+        (w) => (
+          netId: netId,
+          sheetId: _ownerSheets[w.from.ownerId]!,
+          wireId: w.id,
+          from: w.from,
+          to: w.to,
+          fromNode: _index.portNodes[w.from]!,
+          toNode: _index.portNodes[w.to]!,
+          automatic: w.isAutomatic,
+        ),
+      ),
+    );
+  }
+
+  QueryPage<MarkerOccurrence> continuations({
+    String? linkId,
+    String? fromMarkerId,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    final source = _markers[fromMarkerId];
+    if (fromMarkerId != null && source == null) {
+      return QueryPage._(_project, window, const []);
+    }
+    final ids = [
+      for (final entry in _markers.values)
+        if ((linkId == null || entry.marker.linkId == linkId) &&
+            (source == null || entry.marker.linkId == source.marker.linkId) &&
+            entry.marker.id != fromMarkerId)
+          entry.marker.id,
+    ]..sort();
+    return QueryPage._(
+      _project,
+      window,
+      ids.map((id) {
+        final item = _markers[id]!;
+        final marker = item.marker;
+        return (
+          linkId: marker.linkId,
+          sheetId: item.sheet.id,
+          markerId: id,
+          position: marker.position,
+          glyph: marker.glyph,
+          wired: _wired.contains(ContinuationRef(markerId: id)),
+          netId: _netId(ElectricalNode.link(marker.linkId)),
+        );
+      }),
+    );
+  }
+}
