@@ -122,8 +122,22 @@ Duplikuj výběr 3×
 Přejmenuj výběr na KM2
 Smaž výběr
 Zkontroluj projekt
+Závady
+Spoje -K1:A1
+Odkazy
 Vrať poslední změnu
 ```
+
+Čtecí příkazy pracují s otevřeným projektem včetně neuložených změn.
+Ve vestavěném příkladu zkuste `Spoje -K1:A1` nebo vyberte značku a příkazem
+`Odkazy` vyhledejte další výskyty téhož kusu. Příkaz `Závady` shrne aktuální
+problémy. Každý přehled zobrazí nejvýše šest položek a podle potřeby nabídne
+příkaz pro další stránku.
+
+Pro úplný výsledek ve formátu JSON zadejte `Čti`, název nástroje
+z [oddílu o MCP](#server-mcp-jen-pro-čtení) a případně objekt JSON. Například
+`Čti list_findings {"code":"unconnected_port","limit":5}` vypíše nejvýše pět
+nezapojených vývodů. Čtení probíhá místně a nevytváří návrh změn.
 
 Příkaz `Vlož` přijímá i klíč značky nebo název z knihovny v obou jazycích,
 s diakritikou i bez ní.
@@ -179,9 +193,26 @@ nastavením CLI (prostředí nebo `--lang cs|en`). Kódy chyb zůstávají stejn
 
 Začněte nástroji `project_info` a `list_sheets`. Nástroj `get_sheet` vrátí
 značky a trasy vodičů, `list_ports` vývody a `get_net` členy sítě napříč
-listy. Diagnostiku poskytuje `validate`. Schémata akcí asistenta v editoru
-vypíše `describe_actions`. Server neumí akce provádět, zapisovat soubory ani
-se připojit k editoru. Novější revizi načte po restartu.
+listy. Nástroj `validate` poskytuje diagnostiku i u strukturálně chybných
+projektů. U strukturálně platného projektu můžete použít i tyto nástroje.
+
+| Otázka | Nástroje a parametry |
+|---|---|
+| Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
+| Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
+| Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
+| Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` nebo pomocí `fromMarkerId` vyhledejte ostatní značky téhož odkazu. |
+| Které kusy tvoří řádek kusovníku? | Nástroji `list_components` předejte `rowKey` z `list_bom_items` nebo `articleId` z `list_articles`. |
+
+Výpisy začínají na `offset` 0 a standardně vracejí 20 položek. Parametr
+`limit` přijímá hodnoty 1–50. Stránka může být kratší, aby se položky vešly
+do 256 KiB. Opakujte stejný dotaz s hodnotou `nextOffset` v parametru
+`offset`, dokud odpověď nepřestane obsahovat `nextOffset`. Volitelný
+parametr `baseRevision` chrání před čtením jiné revize.
+
+Schémata akcí asistenta v editoru vypíše `describe_actions`. Server neumí
+akce provádět, zapisovat soubory ani se připojit k editoru. Novější revizi
+načte po restartu.
 
 Server podporuje [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)
 i [inicializaci podle verze 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle).

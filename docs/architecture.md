@@ -192,6 +192,13 @@ projektu zneplatní rozpracovaný požadavek; opožděná síťová odpověď se
 promítnout do nového kontextu. Po změně listu zůstane v konverzaci krátká zpráva
 o zrušení požadavku.
 
+Místní parser vyřizuje čtení před překladem akcí. Příkaz `Čti` nebo
+`Read` přijme název nástroje a volitelný objekt JSON. Používá stejné
+`ProjectReadTools` jako server MCP nad aktuálním stavem editoru. Zkratky
+`Závady`, `Spoje -K1:A1` a `Odkazy` vrátí nejvýše šest položek a při
+pokračování doplní do dalšího dotazu výchozí revizi. Odpověď nemá příkazy,
+nevytváří náhled a nevstupuje do historie úprav.
+
 Parser funguje bez internetu. Ollama adaptér žádá omezené JSON operace; nevyhodnocuje
 modelový text jako kód. Oba poskytovatelé převádějí záměr na stejné doménové příkazy.
 Skutečně obecné AI kreslení vyžaduje další operace, kontext spojů a vyhodnocování
@@ -290,6 +297,18 @@ Pokud odpověď obsahuje `nextOffset`, použijte ho jako další `offset`.
   `sheetId` zpřesní výběr. Členy sítě určuje `ConnectivityIndex` přes celý projekt.
 - `validate` vrací diagnostiku jádra včetně kódů i u strukturálně chybného
   dokumentu. Kontrola sazby pro tisk zůstává v editoru.
+- `list_findings` stránkuje `ProjectFindings.items` po filtrování podle
+  `sheetId`, `code` a `severity`. Objekt `key` zachovává pole `FindingKey`
+  včetně uspořádaných konců vodiče a jejich elektrických uzlů. Chybějící
+  hodnoty se vynechávají. Aktuální poloha a ID zobrazení jsou vedle klíče.
+  Stejný klíč může mít více položek. Překročení počtu dvojic překrývajících
+  se komponent vrací `limit_exceeded`.
+- `ProjectQueries` nad strukturálně platným projektem poskytuje vazby
+  kusovníku (`list_articles`, `list_bom_items`, `list_components`), výskyty
+  kusu (`list_occurrences`, `list_cross_references`, `list_mounting`) a
+  zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
+  `list_net_wires`, `list_continuations`). Hodnota `netId` platí pro daný
+  stav projektu. Nezapojený fyzický vývod ji nemá.
 - `describe_actions` popisuje akce asistenta včetně `connect` a
   `insert_into_wire`. Návrhy změn a jejich schvalování zatím MCP nenabízí.
 

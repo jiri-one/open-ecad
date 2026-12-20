@@ -122,8 +122,22 @@ Duplicate selection 3 times
 Rename selection to KM2
 Delete selection
 Check project
+Findings
+Connections -K1:A1
+References
 Undo
 ```
+
+Read commands use the open project, including unsaved edits. Try
+`Connections -K1:A1` in the built-in example, or select a symbol and
+enter `References` to find its other occurrences. `Findings` summarises
+current issues. Each summary shows up to six items and offers a command
+for the next page when needed.
+
+For the full JSON result, type `Read` followed by a tool name from the
+[MCP section](#read-only-mcp-server) and an optional JSON object. For example,
+`Read list_findings {"code":"unconnected_port","limit":5}` lists up to five
+unconnected pins. Reads run locally without creating a change proposal.
 
 `Insert` also accepts a symbol key or a catalogue name in either language,
 with or without accents.
@@ -177,9 +191,25 @@ language setting (environment or `--lang cs|en`). Error codes stay the same.
 
 Start with `project_info` and `list_sheets`. Use `get_sheet` for symbols and
 wire routes, `list_ports` for endpoints and `get_net` to trace a net across
-sheets. `validate` reports diagnostics. `describe_actions` lists the editor
-assistant’s action schemas. The server cannot execute actions, write files
-or connect to the editor. Restart it to read a newer revision.
+sheets. `validate` reports diagnostics even for structurally invalid projects.
+For a structurally valid project, use these additional tools.
+
+| Question | Tools and arguments |
+|---|---|
+| What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
+| Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
+| What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
+| Where does a connection continue? | `list_continuations` accepts a `linkId` or a `fromMarkerId` to find the other markers on that link. |
+| Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
+
+Lists start at `offset` 0 and default to 20 items. Set `limit` to 1–50.
+Pages can be shorter to stay within 256 KiB of items. Repeat the same query
+with `nextOffset` as `offset` until `nextOffset` is absent. An optional
+`baseRevision` guards against reading a different revision.
+
+`describe_actions` lists the editor assistant’s action schemas. The server
+cannot execute actions, write files or connect to the editor. Restart it to
+read a newer revision.
 
 The server supports [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)
 and the [2025-11-25 handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle).
