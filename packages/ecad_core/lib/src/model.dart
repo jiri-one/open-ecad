@@ -50,6 +50,9 @@ class EcadException implements Exception {
   String toString() => 'EcadException ($code): $message';
 }
 
+EcadException missingSheet(String id) =>
+    EcadException('Sheet $id does not exist.', code: 'missing_sheet');
+
 class Vec2 {
   const Vec2(this.x, this.y);
   final double x;

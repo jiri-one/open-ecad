@@ -163,20 +163,6 @@ class OllamaProvider {
     return value;
   }
 
-  static Map<String, Object> _operation(
-    String name,
-    Map<String, Object> properties, [
-    List<String> required = const [],
-  ]) => {
-    'type': 'object',
-    'additionalProperties': false,
-    'properties': {
-      'op': {'const': name},
-      ...properties,
-    },
-    'required': ['op', ...required],
-  };
-
   static final _schema = {
     'type': 'object',
     'additionalProperties': false,
@@ -185,52 +171,20 @@ class OllamaProvider {
       'message': {'type': 'string', 'maxLength': 500},
       'actions': {
         'type': 'array',
-        'maxItems': 20,
+        'maxItems': AssistantActions.maxActions,
         'items': {
           'anyOf': [
-            _operation(
+            for (final name in const [
               'insert_device',
-              {
-                'kind': {
-                  'enum': DeviceKind.values.map((kind) => kind.name).toList(),
-                },
-                'designation': {
-                  'type': 'string',
-                  'minLength': 1,
-                  'maxLength': 32,
-                },
-                'x': {'type': 'number', 'minimum': -10000, 'maximum': 10000},
-                'y': {'type': 'number', 'minimum': -10000, 'maximum': 10000},
-                'rating': {'type': 'string', 'maxLength': 80},
-                'description': {'type': 'string', 'maxLength': 500},
-              },
-              ['kind'],
-            ),
-            _operation('motor_branch', {
-              'rating': {'type': 'string', 'maxLength': 80},
-            }),
-            _operation(
+              'motor_branch',
               'rename_selected',
-              {
-                'designation': {
-                  'type': 'string',
-                  'minLength': 1,
-                  'maxLength': 32,
-                },
-              },
-              ['designation'],
-            ),
-            _operation(
               'duplicate_selected',
-              {
-                'count': {'type': 'integer', 'minimum': 1, 'maximum': 20},
-              },
-              ['count'],
-            ),
-            _operation('delete_selected', {}),
-            _operation('undo', {}),
-            _operation('redo', {}),
-            _operation('validate', {}),
+              'delete_selected',
+              'undo',
+              'redo',
+              'validate',
+            ])
+              AssistantActions.schemas[name]!,
           ],
         },
       },

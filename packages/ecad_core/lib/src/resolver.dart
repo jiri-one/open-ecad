@@ -165,6 +165,69 @@ class ProjectResolver {
       if (port(device, p.id) case final resolved?) resolved,
   ]);
 
+  Sheet requireSheet(String id) => sheets[id] ?? (throw missingSheet(id));
+
+  late final links = {
+    for (final link in project.continuationLinks) link.id: link,
+  };
+
+  WireEndpoint endpointByDesignation(
+    String? sheetId,
+    String text, {
+    bool forNet = false,
+  }) {
+    String key(String label) =>
+        label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
+    final target = key(text);
+    final matches = <WireEndpoint>{};
+    for (final sheet
+        in sheetId == null ? project.pages : [requireSheet(sheetId)]) {
+      for (final device in sheet.devices) {
+        if (device.mode != OccurrenceMode.wiring) continue;
+        final component = components[device.componentId]!;
+        final names = {
+          fullDesignation(component),
+          relativeDesignation(component, sheet.structure),
+        };
+        for (final port in ports(device)) {
+          if (names.any(
+            (name) =>
+                key('$name:${port.label}') == target ||
+                key('$name:${port.ref.portId}') == target,
+          )) {
+            matches.add(port.ref);
+          }
+        }
+      }
+      for (final marker in sheet.continuations) {
+        if (key(links[marker.linkId]!.label) == target) {
+          matches.add(ContinuationRef(markerId: marker.id));
+        }
+      }
+    }
+    if (matches.isEmpty) {
+      throw EcadException(
+        'Vývod „$text“ na listu neexistuje.',
+        code: 'invalid_port',
+      );
+    }
+    if (matches.length == 1) return matches.single;
+    // Repeated continuations can identify one net but no unique drawing endpoint.
+    if (forNet) {
+      final index = ConnectivityIndex.build(project);
+      final first = index.portNodes[matches.first]!;
+      if (matches.every(
+        (ref) => index.connected(first, index.portNodes[ref]!),
+      )) {
+        return matches.first;
+      }
+    }
+    throw EcadException(
+      'Vývod „$text“ není jednoznačný. Upřesněte označení a vývod.',
+      code: 'ambiguous_port',
+    );
+  }
+
   ElectricalNode? nodeFor(Sheet sheet, WireEndpoint endpoint) {
     switch (endpoint) {
       case CornerRef(:final cornerId, :final portId):

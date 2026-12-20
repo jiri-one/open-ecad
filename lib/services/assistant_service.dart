@@ -57,7 +57,7 @@ class AssistantService {
 
   final http.Client? _httpClient;
   static const maxPromptLength = 4000;
-  static const maxCommands = 100;
+  static const maxCommands = AssistantActions.maxCommands;
 
   AssistantProposal propose(
     String prompt, {
@@ -254,7 +254,9 @@ class AssistantService {
     String? message,
   }) {
     try {
-      if (actions is! List || actions.isEmpty || actions.length > 20) {
+      if (actions is! List ||
+          actions.isEmpty ||
+          actions.length > AssistantActions.maxActions) {
         throw const FormatException('Návrh musí obsahovat 1 až 20 operací.');
       }
       final sheet = project.pages.firstWhere((page) => page.id == sheetId);
@@ -783,8 +785,8 @@ class _CommandBuilder {
     }
     final resolver = ProjectResolver(_snapshot);
     final current = resolver.sheets[sheet.id]!;
-    final from = _endpoint(resolver, target.$1),
-        to = _endpoint(resolver, target.$2);
+    final from = resolver.endpointByDesignation(sheet.id, target.$1),
+        to = resolver.endpointByDesignation(sheet.id, target.$2);
     final placement = SchematicOccupancy(
       current,
       resolver,
@@ -873,8 +875,8 @@ class _CommandBuilder {
   void connect(String from, String to, List<Vec2> via) {
     final current = _snapshot;
     final resolver = ProjectResolver(current);
-    final a = _endpoint(resolver, from);
-    final b = _endpoint(resolver, to);
+    final a = resolver.endpointByDesignation(sheet.id, from);
+    final b = resolver.endpointByDesignation(sheet.id, to);
     final index = ConnectivityIndex.build(current);
     final first = index.portNodes[a]!, second = index.portNodes[b]!;
     String describe(ElectricalNode node) {
@@ -907,48 +909,6 @@ class _CommandBuilder {
     final command = Connect(sheet.id, from: a, to: b, via: via);
     commands.add(command);
     wires.add(command.wire);
-  }
-
-  WireEndpoint _endpoint(ProjectResolver resolver, String text) {
-    final key = _designationKey(text);
-    final matches = <WireEndpoint>{};
-    for (final device in devices) {
-      if (device.mode != OccurrenceMode.wiring) continue;
-      final component = resolver.components[device.componentId]!;
-      final names = {
-        resolver.fullDesignation(component),
-        resolver.relativeDesignation(component, sheet.structure),
-      };
-      for (final port in resolver.ports(device)) {
-        if (names.any(
-          (name) => [
-            port.label,
-            port.ref.portId,
-          ].any((pin) => _designationKey('$name:$pin') == key),
-        )) {
-          matches.add(port.ref);
-        }
-      }
-    }
-    for (final marker in resolver.sheets[sheet.id]!.continuations) {
-      final link = resolver.project.continuationLinkById(marker.linkId)!;
-      if (_designationKey(link.label) == key) {
-        matches.add(ContinuationRef(markerId: marker.id));
-      }
-    }
-    if (matches.isEmpty) {
-      throw EcadException(
-        'Vývod „$text“ na listu neexistuje.',
-        code: 'invalid_port',
-      );
-    }
-    if (matches.length != 1) {
-      throw EcadException(
-        'Vývod „$text“ není jednoznačný. Upřesněte označení a vývod.',
-        code: 'ambiguous_port',
-      );
-    }
-    return matches.single;
   }
 
   void motorBranch(String rating) {
