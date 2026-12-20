@@ -558,51 +558,30 @@ class EditorController extends ChangeNotifier {
     Map<String, Vec2> corners = const {},
   }) {
     final original = sheet;
-    final beforeDevices = {for (final d in original.devices) d.id: d};
-    if (devices.keys.any((id) => !beforeDevices.containsKey(id))) {
+    final ids = original.devices.map((d) => d.id).toSet();
+    if (devices.keys.any((id) => !ids.contains(id))) {
       execute([MoveDevices(original.id, devices)], 'Přesunutí výběru');
       return;
     }
-    final afterDevices = {
-      for (final d in original.devices)
-        d.id:
-            devices.containsKey(d.id) ? d.copyWith(position: devices[d.id]) : d,
-    };
-    final beforeMarkers = {for (final m in original.continuations) m.id: m};
-    final afterMarkers = {
-      for (final m in original.continuations)
-        m.id:
-            markers.containsKey(m.id) ? m.copyWith(position: markers[m.id]) : m,
-    };
-    final beforeCorners = {for (final c in original.corners) c.id: c};
-    final afterCorners = {
-      for (final c in original.corners)
-        c.id:
-            corners.containsKey(c.id) ? c.copyWith(position: corners[c.id]) : c,
-    };
+    if (graphics.isNotEmpty) {
+      final known = original.graphics.map((g) => g.id).toSet();
+      if (graphics.keys.any((id) => !known.contains(id))) {
+        execute([MoveGraphics(original.id, graphics)], 'Přesunutí výběru');
+        return;
+      }
+    }
     final commands = <EcadCommand>[
       if (devices.isNotEmpty || markers.isNotEmpty || corners.isNotEmpty)
         UpdateSheet(
-          original.copyWith(
-            devices: afterDevices.values.toList(),
-            continuations: afterMarkers.values.toList(),
-            corners: afterCorners.values.toList(),
-            wires: [
-              // A group drag must follow both ends in the same geometry step.
-              for (final wire in original.wires)
-                WireRouter.follow(
-                  wire,
-                  beforeDevices,
-                  afterDevices,
-                  beforeMarkers: beforeMarkers,
-                  afterMarkers: afterMarkers,
-                  beforeCorners: beforeCorners,
-                  afterCorners: afterCorners,
-                ),
-            ],
-          ),
-        ),
-      if (graphics.isNotEmpty) MoveGraphics(original.id, graphics),
+          moveSchematicSelection(original, {
+            ...devices,
+            ...markers,
+            ...corners,
+            ...graphics,
+          }),
+        )
+      else if (graphics.isNotEmpty)
+        MoveGraphics(original.id, graphics),
     ];
     if (commands.isNotEmpty) execute(commands, 'Přesunutí výběru');
   }

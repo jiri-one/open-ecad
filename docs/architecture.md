@@ -57,11 +57,25 @@ kresbu z katalogu. Stejný uzel mají obě strany spojeného kolíku a dutinky.
 
 Vodič odkazuje na výskyt a stabilní ID jeho portu, na pokračovací značku
 nebo na rameno rohu. Přejmenování vývodu ani posun značky spoj neodpojí.
-`WireRouter` navrhne ortogonální trasu. `SheetRouting` ověří oba výjezdy,
-průchod všemi zadanými body v pořadí a kolize s tělesy na listu. Editor,
-diagnostika a export sdílejí výslednou geometrii i souřadnice kolize.
-Pokračovací značky spojuje explicitní vazba;
-shodný text sám o sobě elektrické spojení nevytváří.
+Pokračovací značky spojuje explicitní vazba. Shodný text sám o sobě
+elektrické spojení nevytváří.
+
+`SheetRouting` nejprve rezervuje přímé automatické spoje a průchodné
+ortogonální trasy z `WireRouter`. Pro ostatní vodiče v pořadí na listu
+hledá A* na rastru 10 cestu mezi jednotlivými zadanými body. K poloze
+patří směr příjezdu, protože každý ohyb i křížení zvyšuje cenu cesty.
+Hledání postupně rozšiřuje okolí úseku a má omezený počet kroků.
+Výjezd mimo rastr míří po ose vývodu k nejbližší čáře rastru. Při kolizi
+se zkusí opačná strana a postupně i vzdálenější čáry na obou koncích.
+Neověřená ani kolizní trasa neblokuje ostatní vodiče. Výpočet postupuje
+v pořadí rezervací jen po požadovaný vodič.
+
+Po zjednodušení trasy se znovu ověří oba výjezdy, pořadí bodů a každý
+úsek vůči tělesům, vývodům, ramenům rohů a ostatním vodičům. Odbočky
+ze stejného vývodu mohou sdílet jeho krátký výjezd. Cizí vodič lze
+pouze kolmo překřížit uvnitř přímého úseku. Křížení sítě nespojí.
+Editor, diagnostika a export sdílejí výslednou geometrii i souřadnice
+kolize. Neprůchodný nový spoj jádro odmítne s kódem `no_route`.
 
 Listy mají typ schématu, montáže, formuláře nebo živého reportu. Montážní plocha
 ukládá skutečné mm, další listy ji mohou zobrazit v jiném měřítku a výřezu. Společné
@@ -234,8 +248,34 @@ limitu server ukončí pracovní izolát i spojení.
 ## Vykreslování a e-ink
 
 Plátno používá vektorový `CustomPainter`. Prostorový index vybírá viditelné
-přístroje a vodiče; výběr pracuje v souřadnicích dokumentu. Tažení ukazuje náhled
-a odešle jediný příkaz až při puštění. Omezena je velikost cache rozvržených textů.
+přístroje a vodiče. Výběr pracuje v souřadnicích dokumentu. Při tažení
+`MovePreview` porovnává konce ručních i automatických spojů na dotčeném
+listu. Přebírá ověřené trasy mimo oblasti změn. Do těchto oblastí patří
+původní i nové překážky a úseky změněných vodičů. U obchvatů se sleduje
+celé prohledané okolí, protože odstranění překážky může zkrátit trasu.
+
+Ruční vodič může přerušit jen samostatně vložený nebo přesunutý roh.
+Při společném přesunu s jiným objektem včetně grafiky se vodiče neřežou.
+Náhled i konečný přesun posuzují každý cíl zvlášť. Na původním místě
+zůstává při kontrole jen zkoumaný roh, aby sám neodklonil vodiče od cíle.
+Ostatní objekty včetně rohů s připojenými vodiči už mají cílové polohy.
+Puštění na křížení se odmítne i při přesunu skupiny.
+
+Kontrola křížení a kreslení sdílejí jeden rozpočet hledání na snímek.
+Náhled dává přednost cílům mezi konci více vodičů. Při shodě rozhodne ID
+rohu. Mezi dvěma kontrolami se mění jen poloha předchozího a právě
+zkoumaného rohu. Trasy mimo dosah těchto změn lze převzít. Při méně
+než dvou cizích vodičích se kontrola přeskočí.
+Po vyčerpání rozpočtu náhled označí neověřenou trasu. Z jejího průběhu
+nelze odvodit řez ani křížení.
+
+Puštění provede jedinou transakci s kontrolou sítí v celém projektu.
+U dávky příkazů se křížení vyhodnotí až po poslední změně. Jádro odmítne
+kombinaci řezu a přesunu dalšího rohu. Před povolením rozdělení sítě
+znovu prověří obě polohy vývodů a nerozříznutý vodič mezi překážkami
+v konečném stavu transakce.
+
+Omezena je velikost cache rozvržených textů.
 Při velmi malém zoomu se vypustí nečitelné popisky a drobné tečky, geometrie
 přístrojů a vodičů zůstává. Syntetický benchmark zahrnuje i tento režim.
 Přerušovaná čára grafiky se rozloží na čárky jednou a s omezeným počtem kroků.

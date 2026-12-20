@@ -93,3 +93,90 @@ EcadProject syntheticProject({
   ],
   pages: pages,
 );
+
+Device block(
+  String id,
+  Vec2 at,
+  PortSide side, {
+  OccurrenceMode mode = OccurrenceMode.wiring,
+}) => Device(
+  id: id,
+  componentId: 'component_$id',
+  functionId: 'function_$id',
+  position: at,
+  mode: mode,
+  symbol: PortBlockSpec(
+    width: 20,
+    height: 20,
+    ports: [
+      BlockPort(
+        id: 'port',
+        terminalId: 'terminal_$id',
+        side: side,
+        fraction: .5,
+      ),
+    ],
+  ),
+);
+
+({Sheet sheet, Map<String, Vec2> positions}) movingCornerCrossing({
+  required bool created,
+}) {
+  final corners =
+      created
+          ? const [
+            ConnectionCorner(
+              id: 'end',
+              position: Vec2(400, 270),
+              orientation: CornerOrientation.topRight,
+            ),
+            ConnectionCorner(
+              id: 'drop',
+              position: Vec2(400, 340),
+              orientation: CornerOrientation.topRight,
+            ),
+          ]
+          : const [
+            ConnectionCorner(id: 'drop', position: Vec2(280, 250)),
+            ConnectionCorner(id: 'top', position: Vec2(340, 100)),
+            ConnectionCorner(
+              id: 'bottom',
+              position: Vec2(340, 500),
+              orientation: CornerOrientation.bottomLeft,
+            ),
+          ];
+  final delta = created ? const Vec2(-60, -140) : const Vec2(60, -50);
+  return (
+    sheet: Sheet(
+      id: 'sheet',
+      name: 'Crossing',
+      number: '1',
+      showFrame: false,
+      devices: [
+        block('a', const Vec2(120, 200), PortSide.right),
+        block('b', const Vec2(600, 200), PortSide.left),
+        if (created) block('d', const Vec2(340, 500), PortSide.top),
+      ],
+      corners: corners,
+      wires: [
+        Wire(
+          id: 'ab',
+          from: const TerminalRef(deviceId: 'a', portId: 'port'),
+          to: const TerminalRef(deviceId: 'b', portId: 'port'),
+        ),
+        Wire(
+          id: 'cd',
+          from:
+              created
+                  ? const CornerRef(cornerId: 'end', portId: 'a')
+                  : const CornerRef(cornerId: 'top', portId: 'b'),
+          to:
+              created
+                  ? const TerminalRef(deviceId: 'd', portId: 'port')
+                  : const CornerRef(cornerId: 'bottom', portId: 'a'),
+        ),
+      ],
+    ),
+    positions: {for (final c in corners) c.id: c.position + delta},
+  );
+}

@@ -88,6 +88,7 @@ Future<void> _mount(WidgetTester tester, EditorController app) async {
               controller: app.viewport,
               onSelectionChanged: app.select,
               onMoveDevices: app.moveDevices,
+              onMoveSelection: app.moveSelection,
               onPlaceDevice: app.placeDevice,
               previewWireInsertion: app.previewWireInsertion,
               onConnect: app.connect,
@@ -118,6 +119,278 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final item in ['device', 'continuation', 'corner']) {
+    testWidgets(
+      'a $item drag marks both automatic changes before a refused drop',
+      (tester) async {
+        final original = testProject(
+          id: 'p',
+          name: 'Preview',
+          pages: [
+            Sheet(
+              id: 's',
+              number: '1',
+              name: 'Sheet',
+              showFrame: false,
+              devices: [
+                if (item == 'device')
+                  testBuiltin(
+                    id: 'm',
+                    kind: DeviceKind.breaker,
+                    designation: '-Q1',
+                    position: const Vec2(300, 150),
+                  ),
+                testBuiltin(
+                  id: 'b',
+                  kind: DeviceKind.breaker,
+                  designation: '-Q2',
+                  position: const Vec2(300, 500),
+                ),
+                testBuiltin(
+                  id: 'c',
+                  kind: DeviceKind.breaker,
+                  designation: '-Q3',
+                  position: const Vec2(600, 500),
+                ),
+              ],
+              continuations: [
+                if (item == 'continuation')
+                  const ContinuationMarker(
+                    id: 'm',
+                    linkId: 'link',
+                    direction: PortSide.bottom,
+                    position: Vec2(300, 150),
+                  ),
+              ],
+              corners: [
+                if (item == 'corner')
+                  const ConnectionCorner(id: 'm', position: Vec2(300, 150)),
+              ],
+            ),
+          ],
+        ).copyWith(
+          continuationLinks: [
+            if (item == 'continuation')
+              const ContinuationLink(id: 'link', label: 'L'),
+          ],
+        );
+        final app = _editor(original);
+        await _mount(tester, app);
+        final pointer = await tester.startGesture(const Offset(300, 150));
+        await pointer.moveTo(const Offset(600, 150));
+        await tester.pump();
+        expect(find.textContaining('− Zanikající spoje (1)'), findsOneWidget);
+        expect(find.textContaining('+ Nové spoje (1)'), findsOneWidget);
+        final added = <Rect>[], removed = <Rect>[];
+        expect(
+          find
+              .descendant(
+                of: find.byType(SchematicCanvas),
+                matching: find.byType(CustomPaint),
+              )
+              .first,
+          paints..everything((method, args) {
+            if (method == #drawPath) {
+              final color = (args.last as Paint).color.toARGB32();
+              final path = args.first as Path;
+              if (color == 0xffc62828) removed.add(path.getBounds());
+              if (color == 0xff008362) added.add(path.getBounds());
+            }
+            return true;
+          }),
+        );
+        expect(removed.length, greaterThan(1));
+        expect(removed.map((r) => r.left), everyElement(300));
+        expect(added.single.left, 600);
+        expect(added.single.bottom, 490);
+        expect(app.project, same(original));
+        expect(app.canUndo, isFalse);
+        await pointer.up();
+        await tester.pump();
+        expect(app.status, contains('přerušila stávající spojení'));
+        expect(app.project, same(original));
+        expect(app.canUndo, isFalse);
+        expect(find.byKey(const ValueKey('move-preview')), findsNothing);
+      },
+    );
+  }
+
+  testWidgets(
+    'a group drag keeps the gap between the corner and the moved wire',
+    (tester) async {
+      final source = _project().pages.single;
+      final sheet = source.copyWith(
+        devices: [
+          source.devices.first.copyWith(
+            position: const Vec2(100, 200),
+            rotation: 270,
+          ),
+          source.devices.last.copyWith(
+            position: const Vec2(500, 200),
+            rotation: 270,
+          ),
+        ],
+        corners: const [ConnectionCorner(id: 'turn', position: Vec2(330, 250))],
+        wires: [Wire(id: 'manual', from: _a, to: _b)],
+      );
+      final project = testProject(id: 'p', name: 'Group move', pages: [sheet]);
+      final app = _editor(project)..select({'q', 'k', 'turn'});
+      await _mount(tester, app);
+      final drag = await tester.startGesture(const Offset(100, 200));
+      await drag.moveTo(const Offset(100, 150));
+      await tester.pump();
+      expect(
+        find.textContaining('Roh by přerušil původní vodič'),
+        findsNothing,
+      );
+      expect(find.textContaining('Zanikající spoje'), findsNothing);
+      expect(find.textContaining('Nové spoje'), findsNothing);
+      expect(app.project, same(project));
+      await drag.up();
+      await tester.pump();
+      expect(app.project.revision, 1, reason: app.status);
+      expect(app.sheet.devices.map((d) => d.position), const [
+        Vec2(100, 150),
+        Vec2(500, 150),
+      ]);
+      expect(app.sheet.corners.single.position, const Vec2(330, 200));
+      expect(app.sheet.wires.single.joins(_a, _b), isTrue);
+      final nets = ConnectivityIndex.build(app.project);
+      expect(nets.connected(nets.portNodes[_a]!, nets.portNodes[_b]!), isTrue);
+      expect(
+        SheetRouting(app.sheet).route(app.sheet.wires.single).points,
+        const [Vec2(110, 150), Vec2(490, 150)],
+      );
+    },
+  );
+
+  for (final ambiguous in [false, true]) {
+    testWidgets(
+      'no_route warnings select an empty path only on a unique hit, ambiguous $ambiguous',
+      (tester) async {
+        final source = _project(x: 300, blocked: true).pages.single;
+        final sheet = source.copyWith(
+          devices: [
+            source.devices.first,
+            source.devices[1].copyWith(position: const Vec2(300, 200000)),
+            source.devices.last.copyWith(
+              position: const Vec2(300, 300),
+              mode: OccurrenceMode.reference,
+            ),
+            if (ambiguous) ...[
+              testBuiltin(
+                id: 'left',
+                kind: DeviceKind.breaker,
+                designation: '-Q2',
+                position: const Vec2(100, 300),
+                rotation: 270,
+              ),
+              testBuiltin(
+                id: 'right',
+                kind: DeviceKind.breaker,
+                designation: '-Q3',
+                position: const Vec2(200000, 300),
+                rotation: 270,
+              ),
+            ],
+          ],
+          wires: [
+            Wire(id: 'long', from: _a, to: _b),
+            if (ambiguous)
+              Wire(
+                id: 'cross',
+                from: const TerminalRef(deviceId: 'left', portId: 'out'),
+                to: const TerminalRef(deviceId: 'right', portId: 'in'),
+              ),
+          ],
+        );
+        final project = testProject(id: 'p', name: 'Warning', pages: [sheet]);
+        final app = _editor(project);
+        await _mount(tester, app);
+        for (final wire in sheet.wires) {
+          final route = SheetRouting(sheet).route(wire);
+          expect(route.points, isEmpty);
+          expect(route.conflict, const Vec2(300, 300));
+        }
+        await tester.tapAt(const Offset(300, 230));
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+        await tester.pump();
+        expect(app.project, same(project));
+        await tester.tapAt(const Offset(306, 300));
+        await tester.pump();
+        expect(app.selectedIds, isEmpty);
+        if (ambiguous) {
+          expect(app.status, contains('více vodičů'));
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+        await tester.pump();
+        if (ambiguous) {
+          expect(app.project, same(project));
+        } else {
+          expect(app.sheet.wires, isEmpty);
+          expect(app.sheet.devices, hasLength(3));
+          app.undo();
+          expect(app.sheet.wires.single.id, 'long');
+        }
+      },
+    );
+  }
+
+  testWidgets('a long detour is marked as unverified only during the drag', (
+    tester,
+  ) async {
+    final source = _project(x: 300, blocked: true);
+    final sheet = source.pages.single;
+    final project = source.copyWith(
+      pages: [
+        sheet.copyWith(
+          devices: [
+            sheet.devices.first,
+            sheet.devices[1].copyWith(position: const Vec2(300, 14000)),
+            sheet.devices.last.copyWith(position: const Vec2(300, 7000)),
+          ],
+          wires: [Wire(id: 'long', from: _a, to: _b)],
+        ),
+      ],
+    );
+    final app = _editor(project);
+    await _mount(tester, app);
+    final pointer = await tester.startGesture(const Offset(300, 150));
+    await pointer.moveTo(const Offset(300, 180));
+    await tester.pump();
+    expect(find.textContaining('Neověřená trasa'), findsOneWidget);
+    expect(app.project, same(project));
+    await pointer.up();
+    await tester.pump();
+    expect(find.textContaining('Neověřená trasa'), findsNothing);
+    expect(app.project.revision, 1, reason: app.status);
+    final route = SheetRouting(app.sheet).route(app.sheet.wires.single);
+    expect(route.conflict, isNull);
+    expect(route.unverified, isFalse);
+    expect(route.points.length, greaterThan(2));
+  });
+
+  testWidgets('dragging back clears the warning before release', (
+    tester,
+  ) async {
+    final app = _editor(_project(x: 300));
+    await _mount(tester, app);
+    final pointer = await tester.startGesture(const Offset(300, 150));
+    await pointer.moveTo(const Offset(460, 150));
+    await tester.pump();
+    expect(find.textContaining('Zanikající spoje'), findsOneWidget);
+    expect(find.textContaining('Nové spoje'), findsNothing);
+    await pointer.moveTo(const Offset(300, 210));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('move-preview')), findsNothing);
+    await pointer.up();
+    await tester.pump();
+    expect(app.sheet.devices.first.position, const Vec2(300, 210));
+    expect(AutoConnect.automaticWires(app.sheet).single.joins(_a, _b), isTrue);
+    expect(app.undoHistory, hasLength(1));
+  });
 
   test('assistant resolves terminal names and reports the nets in preview', () {
     final project = _project();
@@ -169,17 +442,57 @@ void main() {
     }
   });
 
-  test('assistant and editor reject the same blocked route', () {
+  test('assistant, wire preview and editor take the same detour', () {
     final project = _project(blocked: true);
     final proposal = AssistantService().fromActions(
       [_connect],
       project: project,
       sheetId: 's',
     );
+    expect(proposal.canApply, isTrue, reason: proposal.message);
+    final preview = proposal.preview(project);
+    final sheet = preview.pages.single;
+    final wire = sheet.wires.single;
+    final route = SheetRouting(sheet).route(wire);
+    expect(route.conflict, isNull);
+    expect(route.points.length, greaterThan(4));
+    expect(wire.waypoints, _via);
+    final transient = SheetRouting.previewConnection(
+      project.pages.single,
+      _a,
+      const Vec2(500, 490),
+      to: _b,
+      via: _via,
+    );
+    expect(transient.unverified, isFalse);
+    expect(transient.points, route.points);
+    final engine = ProjectEngine(project)..execute(proposal.commands);
+    expect(engine.project.toJson(), preview.toJson());
+    final app = _editor(project)..connect(_a, _b, _via);
+    expect(
+      app.resolver.wirePath(app.sheet, app.sheet.wires.single),
+      route.points,
+    );
+    expect(app.undoHistory, hasLength(1));
+  });
+
+  test('assistant and editor reject the same blocked waypoint', () {
+    final project = _project(blocked: true);
+    const via = [Vec2(300, 300), Vec2(400, 300), Vec2(500, 300)];
+    final proposal = AssistantService().fromActions(
+      [
+        {
+          ..._connect,
+          'via': [for (final p in via) p.toJson()],
+        },
+      ],
+      project: project,
+      sheetId: 's',
+    );
     expect(proposal.code, 'no_route');
     expect(proposal.message, contains('Posuňte přístroj'));
     expect(proposal.preview(project), same(project));
-    final app = _editor(project)..connect(_a, _b, _via);
+    final app = _editor(project)..connect(_a, _b, via);
     expect(app.status, proposal.message);
     expect(app.project, same(project));
     expect(app.canUndo, isFalse);

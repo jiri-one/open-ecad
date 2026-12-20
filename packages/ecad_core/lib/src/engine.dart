@@ -78,7 +78,7 @@ class ProjectEngine {
       );
     }
     final revision = _nextRevision();
-    final draft = _Draft(_project);
+    final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command);
     }
@@ -159,13 +159,16 @@ class ProjectEngine {
 /// The working copy of one transaction. Commands edit it in place, so a batch
 /// of small edits copies each touched collection once rather than per command.
 class _Draft {
-  _Draft(this._project) : _name = _project.name, _pages = [..._project.pages] {
+  _Draft(this._project, {required this.batch})
+    : _name = _project.name,
+      _pages = [..._project.pages] {
     for (final (index, sheet) in _pages.indexed) {
       _pageIndex.putIfAbsent(sheet.id, () => index);
     }
   }
 
   final EcadProject _project;
+  final bool batch;
   String _name;
   String? _description;
   late final _articles = _Items(_project.articles, (v) => v.id);
@@ -207,7 +210,7 @@ class _Draft {
     if (index == null) {
       throw missingSheet(id);
     }
-    return _edited[index] ??= _SheetDraft(_pages[index], cornerCuts);
+    return _edited[index] ??= _SheetDraft(_pages[index], cornerCuts, batch);
   }
 
   void apply(EcadCommand command) {
@@ -266,14 +269,10 @@ class _Draft {
       case DeleteMountingLayout():
         _remove(_layouts, command.layoutId);
       case AddConnectionCorner():
-        _add(
-          _sheet(command.sheetId).corners,
-          command.corner,
-          command.corner.id,
-        );
-        _sheet(
-          command.sheetId,
-        ).insertCorner(command.corner, command.splitWireId);
+        final draft = _sheet(command.sheetId);
+        final original = draft.build();
+        _add(draft.corners, command.corner, command.corner.id);
+        draft.insertCorner(original, command.corner, command.splitWireId);
       case UpdateConnectionCorner():
         _sheet(
           command.sheetId,
@@ -297,27 +296,14 @@ class _Draft {
       case UpdateWire():
         _sheet(command.sheetId).updateWire(command.wire);
       case UpdateSheet():
-        final before = {
-          for (final corner in _sheet(command.sheet.id).corners.toList())
-            corner.id: corner,
-        };
-        var replacement = command.sheet;
-        for (final corner in command.sheet.corners) {
-          final previous = before[corner.id];
-          if (previous == null ||
-              previous.position != corner.position ||
-              previous.orientation != corner.orientation) {
-            replacement = replacement.copyWith(
-              wires: insertCornerIntoWires(
-                replacement,
-                corner,
-                command.splitWireIds[corner.id]!,
-                cornerCuts,
-              ),
-            );
-          }
-        }
-        _pages[_pageIndex[command.sheet.id]!] = replacement;
+        final original = _sheet(command.sheet.id).build();
+        _pages[_pageIndex[command.sheet.id]!] = applyCornerChanges(
+          original,
+          command.sheet,
+          (id) => command.splitWireIds[id]!,
+          cornerCuts,
+          deferCrossings: batch,
+        );
         _edited.remove(_pageIndex[command.sheet.id]);
       case DeleteSheet():
         _sheet(command.sheetId);
@@ -633,10 +619,11 @@ class _Draft {
 
 /// A sheet whose collections are copied on first use and then edited in place.
 class _SheetDraft {
-  _SheetDraft(this._sheet, this._cornerCuts);
+  _SheetDraft(this._sheet, this._cornerCuts, this._batch);
 
   final Sheet _sheet;
   final List<CornerCut> _cornerCuts;
+  final bool _batch;
   String? name;
   SheetType? type;
   FrameChoice? frame;
@@ -779,7 +766,8 @@ class _SheetDraft {
   }
 
   void changeCorner(ConnectionCorner corner, String splitWireId) {
-    final before = {for (final c in corners.toList()) c.id: c};
+    final original = build();
+    final before = {for (final c in original.corners) c.id: c};
     _Draft._replace(corners, corner, corner.id);
     final after = {...before, corner.id: corner};
     final deviceMap = {for (final d in devices.toList()) d.id: d};
@@ -800,16 +788,22 @@ class _SheetDraft {
         ),
       );
     }
-    insertCorner(corner, splitWireId);
+    insertCorner(original, corner, splitWireId);
   }
 
-  void insertCorner(ConnectionCorner corner, String splitWireId) {
+  void insertCorner(
+    Sheet original,
+    ConnectionCorner corner,
+    String splitWireId,
+  ) {
     final previous = wires.toList();
     final next = insertCornerIntoWires(
-      build(),
+      original,
+      previous,
       corner,
       splitWireId,
       _cornerCuts,
+      deferCrossings: _batch,
     );
     if (previous.length == next.length &&
         previous.indexed.every(

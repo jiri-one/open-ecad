@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+part of 'sheet_routing.dart';
+
+class _Budget {
+  _Budget(this.remaining);
+  int remaining;
+  bool truncated = false;
+}
+
+class _Step {
+  _Step(
+    this.point,
+    this.direction,
+    this.cost,
+    this.estimate,
+    this.order,
+    this.previous,
+  );
+
+  final Vec2 point, direction;
+  final double cost, estimate;
+  final int order;
+  final _Step? previous;
+
+  int compareTo(_Step other) {
+    final total = (cost + estimate).compareTo(other.cost + other.estimate);
+    if (total != 0) return total;
+    final nearer = estimate.compareTo(other.estimate);
+    return nearer != 0 ? nearer : order.compareTo(other.order);
+  }
+
+  List<Vec2> path() {
+    final points = <Vec2>[];
+    for (_Step? s = this; s != null; s = s.previous) {
+      points.add(s.point);
+    }
+    return points.reversed.toList();
+  }
+}
+
+class _GridRouter {
+  _GridRouter(this.corridor, this.budget);
+
+  final _Corridor corridor;
+  final _Budget budget;
+  static const _grid = 10.0;
+  static const _bend = 30.0;
+  static const _crossing = 60.0;
+  static const _directions = [Vec2(0, -1), Vec2(1, 0), Vec2(0, 1), Vec2(-1, 0)];
+
+  Iterable<List<Vec2>> routes(Map<String, RouteBox> bodies) sync* {
+    final wire = corridor.wire;
+    final starts =
+        _leads(corridor.start, bodies[wire.from.ownerId], true).iterator;
+    final ends = _leads(corridor.end, bodies[wire.to.ownerId], false).iterator;
+    final left = <List<Vec2>>[], right = <List<Vec2>>[];
+    while (budget.remaining > 0) {
+      final moreStarts = starts.moveNext(), moreEnds = ends.moveNext();
+      if (!moreStarts && !moreEnds) return;
+      if (moreStarts) left.add(starts.current);
+      if (moreEnds) right.add(ends.current);
+      if (left.isEmpty || right.isEmpty) return;
+      for (final (start, end) in [
+        if (moreStarts)
+          for (final end in right) (left.last, end),
+        if (moreEnds)
+          for (final start in left)
+            if (!moreStarts || start != left.last) (start, right.last),
+      ]) {
+        if (budget.remaining <= 0) return;
+        budget.remaining--;
+        final path = _join(start, end);
+        if (path != null) yield path;
+      }
+    }
+  }
+
+  List<Vec2>? _join(List<Vec2> start, List<Vec2> end) {
+    final via = corridor.wire.waypoints;
+    final first = _onLead(start, via);
+    final last = via.length - _onLead(end, via.reversed);
+    final anchors = [if (first < last) ...via.sublist(first, last), end.last];
+    for (final p in anchors) {
+      final point = _bounds(p, p);
+      corridor.include(point);
+      if (corridor.obstacles.obstruction(p, p, point, null, null) != null) {
+        return null;
+      }
+    }
+    final path = [...start];
+    Vec2 heading(List<Vec2> run) =>
+        run.length < 2
+            ? Vec2.zero
+            : WireRouter.direction(run[run.length - 2], run.last);
+    for (final (i, target) in anchors.indexed) {
+      if (target == path.last) continue;
+      final leg = _leg(
+        path.last,
+        target,
+        heading(path),
+        i == anchors.length - 1 ? heading(end) : Vec2.zero,
+      );
+      if (leg == null) return null;
+      path.addAll(leg.skip(1));
+    }
+    path.addAll(end.reversed.skip(1));
+    return List.unmodifiable(WireRouter.simplify(path));
+  }
+
+  static int _onLead(List<Vec2> lead, Iterable<Vec2> points) {
+    var count = 0, i = 1;
+    var start = lead.first;
+    for (final p in points) {
+      while (i < lead.length && !WireRouter.onSegment(start, lead[i], p)) {
+        start = lead[i++];
+      }
+      if (i == lead.length) break;
+      start = p;
+      count++;
+    }
+    return count;
+  }
+
+  Iterable<List<Vec2>> _leads(
+    WireTerminal terminal,
+    RouteBox? body,
+    bool first,
+  ) sync* {
+    final p = terminal.point, dir = terminal.direction;
+    if (dir == Vec2.zero) {
+      yield [p];
+      return;
+    }
+    final vertical = dir.x == 0;
+    final sign = vertical ? dir.y : dir.x;
+    final origin = (vertical ? p.y : p.x) * sign;
+    final edge =
+        body == null
+            ? origin
+            : vertical
+            ? (sign > 0 ? body.bottom : -body.top)
+            : (sign > 0 ? body.right : -body.left);
+    final line =
+        math.max(
+          ((origin + _eps) / _grid).floor() + 1,
+          ((edge - _eps) / _grid).ceil(),
+        ) *
+        _grid *
+        sign;
+    final base = vertical ? Vec2(p.x, line) : Vec2(line, p.y);
+    for (var extra = 0.0; extra <= 640; extra += _grid) {
+      final exit = base + dir * extra;
+      final pass =
+          first
+              ? corridor.check(p, exit, first: true)
+              : corridor.check(exit, p, last: true);
+      if (pass.hit != null) return;
+      final near = exit.snapped(_grid);
+      if (near.distanceTo(exit) <= _eps) {
+        yield [p, exit];
+        return;
+      }
+      final delta = exit - near;
+      final far = near + Vec2(delta.x.sign, delta.y.sign) * _grid;
+      for (final point in [near, far]) {
+        if (budget.remaining <= 0) return;
+        budget.remaining--;
+        if (corridor.check(exit, point).hit == null) yield [p, exit, point];
+      }
+    }
+  }
+
+  List<Vec2>? _leg(Vec2 from, Vec2 to, Vec2 heading, Vec2 exit) {
+    final span = _bounds(from, to);
+    for (final margin in [40.0, 120.0, 320.0, 640.0]) {
+      final window = RouteBox(
+        span.left - margin,
+        span.top - margin,
+        span.right + margin,
+        span.bottom + margin,
+      );
+      final result = _search(from, to, heading, exit, window);
+      if (result != null || budget.remaining <= 0) return result;
+    }
+    return null;
+  }
+
+  List<Vec2>? _search(
+    Vec2 from,
+    Vec2 to,
+    Vec2 heading,
+    Vec2 exit,
+    RouteBox window,
+  ) {
+    double estimate(Vec2 p, Vec2 incoming) {
+      final dx = to.x - p.x, dy = to.y - p.y;
+      if (dx == 0 && dy == 0) return 0;
+      final x = Vec2(dx.sign, 0), y = Vec2(0, dy.sign);
+      // Even a detour must include a step along each required axis.
+      double turns(Vec2 first, Vec2 last) =>
+          (incoming != Vec2.zero && incoming != first ? _bend : 0) +
+          (exit != Vec2.zero && -exit != last ? _bend : 0);
+      final bends =
+          dx == 0
+              ? turns(y, y)
+              : dy == 0
+              ? turns(x, x)
+              : _bend + math.min(turns(x, y), turns(y, x));
+      return dx.abs() + dy.abs() + bends;
+    }
+
+    var order = 0;
+    final frontier = SplayTreeSet<_Step>((a, b) => a.compareTo(b));
+    final costs = <(Vec2, Vec2), double>{(from, heading): 0};
+    frontier.add(
+      _Step(from, heading, 0, estimate(from, heading), order++, null),
+    );
+    while (frontier.isNotEmpty && budget.remaining > 0) {
+      final current = frontier.first;
+      frontier.remove(current);
+      final p = current.point;
+      final previous = current.direction;
+      if (current.cost != costs[(p, previous)]) continue;
+      budget.remaining--;
+      if (p == to) return current.path();
+      for (final next in _neighbours(p, to)) {
+        if (next.x < window.left ||
+            next.x > window.right ||
+            next.y < window.top ||
+            next.y > window.bottom)
+          continue;
+        final direction = WireRouter.direction(p, next);
+        if (direction == -previous || (next == to && direction == exit))
+          continue;
+        final bend = previous != Vec2.zero && direction != previous;
+        final turnAtEnd = next == to && exit != Vec2.zero && direction != -exit;
+        var cost =
+            current.cost +
+            p.distanceTo(next) +
+            (bend ? _bend : 0) +
+            (turnAtEnd ? _bend : 0);
+        final known = costs[(next, direction)] ?? double.infinity;
+        if (cost >= known) continue;
+        final pass = corridor.check(p, next);
+        if (pass.hit != null) continue;
+        cost += pass.crossings * _crossing;
+        if (cost >= known) continue;
+        costs[(next, direction)] = cost;
+        frontier.add(
+          _Step(
+            next,
+            direction,
+            cost,
+            estimate(next, direction),
+            order++,
+            current,
+          ),
+        );
+      }
+    }
+    return null;
+  }
+
+  static Iterable<Vec2> _neighbours(Vec2 p, Vec2 goal) sync* {
+    final d = goal - p;
+    if (d.x.abs() < _grid && d.y.abs() < _grid) {
+      if (d.x == 0 || d.y == 0) {
+        yield goal;
+      } else {
+        yield Vec2(goal.x, p.y);
+        yield Vec2(p.x, goal.y);
+      }
+    }
+    if (p.x % _grid != 0 || p.y % _grid != 0) {
+      if (p.x % _grid != 0) {
+        yield Vec2((p.x / _grid).floor() * _grid, p.y);
+        yield Vec2((p.x / _grid).ceil() * _grid, p.y);
+      }
+      if (p.y % _grid != 0) {
+        yield Vec2(p.x, (p.y / _grid).floor() * _grid);
+        yield Vec2(p.x, (p.y / _grid).ceil() * _grid);
+      }
+      return;
+    }
+    for (final dir in _directions) {
+      yield p + dir * _grid;
+    }
+  }
+}

@@ -149,6 +149,7 @@ void main() {
           'to': const TerminalRef(deviceId: 'b', portId: 'top').toJson(),
           'via': [
             {'x': 100, 'y': y},
+            if (y == 200) {'x': 200, 'y': y},
             {'x': 300, 'y': y},
           ],
         };

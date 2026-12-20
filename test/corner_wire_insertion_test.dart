@@ -66,10 +66,19 @@ void main() {
         app.viewport.reset();
         await tester.pumpAndSettle();
         if (drag) {
-          await tester.dragFrom(
+          final pointer = await tester.startGesture(
             ui.at(tester, const Vec2(400, 340)),
-            const Offset(0, -40),
           );
+          await pointer.moveTo(ui.at(tester, const Vec2(400, 300)));
+          await tester.pump();
+          expect(
+            find.textContaining('Roh by přerušil původní vodič'),
+            findsOneWidget,
+          );
+          expect(find.textContaining('− Zanikající spoje (1)'), findsOneWidget);
+          expect(find.textContaining('+ Nové spoje (1)'), findsOneWidget);
+          expect(app.project, same(project));
+          await pointer.up();
         } else {
           app.setCornerTool(CornerOrientation.topLeft);
           await tester.pump();

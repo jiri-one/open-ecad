@@ -22,19 +22,19 @@ During early development the format may change without backward compatibility.
 
 Symbol positions refer to their centres. Rotations are measured in degrees
 clockwise on screen. Wires follow moved or rotated symbols because they
-reference device IDs and named ports. For manual wires, `WireRouter` uses the
-terminal directions and waypoints to compute the orthogonal path shared by
-the editor and exports. It tries to avoid the two connected symbols. Routing
-assumes 90° rotations. Overlapping symbols or other rotation angles can
-produce imperfect routes.
+reference device IDs and named ports. Routing assumes 90° rotations.
 
-`SheetRouting` then checks that the path follows both terminal directions and
-visits the stored waypoints in order. It checks each segment for collisions
-with devices and continuation markers across the sheet. It does not search
-for a detour around other devices. If a new or reconnected manual wire has
-a route conflict, the engine rejects the transaction with `no_route`. If a
-move blocks an existing manual wire with unchanged endpoints, the wire stays
-connected and `validateProject` reports a `no_route` warning.
+`WireRouter` proposes a simple orthogonal route. `SheetRouting` reserves
+clear routes first. It uses a bounded A* search on a 10-unit grid to route
+blocked wires through their waypoints in order. Each segment must clear
+symbol bodies, other pins and corner arms. Wires can cross at right angles
+without connecting. The editor and exports use the same routes.
+
+If a new or reconnected manual wire has a route conflict, the engine rejects
+the transaction with `no_route`. If a move blocks an existing manual wire with
+unchanged endpoints, the wire stays connected and `validateProject` reports
+a `no_route` warning. A conflicted route reserves no space for routing other
+wires. The route can have an empty point list when the search limit is reached.
 
 Each sheet also has
 `width`, `height`, `frame`, `documentFields`, an optional 1-based `sourcePage`, and a `graphics`
@@ -174,10 +174,10 @@ Deleting devices removes their attached wires in the same transaction.
 `moveDevices`, `updateDevice` and `updateDevices` adjust manual waypoints near
 a moved or rotated terminal in the same revision. Each command adjusts a wire
 only once, even if it moves both ends. If both ends move by the same offset
-without changing direction, all waypoints move with them. The drawn path can
-bypass a waypoint to avoid a connected symbol or reach a terminal from the
-correct side. The waypoint stays in the document. In this case,
-`validateProject` reports `wire_waypoints_bypassed` as well as `no_route`.
+without changing direction, all waypoints move with them. If a move makes a
+waypoint unreachable, it stays in the document. When the diagnostic path
+bypasses a waypoint, `validateProject` reports `wire_waypoints_bypassed` as
+well as `no_route`.
 
 `setSheetType` accepts `sheetId` and `sheetType`, for example
 `{"type": "setSheetType", "sheetId": "sheet_control", "sheetType": "singleLine"}`.

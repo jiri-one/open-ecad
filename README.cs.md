@@ -199,18 +199,31 @@ spoj zruší. Hotový vodič včetně všech lomů vrátíte jediným krokem zp�
 
 Protilehlé vývody se mohou propojit automaticky, pokud je mezi nimi volná
 vodorovná nebo svislá cesta. Ruční vodiče zůstanou připojené i při přesunu
-nebo otočení přístroje. Při tažení náhled upravuje lomové body stejně jako
-při dokončení přesunu.
+nebo otočení přístroje. Vodiče vycházejí z vývodů směrem ven a lomí se
+v pravém úhlu. Trasování počítá s otáčením po 90°.
 
-Vodiče vycházejí z vývodů směrem ven a lomí se v pravém úhlu. Trasování počítá
-s otáčením po 90°. Editor kontroluje celou trasu včetně obou výjezdů.
-Obchvat kolem dalších přístrojů automaticky nehledá.
+Pokud je jednoduchá trasa volná, editor ji ponechá. Když ji zablokuje
+překážka, hledá obchvat přes zadané lomové body v původním pořadí.
+Kontroluje celou trasu včetně obou výjezdů. Vodiče se mohou křížit bez
+elektrického spojení.
 
-Když editor nenajde trasu pro nový vodič, hlášení ve stavovém řádku začíná
-větou „Pro vodič nelze najít volnou trasu.“ Na příkazové řádce se zobrazí kód
-`no_route`. Posuňte přístroj nebo veďte vodič přes jiné lomové body. Zablokovaný
-ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF ho poznáte
-podle červené čáry a vykřičníku v místě problému.
+Při tažení přístroje, pokračovacího markeru nebo spojovacího rohu uvidíte
+náhled změn. Znaménko **−** označuje spoje, které by zanikly. Znaménko **+**
+označuje nové spoje. Náhled zahrnuje i automatické spoje.
+Hlášení **Neověřená trasa** znamená, že editor potřebuje na kontrolu trasy
+víc času. Po puštění kontrolu dokončí a odmítne přesun, který by nechtěně
+rozdělil nebo propojil sítě.
+
+Editor hledá v omezeném okolí a po stanoveném počtu kroků hledání ukončí.
+Když nenajde trasu pro nový vodič, hlášení ve stavovém řádku začíná větou
+„Pro vodič nelze najít volnou trasu.“ Na příkazové řádce se zobrazí kód
+`no_route`. Posuňte přístroj nebo veďte vodič přes jiné lomové body.
+
+Zablokovaný ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF
+označuje místo problému červený vykřičník. Kliknutím na něj v editoru
+vyberete vodič, i když jeho čára není vidět. Pokud kliknutím zasáhnete
+i další vykřičník nebo čáru jiného vodiče, editor zobrazí upozornění
+a žádný vodič nevybere. Zkuste kliknout na volnou část vykřičníku.
 
 ### Vložení přístroje do vodiče
 
@@ -221,9 +234,12 @@ rozdělíte. Ručnímu vodiči zůstanou lomové body na příslušných straná
 U automatického spoje vzniknou dva nové automatické spoje. Jeden krok zpět
 odstraní přístroj a obnoví původní spoj.
 
-Vložení spojovacího rohu do ručního vodiče přeruší původní průchozí spoj.
-Zůstanou jen návaznosti ve směrech obou ramen rohu. Vložení rohu i přepojení
-vrátíte společně jedním krokem zpět.
+Chcete-li přerušit ruční vodič, vložte jeden spojovací roh nebo ho přetáhněte
+samostatně. Střed rohu umístěte přímo na rovný úsek stojícího vodiče.
+Při přesunu s dalšími objekty roh vodič nikdy nepřeruší. Pokud místem puštění
+vede více vodičů, editor odmítne i přesun skupiny. Po přerušení zůstanou jen
+návaznosti ve směrech obou ramen rohu. Změnu polohy rohu i přepojení vrátíte
+společně jedním krokem zpět.
 
 ## Odkazy u přístrojů
 

@@ -3,6 +3,7 @@ import 'dart:typed_data' show Float32List;
 import 'dart:ui' as ui;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -11,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'drawing_graphics.dart';
 import 'layout_diagnostics.dart';
 import '../services/document_layout.dart';
+import '../widgets/diagnostic_text.dart';
 import '../services/frame_layout.dart';
 import 'drawing_cursor.dart';
 import 'middle_button_double_click.dart';
@@ -370,6 +372,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
   Set<String> _baseSelection = {};
   Map<String, Vec2> _moveOrigin = {};
   Map<String, Vec2> _previewPositions = {};
+  MovePreview? _movePreview;
   WireEndpoint? _wireStart;
   List<Vec2> _via = const [];
   WireEndpoint? _hoverPort;
@@ -571,31 +574,57 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
         _scene.occupancy.blocksMove(_previewPositions);
   }
 
+  String _connectionHint(MovePreview? move) {
+    if (move == null) return '';
+    return [
+      if (move.removed.isNotEmpty)
+        '− Zanikající spoje (${move.removed.length})',
+      if (move.added.isNotEmpty) '+ Nové spoje (${move.added.length})',
+      if (move.removed.any((wire) => !wire.isAutomatic))
+        'Roh by přerušil původní vodič',
+      if (move.unverified) 'Neověřená trasa · Ověří se po puštění',
+      if (move.problem case final problem?)
+        diagnosticCodeText(problem.code, problem.message),
+    ].join('   ');
+  }
+
   Widget _placementHint(
     BuildContext context,
     bool blocked, {
     bool inserting = false,
+    String connections = '',
   }) {
     final colors = Theme.of(context).colorScheme;
+    final text = [
+      if (inserting)
+        'Klik vloží do vodiče'
+      else if (blocked)
+        'OBSAZENO · Zvolte volné místo'
+      else if (widget.pastePreview != null)
+        'Kliknutím vložit · ${widget.shortcuts.labelFor(EditorCommand.cancelTool)} zrušit',
+      if (connections.isNotEmpty) connections,
+    ].join('\n');
     return Positioned(
       left: 12,
       top: 12,
       child: IgnorePointer(
-        child: Card(
-          color: blocked ? colors.errorContainer : null,
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(
-              inserting
-                  ? 'Klik vloží do vodiče'
-                  : blocked
-                  ? 'OBSAZENO · Zvolte volné místo'
-                  : 'Kliknutím vložit · ${widget.shortcuts.labelFor(EditorCommand.cancelTool)} zrušit',
-              style: blocked ? TextStyle(color: colors.onErrorContainer) : null,
-              key: ValueKey(
-                widget.pastePreview == null
-                    ? 'move-preview'
-                    : 'clipboard-preview',
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: math.max(0, _viewport.width - 24),
+          ),
+          child: Card(
+            color: blocked ? colors.errorContainer : null,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(
+                text,
+                style:
+                    blocked ? TextStyle(color: colors.onErrorContainer) : null,
+                key: ValueKey(
+                  widget.pastePreview == null
+                      ? 'move-preview'
+                      : 'clipboard-preview',
+                ),
               ),
             ),
           ),
@@ -794,6 +823,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     _marquee = null;
     _marqueeSelection = {};
     _previewPositions = {};
+    _movePreview = null;
     _moveOrigin = {};
     _drawingPreview = null;
     _wireStart = null;
@@ -887,21 +917,28 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     return result;
   }
 
-  Set<String> _wiresAt(Offset point) {
+  ({Set<String> ids, bool warning}) _wiresAt(Offset point) {
     final tolerance = 7 / _zoom;
     final hits = _Nearest<String>(tolerance);
+    var warning = false;
     final candidates = _scene.index.query(
       Rect.fromCircle(center: point, radius: tolerance),
     );
     for (final key in candidates) {
       if (!key.startsWith('w:')) continue;
       final id = key.substring(2);
+      if (_scene.conflicts[id] case final conflict?) {
+        if ((_offset(conflict) - point).distance <= _warningRadius) {
+          hits.add(id, 0);
+          warning = true;
+        }
+      }
       final points = _scene.wirePoints[id]!;
       for (var i = 1; i < points.length; i++) {
         hits.add(id, distanceToSegment(point, points[i - 1], points[i]));
       }
     }
-    return hits.items;
+    return (ids: hits.items, warning: warning);
   }
 
   String? _graphicAt(Offset point) {
@@ -1042,7 +1079,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
 
     if (!widget.readOnly && widget.mode == CanvasMode.wire) {
       final hits = _portsAt(world);
-      if (hits.length > 1 || (hits.isEmpty && _wiresAt(world).length > 1)) {
+      if (hits.length > 1 || (hits.isEmpty && _wiresAt(world).ids.length > 1)) {
         setState(_cancelGesture);
         widget.onPlacementError?.call(
           hits.isEmpty
@@ -1094,9 +1131,12 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       return;
     }
 
-    final wires = _wiresAt(world);
+    final hits = _wiresAt(world);
+    final wires = hits.ids;
     final deviceId =
-        _deviceAt(world) ?? (wires.isEmpty ? _graphicAt(world) : null);
+        hits.warning
+            ? null
+            : _deviceAt(world) ?? (wires.isEmpty ? _graphicAt(world) : null);
     if (deviceId != null) {
       if (!widget.readOnly &&
           widget.mode == CanvasMode.select &&
@@ -1190,10 +1230,14 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
               _moveOrigin.keys.any(_scene.graphics.containsKey)
                   ? _drawingPoint(world - _downWorld!)
                   : _snap(world - _downWorld!);
-          _previewPositions = {
+          final next = {
             for (final entry in _moveOrigin.entries)
               entry.key: Vec2(entry.value.x + delta.x, entry.value.y + delta.y),
           };
+          if (!mapEquals(next, _previewPositions)) {
+            _previewPositions = next;
+            _movePreview = null;
+          }
         case _DragKind.marquee:
           if ((event.localPosition - _downLocal!).distance < 3) return;
           _marquee = Rect.fromPoints(_downWorld!, world);
@@ -1325,6 +1369,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       _drag = _DragKind.none;
       _marquee = null;
       _previewPositions = {};
+      _movePreview = null;
       _moveOrigin = {};
       _drawingPreview = null;
     });
@@ -1371,15 +1416,14 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
             ? _referenceAt(world)
             : null;
     final continuationLink = _canInteract ? _continuationLinkAt(world) : null;
-    final device = _deviceAt(world) ?? _graphicAt(world);
+    final hits = reference == null && hoverAllowed ? _wiresAt(world) : null;
+    final device =
+        hits?.warning == true ? null : _deviceAt(world) ?? _graphicAt(world);
     final infoDevice =
         reference == null && hoverAllowed && _scene.devices.containsKey(device)
             ? device
             : null;
-    final wire =
-        reference == null && hoverAllowed && infoDevice == null
-            ? _wiresAt(world).singleOrNull
-            : null;
+    final wire = infoDevice == null ? hits?.ids.singleOrNull : null;
     final hoverLocal =
         wire != null || infoDevice != null ? event.localPosition : null;
     final port =
@@ -1563,6 +1607,12 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
         final selected =
             _drag == _DragKind.marquee ? _marqueeSelection : widget.selectedIds;
         final blocked = _blockedPreview;
+        if (_previewPositions.keys.any(
+          (id) => !_scene.graphics.containsKey(id),
+        )) {
+          _movePreview ??= MovePreview(widget.sheet, _previewPositions);
+        }
+        final connections = _connectionHint(_movePreview);
         final target =
             !widget.readOnly &&
                     widget.mode == CanvasMode.place &&
@@ -1704,6 +1754,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
                           showGrid: widget.showGrid,
                           selectedIds: selected,
                           previewPositions: _previewPositions,
+                          move: _movePreview,
                           marquee: _marquee,
                           placingCorner:
                               !widget.readOnly &&
@@ -1745,11 +1796,13 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
                               ),
                             if (widget.pastePreview != null ||
                                 blocked ||
+                                connections.isNotEmpty ||
                                 target != null)
                               _placementHint(
                                 context,
                                 blocked,
                                 inserting: target != null,
+                                connections: connections,
                               ),
                             if (_continuationFocus != null)
                               Positioned(
@@ -1800,6 +1853,8 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     );
   }
 }
+
+const _warningRadius = 7.0;
 
 class _Nearest<T> {
   _Nearest(this.distance);
@@ -1882,16 +1937,20 @@ class _Scene {
     }
     for (final wire in layout?.routes.keys ?? AutoConnect.wires(sheet)) {
       wires[wire.id] = wire;
-      final points =
-          layout?.routes[wire]?.map(_offset).toList() ?? route(wire, const {});
+      final route = SheetRouting(sheet).route(wire);
+      final points = route.points.map(_offset).toList();
       wirePoints[wire.id] = points;
-      if (points.isEmpty) continue;
+      if (points.isEmpty && route.conflict == null) continue;
       var bounds = points.fold<Rect>(
-        Rect.fromCircle(center: points.first, radius: 1),
+        Rect.fromCircle(
+          center: points.firstOrNull ?? _offset(route.conflict!),
+          radius: 1,
+        ),
         (rect, point) =>
             rect.expandToInclude(Rect.fromCircle(center: point, radius: 1)),
       );
-      if (SheetRouting(sheet).route(wire).missedWaypoint case final point?) {
+      if (route.conflict case final point?) {
+        conflicts[wire.id] = point;
         bounds = bounds.expandToInclude(
           Rect.fromCircle(center: _offset(point), radius: 1),
         );
@@ -1953,6 +2012,7 @@ class _Scene {
   final Map<String, Wire> wires = {};
   final Map<String, Rect> deviceBounds = {};
   final Map<String, List<Offset>> wirePoints = {};
+  final Map<String, Vec2> conflicts = {};
   final SpatialIndex<String> index = SpatialIndex();
 
   void dispose() {
@@ -1960,79 +2020,9 @@ class _Scene {
       visual.dispose();
     }
   }
-
-  /// Applies the same waypoint adjustment as the committed move, so the
-  /// preview cannot differ from the document after the drag ends.
-  List<Offset> route(Wire wire, Map<String, Vec2> positions) {
-    if (positions.isEmpty) {
-      return WireRouter.path(
-        wire,
-        devices,
-        markers,
-        corners,
-      ).map(_offset).toList();
-    }
-    final after = {
-      for (final d in devices.values)
-        d.id:
-            positions.containsKey(d.id)
-                ? d.copyWith(position: positions[d.id])
-                : d,
-    };
-    final afterMarkers = {
-      for (final m in markers.values)
-        m.id:
-            positions.containsKey(m.id)
-                ? m.copyWith(position: positions[m.id])
-                : m,
-    };
-    final afterCorners = {
-      for (final c in corners.values)
-        c.id: c.copyWith(position: positions[c.id]),
-    };
-    return WireRouter.path(
-      WireRouter.follow(
-        wire,
-        devices,
-        after,
-        beforeCorners: corners,
-        afterCorners: afterCorners,
-        beforeMarkers: markers,
-        afterMarkers: afterMarkers,
-      ),
-      after,
-      afterMarkers,
-      afterCorners,
-    ).map(_offset).toList();
-  }
-
-  WireTerminal? terminal(WireEndpoint reference, Map<String, Vec2> positions) {
-    if (positions.isEmpty) {
-      return WireRouter.endpoint(reference, devices, markers, corners);
-    }
-    return WireRouter.endpoint(
-      reference,
-      {
-        for (final d in devices.values)
-          d.id:
-              positions.containsKey(d.id)
-                  ? d.copyWith(position: positions[d.id])
-                  : d,
-      },
-      {
-        for (final m in markers.values)
-          m.id:
-              positions.containsKey(m.id)
-                  ? m.copyWith(position: positions[m.id])
-                  : m,
-      },
-      {
-        for (final c in corners.values)
-          c.id: c.copyWith(position: positions[c.id]),
-      },
-    );
-  }
 }
+
+enum _PreviewStroke { added, removed, unverified }
 
 class _SchematicPainter extends CustomPainter {
   _SchematicPainter({
@@ -2043,6 +2033,7 @@ class _SchematicPainter extends CustomPainter {
     required this.showGrid,
     required this.selectedIds,
     required this.previewPositions,
+    this.move,
     required this.marquee,
     required this.wireStart,
     this.via = const [],
@@ -2069,6 +2060,7 @@ class _SchematicPainter extends CustomPainter {
   final bool showGrid;
   final Set<String> selectedIds;
   final Map<String, Vec2> previewPositions;
+  final MovePreview? move;
   final Rect? marquee;
   final WireEndpoint? wireStart;
   final List<Vec2> via;
@@ -2120,12 +2112,6 @@ class _SchematicPainter extends CustomPainter {
             )
             .map((id) => '${scene.graphics.containsKey(id) ? 'g' : 'd'}:$id'),
       );
-      for (final wire in scene.wires.values) {
-        if (previewPositions.containsKey(wire.from.ownerId) ||
-            previewPositions.containsKey(wire.to.ownerId)) {
-          visible.add('w:${wire.id}');
-        }
-      }
     }
     final visibleGraphics =
         visible
@@ -2211,40 +2197,16 @@ class _SchematicPainter extends CustomPainter {
     for (final key in visible) {
       if (!key.startsWith('w:')) continue;
       final id = key.substring(2);
-      final wire = scene.wires[id]!;
-      if (wire.isAutomatic && previewPositions.isNotEmpty) continue;
-      final moved =
-          previewPositions.containsKey(wire.from.ownerId) ||
-          previewPositions.containsKey(wire.to.ownerId);
-      final points =
-          moved ? scene.route(wire, previewPositions) : scene.wirePoints[id]!;
-      final conflict =
-          moved ? null : SheetRouting(scene.sheet).route(wire).conflict;
+      if (move?.reused.contains(id) == false) continue;
       _drawWire(
         canvas,
-        points,
+        scene.wirePoints[id]!,
         id == selectedWire || id == insertionWire,
-        conflict: conflict,
+        conflict: scene.conflicts[id],
       );
     }
-    if (previewPositions.isNotEmpty) {
-      final previewSheet = scene.sheet.copyWith(
-        devices: [
-          for (final d in scene.devices.values)
-            d.copyWith(position: previewPositions[d.id]),
-        ],
-        continuations: [
-          for (final m in scene.markers.values)
-            m.copyWith(position: previewPositions[m.id]),
-        ],
-        corners: [
-          for (final c in scene.corners.values)
-            c.copyWith(position: previewPositions[c.id]),
-        ],
-      );
-      for (final wire in AutoConnect.automaticWires(previewSheet)) {
-        _drawWire(canvas, scene.route(wire, previewPositions), false);
-      }
+    if (move case final preview?) {
+      _drawMoveWires(canvas, preview, visibleRect.inflate(12 / zoom));
     }
     // Selection affordances stay above the document without recoloring the
     // imported content, which would obscure the source line and fill styles.
@@ -2286,16 +2248,15 @@ class _SchematicPainter extends CustomPainter {
     }
 
     if (wireStart != null && pointerWorld != null) {
-      final from = scene.terminal(wireStart!, previewPositions);
-      if (from != null) {
-        final to =
-            (hoverPort == null
-                ? null
-                : scene.terminal(hoverPort!, previewPositions)) ??
-            WireTerminal(Vec2(pointerWorld!.dx, pointerWorld!.dy));
-        final path = _pathFromPoints(
-          WireRouter.route(from, to, via).map(_offset).toList(),
-        );
+      final route = SheetRouting.previewConnection(
+        scene.sheet,
+        wireStart!,
+        Vec2(pointerWorld!.dx, pointerWorld!.dy),
+        to: hoverPort,
+        via: via,
+      );
+      if (route.points.isNotEmpty) {
+        final path = _pathFromPoints(route.points.map(_offset).toList());
         for (final point in via) {
           canvas.drawCircle(
             _offset(point),
@@ -2307,7 +2268,12 @@ class _SchematicPainter extends CustomPainter {
           canvas,
           path,
           Paint()
-            ..color = palette.selection
+            ..color =
+                route.unverified
+                    ? const Color(0xffbf6500)
+                    : route.conflict != null
+                    ? const Color(0xffc62828)
+                    : palette.selection
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.6,
           dashLength: 6,
@@ -2509,6 +2475,92 @@ class _SchematicPainter extends CustomPainter {
     );
   }
 
+  void _drawMoveWires(Canvas canvas, MovePreview preview, Rect visible) {
+    for (final MapEntry(key: wire, value: route) in preview.routes.entries) {
+      if (preview.reused.contains(wire.id)) continue;
+      final points = route.points.map(_offset).toList();
+      if (route.unverified) {
+        _drawPreviewStroke(canvas, points, visible, _PreviewStroke.unverified);
+      } else if (preview.added.contains(wire)) {
+        _drawPreviewStroke(canvas, points, visible, _PreviewStroke.added);
+      } else {
+        _drawWire(canvas, points, false, conflict: route.conflict);
+      }
+    }
+    for (final wire in preview.removed) {
+      _drawPreviewStroke(
+        canvas,
+        scene.wirePoints[wire.id]!,
+        visible,
+        _PreviewStroke.removed,
+      );
+    }
+  }
+
+  void _drawPreviewStroke(
+    Canvas canvas,
+    List<Offset> points,
+    Rect visible,
+    _PreviewStroke kind,
+  ) {
+    if (points.isEmpty) return;
+    final path = Path();
+    Offset? center = visible.contains(points.first) ? points.first : null;
+    var longest = 0.0;
+    // Clipping before dashing bounds the work even for very long off-screen runs.
+    Offset clip(Offset p) => Offset(
+      p.dx.clamp(visible.left, visible.right),
+      p.dy.clamp(visible.top, visible.bottom),
+    );
+    for (var i = 1; i < points.length; i++) {
+      final start = points[i - 1], end = points[i];
+      if (!Rect.fromPoints(start, end).inflate(1).overlaps(visible)) continue;
+      final a = clip(start), b = clip(end);
+      path
+        ..moveTo(a.dx, a.dy)
+        ..lineTo(b.dx, b.dy);
+      final length = (a - b).distanceSquared;
+      if (length > longest) {
+        longest = length;
+        center = (a + b) / 2;
+      }
+    }
+    if (center == null) return;
+    final paint =
+        Paint()
+          ..color =
+              palette.highContrast
+                  ? palette.ink
+                  : switch (kind) {
+                    _PreviewStroke.added => const Color(0xff008362),
+                    _PreviewStroke.removed => const Color(0xffc62828),
+                    _PreviewStroke.unverified => const Color(0xffbf6500),
+                  }
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5 / zoom;
+    if (kind == _PreviewStroke.added) {
+      canvas.drawPath(path, paint);
+    } else {
+      final pending = kind == _PreviewStroke.unverified;
+      _drawDashedPath(
+        canvas,
+        path,
+        paint,
+        dashLength: (pending ? 3 : 7) / zoom,
+        gapLength: (pending ? 3 : 4) / zoom,
+      );
+      if (pending) return;
+    }
+    canvas.drawCircle(center, 7 / zoom, Paint()..color = palette.paper);
+    paint.strokeWidth = 1.8 / zoom;
+    canvas.drawCircle(center, 7 / zoom, paint);
+    final dx = Offset(4 / zoom, 0), dy = Offset(0, 4 / zoom);
+    canvas.drawLine(center - dx, center + dx, paint);
+    if (kind == _PreviewStroke.added) {
+      canvas.drawLine(center - dy, center + dy, paint);
+    }
+  }
+
   void _drawWire(
     Canvas canvas,
     List<Offset> points,
@@ -2548,8 +2600,22 @@ class _SchematicPainter extends CustomPainter {
             ..color = warning
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2;
-      canvas.drawCircle(center, 7, Paint()..color = const Color(0xffffffff));
-      canvas.drawCircle(center, 7, outline);
+      if (selected) {
+        canvas.drawCircle(
+          center,
+          _warningRadius + 3 / zoom,
+          Paint()
+            ..color = palette.selection
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2 / zoom,
+        );
+      }
+      canvas.drawCircle(
+        center,
+        _warningRadius,
+        Paint()..color = const Color(0xffffffff),
+      );
+      canvas.drawCircle(center, _warningRadius, outline);
       canvas.drawLine(
         center + const Offset(0, -4),
         center + const Offset(0, 1),
@@ -2561,7 +2627,7 @@ class _SchematicPainter extends CustomPainter {
         outline,
       );
     }
-    if (selected) {
+    if (selected && points.isNotEmpty) {
       for (final point in [points.first, points.last]) {
         canvas.drawCircle(point, 3 / zoom, Paint()..color = palette.selection);
       }

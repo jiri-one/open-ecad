@@ -5,30 +5,8 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 import 'support.dart';
 
-Device block(
-  String id,
-  Vec2 at,
-  PortSide side, {
-  OccurrenceMode mode = OccurrenceMode.wiring,
-}) => Device(
-  id: id,
-  componentId: 'component_$id',
-  functionId: 'function_$id',
-  position: at,
-  mode: mode,
-  symbol: PortBlockSpec(
-    width: 20,
-    height: 20,
-    ports: [
-      BlockPort(
-        id: 'port',
-        terminalId: 'terminal_$id',
-        side: side,
-        fraction: .5,
-      ),
-    ],
-  ),
-);
+export 'support.dart' show block;
+
 const a = TerminalRef(deviceId: 'a', portId: 'port');
 const b = TerminalRef(deviceId: 'b', portId: 'port');
 Sheet sheet(

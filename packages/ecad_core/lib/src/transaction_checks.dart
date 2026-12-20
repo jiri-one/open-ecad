@@ -16,21 +16,39 @@ void checkSchematicChanges(
   List<CornerCut> cuts,
   List<WireSplit> splits,
 ) {
+  // Two explicit corner commands can hide a crossing from each other.
+  if (cuts.length > 1) throw _split;
+  final cut = cuts.firstOrNull;
   final original = {for (final sheet in before.pages) sheet.id: sheet};
+  late final added = {
+    for (final c in commands.whereType<AddSheet>()) c.sheet.id: c.sheet,
+  };
   var changed = false;
   for (final sheet in after.pages) {
     final previous = original[sheet.id];
     if (identical(previous, sheet)) continue;
+    if (commands.length > 1 && sheet.corners.isNotEmpty) {
+      final start = previous ?? added[sheet.id];
+      if (start != null) {
+        final corners = changedCorners(start, sheet);
+        if (cut == null) {
+          // A later command can create or clear a crossing under an earlier drop.
+          checkCornerCrossings(start, sheet, corners);
+        } else if (corners.any((c) => c.id != cut.cornerId)) {
+          throw _split;
+        }
+      }
+    }
     changed = true;
     if (sheet.wires.length > 1) _checkConnections(previous, sheet);
     if (sheet.devices.length > 1) _checkBodies(previous, sheet);
     if (sheet.corners.length > 1) _checkCorners(previous, sheet);
-    _checkRoutes(previous, sheet, cuts);
+    _checkRoutes(previous, sheet, cut);
   }
-  if (changed) _checkNets(before, after, commands, cuts, splits);
+  if (changed) _checkNets(before, after, commands, cut, splits);
 }
 
-void _checkRoutes(Sheet? previous, Sheet sheet, List<CornerCut> cuts) {
+void _checkRoutes(Sheet? previous, Sheet sheet, CornerCut? cut) {
   if (sheet.wires.isEmpty) return;
   final old = {
     for (final wire in previous?.wires ?? const <Wire>[]) wire.id: wire,
@@ -40,9 +58,9 @@ void _checkRoutes(Sheet? previous, Sheet sheet, List<CornerCut> cuts) {
     final original = old[wire.id];
     if (original != null && _sameEnds(original, wire)) continue;
     // A cut arm can end exactly on the port it retains.
-    final cut = cuts.any((c) => c.branches.contains(wire));
-    if (routing.ambiguous(wire.from, except: cut ? wire.to : null) ||
-        routing.ambiguous(wire.to, except: cut ? wire.from : null)) {
+    final branch = cut?.branches.contains(wire) ?? false;
+    if (routing.ambiguous(wire.from, except: branch ? wire.to : null) ||
+        routing.ambiguous(wire.to, except: branch ? wire.from : null)) {
       throw const EcadException(
         'V tomto bodě je více vývodů. Zvolte jiný vývod.',
         code: 'ambiguous_port',
@@ -58,7 +76,7 @@ void _checkNets(
   EcadProject before,
   EcadProject after,
   List<EcadCommand> commands,
-  List<CornerCut> cuts,
+  CornerCut? cut,
   List<WireSplit> splits,
 ) {
   final old = ConnectivityIndex.build(before);
@@ -73,7 +91,7 @@ void _checkNets(
   }
   final deleted = <String>{};
   final disconnected = <String>{};
-  final updates = <String>{};
+  final updates = <String, Wire>{};
   final connections = <String, Wire>{};
   final corners = <String>{};
   final bindings = <WireEndpoint, ElectricalNode>{};
@@ -108,7 +126,7 @@ void _checkNets(
         deleted.addAll(sheet.continuations.map((m) => m.id));
       case AddWire(:final wire) || UpdateWire(:final wire):
         connections[wire.id] = wire;
-        if (command is UpdateWire) updates.add(wire.id);
+        if (command is UpdateWire) updates[wire.id] = wire;
       case AddConnectionCorner():
         corners.add(command.corner.id);
       case UpdateDevice():
@@ -123,11 +141,9 @@ void _checkNets(
         break;
     }
   }
-  final cutWires = <String, Wire>{};
-  for (final cut in cuts) {
+  if (cut != null) {
     // The free arm of a cut can reach an unrelated net.
     corners.remove(cut.cornerId);
-    cutWires.putIfAbsent(cut.original.id, () => cut.original);
     for (final branch in cut.branches) {
       connections[branch.id] = branch;
     }
@@ -178,9 +194,16 @@ void _checkNets(
         deleted.contains(wire.to.ownerId) ||
         disconnected.contains(wire.id))
       continue;
-    final cut = cutWires[wire.id];
-    if (cut != null && _sameEnds(cut, wire)) continue;
-    if (updates.contains(wire.id) && !_sameEnds(connections[wire.id]!, wire))
+    if (cut != null &&
+        cut.original.id == wire.id &&
+        cutsOriginalWire(
+          old.resolver.sheets[cut.sheetId],
+          current.resolver.sheets[cut.sheetId],
+          wire,
+          cut,
+        ))
+      continue;
+    if (updates[wire.id] case final update? when !_sameEnds(update, wire))
       continue;
     if (!current.portNodes.containsKey(wire.from) ||
         !current.portNodes.containsKey(wire.to))

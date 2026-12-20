@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -64,14 +65,282 @@ const _palette = CanvasPalette(
   sheetBorder: Colors.black,
 );
 
+Future<EditorController> _mount(
+  WidgetTester tester,
+  Sheet sheet,
+  Set<String> selected,
+) async {
+  tester.view.physicalSize = const Size(1100, 780);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final project = syntheticProject(
+    id: 'synthetic',
+    name: sheet.name,
+    pages: [sheet],
+  );
+  final app = EditorController(
+    initialProject: project,
+    persistence: _MemoryPersistence(),
+  );
+  addTearDown(app.dispose);
+  app.select(selected);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: ThemeData(splashFactory: InkRipple.splashFactory),
+      home: ListenableBuilder(
+        listenable: app,
+        builder:
+            (context, _) => SchematicCanvas(
+              project: app.project,
+              sheet: app.sheet,
+              documentIdentity: app,
+              selectedIds: app.selectedIds,
+              mode: app.mode,
+              showGrid: false,
+              palette: _palette,
+              controller: app.viewport,
+              onSelectionChanged: app.select,
+              onMoveDevices: app.moveDevices,
+              onMoveSelection: app.moveSelection,
+              onPlaceDevice: app.placeDevice,
+              onConnect: app.connect,
+              onDeleteWire: app.deleteWire,
+              onPlacementError: app.reportStatus,
+            ),
+      ),
+    ),
+  );
+  app.viewport.reset();
+  await tester.pump();
+
+  return app;
+}
+
 void main() {
+  testWidgets('a warning on another wire is ambiguous only on the line', (
+    tester,
+  ) async {
+    final short = Wire(
+      id: 'short',
+      from: const TerminalRef(deviceId: 'c', portId: 'p'),
+      to: const TerminalRef(deviceId: 'd', portId: 'p'),
+      waypoints: const [Vec2(250, 200), Vec2(450, 200)],
+    );
+    final long = Wire(
+      id: 'long',
+      from: const TerminalRef(deviceId: 'a', portId: 'p'),
+      to: const TerminalRef(deviceId: 'b', portId: 'p'),
+    );
+    final sheet = Sheet(
+      id: 's',
+      name: 'Warning',
+      number: '1',
+      showFrame: false,
+      width: 205000,
+      devices: [
+        _block('a', const Vec2(100, 200), PortSide.right),
+        _block('b', const Vec2(200000, 200), PortSide.left),
+        _block('c', const Vec2(250, 100), PortSide.bottom),
+        _block('d', const Vec2(450, 320), PortSide.top),
+      ],
+      wires: [short, long],
+    );
+    final routing = SheetRouting(sheet);
+    expect(routing.route(short).conflict, isNull);
+    expect(routing.route(long).points, isEmpty);
+    expect(routing.route(long).conflict, const Vec2(250, 200));
+    final app = await _mount(tester, sheet, {});
+    final view = app.viewport;
+    expect(
+      view.revealDevice(
+        documentIdentity: app,
+        sheetId: sheet.id,
+        deviceId: 'a',
+        zoom: 1,
+      ),
+      isTrue,
+    );
+    await tester.pumpAndSettle();
+    for (final (point, deleted) in const [
+      (Vec2(250, 200), null),
+      (Vec2(246, 204), 'long'),
+      (Vec2(290, 200), 'short'),
+    ]) {
+      final before = app.project;
+      await tester.tapAt(view.worldToLocal(point)!);
+      await tester.pump();
+      if (deleted == null) expect(app.status, contains('více vodičů'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pump();
+      if (deleted == null) {
+        expect(app.project, same(before));
+      } else {
+        expect(app.sheet.wires.single.id, deleted == 'long' ? 'short' : 'long');
+        app.undo();
+        await tester.pump();
+        expect(app.sheet, same(sheet));
+      }
+    }
+  });
+
+  for (final second in [false, true]) {
+    testWidgets(
+      'a new crossing rejects the drop with a second corner selected: $second',
+      (tester) async {
+        final start = Vec2(400, second ? 340 : 250);
+        final sheet = Sheet(
+          id: 's',
+          name: 'Crossing',
+          number: '1',
+          showFrame: false,
+          devices: [
+            _block('a', const Vec2(120, 200), PortSide.right),
+            _block('b', const Vec2(600, 200), PortSide.left),
+            _block('c', Vec2(400, second ? 270 : 210), PortSide.bottom),
+            _block('d', Vec2(340, second ? 500 : 450), PortSide.top),
+          ],
+          corners: [
+            if (second)
+              const ConnectionCorner(id: 'other', position: Vec2(400, 490)),
+            ConnectionCorner(
+              id: 'corner',
+              position: start,
+              orientation: CornerOrientation.topRight,
+            ),
+          ],
+          wires: [
+            Wire(
+              id: 'ab',
+              from: const TerminalRef(deviceId: 'a', portId: 'p'),
+              to: const TerminalRef(deviceId: 'b', portId: 'p'),
+            ),
+            Wire(
+              id: 'cd',
+              from: const TerminalRef(deviceId: 'c', portId: 'p'),
+              to: const TerminalRef(deviceId: 'd', portId: 'p'),
+            ),
+          ],
+        );
+        final app = await _mount(tester, sheet, {
+          'c',
+          'corner',
+          if (second) 'other',
+        });
+        final before = app.project;
+        final drag = await tester.startGesture(
+          app.viewport.worldToLocal(start)!,
+        );
+        await drag.moveTo(const Offset(340, 200));
+        await tester.pump();
+        expect(
+          find.textContaining('V tomto bodě je více vodičů'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Roh by přerušil'), findsNothing);
+        expect(app.project, same(before));
+        await drag.up();
+        await tester.pump();
+        expect(app.status, contains('V tomto bodě je více vodičů'));
+        expect(app.project, same(before));
+        expect(app.canUndo, isFalse);
+      },
+    );
+  }
+
+  for (final created in [true, false]) {
+    testWidgets(
+      'dragging corner endpoints ${created ? 'creates' : 'clears'} a crossing',
+      (tester) async {
+        final (:sheet, :positions) = movingCornerCrossing(created: created);
+        final app = await _mount(tester, sheet, positions.keys.toSet());
+        final before = app.project;
+        final drag = await tester.startGesture(
+          app.viewport.worldToLocal(sheet.cornerById('drop')!.position)!,
+        );
+        await drag.moveTo(app.viewport.worldToLocal(positions['drop']!)!);
+        await tester.pump();
+        const message = 'V tomto bodě je více vodičů';
+        expect(
+          find.textContaining(message),
+          created ? findsOneWidget : findsNothing,
+        );
+        expect(find.textContaining('Neověřená trasa'), findsNothing);
+        expect(find.textContaining('Roh by přerušil'), findsNothing);
+        expect(find.textContaining('OBSAZENO'), findsNothing);
+        expect(app.project, same(before));
+        await drag.up();
+        await tester.pump();
+        if (created) {
+          expect(app.status, contains(message));
+          expect(app.project, same(before));
+          expect(app.canUndo, isFalse);
+        } else {
+          expect(app.project.revision, before.revision + 1);
+          for (final corner in app.sheet.corners) {
+            expect(corner.position, positions[corner.id]);
+          }
+          final index = ConnectivityIndex.build(app.project);
+          final nodes = index.portNodes;
+          for (final w in sheet.wires) {
+            expect(index.connected(nodes[w.from]!, nodes[w.to]!), isTrue);
+          }
+          app.undo();
+          expect(app.sheet, same(sheet));
+        }
+      },
+    );
+  }
+
+  testWidgets('a graphic and a corner move together without cutting a wire', (
+    tester,
+  ) async {
+    final sheet = Sheet(
+      id: 's',
+      name: 'Group',
+      number: '1',
+      showFrame: false,
+      devices: [
+        _block('a', const Vec2(120, 200), PortSide.right),
+        _block('b', const Vec2(600, 200), PortSide.left),
+      ],
+      wires: [
+        Wire(
+          id: 'ab',
+          from: const TerminalRef(deviceId: 'a', portId: 'p'),
+          to: const TerminalRef(deviceId: 'b', portId: 'p'),
+        ),
+      ],
+      corners: const [ConnectionCorner(id: 'corner', position: Vec2(340, 250))],
+      graphics: [
+        DrawingElement(
+          id: 'text',
+          kind: DrawingKind.text,
+          position: const Vec2(120, 450),
+          width: 80,
+          height: 20,
+          text: 'Popis',
+        ),
+      ],
+    );
+    final app = await _mount(tester, sheet, {'corner', 'text'});
+    final drag = await tester.startGesture(const Offset(340, 250));
+    await drag.moveTo(const Offset(340, 200));
+    await tester.pump();
+    expect(find.textContaining('Roh by přerušil'), findsNothing);
+    expect(find.textContaining('Zanikající spoje'), findsNothing);
+    await drag.up();
+    await tester.pump();
+    expect(app.sheet.wires.single, same(sheet.wires.single));
+    expect(app.sheet.corners.single.position, const Vec2(340, 200));
+    expect(app.sheet.graphics.single.position, const Vec2(120, 400));
+    app.undo();
+    expect(app.sheet, same(sheet));
+  });
+
   testWidgets('group drag commits the same manual route as its preview', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1100, 780);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
     final wire = Wire(
       id: 'wire',
       from: const TerminalRef(deviceId: 'a', portId: 'p'),
@@ -83,56 +352,21 @@ void main() {
         Vec2(240, 200),
       ],
     );
-    final project = syntheticProject(
-      id: 'synthetic',
-      name: 'Group movement',
-      pages: [
-        Sheet(
-          id: 's',
-          name: 'Group movement',
-          number: '1',
-          showFrame: false,
-          devices: [_block('a', const Vec2(100, 100), PortSide.right)],
-          corners: const [
-            ConnectionCorner(id: 'corner', position: Vec2(200, 200)),
-          ],
-          wires: [wire],
-        ),
-      ],
-    );
-    final app = EditorController(
-      initialProject: project,
-      persistence: _MemoryPersistence(),
-    );
-    addTearDown(app.dispose);
-    app.select({'a', 'corner'});
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(splashFactory: InkRipple.splashFactory),
-        home: ListenableBuilder(
-          listenable: app,
-          builder:
-              (context, _) => SchematicCanvas(
-                project: app.project,
-                sheet: app.sheet,
-                documentIdentity: app,
-                selectedIds: app.selectedIds,
-                mode: app.mode,
-                showGrid: false,
-                palette: _palette,
-                controller: app.viewport,
-                onSelectionChanged: app.select,
-                onMoveDevices: app.moveDevices,
-                onMoveSelection: app.moveSelection,
-                onPlaceDevice: app.placeDevice,
-                onConnect: app.connect,
-                onDeleteWire: app.deleteWire,
-              ),
-        ),
+    final app = await _mount(
+      tester,
+      Sheet(
+        id: 's',
+        name: 'Group movement',
+        number: '1',
+        showFrame: false,
+        devices: [_block('a', const Vec2(100, 100), PortSide.right)],
+        corners: const [
+          ConnectionCorner(id: 'corner', position: Vec2(200, 200)),
+        ],
+        wires: [wire],
       ),
+      {'a', 'corner'},
     );
-    app.viewport.reset();
-    await tester.pump();
 
     Rect routeBounds() {
       final paths = <Rect>[];
