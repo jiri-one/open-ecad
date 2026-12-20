@@ -139,9 +139,11 @@ projektu, protože i změna komponenty nebo výskytu na jiném listu mění text
 
 Editor i asistent používají `SchematicOccupancy`. Automatické vložení vyzkouší
 polohu kurzoru a pak body mřížky po řádcích uvnitř pracovní části listu.
-Započítá i objekty a spoje z předchozích kroků návrhu. Na volném místě ověří
-transakci v jádře a zachování původních spojů. Když místo nenajde, vysvětlí
-důvod a ponechá projekt beze změny.
+Započítá i objekty a spoje z předchozích kroků návrhu. Pro každou volnou
+polohu spočítá `AutoConnect.wires` na dotčeném listu. Výsledek musí přesně
+odpovídat původním spojům a vnitřním spojům vkládané skupiny včetně ID
+a obou konců každého vodiče. Návrh i výslednou transakci ověří jádro
+nad celým projektem. Když místo nelze najít, projekt zůstane beze změny.
 
 Duplikace používá stejný výběr a přidělení nových ID jako kopírování a vložení.
 Společně posune i grafiku, spojovací rohy a lomové body vnitřních vodičů.

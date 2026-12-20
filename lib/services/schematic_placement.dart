@@ -279,15 +279,27 @@ class SchematicOccupancy {
         }
       }
       if (dx > 0) return (dx / 10).ceil() * 10;
-      final engine = ProjectEngine(resolver.project);
-      try {
-        engine.execute(commands(delta));
-      } on EcadException catch (e) {
-        if (e.code == 'net_merge' || e.code == 'net_split') return 10;
-        rethrow;
-      }
-      final result = engine.project.sheetById(sheet.id)!;
-      final wires = AutoConnect.wires(result).map(connection).toSet();
+      // Only this sheet can gain or lose automatic wires as the offset changes.
+      final added = commands(delta);
+      final candidate = sheet.copyWith(
+        devices: [
+          ...sheet.devices,
+          ...added.whereType<AddDevice>().map((c) => c.device),
+        ],
+        continuations: [
+          ...sheet.continuations,
+          ...added.whereType<AddContinuationMarker>().map((c) => c.marker),
+        ],
+        corners: [
+          ...sheet.corners,
+          ...added.whereType<AddConnectionCorner>().map((c) => c.corner),
+        ],
+        wires: [
+          ...sheet.wires,
+          ...added.whereType<AddWire>().map((c) => c.wire),
+        ],
+      );
+      final wires = AutoConnect.wires(candidate).map(connection).toSet();
       return setEquals(wires, expected) ? 0 : 10;
     }
 
