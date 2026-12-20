@@ -10,6 +10,8 @@ const _a = TerminalRef(deviceId: 'a', portId: 'bottom');
 const _b = TerminalRef(deviceId: 'b', portId: 'top');
 const _c = TerminalRef(deviceId: 'c', portId: 'top');
 
+typedef _Issue = (String, String?, Object?);
+
 (int, int, int) _counts(EcadProject before, EcadProject after, String code) {
   final delta = ProjectFindings(after).changesSince(ProjectFindings(before));
   int count(List<ProjectFinding> items) =>
@@ -202,6 +204,99 @@ void main() {
         'repeated_wiring_terminal',
       ]),
     );
+  });
+
+  test('parallel connections with missing ends are local to a sheet', () {
+    Sheet sheet(String id, int count) => Sheet(
+      id: id,
+      name: id,
+      number: id,
+      wires: [
+        for (var i = 0; i < count; i++) Wire(id: '$id-$i', from: _a, to: _b),
+      ],
+    );
+    final before = EcadProject(
+      id: 'p',
+      name: 'Parallel',
+      pages: [sheet('left', 2), sheet('right', 1)],
+    );
+    final after = before.copyWith(pages: [sheet('left', 1), sheet('right', 2)]);
+    const code = 'duplicate_connection';
+    expect(_counts(before, after, code), (1, 1, 0));
+    final delta = ProjectFindings(after).changesSince(ProjectFindings(before));
+    ProjectFinding duplicate(List<ProjectFinding> findings) =>
+        findings.singleWhere((f) => f.key.code == code);
+    expect(duplicate(delta.introduced).key.sheetId, 'right');
+    expect(duplicate(delta.resolved).key.sheetId, 'left');
+  });
+
+  test('main function conflicts belong to the component', () {
+    final base = _repeated();
+    final pages = [
+      for (final page in base.pages)
+        page.copyWith(
+          devices: [page.devices.single.copyWith(isMainFunction: true)],
+        ),
+    ];
+    final before = base.copyWith(pages: pages);
+    final after = base.copyWith(pages: pages.reversed.toList());
+    const code = 'duplicate_main_function';
+    expect(_counts(before, after, code), (0, 0, 2));
+    expect(_counts(before, base.copyWith(pages: pages.sublist(1)), code), (
+      0,
+      1,
+      1,
+    ));
+    final delta = ProjectFindings(after).changesSince(ProjectFindings(before));
+    expect(
+      delta.persisting.where((f) => f.key.code == code).map((f) => f.deviceId),
+      unorderedEquals(['a', 'b']),
+    );
+  });
+
+  test('designation and page conflicts follow groups through reordering', () {
+    EcadProject snapshot(List<String> labels) => EcadProject(
+      id: 'p',
+      name: 'Groups',
+      components: [
+        for (final (i, label) in labels.indexed)
+          Component(id: 'c$i', designation: '-$label'),
+      ],
+      pages: [
+        for (final (i, label) in labels.indexed)
+          Sheet(id: 's$i', name: 'S', number: label),
+      ],
+    );
+    final before = snapshot(['A', 'a', 'A', 'B', 'b', 'C']);
+    final reversed = before.copyWith(
+      components: before.components.reversed.toList(),
+      pages: before.pages.reversed.toList(),
+    );
+    final exchanged = snapshot(['A', 'a', 'D', 'B', 'b', 'd']);
+    for (final code in ['duplicate_designation', 'duplicate_sheet_number']) {
+      expect(_counts(before, reversed, code), (0, 0, 3));
+      expect(_counts(before, exchanged, code), (1, 1, 2));
+    }
+  });
+
+  test('repairing an endpoint leaves invalid wire geometry unchanged', () {
+    final wire = Wire(
+      id: 'wire',
+      from: _a,
+      to: _c,
+      waypoints: const [Vec2(0, ProjectLimits.maxCoordinate + 1)],
+    );
+    final before = terminalProject(
+      const {'a': Vec2(100, 100), 'b': Vec2(300, 300)},
+      wires: [wire],
+    );
+    final after = before.copyWith(
+      pages: [
+        before.pages.single.copyWith(wires: [wire.copyWith(to: _b)]),
+      ],
+    );
+    expect(_counts(before, after, 'missing_device'), (0, 1, 0));
+    expect(_counts(before, after, 'invalid_geometry'), (0, 0, 1));
   });
 
   test(
@@ -701,6 +796,244 @@ void main() {
     expect(single.changesSince(twice).resolved, single.items);
     expect(single.changesSince(twice).persisting, single.items);
   });
+
+  test('duplicate sheet and component IDs retain all local conflicts', () {
+    final before = EcadProject(
+      id: 'p',
+      name: 'Conflicts',
+      frameTemplates: [FrameTemplates.builtin, FrameTemplates.builtin],
+      pages: [
+        for (final name in ['a', 'b'])
+          Sheet(
+            id: 's',
+            name: name,
+            number: name,
+            corners: [
+              ConnectionCorner(
+                id: 'corner-$name',
+                position: const Vec2(0, ProjectLimits.maxCoordinate + 1),
+              ),
+            ],
+          ),
+      ],
+      components: [
+        for (final label in ['a', 'b'])
+          Component(
+            id: 'component',
+            designation: '-$label',
+            electrical: ElectricalModel(
+              terminals: [
+                for (var i = 0; i < 2; i++)
+                  ComponentTerminal(id: '$label$i', designation: label),
+              ],
+            ),
+          ),
+      ],
+    );
+    final after = before.copyWith(
+      pages: before.pages.reversed.toList(),
+      components: before.components.reversed.toList(),
+    );
+    final delta = ProjectFindings(after).changesSince(ProjectFindings(before));
+    expect(delta.introduced, isEmpty);
+    expect(delta.resolved, isEmpty);
+    Iterable<FindingKey> keys(String code) =>
+        delta.persisting.map((f) => f.key).where((k) => k.code == code);
+    expect(
+      keys('duplicate_id').map((k) => k.duplicateValue ?? k.relatedId),
+      unorderedEquals(['s', 'component', FrameTemplates.builtinId]),
+    );
+    expect(
+      keys('duplicate_terminal_designation').map((k) => k.duplicateValue),
+      unorderedEquals(['a', 'b']),
+    );
+    expect(
+      keys('invalid_geometry').map((k) => k.relatedId),
+      unorderedEquals(['corner-a', 'corner-b']),
+    );
+  });
+
+  test('changing a repeated value replaces only its own conflict', () {
+    EcadProject snapshot(String repeated) {
+      final labels = ['A', 'B', 'C', 'a', repeated];
+      return EcadProject(
+        id: 'p',
+        name: 'Conflicts',
+        pages: [
+          Sheet(
+            id: 's',
+            name: 'S',
+            number: '1',
+            corners: [
+              for (final label in labels)
+                ConnectionCorner(id: label.toLowerCase(), position: Vec2.zero),
+            ],
+          ),
+        ],
+        continuationLinks: [
+          for (final (i, label) in labels.indexed)
+            ContinuationLink(id: 'l$i', label: label),
+        ],
+        terminalStrips: [
+          for (final (i, label) in labels.indexed)
+            TerminalStrip(
+              id: 'strip$i',
+              reference: ComponentReference(localDesignation: label),
+            ),
+        ],
+        components: [
+          Component(
+            id: 'component',
+            designation: '-K1',
+            electrical: ElectricalModel(
+              terminals: [
+                for (final (i, label) in labels.indexed)
+                  ComponentTerminal(id: 't$i', designation: label),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    final before = snapshot('b');
+    final after = snapshot('c');
+    for (final code in [
+      'duplicate_id',
+      'duplicate_link_label',
+      'duplicate_designation',
+      'duplicate_terminal_designation',
+    ]) {
+      expect(_counts(before, after, code), (1, 1, 1), reason: code);
+    }
+  });
+
+  test(
+    'wire errors use the same local occurrence as validation when IDs collide',
+    () {
+      final base = terminalProject(const {'a': Vec2(100, 100)});
+      final page = base.pages.single;
+      final device = page.devices.single;
+      final invalid = base.copyWith(
+        pages: [
+          page.copyWith(
+            devices: [device, device.copyWith(mode: OccurrenceMode.reference)],
+            wires: [
+              Wire(id: 'wire', from: _a, to: _b),
+              Wire(id: 'wire', from: _c, to: _c),
+            ],
+          ),
+        ],
+      );
+      final items = ProjectFindings(invalid).items;
+      FindingKey key(String code) =>
+          items.singleWhere((f) => f.key.code == code).key;
+      expect(key('reference_endpoint').endpoint, _a);
+      final ends = key('same_endpoint').ends!;
+      expect((ends.$1.ref, ends.$2.ref), (_c, _c));
+    },
+  );
+
+  test(
+    'random broken references, absent sheets and reused IDs agree with a raw scan',
+    () {
+      final random = Random(541);
+      const peers = <WireEndpoint>[
+        _b,
+        _c,
+        ContinuationRef(markerId: 'absent'),
+        CornerRef(cornerId: 'absent', portId: 'a'),
+        CornerRef(cornerId: 'a', portId: 'bottom'),
+      ];
+      Wire wire() {
+        final peer = peers[random.nextInt(peers.length)];
+        final reverse = random.nextBool();
+        return Wire(
+          id: 'w${random.nextInt(6)}',
+          from: reverse ? peer : _a,
+          to: reverse ? _a : peer,
+          waypoints: [
+            if (random.nextBool())
+              const Vec2(0, -ProjectLimits.maxCoordinate - 1),
+          ],
+        );
+      }
+
+      EcadProject snapshot() => EcadProject(
+        id: 'p',
+        name: 'Broken references',
+        pages: [
+          for (var i = 0; i < 4; i++)
+            if (random.nextBool())
+              Sheet(
+                id: 's$i',
+                name: 'S',
+                number: '$i',
+                wires: List.generate(1 + random.nextInt(6), (_) => wire()),
+              ),
+        ]..shuffle(random),
+      );
+
+      List<_Issue> scan(EcadProject project) {
+        final issues = <_Issue>[];
+        if (project.pages.isEmpty) {
+          issues.add(('invalid_page_count', null, null));
+        }
+        final seen = <String>{};
+        for (final page in project.pages) {
+          final peers = <WireEndpoint>{};
+          for (final w in page.wires) {
+            if (!seen.add(w.id)) issues.add(('duplicate_id', null, w.id));
+            if (w.waypoints.isNotEmpty) {
+              issues.add(('invalid_geometry', w.id, null));
+            }
+            final peer = w.from == _a ? w.to : w.from;
+            if (!peers.add(peer)) {
+              issues.add(('duplicate_connection', page.id, peer));
+            }
+            for (final ref in [w.from, w.to]) {
+              final code = switch (ref) {
+                TerminalRef() => 'missing_device',
+                ContinuationRef() => 'missing_marker',
+                CornerRef() => 'invalid_corner_endpoint',
+              };
+              issues.add((code, w.id, ref));
+            }
+          }
+        }
+        return issues;
+      }
+
+      _Issue key(ProjectFinding f) {
+        final k = f.key;
+        if (k.code == 'duplicate_connection') {
+          final (a, b) = k.ends!;
+          return (k.code, k.sheetId, a.ref == _a ? b.ref : a.ref);
+        }
+        return (k.code, k.wireId, k.endpoint ?? k.duplicateValue);
+      }
+
+      ProjectFindings findings(EcadProject p) =>
+          ProjectFindings(p, diagnostics: validateProject(p)..shuffle(random));
+      var before = snapshot();
+      for (var i = 0; i < 80; i++) {
+        final after = snapshot();
+        final remaining = scan(before);
+        final common = <_Issue>[], added = <_Issue>[];
+        for (final issue in scan(after)) {
+          (remaining.remove(issue) ? common : added).add(issue);
+        }
+        final delta = findings(after).changesSince(findings(before));
+        expect(delta.introduced.map(key), unorderedEquals(added));
+        expect(delta.resolved.map(key), unorderedEquals(remaining));
+        expect(delta.persisting.map(key), unorderedEquals(common));
+        expect(delta.beforeConnectivity, ConnectivityCheck.skipped);
+        expect(delta.afterConnectivity, ConnectivityCheck.skipped);
+        expect(delta.uncompared, isEmpty);
+        before = after;
+      }
+    },
+  );
 
   test(
     'transaction deltas agree with raw assignments and physical terminals',
