@@ -7,6 +7,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace_controller.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_session.dart';
 import 'package:open_ecad/services/project_files_native.dart';
 import 'package:open_ecad/services/project_persistence.dart';
@@ -215,11 +216,20 @@ void main() {
     expect(await workspace.restore(id), isTrue);
     final reopened = workspace.active;
     expect(reopened.autosaveError, isNull);
-    expect(reopened.autosaveWarning, contains('Soubor se změnil'));
-    Languages.current = 'en';
-    expect(reopened.autosaveWarning, contains('The file has changed'));
-    expect(reopened.status, reopened.autosaveWarning);
-    Languages.current = 'cs';
+    final initial = Languages.current;
+    addTearDown(() => Languages.current = initial);
+    for (final (language, warning) in [
+      ('en', 'The file has changed'),
+      ('cs', 'Soubor se změnil'),
+    ]) {
+      Languages.current = language;
+      expect(reopened.autosaveWarning, contains(warning));
+      expect(
+        reopened.autosaveWarning,
+        contains('${l10n.file} → ${l10n.continueWithLocalProject}'),
+      );
+      expect(reopened.status, reopened.autosaveWarning);
+    }
     expect(reopened.canContinueLocally, isTrue);
     expect(await reopened.retryAutosave(), isFalse);
     expect(reopened.autosaveError, contains('Soubor se změnil'));

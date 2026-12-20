@@ -171,7 +171,7 @@ class EditorController extends ChangeNotifier {
     _SaveFeedback.restored => l10n.localProjectOpened,
     _SaveFeedback.error => autosaveError ?? autosaveStatus,
     _SaveFeedback.saved => l10n.autosaved,
-    _SaveFeedback.restoredWithConflict => l10n.restoredWithConflict,
+    _SaveFeedback.restoredWithConflict => _conflictMessage,
     _SaveFeedback.openedAfterRecoveryError => l10n.openedAfterRecoveryError,
     null => _status(),
   };
@@ -208,8 +208,11 @@ class EditorController extends ChangeNotifier {
     _SaveState.savedLocally => l10n.savedLocally,
   };
   String? get autosaveError => _autosaveFailure?.message;
+  String get _conflictMessage =>
+      l10n.restoredWithConflict(l10n.file, l10n.continueWithLocalProject);
+
   String? get autosaveWarning {
-    if (_recoveredConflict) return l10n.restoredWithConflict;
+    if (_recoveredConflict) return _conflictMessage;
     final failure = _checkpointFailure;
     return failure == null
         ? null

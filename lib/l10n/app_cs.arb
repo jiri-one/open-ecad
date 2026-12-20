@@ -1157,7 +1157,7 @@
   "invalidPdf": "Soubor není platný dokument PDF.",
   "encryptedPdf": "PDF je zašifrované. Před importem je dešifrujte.",
   "emptyPdf": "Soubor je prázdný nebo nemá žádné stránky.",
-  "restoredWithConflict": "Soubor se změnil. Otevřena místní kopie. Pro další úpravy zvolte Soubor → Pokračovat v místním projektu.",
+  "restoredWithConflict": "Soubor se změnil. Otevřena místní kopie. Pro další úpravy zvolte {fileMenu} → {action}.",
   "openedAfterRecoveryError": "Místní kopii nelze načíst. Zůstala zachovaná. Otevřen soubor z disku.",
   "singlePoleSearch": "1P jednopólový",
   "threePoleSearch": "3P třípólový",
