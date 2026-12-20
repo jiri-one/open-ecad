@@ -156,6 +156,7 @@ void main() {
       EditorCommand.followContinuation: 'F',
       EditorCommand.fitSheet: 'Home',
       EditorCommand.rotate: 'R',
+      EditorCommand.mirror: 'M',
       EditorCommand.deleteSelection: 'Delete / Backspace',
       EditorCommand.editProperties: 'F4',
       EditorCommand.previousSheet: 'PgUp',

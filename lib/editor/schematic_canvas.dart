@@ -1670,49 +1670,56 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
   }
 
-  Widget _withConfirmation(Widget drawing) {
+  Widget _withCanvasControls(Widget drawing) {
     final canvas = GestureDetector(
       onSecondaryTapUp: _canvasMenu,
       child: drawing,
     );
     final preview = _pendingSplit;
-    if (preview == null) return canvas;
+    final diagnostics = _scene.documentPage?.diagnostics;
     return Stack(
       fit: StackFit.expand,
       children: [
         canvas,
-        Positioned(
-          left: 12,
-          right: 12,
-          bottom: 12,
-          child: Center(
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [
-                    Text(l10n.confirmWireSplit),
-                    TextButton(
-                      onPressed: () => setState(_cancelGesture),
-                      child: Text(l10n.cancel),
-                    ),
-                    FilledButton(
-                      onPressed: () {
-                        if (!identical(_pendingSplit, preview)) return;
-                        setState(_cancelGesture);
-                        widget.onMoveIntoWire?.call(preview);
-                      },
-                      child: Text(l10n.splitWire),
-                    ),
-                  ],
+        if (diagnostics != null && diagnostics.isNotEmpty)
+          Positioned(
+            right: 8,
+            bottom: 8,
+            child: LayoutDiagnostics(diagnostics),
+          ),
+        if (preview != null)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: Center(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    children: [
+                      Text(l10n.confirmWireSplit),
+                      TextButton(
+                        onPressed: () => setState(_cancelGesture),
+                        child: Text(l10n.cancel),
+                      ),
+                      FilledButton(
+                        onPressed: () {
+                          if (!identical(_pendingSplit, preview)) return;
+                          setState(_cancelGesture);
+                          widget.onMoveIntoWire?.call(preview);
+                        },
+                        child: Text(l10n.splitWire),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -2088,7 +2095,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                         _hoverDevice = null;
                         _hoverPort = null;
                       }),
-                  child: _withConfirmation(
+                  child: _withCanvasControls(
                     Listener(
                       behavior: HitTestBehavior.opaque,
                       onPointerDown: _pointerDown,
@@ -2181,15 +2188,6 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                             clipBehavior: Clip.hardEdge,
                             children: [
                               const SizedBox.expand(),
-                              if (_scene.documentPage?.diagnostics.isNotEmpty ??
-                                  false)
-                                Positioned(
-                                  right: 8,
-                                  bottom: 8,
-                                  child: LayoutDiagnostics(
-                                    _scene.documentPage!.diagnostics,
-                                  ),
-                                ),
                               if (widget.pastePreview != null ||
                                   blocked ||
                                   connections.isNotEmpty ||

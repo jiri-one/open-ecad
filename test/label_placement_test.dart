@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_ecad/editor/layout_diagnostics.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
@@ -345,6 +346,22 @@ void main() {
       },
     );
   }
+
+  testWidgets('inspecting an overrun leaves the selection and history intact', (
+    tester,
+  ) async {
+    final d = _group().copyWith(
+      labels: DeviceLabels(caption: const Vec2(-500, 0)),
+    );
+    final app = await mountEditor(tester, _project(d));
+    app.select({d.id});
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(LayoutDiagnostics));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.layoutWarnings), findsOneWidget);
+    expect(app.selectedIds, {d.id});
+    expect(app.canUndo, isFalse);
+  });
 
   testWidgets('pin menu converts the page side and restores hidden labels', (
     tester,
