@@ -37,22 +37,62 @@ struct Archive {
     count: usize,
 }
 
-// rawzip treats a ZIP64 end record at offset zero as absent and can fall back to a conflicting footer.
-fn empty_zip64(before_end: &[u8], classic: &[u8]) -> bool {
-    let Some((record, locator)) = before_end.split_last_chunk::<20>() else {
+// rawzip can correct offsets or fall back to a classic footer. Neither proves
+// that the declared directory ends exactly at the record that describes it.
+fn matches_directory(zip: &ZipSliceArchive<&[u8]>) -> bool {
+    let (prefix, end) = zip.get_ref().split_at(zip.eocd_offset() as usize);
+    let offset = zip.directory_offset();
+    let count = zip.entries_hint();
+    if (count != 0) != prefix.starts_with(b"PK\x03\x04") {
+        return false;
+    }
+    let agrees = |size: u64, extended: bool| {
+        let field = |bytes: &[u8], value: u64| {
+            let mut padded = [0; 8];
+            padded[..bytes.len()].copy_from_slice(bytes);
+            u64::from_le_bytes(padded) == value || extended && bytes.iter().all(|&b| b == 0xff)
+        };
+        (count != 0 || (offset == 0 && size == 0))
+            && field(&end[4..6], 0)
+            && field(&end[6..8], 0)
+            && field(&end[8..10], count)
+            && field(&end[10..12], count)
+            && field(&end[12..16], size)
+            && field(&end[16..20], offset)
+    };
+    if zip
+        .eocd_offset()
+        .checked_sub(offset)
+        .is_some_and(|size| agrees(size, false))
+    {
+        return true;
+    }
+    let Some((before, locator)) = prefix.split_last_chunk::<20>() else {
         return false;
     };
-    let zero_or_sentinel =
-        |field: &[u8]| field.iter().all(|&b| b == 0) || field.iter().all(|&b| b == 0xff);
+    if !locator.starts_with(b"PK\x06\x07")
+        || locator[4..8] != [0; 4]
+        || locator[16..] != 1_u32.to_le_bytes()
+    {
+        return false;
+    }
+    let start = u64::from_le_bytes(locator[8..16].try_into().unwrap());
+    let Some(size) = start.checked_sub(offset) else {
+        return false;
+    };
+    if start > before.len() as u64 {
+        return false;
+    }
+    let record = &before[start as usize..];
     record.starts_with(b"PK\x06\x06")
         && record.len() >= 56
         && record[4..12] == ((record.len() - 12) as u64).to_le_bytes()
-        && record[16..56] == [0; 40]
-        && locator.starts_with(b"PK\x06\x07")
-        && locator[4..16] == [0; 12]
-        && locator[16..] == 1_u32.to_le_bytes()
-        && classic[4..12].chunks(2).all(zero_or_sentinel)
-        && classic[12..20].chunks(4).all(zero_or_sentinel)
+        && record[16..24] == [0; 8]
+        && record[24..32] == count.to_le_bytes()
+        && record[32..40] == count.to_le_bytes()
+        && record[40..48] == size.to_le_bytes()
+        && record[48..56] == offset.to_le_bytes()
+        && agrees(size, true)
 }
 
 impl Archive {
@@ -86,42 +126,51 @@ impl Archive {
     }
 
     fn zip(&mut self, bytes: &[u8]) -> Result<()> {
-        const END_SIZE: usize = 22;
-        // A comment can contain another signature, even a complete empty end record.
-        let start = bytes.len().saturating_sub(END_SIZE + u16::MAX as usize);
-        for (i, end) in bytes[start..].windows(END_SIZE).enumerate().rev() {
-            let offset = start + i;
-            if !end.starts_with(b"PK\x05\x06")
-                || offset + END_SIZE + u16::from_le_bytes([end[20], end[21]]) as usize
-                    != bytes.len()
-            {
+        let len = bytes.len() as u64;
+        let start = len.saturating_sub(22 + u64::from(u16::MAX));
+        let mut end = len;
+        let mut selected = None;
+        while end > start {
+            let locator = ZipLocator::new().max_search_space(end - start);
+            let zip = match locator.locate_in_slice_with_end(bytes, end) {
+                Ok(zip) => zip,
+                Err((_, error)) => {
+                    let Some(offset) = error.eocd_offset() else {
+                        break;
+                    };
+                    end = offset;
+                    continue;
+                }
+            };
+            end = zip.eocd_offset();
+            if zip.end_offset() != len || !matches_directory(&zip) {
                 continue;
             }
-            let Ok(zip) = ZipLocator::new().locate_in_slice_with_end(bytes, (offset + 4) as u64)
-            else {
-                continue;
-            };
-            let prefix = &bytes[..offset];
-            if bytes.starts_with(b"PK\x03\x04") {
-                let size = u32::from_le_bytes([end[12], end[13], end[14], end[15]]);
-                let has_locator = prefix
-                    .last_chunk::<20>()
-                    .is_some_and(|s| s.starts_with(b"PK\x06\x07"));
-                if (has_locator || zip.directory_offset() + u64::from(size) == offset as u64)
-                    && prefix
-                        .get(zip.directory_offset() as usize..)
-                        .is_some_and(|s| s.starts_with(b"PK\x01\x02"))
-                {
-                    return self.zip_entries(zip);
+            // rawzip treats a ZIP64 end record at offset zero as absent.
+            if zip.entries_hint() != 0 {
+                let Ok(count) = zip
+                    .entries()
+                    .take(MAX_ENTRIES + 1)
+                    .try_fold(0, |n, entry| entry.map(|_| n + 1))
+                else {
+                    continue;
+                };
+                if count > MAX_ENTRIES {
+                    return Err(Error::LimitExceeded);
                 }
-            } else if zip.entries_hint() == 0
-                && zip.directory_offset() == 0
-                && ((offset == 0 && end[4..20] == [0; 16]) || empty_zip64(prefix, end))
-            {
-                return Ok(());
+                if count as u64 != zip.entries_hint() {
+                    continue;
+                }
+            }
+            if selected.replace(zip).is_some() {
+                return Err(Error::InvalidArchive);
             }
         }
-        Err(Error::InvalidArchive)
+        let zip = selected.ok_or(Error::InvalidArchive)?;
+        if zip.entries_hint() == 0 {
+            return Ok(());
+        }
+        self.zip_entries(zip)
     }
 
     fn zip_entries(&mut self, zip: ZipSliceArchive<&[u8]>) -> Result<()> {

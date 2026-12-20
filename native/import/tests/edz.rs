@@ -409,21 +409,7 @@ fn empty_zip_is_valid_but_lacks_a_manifest() {
     rejects(&[], 4, "invalid_archive");
 }
 
-fn empty_zip64() -> Vec<u8> {
-    let mut bytes = b"PK\x06\x06".to_vec();
-    bytes.extend(44_u64.to_le_bytes());
-    bytes.extend([45, 0, 45, 0]);
-    bytes.extend([0; 40]);
-    bytes.extend(b"PK\x06\x07");
-    bytes.extend([0; 12]);
-    bytes.extend(1_u32.to_le_bytes());
-    bytes.extend(ZipArchiveWriter::new(Vec::new()).finish().unwrap());
-    bytes
-}
-
-#[test]
-fn zip_comments_can_contain_directory_end_signatures() {
-    let empty = ZipArchiveWriter::new(Vec::new()).finish().unwrap();
+fn populated_zip() -> Vec<u8> {
     let mut archive = ZipArchiveWriter::new(Vec::new());
     for (name, mut body) in [
         ("manifest.xml", b"<manifest/>".as_slice()),
@@ -435,7 +421,44 @@ fn zip_comments_can_contain_directory_end_signatures() {
         let (_, descriptor) = writer.finish().unwrap();
         entry.finish(descriptor).unwrap();
     }
-    let full = archive.finish().unwrap();
+    archive.finish().unwrap()
+}
+
+fn zip64(classic: &[u8]) -> Vec<u8> {
+    let (body, footer) = classic.split_last_chunk::<22>().unwrap();
+    let mut bytes = body.to_vec();
+    bytes.extend(b"PK\x06\x06");
+    bytes.extend(44_u64.to_le_bytes());
+    bytes.extend([45, 0, 45, 0]);
+    bytes.extend([0; 8]);
+    for field in [8..10, 10..12, 12..16, 16..20] {
+        let mut value = [0; 8];
+        value[..field.len()].copy_from_slice(&footer[field]);
+        bytes.extend(value);
+    }
+    bytes.extend(b"PK\x06\x07");
+    bytes.extend([0; 4]);
+    bytes.extend((body.len() as u64).to_le_bytes());
+    bytes.extend(1_u32.to_le_bytes());
+    bytes.extend(footer);
+    bytes
+}
+
+fn empty_zip64() -> Vec<u8> {
+    zip64(&ZipArchiveWriter::new(Vec::new()).finish().unwrap())
+}
+
+fn with_comment(original: &[u8], comment: &[u8]) -> Vec<u8> {
+    let mut bytes = original[..original.len() - 2].to_vec();
+    bytes.extend(u16::try_from(comment.len()).unwrap().to_le_bytes());
+    bytes.extend(comment);
+    bytes
+}
+
+#[test]
+fn zip_comments_can_contain_directory_end_signatures() {
+    let empty = ZipArchiveWriter::new(Vec::new()).finish().unwrap();
+    let full = populated_zip();
     for original in [&empty, &empty_zip64(), &full] {
         for comment in [
             b"note PK\x05\x06 tail".to_vec(),
@@ -444,10 +467,7 @@ fn zip_comments_can_contain_directory_end_signatures() {
             [empty.as_slice(), b"PK\x05\x06"].concat(),
             [b"PK\x05\x06".repeat(16383), vec![0; 3]].concat(),
         ] {
-            let mut bytes = original.clone();
-            bytes.truncate(bytes.len() - 2);
-            bytes.extend((comment.len() as u16).to_le_bytes());
-            bytes.extend(comment);
+            let bytes = with_comment(original, &comment);
             if original == &full {
                 assert_eq!(run(&bytes, 0)["parts"][0]["number"], "Demo");
             } else {
@@ -458,6 +478,70 @@ fn zip_comments_can_contain_directory_end_signatures() {
         too_long.push(0);
         rejects(&too_long, 4, "invalid_archive");
     }
+}
+
+#[test]
+fn zip64_locator_and_copied_footer_in_a_comment_are_not_a_directory() {
+    let classic = populated_zip();
+    let mut extended = zip64(&classic);
+    let footer = extended.len() - 22;
+    extended[footer + 8..footer + 20].fill(0xff);
+    let mut comment = b"PK\x06\x07".to_vec();
+    comment.extend([0; 12]);
+    comment.extend(1_u32.to_le_bytes());
+    comment.extend(&classic[classic.len() - 22..]);
+    for original in [&classic, &extended] {
+        for data in [
+            original.clone(),
+            with_comment(original, &comment),
+            with_comment(original, &vec![0; 65535]),
+        ] {
+            assert_eq!(run(&data, 0)["parts"][0]["number"], "Demo");
+        }
+    }
+}
+
+#[test]
+fn zip64_must_match_the_actual_directory() {
+    let classic = populated_zip();
+    let start = classic.len() - 22;
+    let mut extended = zip64(&classic);
+    assert_eq!(run(&extended, 0)["parts"][0]["number"], "Demo");
+    extended[start + 84..start + 96].fill(0xff);
+    let mut short = extended.clone();
+    short[start + 40] -= 1;
+    rejects(&short, 4, "invalid_archive");
+    for field in [4, 16, 20, 24, 32, 40, 48, 60, 64, 72] {
+        let mut broken = extended.clone();
+        broken[start + field] ^= 1;
+        rejects(&broken, 4, "invalid_archive");
+    }
+    extended[start + 24] = 1;
+    extended[start + 32] = 1;
+    rejects(&extended, 4, "invalid_archive");
+}
+
+#[test]
+fn zip_rejects_competing_directories_and_incorrect_counts() {
+    let mut classic = populated_zip();
+    let (body, end) = classic.split_last_chunk::<22>().unwrap();
+    let offset = u32::from_le_bytes(end[16..20].try_into().unwrap()) as usize;
+    let mut comment = body[offset..].to_vec();
+    let mut second = *end;
+    second[16..20].copy_from_slice(&(classic.len() as u32).to_le_bytes());
+    comment.extend(second);
+    rejects(&with_comment(&classic, &comment), 4, "invalid_archive");
+    let start = body.len();
+    comment.insert(body.len() - offset, 0);
+    let footer = comment.len() - 22;
+    comment[footer + 12..footer + 16].copy_from_slice(&(footer as u32).to_le_bytes());
+    assert_eq!(
+        run(&with_comment(&classic, &comment), 0)["parts"][0]["number"],
+        "Demo"
+    );
+    classic[start + 8] = 1;
+    classic[start + 10] = 1;
+    rejects(&classic, 4, "invalid_archive");
 }
 
 #[test]
