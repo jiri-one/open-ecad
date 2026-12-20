@@ -87,6 +87,7 @@ String diagnosticCodeText(String code, String fallback) => switch (code) {
     'Konec vodiče odkazuje na neexistující pokračování na listu.',
   'invalid_corner_endpoint' =>
     'Konec vodiče odkazuje na neexistující port spojovacího rohu.',
+  'corner_overlap' => 'V tomto bodě už je spojovací roh. Zvolte jiné místo.',
   'corner_clearance' =>
     'Rameno spojovacího rohu se nevejde před konec vodiče nebo zalomení. Posuňte roh dále.',
   'wire_waypoints_bypassed' =>

@@ -563,15 +563,27 @@ class SchematicFragment {
       ],
       pages: [cloned],
     );
-    final placement = ClipboardPlacement._(
-      preview,
-      anchor,
-      commands,
-      ids.values.toSet(),
+    // The source anchor can still be occupied until the user picks a destination.
+    requireValidProject(
+      allocation().copyWith(
+        articles: [...project.articles, ...articles],
+        continuationLinks: [...project.continuationLinks, ...links],
+        pages: [
+          for (final page in project.pages)
+            if (page.id == target.id)
+              page.copyWith(
+                devices: [...page.devices, ...cloned.devices],
+                continuations: [...page.continuations, ...cloned.continuations],
+                corners: [...page.corners, ...cloned.corners],
+                graphics: [...page.graphics, ...cloned.graphics],
+                wires: [...page.wires, ...cloned.wires],
+              )
+            else
+              page,
+        ],
+      ),
     );
-    // Validate the exact combined graph before a preview can reach the canvas.
-    ProjectEngine(project).execute(placement.commandsAt(anchor));
-    return placement;
+    return ClipboardPlacement._(preview, anchor, commands, ids.values.toSet());
   }
 }
 

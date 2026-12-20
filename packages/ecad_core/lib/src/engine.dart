@@ -7,6 +7,7 @@ import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'routing.dart';
+import 'transaction_checks.dart';
 import 'validation.dart';
 
 class _HistoryEntry {
@@ -74,29 +75,7 @@ class ProjectEngine {
     final candidate = draft.build(revision);
     requireValidProject(candidate);
     validateCandidate?.call(candidate);
-    final editedWireIds = {
-      for (final command in commands)
-        if (command is AddWire)
-          command.wire.id
-        else if (command is UpdateWire)
-          command.wire.id,
-    };
-    for (final sheet in candidate.pages) {
-      final pairs = <(WireEndpoint, WireEndpoint), Wire>{};
-      for (final wire in sheet.wires) {
-        final previous =
-            pairs[(wire.from, wire.to)] ?? pairs[(wire.to, wire.from)];
-        if (previous != null &&
-            (editedWireIds.contains(wire.id) ||
-                editedWireIds.contains(previous.id))) {
-          throw const EcadException(
-            'These endpoints are already connected.',
-            code: 'duplicate_connection',
-          );
-        }
-        pairs[(wire.from, wire.to)] = wire;
-      }
-    }
+    checkSchematicChanges(_project, candidate);
     // Nothing observable changes until every command and the final graph pass.
     _undo.add(_HistoryEntry(_project, label));
     if (_undo.length > historyLimit) _undo.removeAt(0);

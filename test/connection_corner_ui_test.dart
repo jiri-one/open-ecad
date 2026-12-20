@@ -46,6 +46,28 @@ Future<void> shortcut(WidgetTester tester, LogicalKeyboardKey key) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('a second corner cannot replace two automatic connections', () {
+    final app = EditorController(
+      initialProject: wiringScene(),
+      persistence: MemoryPersistence(),
+      autosaveEnabled: false,
+    );
+    addTearDown(app.dispose);
+    const position = Vec2(400, 300);
+    app.placeCorner(position);
+    final connected = app.project;
+    expect(AutoConnect.automaticWires(app.sheet), hasLength(2));
+    app.placeCorner(position);
+    expect(app.status, contains('už je spojovací roh'));
+    expect(app.project, same(connected));
+    expect(app.sheet.corners, hasLength(1));
+    expect(AutoConnect.automaticWires(app.sheet), hasLength(2));
+    app.undo();
+    expect(app.sheet.corners, isEmpty);
+    expect(AutoConnect.wires(app.sheet), isEmpty);
+  });
+
   for (final orientation in CornerOrientation.values) {
     testWidgets(
       'menu inserts ${orientation.glyph}, edits a real connection and reopens it',
