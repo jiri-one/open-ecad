@@ -6,6 +6,7 @@ import 'autoconnect_test.dart' show a, b, block, sheet, project;
 import 'corner_insertion_test.dart' show fixture;
 import 'obstacle_routing_test.dart'
     show row, barrier, horizontal, vertical, c, d, passes;
+import 'support.dart' show movingCornerCrossing;
 
 void rejected(EcadProject base, Map<String, Vec2> positions, String code) {
   final engine = ProjectEngine(base);
@@ -43,7 +44,7 @@ class _CountedWire extends Wire {
   }
 }
 
-(Sheet, List<_CountedWire>) _anchoredSheet() {
+(Sheet, List<_CountedWire>) _anchoredSheet({int extraCorners = 0}) {
   final devices = <Device>[];
   final wires = <_CountedWire>[];
   for (var row = 0; row < 5; row++) {
@@ -78,12 +79,14 @@ class _CountedWire extends Wire {
   final original = sheet(
     devices,
     wires: wires,
-    corners: const [
-      ConnectionCorner(
+    corners: [
+      const ConnectionCorner(
         id: 'turn',
         position: Vec2(9650, 770),
         orientation: CornerOrientation.topRight,
       ),
+      for (var i = 1; i <= extraCorners; i++)
+        ConnectionCorner(id: 'extra$i', position: Vec2(9000 - i * 100.0, 900)),
     ],
   ).copyWith(width: 10000, height: 1100);
   expect(original.devices, hasLength(100));
@@ -445,12 +448,14 @@ void main() {
     );
     const second = ConnectionCorner(id: 'two', position: Vec2(400, 490));
     const third = ConnectionCorner(id: 'three', position: Vec2(590, 620));
+    const fourth = ConnectionCorner(id: 'four', position: Vec2(570, 600));
     const delta = Vec2(-60, -140);
     for (final corners in const [
       [second, first],
       [first, second],
       [second, third, first],
       [third, first, second],
+      [fourth, third, second, first],
     ]) {
       final s = sheet(
         [
@@ -477,11 +482,81 @@ void main() {
       };
       final preview = MovePreview(s, group);
       expect(preview.problem?.code, 'ambiguous_corner');
+      expect(preview.unverified, isFalse);
       expect(preview.removed, isEmpty);
       expect(preview.added, isEmpty);
       rejected(project(s), group, 'ambiguous_corner');
     }
   });
+
+  for (final created in [true, false]) {
+    test(
+      'moving corner endpoints ${created ? 'create' : 'clear'} a crossing',
+      () {
+        final (:sheet, :positions) = movingCornerCrossing(created: created);
+        final drop = positions['drop']!;
+        final cd = sheet.wires.last;
+        final anchored = sheet.copyWith(
+          corners: sheet.corners.reversed.toList(),
+          wires: [
+            cd.copyWith(waypoints: [Vec2(created ? 400 : 340, 300)]),
+            sheet.wires.first,
+          ],
+        );
+        final automatic = sheet.copyWith(wires: [sheet.wires.first]);
+        for (final s in [sheet, anchored, automatic]) {
+          final ends = moveSchematicSelection(
+            s,
+            {...positions}..remove('drop'),
+          );
+          final routing = SheetRouting(ends);
+          final wires = AutoConnect.wires(ends);
+          expect(wires, hasLength(2));
+          for (final w in wires) {
+            final route = routing.route(w);
+            expect(route.conflict, isNull);
+            expect(passes(route.points, drop), created || w.id == 'ab');
+          }
+          final preview = MovePreview(s, positions);
+          expect(preview.unverified, isFalse);
+          expect(preview.problem?.code, created ? 'ambiguous_corner' : null);
+          expect(preview.removed, isEmpty);
+          if (s == automatic && created) {
+            expect(preview.added.single.isAutomatic, isTrue);
+          } else {
+            expect(preview.added, isEmpty);
+          }
+          final base = project(s);
+          if (created) {
+            rejected(base, positions, 'ambiguous_corner');
+            continue;
+          }
+          final engine = ProjectEngine(base)
+            ..execute([UpdateSheet(moveSchematicSelection(s, positions))]);
+          void check() {
+            final index = ConnectivityIndex.build(engine.project);
+            final nodes = index.portNodes;
+            expect(index.connected(nodes[a]!, nodes[b]!), isTrue);
+            expect(index.connected(nodes[cd.from]!, nodes[cd.to]!), isTrue);
+            expect(index.connected(nodes[a]!, nodes[cd.from]!), isFalse);
+            final saved = engine.project.pages.single;
+            for (final corner in saved.corners) {
+              expect(corner.position, positions[corner.id]);
+            }
+            if (s == anchored) {
+              expect(saved.wires.first.waypoints, [const Vec2(400, 250)]);
+            }
+          }
+
+          check();
+          expect(engine.undo(), isTrue);
+          expect(engine.project.pages.single, same(s));
+          expect(engine.redo(), isTrue);
+          check();
+        }
+      },
+    );
+  }
 
   test('two corners on separate wires move without cutting either wire', () {
     final s = sheet(
@@ -747,6 +822,17 @@ void main() {
       expect(preview.reused, hasLength(79));
       expect(wires.take(79).map((w) => w.reads), everyElement(0));
     }
+  });
+
+  test('remote corners share the search for a detour around another drop', () {
+    final (s, wires) = _anchoredSheet(extraCorners: 5);
+    final preview = MovePreview(s, {
+      for (final c in s.corners) c.id: c.position + const Vec2(20, -50),
+    });
+    expect(preview.problem, isNull);
+    expect(preview.unverified, isFalse);
+    expect(preview.reused, hasLength(79));
+    expect(wires.take(79).map((w) => w.reads), everyElement(0));
   });
 
   test('a distant corner cannot trigger a second search for a blocked run', () {

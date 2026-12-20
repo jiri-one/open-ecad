@@ -248,6 +248,50 @@ void main() {
     );
   }
 
+  for (final created in [true, false]) {
+    testWidgets(
+      'dragging corner endpoints ${created ? 'creates' : 'clears'} a crossing',
+      (tester) async {
+        final (:sheet, :positions) = movingCornerCrossing(created: created);
+        final app = await _mount(tester, sheet, positions.keys.toSet());
+        final before = app.project;
+        final drag = await tester.startGesture(
+          app.viewport.worldToLocal(sheet.cornerById('drop')!.position)!,
+        );
+        await drag.moveTo(app.viewport.worldToLocal(positions['drop']!)!);
+        await tester.pump();
+        const message = 'V tomto bodě je více vodičů';
+        expect(
+          find.textContaining(message),
+          created ? findsOneWidget : findsNothing,
+        );
+        expect(find.textContaining('Neověřená trasa'), findsNothing);
+        expect(find.textContaining('Roh by přerušil'), findsNothing);
+        expect(find.textContaining('OBSAZENO'), findsNothing);
+        expect(app.project, same(before));
+        await drag.up();
+        await tester.pump();
+        if (created) {
+          expect(app.status, contains(message));
+          expect(app.project, same(before));
+          expect(app.canUndo, isFalse);
+        } else {
+          expect(app.project.revision, before.revision + 1);
+          for (final corner in app.sheet.corners) {
+            expect(corner.position, positions[corner.id]);
+          }
+          final index = ConnectivityIndex.build(app.project);
+          final nodes = index.portNodes;
+          for (final w in sheet.wires) {
+            expect(index.connected(nodes[w.from]!, nodes[w.to]!), isTrue);
+          }
+          app.undo();
+          expect(app.sheet, same(sheet));
+        }
+      },
+    );
+  }
+
   testWidgets('a graphic and a corner move together without cutting a wire', (
     tester,
   ) async {

@@ -217,12 +217,16 @@ celé prohledané okolí, protože odstranění překážky může zkrátit tras
 
 Ruční vodič může přerušit jen samostatně vložený nebo přesunutý roh.
 Při společném přesunu s jiným objektem včetně grafiky se vodiče neřežou.
-Náhled i konečný přesun posuzují všechna místa puštění na jednom listu
-s původními polohami tažených rohů. Žádný roh tak nemůže skrýt křížení
-pod jiným rohem. Puštění na křížení se odmítne i při přesunu skupiny.
+Náhled i konečný přesun posuzují každý cíl zvlášť. Na původním místě
+zůstává při kontrole jen zkoumaný roh, aby sám neodklonil vodiče od cíle.
+Ostatní objekty včetně rohů s připojenými vodiči už mají cílové polohy.
+Puštění na křížení se odmítne i při přesunu skupiny.
 
 Kontrola křížení a kreslení sdílejí jeden rozpočet hledání na snímek.
-U skupiny stačí při méně než dvou vodičích jen výpočet pro kreslení.
+Náhled dává přednost cílům mezi konci více vodičů. Při shodě rozhodne ID
+rohu. Mezi dvěma kontrolami se mění jen poloha předchozího a právě
+zkoumaného rohu. Trasy mimo dosah těchto změn lze převzít. Při méně
+než dvou cizích vodičích se kontrola přeskočí.
 Po vyčerpání rozpočtu náhled označí neověřenou trasu. Z jejího průběhu
 nelze odvodit řez ani křížení.
 

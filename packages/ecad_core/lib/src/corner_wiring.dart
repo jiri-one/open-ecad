@@ -51,9 +51,11 @@ bool cutsOriginalWire(Sheet? sheet, Sheet? current, Wire wire, CornerCut cut) {
       );
     }
   }
-  final target = _beforeDrop(sheet, current.copyWith(wires: wires), {
+  final target = _beforeDrop(
+    sheet,
+    current.copyWith(wires: wires),
     cut.cornerId,
-  });
+  );
   return _cutTarget(
         AutoConnect.wires(target),
         SheetRouting(target),
@@ -119,41 +121,90 @@ Sheet applyCornerChanges(
     );
   }
 
-  // Check all drops before any moved corner can divert a crossing wire.
-  final ids = changed.map((c) => c.id).toSet();
-  final target = _beforeDrop(original, sheet, ids);
-  final wires = AutoConnect.wires(target);
-  if (wires.length < 2) return sheet;
-  final routing =
-      preview?.routing.forMove(
-        original,
-        target,
-        preview.moved.difference(ids),
-      ) ??
-      SheetRouting(target);
-  for (final corner in changed) {
-    _cutTarget(wires, routing, corner.id, corner.position);
-  }
+  checkCornerCrossings(original, sheet, changed, preview: preview);
   return sheet;
 }
 
-Sheet _beforeDrop(Sheet original, Sheet moved, Set<String> ids) {
-  // Removing the old corners can reroute a different wire under a drop.
-  final previous = {for (final c in original.corners) c.id: c};
-  final old = {for (final w in original.wires) w.id: w};
+void checkCornerCrossings(
+  Sheet original,
+  Sheet sheet,
+  List<ConnectionCorner> changed, {
+  ({RoutingPreview routing, Set<String> moved})? preview,
+}) {
+  SheetRouting? source;
+  String? held;
+  if (preview != null && changed.length > 1) {
+    // Spend the shared budget on likely crossings before remote drops.
+    final ports = SheetRouting(sheet).ports;
+    int score(ConnectionCorner c) =>
+        sheet.wires.where((w) {
+          final a = ports[w.from], b = ports[w.to];
+          return a != null &&
+              b != null &&
+              !_attached(w, c.id) &&
+              WireRouter.onSegment(a.point, b.point, c.position);
+        }).length;
+    final scores = {for (final c in changed) c.id: score(c)};
+    changed.sort((a, b) {
+      final order = scores[b.id]!.compareTo(scores[a.id]!);
+      return order != 0 ? order : a.id.compareTo(b.id);
+    });
+  }
+  for (final corner in changed) {
+    // Only the corner being checked must not divert wires from its own drop.
+    final target = _beforeDrop(original, sheet, corner.id);
+    final wires = AutoConnect.wires(target);
+    if (wires.where((w) => !_attached(w, corner.id)).take(2).length < 2) {
+      continue;
+    }
+    // Successive checks only exchange which corner is still at its origin.
+    final routing =
+        preview?.routing.forMove(
+          source ?? SheetRouting(original),
+          target,
+          held == null
+              ? preview.moved.difference({corner.id})
+              : {held, corner.id},
+        ) ??
+        SheetRouting(target);
+    _cutTarget(wires, routing, corner.id, corner.position);
+    source = routing;
+    held = corner.id;
+  }
+}
+
+bool _attached(Wire w, String id) => w.from.ownerId == id || w.to.ownerId == id;
+
+Sheet _beforeDrop(Sheet original, Sheet moved, String id) {
+  // Removing the old corner can reroute a different wire under the drop.
+  final previous = original.cornerById(id);
   final corners = [
     for (final c in moved.corners)
-      if (!ids.contains(c.id))
-        c
-      else if (previous[c.id] case final prior?)
-        prior,
+      if (c.id != id) c else if (previous != null) previous,
   ];
+  late final old = {for (final w in original.wires) w.id: w};
+  Wire before(Wire wire) {
+    final source = old[wire.id];
+    if (source == null ||
+        source.from != wire.from ||
+        source.to != wire.to ||
+        identical(source, wire) ||
+        source.waypoints.isEmpty)
+      return wire;
+    return WireRouter.follow(
+      source,
+      {for (final d in original.devices) d.id: d},
+      {for (final d in moved.devices) d.id: d},
+      beforeMarkers: {for (final m in original.continuations) m.id: m},
+      afterMarkers: {for (final m in moved.continuations) m.id: m},
+      beforeCorners: {for (final c in original.corners) c.id: c},
+      afterCorners: {for (final c in corners) c.id: c},
+    );
+  }
+
   final wires = [
     for (final w in moved.wires)
-      if (ids.contains(w.from.ownerId) || ids.contains(w.to.ownerId))
-        old[w.id] ?? w
-      else
-        w,
+      if (!_attached(w, id)) w else if (previous != null) before(w),
   ];
   return moved.copyWith(corners: corners, wires: wires);
 }
@@ -177,7 +228,7 @@ Wire? _cutTarget(
   // A wire that cannot itself be cut can still make the drop ambiguous.
   Wire? hit;
   for (final wire in wires) {
-    if (wire.from.ownerId == cornerId || wire.to.ownerId == cornerId) continue;
+    if (_attached(wire, cornerId)) continue;
     final route = routing.route(wire);
     if (route.unverified) continue;
     final path = route.points;
@@ -205,7 +256,8 @@ List<Wire> insertCornerIntoWires(
 }) {
   if (original.cornerById(corner.id)?.position == corner.position) return wires;
   final routing =
-      preview?.forMove(original, original, const {}) ?? SheetRouting(original);
+      preview?.forMove(SheetRouting(original), original, const {}) ??
+      SheetRouting(original);
   final wire = _cutTarget(
     AutoConnect.wires(original),
     routing,

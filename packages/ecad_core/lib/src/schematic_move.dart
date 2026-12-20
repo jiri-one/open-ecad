@@ -86,7 +86,7 @@ class MovePreview {
     };
     removed = difference(before, after);
     added = difference(after, before);
-    final routing = preview.forMove(sheet, candidate, moved);
+    final routing = preview.forMove(SheetRouting(sheet), candidate, moved);
     routes = {for (final wire in after.values) wire: routing.route(wire)};
     reused = routing.reused;
     unverified = preview.unverified;
