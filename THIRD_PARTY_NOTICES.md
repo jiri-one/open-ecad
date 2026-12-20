@@ -83,6 +83,7 @@ the repository root.
 | Widget `test/editor_canvas_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-core/src/spatial/tests.rs` | Refreshing axes, excluding reference pins and separating wire geometry from symbol placement |
 | Widget `test/wire_operations_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Placing and moving a rotated symbol, matching mouse and arrow previews |
 | Widget `test/wire_operations_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Off-grid hover before placement and explicit confirmation of a moved device splitting a wire |
+| Widget `test/undo_fresh_data_test.dart` | `openecraft/src/app/commands_ui/tests.rs` | Refreshing connectivity queries, resolver, findings, spatial hit-testing and rendering after shortcut and history undo/redo of a wire split |
 
 ```text
 MIT License
