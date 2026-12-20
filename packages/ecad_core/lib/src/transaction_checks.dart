@@ -7,12 +7,14 @@ import 'model.dart';
 import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
+import 'wire_insertion.dart';
 
 void checkSchematicChanges(
   EcadProject before,
   EcadProject after,
   List<EcadCommand> commands,
   List<CornerCut> cuts,
+  List<WireSplit> splits,
 ) {
   final original = {for (final sheet in before.pages) sheet.id: sheet};
   var changed = false;
@@ -25,7 +27,7 @@ void checkSchematicChanges(
     if (sheet.corners.length > 1) _checkCorners(previous, sheet);
     _checkRoutes(previous, sheet, cuts);
   }
-  if (changed) _checkNets(before, after, commands, cuts);
+  if (changed) _checkNets(before, after, commands, cuts, splits);
 }
 
 void _checkRoutes(Sheet? previous, Sheet sheet, List<CornerCut> cuts) {
@@ -51,20 +53,21 @@ void _checkRoutes(Sheet? previous, Sheet sheet, List<CornerCut> cuts) {
   }
 }
 
-bool _sameEnds(Wire a, Wire b) =>
-    (a.from == b.from && a.to == b.to) || (a.from == b.to && a.to == b.from);
+bool _sameEnds(Wire a, Wire b) => a.joins(b.from, b.to);
 
 void _checkNets(
   EcadProject before,
   EcadProject after,
   List<EcadCommand> commands,
   List<CornerCut> cuts,
+  List<WireSplit> splits,
 ) {
   final old = ConnectivityIndex.build(before);
-  if (old.portNodes.isEmpty) return;
+  if (old.portNodes.isEmpty && splits.isEmpty) return;
   final current = ConnectivityIndex.build(after);
   final originalPorts = old.portNodes.keys;
-  if (originalPorts.every(current.portNodes.containsKey) &&
+  if (splits.isEmpty &&
+      originalPorts.every(current.portNodes.containsKey) &&
       old.disconnectedBy(current, originalPorts).isEmpty &&
       current.disconnectedBy(old, originalPorts).isEmpty) {
     return;
@@ -131,9 +134,47 @@ void _checkNets(
     }
   }
 
+  if (splits.isNotEmpty) {
+    final owners = <ElectricalNode, String>{};
+    final inserted =
+        commands.whereType<InsertIntoWire>().map((c) => c.device.id).toSet();
+    for (final entry in current.portNodes.entries) {
+      final owner = entry.key.ownerId;
+      final other = owners.putIfAbsent(entry.value, () => owner);
+      if (other != owner &&
+          (inserted.contains(owner) || inserted.contains(other)))
+        throw _merge;
+    }
+  }
+  final replaced = <(WireEndpoint, WireEndpoint)>{};
+  final branches = <String, Wire>{};
+  for (final split in splits) {
+    final original = split.original;
+    final from = old.portNodes[original.from], to = old.portNodes[original.to];
+    if (from != null &&
+        to != null &&
+        !old.connected(from, to) &&
+        connections[original.id]?.joins(original.from, original.to) != true)
+      throw _merge;
+    replaced.add((original.from, original.to));
+    replaced.add((original.to, original.from));
+    branches.remove(original.id);
+    for (final branch in [split.first, split.second]) {
+      branches[branch.id] = branch;
+    }
+  }
+  if (branches.isNotEmpty) {
+    final actual = {for (final wire in current.wires) wire.id: wire};
+    for (final branch in branches.values) {
+      final wire = actual[branch.id];
+      if (wire == null || !_sameEnds(wire, branch)) throw _split;
+    }
+  }
+  final uncut = old.wires.where((w) => !replaced.contains((w.from, w.to)));
+
   // Only the specific deleted or cut edges may disappear, even in a mixed batch.
-  final retained = <Wire>[];
-  for (final wire in old.wires) {
+  final retained = [...branches.values];
+  for (final wire in uncut) {
     if (deleted.contains(wire.from.ownerId) ||
         deleted.contains(wire.to.ownerId) ||
         disconnected.contains(wire.id))
@@ -147,7 +188,10 @@ void _checkNets(
       throw _split;
     retained.add(wire);
   }
-  final ports = old.portNodes.keys.where((p) => !deleted.contains(p.ownerId));
+  final ports = {
+    ...old.portNodes.keys.where((p) => !deleted.contains(p.ownerId)),
+    for (final w in branches.values) ...[w.from, w.to],
+  };
   final nodes = {...current.portNodes, ...old.portNodes, ...bindings};
   final required = ConnectivityIndex.fromWiring(old.resolver, nodes, retained);
   if (required.disconnectedBy(current, ports).isNotEmpty) throw _split;
@@ -163,16 +207,19 @@ void _checkNets(
 
   // Deleting a manual route can restore the same connection automatically.
   final allowed = ConnectivityIndex.fromWiring(old.resolver, nodes, [
-    ...old.wires,
+    ...uncut,
+    ...branches.values,
     ...current.wires.where(explicitConnection),
   ]);
   if (current.disconnectedBy(allowed, ports).isNotEmpty) {
-    throw const EcadException(
-      'Úprava by propojila oddělené sítě. Propojte vývody výslovně vodičem.',
-      code: 'net_merge',
-    );
+    throw _merge;
   }
 }
+
+const _merge = EcadException(
+  'Úprava by propojila oddělené sítě. Propojte vývody výslovně vodičem.',
+  code: 'net_merge',
+);
 
 const _split = EcadException(
   'Úprava by přerušila stávající spojení. Zachovejte je vodičem nebo nejprve odpojte vývody.',

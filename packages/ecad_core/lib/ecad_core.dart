@@ -21,3 +21,4 @@ export 'src/resolver.dart';
 
 export 'src/autoconnect.dart';
 export 'src/terminal_symbol_geometry.dart';
+export 'src/wire_insertion.dart';

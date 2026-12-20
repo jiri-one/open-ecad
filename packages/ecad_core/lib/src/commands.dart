@@ -302,6 +302,23 @@ sealed class EcadCommand {
           sheetId(),
           jsonString(map, 'cornerId', max: 128),
         );
+      case 'insertIntoWire':
+        fields({
+          'sheetId',
+          'from',
+          'to',
+          'device',
+          'firstWireId',
+          'secondWireId',
+        });
+        return InsertIntoWire(
+          sheetId(),
+          from: WireEndpoint.fromJson(map['from']),
+          to: WireEndpoint.fromJson(map['to']),
+          device: Device.fromJson(map['device']),
+          firstWireId: jsonString(map, 'firstWireId', max: 128),
+          secondWireId: jsonString(map, 'secondWireId', max: 128),
+        );
       case 'connect':
         fields({'sheetId', 'wireId', 'from', 'to', 'via'});
         return Connect(
@@ -466,6 +483,33 @@ class AddWire extends EcadCommand {
     'type': 'addWire',
     'sheetId': sheetId,
     'wire': wire.toJson(),
+  };
+}
+
+class InsertIntoWire extends EcadCommand {
+  InsertIntoWire(
+    this.sheetId, {
+    required this.from,
+    required this.to,
+    required this.device,
+    String? firstWireId,
+    String? secondWireId,
+  }) : firstWireId = firstWireId ?? newId('wire'),
+       secondWireId = secondWireId ?? newId('wire');
+  final String sheetId;
+  final WireEndpoint from, to;
+  final Device device;
+  final String firstWireId, secondWireId;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'insertIntoWire',
+    'sheetId': sheetId,
+    'from': from.toJson(),
+    'to': to.toJson(),
+    'device': device.toJson(),
+    'firstWireId': firstWireId,
+    'secondWireId': secondWireId,
   };
 }
 

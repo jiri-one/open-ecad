@@ -314,6 +314,9 @@ class Wire {
   final List<Vec2> waypoints;
   bool get isAutomatic => false;
 
+  bool joins(WireEndpoint a, WireEndpoint b) =>
+      (from == a && to == b) || (from == b && to == a);
+
   Wire copyWith({
     String? id,
     WireEndpoint? from,
