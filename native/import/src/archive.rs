@@ -37,6 +37,19 @@ struct Archive {
     count: usize,
 }
 
+// rawzip represents a missing ZIP64 end record with offset zero, where an empty one lives.
+fn empty_zip64(before_end: &[u8]) -> bool {
+    let Some((record, locator)) = before_end.split_last_chunk::<20>() else {
+        return false;
+    };
+    record.len() >= 56
+        && record[4..12] == ((record.len() - 12) as u64).to_le_bytes()
+        && record[16..56] == [0; 40]
+        && locator.starts_with(b"PK\x06\x07")
+        && locator[4..16] == [0; 12]
+        && locator[16..] == 1_u32.to_le_bytes()
+}
+
 impl Archive {
     fn add(&mut self, name: &str, directory: bool, size: u64, data: impl Read) -> Result<()> {
         self.count += 1;
@@ -69,6 +82,19 @@ impl Archive {
 
     fn zip(&mut self, bytes: &[u8]) -> Result<()> {
         let zip = ZipArchive::from_slice(bytes).map_err(|_| Error::InvalidArchive)?;
+        if !bytes.starts_with(b"PK\x03\x04") {
+            let end = zip.eocd_offset() as usize;
+            let empty = if end == 0 {
+                bytes[4..20] == [0; 16]
+            } else {
+                bytes.starts_with(b"PK\x06\x06") && empty_zip64(&bytes[..end])
+            };
+            return if !empty || zip.entries_hint() != 0 || zip.directory_offset() != 0 {
+                Err(Error::InvalidArchive)
+            } else {
+                Ok(())
+            };
+        }
         let mut entries = zip.entries();
         while let Some(entry) = entries.next_entry().map_err(|_| Error::InvalidArchive)? {
             let local = zip

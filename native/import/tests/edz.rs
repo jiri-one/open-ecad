@@ -311,10 +311,30 @@ fn part_variants_share_assets_and_resolve_external_terminals() {
 
 #[test]
 fn empty_zip_is_valid_but_lacks_a_manifest() {
-    let empty = ZipArchiveWriter::new(Vec::new()).finish().unwrap();
+    let mut empty = ZipArchiveWriter::new(Vec::new()).finish().unwrap();
     rejects(&empty, 5, "missing_manifest");
     rejects(&empty[..4], 4, "invalid_archive");
+    empty[8] = 1;
+    empty[10] = 1;
+    rejects(&empty, 4, "invalid_archive");
     rejects(&[], 4, "invalid_archive");
+}
+
+#[test]
+fn empty_zip64_has_its_directory_end_at_offset_zero() {
+    let mut bytes = b"PK\x06\x06".to_vec();
+    bytes.extend(44_u64.to_le_bytes());
+    bytes.extend([45, 0, 45, 0]);
+    bytes.extend([0; 40]);
+    bytes.extend(b"PK\x06\x07");
+    bytes.extend([0; 12]);
+    bytes.extend(1_u32.to_le_bytes());
+    bytes.extend(ZipArchiveWriter::new(Vec::new()).finish().unwrap());
+    rejects(&bytes, 5, "missing_manifest");
+    bytes[84..96].fill(0xff);
+    rejects(&bytes, 5, "missing_manifest");
+    bytes[4] = 45;
+    rejects(&bytes, 4, "invalid_archive");
 }
 
 #[test]
