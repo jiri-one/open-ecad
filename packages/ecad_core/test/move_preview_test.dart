@@ -749,6 +749,73 @@ void main() {
     }
   });
 
+  test('a distant corner cannot trigger a second search for a blocked run', () {
+    for (final neighbour in [false, true]) {
+      final wire = _CountedWire(id: 'long', from: a, to: b, waypoints: []);
+      final s = sheet(
+        [
+          ...row(end: 4800),
+          barrier('wall', const Vec2(400, 390), height: 100),
+          if (neighbour) ...[
+            block('c', const Vec2(1200, 400), PortSide.right),
+            block('d', const Vec2(1600, 400), PortSide.left),
+          ],
+        ],
+        wires: [wire, if (neighbour) vertical],
+        corners: const [ConnectionCorner(id: 'turn', position: Vec2(700, 500))],
+      ).copyWith(width: 4900);
+      final original = SheetRouting(s);
+      expect(original.route(wire).points, hasLength(2));
+      if (neighbour) original.route(vertical);
+      for (var i = 0; i < 7; i++) {
+        final dx = 10.0 * i;
+        final move = {'wall': Vec2(400 + dx, 200)};
+        wire.reads = 0;
+        final alone = MovePreview(s, move);
+        final baseline = wire.reads;
+        expect(baseline, greaterThan(0));
+        expect(alone.routes[wire]!.unverified, isTrue);
+        wire.reads = 0;
+        final group = MovePreview(s, {...move, 'turn': Vec2(700 + dx, 310)});
+        expect(group.problem, isNull);
+        expect(group.removed, isEmpty);
+        expect(group.added, isEmpty);
+        expect(group.unverified, isTrue);
+        expect(group.routes[wire]!.unverified, isTrue);
+        expect(wire.reads, baseline);
+      }
+      final moved = moveSchematicSelection(s, const {
+        'wall': Vec2(400, 200),
+        'turn': Vec2(700, 310),
+      });
+      final engine = ProjectEngine(project(s))..execute([UpdateSheet(moved)]);
+      final route = SheetRouting(engine.project.pages.single).route(wire);
+      expect(route.conflict, isNull);
+      expect(route.points, contains(const Vec2(390, 150)));
+      expect(_joined(engine.project), isTrue);
+    }
+  });
+
+  test('release checks a crossing hidden by an unverified detour', () {
+    final s = sheet(
+      [
+        ...row(end: 4800),
+        barrier('wall', const Vec2(400, 390), height: 100),
+        block('c', const Vec2(700, 100), PortSide.bottom),
+        block('d', const Vec2(700, 400), PortSide.top),
+      ],
+      wires: [horizontal, vertical],
+      corners: const [ConnectionCorner(id: 'turn', position: Vec2(700, 500))],
+    ).copyWith(width: 4900);
+    const move = {'wall': Vec2(400, 200), 'turn': Vec2(700, 200)};
+    final preview = MovePreview(s, move);
+    expect(preview.unverified, isTrue);
+    expect(preview.problem, isNull);
+    expect(preview.removed, isEmpty);
+    expect(preview.added, isEmpty);
+    rejected(project(s), move, 'ambiguous_corner');
+  });
+
   test('moving a barrier invalidates both its old and new tracks', () {
     final original = sheet(
       [

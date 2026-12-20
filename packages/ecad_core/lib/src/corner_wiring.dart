@@ -54,7 +54,12 @@ bool cutsOriginalWire(Sheet? sheet, Sheet? current, Wire wire, CornerCut cut) {
   final target = _beforeDrop(sheet, current.copyWith(wires: wires), {
     cut.cornerId,
   });
-  return _cutTarget(target, SheetRouting(target), cut.cornerId, cut.position) ==
+  return _cutTarget(
+        AutoConnect.wires(target),
+        SheetRouting(target),
+        cut.cornerId,
+        cut.position,
+      ) ==
       cut.original;
 }
 
@@ -96,7 +101,7 @@ Sheet applyCornerChanges(
   Sheet sheet,
   String Function(String) splitId,
   List<CornerCut> cuts, {
-  Set<String>? previewMoves,
+  ({RoutingPreview routing, Set<String> moved})? preview,
 }) {
   final changed = changedCorners(original, sheet);
   if (changed.isEmpty) return sheet;
@@ -109,6 +114,7 @@ Sheet applyCornerChanges(
         corner,
         splitId(corner.id),
         cuts,
+        preview: preview?.routing,
       ),
     );
   }
@@ -116,16 +122,17 @@ Sheet applyCornerChanges(
   // Check all drops before any moved corner can divert a crossing wire.
   final ids = changed.map((c) => c.id).toSet();
   final target = _beforeDrop(original, sheet, ids);
+  final wires = AutoConnect.wires(target);
+  if (wires.length < 2) return sheet;
   final routing =
-      previewMoves == null
-          ? SheetRouting(target)
-          : SheetRouting.forMove(
-            original,
-            target,
-            previewMoves.difference(ids),
-          );
+      preview?.routing.forMove(
+        original,
+        target,
+        preview.moved.difference(ids),
+      ) ??
+      SheetRouting(target);
   for (final corner in changed) {
-    _cutTarget(target, routing, corner.id, corner.position);
+    _cutTarget(wires, routing, corner.id, corner.position);
   }
   return sheet;
 }
@@ -162,16 +169,18 @@ bool _canCut(WireRoute route, Vec2 position) =>
     _branches(route.points, position) != null;
 
 Wire? _cutTarget(
-  Sheet sheet,
+  List<Wire> wires,
   SheetRouting routing,
   String cornerId,
   Vec2 position,
 ) {
   // A wire that cannot itself be cut can still make the drop ambiguous.
   Wire? hit;
-  for (final wire in AutoConnect.wires(sheet)) {
+  for (final wire in wires) {
     if (wire.from.ownerId == cornerId || wire.to.ownerId == cornerId) continue;
-    final path = routing.route(wire).points;
+    final route = routing.route(wire);
+    if (route.unverified) continue;
+    final path = route.points;
     if (!_atEnd(path, position) && _branches(path, position) == null) continue;
     if (hit != null) {
       throw const EcadException(
@@ -191,11 +200,18 @@ List<Wire> insertCornerIntoWires(
   List<Wire> wires,
   ConnectionCorner corner,
   String splitWireId,
-  List<CornerCut> cuts,
-) {
+  List<CornerCut> cuts, {
+  RoutingPreview? preview,
+}) {
   if (original.cornerById(corner.id)?.position == corner.position) return wires;
-  final routing = SheetRouting(original);
-  final wire = _cutTarget(original, routing, corner.id, corner.position);
+  final routing =
+      preview?.forMove(original, original, const {}) ?? SheetRouting(original);
+  final wire = _cutTarget(
+    AutoConnect.wires(original),
+    routing,
+    corner.id,
+    corner.position,
+  );
   if (wire == null) return wires;
   final index = wires.indexWhere((w) => w.id == wire.id);
   if (index < 0) return wires;

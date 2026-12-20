@@ -221,6 +221,11 @@ Náhled i konečný přesun posuzují všechna místa puštění na jednom listu
 s původními polohami tažených rohů. Žádný roh tak nemůže skrýt křížení
 pod jiným rohem. Puštění na křížení se odmítne i při přesunu skupiny.
 
+Kontrola křížení a kreslení sdílejí jeden rozpočet hledání na snímek.
+U skupiny stačí při méně než dvou vodičích jen výpočet pro kreslení.
+Po vyčerpání rozpočtu náhled označí neověřenou trasu. Z jejího průběhu
+nelze odvodit řez ani křížení.
+
 Puštění provede jedinou transakci s kontrolou sítí v celém projektu.
 Při více samostatných příkazech v jedné transakci jádro odmítne kombinaci
 řezu a přesunu dalšího rohu. Před povolením rozdělení sítě znovu prověří

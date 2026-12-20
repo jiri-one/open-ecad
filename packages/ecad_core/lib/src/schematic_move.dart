@@ -70,7 +70,7 @@ class MovePreview {
           candidate,
           (id) => '@preview:$id',
           [],
-          previewMoves: moved,
+          preview: (routing: preview, moved: moved),
         );
       } on EcadException catch (e) {
         error = e;
@@ -86,12 +86,7 @@ class MovePreview {
     };
     removed = difference(before, after);
     added = difference(after, before);
-    final routing = SheetRouting.forMove(
-      sheet,
-      candidate,
-      moved,
-      preview: preview,
-    );
+    final routing = preview.forMove(sheet, candidate, moved);
     routes = {for (final wire in after.values) wire: routing.route(wire)};
     reused = routing.reused;
     unverified = preview.unverified;

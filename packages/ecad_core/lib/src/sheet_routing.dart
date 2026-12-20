@@ -47,6 +47,12 @@ class RoutingPreview {
   final _Budget _budget;
   bool get unverified => _budget.truncated;
   SheetRouting forSheet(Sheet sheet) => SheetRouting._(sheet, budget: _budget);
+  SheetRouting forMove(Sheet source, Sheet candidate, Set<String> moved) =>
+      SheetRouting._(
+        candidate,
+        budget: _budget,
+        changes: _Changes(SheetRouting(source), moved),
+      );
 }
 
 class _Changes {
@@ -109,17 +115,6 @@ class _Changes {
 
 class SheetRouting {
   factory SheetRouting(Sheet sheet) => _cache[sheet] ??= SheetRouting._(sheet);
-
-  factory SheetRouting.forMove(
-    Sheet source,
-    Sheet candidate,
-    Set<String> moved, {
-    RoutingPreview? preview,
-  }) => SheetRouting._(
-    candidate,
-    budget: preview?._budget,
-    changes: _Changes(SheetRouting(source), moved),
-  );
 
   static final _cache = Expando<SheetRouting>();
   SheetRouting._(
