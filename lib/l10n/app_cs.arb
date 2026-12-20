@@ -291,6 +291,7 @@
   "copyStepY": "Svislý krok",
   "invalidCopyStep": "Zadejte nenulový posun v jednotkách výkresu.",
   "copyOutsideSheet": "Kopie přesahuje kreslicí plochu.",
+  "cutCrossingEnds": "Pro vyjmutí křížení vyberte i objekty na všech čtyřech koncích.",
   "cutWireEnds": "Pro vyjmutí vodiče vyberte oba jeho konce.",
   "copySelection": "Kopírovat výběr",
   "pasteFromClipboardLabel": "Vložit ze schránky",

@@ -978,9 +978,10 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         position = _pastePosition;
     if (preview != null && source != null && position != null) {
       return _scene.occupancy.blocksPaste(
-        source.occupancy,
-        _offset(position - preview.anchor),
-      );
+            source.occupancy,
+            _offset(position - preview.anchor),
+          ) ||
+          !preview.allowsPosition(position);
     }
     return _previewPositions.isNotEmpty &&
         _scene.occupancy.blocksMove(

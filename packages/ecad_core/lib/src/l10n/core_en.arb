@@ -954,6 +954,7 @@
   "error": "error",
   "invalidJson": "Invalid JSON input.",
   "fileError": "File operation failed.",
+  "pasteWiringConflict": "Pasting here would change the wiring. Choose a clear position.",
   "occupied": "A symbol, label or wire occupies this position. Choose a clear position.",
   "clearSegment": "No suitable straight segment on this wire. Move the device or adjust the route.",
   "oppositePorts": "Only devices with two opposite terminals can be inserted into a wire.",

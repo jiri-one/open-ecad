@@ -422,6 +422,25 @@ String numberOnUnlock(EcadProject project, Sheet page, {SectionTree? tree}) {
   return nextPageNumber(project, page);
 }
 
+bool isReportContinuation(
+  Sheet report,
+  Sheet sheet, {
+  String? number,
+  String? reportNumber,
+}) {
+  if (report.report == null ||
+      sheet.structure.key != report.structure.key ||
+      referenceKey(sheet.documentCode) != referenceKey(report.documentCode)) {
+    return false;
+  }
+  final prefix = '${(reportNumber ?? report.number).trim().toLowerCase()}.';
+  final value = (number ?? sheet.number).trim().toLowerCase();
+  if (!value.startsWith(prefix)) return false;
+  final suffix = value.substring(prefix.length);
+  return RegExp(r'^[0-9]+$').hasMatch(suffix) &&
+      (int.tryParse(suffix) ?? 0) >= 2;
+}
+
 String nextPageNumber(
   EcadProject project,
   Sheet template, {
@@ -437,6 +456,11 @@ String nextPageNumber(
   if (preferred != null && preferred.isNotEmpty) {
     final number = prefix + preferred;
     if (number.length <= 32 &&
+        !project.pages.any(
+          (page) =>
+              isReportContinuation(page, template, number: number) ||
+              isReportContinuation(template, page, reportNumber: number),
+        ) &&
         !full.contains(
           referenceKey(fullPageDesignation(template, number: number)),
         )) {

@@ -500,8 +500,34 @@ sealed class EcadCommand {
           markerIds: readIds('markerIds', ProjectLimits.maxDevices),
         );
       case 'addSheet':
-        fields({'sheet'});
-        return AddSheet(Sheet.fromJson(map['sheet']));
+        fields({
+          'sheet',
+          'articles',
+          'components',
+          'terminalStrips',
+          'continuationLinks',
+        });
+        List<Object?> items(String key, int limit) =>
+            jsonList(map, key, max: limit, optional: true);
+        return AddSheet(
+          Sheet.fromJson(map['sheet']),
+          articles: items(
+            'articles',
+            ProjectLimits.maxArticles,
+          ).map(Article.fromJson),
+          components: items(
+            'components',
+            ProjectLimits.maxComponents,
+          ).map(Component.fromJson),
+          terminalStrips: items(
+            'terminalStrips',
+            ProjectLimits.maxComponents,
+          ).map(TerminalStrip.fromJson),
+          continuationLinks: items(
+            'continuationLinks',
+            ProjectLimits.maxDevices,
+          ).map(ContinuationLink.fromJson),
+        );
       case 'renameSheet':
         fields({'sheetId', 'name'});
         return RenameSheet(sheetId(), jsonString(map, 'name', max: 200));
@@ -946,12 +972,34 @@ class DeleteWiring extends EcadCommand {
 }
 
 class AddSheet extends EcadCommand {
-  const AddSheet(this.sheet);
+  AddSheet(
+    this.sheet, {
+    Iterable<Article> articles = const [],
+    Iterable<Component> components = const [],
+    Iterable<TerminalStrip> terminalStrips = const [],
+    Iterable<ContinuationLink> continuationLinks = const [],
+  }) : articles = List.unmodifiable(articles),
+       components = List.unmodifiable(components),
+       terminalStrips = List.unmodifiable(terminalStrips),
+       continuationLinks = List.unmodifiable(continuationLinks);
+
   final Sheet sheet;
+  final List<Article> articles;
+  final List<Component> components;
+  final List<TerminalStrip> terminalStrips;
+  final List<ContinuationLink> continuationLinks;
   @override
   Map<String, Object?> toJson() => {
     'type': 'addSheet',
     'sheet': sheet.toJson(),
+    if (articles.isNotEmpty)
+      'articles': articles.map((a) => a.toJson()).toList(),
+    if (components.isNotEmpty)
+      'components': components.map((c) => c.toJson()).toList(),
+    if (terminalStrips.isNotEmpty)
+      'terminalStrips': terminalStrips.map((s) => s.toJson()).toList(),
+    if (continuationLinks.isNotEmpty)
+      'continuationLinks': continuationLinks.map((l) => l.toJson()).toList(),
   };
 }
 

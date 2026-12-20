@@ -433,7 +433,9 @@ before saving or jumping.
 junctions and wires between selected endpoints. **Ctrl+X** cuts them after
 the clipboard write succeeds. The first paste of a cut in the same open
 project moves the original objects. A coil can move while its contacts
-stay connected to the same component. Subsequent pastes create copies.
+stay connected to the same component. Subsequent pastes create independent
+copies with their own continuation links. To cut a crossing, select the
+objects at all four ends.
 
 **Ctrl+V** previews the selection at the cursor. Outside the drawing, the
 preview uses the last click on the sheet or the centre of the view. Click
@@ -455,10 +457,12 @@ the entire batch.
   is taken, the editor keeps its letters and finds a free number.
 - Several views of a device share one new component. A contact copied without
   its main function carries no article and adds no purchasing demand.
-  For a component supplied as part of another, select its parent too.
+  When using **Ctrl+C** on a component supplied as part of another, select
+  its parent too. **Ctrl+X** includes the parent data even if it has no symbol.
 - When you copy only one end of a wire, that end stays open in the copy.
-  Draw a wire to reconnect it. This also applies to automatic connections.
-- A pasted marker keeps its original net if the project is still open in the
+  Draw a wire to reconnect it. The editor refuses a position that would
+  change automatic wiring inside the selection or connect it to nearby pins.
+- A marker copied with **Ctrl+C** keeps its net if the project is open in the
   same session and the net still exists. If you delete the net, reopen the
   project or paste into another project, the editor creates a new net with a
   unique name. Each pasted marker has its own ID.

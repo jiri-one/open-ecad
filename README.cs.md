@@ -439,7 +439,8 @@ otevřete dialog před uložením či skokem znovu.
 uzly a vodiče mezi vybranými konci. **Ctrl+X** je vyjme po úspěšném zápisu
 do schránky. První vložení vyjmutého výběru ve stejném otevřeném projektu
 přesune původní objekty. Cívku můžete přesunout a její kontakty zůstanou
-u stejného kusu. Další vložení vytvoří kopie.
+u stejného kusu. Další vložení vytvoří samostatné kopie s vlastními odkazy
+pokračování. Pro vyjmutí křížení vyberte i objekty na všech čtyřech koncích.
 
 **Ctrl+V** zobrazí náhled výběru u kurzoru. Mimo výkres použije poslední
 kliknutí na listu nebo střed pohledu. Kliknutím nebo klávesou **Enter**
@@ -461,10 +462,12 @@ jediným krokem zpět.
   zachová písmena a najde volné číslo.
 - Více zobrazení přístroje sdílí jeden nový kus. Kontakt zkopírovaný bez
   hlavní funkce nepřenese artikl a nezvýší objednávané množství.
-  Pokud se komponenta dodává jako součást jiného kusu, vyberte i nadřazený kus.
+  Při kopírování součásti dodávané s jiným kusem přes **Ctrl+C** vyberte
+  i nadřazený kus. **Ctrl+X** přenese jeho údaje, i když nemá značku.
 - Když zkopírujete jen jeden konec vodiče, zůstane v kopii volný. Připojte
-  ho nakreslením vodiče. Platí to i pro automatické spoje.
-- Vložený odkaz si ponechá původní síť, pokud ji do té doby nesmažete
+  ho nakreslením vodiče. Editor odmítne polohu, která by změnila automatické
+  spoje uvnitř výběru nebo ho připojila k okolním vývodům.
+- Odkaz zkopírovaný přes **Ctrl+C** si ponechá původní síť, pokud ji nesmažete
   a projekt zůstane otevřený ve stejné relaci. Po smazání sítě, opětovném
   otevření projektu nebo při vložení do jiného projektu vytvoří editor novou
   síť s jedinečným názvem. Každý vložený odkaz má vlastní ID.

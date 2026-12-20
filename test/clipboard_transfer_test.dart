@@ -10,8 +10,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../packages/ecad_core/test/junction_scene.dart' as junction;
+import '../packages/ecad_core/test/support.dart' show block, syntheticProject;
 import 'clipboard_workspace_test.dart' show shortcut;
 import 'continuation_fixtures.dart';
 
@@ -48,6 +51,289 @@ void main() {
     addTearDown(app.dispose);
     return app;
   }
+
+  Sheet page(String id, String number) =>
+      Sheet(id: id, name: id, number: number, showFrame: false);
+
+  for (final pair in [false, true]) {
+    test(
+      'a cut keeps free pins open and internal automatic wires intact, pair $pair',
+      () async {
+        final original = syntheticProject(
+          id: 'project',
+          name: 'Circuit',
+          pages: [
+            page('source', '1').copyWith(
+              devices: [
+                block('west', const Vec2(200, 300), PortSide.right),
+                if (pair) block('east', const Vec2(800, 300), PortSide.left),
+              ],
+            ),
+            page('target', '2').copyWith(
+              devices: [
+                block(
+                  'foreign',
+                  const Vec2(500, 300),
+                  pair ? PortSide.right : PortSide.left,
+                ),
+              ],
+            ),
+          ],
+        );
+        final app = open(original)..selectAll();
+        await app.copySelectionToClipboard(cut: true);
+        expect(app.sheet.devices, isEmpty, reason: app.status);
+        app.setSheet('target');
+        final cut = app.project;
+        await app.beginClipboardPaste(inPlace: true);
+        expect(app.project, same(cut));
+        expect(app.status, contains(Msg.pasteWiringConflict.render()));
+        expect(app.undoHistory, hasLength(1));
+        await app.beginClipboardPaste();
+        final preview = app.pastePreview!;
+        expect(preview.allowsPosition(preview.anchor), isFalse);
+        expect(app.placeClipboard(preview.anchor), isFalse);
+        expect(app.pastePreview, same(preview));
+        expect(
+          app.placeClipboard(const Vec2(200, 500)),
+          isTrue,
+          reason: app.status,
+        );
+        final wires = AutoConnect.wires(app.sheet);
+        expect(wires, hasLength(pair ? 1 : 0));
+        if (pair) {
+          expect(wires.single.isAutomatic, isTrue);
+          expect(
+            {wires.single.from.ownerId, wires.single.to.ownerId},
+            {'west', 'east'},
+          );
+        }
+        expect(app.sheet.deviceById('west'), isNotNull);
+        app.undo();
+        app.undo();
+        expect(app.project.sameContent(original), isTrue);
+      },
+    );
+  }
+
+  test(
+    'only the first paste of a cut uses the original continuation network',
+    () async {
+      final app = open()..select({'dev_coil', 'marker_a', 'wire_coil'});
+      await app.copySelectionToClipboard(cut: true);
+      await app.beginClipboardPaste();
+      expect(
+        app.placeClipboard(const Vec2(700, 500)),
+        isTrue,
+        reason: app.status,
+      );
+      final moved = app.project;
+      expect(app.sheet.continuationById('marker_a')!.linkId, 'link_signal');
+      await app.beginClipboardPaste(inPlace: true);
+      expect(app.sheet.wires, hasLength(2), reason: app.status);
+      final copy = app.sheet.devices.last;
+      expect(copy.componentId, isNot('component_relay'));
+      expect(app.sheet.continuations.last.linkId, isNot('link_signal'));
+      final index = ConnectivityIndex.build(app.project);
+      ElectricalNode node(String id) =>
+          index.portNodes[TerminalRef(deviceId: id, portId: 'a1')]!;
+      expect(index.connected(node('dev_coil'), node(copy.id)), isFalse);
+      app.undo();
+      expect(app.project.sameContent(moved), isTrue);
+    },
+  );
+
+  test(
+    'a partial crossing cannot overwrite the clipboard or delete wiring',
+    () async {
+      final base = junction.scene();
+      final engine = ProjectEngine(base)..execute([
+        JunctionPlacement(base, 'diagram', junction.cross).choices().single,
+      ]);
+      final original = engine.project;
+      final app = open(original);
+      text = 'untouched';
+      for (final ids in [
+        {'junction'},
+        {'junction', 'west', 'east', 'north'},
+      ]) {
+        app.select(ids);
+        await app.copySelectionToClipboard(cut: true);
+        expect(app.status, contains(l10n.cutCrossingEnds));
+        expect(app.project, same(original));
+        expect(text, 'untouched');
+        expect(app.canUndo, isFalse);
+      }
+      app.selectAll();
+      await app.copySelectionToClipboard(cut: true);
+      expect(app.sheet.corners, isEmpty, reason: app.status);
+      await app.beginClipboardPaste(inPlace: true);
+      expect(app.sheet.corners.single.id, 'junction', reason: app.status);
+      expect(app.sheet.wires, hasLength(4));
+      app.undo();
+      app.undo();
+      expect(app.project.sameContent(original), isTrue);
+    },
+  );
+
+  test(
+    'a cut can retain an undrawn supplier without exposing its private note',
+    () async {
+      final seed = createBuiltinComponent(
+        componentId: 'child',
+        deviceId: 'Q',
+        kind: DeviceKind.breaker,
+        designation: '-Q1',
+        position: const Vec2(200, 300),
+      );
+      final original = EcadProject(
+        id: 'p',
+        name: 'Circuit',
+        pages: [
+          page('source', '1').copyWith(devices: [seed.device]),
+          page('target', '2'),
+        ],
+        components: [
+          const Component(
+            id: 'parent',
+            designation: '-Q2',
+            note: 'supplier secret',
+          ),
+          seed.component.copyWith(
+            procurement: const Procurement(
+              source: ProcurementSource.included,
+              includedInComponentId: 'parent',
+            ),
+          ),
+        ],
+      );
+      final app = open(original)..select({'Q'});
+      await app.copySelectionToClipboard(cut: true);
+      expect(app.sheet.devices, isEmpty, reason: app.status);
+      expect(text, isNot(contains('supplier secret')));
+      app.setSheet('target');
+      await app.beginClipboardPaste(inPlace: true);
+      expect(app.sheet.devices.single.componentId, 'child', reason: app.status);
+      expect(app.project.components, hasLength(2));
+      expect(
+        app.project.componentById('child')!.procurement.includedInComponentId,
+        'parent',
+      );
+      expect(app.project.componentById('parent')!.note, 'supplier secret');
+      await app.beginClipboardPaste();
+      expect(
+        app.placeClipboard(const Vec2(500, 400)),
+        isTrue,
+        reason: app.status,
+      );
+      final duplicate = app.componentFor(app.sheet.devices.last);
+      final supplier = duplicate.procurement.includedInComponentId!;
+      expect(supplier, isNot('parent'));
+      expect(app.project.componentById(supplier)!.note, isEmpty);
+    },
+  );
+
+  test('multiple copies must fit the resolved layer stroke', () {
+    final drawing = page('drawing', '1').copyWith(
+      width: 1100,
+      height: 780,
+      drawingLayers: const [
+        DrawingLayer(id: 'thick', name: 'Thick', lineWidth: 40),
+      ],
+      graphics: [
+        DrawingElement(
+          id: 'line',
+          kind: DrawingKind.path,
+          position: const Vec2(1040, 300),
+          width: 0,
+          height: 60,
+          stroke: '#000000',
+          strokeWidth: 1,
+          layerId: 'thick',
+          path: [
+            PathSegment(verb: PathVerb.moveTo, points: [Vec2.zero]),
+            PathSegment(verb: PathVerb.lineTo, points: [const Vec2(0, 60)]),
+          ],
+        ),
+      ],
+    );
+    final app = open(
+      EcadProject(id: 'project', name: 'Drawing', pages: [drawing]),
+    )..select({'line'});
+    final edge = schematicContent(app.project, app.sheet).right;
+    app.duplicateSelection(
+      multiple: (count: 1, step: Vec2(edge - 1040 - 10, 0)),
+    );
+    expect(app.sheet.graphics, hasLength(1));
+    expect(app.status, contains(l10n.copyOutsideSheet));
+    expect(app.canUndo, isFalse);
+    app.duplicateSelection(
+      multiple: (count: 1, step: Vec2(edge - 1040 - 24, 0)),
+    );
+    expect(app.sheet.graphics, hasLength(2), reason: app.status);
+  });
+
+  test('sheet transfer skips numbers reserved for report continuations', () {
+    final source = EcadProject(
+      id: 'source',
+      name: 'Source',
+      pages: [page('drawing', '01.2')],
+    );
+    final original = EcadProject(
+      id: 'target',
+      name: 'Target',
+      pages: [
+        page('report', '01').copyWith(
+          type: SheetType.billOfMaterials,
+          report: const BomTableSpec(kind: BomReportKind.articles),
+        ),
+      ],
+    );
+    final app = open(original);
+    expect(app.copySheetFrom(source, 'drawing'), isTrue, reason: app.status);
+    expect(app.sheet.number, '02');
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    expect(app.project.sameContent(original), isTrue);
+  });
+
+  test('one sheet can carry a thousand components in one undo step', () {
+    final source = syntheticProject(
+      id: 'source',
+      name: 'Source',
+      pages: [
+        page('drawing', '2').copyWith(
+          width: 12000,
+          height: 9000,
+          devices: [
+            for (var n = 0; n < 1000; n++)
+              block(
+                'part-$n',
+                Vec2(200.0 + (n % 40) * 260, 200.0 + (n ~/ 40) * 280),
+                PortSide.right,
+              ),
+          ],
+        ),
+      ],
+    );
+    requireValidProject(source);
+    requireProjectFileSize(source);
+    final before = EcadProject(
+      id: 'target',
+      name: 'Target',
+      pages: [page('landing', '1')],
+    );
+    final app = open(before);
+    expect(app.copySheetFrom(source, 'drawing'), isTrue, reason: app.status);
+    final inserted = app.project;
+    expect(app.sheet.devices, hasLength(1000));
+    expect(inserted.components, hasLength(1000));
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    expect(app.project.sameContent(before), isTrue);
+    app.redo();
+    expect(app.project.sameContent(inserted), isTrue);
+  });
 
   testWidgets(
     'paste follows the pointer, then the last click when the pointer leaves',

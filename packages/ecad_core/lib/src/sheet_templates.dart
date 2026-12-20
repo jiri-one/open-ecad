@@ -188,7 +188,7 @@ abstract final class SheetTemplates {
     );
     final drawing = copy.preview.pages.single;
     return [
-      ...copy.dependencies,
+      ...copy.dependencies.whereType<AddMountingLayout>(),
       AddSheet(
         target.copyWith(
           mountingView: drawing.mountingView,
@@ -198,6 +198,14 @@ abstract final class SheetTemplates {
           graphics: drawing.graphics,
           wires: drawing.wires,
         ),
+        articles: copy.dependencies.whereType<AddArticle>().map(
+          (c) => c.article,
+        ),
+        components: copy.preview.components,
+        terminalStrips: copy.dependencies.whereType<AddTerminalStrip>().map(
+          (c) => c.strip,
+        ),
+        continuationLinks: copy.preview.continuationLinks,
       ),
     ];
   }

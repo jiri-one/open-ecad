@@ -566,6 +566,7 @@
   "copyStepY": "Vertical step",
   "invalidCopyStep": "Enter a nonzero offset in drawing units.",
   "copyOutsideSheet": "The copy extends outside the drawing area.",
+  "cutCrossingEnds": "To cut a crossing, select the objects at all four ends.",
   "cutWireEnds": "Select both ends of each wire to cut it.",
   "copySelection": "Copy selection",
   "pasteFromClipboardLabel": "Paste from clipboard",

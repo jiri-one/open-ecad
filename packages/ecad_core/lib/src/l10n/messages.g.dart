@@ -784,6 +784,7 @@ abstract final class Msg {
   static const error = CoreText._('error');
   static const invalidJson = CoreText._('invalidJson');
   static const fileError = CoreText._('fileError');
+  static const pasteWiringConflict = CoreText._('pasteWiringConflict');
   static const occupied = CoreText._('occupied');
   static const clearSegment = CoreText._('clearSegment');
   static const oppositePorts = CoreText._('oppositePorts');
@@ -1592,6 +1593,8 @@ const _messages = {
     'error': "Chyba",
     'invalidJson': "Neplatný vstup JSON.",
     'fileError': "Operace se souborem selhala.",
+    'pasteWiringConflict':
+        "Vložení na toto místo by změnilo zapojení. Zvolte volné místo.",
     'occupied':
         "Místo je obsazené značkou, popisem nebo vodičem. Zvolte volné místo.",
     'clearSegment':
@@ -2346,6 +2349,8 @@ const _messages = {
     'error': "error",
     'invalidJson': "Invalid JSON input.",
     'fileError': "File operation failed.",
+    'pasteWiringConflict':
+        "Pasting here would change the wiring. Choose a clear position.",
     'occupied':
         "A symbol, label or wire occupies this position. Choose a clear position.",
     'clearSegment':

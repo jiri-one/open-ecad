@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/foundation.dart' show listEquals, setEquals;
+import 'package:flutter/foundation.dart' show listEquals;
 
 import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
@@ -51,28 +51,6 @@ Rect placementBounds(DeviceKind kind, Vec2 center) {
 
 String get noSpaceMessage =>
     l10n.insufficientSpaceToPasteWhilePreservingConnections;
-
-List<EcadCommand> insertSchematicObjects(Sheet source, Vec2 delta) => [
-  for (final d in source.devices)
-    AddDevice(source.id, d.copyWith(position: d.position + delta)),
-  for (final m in source.continuations)
-    AddContinuationMarker(source.id, m.copyWith(position: m.position + delta)),
-  for (final c in source.corners)
-    AddConnectionCorner(source.id, c.copyWith(position: c.position + delta)),
-  if (source.graphics.isNotEmpty)
-    AddGraphics(source.id, [
-      for (final g in source.graphics) g.copyWith(position: g.position + delta),
-    ]),
-  for (final w in source.wires)
-    AddWire(
-      source.id,
-      w.copyWith(
-        waypoints: w.waypoints.map((p) => p + delta).toList(),
-        fromLeadLimit: w.fromLeadLimit,
-        toLeadLimit: w.toLeadLimit,
-      ),
-    ),
-];
 
 enum _Part { body, label, flexibleLabel, spacing, route }
 
@@ -132,7 +110,13 @@ bool fitsDrawingArea(
   return _areas(
         layout,
       ).where((a) => a.part != _Part.spacing).every((a) => fits(a.rect)) &&
-      source.graphics.every((g) => fits(DrawingVisual(g).inkBounds));
+      source.graphics.every((g) {
+        final visible = target.drawingLayer(g.layerId)?.resolve(g) ?? g;
+        final visual = DrawingVisual(visible);
+        final inside = fits(visual.inkBounds);
+        visual.dispose();
+        return inside;
+      });
 }
 
 class SchematicOccupancy {
@@ -290,7 +274,7 @@ class SchematicOccupancy {
     final firstX = ((paper.left - box.left) / 10).ceil() * 10.0;
     final firstY = ((paper.top - box.top) / 10).ceil() * 10.0;
     return _firstFree(
-      incoming,
+      source,
       areas,
       Rect.fromLTRB(
         firstX,
@@ -322,7 +306,7 @@ class SchematicOccupancy {
       layout,
     ).fold(start + box.left, (x, area) => math.max(x, area.rect.right));
     final offset = _firstFree(
-      incoming,
+      preview.pages.single,
       areas,
       Rect.fromLTRB(
         start,
@@ -339,21 +323,13 @@ class SchematicOccupancy {
   }
 
   Vec2? _firstFree(
-    SchematicLayout incoming,
+    Sheet incoming,
     List<Rect> areas,
     Rect offsets,
     List<EcadCommand> Function(Vec2) commands, {
     Vec2? cursor,
   }) {
-    (String, WireEndpoint, WireEndpoint) connection(Wire w) => (
-      w.id,
-      w.from,
-      w.to,
-    );
-    final expected = {
-      ...layout.routes.keys.map(connection),
-      ...incoming.routes.keys.map(connection),
-    };
+    final connections = SchematicConnections(sheet, incoming);
     double advance(Vec2 delta) {
       var dx = 0.0;
       for (final area in areas) {
@@ -363,28 +339,7 @@ class SchematicOccupancy {
         }
       }
       if (dx > 0) return (dx / 10).ceil() * 10;
-      // Only this sheet can gain or lose automatic wires as the offset changes.
-      final added = commands(delta);
-      final candidate = sheet.copyWith(
-        devices: [
-          ...sheet.devices,
-          ...added.whereType<AddDevice>().map((c) => c.device),
-        ],
-        continuations: [
-          ...sheet.continuations,
-          ...added.whereType<AddContinuationMarker>().map((c) => c.marker),
-        ],
-        corners: [
-          ...sheet.corners,
-          ...added.whereType<AddConnectionCorner>().map((c) => c.corner),
-        ],
-        wires: [
-          ...sheet.wires,
-          ...added.whereType<AddWire>().map((c) => c.wire),
-        ],
-      );
-      final wires = AutoConnect.wires(candidate).map(connection).toSet();
-      return setEquals(wires, expected) ? 0 : 10;
+      return connections.allows(commands(delta)) ? 0 : 10;
     }
 
     if (cursor != null &&

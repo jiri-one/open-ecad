@@ -14,6 +14,7 @@ class SchematicFragment extends SchematicSelection {
     this.generation,
     this.instanceId,
     this.sourceSheetId,
+    this.cut,
     super.data,
     super.anchor,
   );
@@ -24,6 +25,7 @@ class SchematicFragment extends SchematicSelection {
   static const maxObjects = 500;
   final String sessionId, instanceId, sourceSheetId;
   final int generation;
+  final bool cut;
 
   static SchematicFragment capture({
     required EcadProject project,
@@ -32,9 +34,30 @@ class SchematicFragment extends SchematicSelection {
     required String sessionId,
     required String instanceId,
     required int generation,
+    bool cut = false,
   }) {
-    final selection = _capture(project, sheet, selectedIds);
+    final selection = _capture(
+      project,
+      sheet,
+      selectedIds,
+      includeSuppliers: cut,
+    );
     final data = selection.data;
+    if (cut) {
+      final crosses = selection.sheet.corners.where(
+        (c) => c.kind == JunctionKind.cross,
+      );
+      late final ends = {
+        for (final w in AutoConnect.wires(selection.sheet)) ...[w.from, w.to],
+      };
+      for (final cross in crosses) {
+        if (cross.arms.any(
+          (arm) => !ends.contains(CornerRef(cornerId: cross.id, portId: arm)),
+        )) {
+          throw LocalizedFormatException(() => l10n.cutCrossingEnds);
+        }
+      }
+    }
     final ids = data.components.map((c) => c.id).toSet();
     for (final component in data.components) {
       final parent = component.procurement.includedInComponentId;
@@ -49,6 +72,7 @@ class SchematicFragment extends SchematicSelection {
       generation,
       instanceId,
       sheet.id,
+      cut,
       data.copyWith(
         components: [for (final c in data.components) c.copyWith(note: '')],
       ),
@@ -63,6 +87,7 @@ class SchematicFragment extends SchematicSelection {
       'instance': instanceId,
       'fragment': sheet.id,
       'sourceSheet': sourceSheetId,
+      if (cut) 'cut': true,
       'session': sessionId,
       'generation': generation,
       'anchor': anchor.toJson(),
@@ -125,6 +150,7 @@ class SchematicFragment extends SchematicSelection {
         'instance',
         'fragment',
         'sourceSheet',
+        'cut',
         'session',
         'generation',
         'anchor',
@@ -185,6 +211,7 @@ class SchematicFragment extends SchematicSelection {
       generation,
       jsonString(map, 'instance', max: 128),
       jsonString(map, 'sourceSheet', max: 128),
+      jsonBool(map, 'cut', fallback: false),
       data,
       Vec2.fromJson(map['anchor']),
     );
@@ -248,10 +275,12 @@ class SchematicFragment extends SchematicSelection {
           sheet.drawingLayers.map((l) => l.id),
           sheet.graphics.map((g) => g.layerId).where((id) => id.isNotEmpty),
         ) ||
-        !exact(
-          data.components.map((v) => v.id),
-          sheet.devices.map((v) => v.componentId),
-        ) ||
+        !exact(data.components.map((v) => v.id), [
+          for (final d in sheet.devices) d.componentId,
+          if (cut)
+            for (final c in data.components)
+              c.procurement.includedInComponentId,
+        ]) ||
         !exact(
           data.articles.map((v) => v.id),
           data.components.map((v) => v.articleId),
@@ -290,7 +319,7 @@ class SchematicFragment extends SchematicSelection {
       this,
       project,
       target,
-      sameDocument: local,
+      sameDocument: local && !cut,
       move: local && move,
     );
   }
@@ -385,9 +414,19 @@ List<EcadCommand> duplicateSchematicSelection(
   return commands(offset);
 }
 
-SchematicSelection _capture(EcadProject project, Sheet sheet, Set<String> ids) {
+SchematicSelection _capture(
+  EcadProject project,
+  Sheet sheet,
+  Set<String> ids, {
+  bool includeSuppliers = false,
+}) {
   try {
-    return SchematicSelection.capture(project, sheet, ids);
+    return SchematicSelection.capture(
+      project,
+      sheet,
+      ids,
+      includeSuppliers: includeSuppliers,
+    );
   } on EcadException catch (error) {
     throw LocalizedFormatException(() => error.message);
   }
@@ -409,6 +448,7 @@ ClipboardPlacement _prepare(
     selection.anchor,
     copy.dependencies,
     copy.selectedIds,
+    target,
   );
 }
 
@@ -418,12 +458,26 @@ class ClipboardPlacement {
     this.anchor,
     List<EcadCommand> dependencies,
     Set<String> selectedIds,
+    this._target,
   ) : dependencies = List.unmodifiable(dependencies),
       selectedIds = Set.unmodifiable(selectedIds);
   final EcadProject preview;
   final Vec2 anchor;
   final List<EcadCommand> dependencies;
   final Set<String> selectedIds;
+  final Sheet _target;
+  late final connections = SchematicConnections(_target, preview.pages.single);
+
+  bool allowsPosition(Vec2 position) {
+    final incoming = preview.pages.single;
+    if (incoming.devices.isEmpty &&
+        incoming.corners.isEmpty &&
+        incoming.continuations.isEmpty)
+      return true;
+    return connections.allows(
+      insertSchematicObjects(incoming, position - anchor),
+    );
+  }
 
   ClipboardPlacement transformed(SymbolTransform change) {
     final transform = SymbolTransform(
@@ -545,6 +599,7 @@ class ClipboardPlacement {
       anchor,
       dependencies,
       selectedIds,
+      _target,
     );
   }
 

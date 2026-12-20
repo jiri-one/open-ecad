@@ -560,6 +560,7 @@ class EditorController extends ChangeNotifier {
     List<EcadCommand> commands,
     LocalizedText label, {
     int? expectedRevision,
+    void Function(EcadProject)? validateCandidate,
   }) {
     if (_disposed) return false;
     if (showingProposal && !_applyingProposal) {
@@ -573,9 +574,10 @@ class EditorController extends ChangeNotifier {
         commands,
         renderLabel: label,
         expectedRevision: expectedRevision,
-        validateCandidate:
-            (candidate) =>
-                checkSchematicPlacement(project, candidate, commands),
+        validateCandidate: (candidate) {
+          checkSchematicPlacement(before, candidate, commands);
+          validateCandidate?.call(candidate);
+        },
       );
       if (identical(before, project)) return true;
       _setStatus(label);
@@ -1483,6 +1485,7 @@ class EditorController extends ChangeNotifier {
         (isActive?.call() ?? true);
     try {
       final fragment = SchematicFragment.capture(
+        cut: cut,
         project: project,
         sheet: sheet,
         selectedIds: selectedIds,
@@ -1636,6 +1639,7 @@ class EditorController extends ChangeNotifier {
         commands,
         () => l10n.pasteFromClipboard,
         expectedRevision: revision,
+        validateCandidate: placement.connections.validate,
       )) {
         if (moving) _pendingCut = null;
         (_pastedIds[activeSheetId] ??= {}).addAll(placement.selectedIds);

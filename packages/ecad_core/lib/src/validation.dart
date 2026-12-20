@@ -477,16 +477,8 @@ class _Validation {
       }
     }
     for (final report in project.pages.where((s) => s.report != null)) {
-      final prefix = '${report.number.trim().toLowerCase()}.';
       for (final sheet in project.pages) {
-        final number = sheet.number.trim().toLowerCase();
-        if (sheet.id != report.id &&
-            sheet.structure.key == report.structure.key &&
-            referenceKey(sheet.documentCode) ==
-                referenceKey(report.documentCode) &&
-            number.startsWith(prefix) &&
-            RegExp(r'^[0-9]+$').hasMatch(number.substring(prefix.length)) &&
-            (int.tryParse(number.substring(prefix.length)) ?? 0) >= 2)
+        if (sheet.id != report.id && isReportContinuation(report, sheet))
           add(
             'reserved_sheet_number',
             Msg.sheetNumberIsReservedForReportContinuation(

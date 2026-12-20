@@ -464,6 +464,18 @@ class _Draft {
             code: 'limit_exceeded',
           );
         }
+        for (final article in command.articles) {
+          _add(_articles, article, article.id);
+        }
+        for (final strip in command.terminalStrips) {
+          _add(_strips, strip, strip.id);
+        }
+        for (final component in command.components) {
+          _add(_components, component, component.id);
+        }
+        for (final link in command.continuationLinks) {
+          _add(_links, link, link.id);
+        }
         _pageIndex.putIfAbsent(command.sheet.id, () => _pages.length);
         _pages.add(command.sheet);
       case MoveIntoWire():

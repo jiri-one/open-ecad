@@ -51,8 +51,9 @@ class SchematicSelection {
   factory SchematicSelection.capture(
     EcadProject project,
     Sheet sheet,
-    Set<String> selectedIds,
-  ) {
+    Set<String> selectedIds, {
+    bool includeSuppliers = false,
+  }) {
     if (sheet.type == SheetType.cabinetLayout ||
         sheet.type == SheetType.billOfMaterials) {
       throw const EcadException(
@@ -98,6 +99,18 @@ class SchematicSelection {
       );
     }
     final components = selectedComponents(project, devices);
+    if (includeSuppliers &&
+        components.any(
+          (c) => c.procurement.source == ProcurementSource.included,
+        )) {
+      final all = {for (final c in project.components) c.id: c};
+      final included = components.map((c) => c.id).toSet();
+      for (var i = 0; i < components.length; i++) {
+        final parent = components[i].procurement.includedInComponentId;
+        if (parent != null && included.add(parent))
+          components.add(all[parent]!);
+      }
+    }
     final articleIds = components.map((c) => c.articleId).toSet();
     final stripIds = components.map((c) => c.terminal?.stripId).toSet();
     final linkIds = markers.map((m) => m.linkId).toSet();
@@ -589,3 +602,80 @@ class SchematicSelection {
 }
 
 Article _cleanArticle(Article a) => a.copyWith(note: '', sourceUrl: null);
+
+List<EcadCommand> insertSchematicObjects(Sheet source, Vec2 delta) => [
+  for (final d in source.devices)
+    AddDevice(source.id, d.copyWith(position: d.position + delta)),
+  for (final m in source.continuations)
+    AddContinuationMarker(source.id, m.copyWith(position: m.position + delta)),
+  for (final c in source.corners)
+    AddConnectionCorner(source.id, c.copyWith(position: c.position + delta)),
+  if (source.graphics.isNotEmpty)
+    AddGraphics(source.id, [
+      for (final g in source.graphics) g.copyWith(position: g.position + delta),
+    ]),
+  for (final w in source.wires)
+    AddWire(
+      source.id,
+      w.copyWith(
+        waypoints: w.waypoints.map((p) => p + delta).toList(),
+        fromLeadLimit: w.fromLeadLimit,
+        toLeadLimit: w.toLeadLimit,
+      ),
+    ),
+];
+
+class SchematicConnections {
+  SchematicConnections(this.target, Sheet incoming)
+    : _expected = {
+        ...AutoConnect.wires(target).map(_connection),
+        ...AutoConnect.wires(incoming).map(_connection),
+      };
+
+  final Sheet target;
+  final Set<(String, WireEndpoint, WireEndpoint)> _expected;
+
+  static (String, WireEndpoint, WireEndpoint) _connection(Wire wire) => (
+    wire.id,
+    wire.from,
+    wire.to,
+  );
+
+  bool _matches(Sheet candidate) {
+    final wires = AutoConnect.wires(candidate);
+    return wires.length == _expected.length &&
+        wires.every((wire) => _expected.contains(_connection(wire)));
+  }
+
+  bool allows(Iterable<EcadCommand> added) => _matches(
+    target.copyWith(
+      devices: [
+        ...target.devices,
+        ...added.whereType<AddDevice>().map((c) => c.device),
+      ],
+      continuations: [
+        ...target.continuations,
+        ...added.whereType<AddContinuationMarker>().map((c) => c.marker),
+      ],
+      corners: [
+        ...target.corners,
+        ...added.whereType<AddConnectionCorner>().map((c) => c.corner),
+      ],
+      wires: [
+        ...target.wires,
+        ...added.whereType<AddWire>().map((c) => c.wire),
+      ],
+    ),
+  );
+
+  void validate(EcadProject candidate) {
+    // The engine can split an existing wire when it inserts a corner.
+    final sheet = candidate.sheetById(target.id);
+    if (sheet == null || !_matches(sheet)) {
+      throw const EcadException(
+        Msg.pasteWiringConflict,
+        code: 'paste_wiring_conflict',
+      );
+    }
+  }
+}

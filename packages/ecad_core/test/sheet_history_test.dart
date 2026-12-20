@@ -27,6 +27,62 @@ void main() {
     graphics: [attachment.caption('note')],
   );
   final template = SheetTemplates.capture(base, page, 'Page template');
+  test('a sheet and its dependencies round-trip as one bounded operation', () {
+    final origin = DemoProject.create();
+    final selected = SheetTemplates.capture(
+      origin,
+      origin.pages.first,
+      'Copied',
+    );
+    final commands = SheetTemplates.copyContents(
+      base,
+      selected.sheet,
+      selected.sheet.copyWith(id: 'copy', number: '02'),
+      origin: selected.content,
+      sameDocument: false,
+    );
+    final raw = jsonDecode(jsonEncode(commands.single)) as Map<String, dynamic>;
+    final add = EcadCommand.fromJson(raw) as AddSheet;
+    expect(add.components, hasLength(1));
+    expect(add.articles, hasLength(1));
+    expect(add.continuationLinks, hasLength(2));
+    final engine = ProjectEngine(base)..execute([add]);
+    expect(
+      engine.project.pages.last.devices.single.componentId,
+      add.components.single.id,
+    );
+    expect(engine.project.components.single.articleId, add.articles.single.id);
+    final before = engine.project;
+    expect(
+      () => engine.execute([
+        AddSheet(
+          page.copyWith(id: 'other', number: '03'),
+          components: add.components,
+        ),
+      ]),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'duplicate_id'),
+      ),
+    );
+    expect(engine.project, same(before));
+    expect(engine.undoHistory, hasLength(1));
+    expect(
+      () => EcadCommand.fromJson({
+        ...raw,
+        'components': List.filled(ProjectLimits.maxComponents + 1, null),
+      }),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'limit_exceeded'),
+      ),
+    );
+    expect(
+      () => EcadCommand.fromJson({...raw, 'commands': []}),
+      throwsA(isA<EcadException>()),
+    );
+    engine.undo();
+    expect(engine.project.sameContent(base), isTrue);
+  });
+
   void check(
     String field,
     EcadCommand command,
