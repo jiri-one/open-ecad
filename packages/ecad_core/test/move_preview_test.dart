@@ -4,7 +4,8 @@ import 'package:test/test.dart';
 
 import 'autoconnect_test.dart' show a, b, block, sheet, project;
 import 'corner_insertion_test.dart' show fixture;
-import 'obstacle_routing_test.dart' show row, barrier, horizontal, c, d, passes;
+import 'obstacle_routing_test.dart'
+    show row, barrier, horizontal, vertical, c, d, passes;
 
 void rejected(EcadProject base, Map<String, Vec2> positions, String code) {
   final engine = ProjectEngine(base);
@@ -212,6 +213,48 @@ void main() {
     );
     expect(engine.project, same(base));
     expect(engine.canUndo, isFalse);
+  });
+
+  test('a crossing formed during a group drag makes the corner ambiguous', () {
+    const corner = ConnectionCorner(
+      id: 'turn',
+      position: Vec2(400, 250),
+      orientation: CornerOrientation.topRight,
+    );
+    const drop = Vec2(340, 200);
+    for (final both in [false, true]) {
+      final start = both ? const Vec2(400, 130) : const Vec2(400, 210);
+      final end = both ? const Vec2(400, 450) : const Vec2(340, 450);
+      final shift = drop - corner.position;
+      final move = {'c': start + shift, if (both) 'd': end + shift};
+      for (final wires in [
+        [horizontal, vertical],
+        [vertical, horizontal],
+      ]) {
+        final s = sheet(
+          [
+            block('a', const Vec2(120, 200), PortSide.right),
+            block('b', const Vec2(600, 200), PortSide.left),
+            block('c', start, PortSide.bottom),
+            block('d', end, PortSide.top),
+          ],
+          corners: const [corner],
+          wires: wires,
+        );
+        expect(passes(SheetRouting(s).route(vertical).points, drop), isFalse);
+        final atDrop = SheetRouting(moveSchematicSelection(s, move));
+        for (final wire in wires) {
+          expect(atDrop.route(wire).conflict, isNull);
+          expect(passes(atDrop.route(wire).points, drop), isTrue);
+        }
+        final positions = {...move, 'turn': drop};
+        final preview = MovePreview(s, positions);
+        expect(preview.problem?.code, 'ambiguous_corner');
+        expect(preview.removed, isEmpty);
+        expect(preview.added, isEmpty);
+        rejected(project(s), positions, 'ambiguous_corner');
+      }
+    }
   });
 
   test('a corner cuts the lower detour only where the wire is visible', () {

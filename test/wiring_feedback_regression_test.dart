@@ -64,14 +64,116 @@ const _palette = CanvasPalette(
   sheetBorder: Colors.black,
 );
 
+Future<EditorController> _mount(
+  WidgetTester tester,
+  Sheet sheet,
+  Set<String> selected,
+) async {
+  tester.view.physicalSize = const Size(1100, 780);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final project = syntheticProject(
+    id: 'synthetic',
+    name: sheet.name,
+    pages: [sheet],
+  );
+  final app = EditorController(
+    initialProject: project,
+    persistence: _MemoryPersistence(),
+  );
+  addTearDown(app.dispose);
+  app.select(selected);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: ThemeData(splashFactory: InkRipple.splashFactory),
+      home: ListenableBuilder(
+        listenable: app,
+        builder:
+            (context, _) => SchematicCanvas(
+              project: app.project,
+              sheet: app.sheet,
+              documentIdentity: app,
+              selectedIds: app.selectedIds,
+              mode: app.mode,
+              showGrid: false,
+              palette: _palette,
+              controller: app.viewport,
+              onSelectionChanged: app.select,
+              onMoveDevices: app.moveDevices,
+              onMoveSelection: app.moveSelection,
+              onPlaceDevice: app.placeDevice,
+              onConnect: app.connect,
+              onDeleteWire: app.deleteWire,
+              onPlacementError: app.reportStatus,
+            ),
+      ),
+    ),
+  );
+  app.viewport.reset();
+  await tester.pump();
+
+  return app;
+}
+
 void main() {
+  testWidgets(
+    'a newly formed crossing refuses a corner during drag and on release',
+    (tester) async {
+      const start = Vec2(400, 250);
+      final sheet = Sheet(
+        id: 's',
+        name: 'Crossing',
+        number: '1',
+        showFrame: false,
+        devices: [
+          _block('a', const Vec2(120, 200), PortSide.right),
+          _block('b', const Vec2(600, 200), PortSide.left),
+          _block('c', const Vec2(400, 210), PortSide.bottom),
+          _block('d', const Vec2(340, 450), PortSide.top),
+        ],
+        corners: const [
+          ConnectionCorner(
+            id: 'corner',
+            position: start,
+            orientation: CornerOrientation.topRight,
+          ),
+        ],
+        wires: [
+          Wire(
+            id: 'ab',
+            from: const TerminalRef(deviceId: 'a', portId: 'p'),
+            to: const TerminalRef(deviceId: 'b', portId: 'p'),
+          ),
+          Wire(
+            id: 'cd',
+            from: const TerminalRef(deviceId: 'c', portId: 'p'),
+            to: const TerminalRef(deviceId: 'd', portId: 'p'),
+          ),
+        ],
+      );
+      final app = await _mount(tester, sheet, {'c', 'corner'});
+      final before = app.project;
+      final drag = await tester.startGesture(const Offset(400, 250));
+      await drag.moveTo(const Offset(340, 200));
+      await tester.pump();
+      expect(
+        find.textContaining('V tomto bodě je více vodičů'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Roh by přerušil'), findsNothing);
+      expect(app.project, same(before));
+      await drag.up();
+      await tester.pump();
+      expect(app.status, contains('V tomto bodě je více vodičů'));
+      expect(app.project, same(before));
+      expect(app.canUndo, isFalse);
+    },
+  );
+
   testWidgets('group drag commits the same manual route as its preview', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1100, 780);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
     final wire = Wire(
       id: 'wire',
       from: const TerminalRef(deviceId: 'a', portId: 'p'),
@@ -83,56 +185,21 @@ void main() {
         Vec2(240, 200),
       ],
     );
-    final project = syntheticProject(
-      id: 'synthetic',
-      name: 'Group movement',
-      pages: [
-        Sheet(
-          id: 's',
-          name: 'Group movement',
-          number: '1',
-          showFrame: false,
-          devices: [_block('a', const Vec2(100, 100), PortSide.right)],
-          corners: const [
-            ConnectionCorner(id: 'corner', position: Vec2(200, 200)),
-          ],
-          wires: [wire],
-        ),
-      ],
-    );
-    final app = EditorController(
-      initialProject: project,
-      persistence: _MemoryPersistence(),
-    );
-    addTearDown(app.dispose);
-    app.select({'a', 'corner'});
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(splashFactory: InkRipple.splashFactory),
-        home: ListenableBuilder(
-          listenable: app,
-          builder:
-              (context, _) => SchematicCanvas(
-                project: app.project,
-                sheet: app.sheet,
-                documentIdentity: app,
-                selectedIds: app.selectedIds,
-                mode: app.mode,
-                showGrid: false,
-                palette: _palette,
-                controller: app.viewport,
-                onSelectionChanged: app.select,
-                onMoveDevices: app.moveDevices,
-                onMoveSelection: app.moveSelection,
-                onPlaceDevice: app.placeDevice,
-                onConnect: app.connect,
-                onDeleteWire: app.deleteWire,
-              ),
-        ),
+    final app = await _mount(
+      tester,
+      Sheet(
+        id: 's',
+        name: 'Group movement',
+        number: '1',
+        showFrame: false,
+        devices: [_block('a', const Vec2(100, 100), PortSide.right)],
+        corners: const [
+          ConnectionCorner(id: 'corner', position: Vec2(200, 200)),
+        ],
+        wires: [wire],
       ),
+      {'a', 'corner'},
     );
-    app.viewport.reset();
-    await tester.pump();
 
     Rect routeBounds() {
       final paths = <Rect>[];
