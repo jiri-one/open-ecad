@@ -145,8 +145,10 @@ void main() {
       await tester.pump(_delay);
       check(added: false);
       app.undo();
-      await app.validate();
-      await tester.pump();
+      final validation = app.validate();
+      // Validation can yield to a zero-duration timer under load.
+      await tester.pump(Duration.zero);
+      await validation;
       check(added: true);
       final result = app.findings.current;
       app.select({});
