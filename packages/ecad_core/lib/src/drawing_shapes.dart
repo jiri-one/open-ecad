@@ -16,6 +16,7 @@ enum DrawingShape {
   verticalDimension,
   alignedDimension;
 
+  bool get acceptsArrows => !isClosed && !isDimension;
   bool get isDimension =>
       this == horizontalDimension ||
       this == verticalDimension ||
@@ -113,8 +114,13 @@ class DrawingGeometry {
     this.precision = 1,
     this.label = '',
     this.clockwise = false,
+    this.startArrow = DrawingArrow.none,
+    this.endArrow = DrawingArrow.none,
   }) : points = List.unmodifiable(points) {
-    if (points.length < shape.minimumPoints ||
+    if ((!shape.acceptsArrows &&
+            (startArrow != DrawingArrow.none ||
+                endArrow != DrawingArrow.none)) ||
+        points.length < shape.minimumPoints ||
         !shape.isChain && points.length != shape.minimumPoints ||
         points.length >
             ProjectLimits.maxPathSegments - (shape.isClosed ? 2 : 0) ||
@@ -141,6 +147,7 @@ class DrawingGeometry {
   final DrawingShape shape;
   final List<Vec2> points;
   final bool clockwise;
+  final DrawingArrow startArrow, endArrow;
   final double scale;
   final String unit;
   final int precision;
@@ -151,6 +158,8 @@ class DrawingGeometry {
     DrawingShape? shape,
     List<Vec2>? points,
     bool? clockwise,
+    DrawingArrow? startArrow,
+    DrawingArrow? endArrow,
     double? scale,
     String? unit,
     int? precision,
@@ -159,6 +168,8 @@ class DrawingGeometry {
     shape ?? this.shape,
     points ?? this.points,
     clockwise: clockwise ?? this.clockwise,
+    startArrow: startArrow ?? this.startArrow,
+    endArrow: endArrow ?? this.endArrow,
     scale: scale ?? this.scale,
     unit: unit ?? this.unit,
     precision: precision ?? this.precision,
@@ -172,6 +183,8 @@ class DrawingGeometry {
     'shape': shape.name,
     'points': points.map((p) => p.toJson()).toList(),
     if (clockwise) 'clockwise': true,
+    if (startArrow != DrawingArrow.none) 'startArrow': startArrow.name,
+    if (endArrow != DrawingArrow.none) 'endArrow': endArrow.name,
     if (shape.isDimension) ...{
       'scale': scale,
       'unit': unit,
@@ -188,6 +201,8 @@ class DrawingGeometry {
         'shape',
         'points',
         'clockwise',
+        'startArrow',
+        'endArrow',
         'scale',
         'unit',
         'precision',
@@ -198,6 +213,15 @@ class DrawingGeometry {
     final shape = DrawingShape.values.where((s) => s.name == name).firstOrNull;
     if (shape == null)
       throw EcadException(Msg.unknownDrawingKind(name), code: 'invalid_schema');
+    DrawingArrow arrow(String key) {
+      final value = jsonString(map, key, max: 12, fallback: 'none');
+      return DrawingArrow.values.where((a) => a.name == value).firstOrNull ??
+          (throw const EcadException(
+            Msg.drawingPathContainsInvalidPointsOrVerb,
+            code: 'invalid_schema',
+          ));
+    }
+
     return DrawingGeometry(
       shape,
       jsonList(
@@ -206,6 +230,8 @@ class DrawingGeometry {
         max: ProjectLimits.maxPathSegments,
       ).map(Vec2.fromJson).toList(),
       clockwise: jsonBool(map, 'clockwise', fallback: false),
+      startArrow: arrow('startArrow'),
+      endArrow: arrow('endArrow'),
       scale: jsonNumber(map, 'scale', fallback: 1),
       precision: jsonInteger(map, 'precision', fallback: 1, max: 6),
       unit: jsonString(map, 'unit', fallback: '', max: 32),

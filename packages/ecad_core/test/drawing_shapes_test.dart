@@ -211,4 +211,61 @@ void main() {
       near(turned.toSheet(const Vec2(20, 15)), (a + b) / 2);
     },
   );
+  test('heads trim the shaft and leave overlapping short arrows whole', () {
+    DrawingElement shaft(double length) => drawingFromPoints(
+      'line',
+      DrawingGeometry(
+        DrawingShape.line,
+        [Vec2.zero, Vec2(length, 0)],
+        startArrow: DrawingArrow.filled,
+        endArrow: DrawingArrow.outline,
+      ),
+    );
+    final long = DrawingElement.fromJson(jsonDecode(jsonEncode(shaft(80))));
+    final result = long.presentation;
+    expect(result.decorations, hasLength(2));
+    expect(result.decorations.first.fill, long.stroke);
+    expect(result.decorations.last.fill, isNull);
+    near(result.body.path.first.points.single, const Vec2(8, 0));
+    near(result.body.path.last.points.single, const Vec2(72, 0));
+    final short = shaft(12);
+    expect(short.presentation.body.path, same(short.path));
+    expect(short.presentation.decorations, hasLength(2));
+    expect(shaft(0).presentation.decorations, isEmpty);
+    final wide = const DrawingLayer(
+      id: 'pen',
+      name: 'Pen',
+      lineWidth: 2,
+    ).resolve(long);
+    near(wide.presentation.body.path.first.points.single, const Vec2(16, 0));
+    expect(
+      () => DrawingGeometry(DrawingShape.sector, [
+        a,
+        b,
+        c,
+      ], endArrow: DrawingArrow.filled),
+      throwsA(isA<EcadException>()),
+    );
+  });
+  test('the trimmed dashed arc meets the solid head on its curve', () {
+    final arc = drawingFromPoints(
+      'arc',
+      DrawingGeometry(DrawingShape.arc, [
+        a,
+        const Vec2(62, 35),
+        const Vec2(12, -15),
+      ], endArrow: DrawingArrow.filled),
+    ).copyWith(dash: [3, 2]);
+    final result = arc.presentation;
+    final head = result.decorations.single;
+    final tip = head.path[1].points.single;
+    final base = (head.path[0].points.single + head.path[2].points.single) / 2;
+    near(head.toSheet(tip), const Vec2(12, -15));
+    near(result.body.path.last.points.last, base);
+    expect(base.distanceTo(tip), closeTo(8, 1e-6));
+    expect(head.toSheet(base).distanceTo(a), closeTo(50, .02));
+    expect(result.body.path.last.verb, PathVerb.cubicTo);
+    expect(result.body.dash, [3, 2]);
+    expect(head.dash, isEmpty);
+  });
 }

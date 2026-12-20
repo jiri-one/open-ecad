@@ -1,5 +1,11 @@
 {
   "@@locale": "en",
+  "arrowStart": "Start arrow",
+  "arrowEnd": "End arrow",
+  "arrowNone": "None",
+  "arrowOpen": "Open",
+  "arrowClosed": "Outline",
+  "arrowFilled": "Filled",
   "drawingTextHint": "Enter saves, Shift+Enter starts a new line.",
   "dimensionScale": "Dimension scale",
   "dimensionPrecision": "Decimal places",

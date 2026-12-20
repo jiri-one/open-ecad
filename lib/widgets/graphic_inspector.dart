@@ -68,6 +68,14 @@ class _GraphicInspectorState extends State<GraphicInspector> {
       geometry?.shape.isArc == true || geometry?.shape == DrawingShape.circle;
   double get radius => geometry!.points[0].distanceTo(geometry!.points[1]);
   late bool smooth = geometry?.shape.isCurve ?? false;
+  late int startArrow = geometry?.startArrow.index ?? 0;
+  late int endArrow = geometry?.endArrow.index ?? 0;
+  List<String> get arrows => [
+    l10n.arrowNone,
+    l10n.arrowOpen,
+    l10n.arrowClosed,
+    l10n.arrowFilled,
+  ];
   late int cap = widget.graphic.lineCap;
   late int join = widget.graphic.lineJoin;
   late int precision = geometry?.precision ?? 1;
@@ -198,6 +206,15 @@ class _GraphicInspectorState extends State<GraphicInspector> {
           changed = changed.reshaped(g.copyWith(shape: next));
         }
       }
+      final shape = changed.geometry;
+      if (shape != null && shape.shape.acceptsArrows) {
+        changed = changed.copyWith(
+          geometry: shape.copyWith(
+            startArrow: DrawingArrow.values[startArrow],
+            endArrow: DrawingArrow.values[endArrow],
+          ),
+        );
+      }
       requireValidDrawingElement(changed);
       if (!widget.controller.updateGraphic(changed, original: old)) {
         setState(() => error = widget.controller.statusText);
@@ -323,6 +340,10 @@ class _GraphicInspectorState extends State<GraphicInspector> {
           const SizedBox(height: 14),
           field(_Field.lineWidth),
           field(_Field.strokeColour, hint: '#000000'),
+          if (geometry?.shape.acceptsArrows == true) ...[
+            choice(l10n.arrowStart, startArrow, arrows, (v) => startArrow = v),
+            choice(l10n.arrowEnd, endArrow, arrows, (v) => endArrow = v),
+          ],
           choice(l10n.lineCapStyle, cap, [
             l10n.capButt,
             l10n.styleRound,

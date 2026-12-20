@@ -1,5 +1,11 @@
 {
   "@@locale": "cs",
+  "arrowStart": "Šipka na začátku",
+  "arrowEnd": "Šipka na konci",
+  "arrowNone": "Bez šipky",
+  "arrowOpen": "Otevřená",
+  "arrowClosed": "Obrysová",
+  "arrowFilled": "Plná",
   "drawingTextHint": "Enter text uloží, Shift+Enter vloží nový řádek.",
   "dimensionScale": "Měřítko kóty",
   "dimensionPrecision": "Desetinná místa",

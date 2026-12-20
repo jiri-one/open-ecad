@@ -278,4 +278,17 @@ void main() {
       expect(await pdfText(bytes, python), contains('44.0 cm'));
     }
   });
+  test('arrowheads remain selectable and solid in a dashed SVG stroke', () {
+    final item = drawingFromPoints(
+      'arrow',
+      DrawingGeometry(DrawingShape.line, [a, b], endArrow: DrawingArrow.filled),
+    ).copyWith(strokeWidth: 3, dash: [8, 4], stroke: '#ABC123');
+    final visual = DrawingVisual(item);
+    addTearDown(visual.dispose);
+    expect(visual.inkBounds.bottom, 308);
+    expect(visual.hitTest(const Offset(598, 306), 0), isTrue);
+    final svg = ProjectExportService().svg(_source([item]));
+    expect(svg, contains('fill="#ABC123"'));
+    expect(svg, contains('stroke-dasharray="8 4"'));
+  });
 }

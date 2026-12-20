@@ -698,9 +698,10 @@ class ProjectExportService {
         StringBuffer()..writeln(
           '<g transform="translate(${_n(element.position.x)} ${_n(element.position.y)}) rotate(${_n(element.rotation)})" opacity="${_n(element.opacity)}">',
         );
+    final appearance = element.presentation;
     switch (element.kind) {
       case DrawingKind.path:
-        final path = element.path
+        final path = appearance.body.path
             .map((segment) {
               final command = switch (segment.verb) {
                 PathVerb.moveTo => 'M',
@@ -761,9 +762,8 @@ class ProjectExportService {
         );
     }
     buffer.writeln('</g>');
-    final caption = element.dimensionLabel;
-    if (caption != null) {
-      buffer.write(_graphicSvg(caption, measureText: measureText, pdf: pdf));
+    for (final part in appearance.decorations) {
+      buffer.write(_graphicSvg(part, measureText: measureText, pdf: pdf));
     }
     return buffer.toString();
   }

@@ -7,6 +7,7 @@ import 'model.dart';
 
 part 'drawing_shapes.dart';
 part 'drawing_grips.dart';
+part 'drawing_arrows.dart';
 
 /// Drawing geometry carries no inferred electrical connectivity.
 enum DrawingKind { path, text, image }

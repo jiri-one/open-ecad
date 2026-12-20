@@ -13,17 +13,20 @@ part 'drawing_ink.dart';
 /// tested against their strokes rather than their large, mostly empty bounds.
 class DrawingVisual {
   DrawingVisual(this.element) {
+    final appearance = element.presentation;
+    final body = appearance.body;
     if (element.kind == DrawingKind.path) {
-      path = _makePath(element.path)
+      path = _makePath(body.path)
         ..fillType =
             element.evenOdd ? PathFillType.evenOdd : PathFillType.nonZero;
-      _ink = _PathInk(element);
+      _ink = _PathInk(body);
     }
-    final label = element.dimensionLabel;
-    if (label != null) _caption = DrawingVisual(label);
+    if (appearance.decorations.isNotEmpty) {
+      _decorations = appearance.decorations.map(DrawingVisual.new).toList();
+    }
   }
 
-  DrawingVisual? _caption;
+  List<DrawingVisual> _decorations = const [];
   final DrawingElement element;
   late final _extents = _measure();
   Rect get bounds => _extents.bounds;
@@ -34,7 +37,7 @@ class DrawingVisual {
     if (path == null) {
       worldBounds = _worldBounds(element);
     } else {
-      final box = pathBounds(element.path, rotation: element.rotation);
+      final box = pathBounds(_ink!.element.path, rotation: element.rotation);
       final origin = Offset(element.position.x, element.position.y);
       worldBounds = Rect.fromLTRB(
         box.min.x,
@@ -48,9 +51,9 @@ class DrawingVisual {
       ink = ink.expandToInclude(worldBounds);
     }
     var extent = worldBounds.expandToInclude(ink).inflate(.5);
-    if (_caption case final caption?) {
-      extent = extent.expandToInclude(caption.bounds);
-      ink = ink.expandToInclude(caption.inkBounds);
+    for (final part in _decorations) {
+      extent = extent.expandToInclude(part.bounds);
+      ink = ink.expandToInclude(part.inkBounds);
     }
     return (bounds: extent, ink: ink);
   }
@@ -62,11 +65,12 @@ class DrawingVisual {
   // Built on the first paint and reused while panning and zooming.
   late final _DashedStroke _dashed = _DashedStroke(path!, element);
 
-  bool get hasInk => _caption != null || _ink == null || _ink!.bounds != null;
+  bool get hasInk =>
+      _decorations.isNotEmpty || _ink == null || _ink!.bounds != null;
 
   bool hitTest(Offset point, double tolerance) {
     if (element.opacity == 0) return false;
-    if (_caption?.hitTest(point, tolerance) ?? false) return true;
+    if (_decorations.any((part) => part.hitTest(point, tolerance))) return true;
     if (path != null && element.fill == null) {
       return element.stroke != null && _ink!.near(point, tolerance);
     }
@@ -90,7 +94,7 @@ class DrawingVisual {
 
   bool intersects(Rect area) {
     if (element.opacity == 0 || !touches(inkBounds, area)) return false;
-    if (_caption?.intersects(area) ?? false) return true;
+    if (_decorations.any((part) => part.intersects(area))) return true;
     if (path == null) {
       final box = Rect.fromLTWH(0, 0, element.width, element.height);
       final corners =
@@ -237,22 +241,23 @@ class DrawingVisual {
         }
     }
     canvas.restore();
-    final caption = _caption;
-    if (caption != null) {
-      caption.paint(
+    for (final part in _decorations) {
+      part.paint(
         canvas,
         ink: ink,
         paper: paper,
         highContrast: highContrast,
         displayScale: displayScale,
-        position: caption.element.position + (origin - element.position),
+        position: part.element.position + (origin - element.position),
       );
     }
   }
 
   void dispose() {
     _textPainter?.dispose();
-    _caption?.dispose();
+    for (final part in _decorations) {
+      part.dispose();
+    }
   }
 
   static Path _makePath(List<PathSegment> segments) {
