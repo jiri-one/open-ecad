@@ -116,6 +116,43 @@ class DesktopTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'Odkaz'):
             desktop.source_snapshot(self.root)
 
+    def test_converter_sources_and_cargo_availability_affect_release(self):
+        crate = self.root / 'native/import'
+        for name in ('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'LICENSE.txt',
+                     'src/main.rs', 'target/release/oecad-import', 'tests/edz.rs'):
+            path = crate / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('test')
+        inputs = desktop.source_snapshot(self.root)
+        self.assertIn('native/import/src/main.rs', inputs)
+        self.assertNotIn('native/import/target/release/oecad-import', inputs)
+        self.assertNotIn('native/import/tests/edz.rs', inputs)
+        with patch.object(desktop, 'find_cargo', return_value=None):
+            without_cargo = self.current()
+        with patch.object(desktop, 'find_cargo', return_value='/bin/cargo'):
+            self.assertNotEqual(without_cargo, self.current())
+
+    def test_optional_converter_does_not_leave_stale_binaries(self):
+        crate = self.root / 'native/import'
+        release = crate / 'target/release'
+        release.mkdir(parents=True)
+        (release / 'oecad-import').write_text('built')
+        (crate / 'LICENSE.txt').write_text('licenses')
+        bundle = self.root / 'bundle'
+        bundle.mkdir()
+        log = self.root / 'build.log'
+        with patch.object(desktop, 'find_cargo', return_value='/bin/cargo'), patch.object(
+            desktop.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0),
+        ) as run:
+            desktop.bundle_importer(self.root, bundle, {}, log)
+            self.assertEqual(run.call_args.kwargs['cwd'], crate)
+            self.assertIn('--locked', run.call_args.args[0])
+        self.assertEqual((bundle / 'oecad-import').read_text(), 'built')
+        self.assertEqual((bundle / 'oecad-import-LICENSE.txt').read_text(), 'licenses')
+        with patch.object(desktop, 'find_cargo', return_value=None):
+            desktop.bundle_importer(self.root, bundle, {}, log)
+        self.assertEqual(list(bundle.iterdir()), [])
+
     def test_install_handles_spaces_and_refuses_an_unrelated_launcher(self):
         brand = self.root / 'assets/brand'
         brand.mkdir(parents=True)

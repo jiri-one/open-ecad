@@ -19,6 +19,9 @@ APP_ID = 'org.openecad.open_ecad'
 INPUTS = (
     '.metadata', 'pubspec.yaml', 'pubspec.lock', 'lib', 'linux', 'assets',
     'packages/ecad_core/pubspec.yaml', 'packages/ecad_core/lib',
+    'native/import/src', 'native/import/Cargo.toml', 'native/import/Cargo.lock',
+    'native/import/rust-toolchain.toml', 'native/import/LICENSE.txt',
+    'LICENSE', 'THIRD_PARTY_NOTICES.md',
 )
 
 
@@ -92,14 +95,39 @@ def source_snapshot(root):
     return files
 
 
+def find_cargo():
+    return shutil.which('cargo') or shutil.which(str(Path.home() / '.cargo/bin/cargo'))
+
+
 def fingerprint(files, sdk):
     digest = hashlib.sha256()
     digest.update(Path(__file__).read_bytes())
     digest.update(json.dumps(sdk, sort_keys=True).encode())
     digest.update(platform.machine().encode())
+    digest.update((find_cargo() or '').encode())
     for name, data in sorted(files.items()):
         digest.update(name.encode() + b'\0' + hashlib.sha256(data).digest())
     return digest.hexdigest()
+
+
+def bundle_importer(source, bundle, env, log_path):
+    cargo = find_cargo()
+    converter = bundle / 'oecad-import'
+    converter.unlink(missing_ok=True)
+    licenses = bundle / 'oecad-import-LICENSE.txt'
+    licenses.unlink(missing_ok=True)
+    if not cargo:
+        return
+    crate = source / 'native/import'
+    with log_path.open('a') as log:
+        result = subprocess.run(
+            [cargo, 'build', '--locked', '--release', '--target-dir', 'target'],
+            cwd=crate, env=env, stdout=log, stderr=subprocess.STDOUT, check=False,
+        )
+    if result.returncode:
+        raise RuntimeError(f'Sestavení převodníku EDZ selhalo. Podrobnosti: {log_path}')
+    shutil.copy2(crate / 'target/release/oecad-import', converter)
+    shutil.copy2(crate / 'LICENSE.txt', licenses)
 
 
 def build_snapshot(root, state, files, flutter, env):
@@ -139,6 +167,9 @@ def build_snapshot(root, state, files, flutter, env):
                  'data/icudtl.dat', 'data/flutter_assets/AssetManifest.bin'):
         if not (bundle / name).is_file():
             raise RuntimeError(f'Neúplné sestavení: {name}; podrobnosti: {log_path}')
+    bundle_importer(source, bundle, env, log_path)
+    for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
+        shutil.copy2(source / name, bundle / name)
     return bundle
 
 

@@ -7,6 +7,15 @@ set -euo pipefail
 ECAD_PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$ECAD_PROJECT_DIR"
 python3 -I scripts/test_linux_desktop.py
+ECAD_CARGO="$(command -v cargo || true)"
+if [[ -z "$ECAD_CARGO" && -x "$HOME/.cargo/bin/cargo" ]]; then
+  ECAD_CARGO="$HOME/.cargo/bin/cargo"
+fi
+if [[ -n "$ECAD_CARGO" ]]; then
+  (cd native/import && "$ECAD_CARGO" test --locked --target-dir target)
+else
+  printf '%s\n' 'Optional EDZ converter tests skipped because Cargo is unavailable.'
+fi
 ECAD_SDK_COMMAND="${ECAD_FLUTTER_BIN:-$(command -v flutter || true)}"
 if [[ -z "$ECAD_SDK_COMMAND" ]]; then
   for candidate in \
