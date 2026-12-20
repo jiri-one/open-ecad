@@ -65,6 +65,8 @@ class SchematicFragment extends SchematicSelection {
       'devices': sheet.devices.map((v) => v.toJson()).toList(),
       'markers': sheet.continuations.map((v) => v.toJson()).toList(),
       'corners': sheet.corners.map((v) => v.toJson()).toList(),
+      if (sheet.drawingLayers.isNotEmpty)
+        'drawingLayers': sheet.drawingLayers.map((v) => v.toJson()).toList(),
       'graphics': sheet.graphics.map((v) => v.toJson()).toList(),
       'wires': sheet.wires.map((v) => v.toJson()).toList(),
       'components': data.components.map((v) => v.toJson()).toList(),
@@ -120,6 +122,7 @@ class SchematicFragment extends SchematicSelection {
         'markers',
         'corners',
         'graphics',
+        'drawingLayers',
         'wires',
         'components',
         'articles',
@@ -152,6 +155,10 @@ class SchematicFragment extends SchematicSelection {
           devices: read('devices', Device.fromJson),
           continuations: read('markers', ContinuationMarker.fromJson),
           corners: read('corners', ConnectionCorner.fromJson),
+          drawingLayers:
+              map.containsKey('drawingLayers')
+                  ? read('drawingLayers', DrawingLayer.fromJson)
+                  : const [],
           graphics: read('graphics', DrawingElement.fromJson),
           wires: read('wires', Wire.fromJson),
         ),
@@ -219,7 +226,12 @@ class SchematicFragment extends SchematicSelection {
           available.containsAll(referenced);
     }
 
-    if (!exact(
+    if (sheet.protectedGraphics.isNotEmpty ||
+        !exact(
+          sheet.drawingLayers.map((l) => l.id),
+          sheet.graphics.map((g) => g.layerId).where((id) => id.isNotEmpty),
+        ) ||
+        !exact(
           data.components.map((v) => v.id),
           sheet.devices.map((v) => v.componentId),
         ) ||
@@ -380,6 +392,22 @@ class ClipboardPlacement {
         final center = Vec2(g.width, g.height).rotated(g.rotation) * .5;
         return g.copyWith(
           position: transform.toWorld(g.position + center) - center,
+        );
+      }
+      final geometry = g.geometry;
+      if (geometry != null) {
+        final placed = g.copyWith(
+          position: transform.toWorld(g.position),
+          rotation: transform.angle(g.rotation),
+        );
+        if (!transform.mirrored) return placed;
+        final mirrored = geometry.map(
+          const SymbolTransform(mirrored: true).vector,
+        );
+        return placed.reshaped(
+          geometry.shape.isArc
+              ? mirrored.copyWith(clockwise: !geometry.clockwise)
+              : mirrored,
         );
       }
       return g.copyWith(

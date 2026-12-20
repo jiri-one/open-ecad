@@ -13,18 +13,65 @@ part 'drawing_ink.dart';
 /// tested against their strokes rather than their large, mostly empty bounds.
 class DrawingVisual {
   DrawingVisual(this.element) {
+    final appearance = element.presentation;
+    final body = appearance.body;
     if (element.kind == DrawingKind.path) {
-      path = _makePath(element.path)
+      path = _makePath(body.path)
         ..fillType =
             element.evenOdd ? PathFillType.evenOdd : PathFillType.nonZero;
-      _ink = _PathInk(element);
+      _ink = _PathInk(body);
+    }
+    if (appearance.decorations.isNotEmpty) {
+      _decorations = appearance.decorations.map(DrawingVisual.new).toList();
     }
   }
 
+  List<DrawingVisual> _decorations = const [];
   final DrawingElement element;
-  late final Rect _worldBox = _worldBounds(element, path?.getBounds());
-  late final Rect inkBounds = _ink?.bounds ?? _worldBox;
-  late final Rect bounds = _worldBox.expandToInclude(inkBounds).inflate(.5);
+  late final Rect searchBounds = _searchBounds();
+  late final _extents = _measure();
+  Rect get bounds => _extents.bounds;
+  Rect get inkBounds => _extents.ink;
+
+  Rect _searchBounds() {
+    if (path == null) return bounds;
+    // The control hull plus the maximum miter covers the stroke before flattening.
+    var box = _worldBounds(
+      element,
+      path!.getBounds(),
+    ).inflate(element.strokeWidth * 2 + .5);
+    for (final part in _decorations) {
+      box = box.expandToInclude(part.searchBounds);
+    }
+    return box;
+  }
+
+  ({Rect bounds, Rect ink}) _measure() {
+    final Rect worldBounds;
+    if (path == null) {
+      worldBounds = _worldBounds(element);
+    } else {
+      final box = pathBounds(_ink!.element.path, rotation: element.rotation);
+      final origin = Offset(element.position.x, element.position.y);
+      worldBounds = Rect.fromLTRB(
+        box.min.x,
+        box.min.y,
+        box.max.x,
+        box.max.y,
+      ).shift(origin);
+    }
+    var ink = _ink?.bounds ?? worldBounds;
+    if (element.fill != null || element.strokeWidth == 0) {
+      ink = ink.expandToInclude(worldBounds);
+    }
+    var extent = worldBounds.expandToInclude(ink).inflate(.5);
+    for (final part in _decorations) {
+      extent = extent.expandToInclude(part.bounds);
+      ink = ink.expandToInclude(part.inkBounds);
+    }
+    return (bounds: extent, ink: ink);
+  }
+
   Path? path;
   _PathInk? _ink;
   TextPainter? _textPainter;
@@ -32,10 +79,15 @@ class DrawingVisual {
   // Built on the first paint and reused while panning and zooming.
   late final _DashedStroke _dashed = _DashedStroke(path!, element);
 
-  bool get hasInk => _ink == null || _ink!.bounds != null;
+  bool get hasInk =>
+      _decorations.isNotEmpty ||
+      _ink == null ||
+      _ink!.hasLength ||
+      _ink!.bounds != null;
 
   bool hitTest(Offset point, double tolerance) {
     if (element.opacity == 0) return false;
+    if (_decorations.any((part) => part.hitTest(point, tolerance))) return true;
     if (path != null && element.fill == null) {
       return element.stroke != null && _ink!.near(point, tolerance);
     }
@@ -59,6 +111,7 @@ class DrawingVisual {
 
   bool intersects(Rect area) {
     if (element.opacity == 0 || !touches(inkBounds, area)) return false;
+    if (_decorations.any((part) => part.intersects(area))) return true;
     if (path == null) {
       final box = Rect.fromLTWH(0, 0, element.width, element.height);
       final corners =
@@ -205,9 +258,24 @@ class DrawingVisual {
         }
     }
     canvas.restore();
+    for (final part in _decorations) {
+      part.paint(
+        canvas,
+        ink: ink,
+        paper: paper,
+        highContrast: highContrast,
+        displayScale: displayScale,
+        position: part.element.position + (origin - element.position),
+      );
+    }
   }
 
-  void dispose() => _textPainter?.dispose();
+  void dispose() {
+    _textPainter?.dispose();
+    for (final part in _decorations) {
+      part.dispose();
+    }
+  }
 
   static Path _makePath(List<PathSegment> segments) {
     final result = Path();
@@ -234,7 +302,7 @@ class DrawingVisual {
     return result;
   }
 
-  static Rect _worldBounds(DrawingElement element, Rect? pathBounds) {
+  static Rect _worldBounds(DrawingElement element, [Rect? hull]) {
     final angle = element.rotation * math.pi / 180;
     final cosine = math.cos(angle);
     final sine = math.sin(angle);
@@ -242,8 +310,7 @@ class DrawingVisual {
       element.position.x + x * cosine - y * sine,
       element.position.y + x * sine + y * cosine,
     );
-    final local =
-        pathBounds ?? Rect.fromLTWH(0, 0, element.width, element.height);
+    final local = hull ?? Rect.fromLTWH(0, 0, element.width, element.height);
     final corners = [
       transform(local.left, local.top),
       transform(local.right, local.top),

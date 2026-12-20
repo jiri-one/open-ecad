@@ -359,6 +359,22 @@ class _Validation {
           Msg.sheetNumberIsRepeated(fullPageDesignation(sheet)),
           sheetId: sheet.id,
         );
+      final layerNames = <String>{};
+      final layerIds = <String>{};
+      if (sheet.drawingLayers.length > DrawingLayer.maxLayers ||
+          sheet.drawingLayers.any(
+            (layer) =>
+                !layer.valid ||
+                !layerIds.add(layer.id) ||
+                !layerNames.add(layer.name.trim().toLowerCase()),
+          ) ||
+          !sheet.canEditLayer(sheet.activeLayerId) ||
+          sheet.graphics.any(
+            (g) =>
+                g.layerId.isNotEmpty && sheet.drawingLayer(g.layerId) == null,
+          )) {
+        add('invalid_layer', Msg.invalidDrawingLayer, sheetId: sheet.id);
+      }
       for (final graphic in sheet.graphics) {
         yield null;
         id(graphic.id);

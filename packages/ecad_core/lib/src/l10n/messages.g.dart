@@ -3,6 +3,9 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const lockedDrawingLayer = CoreText._('lockedDrawingLayer');
+  static const invalidDrawingLayer = CoreText._('invalidDrawingLayer');
+  static const invalidDrawingShape = CoreText._('invalidDrawingShape');
   static const invalidLanguage = CoreText._('invalidLanguage');
   static const unspecified = CoreText._('unspecified');
   static CoreText partiallySpecified(String known) =>
@@ -977,6 +980,10 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'lockedDrawingLayer': "Objekty skryté nebo zamčené vrstvy nelze měnit.",
+    'invalidDrawingLayer':
+        "Vrstvy musí mít jedinečné názvy, platné styly a existující odkazy.",
+    'invalidDrawingShape': "Zkontrolujte počet bodů, délky, úhly a měřítko.",
     'invalidLanguage': "Nepodporovaný jazyk.",
     'unspecified': "neurčeno",
     'partiallySpecified': "{known} + neurčeno",
@@ -1606,6 +1613,12 @@ const _messages = {
     'schemaWaypoint': "lomový bod vodiče",
   },
   'en': {
+    'lockedDrawingLayer':
+        "Objects on hidden or locked layers cannot be edited.",
+    'invalidDrawingLayer':
+        "Layers require unique names, valid styles and existing references.",
+    'invalidDrawingShape':
+        "Check the number of points, lengths, angles and scale.",
     'invalidLanguage': "Unsupported language.",
     'unspecified': "unspecified",
     'partiallySpecified': "{known} + unspecified",

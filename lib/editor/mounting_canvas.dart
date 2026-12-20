@@ -151,7 +151,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
     _bindNavigation();
     FocusManager.instance.addListener(_dismissHover);
     images.addListener(_imageChanged);
-    images.update(widget.app.sheet.graphics);
+    images.update(widget.app.sheet.visibleGraphics());
   }
 
   void _imageChanged() {
@@ -172,7 +172,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
       preview = null;
       _clearHover();
     }
-    images.update(widget.app.sheet.graphics);
+    images.update(widget.app.sheet.visibleGraphics());
   }
 
   @override
@@ -749,7 +749,7 @@ class _MountingPainter extends CustomPainter {
       color: palette.ink,
     );
     canvas.restore();
-    for (final graphic in sheet.graphics) {
+    for (final graphic in sheet.visibleGraphics()) {
       final visual = DrawingVisual(graphic);
       visual.paint(
         canvas,

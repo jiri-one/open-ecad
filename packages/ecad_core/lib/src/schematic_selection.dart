@@ -41,7 +41,12 @@ class SchematicSelection {
     final corners =
         sheet.corners.where((c) => selectedIds.contains(c.id)).toList();
     final graphics =
-        sheet.graphics.where((g) => selectedIds.contains(g.id)).toList();
+        sheet.graphics
+            .where(
+              (g) =>
+                  selectedIds.contains(g.id) && sheet.canEditLayer(g.layerId),
+            )
+            .toList();
     final ids = {
       for (final d in devices) d.id,
       for (final m in markers) m.id,
@@ -105,6 +110,10 @@ class SchematicSelection {
             continuations: markers,
             corners: corners,
             graphics: graphics,
+            drawingLayers: [
+              for (final layer in sheet.drawingLayers)
+                if (graphics.any((g) => g.layerId == layer.id)) layer,
+            ],
             wires:
                 sheet.wires
                     .where(
@@ -343,7 +352,17 @@ class SchematicSelection {
             orientation: c.orientation,
           ),
       ],
-      graphics: [for (final g in sheet.graphics) g.copyWith(id: ids[g.id])],
+      drawingLayers: target.drawingLayers,
+      graphics: [
+        for (final g in sheet.graphics)
+          if (target.canEditLayer(g.layerId))
+            g.copyWith(id: ids[g.id])
+          else
+            (sheet.drawingLayer(g.layerId)?.resolve(g) ?? g).copyWith(
+              id: ids[g.id],
+              layerId: target.activeLayerId,
+            ),
+      ],
       wires: [
         for (final w in sheet.wires)
           w.copyWith(

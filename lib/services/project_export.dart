@@ -62,7 +62,7 @@ class ProjectExportService {
     final pages = _pages(layout, sheetId);
     final pdfImages = <String, String>{};
     for (final page in pages) {
-      for (final graphic in page.sheet.graphics) {
+      for (final graphic in page.sheet.visibleGraphics(printing: true)) {
         if (graphic.kind == DrawingKind.image) {
           pdfImages.putIfAbsent(
             graphic.imageData,
@@ -254,7 +254,7 @@ class ProjectExportService {
       '<g font-family="Noto Sans" fill="#1e293b"><g>',
     );
 
-    for (final graphic in sheet.graphics) {
+    for (final graphic in sheet.visibleGraphics(printing: true)) {
       buffer.write(
         _graphicSvg(
           graphic,
@@ -698,9 +698,10 @@ class ProjectExportService {
         StringBuffer()..writeln(
           '<g transform="translate(${_n(element.position.x)} ${_n(element.position.y)}) rotate(${_n(element.rotation)})" opacity="${_n(element.opacity)}">',
         );
+    final appearance = element.presentation;
     switch (element.kind) {
       case DrawingKind.path:
-        final path = element.path
+        final path = appearance.body.path
             .map((segment) {
               final command = switch (segment.verb) {
                 PathVerb.moveTo => 'M',
@@ -761,6 +762,9 @@ class ProjectExportService {
         );
     }
     buffer.writeln('</g>');
+    for (final part in appearance.decorations) {
+      buffer.write(_graphicSvg(part, measureText: measureText, pdf: pdf));
+    }
     return buffer.toString();
   }
 

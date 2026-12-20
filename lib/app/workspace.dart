@@ -13,6 +13,8 @@ import '../services/keyboard_shortcuts.dart';
 import '../services/pointer_warp.dart';
 import '../services/desktop_window.dart';
 import '../widgets/drawing_cursor_dialog.dart';
+import '../widgets/drawing_layers_dialog.dart';
+import '../widgets/drawing_text_dialog.dart';
 import '../widgets/interface_settings_dialog.dart';
 import '../widgets/keyboard_shortcuts_dialog.dart';
 import '../widgets/sheet_context_menu.dart';
@@ -338,13 +340,51 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     }
   }
 
-  Future<void> editDrawingObject(String id) async {
+  Future<void> _createGraphic(DrawingElement graphic) async {
+    if (graphic.kind != DrawingKind.text) {
+      app.createGraphic(graphic);
+      return;
+    }
+    await _editText(graphic, inserting: true);
+  }
+
+  Future<void> _editText(
+    DrawingElement graphic, {
+    required bool inserting,
+  }) async {
+    final owner = app, sheet = app.sheet;
+    final changed = await editDrawingText(
+      context,
+      graphic,
+      inserting: inserting,
+    );
+    if (!mounted || !identical(app, owner)) return;
+    if (changed != null) {
+      if (!identical(owner.sheet, sheet)) {
+        owner.reportLocalized(() => l10n.staleGraphic);
+        return;
+      }
+      if (inserting) {
+        owner.createGraphic(changed, repeatText: true);
+      } else {
+        owner.updateGraphic(changed, original: graphic);
+      }
+    }
+    owner.viewport.focus();
+  }
+
+  Future<void> editDrawingObject(String id, {bool editText = false}) async {
     _continuationNavigationRequest++;
     if (!app.viewport.canInteract) return;
     final guard = continuationContext();
     final owner = guard.owner;
-    if (owner.sheet.graphics.any((g) => g.id == id)) {
+    if (owner.sheet.graphicById(id) case final graphic?) {
+      if (!owner.sheet.canEditLayer(graphic.layerId)) return;
       owner.select({id});
+      if (editText && graphic.kind == DrawingKind.text) {
+        await _editText(graphic, inserting: false);
+        return;
+      }
       setState(() => showAssistant = true);
       owner.setPanel(SidePanel.properties);
       return;
@@ -1034,7 +1074,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                   onMoveSelection:
                                                       app.moveSelection,
                                                   onCreateGraphic:
-                                                      app.createGraphic,
+                                                      _createGraphic,
+                                                  onUpdateGraphic:
+                                                      (original, changed) =>
+                                                          app.updateGraphic(
+                                                            changed,
+                                                            original: original,
+                                                          ),
                                                   onPlaceDevice:
                                                       app.placeDevice,
                                                   onPlacementError:
@@ -1139,7 +1185,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                       ),
                                     if (app.mode == CanvasMode.corner ||
                                         app.mode == CanvasMode.place ||
-                                        app.mode == CanvasMode.wire)
+                                        app.mode == CanvasMode.wire ||
+                                        app.mode.multiplePoints)
                                       Positioned(
                                         left: 16,
                                         bottom: 16,
@@ -1288,9 +1335,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     if (_lastMode != app.mode) {
       _lastMode = app.mode;
       toolGroup = switch (app.mode) {
-        CanvasMode.drawLine ||
-        CanvasMode.drawRectangle ||
-        CanvasMode.drawText => _ToolGroup.drawing,
+        final mode when mode.isDrawing => _ToolGroup.drawing,
         CanvasMode.wire ||
         CanvasMode.continuation ||
         CanvasMode.corner ||
@@ -1529,6 +1574,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     ),
   );
 
+  static final _shapeTools = CanvasMode.values.where(
+    (m) =>
+        m.shape != null &&
+        m != CanvasMode.drawLine &&
+        m != CanvasMode.drawRectangle,
+  );
+
   Widget _toolGroupMenu({bool showLabel = true}) => PopupMenuButton<Object>(
     tooltip: l10n.toolGroup,
     padding: EdgeInsets.zero,
@@ -1542,6 +1594,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         app.setCornerTool(value);
       } else {
         switch (value) {
+          case 'layers':
+            showDrawingLayers(context, app);
           case 'terminal':
             chooseTerminalTool(context, app);
           case 'continuation':
@@ -1598,6 +1652,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               ),
           ],
           if (toolGroup == _ToolGroup.drawing) ...[
+            PopupMenuItem(value: 'layers', child: Text(l10n.drawingLayers)),
+            for (final m in _shapeTools)
+              PopupMenuItem(value: m, child: Text(m.drawingLabel)),
             PopupMenuItem(
               value: CanvasMode.drawLine,
               child: Text(actionLabel(l10n.line, EditorCommand.lineTool)),
@@ -1753,6 +1810,26 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       ),
     ],
     _ToolGroup.drawing => [
+      PopupMenuButton<CanvasMode>(
+        key: const ValueKey('shape-tools'),
+        tooltip: l10n.moreDrawingShapes,
+        icon: const Icon(Icons.category_outlined),
+        onSelected: app.setMode,
+        itemBuilder:
+            (_) => [
+              for (final m in _shapeTools)
+                CheckedPopupMenuItem(
+                  value: m,
+                  checked: app.mode == m,
+                  child: Text(m.drawingLabel),
+                ),
+            ],
+      ),
+      _barButton(
+        Icons.layers_outlined,
+        l10n.drawingLayers,
+        () => showDrawingLayers(context, app),
+      ),
       _tool(
         Icons.horizontal_rule,
         l10n.line,
@@ -2089,6 +2166,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   );
 
   String get _toolHint {
+    if (app.mode.isDrawing) return app.mode.drawingHint;
     final cancel = keyboardShortcuts.value.labelFor(EditorCommand.cancelTool);
     if (app.mode == CanvasMode.wire) {
       return [

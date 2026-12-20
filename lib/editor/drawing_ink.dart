@@ -10,6 +10,18 @@ class _PathInk {
   final _pieces = <_Piece>[];
   late final Rect? bounds = _build();
 
+  bool get hasLength {
+    var start = Vec2.zero;
+    for (final segment in element.path) {
+      if (segment.verb == PathVerb.moveTo) {
+        start = segment.points.single;
+      } else if (segment.points.any((p) => p != start)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   bool crosses(Rect area) => _query(area, null, 0);
   bool near(Offset point, double tolerance) => _query(
     Rect.fromCircle(center: point, radius: tolerance),

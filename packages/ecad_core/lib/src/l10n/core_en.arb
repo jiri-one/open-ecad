@@ -1,5 +1,8 @@
 {
   "@@locale": "en",
+  "lockedDrawingLayer": "Objects on hidden or locked layers cannot be edited.",
+  "invalidDrawingLayer": "Layers require unique names, valid styles and existing references.",
+  "invalidDrawingShape": "Check the number of points, lengths, angles and scale.",
   "invalidLanguage": "Unsupported language.",
   "unspecified": "unspecified",
   "partiallySpecified": "{known} + unspecified",
