@@ -229,7 +229,7 @@ void main() {
       final labels = translations('cs');
       expect(
         labels.insertIntoWireAt('A', 'B', 'Pojistka', 1, 2),
-        'Vložení do vodiče A – B: Pojistka, bod (1, 2).',
+        'Vložení do vodiče A – B: Pojistka, bod (x = 1, y = 2).',
       );
       for (final text in [
         labels.noMatchingContinuationAddAnotherMarkerTo,
