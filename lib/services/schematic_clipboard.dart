@@ -1,17 +1,19 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ecad_core/ecad_core.dart';
 
-/// Only explicit selection dependencies cross the system clipboard boundary.
-class SchematicFragment {
+import 'schematic_placement.dart';
+
+class SchematicFragment extends _Selection {
   SchematicFragment._(
     this.sessionId,
     this.generation,
     this.instanceId,
-    this.data,
-    this.anchor,
+    super.data,
+    super.anchor,
   );
 
   static const begin = 'OPEN_ECAD_FRAGMENT/1\n';
@@ -20,9 +22,6 @@ class SchematicFragment {
   static const maxObjects = 500;
   final String sessionId, instanceId;
   final int generation;
-  final EcadProject data;
-  final Vec2 anchor;
-  Sheet get sheet => data.pages.single;
 
   static SchematicFragment capture({
     required EcadProject project,
@@ -32,100 +31,25 @@ class SchematicFragment {
     required String instanceId,
     required int generation,
   }) {
-    if (sheet.type == SheetType.cabinetLayout ||
-        sheet.type == SheetType.billOfMaterials) {
-      throw const FormatException(
-        'Schránka podporuje schémata a grafické formuláře. Montážní zobrazení ani kusovník nelze kopírovat jako nové fyzické kusy.',
-      );
+    final selection = _Selection.capture(project, sheet, selectedIds);
+    final data = selection.data;
+    final ids = data.components.map((c) => c.id).toSet();
+    for (final component in data.components) {
+      final parent = component.procurement.includedInComponentId;
+      if (parent != null && !ids.contains(parent)) {
+        throw const FormatException(
+          'Vyberte také nadřazený kus zahrnuté komponenty.',
+        );
+      }
     }
-    final devices =
-        sheet.devices.where((d) => selectedIds.contains(d.id)).toList();
-    final markers =
-        sheet.continuations.where((m) => selectedIds.contains(m.id)).toList();
-    final corners =
-        sheet.corners.where((c) => selectedIds.contains(c.id)).toList();
-    final graphics =
-        sheet.graphics.where((g) => selectedIds.contains(g.id)).toList();
-    final ids = {
-      for (final d in devices) d.id,
-      for (final m in markers) m.id,
-      for (final c in corners) c.id,
-      for (final g in graphics) g.id,
-    };
-    if (ids.isEmpty) {
-      throw const FormatException('Nejprve vyberte objekty ve výkrese.');
-    }
-    if (!ids.containsAll(selectedIds)) {
-      throw const FormatException(
-        'Výběr obsahuje objekt, který schránka nepodporuje.',
-      );
-    }
-    final componentIds = devices.map((d) => d.componentId).toSet();
-    final components =
-        project.components.where((c) => componentIds.contains(c.id)).map((c) {
-          if (c.procurement.includedInComponentId case final parent?) {
-            if (!componentIds.contains(parent)) {
-              throw const FormatException(
-                'Vyberte také nadřazený kus zahrnuté komponenty.',
-              );
-            }
-          }
-          return c.copyWith(note: '');
-        }).toList();
-    final articleIds = components.map((c) => c.articleId).toSet();
-    final stripIds = components.map((c) => c.terminal?.stripId).toSet();
-    final linkIds = markers.map((m) => m.linkId).toSet();
-    final positions = [
-      for (final d in devices) d.position,
-      for (final m in markers) m.position,
-      for (final c in corners) c.position,
-      for (final g in graphics) g.position,
-    ];
     final fragment = SchematicFragment._(
       sessionId,
       generation,
       instanceId,
-      EcadProject(
-        id: newId('clipboard'),
-        name: 'Clipboard',
-        components: components,
-        articles:
-            project.articles
-                .where((a) => articleIds.contains(a.id))
-                .map(_cleanArticle)
-                .toList(),
-        terminalStrips:
-            project.terminalStrips
-                .where((s) => stripIds.contains(s.id))
-                .toList(),
-        continuationLinks:
-            project.continuationLinks
-                .where((l) => linkIds.contains(l.id))
-                .toList(),
-        pages: [
-          Sheet(
-            id: newId('clipboard-sheet'),
-            name: 'Clipboard',
-            number: '1',
-            devices: devices,
-            continuations: markers,
-            corners: corners,
-            graphics: graphics,
-            wires:
-                sheet.wires
-                    .where(
-                      (w) =>
-                          ids.contains(w.from.ownerId) &&
-                          ids.contains(w.to.ownerId),
-                    )
-                    .toList(),
-          ),
-        ],
+      data.copyWith(
+        components: [for (final c in data.components) c.copyWith(note: '')],
       ),
-      Vec2(
-        positions.map((p) => p.x).reduce(math.min),
-        positions.map((p) => p.y).reduce(math.min),
-      ),
+      selection.anchor,
     );
     fragment._validate();
     return decode(fragment.encode());
@@ -321,6 +245,154 @@ class SchematicFragment {
     required String instanceId,
     required int generation,
   }) {
+    return _prepare(
+      project,
+      target,
+      sameDocument:
+          sessionId == this.sessionId &&
+          generation == this.generation &&
+          instanceId == this.instanceId,
+    );
+  }
+}
+
+List<EcadCommand> duplicateSchematicSelection(
+  EcadProject project,
+  Sheet sheet,
+  Set<String> selectedIds,
+) {
+  final selection = _Selection.capture(project, sheet, selectedIds);
+  final source = selection.sheet;
+  if (source.devices.length +
+          selection.data.components.length +
+          source.continuations.length +
+          source.corners.length +
+          source.wires.length +
+          (source.graphics.isEmpty ? 0 : 1) >
+      ProjectLimits.maxCommands) {
+    throw const FormatException(
+      'Kopie překračuje limit 1000 změn. Zmenšete výběr.',
+    );
+  }
+  final copy = selection._prepare(project, sheet, sameDocument: true);
+  final xs = [
+    for (final d in source.devices) d.position.x,
+    for (final m in source.continuations) m.position.x,
+    for (final c in source.corners) c.position.x,
+  ];
+  if (xs.isEmpty) return copy.commandsAt(copy.anchor + const Vec2(20, 20));
+  final offset = SchematicOccupancy(
+    sheet,
+    ProjectResolver(project),
+  ).freeOffsetToRight(
+    copy.preview.pages.single.devices,
+    xs.reduce(math.max) - xs.reduce(math.min) + 160,
+  );
+  return copy.commandsAt(copy.anchor + Vec2(offset, 0));
+}
+
+class _Selection {
+  _Selection(this.data, this.anchor);
+
+  final EcadProject data;
+  final Vec2 anchor;
+  Sheet get sheet => data.pages.single;
+
+  factory _Selection.capture(
+    EcadProject project,
+    Sheet sheet,
+    Set<String> selectedIds,
+  ) {
+    if (sheet.type == SheetType.cabinetLayout ||
+        sheet.type == SheetType.billOfMaterials) {
+      throw const FormatException(
+        'Schránka podporuje schémata a grafické formuláře. Montážní zobrazení ani kusovník nelze kopírovat jako nové fyzické kusy.',
+      );
+    }
+    final devices =
+        sheet.devices.where((d) => selectedIds.contains(d.id)).toList();
+    final markers =
+        sheet.continuations.where((m) => selectedIds.contains(m.id)).toList();
+    final corners =
+        sheet.corners.where((c) => selectedIds.contains(c.id)).toList();
+    final graphics =
+        sheet.graphics.where((g) => selectedIds.contains(g.id)).toList();
+    final ids = {
+      for (final d in devices) d.id,
+      for (final m in markers) m.id,
+      for (final c in corners) c.id,
+      for (final g in graphics) g.id,
+    };
+    if (ids.isEmpty) {
+      throw const FormatException('Nejprve vyberte objekty ve výkrese.');
+    }
+    if (!ids.containsAll(selectedIds)) {
+      throw const FormatException(
+        'Výběr obsahuje objekt, který schránka nepodporuje.',
+      );
+    }
+    final componentIds = devices.map((d) => d.componentId).toSet();
+    final components =
+        project.components.where((c) => componentIds.contains(c.id)).toList();
+    final articleIds = components.map((c) => c.articleId).toSet();
+    final stripIds = components.map((c) => c.terminal?.stripId).toSet();
+    final linkIds = markers.map((m) => m.linkId).toSet();
+    final positions = [
+      for (final d in devices) d.position,
+      for (final m in markers) m.position,
+      for (final c in corners) c.position,
+      for (final g in graphics) g.position,
+    ];
+    return _Selection(
+      EcadProject(
+        id: newId('clipboard'),
+        name: 'Clipboard',
+        components: components,
+        articles:
+            project.articles
+                .where((a) => articleIds.contains(a.id))
+                .map(_cleanArticle)
+                .toList(),
+        terminalStrips:
+            project.terminalStrips
+                .where((s) => stripIds.contains(s.id))
+                .toList(),
+        continuationLinks:
+            project.continuationLinks
+                .where((l) => linkIds.contains(l.id))
+                .toList(),
+        pages: [
+          Sheet(
+            id: newId('clipboard-sheet'),
+            name: 'Clipboard',
+            number: '1',
+            devices: devices,
+            continuations: markers,
+            corners: corners,
+            graphics: graphics,
+            wires:
+                sheet.wires
+                    .where(
+                      (w) =>
+                          ids.contains(w.from.ownerId) &&
+                          ids.contains(w.to.ownerId),
+                    )
+                    .toList(),
+          ),
+        ],
+      ),
+      Vec2(
+        positions.map((p) => p.x).reduce(math.min),
+        positions.map((p) => p.y).reduce(math.min),
+      ),
+    );
+  }
+
+  ClipboardPlacement _prepare(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+  }) {
     if (target.type == SheetType.cabinetLayout ||
         target.type == SheetType.billOfMaterials ||
         (target.type == SheetType.form &&
@@ -331,10 +403,6 @@ class SchematicFragment {
         'Tento typ listu nepodporuje vložení vybraných objektů.',
       );
     }
-    final sameDocument =
-        sessionId == this.sessionId &&
-        generation == this.generation &&
-        instanceId == this.instanceId;
     final commands = <EcadCommand>[];
     final articles = <Article>[];
     final articleIds = <String, String>{};
@@ -439,7 +507,8 @@ class SchematicFragment {
         procurement: Procurement(
           source: c.procurement.source,
           includedInComponentId:
-              componentIds[c.procurement.includedInComponentId],
+              componentIds[c.procurement.includedInComponentId] ??
+              c.procurement.includedInComponentId,
         ),
         electrical:
             c.electrical == null

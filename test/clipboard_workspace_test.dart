@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'continuation_fixtures.dart';
 import 'tooltip_finder.dart';
+import 'wiring_fixtures.dart';
 
 Future<void> shortcut(
   WidgetTester tester,
@@ -77,6 +78,84 @@ void main() {
     () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null),
   );
+
+  testWidgets(
+    'Ctrl+D duplicates a connected corner without using the clipboard',
+    (tester) async {
+      final app = continuationController(wiringScene(withCorner: true));
+      await mountContinuations(tester, app);
+      app.select({'a', 'b', 'c'});
+      await tester.pump();
+      await shortcut(tester, LogicalKeyboardKey.keyD);
+      expect(app.sheet.devices, hasLength(4), reason: app.status);
+      expect(app.sheet.corners, hasLength(2));
+      final corner = app.sheet.corners.last;
+      final copies = app.sheet.devices.skip(2);
+      final offset = corner.position - app.sheet.corners.first.position;
+      expect(offset.x, greaterThan(0));
+      for (final (i, device) in copies.indexed) {
+        expect(device.position - app.sheet.devices[i].position, offset);
+      }
+      final wires = AutoConnect.wires(app.sheet);
+      expect(wires, hasLength(4));
+      expect({
+        for (final w in wires)
+          if (w.from.ownerId == corner.id)
+            w.to.ownerId
+          else if (w.to.ownerId == corner.id)
+            w.from.ownerId,
+      }, copies.map((d) => d.id).toSet());
+      expect((reads, writes), (0, 0));
+      app.undo();
+      expect(app.sheet.devices, hasLength(2));
+      expect(app.sheet.corners.single.id, 'c');
+      expect(app.canUndo, isFalse);
+      await unmountContinuations(tester);
+    },
+  );
+
+  test('duplicate remaps a manual marker-to-corner wire and its bends', () {
+    final base = wiringScene(withCorner: true);
+    final sheet = base.pages.single;
+    const marker = ContinuationMarker(
+      id: 'm',
+      linkId: 'l',
+      position: Vec2(500, 300),
+    );
+    final project = base.copyWith(
+      continuationLinks: const [ContinuationLink(id: 'l', label: 'L')],
+      pages: [
+        sheet.copyWith(
+          devices: const [],
+          continuations: [marker],
+          wires: [
+            Wire(
+              id: 'w',
+              from: const CornerRef(cornerId: 'c', portId: 'a'),
+              to: const ContinuationRef(markerId: 'm'),
+              waypoints: const [Vec2(440, 300)],
+            ),
+          ],
+        ),
+      ],
+    );
+    final app = continuationController(project);
+    addTearDown(app.dispose);
+    app.select({'m', 'c'});
+    app.duplicateSelection();
+    expect(app.sheet.wires, hasLength(2), reason: app.status);
+    final copy = app.sheet.wires.last;
+    final corner = app.sheet.corners.last;
+    final peer = app.sheet.continuations.last;
+    expect(copy.from, CornerRef(cornerId: corner.id, portId: 'a'));
+    expect(copy.to, ContinuationRef(markerId: peer.id));
+    expect(peer.linkId, marker.linkId);
+    expect(
+      copy.waypoints.single,
+      const Vec2(440, 300) + (peer.position - marker.position),
+    );
+    expect((reads, writes), (0, 0));
+  });
 
   testWidgets(
     'a blocked paste can be moved and retried without another Ctrl V',

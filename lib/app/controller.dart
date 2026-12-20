@@ -1054,21 +1054,22 @@ class EditorController extends ChangeNotifier {
   };
 
   void duplicateSelection() {
-    if (selectedDevices.isEmpty && selectedGraphics.isEmpty) return;
-    final List<EcadCommand> commands;
+    if (selectedIds.isEmpty ||
+        showingProposal ||
+        ioBusy ||
+        viewport.hasActiveGesture ||
+        pastePreview != null)
+      return;
     try {
-      commands = assistant.duplicateCommands(
-        project: project,
-        sheetId: activeSheetId,
-        deviceIds: selectedDevices.map((d) => d.id).toSet(),
-        graphicIds: selectedGraphics.map((g) => g.id).toSet(),
+      execute(
+        duplicateSchematicSelection(project, sheet, selectedIds),
+        'Výběr duplikován',
       );
     } on FormatException catch (error) {
-      status = error.message;
-      notifyListeners();
-      return;
+      reportStatus(error.message);
+    } on EcadException catch (error) {
+      reportStatus(diagnosticCodeText(error.code, error.message));
     }
-    execute(commands, 'Výběr duplikován');
   }
 
   ProjectResolver get resolver => ProjectResolver(project);

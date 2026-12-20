@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect;
 
 import 'package:ecad_core/ecad_core.dart';
@@ -8,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'ollama_provider.dart';
 import 'provider_settings.dart';
 import 'schematic_annotations.dart';
+import 'schematic_clipboard.dart';
 import 'schematic_placement.dart';
 
 enum AssistantAction { none, undo, redo, validate }
@@ -354,42 +354,6 @@ class AssistantService {
     }
   }
 
-  /// Manual duplication with the assistant's cloning rules: new IDs and
-  /// designations, copied internal wires and one offset shared by graphics.
-  /// Only the engine's transaction size bounds it, not [maxCommands].
-  List<EcadCommand> duplicateCommands({
-    required EcadProject project,
-    required String sheetId,
-    required Set<String> deviceIds,
-    required Set<String> graphicIds,
-  }) {
-    final sheet = project.pages.firstWhere((page) => page.id == sheetId);
-    final graphics =
-        sheet.graphics
-            .where((graphic) => graphicIds.contains(graphic.id))
-            .toList();
-    final builder = _CommandBuilder(project, sheet, deviceIds, null);
-    final offset =
-        deviceIds.isEmpty
-            ? const Vec2(20, 20)
-            : builder.duplicate(
-              1,
-              limit: ProjectLimits.maxCommands,
-              reserved: graphics.isEmpty ? 0 : 1,
-            );
-    return [
-      ...builder.commands,
-      if (graphics.isNotEmpty)
-        AddGraphics(sheetId, [
-          for (final graphic in graphics)
-            graphic.copyWith(
-              id: newId('graphic'),
-              position: graphic.position + offset,
-            ),
-        ]),
-    ];
-  }
-
   static AssistantProposal _unsupported(
     EcadProject project,
     String message, {
@@ -571,8 +535,27 @@ class _CommandBuilder {
   final Sheet sheet;
   final EcadProject _project;
   final List<TerminalStrip> _strips;
-  EcadProject get _snapshot =>
-      _project.copyWith(components: _components, terminalStrips: _strips);
+  EcadProject get _snapshot => _project.copyWith(
+    components: _components,
+    terminalStrips: _strips,
+    continuationLinks: _links.values.toList(),
+    pages: [
+      for (final page in _project.pages)
+        if (page.id == sheet.id)
+          sheet.copyWith(
+            devices: devices,
+            wires: wires,
+            continuations: [
+              ...sheet.continuations,
+              ...commands.whereType<AddContinuationMarker>().map(
+                (c) => c.marker,
+              ),
+            ],
+          )
+        else
+          page,
+    ],
+  );
 
   TerminalStrip _stripForInsertion({String? localDesignation}) {
     final existing =
@@ -985,189 +968,38 @@ class _CommandBuilder {
     );
   }
 
-  /// Returns the offset of the first copy. [reserved] commands are added by
-  /// the caller within the same [limit].
-  Vec2 duplicate(
-    int count, {
-    int limit = AssistantService.maxCommands,
-    int reserved = 0,
-  }) {
-    final selected = _selection;
-    final internalWires =
-        wires
-            .where(
-              (wire) =>
-                  selectedIds.contains(wire.from.ownerId) &&
-                  selectedIds.contains(wire.to.ownerId),
-            )
-            .toList();
-    if ((selected.length * 2 + internalWires.length) * count +
-            commands.length +
-            reserved >
-        limit) {
-      throw FormatException(
-        'Kopie překračují limit $limit změn. Snižte počet kopií nebo výběr.',
+  void duplicate(int count) {
+    final ids = _selection.map((d) => d.id).toSet();
+    for (var i = 0; i < count; i++) {
+      final current = _snapshot;
+      final copy = duplicateSchematicSelection(
+        current,
+        current.sheetById(sheet.id)!,
+        ids,
       );
-    }
-    final minX = selected.map((device) => device.position.x).reduce(math.min);
-    final maxX = selected.map((device) => device.position.x).reduce(math.max);
-    final spacing = maxX - minX + 160;
-    var dx = 0.0;
-    late final double firstOffset;
-    for (var copy = 1; copy <= count; copy++) {
-      final componentIds = {
-        for (final id in selected.map((d) => d.componentId).toSet())
-          id: _id('component'),
-      };
-      final ids = <String, String>{};
-      final copies = <Device>[];
-      final clones =
-          <
-            String,
-            ({
-              Component component,
-              Map<String, String> terminals,
-              Map<String, String> functions,
-            })
-          >{};
-      for (final device in selected) {
-        final id = _id('device');
-        ids[device.id] = id;
-        final component = _components.firstWhere(
-          (c) => c.id == device.componentId,
-        );
-        final cloned = clones.putIfAbsent(component.id, () {
-          final prefix =
-              device.kind == null
-                  ? 'A'
-                  : SymbolCatalog.definitionFor(device.kind!).prefix;
-          TerminalStrip? strip;
-          if (component.terminal case final terminal?) {
-            strip = _strips.where((s) => s.id == terminal.stripId).firstOrNull;
-            if (strip?.reference.context != sheet.structure) {
-              strip = _stripForInsertion();
-            }
-          }
-          final terminals = {
-            for (final t
-                in component.electrical?.terminals ?? <ComponentTerminal>[])
-              t.id: _id('terminal'),
-          };
-          final functions = {
-            for (final f
-                in component.electrical?.functions ?? <ComponentFunction>[])
-              f.id: _id('function'),
-          };
-          final clone = component.copyWith(
-            id: componentIds[component.id]!,
-            designation: null,
-            procurement: component.procurement.copyWith(
-              includedInComponentId:
-                  componentIds[component.procurement.includedInComponentId] ??
-                  component.procurement.includedInComponentId,
-            ),
-            reference:
-                strip == null
-                    ? ComponentReference(
-                      context: sheet.structure,
-                      localDesignation: nextLocalDesignation(
-                        _snapshot,
-                        sheet.structure,
-                        prefix,
-                      ),
-                    )
-                    : null,
-            terminal:
-                strip == null
-                    ? null
-                    : component.terminal!.copyWith(
-                      stripId: strip.id,
-                      number: _terminalNumber(strip),
-                    ),
-            electrical:
-                component.electrical == null
-                    ? null
-                    : ElectricalModel(
-                      terminals: [
-                        for (final t in component.electrical!.terminals)
-                          t.copyWith(id: terminals[t.id]),
-                      ],
-                      functions: [
-                        for (final f in component.electrical!.functions)
-                          f.copyWith(
-                            id: functions[f.id],
-                            terminalIds:
-                                f.terminalIds
-                                    .map((t) => terminals[t]!)
-                                    .toList(),
-                          ),
-                      ],
-                    ),
-          );
-          commands.add(AddComponent(clone));
-          _components.add(clone);
-          _reservedDesignations.add(
-            _designationKey(ProjectResolver(_snapshot).fullDesignation(clone)),
-          );
-          return (component: clone, terminals: terminals, functions: functions);
-        });
-        final symbol = switch (device.symbol) {
-          TerminalSymbolSpec s => s.copyWith(
-            terminalId: cloned.terminals[s.terminalId]!,
-          ),
-          BuiltinSymbolSpec s => BuiltinSymbolSpec(
-            kind: s.kind,
-            bindings: s.bindings.map(
-              (k, v) => MapEntry(k, cloned.terminals[v]!),
-            ),
-          ),
-          PortBlockSpec s => s.copyWith(
-            ports: [
-              for (final p in s.ports)
-                p.copyWith(terminalId: cloned.terminals[p.terminalId]),
-            ],
-          ),
-        };
-        copies.add(
-          device.copyWith(
-            id: id,
-            componentId: cloned.component.id,
-            functionId: cloned.functions[device.functionId],
-            symbol: symbol,
-          ),
+      if (commands.length + copy.length > AssistantService.maxCommands) {
+        throw const FormatException(
+          'Kopie překračují limit 100 změn. Snižte počet kopií nebo výběr.',
         );
       }
-      final occupied = SchematicOccupancy(
-        sheet.copyWith(devices: devices),
-        ProjectResolver(_snapshot),
-      );
-      dx = occupied.freeOffsetToRight(copies, dx + spacing);
-      if (copy == 1) firstOffset = dx;
-      for (final device in copies) {
-        final clone = device.copyWith(position: device.position + Vec2(dx, 0));
-        commands.add(AddDevice(sheet.id, clone));
-        devices.add(clone);
-      }
-      for (final wire in internalWires) {
-        final clone = Wire(
-          id: _id('wire'),
-          from: TerminalRef(
-            deviceId: ids[wire.from.ownerId]!,
-            portId: (wire.from as TerminalRef).portId,
-          ),
-          to: TerminalRef(
-            deviceId: ids[wire.to.ownerId]!,
-            portId: (wire.to as TerminalRef).portId,
-          ),
-          waypoints:
-              wire.waypoints
-                  .map((point) => Vec2(point.x + dx, point.y))
-                  .toList(),
-        );
-        commands.add(AddWire(sheet.id, clone));
-        wires.add(clone);
+      commands.addAll(copy);
+      for (final command in copy) {
+        switch (command) {
+          case AddDevice():
+            devices.add(command.device);
+          case AddComponent():
+            _components.add(command.component);
+            _reservedDesignations.add(
+              _designationKey(command.component.designation ?? ''),
+            );
+          case AddTerminalStrip():
+            _strips.add(command.strip);
+          case AddWire():
+            wires.add(command.wire);
+          default:
+            break;
+        }
       }
     }
-    return Vec2(firstOffset, 0);
   }
 }

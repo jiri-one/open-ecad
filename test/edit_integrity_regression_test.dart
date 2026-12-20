@@ -239,17 +239,12 @@ void main() {
 
   test('duplicating a child alone preserves its external parent', () {
     final project = _assembly();
-    final engine = ProjectEngine(project);
-    engine.execute(
-      AssistantService().duplicateCommands(
-        project: project,
-        sheetId: 'sheet',
-        deviceIds: {'child-symbol'},
-        graphicIds: {},
-      ),
-    );
+    final app = _controller(project);
+    app.select({'child-symbol'});
+    app.duplicateSelection();
+    expect(app.sheet.devices, hasLength(3), reason: app.status);
     expect(
-      engine.project.components.last.procurement.includedInComponentId,
+      app.project.components.last.procurement.includedInComponentId,
       'parent',
     );
   });
