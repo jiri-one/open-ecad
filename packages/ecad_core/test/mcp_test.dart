@@ -7,6 +7,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
 import 'cli_support.dart';
+import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'support.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -822,6 +823,46 @@ void main() {
       await client.close();
     },
   );
+
+  test('get_sheet marks a wire whose route could not be verified', () async {
+    final page = Sheet(
+      id: 'sheet',
+      name: 'Sheet',
+      number: '1',
+      width: 4200,
+      height: 2700,
+      devices: [
+        ...row(y: 1300, end: 3900),
+        barrier('wall', const Vec2(2050, 1300), height: 4000),
+      ],
+      wires: [horizontal],
+    );
+    final snapshot = syntheticProject(
+      id: project.id,
+      name: project.name,
+      pages: [page],
+    ).copyWith(revision: project.revision);
+    await file.writeAsString(jsonEncode(snapshot));
+    final client = await start();
+    final list = await client.send('tools/list');
+    final getSheet = (list['tools'] as List).singleWhere(
+      (tool) => tool['name'] == 'get_sheet',
+    );
+    final variants =
+        getSheet['outputSchema']['oneOf'][0]['properties']['items']['items']['oneOf']
+            as List;
+    final schema = variants.singleWhere(
+      (variant) => variant['properties']['type']['const'] == 'wire',
+    );
+    expect(schema['properties']['unverified']['type'], 'boolean');
+    expect(schema['required'], isNot(contains('unverified')));
+    final rows = await client.pages('get_sheet', {'sheetId': page.id});
+    final wire = rows.singleWhere((item) => item['id'] == horizontal.id);
+    expect(wire['unverified'], isTrue);
+    expect(wire['route'], isEmpty);
+    expect((schema['properties'] as Map).keys, containsAll(wire.keys));
+    await client.close();
+  });
 
   test('sheet and port pages ignore storage order within the sheet', () async {
     final other = createBuiltinComponent(
