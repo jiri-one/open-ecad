@@ -69,7 +69,7 @@ class ProjectEngine {
       );
     }
     final revision = _nextRevision();
-    final draft = _Draft(_project);
+    final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command);
     }
@@ -159,13 +159,16 @@ class ProjectEngine {
 /// The working copy of one transaction. Commands edit it in place, so a batch
 /// of small edits copies each touched collection once rather than per command.
 class _Draft {
-  _Draft(this._project) : _name = _project.name, _pages = [..._project.pages] {
+  _Draft(this._project, {required this.batch})
+    : _name = _project.name,
+      _pages = [..._project.pages] {
     for (final (index, sheet) in _pages.indexed) {
       _pageIndex.putIfAbsent(sheet.id, () => index);
     }
   }
 
   final EcadProject _project;
+  final bool batch;
   String _name;
   String? _description;
   late final _articles = _Items(_project.articles, (v) => v.id);
@@ -207,7 +210,7 @@ class _Draft {
     if (index == null) {
       throw EcadException('Sheet $id does not exist.', code: 'missing_sheet');
     }
-    return _edited[index] ??= _SheetDraft(_pages[index], cornerCuts);
+    return _edited[index] ??= _SheetDraft(_pages[index], cornerCuts, batch);
   }
 
   void apply(EcadCommand command) {
@@ -299,6 +302,7 @@ class _Draft {
           command.sheet,
           (id) => command.splitWireIds[id]!,
           cornerCuts,
+          deferCrossings: batch,
         );
         _edited.remove(_pageIndex[command.sheet.id]);
       case DeleteSheet():
@@ -615,10 +619,11 @@ class _Draft {
 
 /// A sheet whose collections are copied on first use and then edited in place.
 class _SheetDraft {
-  _SheetDraft(this._sheet, this._cornerCuts);
+  _SheetDraft(this._sheet, this._cornerCuts, this._batch);
 
   final Sheet _sheet;
   final List<CornerCut> _cornerCuts;
+  final bool _batch;
   String? name;
   SheetType? type;
   FrameChoice? frame;
@@ -798,6 +803,7 @@ class _SheetDraft {
       corner,
       splitWireId,
       _cornerCuts,
+      deferCrossings: _batch,
     );
     if (previous.length == next.length &&
         previous.indexed.every(

@@ -20,14 +20,24 @@ void checkSchematicChanges(
   if (cuts.length > 1) throw _split;
   final cut = cuts.firstOrNull;
   final original = {for (final sheet in before.pages) sheet.id: sheet};
+  late final added = {
+    for (final c in commands.whereType<AddSheet>()) c.sheet.id: c.sheet,
+  };
   var changed = false;
   for (final sheet in after.pages) {
     final previous = original[sheet.id];
     if (identical(previous, sheet)) continue;
-    if (cut != null &&
-        previous != null &&
-        changedCorners(previous, sheet).any((c) => c.id != cut.cornerId)) {
-      throw _split;
+    if (commands.length > 1 && sheet.corners.isNotEmpty) {
+      final start = previous ?? added[sheet.id];
+      if (start != null) {
+        final corners = changedCorners(start, sheet);
+        if (cut == null) {
+          // A later command can create or clear a crossing under an earlier drop.
+          checkCornerCrossings(start, sheet, corners);
+        } else if (corners.any((c) => c.id != cut.cornerId)) {
+          throw _split;
+        }
+      }
     }
     changed = true;
     if (sheet.wires.length > 1) _checkConnections(previous, sheet);

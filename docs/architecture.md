@@ -231,10 +231,10 @@ Po vyčerpání rozpočtu náhled označí neověřenou trasu. Z jejího průbě
 nelze odvodit řez ani křížení.
 
 Puštění provede jedinou transakci s kontrolou sítí v celém projektu.
-Při více samostatných příkazech v jedné transakci jádro odmítne kombinaci
-řezu a přesunu dalšího rohu. Před povolením rozdělení sítě znovu prověří
-obě polohy vývodů a nerozříznutý vodič mezi překážkami v konečném stavu
-transakce.
+U dávky příkazů se křížení vyhodnotí až po poslední změně. Jádro odmítne
+kombinaci řezu a přesunu dalšího rohu. Před povolením rozdělení sítě
+znovu prověří obě polohy vývodů a nerozříznutý vodič mezi překážkami
+v konečném stavu transakce.
 
 Omezena je velikost cache rozvržených textů.
 Při velmi malém zoomu se vypustí nečitelné popisky a drobné tečky, geometrie

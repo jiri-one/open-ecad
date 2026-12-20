@@ -104,6 +104,7 @@ Sheet applyCornerChanges(
   String Function(String) splitId,
   List<CornerCut> cuts, {
   ({RoutingPreview routing, Set<String> moved})? preview,
+  bool deferCrossings = false,
 }) {
   final changed = changedCorners(original, sheet);
   if (changed.isEmpty) return sheet;
@@ -117,11 +118,14 @@ Sheet applyCornerChanges(
         splitId(corner.id),
         cuts,
         preview: preview?.routing,
+        deferCrossings: deferCrossings,
       ),
     );
   }
 
-  checkCornerCrossings(original, sheet, changed, preview: preview);
+  if (!deferCrossings) {
+    checkCornerCrossings(original, sheet, changed, preview: preview);
+  }
   return sheet;
 }
 
@@ -223,8 +227,9 @@ Wire? _cutTarget(
   List<Wire> wires,
   SheetRouting routing,
   String cornerId,
-  Vec2 position,
-) {
+  Vec2 position, {
+  bool deferCrossings = false,
+}) {
   // A wire that cannot itself be cut can still make the drop ambiguous.
   Wire? hit;
   for (final wire in wires) {
@@ -234,6 +239,7 @@ Wire? _cutTarget(
     final path = route.points;
     if (!_atEnd(path, position) && _branches(path, position) == null) continue;
     if (hit != null) {
+      if (deferCrossings) return null;
       throw const EcadException(
         'V tomto bodě je více vodičů. Vložte roh na jediný vodič.',
         code: 'ambiguous_corner',
@@ -253,6 +259,7 @@ List<Wire> insertCornerIntoWires(
   String splitWireId,
   List<CornerCut> cuts, {
   RoutingPreview? preview,
+  bool deferCrossings = false,
 }) {
   if (original.cornerById(corner.id)?.position == corner.position) return wires;
   final routing =
@@ -263,6 +270,7 @@ List<Wire> insertCornerIntoWires(
     routing,
     corner.id,
     corner.position,
+    deferCrossings: deferCrossings,
   );
   if (wire == null) return wires;
   final index = wires.indexWhere((w) => w.id == wire.id);

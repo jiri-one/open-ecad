@@ -558,6 +558,58 @@ void main() {
     );
   }
 
+  test('the last corner command can create or clear a group crossing', () {
+    final (:sheet, :positions) = movingCornerCrossing(created: true);
+    final end = sheet.cornerById('end')!;
+    final aligned = end.copyWith(position: positions['end']);
+    const remote = ConnectionCorner(id: 'remote', position: Vec2(700, 500));
+    for (final created in [true, false]) {
+      final s = sheet.copyWith(
+        corners: [created ? end : aligned, sheet.cornerById('drop')!, remote],
+      );
+      final base = project(s);
+      final move = {'drop': positions['drop']!, 'remote': const Vec2(640, 360)};
+      final group = UpdateSheet(moveSchematicSelection(s, move));
+      final endpoint = UpdateConnectionCorner(s.id, created ? aligned : end);
+      final combined = UpdateSheet(
+        moveSchematicSelection(s, {...move, 'end': endpoint.corner.position}),
+      );
+      for (final edits in [
+        [group, endpoint],
+        [endpoint, combined],
+        if (!created)
+          [
+            UpdateConnectionCorner(s.id, group.sheet.cornerById('drop')!),
+            endpoint,
+          ],
+      ]) {
+        final engine = ProjectEngine(base);
+        if (created) {
+          expect(
+            () => engine.execute(edits),
+            throwsA(
+              isA<EcadException>().having(
+                (e) => e.code,
+                'code',
+                'ambiguous_corner',
+              ),
+            ),
+          );
+          expect(engine.project, same(base));
+          expect(engine.canUndo, isFalse);
+        } else {
+          engine.execute(edits);
+          expect(_joined(engine.project), isTrue);
+          final saved = engine.project.pages.single;
+          expect(saved.cornerById('end')!.position, end.position);
+          expect(saved.cornerById('drop')!.position, positions['drop']);
+          expect(engine.undo(), isTrue);
+          expect(engine.project.pages.single, same(s));
+        }
+      }
+    }
+  });
+
   test('two corners on separate wires move without cutting either wire', () {
     final s = sheet(
       [
