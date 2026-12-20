@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
 import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
@@ -9,6 +10,7 @@ import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
+import 'package:open_ecad/services/wire_strokes.dart';
 import 'wiring_fixtures.dart';
 
 EcadProject maskedScene() {
@@ -278,6 +280,223 @@ void main() {
     }
   });
 
+  test(
+    'jumps exclude nodes, bends, endpoints and self crossings and combine close gaps',
+    () {
+      const paths = {
+        'rail': [Vec2(60, 40), Vec2(0, 40)],
+        'one': [Vec2(20, 0), Vec2(20, 80)],
+        'two': [Vec2(25, 0), Vec2(25, 80)],
+        'end': [Vec2(40, 40), Vec2(40, 80)],
+        'node': [Vec2(50, 0), Vec2(50, 80)],
+        'elbow': [Vec2(30, 40), Vec2(30, 60), Vec2(35, 60)],
+      };
+      expect(
+        WireJumps.strokes(paths, JumpStyle.none, JumpWire.horizontal),
+        isEmpty,
+      );
+      final jumps = WireJumps.strokes(
+        paths,
+        JumpStyle.gap,
+        JumpWire.horizontal,
+        connected: const [Vec2(50, 40)],
+      );
+      expect(jumps, {
+        'rail': const [
+          [Vec2(60, 40), Vec2(29, 40)],
+          [Vec2(16, 40), Vec2(0, 40)],
+        ],
+      });
+      expect(
+        WireJumps.strokes(
+          const {
+            'loop': [
+              Vec2(0, 0),
+              Vec2(60, 0),
+              Vec2(60, 30),
+              Vec2(30, 30),
+              Vec2(30, -30),
+            ],
+          },
+          JumpStyle.arc,
+          JumpWire.vertical,
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  for (final style in [JumpStyle.gap, JumpStyle.arc, JumpStyle.bridge]) {
+    for (final (over, adjacent) in [
+      for (final wire in JumpWire.values) (wire, false),
+      if (style == JumpStyle.gap) (JumpWire.horizontal, true),
+    ]) {
+      testWidgets(
+        '$style on $over uses the same strokes on the canvas, SVG and PDF (adjacent $adjacent)',
+        (tester) async {
+          final base = wiringScene(
+            rail: true,
+            crossing: true,
+            adjacentDrop: adjacent,
+          );
+          final sheet = base.pages.single.copyWith(
+            jumpStyle: style,
+            jumpWire: over,
+          );
+          final project = base.copyWith(pages: [sheet]);
+          final horizontal = over == JumpWire.horizontal;
+          final id = horizontal ? 'rail' : 'drop';
+          final strokes = WireJumps.forSheet(sheet);
+          expect(strokes.keys, [id]);
+          expect(strokes[id]!, hasLength(style == JumpStyle.gap ? 2 : 1));
+          final points = strokes[id]!.expand((stroke) => stroke).toList();
+          expect(
+            points[1],
+            horizontal ? const Vec2(396, 300) : const Vec2(400, 296),
+          );
+          expect(
+            points[points.length - 2],
+            horizontal ? Vec2(adjacent ? 409 : 404, 300) : const Vec2(400, 304),
+          );
+          expect(points.length, switch (style) {
+            JumpStyle.bridge => 6,
+            JumpStyle.arc => 15,
+            _ => 4,
+          });
+          if (style == JumpStyle.arc) {
+            expect(
+              points[7],
+              horizontal ? const Vec2(400, 296) : const Vec2(404, 300),
+            );
+          }
+          final nets = ConnectivityIndex.build(project);
+          expect(
+            nets.connected(
+              nets.portNodes[sheet.wires.first.from]!,
+              nets.portNodes[sheet.wires.last.from]!,
+            ),
+            isFalse,
+          );
+          expect(ProjectResolver(project).wirePath(sheet, sheet.wires.first), [
+            const Vec2(260, 300),
+            const Vec2(540, 300),
+          ]);
+          await _mount(tester, project);
+          final lengths = <double>[];
+          expect(
+            find
+                .descendant(
+                  of: find.byType(SchematicCanvas),
+                  matching: find.byType(CustomPaint),
+                )
+                .first,
+            paints..everything((method, args) {
+              if (method == #drawPath &&
+                  ((args.last as Paint).strokeWidth - 1.35).abs() < .001) {
+                lengths.addAll(
+                  (args.first as Path).computeMetrics().map(
+                    (metric) => metric.length,
+                  ),
+                );
+              }
+              return true;
+            }),
+          );
+          expect(lengths, contains(280.0));
+          lengths.remove(280.0);
+          if (adjacent) expect(lengths.remove(280.0), isTrue);
+          expect(lengths, hasLength(strokes[id]!.length));
+          for (final stroke in strokes[id]!) {
+            var length = 0.0;
+            for (var i = 1; i < stroke.length; i++) {
+              length += stroke[i].distanceTo(stroke[i - 1]);
+            }
+            expect(lengths.removeAt(0), closeTo(length, .01));
+          }
+          await tester.runAsync(() async {
+            final export = ProjectExportService();
+            final svg = export.svg(project);
+            final page = _pdfPage(await export.pdf(project));
+            for (final stroke in strokes[id]!) {
+              final integers = stroke.indexed.where(
+                (e) => e.$2.x % 1 == 0 && e.$2.y % 1 == 0,
+              );
+              for (final (i, p) in integers) {
+                expect(svg, contains('${p.x.toInt()},${p.y.toInt()}'));
+                expect(
+                  page,
+                  contains(
+                    '${p.x.toInt()} ${p.y.toInt()} ${i == 0 ? 'm' : 'l'}',
+                  ),
+                );
+              }
+            }
+          });
+        },
+      );
+    }
+  }
+
+  test(
+    'tee style changes only its dot and a conducting cross always has a dot',
+    () async {
+      for (final kind in [JunctionKind.tee, JunctionKind.cross]) {
+        final source = wiringScene(
+          rail: true,
+          crossing: kind == JunctionKind.cross,
+        );
+        final cut =
+            JunctionPlacement(
+              source,
+              's',
+              ConnectionCorner(
+                id: 'join',
+                position: const Vec2(400, 300),
+                kind: kind,
+              ),
+            ).choices().single;
+        final base = (ProjectEngine(source)..execute([cut])).project;
+        for (final dot in TeeDot.values) {
+          final sheet = base.pages.single.copyWith(
+            jumpStyle: JumpStyle.arc,
+            teeDot: dot,
+          );
+          final restored = EcadProject.fromJson(
+            jsonDecode(jsonEncode(base.copyWith(pages: [sheet])))
+                as Map<String, dynamic>,
+          );
+          final same = restored.pages.single;
+          expect(same.teeDot, dot);
+          expect(same.jumpStyle, JumpStyle.arc);
+          expect(WireJumps.forSheet(same), isEmpty);
+          final export = ProjectExportService();
+          final svg = export.svg(restored);
+          expect(
+            svg,
+            contains('data-corner="join" points="390,300 400,300 410,300"'),
+          );
+          final radius =
+              kind == JunctionKind.cross
+                  ? 3.5
+                  : switch (dot) {
+                    TeeDot.none => 0,
+                    TeeDot.normal => 3.5,
+                    TeeDot.large => 5,
+                  };
+          if (radius == 0) {
+            expect(svg, isNot(contains('data-junction="join"')));
+          } else {
+            expect(
+              svg,
+              contains('data-junction="join" cx="400" cy="300" r="$radius"'),
+            );
+          }
+          final page = _pdfPage(await export.pdf(restored));
+          expect(page, contains(RegExp(r'390 300 m\s+400 300 l\s+410 300 l')));
+        }
+      }
+    },
+  );
   testWidgets('an obstructed wire is marked on the canvas', (tester) async {
     await _mount(tester, _blocked());
     final marks = <Offset>[];

@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
@@ -13,6 +14,7 @@ import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/editor/drawing_cursor.dart';
 import 'package:open_ecad/widgets/drawing_cursor_dialog.dart';
 import 'package:open_ecad/editor/wire_hover_overlay.dart';
+import 'package:open_ecad/services/interface_preferences.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'wiring_fixtures.dart';
@@ -46,6 +48,366 @@ Future<void> shortcut(WidgetTester tester, LogicalKeyboardKey key) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  const center = Vec2(400, 300);
+  EditorController editor(EcadProject project) {
+    final app = EditorController(
+      initialProject: project,
+      persistence: MemoryPersistence(),
+      autosaveEnabled: false,
+    );
+    addTearDown(app.dispose);
+    return app;
+  }
+
+  Future<void> start(
+    WidgetTester tester,
+    EditorController app,
+    String item, {
+    String tooltip = 'Spojovací roh',
+  }) async {
+    screen(tester);
+    await tester.pumpWidget(OpenEcadApp(controller: app));
+    app.viewport.reset();
+    await tester.pumpAndSettle();
+    await tester.tap(findTooltip(tooltip));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(item));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a rotated tee starts from the orientation under the pointer', (
+    tester,
+  ) async {
+    final app = editor(
+      wiringScene(rail: true, orientation: CornerOrientation.bottomLeft),
+    );
+    await start(tester, app, 'Odbočka T');
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: at(tester, center));
+    await mouse.moveTo(at(tester, const Vec2(401, 301)));
+    await tester.pumpAndSettle();
+    final id = app.junctionId;
+    for (final expected in [
+      CornerOrientation.bottomLeft,
+      ...CornerOrientation.values,
+    ]) {
+      expect(app.viewport.junctionOrientation, expected);
+      expect(app.junctionId, id);
+      if (expected != CornerOrientation.bottomLeft || app.alignJunction) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+        await tester.pumpAndSettle();
+      }
+    }
+    await tester.tapAt(at(tester, center));
+    await tester.pumpAndSettle();
+    expect(app.sheet.corners.single.orientation, CornerOrientation.bottomLeft);
+    expect(app.sheet.corners.single.id, id);
+    await mouse.removePointer();
+  });
+
+  testWidgets('a crossing on a single rail explains the rejection in English', (
+    tester,
+  ) async {
+    final previous = Languages.current;
+    addTearDown(() => Languages.current = previous);
+    Languages.current = 'en';
+    SharedPreferences.setMockInitialValues({
+      InterfacePreferences.languageKey: 'en',
+    });
+    final app = editor(wiringScene(rail: true));
+    await start(
+      tester,
+      app,
+      'Connected crossing',
+      tooltip: 'Connection corner',
+    );
+    final original = app.project;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: at(tester, center));
+    await mouse.moveTo(at(tester, const Vec2(401, 301)));
+    await tester.pumpAndSettle();
+    expect(find.text(Msg.crossingNeedsTwoWires.render('en')), findsWidgets);
+    await tester.tapAt(at(tester, center));
+    await tester.pumpAndSettle();
+    expect(app.project, same(original));
+    expect(app.canUndo, isFalse);
+    expect(app.status, contains(Msg.crossingNeedsTwoWires.render('en')));
+    await mouse.removePointer();
+  });
+
+  testWidgets(
+    'dragging a free branch moves the tee in the preview and in one edit',
+    (tester) async {
+      final source = wiringScene(rail: true);
+      final insert =
+          JunctionPlacement(
+            source,
+            's',
+            const ConnectionCorner(
+              id: 'tee',
+              position: center,
+              kind: JunctionKind.tee,
+            ),
+          ).choices().single;
+      final original = (ProjectEngine(source)..execute([insert])).project;
+      final app = editor(original);
+      screen(tester);
+      await tester.pumpWidget(OpenEcadApp(controller: app));
+      app.viewport.reset();
+      await tester.pumpAndSettle();
+      final pointer = await tester.startGesture(
+        at(tester, const Vec2(400, 450)),
+      );
+      await pointer.moveTo(at(tester, const Vec2(450, 450)));
+      await tester.pump();
+      expect(app.project, same(original));
+      final paths = <Rect>[];
+      expect(
+        find
+            .descendant(
+              of: find.byType(SchematicCanvas),
+              matching: find.byType(CustomPaint),
+            )
+            .first,
+        paints..everything((method, args) {
+          if (method == #drawPath &&
+              ((args.last as Paint).strokeWidth - 1.8).abs() < .001) {
+            paths.add((args.first as Path).getBounds());
+          }
+          return true;
+        }),
+      );
+      expect(
+        paths,
+        containsAll([
+          const Rect.fromLTRB(440, 300, 460, 300),
+          const Rect.fromLTRB(450, 300, 450, 310),
+        ]),
+      );
+      await pointer.up();
+      await tester.pumpAndSettle();
+      expect(app.sheet.corners.single.position, const Vec2(450, 300));
+      expect(app.sheet.deviceById('b')!.position, const Vec2(450, 450));
+      expect(AutoConnect.wires(app.sheet), hasLength(3));
+      expect(app.project.revision, original.revision + 1);
+      app.undo();
+      expect(app.sheet.toJson(), original.pages.single.toJson());
+      expect(app.canUndo, isFalse);
+    },
+  );
+
+  test('the tool aligns a tee with the rail and its opposing free port', () {
+    for (final orientation in CornerOrientation.values) {
+      final app = editor(wiringScene(rail: true, orientation: orientation));
+      app.setJunctionTool(JunctionKind.tee);
+      final preview = app.prepareJunction(center).single;
+      final command = preview.commands.single as InsertJunction;
+      expect(command.corner.orientation, orientation);
+      expect(preview.problem, isNull);
+      expect(preview.added, hasLength(3));
+      app.confirmJunction(preview);
+      expect(app.sheet.corners.single.toJson(), command.corner.toJson());
+      for (final entry in preview.routes.entries) {
+        final wire = AutoConnect.wires(
+          app.sheet,
+        ).singleWhere((w) => w.id == entry.key.id);
+        expect(wire.toJson(), entry.key.toJson());
+        expect(SheetRouting(app.sheet).route(wire).points, entry.value.points);
+      }
+      final placed = app.project;
+      app.rotateSelection();
+      expect(app.project, same(placed));
+      expect(app.sheet.corners.single.orientation, orientation);
+      expect(app.junctionId, isNot(command.corner.id));
+      app.undo();
+      expect(app.sheet.corners, isEmpty);
+      expect(app.canUndo, isFalse);
+      app.redo();
+      expect(app.sheet.corners.single.toJson(), command.corner.toJson());
+    }
+  });
+
+  test('rotation visits each named arm once and refuses a mismatched rail', () {
+    final app = editor(wiringScene(rail: true));
+    app.setJunctionTool(JunctionKind.tee);
+    final original = app.project;
+    final seen = <CornerOrientation>{};
+    final id = app.junctionId;
+    for (var i = 0; i < 4; i++) {
+      final proposal = app.prepareJunction(center).single;
+      final node = (proposal.commands.single as InsertJunction).corner;
+      expect(node.id, id);
+      expect(seen.add(node.orientation), isTrue);
+      if (i.isOdd) {
+        expect(proposal.problem?.code, 'invalid_junction');
+        app.confirmJunction(proposal);
+        expect(app.project, same(original));
+      }
+      app.rotateSelection();
+    }
+    expect(app.cornerOrientation, CornerOrientation.topLeft);
+    expect(app.junctionId, id);
+    expect(app.canUndo, isFalse);
+    final pending = app.prepareJunction(center).single;
+    app.setJunctionTool(JunctionKind.cross);
+    app.confirmJunction(pending);
+    expect(app.project, same(original));
+  });
+
+  testWidgets(
+    'a tee on crossing wires waits for a choice, supports cancellation and cuts only the selected wire',
+    (tester) async {
+      final app = editor(wiringScene(rail: true, crossing: true));
+      await start(tester, app, 'Odbočka T');
+      final before = app.project;
+      await tester.tapAt(at(tester, center));
+      await tester.pumpAndSettle();
+      expect(find.text('Vyberte vodič pro odbočku'), findsOneWidget);
+      expect(app.project, same(before));
+      await tester.tap(find.text('Zrušit'));
+      await tester.pumpAndSettle();
+      expect(app.canUndo, isFalse);
+      expect(app.sheet.corners, isEmpty);
+      await tester.tapAt(at(tester, center));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Svislý vodič'));
+      await tester.pumpAndSettle();
+      expect(app.project, same(before));
+      await tester.tap(find.text('Vložit uzel'));
+      await tester.pumpAndSettle();
+      expect(app.sheet.corners.single.orientation.a.x, 0);
+      expect(app.sheet.wires.singleWhere((w) => w.to is! CornerRef).id, 'rail');
+      expect(app.project.revision, before.revision + 1);
+      expect(app.sheet.wires, hasLength(3));
+      app.undo();
+      expect(app.canUndo, isFalse);
+      expect(app.sheet.wires, hasLength(2));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'the rotated cross preview and its four endpoints match one history step',
+    (tester) async {
+      final app = editor(wiringScene(rail: true, crossing: true));
+      await start(tester, app, 'Vodivé křížení');
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: at(tester, center));
+      await mouse.moveTo(at(tester, const Vec2(401, 301)));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.pumpAndSettle();
+      expect(app.cornerOrientation, CornerOrientation.topRight);
+      final arms = <Offset>{};
+      final strokes = <Rect>[];
+      expect(
+        find
+            .descendant(
+              of: find.byType(SchematicCanvas),
+              matching: find.byType(CustomPaint),
+            )
+            .first,
+        paints..everything((method, args) {
+          if (method == #drawPath) {
+            final width = (args.last as Paint).strokeWidth;
+            final bounds = (args.first as Path).getBounds();
+            if ((width - 1.8).abs() < .001) strokes.add(bounds);
+            if (width == 2) {
+              for (final p in [bounds.topLeft, bounds.bottomRight]) {
+                if ((p - const Offset(400, 300)).distance == 10) arms.add(p);
+              }
+            }
+          }
+          return true;
+        }),
+      );
+      expect(
+        strokes,
+        containsAll([
+          const Rect.fromLTRB(390, 300, 410, 300),
+          const Rect.fromLTRB(400, 290, 400, 310),
+        ]),
+      );
+      expect(arms, hasLength(4));
+      await mouse.down(at(tester, center));
+      await tester.pump();
+      expect(app.canUndo, isFalse);
+      await mouse.up();
+      await mouse.removePointer();
+      await tester.pumpAndSettle();
+      final cross = app.sheet.corners.single;
+      expect(cross.kind, JunctionKind.cross);
+      expect(cross.orientation, CornerOrientation.topRight);
+      expect(
+        cross.arms.map((id) {
+          final p = cross.portPosition(id)!;
+          return Offset(p.x, p.y);
+        }),
+        unorderedEquals(arms),
+      );
+      expect(app.sheet.wires, hasLength(4));
+      final saved = app.sheet.toJson();
+      app.undo();
+      expect(app.canUndo, isFalse);
+      expect(app.sheet.corners, isEmpty);
+      app.redo();
+      expect(app.sheet.toJson(), saved);
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('cancel and a changed sheet discard an unfinished junction', (
+    tester,
+  ) async {
+    final app = editor(wiringScene(rail: true, crossing: true));
+    await start(tester, app, 'Odbočka T');
+    final press = await tester.startGesture(at(tester, center));
+    await tester.pump();
+    await press.cancel();
+    await tester.pump();
+    expect(app.canUndo, isFalse);
+    expect(find.text('Vložit uzel'), findsNothing);
+    final stale = app.prepareJunction(center).first;
+    await tester.tapAt(at(tester, center));
+    await tester.pumpAndSettle();
+    expect(find.text('Vložit uzel'), findsOneWidget);
+    app.executeEdit([
+      UpdateSheet(app.sheet.copyWith(name: 'Changed')),
+    ], () => 'Rename');
+    await tester.pumpAndSettle();
+    expect(find.text('Vložit uzel'), findsNothing);
+    final changed = app.project;
+    app.confirmJunction(stale);
+    expect(app.project, same(changed));
+    expect(app.sheet.corners, isEmpty);
+    app.undo();
+    expect(app.canUndo, isFalse);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('sheet crossing style edits presentation in one step', (
+    tester,
+  ) async {
+    final app = editor(wiringScene(rail: true, crossing: true));
+    final before = app.sheet;
+    await start(tester, app, 'Křížení a odbočky na listu');
+    await tester.tap(find.text('Bez přeskoku').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mezera').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Použít'));
+    await tester.pumpAndSettle();
+    expect(app.sheet.jumpStyle, JumpStyle.gap);
+    expect(
+      app.sheet.wires.map((w) => w.toJson()),
+      before.wires.map((w) => w.toJson()),
+    );
+    app.undo();
+    expect(app.sheet.jumpStyle, JumpStyle.none);
+    expect(app.canUndo, isFalse);
+    await tester.pumpAndSettle();
+  });
 
   EditorController emptyEditor() {
     final app = EditorController(

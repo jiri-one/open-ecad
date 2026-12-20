@@ -157,7 +157,7 @@ Iterable<RouteBox> _areas(Sheet sheet, {String? except}) sync* {
   final routing = SheetRouting(sheet);
   yield* routing.bodies.values;
   for (final path in [
-    for (final corner in sheet.corners) corner.path,
+    for (final corner in sheet.corners) ...corner.paths,
     for (final wire in AutoConnect.wires(sheet))
       if (wire.id != except) routing.route(wire).points,
   ]) {

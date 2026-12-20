@@ -419,7 +419,24 @@ Počty zanikajících a nových spojů, upozornění na neověřenou trasu i chy
 přesunu zobrazuje plátno v jazyce rozhraní. Vykřičník je součástí výběru
 vodiče i při prázdné trase. Nejednoznačný zásah ponechá vodiče bez výběru.
 
-Ruční vodič může přerušit jen samostatně vložený nebo přesunutý roh.
+Ramena spojovacího rohu, odbočky T a vodivého křížení mají stálá jména
+i po otočení. Tvoří jeden uzel sítě. Při vkládání odbočky na průběžný
+vodič se orientace řídí jeho osou a protilehlým volným vývodem.
+Na křížení si uživatel vybere, který vodič rozdělit. Vodivé křížení
+vyžaduje jediný příkaz `InsertJunction` se dvěma ověřenými kolmými trasami.
+Náhled předem určí ID uzlu i rozdělených vodičů. Kontrola celé dávky znovu
+porovná polohu, ramena i připojené trasy a ověří sousední sítě.
+
+Při přesunu konce přímé přípojky sleduje T průběžný vodič až k první
+kotvě, ohybu nebo konci. Při překročení této meze zůstane uzel na místě
+a přípojka dostane ohyb. Automatický spoj se přitom uloží jako ruční.
+
+Prosté křížení ponechá obě sítě oddělené. List může určit, který vodič
+dostane mezeru, oblouček nebo hranatý přeskok. Výchozí zobrazení zachová
+obě čáry celé. Plátno, SVG i PDF používají stejné úseky a sloučí blízké
+mezery. Styl tečky T nemění průběh ramen. Vodivé křížení má tečku vždy.
+
+Běžný roh může při vložení nebo přesunu přerušit ruční vodič jen samostatně.
 Při společném přesunu s jiným objektem včetně grafiky se vodiče neřežou.
 Náhled i konečný přesun posuzují každý cíl zvlášť. Na původním místě
 zůstává při kontrole jen zkoumaný roh, aby sám neodklonil vodiče od cíle.

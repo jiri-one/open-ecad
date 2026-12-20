@@ -169,6 +169,11 @@ class EditorController extends ChangeNotifier {
   Set<PortSide> terminalSides = const {PortSide.top, PortSide.bottom};
   String? _terminalStripId;
   CornerOrientation cornerOrientation = CornerOrientation.topLeft;
+  JunctionKind junctionKind = JunctionKind.corner;
+  bool _alignJunction = true;
+  String _junctionId = newId('corner');
+  String get junctionId => _junctionId;
+  bool get alignJunction => _alignJunction;
   bool showGrid = true;
   SidePanel sidePanel = SidePanel.assistant;
   bool busy = false;
@@ -447,9 +452,12 @@ class EditorController extends ChangeNotifier {
     _setStatus(
       () => switch (value) {
         CanvasMode.select => l10n.selectShiftAddsToTheSelection,
-        CanvasMode.corner => l10n.connectionCornerClickTheGridUseRotate(
-          cornerOrientation.glyph,
-        ),
+        CanvasMode.corner =>
+          junctionKind == JunctionKind.corner
+              ? l10n.connectionCornerClickTheGridUseRotate(
+                cornerOrientation.glyph,
+              )
+              : l10n.placeJunction,
         CanvasMode.wire => l10n.wireSelectTerminalsClickBetweenThemTo,
         CanvasMode.continuation => l10n.continuationClickAPositionInTheDrawing,
         CanvasMode.pan => l10n.panDragTheDrawing,
@@ -991,7 +999,48 @@ class EditorController extends ChangeNotifier {
 
   void setCornerTool(CornerOrientation orientation) {
     cornerOrientation = orientation;
+    setJunctionTool(JunctionKind.corner);
+  }
+
+  void setJunctionTool(JunctionKind kind) {
+    junctionKind = kind;
+    _alignJunction = true;
+    _junctionId = newId('corner');
     setMode(CanvasMode.corner);
+  }
+
+  List<SchematicPreview> prepareJunction(Vec2 position) {
+    final node = ConnectionCorner(
+      id: _junctionId,
+      position: position.snapped(SchematicCanvas.gridSpacing),
+      kind: junctionKind,
+      orientation: cornerOrientation,
+    );
+    final placement = JunctionPlacement(project, sheet.id, node);
+    return [
+      for (final command in placement.choices(align: _alignJunction))
+        SchematicPreview(project, sheet.id, [
+          command,
+        ], checkPlacement: checkSchematicPlacement),
+    ];
+  }
+
+  void confirmJunction(SchematicPreview preview) {
+    final command = preview.commands.single;
+    if (command is! InsertJunction ||
+        mode != CanvasMode.corner ||
+        command.sheetId != activeSheetId ||
+        command.corner.kind != junctionKind ||
+        command.corner.id != _junctionId ||
+        !_alignJunction && command.corner.orientation != cornerOrientation) {
+      reportLocalized(() => Msg.schematicPreviewChanged.render());
+      return;
+    }
+    if (_commitPreview(preview, () => l10n.junctionInserted)) {
+      selectedIds = {command.corner.id};
+      _junctionId = newId('corner');
+      notifyListeners();
+    }
   }
 
   TerminalStrip? get _defaultStrip =>
@@ -1024,6 +1073,15 @@ class EditorController extends ChangeNotifier {
       placeDevice(kind, position);
 
   void placeCorner(Vec2 position) {
+    if (junctionKind != JunctionKind.corner) {
+      final choices = prepareJunction(position);
+      if (choices.length == 1) {
+        confirmJunction(choices.single);
+      } else {
+        reportLocalized(() => l10n.chooseJunctionTarget);
+      }
+      return;
+    }
     final corner = ConnectionCorner(
       id: newId('corner'),
       position: position.snapped(SchematicCanvas.gridSpacing),
@@ -1137,7 +1195,10 @@ class EditorController extends ChangeNotifier {
       return;
     }
     if (mode == CanvasMode.corner) {
-      setCornerTool(cornerOrientation.rotated);
+      cornerOrientation =
+          (viewport.junctionOrientation ?? cornerOrientation).rotated;
+      _alignJunction = false;
+      setMode(CanvasMode.corner);
       return;
     }
     final commands = <EcadCommand>[

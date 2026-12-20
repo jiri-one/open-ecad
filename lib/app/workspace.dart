@@ -1075,6 +1075,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                       app.cornerOrientation,
                                                   onPlaceCorner:
                                                       app.placeCorner,
+                                                  junctionKind:
+                                                      app.junctionKind,
+                                                  junctionId: app.junctionId,
+                                                  alignJunction:
+                                                      app.alignJunction,
+                                                  onPreviewJunction:
+                                                      app.prepareJunction,
+                                                  onPlaceJunction:
+                                                      app.confirmJunction,
                                                   showGrid: app.showGrid,
                                                   palette: c.canvasPalette,
                                                   controller: app.viewport,
@@ -1623,6 +1632,41 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         m != CanvasMode.drawRectangle,
   );
 
+  List<PopupMenuEntry<Object>> _junctionMenu() => [
+    for (final orientation in CornerOrientation.values)
+      PopupMenuItem(
+        value: orientation,
+        child: Text(l10n.connectionCorner(orientation.glyph)),
+      ),
+    PopupMenuItem(value: JunctionKind.tee, child: Text(l10n.teeJunction)),
+    PopupMenuItem(value: JunctionKind.cross, child: Text(l10n.conductingCross)),
+    const PopupMenuDivider(),
+    PopupMenuItem(value: 'crossingStyle', child: Text(l10n.crossingStyle)),
+  ];
+
+  Future<void> _selectJunction(Object value) async {
+    if (value is CornerOrientation) {
+      app.setCornerTool(value);
+    } else if (value is JunctionKind) {
+      app.setJunctionTool(value);
+    } else if (value == 'crossingStyle') {
+      final guard = continuationContext();
+      final edited = await showCrossingStyle(context, guard.owner.sheet);
+      if (edited == null || !mounted) return;
+      if (!guard.current) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(Msg.schematicPreviewChanged.render())),
+        );
+        return;
+      }
+      guard.owner.executeEdit(
+        [UpdateSheet(edited)],
+        () => l10n.crossingStyle,
+        expectedRevision: guard.revision,
+      );
+    }
+  }
+
   Widget _toolGroupMenu({bool showLabel = true}) => PopupMenuButton<Object>(
     tooltip: l10n.toolGroup,
     padding: EdgeInsets.zero,
@@ -1632,8 +1676,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         setState(() => toolGroup = value);
       } else if (value is CanvasMode) {
         app.setMode(value);
-      } else if (value is CornerOrientation) {
-        app.setCornerTool(value);
+      } else if (value is CornerOrientation ||
+          value is JunctionKind ||
+          value == 'crossingStyle') {
+        _selectJunction(value);
       } else {
         switch (value) {
           case 'layers':
@@ -1687,11 +1733,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               value: 'terminal',
               child: Text(l10n.terminal14Directions),
             ),
-            for (final orientation in CornerOrientation.values)
-              PopupMenuItem(
-                value: orientation,
-                child: Text(l10n.connectionCorner(orientation.glyph)),
-              ),
+            ..._junctionMenu(),
           ],
           if (toolGroup == _ToolGroup.drawing) ...[
             PopupMenuItem(value: 'layers', child: Text(l10n.drawingLayers)),
@@ -1828,7 +1870,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       SizedBox(
         width: 30,
         height: 30,
-        child: PopupMenuButton<CornerOrientation>(
+        child: PopupMenuButton<Object>(
           tooltip: l10n.connectionCornerLabel,
           padding: EdgeInsets.zero,
           icon: Icon(
@@ -1839,15 +1881,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                     ? EcadColors.of(context).accent
                     : null,
           ),
-          onSelected: app.setCornerTool,
-          itemBuilder:
-              (_) => [
-                for (final orientation in CornerOrientation.values)
-                  PopupMenuItem(
-                    value: orientation,
-                    child: Text(l10n.connectionCorner(orientation.glyph)),
-                  ),
-              ],
+          onSelected: _selectJunction,
+          itemBuilder: (_) => _junctionMenu(),
         ),
       ),
     ],

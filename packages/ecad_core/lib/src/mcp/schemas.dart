@@ -147,6 +147,7 @@ final _sheetItem = {
     _object({
       'type': {'const': 'corner'},
       'id': _id,
+      'kind': _enum(JunctionKind.values),
       'orientation': _string,
       'position': _point,
     }),

@@ -41,13 +41,13 @@ abstract final class AutoConnect {
       for (final w in sheet.wires) ...[w.from, w.to],
     };
     for (final corner in sheet.corners) {
-      final path = corner.path;
       if (routing.bodies.values.any(
-        (body) =>
-            body.crosses(path[0], path[1]) || body.crosses(path[1], path[2]),
+        (body) => corner.arms.any(
+          (arm) => body.crosses(corner.position, corner.portPosition(arm)!),
+        ),
       )) {
         occupied.addAll([
-          for (final port in ConnectionCorner.portIds)
+          for (final port in corner.arms)
             CornerRef(cornerId: corner.id, portId: port),
         ]);
       }

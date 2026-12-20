@@ -21,7 +21,11 @@ Future<ConnectionCorner?> showCornerEditor(
         (context) => StatefulBuilder(
           builder:
               (context, setState) => AlertDialog(
-                title: Text(l10n.editConnectionCorner),
+                title: Text(
+                  corner.kind == JunctionKind.corner
+                      ? l10n.editConnectionCorner
+                      : l10n.editJunction,
+                ),
                 content: SizedBox(
                   width: 320,
                   child: Column(
@@ -44,7 +48,7 @@ Future<ConnectionCorner?> showCornerEditor(
                           for (final value in CornerOrientation.values)
                             DropdownMenuItem(
                               value: value,
-                              child: Text(value.glyph),
+                              child: Text(corner.kind.glyph(value)),
                             ),
                         ],
                         onChanged: (value) {
@@ -71,6 +75,92 @@ Future<ConnectionCorner?> showCornerEditor(
                   ),
                 ],
               ),
+        ),
+  );
+}
+
+Future<Sheet?> showCrossingStyle(BuildContext context, Sheet sheet) {
+  var style = sheet.jumpStyle;
+  var wire = sheet.jumpWire;
+  var dot = sheet.teeDot;
+  return showDialog<Sheet>(
+    context: context,
+    builder:
+        (context) => StatefulBuilder(
+          builder: (context, setState) {
+            Widget choice<T extends Enum>(
+              String label,
+              T current,
+              Map<T, String> values,
+              ValueChanged<T> change,
+            ) => DropdownButtonFormField<T>(
+              decoration: InputDecoration(labelText: label),
+              initialValue: current,
+              isExpanded: true,
+              items: [
+                for (final entry in values.entries)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => change(value));
+              },
+            );
+            return AlertDialog(
+              title: Text(l10n.crossingStyle),
+              scrollable: true,
+              content: SizedBox(
+                width: 360,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    choice(l10n.jumpStyle, style, {
+                      JumpStyle.none: l10n.jumpNone,
+                      JumpStyle.gap: l10n.jumpGap,
+                      JumpStyle.arc: l10n.jumpArc,
+                      JumpStyle.bridge: l10n.jumpBridge,
+                    }, (value) => style = value),
+                    if (style != JumpStyle.none) ...[
+                      const SizedBox(height: 12),
+                      choice(l10n.jumpWire, wire, {
+                        JumpWire.horizontal: l10n.horizontalWire,
+                        JumpWire.vertical: l10n.verticalWire,
+                      }, (value) => wire = value),
+                    ],
+                    const SizedBox(height: 12),
+                    choice(l10n.teeDot, dot, {
+                      TeeDot.none: l10n.dotNone,
+                      TeeDot.normal: l10n.dotNormal,
+                      TeeDot.large: l10n.dotLarge,
+                    }, (value) => dot = value),
+                    const SizedBox(height: 12),
+                    Text(l10n.crossingAppearanceOnly),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(l10n.cancel),
+                ),
+                FilledButton(
+                  onPressed:
+                      () => Navigator.pop(
+                        context,
+                        style == sheet.jumpStyle &&
+                                wire == sheet.jumpWire &&
+                                dot == sheet.teeDot
+                            ? null
+                            : sheet.copyWith(
+                              jumpStyle: style,
+                              jumpWire: wire,
+                              teeDot: dot,
+                            ),
+                      ),
+                  child: Text(l10n.apply),
+                ),
+              ],
+            );
+          },
         ),
   );
 }

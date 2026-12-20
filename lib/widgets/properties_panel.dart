@@ -373,7 +373,7 @@ class PropertiesPanel extends StatelessWidget {
             ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              title: Text(l10n.connectionCorner(corner.orientation.glyph)),
+              title: Text(junctionLabel(corner)),
               onTap: () => controller.select({corner.id}),
             ),
           for (final wire in wires.take(100))

@@ -487,7 +487,7 @@ class ConnectivityIndex {
         );
       }
       for (final corner in sheet.corners) {
-        for (final id in ConnectionCorner.portIds) {
+        for (final id in corner.arms) {
           nodes[CornerRef(
             cornerId: corner.id,
             portId: id,

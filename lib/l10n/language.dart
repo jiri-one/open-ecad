@@ -18,6 +18,12 @@ Locale get appLocale => Locale(Languages.current);
 String localDecimal(String value, [String? language]) =>
     Languages.decimal(value, language ?? Languages.current);
 
+String junctionLabel(ConnectionCorner? node) => switch (node?.kind) {
+  JunctionKind.tee => l10n.teeJunction,
+  JunctionKind.cross => l10n.conductingCross,
+  _ => l10n.connectionCorner(node?.glyph ?? ''),
+};
+
 double parseDecimal(String text) {
   final value = double.tryParse(text.replaceAll(',', '.'));
   if (value == null || !value.isFinite) {

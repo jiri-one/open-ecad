@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:math' as math;
+
+import 'package:crypto/crypto.dart';
 
 import 'autoconnect.dart';
 import 'catalog.dart';
@@ -14,6 +17,7 @@ part 'grid_routing.dart';
 part 'move_region.dart';
 part 'route_obstacles.dart';
 part 'schematic_move.dart';
+part 'tee_move.dart';
 
 class WireRoute {
   const WireRoute._(
@@ -111,7 +115,7 @@ class _Changes {
     }
     for (final c in plan._sheet.corners) {
       if (!moved.contains(c.id)) continue;
-      for (final id in ConnectionCorner.portIds) {
+      for (final id in c.arms) {
         _areas.add(_bounds(c.position, c.portPosition(id)!), null);
       }
     }
@@ -177,7 +181,7 @@ class SheetRouting {
         direction: sideDirection(marker.direction),
       ),
     for (final corner in _sheet.corners)
-      for (final port in ConnectionCorner.portIds)
+      for (final port in corner.arms)
         CornerRef(cornerId: corner.id, portId: port): WireTerminal(
           corner.portPosition(port)!,
           direction: corner.direction(port)!,
@@ -226,7 +230,7 @@ class SheetRouting {
       index.exits.add(entry.value.leadEnd);
     }
     for (final corner in _sheet.corners) {
-      for (final id in ConnectionCorner.portIds) {
+      for (final id in corner.arms) {
         index.pins.add(
           _bounds(corner.position, corner.portPosition(id)!),
           CornerRef(cornerId: corner.id, portId: id),

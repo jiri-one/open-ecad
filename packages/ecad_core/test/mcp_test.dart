@@ -409,6 +409,22 @@ void main() {
         'wire',
         'wire',
       ]);
+      final sheetTool = descriptors.singleWhere(
+        (t) => t['name'] == 'get_sheet',
+      );
+      final schema =
+          sheetTool['outputSchema']['oneOf'][0]['properties']['items']['items'];
+      final cornerSchema = (schema['oneOf'] as List).singleWhere(
+        (item) => item['properties']['type']['const'] == 'corner',
+      );
+      expect(
+        cornerSchema['properties']['kind']['enum'],
+        JunctionKind.values.map((k) => k.name),
+      );
+      expect(
+        items.singleWhere((item) => item['type'] == 'corner')['kind'],
+        'corner',
+      );
       expect(items.first['position'], sheet.devices.first.position.toJson());
       for (final wire in AutoConnect.wires(sheet)) {
         final item = items.singleWhere((r) => r['id'] == wire.id);

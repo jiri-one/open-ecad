@@ -343,12 +343,7 @@ class SchematicSelection {
           m.copyWith(id: ids[m.id], linkId: linkIds[m.linkId]),
       ],
       corners: [
-        for (final c in sheet.corners)
-          ConnectionCorner(
-            id: ids[c.id]!,
-            position: c.position,
-            orientation: c.orientation,
-          ),
+        for (final c in sheet.corners) c.copyWith(id: ids[c.id]!),
       ],
       drawingLayers: target.drawingLayers,
       graphics: [

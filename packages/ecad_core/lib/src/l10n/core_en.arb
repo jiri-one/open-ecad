@@ -832,6 +832,8 @@
   "bothTerminalsMustLieOnTheSame": "Both terminals must lie on the same straight segment and point along the wire.",
   "anotherConnectionOrWireOccupiesThisPoint": "Another connection or wire occupies this point. Choose a clear segment.",
   "schematicPreviewChanged": "The drawing changed. Preview the edit again.",
+  "invalidJunction": "The junction arms do not match the selected wires.",
+  "crossingNeedsTwoWires": "A conducting crossing needs two verified perpendicular wires.",
   "wireCutChanged": "The wire or its route changed. Select the segment again.",
   "wireCutSeparate": "Confirm the wire split separately from other edits.",
   "cannotIdentifyASingleWireToSplit": "Cannot identify a single wire to split here.",

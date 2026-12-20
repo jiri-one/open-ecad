@@ -1,9 +1,12 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
+import 'junction_scene.dart' as junction;
 import 'support.dart';
+import 'replay_test.dart' show replay;
 
 EcadProject fixture({
   bool vertical = false,
@@ -71,6 +74,321 @@ bool connected(EcadProject project, WireEndpoint a, WireEndpoint b) {
 }
 
 void main() {
+  for (final linked in [false, true]) {
+    test(
+      'a crossing cannot hide a later change to a neighbouring net ($linked)',
+      () {
+        final s = junction.scene().pages.single;
+        final original = syntheticProject(
+          id: 'original',
+          name: 'Wiring',
+          pages: [
+            s.copyWith(
+              devices: [
+                ...s.devices,
+                block('near', const Vec2(120, 600), PortSide.right),
+                block('far', Vec2(500, linked ? 600 : 630), PortSide.left),
+              ],
+            ),
+          ],
+        );
+        final insert =
+            JunctionPlacement(original, s.id, junction.cross).choices().single;
+        final engine = ProjectEngine(original);
+        expect(
+          () => engine.execute([
+            insert,
+            MoveDevices(s.id, {'far': Vec2(500, linked ? 630 : 600)}),
+          ]),
+          throwsA(
+            isA<EcadException>().having(
+              (e) => e.code,
+              'code',
+              linked ? 'stale_wire_cut' : 'net_merge',
+            ),
+          ),
+        );
+        expect(engine.project, same(original));
+        expect(engine.canUndo, isFalse);
+      },
+    );
+  }
+
+  test(
+    'confirmation includes the split wire identities shown in the preview',
+    () {
+      final source = junction.scene();
+      final planned =
+          JunctionPlacement(source, 'diagram', junction.cross).choices().single;
+      final changed = InsertJunction(
+        'diagram',
+        junction.cross,
+        targets: {...planned.targets, planned.targets.keys.first: 'other'},
+        confirmation: planned.confirmation,
+      );
+      final engine = ProjectEngine(source);
+      expect(
+        () => engine.execute([changed]),
+        throwsA(
+          isA<EcadException>().having((e) => e.code, 'code', 'stale_wire_cut'),
+        ),
+      );
+      expect(engine.project, same(source));
+      expect(engine.canUndo, isFalse);
+    },
+  );
+
+  test(
+    'a plain corner command cannot put a conducting crossing on a blank sheet',
+    () {
+      final blank = syntheticProject(
+        id: 'test',
+        name: 'Blank',
+        pages: [Sheet(id: 'diagram', name: 'Circuit', number: '1')],
+      );
+      final engine = ProjectEngine(blank);
+      final insert = AddConnectionCorner('diagram', junction.cross);
+      for (final commands in <List<EcadCommand>>[
+        [insert],
+        [insert, const RenameProject('After')],
+        [
+          UpdateSheet(blank.pages.single.copyWith(corners: [junction.cross])),
+        ],
+      ]) {
+        expect(
+          () => engine.execute(commands),
+          throwsA(
+            isA<EcadException>().having(
+              (e) => e.code,
+              'code',
+              'invalid_crossing',
+            ),
+          ),
+        );
+        expect(engine.project, same(blank));
+        expect(engine.canUndo, isFalse);
+      }
+    },
+  );
+
+  test('changing a tee into a crossing cannot bypass the two target check', () {
+    final source = syntheticProject(
+      id: 'test',
+      name: 'Circuit',
+      pages: [
+        Sheet(
+          id: 'diagram',
+          name: 'Circuit',
+          number: '1',
+          corners: const [junction.tee],
+        ),
+      ],
+    );
+    final change = UpdateConnectionCorner('diagram', junction.cross);
+    final engine = ProjectEngine(source);
+    for (final commands in <List<EcadCommand>>[
+      [change],
+      [change, const RenameProject('After')],
+    ]) {
+      expect(
+        () => engine.execute(commands),
+        throwsA(
+          isA<EcadException>().having(
+            (e) => e.code,
+            'code',
+            'invalid_crossing',
+          ),
+        ),
+      );
+      expect(engine.project, same(source));
+      expect(engine.canUndo, isFalse);
+    }
+  });
+
+  test('a pasted crossing needs four arms on the new parts', () {
+    final source = junction.scene(crossing: false, manualRail: false);
+    final sheet = source.pages.single;
+    final blank = source.copyWith(pages: [sheet.copyWith(devices: [])]);
+    final engine = ProjectEngine(blank);
+    expect(
+      () => engine.execute([
+        UpdateSheet(sheet.copyWith(corners: const [junction.cross])),
+      ]),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'invalid_crossing'),
+      ),
+    );
+    expect(engine.project, same(blank));
+    expect(engine.canUndo, isFalse);
+  });
+
+  test('only an explicit four-arm cut joins both verified crossing wires', () {
+    for (final (rail, drop) in [
+      (true, true),
+      (false, true),
+      (true, false),
+      (false, false),
+    ]) {
+      final original = junction.scene(
+        manualRail: rail,
+        manualDrop: drop,
+        via: const [Vec2(190, 240), Vec2(420, 240)],
+      );
+      expect(connected(original, junction.left, junction.top), isFalse);
+      final command =
+          JunctionPlacement(
+            original,
+            'diagram',
+            junction.cross,
+          ).choices().single;
+      expect(command.targets, hasLength(2));
+      final result = replay(original, [command]);
+      final sheet = result.pages.single;
+      expect(AutoConnect.wires(sheet), hasLength(4));
+      expect(sheet.wires, hasLength((rail ? 2 : 0) + (drop ? 2 : 0)));
+      if (rail) {
+        expect(sheet.wires.first.waypoints, [const Vec2(190, 240)]);
+        expect(sheet.wires[1].waypoints, [const Vec2(420, 240)]);
+      }
+      for (final terminal in [junction.right, junction.top, junction.bottom]) {
+        expect(connected(result, junction.left, terminal), isTrue);
+      }
+      final preview = SchematicPreview(original, 'diagram', [command]);
+      expect(preview.state, PreviewState.proposed);
+      expect(preview.removed, hasLength(2));
+      for (final wire in AutoConnect.wires(sheet)) {
+        final route = SheetRouting(sheet).route(wire);
+        expect(route.conflict, isNull);
+        expect(
+          route.points,
+          preview.routes.entries
+              .singleWhere((e) => e.key.id == wire.id)
+              .value
+              .points,
+        );
+      }
+    }
+  });
+
+  test(
+    'a tee on crossing wires cuts only the chosen rail and preserves the other net',
+    () {
+      final original = junction.scene();
+      final choices =
+          JunctionPlacement(original, 'diagram', junction.tee).choices();
+      expect(choices.map((c) => c.targets.keys.single), ['rail', 'drop']);
+      for (final command in choices) {
+        final result = replay(original, [command]);
+        final sheet = result.pages.single;
+        expect(connected(result, junction.left, junction.top), isFalse);
+        expect(connected(result, junction.top, junction.bottom), isTrue);
+        expect(connected(result, junction.left, junction.right), isTrue);
+        final other = sheet.wires.singleWhere((w) => w.to is! CornerRef);
+        expect(other.id, isNot(command.targets.keys.single));
+        expect(SheetRouting(sheet).route(other).conflict, isNull);
+      }
+    },
+  );
+
+  test(
+    'a tee cannot capture the automatic wire crossing the selected rail',
+    () {
+      final original = junction.scene(manualDrop: false);
+      final command = JunctionPlacement(
+        original,
+        'diagram',
+        junction.tee,
+      ).choices().singleWhere((c) => c.targets.containsKey('rail'));
+      final preview = SchematicPreview(original, 'diagram', [command]);
+      expect(preview.problem?.code, 'invalid_junction');
+      final engine = ProjectEngine(original);
+      expect(
+        () => preview.commit(engine),
+        throwsA(
+          isA<EcadException>().having(
+            (e) => e.code,
+            'code',
+            'invalid_junction',
+          ),
+        ),
+      );
+      expect(engine.project, same(original));
+      expect(engine.canUndo, isFalse);
+    },
+  );
+
+  test(
+    'a missing arm, an implicit crossing or a changed cut cannot alter the project',
+    () {
+      final original = junction.scene(crossing: false);
+      final engine = ProjectEngine(original);
+      final wrong = junction.tee.copyWith(
+        orientation: CornerOrientation.topRight,
+      );
+      for (final command in [
+        JunctionPlacement(
+          original,
+          'diagram',
+          wrong,
+        ).choices(align: false).single,
+        JunctionPlacement(original, 'diagram', junction.cross).choices().single,
+        AddConnectionCorner('diagram', junction.cross),
+      ]) {
+        expect(
+          () => engine.execute([command]),
+          throwsA(
+            isA<EcadException>().having(
+              (e) => e.code,
+              'code',
+              isIn(['invalid_junction', 'invalid_crossing']),
+            ),
+          ),
+        );
+      }
+      expect(engine.canUndo, isFalse);
+      expect(engine.project, same(original));
+      final source = junction.scene();
+      final target =
+          JunctionPlacement(source, 'diagram', junction.cross).choices().single;
+      final guarded = ProjectEngine(source);
+      final branch = replay(source, [target]).pages.single.wires.first;
+      for (final edit in [
+        DeleteWire('diagram', branch.id),
+        UpdateWire(
+          'diagram',
+          branch.copyWith(waypoints: const [Vec2(170, 240)]),
+        ),
+        UpdateConnectionCorner(
+          'diagram',
+          junction.cross.copyWith(orientation: CornerOrientation.topRight),
+        ),
+      ]) {
+        expect(
+          () => guarded.execute([target, edit]),
+          throwsA(
+            isA<EcadException>().having(
+              (e) => e.code,
+              'code',
+              'stale_wire_cut',
+            ),
+          ),
+        );
+        expect(guarded.project, same(source));
+      }
+      final changed = ProjectEngine(
+        junction.scene(via: const [Vec2(180, 240)]),
+      );
+      expect(
+        () => changed.execute([target]),
+        throwsA(
+          isA<EcadException>().having((e) => e.code, 'code', 'stale_wire_cut'),
+        ),
+      );
+      guarded.execute([target, const RenameProject('After')]);
+      expect(guarded.undoHistory, hasLength(1));
+    },
+  );
+
   const a = TerminalRef(deviceId: 'a', portId: 'p');
   const b = TerminalRef(deviceId: 'b', portId: 'p');
   for (final vertical in [false, true]) {

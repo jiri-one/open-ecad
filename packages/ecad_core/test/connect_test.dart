@@ -66,7 +66,7 @@ void main() {
       from: const ContinuationRef(markerId: 'm'),
       to: CornerRef(
         cornerId: 'c',
-        portId: ConnectionCorner.portIds.firstWhere(
+        portId: corner.arms.firstWhere(
           (id) => corner.direction(id) == const Vec2(-1, 0),
         ),
       ),

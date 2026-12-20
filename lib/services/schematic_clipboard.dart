@@ -385,11 +385,17 @@ class ClipboardPlacement {
     }
 
     WireEndpoint endpoint(WireEndpoint ref) {
-      // Reflection reverses the clockwise numbering of the two arms.
+      // Reflection reverses the rail while preserving the branch direction.
       if (ref is CornerRef && transform.mirrored) {
         return CornerRef(
           cornerId: ref.cornerId,
-          portId: ref.portId == 'a' ? 'b' : 'a',
+          portId: switch (ref.portId) {
+            'a' => 'b',
+            'b' => 'a',
+            'inlet' => 'outlet',
+            'outlet' => 'inlet',
+            _ => ref.portId,
+          },
         );
       }
       return ref;
@@ -446,10 +452,14 @@ class ClipboardPlacement {
             position: transform.toWorld(c.position),
             orientation: CornerOrientation.values.singleWhere(
               (o) =>
-                  o.a ==
-                  transform.vector(
-                    transform.mirrored ? c.orientation.b : c.orientation.a,
-                  ),
+                  c.kind == JunctionKind.corner
+                      ? o.a ==
+                          transform.vector(
+                            transform.mirrored
+                                ? c.orientation.b
+                                : c.orientation.a,
+                          )
+                      : o.b == transform.vector(c.orientation.b),
             ),
           ),
       ],

@@ -860,7 +860,8 @@ class _Validation {
     }
     for (final corner in s.corners) {
       id(corner.id);
-      if (!point(corner.position)) {
+      if (!point(corner.position) ||
+          corner.arms.any((arm) => !point(corner.portPosition(arm)!))) {
         add(
           'invalid_geometry',
           Msg.connectionCornerRequiresAFinitePosition,
