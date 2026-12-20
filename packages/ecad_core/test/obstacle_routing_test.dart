@@ -134,27 +134,36 @@ void main() {
           const from = TerminalRef(deviceId: 'a', portId: 'bottom');
           const to = TerminalRef(deviceId: 'b', portId: 'top');
           const via = [Vec2(100, 200), Vec2(300, 200)];
-          final wire = Wire(
-            id: 'route',
-            from: reverse ? to : from,
-            to: reverse ? from : to,
-            waypoints: oriented(via),
-          );
-          final base = terminalProject(
-            const {
-              'a': Vec2(100, 100),
-              'b': Vec2(300, 300),
-              'block': Vec2(150, 200),
-            },
-            wires: [wire],
-          );
+          final base = terminalProject(const {
+            'a': Vec2(100, 100),
+            'b': Vec2(300, 300),
+            'block': Vec2(150, 200),
+          });
           final original = base.pages.single;
-          final s = original.copyWith(
+          final before = original.copyWith(
             devices: [
               for (final d in original.devices)
                 d.copyWith(position: rotate(d.position), rotation: angle),
             ],
           );
+          final command = Connect(
+            before.id,
+            wireId: 'route',
+            from: reverse ? to : from,
+            to: reverse ? from : to,
+            via: oriented(via),
+          );
+          final wire = command.wire;
+          final connection = SheetRouting.previewConnection(
+            before,
+            wire.from,
+            SheetRouting(before).ports[wire.to]!.point,
+            to: wire.to,
+            via: wire.waypoints,
+          );
+          final engine = ProjectEngine(base.copyWith(pages: [before]))
+            ..execute([command]);
+          final s = engine.project.pages.single;
           List<Vec2> expected(double x) => oriented([
             const Vec2(100, 110),
             const Vec2(100, 220),
@@ -163,7 +172,11 @@ void main() {
             const Vec2(300, 200),
             const Vec2(300, 290),
           ]);
-          expect(checked(s, wire), expected(160));
+          final connected = checked(s, s.wires.single);
+          expect(connected, expected(160));
+          expect(connection.problem, isNull);
+          expect(connection.selfOverlap, isNull);
+          expect(connection.points, connected);
           final obstacle = s.devices.last;
           final spec = obstacle.symbol as TerminalSymbolSpec;
           final withPin = s.copyWith(
@@ -174,11 +187,10 @@ void main() {
               ),
             ],
           );
-          expect(checked(withPin, wire), expected(170));
+          expect(checked(withPin, withPin.wires.single), expected(170));
           final positions = {'block': rotate(const Vec2(220, 200))};
           final preview = MovePreview(s, positions);
-          final engine = ProjectEngine(base.copyWith(pages: [s]))
-            ..execute([MoveDevices(s.id, positions)]);
+          engine.execute([MoveDevices(s.id, positions)]);
           final after = engine.project.pages.single;
           final moved = checked(after, after.wires.single);
           expect(
@@ -313,6 +325,13 @@ void main() {
       contains('po vlastní stopě. Upravte lomové body.'),
     );
     expect(warning.text.render('en'), contains('Adjust the waypoints.'));
+    final finding = ProjectFindings(
+      engine.project,
+    ).items.singleWhere((item) => item.wireId == 'ab');
+    expect(finding.key.code, 'wire_self_overlap');
+    expect(finding.severity, DiagnosticSeverity.warning);
+    expect(finding.sheetId, s.id);
+    expect(finding.position, route.selfOverlap);
     engine.undo();
     expect(engine.project.pages.single.wires, isEmpty);
     engine.redo();
