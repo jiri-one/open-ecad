@@ -481,12 +481,16 @@ nepřepínají.
 ### Pořadí, sekce a pohledy
 
 V nabídce listu přidáte podlist, vytvoříte kopii listu, přesunete ho, zamknete
-nebo smažete. Kopie získá nová ID objektů a označení kusů. Každou úpravu
-listu vrátíte jedním krokem. Před změnou kresby nebo čísla list odemkněte.
+nebo smažete. Kopie získá nová ID objektů a označení kusů. Při kopírování listu
+nebo vložení šablony dostanou značky se společným pokračovacím odkazem nový
+společný odkaz. Zkopírovaný obvod zůstane oddělený od původního. Každou úpravu
+listu vrátíte jedním krokem. Před změnou kresby, čísla nebo sdíleného montážního
+rozložení list odemkněte.
 
 V nabídce složky projektu zvolte **Pořadí dokumentu**. Listy a sekce můžete
 přetahovat. Přetažením na sekci přesunete položku dovnitř, přetažením na
-položku stejné úrovně ji zařadíte před ni. **Nová sekce…** funguje i uvnitř
+položku stejné úrovně ji zařadíte před ni. V dialogu **Přesunout sekci…** lze
+vybrat rodiče i pozici klávesnicí. **Nová sekce…** funguje i uvnitř
 sekce. Při odstranění sekce se její obsah přesune do nadřazené sekce.
 V nabídce **Číslování listů…** nastavíte oddělovač, počáteční číslo a krok.
 Můžete zachovat přípony podlistů, začínat číslování v každé struktuře znovu
@@ -512,7 +516,8 @@ odděleně od historie úprav.
 - **Vložit dokument jako list…** v nabídce složky projektu přiloží soubor PDF,
   TXT, CSV, DOCX, XLSX, ODT nebo ODS do velikosti 16 MiB. Na listu i v exportech
   výkresu uvidíte název souboru. V nabídce listu můžete dokument nahradit nebo
-  uložit jeho kopii.
+  uložit jeho kopii. Každý snímek ukládá vlastní kopii přílohy. Celý projekt
+  včetně šablon listů se musí vejít do 128 MiB.
 
 ### Hledání listů
 

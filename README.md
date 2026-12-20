@@ -473,12 +473,16 @@ They stop at either end and do not switch sheets while you type or drag.
 ### Order, sections and views
 
 Use the sheet menu to add a subpage, duplicate, move, lock or delete a sheet.
-A duplicate gets new object IDs and component designations. Each sheet edit
-takes one undo step. Unlock a sheet before changing its drawing or number.
+A duplicate gets new object IDs and component designations. When you duplicate
+a sheet or insert a sheet template, markers that shared a continuation link
+share a new one. The copied circuit stays separate from the original.
+Each sheet edit takes one undo step. Unlock a sheet before changing its
+drawing, number or shared mounting layout.
 
 Open the project folder menu and choose **Document order** to drag sheets
 and sections. Drop an item on a section to move it inside, or on a sibling
-to place it before that sibling. **New section…** also works inside a section.
+to place it before that sibling. **Move section…** lets you choose the parent
+and position with the keyboard. **New section…** also works inside a section.
 Removing a section moves its contents to its parent. **Sheet numbering…**
 sets the separator, first number and increment. You can keep subpage suffixes,
 restart numbering per structure and renumber sections at every level.
@@ -502,7 +506,8 @@ and centre. Each project remembers up to 50 views separately from edit history.
 - **Insert document as sheet…** in the project folder menu embeds a PDF,
   TXT, CSV, DOCX, XLSX, ODT or ODS file up to 16 MiB. The sheet and drawing
   exports show the file name. Use the sheet menu to replace the document
-  or save a copy.
+  or save a copy. Each snapshot stores its own attachment. The complete
+  project, including sheet templates, must fit within 128 MiB.
 
 ### Finding a sheet
 

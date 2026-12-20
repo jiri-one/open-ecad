@@ -186,7 +186,7 @@ návratu ke zdánlivě stejným datům. Historie je paměťová a neukládá se 
 `SheetOrganizer` sestaví z pořadí, vnořených sekcí a pravidel číslování
 jeden příkaz `ArrangeSheets`. Číslo v `Sheet.number` už obsahuje předponu
 sekce. Struktura přístrojů a kód dokumentu zůstávají samostatné. Při zamčení
-listu jádro odmítne transakci, která by změnila jeho obsah. Odemknutí je
+listu jádro odmítne i úpravu jeho montážního rozložení přes jiný list. Odemknutí je
 samostatný krok. Historie pohledů zůstává u každého otevřeného dokumentu
 a nemění revizi.
 
@@ -197,11 +197,16 @@ vyřazení z analýzy neobešlo pravidla pro úpravy vodičů.
 
 `SheetTemplate` obsahuje snímek jediného listu s jeho závislostmi.
 Vnořené šablony odmítne už dekodér. Při vložení se přidělí nová ID kresby
-a kusů. Šablony celých projektů ukládá `ProjectPersistence` odděleně od
+a kusů včetně nadřazených položek dodávky. `SchematicSelection.prepareCopy`
+přidělí každému pokračovacímu odkazu při kopii celého listu právě jedno nové
+ID. Původní síť tak zůstane oddělená. Šablony celých projektů ukládá
+`ProjectPersistence` odděleně od
 obnovitelných dokumentů pod předponou `template_`. Při založení vznikne
 nové ID projektu i relace. Zástupné výrazy se vyhodnotí jednou a do šablon
 listů uvnitř projektu se nedosazují. Přiložený dokument se ukládá jako data
-v listu formuláře. Export vykreslí pouze jméno souboru.
+v listu formuláře. Export vykreslí pouze jméno souboru. Před přidáním listu,
+šablony nebo výměnou přílohy jádro kontroluje velikost výsledného JSON v UTF-8
+včetně všech snímků.
 
 ## Jazyky rozhraní a dokumentace
 
