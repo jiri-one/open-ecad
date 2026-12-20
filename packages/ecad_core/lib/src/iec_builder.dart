@@ -211,7 +211,11 @@ class _Builder {
         kind: kind,
         prefix: prefix,
         category: category,
-        poles: _poles,
+        poles:
+            _poles ??
+            (category == SymbolCategory.contacts && ports.length == 2
+                ? 1
+                : null),
         defaultLabel: defaultLabel,
         width: math.max(
           10,

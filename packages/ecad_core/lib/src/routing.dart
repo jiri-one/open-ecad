@@ -208,14 +208,13 @@ abstract final class WireRouter {
     return List.unmodifiable(simplify(points));
   }
 
-  /// Adapts manual waypoints after the wire's devices change from [before]
-  /// to [after]. A wire whose ends move together is translated. Otherwise
-  /// only the bends next to a changed terminal follow it, so the rest of a
-  /// manual route, including a shared branch point, stays where it was.
+  // Only the adjacent bends follow an endpoint so shared branches stay in place.
   static Wire follow(
     Wire wire,
     Map<String, Device> before,
     Map<String, Device> after, {
+    WireEndpoint? newFrom,
+    WireEndpoint? newTo,
     Map<String, ContinuationMarker> beforeMarkers = const {},
     Map<String, ContinuationMarker> afterMarkers = const {},
     Map<String, ConnectionCorner> beforeCorners = const {},
@@ -223,9 +222,19 @@ abstract final class WireRouter {
   }) {
     if (wire.waypoints.isEmpty) return wire;
     final oldStart = endpoint(wire.from, before, beforeMarkers, beforeCorners);
-    final newStart = endpoint(wire.from, after, afterMarkers, afterCorners);
+    final newStart = endpoint(
+      newFrom ?? wire.from,
+      after,
+      afterMarkers,
+      afterCorners,
+    );
     final oldEnd = endpoint(wire.to, before, beforeMarkers, beforeCorners);
-    final newEnd = endpoint(wire.to, after, afterMarkers, afterCorners);
+    final newEnd = endpoint(
+      newTo ?? wire.to,
+      after,
+      afterMarkers,
+      afterCorners,
+    );
     if (oldStart == null ||
         newStart == null ||
         oldEnd == null ||

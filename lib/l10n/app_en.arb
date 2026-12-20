@@ -92,6 +92,7 @@
   "ready": "Ready",
   "saving": "Saving…",
   "localCommands": "Local commands",
+  "missingSymbolsReadOnly": "This project contains missing symbols. Editing is disabled.",
   "projectOpened": "Project opened",
   "localProjectOpened": "Local project opened",
   "couldNotOpenAtStartup": "Could not open at startup{startupProjectPath}: {error}",
@@ -2306,6 +2307,10 @@
   "all": "All",
   "allSymbols": "All symbols",
   "singlePoleSymbols": "Single-pole symbols",
+  "twoPoleSymbols": "Two-pole symbols",
+  "twoPoleFilter": "2P",
+  "fourPoleSymbols": "Four-pole symbols",
+  "fourPoleFilter": "4P",
   "threePoleSymbols": "Three-pole symbols",
   "noMatchingSymbol": "No matching symbol.",
   "insertWithDetails": "Insert: {label}",
@@ -2779,5 +2784,23 @@
   },
   "cornerWouldCutWire": "The corner would cut the original wire",
   "moveUnverifiedRoute": "Unverified route · Release to finish checking",
-  "ambiguousWireWarning": "Several wires meet here. Choose a wire from the list or click a clear part of the exclamation mark."
+  "ambiguousWireWarning": "Several wires meet here. Choose a wire from the list or click a clear part of the exclamation mark.",
+  "drawnWithSymbol": "Symbol: {label}",
+  "@drawnWithSymbol": { "placeholders": { "label": { "type": "String" } } },
+  "replaceSymbols": "Replace symbol…",
+  "chooseReplacement": "Replace symbol",
+  "symbolReplaced": "Symbol replacement",
+  "replaceSelected": "Replace",
+  "preserveSymbolPins": "Connections and terminal labels follow the order of the connection points. The component and its electrical function stay the same.",
+  "replacementStale": "The selection or drawing changed. Open the symbol picker again.",
+  "applyBeforeReplacing": "Apply changes to the properties before replacing the symbol.",
+  "usedSymbolsOnly": "Only symbols used in the project",
+  "symbolOccurrences": "In project: {count}",
+  "@symbolOccurrences": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

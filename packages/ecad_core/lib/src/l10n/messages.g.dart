@@ -976,6 +976,64 @@ abstract final class Msg {
       CoreText._('schemaToolInput', {'tool': tool});
   static const schemaAction = CoreText._('schemaAction');
   static const schemaWaypoint = CoreText._('schemaWaypoint');
+  static const functionCoil = CoreText._('functionCoil');
+  static const functionValve = CoreText._('functionValve');
+  static const functionRelay = CoreText._('functionRelay');
+  static const functionCounter = CoreText._('functionCounter');
+  static const functionNormallyOpen = CoreText._('functionNormallyOpen');
+  static const functionNormallyClosed = CoreText._('functionNormallyClosed');
+  static const functionChangeover = CoreText._('functionChangeover');
+  static const functionMainContact = CoreText._('functionMainContact');
+  static const functionPushbuttonNo = CoreText._('functionPushbuttonNo');
+  static const functionPushbuttonNc = CoreText._('functionPushbuttonNc');
+  static const functionSwitchNo = CoreText._('functionSwitchNo');
+  static const functionSwitchNc = CoreText._('functionSwitchNc');
+  static const functionSensor = CoreText._('functionSensor');
+  static const functionSensorNc = CoreText._('functionSensorNc');
+  static const functionTransmitter = CoreText._('functionTransmitter');
+  static const functionThermistor = CoreText._('functionThermistor');
+  static const functionController = CoreText._('functionController');
+  static const functionDisconnector = CoreText._('functionDisconnector');
+  static const functionBreaker = CoreText._('functionBreaker');
+  static const functionRcbo = CoreText._('functionRcbo');
+  static const functionRcd = CoreText._('functionRcd');
+  static const functionFuse = CoreText._('functionFuse');
+  static const functionOverload = CoreText._('functionOverload');
+  static const functionMotorProtection = CoreText._('functionMotorProtection');
+  static const functionSurgeProtection = CoreText._('functionSurgeProtection');
+  static const functionEarthing = CoreText._('functionEarthing');
+  static const functionMotor = CoreText._('functionMotor');
+  static const functionSignal = CoreText._('functionSignal');
+  static const functionActuator = CoreText._('functionActuator');
+  static const functionDrive = CoreText._('functionDrive');
+  static const functionHeater = CoreText._('functionHeater');
+  static const functionSocket = CoreText._('functionSocket');
+  static const functionMeter = CoreText._('functionMeter');
+  static const functionCurrentTransformer = CoreText._(
+    'functionCurrentTransformer',
+  );
+  static const functionPowerSupply = CoreText._('functionPowerSupply');
+  static const functionBattery = CoreText._('functionBattery');
+  static const functionGenerator = CoreText._('functionGenerator');
+  static const functionRectifier = CoreText._('functionRectifier');
+  static const functionTransformer = CoreText._('functionTransformer');
+  static const functionTerminal = CoreText._('functionTerminal');
+  static const functionConnector = CoreText._('functionConnector');
+  static const functionPlcInput = CoreText._('functionPlcInput');
+  static const functionPlcOutput = CoreText._('functionPlcOutput');
+  static const functionPlcAnalogInput = CoreText._('functionPlcAnalogInput');
+  static const functionPlcAnalogOutput = CoreText._('functionPlcAnalogOutput');
+  static const functionPotential = CoreText._('functionPotential');
+  static const functionContinuation = CoreText._('functionContinuation');
+  static const functionPassive = CoreText._('functionPassive');
+  static const functionSemiconductor = CoreText._('functionSemiconductor');
+  static CoreText missingCatalogSymbol(String key) =>
+      CoreText._('missingCatalogSymbol', {'key': key});
+  static const incompatibleReplacement = CoreText._('incompatibleReplacement');
+  static const unchangedReplacement = CoreText._('unchangedReplacement');
+  static const replacementChangesWiring = CoreText._(
+    'replacementChangesWiring',
+  );
 }
 
 const _messages = {
@@ -1611,6 +1669,61 @@ const _messages = {
     'schemaToolInput': "vstup nástroje {tool}",
     'schemaAction': "operace asistenta",
     'schemaWaypoint': "lomový bod vodiče",
+    'functionCoil': "Cívka",
+    'functionValve': "Ventil",
+    'functionRelay': "Hlídací relé",
+    'functionCounter': "Čítač",
+    'functionNormallyOpen': "Spínací kontakt",
+    'functionNormallyClosed': "Rozpínací kontakt",
+    'functionChangeover': "Přepínací kontakt",
+    'functionMainContact': "Hlavní kontakt",
+    'functionPushbuttonNo': "Spínací tlačítko",
+    'functionPushbuttonNc': "Rozpínací tlačítko",
+    'functionSwitchNo': "Spínací ovladač",
+    'functionSwitchNc': "Rozpínací ovladač",
+    'functionSensor': "Snímač",
+    'functionSensorNc': "Rozpínací snímač",
+    'functionTransmitter': "Převodník",
+    'functionThermistor': "Termistor",
+    'functionController': "Regulátor",
+    'functionDisconnector': "Odpojovač",
+    'functionBreaker': "Jistič",
+    'functionRcbo': "Proudový chránič s nadproudovou ochranou",
+    'functionRcd': "Proudový chránič",
+    'functionFuse': "Pojistka",
+    'functionOverload': "Ochrana proti přetížení",
+    'functionMotorProtection': "Ochrana motoru",
+    'functionSurgeProtection': "Přepěťová ochrana",
+    'functionEarthing': "Uzemnění",
+    'functionMotor': "Motor",
+    'functionSignal': "Signalizace",
+    'functionActuator': "Akční člen",
+    'functionDrive': "Pohon motoru",
+    'functionHeater': "Topné těleso",
+    'functionSocket': "Zásuvka",
+    'functionMeter': "Měřicí přístroj",
+    'functionCurrentTransformer': "Transformátor proudu",
+    'functionPowerSupply': "Napájecí zdroj",
+    'functionBattery': "Baterie",
+    'functionGenerator': "Generátor",
+    'functionRectifier': "Usměrňovač",
+    'functionTransformer': "Transformátor",
+    'functionTerminal': "Svorka",
+    'functionConnector': "Konektor",
+    'functionPlcInput': "Vstup PLC",
+    'functionPlcOutput': "Výstup PLC",
+    'functionPlcAnalogInput': "Analogový vstup PLC",
+    'functionPlcAnalogOutput': "Analogový výstup PLC",
+    'functionPotential': "Potenciál",
+    'functionContinuation': "Pokračování",
+    'functionPassive': "Pasivní součástka",
+    'functionSemiconductor': "Polovodič",
+    'missingCatalogSymbol': "Značka „{key}“ v knihovně chybí.",
+    'incompatibleReplacement':
+        "Vyberte slučitelnou značku se stejným počtem připojovacích bodů.",
+    'unchangedReplacement': "Vyberte jinou značku.",
+    'replacementChangesWiring':
+        "Výměnou těchto značek by vznikl nechtěný spoj.",
   },
   'en': {
     'lockedDrawingLayer':
@@ -2240,6 +2353,61 @@ const _messages = {
     'schemaToolInput': "input for tool {tool}",
     'schemaAction': "assistant operation",
     'schemaWaypoint': "wire waypoint",
+    'functionCoil': "Coil",
+    'functionValve': "Valve",
+    'functionRelay': "Monitoring relay",
+    'functionCounter': "Counter",
+    'functionNormallyOpen': "Normally open contact",
+    'functionNormallyClosed': "Normally closed contact",
+    'functionChangeover': "Changeover contact",
+    'functionMainContact': "Main contact",
+    'functionPushbuttonNo': "Normally open pushbutton",
+    'functionPushbuttonNc': "Normally closed pushbutton",
+    'functionSwitchNo': "Normally open switch",
+    'functionSwitchNc': "Normally closed switch",
+    'functionSensor': "Sensor",
+    'functionSensorNc': "Normally closed sensor",
+    'functionTransmitter': "Transmitter",
+    'functionThermistor': "Thermistor",
+    'functionController': "Controller",
+    'functionDisconnector': "Disconnector",
+    'functionBreaker': "Circuit breaker",
+    'functionRcbo': "Residual current breaker with overcurrent protection",
+    'functionRcd': "Residual current device",
+    'functionFuse': "Fuse",
+    'functionOverload': "Overload protection",
+    'functionMotorProtection': "Motor protection",
+    'functionSurgeProtection': "Surge protection",
+    'functionEarthing': "Earthing",
+    'functionMotor': "Motor",
+    'functionSignal': "Indication",
+    'functionActuator': "Actuator",
+    'functionDrive': "Motor drive",
+    'functionHeater': "Heater",
+    'functionSocket': "Socket outlet",
+    'functionMeter': "Meter",
+    'functionCurrentTransformer': "Current transformer",
+    'functionPowerSupply': "Power supply",
+    'functionBattery': "Battery",
+    'functionGenerator': "Generator",
+    'functionRectifier': "Rectifier",
+    'functionTransformer': "Transformer",
+    'functionTerminal': "Terminal",
+    'functionConnector': "Connector",
+    'functionPlcInput': "PLC input",
+    'functionPlcOutput': "PLC output",
+    'functionPlcAnalogInput': "Analog PLC input",
+    'functionPlcAnalogOutput': "Analog PLC output",
+    'functionPotential': "Potential",
+    'functionContinuation': "Continuation",
+    'functionPassive': "Passive component",
+    'functionSemiconductor': "Semiconductor",
+    'missingCatalogSymbol': "Symbol “{key}” was not found in the library.",
+    'incompatibleReplacement':
+        "Choose a compatible symbol with the same number of connection points.",
+    'unchangedReplacement': "Choose a different symbol.",
+    'replacementChangesWiring':
+        "Replacing these symbols would create an unintended connection.",
   },
 };
 const _symbols = {

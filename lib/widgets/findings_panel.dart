@@ -304,7 +304,7 @@ class _FindingsPanelState extends State<FindingsPanel> {
                   )
                   : null,
           onTap:
-              app.showingProposal
+              app.showingProposal || app.readOnly
                   ? null
                   : () {
                     if (app.findings.current == result) _navigate(issue);

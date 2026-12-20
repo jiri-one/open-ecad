@@ -109,9 +109,10 @@ final class ProjectFindings {
   Iterable<void> prepareItems() sync* {
     if (_items != null) return;
     final result = <ProjectFinding>[];
-    if (isValid) {
+    if (isValid || structuralErrors.every((d) => d.code == 'missing_symbol')) {
       final keys = _Keys(_project!);
-      for (final item in (_selection ?? diagnostics).expand(keys.resolve)) {
+      final visible = isValid ? _selection ?? diagnostics : structuralErrors;
+      for (final item in visible.expand(keys.resolve)) {
         if (item != null) result.add(item);
         if (item == null || result.length % 64 == 0) yield null;
       }
@@ -267,7 +268,7 @@ class _Keys {
         articleId: d.articleId,
         graphicId: d.graphicId,
         layoutId: d.layoutId,
-        relatedId: relatedId,
+        relatedId: relatedId ?? d.functionId,
         sheetId: duplicate || !anchored ? sheetId : null,
         position: anchored ? null : d.position,
       ),

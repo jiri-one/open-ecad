@@ -9,31 +9,11 @@ import 'inventory.dart';
 import 'sheet_navigator.dart';
 import 'sheet_filter.dart';
 import 'sheet_filter_dialog.dart';
-import 'sheet_types.dart';
+import 'symbol_search.dart';
 import 'terminal_editor.dart';
 import '../app/theme.dart';
 import '../app/typography.dart';
 import '../editor/schematic_canvas.dart';
-
-String _searchText(SymbolDefinition symbol) {
-  final poles = symbol.poles;
-  return foldForSearch(
-    [
-      for (final language in Languages.supported) ...[
-        symbol.labelFor(language),
-        symbol.category.labelFor(language),
-      ],
-      symbol.kind.key,
-      if (poles != null) '${poles}P',
-      if (poles == 1)
-        for (final language in Languages.supported)
-          translations(language).singlePoleSearch,
-      if (poles == 3)
-        for (final language in Languages.supported)
-          translations(language).threePoleSearch,
-    ].join(' '),
-  );
-}
 
 class ProjectPanel extends StatefulWidget {
   const ProjectPanel({
@@ -59,9 +39,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
   String search = '';
   int? _poleFilter;
   SymbolCategory? _category;
-  static final _searchIndex = {
-    for (final d in SymbolCatalog.definitions) d.kind: _searchText(d),
-  };
+  bool _usedOnly = false;
   final searchController = TextEditingController();
   final sheetSearchController = TextEditingController();
   ValueNotifier<SheetFilter>? _filterState;
@@ -265,12 +243,12 @@ class _ProjectPanelState extends State<ProjectPanel> {
   );
 
   Widget _buildLibrary(EditorController app, EcadColors c) {
-    final terms = foldForSearch(search.trim()).split(RegExp(r'\s+'));
+    final usage = SymbolCatalog.usage(app.project);
     final groups = <SymbolCategory, List<DeviceKind>>{};
-    for (final d in SymbolCatalog.definitions) {
+    for (final d in searchSymbols(SymbolCatalog.definitions, search)) {
       if (_category != null && d.category != _category) continue;
       if (_poleFilter != null && d.poles != _poleFilter) continue;
-      if (!terms.every(_searchIndex[d.kind]!.contains)) continue;
+      if (_usedOnly && !usage.containsKey(d.kind)) continue;
       (groups[d.category] ??= []).add(d.kind);
     }
     final sections = <Object>[
@@ -288,6 +266,13 @@ class _ProjectPanelState extends State<ProjectPanel> {
             style: const TextStyle(fontSize: 13),
             decoration: InputDecoration(
               hintText: l10n.findSymbol,
+              suffixIcon: IconButton(
+                tooltip: l10n.usedSymbolsOnly,
+                isSelected: _usedOnly,
+                icon: const Icon(Icons.filter_alt_outlined, size: 18),
+                selectedIcon: const Icon(Icons.filter_alt, size: 18),
+                onPressed: () => setState(() => _usedOnly = !_usedOnly),
+              ),
               prefixIcon: Icon(Icons.search, size: 17),
               contentPadding: EdgeInsets.symmetric(
                 horizontal: 10,
@@ -338,9 +323,19 @@ class _ProjectPanelState extends State<ProjectPanel> {
                 tooltip: l10n.singlePoleSymbols,
               ),
               ButtonSegment(
+                value: 2,
+                label: Text(l10n.twoPoleFilter),
+                tooltip: l10n.twoPoleSymbols,
+              ),
+              ButtonSegment(
                 value: 3,
                 label: Text(l10n.threePoleFilter),
                 tooltip: l10n.threePoleSymbols,
+              ),
+              ButtonSegment(
+                value: 4,
+                label: Text(l10n.fourPoleFilter),
+                tooltip: l10n.fourPoleSymbols,
               ),
             ],
             selected: {_poleFilter},
@@ -364,18 +359,24 @@ class _ProjectPanelState extends State<ProjectPanel> {
                   )
                   : ListView.builder(
                     key:
-                        search.isEmpty &&
+                        !_usedOnly &&
+                                search.isEmpty &&
                                 _poleFilter == null &&
                                 _category == null
                             ? const PageStorageKey('device-library')
-                            : ValueKey((search, _poleFilter, _category)),
+                            : ValueKey((
+                              search,
+                              _poleFilter,
+                              _category,
+                              _usedOnly,
+                            )),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     itemCount: sections.length + 1,
                     itemBuilder: (context, index) {
                       if (index == sections.length) return _libraryHelp(c);
                       final row = sections[index];
                       return row is DeviceKind
-                          ? _libraryTile(app, c, row)
+                          ? _libraryTile(app, c, row, usage[row])
                           : SectionCaption(row as String);
                     },
                   ),
@@ -384,7 +385,12 @@ class _ProjectPanelState extends State<ProjectPanel> {
     );
   }
 
-  Widget _libraryTile(EditorController app, EcadColors c, DeviceKind kind) {
+  Widget _libraryTile(
+    EditorController app,
+    EcadColors c,
+    DeviceKind kind,
+    int? count,
+  ) {
     final definition = SymbolCatalog.definitionFor(kind);
     final active = app.mode == CanvasMode.place && app.placingKind == kind;
     return Tooltip(
@@ -433,12 +439,20 @@ class _ProjectPanelState extends State<ProjectPanel> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      Text(
-                        '${definition.isLogical ? '' : '${definition.prefix} · '}${l10n.connectionPointCount(definition.ports.length)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: c.muted),
+                      Tooltip(
+                        message: definition.function.text.render(),
+                        child: Text(
+                          '${definition.isLogical ? '' : '${definition.prefix} · '}${l10n.connectionPointCount(definition.ports.length)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: c.muted),
+                        ),
                       ),
+                      if (count != null)
+                        Text(
+                          l10n.symbolOccurrences(count),
+                          style: TextStyle(fontSize: 12, color: c.muted),
+                        ),
                     ],
                   ),
                 ),

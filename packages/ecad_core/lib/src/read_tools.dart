@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'action_preview.dart';
 import 'assistant_actions.dart';
+import 'catalog.dart';
 import 'engine.dart';
 import 'findings.dart';
 import 'mcp/schemas.dart';
@@ -12,6 +13,7 @@ import 'project_queries.dart';
 import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
+import 'symbol_replacement.dart';
 import 'validation.dart';
 
 class ProjectReadTools {
@@ -372,6 +374,46 @@ class ProjectReadTools {
             if (r.netId != null) 'netId': r.netId,
           },
         );
+      case 'list_symbols':
+      case 'list_symbol_replacements':
+        final usage = SymbolCatalog.usage(_resolver.project);
+        final ids = args['deviceIds'] as Set<String>?;
+        final key = args['key'] as String?;
+        final Iterable<SymbolDefinition> symbols;
+        if (ids != null) {
+          final missing = ids.difference(
+            sheet!.devices.map((d) => d.id).toSet(),
+          );
+          if (missing.isNotEmpty) {
+            throw EcadException(
+              Msg.missingId(missing.first),
+              code: 'missing_device',
+            );
+          }
+          symbols = symbolReplacements(sheet, ids);
+        } else if (key != null) {
+          symbols = [if (SymbolCatalog.byKey(key) case final d?) d];
+        } else {
+          symbols = SymbolCatalog.definitions;
+        }
+        rows = symbols
+            .where((d) => args['usedOnly'] != true || usage.containsKey(d.kind))
+            .map(
+              (d) => {
+                'key': d.kind.key,
+                'kind': d.kind.name,
+                'label': d.label,
+                'category': d.category.name,
+                'function': d.function.name,
+                'ports': d.ports.length,
+                'occurrences': usage[d.kind] ?? 0,
+                if (d.poles case final n?) ...{
+                  'poles': n,
+                  'overcurrentPoles': d.overcurrentPoles,
+                  'switchedNeutral': d.switchedNeutral,
+                },
+              },
+            );
       case 'validate':
         result['valid'] =
             !_diagnostics.any((d) => d.severity == DiagnosticSeverity.error);

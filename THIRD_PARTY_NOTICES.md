@@ -62,7 +62,7 @@ The desktop converter uses MIT-licensed crates and the Apache-2.0 libraries
 requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
-The pin snapping algorithm and drawing test scenarios are
+The pin snapping algorithm, IEC library operations and drawing test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -70,6 +70,24 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `lib/src/catalog.dart` | `crates/openecraft-model/src/symbols.rs` · `builtin` | Library key lookup |
+| `lib/src/device_kind.dart`, `lib/src/catalog.dart` | `crates/openecraft-model/src/parts.rs` · `kind_of_symbol`, `crates/openecraft-model/src/functions.rs` · `default_for_symbol` | Function classification, pole pairs and switched neutral in the IEC catalogue |
+| `lib/src/catalog.dart` | `crates/openecraft-model/src/symlib.rs` · `usage_counts` | Count occurrences on all sheets |
+| `lib/src/symbol_replacement.dart`, `lib/src/routing.dart` | `crates/openecraft-design/src/ops.rs` · `replace_symbol`, `refuse_replace`, `replacements` | Common choices and connections following their port order |
+| `lib/src/commands.dart`, `lib/src/engine.dart`, `lib/src/symbol_replacement.dart` | `crates/openecraft-design/src/placement_ops.rs` · `replace_symbol`, `crates/openecraft-api/src/builtin/drawing.rs` · `replace_symbol` | Require the same port count when changing a placed symbol |
+| `lib/src/read_tools.dart`, `lib/src/mcp/schemas.dart` | `crates/openecraft-api/src/builtin/drawing.rs` · `list_symbol_replacements` | Query the choices shared by the selected devices |
+| Widget `lib/widgets/project_panel.dart` | `crates/openecraft-panes/src/app/symbol_editor.rs` · `list_groups`, `builtin_def` | Show used symbols and their counts |
+| Widget `lib/widgets/symbol_replacement.dart`, `lib/widgets/properties_panel.dart` | `crates/openecraft-panes/src/app/replace_symbol.rs` · `targets`, `Picker::shown`, `replace_step` | Filter choices and replace a selection in one step |
+| `lib/src/validation.dart`, `test/symbol_replacement_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` · `a_symbol_that_resolves_to_no_symbol_is_an_error` | Missing library entry on a wired occurrence |
+| `test/symbols_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/symbols.rs` · `pins_on_grid_and_keys_unique` | Unique keys, port grid and library index |
+| `test/symbols_test.dart` | `crates/openecraft-model/src/functions/tests.rs` · `every_library_symbol_has_a_definition`, `builtin_definitions_are_consistent`, `the_definition_says_what_is_an_rcbo`, `the_4_pole_main_switch_has_4_poles`, `a_4_pole_main_switch_stays_one_in_a_project_read_as_written`, `the_symbols_of_protective_devices_have_the_pole_pairs_of_their_definition` | Function types, protected poles and main switch round trip |
+| `test/symbols_test.dart` | `crates/openecraft-model/src/symbols/iec/tests.rs` · `the_iec_overview_is_complete`, `symbols_have_a_function_kind`, `multi_pole_symbols_number_their_poles`, `distribution_board_devices_tell_protected_from_switched_poles`, `push_and_pull_operators_differ` | Library coverage, terminal order and distinguishing marks |
+| `test/symbol_replacement_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` · `a_replaced_symbol_keeps_its_data_and_its_wires_follow_the_new_connection_points`, `a_symbol_whose_own_definition_is_missing_is_not_replaced`, `symbols_that_name_nets_or_have_no_tag_are_only_replaced_by_their_own_kind`, `the_replacements_of_symbols_are_those_each_of_them_takes` | Retained data, missing symbols, logical markers and common targets |
+| `test/symbol_replacement_test.dart`, `test/mcp_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` · `built_in_symbols_take_their_own_scale_and_refuse_others_unchanged`, `update_symbol_draws_another_symbol_with_the_data_and_wires_of_the_placed_one`, `replace_symbol_refuses_another_number_of_connection_points`, `list_symbol_replacements_names_the_symbols_all_of_them_take` | Fixed scale, port count, replacement and query checks |
+| `test/symbol_replacement_test.dart` | `crates/openecraft-model/src/symlib/tests.rs` · `usage_counts_count_every_symbol_at_any_scale` | Usage across placements and sheets |
+| Widget `test/symbol_replacement_test.dart` | `crates/openecraft-panes/src/app/replace_symbol/tests.rs` · `nothing_to_replace_is_refused`, `the_selected_symbols_are_replaced_in_one_undo_step` | Selection and undo |
+| `test/symbols_test.dart`, widget `test/symbol_replacement_test.dart` | `crates/openecraft-panes/src/app/symbol_editor/tests.rs` · `the_index_finds_every_built_in_symbol_as_the_library_does`, `the_list_shows_the_placed_built_in_symbols_with_their_count`, `a_built_in_symbol_leaves_the_list_with_its_last_placement` | Index consistency and live counts |
+| Widget `test/symbol_replacement_test.dart` | `openecraft/src/app/commands_ui/tests.rs` · `replace_symbol_opens_the_picker_and_replaces_the_selected_symbols`, `openecraft/src/app/symbol_editor/tests.rs` · `a_stale_target_is_refused_and_changes_nothing` | Picker and stale selection |
 | `lib/src/pin_snap.dart` | `crates/openecraft-model/src/snap_lines.rs` | Off-grid axes and nearest shifts for points, symbol pins and selections |
 | `test/pin_snap_test.dart` | `crates/openecraft-model/src/snap_lines/tests.rs` | Pin and wire end axes, grid spacing, nearest axis, pin offsets, moving selections and grid-only sheets |
 | `test/pin_snap_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Placing and moving a rotated symbol, refreshing axes after edits and ignoring wire midpoints during placement |

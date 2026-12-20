@@ -181,6 +181,7 @@ extension _SwitchDrawing on _Builder {
   }
 
   void switchContact(bool nc) {
+    _poles = 1;
     contact(0, nc: nc);
     pair(nc ? '11' : '13', nc ? '12' : '14');
   }

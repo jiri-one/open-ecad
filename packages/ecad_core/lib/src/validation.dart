@@ -19,6 +19,7 @@ class Diagnostic {
     this.position,
     this.graphicId,
     this.componentId,
+    this.functionId,
     this.articleId,
     this.markerId,
     this.layoutId,
@@ -44,6 +45,7 @@ class Diagnostic {
   final Vec2? position;
   final String? graphicId;
   final String? componentId;
+  final String? functionId;
   final String? articleId;
   final String? markerId;
   final String? layoutId;
@@ -61,6 +63,7 @@ class Diagnostic {
     if (position != null) 'position': position!.toJson(),
     if (graphicId != null) 'graphicId': graphicId,
     if (componentId != null) 'componentId': componentId,
+    if (functionId != null) 'functionId': functionId,
     if (articleId != null) 'articleId': articleId,
     if (markerId != null) 'markerId': markerId,
     if (layoutId != null) 'layoutId': layoutId,
@@ -117,6 +120,7 @@ class _Validation {
     String? deviceId,
     String? portLabel,
     String? componentId,
+    String? functionId,
     String? articleId,
     String? wireId,
     Vec2? position,
@@ -135,6 +139,7 @@ class _Validation {
         deviceId: deviceId,
         portLabel: portLabel,
         componentId: componentId,
+        functionId: functionId,
         articleId: articleId,
         wireId: wireId,
         position: position,
@@ -600,6 +605,14 @@ class _Validation {
     }
     for (final function in electrical.functions) {
       id(function.id);
+      if (function.missingSymbol case final missing?) {
+        add(
+          'missing_symbol',
+          Msg.missingCatalogSymbol(missing),
+          functionId: function.id,
+          componentId: c.id,
+        );
+      }
       if (!text(function.name, 200, required: true))
         add(
           'invalid_metadata',
@@ -673,6 +686,16 @@ class _Validation {
             deviceId: d.id,
           );
         }
+      case BuiltinSymbolSpec(resolvedKind: null, :final kindName):
+        add(
+          'missing_symbol',
+          Msg.missingCatalogSymbol(kindName),
+          sheetId: sheet.id,
+          deviceId: d.id,
+          componentId: d.componentId,
+          position: d.position,
+        );
+        return;
       case BuiltinSymbolSpec(:final kind, bindings: final map):
         final definition = definitionFor(kind);
         if (definition.isLogical)
@@ -906,6 +929,9 @@ class _Validation {
                 Msg.referenceOccurrencesCannotAcceptWires,
                 wireId: w.id,
               );
+            } else if (device.symbol is BuiltinSymbolSpec &&
+                device.kind == null) {
+              continue;
             } else if (geometryFor(device).portById(portId) == null) {
               add(
                 'invalid_port',
@@ -1181,8 +1207,23 @@ class _SheetWiring {
   final used = <WireEndpoint>{};
 }
 
-/// Throws only for structural errors; editorial/connectivity warnings remain
-/// valid work-in-progress documents.
+bool requiresSymbolRepair(EcadProject project) {
+  try {
+    requireValidProject(project);
+    return false;
+  } on EcadException catch (error) {
+    if (error.code != 'missing_symbol' ||
+        validateProject(project).any(
+          (d) =>
+              d.severity == DiagnosticSeverity.error &&
+              d.code != 'missing_symbol',
+        )) {
+      rethrow;
+    }
+    return true;
+  }
+}
+
 void requireValidProject(EcadProject project) {
   if (_validated[project] != null) return;
   var diagnostics = _projectDiagnostics[project];

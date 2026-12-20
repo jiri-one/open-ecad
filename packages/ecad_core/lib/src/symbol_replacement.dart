@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+import 'autoconnect.dart';
+import 'catalog.dart';
+import 'commands.dart';
+import 'model.dart';
+import 'routing.dart';
+
+String? _reservedPoint(PortDefinition port) => switch (port.label) {
+  'N' || "N'" || 'PE' || 'PEN' => port.label,
+  _ => null,
+};
+
+bool _compatible(SymbolDefinition old, SymbolDefinition next) =>
+    !old.isLogical &&
+    !next.isLogical &&
+    old.kind != DeviceKind.terminal &&
+    next.kind != DeviceKind.terminal &&
+    old.ports.length == next.ports.length &&
+    old.ports.indexed.every(
+      (entry) =>
+          _reservedPoint(entry.$2) == _reservedPoint(next.ports[entry.$1]),
+    ) &&
+    old.isTerminal == next.isTerminal &&
+    old.isFeedthrough == next.isFeedthrough;
+
+List<SymbolDefinition> symbolReplacements(Sheet sheet, Iterable<String> ids) {
+  final selected = ids.toSet();
+  if (selected.isEmpty) return const [];
+  final kinds = <DeviceKind>{};
+  for (final d in sheet.devices) {
+    if (!selected.remove(d.id)) continue;
+    if (d.symbol case BuiltinSymbolSpec(resolvedKind: final kind?)) {
+      kinds.add(kind);
+    } else {
+      return const [];
+    }
+  }
+  if (selected.isNotEmpty) return const [];
+  final sources = kinds.map(definitionFor).toList();
+  return List.unmodifiable(
+    SymbolCatalog.definitions.where(
+      (candidate) =>
+          candidate.kind != kinds.singleOrNull &&
+          sources.every((s) => _compatible(s, candidate)),
+    ),
+  );
+}
+
+WireEndpoint remapPort(
+  WireEndpoint ref,
+  Map<String, Map<String, String>> changes,
+) {
+  if (ref is! TerminalRef) return ref;
+  final port = changes[ref.deviceId]?[ref.portId];
+  if (port == null || port == ref.portId) return ref;
+  return TerminalRef(deviceId: ref.deviceId, portId: port);
+}
+
+Sheet replaceSymbols(
+  Sheet sheet,
+  ReplaceSymbols command,
+  Map<String, Map<String, String>> history,
+  Map<String, Wire> explicitWires,
+) {
+  final ids = command.ids.toSet();
+  final target = definitionFor(command.kind);
+  final changes = <String, Map<String, String>>{};
+  Device replace(Device d) {
+    if (!ids.contains(d.id)) return d;
+    final symbol = d.symbol;
+    if (symbol is! BuiltinSymbolSpec ||
+        !_compatible(definitionFor(symbol.kind), target)) {
+      throw const EcadException(
+        Msg.incompatibleReplacement,
+        code: 'incompatible_symbol',
+      );
+    }
+    if (d.kind == command.kind) return d;
+    final ports = definitionFor(symbol.kind).ports;
+    final map = <String, String>{
+      for (final (i, p) in ports.indexed) p.id: target.ports[i].id,
+    };
+    changes[d.id] = map;
+    if (history[d.id] case final previous?) {
+      history[d.id] = {
+        for (final e in previous.entries) e.key: map[e.value] ?? e.value,
+      };
+    } else {
+      history[d.id] = map;
+    }
+    return d.copyWith(
+      symbol: BuiltinSymbolSpec(
+        kind: command.kind,
+        bindings: {
+          for (final e in map.entries)
+            if (symbol.bindings[e.key] case final binding?) e.value: binding,
+        },
+      ),
+      labels: d.labels.copyWith(
+        pins: {
+          for (final e in d.labels.pins.entries) map[e.key] ?? e.key: e.value,
+        },
+      ),
+    );
+  }
+
+  final devices = sheet.devices.map(replace).toList();
+  if (changes.isEmpty)
+    throw const EcadException(
+      Msg.unchangedReplacement,
+      code: 'unchanged_symbol',
+    );
+  final before = {for (final d in sheet.devices) d.id: d};
+  final after = {for (final d in devices) d.id: d};
+  final markers = {for (final marker in sheet.continuations) marker.id: marker};
+  final corners = {for (final c in sheet.corners) c.id: c};
+  bool touches(Wire w) =>
+      changes.containsKey(w.from.ownerId) || changes.containsKey(w.to.ownerId);
+  Wire reconnect(Wire w) {
+    if (!touches(w)) return w;
+    final from = remapPort(w.from, changes), to = remapPort(w.to, changes);
+    return WireRouter.follow(
+      w,
+      before,
+      after,
+      newFrom: from,
+      newTo: to,
+      beforeMarkers: markers,
+      afterMarkers: markers,
+      beforeCorners: corners,
+      afterCorners: corners,
+    ).copyWith(from: from, to: to);
+  }
+
+  final wires = sheet.wires.map(reconnect).toList();
+  for (final (i, wire) in sheet.wires.indexed) {
+    if (explicitWires[wire.id]?.joins(wire.from, wire.to) == true) {
+      explicitWires[wire.id] = wires[i];
+    }
+  }
+  var result = sheet.copyWith(devices: devices, wires: wires);
+  final expected = AutoConnect.automaticWires(sheet).map(reconnect).toList();
+  final derived =
+      AutoConnect.automaticWires(result).map((w) => w.orderedEnds).toSet();
+  // Only an automatic connection that lost its alignment needs a persistent wire.
+  for (final (i, w) in expected.indexed) {
+    if (derived.contains(w.orderedEnds)) continue;
+    if (!touches(w))
+      throw const EcadException(
+        Msg.thisEditWouldBreakAnExistingConnection,
+        code: 'net_split',
+      );
+    wires.add(w.copyWith(id: '${command.wirePrefix}-$i'));
+  }
+  if (wires.length != sheet.wires.length)
+    result = sheet.copyWith(devices: devices, wires: wires);
+  final pairs = expected.map((w) => w.orderedEnds).toSet();
+  final actual = AutoConnect.automaticWires(result);
+  if (actual.any((w) => !pairs.contains(w.orderedEnds))) {
+    throw const EcadException(Msg.replacementChangesWiring, code: 'net_merge');
+  }
+  return result;
+}

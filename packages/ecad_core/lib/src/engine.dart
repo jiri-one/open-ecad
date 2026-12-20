@@ -7,6 +7,7 @@ import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'routing.dart';
+import 'symbol_replacement.dart';
 import 'transaction_checks.dart';
 import 'validation.dart';
 import 'wire_insertion.dart';
@@ -32,13 +33,19 @@ class _HistoryEntry {
 /// Revisions count state changes, including undo/redo. This means a proposal
 /// based on revision N cannot silently apply after undo restores similar data.
 class ProjectEngine {
-  ProjectEngine(EcadProject project, {this.historyLimit = 100})
-    : _project = project {
+  ProjectEngine(
+    EcadProject project, {
+    this.historyLimit = 100,
+    bool allowMissingSymbols = false,
+  }) : _project = project {
     if (historyLimit < 1 || historyLimit > 1000) {
       throw const EcadException(Msg.historyLimitMustBeBetween1And);
     }
-    requireValidProject(project);
+    readOnly = allowMissingSymbols && requiresSymbolRepair(project);
+    if (!allowMissingSymbols) requireValidProject(project);
   }
+
+  late final bool readOnly;
 
   EcadProject _project;
   final int historyLimit;
@@ -66,6 +73,7 @@ class ProjectEngine {
     int? expectedRevision,
     void Function(EcadProject)? validateCandidate,
   }) {
+    if (readOnly) requireValidProject(_project);
     requireRevision(_project, expectedRevision);
     if (commands.isEmpty || commands.length > ProjectLimits.maxCommands) {
       throw const EcadException(
@@ -98,6 +106,8 @@ class ProjectEngine {
       commands,
       draft.cornerCuts,
       draft.wireSplits,
+      draft.renamedPorts,
+      draft.explicitWires,
     );
     // Nothing observable changes until every command and the final graph pass.
     _undo.add(_HistoryEntry(_project, renderLabel ?? () => label));
@@ -188,6 +198,8 @@ class _Draft {
   final List<Sheet> _pages;
   final cornerCuts = <CornerCut>[];
   final wireSplits = <WireSplit>[];
+  final explicitWires = <String, Wire>{};
+  final renamedPorts = <String, Map<String, String>>{};
 
   // A repeated sheet ID addresses its first sheet until validation rejects it.
   final _pageIndex = <String, int>{};
@@ -304,6 +316,7 @@ class _Draft {
         _description = command.description;
       case UpdateWire():
         _sheet(command.sheetId).updateWire(command.wire);
+        explicitWires[command.wire.id] = command.wire;
       case UpdateSheet():
         final original = _sheet(command.sheet.id).build();
         _pages[_pageIndex[command.sheet.id]!] = applyCornerChanges(
@@ -386,6 +399,20 @@ class _Draft {
           positions.keys,
           (device) => device.copyWith(position: positions[device.id]),
         );
+      case ReplaceSymbols():
+        final sheet = _sheet(command.sheetId);
+        _requireDevices(sheet.devices, command.ids);
+        final changed = replaceSymbols(
+          sheet.build(),
+          command,
+          renamedPorts,
+          explicitWires,
+        );
+        _edited[_pageIndex[command.sheetId]!] = _SheetDraft(
+          changed,
+          cornerCuts,
+          batch,
+        );
       case MirrorDevices():
         final sheet = _sheet(command.sheetId);
         _requireDevices(sheet.devices, command.ids);
@@ -442,6 +469,7 @@ class _Draft {
         sheet.deleteDevices(command.ids);
       case AddWire():
         _sheet(command.sheetId).addWire(command.wire);
+        explicitWires[command.wire.id] = command.wire;
       case DeleteWire():
         final wires = _sheet(command.sheetId).wires;
         if (!wires.contains(command.wireId)) {

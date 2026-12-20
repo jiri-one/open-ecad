@@ -44,6 +44,41 @@ Json _object(Json required, [Json optional = const {}]) => {
   'additionalProperties': false,
 };
 
+final _deviceIds = InputField(
+  {
+    'type': 'array',
+    'items': _lookupId.schema,
+    'minItems': 1,
+    'maxItems': ProjectLimits.maxDevices,
+    'uniqueItems': true,
+  },
+  (key, value) {
+    if (value is List &&
+        value.isNotEmpty &&
+        value.length <= ProjectLimits.maxDevices) {
+      final ids = value.map((v) => _lookupId.decode(key, v) as String).toSet();
+      if (ids.length == value.length) return ids;
+    }
+    throw const EcadException(
+      Msg.updateRequiresDistinctDeviceIds,
+      code: 'invalid_schema',
+    );
+  },
+);
+
+final _symbol = _object(
+  {
+    'key': _string,
+    'kind': _string,
+    'label': _string,
+    'category': _string,
+    'function': _string,
+    'ports': _integer,
+    'occurrences': _integer,
+  },
+  {'poles': _integer, 'overcurrentPoles': _integer, 'switchedNeutral': _bool},
+);
+
 final _point = _object({'x': _number, 'y': _number});
 final _points = {'type': 'array', 'items': _point};
 final _endpoint = {
@@ -156,6 +191,7 @@ final _diagnostic = _object(
     'position': _point,
     'graphicId': _string,
     'componentId': _string,
+    'functionId': _string,
     'articleId': _string,
     'markerId': _string,
     'layoutId': _string,
@@ -538,6 +574,18 @@ final tools = {
         },
         {'netId': _id},
       ),
+    ),
+    Tool(
+      'list_symbols',
+      'List IEC symbols in library order with usage counts. Filter by library key or set usedOnly for placed symbols. kind is the command value.',
+      optional: {'key': _lookupId, 'usedOnly': _flag},
+      item: _symbol,
+    ),
+    Tool(
+      'list_symbol_replacements',
+      'List compatible symbols for all selected devices on a sheet. Placement and routing checks run when the edit is applied.',
+      required: {'sheetId': _lookupId, 'deviceIds': _deviceIds},
+      item: _symbol,
     ),
     Tool(
       'validate',

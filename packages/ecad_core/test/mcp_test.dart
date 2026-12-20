@@ -293,6 +293,8 @@ void main() {
         'list_ports',
         'get_net',
         ..._reads.keys,
+        'list_symbols',
+        'list_symbol_replacements',
         'validate',
         'describe_actions',
         'preview_actions',
@@ -357,6 +359,40 @@ void main() {
           findings['outputSchema']['oneOf'][0]['properties']['items']['items']['properties']['key'];
       expect(key['additionalProperties'], isFalse);
       expect(key['properties']['ends']['maxItems'], 2);
+      final used = await client.pages('list_symbols', {'usedOnly': true});
+      expect(
+        used.map((r) => r['kind']),
+        unorderedEquals(SymbolCatalog.usage(project).keys.map((k) => k.name)),
+      );
+      final breaker =
+          (await client.pages('list_symbols', {'key': 'rcbo3n'})).single;
+      expect(breaker['poles'], 4);
+      expect(breaker['overcurrentPoles'], 3);
+      expect(breaker['switchedNeutral'], isTrue);
+      final choices = await client.call('list_symbol_replacements', {
+        'sheetId': 'sheet_control',
+        'deviceIds': ['dev_coil'],
+      });
+      expect(
+        (choices['items'] as List).map((r) => r['kind']),
+        isNot(contains('coil')),
+      );
+      expect((choices['items'] as List).every((r) => r['ports'] == 2), isTrue);
+      expect(choices['nextOffset'], 20);
+      for (final ids in [
+        <String>[],
+        ['dev_coil', 'dev_coil'],
+        [3],
+      ]) {
+        await client.call('list_symbol_replacements', {
+          'sheetId': 'sheet_control',
+          'deviceIds': ids,
+        }, 'invalid_schema');
+      }
+      await client.call('list_symbol_replacements', {
+        'sheetId': 'sheet_contact',
+        'deviceIds': ['dev_coil'],
+      }, 'missing_device');
       final info = await client.call('project_info', {'baseRevision': 7});
       expect(info['name'], project.name);
       expect(info['counts']['sheets'], 5);
@@ -1531,7 +1567,7 @@ void main() {
     expect(discover['capabilities'], {'tools': <String, Object>{}});
     expect(
       (await client.send('tools/list'))['tools'],
-      hasLength(8 + _reads.length),
+      hasLength(10 + _reads.length),
     );
     final error = await client.send('tools/list', {
       '_meta': {..._meta, 'io.modelcontextprotocol/protocolVersion': 'unknown'},

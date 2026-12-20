@@ -215,6 +215,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
+| Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` nebo pomocí `fromMarkerId` vyhledejte ostatní značky téhož odkazu. |
 | Které kusy tvoří řádek kusovníku? | Nástroji `list_components` předejte `rowKey` z `list_bom_items` nebo `articleId` z `list_articles`. |
 
@@ -265,9 +266,18 @@ i [inicializaci podle verze 2025-11-25](https://modelcontextprotocol.io/specific
 
 ## Značky a svorky
 
-V panelu **Značky** vyberte kategorii nebo hledejte podle názvu či klíče.
+V panelu **Značky** vyberte kategorii nebo hledejte podle názvu, funkce či klíče.
 Hledání funguje i bez diakritiky. Zkuste `proudovy chranic` nebo `jistic 3P`.
-Filtry **1P** a **3P** zobrazí jednopólové a třípólové varianty.
+Filtry **1P** až **4P** vybírají podle počtu pólů. Ikona filtru v hledacím poli
+zobrazí jen značky použité v projektu a počty jejich výskytů na všech listech.
+
+Vyberte na listu jeden nebo více přístrojů a ve **Vlastnostech** zvolte
+**Vyměnit značku…**. Nabídka obsahuje slučitelné značky se stejným počtem
+připojovacích bodů. Kus, funkce i označení vývodů zůstanou stejné. Vodiče
+a popisky přejdou na připojovací body ve stejném pořadí. Pokud vývody přestanou
+ležet proti sobě, editor uloží původní automatický spoj jako vodič. Výměnu,
+která by vytvořila další spoj nebo zablokovala trasu, editor odmítne.
+Celou výměnu můžete vrátit jedním krokem zpět.
 
 Značky se přichytávají k mřížce po 10 jednotkách. Při oddálení se část bodů
 mřížky skryje. Editor hlídá místo pro značky, čísla vývodů, popisky i vodiče.

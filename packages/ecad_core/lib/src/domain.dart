@@ -466,29 +466,41 @@ class ComponentFunction {
     required String name,
     List<String> terminalIds = const [],
   }) : _name = name,
-       _symbol = null,
+       _symbolName = null,
        terminalIds = List.unmodifiable(terminalIds);
 
   ComponentFunction.fromSymbol({
-    required this.id,
+    required String id,
     required DeviceKind? kind,
     List<String> terminalIds = const [],
-  }) : _name = null,
-       _symbol = kind,
-       terminalIds = List.unmodifiable(terminalIds);
+  }) : this._namedSymbol(id, kind?.name ?? 'portBlock', terminalIds);
+
+  ComponentFunction._namedSymbol(
+    this.id,
+    this._symbolName,
+    List<String> terminalIds,
+  ) : _name = null,
+      terminalIds = List.unmodifiable(terminalIds);
 
   final String id;
   final String? _name;
-  final DeviceKind? _symbol;
+  final String? _symbolName;
+  SymbolFunction? get functionKind =>
+      _symbolName == null ? null : DeviceKind.fromName(_symbolName)?.function;
+  String? get missingSymbol =>
+      _symbolName != null && _symbolName != 'portBlock' && functionKind == null
+          ? _symbolName
+          : null;
   final List<String> terminalIds;
 
   String get name => nameFor(Languages.current);
   String nameFor(String language) =>
       _name ??
-      switch (_symbol) {
-        null => Msg.genericBlock.render(language),
-        DeviceKind.terminal => Msg.feedThroughTerminal.render(language),
-        final kind => symbolLabel(kind.name, language),
+      missingSymbol ??
+      switch (_symbolName!) {
+        'portBlock' => Msg.genericBlock.render(language),
+        'terminal' => Msg.feedThroughTerminal.render(language),
+        final name => symbolLabel(name, language),
       };
 
   ComponentFunction copyWith({
@@ -498,10 +510,10 @@ class ComponentFunction {
   }) {
     final literal = name ?? _name;
     return literal == null
-        ? ComponentFunction.fromSymbol(
-          id: id ?? this.id,
-          kind: _symbol,
-          terminalIds: terminalIds ?? this.terminalIds,
+        ? ComponentFunction._namedSymbol(
+          id ?? this.id,
+          _symbolName,
+          terminalIds ?? this.terminalIds,
         )
         : ComponentFunction(
           id: id ?? this.id,
@@ -512,10 +524,7 @@ class ComponentFunction {
 
   Map<String, Object?> toJson() => {
     'id': id,
-    if (_name != null)
-      'name': _name
-    else
-      'symbolName': _symbol?.name ?? 'portBlock',
+    if (_name != null) 'name': _name else 'symbolName': _symbolName,
     'terminalIds': terminalIds,
   };
   factory ComponentFunction.fromJson(Object? value) {
@@ -538,13 +547,10 @@ class ComponentFunction {
           code: 'invalid_schema',
         );
       }
-      return ComponentFunction.fromSymbol(
-        id: id,
-        kind:
-            map['symbolName'] == 'portBlock'
-                ? null
-                : jsonEnum(map, 'symbolName', DeviceKind.values),
-        terminalIds: terminalIds,
+      return ComponentFunction._namedSymbol(
+        id,
+        jsonString(map, 'symbolName', max: 128),
+        terminalIds,
       );
     }
     return ComponentFunction(
@@ -758,22 +764,32 @@ class Component {
 
 class BuiltinSymbolSpec extends SymbolSpec {
   BuiltinSymbolSpec({
-    required this.kind,
+    required DeviceKind kind,
     Map<String, String> bindings = const {},
-  }) : bindings = Map.unmodifiable(bindings);
-  final DeviceKind kind;
+  }) : this._named(kind.name, bindings);
+  BuiltinSymbolSpec._named(this.kindName, Map<String, String> bindings)
+    : resolvedKind = DeviceKind.fromName(kindName),
+      bindings = Map.unmodifiable(bindings);
+  final String kindName;
+  final DeviceKind? resolvedKind;
+  DeviceKind get kind =>
+      resolvedKind ??
+      (throw EcadException(
+        Msg.missingCatalogSymbol(kindName),
+        code: 'missing_symbol',
+      ));
   final Map<String, String> bindings;
   BuiltinSymbolSpec copyWith({
     DeviceKind? kind,
     Map<String, String>? bindings,
-  }) => BuiltinSymbolSpec(
-    kind: kind ?? this.kind,
-    bindings: bindings ?? this.bindings,
+  }) => BuiltinSymbolSpec._named(
+    kind?.name ?? kindName,
+    bindings ?? this.bindings,
   );
   @override
   Map<String, Object?> toJson() => {
     'type': 'builtin',
-    'kind': kind.name,
+    'kind': kindName,
     'bindings': bindings,
   };
   factory BuiltinSymbolSpec.fromJson(Object? value) {
@@ -787,9 +803,9 @@ class BuiltinSymbolSpec extends SymbolSpec {
         Msg.invalidSymbolDiscriminator,
         code: 'invalid_schema',
       );
-    return BuiltinSymbolSpec(
-      kind: jsonEnum(map, 'kind', DeviceKind.values),
-      bindings: jsonStringMap(map['bindings'], 256),
+    return BuiltinSymbolSpec._named(
+      jsonString(map, 'kind', max: 128),
+      jsonStringMap(map['bindings'], 256),
     );
   }
 }
@@ -1462,7 +1478,7 @@ class Device {
     );
   }
   DeviceKind? get kind => switch (symbol) {
-    BuiltinSymbolSpec(:final kind) => kind,
+    BuiltinSymbolSpec(:final resolvedKind) => resolvedKind,
     TerminalSymbolSpec() => DeviceKind.terminal,
     PortBlockSpec() => null,
   };
