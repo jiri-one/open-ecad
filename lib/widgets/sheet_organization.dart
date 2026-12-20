@@ -166,7 +166,7 @@ Future<void> editSheetNumbering(
   );
 }
 
-String _title(SectionTree tree, SheetSection section) =>
+String sectionTitle(SectionTree tree, SheetSection section) =>
     '${tree.fullNumber(section.id)}  ${section.name}'.trim();
 
 Future<void> chooseSection(
@@ -196,7 +196,9 @@ Future<void> chooseSection(
                 final id = choices[index];
                 return ListTile(
                   title: Text(
-                    id.isEmpty ? l10n.rootSheets : _title(tree, tree.byId[id]!),
+                    id.isEmpty
+                        ? l10n.rootSheets
+                        : sectionTitle(tree, tree.byId[id]!),
                   ),
                   onTap: () => Navigator.pop(ctx, id),
                 );
@@ -225,6 +227,8 @@ Future<void> chooseSection(
 typedef _Drag = ({EcadProject project, String id, bool section});
 
 class DocumentSheets extends StatelessWidget {
+  static const indent = 14.0;
+  static const handleWidth = 18.0;
   const DocumentSheets({
     super.key,
     required this.doc,
@@ -288,7 +292,7 @@ class DocumentSheets extends StatelessWidget {
           message: l10n.dragSheetRow,
           child: const MouseRegion(
             cursor: SystemMouseCursors.grab,
-            child: Icon(Icons.drag_indicator, size: 18),
+            child: Icon(Icons.drag_indicator, size: handleWidth),
           ),
         ),
       );
@@ -299,7 +303,8 @@ class DocumentSheets extends StatelessWidget {
     SheetSection? section,
   ) {
     final id = section?.id ?? '';
-    final title = section == null ? l10n.rootSheets : _title(tree, section);
+    final title =
+        section == null ? l10n.rootSheets : sectionTitle(tree, section);
     FrameEditGuard? guard;
     return _drop(
       parent: id,
@@ -401,7 +406,7 @@ class DocumentSheets extends StatelessWidget {
       itemBuilder: (context, i) {
         final (:sheet, :section, :depth) = rows[i];
         return Padding(
-          padding: EdgeInsets.only(left: depth * 14.0),
+          padding: EdgeInsets.only(left: depth * indent),
           child:
               sheet == null
                   ? Column(

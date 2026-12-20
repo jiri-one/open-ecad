@@ -47,9 +47,15 @@ class _SheetTreeData {
   _TextMetrics? _metrics;
   Map<(String, double), double> _widths = {};
   double? _width;
+  bool? _documentOrder;
 
-  double width(_TextMetrics metrics) {
-    if (_metrics == metrics && _width != null) return _width!;
+  double width(_TextMetrics metrics, bool documentOrder) {
+    if (_metrics == metrics &&
+        _documentOrder == documentOrder &&
+        _width != null) {
+      return _width!;
+    }
+    _documentOrder = documentOrder;
     final previous =
         _metrics == metrics ? _widths : <(String, double), double>{};
     final measured = <(String, double), double>{};
@@ -71,16 +77,29 @@ class _SheetTreeData {
     }
 
     var width = measure('${_singleLine(project.name)} ●', 14) + 92;
+    final indents = <String, double>{'': structureTreeIndent};
+    if (documentOrder && project.sections.isNotEmpty) {
+      final tree = SectionTree(project.sections, project.pageSeparator);
+      for (final section in tree.ordered) {
+        final indent = indents[section.parentId]! + DocumentSheets.indent;
+        indents[section.id] = indent;
+        width = math.max(
+          width,
+          measure(sectionTitle(tree, section), 14) + indent + 100,
+        );
+      }
+    }
     for (final sheet in items) {
-      final depth = sheet.structure.paths.fold(
-        0,
-        (sum, path) => sum + path.length,
-      );
+      final indent =
+          documentOrder
+              ? indents[sheet.sectionId]! + DocumentSheets.handleWidth
+              : sheet.structure.paths.fold(
+                structureTreeIndent,
+                (sum, path) => sum + path.length * structureTreeIndent,
+              );
       width = math.max(
         width,
-        measure(_singleLine(_sheetTitle(sheet)), 13) +
-            (depth + 1) * structureTreeIndent +
-            100,
+        measure(_singleLine(_sheetTitle(sheet)), 13) + indent + 100,
       );
     }
     painter.dispose();
@@ -327,7 +346,10 @@ class _SheetNavigatorState extends State<SheetNavigator> {
       builder: (context, bounds) {
         var width = bounds.maxWidth;
         for (final doc in docs) {
-          width = math.max(width, _items(doc, filter).width(metrics));
+          width = math.max(
+            width,
+            _items(doc, filter).width(metrics, doc.documentOrder),
+          );
         }
         final overflow = width > bounds.maxWidth + .5;
         final footer = overflow ? 12.0 : 0.0;
