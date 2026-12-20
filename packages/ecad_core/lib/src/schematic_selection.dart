@@ -197,6 +197,10 @@ class SchematicSelection {
     for (final wire in AutoConnect.automaticWires(fragment, reserved: ends)) {
       if (!original.contains(wire.id)) ends.addAll([wire.from, wire.to]);
     }
+    return _manualEnds(fragment, ends);
+  }
+
+  static Sheet _manualEnds(Sheet fragment, Set<WireEndpoint> ends) {
     if (ends.isEmpty) return fragment;
     final open = <String, Set<String>>{};
     for (final ref in ends) {
@@ -279,6 +283,21 @@ class SchematicSelection {
         ],
       ),
     );
+  }
+
+  SchematicCopy prepareBlock(EcadProject project, Sheet target) {
+    requireValidProject(data);
+    final free = SheetRouting(sheet).ports.keys.toSet();
+    for (final wire in AutoConnect.wires(sheet)) {
+      free.remove(wire.from);
+      free.remove(wire.to);
+    }
+    final isolated = data.copyWith(pages: [_manualEnds(sheet, free)]);
+    // Sharing a continuation with the source would join two copies electrically.
+    return SchematicSelection(
+      isolated,
+      anchor,
+    ).prepareCopy(project, target, sameDocument: false);
   }
 
   SchematicCopy prepareMove(EcadProject project, Sheet target) {

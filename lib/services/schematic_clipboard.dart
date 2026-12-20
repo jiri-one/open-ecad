@@ -306,6 +306,18 @@ class SchematicFragment extends SchematicSelection {
       instance == instanceId &&
       documentGeneration == generation;
 
+  ClipboardPlacement independentBlock(EcadProject project, Sheet target) {
+    final copy = prepareBlock(project, target);
+    return ClipboardPlacement._(
+      copy.preview,
+      anchor,
+      copy.dependencies,
+      copy.selectedIds,
+      target,
+      isBlock: true,
+    );
+  }
+
   ClipboardPlacement prepare({
     required EcadProject project,
     required Sheet target,
@@ -471,13 +483,15 @@ class ClipboardPlacement {
     this.anchor,
     List<EcadCommand> dependencies,
     Set<String> selectedIds,
-    this._target,
-  ) : dependencies = List.unmodifiable(dependencies),
-      selectedIds = Set.unmodifiable(selectedIds);
+    this._target, {
+    this.isBlock = false,
+  }) : dependencies = List.unmodifiable(dependencies),
+       selectedIds = Set.unmodifiable(selectedIds);
   final EcadProject preview;
   final Vec2 anchor;
   final List<EcadCommand> dependencies;
   final Set<String> selectedIds;
+  final bool isBlock;
   final Sheet _target;
   late final _connections = SchematicConnections(_target, preview.pages.single);
 
@@ -605,6 +619,7 @@ class ClipboardPlacement {
       dependencies,
       selectedIds,
       _target,
+      isBlock: isBlock,
     );
   }
 

@@ -720,6 +720,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       redoEdit: () => current(redoEdit),
       cutSelection: () => current(() => copySelection(cut: true)),
       pasteInPlace: () => current(() => pasteSelection(inPlace: true)),
+      pasteIndependentBlock: () => current(() => pasteSelection(asBlock: true)),
       multipleCopies: () => current(multipleCopies),
       copySelection: () => current(copySelection),
       pasteSelection: () => current(pasteSelection),
@@ -829,11 +830,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     );
   }
 
-  void pasteSelection({bool inPlace = false}) {
+  void pasteSelection({bool inPlace = false, bool asBlock = false}) {
     app.viewport.focus();
     final guard = continuationContext();
     guard.owner.beginClipboardPaste(
       inPlace: inPlace,
+      asBlock: asBlock,
       isActive:
           () =>
               guard.current &&
@@ -1775,6 +1777,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             copySelection(cut: true);
           case 'pasteInPlace':
             pasteSelection(inPlace: true);
+          case 'pasteIndependentBlock':
+            pasteSelection(asBlock: true);
           case 'multipleCopies':
             multipleCopies();
           case 'copy':
@@ -1888,6 +1892,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               child: Text(
                 actionLabel(l10n.pasteInPlace, EditorCommand.pasteInPlace),
               ),
+            ),
+            PopupMenuItem(
+              value: 'pasteIndependentBlock',
+              child: Text(l10n.pasteIndependentBlock),
             ),
             PopupMenuItem(
               value: 'delete',

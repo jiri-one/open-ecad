@@ -311,6 +311,7 @@
   "editHistory": "Historie úprav",
   "cutSelection": "Vyjmout výběr",
   "selectionCut": "Výběr vyjmut do schránky",
+  "pasteIndependentBlock": "Vložit jako samostatný blok",
   "pasteInPlace": "Vložit na původní místo",
   "multipleCopies": "Vícenásobná kopie…",
   "multipleCopiesCreated": "Vytvořeno více kopií",

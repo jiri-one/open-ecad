@@ -461,6 +461,14 @@ souřadnice, pokud se tam vejde a místo je volné. Jinak můžete náhled posun
 **Ctrl+Shift+V** vždy použije původní souřadnice a vložení odmítne, pokud
 se tam výběr nevejde.
 
+Chcete-li zapojení použít opakovaně, vyberte ho, stiskněte **Ctrl+C**
+a v nabídce kreslení nebo v paletě příkazů (**Ctrl+K**) zvolte **Vložit jako
+samostatný blok**. Každou kopii i na jiném listu umístíte kliknutím nebo
+klávesou **Enter**. Kopie si zachová vnitřní zapojení a dostane vlastní
+odkazy pokračování. Volné vývody zůstanou otevřené pro ruční připojení.
+Vložené objekty můžete upravovat jednotlivě. Změny předlohy se do dříve
+vložených kopií nepromítnou.
+
 **Ctrl+D** duplikuje výběr a ponechá obsah schránky. Kdyby se kopie vpravo
 napojila na původní přístroj, editor vyzkouší i sousední řádky mřížky.
 **Ctrl+Shift+D** vytvoří 1 až 20 kopií s vodorovným a svislým krokem

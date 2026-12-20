@@ -1603,6 +1603,7 @@ class EditorController extends ChangeNotifier {
   Future<void> beginClipboardPaste({
     bool Function()? isActive,
     bool inPlace = false,
+    bool asBlock = false,
   }) async {
     if (sheet.locked) {
       reportLocalized(() => Msg.lockedSheetEdit.render());
@@ -1634,6 +1635,13 @@ class EditorController extends ChangeNotifier {
       final content = await Clipboard.getData(Clipboard.kTextPlain);
       if (!current() || viewport.hasActiveGesture) return;
       final fragment = SchematicFragment.decode(content?.text ?? '');
+      if (asBlock) {
+        final block = fragment.independentBlock(project, sheet);
+        _pasteCurrent = current;
+        _pastePreview = block;
+        reportLocalized(() => l10n.pasteSelectionMoveToPositionClickTo);
+        return;
+      }
       final local = fragment.belongsTo(
         sessionId,
         _clipboardInstanceId,
@@ -1712,11 +1720,16 @@ class EditorController extends ChangeNotifier {
       final commands = placement.commandsAt(position);
       if (executeEdit(
         commands,
-        () => l10n.pasteFromClipboard,
+        () =>
+            placement.isBlock
+                ? l10n.pasteIndependentBlock
+                : l10n.pasteFromClipboard,
         expectedRevision: revision,
       )) {
         if (moving) _pendingCut = null;
-        (_pastedIds[activeSheetId] ??= {}).addAll(placement.selectedIds);
+        if (!placement.isBlock) {
+          (_pastedIds[activeSheetId] ??= {}).addAll(placement.selectedIds);
+        }
         select(placement.selectedIds);
         return true;
       }

@@ -599,6 +599,7 @@
   "editHistory": "Edit history",
   "cutSelection": "Cut selection",
   "selectionCut": "Selection cut to clipboard",
+  "pasteIndependentBlock": "Paste as independent block",
   "pasteInPlace": "Paste in place",
   "multipleCopies": "Multiple copies…",
   "multipleCopiesCreated": "Multiple copies created",
