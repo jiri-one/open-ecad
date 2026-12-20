@@ -991,5 +991,16 @@
         "type": "int"
       }
     }
+  },
+  "missingSymbolLead": "Missing symbol lead at ({x}, {y}).",
+  "@missingSymbolLead": {
+    "placeholders": {
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      }
+    }
   }
 }

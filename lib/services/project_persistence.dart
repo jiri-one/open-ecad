@@ -598,8 +598,9 @@ class ProjectPersistence {
       return null;
     }
     final source = await storage.read(id);
-    if (source == null)
+    if (source == null) {
       throw LocalizedFormatException(() => l10n.workingCopyMissing);
+    }
     return source.length > _backgroundThreshold
         ? computeLocalized(_decodeWorkingCopy, (id, source))
         : _decodeWorkingCopy((id, source));

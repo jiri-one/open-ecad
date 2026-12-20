@@ -90,8 +90,9 @@ void main() {
         expect(cs.first, isNot(en.first));
         expect(cs.skip(1), en.skip(1));
         expect(cs.join(), contains('"12345.678"'));
-        if (id == 'sheet_components')
+        if (id == 'sheet_components') {
           expect(cs.join(), contains('A 2,75 / 12.5'));
+        }
       }
     },
   );

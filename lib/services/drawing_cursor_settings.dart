@@ -136,7 +136,7 @@ class DrawingCursorPreferences extends ChangeNotifier {
 
   Future<void> _enqueue(Future<void> Function() operation) {
     if (_disposed) {
-      return Future<void>.error(StateError('Preferences disposed.'));
+      return Future<void>.error(StateError(l10n.preferencesDisposed));
     }
     // Serial writes keep a slow save from overwriting a newer selection.
     final next = _pending.then((_) async {

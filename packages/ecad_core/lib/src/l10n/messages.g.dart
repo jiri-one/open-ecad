@@ -844,6 +844,8 @@ abstract final class Msg {
   static const newProject = CoreText._('newProject');
   static CoreText pdfPageName(int number) =>
       CoreText._('pdfPageName', {'number': number});
+  static CoreText missingSymbolLead(double x, double y) =>
+      CoreText._('missingSymbolLead', {'x': x, 'y': y});
 }
 
 const _messages = {
@@ -1396,6 +1398,7 @@ const _messages = {
     'firstSchematic': "První schéma",
     'newProject': "Nový projekt",
     'pdfPageName': "Strana {number}",
+    'missingSymbolLead': "V bodě ({x}, {y}) chybí vývod značky.",
   },
   'en': {
     'invalidLanguage': "Unsupported language.",
@@ -1939,6 +1942,7 @@ const _messages = {
     'firstSchematic': "First schematic",
     'newProject': "New project",
     'pdfPageName': "Page {number}",
+    'missingSymbolLead': "Missing symbol lead at ({x}, {y}).",
   },
 };
 const _symbols = {

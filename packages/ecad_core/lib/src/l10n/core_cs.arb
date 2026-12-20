@@ -381,5 +381,6 @@
   "newForm": "Nový formulář",
   "firstSchematic": "První schéma",
   "newProject": "Nový projekt",
-  "pdfPageName": "Strana {number}"
+  "pdfPageName": "Strana {number}",
+  "missingSymbolLead": "V bodě ({x}, {y}) chybí vývod značky."
 }

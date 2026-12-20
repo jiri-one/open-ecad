@@ -146,7 +146,10 @@ class _Builder {
           ? Vec2(delta.x.sign, 0)
           : Vec2(0, delta.y.sign);
     }
-    throw StateError('Missing lead at $p');
+    throw EcadException(
+      Msg.missingSymbolLead(p.x, p.y),
+      code: 'invalid_symbol',
+    );
   }
 
   void add(

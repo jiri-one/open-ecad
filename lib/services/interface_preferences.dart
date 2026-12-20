@@ -89,7 +89,7 @@ class InterfacePreferences extends ChangeNotifier {
   }
 
   Future<void> _enqueue(Future<void> Function() operation) {
-    if (_disposed) return Future.error(StateError('Preferences disposed.'));
+    if (_disposed) return Future.error(StateError(l10n.preferencesDisposed));
     final next = _pending.then((_) async {
       if (!_disposed) await operation();
     });

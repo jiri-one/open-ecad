@@ -2621,5 +2621,6 @@
   "restoredWithConflict": "The file has changed. The local copy is open. To keep editing, choose File → Continue in local project.",
   "openedAfterRecoveryError": "The local copy could not be read. It was preserved and the file on disk was opened.",
   "singlePoleSearch": "1P single-pole",
-  "threePoleSearch": "3P three-pole"
+  "threePoleSearch": "3P three-pole",
+  "preferencesDisposed": "These settings are no longer available."
 }

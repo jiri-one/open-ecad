@@ -1160,5 +1160,6 @@
   "restoredWithConflict": "Soubor se změnil. Otevřena místní kopie. Pro další úpravy zvolte Soubor → Pokračovat v místním projektu.",
   "openedAfterRecoveryError": "Místní kopii nelze načíst. Zůstala zachovaná. Otevřen soubor z disku.",
   "singlePoleSearch": "1P jednopólový",
-  "threePoleSearch": "3P třípólový"
+  "threePoleSearch": "3P třípólový",
+  "preferencesDisposed": "Toto nastavení už není dostupné."
 }
