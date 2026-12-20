@@ -60,7 +60,7 @@ class OllamaProvider {
                       'You assist with an electrical CAD prototype. Return only JSON matching the schema. '
                       'Plan only changes explicitly requested by the user. Use only the listed operations. '
                       'Selection operations refer to the supplied selected IDs. Never invent a selection. '
-                      'Use motor_branch for a three-phase transformer, breaker, contactor, motor and PE. '
+                      'Use motor_branch to feed a motor from shared L1, L2 and L3 potentials through a breaker and contactor, with shared PE. '
                       'Choose insert_device kind from symbols, a map from kind to Czech name. Earth, potentials and interruption points create continuation markers. Rename changes the shared component. Duplicate creates a new physical component. Omit coordinates for automatic placement. '
                       'Use insert_device with kind terminal for one feed-through terminal. '
                       'For an explicit terminal designation, use the local strip and number, e.g. X9:7. '

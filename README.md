@@ -193,8 +193,9 @@ Vrať poslední změnu
 ```
 
 Příkaz `Vlož` přijímá český název z knihovny i bez diakritiky.
-Motorový vývod spojí tři fáze od transformátoru přes jistič a stykač
-k motoru a připojí ochranný vývod PE k samostatné značce uzemnění.
+Motorový vývod vede fáze L1, L2 a L3 přes třípólový jistič a stykač
+k motoru. Ochranný vývod motoru připojí k PE. Všechny motorové vývody
+v projektu sdílejí tyto čtyři sítě.
 
 Pro volné zadání je implementovaný adaptér **Ollama**. V nastavení asistenta se
 zadá adresa serveru, jméno již nainstalovaného modelu a zapne používání modelu.

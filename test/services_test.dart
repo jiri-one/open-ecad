@@ -30,12 +30,12 @@ void main() {
       );
       expect(proposal.supported, isTrue, reason: proposal.message);
       expect(proposal.source, AssistantSource.localParser);
-      expect(proposal.commands, hasLength(20));
+      expect(proposal.commands, hasLength(24));
       expect(proposal.baseRevision, project.revision);
       final preview = proposal.preview(project);
       expect(
         preview.pages.first.devices.length,
-        project.pages.first.devices.length + 4,
+        project.pages.first.devices.length + 3,
       );
       expect(
         preview.pages.first.wires.length,
@@ -62,30 +62,33 @@ void main() {
               .skip(project.pages.first.devices.length)
               .toList();
       expect(added.map((d) => d.kind), [
-        DeviceKind.trafo3,
         DeviceKind.threePoleBreaker,
         DeviceKind.main3,
         DeviceKind.motor,
       ]);
+      final resolver = ProjectResolver(preview);
+      final markers = {
+        for (final m in preview.pages.first.continuations)
+          preview.continuationLinkById(m.linkId)!.label: m,
+      };
+      expect(markers.keys, unorderedEquals(['L1', 'L2', 'L3', 'PE']));
+      for (final label in ['L1', 'L2', 'L3']) {
+        expect(markers[label]!.glyph, ContinuationGlyph.potential);
+        expect(markers[label]!.direction, PortSide.bottom);
+      }
+      expect(markers['PE']!.glyph, ContinuationGlyph.earth);
+      expect(markers['PE']!.direction, PortSide.top);
       final branch = preview.pages.first.wires.skip(
         project.pages.first.wires.length,
       );
       for (final wire in branch.take(9)) {
-        final a = wire.from as TerminalRef;
-        final b = wire.to as TerminalRef;
-        final start = worldPortPosition(
-          preview.pages.first.deviceById(a.deviceId)!,
-          a.portId,
-        );
-        final end = worldPortPosition(
-          preview.pages.first.deviceById(b.deviceId)!,
-          b.portId,
-        );
-        expect(start.x, end.x);
-        expect(start.y, lessThan(end.y));
+        final path = resolver.wirePath(preview.pages.first, wire);
+        expect(path, hasLength(2));
+        expect(path.first.x, path.last.x);
+        expect(path.first.y, lessThan(path.last.y));
       }
       expect((branch.last.from as TerminalRef).portId, 'pe');
-      expect(branch.last.to, isA<ContinuationRef>());
+      expect(branch.last.to, ContinuationRef(markerId: markers['PE']!.id));
       expect(jsonEncode(project.toJson()), original);
       final engine = ProjectEngine(project);
       engine.execute(
@@ -93,11 +96,70 @@ void main() {
         expectedRevision: proposal.baseRevision,
       );
       expect(engine.undo(), isTrue);
+      expect(engine.project.continuationLinks, isEmpty);
       expect(
         engine.project.pages.first.devices.length,
         project.pages.first.devices.length,
       );
     });
+
+    test(
+      'motor branches share supply nets within a proposal and across sheets',
+      () {
+        final initial = EcadProject(
+          id: 'distribution',
+          name: 'Rozvod',
+          continuationLinks: const [
+            ContinuationLink(id: 'supply', label: 'l1'),
+            ContinuationLink(id: 'protective', label: 'PE'),
+          ],
+          pages: [
+            Sheet(id: 'first', name: 'První', number: '01'),
+            Sheet(id: 'second', name: 'Druhý', number: '02'),
+          ],
+        );
+        final pair = assistant.fromActions(
+          [
+            {'op': 'motor_branch'},
+            {'op': 'motor_branch'},
+          ],
+          project: initial,
+          sheetId: 'first',
+        );
+        expect(pair.canApply, isTrue, reason: pair.message);
+        final first = pair.preview(initial);
+        final next = assistant.propose(
+          'Přidej motorový vývod',
+          project: first,
+          sheetId: 'second',
+        );
+        expect(next.canApply, isTrue, reason: next.message);
+        final result = next.preview(first);
+        expect(result.continuationLinks, hasLength(4));
+        final links = {
+          for (final link in result.continuationLinks)
+            link.label.toUpperCase(): link.id,
+        };
+        expect(links['L1'], 'supply');
+        expect(links['PE'], 'protective');
+        final index = ConnectivityIndex.build(result);
+        for (final (label, kind, port) in const [
+          ('L1', DeviceKind.threePoleBreaker, '1'),
+          ('L2', DeviceKind.threePoleBreaker, '3'),
+          ('L3', DeviceKind.threePoleBreaker, '5'),
+          ('PE', DeviceKind.motor, 'pe'),
+        ]) {
+          final link = ElectricalNode.link(links[label]!);
+          final terminals = [
+            for (final page in result.pages)
+              for (final device in page.devices.where((d) => d.kind == kind))
+                index.resolver.port(device, port)!.node,
+          ];
+          expect(terminals, hasLength(3));
+          expect(index.net(link), unorderedEquals([link, ...terminals]));
+        }
+      },
+    );
 
     test('English insertion and Czech rename use the selected device', () {
       final insert = assistant.propose(
@@ -259,17 +321,21 @@ void main() {
     test(
       'motor branch fits demo left side and a full-sheet proposal is atomic',
       () {
+        final project = DemoProject.create();
+        final sheet = project.pages.first;
         final first = assistant.propose(
           'Vytvoř motorový vývod',
           project: project,
-          sheetId: 'sheet_power',
+          sheetId: sheet.id,
         );
         expect(first.supported, isTrue, reason: first.message);
         final filled = first.preview(project);
+        final earth = sheet.continuations.singleWhere(
+          (m) => m.glyph == ContinuationGlyph.earth,
+        );
+        expect(filled.pages.first.continuations.last.linkId, earth.linkId);
         final added =
-            filled.pages.first.devices
-                .skip(project.pages.first.devices.length)
-                .toList();
+            filled.pages.first.devices.skip(sheet.devices.length).toList();
         expect(added.first.position.x, lessThan(300));
         final area = frameContentUnits(
           filled.pages.first,
@@ -300,7 +366,7 @@ void main() {
             for (var i = 0; i < 10; i++) {'op': 'motor_branch'},
           ],
           project: project,
-          sheetId: 'sheet_power',
+          sheetId: sheet.id,
         );
         expect(atomic.supported, isFalse);
         expect(atomic.commands, isEmpty);
@@ -329,7 +395,9 @@ void main() {
         branches++;
       }
       expect(branches, inInclusiveRange(2, 4));
-      expect(current.pages.single.devices, hasLength(branches * 4));
+      expect(current.pages.single.devices, hasLength(branches * 3));
+      expect(current.pages.single.continuations, hasLength(branches * 4));
+      expect(current.continuationLinks, hasLength(4));
       final explicit = assistant.fromActions(
         [
           {'op': 'insert_device', 'kind': 'terminal', 'x': 2000, 'y': 900},

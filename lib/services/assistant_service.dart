@@ -609,6 +609,10 @@ class _CommandBuilder {
   final List<Wire> wires;
   final List<Component> _components;
   final Set<String> _reservedDesignations;
+  late final _links = {
+    for (final link in _project.continuationLinks)
+      link.label.trim().toLowerCase(): link,
+  };
   final List<EcadCommand> commands = [];
   static int _idCounter = 0;
 
@@ -680,31 +684,29 @@ class _CommandBuilder {
   // Keep the entire connected branch free, including wire bends.
   List<Rect> _occupiedFootprints() {
     final resolver = ProjectResolver(_snapshot);
-    final byId = {for (final device in devices) device.id: device};
+    final areas = {
+      for (final device in devices)
+        device.id: _deviceFootprint(device, resolver),
+      for (final marker in [
+        ...sheet.continuations,
+        ...commands.whereType<AddContinuationMarker>().map((c) => c.marker),
+      ])
+        marker.id: _markerArea.translate(marker.position.x, marker.position.y),
+    };
     final links = <String, List<Wire>>{};
     for (final wire in wires) {
       (links[wire.from.ownerId] ??= []).add(wire);
       (links[wire.to.ownerId] ??= []).add(wire);
     }
     final visited = <String>{};
-    final result = <Rect>[
-      for (final marker in [
-        ...sheet.continuations,
-        ...commands.whereType<AddContinuationMarker>().map((c) => c.marker),
-      ])
-        _markerArea.translate(marker.position.x, marker.position.y),
-    ];
-    for (final device in devices) {
-      if (!visited.add(device.id)) continue;
-      var bounds = _deviceFootprint(device, resolver);
-      final queue = [device.id];
+    final result = <Rect>[];
+    for (final entry in areas.entries) {
+      if (!visited.add(entry.key)) continue;
+      var bounds = entry.value;
+      final queue = [entry.key];
       for (var index = 0; index < queue.length; index++) {
         final id = queue[index];
-        if (index > 0) {
-          bounds = bounds.expandToInclude(
-            _deviceFootprint(byId[id]!, resolver),
-          );
-        }
+        if (index > 0) bounds = bounds.expandToInclude(areas[id]!);
         for (final wire in links[id] ?? const <Wire>[]) {
           for (final point in wire.waypoints) {
             bounds = bounds.expandToInclude(
@@ -713,7 +715,7 @@ class _CommandBuilder {
           }
           final other =
               wire.from.ownerId == id ? wire.to.ownerId : wire.from.ownerId;
-          if (byId.containsKey(other) && visited.add(other)) queue.add(other);
+          if (areas.containsKey(other) && visited.add(other)) queue.add(other);
         }
       }
       result.add(bounds);
@@ -742,6 +744,40 @@ class _CommandBuilder {
 
   static const _markerArea = Rect.fromLTRB(-25, -25, 125, 25);
 
+  ContinuationMarker _marker(
+    SymbolDefinition definition,
+    Vec2 position, {
+    String? designation,
+    bool reuseLink = false,
+  }) {
+    var label = designation ?? definition.defaultLabel;
+    if (!reuseLink &&
+        designation == null &&
+        _reservedDesignations.contains(_designationKey(label))) {
+      label = _designation('$label.');
+    }
+    final key = label.trim().toLowerCase();
+    var link = reuseLink ? _links[key] : null;
+    if (link == null) {
+      link = ContinuationLink(id: _id('link'), label: label);
+      _links[key] = link;
+      commands.add(AddContinuationLink(link));
+      _reservedDesignations.add(_designationKey(label));
+    }
+    final marker = ContinuationMarker(
+      id: _id('marker'),
+      linkId: link.id,
+      position: position,
+      glyph: definition.glyph,
+      direction:
+          definition.ports.single.direction!.y > 0
+              ? PortSide.bottom
+              : PortSide.top,
+    );
+    commands.add(AddContinuationMarker(sheet.id, marker));
+    return marker;
+  }
+
   Device? insert(
     DeviceKind kind, {
     String? designation,
@@ -751,27 +787,11 @@ class _CommandBuilder {
   }) {
     final definition = definitionFor(kind);
     if (definition.isLogical) {
-      var label = designation ?? definition.defaultLabel;
-      if (designation == null &&
-          _reservedDesignations.contains(_designationKey(label))) {
-        label = _designation('$label.');
-      }
-      final link = ContinuationLink(id: _id('link'), label: label);
-      final marker = ContinuationMarker(
-        id: _id('marker'),
-        linkId: link.id,
-        position: position ?? _freePosition(_markerArea),
-        glyph: definition.glyph,
-        direction:
-            definition.ports.single.direction!.y > 0
-                ? PortSide.bottom
-                : PortSide.top,
+      _marker(
+        definition,
+        position ?? _freePosition(_markerArea),
+        designation: designation,
       );
-      commands.addAll([
-        AddContinuationLink(link),
-        AddContinuationMarker(sheet.id, marker),
-      ]);
-      _reservedDesignations.add(_designationKey(label));
       return null;
     }
     TerminalStrip? strip;
@@ -848,10 +868,8 @@ class _CommandBuilder {
   }
 
   void motorBranch(String rating) {
-    // Reserve the whole branch so labels and the PE continuation remain clear.
-    const footprint = Rect.fromLTRB(-50, -65, 265, 460);
+    const footprint = Rect.fromLTRB(-50, -65, 185, 460);
     final origin = _freePosition(footprint);
-    final supply = insert(DeviceKind.trafo3, position: origin)!;
     final breaker =
         insert(
           DeviceKind.threePoleBreaker,
@@ -865,47 +883,50 @@ class _CommandBuilder {
           position: Vec2(origin.x + 10, origin.y + 390),
           rating: rating,
         )!;
-    final link = ContinuationLink(id: _id('link'), label: _designation('PE'));
-    _reservedDesignations.add(_designationKey(link.label));
-    final earth = ContinuationMarker(
-      id: _id('marker'),
-      linkId: link.id,
-      position: Vec2(origin.x + 130, origin.y + 340),
-      direction: PortSide.top,
-      glyph: ContinuationGlyph.earth,
-    );
-    commands.addAll([
-      AddContinuationLink(link),
-      AddContinuationMarker(sheet.id, earth),
-    ]);
-    for (final (phase, input, output) in [
-      ('u', '1', '2'),
-      ('v', '3', '4'),
-      ('w', '5', '6'),
+    TerminalRef pin(Device device, String port) =>
+        TerminalRef(deviceId: device.id, portId: port);
+
+    // At equal heights the phase labels would cross adjacent wires.
+    for (final (kind, y, input, output, phase) in const [
+      (DeviceKind.potL1, -30, '1', '2', 'u1'),
+      (DeviceKind.potL2, 10, '3', '4', 'v1'),
+      (DeviceKind.potL3, 50, '5', '6', 'w1'),
     ]) {
-      _connect(supply, '2$phase', breaker, input);
-      _connect(breaker, output, contactor, input);
-      _connect(contactor, output, motor, '${phase}1');
+      final supply = _marker(
+        definitionFor(kind),
+        Vec2(worldPortPosition(breaker, input).x, origin.y + y),
+        reuseLink: true,
+      );
+      _connect(ContinuationRef(markerId: supply.id), pin(breaker, input));
+      _connect(pin(breaker, output), pin(contactor, input));
+      _connect(pin(contactor, output), pin(motor, phase));
     }
+    final earth = _marker(
+      definitionFor(DeviceKind.earth),
+      Vec2(origin.x + 60, origin.y + 340),
+      reuseLink: true,
+    );
     final motorPe = worldPortPosition(motor, 'pe');
-    final wire = Wire(
-      id: _id('wire'),
-      from: TerminalRef(deviceId: motor.id, portId: 'pe'),
-      to: ContinuationRef(markerId: earth.id),
+    _connect(
+      pin(motor, 'pe'),
+      ContinuationRef(markerId: earth.id),
       waypoints: [
         Vec2(motorPe.x, origin.y + 320),
         Vec2(earth.position.x, origin.y + 320),
       ],
     );
-    commands.add(AddWire(sheet.id, wire));
-    wires.add(wire);
   }
 
-  void _connect(Device from, String fromPort, Device to, String toPort) {
+  void _connect(
+    WireEndpoint from,
+    WireEndpoint to, {
+    List<Vec2> waypoints = const [],
+  }) {
     final wire = Wire(
       id: _id('wire'),
-      from: TerminalRef(deviceId: from.id, portId: fromPort),
-      to: TerminalRef(deviceId: to.id, portId: toPort),
+      from: from,
+      to: to,
+      waypoints: waypoints,
     );
     commands.add(AddWire(sheet.id, wire));
     wires.add(wire);
