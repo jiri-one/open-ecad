@@ -58,23 +58,20 @@ class _SaveIssue {
 enum SidePanel { assistant, properties }
 
 class ConversationEntry {
-  const ConversationEntry(String text, {this.isUser = false, String? detail})
-    : _text = text,
-      _detail = detail,
-      _reply = null;
-  const ConversationEntry.local(AssistantReply reply)
-    : _text = null,
-      _detail = null,
-      _reply = reply,
+  ConversationEntry(String text, {this.isUser = false, String? detail})
+    : _text = (() => text),
+      _detail = detail == null ? null : (() => detail);
+  const ConversationEntry.localized(this._text, {LocalizedText? detail})
+    : _detail = detail,
       isUser = false;
+  ConversationEntry.local(AssistantReply reply)
+    : this.localized(() => reply.text, detail: () => l10n.localCommands);
 
-  final String? _text;
-  final String? _detail;
-  final AssistantReply? _reply;
+  final LocalizedText _text;
+  final LocalizedText? _detail;
   final bool isUser;
-
-  String get text => _reply?.text ?? _text!;
-  String? get detail => _reply == null ? _detail : l10n.localCommands;
+  String get text => _text();
+  String? get detail => _detail?.call();
 }
 
 typedef _DevicePlacement =
@@ -163,31 +160,30 @@ class EditorController extends ChangeNotifier {
   bool busy = false;
   bool ioBusy = false;
   bool useOllama = false;
-  String Function() _status = () => l10n.ready;
+  LocalizedText _status = () => l10n.ready;
   int _statusGeneration = 0;
-  _SaveFeedback? _saveFeedback;
-  String get status => switch (_saveFeedback) {
-    _SaveFeedback.opened => l10n.projectOpened,
-    _SaveFeedback.restored => l10n.localProjectOpened,
-    _SaveFeedback.error => autosaveError ?? autosaveStatus,
-    _SaveFeedback.saved => l10n.autosaved,
-    _SaveFeedback.restoredWithConflict => _conflictMessage,
-    _SaveFeedback.openedAfterRecoveryError => l10n.openedAfterRecoveryError,
-    null => _status(),
-  };
-  void _reportSave(_SaveFeedback feedback) {
-    _saveFeedback = feedback;
-    _statusGeneration++;
-  }
-
+  bool _reportingSaveError = false;
+  String get status => _status();
+  LocalizedText get statusText => _status;
+  set statusText(LocalizedText render) => _setStatus(render);
   int get statusGeneration => _statusGeneration;
-  set status(String value) {
-    final language = Languages.current;
-    _setStatus(() => language == Languages.current ? value : l10n.ready);
+
+  void _reportSave(_SaveFeedback feedback) {
+    _setStatus(
+      () => switch (feedback) {
+        _SaveFeedback.opened => l10n.projectOpened,
+        _SaveFeedback.restored => l10n.localProjectOpened,
+        _SaveFeedback.error => autosaveError ?? autosaveStatus,
+        _SaveFeedback.saved => l10n.autosaved,
+        _SaveFeedback.restoredWithConflict => _conflictMessage,
+        _SaveFeedback.openedAfterRecoveryError => l10n.openedAfterRecoveryError,
+      },
+    );
+    _reportingSaveError = feedback == _SaveFeedback.error;
   }
 
-  void _setStatus(String Function() render) {
-    _saveFeedback = null;
+  void _setStatus(LocalizedText render) {
+    _reportingSaveError = false;
     _status = render;
     _statusGeneration++;
   }
@@ -319,16 +315,18 @@ class EditorController extends ChangeNotifier {
         _startupFailed = true;
         _persistable = !_restoreAutosave;
         if (!_persistable) _saveState = _SaveState.noChanges;
-        status =
-            startupProjectPath != null || startupError != null
-                ? l10n.couldNotOpenAtStartup(
-                  startupProjectPath == null ||
-                          errorText(error).contains(startupProjectPath)
-                      ? ''
-                      : ': $startupProjectPath',
-                  errorText(error),
-                )
-                : l10n.couldNotRecoverTheWorkingCopy(errorText(error));
+        _setStatus(
+          () =>
+              startupProjectPath != null || startupError != null
+                  ? l10n.couldNotOpenAtStartup(
+                    startupProjectPath == null ||
+                            errorText(error).contains(startupProjectPath)
+                        ? ''
+                        : ': $startupProjectPath',
+                    errorText(error),
+                  )
+                  : l10n.couldNotRecoverTheWorkingCopy(errorText(error)),
+        );
       }
     } finally {
       _initializing = false;
@@ -387,21 +385,23 @@ class EditorController extends ChangeNotifier {
       placingContinuationGlyph = ContinuationGlyph.arrow;
       placingContinuationLabel = '';
     }
-    status = switch (value) {
-      CanvasMode.select => l10n.selectShiftAddsToTheSelection,
-      CanvasMode.corner => l10n.connectionCornerClickTheGridUseRotate(
-        cornerOrientation.glyph,
-      ),
-      CanvasMode.wire => l10n.wireSelectTerminalsClickBetweenThemTo,
-      CanvasMode.continuation => l10n.continuationClickAPositionInTheDrawing,
-      CanvasMode.pan => l10n.panDragTheDrawing,
-      CanvasMode.place => l10n.clickInTheDrawing(
-        SymbolCatalog.definitionFor(kind!).label,
-      ),
-      CanvasMode.drawLine => l10n.lineDragBetweenTheEndpoints,
-      CanvasMode.drawRectangle => l10n.rectangleDragToSize,
-      CanvasMode.drawText => l10n.textClickInTheDrawingAndEdit,
-    };
+    _setStatus(
+      () => switch (value) {
+        CanvasMode.select => l10n.selectShiftAddsToTheSelection,
+        CanvasMode.corner => l10n.connectionCornerClickTheGridUseRotate(
+          cornerOrientation.glyph,
+        ),
+        CanvasMode.wire => l10n.wireSelectTerminalsClickBetweenThemTo,
+        CanvasMode.continuation => l10n.continuationClickAPositionInTheDrawing,
+        CanvasMode.pan => l10n.panDragTheDrawing,
+        CanvasMode.place => l10n.clickInTheDrawing(
+          SymbolCatalog.definitionFor(kind!).label,
+        ),
+        CanvasMode.drawLine => l10n.lineDragBetweenTheEndpoints,
+        CanvasMode.drawRectangle => l10n.rectangleDragToSize,
+        CanvasMode.drawText => l10n.textClickInTheDrawingAndEdit,
+      },
+    );
     notifyListeners();
   }
 
@@ -420,9 +420,11 @@ class EditorController extends ChangeNotifier {
     setMode(CanvasMode.continuation);
   }
 
-  void reportStatus(String message) {
+  void reportStatus(String message) => reportLocalized(() => message);
+
+  void reportLocalized(LocalizedText render) {
     if (_disposed) return;
-    status = message;
+    _setStatus(render);
     notifyListeners();
   }
 
@@ -436,9 +438,9 @@ class EditorController extends ChangeNotifier {
     if (activeSheetId == id) return;
     if (busy) {
       conversation.add(
-        ConversationEntry(
-          l10n.switchingSheetsCancelledYourRequestEnterIt,
-          detail: l10n.proposalDiscarded,
+        ConversationEntry.localized(
+          () => l10n.switchingSheetsCancelledYourRequestEnterIt,
+          detail: () => l10n.proposalDiscarded,
         ),
       );
     }
@@ -472,7 +474,7 @@ class EditorController extends ChangeNotifier {
   }) {
     if (_disposed) return false;
     if (showingProposal && !_applyingProposal) {
-      status = l10n.closeThePreviewOrApplyTheProposed;
+      _setStatus(() => l10n.closeThePreviewOrApplyTheProposed);
       notifyListeners();
       return false;
     }
@@ -489,11 +491,7 @@ class EditorController extends ChangeNotifier {
       _changed();
       return true;
     } catch (error) {
-      if (error is EcadException) {
-        _setStatus(error.text.render);
-      } else {
-        status = errorText(error);
-      }
+      _setStatus(() => errorText(error));
       notifyListeners();
       return false;
     }
@@ -593,7 +591,7 @@ class EditorController extends ChangeNotifier {
               : currentFile == null
               ? _SaveState.savedLocally
               : _SaveState.saved;
-      if (_saveFeedback == _SaveFeedback.error) {
+      if (_reportingSaveError) {
         _reportSave(_SaveFeedback.saved);
       }
       return true;
@@ -644,10 +642,11 @@ class EditorController extends ChangeNotifier {
       _changed();
       return true;
     } on EcadException catch (error) {
-      reportStatus(
-        error.code == 'invalid_history_count'
-            ? l10n.stepCountExceedsTheAvailableHistory
-            : error.message,
+      reportLocalized(
+        () =>
+            error.code == 'invalid_history_count'
+                ? l10n.stepCountExceedsTheAvailableHistory
+                : error.message,
       );
       return false;
     }
@@ -809,7 +808,7 @@ class EditorController extends ChangeNotifier {
         notifyListeners();
       }
     } on EcadException catch (error) {
-      reportStatus(error.message);
+      reportLocalized(() => error.message);
     }
   }
 
@@ -873,7 +872,7 @@ class EditorController extends ChangeNotifier {
 
   void deleteWire(String id) {
     if (!sheet.wires.any((w) => w.id == id)) {
-      status = l10n.anAutomaticConnectionCannotBeDeletedAs;
+      _setStatus(() => l10n.anAutomaticConnectionCannotBeDeletedAs);
       notifyListeners();
       return;
     }
@@ -984,10 +983,12 @@ class EditorController extends ChangeNotifier {
         deviceId: deviceId,
         zoom: zoom,
       )) {
-        reportStatus(
-          l10n.targetXY(
-            fullPageDesignation(sheet),
-            resolver.fullDesignation(componentFor(destination)),
+        final page = fullPageDesignation(sheet);
+        final designation = resolver.fullDesignation(componentFor(destination));
+        reportLocalized(
+          () => l10n.targetXY(
+            page,
+            designation,
             localDecimal(destination.position.x.toString()),
             localDecimal(destination.position.y.toString()),
           ),
@@ -1067,7 +1068,7 @@ class EditorController extends ChangeNotifier {
       }
     }
     if (paper == null) {
-      reportStatus(l10n.theProjectFrameDoesNotFitThe);
+      reportLocalized(() => l10n.theProjectFrameDoesNotFitThe);
       return;
     }
     page = page.copyWith(paperSizeMm: paper);
@@ -1130,11 +1131,11 @@ class EditorController extends ChangeNotifier {
       );
       await Clipboard.setData(ClipboardData(text: fragment.encode()));
       if (current()) {
-        reportStatus(l10n.selectionCopiedToClipboard);
+        reportLocalized(() => l10n.selectionCopiedToClipboard);
       }
     } catch (error) {
       if (current()) {
-        reportStatus(l10n.copyFailed(_clipboardError(error)));
+        reportLocalized(() => l10n.copyFailed(_clipboardError(error)));
       }
     }
   }
@@ -1175,9 +1176,11 @@ class EditorController extends ChangeNotifier {
       if (!current()) return;
       _pasteCurrent = current;
       _pastePreview = placement;
-      reportStatus(l10n.pasteSelectionMoveToPositionClickTo);
+      reportLocalized(() => l10n.pasteSelectionMoveToPositionClickTo);
     } catch (error) {
-      if (current()) reportStatus(l10n.pasteFailed(_clipboardError(error)));
+      if (current()) {
+        reportLocalized(() => l10n.pasteFailed(_clipboardError(error)));
+      }
     }
   }
 
@@ -1199,7 +1202,7 @@ class EditorController extends ChangeNotifier {
       }
     } catch (error) {
       cancelClipboardPreview();
-      reportStatus(l10n.pasteFailed(_clipboardError(error)));
+      reportLocalized(() => l10n.pasteFailed(_clipboardError(error)));
     }
   }
 
@@ -1223,9 +1226,9 @@ class EditorController extends ChangeNotifier {
         () => l10n.selectionDuplicated,
       );
     } on FormatException catch (error) {
-      reportStatus(error.message);
+      reportLocalized(() => error.message);
     } on EcadException catch (error) {
-      reportStatus(error.message);
+      reportLocalized(() => error.message);
     }
   }
 
@@ -1375,7 +1378,7 @@ class EditorController extends ChangeNotifier {
     if (kind != null && definitionFor(kind).isLogical) return false;
     if (component.terminal != null) {
       if (kind != null && !definitionFor(kind).isTerminal) {
-        status = l10n.aTerminalHasOneConductiveFunctionUse;
+        _setStatus(() => l10n.aTerminalHasOneConductiveFunctionUse);
         notifyListeners();
         return false;
       }
@@ -1401,7 +1404,7 @@ class EditorController extends ChangeNotifier {
     if (kind != null &&
         definitionFor(kind).isTerminal &&
         component.terminal == null) {
-      status = l10n.useTheTerminalToolForAFeed;
+      _setStatus(() => l10n.useTheTerminalToolForAFeed);
       notifyListeners();
       return false;
     }
@@ -1465,7 +1468,7 @@ class EditorController extends ChangeNotifier {
     } else {
       final function = electrical.functionById(functionId);
       if (function == null) {
-        status = l10n.theOriginalElectricalFunctionNoLongerExists;
+        _setStatus(() => l10n.theOriginalElectricalFunctionNoLongerExists);
         notifyListeners();
         return false;
       }
@@ -1494,7 +1497,7 @@ class EditorController extends ChangeNotifier {
         final ports = definition.ports;
         if ((definition.isFeedthrough ? 1 : ports.length) !=
             function.terminalIds.length) {
-          status = l10n.theTerminalCountDoesNotMatchThe;
+          _setStatus(() => l10n.theTerminalCountDoesNotMatchThe);
           notifyListeners();
           return false;
         }
@@ -1536,11 +1539,11 @@ class EditorController extends ChangeNotifier {
           current,
         ).freeOccurrencePosition(device);
       } on EcadException catch (error) {
-        reportStatus(error.message);
+        reportLocalized(() => error.message);
         return false;
       }
       if (free == null) {
-        reportStatus(noSpaceMessage);
+        reportLocalized(() => noSpaceMessage);
         return false;
       }
       device = device.copyWith(position: free);
@@ -1587,7 +1590,7 @@ class EditorController extends ChangeNotifier {
         return false;
       }
     } on EcadException catch (error) {
-      reportStatus(error.message);
+      reportLocalized(() => error.message);
       return false;
     }
     select({marker.id});
@@ -1727,7 +1730,7 @@ class EditorController extends ChangeNotifier {
   void newProject({bool demo = false}) {
     _session.replace(demo ? DemoProject.create() : _emptyProject());
     _resetDocumentView();
-    status = demo ? l10n.exampleProjectOpened : l10n.newProjectCreated;
+    _setStatus(() => demo ? l10n.exampleProjectOpened : l10n.newProjectCreated);
     _changed();
     viewport.fit();
   }
@@ -1744,37 +1747,43 @@ class EditorController extends ChangeNotifier {
       );
       if (result != DocumentIoResult.opened) {
         if (_isCurrentDocument(generation)) {
-          status =
-              result == DocumentIoResult.canceled
-                  ? l10n.openCancelled
-                  : l10n.openingPostponedBecauseTheProjectChangedDuring;
+          _setStatus(
+            () =>
+                result == DocumentIoResult.canceled
+                    ? l10n.openCancelled
+                    : l10n.openingPostponedBecauseTheProjectChangedDuring,
+          );
         }
         return false;
       }
       if (!_isCurrentDocument(generation + 1)) return false;
       _resetDocumentView();
       if (importPdf && importer.warnings.isNotEmpty) {
+        final warnings = importer.warnings.join('\n\n');
         conversation.add(
-          ConversationEntry(
-            importer.warnings.join('\n\n'),
-            detail: l10n.pdfImportReport,
+          ConversationEntry.localized(
+            () => warnings,
+            detail: () => l10n.pdfImportReport,
           ),
         );
         sidePanel = SidePanel.assistant;
       }
-      status =
-          importPdf
-              ? l10n.pdfConvertedSheetsGraphicsWithoutElectricalConnections(
-                project.pages.length,
-              )
-              : l10n.projectOpened;
+      final pages = project.pages.length;
+      _setStatus(
+        () =>
+            importPdf
+                ? l10n.pdfConvertedSheetsGraphicsWithoutElectricalConnections(
+                  pages,
+                )
+                : l10n.projectOpened,
+      );
       _changed();
       viewport.fit();
       return true;
     } catch (error) {
       if (_isCurrentDocument(generation)) {
         lastOpenError = error;
-        status = l10n.openFailed(errorText(error));
+        _setStatus(() => l10n.openFailed(errorText(error)));
       }
       return false;
     } finally {
@@ -1797,7 +1806,7 @@ class EditorController extends ChangeNotifier {
       return true;
     } catch (error) {
       if (_isCurrentDocument(generation)) {
-        status = l10n.recoveryFailed(errorText(error));
+        _setStatus(() => l10n.recoveryFailed(errorText(error)));
       }
       return false;
     } finally {
@@ -1825,7 +1834,7 @@ class EditorController extends ChangeNotifier {
       _autosavedProject = project;
       _clearSaveIssues();
       _saveState = _SaveState.savedLocally;
-      status = l10n.projectSavedOnThisDevice;
+      _setStatus(() => l10n.projectSavedOnThisDevice);
       return true;
     } catch (error) {
       if (_isCurrentDocument(generation)) {
@@ -1849,14 +1858,16 @@ class EditorController extends ChangeNotifier {
     try {
       final result = await _session.exportCopy(protectedPaths: protectedPaths);
       if (!_isCurrentDocument(generation)) return false;
-      status =
-          result == DocumentIoResult.saved
-              ? l10n.projectCopyCreated
-              : l10n.copyCancelled;
+      _setStatus(
+        () =>
+            result == DocumentIoResult.saved
+                ? l10n.projectCopyCreated
+                : l10n.copyCancelled,
+      );
       return result == DocumentIoResult.saved;
     } catch (error) {
       if (_isCurrentDocument(generation)) {
-        status = l10n.couldNotCreateCopy(errorText(error));
+        _setStatus(() => l10n.couldNotCreateCopy(errorText(error)));
       }
       return false;
     } finally {
@@ -1869,7 +1880,7 @@ class EditorController extends ChangeNotifier {
     if (_disposed || ioBusy) return;
     final generation = _documentGeneration;
     ioBusy = true;
-    status = pdf ? l10n.preparingPdf : l10n.preparingSvg;
+    _setStatus(() => pdf ? l10n.preparingPdf : l10n.preparingSvg);
     notifyListeners();
     try {
       final path =
@@ -1877,14 +1888,16 @@ class EditorController extends ChangeNotifier {
               ? await exporter.savePdf(project)
               : await exporter.saveSvg(project, sheetId: activeSheetId);
       if (_isCurrentDocument(generation)) {
-        status =
-            path == null
-                ? l10n.exportCancelled
-                : l10n.exportComplete(pdf ? 'PDF' : 'SVG');
+        _setStatus(
+          () =>
+              path == null
+                  ? l10n.exportCancelled
+                  : l10n.exportComplete(pdf ? 'PDF' : 'SVG'),
+        );
       }
     } catch (error) {
       if (_isCurrentDocument(generation)) {
-        status = l10n.exportFailed(errorText(error));
+        _setStatus(() => l10n.exportFailed(errorText(error)));
       }
     } finally {
       ioBusy = false;
@@ -1895,10 +1908,12 @@ class EditorController extends ChangeNotifier {
   void validate() {
     diagnostics = validateProject(project);
     diagnosticsVisible = true;
-    status =
-        diagnostics.isEmpty
-            ? l10n.projectStructureIsValid
-            : l10n.validation(_diagnosticCounts());
+    final counts = _diagnosticCounts();
+    _setStatus(
+      diagnostics.isEmpty
+          ? () => l10n.projectStructureIsValid
+          : () => l10n.validation(counts()),
+    );
     notifyListeners();
   }
 
@@ -1907,7 +1922,7 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _diagnosticCounts() {
+  LocalizedText _diagnosticCounts() {
     final errors =
         diagnostics.where((d) => d.severity == DiagnosticSeverity.error).length;
     final warnings =
@@ -1916,23 +1931,25 @@ class EditorController extends ChangeNotifier {
             .length;
     final info =
         diagnostics.where((d) => d.severity == DiagnosticSeverity.info).length;
-    return l10n.errorsWarnings(
+    return () => l10n.errorsWarnings(
       errors,
       warnings,
       info == 0 ? '' : l10n.infoCount(info),
     );
   }
 
-  String _validationMessage() {
-    final lines = <String>[l10n.validationComplete(_diagnosticCounts())];
-    lines.addAll(
-      diagnostics.take(6).map((d) => '• ${diagnosticText(project, d)}'),
-    );
-    if (diagnostics.length > 6) {
-      lines.add(l10n.moreResultsInTheValidationPanel(diagnostics.length - 6));
-    }
-    lines.add(l10n.validationChecksDocumentStructureAndConnectionsIt);
-    return lines.join('\n');
+  LocalizedText _validationMessage() {
+    final counts = _diagnosticCounts();
+    final entries = [
+      for (final item in diagnostics.take(6)) diagnosticLabel(project, item),
+    ];
+    final more = diagnostics.length - entries.length;
+    return () => [
+      l10n.validationComplete(counts()),
+      for (final entry in entries) '• ${entry()}',
+      if (more > 0) l10n.moreResultsInTheValidationPanel(more),
+      l10n.validationChecksDocumentStructureAndConnectionsIt,
+    ].join('\n');
   }
 
   bool _isCurrentDocument(int generation) =>
@@ -1949,7 +1966,7 @@ class EditorController extends ChangeNotifier {
     try {
       await persistence.saveAiSettings(settings);
     } catch (_) {
-      status = l10n.settingsActiveForThisSession;
+      _setStatus(() => l10n.settingsActiveForThisSession);
       if (!_disposed) notifyListeners();
     }
   }
@@ -1985,12 +2002,12 @@ class EditorController extends ChangeNotifier {
       if (_disposed || request != _requestId) return;
       if (result.baseRevision != project.revision) {
         conversation.add(
-          ConversationEntry(
-            l10n.theProjectChangedDuringPreparationRepeatThe,
-            detail: l10n.proposalDiscarded,
+          ConversationEntry.localized(
+            () => l10n.theProjectChangedDuringPreparationRepeatThe,
+            detail: () => l10n.proposalDiscarded,
           ),
         );
-        status = l10n.proposalDeferredBecauseTheProjectChanged;
+        _setStatus(() => l10n.proposalDeferredBecauseTheProjectChanged);
         return;
       }
       if (result.action == AssistantAction.undo) {
@@ -2002,9 +2019,9 @@ class EditorController extends ChangeNotifier {
       if (result.action == AssistantAction.validate) {
         validate();
         conversation.add(
-          ConversationEntry(
+          ConversationEntry.localized(
             _validationMessage(),
-            detail: l10n.projectValidation,
+            detail: () => l10n.projectValidation,
           ),
         );
         return;
@@ -2024,13 +2041,14 @@ class EditorController extends ChangeNotifier {
       );
     } catch (error) {
       if (!_disposed && request == _requestId) {
+        final model = useOllama ? requestSettings.model : null;
         conversation.add(
-          ConversationEntry(
-            l10n.couldNotProcessCommand(errorText(error)),
-            detail: assistantLabel,
+          ConversationEntry.localized(
+            () => l10n.couldNotProcessCommand(errorText(error)),
+            detail: () => model ?? l10n.localCommands,
           ),
         );
-        status = l10n.assistantRequestFailed;
+        _setStatus(() => l10n.assistantRequestFailed);
       }
     } finally {
       if (!_disposed && request == _requestId) {
@@ -2044,17 +2062,18 @@ class EditorController extends ChangeNotifier {
     final pending = proposal;
     if (pending == null) return;
     _applyingProposal = true;
+    final label = pending.renderLabel;
     final applied = executeEdit(
       pending.commands,
-      pending.renderLabel,
+      label,
       expectedRevision: pending.baseRevision,
     );
     _applyingProposal = false;
     if (applied) {
       conversation.add(
-        ConversationEntry(
-          l10n.assistantApplied(pending.label),
-          detail: l10n.projectUpdated,
+        ConversationEntry.localized(
+          () => l10n.assistantApplied(label()),
+          detail: () => l10n.projectUpdated,
         ),
       );
       proposal = null;
@@ -2068,7 +2087,7 @@ class EditorController extends ChangeNotifier {
     proposal = null;
     _proposalPreview = null;
     showingProposal = false;
-    status = l10n.proposalDeferred;
+    _setStatus(() => l10n.proposalDeferred);
     notifyListeners();
   }
 

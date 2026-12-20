@@ -334,7 +334,7 @@ class SchematicCanvas extends StatefulWidget {
   final ValueChanged<Vec2>? onPlaceContinuation;
   final void Function(DeviceKind kind, Vec2 position) onPlaceDevice;
   final Wire? Function(DeviceKind kind, Vec2 position)? previewWireInsertion;
-  final ValueChanged<String>? onPlacementError;
+  final ValueChanged<LocalizedText>? onPlacementError;
   final void Function(WireEndpoint from, WireEndpoint to, List<Vec2> via)
   onConnect;
   final ValueChanged<String> onDeleteWire;
@@ -1063,7 +1063,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       final position = _snap(world);
       if (_scene.occupancy.blocksInsertion(placementBounds(kind, position)) &&
           _targetWire(kind, position) == null) {
-        widget.onPlacementError?.call(occupiedMessage);
+        widget.onPlacementError?.call(() => occupiedMessage);
       } else {
         _pointerWorld = null;
         widget.onPlaceDevice(kind, position);
@@ -1083,9 +1083,10 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       if (hits.length > 1 || (hits.isEmpty && _wiresAt(world).ids.length > 1)) {
         setState(_cancelGesture);
         widget.onPlacementError?.call(
-          hits.isEmpty
-              ? l10n.severalWiresMeetHereSelectATerminal
-              : l10n.severalTerminalsShareThisPointChooseAnother,
+          () =>
+              hits.isEmpty
+                  ? l10n.severalWiresMeetHereSelectATerminal
+                  : l10n.severalTerminalsShareThisPointChooseAnother,
         );
         return;
       }
@@ -1094,7 +1095,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
         if (_wireStart == null) return;
         if (_via.length >= ProjectLimits.maxWaypoints) {
           widget.onPlacementError?.call(
-            l10n.aWireCanHaveAtMostWaypoints(ProjectLimits.maxWaypoints),
+            () => l10n.aWireCanHaveAtMostWaypoints(ProjectLimits.maxWaypoints),
           );
           return;
         }
@@ -1186,9 +1187,10 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       widget.onSelectionChanged({});
       if (wires.length > 1) {
         widget.onPlacementError?.call(
-          hits.warning
-              ? l10n.ambiguousWireWarning
-              : l10n.severalWiresMeetHereSelectTheWire,
+          () =>
+              hits.warning
+                  ? l10n.ambiguousWireWarning
+                  : l10n.severalWiresMeetHereSelectTheWire,
         );
       }
       return;

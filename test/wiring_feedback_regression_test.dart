@@ -106,7 +106,7 @@ Future<EditorController> _mount(
               onPlaceDevice: app.placeDevice,
               onConnect: app.connect,
               onDeleteWire: app.deleteWire,
-              onPlacementError: app.reportStatus,
+              onPlacementError: app.reportLocalized,
             ),
       ),
     ),

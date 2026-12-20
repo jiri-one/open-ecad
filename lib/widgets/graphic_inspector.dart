@@ -75,7 +75,7 @@ class _GraphicInspectorState extends State<GraphicInspector> {
     _Field.textTool: TextEditingController(text: widget.graphic.text),
   };
   late bool bold = widget.graphic.bold;
-  String? error;
+  LocalizedText? error;
 
   @override
   void dispose() {
@@ -93,7 +93,9 @@ class _GraphicInspectorState extends State<GraphicInspector> {
         final value = fields[key]!.text.trim();
         if (value.isEmpty) return null;
         if (!RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(value)) {
-          throw FormatException(l10n.enterAColourAsRrggbbOrClear);
+          throw LocalizedFormatException(
+            () => l10n.enterAColourAsRrggbbOrClear,
+          );
         }
         return value;
       }
@@ -128,12 +130,12 @@ class _GraphicInspectorState extends State<GraphicInspector> {
       );
       requireValidDrawingElement(changed);
       if (!widget.controller.updateGraphic(changed)) {
-        setState(() => error = widget.controller.status);
+        setState(() => error = widget.controller.statusText);
       }
     } on FormatException catch (e) {
-      setState(() => error = e.message);
+      setState(() => error = () => e.message);
     } on EcadException catch (e) {
-      setState(() => error = e.message);
+      setState(() => error = () => e.message);
     }
   }
 
@@ -201,7 +203,7 @@ class _GraphicInspectorState extends State<GraphicInspector> {
       if (error != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text(error!, style: const TextStyle(fontSize: 14)),
+          child: Text(error!(), style: const TextStyle(fontSize: 14)),
         ),
       FilledButton(onPressed: save, child: Text(l10n.applyProperties)),
       const SizedBox(height: 16),

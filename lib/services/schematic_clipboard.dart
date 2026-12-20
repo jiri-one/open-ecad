@@ -38,7 +38,9 @@ class SchematicFragment extends _Selection {
     for (final component in data.components) {
       final parent = component.procurement.includedInComponentId;
       if (parent != null && !ids.contains(parent)) {
-        throw FormatException(l10n.alsoSelectTheParentComponentThatIncludes);
+        throw LocalizedFormatException(
+          () => l10n.alsoSelectTheParentComponentThatIncludes,
+        );
       }
     }
     final fragment = SchematicFragment._(
@@ -75,10 +77,14 @@ class SchematicFragment extends _Selection {
 
   static SchematicFragment decode(String text) {
     if (text.length > maxBytes || utf8.encode(text).length > maxBytes) {
-      throw FormatException(l10n.selectionExceedsThe2MibClipboardLimit);
+      throw LocalizedFormatException(
+        () => l10n.selectionExceedsThe2MibClipboardLimit,
+      );
     }
     if (!text.startsWith(begin) || !text.endsWith(end)) {
-      throw FormatException(l10n.clipboardDoesNotContainASupportedOpen);
+      throw LocalizedFormatException(
+        () => l10n.clipboardDoesNotContainASupportedOpen,
+      );
     }
     final json = text.substring(begin.length, text.length - end.length);
     var depth = 0, nodes = 0;
@@ -96,7 +102,7 @@ class SchematicFragment extends _Selection {
         quoted = true;
       } else if (char == 123 || char == 91) {
         if (++depth > 32 || ++nodes > 50000) {
-          throw FormatException(l10n.clipboardDataIsTooComplex);
+          throw LocalizedFormatException(() => l10n.clipboardDataIsTooComplex);
         }
       } else if (char == 125 || char == 93) {
         depth--;
@@ -127,7 +133,9 @@ class SchematicFragment extends _Selection {
     if (generation is! int ||
         generation < 0 ||
         generation > ProjectLimits.maxRevision) {
-      throw FormatException(l10n.invalidDocumentGenerationOnClipboard);
+      throw LocalizedFormatException(
+        () => l10n.invalidDocumentGenerationOnClipboard,
+      );
     }
     final data = EcadProject(
       id: newId('clipboard'),
@@ -168,13 +176,15 @@ class SchematicFragment extends _Selection {
         sheet.graphics.length +
         sheet.wires.length;
     if (total == 0 || total > maxObjects) {
-      throw FormatException(l10n.clipboardSupports1To500ObjectsIncluding);
+      throw LocalizedFormatException(
+        () => l10n.clipboardSupports1To500ObjectsIncluding,
+      );
     }
     if (!anchor.x.isFinite ||
         !anchor.y.isFinite ||
         anchor.x.abs() > ProjectLimits.maxCoordinate ||
         anchor.y.abs() > ProjectLimits.maxCoordinate) {
-      throw FormatException(l10n.invalidClipboardPosition);
+      throw LocalizedFormatException(() => l10n.invalidClipboardPosition);
     }
     final payloadChars = sheet.graphics.fold<int>(
       0,
@@ -185,7 +195,9 @@ class SchematicFragment extends _Selection {
       (sum, g) => sum + g.path.length,
     );
     if (payloadChars > maxBytes || pathSegments > 10000) {
-      throw FormatException(l10n.graphicsExceedTheClipboardLimit2Mib);
+      throw LocalizedFormatException(
+        () => l10n.graphicsExceedTheClipboardLimit2Mib,
+      );
     }
     requireValidProject(data);
     var imagePixels = 0;
@@ -195,7 +207,9 @@ class SchematicFragment extends _Selection {
       final header = ByteData.sublistView(base64Decode(graphic.imageData));
       imagePixels += header.getUint32(16) * header.getUint32(20);
       if (imagePixels > 16 * 1024 * 1024) {
-        throw FormatException(l10n.selectedImagesExceedTheTotalLimitOf);
+        throw LocalizedFormatException(
+          () => l10n.selectedImagesExceedTheTotalLimitOf,
+        );
       }
     }
     bool exact(Iterable<String> ids, Iterable<String?> used) {
@@ -223,8 +237,8 @@ class SchematicFragment extends _Selection {
         ) ||
         data.components.any((v) => v.note.isNotEmpty) ||
         data.articles.any((v) => v.note.isNotEmpty || v.sourceUrl != null)) {
-      throw FormatException(
-        l10n.clipboardContainsUnrelatedDependenciesOrPrivateNotes,
+      throw LocalizedFormatException(
+        () => l10n.clipboardContainsUnrelatedDependenciesOrPrivateNotes,
       );
     }
   }
@@ -261,8 +275,8 @@ List<EcadCommand> duplicateSchematicSelection(
           source.wires.length +
           (source.graphics.isEmpty ? 0 : 1) >
       ProjectLimits.maxCommands) {
-    throw FormatException(
-      l10n.copyExceedsTheLimitOfChangesReduce(ProjectLimits.maxCommands),
+    throw LocalizedFormatException(
+      () => l10n.copyExceedsTheLimitOfChangesReduce(ProjectLimits.maxCommands),
     );
   }
   final copy = selection._prepare(project, sheet, sameDocument: true);
@@ -299,8 +313,8 @@ class _Selection {
   ) {
     if (sheet.type == SheetType.cabinetLayout ||
         sheet.type == SheetType.billOfMaterials) {
-      throw FormatException(
-        l10n.clipboardSupportsSchematicsAndGraphicFormsMounting,
+      throw LocalizedFormatException(
+        () => l10n.clipboardSupportsSchematicsAndGraphicFormsMounting,
       );
     }
     final devices =
@@ -318,10 +332,12 @@ class _Selection {
       for (final g in graphics) g.id,
     };
     if (ids.isEmpty) {
-      throw FormatException(l10n.selectObjectsInTheDrawingFirst);
+      throw LocalizedFormatException(() => l10n.selectObjectsInTheDrawingFirst);
     }
     if (!ids.containsAll(selectedIds)) {
-      throw FormatException(l10n.theClipboardDoesNotSupportOneOf);
+      throw LocalizedFormatException(
+        () => l10n.theClipboardDoesNotSupportOneOf,
+      );
     }
     final componentIds = devices.map((d) => d.componentId).toSet();
     final components =
@@ -391,7 +407,9 @@ class _Selection {
             (sheet.devices.isNotEmpty ||
                 sheet.continuations.isNotEmpty ||
                 sheet.corners.isNotEmpty))) {
-      throw FormatException(l10n.thisSheetTypeCannotAcceptTheSelected);
+      throw LocalizedFormatException(
+        () => l10n.thisSheetTypeCannotAcceptTheSelected,
+      );
     }
     final commands = <EcadCommand>[];
     final articles = <Article>[];
@@ -663,7 +681,7 @@ class ClipboardPlacement {
 
   List<EcadCommand> commandsAt(Vec2 position) {
     if (!position.x.isFinite || !position.y.isFinite) {
-      throw FormatException(l10n.invalidPastePosition);
+      throw LocalizedFormatException(() => l10n.invalidPastePosition);
     }
     final sheet = preview.pages.single;
     final delta = position - anchor;
@@ -672,8 +690,9 @@ class ClipboardPlacement {
       ...insertSchematicObjects(sheet, delta),
     ];
     if (commands.length > ProjectLimits.maxCommands) {
-      throw FormatException(
-        l10n.pasteExceedsTheLimitOfChangesReduce(ProjectLimits.maxCommands),
+      throw LocalizedFormatException(
+        () =>
+            l10n.pasteExceedsTheLimitOfChangesReduce(ProjectLimits.maxCommands),
       );
     }
     return commands;

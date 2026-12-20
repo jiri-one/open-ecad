@@ -16,8 +16,9 @@ class AssistantProposal {
   AssistantProposal({
     String? label,
     String? message,
-    List<String Function()> labels = const [],
-    List<String Function()> netChanges = const [],
+    LocalizedText? renderMessage,
+    List<LocalizedText> labels = const [],
+    List<LocalizedText> netChanges = const [],
     required this.commands,
     required this.baseRevision,
     this.action = AssistantAction.none,
@@ -26,7 +27,7 @@ class AssistantProposal {
     this.code,
   }) : renderLabel = _labelFor(label, List.unmodifiable(labels), supported),
        reply = AssistantReply._(
-         message,
+         message == null ? renderMessage : () => message,
          action,
          commands.length,
          List.unmodifiable(netChanges),
@@ -82,13 +83,13 @@ class AssistantReply {
     this._netChanges,
   );
 
-  final String? _message;
+  final LocalizedText? _message;
   final AssistantAction _action;
   final int _count;
-  final List<String Function()> _netChanges;
+  final List<LocalizedText> _netChanges;
 
   String get text {
-    final message = _message;
+    final message = _message?.call();
     final summary =
         message != null && message.trim().isNotEmpty
             ? message
@@ -121,7 +122,7 @@ class AssistantService {
     Vec2? insertionPoint,
   }) {
     if (prompt.trim().isEmpty || prompt.length > maxPromptLength) {
-      return _unsupported(project, l10n.enterACommandOf1To4);
+      return _localError(project, () => l10n.enterACommandOf1To4);
     }
     final request = prompt.trim().replaceFirst(
       RegExp(r'^(?:pros[ií]m|please)\s+', caseSensitive: false),
@@ -140,7 +141,7 @@ class AssistantService {
     ).firstMatch(request);
     if (insertion != null) {
       final kind = _kindFromText(_normalize('${insertion[1]} ${insertion[2]}'));
-      if (kind == null) return _unsupported(project, _help);
+      if (kind == null) return _localError(project, _help);
       actions.add({
         'op': 'insert_into_wire',
         'kind': kind.name,
@@ -167,9 +168,9 @@ class AssistantService {
       actions.add({'op': 'validate'});
     } else if (RegExp(r'^(?:rename|prejmenuj|oznac)\b').hasMatch(normalized)) {
       if (_hasOtherScope(normalized.split(RegExp(r'\b(?:na|to)\b')).first)) {
-        return _unsupported(
+        return _localError(
           project,
-          l10n.localRenamingWorksOnTheSelectedDevice,
+          () => l10n.localRenamingWorksOnTheSelectedDevice,
         );
       }
       final match = RegExp(
@@ -177,7 +178,7 @@ class AssistantService {
         caseSensitive: false,
       ).firstMatch(prompt);
       if (match == null) {
-        return _unsupported(project, l10n.tryRenameSelectionToKm2);
+        return _localError(project, () => l10n.tryRenameSelectionToKm2);
       }
       final designation = match
           .group(1)!
@@ -187,28 +188,28 @@ class AssistantService {
     } else if (RegExp(
       r'^(?:duplicate|copy|duplikuj|zkopiruj|kopiruj)\b',
     ).hasMatch(normalized)) {
-      if (_hasOtherScope(normalized)) return _unsupported(project, _help);
+      if (_hasOtherScope(normalized)) return _localError(project, _help);
       final match = RegExp(
         r'\b(\d+)\s*(?:x|times|krat)?\b',
       ).firstMatch(normalized);
       final count = match == null ? 1 : int.tryParse(match.group(1)!);
       if (count == null) {
-        return _unsupported(project, l10n.choose1To20Copies);
+        return _localError(project, () => l10n.choose1To20Copies);
       }
       actions.add({'op': 'duplicate_selected', 'count': count});
     } else if (RegExp(
       r'^(?:delete|remove|smaz|odstran|vymaz)\b',
     ).hasMatch(normalized)) {
-      if (_hasOtherScope(normalized)) return _unsupported(project, _help);
+      if (_hasOtherScope(normalized)) return _localError(project, _help);
       actions.add({'op': 'delete_selected'});
     } else if (RegExp(
       r'^(?:add|insert|create|build|draw|pridej|vloz|vytvor|navrhni|nakresli)\b',
     ).hasMatch(normalized)) {
       if (normalized.contains('do vodice') ||
           RegExp(r'into (?:the )?wire').hasMatch(normalized)) {
-        return _unsupported(
+        return _localError(
           project,
-          l10n.specifyBothEndpointsForExampleInsertFuse,
+          () => l10n.specifyBothEndpointsForExampleInsertFuse,
         );
       }
       final isMotorBranch =
@@ -229,7 +230,7 @@ class AssistantService {
         });
       } else {
         final kind = _kindFromText(normalized);
-        if (kind == null) return _unsupported(project, _help);
+        if (kind == null) return _localError(project, _help);
         final designation =
             _designationPattern.firstMatch(normalized)?.group(0)?.toUpperCase();
         actions.add({
@@ -239,7 +240,7 @@ class AssistantService {
         });
       }
     } else {
-      return _unsupported(project, _help);
+      return _localError(project, _help);
     }
     return fromActions(
       actions,
@@ -309,7 +310,7 @@ class AssistantService {
       if (actions is! List ||
           actions.isEmpty ||
           actions.length > AssistantActions.maxActions) {
-        throw FormatException(l10n.aProposalMustInclude1To20);
+        throw LocalizedFormatException(() => l10n.aProposalMustInclude1To20);
       }
       final sheet = project.pages.firstWhere((page) => page.id == sheetId);
       final builder = _CommandBuilder(
@@ -319,13 +320,15 @@ class AssistantService {
         insertionPoint,
       );
       AssistantAction action = AssistantAction.none;
-      final labels = <String Function()>[];
+      final labels = <LocalizedText>[];
       for (final raw in actions) {
         final fields = AssistantActions.decode(raw);
         final op = fields['op'] as String;
         if (AssistantActions.standalone.contains(op)) {
           if (actions.length != 1) {
-            throw FormatException(l10n.enterUndoRedoAndValidationSeparately);
+            throw LocalizedFormatException(
+              () => l10n.enterUndoRedoAndValidationSeparately,
+            );
           }
           action = AssistantAction.values.byName(op);
           continue;
@@ -373,11 +376,11 @@ class AssistantService {
             builder.delete();
             labels.add(() => l10n.deleteSelection);
           default:
-            throw FormatException(l10n.unsupportedOperation(op));
+            throw LocalizedFormatException(() => l10n.unsupportedOperation(op));
         }
         if (builder.commands.length > maxCommands) {
-          throw FormatException(
-            l10n.proposalExceedsTheLimitOfChanges(maxCommands),
+          throw LocalizedFormatException(
+            () => l10n.proposalExceedsTheLimitOfChanges(maxCommands),
           );
         }
       }
@@ -394,6 +397,13 @@ class AssistantService {
       proposal.preview(project);
       return proposal;
     } on Object catch (error) {
+      if (source == AssistantSource.localParser) {
+        return _localError(
+          project,
+          () => _errorText(error),
+          code: error is EcadException ? error.code : null,
+        );
+      }
       return _unsupported(
         project,
         _errorText(error),
@@ -402,6 +412,18 @@ class AssistantService {
       );
     }
   }
+
+  static AssistantProposal _localError(
+    EcadProject project,
+    LocalizedText message, {
+    String? code,
+  }) => AssistantProposal(
+    code: code,
+    renderMessage: message,
+    commands: const [],
+    baseRevision: project.revision,
+    supported: false,
+  );
 
   static AssistantProposal _unsupported(
     EcadProject project,
@@ -419,14 +441,17 @@ class AssistantService {
 
   static String _errorText(Object error) {
     if (error is EcadException) return error.message;
-    final message = error.toString().replaceFirst(
-      RegExp(r'^(?:FormatException|Bad state):\s*'),
-      '',
-    );
+    final message =
+        error is LocalizedFormatException
+            ? error.message
+            : error.toString().replaceFirst(
+              RegExp(r'^(?:FormatException|Bad state):\s*'),
+              '',
+            );
     return message.length > 500 ? '${message.substring(0, 500)}…' : message;
   }
 
-  static String get _help => l10n.theLocalParserDoesNotRecogniseThis;
+  static String _help() => l10n.theLocalParserDoesNotRecogniseThis;
 
   static bool _hasOtherScope(String text) =>
       RegExp(r'\b(?:project|projekt|sheet|list)[a-z0-9]*\b').hasMatch(text);
@@ -610,7 +635,7 @@ class _CommandBuilder {
       link.label.trim().toLowerCase(): link,
   };
   final List<EcadCommand> commands = [];
-  final netChanges = <String Function()>[];
+  final netChanges = <LocalizedText>[];
 
   static String _designationKey(String label) =>
       label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
@@ -627,7 +652,9 @@ class _CommandBuilder {
         return candidate;
       }
     }
-    throw FormatException(l10n.couldNotGenerateAUniqueDesignation);
+    throw LocalizedFormatException(
+      () => l10n.couldNotGenerateAUniqueDesignation,
+    );
   }
 
   void _place({
@@ -651,7 +678,7 @@ class _CommandBuilder {
           current.sheetById(sheet.id)!,
           ProjectResolver(current),
         ).freePosition(source, cursor: insertionPoint);
-    if (delta == null) throw FormatException(noSpaceMessage);
+    if (delta == null) throw LocalizedFormatException(() => noSpaceMessage);
     final added = insertSchematicObjects(source, delta);
     commands.addAll(added);
     devices.addAll(added.whereType<AddDevice>().map((c) => c.device));
@@ -767,7 +794,9 @@ class _CommandBuilder {
         if (match == null ||
             !validReferenceSegment(match.group(1)!) ||
             !validReferenceSegment(match.group(2)!)) {
-          throw FormatException(l10n.enterTheTerminalDesignationAsX97);
+          throw LocalizedFormatException(
+            () => l10n.enterTheTerminalDesignationAsX97,
+          );
         }
         strip = _stripForInsertion(localDesignation: match.group(1)!);
         terminalNumber = match.group(2)!;
@@ -932,10 +961,10 @@ class _CommandBuilder {
     final selection =
         devices.where((device) => selectedIds.contains(device.id)).toList();
     if (selection.isEmpty) {
-      throw FormatException(l10n.selectADeviceInTheDrawingFirst);
+      throw LocalizedFormatException(() => l10n.selectADeviceInTheDrawingFirst);
     }
     if (selection.length != selectedIds.length) {
-      throw FormatException(l10n.theSelectionIsOutOfDateSelect);
+      throw LocalizedFormatException(() => l10n.theSelectionIsOutOfDateSelect);
     }
     return selection;
   }
@@ -943,7 +972,7 @@ class _CommandBuilder {
   void rename(String designation) {
     final selected = _selection;
     if (selected.length != 1) {
-      throw FormatException(l10n.selectExactlyOneDeviceToRename);
+      throw LocalizedFormatException(() => l10n.selectExactlyOneDeviceToRename);
     }
     final old = _components.firstWhere(
       (c) => c.id == selected.single.componentId,
@@ -987,8 +1016,8 @@ class _CommandBuilder {
         ids,
       );
       if (commands.length + copy.length > AssistantService.maxCommands) {
-        throw FormatException(
-          l10n.copiesExceedTheLimitOfChangesReduce(
+        throw LocalizedFormatException(
+          () => l10n.copiesExceedTheLimitOfChangesReduce(
             AssistantService.maxCommands,
           ),
         );

@@ -383,9 +383,17 @@ void main() {
       await tester.pumpAndSettle();
       final description = fields(PropertiesPanel).at(1);
       await tester.enterText(description, 'New description');
+      final coordinate = fields(PropertiesPanel).at(2);
+      await tester.enterText(coordinate, '1,2,');
+      await tester.tap(find.text(l10n.applyProperties));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.enterValidNumbers), findsOneWidget);
       final widerView = app.viewport.worldViewport;
       await _changeInterfaceLanguage(tester, 'cs');
       expect(value(description), 'New description');
+      expect(value(coordinate), '1,2,');
+      expect(find.text(l10n.enterValidNumbers), findsOneWidget);
+      expect(find.text(translations('en').enterValidNumbers), findsNothing);
       expect(app.sidePanel, SidePanel.properties);
       expect(
         tester
@@ -400,6 +408,48 @@ void main() {
       app.setPanel(SidePanel.assistant);
       await tester.pumpAndSettle();
       expect(value(prompt), draft);
+    },
+  );
+
+  test(
+    'local feedback keeps the original validation and translates again after edits',
+    () async {
+      Languages.current = 'cs';
+      final app = EditorController(
+        initialProject: DemoProject.create(language: 'en'),
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await app.sendPrompt('??');
+      final help = app.conversation.last;
+      expect(help.text, l10n.theLocalParserDoesNotRecogniseThis);
+      await app.sendPrompt('Delete selection');
+      final rejection = app.conversation.last;
+      expect(rejection.text, l10n.selectADeviceInTheDrawingFirst);
+      await app.sendPrompt('Zkontroluj projekt');
+      final validation = app.conversation.last;
+      final original = validation.text;
+      final status = app.status;
+      expect(original, contains('• '));
+      expect(original, isNot(contains('Closure')));
+      expect(app.diagnostics, isNotEmpty);
+      Languages.current = 'en';
+      expect(app.status, isNot(status));
+      expect(app.status, isNot(l10n.ready));
+      expect(app.status, isNot(matches(_czech)));
+      expect(validation.detail, l10n.projectValidation);
+      expect(validation.text, startsWith('Validation complete'));
+      expect(validation.text, isNot(matches(_czech)));
+      expect(help.text, l10n.theLocalParserDoesNotRecogniseThis);
+      expect(rejection.text, l10n.selectADeviceInTheDrawingFirst);
+      expect(app.conversation[4].text, 'Zkontroluj projekt');
+      app.renameProject('Custom');
+      expect(app.diagnostics, isEmpty);
+      Languages.current = 'cs';
+      expect(validation.text, original);
+      expect(app.status, l10n.projectRenamed);
+      expect(app.undoHistory.single.label, app.status);
+      expect(app.project.name, 'Custom');
     },
   );
 
@@ -551,6 +601,10 @@ void main() {
         const point = Vec2(300, 300);
         expect(app.previewWireInsertion(DeviceKind.terminal, point)?.id, 'W1');
         await _changeInterfaceLanguage(tester, other);
+        expect(
+          app.status,
+          l10n.clickInTheDrawing(definitionFor(DeviceKind.terminal).label),
+        );
         app.placeTerminal(point);
         await tester.pumpAndSettle();
         expect(app.sheet.wires, hasLength(2));
@@ -636,6 +690,13 @@ void main() {
         app.applyProposal();
         expect(app.project.toJson(), preview.toJson());
         expect(app.undoHistory.single.label, l10n.motorBranch);
+        await tester.pumpAndSettle();
+        await _changeInterfaceLanguage(tester, language);
+        expect(app.status, previous);
+        expect(app.undoHistory.single.label, previous);
+        expect(app.conversation.last.text, l10n.assistantApplied(previous));
+        expect(app.conversation.last.detail, l10n.projectUpdated);
+        expect(app.conversation.first.text, prompt);
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(milliseconds: 500));
       },

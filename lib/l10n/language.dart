@@ -21,7 +21,7 @@ String localDecimal(String value, [String? language]) =>
 double parseDecimal(String text) {
   final value = double.tryParse(text.replaceAll(',', '.'));
   if (value == null || !value.isFinite) {
-    throw FormatException(l10n.enterValidNumbers);
+    throw LocalizedFormatException(() => l10n.enterValidNumbers);
   }
   return value;
 }

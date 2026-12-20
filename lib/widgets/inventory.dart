@@ -88,8 +88,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
                               if (app.project.components.any(
                                 (c) => c.articleId == article.id,
                               )) {
-                                app.reportStatus(
-                                  l10n.articleAssignedToAComponentUnassignBefore,
+                                app.reportLocalized(
+                                  () =>
+                                      l10n.articleAssignedToAComponentUnassignBefore,
                                 );
                                 return;
                               }
@@ -220,8 +221,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                                   .includedInComponentId ==
                                               row.component.id,
                                         )) {
-                                      app.reportStatus(
-                                        l10n.componentStillUsedInADrawingMounting,
+                                      app.reportLocalized(
+                                        () =>
+                                            l10n.componentStillUsedInADrawingMounting,
                                       );
                                       return;
                                     }

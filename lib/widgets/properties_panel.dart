@@ -362,7 +362,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
   };
   late final x = TextEditingController(text: decimal(widget.device.position.x));
   late final y = TextEditingController(text: decimal(widget.device.position.y));
-  String? error;
+  LocalizedText? error;
   @override
   void dispose() {
     for (final c in [designation, description, x, y]) {
@@ -402,9 +402,9 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
         ),
         UpdateDevice(widget.sheetId, next),
       ], () => l10n.propertiesUpdated);
-      if (!ok) setState(() => error = widget.controller.status);
+      if (!ok) setState(() => error = widget.controller.statusText);
     } catch (e) {
-      setState(() => error = errorText(e));
+      setState(() => error = () => errorText(e));
     }
   }
 
@@ -468,7 +468,8 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
                   setState(
                     () =>
                         error =
-                            l10n.applyPropertyChangesBeforeChoosingATerminal,
+                            () =>
+                                l10n.applyPropertyChangesBeforeChoosingATerminal,
                   );
                   return;
                 }
@@ -497,7 +498,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
         formField(l10n.xPosition, x),
         const SizedBox(height: 12),
         formField(l10n.yPosition, y),
-        if (error != null) Text(error!),
+        if (error != null) Text(error!()),
         const SizedBox(height: 16),
         FilledButton(onPressed: save, child: Text(l10n.applyProperties)),
         OutlinedButton(
@@ -527,7 +528,9 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
                 device,
                 widget.sheetId,
               );
-              if (mounted && ok == false) setState(() => error = app.status);
+              if (mounted && ok == false) {
+                setState(() => error = app.statusText);
+              }
             },
             child: Text(l10n.terminalDirections14),
           ),
@@ -614,7 +617,7 @@ class _MountingInspectorState extends State<_MountingInspector> {
   late final y = TextEditingController(
     text: decimal(widget.placement.centerMm.y),
   );
-  String? error;
+  LocalizedText? error;
   @override
   void dispose() {
     x.dispose();
@@ -645,7 +648,7 @@ class _MountingInspectorState extends State<_MountingInspector> {
         formField(l10n.centreXMm, x),
         const SizedBox(height: 14),
         formField(l10n.centreYMm, y),
-        if (error != null) Text(error!),
+        if (error != null) Text(error!()),
         FilledButton(
           onPressed: () {
             try {
@@ -654,10 +657,10 @@ class _MountingInspectorState extends State<_MountingInspector> {
                   centerMm: Vec2(parseDecimal(x.text), parseDecimal(y.text)),
                 ),
               )) {
-                setState(() => error = app.status);
+                setState(() => error = app.statusText);
               }
             } catch (e) {
-              setState(() => error = errorText(e));
+              setState(() => error = () => errorText(e));
             }
           },
           child: Text(l10n.applyPosition),

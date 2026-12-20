@@ -231,7 +231,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       };
       final discarded = <EditorController, EcadProject>{};
       if (documents.any((doc) => doc.ioBusy)) {
-        app.reportStatus(l10n.aFileOperationIsInProgressClose);
+        app.reportLocalized(() => l10n.aFileOperationIsInProgressClose);
         return;
       }
       final saved = await Future.wait(
@@ -277,7 +277,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       await windowManager.destroy();
     } catch (error) {
       if (mounted) {
-        app.reportStatus(l10n.couldNotCloseTheWindow(errorText(error)));
+        app.reportLocalized(
+          () => l10n.couldNotCloseTheWindow(errorText(error)),
+        );
       }
     } finally {
       _closingWindow = false;
@@ -460,7 +462,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       owner.project,
     ).targets(sheetId: guard.sheetId, markerId: markerId);
     if (targets.isEmpty) {
-      owner.reportStatus(l10n.noMatchingContinuationAddAnotherMarkerTo);
+      owner.reportLocalized(
+        () => l10n.noMatchingContinuationAddAnotherMarkerTo,
+      );
       return;
     }
     var chosen = target;
@@ -506,8 +510,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         markerId: destination.marker.id,
         zoom: changedSheet ? zoom : null,
       )) {
-        owner.reportStatus(
-          l10n.targetDrawingFocus(
+        owner.reportLocalized(
+          () => l10n.targetDrawingFocus(
             fullPageDesignation(destination.sheet),
             continuationLocation(destination),
           ),
@@ -538,8 +542,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               now.devicePixelRatio != target.devicePixelRatio) {
             return;
           }
-          owner.reportStatus(
-            l10n.target(
+          owner.reportLocalized(
+            () => l10n.target(
               fullPageDesignation(destination.sheet),
               continuationLocation(destination),
               moved
@@ -580,7 +584,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     }
     workspace.openSheet(doc, doc.activeSheetId);
     if (doc.ioBusy) {
-      doc.reportStatus(l10n.aFileOperationIsInProgressCloseLabel);
+      doc.reportLocalized(() => l10n.aFileOperationIsInProgressCloseLabel);
       return;
     }
     if (doc.autosaveError == null) return;
@@ -1026,7 +1030,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                   onPlaceDevice:
                                                       app.placeDevice,
                                                   onPlacementError:
-                                                      app.reportStatus,
+                                                      app.reportLocalized,
                                                   previewWireInsertion:
                                                       app.previewWireInsertion,
                                                   onConnect: app.connect,

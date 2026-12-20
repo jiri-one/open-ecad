@@ -52,7 +52,7 @@ Future<void> chooseTerminalTool(
   );
   if (sides == null || !owner.isDocumentCurrent(generation)) return;
   if (owner.activeSheetId != sheetId || owner.project != project) {
-    owner.reportStatus(l10n.projectOrSheetChangedSelectTheTerminal);
+    owner.reportLocalized(() => l10n.projectOrSheetChangedSelectTheTerminal);
     return;
   }
   owner.setTerminalTool(sides, strip: strip);
@@ -85,7 +85,7 @@ Future<bool?> editTerminalDirections(
               removed.contains(p.portId),
         ),
       )) {
-    owner.status = l10n.cannotRemoveAConnectedDirectionDisconnectIts;
+    owner.statusText = () => l10n.cannotRemoveAConnectedDirectionDisconnectIts;
     return false;
   }
   return owner.updateDevice(

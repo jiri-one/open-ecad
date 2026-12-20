@@ -93,7 +93,7 @@ Future<void> _mount(WidgetTester tester, EditorController app) async {
               previewWireInsertion: app.previewWireInsertion,
               onConnect: app.connect,
               onDeleteWire: app.deleteWire,
-              onPlacementError: app.reportStatus,
+              onPlacementError: app.reportLocalized,
             ),
       ),
     ),
@@ -383,6 +383,11 @@ void main() {
           expect(
             app.status,
             contains(english ? 'exclamation mark' : 'vykřičníku'),
+          );
+          Languages.current = english ? 'cs' : 'en';
+          expect(
+            app.status,
+            contains(english ? 'vykřičníku' : 'exclamation mark'),
           );
         }
         await tester.sendKeyEvent(LogicalKeyboardKey.delete);

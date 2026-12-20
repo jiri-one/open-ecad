@@ -304,7 +304,7 @@ class SchematicOccupancy {
       commands,
     );
     if (offset == null) {
-      throw FormatException(l10n.noFreeSpaceToTheRightOf);
+      throw LocalizedFormatException(() => l10n.noFreeSpaceToTheRightOf);
     }
     return offset;
   }
