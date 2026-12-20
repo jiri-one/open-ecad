@@ -3,6 +3,8 @@ import 'package:intl/intl.dart';
 
 part 'messages.g.dart';
 
+String symbolLabel(String key, String language) => _symbols[language]![key]!;
+
 abstract final class Languages {
   static Iterable<String> get supported => _messages.keys;
   static String resolve(String? locale) {

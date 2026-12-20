@@ -26,23 +26,23 @@ class PortDefinition {
 }
 
 enum SymbolCategory {
-  coils('Cívky a relé'),
-  contacts('Kontakty'),
-  switches('Spínače a ovladače'),
-  sensors('Snímače'),
-  protection('Jištění a ochrany'),
-  loads('Spotřebiče a pohony'),
-  measuring('Měřicí přístroje'),
-  power('Zdroje a transformátory'),
-  terminals('Svorky'),
-  plugs('Konektory'),
-  plc('Vstupy a výstupy PLC'),
-  potentials('Potenciály a pokračování'),
-  passive('Pasivní součástky'),
-  semiconductors('Polovodiče');
+  coils,
+  contacts,
+  switches,
+  sensors,
+  protection,
+  loads,
+  measuring,
+  power,
+  terminals,
+  plugs,
+  plc,
+  potentials,
+  passive,
+  semiconductors;
 
-  const SymbolCategory(this.label);
-  final String label;
+  String labelFor(String language) => symbolLabel('category_$name', language);
+  String get label => labelFor(Languages.current);
 }
 
 sealed class SymbolPrimitive {
@@ -76,7 +76,6 @@ class SymbolText extends SymbolPrimitive {
 class SymbolDefinition extends SymbolGeometry {
   SymbolDefinition({
     required this.kind,
-    required this.label,
     required this.prefix,
     required this.category,
     required super.width,
@@ -89,7 +88,8 @@ class SymbolDefinition extends SymbolGeometry {
 
   static const strokeWidth = .9;
   final DeviceKind kind;
-  final String label;
+  String labelFor(String language) => symbolLabel(kind.name, language);
+  String get label => labelFor(Languages.current);
   final String prefix;
   final SymbolCategory category;
   final int? poles;

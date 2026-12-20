@@ -28,68 +28,43 @@ void _coils(_Builder b) {
     if (side) b.rect(-6, -2, -3, 2);
   }
 
-  void relay(DeviceKind kind, String name, void Function() mark) {
+  void relay(DeviceKind kind, void Function() mark) {
     coil(side: true);
     mark();
-    b.add(kind, name, SymbolCategory.coils, 'K');
+    b.add(kind, SymbolCategory.coils, 'K');
   }
 
   coil();
-  b.add(DeviceKind.coil, 'Cívka relé', SymbolCategory.coils, 'K');
+  b.add(DeviceKind.coil, SymbolCategory.coils, 'K');
   coil();
   b
     ..rect(-6, -2, -3, 2, fill: true)
-    ..add(
-      DeviceKind.coilOff,
-      'Cívka časového relé se zpožděným odpadem',
-      SymbolCategory.coils,
-      'K',
-    );
+    ..add(DeviceKind.coilOff, SymbolCategory.coils, 'K');
   coil();
   b
     ..line(-3, 2, 3, -2)
-    ..add(
-      DeviceKind.valve,
-      'Cívka elektromagnetického ventilu',
-      SymbolCategory.coils,
-      'QM',
-    );
+    ..add(DeviceKind.valve, SymbolCategory.coils, 'QM');
   void delay() =>
       b
         ..line(-6, -2, -3, 2)
         ..line(-6, 2, -3, -2);
-  relay(DeviceKind.coilOn, 'Cívka časového relé se zpožděným přítahem', delay);
-  relay(
-    DeviceKind.coilOnOff,
-    'Cívka časového relé se zpožděným přítahem i odpadem',
-    () {
-      delay();
-      b.rect(-6, -2, -4.5, 2, fill: true);
-    },
-  );
-  relay(
-    DeviceKind.coilAc,
-    'Cívka relé na střídavý proud',
-    () => b.text(-4.5, 0, '~', 2.2),
-  );
-  relay(
-    DeviceKind.coilFast,
-    'Cívka rychločinného relé',
-    () => b.line(-6, 0, -3, 0),
-  );
+  relay(DeviceKind.coilOn, delay);
+  relay(DeviceKind.coilOnOff, () {
+    delay();
+    b.rect(-6, -2, -4.5, 2, fill: true);
+  });
+  relay(DeviceKind.coilAc, () => b.text(-4.5, 0, '~', 2.2));
+  relay(DeviceKind.coilFast, () => b.line(-6, 0, -3, 0));
   relay(
     DeviceKind.coilLatched,
-    'Cívka relé s mechanickou západkou',
     () => b.poly([(-3.5, -1.2), (-5.5, 0), (-3.5, 1.2)], closed: true),
   );
   relay(
     DeviceKind.coilLatching,
-    'Cívka bistabilního relé',
     () => b.poly([(-5.5, 1), (-4.5, 1), (-4.5, -1), (-3.5, -1)]),
   );
   relay(
     DeviceKind.coilLed,
-    'Cívka relé s LED',
     () =>
         b
           ..circle(-4.5, 0, 1)
@@ -98,7 +73,6 @@ void _coils(_Builder b) {
   );
   relay(
     DeviceKind.coilResonance,
-    'Cívka rezonančního relé',
     () =>
         b
           ..line(-5.2, -1.4, -5.2, .4)
@@ -108,12 +82,10 @@ void _coils(_Builder b) {
   );
   relay(
     DeviceKind.coilThermal,
-    'Cívka tepelného relé',
     () => b.poly([(-5, -2), (-5, -.8), (-4, -.8), (-4, .8), (-5, .8), (-5, 2)]),
   );
   relay(
     DeviceKind.coilIndicator,
-    'Cívka relé s ukazatelem stavu',
     () =>
         b
           ..circle(-4.5, 0, 1)
@@ -121,7 +93,6 @@ void _coils(_Builder b) {
   );
   relay(
     DeviceKind.coilFlashing,
-    'Cívka blikacího relé',
     () => b.poly([
       (-5.7, .8),
       (-5.1, .8),
@@ -133,72 +104,48 @@ void _coils(_Builder b) {
   );
   relay(
     DeviceKind.coilSuppressor,
-    'Cívka relé s ochrannou diodou',
     () =>
         b
           ..diode(const Vec2(-4.5, 0), const Vec2(0, -1))
           ..line(-4.5, -2, -4.5, 2),
   );
-  relay(
-    DeviceKind.coilRemanence,
-    'Cívka remanentního relé',
-    () => b.line(-6, 2, -3, -2),
-  );
-  relay(
-    DeviceKind.coilPolarized,
-    'Cívka polarizovaného relé',
-    () => b.rect(-6, -2, -4.5, 2, fill: true),
-  );
+  relay(DeviceKind.coilRemanence, () => b.line(-6, 2, -3, -2));
+  relay(DeviceKind.coilPolarized, () => b.rect(-6, -2, -4.5, 2, fill: true));
   relay(
     DeviceKind.coilAcResistant,
-    'Cívka relé necitlivého na střídavý proud',
     () =>
         b
           ..rect(-6, -2, -3, -1.2, fill: true)
           ..rect(-6, 1.2, -3, 2, fill: true),
   );
-  relay(
-    DeviceKind.coilClock,
-    'Elektronické spínací hodiny',
-    () => b.clock(-4.5, 1.1),
-  );
+  relay(DeviceKind.coilClock, () => b.clock(-4.5, 1.1));
 
-  for (final (kind, name, t) in [
-    (DeviceKind.relayOvervoltage, 'Nadpěťové relé', 'U>'),
-    (DeviceKind.relayUndervoltage, 'Podpěťové relé', 'U<'),
+  for (final (kind, t) in [
+    (DeviceKind.relayOvervoltage, 'U>'),
+    (DeviceKind.relayUndervoltage, 'U<'),
   ]) {
     coil();
     b
       ..rect(-7, -2, -3, 2)
       ..text(-5, 0, t, 1.5)
-      ..add(kind, name, SymbolCategory.coils, 'K');
+      ..add(kind, SymbolCategory.coils, 'K');
   }
   coil();
   b
     ..circle(0, 0, 1.6)
     ..text(0, 0, 'M', 1.6)
-    ..add(
-      DeviceKind.coilMotorOperator,
-      'Motorový pohon jističe',
-      SymbolCategory.coils,
-      'Q',
-    );
+    ..add(DeviceKind.coilMotorOperator, SymbolCategory.coils, 'Q');
   b
     ..rect(-3, 0, 27, 12)
     ..text(12, 3.8, 'U< U>', 2)
     ..text(12, 8.4, 'f< f>', 2)
     ..row(-4, ['L1', 'L2', 'L3', 'N'], from: 0)
-    ..add(
-      DeviceKind.relayGridProtection,
-      'Síťová ochrana napětí a frekvence',
-      SymbolCategory.measuring,
-      'K',
-    );
+    ..add(DeviceKind.relayGridProtection, SymbolCategory.measuring, 'K');
 
-  for (final (kind, name) in [
-    (DeviceKind.counterPulse, 'Čítač impulzů'),
-    (DeviceKind.counterPreset, 'Čítač impulzů s ručním nulováním'),
-    (DeviceKind.counterReset, 'Čítač impulzů s elektrickým nulováním'),
+  for (final kind in [
+    DeviceKind.counterPulse,
+    DeviceKind.counterPreset,
+    DeviceKind.counterReset,
   ]) {
     coil();
     b
@@ -217,11 +164,11 @@ void _coils(_Builder b) {
         ..text(8, 0, 'R', 1.6)
         ..pin(8, -4, 'R1')
         ..pin(8, 4, 'R2');
-    b.add(kind, name, SymbolCategory.coils, 'K');
+    b.add(kind, SymbolCategory.coils, 'K');
   }
-  for (final (kind, name, stages) in [
-    (DeviceKind.counter1stage, 'Čítač s jednou předvolbou', 1),
-    (DeviceKind.counter2stage, 'Čítač se dvěma předvolbami', 2),
+  for (final (kind, stages) in [
+    (DeviceKind.counter1stage, 1),
+    (DeviceKind.counter2stage, 2),
   ]) {
     b
       ..rect(-4, -4, 12 + stages * 24.0, 4)
@@ -239,17 +186,17 @@ void _coils(_Builder b) {
         x: 16,
         from: 4,
       )
-      ..add(kind, name, SymbolCategory.coils, 'K');
+      ..add(kind, SymbolCategory.coils, 'K');
   }
 }
 
 void _terminals(_Builder b) {
-  for (final (kind, name) in [
-    (DeviceKind.terminal, 'Svorka'),
-    (DeviceKind.termPe, 'Ochranná svorka PE'),
-    (DeviceKind.termN, 'Svorka N'),
-    (DeviceKind.termDisc, 'Rozpojovací svorka'),
-    (DeviceKind.termFuse, 'Pojistková svorka'),
+  for (final kind in [
+    DeviceKind.terminal,
+    DeviceKind.termPe,
+    DeviceKind.termN,
+    DeviceKind.termDisc,
+    DeviceKind.termFuse,
   ]) {
     if (kind == DeviceKind.termDisc) {
       b
@@ -284,7 +231,7 @@ void _terminals(_Builder b) {
     b
       ..pin(0, -4, '1', 'top')
       ..pin(0, 4, '2', 'bottom');
-    b.add(kind, name, SymbolCategory.terminals, 'X');
+    b.add(kind, SymbolCategory.terminals, 'X');
   }
   b
     ..line(-4, -4, -4, -2)
@@ -300,12 +247,7 @@ void _terminals(_Builder b) {
     ..pin(4, -4, '2', 'bottom')
     ..pin(-4, 4, '3', 'left')
     ..pin(4, 4, '4', 'right')
-    ..add(
-      DeviceKind.termFour,
-      'Čtyřvodičová svorka',
-      SymbolCategory.terminals,
-      'X',
-    );
+    ..add(DeviceKind.termFour, SymbolCategory.terminals, 'X');
 
   b
     ..line(0, -4, 0, -1.6)
@@ -313,28 +255,23 @@ void _terminals(_Builder b) {
     ..rect(-.5, -.8, .5, 1.6, fill: true)
     ..line(0, 1.6, 0, 4)
     ..pair('1', '1')
-    ..add(
-      DeviceKind.plugPair,
-      'Spojený kolík a dutinka konektoru',
-      SymbolCategory.plugs,
-      'X',
-    );
+    ..add(DeviceKind.plugPair, SymbolCategory.plugs, 'X');
   b
     ..rect(-.5, -1.6, .5, .8, fill: true)
     ..line(0, .8, 0, 4)
     ..pin(0, 4, '1')
-    ..add(DeviceKind.plugM, 'Kolík konektoru', SymbolCategory.plugs, 'X');
+    ..add(DeviceKind.plugM, SymbolCategory.plugs, 'X');
   b
     ..line(0, -4, 0, -1.6)
     ..arc(0, 0, 1.6, 180, 360)
     ..pin(0, -4, '1')
-    ..add(DeviceKind.plugF, 'Dutinka konektoru', SymbolCategory.plugs, 'X');
+    ..add(DeviceKind.plugF, SymbolCategory.plugs, 'X');
 
-  for (final (kind, name, address, input, analog) in [
-    (DeviceKind.plcIn, 'Digitální vstup PLC', 'I0.0', true, false),
-    (DeviceKind.plcOut, 'Digitální výstup PLC', 'Q0.0', false, false),
-    (DeviceKind.plcAi, 'Analogový vstup PLC', 'IW64', true, true),
-    (DeviceKind.plcAo, 'Analogový výstup PLC', 'QW64', false, true),
+  for (final (kind, address, input, analog) in [
+    (DeviceKind.plcIn, 'I0.0', true, false),
+    (DeviceKind.plcOut, 'Q0.0', false, false),
+    (DeviceKind.plcAi, 'IW64', true, true),
+    (DeviceKind.plcAo, 'QW64', false, true),
   ]) {
     final y = input ? 4.8 : -4.8;
     b
@@ -350,7 +287,7 @@ void _terminals(_Builder b) {
     b
       ..text(0, input ? 3.2 : -2.8, address, 2)
       ..pin(0, input ? -4 : 4, address, 'io')
-      ..add(kind, name, SymbolCategory.plc, 'A');
+      ..add(kind, SymbolCategory.plc, 'A');
   }
 
   const channels = ['0', '1', '2', '3', '4', '5', '6', '7'];
@@ -362,9 +299,6 @@ void _terminals(_Builder b) {
       ..row(12, input ? ['L+', 'M'] : channels, from: 6)
       ..add(
         input ? DeviceKind.plcDi8 : DeviceKind.plcDo8,
-        input
-            ? 'Karta PLC s osmi digitálními vstupy'
-            : 'Karta PLC s osmi digitálními výstupy',
         SymbolCategory.plc,
         'A',
       );
@@ -384,13 +318,7 @@ void _terminals(_Builder b) {
       ..line(0, 0, 0, 4)
       ..poly([(-1.2, 0), (1.2, 0), (0, 2)], fill: true)
       ..pin(0, 4, value, 'out')
-      ..add(
-        kind,
-        kind == DeviceKind.pot ? 'Vlastní potenciál' : 'Potenciál $value',
-        SymbolCategory.potentials,
-        '',
-        defaultLabel: value,
-      );
+      ..add(kind, SymbolCategory.potentials, '', defaultLabel: value);
   }
   b
     ..line(0, -4, 0, 0)
@@ -398,29 +326,16 @@ void _terminals(_Builder b) {
     ..line(-1.6, 1, 1.6, 1)
     ..line(-.7, 2, .7, 2)
     ..pin(0, -4, 'PE', 'in')
-    ..add(
-      DeviceKind.earth,
-      'Ochranné uzemnění',
-      SymbolCategory.potentials,
-      '',
-      defaultLabel: 'PE',
-    );
+    ..add(DeviceKind.earth, SymbolCategory.potentials, '', defaultLabel: 'PE');
   b
     ..line(0, 0, 0, 2.6)
     ..poly([(-1.5, 1.2), (0, 2.7), (1.5, 1.2)])
     ..pin(0, 0, '1', 'in')
-    ..add(
-      DeviceKind.intr,
-      'Přerušovací bod',
-      SymbolCategory.potentials,
-      '',
-      defaultLabel: '1',
-    );
+    ..add(DeviceKind.intr, SymbolCategory.potentials, '', defaultLabel: '1');
 }
 
 void _sensors(_Builder b) {
-  void add(DeviceKind kind, String name) =>
-      b.add(kind, name, SymbolCategory.sensors, 'B');
+  void add(DeviceKind kind) => b.add(kind, SymbolCategory.sensors, 'B');
   void inductive() => b.winding(-1, 2, 2);
   void capacitive() =>
       b
@@ -452,46 +367,21 @@ void _sensors(_Builder b) {
         ..line(-1, 2.2, 3.6, 2.2)
         ..arrow(4, 2.2, 1, 0, .8);
   void magnet() => b.rect(.2, 1, 1.8, 3.4, fill: true);
-  for (final (kind, name, outputs, mark) in [
-    (DeviceKind.proxInd2, 'Indukční snímač dvouvodičový', 0, inductive),
-    (DeviceKind.proxInd3, 'Indukční snímač třívodičový', 1, inductive),
-    (DeviceKind.proxCap2, 'Kapacitní snímač dvouvodičový', 0, capacitive),
-    (DeviceKind.proxCap3, 'Kapacitní snímač třívodičový', 1, capacitive),
-    (DeviceKind.proxMag, 'Magnetický snímač', 1, magnet),
-    (DeviceKind.touch2, 'Dotykový snímač dvouvodičový', 0, touch),
-    (DeviceKind.touch3, 'Dotykový snímač třívodičový', 1, touch),
-    (
-      DeviceKind.photoRetro3,
-      'Optický snímač s odrazkou, třívodičový',
-      1,
-      retro,
-    ),
-    (
-      DeviceKind.photoRetro4,
-      'Optický snímač s odrazkou, čtyřvodičový',
-      2,
-      retro,
-    ),
-    (
-      DeviceKind.photoDiffuse3,
-      'Difuzní optický snímač třívodičový',
-      1,
-      diffuse,
-    ),
-    (
-      DeviceKind.photoDiffuse4,
-      'Difuzní optický snímač čtyřvodičový',
-      2,
-      diffuse,
-    ),
-    (DeviceKind.photoTx, 'Vysílač světelné závory', 0, transmitter),
-    (DeviceKind.photoRx3, 'Přijímač světelné závory, třívodičový', 1, receiver),
-    (
-      DeviceKind.photoRx4,
-      'Přijímač světelné závory, čtyřvodičový',
-      2,
-      receiver,
-    ),
+  for (final (kind, outputs, mark) in [
+    (DeviceKind.proxInd2, 0, inductive),
+    (DeviceKind.proxInd3, 1, inductive),
+    (DeviceKind.proxCap2, 0, capacitive),
+    (DeviceKind.proxCap3, 1, capacitive),
+    (DeviceKind.proxMag, 1, magnet),
+    (DeviceKind.touch2, 0, touch),
+    (DeviceKind.touch3, 1, touch),
+    (DeviceKind.photoRetro3, 1, retro),
+    (DeviceKind.photoRetro4, 2, retro),
+    (DeviceKind.photoDiffuse3, 1, diffuse),
+    (DeviceKind.photoDiffuse4, 2, diffuse),
+    (DeviceKind.photoTx, 0, transmitter),
+    (DeviceKind.photoRx3, 1, receiver),
+    (DeviceKind.photoRx4, 2, receiver),
   ]) {
     b
       ..rect(-3, -5, 8, 5)
@@ -518,12 +408,9 @@ void _sensors(_Builder b) {
         ..line(6, -2, 7.4, -3.2);
     }
     b.pin(0, 8, 'BU');
-    add(kind, name);
+    add(kind);
   }
-  for (final (kind, name) in [
-    (DeviceKind.photoThru3, 'Světelná závora třívodičová'),
-    (DeviceKind.photoThru4, 'Světelná závora čtyřvodičová'),
-  ]) {
+  for (final kind in [DeviceKind.photoThru3, DeviceKind.photoThru4]) {
     b
       ..rect(-3, -5, 4, 5)
       ..poly([(.5, -3.8), (2.1, -2.2), (.5, -.6), (-1.1, -2.2)], closed: true)
@@ -549,7 +436,7 @@ void _sensors(_Builder b) {
       b
         ..line(16, 4, 20, 4)
         ..pin(20, 4, 'WH');
-    add(kind, name);
+    add(kind);
   }
   b
     ..rect(-4, -4, 20, 4)
@@ -566,12 +453,7 @@ void _sensors(_Builder b) {
   }
   b
     ..row(8, ['11', '12', '14'], from: 4)
-    ..add(
-      DeviceKind.tempController,
-      'Regulátor teploty',
-      SymbolCategory.sensors,
-      'K',
-    );
+    ..add(DeviceKind.tempController, SymbolCategory.sensors, 'K');
 }
 
 void _electronics(_Builder b) {
@@ -582,7 +464,7 @@ void _electronics(_Builder b) {
   b
     ..pin(0, -4, '1')
     ..pin(0, 4, '2');
-  b.add(DeviceKind.res, 'Rezistor', SymbolCategory.passive, 'R');
+  b.add(DeviceKind.res, SymbolCategory.passive, 'R');
 
   b
     ..line(0, -4, 0, -0.8)
@@ -592,7 +474,7 @@ void _electronics(_Builder b) {
   b
     ..pin(0, -4, '1')
     ..pin(0, 4, '2');
-  b.add(DeviceKind.cap, 'Kondenzátor', SymbolCategory.passive, 'C');
+  b.add(DeviceKind.cap, SymbolCategory.passive, 'C');
 
   b
     ..line(0, -4, 0, -1.5)
@@ -603,7 +485,7 @@ void _electronics(_Builder b) {
   b
     ..pin(0, -4, 'A')
     ..pin(0, 4, 'K');
-  b.add(DeviceKind.diode, 'Dioda', SymbolCategory.semiconductors, 'R');
+  b.add(DeviceKind.diode, SymbolCategory.semiconductors, 'R');
 
   b
     ..line(0, -4, 0, -1.5)
@@ -618,12 +500,7 @@ void _electronics(_Builder b) {
   b
     ..pin(0, -4, 'A')
     ..pin(0, 4, 'K');
-  b.add(
-    DeviceKind.led,
-    'Svítivá dioda LED',
-    SymbolCategory.semiconductors,
-    'P',
-  );
+  b.add(DeviceKind.led, SymbolCategory.semiconductors, 'P');
 
   b
     ..line(0, -4, 0, -3)
@@ -634,7 +511,7 @@ void _electronics(_Builder b) {
   b
     ..pin(0, -4, '1')
     ..pin(0, 4, '2');
-  b.add(DeviceKind.inductor, 'Induktor', SymbolCategory.passive, 'R');
+  b.add(DeviceKind.inductor, SymbolCategory.passive, 'R');
 
   b
     ..line(0, -4, 0, -3)
@@ -647,7 +524,7 @@ void _electronics(_Builder b) {
   b
     ..pin(0, -4, '1')
     ..pin(0, 4, '2');
-  b.add(DeviceKind.varistor, 'Varistor', SymbolCategory.passive, 'R');
+  b.add(DeviceKind.varistor, SymbolCategory.passive, 'R');
 
   b
     ..line(0, -4, 0, -3)
@@ -660,7 +537,7 @@ void _electronics(_Builder b) {
     ..pin(0, -4, '1')
     ..pin(4, 0, '2')
     ..pin(0, 4, '3');
-  b.add(DeviceKind.potentiometer, 'Potenciometr', SymbolCategory.passive, 'R');
+  b.add(DeviceKind.potentiometer, SymbolCategory.passive, 'R');
 
   void diodeBody() {
     b
@@ -677,12 +554,7 @@ void _electronics(_Builder b) {
   b
     ..pin(0, -4, '+')
     ..pin(0, 4, '-');
-  b.add(
-    DeviceKind.capPol,
-    'Polarizovaný kondenzátor',
-    SymbolCategory.passive,
-    'C',
-  );
+  b.add(DeviceKind.capPol, SymbolCategory.passive, 'C');
 
   diodeBody();
   b
@@ -693,7 +565,7 @@ void _electronics(_Builder b) {
   b
     ..pin(0, -4, 'A')
     ..pin(0, 4, 'K');
-  b.add(DeviceKind.zener, 'Zenerova dioda', SymbolCategory.semiconductors, 'R');
+  b.add(DeviceKind.zener, SymbolCategory.semiconductors, 'R');
 
   diodeBody();
   b
@@ -706,12 +578,9 @@ void _electronics(_Builder b) {
   b
     ..pin(0, -4, 'A')
     ..pin(0, 4, 'K');
-  b.add(DeviceKind.photodiode, 'Fotodioda', SymbolCategory.semiconductors, 'B');
+  b.add(DeviceKind.photodiode, SymbolCategory.semiconductors, 'B');
 
-  for (final (key, name, pnp) in [
-    (DeviceKind.npn, 'Tranzistor NPN', false),
-    (DeviceKind.pnp, 'Tranzistor PNP', true),
-  ]) {
+  for (final (key, pnp) in [(DeviceKind.npn, false), (DeviceKind.pnp, true)]) {
     b
       ..circle(0, 0, 3.2)
       ..line(-4, 0, -1.2, 0)
@@ -730,7 +599,7 @@ void _electronics(_Builder b) {
       ..pin(-4, 0, 'B')
       ..pin(0, -4, 'C')
       ..pin(0, 4, 'E');
-    b.add(key, name, SymbolCategory.semiconductors, 'K');
+    b.add(key, SymbolCategory.semiconductors, 'K');
   }
   b
     ..circle(0, 0, 3.2)
@@ -751,12 +620,7 @@ void _electronics(_Builder b) {
     ..pin(-4, 0, 'G')
     ..pin(0, -4, 'D')
     ..pin(0, 4, 'S');
-  b.add(
-    DeviceKind.nmos,
-    'Tranzistor MOSFET s kanálem N',
-    SymbolCategory.semiconductors,
-    'K',
-  );
+  b.add(DeviceKind.nmos, SymbolCategory.semiconductors, 'K');
 
   diodeBody();
   b
@@ -767,7 +631,7 @@ void _electronics(_Builder b) {
     ..pin(0, -4, 'A')
     ..pin(0, 4, 'K')
     ..pin(4, 4, 'G');
-  b.add(DeviceKind.thyristor, 'Tyristor', SymbolCategory.semiconductors, 'Q');
+  b.add(DeviceKind.thyristor, SymbolCategory.semiconductors, 'Q');
 
   b
     ..line(0, -4, 0, -1.5)
@@ -782,7 +646,7 @@ void _electronics(_Builder b) {
     ..pin(0, -4, 'A1')
     ..pin(0, 4, 'A2')
     ..pin(4, 4, 'G');
-  b.add(DeviceKind.triac, 'Triak', SymbolCategory.semiconductors, 'Q');
+  b.add(DeviceKind.triac, SymbolCategory.semiconductors, 'Q');
 
   b
     ..line(0, -4, 0, -3)
@@ -795,7 +659,7 @@ void _electronics(_Builder b) {
   b
     ..pin(0, -4, '1')
     ..pin(0, 4, '2');
-  b.add(DeviceKind.ntc, 'Termistor NTC', SymbolCategory.passive, 'R');
+  b.add(DeviceKind.ntc, SymbolCategory.passive, 'R');
 
   b
     ..line(0, -4, 0, -3)
@@ -808,7 +672,7 @@ void _electronics(_Builder b) {
   b
     ..pin(0, -4, '1')
     ..pin(0, 4, '2');
-  b.add(DeviceKind.ldr, 'Fotorezistor LDR', SymbolCategory.passive, 'R');
+  b.add(DeviceKind.ldr, SymbolCategory.passive, 'R');
 
   b
     ..dash(-7, -5.5, 7, -5.5)
@@ -836,7 +700,7 @@ void _electronics(_Builder b) {
     ..pin(-4, 8, 'K')
     ..pin(4, -8, 'C')
     ..pin(4, 8, 'E');
-  b.add(DeviceKind.optocoupler, 'Optočlen', SymbolCategory.semiconductors, 'K');
+  b.add(DeviceKind.optocoupler, SymbolCategory.semiconductors, 'K');
 
   b.rect(-4, -4, 4, 4);
   b
@@ -855,10 +719,5 @@ void _electronics(_Builder b) {
     ..pin(8, 0, '~2')
     ..pin(0, -8, '+')
     ..pin(0, 8, '-');
-  b.add(
-    DeviceKind.bridgeRect,
-    'Blok můstkového usměrňovače',
-    SymbolCategory.semiconductors,
-    'T',
-  );
+  b.add(DeviceKind.bridgeRect, SymbolCategory.semiconductors, 'T');
 }

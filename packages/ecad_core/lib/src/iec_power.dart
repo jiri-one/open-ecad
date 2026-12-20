@@ -46,23 +46,23 @@ extension _MotorDrawing on _Builder {
 }
 
 void _loads(_Builder b) {
-  void load(DeviceKind kind, String label, String prefix) =>
-      b.add(kind, label, SymbolCategory.loads, prefix);
+  void load(DeviceKind kind, String prefix) =>
+      b.add(kind, SymbolCategory.loads, prefix);
   b
     ..motor3('3~', false)
     ..row(-4, ['U1', 'V1', 'W1'])
     ..earth();
-  load(DeviceKind.motor, 'Třífázový motor', 'M');
+  load(DeviceKind.motor, 'M');
   b
     ..motor1('1~')
     ..line(16, -4, 16, 8)
     ..line(16, 8, 9, 8)
     ..row(-4, ['L', 'N', 'PE']);
-  load(DeviceKind.motor1, 'Jednofázový motor', 'M');
+  load(DeviceKind.motor1, 'M');
   b
     ..motor1('=')
     ..row(-4, ['A1', 'A2']);
-  load(DeviceKind.motorDc, 'Stejnosměrný motor', 'M');
+  load(DeviceKind.motorDc, 'M');
 
   void lamp(double x, {double y = 0, double radius = 2.5}) {
     final d = radius / math.sqrt2;
@@ -77,7 +77,7 @@ void _loads(_Builder b) {
     ..line(0, -4, 0, -2.5)
     ..line(0, 2.5, 0, 4)
     ..pair('X1', 'X2');
-  load(DeviceKind.lamp, 'Signálka', 'P');
+  load(DeviceKind.lamp, 'P');
   b
     ..line(0, -4, 0, 4)
     ..line(0, 4, 5, 4)
@@ -86,14 +86,14 @@ void _loads(_Builder b) {
     ..line(16, 4, 11, 4)
     ..row(-4, ['L', 'N', 'PE']);
   lamp(8, y: 4, radius: 3);
-  load(DeviceKind.luminaire, 'Svítidlo s ochranným vodičem', 'E');
+  load(DeviceKind.luminaire, 'E');
   b
     ..line(0, -4, 0, -2)
     ..rect(-2.5, -2, 2.5, .5)
     ..arc(0, .5, 2.5, 0, 180)
     ..line(0, 3, 0, 4)
     ..pair('1', '2');
-  load(DeviceKind.horn, 'Houkačka', 'P');
+  load(DeviceKind.horn, 'P');
   lamp(0);
   b
     ..line(0, -4, 0, -2.5)
@@ -107,7 +107,7 @@ void _loads(_Builder b) {
     (5.2, 0.6),
   ]);
   b.pair('X1', 'X2');
-  b.add(DeviceKind.lampFlash, 'Blikající signálka', SymbolCategory.loads, 'P');
+  b.add(DeviceKind.lampFlash, SymbolCategory.loads, 'P');
 
   lamp(3);
   b
@@ -115,12 +115,7 @@ void _loads(_Builder b) {
     ..line(0, -4, 0, -2.5)
     ..line(0, 2.5, 0, 4);
   b.pair('X1', 'X2');
-  b.add(
-    DeviceKind.lampTrafo,
-    'Signálka s transformátorem',
-    SymbolCategory.loads,
-    'P',
-  );
+  b.add(DeviceKind.lampTrafo, SymbolCategory.loads, 'P');
 
   lamp(0);
   b
@@ -129,7 +124,7 @@ void _loads(_Builder b) {
     ..arc(0, 0, 3.6, 200, 330)
     ..arrow(3.4, -1.6, 0.5, 0.9, 0.9);
   b.pair('X1', 'X2');
-  b.add(DeviceKind.beacon, 'Otočný maják', SymbolCategory.loads, 'P');
+  b.add(DeviceKind.beacon, SymbolCategory.loads, 'P');
 
   b
     ..line(0, -4, 0, -2)
@@ -137,7 +132,7 @@ void _loads(_Builder b) {
     ..rect(0, -2, 1.5, 2)
     ..poly([(1.5, -2), (4, -3.5), (4, 3.5), (1.5, 2)]);
   b.pair('1', '2');
-  b.add(DeviceKind.siren, 'Siréna', SymbolCategory.loads, 'P');
+  b.add(DeviceKind.siren, SymbolCategory.loads, 'P');
 
   b
     ..line(0, -4, 0, 4)
@@ -145,7 +140,7 @@ void _loads(_Builder b) {
     ..line(0, 2.5, 1, 2.5)
     ..arc(1, 0, 2.5, 270, 450);
   b.pair('1', '2');
-  b.add(DeviceKind.buzzer, 'Bzučák', SymbolCategory.loads, 'P');
+  b.add(DeviceKind.buzzer, SymbolCategory.loads, 'P');
 
   b.motor1('=');
   b
@@ -157,35 +152,20 @@ void _loads(_Builder b) {
     ..pin(8, -4, 'A2')
     ..pin(16, -4, 'E1')
     ..pin(20, -4, 'E2');
-  b.add(
-    DeviceKind.motorDcShunt,
-    'Stejnosměrný derivační motor',
-    SymbolCategory.loads,
-    'M',
-  );
+  b.add(DeviceKind.motorDcShunt, SymbolCategory.loads, 'M');
 
   b
     ..motor3('EC', false)
     ..pin(0, -4, 'U')
     ..pin(8, -4, 'V')
     ..pin(16, -4, 'W');
-  b.add(
-    DeviceKind.motorEc,
-    'Elektronicky komutovaný motor (EC)',
-    SymbolCategory.loads,
-    'M',
-  );
+  b.add(DeviceKind.motorEc, SymbolCategory.loads, 'M');
 
   b.motor1('1~');
   b
     ..pin(0, -4, '1')
     ..pin(8, -4, '2');
-  b.add(
-    DeviceKind.motor1TwoLeads,
-    'Jednofázový motor se dvěma vývody',
-    SymbolCategory.loads,
-    'M',
-  );
+  b.add(DeviceKind.motor1TwoLeads, SymbolCategory.loads, 'M');
 
   b
     ..motor1('1~')
@@ -193,12 +173,7 @@ void _loads(_Builder b) {
   b
     ..pin(0, -4, '1')
     ..pin(8, -4, '2');
-  b.add(
-    DeviceKind.motor1Series,
-    'Jednofázový sériový motor (univerzální)',
-    SymbolCategory.loads,
-    'M',
-  );
+  b.add(DeviceKind.motor1Series, SymbolCategory.loads, 'M');
 
   b
     ..motor1('1~')
@@ -211,12 +186,7 @@ void _loads(_Builder b) {
     ..pin(8, -4, '2')
     ..pin(16, -4, '3')
     ..pin(24, -4, '4');
-  b.add(
-    DeviceKind.motor1Aux,
-    'Jednofázový motor s pomocným vinutím',
-    SymbolCategory.loads,
-    'M',
-  );
+  b.add(DeviceKind.motor1Aux, SymbolCategory.loads, 'M');
 
   b
     ..motor1('1~')
@@ -224,7 +194,7 @@ void _loads(_Builder b) {
   b
     ..pin(0, -4, '1')
     ..pin(8, -4, '2');
-  b.add(DeviceKind.fan1, 'Jednofázový ventilátor', SymbolCategory.loads, 'M');
+  b.add(DeviceKind.fan1, SymbolCategory.loads, 'M');
 
   b
     ..motor3('3~', true)
@@ -236,12 +206,7 @@ void _loads(_Builder b) {
     ..pin(0, 20, 'U2')
     ..pin(8, 20, 'V2')
     ..pin(16, 20, 'W2');
-  b.add(
-    DeviceKind.motor3SixLeads,
-    'Třífázový motor se šesti vývody',
-    SymbolCategory.loads,
-    'M',
-  );
+  b.add(DeviceKind.motor3SixLeads, SymbolCategory.loads, 'M');
 
   b
     ..motor3('3~', false)
@@ -253,12 +218,7 @@ void _loads(_Builder b) {
     ..pin(0, -4, 'U')
     ..pin(8, -4, 'V')
     ..pin(16, -4, 'W');
-  b.add(
-    DeviceKind.motor3Series,
-    'Třífázový sériový motor',
-    SymbolCategory.loads,
-    'M',
-  );
+  b.add(DeviceKind.motor3Series, SymbolCategory.loads, 'M');
 
   b
     ..motor3('3~', true)
@@ -271,12 +231,7 @@ void _loads(_Builder b) {
     ..pin(0, 20, 'K')
     ..pin(8, 20, 'L')
     ..pin(16, 20, 'M');
-  b.add(
-    DeviceKind.motor3Slip,
-    'Třífázový motor s kroužkovou kotvou',
-    SymbolCategory.loads,
-    'M',
-  );
+  b.add(DeviceKind.motor3Slip, SymbolCategory.loads, 'M');
 
   b
     ..motor3('3~', false)
@@ -288,12 +243,7 @@ void _loads(_Builder b) {
     ..pin(0, -4, 'U')
     ..pin(8, -4, 'V')
     ..pin(16, -4, 'W');
-  b.add(
-    DeviceKind.motor3Linear,
-    'Třífázový lineární motor',
-    SymbolCategory.loads,
-    'M',
-  );
+  b.add(DeviceKind.motor3Linear, SymbolCategory.loads, 'M');
 
   b
     ..motor3('3~', false)
@@ -303,7 +253,7 @@ void _loads(_Builder b) {
     ..pin(0, -4, 'U')
     ..pin(8, -4, 'V')
     ..pin(16, -4, 'W');
-  b.add(DeviceKind.fan3, 'Třífázový ventilátor', SymbolCategory.loads, 'M');
+  b.add(DeviceKind.fan3, SymbolCategory.loads, 'M');
 
   b
     ..motor3('3~', true)
@@ -316,12 +266,7 @@ void _loads(_Builder b) {
     ..pin(0, 20, 'U2')
     ..pin(8, 20, 'V2')
     ..pin(16, 20, 'W2');
-  b.add(
-    DeviceKind.fan3SixLeads,
-    'Třífázový ventilátor se šesti vývody',
-    SymbolCategory.loads,
-    'M',
-  );
+  b.add(DeviceKind.fan3SixLeads, SymbolCategory.loads, 'M');
 
   void coil() =>
       b
@@ -334,7 +279,7 @@ void _loads(_Builder b) {
     ..line(-5, -2, -5, 2)
     ..line(-5, 0, -3, 0)
     ..pair('BD1', 'BD2');
-  load(DeviceKind.brake, 'Elektromagnetická brzda', 'Q');
+  load(DeviceKind.brake, 'Q');
   coil();
   b
     ..line(-3, 0, -4.5, 0)
@@ -342,13 +287,13 @@ void _loads(_Builder b) {
     ..line(-5.5, -1.5, -5.5, 1.5)
     ..line(-5.5, 0, -7, 0)
     ..pair('1', '2');
-  load(DeviceKind.clutch, 'Elektromagnetická spojka', 'Q');
+  load(DeviceKind.clutch, 'Q');
   coil();
   b
     ..line(-3, 0, -5, 0)
     ..poly([(-5, -1), (-6, 0), (-5, 1)], closed: true)
     ..pair('1', '2');
-  load(DeviceKind.solenoid, 'Ovládací elektromagnet', 'M');
+  load(DeviceKind.solenoid, 'M');
   b
     ..line(0, -4, 0, -3)
     ..rect(-2, -3, 2, 3)
@@ -357,7 +302,7 @@ void _loads(_Builder b) {
   for (final y in [-1.5, 0.0, 1.5]) {
     b.line(-2, y + 1, 2, y - 1);
   }
-  load(DeviceKind.heater, 'Topné těleso', 'E');
+  load(DeviceKind.heater, 'E');
 
   b
     ..rect(-3, 0, 27, 12)
@@ -366,20 +311,20 @@ void _loads(_Builder b) {
     ..text(20, 8.5, '~', 3.5)
     ..row(-4, ['L1', 'L2', 'L3', 'PE'], from: 0)
     ..row(16, ['U', 'V', 'W'], from: 12);
-  load(DeviceKind.vfd, 'Frekvenční měnič', 'T');
+  load(DeviceKind.vfd, 'T');
   b
     ..rect(-3, 0, 19, 12)
     ..poly([(0, 9), (5, 9), (13, 3), (16, 3)])
     ..row(-4, ['1L1', '3L2', '5L3'], from: 0)
     ..row(16, ['2T1', '4T2', '6T3'], from: 12);
-  load(DeviceKind.softstarter, 'Softstartér', 'Q');
+  load(DeviceKind.softstarter, 'Q');
   b
     ..arc(8, 2, 9, 0, 180)
     ..line(0, -4, 0, 4)
     ..line(8, -4, 8, 6)
     ..line(16, -4, 16, 4)
     ..row(-4, ['L', 'N', 'PE']);
-  load(DeviceKind.socket, 'Zásuvka s ochranným kontaktem', 'X');
+  load(DeviceKind.socket, 'X');
   const five = ['L1', 'L2', 'L3', 'N', 'PE'];
   b
     ..arc(16, 2, 18, 0, 180)
@@ -388,39 +333,39 @@ void _loads(_Builder b) {
   for (final x in [0.0, 8.0, 16.0, 24.0, 32.0]) {
     b.line(x, -4, x, x == 16 ? 6 : 4);
   }
-  load(DeviceKind.socket3, 'Třífázová zásuvka', 'X');
+  load(DeviceKind.socket3, 'X');
   b
     ..rect(-3, 0, 35, 10)
     ..row(-4, five, from: 0);
   for (final x in [6.0, 14.0, 22.0]) {
     b.line(x - 3, 10, x + 3, 0);
   }
-  load(DeviceKind.heater3, 'Třífázové topné těleso', 'E');
+  load(DeviceKind.heater3, 'E');
   b
     ..rect(-3, 0, 19, 10)
     ..circle(8, 5, 3.5)
     ..text(8, 5, 'M', 3)
     ..row(-4, ['1', '2', '3'], from: 0);
-  load(DeviceKind.actuator, 'Motorový pohon ventilu', 'M');
+  load(DeviceKind.actuator, 'M');
 }
 
 void _meters(_Builder b) {
-  for (final (kind, label, t, sub) in [
-    (DeviceKind.ammeter, 'Ampérmetr', 'A', ''),
-    (DeviceKind.voltmeter, 'Voltmetr', 'V', ''),
-    (DeviceKind.ammeterReactive, 'Ampérmetr jalového proudu', 'A', 'I sin φ'),
-    (DeviceKind.varmeter, 'Varmetr', 'var', ''),
-    (DeviceKind.freqmeter, 'Kmitočtoměr', 'Hz', ''),
-    (DeviceKind.voltmeterDiff, 'Rozdílový voltmetr', 'V', 'ΔU'),
-    (DeviceKind.salinityMeter, 'Měřič salinity', 'NaCl', ''),
-    (DeviceKind.tachometer, 'Otáčkoměr', 'n', ''),
-    (DeviceKind.pfMeter, 'Měřič účiníku', 'cos φ', ''),
-    (DeviceKind.phaseMeter, 'Fázoměr', 'φ', ''),
-    (DeviceKind.wavemeter, 'Vlnoměr', 'λ', ''),
-    (DeviceKind.thermometer, 'Teploměr nebo pyrometr', 'θ', ''),
-    (DeviceKind.wattmeter, 'Wattmetr', 'W', ''),
-    (DeviceKind.ohmmeter, 'Ohmmetr', 'Ω', ''),
-    (DeviceKind.galvanometer, 'Galvanometr', '', ''),
+  for (final (kind, t, sub) in [
+    (DeviceKind.ammeter, 'A', ''),
+    (DeviceKind.voltmeter, 'V', ''),
+    (DeviceKind.ammeterReactive, 'A', 'I sin φ'),
+    (DeviceKind.varmeter, 'var', ''),
+    (DeviceKind.freqmeter, 'Hz', ''),
+    (DeviceKind.voltmeterDiff, 'V', 'ΔU'),
+    (DeviceKind.salinityMeter, 'NaCl', ''),
+    (DeviceKind.tachometer, 'n', ''),
+    (DeviceKind.pfMeter, 'cos φ', ''),
+    (DeviceKind.phaseMeter, 'φ', ''),
+    (DeviceKind.wavemeter, 'λ', ''),
+    (DeviceKind.thermometer, 'θ', ''),
+    (DeviceKind.wattmeter, 'W', ''),
+    (DeviceKind.ohmmeter, 'Ω', ''),
+    (DeviceKind.galvanometer, '', ''),
   ]) {
     b
       ..line(0, -4, 0, -3)
@@ -438,14 +383,9 @@ void _meters(_Builder b) {
         ..text(0, -.8, t, 2)
         ..text(0, 1.3, sub, 1.1);
     }
-    b.add(kind, label, SymbolCategory.measuring, 'P');
+    b.add(kind, SymbolCategory.measuring, 'P');
   }
-  void register(
-    DeviceKind kind,
-    String name,
-    void Function()? mark, {
-    String unit = 'Wh',
-  }) {
+  void register(DeviceKind kind, void Function()? mark, {String unit = 'Wh'}) {
     b
       ..rect(-4, -4, 4, 4)
       ..line(-4, -1.5, 4, -1.5)
@@ -464,18 +404,13 @@ void _meters(_Builder b) {
         ..pin(-8, 0, '4');
       mark();
     }
-    b.add(kind, name, SymbolCategory.measuring, 'P');
+    b.add(kind, SymbolCategory.measuring, 'P');
   }
 
-  register(DeviceKind.hourMeter, 'Počítadlo provozních hodin', null, unit: 'h');
-  register(DeviceKind.ahMeter, 'Ampérhodinový měřič', null, unit: 'Ah');
-  register(DeviceKind.whMeter, 'Elektroměr činné energie', null);
-  register(
-    DeviceKind.varhMeter,
-    'Elektroměr jalové energie',
-    null,
-    unit: 'varh',
-  );
+  register(DeviceKind.hourMeter, null, unit: 'h');
+  register(DeviceKind.ahMeter, null, unit: 'Ah');
+  register(DeviceKind.whMeter, null);
+  register(DeviceKind.varhMeter, null, unit: 'varh');
   b
     ..rect(-4, -4, 4, 4)
     ..text(0, 0, 'W', 3);
@@ -489,12 +424,7 @@ void _meters(_Builder b) {
     ..pin(8, 0, '2')
     ..pin(0, 8, '3')
     ..pin(-8, 0, '4');
-  b.add(
-    DeviceKind.wattmeterRec,
-    'Registrační wattmetr',
-    SymbolCategory.measuring,
-    'P',
-  );
+  b.add(DeviceKind.wattmeterRec, SymbolCategory.measuring, 'P');
 
   b
     ..rect(-4, -4, 12, 4)
@@ -515,16 +445,10 @@ void _meters(_Builder b) {
     ..pin(8, 8, '4')
     ..pin(0, 8, '5')
     ..pin(-8, 0, '6');
-  b.add(
-    DeviceKind.wattVarRec,
-    'Registrační wattmetr a varmetr',
-    SymbolCategory.measuring,
-    'P',
-  );
+  b.add(DeviceKind.wattVarRec, SymbolCategory.measuring, 'P');
 
   register(
     DeviceKind.whUni,
-    'Jednosměrný elektroměr',
     () =>
         b
           ..line(-2, -2.75, 1.6, -2.75)
@@ -532,7 +456,6 @@ void _meters(_Builder b) {
   );
   register(
     DeviceKind.whFrom,
-    'Elektroměr odběru z přípojnice',
     () =>
         b
           ..line(-2, -3.6, -2, -1.9)
@@ -541,7 +464,6 @@ void _meters(_Builder b) {
   );
   register(
     DeviceKind.whTo,
-    'Elektroměr dodávky do přípojnice',
     () =>
         b
           ..line(-2, -3.6, -2, -1.9)
@@ -550,7 +472,6 @@ void _meters(_Builder b) {
   );
   register(
     DeviceKind.whFromTo,
-    'Obousměrný elektroměr na přípojnici',
     () =>
         b
           ..line(-2.6, -3.6, -2.6, -1.9)
@@ -558,19 +479,10 @@ void _meters(_Builder b) {
           ..arrow(2.4, -2.75, 1, 0, 0.9)
           ..arrow(-2.6, -2.75, -1, 0, 0.9),
   );
-  register(
-    DeviceKind.whMulti,
-    'Vícetarifní elektroměr',
-    () => b.line(-4, -2.75, 4, -2.75),
-  );
-  register(
-    DeviceKind.whExcess,
-    'Elektroměr nadlimitní energie',
-    () => b.text(0, 2.9, 'P>', 1.3),
-  );
+  register(DeviceKind.whMulti, () => b.line(-4, -2.75, 4, -2.75));
+  register(DeviceKind.whExcess, () => b.text(0, 2.9, 'P>', 1.3));
   register(
     DeviceKind.whTx,
-    'Elektroměr s vysílačem',
     () =>
         b
           ..line(4, -2.75, 6.6, -2.75)
@@ -578,7 +490,6 @@ void _meters(_Builder b) {
   );
   register(
     DeviceKind.whSlave,
-    'Podružný elektroměr s dálkovým přenosem',
     () =>
         b
           ..line(-7, -2.75, -4.8, -2.75)
@@ -586,21 +497,15 @@ void _meters(_Builder b) {
   );
   register(
     DeviceKind.whSlavePrint,
-    'Podružný elektroměr s tiskárnou',
     () =>
         b
           ..line(-7, -2.75, -4.8, -2.75)
           ..arrow(-4, -2.75, 1, 0, 0.9)
           ..line(-3, 3, 3, 3),
   );
-  register(
-    DeviceKind.whMaxdem,
-    'Elektroměr s ukazatelem maxima',
-    () => b.text(0, 2.9, 'Pmax', 1.3),
-  );
+  register(DeviceKind.whMaxdem, () => b.text(0, 2.9, 'Pmax', 1.3));
   register(
     DeviceKind.whMaxrec,
-    'Elektroměr se záznamem maxima',
     () =>
         b
           ..text(0, 2.9, 'Pmax', 1.3)
@@ -612,12 +517,7 @@ void _meters(_Builder b) {
     ..text(12, 6, 'Wh', 3)
     ..row(-4, ['1', '3', '5', 'N'], from: 0)
     ..row(16, ['2', '4', '6', "N'"], from: 12)
-    ..add(
-      DeviceKind.kwh3,
-      'Třífázový elektroměr',
-      SymbolCategory.measuring,
-      'P',
-    );
+    ..add(DeviceKind.kwh3, SymbolCategory.measuring, 'P');
   b
     ..rect(-3, 0, 75, 12)
     ..text(36, 6, 'Wh', 3)
@@ -633,12 +533,7 @@ void _meters(_Builder b) {
       'V3',
       'N',
     ], from: 0)
-    ..add(
-      DeviceKind.kwh3Ct,
-      'Třífázový elektroměr pro nepřímé měření',
-      SymbolCategory.measuring,
-      'P',
-    );
+    ..add(DeviceKind.kwh3Ct, SymbolCategory.measuring, 'P');
   b
     ..line(0, -8, 0, 8)
     ..circle(0, 0, 3)
@@ -650,12 +545,7 @@ void _meters(_Builder b) {
     ..pin(0, 8, 'P2')
     ..pin(8, -4, 'S1')
     ..pin(8, 4, 'S2')
-    ..add(
-      DeviceKind.currentTransformer,
-      'Transformátor proudu',
-      SymbolCategory.measuring,
-      'T',
-    );
+    ..add(DeviceKind.currentTransformer, SymbolCategory.measuring, 'T');
   for (final two in [false, true]) {
     b.line(0, -16, 0, 16);
     if (two) {
@@ -684,9 +574,6 @@ void _meters(_Builder b) {
       ..pin(8, 12, '2S2')
       ..add(
         two ? DeviceKind.ct2core : DeviceKind.ct2wind,
-        two
-            ? 'Transformátor proudu se dvěma jádry'
-            : 'Transformátor proudu se dvěma sekundárními vinutími',
         SymbolCategory.measuring,
         'T',
       );
@@ -694,8 +581,8 @@ void _meters(_Builder b) {
 }
 
 void _power(_Builder b) {
-  void add(DeviceKind kind, String name, [String prefix = 'T']) =>
-      b.add(kind, name, SymbolCategory.power, prefix);
+  void add(DeviceKind kind, [String prefix = 'T']) =>
+      b.add(kind, SymbolCategory.power, prefix);
   void converter(double width, String input, String output) {
     b
       ..rect(-3, 0, width, 12)
@@ -714,17 +601,17 @@ void _power(_Builder b) {
     ..line(8, 12, 8, 16)
     ..pin(0, 16, 'L+', 'out')
     ..pin(8, 16, 'M');
-  add(DeviceKind.supply, 'Napájecí zdroj AC/DC');
+  add(DeviceKind.supply);
   converter(19, '=', '~');
   b
     ..row(-4, ['L+', 'M'], from: 0)
     ..row(16, ['L', 'N', 'PE'], from: 12);
-  add(DeviceKind.psuDcac, 'Střídač DC/AC');
+  add(DeviceKind.psuDcac);
   converter(11, '=', '=');
   b
     ..row(-4, ['L+', 'M'], from: 0)
     ..row(16, ["L+'", "M'"], from: 12);
-  add(DeviceKind.psuDcdc, 'Měnič DC/DC');
+  add(DeviceKind.psuDcdc);
   converter(19, '~', '=');
   b
     ..line(.8, 10.8, 4.2, 10.8)
@@ -732,7 +619,7 @@ void _power(_Builder b) {
     ..arrow(5, 10.8, 1, 0, .9)
     ..row(-4, ['L', 'N', 'PE'], from: 0)
     ..row(16, ['L+', 'M'], from: 12);
-  add(DeviceKind.psuBidir, 'Obousměrný měnič AC/DC');
+  add(DeviceKind.psuBidir);
   b
     ..line(0, -4, 0, -1)
     ..line(-3, -1, 3, -1)
@@ -740,7 +627,7 @@ void _power(_Builder b) {
     ..line(0, 1, 0, 4)
     ..text(3, -2.6, '+', 1.8, centered: false)
     ..pair('+', '-');
-  add(DeviceKind.battery, 'Baterie', 'G');
+  add(DeviceKind.battery, 'G');
   b
     ..line(0, -4, 0, 0)
     ..rect(-4, 0, 4, 12)
@@ -755,7 +642,7 @@ void _power(_Builder b) {
     ..text(2, -2.4, '+', 1.8, centered: false)
     ..pin(0, -4, '+')
     ..pin(0, 16, '-');
-  add(DeviceKind.pv, 'Fotovoltaický generátor', 'G');
+  add(DeviceKind.pv, 'G');
   b
     ..rect(-3, 0, 35, 12)
     ..line(-3, 12, 35, 0)
@@ -764,7 +651,7 @@ void _power(_Builder b) {
     ..row(-4, ['PV+', 'PV-'], from: 0)
     ..row(-4, ['DC+', 'DC-'], x: 24, from: 0)
     ..row(16, ['L', 'N', 'PE'], from: 12);
-  add(DeviceKind.hybridInverter, 'Hybridní střídač s baterií a fotovoltaikou');
+  add(DeviceKind.hybridInverter);
   b
     ..rect(-3, 0, 11, 12)
     ..line(-3, 12, 11, 0)
@@ -772,7 +659,7 @@ void _power(_Builder b) {
     ..text(7, 8.5, '=', 3)
     ..row(-4, ['PV+', 'PV-'], from: 0)
     ..row(16, ['DC+', 'DC-'], from: 12);
-  add(DeviceKind.mppt, 'Solární regulátor nabíjení MPPT');
+  add(DeviceKind.mppt);
   b
     ..rect(-3, 0, 35, 12)
     ..line(-3, 12, 35, 0)
@@ -784,12 +671,12 @@ void _power(_Builder b) {
     ..row(-4, ['ACin-L', 'ACin-N', 'PE'], from: 0)
     ..row(16, ['ACout1-L', 'ACout1-N'], from: 12)
     ..row(16, ['DC+', 'DC-'], x: 24, from: 12);
-  add(DeviceKind.inverterCharger, 'Střídač s nabíječkou');
+  add(DeviceKind.inverterCharger);
 
-  for (final (kind, label) in [
-    (DeviceKind.rectBridge, 'Můstkový usměrňovač'),
-    (DeviceKind.rectC, 'Můstkový usměrňovač typu C'),
-    (DeviceKind.rectD, 'Můstkový usměrňovač typu D'),
+  for (final kind in [
+    DeviceKind.rectBridge,
+    DeviceKind.rectC,
+    DeviceKind.rectD,
   ]) {
     final r = kind == DeviceKind.rectC ? 4.0 : 6.0;
     if (kind == DeviceKind.rectC) {
@@ -824,7 +711,7 @@ void _power(_Builder b) {
       ..pin(0, 8, '~2')
       ..pin(8, 0, '+')
       ..pin(-8, 0, '-');
-    add(kind, label);
+    add(kind);
   }
   b
     ..rect(-4, -4, 12, 4)
@@ -836,7 +723,7 @@ void _power(_Builder b) {
     ..text(10.5, -2.6, '~', 1.6)
     ..text(-2.5, 2.6, '+', 1.6)
     ..text(10.5, 2.6, '-', 1.6);
-  add(DeviceKind.rectB, 'Můstkový usměrňovač typu B');
+  add(DeviceKind.rectB);
 
   b
     ..circle(4, 3, 3.6)
@@ -851,7 +738,7 @@ void _power(_Builder b) {
     ..line(8, 10, 6.4, 9.6)
     ..row(-4, ['1.1', '1.2'])
     ..row(16, ['2.1', '2.2']);
-  add(DeviceKind.transformer, 'Transformátor');
+  add(DeviceKind.transformer);
   void unit(double x) {
     b
       ..line(x, -8, x, -1.5)
@@ -862,12 +749,12 @@ void _power(_Builder b) {
       ..winding(x, 1.5, 4);
   }
 
-  for (final (kind, name) in [
-    (DeviceKind.trafo1Var, 'Jednofázový transformátor s proměnnou vazbou'),
-    (DeviceKind.trafo1Screen, 'Jednofázový transformátor se stíněním'),
-    (DeviceKind.trafo1Ct, 'Jednofázový transformátor se střední odbočkou'),
-    (DeviceKind.trafo1Taps, 'Jednofázový transformátor s odbočkami'),
-    (DeviceKind.trafoThreeWindings, 'Transformátor se třemi vinutími'),
+  for (final kind in [
+    DeviceKind.trafo1Var,
+    DeviceKind.trafo1Screen,
+    DeviceKind.trafo1Ct,
+    DeviceKind.trafo1Taps,
+    DeviceKind.trafoThreeWindings,
   ]) {
     unit(0);
     b
@@ -896,7 +783,7 @@ void _power(_Builder b) {
         ..winding(12, 1.5, 4)
         ..line(-1, 0, 21, 0)
         ..row(8, ['3L', '3N'], x: 12);
-    add(kind, name);
+    add(kind);
   }
   for (final adjustable in [false, true]) {
     b
@@ -910,22 +797,17 @@ void _power(_Builder b) {
       ..pin(16, -8, 'N')
       ..pin(8, 8, '2L')
       ..pin(16, 8, "N'");
-    add(
-      adjustable ? DeviceKind.autotrafo1Var : DeviceKind.autotrafo1,
-      adjustable
-          ? 'Regulovatelný jednofázový autotransformátor'
-          : 'Jednofázový autotransformátor',
-    );
+    add(adjustable ? DeviceKind.autotrafo1Var : DeviceKind.autotrafo1);
   }
-  for (final (kind, suffix, marks) in [
-    (DeviceKind.trafo3, '', '--'),
-    (DeviceKind.trafo3Dd, ' Dd', 'DD'),
-    (DeviceKind.trafo3Yy, ' Yy', 'YY'),
-    (DeviceKind.trafo3Dy, ' Dy', 'DY'),
-    (DeviceKind.trafo3Yd, ' Yd', 'YD'),
-    (DeviceKind.trafo3Yz, ' Yz', 'YZ'),
-    (DeviceKind.trafo3Yyd, ' Yyd', 'YDY'),
-    (DeviceKind.trafo3Taps, ' s odbočkami', '--'),
+  for (final (kind, marks) in [
+    (DeviceKind.trafo3, '--'),
+    (DeviceKind.trafo3Dd, 'DD'),
+    (DeviceKind.trafo3Yy, 'YY'),
+    (DeviceKind.trafo3Dy, 'DY'),
+    (DeviceKind.trafo3Yd, 'YD'),
+    (DeviceKind.trafo3Yz, 'YZ'),
+    (DeviceKind.trafo3Yyd, 'YDY'),
+    (DeviceKind.trafo3Taps, '--'),
   ]) {
     final r = marks.length == 3 ? 6.0 : 3.5;
     for (var i = 0; i < marks.length; i++) {
@@ -963,7 +845,7 @@ void _power(_Builder b) {
           ..pin(24, y, label);
       }
     }
-    add(kind, 'Třífázový transformátor$suffix');
+    add(kind);
   }
   const phases = ['U', 'V', 'W'];
   for (final star in [false, true]) {
@@ -986,12 +868,7 @@ void _power(_Builder b) {
         ..line(12, 4, 60, 4)
         ..line(60, 4, 60, 8)
         ..pin(60, 8, 'N');
-    add(
-      star ? DeviceKind.autotrafo3Star : DeviceKind.autotrafo3,
-      star
-          ? 'Třífázový autotransformátor zapojený do hvězdy'
-          : 'Třífázový autotransformátor',
-    );
+    add(star ? DeviceKind.autotrafo3Star : DeviceKind.autotrafo3);
   }
   for (final (i, p) in phases.indexed) {
     final x = i * 16.0;
@@ -1000,5 +877,5 @@ void _power(_Builder b) {
       ..row(-8, ['1${p}1', '1${p}2'], x: x)
       ..row(8, ['2${p}1', '2${p}2'], x: x);
   }
-  add(DeviceKind.trafo3Bank, 'Sestava tří jednofázových transformátorů');
+  add(DeviceKind.trafo3Bank);
 }

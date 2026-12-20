@@ -151,7 +151,6 @@ class _Builder {
 
   void add(
     DeviceKind kind,
-    String label,
     SymbolCategory category,
     String prefix, {
     String defaultLabel = '',
@@ -207,7 +206,6 @@ class _Builder {
     definitions.add(
       SymbolDefinition(
         kind: kind,
-        label: label,
         prefix: prefix,
         category: category,
         poles: _poles,
