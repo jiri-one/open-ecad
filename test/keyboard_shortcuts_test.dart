@@ -159,6 +159,7 @@ void main() {
       EditorCommand.mirror: 'M',
       EditorCommand.deleteSelection: 'Delete / Backspace',
       EditorCommand.editProperties: 'F4',
+      EditorCommand.chooseOverlap: 'Shift F10',
       EditorCommand.previousSheet: 'PgUp',
       EditorCommand.nextSheet: 'PgDown',
       EditorCommand.temporaryPan: 'Space',
@@ -240,6 +241,21 @@ void main() {
       expect(restored.value, settings);
     },
   );
+
+  test('saved bindings outrank newly introduced defaults', () {
+    const fit = ShortcutBinding(key: LogicalKeyboardKey.f10, shift: true);
+    const line = ShortcutBinding(key: LogicalKeyboardKey.f7);
+    final settings = _defaults
+        .withBindings(EditorCommand.fitSheet, [fit])
+        .withBindings(EditorCommand.lineTool, [line]);
+    final saved = jsonDecode(settings.encode()) as Map<String, dynamic>;
+    saved.remove(EditorCommand.chooseOverlap.name);
+    final restored = KeyboardShortcuts.decode(jsonEncode(saved));
+    expect(restored.bindings(EditorCommand.fitSheet), [fit]);
+    expect(restored.bindings(EditorCommand.lineTool), [line]);
+    expect(restored.bindings(EditorCommand.chooseOverlap), isEmpty);
+    expect(restored.hasConflicts, isFalse);
+  });
 
   test('conflicts identify all owners and cannot be persisted', () async {
     const chord = ShortcutBinding(key: LogicalKeyboardKey.keyS, control: true);

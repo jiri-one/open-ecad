@@ -91,6 +91,9 @@ the repository root.
 | Widget `test/label_placement_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-api/src/builtin/drawing/tests.rs` | Independent caption, pin and continuation drags, grouped pin designations and reset |
 | Widget `test/label_placement_test.dart` | `crates/openecraft-core/src/render/pin_labels/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Clearances around built-in graphics, shared points, hidden labels, aligned poles, transformed sides, manual positions and fallback when blocked |
 | Widget `test/schematic_readability_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/text.rs`, `crates/openecraft-core/src/render/readability/tests.rs` | Font metrics and scale, pairwise collisions, clearance, sheet edges, title blocks and smallest text per item |
+| Widget `test/editor_canvas_test.dart`, `test/gesture_revision_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-core/src/spatial/tests.rs` | Directional and additive windows, wire and pin access through graphics, ordered choices, preview hits, cancellation and deletion |
+| Widget `test/schematic_selection_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-core/src/spatial/tests.rs`, `crates/openecraft-design/src/ops/tests.rs`, `crates/openecraft-api/src/builtin/tests.rs` | Hollow outlines, notches, edge contact, selection IDs, bounds and copies, stable drawing order and indexed queries on 50,000 synthetic objects |
+| Widget `test/drawing_cursor_test.dart`, `test/shortcut_workspace_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Snapped crosshair guides, idle repaints, placement designation and remapped tool hints |
 
 ```text
 MIT License

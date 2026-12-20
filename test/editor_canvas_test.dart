@@ -106,6 +106,180 @@ Future<void> _mount(
 
 void main() {
   testWidgets(
+    'a window replaces the selection while Shift extends it across a long wire',
+    (tester) async {
+      final viewport = SchematicViewportController();
+      Set<String> selected = {};
+      await _mount(
+        tester,
+        controller: viewport,
+        selectionChanged: (ids) => selected = ids,
+      );
+      final wire = AutoConnect.wires(_sheet).single.id;
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pump();
+      expect(selected, {'q1'});
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.dragFrom(const Offset(428, 360), const Offset(-55, 18));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(selected, {'q1', wire});
+      await tester.dragFrom(const Offset(428, 360), const Offset(-55, 18));
+      await tester.pump();
+      expect(selected, {wire});
+      await tester.dragFrom(const Offset(373, 360), const Offset(55, 18));
+      await tester.pump();
+      expect(selected, isEmpty);
+      await tester.dragFrom(const Offset(366, 260), const Offset(70, 80));
+      await tester.pump();
+      expect(selected, {'q1'});
+    },
+  );
+
+  testWidgets(
+    'selection, wire routes and bounds follow a preview until cancellation',
+    (tester) async {
+      final viewport = SchematicViewportController();
+      final sheet = _sheet.copyWith(
+        wires: [
+          Wire(
+            id: 'wire',
+            from: const TerminalRef(deviceId: 'q1', portId: 'out'),
+            to: const TerminalRef(deviceId: 'k1', portId: 'in'),
+          ),
+        ],
+        graphics: [
+          DrawingElement(
+            id: 'label',
+            kind: DrawingKind.text,
+            position: const Vec2(530, 250),
+            width: 40,
+            height: 15,
+            text: 'Label',
+          ),
+        ],
+      );
+      await _mount(tester, controller: viewport, sheet: sheet);
+      const old = Vec2(400, 300), moved = Vec2(520, 300);
+      final box = viewport.selectionBounds('q1')!;
+      final label = viewport.selectionBounds('label')!;
+      final drag = await tester.startGesture(const Offset(400, 300));
+      await drag.moveBy(const Offset(120, 0));
+      await tester.pump();
+      expect(viewport.hitIds(moved), contains('q1'));
+      expect(viewport.hitIds(old), isNot(contains('q1')));
+      expect(viewport.selectionBounds('q1'), box.shift(const Offset(120, 0)));
+      expect(viewport.selectionBounds('label'), label);
+      expect(viewport.hitIds(const Vec2(520, 310)), contains('wire'));
+      expect(viewport.hitIds(const Vec2(400, 310)), isNot(contains('wire')));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await drag.up();
+      await tester.pump();
+      expect(viewport.hitIds(old), contains('q1'));
+      expect(viewport.hitIds(moved), isNot(contains('q1')));
+      expect(viewport.selectionBounds('q1'), box);
+      expect(viewport.hitIds(const Vec2(400, 310)), contains('wire'));
+      expect(viewport.hitIds(const Vec2(520, 310)), isNot(contains('wire')));
+    },
+  );
+
+  testWidgets(
+    'a connected pin and a wire can both be picked through a page graphic',
+    (tester) async {
+      final viewport = SchematicViewportController();
+      Set<String> selected = {};
+      final sheet = _sheet.copyWith(
+        wires: [
+          Wire(
+            id: 'wire',
+            from: const TerminalRef(deviceId: 'q1', portId: 'out'),
+            to: const TerminalRef(deviceId: 'k1', portId: 'in'),
+          ),
+        ],
+        graphics: [
+          DrawingElement(
+            id: 'page',
+            kind: DrawingKind.text,
+            position: const Vec2(200, 190),
+            width: 600,
+            height: 350,
+            text: 'Page',
+          ),
+        ],
+      );
+      await _mount(
+        tester,
+        controller: viewport,
+        sheet: sheet,
+        selectionChanged: (ids) => selected = ids,
+      );
+      expect(viewport.hitIds(const Vec2(400, 310)), ['q1', 'wire', 'page']);
+      for (final id in ['q1', 'wire', 'page']) {
+        await tester.tapAt(const Offset(400, 310));
+        await tester.pumpAndSettle();
+        final choices = [
+          for (final key in ['q1', 'wire', 'page'])
+            find.byKey(ValueKey('select-$key')),
+        ];
+        expect(
+          tester.getTopLeft(choices[0]).dy,
+          lessThan(tester.getTopLeft(choices[1]).dy),
+        );
+        expect(
+          tester.getTopLeft(choices[1]).dy,
+          lessThan(tester.getTopLeft(choices[2]).dy),
+        );
+        await tester.tap(find.byKey(ValueKey('select-$id')));
+        await tester.pumpAndSettle();
+        expect(selected, {id});
+      }
+      final ports = <(WireEndpoint, WireEndpoint)>[];
+      await _mount(
+        tester,
+        controller: viewport,
+        sheet: sheet,
+        mode: CanvasMode.wire,
+        connected: (a, b) => ports.add((a, b)),
+      );
+      await tester.tapAt(const Offset(400, 310));
+      await tester.tapAt(const Offset(400, 440));
+      expect(ports.single, (sheet.wires.single.from, sheet.wires.single.to));
+    },
+  );
+
+  testWidgets(
+    'the crosshair follows the working point and selection stays free',
+    (tester) async {
+      final viewport = SchematicViewportController();
+      const raw = Offset(403, 378);
+      await _mount(tester, controller: viewport);
+      expect(viewport.workingPoint(raw), raw);
+      await _mount(tester, controller: viewport, mode: CanvasMode.drawLine);
+      expect(
+        (viewport.workingPoint(raw) - const Offset(400, 375)).distance,
+        lessThan(1e-8),
+      );
+      await _mount(tester, controller: viewport, mode: CanvasMode.wire);
+      expect(
+        (viewport.workingPoint(const Offset(405, 313)) - const Offset(400, 310))
+            .distance,
+        lessThan(1e-8),
+      );
+      await _mount(
+        tester,
+        controller: viewport,
+        mode: CanvasMode.place,
+        placingKind: DeviceKind.lamp,
+      );
+      expect(
+        (viewport.workingPoint(const Offset(553, 274)) - const Offset(550, 270))
+            .distance,
+        lessThan(1e-8),
+      );
+    },
+  );
+
+  testWidgets(
     'a graphic snaps to a wire midpoint without creating a connection',
     (tester) async {
       final created = <DrawingElement>[];
@@ -271,7 +445,7 @@ void main() {
       );
       await tester.dragFrom(const Offset(370, 255), const Offset(60, 240));
       await tester.pump();
-      expect(selected, {'q1', 'k1'});
+      expect(selected, {'q1', 'k1', AutoConnect.wires(_sheet).single.id});
       await tester.sendEventToBinding(
         const PointerScrollEvent(
           position: Offset(400, 300),
@@ -320,6 +494,7 @@ void main() {
     expect(controller.totalPrimitiveCount, 4);
     expect(controller.visiblePrimitiveCount, 3);
     await tester.tapAt(const Offset(400, 375));
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.delete);
     expect(deleted, 'wire');
   });
@@ -378,7 +553,12 @@ void main() {
         },
       );
       await tester.tapAt(const Offset(600, 310));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      final top = find.byKey(const ValueKey('select-text'));
+      final bottom = find.byKey(const ValueKey('select-under'));
+      expect(tester.getTopLeft(top).dy, lessThan(tester.getTopLeft(bottom).dy));
+      await tester.tap(top);
+      await tester.pumpAndSettle();
       expect(selection, {'text'});
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await tester.tapAt(const Offset(400, 300));

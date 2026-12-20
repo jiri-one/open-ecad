@@ -293,6 +293,10 @@ void main() {
       await tester.pump();
       if (deleted == null) {
         expect(app.project, same(before));
+        expect(find.byKey(const ValueKey('select-short')), findsOneWidget);
+        expect(find.byKey(const ValueKey('select-long')), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
       } else {
         expect(app.sheet.wires.single.id, deleted == 'long' ? 'short' : 'long');
         app.undo();

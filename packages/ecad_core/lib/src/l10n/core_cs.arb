@@ -28,6 +28,7 @@
   "updateRequiresDistinctDrawingElementIds": "ID aktualizovaných grafických prvků musí být různá.",
   "moveRequiresABoundedNonemptySetOf": "Pro přesun zadejte polohy grafických prvků v povoleném rozsahu.",
   "deleteRequiresDistinctDrawingElementIds": "ID odstraňovaných grafických prvků musí být různá.",
+  "invalidWiringSelection": "Vyberte alespoň jeden vodič, roh nebo pokračování. Každé ID smí být ve výběru jen jednou.",
   "unknownCommandType": "Neznámý typ příkazu „{type}“.",
   "commandBatchMustContain11000Commands": "Dávka musí obsahovat 1 až 1 000 příkazů.",
   "invalidIdentifier": "Neplatný identifikátor „{id}“.",

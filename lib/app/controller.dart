@@ -275,6 +275,15 @@ class EditorController extends ChangeNotifier {
       sheet.devices.where((d) => selectedIds.contains(d.id)).toList();
   List<DrawingElement> get selectedGraphics =>
       sheet.graphics.where((g) => selectedIds.contains(g.id)).toList();
+  List<Wire> get selectedWires =>
+      selectedIds.isEmpty
+          ? const []
+          : AutoConnect.wires(
+            sheet,
+          ).where((w) => selectedIds.contains(w.id)).toList();
+  List<ConnectionCorner> get selectedCorners =>
+      sheet.corners.where((c) => selectedIds.contains(c.id)).toList();
+
   String get assistantLabel =>
       useOllama ? aiSettings.model : l10n.localCommands;
 
@@ -363,13 +372,44 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void selectAll() => select({
-    ...sheet.devices.map((d) => d.id),
-    ...sheet.graphics.map((g) => g.id),
-    ...sheet.continuations.map((m) => m.id),
-    ...sheet.corners.map((c) => c.id),
+  Set<String> get _selectableIds => {
+    for (final d in sheet.devices) d.id,
+    for (final g in sheet.graphics) g.id,
+    for (final m in sheet.continuations) m.id,
+    for (final c in sheet.corners) c.id,
+    for (final w in AutoConnect.wires(sheet)) w.id,
     ...?activeLayout?.placements.map((p) => p.id),
-  });
+  };
+
+  void selectAll() => select(_selectableIds);
+
+  void restackSelection(bool front) {
+    var changed = false;
+    List<T> ordered<T>(List<T> items, String Function(T) id) {
+      final below = <T>[], above = <T>[];
+      for (final item in items) {
+        if (selectedIds.contains(id(item)) == front) {
+          above.add(item);
+        } else {
+          if (above.isNotEmpty) changed = true;
+          below.add(item);
+        }
+      }
+      return [...below, ...above];
+    }
+
+    final result = sheet.copyWith(
+      devices: ordered(sheet.devices, (d) => d.id),
+      graphics: ordered(sheet.graphics, (g) => g.id),
+      continuations: ordered(sheet.continuations, (m) => m.id),
+      corners: ordered(sheet.corners, (c) => c.id),
+      wires: ordered(sheet.wires, (w) => w.id),
+    );
+    if (changed) {
+      executeEdit([UpdateSheet(result)], () => l10n.drawingOrderChanged);
+    }
+  }
+
   void setMode(CanvasMode value, {DeviceKind? kind}) {
     cancelClipboardPreview();
     if (value == CanvasMode.place &&
@@ -518,13 +558,9 @@ class EditorController extends ChangeNotifier {
       activeSheetId = project.pages.first.id;
       _terminalStripId = null;
     }
-    selectedIds = selectedIds.intersection({
-      ...sheet.devices.map((d) => d.id),
-      ...sheet.graphics.map((g) => g.id),
-      ...sheet.continuations.map((m) => m.id),
-      ...sheet.corners.map((c) => c.id),
-      ...?activeLayout?.placements.map((p) => p.id),
-    });
+    if (selectedIds.isNotEmpty) {
+      selectedIds = selectedIds.intersection(_selectableIds);
+    }
     diagnostics = [];
     diagnosticsVisible = false;
     _scheduleAutosave();
@@ -761,6 +797,14 @@ class EditorController extends ChangeNotifier {
     return _seedFor(kind).device;
   }
 
+  String? get placingDesignation {
+    if (mode != CanvasMode.place || placingKind == null) return null;
+    final seed = _seedFor(placingKind!);
+    return seed.strip == null
+        ? seed.component.designation
+        : '${seed.strip!.reference.full}:${seed.component.terminal!.number}';
+  }
+
   _PlacementSeed _seedFor(DeviceKind kind) {
     final placing = mode == CanvasMode.place && placingKind == kind;
     final rotation = placing ? _placementRotation : 0.0;
@@ -955,13 +999,23 @@ class EditorController extends ChangeNotifier {
   }
 
   void deleteSelection() {
+    if (selectedIds.isEmpty) return;
     final devices = selectedDevices.map((d) => d.id).toSet();
     final graphics = selectedGraphics.map((g) => g.id).toSet();
+    final corners = selectedCorners.map((c) => c.id).toSet();
+    final markers = selectedMarkers.map((m) => m.id).toSet();
+    final wires = {
+      for (final w in sheet.wires)
+        if (selectedIds.contains(w.id)) w.id,
+    };
     final commands = <EcadCommand>[
-      for (final c in sheet.corners.where((c) => selectedIds.contains(c.id)))
-        DeleteConnectionCorner(sheet.id, c.id),
-      for (final marker in selectedMarkers)
-        DeleteContinuationMarker(sheet.id, marker.id),
+      if (wires.isNotEmpty || corners.isNotEmpty || markers.isNotEmpty)
+        DeleteWiring(
+          sheet.id,
+          wireIds: wires,
+          cornerIds: corners,
+          markerIds: markers,
+        ),
       if (selectedPlacements.isNotEmpty)
         UpdateMountingLayout(
           activeLayout!.copyWith(
@@ -974,7 +1028,14 @@ class EditorController extends ChangeNotifier {
       if (devices.isNotEmpty) DeleteDevices(activeSheetId, devices),
       if (graphics.isNotEmpty) DeleteGraphics(activeSheetId, graphics),
     ];
-    if (commands.isNotEmpty) executeEdit(commands, () => l10n.selectionRemoved);
+    if (commands.isNotEmpty) {
+      executeEdit(commands, () => l10n.selectionRemoved);
+    } else if (AutoConnect.automaticWires(
+      sheet,
+    ).any((w) => selectedIds.contains(w.id))) {
+      _setStatus(() => l10n.anAutomaticConnectionCannotBeDeletedAs);
+      notifyListeners();
+    }
   }
 
   bool get canMirror =>
@@ -1029,7 +1090,7 @@ class EditorController extends ChangeNotifier {
             direction: TerminalSymbolGeometry.rotateSide(marker.direction, 1),
           ),
         ),
-      for (final c in sheet.corners.where((c) => selectedIds.contains(c.id)))
+      for (final c in selectedCorners)
         UpdateConnectionCorner(
           sheet.id,
           c.copyWith(orientation: c.orientation.rotated),

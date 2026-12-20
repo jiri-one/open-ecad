@@ -1,5 +1,11 @@
 {
   "@@locale": "cs",
+  "chooseOverlappingObjects": "Vybrat objekt v překryvu",
+  "bringToFront": "Přenést dopředu",
+  "sendToBack": "Přenést dozadu",
+  "drawingOrderChanged": "Pořadí kresby změněno",
+  "selectWireEnds": "Pro kopírování vodiče vyberte objekty na obou koncích.",
+  "fullCrosshair": "Vodicí kříž přes celý výkres v bodě přichycení",
   "language": "Jazyk rozhraní",
   "languageName": "Čeština",
   "systemLanguage": "Jazyk systému",
@@ -297,7 +303,7 @@
   "severalWiresMeetHereSelectATerminal": "V tomto bodě je více vodičů. Vyberte vývod.",
   "severalTerminalsShareThisPointChooseAnother": "V tomto bodě je více vývodů. Zvolte jiný vývod.",
   "aWireCanHaveAtMostWaypoints": "Vodič může mít nejvýše {maxWaypoints} lomových bodů.",
-  "severalWiresMeetHereSelectTheWire": "V tomto bodě je více vodičů. Vyberte vodič na jiném místě.",
+  "severalWiresMeetHereSelectTheWire": "V tomto bodě je více vodičů. Vyberte vodič ze seznamu.",
   "readOnlyPreviewClickToSelectA": "Náhled pouze ke čtení. Kliknutím vyberte přístroj. Kolečkem přibližujte, tažením s {temporaryPan} posouvejte výkres.",
   "doubleClickOrUseToEditThe": "Dvojklikem nebo {editProperties} upravíte vybraný objekt. {followContinuation} přejde na protějšek, {fitSheet} zobrazí celý list. Kolečkem přibližujte. Tažením s {temporaryPan} posouvejte výkres. Nástroj Vodič propojí připojovací body. {cancelTool} zruší rozpracovanou akci.",
   "continuationTargetDrawingFocus": "Cíl pokračování · kreslicí fokus",
@@ -973,7 +979,7 @@
   "grid": "Mřížka",
   "numberPaperAndSheetProperties": "Číslo, papír a vlastnosti listu",
   "anotherComponentView": "Další zobrazení komponenty",
-  "shiftClickExtendsTheSelectionDragAcross": "Shift + kliknutí rozšíří výběr. Tažením prázdnou plochou vyberete více přístrojů.",
+  "shiftClickExtendsTheSelectionDragAcross": "Tažením zleva vyberete celé objekty uvnitř okna. Tažením zprava vyberete i ty, kterých se okno dotkne. Se Shiftem výběr rozšíříte.",
   "selectedObjects": "Počet vybraných objektů: {selectionCount}",
   "rotate": "Otočit",
   "showingTheFirst100ObjectsOfEach": "Zobrazeno prvních 100 objektů každého typu.",
@@ -1192,5 +1198,5 @@
   "moveNewConnections": "+ Nové spoje ({count})",
   "cornerWouldCutWire": "Roh by přerušil původní vodič",
   "moveUnverifiedRoute": "Neověřená trasa · Ověří se po puštění",
-  "ambiguousWireWarning": "V tomto bodě je více vodičů. Klikněte na volnou část vykřičníku nebo vodiče."
+  "ambiguousWireWarning": "V tomto bodě je více vodičů. Vyberte vodič ze seznamu nebo klikněte na volnou část vykřičníku."
 }

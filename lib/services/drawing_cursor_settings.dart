@@ -11,6 +11,7 @@ enum DrawingCursorColor { automatic, black, white, red, cyan }
 class DrawingCursorSettings {
   const DrawingCursorSettings({
     this.enabled = true,
+    this.fullCrosshair = false,
     this.armLength = 8,
     this.strokeWidth = 1,
     this.color = DrawingCursorColor.automatic,
@@ -21,17 +22,19 @@ class DrawingCursorSettings {
   static const minArmLength = 4.0, maxArmLength = 32.0;
   static const minStrokeWidth = 0.5, maxStrokeWidth = 3.0;
 
-  final bool enabled;
+  final bool enabled, fullCrosshair;
   final double armLength, strokeWidth;
   final DrawingCursorColor color;
 
   DrawingCursorSettings copyWith({
     bool? enabled,
+    bool? fullCrosshair,
     double? armLength,
     double? strokeWidth,
     DrawingCursorColor? color,
   }) => DrawingCursorSettings(
     enabled: enabled ?? this.enabled,
+    fullCrosshair: fullCrosshair ?? this.fullCrosshair,
     armLength: armLength ?? this.armLength,
     strokeWidth: strokeWidth ?? this.strokeWidth,
     color: color ?? this.color,
@@ -55,6 +58,7 @@ class DrawingCursorSettings {
     }
 
     return DrawingCursorSettings(
+      fullCrosshair: decoded['fullCrosshair'] == true,
       enabled: decoded['enabled'] is bool ? decoded['enabled'] as bool : true,
       armLength: number(
         'armLength',
@@ -78,6 +82,7 @@ class DrawingCursorSettings {
 
   String _encode() => jsonEncode({
     'enabled': enabled,
+    'fullCrosshair': fullCrosshair,
     'armLength': armLength,
     'strokeWidth': strokeWidth,
     'color': color.name,
@@ -87,12 +92,14 @@ class DrawingCursorSettings {
   bool operator ==(Object other) =>
       other is DrawingCursorSettings &&
       enabled == other.enabled &&
+      fullCrosshair == other.fullCrosshair &&
       armLength == other.armLength &&
       strokeWidth == other.strokeWidth &&
       color == other.color;
 
   @override
-  int get hashCode => Object.hash(enabled, armLength, strokeWidth, color);
+  int get hashCode =>
+      Object.hash(enabled, fullCrosshair, armLength, strokeWidth, color);
 }
 
 class DrawingCursorPreferences extends ChangeNotifier {

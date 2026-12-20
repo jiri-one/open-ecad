@@ -101,6 +101,16 @@ WireHoverInfo? resolveWireHoverInfo({
   );
 }
 
+String wireSelectionLabel(ProjectResolver resolver, Sheet sheet, Wire wire) {
+  String label(WireEndpoint endpoint) =>
+      describeWireHoverEndpoint(
+        resolver: resolver,
+        sheet: sheet,
+        endpoint: endpoint,
+      ).label;
+  return '${l10n.wire} · ${label(wire.from)} → ${label(wire.to)}';
+}
+
 WireHoverEndpointInfo describeWireHoverEndpoint({
   required ProjectResolver resolver,
   required Sheet sheet,

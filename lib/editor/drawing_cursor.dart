@@ -14,6 +14,8 @@ class DrawingCursorRegion extends StatefulWidget {
     required this.child,
     this.active = true,
     this.resetKey,
+    this.workingPoint,
+    this.viewport,
   });
 
   final DrawingCursorSettings settings;
@@ -21,6 +23,8 @@ class DrawingCursorRegion extends StatefulWidget {
   final Widget child;
   final bool active;
   final Object? resetKey;
+  final Offset Function(Offset)? workingPoint;
+  final Listenable? viewport;
 
   // A descendant MouseRegion otherwise overrides the wrapper's cursor.
   static MouseCursor cursorOf(
@@ -47,17 +51,26 @@ class _DrawingCursorRegionState extends State<DrawingCursorRegion>
   final _systemCursor = ValueNotifier<bool>(false);
   bool _active = false, _inside = false, _appActive = true, _viewFocused = true;
   int? _device;
+  Offset? _local;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.viewport?.addListener(_refresh);
   }
 
   @override
   void didUpdateWidget(covariant DrawingCursorRegion oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.viewport != widget.viewport) {
+      oldWidget.viewport?.removeListener(_refresh);
+      widget.viewport?.addListener(_refresh);
+    }
     if (oldWidget.resetKey != widget.resetKey) _clear();
+    if (oldWidget.settings.fullCrosshair != widget.settings.fullCrosshair) {
+      _refresh();
+    }
   }
 
   @override
@@ -81,6 +94,7 @@ class _DrawingCursorRegionState extends State<DrawingCursorRegion>
   void _clear() {
     _inside = false;
     _device = null;
+    _local = null;
     _position.value = null;
     _overrideSystemCursor(false);
   }
@@ -101,7 +115,17 @@ class _DrawingCursorRegionState extends State<DrawingCursorRegion>
       return;
     }
     _device = event.device;
-    _position.value = event.localPosition;
+    _local = event.localPosition;
+    _refresh();
+  }
+
+  void _refresh() {
+    final local = _local;
+    if (local == null || !mounted) return;
+    _position.value =
+        widget.settings.fullCrosshair
+            ? widget.workingPoint?.call(local) ?? local
+            : local;
   }
 
   void _exit(PointerEvent event) {
@@ -111,6 +135,7 @@ class _DrawingCursorRegionState extends State<DrawingCursorRegion>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.viewport?.removeListener(_refresh);
     _position.dispose();
     _systemCursor.dispose();
     super.dispose();
@@ -214,8 +239,17 @@ class _DrawingCursorPainter extends CustomPainter {
     final vertical = Offset(0, settings.armLength);
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    canvas.drawLine(point - horizontal, point + horizontal, paint);
-    canvas.drawLine(point - vertical, point + vertical, paint);
+    if (settings.fullCrosshair) {
+      canvas.drawLine(Offset(0, point.dy), Offset(size.width, point.dy), paint);
+      canvas.drawLine(
+        Offset(point.dx, 0),
+        Offset(point.dx, size.height),
+        paint,
+      );
+    } else {
+      canvas.drawLine(point - horizontal, point + horizontal, paint);
+      canvas.drawLine(point - vertical, point + vertical, paint);
+    }
     canvas.restore();
   }
 

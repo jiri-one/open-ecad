@@ -1,5 +1,11 @@
 {
   "@@locale": "en",
+  "chooseOverlappingObjects": "Choose an overlapping object",
+  "bringToFront": "Bring to front",
+  "sendToBack": "Send to back",
+  "drawingOrderChanged": "Drawing order changed",
+  "selectWireEnds": "To copy a wire, select the objects at both ends.",
+  "fullCrosshair": "Extend crosshair across the drawing at the snap point",
   "language": "Interface language",
   "languageName": "English",
   "systemLanguage": "Use system language",
@@ -749,7 +755,7 @@
       }
     }
   },
-  "severalWiresMeetHereSelectTheWire": "Several wires meet here. Select the wire elsewhere.",
+  "severalWiresMeetHereSelectTheWire": "Several wires meet here. Choose a wire from the list.",
   "readOnlyPreviewClickToSelectA": "Read-only preview. Click to select a device. Scroll to zoom, drag with {temporaryPan} to pan.",
   "@readOnlyPreviewClickToSelectA": {
     "placeholders": {
@@ -2330,7 +2336,7 @@
   "grid": "Grid",
   "numberPaperAndSheetProperties": "Number, paper and sheet properties",
   "anotherComponentView": "Another component view",
-  "shiftClickExtendsTheSelectionDragAcross": "Shift + click extends the selection. Drag across an empty area to select several devices.",
+  "shiftClickExtendsTheSelectionDragAcross": "Drag from left to right to enclose objects. Drag from right to left to include anything the window touches. Hold Shift to extend the selection.",
   "selectedObjects": "Selected objects: {selectionCount}",
   "@selectedObjects": {
     "placeholders": {
@@ -2754,5 +2760,5 @@
   },
   "cornerWouldCutWire": "The corner would cut the original wire",
   "moveUnverifiedRoute": "Unverified route · Release to finish checking",
-  "ambiguousWireWarning": "Several wires meet here. Click a clear part of the exclamation mark or wire."
+  "ambiguousWireWarning": "Several wires meet here. Choose a wire from the list or click a clear part of the exclamation mark."
 }

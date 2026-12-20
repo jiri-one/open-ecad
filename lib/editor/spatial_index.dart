@@ -36,11 +36,13 @@ class SpatialIndex<T> {
     }
   }
 
-  Set<T> query(Rect area) {
-    if (area.isEmpty) return {};
+  Set<T> query(Rect area, {bool inclusive = false}) {
+    if (!inclusive && area.isEmpty) return {};
+    bool matches(Rect bounds) =>
+        inclusive ? touches(bounds, area) : bounds.overlaps(area);
     if (_cellCount(area) > _maxCellsPerItem) {
       return _bounds.entries
-          .where((entry) => entry.value.overlaps(area))
+          .where((entry) => matches(entry.value))
           .map((entry) => entry.key)
           .toSet();
     }
@@ -48,7 +50,7 @@ class SpatialIndex<T> {
     for (final cell in _coveredCells(area)) {
       candidates.addAll(_cells[cell] ?? <T>{});
     }
-    candidates.removeWhere((item) => !_bounds[item]!.overlaps(area));
+    candidates.removeWhere((item) => !matches(_bounds[item]!));
     return candidates;
   }
 
@@ -122,4 +124,41 @@ Offset? nearestWirePoint(
     }
   }
   return best;
+}
+
+bool touches(Rect a, Rect b) =>
+    a.left <= b.right &&
+    a.right >= b.left &&
+    a.top <= b.bottom &&
+    a.bottom >= b.top;
+
+bool encloses(Rect outer, Rect inner) =>
+    outer.left <= inner.left &&
+    outer.right >= inner.right &&
+    outer.top <= inner.top &&
+    outer.bottom >= inner.bottom;
+
+bool segmentIntersects(Offset a, Offset b, Rect area) {
+  var minimum = 0.0;
+  var maximum = 1.0;
+  final delta = b - a;
+  for (final (direction, distance) in [
+    (-delta.dx, a.dx - area.left),
+    (delta.dx, area.right - a.dx),
+    (-delta.dy, a.dy - area.top),
+    (delta.dy, area.bottom - a.dy),
+  ]) {
+    if (direction == 0) {
+      if (distance < 0) return false;
+      continue;
+    }
+    final fraction = distance / direction;
+    if (direction < 0) {
+      minimum = fraction > minimum ? fraction : minimum;
+    } else {
+      maximum = fraction < maximum ? fraction : maximum;
+    }
+    if (minimum > maximum) return false;
+  }
+  return true;
 }

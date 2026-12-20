@@ -120,6 +120,47 @@ void main() {
     expect(engine.project.pages.single, same(sheet));
   });
 
+  test('bulk deletion disconnects only the specified wiring in one step', () {
+    final project = terminalProject(
+      const {'a': Vec2(100, 100), 'b': Vec2(300, 300), 'c': Vec2(500, 300)},
+      wires: [wire, branch],
+    );
+    final engine = ProjectEngine(project);
+    final sheet = project.pages.single;
+    final remove = DeleteWiring(sheet.id, wireIds: {'wire'});
+    expect(
+      () => engine.execute([remove, UpdateSheet(sheet.copyWith(wires: []))]),
+      failsWith('net_split'),
+    );
+    expect(
+      () => engine.execute([
+        DeleteWiring(sheet.id, wireIds: {'wire', 'missing'}),
+      ]),
+      failsWith('missing_reference'),
+    );
+    expect(engine.project, same(project));
+    expect(engine.canUndo, isFalse);
+    for (final ids in [
+      <String>[],
+      ['wire', 'wire'],
+    ]) {
+      expect(
+        () => EcadCommand.fromJson({...remove.toJson(), 'wireIds': ids}),
+        failsWith('invalid_command'),
+      );
+    }
+    expect(
+      () => DeleteWiring(sheet.id, wireIds: {'wire'}, markerIds: {'wire'}),
+      failsWith('invalid_command'),
+    );
+    final both = DeleteWiring(sheet.id, wireIds: {'wire', 'branch'});
+    engine.execute([EcadCommand.fromJson(both.toJson())]);
+    expect(engine.project.pages.single.wires, isEmpty);
+    expect(engine.undo(), isTrue);
+    expect(engine.project.pages.single, same(sheet));
+    expect(engine.canUndo, isFalse);
+  });
+
   test('an explicit edit cannot authorize an unrelated split or merge', () {
     final project = terminalProject(const {
       'a': Vec2(100, 100),

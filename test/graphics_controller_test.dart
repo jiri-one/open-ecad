@@ -133,7 +133,8 @@ void main() {
     addTearDown(app.dispose);
     app.selectAll();
     final selection = {...app.selectedIds};
-    expect(selection, hasLength(1002));
+    expect(selection, hasLength(1002 + AutoConnect.wires(app.sheet).length));
+    expect(selection, contains('bridge'));
     app.rotateSelection();
     expect(app.status, 'Výběr otočen o 90°');
     expect(app.sheet.devices.every((d) => d.rotation == 90), isTrue);

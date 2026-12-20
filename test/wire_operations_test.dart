@@ -916,6 +916,11 @@ void main() {
             app.status,
             contains(english ? 'vykřičníku' : 'exclamation mark'),
           );
+        } else {
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('select-long')));
+          await tester.pumpAndSettle();
+          expect(app.selectedIds, {'long'});
         }
         await tester.sendKeyEvent(LogicalKeyboardKey.delete);
         await tester.pump();
