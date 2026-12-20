@@ -81,6 +81,46 @@
   "frameByFunction": "By function",
   "frameByLocation": "By location",
   "frameByProduct": "By product",
+  "cursorBaseReading": "Base point  {x}, {y} mm",
+  "@cursorBaseReading": {
+    "placeholders": {
+      "x": {
+        "type": "String"
+      },
+      "y": {
+        "type": "String"
+      }
+    }
+  },
+  "cursorPositionReading": "X {x}  Y {y} {scale}mm",
+  "@cursorPositionReading": {
+    "placeholders": {
+      "x": {
+        "type": "String"
+      },
+      "y": {
+        "type": "String"
+      },
+      "scale": {
+        "type": "String"
+      }
+    }
+  },
+  "keyboardCursor": "Keyboard cursor",
+  "coordinateEntry": "Enter coordinates",
+  "cursorBasePick": "Pick base point",
+  "cursorBaseReset": "Reset to sheet origin",
+  "cursorBasePrompt": "Click or press Enter to set the base point.",
+  "cursorPointMm": "Point in mm",
+  "cursorIncrement": "Increment in mm",
+  "cursorGridUnits": "Show position in grid steps",
+  "cursorHelp": "Separate X and Y with a comma. Use a decimal point. For example, 12.5,8 is measured from the base point, @5,0 from the last point and !20,10 from the sheet origin. Enter 10<90 for 10 mm up.",
+  "cursorKeyHelp": "Use arrows to move, Shift and an arrow to jump to a point, and Enter to confirm.",
+  "cursorBadPoint": "Enter a valid point on the sheet. The @ prefix requires a previous point.",
+  "cursorBadIncrement": "Enter a positive length within the sheet or leave blank for the grid step.",
+  "cursorBaseHere": "Use as base point",
+  "cursorStepHint": "Leave blank to use the grid step.",
+  "cursorPointBase": "Base point",
   "chooseOverlappingObjects": "Choose an overlapping object",
   "staleGraphic": "The drawing changed. Reopen its properties.",
   "drawingLayers": "Drawing layers",

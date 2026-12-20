@@ -62,8 +62,9 @@ The desktop converter uses MIT-licensed crates and the Apache-2.0 libraries
 requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
-Pin snapping, IEC library operations, continuation references and drawing test scenarios are
-adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
+Pin snapping, keyboard cursor movement, IEC library operations, continuation
+references and drawing test scenarios are adapted from OpenECraft commit
+`7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
 the repository root.
@@ -117,6 +118,8 @@ the repository root.
 | Widget `test/wire_routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Dragging past an unconnected pin, `a_leg_that_would_touch_a_neighbouring_connection_point_becomes_a_jog` (line 1244) |
 | Dart `packages/ecad_core/test/drawing_layers_test.dart`, widget `test/drawing_layers_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/graphics.rs`, `crates/openecraft-canvas/src/editor/tests.rs`, `openecraft/src/app/drawing_ui/steps/tests.rs` | Layer names and order, screen and print visibility, stroke and text styles, safe layer selection, locks and one-step edits |
 | Dart `packages/ecad_core/test/drawing_shapes_test.dart`, widget `test/drawing_shapes_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/graphics.rs`, `crates/openecraft-core/src/grips/tests.rs`, `crates/openecraft-canvas/src/editor/tests.rs` | Circle and arc bounds, sector closure, spline anchors, smooth closure, round trips, rotated resize, image proportions, polygon completion, three-point dimensions and labels, open line and curve arrowheads, short shafts and dashed strokes |
+| Dart `lib/src/sheet_coordinates.dart` | `crates/openecraft-canvas/src/key_cursor.rs` | Starting from a base point, stepping within a sheet and choosing a point in the requested direction |
+| Dart `test/sheet_coordinates_test.dart`, widget `test/keyboard_cursor_test.dart` | `crates/openecraft-canvas/src/coords/tests.rs`, `crates/openecraft-canvas/src/key_cursor/tests.rs`, `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-core/src/arrange/tests.rs` | Typed coordinates, increments, per-sheet origins, keyboard drawing, focus, selection, visible points and document changes |
 | Widget `test/drawing_text_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-canvas/src/editor/text_frame/tests.rs` | Repeated text placement, confirmation, cancellation, editing without a redundant undo step |
 | Dart `packages/ecad_core/test/frame_grid_test.dart`, widget `test/frame_grid_test.dart` | `crates/openecraft-model/src/frame/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Reference strips, paper margins and orientation, target columns, project and structure numbering, and mixed frames |
 | Dart `packages/ecad_core/test/title_block_test.dart`, widget `test/title_block_test.dart` | `crates/openecraft-core/src/forms/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Live project, page and grid fields, neighbouring sheets, property overrides, line breaks, width fitting, per-type title blocks, shared references, centred PNG logos, moving images in previews, default image slots and embedded exports |

@@ -33,6 +33,9 @@ enum EditorCommand {
   chooseOverlap,
   previousSheet,
   nextSheet,
+  keyboardCursor,
+  coordinateEntry,
+  pickBasePoint,
   temporaryPan;
 
   const EditorCommand({this.allowWhileEditingText = false});
@@ -64,6 +67,9 @@ enum EditorCommand {
     EditorCommand.chooseOverlap => l10n.chooseOverlappingObjects,
     EditorCommand.previousSheet => l10n.previousSheet,
     EditorCommand.nextSheet => l10n.nextSheet,
+    EditorCommand.keyboardCursor => l10n.keyboardCursor,
+    EditorCommand.coordinateEntry => l10n.coordinateEntry,
+    EditorCommand.pickBasePoint => l10n.cursorBasePick,
     EditorCommand.temporaryPan => l10n.panWhileKeyIsHeld,
   };
   String get group => switch (this) {
@@ -93,6 +99,9 @@ enum EditorCommand {
     EditorCommand.fitSheet ||
     EditorCommand.previousSheet ||
     EditorCommand.nextSheet ||
+    EditorCommand.keyboardCursor ||
+    EditorCommand.coordinateEntry ||
+    EditorCommand.pickBasePoint ||
     EditorCommand.temporaryPan => l10n.navigation,
   };
 }
@@ -260,6 +269,13 @@ class KeyboardShortcuts {
     ],
     EditorCommand.nextSheet: [
       ShortcutBinding(key: LogicalKeyboardKey.pageDown),
+    ],
+    EditorCommand.keyboardCursor: [ShortcutBinding(key: LogicalKeyboardKey.f2)],
+    EditorCommand.coordinateEntry: [
+      ShortcutBinding(key: LogicalKeyboardKey.f6),
+    ],
+    EditorCommand.pickBasePoint: [
+      ShortcutBinding(key: LogicalKeyboardKey.f6, shift: true),
     ],
     EditorCommand.temporaryPan: [
       ShortcutBinding(key: LogicalKeyboardKey.space),

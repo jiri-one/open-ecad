@@ -904,15 +904,22 @@ class EditorController extends ChangeNotifier {
     return result;
   }
 
-  _DevicePlacement _prepareDevice(DeviceKind kind, Vec2 position) {
+  _DevicePlacement _prepareDevice(
+    DeviceKind kind,
+    Vec2 position, {
+    bool exact = false,
+  }) {
     final seed = _seedFor(kind);
     final definition = definitionFor(kind);
     final strip = seed.strip;
     final raw = seed.device.copyWith(position: position);
-    final point = PinSnap(
-      sheet,
-      grid: SchematicCanvas.gridSpacing,
-    ).snapPlacement(raw);
+    final point =
+        exact
+            ? position
+            : PinSnap(
+              sheet,
+              grid: SchematicCanvas.gridSpacing,
+            ).snapPlacement(raw);
     final device = raw.copyWith(position: point);
     final target = WireInsertion(sheet).at(device);
     final commands = [
@@ -965,13 +972,13 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  void placeDevice(DeviceKind kind, Vec2 position) {
+  void placeDevice(DeviceKind kind, Vec2 position, {bool exact = false}) {
     if (definitionFor(kind).isLogical) {
       setMode(CanvasMode.place, kind: kind);
       return;
     }
     try {
-      final placement = _prepareDevice(kind, position);
+      final placement = _prepareDevice(kind, position, exact: exact);
       final preview = SchematicPreview(
         project,
         sheet.id,
@@ -1023,10 +1030,11 @@ class EditorController extends ChangeNotifier {
   void placeTerminal(Vec2 position, {DeviceKind kind = DeviceKind.terminal}) =>
       placeDevice(kind, position);
 
-  void placeCorner(Vec2 position) {
+  void placeCorner(Vec2 position, {bool exact = false}) {
     final corner = ConnectionCorner(
       id: newId('corner'),
-      position: position.snapped(SchematicCanvas.gridSpacing),
+      position:
+          exact ? position : position.snapped(SchematicCanvas.gridSpacing),
       orientation: cornerOrientation,
     );
     if (executeEdit([
@@ -1931,6 +1939,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void _resetDocumentView() {
+    viewport.resetCoordinates();
     _startupFailed = false;
     lastOpenError = null;
     _persistable = true;

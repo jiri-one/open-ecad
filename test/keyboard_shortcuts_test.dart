@@ -162,6 +162,9 @@ void main() {
       EditorCommand.chooseOverlap: 'Shift F10',
       EditorCommand.previousSheet: 'PgUp',
       EditorCommand.nextSheet: 'PgDown',
+      EditorCommand.keyboardCursor: 'F2',
+      EditorCommand.coordinateEntry: 'F6',
+      EditorCommand.pickBasePoint: 'Shift F6',
       EditorCommand.temporaryPan: 'Space',
     };
     expect(labels.keys.toSet(), EditorCommand.values.toSet());

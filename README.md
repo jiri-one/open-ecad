@@ -604,6 +604,11 @@ for keyboard commands.
 | Ctrl+A / Ctrl+D | Select all / duplicate the selection |
 | V / W / H | Select / draw a wire / pan |
 | L / B / T | Draw a line / rectangle / text |
+| F2 | Show or hide the keyboard cursor |
+| F6 / Shift+F6 | Enter coordinates and set the step / pick the sheet base point |
+| Arrow keys | Move the cursor one step, or nudge a selection while the cursor is hidden |
+| Shift+arrow | Jump to a point on the sheet, such as a pin or vertex |
+| Enter on the canvas | Confirm the point at the keyboard cursor |
 | R | Rotate the selection |
 | Delete or Backspace | Delete the selection |
 | Double-click or select and press F4 | Edit a device, continuation marker, graphic or connection corner |
@@ -615,6 +620,16 @@ for keyboard commands.
 | Ctrl+click a device reference | Go to the referenced view |
 | Middle or right drag, or Space+drag | Pan the schematic |
 | Enter / Shift+Enter in the assistant | Send / insert a line break |
+
+On a schematic, press **L** and enter `12.5,8` with **F6** to start a line.
+Press **F6** again and enter `@20,0` to draw 20 mm to the right. Use a decimal
+point and separate X and Y with a comma. Plain coordinates start at the sheet's
+base point, `@` uses the last point and `!` uses the sheet origin. For example,
+`@10<90` moves 10 mm up. Changing the readout to grid steps leaves input in mm.
+
+Use **Enter** at each vertex. To finish a polyline, polygon or spline, press
+**Enter** again at its last vertex or submit an empty coordinate field.
+Moving the mouse gives control back to the pointer.
 
 Double-clicking the middle button fits the sheet even outside the paper.
 It works in schematics, cabinet layouts and reports and keeps the selection.
