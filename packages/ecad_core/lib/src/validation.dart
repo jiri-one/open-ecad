@@ -77,7 +77,6 @@ class _Validation {
   final ProjectResolver resolver;
   final diagnostics = <Diagnostic>[];
   final ids = <String>{};
-  static final identifier = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$');
 
   void add(
     String code,
@@ -115,7 +114,7 @@ class _Validation {
   }
 
   void id(String value) {
-    if (!identifier.hasMatch(value))
+    if (!ProjectLimits.identifier.hasMatch(value))
       add('invalid_id', 'Invalid identifier "$value".');
     if (!ids.add(value))
       add('duplicate_id', 'Identifier "$value" is used more than once.');
@@ -633,7 +632,8 @@ class _Validation {
           );
         final positions = <(PortSide, double)>{};
         for (final p in ports) {
-          if (!identifier.hasMatch(p.id) || bindings.containsKey(p.id))
+          if (!ProjectLimits.identifier.hasMatch(p.id) ||
+              bindings.containsKey(p.id))
             add(
               'invalid_port',
               'Block port IDs must be distinct valid local identifiers.',

@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../input_fields.dart';
 import '../model.dart';
 
 typedef Json = Map<String, Object?>;
 
-const defaultLimit = 20;
 const maxLimit = 50;
 const _string = {'type': 'string'};
 const _id = {'type': 'string', 'maxLength': 128};
+final _lookupId = InputField.text(128, pattern: ProjectLimits.identifier);
+final _revision = InputField.integer(0, ProjectLimits.maxRevision);
+final _offset = InputField.integer(0, ProjectLimits.maxRevision, fallback: 0);
+final _limit = InputField.integer(1, maxLimit, fallback: 20);
 const _number = {'type': 'number'};
 const _integer = {
   'type': 'integer',
@@ -28,20 +32,28 @@ final _endpoint = {
   'oneOf': [
     _object({
       'kind': {'const': 'symbol'},
-      'deviceId': _id,
-      'portId': _id,
+      'deviceId': _lookupId.schema,
+      'portId': _lookupId.schema,
     }),
     _object({
       'kind': {'const': 'corner'},
-      'cornerId': _id,
-      'portId': _id,
+      'cornerId': _lookupId.schema,
+      'portId': _lookupId.schema,
     }),
     _object({
       'kind': {'const': 'continuation'},
-      'markerId': _id,
+      'markerId': _lookupId.schema,
     }),
   ],
 };
+
+final _endpointInput = InputField(_endpoint, (key, value) {
+  final endpoint = WireEndpoint.fromJson(value);
+  for (final entry in endpoint.toJson().entries) {
+    if (entry.key != 'kind') _lookupId.decode(entry.key, entry.value);
+  }
+  return endpoint;
+});
 
 final _sheetItem = {
   'oneOf': [
@@ -142,61 +154,32 @@ class Tool {
   Tool(
     this.name,
     this.description, {
-    this.required = const {},
-    Json optional = const {},
+    Map<String, InputField> required = const {},
+    Map<String, InputField> optional = const {},
     this.result = const {},
     this.item,
-    this.alternatives = const [],
-  }) : optional = {
-         ...optional,
-         'baseRevision': _integer,
-         if (item != null) ...{
-           'offset': {..._integer, 'default': 0},
-           'limit': {
-             'type': 'integer',
-             'minimum': 1,
-             'maximum': maxLimit,
-             'default': defaultLimit,
-           },
+    List<String> alternatives = const [],
+  }) : input = InputObject(
+         required: required,
+         optional: {
+           ...optional,
+           'baseRevision': _revision,
+           if (item != null) ...{'offset': _offset, 'limit': _limit},
          },
-       };
+         alternatives: alternatives,
+       );
 
   final String name;
   final String description;
-  final Json required, optional, result;
+  final InputObject input;
+  final Json result;
   final Json? item;
-  final List<String> alternatives;
-
-  Json arguments(Object? value) {
-    final args = jsonObject(
-      value,
-      name,
-      allowed: {...required.keys, ...optional.keys},
-    );
-    if (alternatives.isNotEmpty &&
-        alternatives.where(args.containsKey).length != 1) {
-      throw EcadException(
-        'Supply exactly one of ${alternatives.join(', ')}.',
-        code: 'invalid_schema',
-      );
-    }
-    return args;
-  }
 
   Json toJson() => {
     'name': name,
     'description': description,
     'annotations': {'readOnlyHint': true, 'openWorldHint': false},
-    'inputSchema': {
-      ..._object(required, optional),
-      if (alternatives.isNotEmpty)
-        'oneOf': [
-          for (final key in alternatives)
-            {
-              'required': [key],
-            },
-        ],
-    },
+    'inputSchema': input.schema,
     'outputSchema': {
       'type': 'object',
       'oneOf': [
@@ -249,23 +232,23 @@ final tools = {
     Tool(
       'get_sheet',
       'Read devices, continuation markers, corners and wires in that order. Routes include automatic connections. Coordinates are in sheet units.',
-      required: {'sheetId': _id},
+      required: {'sheetId': _lookupId},
       result: {'sheetId': _id},
       item: _sheetItem,
     ),
     Tool(
       'list_ports',
       'List device, continuation and corner ports, optionally on one sheet. Use a connectable endpoint or designation with get_net.',
-      optional: {'sheetId': _id},
+      optional: {'sheetId': _lookupId},
       item: _port,
     ),
     Tool(
       'get_net',
       'List all ports on the same electrical net across sheets. Select by endpoint or designation (e.g. -Q1:2 or a continuation label). sheetId scopes only the lookup.',
       optional: {
-        'sheetId': _id,
-        'endpoint': _endpoint,
-        'designation': {'type': 'string', 'maxLength': 4096},
+        'sheetId': _lookupId,
+        'endpoint': _endpointInput,
+        'designation': InputField.text(4096, forbidden: RegExp(r'\u0000')),
       },
       alternatives: ['endpoint', 'designation'],
       item: _port,

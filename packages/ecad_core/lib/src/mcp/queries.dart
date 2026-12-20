@@ -25,10 +25,8 @@ class ProjectQueries {
   late final diagnostics = validateProject(project);
 
   Json call(Tool tool, Object? arguments) {
-    final args = tool.arguments(arguments);
-    if (args.containsKey('baseRevision')) {
-      requireRevision(project, jsonInteger(args, 'baseRevision'));
-    }
+    final args = tool.input.decode(arguments, tool.name);
+    requireRevision(project, args['baseRevision'] as int?);
     int sum(int Function(Sheet) count) =>
         project.pages.fold(0, (total, sheet) => total + count(sheet));
     if (tool.name == 'project_info') {
@@ -46,28 +44,15 @@ class ProjectQueries {
       };
     }
 
-    final offset = jsonInteger(args, 'offset', fallback: 0);
-    final limit = jsonInteger(
-      args,
-      'limit',
-      fallback: defaultLimit,
-      max: maxLimit,
-    );
-    if (limit == 0) {
-      throw const EcadException(
-        'limit must be positive.',
-        code: 'invalid_schema',
-      );
-    }
+    final offset = args['offset'] as int;
+    final limit = args['limit'] as int;
     final result = <String, Object?>{
       ...identity,
       'offset': offset,
       'limit': limit,
     };
-    final sheet =
-        args.containsKey('sheetId') || tool.name == 'get_sheet'
-            ? resolver.requireSheet(jsonString(args, 'sheetId', max: 128))
-            : null;
+    final sheetId = args['sheetId'] as String?;
+    final sheet = sheetId == null ? null : resolver.requireSheet(sheetId);
     final Iterable<Json> rows;
     switch (tool.name) {
       case 'list_sheets':
@@ -93,13 +78,12 @@ class ProjectQueries {
         rows = _ports(sheet == null ? project.pages : [sheet]);
       case 'get_net':
         final endpoint =
-            args.containsKey('endpoint')
-                ? WireEndpoint.fromJson(args['endpoint'])
-                : resolver.endpointByDesignation(
-                  sheet?.id,
-                  jsonString(args, 'designation', max: 4096),
-                  forNet: true,
-                );
+            args['endpoint'] as WireEndpoint? ??
+            resolver.endpointByDesignation(
+              sheet?.id,
+              args['designation'] as String,
+              forNet: true,
+            );
         final index = ConnectivityIndex.build(resolver.project);
         final node = index.portNodes[endpoint];
         if (node == null ||
@@ -131,7 +115,9 @@ class ProjectQueries {
     final items = <Json>[];
     // MCP also sends an escaped text copy of the structured result.
     var remaining = 256 * 1024;
-    for (final row in rows.skip(offset)) {
+    // skip() can keep advancing an exhausted generator up to a caller-supplied offset.
+    for (final (index, row) in rows.indexed) {
+      if (index < offset) continue;
       if (items.length == limit ||
           (remaining -= utf8.encode(jsonEncode(row)).length) < 0) {
         if (items.isEmpty) {
@@ -140,7 +126,7 @@ class ProjectQueries {
             code: 'limit_exceeded',
           );
         }
-        result['nextOffset'] = offset + items.length;
+        result['nextOffset'] = index;
         break;
       }
       items.add(row);

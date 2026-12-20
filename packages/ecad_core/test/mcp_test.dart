@@ -266,10 +266,9 @@ void main() {
         validateProject(project).map((d) => d.toJson()).toList(),
       );
       final actions = await client.pages('describe_actions');
-      expect(
-        actions.map((a) => a['op']),
-        containsAll(['insert_device', 'insert_into_wire', 'connect', 'undo']),
-      );
+      expect({
+        for (final row in actions) row['op']: row['schema'],
+      }, AssistantActions.schemas);
       final connect =
           actions.singleWhere((a) => a['op'] == 'connect')['schema'] as Json;
       expect(connect['required'], ['op', 'from', 'to']);
@@ -346,6 +345,75 @@ void main() {
       await client.close();
     },
   );
+
+  test(
+    'tool integers accept integral decimals within the advertised bounds',
+    () async {
+      final client = await start();
+      final page = await client.call('list_sheets', {
+        'limit': 1.0,
+        'offset': 1.0,
+        'baseRevision': 7.0,
+      });
+      expect(page['limit'], isA<int>());
+      expect(page['offset'], isA<int>());
+      expect(page['items'], hasLength(1));
+      expect(page['items'][0]['id'], project.pages[1].id);
+      await client.call('project_info', {
+        'baseRevision': 8.0,
+      }, 'stale_revision');
+      for (final name in ['limit', 'offset', 'baseRevision']) {
+        for (final value in [1.1, -1.0, null, true, '1', 1e30]) {
+          await client.call('list_sheets', {name: value}, 'invalid_schema');
+        }
+      }
+      await client.call('list_sheets', {'limit': 51.0}, 'invalid_schema');
+      expect(
+        () => jsonInteger({'revision': 7.0}, 'revision'),
+        throwsA(isA<EcadException>()),
+      );
+      await client.close();
+    },
+  );
+
+  test('a large offset stops at the end of each collection', () async {
+    final client = await start();
+    for (final name in [
+      'list_sheets',
+      'get_sheet',
+      'list_ports',
+      'get_net',
+      'validate',
+      'describe_actions',
+    ]) {
+      final page = await client.call(name, {
+        'offset': ProjectLimits.maxRevision.toDouble(),
+        if (name == 'get_sheet') 'sheetId': project.pages.first.id,
+        if (name == 'get_net') 'designation': 'PE',
+      });
+      expect(page['items'], isEmpty);
+      expect(page, isNot(contains('nextOffset')));
+    }
+    await client.close();
+  });
+
+  test('tool strings count Unicode characters and exclude NUL', () async {
+    final client = await start();
+    await client.call('get_net', {'designation': '😀' * 4096}, 'invalid_port');
+    await client.call('get_net', {
+      'designation': '😀' * 4097,
+    }, 'invalid_schema');
+    await client.call('get_net', {
+      'designation': 'bad\u0000name',
+    }, 'invalid_schema');
+    await client.call('get_sheet', {
+      'sheetId': 'bad\u0000id',
+    }, 'invalid_schema');
+    await client.call('get_net', {
+      'endpoint': {'kind': 'continuation', 'markerId': 'bad\u0000id'},
+    }, 'invalid_schema');
+    await client.close();
+  });
 
   test('modern calls are self-contained and use one snapshot', () async {
     final client = await start();
