@@ -144,6 +144,31 @@ void main() {
     expect(again.canApply, isFalse);
   });
 
+  test('local commands preserve distinct accented designations', () {
+    final base = _project(x: 300);
+    final project = base.copyWith(
+      components: [
+        base.components.first.copyWith(designation: '-Ž1'),
+        base.components.last.copyWith(designation: '-Z1'),
+      ],
+    );
+    final assistant = AssistantService();
+    for (final prompt in [
+      'Prosím propoj -Ž1:2 a -Z1:1',
+      'Přidej pojistku do vodiče mezi -Ž1:2 a -Z1:1',
+    ]) {
+      final result = assistant.propose(prompt, project: project, sheetId: 's');
+      expect(result.canApply, isTrue, reason: result.message);
+      final command = result.commands.last;
+      final ends = switch (command) {
+        Connect(:final wire) => (wire.from, wire.to),
+        InsertIntoWire(:final from, :final to) => (from, to),
+        _ => fail('Missing connection or insertion'),
+      };
+      expect(ends, (_a, _b));
+    }
+  });
+
   test('assistant and editor reject the same blocked route', () {
     final project = _project(blocked: true);
     final proposal = AssistantService().fromActions(

@@ -69,18 +69,23 @@ class AssistantService {
     if (prompt.trim().isEmpty || prompt.length > maxPromptLength) {
       return _unsupported(project, 'Napište příkaz o délce 1 až 4 000 znaků.');
     }
-    final normalized = _normalize(
-      prompt.trim(),
-    ).replaceFirst(RegExp(r'^(?:prosim|please)\s+'), '');
+    final request = prompt.trim().replaceFirst(
+      RegExp(r'^(?:pros[ií]m|please)\s+', caseSensitive: false),
+      '',
+    );
+    final normalized = _normalize(request);
     final actions = <Map<String, Object?>>[];
+    // Removing accents from a designation can select a different terminal.
     final connection = RegExp(
       r'^(?:propoj|spoj|connect)\s+(\S+:\S+)\s+(?:(?:a|s|to|->)\s+)?(\S+:\S+)$',
-    ).firstMatch(normalized);
+      caseSensitive: false,
+    ).firstMatch(request);
     final insertion = RegExp(
-      r'^(vloz|pridej|insert)\s+(.+?)\s+(?:do vodice|into wire)\s+(?:mezi\s+)?(\S+:\S+)\s+(?:(?:a|s|to|->)\s+)?(\S+:\S+)$',
-    ).firstMatch(normalized);
+      r'^(vlo[zž]|p[rř]idej|insert)\s+(.+?)\s+(?:do vodi[cč]e|into wire)\s+(?:mezi\s+)?(\S+:\S+)\s+(?:(?:a|s|to|->)\s+)?(\S+:\S+)$',
+      caseSensitive: false,
+    ).firstMatch(request);
     if (insertion != null) {
-      final kind = _kindFromText('${insertion[1]} ${insertion[2]}');
+      final kind = _kindFromText(_normalize('${insertion[1]} ${insertion[2]}'));
       if (kind == null) return _unsupported(project, _help);
       actions.add({
         'op': 'insert_into_wire',
