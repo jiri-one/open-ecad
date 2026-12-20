@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), under crates/.
+// openecraft-canvas/src/editor/tests.rs and openecraft-core/src/spatial/tests.rs.
+// See THIRD_PARTY_NOTICES.md.
 import 'model_fixtures.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
@@ -59,6 +63,15 @@ Future<void> _mount(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   Set<String> selection = {};
+  final placing =
+      placingKind == null
+          ? null
+          : testBuiltin(
+            id: 'preview',
+            kind: placingKind,
+            designation: '-H1',
+            position: Vec2.zero,
+          );
   await tester.pumpWidget(
     MaterialApp(
       home: StatefulBuilder(
@@ -68,7 +81,7 @@ Future<void> _mount(
             selectedIds: selection,
             mode: mode,
             readOnly: readOnly,
-            placingKind: placingKind,
+            placingDevice: placing,
             showGrid: showGrid,
             palette: _palette,
             controller: controller,
@@ -92,6 +105,68 @@ Future<void> _mount(
 }
 
 void main() {
+  testWidgets(
+    'a graphic snaps to a wire midpoint without creating a connection',
+    (tester) async {
+      final created = <DrawingElement>[];
+      final connected = <WireEndpoint>[];
+      await _mount(
+        tester,
+        controller: SchematicViewportController(),
+        mode: CanvasMode.drawLine,
+        graphicCreated: created.add,
+        connected: (a, b) => connected.addAll([a, b]),
+      );
+      await tester.dragFrom(const Offset(403, 378), const Offset(101, 80));
+      expect(created.single.position, const Vec2(400, 375));
+      expect(connected, isEmpty);
+      expect(AutoConnect.wires(_sheet), hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'a symbol ignores wire midpoints and refreshes pin axes after edits',
+    (tester) async {
+      final controller = SchematicViewportController();
+      final positions = <Vec2>[];
+      final device = testBuiltin(
+        id: 'axis',
+        kind: DeviceKind.fuse,
+        designation: '-F3',
+        position: Vec2.zero,
+      );
+      for (final (axis, mode) in [
+        (303.5, OccurrenceMode.wiring),
+        (304.5, OccurrenceMode.wiring),
+        (304.5, OccurrenceMode.reference),
+      ]) {
+        await _mount(
+          tester,
+          controller: controller,
+          mode: CanvasMode.place,
+          placingKind: DeviceKind.lamp,
+          placed: (_, at) => positions.add(at),
+          sheet: _sheet.copyWith(
+            devices: [
+              ..._sheet.devices,
+              device.copyWith(position: Vec2(axis, 100), mode: mode),
+            ],
+          ),
+        );
+        await tester.tapAt(const Offset(304, 500));
+        await tester.tapAt(const Offset(404, 375));
+      }
+      expect(positions, const [
+        Vec2(303.5, 500),
+        Vec2(400, 380),
+        Vec2(304.5, 500),
+        Vec2(400, 380),
+        Vec2(300, 500),
+        Vec2(400, 380),
+      ]);
+    },
+  );
+
   testWidgets('drag reports a collision until the group clears it', (
     tester,
   ) async {

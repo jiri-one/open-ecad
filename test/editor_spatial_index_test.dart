@@ -1,9 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft crates/openecraft-core/src/spatial/tests.rs (MIT),
+// 7161e099a33c281091e9a100e5ff5dd0612219a3. See THIRD_PARTY_NOTICES.md.
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/editor/spatial_index.dart';
 
 void main() {
+  test(
+    'wire endpoints, midpoints and crossings snap only inside the radius',
+    () {
+      const run = [Offset(12, 14), Offset(52, 14)];
+      expect(nearestWirePoint(const Offset(9, 10), 5, [run]), run.first);
+      expect(nearestWirePoint(const Offset(9, 10), 4.99, [run]), isNull);
+      expect(
+        nearestWirePoint(const Offset(33, 15), 2, [run]),
+        const Offset(32, 14),
+      );
+      expect(nearestWirePoint(const Offset(20, 15), 2, [run]), isNull);
+      const near = Offset(23, 15);
+      expect(
+        nearestWirePoint(near, 2, [
+          run,
+          [const Offset(18, 8), const Offset(38, 38)],
+        ]),
+        const Offset(22, 14),
+      );
+      expect(
+        nearestWirePoint(near, 2, [
+          run,
+          [const Offset(18, 8), const Offset(20, 11)],
+        ]),
+        isNull,
+      );
+    },
+  );
+
   test(
     'spatial query excludes nearby cells, deduplicates and moves entries',
     () {

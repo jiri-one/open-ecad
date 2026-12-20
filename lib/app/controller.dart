@@ -74,6 +74,9 @@ class ConversationEntry {
   String? get detail => _detail?.call();
 }
 
+typedef _PlacementSeed =
+    ({Device device, Component component, TerminalStrip? strip});
+
 typedef _DevicePlacement =
     ({
       Device device,
@@ -149,6 +152,7 @@ class EditorController extends ChangeNotifier {
   EcadAppearance appearance = EcadAppearance.paper;
   CanvasMode mode = CanvasMode.select;
   DeviceKind? placingKind;
+  double _placementRotation = 0;
   String? placingContinuationLinkId;
   ContinuationGlyph placingContinuationGlyph = ContinuationGlyph.arrow;
   String placingContinuationLabel = '';
@@ -380,6 +384,7 @@ class EditorController extends ChangeNotifier {
     showingProposal = false;
     mode = value;
     placingKind = kind;
+    _placementRotation = 0;
     if (value != CanvasMode.continuation) {
       placingContinuationLinkId = null;
       placingContinuationGlyph = ContinuationGlyph.arrow;
@@ -498,7 +503,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void _changed() {
-    _placementPreview = null;
+    _placementSeed = null;
     _startupFailed = false;
     lastOpenError = null;
     _persistable = true;
@@ -692,7 +697,41 @@ class EditorController extends ChangeNotifier {
       else if (graphics.isNotEmpty)
         MoveGraphics(original.id, graphics),
     ];
-    if (commands.isNotEmpty) executeEdit(commands, () => l10n.moveSelection);
+    if (commands.isNotEmpty) {
+      _commitPreview(
+        SchematicPreview(
+          project,
+          original.id,
+          commands,
+          checkPlacement: checkSchematicPlacement,
+        ),
+        () => l10n.moveSelection,
+      );
+    }
+  }
+
+  void confirmWireMove(SchematicPreview preview) {
+    final command = preview.commands.single;
+    if (command is! MoveIntoWire ||
+        command.target.sheetId != activeSheetId ||
+        mode != CanvasMode.select ||
+        selectedIds.singleOrNull != command.target.deviceId) {
+      return;
+    }
+    _commitPreview(preview, () => l10n.moveIntoWire);
+  }
+
+  bool _commitPreview(SchematicPreview preview, LocalizedText label) {
+    if (_disposed || showingProposal) return false;
+    try {
+      preview.commit(_engine, renderLabel: label);
+      _setStatus(label);
+      _changed();
+      return true;
+    } on EcadException catch (error) {
+      reportLocalized(() => error.message);
+      return false;
+    }
   }
 
   void createGraphic(DrawingElement graphic) {
@@ -709,19 +748,30 @@ class EditorController extends ChangeNotifier {
     UpdateGraphic(activeSheetId, graphic),
   ], () => l10n.graphicPropertiesUpdated);
 
-  (Object, _DevicePlacement)? _placementPreview;
+  (Object, _PlacementSeed)? _placementSeed;
 
-  _DevicePlacement _prepareDevice(DeviceKind kind, Vec2 position) {
+  Device? get placingDevice {
+    final kind = placingKind;
+    if (mode != CanvasMode.place || kind == null) return null;
+    return _seedFor(kind).device;
+  }
+
+  _PlacementSeed _seedFor(DeviceKind kind) {
+    final rotation =
+        mode == CanvasMode.place && placingKind == kind
+            ? _placementRotation
+            : 0.0;
     final key = (
       project,
       sheet,
       kind,
-      position,
+      rotation,
       terminalSides,
       _terminalStripId,
     );
-    final cached = _placementPreview;
+    final cached = _placementSeed;
     if (cached != null && cached.$1 == key) return cached.$2;
+    const position = Vec2.zero;
     final definition = definitionFor(kind);
     final existing = insertionStrip;
     final strip =
@@ -738,18 +788,37 @@ class EditorController extends ChangeNotifier {
               position: position,
               sides: terminalSides,
             );
-    final target = WireInsertion(sheet).at(seed.device);
+    final result = (
+      device: seed.device.copyWith(rotation: rotation),
+      component: seed.component,
+      strip: strip,
+    );
+    _placementSeed = (key, result);
+    return result;
+  }
+
+  _DevicePlacement _prepareDevice(DeviceKind kind, Vec2 position) {
+    final seed = _seedFor(kind);
+    final definition = definitionFor(kind);
+    final strip = seed.strip;
+    final raw = seed.device.copyWith(position: position);
+    final point = PinSnap(
+      sheet,
+      grid: SchematicCanvas.gridSpacing,
+    ).snapPlacement(raw);
+    final device = raw.copyWith(position: point);
+    final target = WireInsertion(sheet).at(device);
     final commands = [
-      if (strip != null && existing == null) AddTerminalStrip(strip),
+      if (strip != null && insertionStrip == null) AddTerminalStrip(strip),
       AddComponent(seed.component),
       if (target == null)
-        AddDevice(sheet.id, seed.device)
+        AddDevice(sheet.id, device)
       else
         InsertIntoWire(
           sheet.id,
           from: target.from,
           to: target.to,
-          device: seed.device,
+          device: device,
         ),
     ];
     final stripReference = strip?.reference.full;
@@ -763,15 +832,13 @@ class EditorController extends ChangeNotifier {
       return intoWire ? l10n.insertOnWire(inserted) : inserted;
     }
 
-    final placement = (
-      device: seed.device,
+    return (
+      device: device,
       target: target,
       strip: strip,
       label: label,
       commands: commands,
     );
-    _placementPreview = (key, placement);
-    return placement;
   }
 
   Wire? previewWireInsertion(DeviceKind kind, Vec2 position) {
@@ -797,11 +864,14 @@ class EditorController extends ChangeNotifier {
       return;
     }
     try {
-      final placement = _prepareDevice(
-        kind,
-        position.snapped(SchematicCanvas.gridSpacing),
+      final placement = _prepareDevice(kind, position);
+      final preview = SchematicPreview(
+        project,
+        sheet.id,
+        placement.commands,
+        checkPlacement: checkSchematicPlacement,
       );
-      if (executeEdit(placement.commands, placement.label)) {
+      if (_commitPreview(preview, placement.label)) {
         if (placement.strip case final strip?) _terminalStripId = strip.id;
         selectedIds = {placement.device.id};
         sidePanel = SidePanel.properties;
@@ -903,6 +973,11 @@ class EditorController extends ChangeNotifier {
   }
 
   void rotateSelection() {
+    if (mode == CanvasMode.place && selectedIds.isEmpty) {
+      _placementRotation = (_placementRotation + 90) % 360;
+      notifyListeners();
+      return;
+    }
     if (mode == CanvasMode.corner) {
       setCornerTool(cornerOrientation.rotated);
       return;

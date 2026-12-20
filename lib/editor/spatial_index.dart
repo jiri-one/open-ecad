@@ -80,3 +80,46 @@ double distanceToSegment(Offset point, Offset start, Offset end) {
       .clamp(0.0, 1.0);
   return (point - (start + delta * fraction)).distance;
 }
+
+Offset? nearestWirePoint(
+  Offset point,
+  double radius,
+  Iterable<List<Offset>> routes,
+) {
+  Offset? best;
+  var distance = radius * radius;
+  void consider(Offset candidate) {
+    final gap = (candidate - point).distanceSquared;
+    if (gap > distance) return;
+    if (gap == distance &&
+        best != null &&
+        (candidate.dx > best!.dx ||
+            candidate.dx == best!.dx && candidate.dy >= best!.dy)) {
+      return;
+    }
+    best = candidate;
+    distance = gap;
+  }
+
+  double cross(Offset a, Offset b) => a.dx * b.dy - a.dy * b.dx;
+  final nearby = <(Offset, Offset)>[];
+  for (final points in routes) {
+    for (var i = 1; i < points.length; i++) {
+      final a = points[i - 1], b = points[i];
+      if (distanceToSegment(point, a, b) > radius) continue;
+      consider(a);
+      consider(b);
+      consider((a + b) / 2);
+      final v = b - a;
+      for (final (c, w) in nearby) {
+        final determinant = cross(v, w);
+        if (determinant == 0) continue;
+        final t = cross(c - a, w) / determinant;
+        final u = cross(c - a, v) / determinant;
+        if (t >= 0 && t <= 1 && u >= 0 && u <= 1) consider(a + v * t);
+      }
+      nearby.add((a, v));
+    }
+  }
+  return best;
+}

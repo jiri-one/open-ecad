@@ -99,6 +99,8 @@ Future<EditorController> _mount(
               documentIdentity: app,
               selectedIds: app.selectedIds,
               mode: app.mode,
+              placingDevice: app.placingDevice,
+              onMoveIntoWire: app.confirmWireMove,
               showGrid: false,
               palette: _palette,
               controller: app.viewport,
@@ -120,6 +122,66 @@ Future<EditorController> _mount(
 }
 
 void main() {
+  testWidgets('placement, arrow and wire split previews skip distant anchors', (
+    tester,
+  ) async {
+    final (original, wires) = anchoredSheet(distant: 240);
+    final fuse = syntheticDevice(
+      id: 'fuse',
+      kind: DeviceKind.fuse,
+      position: const Vec2(500, 240),
+      rotation: 270,
+    );
+    final sheet = original.copyWith(devices: [...original.devices, fuse]);
+    final app = await _mount(tester, sheet, {'fuse'});
+    final view = app.viewport;
+    view.revealDevice(
+      documentIdentity: app,
+      sheetId: sheet.id,
+      deviceId: fuse.id,
+      zoom: 1,
+    );
+    view.focus();
+    await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final at = view.worldToLocal(fuse.position)!;
+    final drop = view.worldToLocal(const Vec2(500, 160))!;
+    await mouse.addPointer(location: at);
+    for (final wire in wires.skip(80)) {
+      wire.endpointReads = 0;
+      wire.reads = 0;
+    }
+    void untouched() {
+      expect(wires.skip(80).map((w) => w.endpointReads), everyElement(0));
+      expect(wires.skip(80).map((w) => w.reads), everyElement(0));
+      expect(app.canUndo, isFalse);
+    }
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    untouched();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await mouse.down(at);
+    await mouse.moveTo(drop);
+    await tester.pump();
+    expect(find.textContaining('Nové spoje (2)'), findsOneWidget);
+    untouched();
+    await mouse.cancel();
+    await mouse.removePointer();
+    app.select({});
+    app.setMode(CanvasMode.place, kind: DeviceKind.fuse);
+    app.rotateSelection();
+    await tester.pump();
+    final hover = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await hover.addPointer(location: at);
+    await hover.moveTo(drop);
+    await tester.pump();
+    expect(find.textContaining('Nové spoje (2)'), findsOneWidget);
+    untouched();
+    await hover.removePointer();
+  });
+
   testWidgets('six dragged corners ignore 240 wires below the viewport', (
     tester,
   ) async {

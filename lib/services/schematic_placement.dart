@@ -224,7 +224,7 @@ class SchematicOccupancy {
     return false;
   }
 
-  bool blocksMove(Map<String, Vec2> positions) {
+  bool blocksMove(Map<String, Vec2> positions, {Wire? into}) {
     final moving = positions.keys.toSet();
     for (final entry in positions.entries) {
       final id = entry.key;
@@ -236,6 +236,7 @@ class SchematicOccupancy {
           rect.translate(delta.x, delta.y),
           moving: moving,
           corner: _corners.contains(id) ? id : null,
+          insertion: into == null ? null : (into.from, into.to),
         )) {
           return true;
         }

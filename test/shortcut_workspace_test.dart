@@ -54,6 +54,36 @@ Future<EditorController> mount(
 
 void main() {
   testWidgets(
+    'bare arrows move the caret in search and the selection on canvas',
+    (tester) async {
+      final app = await mount(tester, const KeyboardShortcuts.defaults());
+      app.select({'symbol'});
+      final search = find.byWidgetPredicate(
+        (w) =>
+            w is TextField && w.decoration?.hintText == 'Najít list nebo typ…',
+      );
+      await tester.tap(search);
+      await tester.enterText(search, 'First');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(search).controller!.selection.extentOffset,
+        4,
+      );
+      expect(app.canUndo, isFalse);
+      app.viewport.focus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(app.sheet.devices.single.position, const Vec2(390, 300));
+      expect(app.undoHistory, hasLength(1));
+      app.undo();
+      await tester.pumpAndSettle();
+      expect(app.sheet.devices.single.position, const Vec2(400, 300));
+    },
+  );
+
+  testWidgets(
     'stored page shortcuts replace defaults and update toolbar and help',
     (tester) async {
       final shortcuts = const KeyboardShortcuts.defaults()
