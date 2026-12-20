@@ -31,7 +31,7 @@ const MACRO: &str = r#"<TestPxfRoot Type="WindowMacro" Name="Sketch">
 <O5 A1="d"><S31x5 A532="2/0"/><S32x5 A555="1/2" A556="3/0" A557="0.5"/></O5>
 <O144 R9="d"><S40x1201 A762="4/5"><S39x761 A751="0" A752="1" A753="-1" A754="0"/></S40x1201></O144>
 <O30 A501="3/4" A511="??_??@Label;"/><O31 A406="1" A532="1/1"/>
-<O17 A1261="7" A1262="17" A1263="0" A185="1" A194="X"><S40x1201 A762="3/4"/></O17>
+<O17 A1261="7" A1262="17" A1263="0" A185="1" A194="X"><S61x183 A1061="1"/><S40x1201 A762="3/4"/></O17>
 </MacroVariant></TestPxfRoot>"#;
 
 fn seven_zip(files: &[(&str, &[u8])]) -> Vec<u8> {
@@ -81,6 +81,83 @@ fn run(bytes: &[u8], status: i32) -> Value {
 
 fn rejects(bytes: &[u8], status: i32, code: &str) {
     assert_eq!(run(bytes, status), json!({"version":1,"code":code}));
+}
+
+fn macro_package(source: &str) -> Vec<u8> {
+    seven_zip(&[
+        ("manifest.xml", b"<manifest/>"),
+        (
+            "items/partxml/part.xml",
+            br#"<part P_ARTICLE_PARTNR="Demo"/>"#,
+        ),
+        ("items/macro/drawing.ema", source.as_bytes()),
+    ])
+}
+
+fn contacts(body: &str) -> Value {
+    let source = format!(
+        r#"<TestPxfRoot Type="WindowMacro" Name="Test">
+        <MacroVariant MacroFuncType="1" VariantId="0" ReferencePoint="1/2">
+        <ESymLib ID="s" Name="SPECIAL"/><ESymLib ID="i" Name="IEC_symbol"/>
+        {body}</MacroVariant></TestPxfRoot>"#
+    );
+    run(&macro_package(&source), 0)["macros"][0]["variants"][0].take()
+}
+
+#[test]
+fn ambiguous_contacts_do_not_invent_pins() {
+    let drawing = contacts(
+        r#"
+        <O17 A1261="s" A1262="17" A185="1"><S61x183 A1061="2">
+          <S16x1062 A161="1"/><S16x1062 A161="2"/></S61x183></O17>
+        <O17 A1261="s" A1262="17" A185="2"/>
+        <O17 A1261="s" A1262="17" A185="2"><S61x183 A1061="2"><S16x1062 A161="1"/></S61x183></O17>
+        <O17 A1261="i" A1381="300" A185="3"><S61x183 A1061="2"/></O17>
+        <O17 A1261="s" A1262="22" A185="4;5"/>
+        <O17 A1261="s" A1262="22" A185="6"/>"#,
+    );
+    assert_eq!(drawing["primitives"], json!([]));
+    assert_eq!(drawing["unresolved"], 6);
+}
+
+#[test]
+fn contact_logic_distinguishes_unnamed_pins_from_absent_pins() {
+    let drawing = contacts(
+        r#"
+        <O17 A1261="s" A1262="17" A185="" A194="X"><S61x183 A1061="1"/></O17>
+        <O17 A1261="s" A1262="17"><S61x183 A1061="0"/></O17>
+        <O17 A1261="s" A1262="40" A194="J1"><S61x183 A1063="1"/><S40x1201 A762="10/6"/></O17>
+        <O17 A1261="i" A1381="1302"><S61x183><S16x1062 A161="1"/></S61x183></O17>"#,
+    );
+    assert_eq!(
+        drawing["primitives"],
+        json!([
+            {"kind":"connection","name":"","at":{"x":-1.0,"y":-2.0}},
+            {"kind":"connection","name":"J1","at":{"x":9.0,"y":-12.0}},
+            {"kind":"connection","name":"","at":{"x":-1.0,"y":2.0}}
+        ])
+    );
+    assert_eq!(drawing["unresolved"], 0);
+}
+
+#[test]
+fn dual_contacts_keep_both_ends_of_a_shared_designation() {
+    let drawing = contacts(
+        r#"
+        <O17 A1261="s" A1262="22" A185=";7"/>
+        <O17 A1261="s" A1262="393" A185=";"><S61x183 A1061="2">
+          <S16x1062 A161="1"/><S16x1062 A161="2"/></S61x183></O17>"#,
+    );
+    assert_eq!(
+        drawing["primitives"],
+        json!([
+            {"kind":"connection","name":"7","at":{"x":-1.0,"y":-2.0}},
+            {"kind":"connection","name":"7","at":{"x":-1.0,"y":4.0}},
+            {"kind":"connection","name":"","at":{"x":-1.0,"y":-2.0}},
+            {"kind":"connection","name":"","at":{"x":-1.0,"y":4.0}}
+        ])
+    );
+    assert_eq!(drawing["unresolved"], 0);
 }
 
 #[test]

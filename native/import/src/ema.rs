@@ -157,6 +157,34 @@ fn axis(orientation: &str) -> Option<P> {
     })
 }
 
+fn one_point(logic: Node<'_, '_>) -> bool {
+    let mut points = logic
+        .children()
+        .filter(|n| n.tag_name().name() == "S16x1062");
+    let slot = points.next().and_then(|p| p.attribute("A161"));
+    let counts = [logic.attribute("A1061"), logic.attribute("A1063")];
+    points.next().is_none()
+        && matches!(slot, None | Some("1"))
+        && counts.iter().all(|n| matches!(n, None | Some("0" | "1")))
+        && (slot == Some("1") || counts.contains(&Some("1")))
+}
+
+fn dual_label<'a>(raw: &'a str, logic: Option<Node<'_, '_>>) -> Option<&'a str> {
+    // Both ends share one designation. Conflicting labels have no reliable ordering.
+    let (a, b) = raw.split_once(';')?;
+    let (a, b) = (a.trim(), b.trim());
+    if b.contains(';') || (!a.is_empty() && !b.is_empty() && a != b) {
+        return None;
+    }
+    let label = if a.is_empty() { b } else { a };
+    let points = logic
+        .into_iter()
+        .flat_map(|s| s.children())
+        .filter(|n| n.tag_name().name() == "S16x1062")
+        .count();
+    (points <= 2 && (!label.is_empty() || points == 2)).then_some(label)
+}
+
 impl Frame {
     fn vector(self, v: P) -> P {
         self.x * v.x + self.y * v.y
@@ -240,19 +268,28 @@ impl Drawing<'_, '_> {
         let library = self.libraries.get(library).copied().unwrap_or(library);
         let id = el.attribute("A1262").unwrap_or("");
         let raw = el.attribute("A185").unwrap_or("").trim();
-        if raw.is_empty() {
+        let logic = child(el, "S61x183");
+        if raw.is_empty()
+            && logic.map_or(library.is_empty(), |s| {
+                s.attribute("A1061") == Some("0")
+                    && s.attribute("A1063") != Some("1")
+                    && child(s, "S16x1062").is_none()
+            })
+        {
             return Ok(());
         }
+        let single = !raw.contains(';') && logic.map_or(library.is_empty(), one_point);
         let plug = child(el, "P11")
             .and_then(|p| p.attribute("P20406"))
+            .filter(|p| !p.trim().is_empty())
             .or_else(|| el.attribute("A194"))
             .unwrap_or("")
             .trim();
         let mut add = |label: &str, at| -> Result<()> {
             budget.charge(96 + plug.len() + label.len())?;
-            let name = if label == "." {
+            let name = if label == "." || (label.is_empty() && library == "SPECIAL" && id == "40") {
                 plug.to_string()
-            } else if plug.is_empty() {
+            } else if plug.is_empty() || label.is_empty() {
                 label.to_string()
             } else {
                 format!("{plug}.{label}")
@@ -268,21 +305,24 @@ impl Drawing<'_, '_> {
                 "13" | "17" | "20" | "22" | "34" | "35" | "37" | "40" | "391" | "392" | "393"
             )
         {
-            let axis = axis(el.attribute("A1263").unwrap_or("0")).ok_or(Error::InvalidMacro)?;
             let dual = matches!(id, "22" | "393");
-            let mut labels = raw.split(';').map(str::trim).filter(|s| !s.is_empty());
-            if let Some(label) = labels.next()
-                && labels.all(|s| dual && label == s)
-            {
+            let label = if dual {
+                dual_label(raw, logic)
+            } else {
+                single.then_some(raw)
+            };
+            if let Some(label) = label {
+                let axis = axis(el.attribute("A1263").unwrap_or("0")).ok_or(Error::InvalidMacro)?;
                 add(label, f.at(axis * if id == "40" { 8. } else { 4. }))?;
                 if dual {
                     add(label, f.at(axis * -2.))?;
                 }
                 return Ok(());
             }
-        } else if (library.is_empty()
-            || (library == "IEC_symbol" && matches!(el.attribute("A1381"), Some("300" | "1302"))))
-            && !raw.contains(';')
+        } else if single
+            && (library.is_empty()
+                || (library == "IEC_symbol"
+                    && matches!(el.attribute("A1381"), Some("300" | "1302"))))
         {
             return add(raw, f.origin);
         }
