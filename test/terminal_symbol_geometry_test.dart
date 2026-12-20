@@ -209,10 +209,10 @@ void main() {
         sides: {PortSide.top},
         quarterTurns: 1,
       );
-      expect(single.bounds.x, -4);
-      expect(single.bounds.y, -4);
-      expect(single.bounds.width, 14);
-      expect(single.bounds.height, 8);
+      expect(single.bounds.x, -2.5);
+      expect(single.bounds.y, -2.5);
+      expect(single.bounds.width, 12.5);
+      expect(single.bounds.height, 5);
       expect(single.hitTest(const Vec2(0, -10), tolerance: 0), isFalse);
       expect(single.hitTest(const Vec2(10, 0), tolerance: 0), isTrue);
     },

@@ -61,7 +61,7 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
     final component = widget.app.project.componentById(componentId ?? '');
     if (component?.terminal == null) return;
     functionId = component!.electrical!.functions.first.id;
-    kind = DeviceKind.terminal;
+    kind = null;
     mode =
         widget.app.project.pages.any(
               (s) => s.devices.any(
@@ -253,13 +253,9 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
                 value: '',
                 child: Text('Obecný blok s porty'),
               ),
-              for (final k in DeviceKind.values.where(
-                (k) => k != DeviceKind.earth && k != DeviceKind.terminal,
-              ))
-                DropdownMenuItem(
-                  value: k.name,
-                  child: Text(SymbolCatalog.definitionFor(k).label),
-                ),
+              for (final d in SymbolCatalog.definitions)
+                if (!d.isLogical && !d.isTerminal)
+                  DropdownMenuItem(value: d.kind.name, child: Text(d.label)),
             ],
             onChanged:
                 (v) => setState(
@@ -414,10 +410,7 @@ class _PortsDialogState extends State<_PortsDialog> {
       _terminalDraft(id),
       blockPort?.side ?? PortSide.left,
       blockPort?.fraction ?? .5,
-      pointName:
-          widget.device.symbol is TerminalSymbolSpec
-              ? component.terminal!.connectionPoints[portId]!
-              : null,
+      pointName: component.terminal?.connectionPoints[portId],
     );
   }
 
@@ -454,7 +447,8 @@ class _PortsDialogState extends State<_PortsDialog> {
         );
       }
       final terminals = {for (final t in electrical.terminals) t.id: t};
-      if (widget.device.symbol case TerminalSymbolSpec(:final terminalId)) {
+      if (component.terminal != null) {
+        final terminalId = electrical.terminals.single.id;
         terminals[terminalId] = terminals[terminalId]!.copyWith(
           signal: nodeSignal.text.trim(),
         );
@@ -471,7 +465,7 @@ class _PortsDialogState extends State<_PortsDialog> {
       final pointNames = {...?current.terminal?.connectionPoints};
       final ports = <BlockPort>[];
       for (final row in rows) {
-        if (widget.device.symbol is TerminalSymbolSpec) {
+        if (component.terminal != null) {
           pointNames[row.portId] = row.name.text.trim();
         }
         ports.add(
@@ -531,8 +525,7 @@ class _PortsDialogState extends State<_PortsDialog> {
     save: save,
     children: [
       formField('Název funkce', functionName),
-      if (widget.device.symbol is TerminalSymbolSpec)
-        formField('Signál uzlu', nodeSignal),
+      if (component.terminal != null) formField('Signál uzlu', nodeSignal),
       if (widget.device.symbol is PortBlockSpec)
         Row(
           children: [
@@ -582,7 +575,7 @@ class _PortsDialogState extends State<_PortsDialog> {
                 Row(
                   children: [
                     Expanded(child: formField('Vývod', row.name)),
-                    if (widget.device.symbol is! TerminalSymbolSpec) ...[
+                    if (component.terminal == null) ...[
                       const SizedBox(width: 12),
                       Expanded(child: formField('Signál', row.signal)),
                     ],

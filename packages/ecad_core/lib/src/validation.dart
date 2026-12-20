@@ -13,6 +13,7 @@ class Diagnostic {
     required this.message,
     this.sheetId,
     this.deviceId,
+    this.portLabel,
     this.wireId,
     this.graphicId,
     this.componentId,
@@ -25,6 +26,7 @@ class Diagnostic {
   final String message;
   final String? sheetId;
   final String? deviceId;
+  final String? portLabel;
   final String? wireId;
   final String? graphicId;
   final String? componentId;
@@ -38,6 +40,7 @@ class Diagnostic {
     'message': message,
     if (sheetId != null) 'sheetId': sheetId,
     if (deviceId != null) 'deviceId': deviceId,
+    if (portLabel != null) 'portLabel': portLabel,
     if (wireId != null) 'wireId': wireId,
     if (graphicId != null) 'graphicId': graphicId,
     if (componentId != null) 'componentId': componentId,
@@ -78,6 +81,7 @@ class _Validation {
     bool warning = false,
     String? sheetId,
     String? deviceId,
+    String? portLabel,
     String? componentId,
     String? articleId,
     String? wireId,
@@ -93,6 +97,7 @@ class _Validation {
         message: message,
         sheetId: sheetId,
         deviceId: deviceId,
+        portLabel: portLabel,
         componentId: componentId,
         articleId: articleId,
         wireId: wireId,
@@ -586,14 +591,27 @@ class _Validation {
           );
         }
       case BuiltinSymbolSpec(:final kind, bindings: final map):
-        if (kind == DeviceKind.earth)
+        final definition = definitionFor(kind);
+        if (definition.isLogical)
           add(
             'logical_symbol',
-            'Use a continuation marker for logical earth.',
+            'Use a continuation marker for logical symbols.',
             deviceId: d.id,
           );
-        final expected = definitionFor(kind).ports.map((p) => p.id).toSet();
-        if (map.length != expected.length || !expected.containsAll(map.keys))
+        final expected = definition.ports.map((p) => p.id).toSet();
+        final assignment = component?.terminal;
+        if (definition.isTerminal &&
+            assignment != null &&
+            !expected.every(assignment.connectionPoints.containsKey)) {
+          add(
+            'invalid_terminal',
+            'Terminal is missing connection point names.',
+            deviceId: d.id,
+          );
+        }
+        if (map.length != expected.length ||
+            !expected.containsAll(map.keys) ||
+            (definition.isFeedthrough && map.values.toSet().length != 1))
           add(
             'invalid_port_binding',
             'Every catalogue port requires exactly one binding.',
@@ -957,6 +975,7 @@ class _Validation {
               warning: true,
               sheetId: sheet.id,
               deviceId: device.id,
+              portLabel: port.label,
             );
           } else if (!index.wiredNodes.contains(port.node)) {
             add(
@@ -965,6 +984,7 @@ class _Validation {
               warning: true,
               sheetId: sheet.id,
               deviceId: device.id,
+              portLabel: port.label,
             );
           }
         }

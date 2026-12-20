@@ -14,7 +14,9 @@ Device testBuiltin({
   final cid = 'component_$id';
   final definition = SymbolCatalog.definitionFor(kind);
   final terminals = [
-    for (final p in definition.ports)
+    for (final p in definition.ports.take(
+      definition.isFeedthrough ? 1 : definition.ports.length,
+    ))
       ComponentTerminal(id: '${cid}_${p.id}', designation: p.label),
   ];
   final function = ComponentFunction(
@@ -34,7 +36,11 @@ Device testBuiltin({
     functionId: function.id,
     symbol: BuiltinSymbolSpec(
       kind: kind,
-      bindings: {for (final p in definition.ports) p.id: '${cid}_${p.id}'},
+      bindings: {
+        for (final p in definition.ports)
+          p.id:
+              definition.isFeedthrough ? terminals.first.id : '${cid}_${p.id}',
+      },
     ),
     position: position,
     rotation: rotation,
@@ -140,10 +146,14 @@ EcadProject testDemoProject() {
         wires: [
           w('wire_p1', 'dev_supply', 'out', 'dev_breaker', 'in'),
           w('wire_p2', 'dev_breaker', 'out', 'dev_contactor', 'in'),
-          w('wire_p3', 'dev_contactor', 'out', 'dev_motor', 'in'),
-          w('wire_pe1', 'dev_motor', 'pe', 'dev_pe_terminal', 'in').copyWith(
-            waypoints: const [Vec2(600, 550), Vec2(600, 420), Vec2(710, 420)],
-          ),
+          w('wire_p3', 'dev_contactor', 'out', 'dev_motor', 'u1'),
+          w(
+            'wire_pe1',
+            'dev_motor',
+            'pe',
+            'dev_pe_terminal',
+            'top',
+          ).copyWith(waypoints: const [Vec2(430, 420), Vec2(710, 420)]),
         ],
       ),
       Sheet(
@@ -155,8 +165,8 @@ EcadProject testDemoProject() {
           w('wire_c1', 'dev_control_supply', 'out', 'dev_enable', 'in'),
           w('wire_c2', 'dev_enable', 'out', 'dev_coil', 'a1'),
           w('wire_c3', 'dev_enable', 'out', 'dev_lamp', 'in'),
-          w('wire_c4', 'dev_coil', 'a2', 'dev_return', 'in'),
-          w('wire_c5', 'dev_lamp', 'out', 'dev_return', 'in'),
+          w('wire_c4', 'dev_coil', 'a2', 'dev_return', 'top'),
+          w('wire_c5', 'dev_lamp', 'out', 'dev_return', 'top'),
         ],
       ),
     ],

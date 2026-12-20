@@ -266,8 +266,14 @@ class EditorController extends ChangeNotifier {
   });
   void setMode(CanvasMode value, {DeviceKind? kind}) {
     cancelClipboardPreview();
-    if (value == CanvasMode.place && kind == DeviceKind.earth) {
-      setContinuationTool(glyph: ContinuationGlyph.earth, label: 'PE');
+    if (value == CanvasMode.place &&
+        kind != null &&
+        definitionFor(kind).isLogical) {
+      final definition = definitionFor(kind);
+      setContinuationTool(
+        glyph: definition.glyph,
+        label: definition.defaultLabel,
+      );
       return;
     }
     showingProposal = false;
@@ -614,12 +620,12 @@ class EditorController extends ChangeNotifier {
 
   void placeDevice(DeviceKind kind, Vec2 position) {
     final definition = SymbolCatalog.definitionFor(kind);
-    if (kind == DeviceKind.earth) {
-      setContinuationTool(glyph: ContinuationGlyph.earth, label: 'PE');
+    if (definition.isLogical) {
+      setMode(CanvasMode.place, kind: kind);
       return;
     }
-    if (kind == DeviceKind.terminal) {
-      placeTerminal(position);
+    if (definition.isTerminal) {
+      placeTerminal(position, kind: kind);
       return;
     }
     final seed = nextSchematicDevice(
@@ -669,10 +675,11 @@ class EditorController extends ChangeNotifier {
     setMode(CanvasMode.place, kind: DeviceKind.terminal);
   }
 
-  void placeTerminal(Vec2 position) {
+  void placeTerminal(Vec2 position, {DeviceKind kind = DeviceKind.terminal}) {
     final existing = insertionStrip;
     final strip = existing ?? _newStrip(_terminalStripId);
     final seed = createTerminalComponent(
+      kind: kind,
       componentId: newId('component'),
       deviceId: newId('device'),
       stripId: strip.id,
@@ -760,6 +767,13 @@ class EditorController extends ChangeNotifier {
       return;
     }
     final commands = <EcadCommand>[
+      for (final marker in selectedMarkers)
+        UpdateContinuationMarker(
+          sheet.id,
+          marker.copyWith(
+            direction: TerminalSymbolGeometry.rotateSide(marker.direction, 1),
+          ),
+        ),
       for (final c in sheet.corners.where((c) => selectedIds.contains(c.id)))
         UpdateConnectionCorner(
           sheet.id,
@@ -1198,15 +1212,21 @@ class EditorController extends ChangeNotifier {
     final currentComponent = project.componentById(component.id);
     if (sheet == null || currentComponent == null) return false;
     component = currentComponent;
+    if (kind != null && definitionFor(kind).isLogical) return false;
     if (component.terminal != null) {
-      if (kind != null && kind != DeviceKind.terminal) {
-        status =
-            'Průchozí svorka má jednu vodivou funkci. Použijte její kruhové zobrazení.';
+      if (kind != null && !definitionFor(kind).isTerminal) {
+        status = 'Svorka má jednu vodivou funkci. Použijte značku svorky.';
         notifyListeners();
         return false;
       }
       functionId ??= component.electrical!.functions.first.id;
-      kind = DeviceKind.terminal;
+      kind ??=
+          project.pages
+              .expand((s) => s.devices)
+              .where((d) => d.componentId == component.id)
+              .firstOrNull
+              ?.kind ??
+          DeviceKind.terminal;
       if (project.pages.any(
         (s) => s.devices.any(
           (d) =>
@@ -1218,7 +1238,9 @@ class EditorController extends ChangeNotifier {
         mode = OccurrenceMode.reference;
       }
     }
-    if (kind == DeviceKind.terminal && component.terminal == null) {
+    if (kind != null &&
+        definitionFor(kind).isTerminal &&
+        component.terminal == null) {
       status =
           'Průchozí svorku vložte nástrojem Svorka. Existující blok nemění svou elektrickou funkci automaticky.';
       notifyListeners();
@@ -1309,8 +1331,10 @@ class EditorController extends ChangeNotifier {
           ],
         );
       } else {
-        final ports = SymbolCatalog.definitionFor(kind).ports;
-        if (ports.length != function.terminalIds.length) {
+        final definition = definitionFor(kind);
+        final ports = definition.ports;
+        if ((definition.isFeedthrough ? 1 : ports.length) !=
+            function.terminalIds.length) {
           status =
               'Počet vývodů funkce neodpovídá značce. Použijte obecný blok nebo novou funkci.';
           notifyListeners();
@@ -1319,7 +1343,8 @@ class EditorController extends ChangeNotifier {
         symbol = BuiltinSymbolSpec(
           kind: kind,
           bindings: {
-            for (final (i, p) in ports.indexed) p.id: function.terminalIds[i],
+            for (final (i, p) in ports.indexed)
+              p.id: function.terminalIds[definition.isFeedthrough ? 0 : i],
           },
         );
       }

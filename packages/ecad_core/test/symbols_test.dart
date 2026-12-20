@@ -5,10 +5,232 @@ import 'package:test/test.dart';
 import 'support.dart';
 
 void main() {
+  test('IEC catalog has distinct keys and complete drawable ports', () {
+    final catalog = SymbolCatalog.definitions;
+    expect(catalog, hasLength(372));
+    expect(catalog.map((d) => d.kind), unorderedEquals(DeviceKind.values));
+    expect(catalog.map((d) => d.kind.key).toSet(), hasLength(catalog.length));
+    for (final d in catalog) {
+      final key = d.kind.key;
+      expect(key, isNotEmpty);
+      expect(d.label.trim(), isNotEmpty, reason: key);
+      expect(d.category.label.trim(), isNotEmpty, reason: key);
+      expect(d.isLogical ? d.defaultLabel : d.prefix, isNotEmpty, reason: key);
+      expect(d.ports, isNotEmpty, reason: key);
+      expect(
+        d.ports.map((p) => p.id).toSet(),
+        hasLength(d.ports.length),
+        reason: key,
+      );
+      expect(
+        d.ports.map((p) => p.position).toSet(),
+        hasLength(d.ports.length),
+        reason: key,
+      );
+      void inside(Vec2 p) {
+        expect(
+          p.x.abs(),
+          lessThanOrEqualTo(d.width / 2 + 1e-8),
+          reason: '$key $p',
+        );
+        expect(
+          p.y.abs(),
+          lessThanOrEqualTo(d.height / 2 + 1e-8),
+          reason: '$key $p',
+        );
+      }
+
+      final ends = <Vec2>{};
+      for (final shape in d.graphics) {
+        switch (shape) {
+          case SymbolPath(:final points, :final closed):
+            points.forEach(inside);
+            if (!closed) ends.addAll([points.first, points.last]);
+          case SymbolCircle(:final center, :final radius):
+            inside(center + Vec2(radius, radius));
+            inside(center - Vec2(radius, radius));
+          case SymbolText(
+            :final position,
+            :final text,
+            :final size,
+            :final centered,
+          ):
+            final w = text.length * size;
+            inside(position - Vec2(centered ? w / 2 : 0, size));
+            inside(position + Vec2(centered ? w / 2 : w, size));
+        }
+      }
+      for (final p in d.ports) {
+        inside(p.position);
+        expect(p.id, isNotEmpty, reason: key);
+        expect(p.label, isNotEmpty, reason: key);
+        expect(ends, contains(p.position), reason: '$key ${p.id}');
+        expect(
+          PortSide.values.map(sideDirection),
+          contains(p.direction),
+          reason: key,
+        );
+      }
+      if (d.isLogical) {
+        for (final direction in PortSide.values) {
+          final m = ContinuationMarker(
+            id: 'm',
+            linkId: 'l',
+            position: const Vec2(30, 60),
+            direction: direction,
+            glyph: d.glyph,
+          );
+          final p = d.ports.single;
+          expect(
+            m.symbolOrigin + p.position.rotated(m.rotation),
+            m.position,
+            reason: key,
+          );
+          expect(
+            p.direction!.rotated(m.rotation),
+            sideDirection(direction),
+            reason: key,
+          );
+        }
+        continue;
+      }
+      final seed =
+          d.isTerminal
+              ? createTerminalComponent(
+                componentId: 'c',
+                deviceId: 'd',
+                stripId: 's',
+                kind: d.kind,
+                position: const Vec2(50, 90),
+              )
+              : createBuiltinComponent(
+                componentId: 'c',
+                deviceId: 'd',
+                kind: d.kind,
+                designation: '-${d.prefix}1',
+                position: const Vec2(50, 90),
+              );
+      final project = EcadProject(
+        id: 'p',
+        name: 'P',
+        components: [seed.component],
+        terminalStrips: [
+          if (d.isTerminal)
+            TerminalStrip(
+              id: 's',
+              reference: ComponentReference(localDesignation: 'X1'),
+            ),
+        ],
+        pages: [
+          Sheet(id: 'page', name: 'Page', number: '1', devices: [seed.device]),
+        ],
+      );
+      requireValidProject(project);
+      final resolver = ProjectResolver(project);
+      final ports = resolver.ports(seed.device);
+      expect(
+        ports.map((p) => p.label),
+        d.ports.map((p) => p.label),
+        reason: key,
+      );
+      expect(
+        ports.map((p) => p.node).toSet(),
+        hasLength(d.isFeedthrough ? 1 : ports.length),
+        reason: key,
+      );
+      for (final angle in [0.0, 90.0, 180.0, 270.0]) {
+        final device = seed.device.copyWith(rotation: angle);
+        for (final (i, p) in geometryFor(device).ports.indexed) {
+          expect(p.id, d.ports[i].id, reason: key);
+          final t = WireRouter.terminal(device, p.id)!;
+          expect(t.point, t.point.snapped(10), reason: key);
+          expect(
+            t.point,
+            device.position + d.ports[i].position.rotated(angle),
+            reason: key,
+          );
+          expect(
+            t.direction,
+            d.ports[i].direction!.rotated(angle),
+            reason: key,
+          );
+        }
+      }
+    }
+  });
+
+  test('IEC reference pins keep their labels, order and lead positions', () {
+    void pins(DeviceKind kind, List<(String, int, int)> expected) {
+      expect(definitionFor(kind).ports.map((p) => (p.label, p.position)), [
+        for (final (label, x, y) in expected)
+          (label, Vec2(x.toDouble(), y.toDouble())),
+      ], reason: kind.key);
+    }
+
+    pins(DeviceKind.coil, [('A1', 0, -10), ('A2', 0, 10)]);
+    pins(DeviceKind.contactNo, [('13', 0, -10), ('14', 0, 10)]);
+    pins(DeviceKind.contactNc, [('21', 0, -10), ('22', 0, 10)]);
+    pins(DeviceKind.contactChangeover, [
+      ('11', -10, 10),
+      ('12', 0, -10),
+      ('14', -10, -10),
+    ]);
+    pins(DeviceKind.threePoleBreaker, [
+      ('1', -20, -10),
+      ('3', 0, -10),
+      ('5', 20, -10),
+      ('2', -20, 10),
+      ('4', 0, 10),
+      ('6', 20, 10),
+    ]);
+    pins(DeviceKind.fuse, [('1', 0, -10), ('2', 0, 10)]);
+    pins(DeviceKind.motor, [
+      ('U1', -30, -20),
+      ('V1', -10, -20),
+      ('W1', 10, -20),
+      ('PE', 30, -20),
+    ]);
+    pins(DeviceKind.transformer, [
+      ('1.1', -10, -30),
+      ('1.2', 10, -30),
+      ('2.1', -10, 20),
+      ('2.2', 10, 20),
+    ]);
+    pins(DeviceKind.terminal, [('1', 0, -10), ('2', 0, 10)]);
+    pins(DeviceKind.currentTransformer, [
+      ('P1', -10, -20),
+      ('P2', -10, 20),
+      ('S1', 10, -10),
+      ('S2', 10, 10),
+    ]);
+  });
+
+  test('RCBO switched neutral has no overcurrent cross', () {
+    for (final (kind, n) in [
+      (DeviceKind.rcbo1n, 1),
+      (DeviceKind.rcbo2, 2),
+      (DeviceKind.rcbo3n, 3),
+      (DeviceKind.rcbo4, 4),
+    ]) {
+      final d = definitionFor(kind);
+      final crosses = d.graphics.whereType<SymbolPath>().where(
+        (s) =>
+            s.points.length == 2 &&
+            (s.points.last - s.points.first).distanceTo(const Vec2(3.5, -3.5)) <
+                1e-8,
+      );
+      expect(crosses, hasLength(n), reason: kind.key);
+      expect(d.ports.last.label, n.isOdd ? "N'" : '${n * 2}');
+      expect(
+        d.graphics.whereType<SymbolText>().map((t) => t.text),
+        containsAll(['IΔ', 'I>']),
+      );
+    }
+  });
   test('every physical built-in round-trips and wires its declared ports', () {
     final devices = [
       for (final kind in DeviceKind.values)
-        if (kind != DeviceKind.earth)
+        if (!definitionFor(kind).isLogical)
           syntheticDevice(
             id: 'd_${kind.name}',
             kind: kind,
@@ -29,7 +251,12 @@ void main() {
     for (final d in devices) {
       for (final p in resolver.ports(d)) {
         expect(p.node.componentId, d.componentId);
-        expect(p.label, p.ref.portId);
+        expect(
+          p.label,
+          definitionFor(d.kind!).isFeedthrough
+              ? geometryFor(d).ports.last.id
+              : p.ref.portId,
+        );
         expect(p.geometry.point, worldPortPosition(d, p.ref.portId));
       }
     }

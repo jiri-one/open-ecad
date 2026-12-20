@@ -37,12 +37,12 @@ abstract final class DemoProject {
           functions: [
             ComponentFunction(
               id: 'function_coil',
-              name: 'Cívka',
+              name: 'Cívka relé',
               terminalIds: ['terminal_a1', 'terminal_a2'],
             ),
             ComponentFunction(
               id: 'function_contact',
-              name: 'Kontakt',
+              name: 'Spínací kontakt',
               terminalIds: ['terminal_13', 'terminal_14'],
             ),
           ],

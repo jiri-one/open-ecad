@@ -54,14 +54,13 @@ Iterable<Rect> placementAreas(
   final body = symbolBounds(device);
   yield body;
   if (device.symbol is TerminalSymbolSpec) return;
-  yield captions.forDevice(body, device, resolver);
+  final ports =
+      resolver == null
+          ? const <PortAnnotation>[]
+          : layoutPortAnnotations(resolver, device);
+  yield captions.forDevice(body, device, resolver, ports);
   if (resolver != null && resolver.components.containsKey(device.componentId)) {
-    yield* exportCaptionBounds(
-      resolver,
-      device,
-      body,
-      layoutPortAnnotations(resolver, device),
-    );
+    yield* exportCaptionBounds(resolver, device, body, ports);
   }
 }
 
@@ -85,7 +84,9 @@ class SchematicOccupancy {
 
   List<Rect> _preview(DeviceKind kind) {
     final body = placementBounds(kind, Vec2.zero);
-    if (kind == DeviceKind.terminal || kind == DeviceKind.earth) return [body];
+    if (kind == DeviceKind.terminal || definitionFor(kind).isLogical) {
+      return [body];
+    }
     final project = resolver?.project;
     if (project == null) return [body, _captions.bounds(body, kind, '', '')];
     final seed = nextSchematicDevice(project, sheet, kind, Vec2.zero);

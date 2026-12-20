@@ -125,7 +125,7 @@ void main() {
         ],
         components: [
           seed.component.copyWith(note: 'omit component note'),
-          const Component(id: 'legacy', designation: '=A-Q1'),
+          const Component(id: 'legacy', designation: '=A-F1'),
         ],
         continuationLinks: const [
           ContinuationLink(id: 'link', label: 'SIGNAL'),
@@ -194,7 +194,7 @@ void main() {
       final result = engine.project;
       final copied = result.components.last;
       expect(result.components.length, 3);
-      expect(copied.designation, '=A-Q2');
+      expect(copied.designation, '=A-F2');
       expect(result.articles.length, 1);
       expect(
         copied.electrical!.terminals
@@ -387,7 +387,7 @@ void main() {
         designation: '-G2',
         position: const Vec2(300, 100),
       );
-      final terminalId = b.component.electrical!.terminals.single.id;
+      final terminalId = terminalIdFor(b.device, 'out')!;
       final block = PortBlockSpec(
         width: 80,
         height: 30,
@@ -446,7 +446,9 @@ void main() {
       expect(symbol.ports.single.id, 'port');
       expect(
         symbol.ports.single.terminalId,
-        clones.last.electrical!.terminals.single.id,
+        clones.last.electrical!.terminals
+            .singleWhere((t) => t.designation == 'L+')
+            .id,
       );
       expect(symbol.ports.single.fraction, 0.3);
       expect(device.rotation, 270);

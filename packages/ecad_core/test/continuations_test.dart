@@ -368,10 +368,11 @@ void main() {
           }
         }
         final index = ContinuationIndex(engine.project);
-        expect(index.occurrences('earth'), hasLength(9));
+        final count = PortSide.values.length * ContinuationGlyph.values.length;
+        expect(index.occurrences('earth'), hasLength(count + 1));
         expect(
           index.targets(sheetId: 'z_sheet', markerId: 'earth_peer'),
-          hasLength(8),
+          hasLength(count),
         );
         expect(_unrelated(engine.project), _unrelated(initial));
       },

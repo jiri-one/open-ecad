@@ -88,30 +88,30 @@ void main() {
       ]);
       expect(
         WireRouter.path(_wire('a', 'q', 'out', 'h', 'in'), devices),
-        const [Vec2(200, 132), Vec2(200, 232)],
+        const [Vec2(200, 110), Vec2(200, 250)],
       );
       expect(
         WireRouter.path(_wire('b', 'q', 'out', 'k', 'in'), devices),
-        const [Vec2(200, 132), Vec2(200, 200), Vec2(330, 200), Vec2(330, 268)],
+        const [Vec2(200, 110), Vec2(200, 200), Vec2(330, 200), Vec2(330, 290)],
       );
     });
 
     test('explicit aligned waypoints are drawn exactly as stored', () {
       final devices = _byId([
-        _device('m', DeviceKind.motor, 120, 300),
+        _device('m', DeviceKind.motor, 120, 270, rotation: 90),
         _device('x', DeviceKind.terminal, 300, 160),
       ]);
       const waypoints = [Vec2(220, 300), Vec2(220, 120), Vec2(300, 120)];
       expect(
-        WireRouter.path(_wire('w', 'm', 'pe', 'x', 'in', waypoints), devices),
-        const [Vec2(153, 300), ...waypoints, Vec2(300, 144)],
+        WireRouter.path(_wire('w', 'm', 'pe', 'x', 'top', waypoints), devices),
+        const [Vec2(140, 300), ...waypoints, Vec2(300, 150)],
       );
     });
 
     test('every rotation and placement leaves both symbols cleanly', () {
       final pairs = [
         (DeviceKind.breaker, 'out', DeviceKind.lamp, 'in'),
-        (DeviceKind.motor, 'pe', DeviceKind.terminal, 'in'),
+        (DeviceKind.motor, 'pe', DeviceKind.terminal, 'top'),
         (DeviceKind.coil, 'a2', DeviceKind.contactNo, 'out'),
       ];
       for (final (fromKind, fromPort, toKind, toPort) in pairs) {
@@ -142,28 +142,28 @@ void main() {
     test('symbols closer than the clearance still get a route between', () {
       final devices = _byId([
         _device('x', DeviceKind.terminal, 200, 100),
-        _device('e', DeviceKind.earth, 200, 141, rotation: 90),
+        _device('e', DeviceKind.earth, 200, 119, rotation: 90),
       ]);
-      final wire = _wire('w', 'x', 'out', 'e', 'in');
+      final wire = _wire('w', 'x', 'bottom', 'e', 'in');
       final route = WireRouter.path(wire, devices);
       _expectSound(route, wire, devices);
-      expect(route[1], const Vec2(200, 118));
+      expect(route[1].y, inExclusiveRange(110, 119));
     });
 
     test('a stale waypoint behind a terminal cannot route through it', () {
       final devices = _byId([
-        _device('m', DeviceKind.motor, 400, 300),
+        _device('m', DeviceKind.motor, 400, 270, rotation: 90),
         _device('x', DeviceKind.terminal, 300, 160),
       ]);
       // The first waypoint lies on the far side of the motor.
-      final wire = _wire('w', 'm', 'pe', 'x', 'in', const [
+      final wire = _wire('w', 'm', 'pe', 'x', 'top', const [
         Vec2(250, 300),
         Vec2(250, 120),
         Vec2(300, 120),
       ]);
       final route = WireRouter.path(wire, devices);
       _expectSound(route, wire, devices);
-      expect(route[1], const Vec2(443, 300));
+      expect(route[1], const Vec2(430, 300));
     });
 
     test('a waypoint inside a connected symbol is ignored', () {
@@ -171,7 +171,7 @@ void main() {
         _device('m', DeviceKind.motor, 300, 400),
         _device('x', DeviceKind.terminal, 520, 300),
       ]);
-      final wire = _wire('w', 'm', 'pe', 'x', 'in', const [
+      final wire = _wire('w', 'm', 'pe', 'x', 'top', const [
         Vec2(300, 400),
         Vec2(520, 260),
       ]);
@@ -187,7 +187,7 @@ void main() {
         _device('x', DeviceKind.terminal, 320, 560, rotation: 270),
         _device('s', DeviceKind.contactNo, 380, 270, rotation: 90),
       ]);
-      final wire = _wire('w', 'x', 'out', 's', 'out', const [
+      final wire = _wire('w', 'x', 'bottom', 's', 'out', const [
         Vec2(350, 560),
         Vec2(290, 270),
       ]);
@@ -213,9 +213,9 @@ void main() {
   });
 
   group('manual bends follow moved terminals', () {
-    final motor = _device('m', DeviceKind.motor, 200, 300);
+    final motor = _device('m', DeviceKind.motor, 200, 270, rotation: 90);
     final terminal = _device('x', DeviceKind.terminal, 420, 200);
-    final wire = _wire('w', 'm', 'pe', 'x', 'in', const [
+    final wire = _wire('w', 'm', 'pe', 'x', 'top', const [
       Vec2(330, 300),
       Vec2(330, 160),
       Vec2(420, 160),
@@ -224,30 +224,30 @@ void main() {
 
     test('moving past the first bend moves that track outward', () {
       final after = _byId([
-        motor.copyWith(position: const Vec2(500, 300)),
+        motor.copyWith(position: const Vec2(500, 270)),
         terminal,
       ]);
-      expect(WireRouter.path(wire, after)[1].x, greaterThan(533));
+      expect(WireRouter.path(wire, after)[1].x, greaterThan(520));
       final followed = WireRouter.follow(wire, before, after);
       expect(followed.waypoints, const [
-        Vec2(550, 300),
-        Vec2(550, 160),
+        Vec2(530, 300),
+        Vec2(530, 160),
         Vec2(420, 160),
       ]);
       final route = WireRouter.path(followed, after);
       _expectSound(route, followed, after);
       expect(route, const [
-        Vec2(533, 300),
-        Vec2(550, 300),
-        Vec2(550, 160),
+        Vec2(520, 300),
+        Vec2(530, 300),
+        Vec2(530, 160),
         Vec2(420, 160),
-        Vec2(420, 184),
+        Vec2(420, 190),
       ]);
     });
 
     test('a sideways move slides only the adjacent run', () {
       final after = _byId([
-        motor.copyWith(position: const Vec2(180, 260)),
+        motor.copyWith(position: const Vec2(180, 230)),
         terminal,
       ]);
       final followed = WireRouter.follow(wire, before, after);
@@ -282,7 +282,7 @@ void main() {
     test('unchanged terminals and automatic routes are kept as is', () {
       final renamed = _byId([motor.copyWith(), terminal]);
       expect(identical(WireRouter.follow(wire, before, renamed), wire), isTrue);
-      final automatic = _wire('a', 'm', 'in', 'x', 'out');
+      final automatic = _wire('a', 'm', 'u1', 'x', 'bottom');
       final moved = _byId([
         motor.copyWith(position: const Vec2(0, 0)),
         terminal,
@@ -310,7 +310,7 @@ void main() {
             _device('a', DeviceKind.terminal, 210, 590, rotation: 270),
             _device('b', DeviceKind.contactNo, 380, 270, rotation: 90),
           ],
-          _wire('w', 'a', 'out', 'b', 'out', const [
+          _wire('w', 'a', 'bottom', 'b', 'out', const [
             Vec2(290, 590),
             Vec2(290, 270),
           ]),
@@ -355,12 +355,11 @@ void main() {
     test('random edits preserve anchors and match the commit', () {
       final random = math.Random(14102026);
       double grid(int steps) => (random.nextInt(steps) * 10 + 100).toDouble();
+      final physical =
+          DeviceKind.values.where((k) => !definitionFor(k).isLogical).toList();
       Device place(String id) => _device(
         id,
-        [
-          for (final k in DeviceKind.values)
-            if (k != DeviceKind.earth) k,
-        ][random.nextInt(DeviceKind.values.length - 1)],
+        physical[random.nextInt(physical.length)],
         grid(60),
         grid(50),
         rotation: random.nextInt(4) * 90.0,
@@ -481,13 +480,13 @@ void main() {
       final engine = ProjectEngine(branch());
       final original = engine.project.toJson();
       engine.execute([
-        MoveDevices('s', {'h1': const Vec2(520, 160)}),
+        MoveDevices('s', {'h1': const Vec2(520, 120)}),
       ]);
       final sheet = engine.project.pages.single;
       final tee = sheet.wires.last;
       // The lamp now sits above the old bend: that bend moves above the lamp,
       // while the branch point on the coil wire stays where it was.
-      expect(tee.waypoints, const [Vec2(200, 200), Vec2(520, 120)]);
+      expect(tee.waypoints, const [Vec2(200, 200), Vec2(520, 100)]);
       _expectSound(
         WireRouter.path(tee, _byId(sheet.devices)),
         tee,

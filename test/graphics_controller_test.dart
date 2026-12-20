@@ -119,8 +119,8 @@ void main() {
           wires: [
             Wire(
               id: 'bridge',
-              from: const TerminalRef(deviceId: 'terminal0', portId: 'out'),
-              to: const TerminalRef(deviceId: 'terminal1', portId: 'out'),
+              from: const TerminalRef(deviceId: 'terminal0', portId: 'bottom'),
+              to: const TerminalRef(deviceId: 'terminal1', portId: 'bottom'),
             ),
           ],
         ),
@@ -155,14 +155,14 @@ void main() {
       for (var i = 0; i < 59; i++)
         Wire(
           id: 'link$i',
-          from: TerminalRef(deviceId: 'terminal$i', portId: 'out'),
-          to: TerminalRef(deviceId: 'terminal${i + 1}', portId: 'in'),
+          from: TerminalRef(deviceId: 'terminal$i', portId: 'bottom'),
+          to: TerminalRef(deviceId: 'terminal${i + 1}', portId: 'top'),
           waypoints: i == 0 ? const [Vec2(40, 200)] : const [],
         ),
       Wire(
         id: 'outside',
-        from: const TerminalRef(deviceId: 'terminal59', portId: 'out'),
-        to: const TerminalRef(deviceId: 'terminal60', portId: 'in'),
+        from: const TerminalRef(deviceId: 'terminal59', portId: 'bottom'),
+        to: const TerminalRef(deviceId: 'terminal60', portId: 'top'),
       ),
     ];
     final project = _project().copyWith(

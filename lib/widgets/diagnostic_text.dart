@@ -17,6 +17,7 @@ String diagnosticText(EcadProject project, Diagnostic diagnostic) {
     if (diagnostic.sheetId case final id?)
       'list ${project.sheetById(id) == null ? id : fullPageDesignation(project.sheetById(id)!)}',
     if (diagnostic.deviceId case final id?) id,
+    if (diagnostic.portLabel case final label?) 'vývod $label',
   ];
   return address.isEmpty ? text : '${address.join(' · ')}: $text';
 }

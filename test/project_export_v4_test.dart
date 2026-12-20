@@ -451,7 +451,9 @@ void main() {
 
   test('every builtin electrical glyph survives the v4 resolver', () {
     final seeds = [
-      for (final kind in DeviceKind.values.where((k) => k != DeviceKind.earth))
+      for (final kind in DeviceKind.values.where(
+        (k) => !definitionFor(k).isLogical,
+      ))
         createBuiltinComponent(
           componentId: 'c_${kind.name}',
           deviceId: 'd_${kind.name}',
@@ -475,7 +477,9 @@ void main() {
       ],
     );
     final svg = exporter.svg(project);
-    for (final kind in DeviceKind.values.where((k) => k != DeviceKind.earth)) {
+    for (final kind in DeviceKind.values.where(
+      (k) => !definitionFor(k).isLogical,
+    )) {
       expect(svg, contains(ProjectExportService.symbolSvg(kind)));
     }
   });

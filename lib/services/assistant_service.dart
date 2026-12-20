@@ -131,7 +131,7 @@ class AssistantService {
       final isMotorBranch =
           normalized.contains('motor') &&
           (RegExp(
-                r'branch|circuit|vyvod|vetev|zapojeni|single.line',
+                r'branch|circuit|\bvyvod\b|vetev|zapojeni|single.line',
               ).hasMatch(normalized) ||
               (RegExp(r'breaker|jistic').hasMatch(normalized) &&
                   RegExp(r'contactor|stykac').hasMatch(normalized)));
@@ -147,11 +147,7 @@ class AssistantService {
         final kind = _kindFromText(normalized);
         if (kind == null) return _unsupported(project, _help);
         final designation =
-            // B, C and D are left out: "B16" is a breaker curve and rating.
-            RegExp(
-              r'\b(?:QF|QS|KM|PE|FU|SB|TA|TV|PA|PV|M|X|K|H|L|Q|S|A|U|F|T|P)\d+(?:[.:_-]\d+)*\b',
-              caseSensitive: false,
-            ).firstMatch(prompt)?.group(0)?.toUpperCase();
+            _designationPattern.firstMatch(normalized)?.group(0)?.toUpperCase();
         actions.add({
           'op': 'insert_device',
           'kind': kind.name,
@@ -263,7 +259,10 @@ class AssistantService {
             }
             Vec2? position;
             if (raw.containsKey('x') || raw.containsKey('y')) {
-              position = Vec2(_coordinate(raw['x']), _coordinate(raw['y']));
+              position = Vec2(
+                _coordinate(raw['x']),
+                _coordinate(raw['y']),
+              ).snapped(10);
             }
             builder.insert(
               kind.first,
@@ -425,22 +424,62 @@ class AssistantService {
   static const _threePole =
       r'(?:three.?(?:pole|phase)|3.?(?:pol|phase|faz)|tripol|trifaz|\b3p\b)';
 
-  // Specific phrases come first: "rozpínací kontakt" must not become the
-  // generic "kontakt", nor "třípólový jistič" the single-pole "jistič".
+  // B16, C16 and D16 usually describe a breaker curve and rating.
+  static final _designationPattern = RegExp(
+    r'\b(?:qf|qs|km|pe|fu|sb|ta|tv|pa|pv|[mxkhlqsauftprv])\d+(?:[.:_-]\d+)*\b$',
+  );
+
+  static final _symbols = {
+    for (final d in SymbolCatalog.definitions) _normalize(d.label): d.kind,
+    for (final d in SymbolCatalog.definitions) d.kind.key: d.kind,
+  };
+
   static DeviceKind? _kindFromText(String text) {
+    final name = text
+        .replaceFirst(RegExp(r'^\S+\s+(?:(?:a|an|symbol|znacku)\s+)?'), '')
+        .replaceFirst(RegExp(r'[.!]$'), '')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    final bare = name.replaceFirst(_designationPattern, '').trimRight();
+    final exact =
+        _symbols[name] ??
+        _symbols[bare] ??
+        _symbols[bare.replaceAll(RegExp(r'u\b'), 'a')];
+    if (exact != null) return exact;
+
+    if (RegExp(r'rcbo|chranic s jisticem').hasMatch(name)) {
+      if (name.contains('3p+n')) return DeviceKind.rcbo3n;
+      if (name.contains('4p')) return DeviceKind.rcbo4;
+      if (name.contains('2p')) return DeviceKind.rcbo2;
+      return DeviceKind.rcbo1n;
+    }
+    if (RegExp(r'proudov\w* chranic|\brcd\b').hasMatch(name)) {
+      return RegExp(r'ctyrpol|trifaz|4p').hasMatch(name)
+          ? DeviceKind.rcd4
+          : DeviceKind.rcd2;
+    }
     for (final entry
         in <DeviceKind, String>{
+          DeviceKind.mps3: r'motorov\w* spoustec|motor starter',
+          DeviceKind.contactChangeover:
+              r'prepinac[iy] kontakt|change.?over|\bspdt\b',
+          DeviceKind.pushbuttonNc:
+              r'(?:tlacitk|push.?button).*(?:rozpinac|\bnc\b|normally.closed)|(?:rozpinac|\bnc\b|normally.closed).*(?:tlacitk|push.?button)',
+          DeviceKind.pushbuttonNo: r'push.?button|tlacitk',
+          DeviceKind.contactor: r'contactor|stykac',
+          DeviceKind.termPe: r'svork\w* pe|ochrann\w* svork',
+          DeviceKind.led: r'\bled\b',
+          DeviceKind.diode: r'diod',
+          DeviceKind.res: r'rezistor|resistor|odpor\b',
           DeviceKind.contactNc:
               r'normally.closed|\bnc\b|break.contact|rozpinac',
-          DeviceKind.pushbuttonNo: r'push.?button|tlacitk',
           DeviceKind.contactNo: r'normally.open|no.contact|kontakt',
-          DeviceKind.contactor: r'contactor|stykac',
           DeviceKind.threePoleBreaker:
               '^(?=.*$_threePole)(?=.*(?:breaker|jistic))',
           DeviceKind.threePoleDisconnector:
               '^(?=.*$_threePole)(?=.*(?:disconnector|isolator|odpojovac|odpinac))',
           DeviceKind.breaker: r'breaker|jistic',
-          DeviceKind.disconnector: r'disconnector|isolator|odpojovac|odpinac',
+          DeviceKind.swdisc1: r'odpinac',
+          DeviceKind.disconnector: r'disconnector|isolator|odpojovac',
           DeviceKind.fuse: r'fuse|pojistk',
           DeviceKind.currentTransformer:
               r'current.transformer|transformator.proudu|proudov\w* transformator|\bct\b',
@@ -449,7 +488,7 @@ class AssistantService {
           DeviceKind.voltmeter: r'voltmeter|voltmetr',
           DeviceKind.terminal: r'terminal|svork',
           DeviceKind.supply: r'supply|source|napajeni|privod|zdroj',
-          DeviceKind.earth: r'earth|ground|uzemneni|ochranny',
+          DeviceKind.earth: r'earth|ground|uzemneni',
           DeviceKind.coil: r'coil|civk',
           DeviceKind.lamp: r'lamp|light|kontrolk|svetl',
           DeviceKind.motor: r'motor',
@@ -570,6 +609,10 @@ class _CommandBuilder {
   final List<Wire> wires;
   final List<Component> _components;
   final Set<String> _reservedDesignations;
+  late final _links = {
+    for (final link in _project.continuationLinks)
+      link.label.trim().toLowerCase(): link,
+  };
   final List<EcadCommand> commands = [];
   static int _idCounter = 0;
 
@@ -621,8 +664,9 @@ class _CommandBuilder {
           !occupied.any((existing) => existing.overlaps(candidate));
     }
 
-    if (commands.isEmpty && insertionPoint != null && fits(insertionPoint!)) {
-      return insertionPoint!;
+    final cursor = insertionPoint?.snapped(10);
+    if (cursor != null && fits(cursor)) {
+      return cursor;
     }
     final firstX = ((_paper.left - footprint.left) / 10).ceil() * 10.0;
     final firstY = ((_paper.top - footprint.top) / 10).ceil() * 10.0;
@@ -640,7 +684,15 @@ class _CommandBuilder {
   // Keep the entire connected branch free, including wire bends.
   List<Rect> _occupiedFootprints() {
     final resolver = ProjectResolver(_snapshot);
-    final byId = {for (final device in devices) device.id: device};
+    final areas = {
+      for (final device in devices)
+        device.id: _deviceFootprint(device, resolver),
+      for (final marker in [
+        ...sheet.continuations,
+        ...commands.whereType<AddContinuationMarker>().map((c) => c.marker),
+      ])
+        marker.id: _markerArea.translate(marker.position.x, marker.position.y),
+    };
     final links = <String, List<Wire>>{};
     for (final wire in wires) {
       (links[wire.from.ownerId] ??= []).add(wire);
@@ -648,17 +700,13 @@ class _CommandBuilder {
     }
     final visited = <String>{};
     final result = <Rect>[];
-    for (final device in devices) {
-      if (!visited.add(device.id)) continue;
-      var bounds = _deviceFootprint(device, resolver);
-      final queue = [device.id];
+    for (final entry in areas.entries) {
+      if (!visited.add(entry.key)) continue;
+      var bounds = entry.value;
+      final queue = [entry.key];
       for (var index = 0; index < queue.length; index++) {
         final id = queue[index];
-        if (index > 0) {
-          bounds = bounds.expandToInclude(
-            _deviceFootprint(byId[id]!, resolver),
-          );
-        }
+        if (index > 0) bounds = bounds.expandToInclude(areas[id]!);
         for (final wire in links[id] ?? const <Wire>[]) {
           for (final point in wire.waypoints) {
             bounds = bounds.expandToInclude(
@@ -667,7 +715,7 @@ class _CommandBuilder {
           }
           final other =
               wire.from.ownerId == id ? wire.to.ownerId : wire.from.ownerId;
-          if (byId.containsKey(other) && visited.add(other)) queue.add(other);
+          if (areas.containsKey(other) && visited.add(other)) queue.add(other);
         }
       }
       result.add(bounds);
@@ -694,6 +742,42 @@ class _CommandBuilder {
     ).reduce((a, b) => a.expandToInclude(b)).inflate(6);
   }
 
+  static const _markerArea = Rect.fromLTRB(-25, -25, 125, 25);
+
+  ContinuationMarker _marker(
+    SymbolDefinition definition,
+    Vec2 position, {
+    String? designation,
+    bool reuseLink = false,
+  }) {
+    var label = designation ?? definition.defaultLabel;
+    if (!reuseLink &&
+        designation == null &&
+        _reservedDesignations.contains(_designationKey(label))) {
+      label = _designation('$label.');
+    }
+    final key = label.trim().toLowerCase();
+    var link = reuseLink ? _links[key] : null;
+    if (link == null) {
+      link = ContinuationLink(id: _id('link'), label: label);
+      _links[key] = link;
+      commands.add(AddContinuationLink(link));
+      _reservedDesignations.add(_designationKey(label));
+    }
+    final marker = ContinuationMarker(
+      id: _id('marker'),
+      linkId: link.id,
+      position: position,
+      glyph: definition.glyph,
+      direction:
+          definition.ports.single.direction!.y > 0
+              ? PortSide.bottom
+              : PortSide.top,
+    );
+    commands.add(AddContinuationMarker(sheet.id, marker));
+    return marker;
+  }
+
   Device? insert(
     DeviceKind kind, {
     String? designation,
@@ -701,26 +785,18 @@ class _CommandBuilder {
     String description = '',
     Vec2? position,
   }) {
-    if (kind == DeviceKind.earth) {
-      final label = designation ?? _designation('PE');
-      final link = ContinuationLink(id: _id('link'), label: label);
-      final marker = ContinuationMarker(
-        id: _id('marker'),
-        linkId: link.id,
-        position:
-            position ?? _freePosition(const Rect.fromLTRB(-20, -20, 90, 35)),
-        glyph: ContinuationGlyph.earth,
+    final definition = definitionFor(kind);
+    if (definition.isLogical) {
+      _marker(
+        definition,
+        position ?? _freePosition(_markerArea),
+        designation: designation,
       );
-      commands.addAll([
-        AddContinuationLink(link),
-        AddContinuationMarker(sheet.id, marker),
-      ]);
-      _reservedDesignations.add(_designationKey(label));
       return null;
     }
     TerminalStrip? strip;
     String? terminalNumber;
-    if (kind == DeviceKind.terminal) {
+    if (definition.isTerminal) {
       if (designation != null) {
         final match = RegExp(r'^-?([^:]+):([^:]+)$').firstMatch(designation);
         if (match == null ||
@@ -756,6 +832,7 @@ class _CommandBuilder {
               ].where((s) => s.isNotEmpty).join(' · '),
             )
             : createTerminalComponent(
+              kind: kind,
               componentId: _id('component'),
               deviceId: _id('device'),
               stripId: strip.id,
@@ -791,60 +868,64 @@ class _CommandBuilder {
   }
 
   void motorBranch(String rating) {
-    // Reserve the whole branch so labels and the PE continuation remain clear.
-    const footprint = Rect.fromLTRB(-32, -35, 280, 500);
+    const footprint = Rect.fromLTRB(-50, -65, 185, 460);
     final origin = _freePosition(footprint);
-    final supply = insert(DeviceKind.supply, position: origin);
-    final breaker = insert(
-      DeviceKind.breaker,
-      position: Vec2(origin.x, origin.y + 120),
+    final breaker =
+        insert(
+          DeviceKind.threePoleBreaker,
+          position: Vec2(origin.x, origin.y + 120),
+        )!;
+    final contactor =
+        insert(DeviceKind.main3, position: Vec2(origin.x, origin.y + 250))!;
+    final motor =
+        insert(
+          DeviceKind.motor,
+          position: Vec2(origin.x + 10, origin.y + 390),
+          rating: rating,
+        )!;
+    TerminalRef pin(Device device, String port) =>
+        TerminalRef(deviceId: device.id, portId: port);
+
+    // At equal heights the phase labels would cross adjacent wires.
+    for (final (kind, y, input, output, phase) in const [
+      (DeviceKind.potL1, -30, '1', '2', 'u1'),
+      (DeviceKind.potL2, 10, '3', '4', 'v1'),
+      (DeviceKind.potL3, 50, '5', '6', 'w1'),
+    ]) {
+      final supply = _marker(
+        definitionFor(kind),
+        Vec2(worldPortPosition(breaker, input).x, origin.y + y),
+        reuseLink: true,
+      );
+      _connect(ContinuationRef(markerId: supply.id), pin(breaker, input));
+      _connect(pin(breaker, output), pin(contactor, input));
+      _connect(pin(contactor, output), pin(motor, phase));
+    }
+    final earth = _marker(
+      definitionFor(DeviceKind.earth),
+      Vec2(origin.x + 60, origin.y + 340),
+      reuseLink: true,
     );
-    final contactor = insert(
-      DeviceKind.contactor,
-      position: Vec2(origin.x, origin.y + 250),
-    );
-    final motor = insert(
-      DeviceKind.motor,
-      position: Vec2(origin.x, origin.y + 390),
-      rating: rating,
-    );
-    final link = ContinuationLink(id: _id('link'), label: _designation('PE'));
-    _reservedDesignations.add(_designationKey(link.label));
-    final earth = ContinuationMarker(
-      id: _id('marker'),
-      linkId: link.id,
-      position: Vec2(origin.x + 140, origin.y + 470),
-      glyph: ContinuationGlyph.earth,
-    );
-    commands.addAll([
-      AddContinuationLink(link),
-      AddContinuationMarker(sheet.id, earth),
-    ]);
-    _connect(supply!, 'out', breaker!, 'in');
-    _connect(breaker, 'out', contactor!, 'in');
-    _connect(contactor, 'out', motor!, 'in');
     final motorPe = worldPortPosition(motor, 'pe');
-    final wire = Wire(
-      id: _id('wire'),
-      from: TerminalRef(deviceId: motor.id, portId: 'pe'),
-      to: ContinuationRef(markerId: earth.id),
-      waypoints: [Vec2(earth.position.x, motorPe.y)],
+    _connect(
+      pin(motor, 'pe'),
+      ContinuationRef(markerId: earth.id),
+      waypoints: [
+        Vec2(motorPe.x, origin.y + 320),
+        Vec2(earth.position.x, origin.y + 320),
+      ],
     );
-    commands.add(AddWire(sheet.id, wire));
-    wires.add(wire);
   }
 
   void _connect(
-    Device from,
-    String fromPort,
-    Device to,
-    String toPort, [
+    WireEndpoint from,
+    WireEndpoint to, {
     List<Vec2> waypoints = const [],
-  ]) {
+  }) {
     final wire = Wire(
       id: _id('wire'),
-      from: TerminalRef(deviceId: from.id, portId: fromPort),
-      to: TerminalRef(deviceId: to.id, portId: toPort),
+      from: from,
+      to: to,
       waypoints: waypoints,
     );
     commands.add(AddWire(sheet.id, wire));

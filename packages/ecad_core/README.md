@@ -215,8 +215,12 @@ The five-sheet demo is illustrative: a coil, a contact with a reference
 occurrence, a mounting view, an article BOM and a component list. All electrical
 occurrences represent one physical relay. It includes open connection points
 and unspecified material; it is not a complete installation design.
-The code and simple symbol definitions are original; no QElectroTech code or
-symbol data is imported.
+The catalog has 372 IEC 60617 definitions; their licenses are listed in the
+[third-party notices](../../THIRD_PARTY_NOTICES.md). Use `definitionFor(kind)`
+for the Czech name, category, device letter, drawing primitives and local pins.
+One source grid step of 4 mm maps to 10 drawing units. Use
+`createTerminalComponent` for strip terminals and `ContinuationMarker` for
+potentials, interruption points and protective earth.
 
 ## Reproducible core benchmark
 

@@ -36,13 +36,24 @@ celá struktura a místní název. Nový kus jednou převezme kontext listu; dal
 výskyt ani pozdější změna struktury listu jeho označení nemění. Resolver poskytuje
 plná a relativní označení pro stromy, popisky, mezilistové odkazy, hover a reporty.
 
+`SymbolCatalog` poskytuje pro každý `DeviceKind` český název, kategorii,
+písmeno pro číslování, rozměry, připojovací body a kresbu IEC 60617.
+`iec_builder.dart` převádí zdrojový rastr 4 mm na 10 jednotek schématu.
+Posun počátku zaokrouhluje na celý krok rastru, takže i nesymetrické značky
+zachovají polohu vývodů na mřížce po otočení o násobky 90°. Plátno a náhledy
+čtou stejné lomené čáry, kružnice a texty jako export SVG. PDF používá stejné
+vektory z SVG. `BuiltinSymbolSpec` ukládá druh značky a vazby místních ID
+portů na skutečné vývody komponenty. Popisy vývodů lze měnit bez změny ID.
+Potenciály, přerušovací body a uzemnění používají `ContinuationMarker`.
+
 Obyčejná průchozí svorka má jednu fyzickou komponentu, jeden vodivý uzel a vlastní
 číslo v logické `TerminalStrip`. Skupina nepřidává další kus do BOM.
 `TerminalSymbolSpec` zobrazuje malý kruh s jedním až čtyřmi směry; jednotlivé
 připojovací body mají vlastní označení a stabilní místní klíče při otočení.
 Konektivita vzniká společným uzlem uvnitř konkrétní svorky, ne shodou svorkovnice.
 Geometrie kruhu a ramen je společná pro canvas a export. Připojený směr nelze
-odstranit bez odpojení. Staré bloky se na tento model automaticky nepřevádějí.
+odstranit bez odpojení. Pevné varianty svorek sdílejí jeden uzel a používají
+kresbu z katalogu. Stejný uzel mají obě strany spojeného kolíku a dutinky.
 
 Vodič odkazuje na výskyt a stabilní ID jeho portu, případně na pokračovací značku.
 Přejmenování vývodu ani posun značky spoj neodpojí. `WireRouter` sdílí geometrii

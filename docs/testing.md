@@ -36,6 +36,9 @@ chování a škálování ověřte na cílovém počítači následujícím prů
    V každém typu pohledu přiblížit a oddálit kolečkem, posunout výkres a dvojklikem
    kolečka vrátit celý list doprostřed. Vyzkoušet také okraj plochy mimo papír,
    mírný pohyb myši při kliknutí a samostatné tažení bez následného přizpůsobení.
+   V kategorii **Jištění a ochrany** vyhledat `jistic 3f`, vložit třípólový
+   jistič a připojit jednotlivé póly. Vložit přepínací kontakt a cívku relé.
+   Porovnat kresbu i polohu připojovacích bodů na plátně, v PDF a SVG.
    Přidat svorku a propojit její bod s dalším vývodem. Vybrat a odstranit vodič.
    Dva body bez automatického propojení spojit opakovaně, i v opačném pořadí:
    zůstane jediný vodič a stavový řádek oznámí existující spoj. Jediné Undo spoj
@@ -52,7 +55,8 @@ chování a škálování ověřte na cílovém počítači následujícím prů
    cíl nesmí dostat aktivní odkaz. Běžný klik vybírá, přetažení přesouvá.
    Vytvořit formulář s prázdnou tabulkou, změnit typ listu ve **Vlastnostech**
    a vrátit změnu. V hledání listů zkusit „1P“ a „formular“ bez diakritiky.
-5. Zadat `Přidej motorový vývod`. Zkontrolovat náhled, přepnout na původní schéma,
+5. Zadat `Přidej motorový vývod`. Zkontrolovat vedení všech tří fází a PE
+   v náhledu, přepnout na původní schéma,
    použít návrh a vrátit ho jediným undo. Esc zavře náhled, návrh ale zůstane
    v panelu asistenta. Vyzkoušet duplikaci vybraných přístrojů.
 6. V textovém poli napsat písmena V, W a R a mazat text; kreslicí zkratky nesmějí

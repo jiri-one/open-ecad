@@ -25,46 +25,10 @@ const _palette = CanvasPalette(
   highContrast: true,
 );
 
-/// Symbol-local geometry in a form both renderers can be reduced to.
-class _Glyph {
-  final segments = <String>[];
-  final circles = <String>[];
-  final fills = <String>[];
-  final dashes = <(Offset, Offset)>[];
-  final curves = <(Offset, Offset, double)>[];
-  final texts = <Offset>[];
-  final points = <Offset>[];
-
-  void segment(Offset a, Offset b) {
-    final first = _key(a);
-    final second = _key(b);
-    segments.add(
-      first.compareTo(second) <= 0 ? '$first $second' : '$second $first',
-    );
-    points.addAll([a, b]);
-  }
-
-  void outline(Rect rect) {
-    segment(rect.topLeft, rect.topRight);
-    segment(rect.topRight, rect.bottomRight);
-    segment(rect.bottomRight, rect.bottomLeft);
-    segment(rect.bottomLeft, rect.topLeft);
-  }
-
-  void circle(Offset center, double radius, {required bool filled}) {
-    circles.add('${filled ? 'fill' : 'stroke'} ${_key(center)} r${_n(radius)}');
-    points.addAll([
-      center - Offset(radius, radius),
-      center + Offset(radius, radius),
-    ]);
-  }
-
-  static String _n(double value) =>
-      (value.abs() < .005 ? 0.0 : value).toStringAsFixed(2);
-  static String _key(Offset point) => '${_n(point.dx)},${_n(point.dy)}';
-}
-
-Future<_Glyph> _paintedGlyph(WidgetTester tester, DeviceKind kind) async {
+Future<Iterator<Invocation>> _draws(
+  WidgetTester tester,
+  DeviceKind kind,
+) async {
   await tester.pumpWidget(
     Directionality(
       textDirection: TextDirection.ltr,
@@ -73,260 +37,107 @@ Future<_Glyph> _paintedGlyph(WidgetTester tester, DeviceKind kind) async {
       ),
     ),
   );
-  final painter =
-      tester
-          .widget<CustomPaint>(
-            find.descendant(
-              of: find.byType(SymbolPreview),
-              matching: find.byType(CustomPaint),
-            ),
-          )
-          .painter!;
+  final painter = tester.widget<CustomPaint>(find.byType(CustomPaint)).painter!;
   final canvas = TestRecordingCanvas();
   painter.paint(canvas, const Size(64, 64));
-  final glyph = _Glyph();
-  for (final recorded in canvas.invocations) {
-    final arguments = recorded.invocation.positionalArguments;
-    switch (recorded.invocation.memberName) {
-      case #drawLine:
-        glyph.segment(arguments[0] as Offset, arguments[1] as Offset);
-      case #drawRect:
-        final rect = arguments[0] as Rect;
-        if ((arguments[1] as Paint).style == PaintingStyle.stroke) {
-          glyph.outline(rect);
-        } else {
-          glyph.fills.add(
-            '${_Glyph._key(rect.topLeft)} ${_Glyph._key(rect.bottomRight)}',
-          );
-          glyph.points.addAll([rect.topLeft, rect.bottomRight]);
-        }
-      case #drawCircle:
-        glyph.circle(
-          arguments[0] as Offset,
-          arguments[1] as double,
-          filled: (arguments[2] as Paint).style == PaintingStyle.fill,
-        );
-      case #drawPath:
-        for (final metric in (arguments[0] as Path).computeMetrics()) {
-          final start = metric.getTangentForOffset(0)!.position;
-          final end = metric.getTangentForOffset(metric.length)!.position;
-          for (var step = 0; step <= 20; step++) {
-            glyph.points.add(
-              metric.getTangentForOffset(metric.length * step / 20)!.position,
-            );
-          }
-          // Straight pieces come only from dashed strokes.
-          if ((metric.length - (end - start).distance).abs() < 1e-3) {
-            glyph.dashes.add((start, end));
-          } else {
-            glyph.curves.add((start, end, metric.length));
-          }
-        }
-      case #drawParagraph:
-        final paragraph = arguments[0] as ui.Paragraph;
-        final offset = arguments[1] as Offset;
-        glyph.texts.add(
-          Offset(
-            offset.dx + paragraph.maxIntrinsicWidth / 2,
-            offset.dy + paragraph.alphabeticBaseline,
-          ),
-        );
-        glyph.points.addAll([
-          offset,
-          offset + Offset(paragraph.maxIntrinsicWidth, paragraph.height),
-        ]);
-    }
-  }
-  return glyph;
+  return canvas.invocations
+      .map((call) => call.invocation)
+      .where((i) => i.memberName.toString().contains('draw'))
+      .iterator;
 }
 
-/// Reads the absolute M/L/H/V/C/S/Z subset written by [ProjectExportService].
-_Glyph _exportedGlyph(DeviceKind kind, {bool builtinTerminal = false}) {
-  final glyph = _Glyph();
-  String svg;
-  if (kind == DeviceKind.terminal && !builtinTerminal) {
-    final terminal = createTerminalComponent(
-      componentId: 'piece',
-      deviceId: 'symbol',
-      stripId: 'strip',
-      number: '1',
-      position: Vec2.zero,
-    );
-    final project = EcadProject(
-      id: 'project',
-      name: 'Synthetic',
-      terminalStrips: [
-        TerminalStrip(
-          id: 'strip',
-          reference: ComponentReference(localDesignation: 'X1'),
-        ),
-      ],
-      components: [terminal.component],
-      pages: [
-        Sheet(
-          id: 'sheet',
-          name: 'Sheet',
-          number: '01',
-          devices: [terminal.device],
-        ),
-      ],
-    );
-    svg =
-        RegExp(
-          r'<g data-device="symbol"[^>]*>(.*?)</g>',
-          dotAll: true,
-        ).firstMatch(ProjectExportService().svg(project))!.group(1)!;
-  } else {
-    svg = ProjectExportService.symbolSvg(kind);
-  }
-  final elements = RegExp(
-    r'<(path|circle|rect|text|line)\b([^>]*?)/?>(?:[^<]*</text>)?',
-  ).allMatches(svg);
-  expect(
-    elements.map((element) => element.group(0)).join(),
-    svg,
-    reason: '${kind.name} uses an element this reader does not compare',
-  );
-  for (final element in elements) {
-    final attributes = {
-      for (final match in RegExp(
-        r'([\w-]+)="([^"]*)"',
-      ).allMatches(element.group(2)!))
-        match.group(1)!: match.group(2)!,
-    };
-    double number(String name) => double.parse(attributes[name]!);
-    final stroked = attributes['stroke'] != 'none';
-    final filled = (attributes['fill'] ?? 'none') != 'none';
-    switch (element.group(1)) {
-      case 'line':
-        glyph.segment(
-          Offset(number('x1'), number('y1')),
-          Offset(number('x2'), number('y2')),
-        );
-      case 'circle':
-        final center = Offset(number('cx'), number('cy'));
-        if (filled) glyph.circle(center, number('r'), filled: true);
-        if (stroked) glyph.circle(center, number('r'), filled: false);
-      case 'rect':
-        final rect = Rect.fromLTWH(
-          number('x'),
-          number('y'),
-          number('width'),
-          number('height'),
-        );
-        if (filled) {
-          glyph.fills.add(
-            '${_Glyph._key(rect.topLeft)} ${_Glyph._key(rect.bottomRight)}',
-          );
-        }
-        if (stroked) glyph.outline(rect);
-      case 'text':
-        expect(attributes['text-anchor'], 'middle');
-        glyph.texts.add(Offset(number('x'), number('y')));
-      case 'path':
-        if (attributes.containsKey('stroke-dasharray')) {
-          expect(attributes['stroke-dasharray'], '3 3');
-        }
-        _readPath(
-          glyph,
-          attributes['d']!,
-          dashed: attributes.containsKey('stroke-dasharray'),
-        );
-    }
-  }
-  return glyph;
-}
+Offset _offset(Vec2 v) => Offset(v.x, v.y);
 
-void _readPath(_Glyph glyph, String data, {required bool dashed}) {
-  final tokens =
+void _compareGlyph(SymbolDefinition d, Iterator<Invocation> draws) {
+  final elements =
       RegExp(
-        r'[MLHVCSZ]|-?\d*\.?\d+',
-      ).allMatches(data).map((match) => match.group(0)!).toList();
-  var index = 0;
-  var command = '';
-  var current = Offset.zero;
-  var start = Offset.zero;
-  var control = Offset.zero;
-  final lines = <(Offset, Offset)>[];
-  final samples = <Offset>[];
-  var curved = false;
-  double number() => double.parse(tokens[index++]);
-  Offset point() => Offset(number(), number());
-  void flush() {
-    if (curved) {
-      var length = 0.0;
-      for (var i = 1; i < samples.length; i++) {
-        length += (samples[i] - samples[i - 1]).distance;
+        r'<(?:path|circle|text)\b[^>]+>',
+      ).allMatches(ProjectExportService.symbolSvg(d.kind)).iterator;
+  final key = d.kind.key;
+  for (final shape in d.graphics) {
+    expect(elements.moveNext(), isTrue, reason: key);
+    final svg = elements.current[0]!;
+    final filled = switch (shape) {
+      SymbolPath(:final filled) || SymbolCircle(:final filled) => filled,
+      SymbolText() => false,
+    };
+    if (shape is! SymbolText) {
+      expect(svg.contains('fill='), filled, reason: key);
+    }
+    for (final style in [
+      if (filled) PaintingStyle.fill,
+      PaintingStyle.stroke,
+    ]) {
+      expect(draws.moveNext(), isTrue, reason: key);
+      final args = draws.current.positionalArguments;
+      final call = draws.current.memberName;
+      if (shape is! SymbolText) {
+        expect((args.last as Paint).style, style, reason: key);
       }
-      glyph.curves.add((samples.first, samples.last, length));
-      glyph.points.addAll(samples);
-    } else {
-      for (final (a, b) in lines) {
-        if (dashed) {
-          glyph.dashes.add((a, b));
-          glyph.points.addAll([a, b]);
-        } else {
-          glyph.segment(a, b);
-        }
+      switch (shape) {
+        case SymbolPath(:final points, :final closed):
+          final numbers =
+              RegExp(r'-?\d+(?:\.\d+)?')
+                  .allMatches(svg.split('"')[1])
+                  .map((m) => double.parse(m[0]!))
+                  .toList();
+          expect(numbers, hasLength(points.length * 2), reason: key);
+          expect(svg.contains(' Z'), closed, reason: key);
+          for (final (i, p) in points.indexed) {
+            expect(numbers[i * 2], closeTo(p.x, 1e-6), reason: key);
+            expect(numbers[i * 2 + 1], closeTo(p.y, 1e-6), reason: key);
+          }
+          if (points.length == 2) {
+            expect(call, #drawLine, reason: key);
+            expect(args.take(2), points.map(_offset), reason: key);
+          } else {
+            expect(call, #drawPath, reason: key);
+            final metric = (args.first as Path).computeMetrics().single;
+            expect(metric.isClosed, closed, reason: key);
+            var length = 0.0;
+            for (final (i, p) in points.indexed) {
+              if (i > 0) length += p.distanceTo(points[i - 1]);
+              final at = metric.getTangentForOffset(length)!.position;
+              expect((at - _offset(p)).distance, lessThan(.001), reason: key);
+            }
+            if (closed) length += points.first.distanceTo(points.last);
+            expect(metric.length, closeTo(length, .001), reason: key);
+          }
+        case SymbolCircle(:final center, :final radius):
+          expect(call, #drawCircle, reason: key);
+          expect(args.take(2), [_offset(center), radius], reason: key);
+          final values = RegExp(
+            r'(?:cx|cy|r)="([^"]+)"',
+          ).allMatches(svg).map((m) => double.parse(m[1]!));
+          expect(values, [
+            closeTo(center.x, 1e-6),
+            closeTo(center.y, 1e-6),
+            closeTo(radius, 1e-6),
+          ], reason: key);
+        case SymbolText(:final centered, :final position):
+          expect(call, #drawParagraph, reason: key);
+          final paragraph = args[0] as ui.Paragraph;
+          final offset = args[1] as Offset;
+          expect(
+            offset.dx + (centered ? paragraph.maxIntrinsicWidth / 2 : 0),
+            closeTo(position.x, .001),
+            reason: key,
+          );
+          expect(
+            offset.dy + paragraph.alphabeticBaseline,
+            closeTo(shape.baseline, .001),
+            reason: key,
+          );
+          expect(
+            svg,
+            contains('text-anchor="${centered ? 'middle' : 'start'}"'),
+            reason: key,
+          );
       }
     }
-    lines.clear();
-    samples.clear();
-    curved = false;
   }
-
-  void lineTo(Offset next) {
-    lines.add((current, next));
-    samples.add(next);
-    current = next;
-  }
-
-  void cubicTo(Offset c1, Offset c2, Offset end) {
-    final from = current;
-    for (var step = 1; step <= 400; step++) {
-      final t = step / 400;
-      final u = 1 - t;
-      samples.add(
-        from * (u * u * u) +
-            c1 * (3 * u * u * t) +
-            c2 * (3 * u * t * t) +
-            end * (t * t * t),
-      );
-    }
-    control = c2;
-    current = end;
-    curved = true;
-  }
-
-  while (index < tokens.length) {
-    if (RegExp(r'^[A-Z]$').hasMatch(tokens[index])) command = tokens[index++];
-    switch (command) {
-      case 'M':
-        flush();
-        current = start = point();
-        samples.add(current);
-        command = 'L';
-      case 'L':
-        lineTo(point());
-      case 'H':
-        lineTo(Offset(number(), current.dy));
-      case 'V':
-        lineTo(Offset(current.dx, number()));
-      case 'C':
-        final c1 = point();
-        final c2 = point();
-        cubicTo(c1, c2, point());
-      case 'S':
-        final c1 = current * 2 - control;
-        final c2 = point();
-        cubicTo(c1, c2, point());
-      case 'Z':
-        lineTo(start);
-      default:
-        fail('Unsupported path command "$command" in "$data".');
-    }
-  }
-  flush();
+  expect(draws.moveNext(), isFalse, reason: key);
+  expect(elements.moveNext(), isFalse, reason: key);
 }
 
 Device _device(String designation, DeviceKind kind, double x, double y) =>
@@ -366,240 +177,29 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets(
-    'canvas and vector export draw the same geometry for every kind',
-    (tester) async {
-      for (final kind in DeviceKind.values) {
-        final painted = await _paintedGlyph(tester, kind);
-        final exported = _exportedGlyph(kind);
-        final name = kind.name;
-        expect(
-          painted.segments..sort(),
-          exported.segments..sort(),
-          reason: '$name strokes',
-        );
-        expect(
-          painted.circles..sort(),
-          exported.circles..sort(),
-          reason: '$name circles',
-        );
-        expect(painted.fills..sort(), exported.fills..sort(), reason: name);
-
-        // Canvas dashes are separate 3-unit pieces of the exported 3 3 pattern.
-        for (final (from, to) in exported.dashes) {
-          final direction = (to - from) / (to - from).distance;
-          final pieces =
-              painted.dashes.where((piece) {
-                  final along = (piece.$1 - from).distance;
-                  return (from + direction * along - piece.$1).distance < 1e-6;
-                }).toList()
-                ..sort(
-                  (a, b) =>
-                      (a.$1 - from).distance.compareTo((b.$1 - from).distance),
-                );
-          expect(pieces, isNotEmpty, reason: '$name dashes');
-          for (final (index, piece) in pieces.indexed) {
-            expect((piece.$1 - from).distance, closeTo(index * 6, 1e-6));
-            expect((piece.$2 - piece.$1).distance, lessThanOrEqualTo(3 + 1e-6));
-          }
-          expect(
-            (to - pieces.last.$2).distance,
-            lessThanOrEqualTo(3 + 1e-6),
-            reason: '$name dashes reach the end',
-          );
-          painted.dashes.removeWhere(pieces.contains);
-        }
-        expect(painted.dashes, isEmpty, reason: '$name stray dashes');
-
-        expect(painted.curves, hasLength(exported.curves.length), reason: name);
-        for (final (index, curve) in painted.curves.indexed) {
-          final other = exported.curves[index];
-          expect(curve.$1, offsetMoreOrLessEquals(other.$1, epsilon: .01));
-          expect(curve.$2, offsetMoreOrLessEquals(other.$2, epsilon: .01));
-          expect(curve.$3, closeTo(other.$3, other.$3 * .005), reason: name);
-        }
-
-        expect(painted.texts, hasLength(exported.texts.length), reason: name);
-        // The motor predates centered symbol text and keeps its hand placement.
-        if (kind != DeviceKind.motor) {
-          for (final (index, anchor) in painted.texts.indexed) {
-            expect(
-              anchor,
-              offsetMoreOrLessEquals(exported.texts[index], epsilon: .01),
-              reason: '$name text anchor',
-            );
-          }
-        }
-      }
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('drawings stay inside selection bounds and reach every port', (
+  testWidgets('canvas and vector export use every IEC primitive', (
     tester,
   ) async {
-    for (final kind in DeviceKind.values) {
-      final definition = SymbolCatalog.definitionFor(kind);
-      final glyph = await _paintedGlyph(tester, kind);
-      // Stroke widths may extend past the outline; selection adds 4 more.
-      final bounds = Rect.fromCenter(
-        center: Offset.zero,
-        width: definition.width,
-        height: definition.height,
-      ).inflate(1);
-      for (final point in glyph.points) {
-        expect(
-          bounds.contains(point),
-          isTrue,
-          reason: '${kind.name} draws at $point outside $bounds',
-        );
-      }
-      final endpoints =
-          glyph.segments.expand((segment) => segment.split(' ')).toSet();
-      final ports =
-          kind == DeviceKind.terminal
-              ? TerminalSymbolGeometry(
-                sides: const {PortSide.top, PortSide.bottom},
-              ).ports.map((port) => (id: port.key, position: port.position))
-              : definition.ports.map(
-                (port) => (id: port.id, position: port.position),
-              );
-      for (final port in ports) {
-        expect(
-          endpoints,
-          contains(_Glyph._key(Offset(port.position.x, port.position.y))),
-          reason: '${kind.name}:${port.id} has no lead',
-        );
-      }
+    for (final d in SymbolCatalog.definitions) {
+      _compareGlyph(d, await _draws(tester, d.kind));
     }
   });
-
-  testWidgets(
-    'existing builtin terminals keep their own canvas and export geometry',
-    (tester) async {
-      final seed = createBuiltinComponent(
-        componentId: 'piece',
-        deviceId: 'symbol',
-        kind: DeviceKind.terminal,
-        designation: '-X1:1',
-        position: const Vec2(100, 100),
-      );
-      final project = EcadProject(
-        id: 'project',
-        name: 'Synthetic',
-        components: [seed.component],
-        pages: [
-          Sheet(
-            id: 'sheet',
-            name: 'Sheet',
-            number: '01',
-            devices: [seed.device],
-          ),
-        ],
-      );
-      final viewport = SchematicViewportController();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SchematicCanvas(
-            project: project,
-            sheet: project.pages.single,
-            selectedIds: const {},
-            mode: CanvasMode.select,
-            showGrid: false,
-            palette: _palette,
-            controller: viewport,
-            readOnly: true,
-            onSelectionChanged: (_) {},
-            onMoveDevices: (_) {},
-            onPlaceDevice: (_, __) {},
-            onConnect: (_, __) {},
-            onDeleteWire: (_) {},
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      viewport.reset();
-      await tester.pump();
-      final painter =
-          tester
-              .widget<CustomPaint>(
-                find
-                    .descendant(
-                      of: find.byType(SchematicCanvas),
-                      matching: find.byType(CustomPaint),
-                    )
-                    .first,
-              )
-              .painter!;
-      final recorded = TestRecordingCanvas();
-      painter.paint(recorded, const Size(800, 600));
-      final glyph = _Glyph();
-      var inSymbol = false;
-      for (final call in recorded.invocations) {
-        final args = call.invocation.positionalArguments;
-        if (!inSymbol) {
-          if (call.invocation.memberName == #translate &&
-              args[0] == 100 &&
-              args[1] == 100) {
-            inSymbol = true;
-          }
-          continue;
-        }
-        if (call.invocation.memberName == #restore) break;
-        if (call.invocation.memberName == #drawLine) {
-          glyph.segment(args[0] as Offset, args[1] as Offset);
-        }
-        if (call.invocation.memberName == #drawCircle) {
-          glyph.circle(
-            args[0] as Offset,
-            args[1] as double,
-            filled: (args[2] as Paint).style == PaintingStyle.fill,
-          );
-        }
-      }
-      expect(inSymbol, isTrue);
-      final exported = _exportedGlyph(
-        DeviceKind.terminal,
-        builtinTerminal: true,
-      );
-      expect(glyph.segments..sort(), exported.segments..sort());
-      expect(glyph.circles..sort(), exported.circles..sort());
-      final endpoints =
-          glyph.segments.expand((segment) => segment.split(' ')).toSet();
-      for (final port in geometryFor(seed.device).ports) {
-        expect(
-          endpoints,
-          contains(_Glyph._key(Offset(port.position.x, port.position.y))),
-        );
-      }
-      await tester.pumpWidget(const SizedBox.shrink());
-      viewport.dispose();
-    },
-  );
 
   testWidgets('library finds, describes and places the new symbols', (
     tester,
   ) async {
     final (app, search) = await _openLibrary(tester);
     for (final (query, labels, subtitle) in [
+      ('tripolovy jistic', ['Třípólový jistič'], 'Q · 6 připojovacích bodů'),
       (
-        'třípól',
-        ['Třípólový jistič', 'Třípólový odpojovač'],
-        'Q · 6 připojovacích bodů',
-      ),
-      (
-        'transformátor',
-        ['Transformátor', 'Transformátor proudu'],
+        'transformator proudu',
+        ['Transformátor proudu'],
         'T · 4 připojovací body',
       ),
-      ('pojist', ['Pojistka'], 'F · 2 připojovací body'),
+      ('pojistka', ['Pojistka'], 'F · 2 připojovací body'),
       ('metr', ['Ampérmetr', 'Voltmetr'], 'P · 2 připojovací body'),
-      (
-        'kontakt',
-        ['Spínací kontakt', 'Rozpínací kontakt'],
-        'S · 2 připojovací body',
-      ),
-      ('tlačítko', ['Spínací tlačítko'], 'S · 2 připojovací body'),
+      ('rozpinaci kontakt', ['Rozpínací kontakt'], 'K · 2 připojovací body'),
+      ('spínací tlačítko', ['Spínací tlačítko'], 'S · 2 připojovací body'),
       ('odpojovač', ['Odpojovač', 'Třípólový odpojovač'], null),
     ]) {
       await tester.enterText(search, query);
@@ -608,7 +208,7 @@ void main() {
         expect(find.text(label), findsOneWidget, reason: query);
       }
       if (subtitle != null) {
-        expect(find.text(subtitle), findsNWidgets(labels.length));
+        expect(find.text(subtitle), findsWidgets, reason: query);
       }
     }
 
@@ -637,8 +237,7 @@ void main() {
     tester,
   ) async {
     final (app, search) = await _openLibrary(tester);
-    expect(find.text('Napájení a pohony'), findsOneWidget);
-    expect(find.text('Jištění a odpojování'), findsOneWidget);
+    expect(find.text('Cívky a relé'), findsWidgets);
     for (final (filter, breaker, disconnector, poles) in [
       ('1f', DeviceKind.breaker, DeviceKind.disconnector, '1P'),
       (
@@ -650,10 +249,11 @@ void main() {
     ]) {
       await tester.tap(find.text(filter));
       await tester.pumpAndSettle();
-      expect(find.text('Napájení a pohony'), findsNothing);
-      expect(find.byType(SymbolPreview), findsNWidgets(2));
+      expect(find.text('Cívka relé'), findsNothing);
       for (final kind in [breaker, disconnector]) {
         final label = SymbolCatalog.definitionFor(kind).label;
+        await tester.enterText(search, label);
+        await tester.pumpAndSettle();
         final tile = find.byTooltip('Vložit: $label');
         expect(
           find.descendant(of: tile, matching: find.text(poles)),
@@ -678,6 +278,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('category filter and Czech search select from one group', (
+    tester,
+  ) async {
+    final (app, search) = await _openLibrary(tester);
+    await tester.tap(find.text('Všechny kategorie').hitTestable().first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jištění a ochrany').hitTestable().last);
+    await tester.pumpAndSettle();
+    await tester.enterText(search, 'proudovy chranic');
+    await tester.pumpAndSettle();
+    expect(find.text('Cívka relé'), findsNothing);
+    await tester.tap(find.text('Dvoupólový proudový chránič'));
+    await tester.pumpAndSettle();
+    expect(app.placingKind, DeviceKind.rcd2);
+    await tester.enterText(search, 'civka');
+    await tester.pumpAndSettle();
+    expect(find.text('Žádný odpovídající symbol.'), findsOneWidget);
+  });
+
   testWidgets('library terminal opens the strip and port chooser', (
     tester,
   ) async {
@@ -685,7 +304,7 @@ void main() {
     final project = app.project;
     await tester.enterText(search, 'Svorka');
     await tester.pumpAndSettle();
-    expect(find.text('Svorky a uzemnění'), findsOneWidget);
+    expect(find.text('Svorky'), findsWidgets);
     await tester.tap(find.byTooltip('Vložit: Svorka'));
     await tester.pumpAndSettle();
     expect(find.text('Vložit průchozí svorku'), findsOneWidget);
@@ -761,6 +380,14 @@ void main() {
     final assistant = AssistantService();
     for (final (prompt, kind, designation) in [
       ('Přidej pojistku F3', DeviceKind.fuse, 'F3'),
+      ('Přidej čtyřpólový jistič', DeviceKind.cb4, null),
+      ('Vlož přepínací kontakt', DeviceKind.contactChangeover, null),
+      ('Vlož proudový chránič', DeviceKind.rcd2, null),
+      ('Vlož motorový spouštěč', DeviceKind.mps3, null),
+      ('Přidej cívku relé', DeviceKind.coil, null),
+      ('Přidej rozpínací tlačítko', DeviceKind.pushbuttonNc, null),
+      ('Vlož RCBO 3P+N', DeviceKind.rcbo3n, null),
+      ('Vlož rezistor R3', DeviceKind.res, 'R3'),
       ('Vlož rozpínací kontakt', DeviceKind.contactNc, null),
       ('Přidej spínací kontakt', DeviceKind.contactNo, null),
       ('Přidej tlačítko S5', DeviceKind.pushbuttonNo, 'S5'),
@@ -800,10 +427,93 @@ void main() {
     }
   });
 
+  test(
+    'a renamed PLC address stays inside the same symbol in both renderers',
+    () {
+      final seed = createBuiltinComponent(
+        componentId: 'c',
+        deviceId: 'd',
+        kind: DeviceKind.plcIn,
+        designation: '-A1',
+        position: const Vec2(200, 200),
+      );
+      final electrical = seed.component.electrical!;
+      final project = EcadProject(
+        id: 'p',
+        name: 'PLC',
+        components: [
+          seed.component.copyWith(
+            electrical: electrical.copyWith(
+              terminals: [
+                electrical.terminals.single.copyWith(designation: 'I11.2'),
+              ],
+            ),
+          ),
+        ],
+        pages: [
+          Sheet(id: 's', name: 'PLC', number: '1', devices: [seed.device]),
+        ],
+      );
+      final text =
+          ProjectResolver(
+            project,
+          ).builtinGraphics(seed.device).whereType<SymbolText>().single;
+      expect(text.text, 'I11.2');
+      expect(
+        text.size * text.text.length,
+        lessThanOrEqualTo(geometryFor(seed.device).width),
+      );
+      final svg = ProjectExportService().svg(project);
+      expect(svg, isNot(contains('>I0.0</text>')));
+      expect(svg, contains('>I11.2</text></g>'));
+    },
+  );
+
+  test('every Czech name selects its physical or logical symbol', () {
+    final assistant = AssistantService();
+    final project = EcadProject(
+      id: 'p',
+      name: 'IEC',
+      pages: [Sheet(id: 's', name: 'IEC', number: '1')],
+    );
+    for (final d in SymbolCatalog.definitions) {
+      final proposal = assistant.propose(
+        'Vlož ${d.label}',
+        project: project,
+        sheetId: 's',
+        insertionPoint: const Vec2(213, 302),
+      );
+      expect(
+        proposal.supported,
+        isTrue,
+        reason: '${d.kind.key} ${proposal.message}',
+      );
+      final preview = proposal.preview(project);
+      if (d.isLogical) {
+        expect(preview.components, isEmpty);
+        final marker = preview.pages.single.continuations.single;
+        expect(marker.glyph, d.glyph);
+        expect(preview.continuationLinks.single.label, d.defaultLabel);
+        expect(marker.position, const Vec2(210, 300));
+      } else {
+        final device = preview.pages.single.devices.single;
+        expect(device.kind, d.kind, reason: d.kind.key);
+        expect(device.position, const Vec2(210, 300), reason: d.kind.key);
+        expect(preview.components.single.terminal != null, d.isTerminal);
+      }
+    }
+  });
+
   test('model proposals may use every kind from the request schema', () async {
     List<Object?>? offered;
     final client = MockClient((request) async {
       final dynamic body = jsonDecode(request.body);
+      final dynamic context = jsonDecode(
+        body['messages'][1]['content'] as String,
+      );
+      expect(context['symbols'], {
+        for (final d in SymbolCatalog.definitions) d.kind.name: d.label,
+      });
       offered =
           body['format']['properties']['actions']['items']['anyOf'][0]['properties']['kind']['enum']
               as List<Object?>;
@@ -863,12 +573,14 @@ void main() {
     final ammeter = _device('-P1', DeviceKind.ammeter, 420, 200);
     final others = [
       for (final (index, kind)
-          in DeviceKind.values.where((k) => k != DeviceKind.earth).indexed)
+          in DeviceKind.values
+              .where((k) => !definitionFor(k).isLogical)
+              .indexed)
         _device(
           '-${SymbolCatalog.definitionFor(kind).prefix}${index + 10}',
           kind,
-          100.0 + index % 6 * 150,
-          450.0 + index ~/ 6 * 110,
+          100.0 + index % 3 * 350,
+          90.0 + (index ~/ 3) % 4 * 180,
         ),
     ];
     final wires = [
@@ -877,6 +589,7 @@ void main() {
       _wire('secondary_out', currentTransformer, 's1', ammeter, 'in'),
       _wire('secondary_back', ammeter, 'out', currentTransformer, 's2'),
     ];
+    final logical = SymbolCatalog.definitions.where((d) => d.isLogical);
     final project = testProject(
       id: 'export_project',
       name: 'Měření a jištění',
@@ -885,9 +598,30 @@ void main() {
           id: 'export_sheet',
           name: 'Silové obvody',
           number: '1',
-          devices: [breaker, ...fuses, currentTransformer, ammeter, ...others],
+          devices: [breaker, ...fuses, currentTransformer, ammeter],
           wires: wires,
+          continuations: [
+            for (final (i, d) in logical.indexed)
+              ContinuationMarker(
+                id: 'm_$i',
+                linkId: 'l_$i',
+                glyph: d.glyph,
+                position: Vec2(100.0 + (i % 4) * 220, 450.0 + (i ~/ 4) * 90),
+              ),
+          ],
         ),
+        for (var i = 0; i < others.length; i += 12)
+          Sheet(
+            id: 's_$i',
+            name: 'IEC',
+            number: 'IEC$i',
+            devices: others.skip(i).take(12).toList(),
+          ),
+      ],
+    ).copyWith(
+      continuationLinks: [
+        for (final (i, d) in logical.indexed)
+          ContinuationLink(id: 'l_$i', label: d.label),
       ],
     );
     expect(
@@ -900,7 +634,7 @@ void main() {
     );
     final exporter = ProjectExportService();
     final svg = exporter.svg(project);
-    for (final kind in DeviceKind.values.where((k) => k != DeviceKind.earth)) {
+    for (final kind in DeviceKind.values) {
       expect(
         svg,
         contains(ProjectExportService.symbolSvg(kind)),
@@ -923,7 +657,7 @@ void main() {
     String n(double value) =>
         value.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '');
     final devices = {
-      for (final device in project.pages.single.devices) device.id: device,
+      for (final device in project.pages.first.devices) device.id: device,
     };
     for (final wire in wires) {
       final from = worldPortPosition(

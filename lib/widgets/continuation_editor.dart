@@ -53,8 +53,14 @@ Future<void> editContinuation(
   final snapshot = app.project;
   final index = ContinuationIndex(snapshot);
   var linkId = marker?.linkId ?? initialLinkId;
-  var side = marker?.direction ?? PortSide.left;
   var glyph = marker?.glyph ?? initialGlyph;
+  var side =
+      marker?.direction ??
+      switch (glyph) {
+        ContinuationGlyph.arrow => PortSide.left,
+        ContinuationGlyph.earth => PortSide.top,
+        ContinuationGlyph.potential => PortSide.bottom,
+      };
   var renameLink = false;
   final label = TextEditingController(
     text: snapshot.continuationLinkById(linkId ?? '')?.label ?? initialLabel,
@@ -181,6 +187,10 @@ Future<void> editContinuation(
                     DropdownMenuItem(
                       value: ContinuationGlyph.arrow,
                       child: Text('Šipka'),
+                    ),
+                    DropdownMenuItem(
+                      value: ContinuationGlyph.potential,
+                      child: Text('Potenciál'),
                     ),
                     DropdownMenuItem(
                       value: ContinuationGlyph.earth,

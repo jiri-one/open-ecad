@@ -311,7 +311,7 @@ class ProjectExportService {
     final article = resolver.articles[component.articleId];
     final buffer =
         StringBuffer()..writeln(
-          '<g data-device="${_xml(device.id)}" transform="translate(${_n(device.position.x)} ${_n(device.position.y)}) rotate(${_n(device.rotation)})" stroke="#26374d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">',
+          '<g data-device="${_xml(device.id)}" transform="translate(${_n(device.position.x)} ${_n(device.position.y)}) rotate(${_n(device.rotation)})" stroke="#26374d" stroke-width="${SymbolDefinition.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" fill="none">',
         );
     switch (device.symbol) {
       case TerminalSymbolSpec(:final sides):
@@ -327,21 +327,13 @@ class ProjectExportService {
                       '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="${_n(label.size)}"${label.bold ? ' font-weight="600"' : ''}>${_xml(label.text)}</text>',
                 )
                 .join();
-        return '<g data-device="${_xml(device.id)}" stroke="#26374d" stroke-width="1.6" fill="none">'
+        return '<g data-device="${_xml(device.id)}" stroke="#26374d" stroke-width="${SymbolDefinition.strokeWidth}" fill="none">'
             '${terminal.arms.map((a) => '<line x1="${_n(a.start.x)}" y1="${_n(a.start.y)}" x2="${_n(a.end.x)}" y2="${_n(a.end.y)}"/>').join()}'
             '<circle cx="${_n(terminal.center.x)}" cy="${_n(terminal.center.y)}" r="${_n(terminal.radius)}" fill="#ffffff"/>'
             '</g>$texts'
             '${_deviceReferencesSvg(resolver, device, links: links)}';
-      case BuiltinSymbolSpec(:final kind):
-        buffer.write(
-          symbolSvg(
-            kind,
-            dcSupply: RegExp(
-              r'\bdc\b',
-              caseSensitive: false,
-            ).hasMatch(article?.specification ?? ''),
-          ),
-        );
+      case BuiltinSymbolSpec():
+        buffer.write(_graphicsSvg(resolver.builtinGraphics(device)));
       case PortBlockSpec(:final width, :final height):
         buffer.writeln(
           '<rect x="${_n(-width / 2)}" y="${_n(-height / 2)}" width="${_n(width)}" height="${_n(height)}" fill="#ffffff"/>',
@@ -349,7 +341,7 @@ class ProjectExportService {
     }
     buffer.writeln('</g>');
     final labels = layoutPortAnnotations(resolver, device);
-    final labelX = exportCaptionX(symbolBounds(device), labels);
+    final labelX = captionX(symbolBounds(device), labels);
     for (final label in labels) {
       final p = label.port.geometry.point;
       final r = label.bounds;
@@ -423,12 +415,7 @@ class ProjectExportService {
     ContinuationMarker marker, {
     _PdfPageLinks? links,
   }) {
-    final angle = switch (marker.direction) {
-      PortSide.right => 0,
-      PortSide.bottom => 90,
-      PortSide.left => 180,
-      PortSide.top => 270,
-    };
+    final origin = marker.symbolOrigin;
     final targets = <String, List<ContinuationTarget>>{};
     for (final target in ContinuationIndex(
       resolver.project,
@@ -440,13 +427,9 @@ class ProjectExportService {
     final buffer =
         StringBuffer()
           ..writeln(
-            '<g transform="translate(${_n(marker.position.x)} ${_n(marker.position.y)}) rotate($angle)" fill="none" stroke="#26374d" stroke-width="1.8">',
+            '<g transform="translate(${_n(origin.x)} ${_n(origin.y)}) rotate(${_n(marker.rotation)})" fill="none" stroke="#26374d" stroke-linecap="round" stroke-linejoin="round" stroke-width="${SymbolDefinition.strokeWidth}">',
           )
-          ..writeln(
-            marker.glyph == ContinuationGlyph.earth
-                ? '<path d="M0 0 H14 M14 -10 V10 M19 -7 V7 M24 -4 V4"/>'
-                : '<path d="M0 0 H20 M13 -6 L20 0 L13 6"/>',
-          )
+          ..writeln(symbolSvg(marker.definition.kind))
           ..writeln('</g>');
     buffer.write(
       _referenceTextSvg(
@@ -760,53 +743,37 @@ class ProjectExportService {
     return result;
   }
 
-  /// Centered glyph fragment. Port endpoints match [SymbolCatalog] exactly.
-  static String symbolSvg(
-    DeviceKind kind, {
-    bool dcSupply = false,
-  }) => switch (kind) {
-    DeviceKind.supply =>
-      '<circle cx="0" cy="-4" r="21" fill="#ffffff"/><path d="M0 17 V26 ${dcSupply ? 'M-8 -10 H8 M0 -18 V-2 M-8 6 H8' : 'M-12 -4 C-8 -14 -4 -14 0 -4 S8 6 12 -4'}"/>',
-    DeviceKind.breaker =>
-      '<path d="M0 -32 V-17 M0 17 V32 M0 -17 L16 10 M-7 -16 H7 M-7 17 H7 M-12 -10 H-5 V3 H-12 Z"/>',
-    DeviceKind.threePoleBreaker || DeviceKind.threePoleDisconnector =>
-      '<path d="${_switchPoles(const [-20, 0, 20], breaker: kind == DeviceKind.threePoleBreaker)}"/>'
-          '<path d="M-14 -2.5 H26" stroke-dasharray="3 3"/>',
-    DeviceKind.disconnector =>
-      '<path d="${_switchPoles(const [0], breaker: false)}"/>',
-    DeviceKind.fuse =>
-      '<rect x="-6" y="-14" width="12" height="28" fill="#ffffff"/><path d="M0 -30 V30"/>',
-    DeviceKind.contactor =>
-      '<path d="M0 -32 V-16 M0 16 V32 M0 -16 L16 11 M-6 -16 H6 M-6 16 H6"/><path d="M-15 -14 V15" stroke-dasharray="3 3"/>',
-    DeviceKind.motor =>
-      '<path d="M0 -33 V-27 M27 0 H33"/><circle cx="0" cy="0" r="27" fill="#ffffff"/><text x="0" y="3" text-anchor="middle" fill="#26374d" stroke="none" font-size="23" font-weight="600">M</text><text x="0" y="18" text-anchor="middle" fill="#26374d" stroke="none" font-size="10">3~</text>',
-    DeviceKind.transformer =>
-      '<path d="M-10 -40 V-19.5 M10 -40 V-19.5 M-10 19.5 V40 M10 19.5 V40"/><circle cx="0" cy="-9" r="14.5" fill="#ffffff" stroke="none"/><circle cx="0" cy="9" r="14.5" fill="#ffffff" stroke="none"/><circle cx="0" cy="-9" r="14.5"/><circle cx="0" cy="9" r="14.5"/>',
-    DeviceKind.currentTransformer =>
-      '<circle cx="0" cy="0" r="14.5" fill="#ffffff"/><path d="M0 -30 V30 M-20 -10 H-10.5 M-20 10 H-10.5"/>',
-    DeviceKind.terminal =>
-      '<path d="M0 -16 V-7 M0 7 V16"/><circle cx="0" cy="0" r="7" fill="#ffffff"/>',
-    DeviceKind.earth => '<path d="M0 -18 V0 M-18 0 H18 M-12 6 H12 M-6 12 H6"/>',
-    DeviceKind.contactNo =>
-      '<path d="M0 -30 V-14 M0 14 V30 M0 -14 L15 10"/><circle cx="0" cy="-14" r="2" fill="#ffffff"/><circle cx="0" cy="14" r="2" fill="#ffffff"/>',
-    DeviceKind.contactNc =>
-      '<path d="M0 -30 V-14 M0 14 V30 M0 14 H14 M0 -14 L16 18"/><circle cx="0" cy="-14" r="2" fill="#ffffff"/><circle cx="0" cy="14" r="2" fill="#ffffff"/>',
-    DeviceKind.pushbuttonNo =>
-      '<path d="M0 -30 V-14 M0 14 V30 M0 -14 L15 10 M-11 -8 H-14 V4 H-11"/><path d="M-14 -2 H7.5" stroke-dasharray="3 3"/><circle cx="0" cy="-14" r="2" fill="#ffffff"/><circle cx="0" cy="14" r="2" fill="#ffffff"/>',
-    DeviceKind.coil =>
-      '<path d="M0 -27 V-15 M0 15 V27"/><rect x="-21" y="-15" width="42" height="30" fill="#ffffff"/>',
-    DeviceKind.lamp =>
-      '<path d="M0 -28 V-19 M0 19 V28"/><circle cx="0" cy="0" r="19" fill="#ffffff"/><path d="M-13 -13 L13 13 M13 -13 L-13 13"/>',
-    DeviceKind.ammeter || DeviceKind.voltmeter =>
-      '<path d="M0 -30 V-15 M0 15 V30"/><circle cx="0" cy="0" r="15" fill="#ffffff"/><text x="0" y="6.5" text-anchor="middle" fill="#26374d" stroke="none" font-size="18">${kind == DeviceKind.ammeter ? 'A' : 'V'}</text>',
-  };
+  static String symbolSvg(DeviceKind kind) =>
+      _graphicsSvg(definitionFor(kind).graphics);
 
-  /// Lead ends must stay on the ±32 terminals of [SymbolCatalog] switches.
-  static String _switchPoles(List<int> poles, {required bool breaker}) => [
-    for (final x in poles)
-      'M$x -32 V-16 M$x 16 V32 M$x -16 L${x + 12} 11 '
-          '${breaker ? 'M${x - 3} 13 L${x + 3} 19 M${x - 3} 19 L${x + 3} 13' : 'M${x - 6} 16 H${x + 6}'}',
-  ].join(' ');
+  static String _graphicsSvg(List<SymbolPrimitive> graphics) {
+    final buffer = StringBuffer();
+    for (final shape in graphics) {
+      switch (shape) {
+        case SymbolPath(:final points, :final closed, :final filled):
+          buffer.write('<path d="M${_n(points.first.x)} ${_n(points.first.y)}');
+          for (final p in points.skip(1)) {
+            buffer.write(' L${_n(p.x)} ${_n(p.y)}');
+          }
+          if (closed) buffer.write(' Z');
+          buffer.write('"${filled ? ' fill="#26374d"' : ''}/>');
+        case SymbolCircle(:final center, :final radius, :final filled):
+          buffer.write(
+            '<circle cx="${_n(center.x)}" cy="${_n(center.y)}" r="${_n(radius)}"${filled ? ' fill="#26374d"' : ''}/>',
+          );
+        case SymbolText(
+          :final position,
+          :final text,
+          :final size,
+          :final centered,
+        ):
+          buffer.write(
+            '<text x="${_n(position.x)}" y="${_n(shape.baseline)}" text-anchor="${centered ? 'middle' : 'start'}" fill="#26374d" stroke="none" font-size="${_n(size)}">${_xml(text)}</text>',
+          );
+      }
+    }
+    return buffer.toString();
+  }
 
   /// Width 0 is the thinnest visible line in PDF, which the PDF writer keeps.
   /// SVG would not draw it, so standalone SVG uses one screen pixel instead.

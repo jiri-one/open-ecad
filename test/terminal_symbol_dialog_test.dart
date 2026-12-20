@@ -308,7 +308,7 @@ void main() {
         pattern.circle(
           x: 80,
           y: 30,
-          radius: 4,
+          radius: 2.5,
           color: Colors.black,
           style: PaintingStyle.stroke,
         );
@@ -332,21 +332,21 @@ void main() {
       draw,
       paints
         ..line(
-          p1: const Offset(0, -4),
+          p1: const Offset(0, -2.5),
           p2: const Offset(0, -10),
           color: Colors.blue,
         )
         ..circle(
           x: 0,
           y: 0,
-          radius: 4,
+          radius: 2.5,
           color: Colors.white,
           style: PaintingStyle.fill,
         )
         ..circle(
           x: 0,
           y: 0,
-          radius: 4,
+          radius: 2.5,
           color: Colors.blue,
           strokeWidth: 2,
           style: PaintingStyle.stroke,
@@ -379,7 +379,7 @@ void main() {
             ..translate(x: 52, y: 30)
             ..scale(x: 2)
             ..translate(x: -80, y: -30)
-            ..circle(x: 80, y: 30, radius: 4)
+            ..circle(x: 80, y: 30, radius: 2.5)
             ..restore(),
         );
         expect(

@@ -14,42 +14,18 @@ import '../app/theme.dart';
 import '../app/typography.dart';
 import '../editor/schematic_canvas.dart';
 
-extension on DeviceKind {
-  String get category => switch (this) {
-    DeviceKind.supply ||
-    DeviceKind.transformer ||
-    DeviceKind.motor => 'Napájení a pohony',
-    DeviceKind.breaker ||
-    DeviceKind.threePoleBreaker ||
-    DeviceKind.disconnector ||
-    DeviceKind.threePoleDisconnector ||
-    DeviceKind.fuse => 'Jištění a odpojování',
-    DeviceKind.contactor ||
-    DeviceKind.contactNo ||
-    DeviceKind.contactNc ||
-    DeviceKind.pushbuttonNo ||
-    DeviceKind.coil => 'Spínání a ovládání',
-    DeviceKind.currentTransformer ||
-    DeviceKind.ammeter ||
-    DeviceKind.voltmeter ||
-    DeviceKind.lamp => 'Měření a signalizace',
-    DeviceKind.terminal || DeviceKind.earth => 'Svorky a uzemnění',
-  };
-
-  int? get variantPoles => switch (this) {
-    DeviceKind.breaker || DeviceKind.disconnector => 1,
-    DeviceKind.threePoleBreaker || DeviceKind.threePoleDisconnector => 3,
-    _ => null,
-  };
-
-  String get searchText {
-    final variant = switch (variantPoles) {
-      1 => '1f 1P jednopólový',
-      3 => '3f 3P',
-      _ => '',
-    };
-    return foldForSearch('${SymbolCatalog.definitionFor(this).label} $variant');
-  }
+String _searchText(SymbolDefinition symbol) {
+  final poles = symbol.poles;
+  return foldForSearch(
+    [
+      symbol.label,
+      symbol.category.label,
+      symbol.kind.key,
+      if (poles != null) '${poles}P',
+      if (poles == 1) '1f jednopólový',
+      if (poles == 3) '3f třípólový',
+    ].join(' '),
+  );
 }
 
 class ProjectPanel extends StatefulWidget {
@@ -75,6 +51,10 @@ class ProjectPanel extends StatefulWidget {
 class _ProjectPanelState extends State<ProjectPanel> {
   String search = '';
   int? _poleFilter;
+  SymbolCategory? _category;
+  static final _searchIndex = {
+    for (final d in SymbolCatalog.definitions) d.kind: _searchText(d),
+  };
   final searchController = TextEditingController();
   final sheetSearchController = TextEditingController();
   ValueNotifier<SheetFilter>? _filterState;
@@ -279,13 +259,16 @@ class _ProjectPanelState extends State<ProjectPanel> {
 
   Widget _buildLibrary(EditorController app, EcadColors c) {
     final terms = foldForSearch(search.trim()).split(RegExp(r'\s+'));
-    final groups = <String, List<DeviceKind>>{};
-    for (final kind in DeviceKind.values) {
-      if (_poleFilter != null && kind.variantPoles != _poleFilter) continue;
-      if (search.isNotEmpty && !terms.every(kind.searchText.contains)) continue;
-      (groups[kind.category] ??= []).add(kind);
+    final groups = <SymbolCategory, List<DeviceKind>>{};
+    for (final d in SymbolCatalog.definitions) {
+      if (_category != null && d.category != _category) continue;
+      if (_poleFilter != null && d.poles != _poleFilter) continue;
+      if (!terms.every(_searchIndex[d.kind]!.contains)) continue;
+      (groups[d.category] ??= []).add(d.kind);
     }
-    final sections = groups.entries.toList();
+    final sections = <Object>[
+      for (final group in groups.entries) ...[group.key.label, ...group.value],
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -304,6 +287,24 @@ class _ProjectPanelState extends State<ProjectPanel> {
                 vertical: 10,
               ),
             ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: DropdownButton<SymbolCategory?>(
+            isExpanded: true,
+            isDense: true,
+            value: _category,
+            hint: const Text('Všechny kategorie'),
+            items: [
+              const DropdownMenuItem(child: Text('Všechny kategorie')),
+              for (final category in SymbolCategory.values)
+                DropdownMenuItem(
+                  value: category,
+                  child: Text(category.label, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (value) => setState(() => _category = value),
           ),
         ),
         Padding(
@@ -327,12 +328,12 @@ class _ProjectPanelState extends State<ProjectPanel> {
               ButtonSegment(
                 value: 1,
                 label: Text('1f'),
-                tooltip: 'Jednopólové jističe a odpojovače',
+                tooltip: 'Jednopólové značky',
               ),
               ButtonSegment(
                 value: 3,
                 label: Text('3f'),
-                tooltip: 'Třípólové jističe a odpojovače',
+                tooltip: 'Třípólové značky',
               ),
             ],
             selected: {_poleFilter},
@@ -340,7 +341,8 @@ class _ProjectPanelState extends State<ProjectPanel> {
               setState(() => _poleFilter = value.single);
               if (_poleFilter != null &&
                   app.mode == CanvasMode.place &&
-                  app.placingKind?.variantPoles != _poleFilter) {
+                  (app.placingKind == null ||
+                      definitionFor(app.placingKind!).poles != _poleFilter)) {
                 app.cancelTool();
               }
             },
@@ -355,21 +357,19 @@ class _ProjectPanelState extends State<ProjectPanel> {
                   )
                   : ListView.builder(
                     key:
-                        search.isEmpty && _poleFilter == null
+                        search.isEmpty &&
+                                _poleFilter == null &&
+                                _category == null
                             ? const PageStorageKey('device-library')
-                            : ValueKey((search, _poleFilter)),
+                            : ValueKey((search, _poleFilter, _category)),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     itemCount: sections.length + 1,
                     itemBuilder: (context, index) {
                       if (index == sections.length) return _libraryHelp(c);
-                      final group = sections[index];
-                      return Column(
-                        children: [
-                          SectionCaption(group.key),
-                          for (final kind in group.value)
-                            _libraryTile(app, c, kind),
-                        ],
-                      );
+                      final row = sections[index];
+                      return row is DeviceKind
+                          ? _libraryTile(app, c, row)
+                          : SectionCaption(row as String);
                     },
                   ),
         ),
@@ -427,7 +427,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
                         ),
                       ),
                       Text(
-                        '${definition.prefix} · ${definition.ports.length} ${switch (definition.ports.length) {
+                        '${definition.isLogical ? '' : '${definition.prefix} · '}${definition.ports.length} ${switch (definition.ports.length) {
                           1 => 'připojovací bod',
                           < 5 => 'připojovací body',
                           _ => 'připojovacích bodů',
@@ -439,7 +439,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
                     ],
                   ),
                 ),
-                if (kind.variantPoles case final poles?)
+                if (definition.poles case final poles?)
                   Text(
                     '${poles}P',
                     style: const TextStyle(

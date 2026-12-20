@@ -92,12 +92,12 @@ tohoto prototypu; pracovní plocha se ověřuje od šířky 1024 px.
 ## Co funguje
 
 - Více současně otevřených projektů a listů v tabech, struktura označení
-  `=funkce+umístění-produkt`, devatenáct původních vektorových symbolů, mřížka, výběr,
-  hromadné přesouvání, otáčení, duplikace a editace vlastností. Knihovna obsahuje
-  mimo jiné pojistku, odpojovač, rozpínací kontakt, spínací tlačítko,
-  transformátor, transformátor proudu, ampérmetr, voltmetr a třípólový jistič či
-  odpojovač se samostatně připojitelnými póly 1–6. Jde o obecné značky bez nároku
-  na shodu s normami.
+  `=funkce+umístění-produkt`, mřížka, výběr, hromadné přesouvání,
+  otáčení, duplikace a editace vlastností.
+- Knihovna 372 značek IEC 60617 ve 14 kategoriích.
+  Obsahuje například cívky relé, spínací, rozpínací a přepínací kontakty,
+  snímače, jističe, proudové chrániče, motorové spouštěče, transformátory,
+  svorky, vstupy a výstupy PLC i elektronické součástky.
 - Spoje mezi skutečnými vývody; při přesunu nebo otočení sledují přístroj.
   Vodič vzniká kliknutím na první a druhý připojovací bod v režimu **Propojit**.
 - Undo/redo, pojmenování listů a projektu, kontrola struktury a nepřipojených bodů.
@@ -182,6 +182,9 @@ Vlož svorku
 Přidej jistič QF2
 Přidej třípólový jistič
 Přidej pojistku F3
+Vlož přepínací kontakt
+Vlož čtyřpólový proudový chránič
+Vlož potenciál L1
 Duplikuj výběr 3×
 Přejmenuj výběr na KM2
 Smaž výběr
@@ -189,11 +192,17 @@ Zkontroluj projekt
 Vrať poslední změnu
 ```
 
+Příkaz `Vlož` přijímá český název z knihovny i bez diakritiky.
+Motorový vývod vede fáze L1, L2 a L3 přes třípólový jistič a stykač
+k motoru. Ochranný vývod motoru připojí k PE. Všechny motorové vývody
+v projektu sdílejí tyto čtyři sítě.
+
 Pro volné zadání je implementovaný adaptér **Ollama**. V nastavení asistenta se
 zadá adresa serveru, jméno již nainstalovaného modelu a zapne používání modelu.
 Výchozí adresa je `http://localhost:11434`; předvyplněné `qwen2.5:7b` je pouze
 příklad jména, model není součástí aplikace. Síťový požadavek vzniká až odesláním
-zadání. Odesílá se zadání, výběr a nejvýše 200 zobrazení z aktuálního listu
+zadání. Odesílá se zadání, výběr, seznam druhů značek s českými názvy
+a nejvýše 200 zobrazení z aktuálního listu
 s údaji jejich komponent a vývodů. Poznámky komponent se neposílají.
 
 Adaptér používá [Ollama Chat API](https://docs.ollama.com/api/chat) se strukturovanou
@@ -300,10 +309,11 @@ PDF je automaticky nepropojí.
 
 ## Vkládání značek a svorek
 
-V panelu **Značky** jsou symboly seskupené podle funkce. Filtry **1f** a **3f**
-nabízejí jednopólové a třípólové varianty jističů a odpojovačů. Hledat lze
-i bez diakritiky, například `jistic 3f`. Náhled se přichytí k rastru po
-10 jednotkách. Při oddálení se část bodů mřížky skryje. Když se zobrazí
+V panelu **Značky** vyberte kategorii nebo hledejte podle názvu či klíče.
+Hledání funguje i bez diakritiky, například `proudovy chranic` nebo `jistic 3f`.
+Filtry **1f** a **3f** omezí nabídku na jednopólové a třípólové varianty.
+Náhled i připojovací body leží na rastru po 10 jednotkách.
+Při oddálení se část bodů mřížky skryje. Když se zobrazí
 **OBSAZENO**, posuňte kurzor na volné místo. Upozornění platí také při
 přesunu a vkládání ze schránky. Po kliknutí na obsazené místo zůstane
 náhled ze schránky aktivní, takže nemusíte znovu stisknout Ctrl+V.
@@ -313,7 +323,12 @@ vznikne s první vloženou svorkou. Každým dalším kliknutím vložíte dalš
 samostatně číslovanou svorku. Pro přímé napojení na třípólovou značku
 použijte rozteč 20 jednotek. Vkládání ukončíte klávesou **Esc**.
 
-Označení svorkovnice se vykreslí jednou na začátku souvislé řady, a to
+Pevné varianty svorek PE, N, rozpojovací, pojistkové a čtyřvodičové
+použijí vybranou svorkovnici nebo výchozí svorkovnici v dané struktuře.
+U potenciálů, přerušovacího bodu a uzemnění vyberte společnou síť nebo
+založte novou. Tyto značky nepřidávají položku do kusovníku.
+
+U průchozích svorek s volitelnými směry se označení svorkovnice vykreslí jednou na začátku souvislé řady, a to
 i v PDF a SVG. Dvojklikem na první svorku otevřete vlastnosti. Volbu
 **Skrýt označení svorkovnice** potvrďte tlačítkem **Použít vlastnosti**.
 Nastavení patří konkrétní svorce. Pokud před ni vložíte další svorku,
@@ -430,7 +445,7 @@ Formát se v této rané fázi může měnit bez zachování zpětné kompatibil
 
 ## Licence
 
-Původní kód a symboly: **GPL-3.0-or-later**, viz [LICENSE](LICENSE).
+Původní kód Open ECAD má licenci **GPL-3.0-or-later**, viz [LICENSE](LICENSE).
 QElectroTech slouží jako funkční reference; tato verze nepřebírá jeho kód ani
-knihovnu symbolů. Použité knihovny a fonty zachovávají vlastní licence, viz
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+knihovnu symbolů. Knihovna značek, použité knihovny a fonty zachovávají vlastní
+licence, viz [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

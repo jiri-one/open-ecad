@@ -158,7 +158,7 @@ void main() {
         final info = _info(app, false);
         final mouse = await _mouse(
           tester,
-          _schematicPoint(tester, app, const Vec2(400, 332)),
+          _schematicPoint(tester, app, const Vec2(400, 310)),
         );
         expect(find.text(info.tooltip), findsOneWidget);
         expect(

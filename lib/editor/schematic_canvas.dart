@@ -835,11 +835,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       Rect.fromCircle(center: point, radius: tolerance),
     );
     for (final marker in _scene.markers.values) {
-      if (Rect.fromCenter(
-        center: _offset(marker.position),
-        width: 32,
-        height: 32,
-      ).contains(point)) {
+      if (continuationBounds(marker).inflate(tolerance).contains(point)) {
         return marker.id;
       }
     }
@@ -1769,10 +1765,7 @@ class _Scene {
     }
     markers.addAll({for (final m in sheet.continuations) m.id: m});
     for (final m in markers.values) {
-      index.insert(
-        'm:${m.id}',
-        Rect.fromCenter(center: _offset(m.position), width: 32, height: 32),
-      );
+      index.insert('m:${m.id}', continuationBounds(m).inflate(4));
     }
     if (project != null) {
       for (final marker in sheet.continuations) {
@@ -1879,6 +1872,7 @@ class _Scene {
   final Map<String, int> deviceOrder = {};
   final Map<String, Wire> wires = {};
   final Map<String, Rect> deviceBounds = {};
+  final Map<String, List<PortAnnotation>> portAnnotations = {};
   final Map<String, List<Offset>> wirePoints = {};
   final SpatialIndex<String> index = SpatialIndex();
 
@@ -2089,44 +2083,17 @@ class _SchematicPainter extends CustomPainter {
       final selected = selectedIds.contains(marker.id);
       final color = selected ? palette.selection : palette.ink;
       canvas.save();
-      canvas.translate(pos.dx, pos.dy);
-      final angle = switch (marker.direction) {
-        PortSide.right => 0.0,
-        PortSide.left => math.pi,
-        PortSide.bottom => math.pi / 2,
-        PortSide.top => -math.pi / 2,
-      };
-      canvas.rotate(angle);
-      final glyph =
-          Path()
-            ..moveTo(0, 0)
-            ..lineTo(marker.glyph == ContinuationGlyph.earth ? 14 : 20, 0);
-      if (marker.glyph == ContinuationGlyph.earth) {
-        glyph
-          ..moveTo(14, -10)
-          ..lineTo(14, 10)
-          ..moveTo(19, -7)
-          ..lineTo(19, 7)
-          ..moveTo(24, -4)
-          ..lineTo(24, 4);
-      } else {
-        glyph
-          ..moveTo(13, -6)
-          ..lineTo(20, 0)
-          ..lineTo(13, 6);
-      }
-      canvas.drawPath(
-        glyph,
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
+      final origin = pos + _offset(marker.symbolOrigin - marker.position);
+      canvas.translate(origin.dx, origin.dy);
+      canvas.rotate(marker.rotation * math.pi / 180);
+      _paintSymbol(canvas, marker.definition.graphics, color);
       canvas.restore();
       canvas.drawCircle(pos, 3, Paint()..color = color);
       if (selected) {
         canvas.drawRect(
-          Rect.fromCenter(center: pos, width: 32, height: 32),
+          continuationBounds(
+            marker,
+          ).shift(pos - _offset(marker.position)).inflate(4),
           Paint()
             ..color = color
             ..style = PaintingStyle.stroke,
@@ -2300,7 +2267,7 @@ class _SchematicPainter extends CustomPainter {
             ink: color,
           );
         } else {
-          _paintSymbol(canvas, placingKind!, color, palette.paper);
+          _paintSymbol(canvas, definitionFor(placingKind!).graphics, color);
         }
         canvas.restore();
       }
@@ -2478,6 +2445,13 @@ class _SchematicPainter extends CustomPainter {
     final position = _offset(previewPositions[device.id] ?? device.position);
     final selected = selectedIds.contains(device.id);
     final definition = geometryFor(device);
+    final annotations = scene.portAnnotations.putIfAbsent(
+      device.id,
+      () =>
+          scene.resolver == null
+              ? const []
+              : layoutPortAnnotations(scene.resolver!, device),
+    );
     final originalBounds = scene.deviceBounds[device.id]!;
     final bounds = originalBounds.shift(position - _offset(device.position));
     if (selected && device.symbol is TerminalSymbolSpec) {
@@ -2533,14 +2507,8 @@ class _SchematicPainter extends CustomPainter {
     } else if (device.kind case final kind?) {
       _paintSymbol(
         canvas,
-        kind,
+        scene.resolver?.builtinGraphics(device) ?? definitionFor(kind).graphics,
         selected ? palette.selection : palette.ink,
-        palette.paper,
-        dcSupply: RegExp(
-          r'\bDC\b',
-          caseSensitive: false,
-        ).hasMatch(scene.subtitle(device)),
-        showText: zoom >= 0.45 || selected,
       );
     } else {
       canvas.drawRect(
@@ -2583,7 +2551,10 @@ class _SchematicPainter extends CustomPainter {
           );
         }
       } else {
-        final origin = SchematicCaptions.origin(bounds.deflate(4));
+        final origin =
+            SchematicCaptions.origin(originalBounds.deflate(4), annotations) +
+            position -
+            _offset(device.position);
         _label(
           canvas,
           scene.label(device),
@@ -2625,17 +2596,14 @@ class _SchematicPainter extends CustomPainter {
       }
     }
 
-    if (scene.resolver case final resolver?) {
-      for (final annotation in layoutPortAnnotations(resolver, device)) {
-        final delta = position - _offset(device.position);
-        _label(
-          canvas,
-          annotation.text,
-          annotation.bounds.topLeft + delta,
-          color: palette.ink,
-          size: 9,
-        );
-      }
+    for (final annotation in annotations) {
+      _label(
+        canvas,
+        annotation.text,
+        annotation.bounds.topLeft + position - _offset(device.position),
+        color: palette.ink,
+        size: 9,
+      );
     }
     for (final port in definition.ports) {
       final reference = TerminalRef(deviceId: device.id, portId: port.id);
@@ -2898,22 +2866,11 @@ class _SymbolPreviewPainter extends CustomPainter {
     );
     canvas.translate(size.width / 2, size.height / 2);
     canvas.scale(scale);
-    if (kind == DeviceKind.terminal) {
-      paintTerminalSymbol(
-        canvas,
-        TerminalSymbolGeometry(sides: const {PortSide.top, PortSide.bottom}),
-        ink: palette.ink,
-        paper: palette.paper,
-        strokeWidth: 1.4 / scale,
-      );
-      return;
-    }
     _paintSymbol(
       canvas,
-      kind,
+      definition.graphics,
       palette.ink,
-      palette.paper,
-      strokeWidth: 1.4 / scale,
+      strokeWidth: (1 / scale).clamp(.9, 1.8),
     );
   }
 
@@ -2922,226 +2879,54 @@ class _SymbolPreviewPainter extends CustomPainter {
       kind != oldDelegate.kind || palette != oldDelegate.palette;
 }
 
-/// Simple original vector depictions with catalog-defined connection geometry.
 void _paintSymbol(
   Canvas canvas,
-  DeviceKind kind,
-  Color ink,
-  Color paper, {
-  double strokeWidth = 1.6,
-  bool dcSupply = false,
-  bool showText = true,
+  List<SymbolPrimitive> graphics,
+  Color ink, {
+  double strokeWidth = SymbolDefinition.strokeWidth,
 }) {
-  final definition = SymbolCatalog.definitionFor(kind);
   final stroke =
       Paint()
         ..color = ink
-        ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.square
-        ..strokeJoin = StrokeJoin.miter;
-  final fill = Paint()..color = paper;
-  Offset port(String id) => _offset(
-    definition.ports.firstWhere((candidate) => candidate.id == id).position,
-  );
-  void line(Offset from, Offset to) => canvas.drawLine(from, to, stroke);
-  void circle(double radius, [Offset center = Offset.zero]) {
-    canvas.drawCircle(center, radius, fill);
-    canvas.drawCircle(center, radius, stroke);
-  }
-
-  void symbolText(String text, double size, Offset position) => _label(
-    canvas,
-    text,
-    position,
-    color: ink,
-    size: size,
-    weight: FontWeight.w500,
-  );
-
-  // Same anchoring as SVG text-anchor="middle" with y on the baseline, so
-  // exports place the glyph where the canvas shows it.
-  void centeredText(String text, double size, double baseline) {
-    final painter = _TextLayouts.get(text, ink, size, FontWeight.w500, 0);
-    painter.paint(
-      canvas,
-      Offset(
-        -painter.width / 2,
-        baseline -
-            painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
-      ),
-    );
-  }
-
-  void dashed(Offset from, Offset to) => _drawDashedPath(
-    canvas,
-    Path()
-      ..moveTo(from.dx, from.dy)
-      ..lineTo(to.dx, to.dy),
-    stroke,
-    dashLength: 3,
-    gapLength: 3,
-  );
-
-  void switchPole(Offset input, Offset output, {required bool breaker}) {
-    final x = input.dx;
-    line(input, Offset(x, -16));
-    line(Offset(x, 16), output);
-    line(Offset(x, -16), Offset(x + 12, 11));
-    if (breaker) {
-      line(Offset(x - 3, 13), Offset(x + 3, 19));
-      line(Offset(x - 3, 19), Offset(x + 3, 13));
-    } else {
-      line(Offset(x - 6, 16), Offset(x + 6, 16));
-    }
-  }
-
-  switch (kind) {
-    case DeviceKind.supply:
-      line(const Offset(0, 17), port('out'));
-      circle(21, const Offset(0, -4));
-      if (dcSupply) {
-        line(const Offset(-8, -10), const Offset(8, -10));
-        line(const Offset(0, -18), const Offset(0, -2));
-        line(const Offset(-8, 6), const Offset(8, 6));
-      } else {
-        final wave =
-            Path()
-              ..moveTo(-12, -4)
-              ..cubicTo(-8, -14, -4, -14, 0, -4)
-              ..cubicTo(4, 6, 8, 6, 12, -4);
-        canvas.drawPath(wave, stroke);
-      }
-    case DeviceKind.breaker:
-      const top = Offset(0, -17);
-      const bottom = Offset(0, 17);
-      line(port('in'), top);
-      line(bottom, port('out'));
-      line(top, const Offset(16, 10));
-      line(const Offset(-7, -16), const Offset(7, -16));
-      line(const Offset(-7, 17), const Offset(7, 17));
-      canvas.drawRect(const Rect.fromLTRB(-12, -10, -5, 3), stroke);
-    case DeviceKind.threePoleBreaker || DeviceKind.threePoleDisconnector:
-      for (final (input, output) in const [
-        ('1', '2'),
-        ('3', '4'),
-        ('5', '6'),
-      ]) {
-        switchPole(
-          port(input),
-          port(output),
-          breaker: kind == DeviceKind.threePoleBreaker,
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+  final fill = Paint()..color = ink;
+  for (final shape in graphics) {
+    switch (shape) {
+      case SymbolPath(:final points, :final closed, :final filled):
+        if (points.length == 2) {
+          canvas.drawLine(_offset(points.first), _offset(points.last), stroke);
+          continue;
+        }
+        final path = Path()..moveTo(points.first.x, points.first.y);
+        for (final p in points.skip(1)) {
+          path.lineTo(p.x, p.y);
+        }
+        if (closed) path.close();
+        if (filled) canvas.drawPath(path, fill);
+        canvas.drawPath(path, stroke);
+      case SymbolCircle(:final center, :final radius, :final filled):
+        if (filled) canvas.drawCircle(_offset(center), radius, fill);
+        canvas.drawCircle(_offset(center), radius, stroke);
+      case SymbolText(
+        :final position,
+        :final text,
+        :final size,
+        :final centered,
+      ):
+        final painter = _TextLayouts.get(text, ink, size, FontWeight.w400, 0);
+        painter.paint(
+          canvas,
+          Offset(
+            position.x - (centered ? painter.width / 2 : 0),
+            shape.baseline -
+                painter.computeDistanceToActualBaseline(
+                  TextBaseline.alphabetic,
+                ),
+          ),
         );
-      }
-      dashed(Offset(port('1').dx + 6, -2.5), Offset(port('5').dx + 6, -2.5));
-    case DeviceKind.disconnector:
-      switchPole(port('in'), port('out'), breaker: false);
-    case DeviceKind.fuse:
-      const body = Rect.fromLTRB(-6, -14, 6, 14);
-      canvas.drawRect(body, fill);
-      canvas.drawRect(body, stroke);
-      line(port('in'), port('out'));
-    case DeviceKind.contactor:
-      const top = Offset(0, -16);
-      const bottom = Offset(0, 16);
-      line(port('in'), top);
-      line(bottom, port('out'));
-      line(top, const Offset(16, 11));
-      line(const Offset(-6, -16), const Offset(6, -16));
-      line(const Offset(-6, 16), const Offset(6, 16));
-      _drawDashedPath(
-        canvas,
-        Path()
-          ..moveTo(-15, -14)
-          ..lineTo(-15, 15),
-        stroke,
-        dashLength: 3,
-        gapLength: 3,
-      );
-    case DeviceKind.contactNo:
-      const top = Offset(0, -14);
-      const bottom = Offset(0, 14);
-      line(port('in'), top);
-      line(bottom, port('out'));
-      line(top, const Offset(15, 10));
-      circle(2, top);
-      circle(2, bottom);
-    case DeviceKind.contactNc:
-      const top = Offset(0, -14);
-      const bottom = Offset(0, 14);
-      line(port('in'), top);
-      line(bottom, port('out'));
-      line(bottom, const Offset(14, 14));
-      // A closed blade crosses the end of the fixed contact.
-      line(top, const Offset(16, 18));
-      circle(2, top);
-      circle(2, bottom);
-    case DeviceKind.pushbuttonNo:
-      const top = Offset(0, -14);
-      const bottom = Offset(0, 14);
-      line(port('in'), top);
-      line(bottom, port('out'));
-      line(top, const Offset(15, 10));
-      line(const Offset(-11, -8), const Offset(-14, -8));
-      line(const Offset(-14, -8), const Offset(-14, 4));
-      line(const Offset(-14, 4), const Offset(-11, 4));
-      dashed(const Offset(-14, -2), const Offset(7.5, -2));
-      circle(2, top);
-      circle(2, bottom);
-    case DeviceKind.motor:
-      line(port('in'), const Offset(0, -27));
-      line(const Offset(27, 0), port('pe'));
-      circle(27);
-      if (showText) {
-        symbolText('M', 23, const Offset(-10, -22));
-        symbolText('3~', 10, const Offset(-6, 6));
-      }
-    case DeviceKind.transformer:
-      // Leads end on the circles: 10² + 10.5² = 14.5².
-      line(port('1u1'), const Offset(-10, -19.5));
-      line(port('1u2'), const Offset(10, -19.5));
-      line(const Offset(-10, 19.5), port('2u1'));
-      line(const Offset(10, 19.5), port('2u2'));
-      // Fill both windings first so both outlines stay visible in the overlap.
-      for (final center in const [Offset(0, -9), Offset(0, 9)]) {
-        canvas.drawCircle(center, 14.5, fill);
-      }
-      for (final center in const [Offset(0, -9), Offset(0, 9)]) {
-        canvas.drawCircle(center, 14.5, stroke);
-      }
-    case DeviceKind.currentTransformer:
-      circle(14.5);
-      // The primary conductor stays visible through the core.
-      line(port('p1'), port('p2'));
-      line(port('s1'), const Offset(-10.5, -10));
-      line(port('s2'), const Offset(-10.5, 10));
-    case DeviceKind.terminal:
-      line(port('in'), const Offset(0, -7));
-      line(const Offset(0, 7), port('out'));
-      circle(7);
-    case DeviceKind.earth:
-      line(port('in'), Offset.zero);
-      line(const Offset(-18, 0), const Offset(18, 0));
-      line(const Offset(-12, 6), const Offset(12, 6));
-      line(const Offset(-6, 12), const Offset(6, 12));
-    case DeviceKind.coil:
-      const rect = Rect.fromLTRB(-21, -15, 21, 15);
-      line(port('a1'), rect.topCenter);
-      line(rect.bottomCenter, port('a2'));
-      canvas.drawRect(rect, fill);
-      canvas.drawRect(rect, stroke);
-    case DeviceKind.lamp:
-      line(port('in'), const Offset(0, -19));
-      line(const Offset(0, 19), port('out'));
-      circle(19);
-      line(const Offset(-13, -13), const Offset(13, 13));
-      line(const Offset(13, -13), const Offset(-13, 13));
-    case DeviceKind.ammeter || DeviceKind.voltmeter:
-      line(port('in'), const Offset(0, -15));
-      line(const Offset(0, 15), port('out'));
-      circle(15);
-      if (showText) {
-        centeredText(kind == DeviceKind.ammeter ? 'A' : 'V', 18, 6.5);
-      }
+    }
   }
 }
