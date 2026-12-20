@@ -115,6 +115,8 @@ class AssistantService {
   final http.Client? _httpClient;
   static const maxPromptLength = 4000;
   static const maxCommands = AssistantActions.maxCommands;
+  static const _summaryBytes = 4 * 1024;
+  static const _pageBytes = 16 * 1024;
 
   AssistantProposal propose(
     String prompt, {
@@ -123,25 +125,41 @@ class AssistantService {
     Set<String> selectedDeviceIds = const {},
     Vec2? insertionPoint,
   }) {
-    if (prompt.trim().isEmpty || prompt.length > maxPromptLength) {
-      return _localError(project, () => l10n.enterACommandOf1To4);
-    }
     final request = prompt.trim().replaceFirst(
       RegExp(r'^(?:pros[ií]m|please)\s+', caseSensitive: false),
       '',
     );
-    final normalized = _normalize(request);
-    final read = RegExp(
-      r'^(read|cti|findings|zavady|connections|spoje|references|odkazy)(?:\s+|$)',
-    ).firstMatch(normalized);
-    if (read != null) {
+    final firstWord = RegExp(r'^\S+').stringMatch(request) ?? '';
+    final verb = _normalize(firstWord);
+    final rawRead = verb == 'read' || verb == 'cti';
+    if (rawRead) {
+      if (prompt.length > ProjectReadTools.maxRequestBytes ||
+          utf8.encode(prompt).length > ProjectReadTools.maxRequestBytes) {
+        return _localError(
+          project,
+          Msg.requestSizeLimit.render,
+          code: 'limit_exceeded',
+        );
+      }
+    } else if (request.isEmpty || prompt.length > maxPromptLength) {
+      return _localError(project, () => l10n.enterACommandOf1To4);
+    }
+    if (rawRead ||
+        const {
+          'findings',
+          'zavady',
+          'connections',
+          'spoje',
+          'references',
+          'odkazy',
+        }.contains(verb)) {
       try {
         return AssistantProposal(
           commands: const [],
           baseRevision: project.revision,
           renderMessage: _read(
-            read[1]!,
-            request.substring(read.end),
+            verb,
+            request.substring(firstWord.length).trimLeft(),
             project,
             selectedDeviceIds,
           ),
@@ -159,9 +177,16 @@ class AssistantService {
           code: 'invalid_json',
         );
       } on EcadException catch (error) {
-        return _localError(project, error.text.render, code: error.code);
+        final text = error.text;
+        return _localError(project, () {
+          final message = text.render();
+          return utf8.encode(message).length <= _pageBytes
+              ? message
+              : Msg.resultSizeLimit.render();
+        }, code: error.code);
       }
     }
+    final normalized = _normalize(request);
     final actions = <Map<String, Object?>>[];
     // Removing accents from a designation can select a different terminal.
     final connection = RegExp(
@@ -297,7 +322,8 @@ class AssistantService {
           separator < 0
               ? const <String, Object>{}
               : jsonDecode(argument.substring(separator));
-      final data = jsonEncode(ProjectReadTools(project).call(name, args));
+      final tools = ProjectReadTools(project, maxPageBytes: _pageBytes);
+      final data = jsonEncode(tools.call(name, args));
       return () => data;
     }
 
@@ -354,7 +380,14 @@ class AssistantService {
         project,
       ).call(tool, {...args, 'limit': limit});
       next = data['nextOffset'] as int?;
-      for (final item in data['items'] as List<Map<String, Object?>>) {
+      final items = data['items'] as List<Map<String, Object?>>;
+      if (tool == 'get_net' && items.isNotEmpty) {
+        // Any member identifies the same net without escaping a long designation.
+        args
+          ..clear()
+          ..['endpoint'] = items.first['endpoint']!;
+      }
+      for (final item in items) {
         final page = fullPageDesignation(
           project.sheetById(item['sheetId'] as String)!,
         );
@@ -366,15 +399,28 @@ class AssistantService {
       }
     }
     if (lines.isEmpty) return () => l10n.noQueryResults;
-    if (next != null) {
-      final params = jsonEncode({
-        ...args,
-        'offset': next,
-        'baseRevision': project.revision,
-      });
-      lines.add(() => '${l10n.nextPage} · read $tool $params');
-    }
-    return () => lines.map((render) => render()).join('\n');
+    final revision = project.revision;
+    return () {
+      final visible = lines.map((render) => render()).toList();
+      while (true) {
+        final offset = visible.length < lines.length ? visible.length : next;
+        final page = [...visible];
+        if (offset != null) {
+          final params = jsonEncode({
+            ...args,
+            'offset': offset,
+            'baseRevision': revision,
+          });
+          page.add(offset == 0 ? l10n.readFirstPageAsJson : l10n.nextPage);
+          page.add('read $tool $params');
+        }
+        final summary = page.join('\n');
+        if (utf8.encode(summary).length <= _summaryBytes || visible.isEmpty) {
+          return summary;
+        }
+        visible.removeLast();
+      }
+    };
   }
 
   Future<AssistantProposal> proposeWithOllama(

@@ -318,6 +318,7 @@
   "selectOneForReferences": "Pro výpis křížových odkazů vyberte právě jeden přístroj.",
   "readCommandUsage": "Zkuste „Závady“, „Spoje -K1:A1“, „Odkazy“ nebo „Čti list_components“.",
   "noQueryResults": "Dotazu neodpovídá žádná položka.",
+  "readFirstPageAsJson": "První položka se do přehledu nevejde. Zobrazte ji ve formátu JSON.",
   "couldNotGenerateAUniqueDesignation": "Nelze vygenerovat jedinečné označení.",
   "insertIntoWireAt": "Vložení do vodiče {target} – {target2}: {value}, bod (x = {x}, y = {y}).",
   "enterTheTerminalDesignationAsX97": "Označení svorky zadejte jako X9:7 v aktuální struktuře.",

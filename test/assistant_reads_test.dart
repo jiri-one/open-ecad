@@ -11,6 +11,12 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final project = DemoProject.create().copyWith(revision: 7);
   final assistant = AssistantService();
+  final path = List.filled(16, '"' * 64);
+  final structure = StructureContext(
+    functionPath: path,
+    locationPath: path,
+    productPath: path,
+  );
   AssistantProposal read(
     String prompt, {
     EcadProject? snapshot,
@@ -30,6 +36,173 @@ void main() {
     expect(result.preview(current), same(current));
     return result;
   }
+
+  test('read commands accept escaped filters up to the MCP byte limit', () {
+    final ref = ComponentReference(context: structure, localDesignation: 'K1');
+    final wide = project.copyWith(
+      components: [
+        project.components.first.copyWith(reference: ref),
+        ...project.components.skip(1),
+      ],
+    );
+    final args = jsonEncode({'designation': ref.full});
+    expect(args.length, greaterThan(4000));
+    for (final verb in ['Read', 'Čti']) {
+      final prefix = '$verb list_components ';
+      final padding = 65536 - utf8.encode(prefix + args).length;
+      final exact = prefix + ' ' * padding + args;
+      final response = read(exact, snapshot: wide);
+      expect(response.supported, isTrue, reason: response.message);
+      expect(
+        jsonDecode(response.message)['items'].single['componentId'],
+        'component_relay',
+      );
+      expect(
+        read(prefix + ' ' * (padding + 1) + args, snapshot: wide).code,
+        'limit_exceeded',
+      );
+    }
+    expect(read('Insert ${'a' * 4000}').message, l10n.enterACommandOf1To4);
+  });
+
+  test(
+    'connections offer a pasteable endpoint continuation from the first hidden row',
+    () {
+      final ref = ComponentReference(
+        context: structure,
+        localDesignation: 'K1',
+      );
+      final first = project.pages.first;
+      final wide = project.copyWith(
+        components: [
+          project.components.first.copyWith(reference: ref),
+          ...project.components.skip(1),
+        ],
+        pages: [
+          first.copyWith(
+            continuations: [
+              ...first.continuations,
+              for (var i = 0; i < 5; i++)
+                ContinuationMarker(
+                  id: 'extra$i',
+                  linkId: 'link_signal',
+                  position: Vec2(500.0 + i * 50, 500),
+                ),
+            ],
+          ),
+          ...project.pages.skip(1),
+        ],
+      );
+      final summary = read('Spoje ${ref.full}:A1', snapshot: wide).message;
+      final command = summary.split('\n').last;
+      expect(command, startsWith('read get_net '));
+      expect(command.length, lessThan(512));
+      expect(command, contains('"endpoint"'));
+      expect(utf8.encode(summary).length, lessThanOrEqualTo(4096));
+      final shown = summary.split('\n').length - 2;
+      expect(shown, inInclusiveRange(1, 5));
+      final page = jsonDecode(read(command, snapshot: wide).message);
+      expect(page['offset'], shown);
+      expect(page['items'], hasLength(9 - shown));
+      expect(
+        read(command, snapshot: wide.copyWith(revision: 8)).code,
+        'stale_revision',
+      );
+    },
+  );
+
+  test('an oversized first summary row can be read from offset zero', () {
+    final locale = Languages.current;
+    addTearDown(() => Languages.current = locale);
+    final path = List.filled(16, 'ě' * 64);
+    final ref = ComponentReference(
+      context: StructureContext(
+        functionPath: path,
+        locationPath: path,
+        productPath: path,
+      ),
+      localDesignation: 'K1',
+    );
+    final wide = project.copyWith(
+      components: [
+        project.components.first.copyWith(reference: ref),
+        ...project.components.skip(1),
+      ],
+    );
+    final result = read('Spoje ${ref.full}:A1', snapshot: wide);
+    for (final lang in ['cs', 'en']) {
+      Languages.current = lang;
+      final summary = result.message.split('\n');
+      expect(summary.first, l10n.readFirstPageAsJson);
+      final page = jsonDecode(read(summary.last, snapshot: wide).message);
+      expect(page['offset'], 0);
+      expect(page['items'].first['designation'], '${ref.full}:13');
+    }
+  });
+
+  test('large local JSON pages resume without dropping or cutting a row', () {
+    final wide = project.copyWith(
+      components: [
+        ...project.components,
+        for (var i = 0; i < 50; i++)
+          Component(
+            id: 'long$i',
+            reference: ComponentReference(
+              context: structure,
+              localDesignation: 'Q$i',
+            ),
+          ),
+      ],
+    );
+    final received = <String>[];
+    int? offset = 0;
+    while (offset != null) {
+      final args = {'represented': false, 'limit': 50, 'offset': offset};
+      final response = read(
+        'Read list_components ${jsonEncode(args)}',
+        snapshot: wide,
+      );
+      expect(
+        utf8.encode(response.message).length,
+        lessThanOrEqualTo(16 * 1024),
+      );
+      final page = jsonDecode(response.message);
+      expect(page['offset'], received.length);
+      expect(page['items'], isNotEmpty);
+      for (final item in page['items']) {
+        received.add(item['componentId'] as String);
+      }
+      offset = page['nextOffset'] as int?;
+      if (offset != null) expect(offset, received.length);
+    }
+    expect(
+      received,
+      ProjectQueries(wide)
+          .components(represented: false, window: const QueryWindow(limit: 100))
+          .items
+          .map((c) => c.componentId),
+    );
+  });
+
+  test(
+    'the local assistant checks identifiers and follows stable net order',
+    () {
+      final reversed = project.copyWith(pages: project.pages.reversed.toList());
+      expect(
+        read('Spoje -K1:A1', snapshot: reversed).message,
+        read('Spoje -K1:A1').message,
+      );
+      expect(
+        read('Read list_net_wires {"netId":"missing"}').code,
+        'missing_net',
+      );
+      expect(read('Odkazy', selected: {'missing'}).code, 'missing_device');
+      expect(
+        read('Čti list_components {"articleId":"missing"}').code,
+        'missing_article',
+      );
+    },
+  );
 
   test('local queries use the same filtered pages as the read tools', () {
     const component = {'componentId': 'component_relay'};

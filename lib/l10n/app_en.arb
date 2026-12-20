@@ -757,6 +757,7 @@
   "selectOneForReferences": "Select one device to list its cross-references.",
   "readCommandUsage": "Try “Findings”, “Connections -K1:A1”, “References” or “Read list_components”.",
   "noQueryResults": "No matching items.",
+  "readFirstPageAsJson": "The first item is too long for a summary. Read it as JSON.",
   "couldNotGenerateAUniqueDesignation": "Could not generate a unique designation.",
   "insertIntoWireAt": "Insert {value} into wire {target} – {target2} at ({x}, {y}).",
   "@insertIntoWireAt": {

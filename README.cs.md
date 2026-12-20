@@ -131,13 +131,15 @@ Vrať poslední změnu
 Čtecí příkazy pracují s otevřeným projektem včetně neuložených změn.
 Ve vestavěném příkladu zkuste `Spoje -K1:A1` nebo vyberte značku a příkazem
 `Odkazy` vyhledejte další výskyty téhož kusu. Příkaz `Závady` shrne aktuální
-problémy. Každý přehled zobrazí nejvýše šest položek a podle potřeby nabídne
-příkaz pro další stránku.
+problémy. Přehled zobrazí nejvýše šest položek do 4 KiB. Vložením nabídnutého
+příkazu pokračujete od první nezobrazené položky ve stejné revizi.
 
-Pro úplný výsledek ve formátu JSON zadejte `Čti`, název nástroje
+Pro stránku ve formátu JSON zadejte `Čti`, název nástroje
 z [oddílu o MCP](#server-mcp-jen-pro-čtení) a případně objekt JSON. Například
 `Čti list_findings {"code":"unconnected_port","limit":5}` vypíše nejvýše pět
-nezapojených vývodů. Čtení probíhá místně a nevytváří návrh změn.
+nezapojených vývodů. Příkaz `Čti` přijímá až 64 KiB. Odpověď obsahuje celé
+položky do 16 KiB. Pro pokračování předejte `nextOffset` jako `offset`
+a `revision` jako `baseRevision`. Čtení probíhá místně a nevytváří návrh změn.
 
 Příkaz `Vlož` přijímá i klíč značky nebo název z knihovny v obou jazycích,
 s diakritikou i bez ní.
@@ -203,6 +205,12 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` nebo pomocí `fromMarkerId` vyhledejte ostatní značky téhož odkazu. |
 | Které kusy tvoří řádek kusovníku? | Nástroji `list_components` předejte `rowKey` z `list_bom_items` nebo `articleId` z `list_articles`. |
+
+Nejprve se vypíšou závady celého projektu, pak závady jednotlivých listů
+v pořadí výkresu. V každé skupině rozhoduje kód, ID v klíči a poté aktuální
+ID objektů. `get_net` řadí podle úplného označení a poté podle ID připojovacího
+bodu. Rohy bez označení jsou na konci. Neznámé ID vrátí chybu, například
+`missing_sheet`. Platná ID bez shody vrátí prázdnou stránku.
 
 Výpisy začínají na `offset` 0 a standardně vracejí 20 položek. Parametr
 `limit` přijímá hodnoty 1–50. Stránka může být kratší, aby se položky vešly
@@ -311,10 +319,10 @@ přístroje otevřete dvojklikem nebo klávesou **F4** po výběru přístroje.
 
 Jedno zobrazení komponenty ve schématu je její hlavní funkcí, ostatní jsou
 vedlejší funkce. V panelu vlastností můžete zvolit **Nastavit jako hlavní
-funkci**. Bez výslovné volby nebo po smazání hlavního zobrazení se hlavní
-funkcí stane první zapojovací zobrazení v pořadí listů. Jsou-li všechna
-referenční, použije se první z nich. Volba nemění režim zobrazení ani počet
-kusů v kusovníku.
+funkci**. Bez výslovné volby má zapojovací zobrazení přednost před referenčním.
+V každé skupině rozhoduje pořadí funkcí v definici komponenty (u relé nejprve
+cívka) a poté ID přístroje. Volba nemění režim zobrazení ani počet kusů
+v kusovníku.
 
 U značky jsou odkazy na další elektrická zobrazení téhož fyzického přístroje.
 Každý uvádí plné označení listu a souřadnice X/Y. **(H)** označuje hlavní funkci.

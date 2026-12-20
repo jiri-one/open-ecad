@@ -131,13 +131,15 @@ Undo
 Read commands use the open project, including unsaved edits. Try
 `Connections -K1:A1` in the built-in example, or select a symbol and
 enter `References` to find its other occurrences. `Findings` summarises
-current issues. Each summary shows up to six items and offers a command
-for the next page when needed.
+current issues. Each summary fits up to six items in 4 KiB. Paste the
+suggested command to continue from the first omitted item in the same revision.
 
-For the full JSON result, type `Read` followed by a tool name from the
+For a JSON page, type `Read` followed by a tool name from the
 [MCP section](#read-only-mcp-server) and an optional JSON object. For example,
 `Read list_findings {"code":"unconnected_port","limit":5}` lists up to five
-unconnected pins. Reads run locally without creating a change proposal.
+unconnected pins. A `Read` command accepts up to 64 KiB. Replies fit whole
+items in 16 KiB. To continue, pass `nextOffset` as `offset` and `revision`
+as `baseRevision`. Reads run locally without creating a change proposal.
 
 `Insert` also accepts a symbol key or a catalogue name in either language,
 with or without accents.
@@ -201,6 +203,12 @@ For a structurally valid project, use these additional tools.
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
 | Where does a connection continue? | `list_continuations` accepts a `linkId` or a `fromMarkerId` to find the other markers on that link. |
 | Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
+
+Project-wide findings come first, followed by sheets in drawing order.
+Within each group, findings sort by code, key IDs and then current object IDs.
+`get_net` sorts by full designation and then endpoint ID, with unnamed corners
+last. Unknown IDs return an error such as `missing_sheet`. Valid IDs with no
+matches return an empty page.
 
 Lists start at `offset` 0 and default to 20 items. Set `limit` to 1–50.
 Pages can be shorter to stay within 256 KiB of items. Repeat the same query
@@ -303,10 +311,10 @@ or drag. To edit a device, double-click it or select it and press **F4**.
 
 One schematic view of a component is its main function. The others are auxiliary
 functions. Choose **Set as main function** in the properties panel to
-set the main function. By default, or if you delete the main view, the editor
-uses the first view in wiring mode in sheet order. If there are only reference
-views, it uses the first one. This choice leaves the view mode and the BOM
-quantity unchanged.
+set the main function. Without an explicit choice, the editor prefers wiring
+views to reference views. Within each group, it follows the function order
+in the component definition (coil first for a relay), then the device ID.
+This choice leaves the view mode and the BOM quantity unchanged.
 
 Links beside a symbol point to other schematic views of the same physical
 device. Each link gives the full sheet designation and X/Y coordinates. **(M)**
