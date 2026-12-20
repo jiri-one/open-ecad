@@ -221,6 +221,10 @@ class SchematicSelection {
         targetStrips[source.id] = strip;
       }
     }
+    final firstDevices = <String, Device>{};
+    for (final d in sheet.devices) {
+      firstDevices.putIfAbsent(d.componentId, () => d);
+    }
     for (final c in data.components) {
       TerminalAssignment? terminal;
       if (c.terminal case final source?) {
@@ -230,16 +234,15 @@ class SchematicSelection {
           number: nextTerminalNumber(allocation(), strip),
         );
       }
-      final device = sheet.devices.firstWhere((d) => d.componentId == c.id);
+      final kind = firstDevices[c.id]?.kind;
       final prefix =
-          device.kind == null
-              ? 'A'
-              : SymbolCatalog.definitionFor(device.kind!).prefix;
+          kind == null ? 'A' : SymbolCatalog.definitionFor(kind).prefix;
       final copy = c.copyWith(
         id: componentIds[c.id],
         designation: null,
         reference:
-            terminal == null
+            terminal == null &&
+                    (c.kind == ComponentKind.physical || c.designation != null)
                 ? ComponentReference(
                   context: target.structure,
                   localDesignation: nextLocalDesignation(
@@ -282,7 +285,10 @@ class SchematicSelection {
     final linkIds = <String, String>{};
     final labels = project.continuationLinks.map((l) => l.key).toSet();
     for (final link in data.continuationLinks) {
-      if (sameDocument && project.continuationLinkById(link.id) != null) {
+      // Reusing the link would wire the new sheet to the original circuit.
+      if (!wholeSheet &&
+          sameDocument &&
+          project.continuationLinkById(link.id) != null) {
         linkIds[link.id] = link.id;
       } else {
         var label = link.label;

@@ -167,9 +167,20 @@ void main() {
     () {
       final demo = DemoProject.create();
       final original = demo.pages.first.copyWith(
+        drawingLayers: const [
+          DrawingLayer(id: 'notes', name: 'Notes', locked: true),
+        ],
+        continuations: [
+          ...demo.pages.first.continuations,
+          demo.pages.first.continuations.first.copyWith(
+            id: 'local_signal',
+            position: const Vec2(540, 130),
+          ),
+        ],
         graphics: [
           DrawingElement(
             id: 'caption',
+            layerId: 'notes',
             kind: DrawingKind.text,
             text: 'A',
             position: const Vec2(500, 500),
@@ -190,11 +201,27 @@ void main() {
       expect(page.wires.single.id, isNot(original.wires.single.id));
       expect(page.wires.single.to.ownerId, part.id);
       expect(page.wires.single.from.ownerId, page.continuations.first.id);
+      final link = page.continuations.first.linkId;
+      expect(link, isNot(original.continuations.first.linkId));
+      expect(page.continuations.last.linkId, link);
+      expect(page.continuations[1].linkId, isNot(link));
+      final index = ConnectivityIndex.build(app.project);
+      final remote =
+          index.portNodes[const TerminalRef(
+            deviceId: 'dev_contact',
+            portId: 'in',
+          )]!;
+      final old = index.portNodes[original.wires.single.to]!;
+      final copied = index.portNodes[page.wires.single.to]!;
+      expect(index.connected(old, remote), isTrue);
+      expect(index.connected(copied, remote), isFalse);
       expect(
-        page.continuations.first.linkId,
-        original.continuations.first.linkId,
+        index.connected(copied, index.portNodes[page.wires.single.from]!),
+        isTrue,
       );
       expect(page.graphics.single.id, isNot('caption'));
+      expect(page.graphics.single.layerId, 'notes');
+      expect(page.drawingLayers.single.locked, isTrue);
       expect(page.graphics.single.text, 'A');
       requireValidProject(
         EcadProject.fromJson(jsonDecode(jsonEncode(app.project))),

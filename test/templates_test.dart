@@ -75,6 +75,10 @@ void main() {
       expect(copy.id, isNot(source.id));
       expect(copy.wires.single.to.ownerId, part.id);
       expect(copy.continuations.first.id, isNot(source.continuations.first.id));
+      expect(
+        copy.continuations.first.linkId,
+        isNot(source.continuations.first.linkId),
+      );
       final old = demo.componentById(source.devices.single.componentId)!;
       final created = doc.project.componentById(part.componentId)!;
       expect(created.id, isNot(old.id));
@@ -128,6 +132,52 @@ void main() {
       expect(doc.sheet.paperSizeMm.height, 297);
     },
   );
+
+  test('a template restores an included supply without a drawn occurrence', () {
+    final demo = DemoProject.create();
+    final source = demo.copyWith(
+      components: [
+        for (final c in demo.components)
+          if (c.id == 'component_relay')
+            c.copyWith(
+              procurement: const Procurement(
+                source: ProcurementSource.included,
+                includedInComponentId: 'material_unknown',
+              ),
+            )
+          else
+            c,
+      ],
+    );
+    final template = SheetTemplates.capture(
+      source,
+      source.pages.first,
+      'Snapshot',
+    );
+    final doc = EditorController(
+      initialProject: pagesProject('Target'),
+      autosaveEnabled: false,
+    );
+    addTearDown(doc.dispose);
+    final before = doc.project;
+    expect(doc.insertSheetTemplate(template), isTrue, reason: doc.status);
+    final part =
+        doc.project.componentById(doc.sheet.devices.single.componentId)!;
+    final parent =
+        doc.project.componentById(part.procurement.includedInComponentId!)!;
+    expect(parent.id, isNot('material_unknown'));
+    expect(parent.kind, ComponentKind.material);
+    expect(
+      parent.description,
+      source.componentById('material_unknown')!.description,
+    );
+    expect(doc.project.components, hasLength(2));
+    requireValidProject(doc.project);
+    doc.undo();
+    expect(doc.project.sameContent(before), isTrue);
+    doc.redo();
+    expect(doc.project.componentById(parent.id), isNotNull);
+  });
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
     await tester.ensureVisible(finder);
