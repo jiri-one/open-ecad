@@ -76,6 +76,36 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a direct hit in a gap selects only the visible wire', (
+    tester,
+  ) async {
+    screen(tester);
+    final base = wiringScene(rail: true, crossing: true);
+    final app = editor(
+      base.copyWith(
+        pages: [
+          base.pages.single.copyWith(
+            jumpStyle: JumpStyle.gap,
+            jumpWire: JumpWire.horizontal,
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(OpenEcadApp(controller: app));
+    app.viewport.reset();
+    await tester.pumpAndSettle();
+    expect(app.viewport.zoom, 1);
+    expect(app.viewport.hitIds(center), ['drop']);
+    expect(
+      app.viewport.hitIds(center + const Vec2(6, 5)),
+      unorderedEquals(['rail', 'drop']),
+    );
+    await tester.tapAt(at(tester, center));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('select-rail')), findsNothing);
+    expect(app.selectedIds, {'drop'});
+  });
+
   testWidgets('a rotated tee starts from the orientation under the pointer', (
     tester,
   ) async {

@@ -1170,14 +1170,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return hits.items;
   }
 
-  List<SelectionTarget> _hits(Offset point) {
-    final hits = _selection.hits(point, 5 / _zoom, wireTolerance: 7 / _zoom);
-    if (hits.any((item) => _warningAt(item, point))) {
-      // Only a line under the warning itself competes with the icon.
-      hits.removeWhere((item) => item.route != null && !item.hit(point, 0));
-    }
-    return hits;
-  }
+  List<SelectionTarget> _hits(Offset point) =>
+      _selection.hits(point, 5 / _zoom, wireTolerance: 7 / _zoom);
 
   String? _deviceAt(Offset point) =>
       _hits(point)
@@ -3212,14 +3206,7 @@ class _SchematicPainter extends CustomPainter {
         }
       }
     } else {
-      final jumps =
-          scene.sheet.jumpStyle == JumpStyle.none || move == null
-              ? WireJumps.forSheet(scene.sheet)
-              : WireJumps.forRoutes(
-                scene.sheet,
-                move!.routes,
-                positions: previewPositions,
-              );
+      final jumps = WireJumps.forMove(scene.sheet, move);
       final orderedWires =
           visible
               .where((key) => key.startsWith('w:'))
@@ -3584,7 +3571,7 @@ class _SchematicPainter extends CustomPainter {
     Canvas canvas,
     MovePreview preview,
     Rect visible,
-    WireStrokes jumps,
+    JumpPreview jumps,
   ) {
     for (final MapEntry(key: wire, value: route) in preview.changedRoutes) {
       final points = route.points.map(_offset).toList();
@@ -3683,6 +3670,15 @@ class _SchematicPainter extends CustomPainter {
     }
   }
 
+  static final _strokePaths = Expando<Path>();
+  static Path _jumpPath(List<List<Vec2>> strokes) {
+    final path = Path();
+    for (final stroke in strokes) {
+      path.addPolygon(stroke.map(_offset).toList(), false);
+    }
+    return path;
+  }
+
   void _drawWire(
     Canvas canvas,
     List<Offset> points,
@@ -3694,12 +3690,10 @@ class _SchematicPainter extends CustomPainter {
     final warning =
         unverified ? const Color(0xffbf6500) : const Color(0xffc62828);
     if (points.length < 2 && conflict == null) return;
-    final path = strokes == null ? _pathFromPoints(points) : Path();
-    if (strokes != null) {
-      for (final stroke in strokes) {
-        path.addPolygon(stroke.map(_offset).toList(), false);
-      }
-    }
+    final path =
+        strokes == null
+            ? _pathFromPoints(points)
+            : _strokePaths[strokes] ??= _jumpPath(strokes);
     if (selected && !palette.highContrast) {
       canvas.drawPath(
         path,

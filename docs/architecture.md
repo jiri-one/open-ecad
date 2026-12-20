@@ -284,6 +284,8 @@ nad celým projektem. Když místo nelze najít, projekt zůstane beze změny.
 
 Duplikace používá stejný výběr a přidělení nových ID jako kopírování a vložení.
 Společně posune i grafiku, spojovací rohy a lomové body vnitřních vodičů.
+Konce vodičů vedoucích mimo výběr se v kopii připojují jen ručně.
+U přístrojů a uzlů se uloží seznam `manualPorts`, u značek `manualOnly`.
 Systémovou schránku nečte ani nemění. Pro ruční duplikaci platí limit jádra
 1000 příkazů na transakci, pro návrh asistenta 100 příkazů.
 
@@ -426,6 +428,9 @@ Na křížení si uživatel vybere, který vodič rozdělit. Vodivé křížení
 vyžaduje jediný příkaz `InsertJunction` se dvěma ověřenými kolmými trasami.
 Náhled předem určí ID uzlu i rozdělených vodičů. Kontrola celé dávky znovu
 porovná polohu, ramena i připojené trasy a ověří sousední sítě.
+Pokud by volné rameno odbočky dosáhlo do jiné zapojené sítě, editor zkusí
+opačnou orientaci. Řez přes ruční kotvu a připojení cizí sítě odmítne
+s kódem `invalid_junction`.
 
 Při přesunu konce přímé přípojky sleduje T průběžný vodič až k první
 kotvě, ohybu nebo konci. Při překročení této meze zůstane uzel na místě
@@ -435,6 +440,8 @@ Prosté křížení ponechá obě sítě oddělené. List může určit, který 
 dostane mezeru, oblouček nebo hranatý přeskok. Výchozí zobrazení zachová
 obě čáry celé. Plátno, SVG i PDF používají stejné úseky a sloučí blízké
 mezery. Styl tečky T nemění průběh ramen. Vodivé křížení má tečku vždy.
+Při tahu se křížení nezměněných tras převezmou z indexu listu. Překreslí
+se i přeskoky, které nově odhalil nebo zakryl konec třetí trasy či uzel.
 
 Běžný roh může při vložení nebo přesunu přerušit ruční vodič jen samostatně.
 Při společném přesunu s jiným objektem včetně grafiky se vodiče neřežou.

@@ -7,6 +7,7 @@ import 'autoconnect.dart';
 import 'commands.dart';
 import 'corner_wiring.dart';
 import 'model.dart';
+import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
 import 'wire_insertion.dart';
@@ -60,7 +61,17 @@ class JunctionPlacement {
     }
   }
 
-  ConnectionCorner _align(bool horizontal) {
+  late final _nets = ConnectivityIndex.build(project);
+
+  bool _foreign(WireEndpoint pin, Wire? target) {
+    final node = _nets.portNodes[pin];
+    if (node == null || !_nets.wiredNodes.contains(node)) return false;
+    final rail = target == null ? null : _nets.portNodes[target.from];
+    return rail == null || !_nets.connected(rail, node);
+  }
+
+  ConnectionCorner _align(_Hit hit) {
+    final horizontal = hit.horizontal!;
     final choices = CornerOrientation.values.where(
       (o) => (o.a.y == 0) == horizontal,
     );
@@ -69,7 +80,9 @@ class JunctionPlacement {
             ? corner.orientation
             : choices.first;
     var nearest = double.infinity;
+    final blocked = <CornerOrientation>{};
     final occupied = {
+      ...AutoConnect.manualPorts(sheet),
       for (final w in AutoConnect.wires(sheet)) ...[w.from, w.to],
     };
     for (final orientation in [best, best.rotated.rotated]) {
@@ -86,10 +99,15 @@ class JunctionPlacement {
             _routing.obstruction(corner.position, pin.point, to: entry.key) !=
                 null)
           continue;
+        if (_foreign(entry.key, hit.wire)) {
+          blocked.add(orientation);
+          continue;
+        }
         nearest = delta.length;
         best = orientation;
       }
     }
+    if (blocked.contains(best)) best = best.rotated.rotated;
     return corner.copyWith(orientation: best);
   }
 
@@ -128,10 +146,7 @@ class JunctionPlacement {
     if (corner.kind == JunctionKind.tee && _hits.isNotEmpty) {
       return [
         for (final hit in _hits)
-          choice(
-            align && hit.horizontal != null ? _align(hit.horizontal!) : corner,
-            [hit],
-          ),
+          choice(align && hit.horizontal != null ? _align(hit) : corner, [hit]),
       ];
     }
     return [choice(corner, _hits.take(2).toList())];
@@ -162,6 +177,20 @@ class JunctionPlacement {
       if (hit.horizontal == null || hit.route.selfOverlap != null)
         throw _invalid;
       final wire = hit.wire;
+      // A movable node cannot retain a fixed anchor inside one of its arms.
+      if (wire.waypoints.any(
+        (p) =>
+            p.distanceTo(corner.position) <
+                ConnectionCorner.armLength - AutoConnect.tolerance &&
+            corner.arms.any(
+              (id) => WireRouter.onSegment(
+                corner.position,
+                corner.portPosition(id)!,
+                p,
+              ),
+            ),
+      ))
+        throw _invalid;
       final pair = splitCornerBranches(
         current.wires,
         wire,
@@ -194,6 +223,20 @@ class JunctionPlacement {
           second: actual(entry.value.last),
         ),
     ];
+    Wire? freeLead;
+    if (corner.kind == JunctionKind.tee) {
+      for (final wire in attached) {
+        final fromNode = wire.from.ownerId == corner.id;
+        final arm = fromNode ? wire.from : wire.to;
+        if (arms.contains(arm)) continue;
+        final peer = fromNode ? wire.to : wire.from;
+        if (!wire.isAutomatic ||
+            freeLead != null ||
+            _foreign(peer, branches.keys.singleOrNull))
+          throw _invalid;
+        freeLead = wire;
+      }
+    }
     // A selected rail must not capture the other wire through a free arm.
     final previous = {
       for (final w in AutoConnect.wires(current))
@@ -208,12 +251,13 @@ class JunctionPlacement {
       }
     }
     if (previous.isNotEmpty) throw _invalid;
-    return JunctionResult(result, corner, splits);
+    return JunctionResult(result, corner, splits, freeLead);
   }
 }
 
 class JunctionResult {
-  JunctionResult(this.sheet, this.corner, this.splits);
+  JunctionResult(this.sheet, this.corner, this.splits, this.freeLead);
+  final Wire? freeLead;
   final Sheet sheet;
   final ConnectionCorner corner;
   final List<WireSplit> splits;

@@ -1047,6 +1047,7 @@ class ContinuationMarker {
     this.referenceFormat = '',
     this.nameAngle = 0,
     this.referenceAngle = 0,
+    this.manualOnly = false,
     this.nameAnchor,
     this.referenceAnchor,
   });
@@ -1059,6 +1060,7 @@ class ContinuationMarker {
   final ContinuationSide textSide;
   final String referenceFormat;
   final int nameAngle, referenceAngle;
+  final bool manualOnly;
   final Vec2? nameAnchor;
   final Vec2? referenceAnchor;
   bool get vertical =>
@@ -1129,6 +1131,7 @@ class ContinuationMarker {
     String? referenceFormat,
     int? nameAngle,
     int? referenceAngle,
+    bool? manualOnly,
     Object? nameAnchor = unchanged,
     Object? referenceAnchor = unchanged,
   }) => ContinuationMarker(
@@ -1142,6 +1145,7 @@ class ContinuationMarker {
     referenceFormat: referenceFormat ?? this.referenceFormat,
     nameAngle: nameAngle ?? this.nameAngle,
     referenceAngle: referenceAngle ?? this.referenceAngle,
+    manualOnly: manualOnly ?? this.manualOnly,
     nameAnchor:
         identical(nameAnchor, unchanged)
             ? this.nameAnchor
@@ -1162,6 +1166,7 @@ class ContinuationMarker {
     if (referenceFormat.isNotEmpty) 'referenceFormat': referenceFormat,
     if (nameAngle != 0) 'nameAngle': nameAngle,
     if (referenceAngle != 0) 'referenceAngle': referenceAngle,
+    if (manualOnly) 'manualOnly': true,
     if (nameAnchor != null) 'nameAnchor': nameAnchor!.toJson(),
     if (referenceAnchor != null) 'referenceAnchor': referenceAnchor!.toJson(),
   };
@@ -1180,6 +1185,7 @@ class ContinuationMarker {
         'referenceFormat',
         'nameAngle',
         'referenceAngle',
+        'manualOnly',
         'nameAnchor',
         'referenceAnchor',
       },
@@ -1206,6 +1212,7 @@ class ContinuationMarker {
       ),
       nameAngle: jsonInteger(map, 'nameAngle', fallback: 0, max: 359),
       referenceAngle: jsonInteger(map, 'referenceAngle', fallback: 0, max: 359),
+      manualOnly: jsonBool(map, 'manualOnly', fallback: false),
       nameAnchor:
           map.containsKey('nameAnchor')
               ? Vec2.fromJson(map['nameAnchor'])
@@ -1526,6 +1533,27 @@ class DeviceLabels {
   }
 }
 
+class ManualPorts {
+  const ManualPorts.none() : ids = const {};
+  ManualPorts(Iterable<String> names) : ids = Set.unmodifiable(names);
+  final Set<String> ids;
+
+  factory ManualPorts.read(Map<String, Object?> map) {
+    if (!map.containsKey('manualPorts')) return const ManualPorts.none();
+    final list = jsonList(map, 'manualPorts', max: ProjectLimits.maxPorts);
+    if (list.any(
+          (id) => id is! String || !ProjectLimits.identifier.hasMatch(id),
+        ) ||
+        list.toSet().length != list.length) {
+      throw const EcadException(
+        Msg.blockPortIdsMustBeDistinctValid,
+        code: 'invalid_port',
+      );
+    }
+    return ManualPorts(list.cast<String>());
+  }
+}
+
 class Device {
   const Device({
     required this.id,
@@ -1536,6 +1564,7 @@ class Device {
     this.rotation = 0,
     this.mirrored = false,
     this.labels = const DeviceLabels.automatic(),
+    this.manualPorts = const ManualPorts.none(),
     this.mode = OccurrenceMode.wiring,
     this.isMainFunction = false,
   });
@@ -1547,6 +1576,7 @@ class Device {
   final double rotation;
   final bool mirrored;
   final DeviceLabels labels;
+  final ManualPorts manualPorts;
   SymbolTransform get transform =>
       SymbolTransform(origin: position, rotation: rotation, mirrored: mirrored);
   final OccurrenceMode mode;
@@ -1560,6 +1590,7 @@ class Device {
     double? rotation,
     bool? mirrored,
     DeviceLabels? labels,
+    ManualPorts? manualPorts,
     OccurrenceMode? mode,
     bool? isMainFunction,
   }) => Device(
@@ -1571,6 +1602,7 @@ class Device {
     rotation: rotation ?? this.rotation,
     mirrored: mirrored ?? this.mirrored,
     labels: labels ?? this.labels,
+    manualPorts: manualPorts ?? this.manualPorts,
     mode: mode ?? this.mode,
     isMainFunction: isMainFunction ?? this.isMainFunction,
   );
@@ -1583,6 +1615,7 @@ class Device {
     'rotation': rotation,
     if (mirrored) 'mirrored': true,
     if (!labels.automatic) 'labels': labels.toJson(),
+    if (manualPorts.ids.isNotEmpty) 'manualPorts': manualPorts.ids.toList(),
     'mode': mode.name,
     'isMainFunction': isMainFunction,
   };
@@ -1599,6 +1632,7 @@ class Device {
         'rotation',
         'mirrored',
         'labels',
+        'manualPorts',
         'mode',
         'isMainFunction',
       },
@@ -1611,6 +1645,7 @@ class Device {
       position: Vec2.fromJson(map['position']),
       rotation: jsonNumber(map, 'rotation', fallback: 0),
       mirrored: jsonBool(map, 'mirrored', fallback: false),
+      manualPorts: ManualPorts.read(map),
       labels:
           map.containsKey('labels')
               ? DeviceLabels.fromJson(map['labels'])

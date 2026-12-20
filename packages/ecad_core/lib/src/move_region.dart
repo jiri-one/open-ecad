@@ -66,6 +66,7 @@ class _Rows {
 class _MoveIndex {
   _MoveIndex(this.plan) {
     all = {for (final w in AutoConnect.wires(sheet)) w.id: w};
+    busy.addAll(AutoConnect.manualPorts(sheet));
     automaticEnds = {
       for (final w in plan._automatic) ...[w.from, w.to],
     };

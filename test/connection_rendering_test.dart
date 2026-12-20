@@ -326,6 +326,78 @@ void main() {
     },
   );
 
+  test('a drag keeps remote strokes and updates both sides of crossings', () {
+    final page = wiringScene(rail: true, crossing: true).pages.single;
+    for (final style in [JumpStyle.gap, JumpStyle.arc, JumpStyle.bridge]) {
+      for (final wire in JumpWire.values) {
+        final sheet = page.copyWith(
+          jumpStyle: style,
+          jumpWire: wire,
+          corners: [
+            ConnectionCorner(
+              id: 'outside',
+              position: const Vec2(700, 500),
+              orientation: CornerOrientation.bottomRight,
+            ),
+          ],
+        );
+        final routes = {
+          for (final w in sheet.wires) w: SheetRouting(sheet).route(w),
+        };
+        final base = WireJumps.forSheet(sheet);
+        final id = wire == JumpWire.horizontal ? 'rail' : 'drop';
+        expect(base.keys, [id]);
+        expect(
+          WireJumps.forRoutes(
+            sheet,
+            routes,
+            positions: const {'outside': Vec2(710, 510)},
+          )[id],
+          same(base[id]),
+        );
+        expect(
+          WireJumps.forRoutes(
+            sheet,
+            routes,
+            positions: const {'outside': Vec2(400, 300)},
+          ),
+          isEmpty,
+        );
+        for (final remove in sheet.wires) {
+          expect(
+            WireJumps.forRoutes(sheet, {...routes}..remove(remove)),
+            isEmpty,
+          );
+        }
+        for (final delta in [const Vec2(50, 40), const Vec2(-70, -50)]) {
+          for (final moved in [
+            const {'a', 'c'},
+            const {'b', 'd'},
+            const {'a', 'b', 'c', 'd'},
+          ]) {
+            final move = MovePreview(sheet, {
+              for (final d in sheet.devices)
+                if (moved.contains(d.id)) d.id: d.position + delta,
+            });
+            expect(move.problem, isNull);
+            final expected = WireJumps.strokes(
+              {for (final e in move.routes.entries) e.key.id: e.value.points},
+              style,
+              wire,
+            );
+            expect(expected, isNotEmpty);
+            expect(WireJumps.forRoutes(sheet, move.routes), expected);
+            final jumps = WireJumps.forMove(sheet, move);
+            for (final w in sheet.wires) {
+              expect(jumps[w.id], expected[w.id]);
+            }
+          }
+        }
+        expect(WireJumps.forSheet(sheet)[id], same(base[id]));
+      }
+    }
+  });
+
   for (final style in [JumpStyle.gap, JumpStyle.arc, JumpStyle.bridge]) {
     for (final (over, adjacent) in [
       for (final wire in JumpWire.values) (wire, false),

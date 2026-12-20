@@ -187,12 +187,14 @@ class ConnectionCorner {
     required this.id,
     required this.position,
     this.kind = JunctionKind.corner,
+    this.manualPorts = const ManualPorts.none(),
     this.orientation = CornerOrientation.topLeft,
   });
   static const armLength = 10.0;
   final String id;
   final Vec2 position;
   final JunctionKind kind;
+  final ManualPorts manualPorts;
   final CornerOrientation orientation;
 
   List<String> get arms => kind.arms;
@@ -237,7 +239,9 @@ class ConnectionCorner {
     String? id,
     Vec2? position,
     CornerOrientation? orientation,
+    ManualPorts? manualPorts,
   }) => ConnectionCorner(
+    manualPorts: manualPorts ?? this.manualPorts,
     id: id ?? this.id,
     kind: kind,
     position: position ?? this.position,
@@ -248,17 +252,19 @@ class ConnectionCorner {
     'position': position.toJson(),
     'kind': kind.name,
     'orientation': orientation.name,
+    if (manualPorts.ids.isNotEmpty) 'manualPorts': manualPorts.ids.toList(),
   };
   factory ConnectionCorner.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaConnectionCorner,
-      allowed: const {'id', 'position', 'orientation', 'kind'},
+      allowed: const {'id', 'position', 'orientation', 'kind', 'manualPorts'},
     );
     return ConnectionCorner(
       id: jsonString(map, 'id', max: 128),
       position: Vec2.fromJson(map['position']),
       kind: jsonEnum(map, 'kind', JunctionKind.values),
+      manualPorts: ManualPorts.read(map),
       orientation: jsonEnum(map, 'orientation', CornerOrientation.values),
     );
   }

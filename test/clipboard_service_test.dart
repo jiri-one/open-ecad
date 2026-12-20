@@ -5,6 +5,8 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
 
+import '../packages/ecad_core/test/junction_scene.dart' as junction;
+import '../packages/ecad_core/test/support.dart' show block, syntheticProject;
 import 'continuation_fixtures.dart';
 import 'wiring_fixtures.dart';
 
@@ -31,6 +33,82 @@ ClipboardPlacement prepare(
 );
 
 void main() {
+  test('a partial tee copy leaves the end of an external wire isolated', () {
+    final s = junction.scene(crossing: false).pages.single;
+    final original = syntheticProject(
+      id: 'fragment',
+      name: 'Wiring',
+      pages: [
+        s.copyWith(
+          width: 2000,
+          height: 1500,
+          devices: [
+            ...s.devices,
+            block('other', const Vec2(470, 140), PortSide.left),
+          ],
+          wires: [
+            ...s.wires,
+            Wire(
+              id: 'outside',
+              from: junction.top,
+              to: const TerminalRef(deviceId: 'other', portId: 'port'),
+            ),
+          ],
+        ),
+      ],
+    );
+    final tee = junction.tee.copyWith(
+      orientation: CornerOrientation.bottomRight,
+    );
+    final source =
+        (ProjectEngine(original)..execute(
+          JunctionPlacement(original, 'diagram', tee).choices(align: false),
+        )).project;
+    final fragment = capture(source, {'west', 'east', 'north', 'junction'});
+    final copy = prepare(fragment, source);
+    final draft = copy.preview.pages.single;
+    final north = draft.devices.singleWhere(
+      (d) => d.position == const Vec2(300, 100),
+    );
+    final pin = TerminalRef(deviceId: north.id, portId: 'port');
+    expect(north.manualPorts.ids, {'port'});
+    expect(draft.corners.single.manualPorts.ids, isEmpty);
+    final arm = CornerRef(cornerId: draft.corners.single.id, portId: 'branch');
+    void separate(EcadProject project) {
+      final nets = ConnectivityIndex.build(project);
+      expect(
+        nets.connected(nets.portNodes[arm]!, nets.portNodes[pin]!),
+        isFalse,
+      );
+      expect(nets.wires.where((w) => w.from == pin || w.to == pin), isEmpty);
+    }
+
+    for (final mirrored in [true, false]) {
+      final turned = copy.transformed(
+        SymbolTransform(rotation: 90, mirrored: mirrored),
+      );
+      separate(turned.preview);
+      final e = ProjectEngine(source);
+      final commands = turned.commandsAt(copy.anchor + const Vec2(1050, 600));
+      final preview = SchematicPreview(source, 'diagram', commands);
+      expect(preview.problem, isNull);
+      preview.commit(e);
+      separate(e.project);
+      expect(e.undo(), isTrue);
+      expect(e.project.pages.single, same(source.pages.single));
+      expect(e.redo(), isTrue);
+      separate(EcadProject.fromJson(jsonDecode(jsonEncode(e.project))));
+      e.execute([Connect('diagram', from: pin, to: arm)]);
+      final wired = ConnectivityIndex.build(e.project);
+      expect(
+        wired.connected(wired.portNodes[arm]!, wired.portNodes[pin]!),
+        isTrue,
+      );
+      e.undo();
+      separate(e.project);
+    }
+  });
+
   test('a reflected copy keeps tee and cross arms on their own terminals', () {
     for (final kind in [JunctionKind.tee, JunctionKind.cross]) {
       final source = wiringScene(
@@ -162,6 +240,7 @@ void main() {
       final copy = changed.project.pages.first.continuations.last;
       expect(copy.id, isNot('source'));
       expect(copy.linkId, 'network');
+      expect(copy.manualOnly, isTrue);
       expect(copy.position, const Vec2(600, 400));
       expect(changed.project.pages.first.wires.length, 1);
       expect(

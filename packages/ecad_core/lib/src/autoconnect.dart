@@ -7,6 +7,22 @@ import 'routing.dart';
 abstract final class AutoConnect {
   static const tolerance = 1e-6;
 
+  static Iterable<WireEndpoint> manualPorts(Sheet sheet) sync* {
+    for (final d in sheet.devices) {
+      for (final id in d.manualPorts.ids) {
+        yield TerminalRef(deviceId: d.id, portId: id);
+      }
+    }
+    for (final c in sheet.corners) {
+      for (final id in c.manualPorts.ids) {
+        yield CornerRef(cornerId: c.id, portId: id);
+      }
+    }
+    for (final m in sheet.continuations) {
+      if (m.manualOnly) yield ContinuationRef(markerId: m.id);
+    }
+  }
+
   static List<Wire> wires(Sheet sheet) =>
       List.unmodifiable([...sheet.wires, ...automaticWires(sheet)]);
 
@@ -38,6 +54,7 @@ abstract final class AutoConnect {
     ];
     final occupied = {
       ...reserved,
+      ...manualPorts(sheet),
       for (final w in sheet.wires) ...[w.from, w.to],
     };
     for (final corner in sheet.corners) {

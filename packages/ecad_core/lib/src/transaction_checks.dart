@@ -64,7 +64,16 @@ void checkSchematicChanges(
     _checkRoutes(previous, sheet, cut, renamedPorts, replaced, junction);
   }
   if (changed)
-    _checkNets(before, after, commands, cut, splits, renamedPorts, connections);
+    _checkNets(
+      before,
+      after,
+      commands,
+      cut,
+      splits,
+      renamedPorts,
+      connections,
+      junction?.freeLead,
+    );
 }
 
 void _checkDrawingLocks(Sheet before, Sheet after) {
@@ -157,6 +166,7 @@ void _checkNets(
   List<WireSplit> splits,
   Map<String, Map<String, String>> renamedPorts,
   Map<String, Wire> connections,
+  Wire? freeLead,
 ) {
   final original = ConnectivityIndex.build(before);
   // A symbol can give the same physical terminal a different port name.
@@ -226,7 +236,6 @@ void _checkNets(
         updates[wire.id] = connections[wire.id]!;
       case AddConnectionCorner(:final corner)
           when corner.kind == JunctionKind.corner:
-      case InsertJunction(:final corner):
         corners.add(corner.id);
       case UpdateDevice():
         rebind(command.device);
@@ -332,6 +341,7 @@ void _checkNets(
   final allowed = ConnectivityIndex.fromWiring(old.resolver, nodes, [
     ...uncut,
     ...branches.values,
+    if (freeLead != null) freeLead,
     ...current.wires.where(explicitConnection),
   ]);
   if (current.disconnectedBy(allowed, ports).isNotEmpty) {

@@ -384,22 +384,22 @@ class ClipboardPlacement {
       );
     }
 
-    WireEndpoint endpoint(WireEndpoint ref) {
-      // Reflection reverses the rail while preserving the branch direction.
-      if (ref is CornerRef && transform.mirrored) {
-        return CornerRef(
-          cornerId: ref.cornerId,
-          portId: switch (ref.portId) {
-            'a' => 'b',
-            'b' => 'a',
-            'inlet' => 'outlet',
-            'outlet' => 'inlet',
-            _ => ref.portId,
-          },
-        );
-      }
-      return ref;
-    }
+    // Reflection reverses the rail while preserving the branch direction.
+    String arm(String id) =>
+        !transform.mirrored
+            ? id
+            : switch (id) {
+              'a' => 'b',
+              'b' => 'a',
+              'inlet' => 'outlet',
+              'outlet' => 'inlet',
+              _ => id,
+            };
+
+    WireEndpoint endpoint(WireEndpoint ref) =>
+        ref is CornerRef
+            ? CornerRef(cornerId: ref.cornerId, portId: arm(ref.portId))
+            : ref;
 
     DrawingElement graphic(DrawingElement g) {
       if (g.kind != DrawingKind.path) {
@@ -449,6 +449,7 @@ class ClipboardPlacement {
       corners: [
         for (final c in sheet.corners)
           c.copyWith(
+            manualPorts: ManualPorts(c.manualPorts.ids.map(arm)),
             position: transform.toWorld(c.position),
             orientation: CornerOrientation.values.singleWhere(
               (o) =>

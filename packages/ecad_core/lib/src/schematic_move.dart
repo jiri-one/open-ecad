@@ -177,6 +177,26 @@ class MovePreview {
     final after = {for (final w in preview.wires(candidate)) w.id: w};
     removed = AutoConnect.difference(before, after);
     added = AutoConnect.difference(after, before);
+    if (split == null && sheet.corners.isNotEmpty && removed.isNotEmpty) {
+      final lostBranches = {
+        for (final w in removed.where((w) => w.isAutomatic))
+          for (final endpoint in [w.from, w.to])
+            if (endpoint is CornerRef &&
+                endpoint.portId == 'branch' &&
+                sheet.cornerById(endpoint.ownerId)?.kind == JunctionKind.tee)
+              endpoint: w,
+      };
+      for (final w in added.where((w) => w.isAutomatic)) {
+        final old = lostBranches[w.from] ?? lostBranches[w.to];
+        if (old != null && !old.joins(w.from, w.to)) {
+          error ??= const EcadException(
+            Msg.thisEditWouldBreakAnExistingConnection,
+            code: 'net_split',
+          );
+          break;
+        }
+      }
+    }
     final routing = preview.forMove(SheetRouting(sheet), candidate, moved);
     _routes = {for (final wire in after.values) wire: routing.route(wire)};
     _reused = routing.reused;

@@ -83,6 +83,26 @@ class SchematicSelection {
       for (final c in corners) c.position,
       for (final g in graphics) g.position,
     ];
+    final fragment = Sheet(
+      id: newId('clipboard-sheet'),
+      name: Msg.clipboard.render(),
+      number: '1',
+      devices: devices,
+      continuations: markers,
+      corners: corners,
+      graphics: graphics,
+      drawingLayers: [
+        for (final layer in sheet.drawingLayers)
+          if (graphics.any((g) => g.layerId == layer.id)) layer,
+      ],
+      wires:
+          sheet.wires
+              .where(
+                (w) =>
+                    ids.contains(w.from.ownerId) && ids.contains(w.to.ownerId),
+              )
+              .toList(),
+    );
     return SchematicSelection(
       EcadProject(
         id: newId('clipboard'),
@@ -102,34 +122,61 @@ class SchematicSelection {
             project.continuationLinks
                 .where((l) => linkIds.contains(l.id))
                 .toList(),
-        pages: [
-          Sheet(
-            id: newId('clipboard-sheet'),
-            name: Msg.clipboard.render(),
-            number: '1',
-            devices: devices,
-            continuations: markers,
-            corners: corners,
-            graphics: graphics,
-            drawingLayers: [
-              for (final layer in sheet.drawingLayers)
-                if (graphics.any((g) => g.layerId == layer.id)) layer,
-            ],
-            wires:
-                sheet.wires
-                    .where(
-                      (w) =>
-                          ids.contains(w.from.ownerId) &&
-                          ids.contains(w.to.ownerId),
-                    )
-                    .toList(),
-          ),
-        ],
+        pages: [_isolateOpenEnds(sheet, fragment, ids)],
       ),
       Vec2(
         positions.map((p) => p.x).reduce(math.min),
         positions.map((p) => p.y).reduce(math.min),
       ),
+    );
+  }
+
+  static Sheet _isolateOpenEnds(Sheet source, Sheet fragment, Set<String> ids) {
+    if (fragment.devices.isEmpty &&
+        fragment.continuations.isEmpty &&
+        fragment.corners.isEmpty) {
+      return fragment;
+    }
+    final ends = <WireEndpoint>{};
+    final original = <String>{};
+    for (final wire in AutoConnect.wires(source)) {
+      final from = ids.contains(wire.from.ownerId);
+      final to = ids.contains(wire.to.ownerId);
+      if (from != to) ends.add(from ? wire.from : wire.to);
+      if (wire.isAutomatic && from && to) original.add(wire.id);
+    }
+    // An omitted body can also expose a ray between two previously free pins.
+    for (final wire in AutoConnect.automaticWires(fragment, reserved: ends)) {
+      if (!original.contains(wire.id)) ends.addAll([wire.from, wire.to]);
+    }
+    if (ends.isEmpty) return fragment;
+    final open = <String, Set<String>>{};
+    for (final ref in ends) {
+      final ids = open[ref.ownerId] ??= {};
+      if (ref is TerminalRef) ids.add(ref.portId);
+      if (ref is CornerRef) ids.add(ref.portId);
+    }
+    ManualPorts ports(String id, ManualPorts previous) =>
+        ManualPorts({...previous.ids, ...open[id]!});
+    return fragment.copyWith(
+      devices: [
+        for (final d in fragment.devices)
+          if (open.containsKey(d.id))
+            d.copyWith(manualPorts: ports(d.id, d.manualPorts))
+          else
+            d,
+      ],
+      corners: [
+        for (final c in fragment.corners)
+          if (open.containsKey(c.id))
+            c.copyWith(manualPorts: ports(c.id, c.manualPorts))
+          else
+            c,
+      ],
+      continuations: [
+        for (final m in fragment.continuations)
+          if (open.containsKey(m.id)) m.copyWith(manualOnly: true) else m,
+      ],
     );
   }
 
@@ -342,9 +389,7 @@ class SchematicSelection {
         for (final m in sheet.continuations)
           m.copyWith(id: ids[m.id], linkId: linkIds[m.linkId]),
       ],
-      corners: [
-        for (final c in sheet.corners) c.copyWith(id: ids[c.id]!),
-      ],
+      corners: [for (final c in sheet.corners) c.copyWith(id: ids[c.id]!)],
       drawingLayers: target.drawingLayers,
       graphics: [
         for (final g in sheet.graphics)

@@ -144,6 +144,9 @@ class SelectionIndex {
         ))
           target,
     ];
+    if (result.any((item) => item.hit(point, 0))) {
+      result.removeWhere((item) => item.route != null && !item.hit(point, 0));
+    }
     result.sort((a, b) {
       final kind = a.kind.index.compareTo(b.kind.index);
       return kind != 0 ? kind : order(b.id).compareTo(order(a.id));

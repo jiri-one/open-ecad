@@ -202,6 +202,22 @@ void main() {
         },
       );
     }
+    test('a nearer free pin cannot take over a sliding automatic branch', () {
+      final s = fixture(manual: true).pages.single;
+      final original = s.copyWith(
+        devices: [
+          ...s.devices,
+          block('other', const Vec2(340, 170), PortSide.bottom),
+        ],
+      );
+      final before = project(original);
+      const positions = {'north': Vec2(340, 100)};
+      final preview = MovePreview(original, positions);
+      expect(preview.problem?.code, 'net_split');
+      expect(preview.added.single.to.ownerId, 'junction');
+      expect(preview.removed.single.from.ownerId, 'north');
+      rejected(before, positions, 'net_split');
+    });
     test('a branch cannot drag the tee through a fixed waypoint', () {
       const via = [Vec2(340, 240)];
       final sheet = drag(

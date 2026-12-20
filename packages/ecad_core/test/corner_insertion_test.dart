@@ -74,6 +74,157 @@ bool connected(EcadProject project, WireEndpoint a, WireEndpoint b) {
 }
 
 void main() {
+  test(
+    'a tee turns away from an already wired neighbour and refuses two foreign rails',
+    () {
+      EcadProject withNeighbours(bool both) {
+        final s = junction.scene(crossing: false).pages.single;
+        final page = s.copyWith(
+          devices: s.devices.where((d) => d.id != 'north').toList(),
+          corners: [
+            const ConnectionCorner(id: 'other', position: Vec2(300, 120)),
+            const ConnectionCorner(
+              id: 'far',
+              position: Vec2(460, 120),
+              orientation: CornerOrientation.topRight,
+            ),
+            if (both) ...const [
+              ConnectionCorner(
+                id: 'below',
+                position: Vec2(300, 400),
+                orientation: CornerOrientation.bottomLeft,
+              ),
+              ConnectionCorner(
+                id: 'last',
+                position: Vec2(460, 400),
+                orientation: CornerOrientation.bottomRight,
+              ),
+            ],
+          ],
+          wires: [
+            ...s.wires,
+            Wire(
+              id: 'other-run',
+              from: const CornerRef(cornerId: 'other', portId: 'a'),
+              to: const CornerRef(cornerId: 'far', portId: 'b'),
+            ),
+            if (both)
+              Wire(
+                id: 'below-run',
+                from: const CornerRef(cornerId: 'below', portId: 'b'),
+                to: const CornerRef(cornerId: 'last', portId: 'a'),
+              ),
+          ],
+        );
+        return syntheticProject(id: 'sheet', name: 'Rails', pages: [page]);
+      }
+
+      final original = withNeighbours(false);
+      final safe =
+          JunctionPlacement(original, 'diagram', junction.tee).choices().single;
+      expect(safe.corner.direction('branch'), const Vec2(0, 1));
+      final after = replay(original, [safe]);
+      expect(
+        connected(
+          after,
+          junction.left,
+          const CornerRef(cornerId: 'other', portId: 'a'),
+        ),
+        isFalse,
+      );
+      for (final both in [false, true]) {
+        final engine = ProjectEngine(withNeighbours(both));
+        engine.execute([const RenameProject('A')]);
+        engine.execute([const RenameProject('B')]);
+        engine.undo();
+        final before = engine.project;
+        final command = JunctionPlacement(
+              before,
+              'diagram',
+              junction.tee.copyWith(orientation: CornerOrientation.bottomRight),
+            )
+            .choices(align: both)
+            .singleWhere((c) => c.targets.containsKey('rail'));
+        final preview = SchematicPreview(before, 'diagram', [command]);
+        expect(preview.problem?.code, 'invalid_junction');
+        expect(
+          () => engine.execute([command]),
+          throwsA(
+            isA<EcadException>().having(
+              (e) => e.code,
+              'code',
+              'invalid_junction',
+            ),
+          ),
+        );
+        expect(engine.project, same(before));
+        expect(engine.undoHistory, hasLength(1));
+        expect(engine.redoHistory, hasLength(1));
+        expect(engine.redo(), isTrue);
+        expect(engine.project.name, 'B');
+      }
+    },
+  );
+
+  test('a shared selection preserves the named open ends of a partial tee', () {
+    final initial = junction.scene(crossing: false);
+    final original = replay(
+      initial,
+      JunctionPlacement(initial, 'diagram', junction.tee).choices(),
+    );
+    final source = original.pages.single;
+    final selection = SchematicSelection.capture(original, source, {
+      'west',
+      'junction',
+    });
+    final corner = selection.sheet.corners.single;
+    expect(corner.kind, JunctionKind.tee);
+    expect(corner.manualPorts.ids, contains('branch'));
+    expect(corner.manualPorts.ids, hasLength(2));
+    final retained = selection.sheet.wires.single.to as CornerRef;
+    expect(corner.manualPorts.ids, isNot(contains(retained.portId)));
+    final copy = selection.prepareCopy(original, source, sameDocument: true);
+    final page = copy.preview.pages.single;
+    final node = page.corners.single;
+    expect(node.id, isNot(corner.id));
+    expect(node.kind, corner.kind);
+    expect(node.manualPorts.ids, corner.manualPorts.ids);
+    expect(AutoConnect.wires(page), hasLength(1));
+    expect(source.corners.single.manualPorts.ids, isEmpty);
+    final other = SchematicSelection.capture(original, source, {'north'});
+    expect(other.sheet.devices.single.manualPorts.ids, {'port'});
+    expect(AutoConnect.wires(other.sheet), isEmpty);
+  });
+
+  test('a junction cannot swallow a mandatory waypoint at the cut', () {
+    for (final node in [junction.tee, junction.cross]) {
+      final original = junction.scene(
+        crossing: node.kind == JunctionKind.cross,
+        via: [junction.center],
+      );
+      final command =
+          JunctionPlacement(original, 'diagram', node).choices().single;
+      final engine = ProjectEngine(original);
+      final preview = SchematicPreview(original, 'diagram', [command]);
+      expect(preview.problem?.code, 'invalid_junction');
+      expect(
+        () => engine.execute([command]),
+        throwsA(
+          isA<EcadException>().having(
+            (e) => e.code,
+            'code',
+            'invalid_junction',
+          ),
+        ),
+      );
+      expect(engine.project, same(original));
+      expect(engine.canUndo, isFalse);
+      expect(engine.project.pages.single.wires.first.waypoints, [
+        junction.center,
+      ]);
+    }
+  });
+
   for (final linked in [false, true]) {
     test(
       'a crossing cannot hide a later change to a neighbouring net ($linked)',

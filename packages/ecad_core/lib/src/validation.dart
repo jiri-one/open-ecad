@@ -652,6 +652,14 @@ class _Validation {
         sheetId: sheet.id,
         deviceId: d.id,
       );
+    if (d.manualPorts.ids.any((id) => geometryFor(d).portById(id) == null)) {
+      add(
+        'invalid_port',
+        Msg.blockPortIdsMustBeDistinctValid,
+        sheetId: sheet.id,
+        deviceId: d.id,
+      );
+    }
     final component = resolver.components[d.componentId];
     final function = component?.electrical?.functionById(d.functionId);
     if (component == null)
@@ -860,6 +868,9 @@ class _Validation {
     }
     for (final corner in s.corners) {
       id(corner.id);
+      if (corner.manualPorts.ids.any((id) => !corner.arms.contains(id))) {
+        add('invalid_corner_endpoint', Msg.invalidJunction, sheetId: s.id);
+      }
       if (!point(corner.position) ||
           corner.arms.any((arm) => !point(corner.portPosition(arm)!))) {
         add(
