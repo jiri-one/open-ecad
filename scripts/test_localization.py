@@ -15,10 +15,16 @@ TOKEN = re.compile(
     r'''//[^\n]*|/\*.*?\*/|(?P<raw>\br)?(?P<quote>'{3}|"{3}|'|")'''
     r'''(?P<value>(?:\\.|''' + SLOT + r'''|(?!(?P=quote)).)*?)(?P=quote)''', re.S)
 VISIBLE = re.compile(
-    r'(?:\b(?:Text(?:\.rich)?|TextSpan|(?!rpcError)\w*(?:Error|Exception)|reportStatus|showMessage|'
+    r'(?:\b(?:Text(?:\.rich)?|TextSpan|(?!rpcError)\w*(?:Error|Exception)|'
+    r'on\w*(?:Error|Warning|Status|Message|Hint|Feedback)(?:\s*\??\.\s*call)?|'
+    r'reportStatus|reportLocalized|_setStatus|showMessage|'
     r'print|debugPrint|(?:stdout|stderr)\.write(?:ln)?)\s*\(|'
     r'\b(?:tooltip|hintText|labelText|helperText|errorText|semanticLabel|title|message|'
     r'label|status|name|text|caption|description|subtitle)\s*(?::|=(?![=>])))')
+DISPLAY_FUNCTION = re.compile(
+    r'\bString\??\s+(?:get\s+)?\w*(?i:Hint|Message|Label|Caption|Warning|Status|Tooltip|Feedback)\b\s*')
+FUNCTION_BODY = re.compile(r'\s*(=>|\{)')
+RETURN = re.compile(r'\breturn\b')
 BINDING = re.compile(
     r'\b(?:const|final|var|String\??)(?:\s+\w+(?:<[\w<>?, ]+>)?\??)?\s+(\w+)\s*=(?![=>])|[{}]')
 EXPRESSION = re.compile(
@@ -36,11 +42,13 @@ TECHNICAL = {
     'lib/services/desktop_window.dart': (r'title:', {'Open ECAD'}),
     'lib/app/typography.dart': (r'TextSpan\(\s*text:', {'Ágj'}),
     'lib/app/dialogs.dart': (r'hintText:', {'http://localhost:11434'}),
+    'lib/widgets/sheet_filter.dart': (
+        r'return', {'$prefix${mm(format.shortSide)} × ${mm(format.longSide)} mm'}),
     'lib/widgets/continuation_picker.dart': (r'const accents =', {CZECH}),
     'lib/widgets/frame_settings_draft.dart': (r'template.name ==', {'Generic'}),
     'lib/services/frame_layout.dart': (r'_measure\(', {'Mg'}),
     'lib/services/keyboard_shortcuts.dart': (
-        r'(?:if \(\w+\)|LogicalKeyboardKey\.\w+ =>)', {'Ctrl', 'Shift', 'Alt', 'Esc', 'Space'}),
+        r'(?:if \(\w+\)|LogicalKeyboardKey\.\w+ =>)', {'Ctrl', 'Shift', 'Alt', 'Esc', 'Space', 'PgUp', 'PgDown'}),
     'lib/services/wire_route_description.dart': (r'Expando<_WireRouteDescriptions>\(',
                                                 {'wire route descriptions'}),
     'lib/services/project_import.dart': (r'XTypeGroup\(\s*label:', {'PDF'}),
@@ -98,6 +106,26 @@ def expression_end(code, start, *, group=False):
     return len(code)
 
 
+def display_expressions(code):
+    for sink in VISIBLE.finditer(code):
+        if sink[0].endswith(':') and sink.start() and code[sink.start() - 1] == '.':
+            continue
+        yield sink.end()
+    for function in DISPLAY_FUNCTION.finditer(code):
+        start = function.end()
+        if code.startswith('(', start):
+            start = expression_end(code, start, group=True)
+        body = FUNCTION_BODY.match(code, start)
+        if not body:
+            continue
+        if body[1] == '=>':
+            yield body.end()
+        else:
+            end = expression_end(code, body.end() - 1, group=True)
+            for result in RETURN.finditer(code, body.end(), end):
+                yield result.end()
+
+
 def visible_strings(source):
     # Hide punctuation in comments and strings without moving source offsets.
     code = TOKEN.sub(lambda m: ('#' if m['quote'] else ' ').ljust(len(m[0])), source)
@@ -137,10 +165,8 @@ def visible_strings(source):
             else:
                 reference(match[0], match.start())
 
-    for sink in VISIBLE.finditer(code):
-        if sink[0].endswith(':') and sink.start() and code[sink.start() - 1] == '.':
-            continue
-        while binding and binding.start() < sink.start():
+    for start in sorted(display_expressions(code)):
+        while binding and binding.start() < start:
             if binding[0] == '{':
                 scopes.append({})
             elif binding[0] == '}':
@@ -148,7 +174,7 @@ def visible_strings(source):
             else:
                 scopes[-1][binding[1]] = binding.end()
             binding = next(bindings, None)
-        follow(sink.end())
+        follow(start)
     return visible
 
 
@@ -226,6 +252,29 @@ class LocalizationTest(unittest.TestCase):
             with self.subTest(source=source):
                 found = list(literals('lib/app/workspace.dart', source))
                 self.assertEqual([value for _, value in found], expected)
+
+    def test_routing_hints_and_callbacks(self):
+        path = 'lib/editor/schematic_canvas.dart'
+        source = (ROOT / path).read_text()
+        for key, text in [('moveUnverifiedRoute', 'unverified!'),
+                          ('ambiguousWireWarning', 'ambiguous!')]:
+            with self.subTest(key=key):
+                token = 'l10n.' + key
+                self.assertIn(token, source)
+                changed = source.replace(token, repr(text), 1)
+                self.assertEqual([v for _, v in literals(path, changed)], [text])
+        for source, expected in (
+            ("String _moveHint(M m) { return [if (m.ok) 'ok!', 'wait'].join(' '); }",
+             ['ok!', 'wait']),
+            ("String? get dropWarning => slow ? 'delayed' : null;", ['delayed']),
+            ("String dragLabel() { final msg = 'drag'; return msg; }", ['drag']),
+            ("widget.onMoveError?.call(() => busy ? 'busy' : 'failed');", ['busy', 'failed']),
+            ("final msg = 'blocked'; onWarning.call(msg);", ['blocked']),
+            ("onStatus('open');", ['open']),
+            ("String routeId() { return 'wire'; } onChanged?.call('wire');", []),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual([v for _, v in literals(path, source)], expected)
 
     def test_literal_text(self):
         paths = list((ROOT / 'packages/ecad_core/bin').glob('open_ecad.dart'))
