@@ -2909,5 +2909,12 @@
   "templateBuiltins": "Built in",
   "savedTemplates": "Saved templates",
   "createFromTemplate": "Create project",
-  "templateNameTaken": "A template with this name already exists."
+  "templateNameTaken": "A template with this name already exists.",
+  "attachSheetDocument": "Insert document as sheet…",
+  "replaceSheetDocument": "Replace attached document…",
+  "saveSheetDocument": "Save attached document as…",
+  "sheetDocumentAdded": "Document inserted as sheet",
+  "sheetDocumentReplaced": "Attached document replaced",
+  "documentFiles": "Documents",
+  "deleteSheetDocumentWarning": "Deleting the sheet also deletes the attached document from this project."
 }

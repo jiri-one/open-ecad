@@ -43,7 +43,8 @@ abstract final class ProjectTemplates {
       scan(page.name);
       page.documentFields.values.forEach(scan);
       for (final item in page.graphics) {
-        if (item.kind == DrawingKind.text) scan(item.text);
+        if (page.document == null && item.kind == DrawingKind.text)
+          scan(item.text);
       }
     }
     return keys;
@@ -108,7 +109,9 @@ abstract final class ProjectTemplates {
             documentFields: fields(p.documentFields),
             graphics: [
               for (final g in p.graphics)
-                if (g.kind == DrawingKind.text && g.text.contains(r'$'))
+                if (p.document == null &&
+                    g.kind == DrawingKind.text &&
+                    g.text.contains(r'$'))
                   g.copyWith(text: fill(g.text))
                 else
                   g,

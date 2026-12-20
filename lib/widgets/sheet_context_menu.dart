@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../app/workspace_controller.dart';
 import 'sheet_settings.dart';
+import 'sheet_document_files.dart';
 import 'templates.dart';
 import 'sheet_organization.dart';
 import 'frame_settings.dart';
@@ -46,6 +47,17 @@ class SheetContextMenu extends StatelessWidget {
         child: Text(l10n.renameSheet),
       ),
       PopupMenuItem(value: 'duplicate', child: Text(l10n.duplicateSheet)),
+      if (sheet.document != null) ...[
+        PopupMenuItem(
+          value: 'replaceDocument',
+          enabled: !sheet.locked,
+          child: Text(l10n.replaceSheetDocument),
+        ),
+        PopupMenuItem(
+          value: 'saveDocument',
+          child: Text(l10n.saveSheetDocument),
+        ),
+      ],
       PopupMenuItem(value: 'template', child: Text(l10n.saveSheetTemplate)),
       PopupMenuItem(
         value: 'subpage',
@@ -87,7 +99,7 @@ class SheetContextMenu extends StatelessWidget {
         CheckedPopupMenuItem(
           value: type.name,
           checked: sheet.type == type,
-          enabled: !sheet.locked,
+          enabled: !sheet.locked && sheet.document == null,
           child: Text(type.label),
         ),
     ];
@@ -98,6 +110,14 @@ class SheetContextMenu extends StatelessWidget {
         controller.project.sheetById(sheet.id) == null ||
         (workspace != null &&
             workspace!.document(controller.documentSessionId) != controller)) {
+      return;
+    }
+    if (action == 'replaceDocument') {
+      pickSheetDocument(controller, workspace, replaceId: sheet.id);
+      return;
+    }
+    if (action == 'saveDocument') {
+      saveSheetDocument(controller, sheet.document!);
       return;
     }
     if (action == 'template') {

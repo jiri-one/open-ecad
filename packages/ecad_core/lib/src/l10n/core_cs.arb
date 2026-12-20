@@ -523,5 +523,7 @@
   "templatePower": "Silový obvod",
   "templateControl": "Ovládací obvod",
   "templateFormPortrait": "Formulář · A4 na výšku",
-  "templateDiagramLandscape": "Schéma · A3 na šířku"
+  "templateDiagramLandscape": "Schéma · A3 na šířku",
+  "invalidSheetDocument": "Vyberte dokument s platným názvem o velikosti nejvýše 16 MiB.",
+  "schemaSheetDocument": "přiložený dokument"
 }

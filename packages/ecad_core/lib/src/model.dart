@@ -7,6 +7,8 @@ import 'graphics.dart';
 import 'drawing_frames.dart';
 import 'domain.dart';
 import 'structure.dart';
+import 'sheet_document.dart';
+export 'sheet_document.dart';
 export 'device_kind.dart';
 export 'domain.dart';
 export 'drawing_frames.dart';
@@ -474,6 +476,7 @@ class Sheet {
     FrameChoice? frame,
     bool? showFrame,
     Map<String, String> documentFields = const {},
+    this.document,
     this.sourcePage,
     this.paperSizeMm = SizeMm.a3Landscape,
     this.mountingView,
@@ -522,6 +525,7 @@ class Sheet {
   final FrameChoice frame;
   final Map<String, String> documentFields;
   bool get showFrame => frame.mode != FrameMode.none;
+  final SheetDocument? document;
   final int? sourcePage;
   final SizeMm paperSizeMm;
   final MountingView? mountingView;
@@ -599,6 +603,7 @@ class Sheet {
     bool? showFrame,
     FrameChoice? frame,
     Map<String, String>? documentFields,
+    SheetDocument? document,
     Object? sourcePage = _unchangedSourcePage,
     SizeMm? paperSizeMm,
     Object? mountingView = unchanged,
@@ -630,6 +635,7 @@ class Sheet {
             ? const FrameChoice.inherit()
             : this.frame,
     documentFields: documentFields ?? this.documentFields,
+    document: document ?? this.document,
     sourcePage:
         identical(sourcePage, _unchangedSourcePage)
             ? this.sourcePage
@@ -677,6 +683,7 @@ class Sheet {
     'height': height,
     'frame': frame.toJson(),
     'documentFields': documentFields,
+    if (document != null) 'document': document!.toJson(),
     if (sourcePage != null) 'sourcePage': sourcePage,
     'paperSizeMm': paperSizeMm.toJson(),
     if (mountingView != null) 'mountingView': mountingView!.toJson(),
@@ -714,6 +721,7 @@ class Sheet {
         'showFrame',
         'frame',
         'documentFields',
+        'document',
         'sourcePage',
         'paperSizeMm',
         'mountingView',
@@ -757,6 +765,10 @@ class Sheet {
       number: jsonString(map, 'number', max: 32),
       structure: StructureContext.fromJson(map['structure']),
       documentCode: jsonString(map, 'documentCode', max: 64, fallback: ''),
+      document:
+          map.containsKey('document')
+              ? SheetDocument.fromJson(map['document'])
+              : null,
       type: jsonSheetType(map, 'type'),
       paperSizeMm: SizeMm.fromJson(map['paperSizeMm']),
       mountingView:
@@ -1214,6 +1226,18 @@ class EcadProject {
     // Enforce whole-project limits before allocating domain object collections.
     for (final raw in rawPages) {
       final page = jsonObject(raw, Msg.schemaSheet);
+      if (page.containsKey('document')) {
+        final doc = jsonObject(page['document'], Msg.schemaSheetDocument);
+        if (doc['data'] case final String data) {
+          imageChars += data.length;
+          if (imageChars > ProjectLimits.maxTotalImageBase64Chars) {
+            throw const EcadException(
+              Msg.invalidSheetDocument,
+              code: 'limit_exceeded',
+            );
+          }
+        }
+      }
       cornerCount +=
           jsonList(
             page,

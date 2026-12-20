@@ -357,7 +357,11 @@ Future<void> confirmDeleteSheet(
     builder:
         (ctx) => AlertDialog(
           title: Text(l10n.deleteSheetWithDetails(fullPageDesignation(sheet))),
-          content: Text(l10n.occurrencesAndWiresOnThisSheetWill),
+          content: Text(
+            sheet.document == null
+                ? l10n.occurrencesAndWiresOnThisSheetWill
+                : l10n.deleteSheetDocumentWarning,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),

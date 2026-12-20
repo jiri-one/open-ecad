@@ -1303,5 +1303,7 @@
   "templatePower": "Power circuit",
   "templateControl": "Control circuit",
   "templateFormPortrait": "Form · A4 portrait",
-  "templateDiagramLandscape": "Schematic · A3 landscape"
+  "templateDiagramLandscape": "Schematic · A3 landscape",
+  "invalidSheetDocument": "Choose a document up to 16 MiB with a valid file name.",
+  "schemaSheetDocument": "attached document"
 }

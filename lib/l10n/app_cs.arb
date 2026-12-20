@@ -1388,5 +1388,12 @@
   "templateBuiltins": "Vestavěné",
   "savedTemplates": "Uložené šablony",
   "createFromTemplate": "Založit projekt",
-  "templateNameTaken": "Šablona s tímto názvem již existuje."
+  "templateNameTaken": "Šablona s tímto názvem již existuje.",
+  "attachSheetDocument": "Vložit dokument jako list…",
+  "replaceSheetDocument": "Nahradit přiložený dokument…",
+  "saveSheetDocument": "Uložit přiložený dokument jako…",
+  "sheetDocumentAdded": "Dokument vložen jako list",
+  "sheetDocumentReplaced": "Přiložený dokument nahrazen",
+  "documentFiles": "Dokumenty",
+  "deleteSheetDocumentWarning": "Smazáním listu odstraníte z projektu i přiložený dokument."
 }

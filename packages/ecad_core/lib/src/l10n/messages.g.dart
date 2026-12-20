@@ -1071,6 +1071,8 @@ abstract final class Msg {
   static const templateDiagramLandscape = CoreText._(
     'templateDiagramLandscape',
   );
+  static const invalidSheetDocument = CoreText._('invalidSheetDocument');
+  static const schemaSheetDocument = CoreText._('schemaSheetDocument');
 }
 
 const _messages = {
@@ -1800,6 +1802,9 @@ const _messages = {
     'templateControl': "Ovládací obvod",
     'templateFormPortrait': "Formulář · A4 na výšku",
     'templateDiagramLandscape': "Schéma · A3 na šířku",
+    'invalidSheetDocument':
+        "Vyberte dokument s platným názvem o velikosti nejvýše 16 MiB.",
+    'schemaSheetDocument': "přiložený dokument",
   },
   'en': {
     'lockedDrawingLayer':
@@ -2522,6 +2527,9 @@ const _messages = {
     'templateControl': "Control circuit",
     'templateFormPortrait': "Form · A4 portrait",
     'templateDiagramLandscape': "Schematic · A3 landscape",
+    'invalidSheetDocument':
+        "Choose a document up to 16 MiB with a valid file name.",
+    'schemaSheetDocument': "attached document",
   },
 };
 const _symbols = {

@@ -146,6 +146,7 @@ the repository root.
 | Widget `test/view_history_test.dart` | `crates/openecraft-canvas/src/view_history/tests.rs`, `crates/openecraft-canvas/src/editor/views/tests.rs` | Back and forward views, grouped zoom, resizing, rapid steps, history limits and missing sheets |
 | `test/templates_test.dart` | `crates/openecraft-core/src/page_templates/tests.rs`, `crates/openecraft-core/src/project_templates/tests.rs`, `crates/openecraft-api/src/builtin/templates/tests.rs` | Built-in and saved pages, frame and part dependencies, command replay, document identity, dates, revision fields and template parameters |
 | Widget `test/templates_test.dart`, `test/project_template_storage_test.dart` | `openecraft/src/app/pages_ui/tests.rs`, `cli/src/tools/templates/tests.rs`, `cli/src/tools/project/tests.rs` | Undoable page template management, local template names, parameter values and creating an independent project |
+| Widget `test/sheet_document_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/document.rs`, `openecraft/src/app/pages_ui/tests.rs` | Inserting and replacing an attached document, undo and the file name in SVG |
 
 ```text
 MIT License

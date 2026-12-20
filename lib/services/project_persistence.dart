@@ -363,6 +363,7 @@ bool _largeProject(EcadProject project, [_ProjectEstimate? total]) {
     if (estimate.large) return true;
   }
   for (final page in project.pages) {
+    estimate.size += page.document?.encodedLength ?? 0;
     estimate.size +=
         (page.graphics.length +
             page.wires.length +

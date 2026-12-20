@@ -14,6 +14,7 @@ import 'components.dart';
 import 'frame_settings.dart';
 import 'frame_settings_draft.dart';
 import 'sheet_context_menu.dart';
+import 'sheet_document_files.dart';
 import 'sheet_organization.dart';
 import 'sheet_filter.dart';
 import 'sheet_types.dart';
@@ -194,6 +195,8 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                 if (!(menuGuard?.current ?? false)) return;
                 if (action == 'order') {
                   doc.showDocumentOrder(!doc.documentOrder);
+                } else if (action == 'attach') {
+                  pickSheetDocument(doc, widget.workspace);
                 } else if (action == 'templates') {
                   sheetTemplatesDialog(context, doc, widget.workspace);
                 } else if (action == 'section') {
@@ -215,6 +218,10 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                             ? l10n.sheetStructureOrder
                             : l10n.sheetOrder,
                       ),
+                    ),
+                    PopupMenuItem(
+                      value: 'attach',
+                      child: Text(l10n.attachSheetDocument),
                     ),
                     PopupMenuItem(
                       value: 'templates',

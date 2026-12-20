@@ -1661,6 +1661,46 @@ class EditorController extends ChangeNotifier {
     return true;
   }
 
+  bool attachDocument(SheetDocument document, {String? replaceId}) {
+    final current = replaceId == null ? null : project.sheetById(replaceId);
+    if (current?.document != null) {
+      final page = current!;
+      return executeEdit([
+        UpdateSheet(
+          page.copyWith(
+            name:
+                page.name == page.document!.title ? document.title : page.name,
+            document: document,
+            graphics: [document.caption(page.graphics.single.id)],
+          ),
+        ),
+      ], () => l10n.sheetDocumentReplaced);
+    }
+    try {
+      final page = Sheet(
+        id: newId('sheet'),
+        name: document.title,
+        number: nextPageNumber(project, sheet),
+        sectionId: sheet.sectionId,
+        structure: sheet.structure,
+        documentCode: sheet.documentCode,
+        type: SheetType.form,
+        document: document,
+        graphics: [document.caption(newId('graphic'))],
+        frame: const FrameChoice.none(),
+      );
+      return _insertSheet(
+        [AddSheet(page)],
+        page,
+        () => l10n.sheetDocumentAdded,
+        after: sheet.id,
+      );
+    } on EcadException catch (e) {
+      reportLocalized(() => e.message);
+      return false;
+    }
+  }
+
   bool saveSheetTemplate(String id, String name) {
     final source = project.sheetById(id);
     if (source == null) return false;

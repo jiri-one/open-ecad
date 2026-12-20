@@ -387,6 +387,19 @@ class _Validation {
     for (final sheet in project.pages) {
       yield null;
       validateSheet(sheet);
+      if (sheet.document case final doc?) {
+        imageChars += doc.encodedLength;
+        if (sheet.type != SheetType.form ||
+            sheet.graphics.length != 1 ||
+            sheet.graphics.single.kind != DrawingKind.text ||
+            sheet.graphics.single.text != doc.name) {
+          add(
+            'invalid_sheet_document',
+            Msg.invalidSheetDocument,
+            sheetId: sheet.id,
+          );
+        }
+      }
       final number = pageDesignationKey(sheet);
       if (!numbers.add(number) ||
           !pageLabels.add(referenceKey(fullPageDesignation(sheet))))
