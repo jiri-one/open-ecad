@@ -613,6 +613,11 @@ V klávesových zkratkách můžete místo **Ctrl** použít **Cmd**.
 | Ctrl+A / Ctrl+D | Vybrat vše / duplikovat výběr |
 | V / W / H | Výběr / vodič / posun plochy |
 | L / B / T | Nakreslit čáru / obdélník / text |
+| F2 | Zobrazit nebo skrýt klávesový kurzor |
+| F6 / Shift+F6 | Zadat souřadnice a přírůstek / vybrat základní bod listu |
+| Šipky | Posunout kurzor o jeden krok, při skrytém kurzoru posunout výběr |
+| Shift+šipka | Skočit na bod listu, například vývod nebo vrchol |
+| Enter na plátně | Potvrdit bod v místě klávesového kurzoru |
 | R | Otočit výběr |
 | Delete nebo Backspace | Odstranit výběr |
 | Dvojklik nebo výběr a F4 | Upravit přístroj, pokračovací odkaz, grafiku nebo spojovací roh |
@@ -624,6 +629,17 @@ V klávesových zkratkách můžete místo **Ctrl** použít **Cmd**.
 | Ctrl + kliknutí na odkaz u přístroje | Přejít na uvedené zobrazení |
 | Tažení prostředním či pravým tlačítkem nebo mezerník + tažení | Posunout schéma |
 | Enter / Shift+Enter v asistentovi | Odeslat / vložit nový řádek |
+
+Ve schématu stiskněte **L** a přes **F6** zadejte `12.5,8` jako začátek čáry.
+Znovu stiskněte **F6** a zadejte `@20,0`. Čára povede 20 mm doprava. Souřadnice
+X a Y oddělte čárkou, desetinná místa tečkou. Bez předpony se vzdálenost měří
+od základního bodu listu, s `@` od posledního bodu a s `!` od počátku listu.
+Například `@10<90` posune bod o 10 mm nahoru. I když stavový řádek ukazuje
+kroky rastru, zadávejte vzdálenosti v mm.
+
+Každý vrchol potvrďte **Enterem**. Lomenou čáru, mnohoúhelník nebo křivku
+ukončíte dalším **Enterem** na posledním vrcholu nebo potvrzením prázdného pole
+souřadnic. Pohyb myši vrátí ovládání ukazateli.
 
 Dvojklik kolečkem přizpůsobí list oknu i při kliknutí mimo papír. Funguje
 ve schématech, výstavbě i přehledech a zachová výběr.

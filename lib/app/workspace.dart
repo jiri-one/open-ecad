@@ -843,6 +843,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         focusAssistant();
       case EditorCommand.editProperties:
         editSelectedDevice();
+      case EditorCommand.keyboardCursor:
+        app.viewport.toggleKeyboardCursor();
+      case EditorCommand.coordinateEntry:
+        app.viewport.enterCoordinates();
+      case EditorCommand.pickBasePoint:
+        app.viewport.pickBasePoint();
       case EditorCommand.chooseOverlap:
         app.viewport.chooseOverlap();
       case EditorCommand.copy:
@@ -1074,7 +1080,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                   cornerOrientation:
                                                       app.cornerOrientation,
                                                   onPlaceCorner:
-                                                      app.placeCorner,
+                                                      (p) => app.placeCorner(
+                                                        p,
+                                                        exact: true,
+                                                      ),
                                                   showGrid: app.showGrid,
                                                   palette: c.canvasPalette,
                                                   controller: app.viewport,
@@ -1103,7 +1112,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                             original: original,
                                                           ),
                                                   onPlaceDevice:
-                                                      app.placeDevice,
+                                                      (kind, p) =>
+                                                          app.placeDevice(
+                                                            kind,
+                                                            p,
+                                                            exact: true,
+                                                          ),
                                                   onPlacementError:
                                                       app.reportLocalized,
                                                   placingDevice:
@@ -2250,6 +2264,17 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           ),
         ),
         FindingsStatus(app: app),
+        if (workspace.activeTab != null &&
+            app.sheet.type != SheetType.billOfMaterials &&
+            !(app.sheet.type == SheetType.cabinetLayout &&
+                (app.sheet.mountingView != null || app.sheet.graphics.isEmpty)))
+          Flexible(
+            child: CoordinateControls(
+              viewport: app.viewport,
+              shortcuts: keyboardShortcuts.value,
+              compact: compact,
+            ),
+          ),
         if (app.sheet.sourcePage != null) ...[
           const SizedBox(width: 8),
           Tooltip(

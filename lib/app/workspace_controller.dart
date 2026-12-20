@@ -92,6 +92,9 @@ class WorkspaceController extends ChangeNotifier {
         _tabs.add(tab);
       }
     }
+    if (_active != document) {
+      document.viewport.copyCoordinateSettings(_active.viewport);
+    }
     _active = document;
     activeTab = tab;
     _lastSheets[document] = tab;
@@ -171,6 +174,7 @@ class WorkspaceController extends ChangeNotifier {
       if (_tabs.isNotEmpty) {
         activate(_tabs.last);
       } else if (_documents.isNotEmpty) {
+        _documents.last.viewport.copyCoordinateSettings(doc.viewport);
         _active = _documents.last;
       } else {
         add(_createDocument());

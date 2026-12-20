@@ -21,6 +21,7 @@ export 'src/model.dart';
 export 'src/project_queries.dart';
 export 'src/read_tools.dart' show ProjectReadTools;
 export 'src/routing.dart';
+export 'src/sheet_coordinates.dart';
 export 'src/sheet_routing.dart';
 export 'src/schematic_preview.dart';
 export 'src/pin_snap.dart';
