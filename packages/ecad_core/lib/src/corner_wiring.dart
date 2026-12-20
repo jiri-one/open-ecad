@@ -10,6 +10,7 @@ typedef CornerCut = ({String cornerId, Wire original, List<Wire> branches});
 List<Wire> insertCornerIntoWires(
   Sheet sheet,
   ConnectionCorner corner,
+  String splitWireId,
   List<CornerCut> cuts,
 ) {
   final devices = {for (final d in sheet.devices) d.id: d};
@@ -83,7 +84,7 @@ List<Wire> insertCornerIntoWires(
       // Only the arms drawn by the symbol may carry the previous connection.
       retained.add(
         Wire(
-          id: retained.isEmpty ? wire.id : newId('wire'),
+          id: retained.isEmpty ? wire.id : splitWireId,
           from: endpoint,
           to: target,
           waypoints: branch.reversed.skip(1).toList(),

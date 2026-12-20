@@ -263,9 +263,13 @@ class _Draft {
           command.corner,
           command.corner.id,
         );
-        _sheet(command.sheetId).insertCorner(command.corner);
+        _sheet(
+          command.sheetId,
+        ).insertCorner(command.corner, command.splitWireId);
       case UpdateConnectionCorner():
-        _sheet(command.sheetId).changeCorner(command.corner);
+        _sheet(
+          command.sheetId,
+        ).changeCorner(command.corner, command.splitWireId);
       case DeleteConnectionCorner():
         _remove(_sheet(command.sheetId).corners, command.cornerId);
         _sheet(command.sheetId).deleteAttached(command.cornerId);
@@ -296,7 +300,12 @@ class _Draft {
               previous.position != corner.position ||
               previous.orientation != corner.orientation) {
             replacement = replacement.copyWith(
-              wires: insertCornerIntoWires(replacement, corner, cornerCuts),
+              wires: insertCornerIntoWires(
+                replacement,
+                corner,
+                command.splitWireIds[corner.id]!,
+                cornerCuts,
+              ),
             );
           }
         }
@@ -749,7 +758,7 @@ class _SheetDraft {
     }
   }
 
-  void changeCorner(ConnectionCorner corner) {
+  void changeCorner(ConnectionCorner corner, String splitWireId) {
     final before = {for (final c in corners.toList()) c.id: c};
     _Draft._replace(corners, corner, corner.id);
     final after = {...before, corner.id: corner};
@@ -771,12 +780,17 @@ class _SheetDraft {
         ),
       );
     }
-    insertCorner(corner);
+    insertCorner(corner, splitWireId);
   }
 
-  void insertCorner(ConnectionCorner corner) {
+  void insertCorner(ConnectionCorner corner, String splitWireId) {
     final previous = wires.toList();
-    final next = insertCornerIntoWires(build(), corner, _cornerCuts);
+    final next = insertCornerIntoWires(
+      build(),
+      corner,
+      splitWireId,
+      _cornerCuts,
+    );
     if (previous.length == next.length &&
         previous.indexed.every(
           (entry) => identical(entry.$2, next[entry.$1]),

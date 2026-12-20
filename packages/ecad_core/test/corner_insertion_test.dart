@@ -159,9 +159,9 @@ void main() {
     expect(AutoConnect.wires(project.pages.single), hasLength(2));
     expect(
       () => engine.execute([
-        const AddConnectionCorner(
+        AddConnectionCorner(
           'sheet',
-          ConnectionCorner(id: 'corner', position: position),
+          const ConnectionCorner(id: 'corner', position: position),
         ),
       ]),
       throwsA(
@@ -187,7 +187,7 @@ void main() {
     );
     final engine = ProjectEngine(project);
     const corner = ConnectionCorner(id: 'corner', position: Vec2(200, 200));
-    const insert = AddConnectionCorner('sheet', corner);
+    final insert = AddConnectionCorner('sheet', corner);
     expect(
       () => engine.execute([insert]),
       throwsA(isA<EcadException>().having((e) => e.code, 'code', 'net_merge')),
@@ -214,9 +214,9 @@ void main() {
   test('a matching elbow splits into two connections through the corner', () {
     final engine = ProjectEngine(fixture(bent: true));
     engine.execute([
-      const AddConnectionCorner(
+      AddConnectionCorner(
         'sheet',
-        ConnectionCorner(
+        const ConnectionCorner(
           id: 'corner',
           position: Vec2(200, 200),
           orientation: CornerOrientation.topRight,
@@ -239,7 +239,7 @@ void main() {
       final original = fixture();
       final engine = ProjectEngine(original);
       const corner = ConnectionCorner(id: 'corner', position: Vec2(200, 210));
-      engine.execute([const AddConnectionCorner('sheet', corner)]);
+      engine.execute([AddConnectionCorner('sheet', corner)]);
       expect(
         engine.project.pages.single.wires.single.toJson(),
         original.pages.single.wires.single.toJson(),
@@ -277,9 +277,9 @@ void main() {
       ),
     );
     engine.execute([
-      const AddConnectionCorner(
+      AddConnectionCorner(
         'sheet',
-        ConnectionCorner(
+        const ConnectionCorner(
           id: 'corner',
           position: Vec2(200, 200),
           orientation: CornerOrientation.bottomLeft,
@@ -304,9 +304,9 @@ void main() {
       final engine = ProjectEngine(original);
       expect(
         () => engine.execute([
-          const AddConnectionCorner(
+          AddConnectionCorner(
             'sheet',
-            ConnectionCorner(id: 'corner', position: Vec2(285, 200)),
+            const ConnectionCorner(id: 'corner', position: Vec2(285, 200)),
           ),
         ]),
         throwsA(
@@ -320,9 +320,9 @@ void main() {
       expect(engine.project, same(original));
       expect(engine.canUndo, isFalse);
       engine.execute([
-        const AddConnectionCorner(
+        AddConnectionCorner(
           'sheet',
-          ConnectionCorner(id: 'corner', position: Vec2(280, 200)),
+          const ConnectionCorner(id: 'corner', position: Vec2(280, 200)),
         ),
       ]);
       expect(connected(engine.project, a, b), isFalse);
@@ -335,9 +335,9 @@ void main() {
       final original = fixture(bent: true);
       final engine = ProjectEngine(original);
       engine.execute([
-        const AddConnectionCorner(
+        AddConnectionCorner(
           'sheet',
-          ConnectionCorner(id: 'corner', position: Vec2(150, 200.001)),
+          const ConnectionCorner(id: 'corner', position: Vec2(150, 200.001)),
         ),
       ]);
       expect(
@@ -389,9 +389,9 @@ void main() {
         name: 'Shared runs',
         pages: [sheet],
       );
-      const insert = AddConnectionCorner(
+      final insert = AddConnectionCorner(
         'sheet',
-        ConnectionCorner(
+        const ConnectionCorner(
           id: 'corner',
           position: Vec2(200, 200),
           orientation: CornerOrientation.topRight,
@@ -433,7 +433,7 @@ void main() {
           position: Vec2(190, 210),
         );
         if (mode != 'insert') {
-          engine.execute([const AddConnectionCorner('sheet', original)]);
+          engine.execute([AddConnectionCorner('sheet', original)]);
         }
         final before = engine.project;
         final corner = original.copyWith(position: Vec2(190 - gap, 200));

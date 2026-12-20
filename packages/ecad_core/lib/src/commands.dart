@@ -120,8 +120,20 @@ sealed class EcadCommand {
           jsonString(map, 'markerId', max: 128),
         );
       case 'updateSheet':
-        fields({'sheet'});
-        return UpdateSheet(Sheet.fromJson(map['sheet']));
+        fields({'sheet', 'splitWireIds'});
+        final sheet = Sheet.fromJson(map['sheet']);
+        final ids = jsonObject(
+          map['splitWireIds'] ?? const <String, Object?>{},
+          'splitWireIds',
+          allowed: sheet.corners.map((c) => c.id).toSet(),
+        );
+        return UpdateSheet(
+          sheet,
+          splitWireIds: {
+            for (final corner in sheet.corners)
+              corner.id: jsonString(ids, corner.id, max: 128),
+          },
+        );
       case 'updateWire':
         fields({'wire', 'sheetId'});
         return UpdateWire(sheetId(), Wire.fromJson(map['wire']));
@@ -271,16 +283,18 @@ sealed class EcadCommand {
         }
         return DeleteGraphics(sheetId(), ids);
       case 'addConnectionCorner':
-        fields({'sheetId', 'corner'});
+        fields({'sheetId', 'corner', 'splitWireId'});
         return AddConnectionCorner(
           sheetId(),
           ConnectionCorner.fromJson(map['corner']),
+          splitWireId: jsonString(map, 'splitWireId', max: 128),
         );
       case 'updateConnectionCorner':
-        fields({'sheetId', 'corner'});
+        fields({'sheetId', 'corner', 'splitWireId'});
         return UpdateConnectionCorner(
           sheetId(),
           ConnectionCorner.fromJson(map['corner']),
+          splitWireId: jsonString(map, 'splitWireId', max: 128),
         );
       case 'deleteConnectionCorner':
         fields({'sheetId', 'cornerId'});
@@ -726,11 +740,17 @@ class DeleteContinuationMarker extends EcadCommand {
 }
 
 class UpdateSheet extends EcadCommand {
-  const UpdateSheet(this.sheet);
+  UpdateSheet(this.sheet, {Map<String, String>? splitWireIds})
+    : splitWireIds = Map.unmodifiable({
+        for (final corner in sheet.corners)
+          corner.id: splitWireIds?[corner.id] ?? newId('wire'),
+      });
   final Sheet sheet;
+  final Map<String, String> splitWireIds;
   @override
   Map<String, Object?> toJson() => {
     'type': 'updateSheet',
+    if (splitWireIds.isNotEmpty) 'splitWireIds': splitWireIds,
     'sheet': sheet.toJson(),
   };
 }
@@ -772,7 +792,9 @@ class SetProjectDescription extends EcadCommand {
 }
 
 class AddConnectionCorner extends EcadCommand {
-  const AddConnectionCorner(this.sheetId, this.corner);
+  AddConnectionCorner(this.sheetId, this.corner, {String? splitWireId})
+    : splitWireId = splitWireId ?? newId('wire');
+  final String splitWireId;
   final String sheetId;
   final ConnectionCorner corner;
   @override
@@ -780,11 +802,14 @@ class AddConnectionCorner extends EcadCommand {
     'type': 'addConnectionCorner',
     'sheetId': sheetId,
     'corner': corner.toJson(),
+    'splitWireId': splitWireId,
   };
 }
 
 class UpdateConnectionCorner extends EcadCommand {
-  const UpdateConnectionCorner(this.sheetId, this.corner);
+  UpdateConnectionCorner(this.sheetId, this.corner, {String? splitWireId})
+    : splitWireId = splitWireId ?? newId('wire');
+  final String splitWireId;
   final String sheetId;
   final ConnectionCorner corner;
   @override
@@ -792,6 +817,7 @@ class UpdateConnectionCorner extends EcadCommand {
     'type': 'updateConnectionCorner',
     'sheetId': sheetId,
     'corner': corner.toJson(),
+    'splitWireId': splitWireId,
   };
 }
 
