@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
@@ -12,6 +13,89 @@ Matcher failsWith(String code) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
 
 void main() {
+  test('reshaping preserves each pole despite repeated terminal names', () {
+    final wires = [
+      for (final (id, from, to) in [('up', 'a', 'f'), ('down', 'f', 'b')])
+        Wire(
+          id: id,
+          from: TerminalRef(deviceId: from, portId: 'out'),
+          to: TerminalRef(deviceId: to, portId: 'in'),
+        ),
+    ];
+    final page = Sheet(
+      id: 's',
+      name: 'Fuses',
+      number: '1',
+      devices: [
+        for (final (index, id) in ['a', 'f', 'b'].indexed)
+          syntheticDevice(
+            id: id,
+            kind: DeviceKind.fuse,
+            position: Vec2(200, 100 + 180.0 * index),
+          ),
+      ],
+      wires: wires,
+    );
+    final base = syntheticProject(id: 'p', name: 'Fuses', pages: [page]);
+    final drag = WireSegmentDrag.pick(page, wires.first, const Vec2(200, 190))!;
+    final edit = drag.move(const Vec2(40, 0))!;
+    expect(edit.preview.problem, isNull);
+    final next = replay(base, [UpdateWire(page.id, edit.wire)]);
+    expect(next.pages.single.wires.last, same(wires.last));
+    expect(
+      ProjectFindings(next).changesSince(ProjectFindings(base)).introduced,
+      isEmpty,
+    );
+    for (final project in [base, next, EcadProject.fromJson(next.toJson())]) {
+      final query = ProjectQueries(project);
+      final poles = query.terminals('component_f').items;
+      expect(poles, hasLength(2));
+      expect(poles.first.netId, isNot(poles.last.netId));
+      for (final wire in wires) {
+        final net =
+            query
+                .terminals('component_${wire.from.ownerId}')
+                .items
+                .singleWhere(
+                  (pin) =>
+                      pin.terminalId == 'terminal_${wire.from.ownerId}_out',
+                )
+                .netId!;
+        expect(
+          query.netTerminals(net).items.map((pin) => pin.componentId),
+          unorderedEquals([
+            'component_${wire.from.ownerId}',
+            'component_${wire.to.ownerId}',
+          ]),
+        );
+        final lead = query.netWires(net).items.single;
+        expect(
+          (lead.wireId, lead.from, lead.to),
+          (wire.id, wire.from, wire.to),
+        );
+      }
+    }
+  });
+
+  test('an automatic edge cannot be dragged before explicit conversion', () {
+    final project = terminalProject(const {
+      'a': Vec2(200, 100),
+      'b': Vec2(200, 300),
+    });
+    final sheet = project.pages.single;
+    final edge = AutoConnect.automaticWires(sheet).single;
+    expect(WireSegmentDrag.pick(sheet, edge, const Vec2(200, 200)), isNull);
+    expect(WireEdit.straighten(sheet, edge), isNull);
+    final manual = replay(project, [
+      Connect(sheet.id, from: edge.from, to: edge.to),
+    ]);
+    final page = manual.pages.single;
+    final wire = AutoConnect.wires(page).single;
+    expect(wire.isAutomatic, isFalse);
+    expect(wire.joins(edge.from, edge.to), isTrue);
+    expect(WireSegmentDrag.pick(page, wire, const Vec2(200, 200)), isNotNull);
+  });
+
   test('a connection keeps ordered via points and stable identity', () {
     final p = terminalProject(const {'a': Vec2(100, 100), 'b': Vec2(300, 300)});
     final via = [const Vec2(100, 180), const Vec2(300, 180)];

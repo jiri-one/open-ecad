@@ -138,6 +138,8 @@ Future<EditorController> mountWiring(
               onPlaceDevice: app.placeDevice,
               onConnect: app.connect,
               onDeleteWire: app.deleteWire,
+              onEditWire: app.editWire,
+              onMakeWireManual: app.makeWireManual,
               onPlacementError: app.reportLocalized,
             ),
       ),

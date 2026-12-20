@@ -224,6 +224,15 @@ class _MoveRegion {
   }
 
   Sheet? select(_SelectionMove motion, Device? placement) {
+    if (motion.edit case final edit?) {
+      _wire(edit.original);
+      final ports = index.plan.ports;
+      return connection(
+        edit.wire,
+        ports[edit.wire.from]!,
+        ports[edit.wire.to]!,
+      );
+    }
     final ids = motion.positions.keys.toSet();
     final original = _sheet(ids);
     final moved = SheetRouting(

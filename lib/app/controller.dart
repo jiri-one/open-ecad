@@ -1217,6 +1217,35 @@ class EditorController extends ChangeNotifier {
     ], () => l10n.wireConnected);
   }
 
+  void editWire(EcadProject source, WireEdit edit) {
+    if (!identical(source, project) || !identical(edit.sheet, sheet)) {
+      reportLocalized(() => Msg.schematicPreviewChanged.render());
+      return;
+    }
+    _commitPreview(
+      SchematicPreview(project, sheet.id, [UpdateWire(sheet.id, edit.wire)]),
+      () =>
+          edit.wire.waypoints.isEmpty
+              ? l10n.wireStraightened
+              : l10n.wireReshaped,
+    );
+  }
+
+  void makeWireManual(EcadProject source, Wire wire) {
+    if (!identical(source, project) ||
+        !AutoConnect.automaticWires(sheet).contains(wire)) {
+      reportLocalized(() => Msg.schematicPreviewChanged.render());
+      return;
+    }
+    final command = Connect(sheet.id, from: wire.from, to: wire.to);
+    if (_commitPreview(
+      SchematicPreview(project, sheet.id, [command]),
+      () => l10n.wireMadeManual,
+    )) {
+      select({command.wire.id});
+    }
+  }
+
   void deleteWire(String id) {
     if (!sheet.wires.any((w) => w.id == id)) {
       _setStatus(() => l10n.anAutomaticConnectionCannotBeDeletedAs);

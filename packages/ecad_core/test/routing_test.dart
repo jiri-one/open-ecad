@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 import 'support.dart';
+import 'drag_fixture.dart' show anchoredSheet;
 import 'junction_scene.dart' as junction;
 import 'replay_test.dart' show replay;
 import 'wire_insertion_test.dart' show failsWith;
@@ -159,6 +160,373 @@ EcadProject _staircase({required bool pinned}) => terminalProject(
 );
 
 void main() {
+  group('manual route editing', () {
+    Sheet fixture({
+      List<Vec2> via = const [],
+      List<Device> extra = const [],
+      List<Wire> other = const [],
+    }) => Sheet(
+      id: 's',
+      name: 'Wiring',
+      number: '1',
+      devices: [
+        block('a', const Vec2(100, 200), PortSide.right),
+        block('b', const Vec2(400, 200), PortSide.left),
+        ...extra,
+      ],
+      wires: [
+        _wire(
+          'route',
+          'a',
+          'port',
+          'b',
+          'port',
+          via,
+        ).copyWith(crossSectionMm2: 2.5),
+        ...other,
+      ],
+    );
+
+    Sheet check(WireEdit edit) {
+      final original = syntheticProject(
+        id: 'p',
+        name: 'Bends',
+        pages: [edit.sheet],
+      );
+      final preview = edit.preview;
+      expect(preview.problem, isNull);
+      expect(preview.unverified, isFalse);
+      expect(preview.removed, isEmpty);
+      expect(preview.added, isEmpty);
+      final next = replay(original, [UpdateWire(edit.sheet.id, edit.wire)]);
+      final page = next.pages.single;
+      final wire = page.wires.first;
+      expect(
+        (wire.id, wire.from, wire.to, wire.crossSectionMm2),
+        (edit.original.id, edit.original.from, edit.original.to, 2.5),
+      );
+      final plan = SheetRouting(page);
+      for (final w in page.wires) {
+        expect(plan.route(w).points, preview.routes[w]!.points);
+        expect(plan.route(w).problem, isNull);
+      }
+      _expectSound(plan.route(wire).points, wire, _byId(page.devices));
+      expect(
+        ProjectFindings(
+          next,
+        ).changesSince(ProjectFindings(original)).introduced,
+        isEmpty,
+      );
+      final old = ConnectivityIndex.build(original),
+          current = ConnectivityIndex.build(next);
+      for (final node in old.portNodes.values) {
+        expect(current.net(node), old.net(node));
+      }
+      return page;
+    }
+
+    test(
+      'a transverse move between pins adds two exits and flattens back to one run',
+      () {
+        final sheet = fixture();
+        final wire = sheet.wires.single;
+        final drag = WireSegmentDrag.pick(sheet, wire, const Vec2(217, 200))!;
+        expect(drag.vertical, isFalse);
+        expect(drag.move(const Vec2(70, 0)), isNull);
+        final next = check(drag.move(const Vec2(75, 60))!);
+        final run = SheetRouting(next).route(next.wires.single).points;
+        expect(run, const [
+          Vec2(110, 200),
+          Vec2(120, 200),
+          Vec2(120, 260),
+          Vec2(380, 260),
+          Vec2(380, 200),
+          Vec2(390, 200),
+        ]);
+        final back =
+            WireSegmentDrag.pick(
+              next,
+              next.wires.single,
+              const Vec2(210, 260),
+            )!;
+        final flat = check(back.move(const Vec2(0, -60))!);
+        expect(flat.wires.single.toJson(), wire.toJson());
+        expect(SheetRouting(flat).route(flat.wires.single).points, [
+          run.first,
+          run.last,
+        ]);
+        expect(WireEdit.straighten(flat, flat.wires.single), isNull);
+      },
+    );
+
+    test(
+      'the edited leg keeps the other anchors and the same terminal on a shared exit',
+      () {
+        final branch = _wire('branch', 'a', 'port', 'c', 'port', const [
+          Vec2(120, 200),
+          Vec2(120, 80),
+        ]);
+        final page = fixture(
+          via: const [
+            Vec2(190, 200),
+            Vec2(190, 300),
+            Vec2(300, 300),
+            Vec2(300, 200),
+          ],
+          extra: [block('c', const Vec2(400, 80), PortSide.left)],
+          other: [branch],
+        );
+        final wire = page.wires.first;
+        final old = SheetRouting(page).route(branch).points;
+        final drag = WireSegmentDrag.pick(page, wire, const Vec2(150, 200))!;
+        final next = check(drag.move(const Vec2(-32, 30))!);
+        expect(next.wires.first.waypoints, const [
+          Vec2(120, 230),
+          Vec2(190, 230),
+          Vec2(190, 300),
+          Vec2(300, 300),
+          Vec2(300, 200),
+        ]);
+        expect(next.wires.last, same(branch));
+        expect(SheetRouting(next).route(branch).points, old);
+        final middle = WireSegmentDrag.pick(page, wire, const Vec2(190, 260))!;
+        expect(middle.vertical, isTrue);
+        final side = check(middle.move(const Vec2(40, 18))!);
+        expect(side.wires.first.waypoints, const [
+          Vec2(230, 200),
+          Vec2(230, 300),
+          Vec2(300, 300),
+          Vec2(300, 200),
+        ]);
+        final straight = check(WireEdit.straighten(side, side.wires.first)!);
+        expect(straight.wires.first.waypoints, isEmpty);
+        expect(straight.wires.last, same(branch));
+      },
+    );
+
+    test(
+      'a drag beside a tee keeps its arms and every other wire separate',
+      () {
+        final original = junction.scene(crossing: false);
+        final base = replay(
+          original,
+          JunctionPlacement(original, 'diagram', junction.tee).choices(),
+        );
+        final page = base.pages.single;
+        final arm = page.wires.singleWhere(
+          (w) => w.from == junction.left || w.to == junction.left,
+        );
+        final drag = WireSegmentDrag.pick(page, arm, const Vec2(200, 240))!;
+        final change = drag.move(const Vec2(0, 40))!;
+        expect(change.preview.problem, isNull);
+        final result =
+            replay(base, [UpdateWire(page.id, change.wire)]).pages.single;
+        expect(result.corners.single.toJson(), page.corners.single.toJson());
+        final before = AutoConnect.wires(page);
+        final after = AutoConnect.wires(result);
+        expect(
+          after.map((w) => (w.id, w.from, w.to)),
+          before.map((w) => (w.id, w.from, w.to)),
+        );
+        for (final (i, w) in after.indexed) {
+          final saved = SheetRouting(result).route(w);
+          expect(saved.problem, isNull);
+          if (w.id != arm.id)
+            expect(saved.points, SheetRouting(page).route(before[i]).points);
+        }
+      },
+    );
+
+    test('an earlier bend cannot block an anchor on a later route', () {
+      final base = junction.scene(via: const [Vec2(300, 240)]);
+      final source = base.pages.single;
+      final page = source.copyWith(
+        wires: [
+          source.wires.first,
+          source.wires.last.copyWith(waypoints: const [Vec2(300, 300)]),
+        ],
+      );
+      for (final w in page.wires) {
+        expect(SheetRouting(page).route(w).problem, isNull);
+      }
+      final edit =
+          WireSegmentDrag.pick(
+            page,
+            page.wires.first,
+            const Vec2(200, 240),
+          )!.move(const Vec2(0, 60))!;
+      expect(edit.preview.routes[edit.wire]!.problem, isNull);
+      expect(edit.preview.problem?.code, 'no_route');
+      final original = base.copyWith(pages: [page]);
+      final engine = ProjectEngine(original);
+      expect(
+        () => engine.execute([UpdateWire(page.id, edit.wire)]),
+        failsWith('no_route'),
+      );
+      expect(engine.project, same(original));
+      expect(engine.canUndo, isFalse);
+    });
+
+    test(
+      'an existing obstruction permits a move but cannot excuse a new bad bend',
+      () {
+        final page = fixture(
+          via: const [Vec2(200, 280)],
+          extra: [block('wall', const Vec2(200, 280), PortSide.top)],
+        );
+        final original = syntheticProject(id: 'p', name: 'Wire', pages: [page]);
+        final engine = ProjectEngine(original);
+        final wire = page.wires.single;
+        expect(SheetRouting(page).route(wire).problem?.code, 'no_route');
+        expect(
+          () => engine.execute([
+            UpdateWire(
+              page.id,
+              wire.copyWith(waypoints: const [Vec2(201, 280)]),
+            ),
+          ]),
+          failsWith('no_route'),
+        );
+        expect(engine.project, same(original));
+        engine.execute([
+          MoveDevices(page.id, const {'a': Vec2(100, 220)}),
+        ]);
+        final moved = engine.project.pages.single;
+        expect(
+          SheetRouting(moved).route(moved.wires.single).problem?.code,
+          'no_route',
+        );
+        final repaired = WireEdit.straighten(moved, moved.wires.single)!;
+        expect(repaired.preview.problem, isNull);
+        engine.execute([UpdateWire(page.id, repaired.wire)]);
+        final result = engine.project.pages.single;
+        expect(SheetRouting(result).route(result.wires.single).problem, isNull);
+      },
+    );
+
+    test('new bends cannot exceed the route format limit', () {
+      final via = List.generate(
+        ProjectLimits.maxWaypoints,
+        (i) => Vec2(121.0 + i, 200),
+      );
+      final page = fixture(via: via);
+      final drag =
+          WireSegmentDrag.pick(
+            page,
+            page.wires.single,
+            const Vec2(200.5, 200),
+          )!;
+      final edit = drag.move(const Vec2(0, 50))!;
+      expect(edit.preview.problem?.code, 'invalid_geometry');
+      final base = syntheticProject(id: 'p', name: 'Bends', pages: [page]);
+      final engine = ProjectEngine(base);
+      expect(
+        () => engine.execute([UpdateWire(page.id, edit.wire)]),
+        failsWith('invalid_geometry'),
+      );
+      expect(engine.project, same(base));
+    });
+
+    test('only the part between the picked anchors can change', () {
+      const via = [
+        Vec2(190, 200),
+        Vec2(190, 230),
+        Vec2(190, 270),
+        Vec2(190, 300),
+        Vec2(300, 300),
+        Vec2(300, 200),
+      ];
+      final page = fixture(via: via);
+      final wire = page.wires.first;
+      final middle = WireSegmentDrag.pick(page, wire, const Vec2(195, 250))!;
+      final next = check(middle.move(const Vec2(40, 0))!);
+      expect(next.wires.single.waypoints, [
+        ...via.take(2),
+        const Vec2(230, 230),
+        const Vec2(230, 270),
+        ...via.skip(2),
+      ]);
+      final top = WireSegmentDrag.pick(page, wire, const Vec2(195, 229.9))!;
+      expect(top.move(const Vec2(40, 0))!.wire.waypoints, [
+        const Vec2(230, 200),
+        const Vec2(230, 230),
+        ...via.skip(1),
+      ]);
+    });
+
+    test(
+      'collinear manual anchors bound the chosen span and survive a flattened step',
+      () {
+        const via = [Vec2(170, 200), Vec2(280, 200)];
+        final page = fixture(via: via);
+        final drag =
+            WireSegmentDrag.pick(page, page.wires.first, const Vec2(200, 200))!;
+        final step = check(drag.move(const Vec2(0, 40))!);
+        expect(step.wires.single.waypoints, const [
+          Vec2(170, 200),
+          Vec2(170, 240),
+          Vec2(280, 240),
+          Vec2(280, 200),
+        ]);
+        final back =
+            WireSegmentDrag.pick(
+              step,
+              step.wires.single,
+              const Vec2(200, 240),
+            )!;
+        expect(
+          check(back.move(const Vec2(0, -40))!).wires.single.waypoints,
+          via,
+        );
+      },
+    );
+
+    test(
+      'the picked bend follows the routed detour, with new obstructions checked before committing',
+      () {
+        final sheet = fixture(
+          extra: [block('obstacle', const Vec2(240, 200), PortSide.top)],
+        );
+        final wire = sheet.wires.first;
+        final route = SheetRouting(sheet).route(wire);
+        expect(route.problem, isNull);
+        final points = route.points;
+        final i = Iterable<int>.generate(points.length - 1).firstWhere(
+          (i) =>
+              points[i].x < 240 && points[i + 1].x > 240 && points[i].y != 200,
+        );
+        final y = points[i].y;
+        final drag = WireSegmentDrag.pick(sheet, wire, Vec2(240, y))!;
+        final shift = y < 200 ? -50.0 : 50.0;
+        final after = check(drag.move(Vec2(0, shift))!);
+        expect(
+          after.wires.single.waypoints.map((p) => p.y),
+          contains(y + shift),
+        );
+      },
+    );
+
+    test('a local segment preview ignores distant pinned wires', () {
+      final (sheet, wires) = anchoredSheet(distant: 80);
+      SheetRouting(sheet).prepareMovePreview();
+      for (final w in wires.skip(80)) {
+        w.endpointReads = 0;
+        w.reads = 0;
+      }
+      final drag =
+          WireSegmentDrag.pick(sheet, wires.first, const Vec2(664, 160))!;
+      final preview = drag.move(const Vec2(0, 40))!.preview;
+      expect(preview.problem, isNull);
+      expect(
+        preview.changedRoutes.map((e) => e.key.id),
+        contains(wires.first.id),
+      );
+      for (final w in wires.skip(80)) {
+        expect((w.endpointReads, w.reads), (0, 0));
+      }
+    });
+  });
+
   test('turning a neighbouring body onto an anchor fails atomically', () {
     final s =
         junction

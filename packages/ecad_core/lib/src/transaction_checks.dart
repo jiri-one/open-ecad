@@ -61,7 +61,15 @@ void checkSchematicChanges(
       _checkBodies(previous, sheet, replaced);
     if (replaced) _checkReplacementPorts(previous, sheet, renamedPorts);
     if (sheet.corners.length > 1) _checkCorners(previous, sheet);
-    _checkRoutes(previous, sheet, cut, renamedPorts, replaced, junction);
+    _checkRoutes(
+      previous,
+      sheet,
+      cut,
+      renamedPorts,
+      replaced,
+      junction,
+      connections,
+    );
   }
   if (changed)
     _checkNets(
@@ -114,6 +122,7 @@ void _checkRoutes(
   Map<String, Map<String, String>> renamedPorts,
   bool replaced,
   JunctionResult? junction,
+  Map<String, Wire> connections,
 ) {
   if (sheet.wires.isEmpty) return;
   final old = {
@@ -121,18 +130,33 @@ void _checkRoutes(
   };
   final routing = SheetRouting(sheet);
   final turns = previous != null && _turnedSymbol(previous, sheet);
+  final reshaped = <String>{};
+  if (connections.isNotEmpty) {
+    for (final wire in sheet.wires) {
+      final original = old[wire.id];
+      if (original != null &&
+          connections.containsKey(wire.id) &&
+          _sameEnds(original, wire) &&
+          _changedAnchors(original, wire)) {
+        reshaped.add(wire.id);
+      }
+    }
+  }
   for (final wire in sheet.wires) {
     final original = old[wire.id];
     if (original != null &&
         _sameEnds(original, wire) &&
         !renamedPorts.containsKey(wire.from.ownerId) &&
         !renamedPorts.containsKey(wire.to.ownerId)) {
-      // Turning a wide symbol can also obstruct an unrelated route.
-      if (replaced || turns || _changedAnchors(original, wire)) {
-        final conflict = routing.route(wire).conflict;
-        if (conflict != null &&
-            SheetRouting(previous!).route(original).conflict == null) {
-          throw noRouteAt(conflict);
+      if (replaced ||
+          turns ||
+          reshaped.isNotEmpty ||
+          _changedAnchors(original, wire)) {
+        final problem = routing.route(wire).problem;
+        if (problem != null &&
+            (reshaped.contains(wire.id) ||
+                SheetRouting(previous!).route(original).conflict == null)) {
+          throw problem;
         }
       }
       continue;

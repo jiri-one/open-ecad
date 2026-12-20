@@ -306,6 +306,12 @@
     }
   },
   "connectionCornerInserted": "Connection corner inserted",
+  "makeWireManual": "Convert to manual wire",
+  "wireMadeManual": "Wire converted to manual",
+  "straightenWire": "Straighten wire",
+  "wireStraightened": "Wire straightened",
+  "wireReshaped": "Wire route changed",
+  "dragWireSegment": "Drag a segment perpendicular to the wire. Press Esc to cancel.",
   "wireConnected": "Wire connected",
   "anAutomaticConnectionCannotBeDeletedAs": "An automatic connection cannot be deleted as a manual wire.",
   "wireRemoved": "Wire removed",

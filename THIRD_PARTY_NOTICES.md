@@ -179,6 +179,10 @@ the repository root.
 | Widget `test/templates_test.dart`, `test/project_template_storage_test.dart` | `openecraft/src/app/pages_ui/tests.rs`, `cli/src/tools/templates/tests.rs`, `cli/src/tools/project/tests.rs` | Undoable page template management, local template names, parameter values and creating an independent project |
 | Widget `test/sheet_document_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/document.rs`, `openecraft/src/app/pages_ui/tests.rs` | Inserting and replacing an attached document, undo and the file name in SVG |
 | `test/sheet_profile_test.dart`, Widget `test/sheet_profile_test.dart` | `crates/openecraft-model/src/model/page_types/tests.rs`, `crates/openecraft-api/src/builtin/pages/tests.rs`, `crates/openecraft-analysis/tests/it/check_queries.rs` | Named sheet types, electrical checks and nets on draft pages, incompatible assignments and type removal |
+| `test/routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (261, 1114, 1156, 1179, 1259, 1272) | Flattening steps, keeping branches separate and retaining terminal exits during a segment drag |
+| `test/connect_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` (518, 866) | Keeping terminal identities and poles separate while reshaping a wire |
+| Widget `test/wire_routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (1139), `crates/openecraft-api/src/builtin/drawing/tests.rs` (1202, 1299), `crates/openecraft-canvas/src/editor/tests.rs` (1500, 1525, 1568) | Dragging from an immutable route, keeping both pins attached and straightening one wire across a save |
+| Widget `test/wire_operations_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` (988) | Completing a wire with Enter at a valid pin |
 
 ```text
 MIT License

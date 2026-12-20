@@ -403,6 +403,17 @@ class Wire {
   // A fixed bend can land on the moving lead's axis and look attached after reload.
   final int? fromLeadLimit, toLeadLimit;
   bool get isAutomatic => false;
+  bool get validRouteGeometry {
+    bool validLimit(int? n) => n == null || n >= 0 && n < waypoints.length;
+    return waypoints.length <= ProjectLimits.maxWaypoints &&
+        validLimit(fromLeadLimit) &&
+        validLimit(toLeadLimit) &&
+        waypoints.every(
+          (p) =>
+              p.x.abs() <= ProjectLimits.maxCoordinate &&
+              p.y.abs() <= ProjectLimits.maxCoordinate,
+        );
+  }
 
   (WireEndpoint, WireEndpoint) get orderedEnds =>
       from.orderKey.compareTo(to.orderKey) <= 0 ? (from, to) : (to, from);

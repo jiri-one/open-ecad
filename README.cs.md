@@ -313,6 +313,12 @@ Klávesou **W** zapněte nástroj **Vodič**. Klikněte na první vývod, příp
 lomové body a cílový vývod. Náhled vede až ke kurzoru. **Esc** rozpracovaný
 spoj zruší. Hotový vodič včetně všech lomů vrátíte jediným krokem zpět.
 
+V režimu **Výběr** táhněte úsek ručního vodiče kolmo k jeho směru. Oba
+vývody zůstanou připojené. Klávesou **Esc** úpravu zrušíte. Kliknutím pravým
+tlačítkem na vodič nebo na panelu **Vlastnosti** vyberte **Narovnat vodič**.
+Tím odstraníte ruční lomy. Trasa dál obchází překážky. U automatického
+spoje před tažením zvolte **Převést na ruční vodič**.
+
 Protilehlé vývody se mohou propojit automaticky, pokud je mezi nimi volná
 vodorovná nebo svislá cesta. Ruční vodiče zůstanou připojené i při přesunu
 nebo otočení přístroje. Vodiče vycházejí z vývodů směrem ven a lomí se
@@ -337,7 +343,8 @@ Když nenajde trasu pro nový vodič, hlášení ve stavovém řádku začíná 
 souřadnic. Pokud je na stejném místě několik vývodů, editor vás vyzve
 k výběru jiného vývodu. Příkazový nástroj ohlásí `ambiguous_port`.
 
-Zablokovaný ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF
+Editor odmítne úpravu, která by novou trasu zablokovala nebo vynechala
+lomový bod. Dříve zablokovaný vodič zůstává připojený. Ve schématu, SVG i PDF
 označuje místo problému červený vykřičník. Kliknutím na něj v editoru
 vyberete vodič, i když jeho čára není vidět. Pokud kliknutím zasáhnete
 i další vykřičník nebo čáru jiného vodiče, editor zobrazí upozornění

@@ -528,6 +528,8 @@ class SchematicCanvas extends StatefulWidget {
     this.onPlacementError,
     required this.onConnect,
     required this.onDeleteWire,
+    this.onEditWire,
+    this.onMakeWireManual,
     this.onMoveSelection,
     this.onMoveGraphics,
     this.onCreateGraphic,
@@ -594,6 +596,8 @@ class SchematicCanvas extends StatefulWidget {
   final void Function(WireEndpoint from, WireEndpoint to, List<Vec2> via)
   onConnect;
   final ValueChanged<String> onDeleteWire;
+  final void Function(EcadProject, WireEdit)? onEditWire;
+  final void Function(EcadProject, Wire)? onMakeWireManual;
 
   static const Size pageSize = Size(1100, 780);
   static const double gridSpacing = 10;
@@ -717,7 +721,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   SelectionIndex get _selection =>
-      _previewPositions.isEmpty && _gripVisual == null
+      _previewPositions.isEmpty && _gripVisual == null && _wireEdit == null
           ? _scene.selection
           : _previewIndex ??= _scene.selection.preview(
             _displayPositions(_selectionPreview),
@@ -726,6 +730,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
             rotated: _turned?.selection,
             sheet: widget.sheet,
           );
+  WireSegmentDrag? _wireDrag;
+  WireEdit? _wireEdit;
   String? _hoverWire;
   String? _hoverInfoDevice;
   Offset? _hoverLocal;
@@ -752,6 +758,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   final _middleDoubleClick = MiddleButtonDoubleClick();
   bool _panZoomActive = false;
   bool get _hasPendingEdit =>
+      _wireDrag != null ||
       _activeGrip != null ||
       _keyboardStart != null ||
       _drawingPoints.isNotEmpty ||
@@ -901,6 +908,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
     if (oldWidget.mode != widget.mode ||
         oldWidget.readOnly != widget.readOnly ||
+        _wireDrag != null &&
+            !setEquals(oldWidget.selectedIds, widget.selectedIds) &&
+            widget.selectedIds.singleOrNull != _wireDrag!.wire.id ||
         (_dragLabel != null || _nudgeKey != null || _activeGrip != null) &&
             !setEquals(oldWidget.selectedIds, widget.selectedIds) ||
         _pendingSplit != null &&
@@ -970,6 +980,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   MovePreview? get _selectionPreview {
+    if (_wireEdit case final edit?) return edit.preview;
     if (!_previewPositions.keys.any((id) => !_scene.graphics.containsKey(id))) {
       return null;
     }
@@ -1378,8 +1389,15 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return hits.items;
   }
 
-  List<SelectionTarget> _hits(Offset point) =>
-      _selection.hits(point, 5 / _zoom, wireTolerance: 7 / _zoom);
+  // Rounding to a pixel must not turn a wire drag into a device move.
+  double get _wireEndTolerance => math.min(3, 1.5 / _zoom);
+
+  List<SelectionTarget> _hits(Offset point) => _selection.hits(
+    point,
+    5 / _zoom,
+    wireTolerance: 7 / _zoom,
+    wireEndTolerance: _wireEndTolerance,
+  );
 
   String? _deviceAt(Offset point) =>
       _hits(point)
@@ -1586,6 +1604,19 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     );
     final id =
         label?.owner ?? chosen.firstOrNull?.id ?? targets.firstOrNull?.id;
+    final wire =
+        chosen.isEmpty && targets.where((t) => t.route != null).length > 1
+            ? null
+            : _scene.wires[id];
+    final source = widget.project;
+    final manual =
+        source != null &&
+        wire?.isAutomatic == true &&
+        widget.onMakeWireManual != null;
+    final straighten =
+        source == null || wire == null || widget.onEditWire == null
+            ? null
+            : WireEdit.straighten(widget.sheet, wire);
     final restack =
         label == null &&
         id != null &&
@@ -1600,7 +1631,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         widget.onMirror != null &&
         (mode == CanvasMode.place || _scene.devices.containsKey(id));
     final reset = label?.hasAnchor(widget.sheet) ?? false;
-    if (!restack &&
+    if (!manual &&
+        straighten == null &&
+        !restack &&
         !mirror &&
         !reset &&
         label?.part != LabelPart.pin &&
@@ -1617,6 +1650,10 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         overlay.size,
       ),
       items: [
+        if (manual)
+          PopupMenuItem(value: 'manual', child: Text(l10n.makeWireManual)),
+        if (straighten != null)
+          PopupMenuItem(value: 'straighten', child: Text(l10n.straightenWire)),
         if (restack) ...[
           PopupMenuItem(value: 'front', child: Text(l10n.bringToFront)),
           PopupMenuItem(value: 'back', child: Text(l10n.sendToBack)),
@@ -1651,7 +1688,12 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         !setEquals(selection, widget.selectedIds)) {
       return;
     }
-    if ((action == 'front' || action == 'back') && id != null) {
+    if (action == 'manual' && wire != null) {
+      widget.onMakeWireManual?.call(source!, wire);
+    } else if (action == 'straighten' && straighten != null) {
+      if (!selection.contains(wire!.id)) widget.onSelectionChanged({wire.id});
+      widget.onEditWire?.call(source!, straighten);
+    } else if ((action == 'front' || action == 'back') && id != null) {
       if (!selection.contains(id)) widget.onSelectionChanged({id});
       widget.onRestack?.call(action == 'front');
     } else if (action == 'mirror') {
@@ -1866,6 +1908,54 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       if (_selection[label.owner] case final owner?) targets.insert(0, owner);
     }
     final additive = HardwareKeyboard.instance.isShiftPressed;
+    if (!additive &&
+        !widget.readOnly &&
+        widget.project != null &&
+        widget.onEditWire != null) {
+      final selected = widget.selectedIds.singleOrNull;
+      var target =
+          targets.singleOrNull ??
+          targets.where((item) => item.id == selected).firstOrNull;
+      if (target == null &&
+          targets.any((item) => item.kind == SelectionKind.device) &&
+          !targets.any(
+            (item) =>
+                item.origin != null && widget.selectedIds.contains(item.id),
+          )) {
+        final ends =
+            targets
+                .where((item) => item.hitWireEnd(world, _wireEndTolerance))
+                .toList();
+        if (ends.length > 1 ||
+            ends.any((item) => widget.selectedIds.contains(item.id))) {
+          _choices = targets;
+          _extendChoice = false;
+          _lastDeviceTap = null;
+          return;
+        }
+        target = ends.singleOrNull;
+      }
+      final wire = _scene.wires[target?.id];
+      if (wire != null &&
+          (wire.id == selected || !widget.selectedIds.contains(wire.id))) {
+        if (wire.id != selected && targets.length == 1) {
+          widget.onSelectionChanged({wire.id});
+        }
+        if (targets.length > 1) {
+          _choices = targets;
+          _extendChoice = false;
+        }
+        _lastDeviceTap = null;
+        if (!_warningAt(target!, world)) {
+          _wireDrag = WireSegmentDrag.pick(
+            widget.sheet,
+            wire,
+            Vec2(world.dx, world.dy),
+          );
+        }
+        return;
+      }
+    }
     if (targets.length > 1) {
       _choices = targets;
       _extendChoice = additive;
@@ -2035,6 +2125,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   void _resetMove() {
+    _wireDrag = null;
+    _wireEdit = null;
     _previewPositions = {};
     _movePreview = null;
     _previewIndex = null;
@@ -2139,6 +2231,18 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _reportCursor(Vec2(world.dx, world.dy));
     setState(() {
       _pointerWorld = world;
+      if (_wireDrag case final drag?) {
+        if ((event.localPosition - _downLocal!).distance < 3 &&
+            _wireEdit == null) {
+          return;
+        }
+        _wireEdit = drag.move(_drawingPoint(world - _downWorld!));
+        if (_wireEdit != null && !widget.selectedIds.contains(drag.wire.id)) {
+          widget.onSelectionChanged({drag.wire.id});
+        }
+        _previewIndex = null;
+        return;
+      }
       if (_activeGrip case (final original, final grip)) {
         final shift = world - _downWorld!;
         final delta =
@@ -2237,7 +2341,11 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _tapDevice = null;
     final choices = _choices;
     _choices = const [];
-    if (_activeGrip case (final original, _)) {
+    if (_wireEdit case final edit?) {
+      if (event is PointerUpEvent) {
+        widget.onEditWire?.call(widget.project!, edit);
+      }
+    } else if (_activeGrip case (final original, _)) {
       final changed = _drawingPreview;
       _clearGrip();
       if (changed != null &&
@@ -2862,6 +2970,11 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   MouseCursor get _cursor {
+    if (_wireDrag case final drag?) {
+      return drag.vertical
+          ? SystemMouseCursors.resizeLeftRight
+          : SystemMouseCursors.resizeUpDown;
+    }
     if (widget.pastePreview != null) return SystemMouseCursors.precise;
     if (_drag == _DragKind.pan) return SystemMouseCursors.grabbing;
     if (_linkCursor) {
