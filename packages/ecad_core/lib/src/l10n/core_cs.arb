@@ -323,7 +323,6 @@
   "oneFieldRequired": "Zadejte právě jedno z polí {fields}.",
   "missingField": "V objektu „{context}“ chybí pole {key}.",
   "fieldIntegerRange": "Pole {key} musí obsahovat celé číslo od {min} do {max}.",
-  "invalidWiringEndpoint": "Neznámý koncový bod nebo bod, ke kterému nelze připojit vodič.",
   "tooManyOverlaps": "Na montážní ploše {layoutId} se překrývá příliš mnoho dvojic komponent.",
   "resultSizeLimit": "Položka výsledku překračuje povolenou velikost.",
   "responseSizeLimit": "Odpověď překračuje 1 MiB.",

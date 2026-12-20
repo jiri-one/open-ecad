@@ -11,7 +11,6 @@ import 'protocol.dart';
 import '../read_tools.dart';
 import 'schemas.dart';
 
-const _maxRequest = 64 * 1024;
 const _queueSize = 8;
 const _timeout = Duration(seconds: 10);
 typedef _Loader = Future<EcadProject> Function();
@@ -166,7 +165,8 @@ Stream<Json> _messages() {
         while (start < chunk.length) {
           final newline = chunk.indexOf(10, start);
           final end = newline == -1 ? chunk.length : newline;
-          if (!oversized && buffer.length + end - start > _maxRequest) {
+          if (!oversized &&
+              buffer.length + end - start > ProjectReadTools.maxRequestBytes) {
             oversized = true;
             buffer.clear();
             sink.add(

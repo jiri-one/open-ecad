@@ -968,7 +968,6 @@
       }
     }
   },
-  "invalidWiringEndpoint": "Unknown or non-wiring endpoint.",
   "tooManyOverlaps": "Too many overlapping component pairs on mounting layout {layoutId}.",
   "@tooManyOverlaps": {
     "placeholders": {

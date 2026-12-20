@@ -335,7 +335,7 @@ final tools = {
     ),
     Tool(
       'get_net',
-      'List all ports on the same electrical net across sheets. Select by endpoint or designation (e.g. -Q1:2 or a continuation label). sheetId scopes only the lookup.',
+      'List all ports on the same electrical net across sheets. Select by endpoint or designation (e.g. -Q1:2 or a continuation label). sheetId scopes only the lookup. Sort by full designation, then endpoint ID, with unnamed corners last.',
       optional: {
         'sheetId': _lookupId,
         'endpoint': _endpointInput,
@@ -346,7 +346,7 @@ final tools = {
     ),
     Tool(
       'list_findings',
-      'List current findings on a structurally valid project. Filters combine. Compare the structured key across revisions, preserving duplicates. Location fields may change independently. Use validate for structural errors.',
+      'List current findings on a structurally valid project. Project-wide findings come first, then sheets in drawing order. Each group sorts by code, stable key IDs and current IDs. Filters combine before paging. Compare the structured key across revisions, preserving duplicates. Location fields may change independently. Use validate for structural errors.',
       optional: {
         'sheetId': _lookupId,
         'code': _lookupId,

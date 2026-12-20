@@ -138,6 +138,7 @@ typedef MarkerOccurrence =
       String? netId,
     });
 
+/// Unknown IDs are tolerated because editor selections can outlive an edit.
 class ProjectQueries {
   ProjectQueries(this._project) {
     requireValidProject(_project);
@@ -202,6 +203,12 @@ class ProjectQueries {
     for (final row in _bom.articles)
       if (row.articleId != null) row.articleId!: row,
   };
+
+  bool hasBomRow(String rowKey) =>
+      _bom.articles.any((row) => row.rowKey == rowKey);
+  bool hasNet(String netId) => _nets.wires.containsKey(netId);
+  bool hasMarker(String markerId) => _markers.containsKey(markerId);
+  Device? deviceById(String deviceId) => _devices[deviceId]?.device;
 
   QueryPage<ComponentUse> components({
     String? componentId,

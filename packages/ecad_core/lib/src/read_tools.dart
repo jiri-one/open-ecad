@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
+import 'dart:math';
 
 import 'assistant_actions.dart';
 import 'engine.dart';
@@ -13,8 +14,10 @@ import 'sheet_routing.dart';
 import 'validation.dart';
 
 class ProjectReadTools {
-  ProjectReadTools(this.project);
+  ProjectReadTools(this.project, {this.maxPageBytes});
 
+  static const maxRequestBytes = 64 * 1024;
+  final int? maxPageBytes;
   final EcadProject project;
   late final Json identity = Map.unmodifiable({
     'documentId': project.id,
@@ -26,6 +29,70 @@ class ProjectReadTools {
   late final _resolver = ProjectResolver(ProjectEngine(project).project);
   late final _queries = ProjectQueries(project);
   late final _diagnostics = validateProject(project);
+  late final _terminals = {
+    for (final c in project.components)
+      for (final t in c.electrical?.terminals ?? const <ComponentTerminal>[])
+        t.id,
+  };
+  late final _corners = {
+    for (final sheet in project.pages)
+      for (final corner in sheet.corners) corner.id: corner,
+  };
+
+  void _checkIds(Map<String, Object> args) {
+    void require(String id, bool exists, String code) {
+      if (!exists) throw EcadException(Msg.missingId(id), code: code);
+    }
+
+    for (final MapEntry(key: field, value: id) in args.entries) {
+      if (id is! String) continue;
+      switch (field) {
+        case 'componentId':
+          require(
+            id,
+            _resolver.components.containsKey(id),
+            'missing_component',
+          );
+        case 'articleId':
+          require(id, _resolver.articles.containsKey(id), 'missing_article');
+        case 'stripId':
+          require(id, project.terminalStripById(id) != null, 'missing_strip');
+        case 'rowKey':
+          require(id, _queries.hasBomRow(id), 'missing_bom_row');
+        case 'deviceId':
+        case 'exceptDeviceId':
+          require(id, _queries.deviceById(id) != null, 'missing_device');
+        case 'terminalId':
+        case 'exceptTerminalId':
+          require(id, _terminals.contains(id), 'missing_terminal');
+        case 'netId':
+          require(id, _queries.hasNet(id), 'missing_net');
+        case 'linkId':
+          require(id, _resolver.links.containsKey(id), 'missing_link');
+        case 'fromMarkerId':
+          require(id, _queries.hasMarker(id), 'missing_marker');
+      }
+    }
+    switch (args['endpoint']) {
+      case TerminalRef(:final deviceId, :final portId):
+        final device = _queries.deviceById(deviceId);
+        require(deviceId, device != null, 'missing_device');
+        require(
+          portId,
+          _resolver.port(device!, portId) != null,
+          'missing_port',
+        );
+      case CornerRef(:final cornerId, :final portId):
+        require(cornerId, _corners.containsKey(cornerId), 'missing_corner');
+        require(
+          portId,
+          _corners[cornerId]!.direction(portId) != null,
+          'missing_port',
+        );
+      case ContinuationRef(:final markerId):
+        require(markerId, _queries.hasMarker(markerId), 'missing_marker');
+    }
+  }
 
   Json call(String name, [Object? arguments = const <String, Object>{}]) {
     final tool = tools[name];
@@ -60,14 +127,24 @@ class ProjectReadTools {
     };
     final sheetId = args['sheetId'] as String?;
     final sheet = sheetId == null ? null : _resolver.requireSheet(sheetId);
+    _checkIds(args);
     final window = QueryWindow(offset: offset, limit: limit);
     Json page<T>(QueryPage<T> source, Json Function(T) encode) {
       final items = <Json>[];
       // MCP also sends an escaped text copy of the structured result.
       var remaining = 256 * 1024;
+      if (maxPageBytes case final bytes?) {
+        final envelope = jsonEncode({
+          ...result,
+          'items': const <Json>[],
+          'nextOffset': offset + source.items.length,
+        });
+        remaining = min(remaining, bytes - utf8.encode(envelope).length);
+      }
       var next = source.nextOffset;
       for (final item in source.items) {
         final row = encode(item);
+        if (items.isNotEmpty && maxPageBytes != null) remaining--;
         if ((remaining -= utf8.encode(jsonEncode(row)).length) < 0) {
           if (items.isEmpty) {
             throw const EcadException(
@@ -109,7 +186,8 @@ class ProjectReadTools {
         result['sheetId'] = sheet!.id;
         rows = _items(sheet);
       case 'list_ports':
-        rows = _ports(sheet == null ? project.pages : [sheet]);
+        final ports = _ports(sheet == null ? project.pages : [sheet]);
+        return page(QueryPage.fromRows(project, window, ports), _portJson);
       case 'get_net':
         final endpoint =
             args['endpoint'] as WireEndpoint? ??
@@ -123,12 +201,13 @@ class ProjectReadTools {
         if (node == null ||
             (sheet != null &&
                 !SheetRouting(sheet).ports.containsKey(endpoint))) {
-          throw const EcadException(
-            Msg.invalidWiringEndpoint,
-            code: 'invalid_port',
-          );
+          rows = const [];
+        } else {
+          final ports =
+              _ports(project.pages, net: index.net(node)).toList()
+                ..sort(_comparePorts);
+          return page(QueryPage.fromRows(project, window, ports), _portJson);
         }
-        rows = _ports(project.pages, net: index.net(node));
       case 'list_findings':
         return page(
           _queries.findings(
@@ -334,22 +413,11 @@ class ProjectReadTools {
     }
   }
 
-  Iterable<Json> _ports(
+  Iterable<_Port> _ports(
     Iterable<Sheet> sheets, {
     Set<ElectricalNode>? net,
   }) sync* {
     for (final sheet in sheets) {
-      Json port(
-        WireEndpoint ref,
-        WireTerminal geometry, {
-        bool connectable = true,
-      }) => {
-        'sheetId': sheet.id,
-        'endpoint': ref.toJson(),
-        'position': geometry.point.toJson(),
-        'direction': geometry.direction.toJson(),
-        'connectable': connectable,
-      };
       for (final device in sheet.devices) {
         final designation = _resolver.fullDesignation(
           _resolver.components[device.componentId]!,
@@ -357,14 +425,14 @@ class ProjectReadTools {
         for (final p in _resolver.ports(device)) {
           if (net != null && (!p.connectable || !net.contains(p.node)))
             continue;
-          yield {
-            ...port(p.ref, p.geometry, connectable: p.connectable),
-            'componentId': device.componentId,
-            'terminalId': p.node.terminalId,
-            'label': p.label,
-            'designation': '$designation:${p.label}',
-            'signal': p.signal,
-          };
+          yield (
+            sheetId: sheet.id,
+            ref: p.ref,
+            geometry: p.geometry,
+            symbol: p,
+            linkId: null,
+            designation: '$designation:${p.label}',
+          );
         }
       }
       final routing = SheetRouting(sheet);
@@ -372,23 +440,66 @@ class ProjectReadTools {
         if (net != null && !net.contains(ElectricalNode.link(marker.linkId)))
           continue;
         final ref = ContinuationRef(markerId: marker.id);
-        yield {
-          ...port(ref, routing.ports[ref]!),
-          'linkId': marker.linkId,
-          'designation': _resolver.links[marker.linkId]!.label,
-        };
+        yield (
+          sheetId: sheet.id,
+          ref: ref,
+          geometry: routing.ports[ref]!,
+          symbol: null,
+          linkId: marker.linkId,
+          designation: _resolver.links[marker.linkId]!.label,
+        );
       }
       for (final corner in sheet.corners) {
         if (net != null && !net.contains(ElectricalNode.corner(corner.id)))
           continue;
         for (final id in ConnectionCorner.portIds) {
           final ref = CornerRef(cornerId: corner.id, portId: id);
-          yield port(ref, routing.ports[ref]!);
+          yield (
+            sheetId: sheet.id,
+            ref: ref,
+            geometry: routing.ports[ref]!,
+            symbol: null,
+            linkId: null,
+            designation: null,
+          );
         }
       }
     }
   }
 }
+
+typedef _Port =
+    ({
+      String sheetId,
+      WireEndpoint ref,
+      WireTerminal geometry,
+      ResolvedPort? symbol,
+      String? linkId,
+      String? designation,
+    });
+
+int _comparePorts(_Port a, _Port b) {
+  if (a.designation == null && b.designation != null) return 1;
+  if (b.designation == null && a.designation != null) return -1;
+  final order = (a.designation ?? '').compareTo(b.designation ?? '');
+  return order != 0 ? order : a.ref.orderKey.compareTo(b.ref.orderKey);
+}
+
+Json _portJson(_Port p) => {
+  'sheetId': p.sheetId,
+  'endpoint': p.ref.toJson(),
+  'position': p.geometry.point.toJson(),
+  'direction': p.geometry.direction.toJson(),
+  'connectable': p.symbol?.connectable ?? true,
+  if (p.designation != null) 'designation': p.designation,
+  if (p.linkId != null) 'linkId': p.linkId,
+  if (p.symbol case final symbol?) ...{
+    'componentId': symbol.node.componentId,
+    'terminalId': symbol.node.terminalId,
+    'label': symbol.label,
+    'signal': symbol.signal,
+  },
+};
 
 Json _occurrence(SchematicOccurrence r) => {
   'sheetId': r.sheetId,

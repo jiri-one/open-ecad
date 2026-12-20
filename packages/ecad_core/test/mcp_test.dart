@@ -192,6 +192,13 @@ void main() {
           result['message'],
           Msg.sheetDoesNotExist('missing').render(language ?? 'cs'),
         );
+        final missing = await client.call('list_occurrences', {
+          'componentId': 'missing',
+        }, 'missing_component');
+        expect(
+          missing['message'],
+          Msg.missingId('missing').render(language ?? 'cs'),
+        );
         final findings = await client.pages('list_findings', {
           'sheetId': 'sheet_control',
           'code': 'unconnected_port',
@@ -365,9 +372,9 @@ void main() {
         'sheetId': sheet.id,
       });
       expect(net.map((p) => p['designation']), [
+        '-K1:13',
         '-K1:A1',
         'SIGNAL-A',
-        '-K1:13',
         'SIGNAL-A',
       ]);
       expect(await client.pages('get_net', {'designation': 'K1:a1'}), net);
@@ -445,7 +452,7 @@ void main() {
     final duplicates = await client.pages('list_findings', {
       'code': 'duplicate_connection',
     });
-    expect(duplicates.map((r) => r['wireId']), ['reverse', 'copy']);
+    expect(duplicates.map((r) => r['wireId']), ['reverse', 'wire_coil']);
     expect(duplicates.first['key'], duplicates.last['key']);
     expect(duplicates.first['key'], {
       'code': 'duplicate_connection',
@@ -577,11 +584,146 @@ void main() {
           })).single;
       expect(target['sheetId'], 'sheet_contact');
       expect(target['netId'], pin['netId']);
-      expect(
-        await client.pages('list_net_wires', {'netId': 'missing'}),
-        isEmpty,
-      );
       await client.close();
+    },
+  );
+
+  test(
+    'unknown identifiers fail while incompatible existing IDs give an empty page',
+    () async {
+      final client = await start();
+      for (final (tool, args, code) in <(String, Json, String)>[
+        ('list_components', {'componentId': 'missing'}, 'missing_component'),
+        ('list_components', {'stripId': 'missing'}, 'missing_strip'),
+        ('list_components', {'articleId': 'missing'}, 'missing_article'),
+        ('list_components', {'rowKey': 'missing'}, 'missing_bom_row'),
+        (
+          'list_occurrences',
+          {..._component, 'exceptDeviceId': 'missing'},
+          'missing_device',
+        ),
+        ('list_cross_references', {'deviceId': 'missing'}, 'missing_device'),
+        ('list_mounting', {'componentId': 'missing'}, 'missing_component'),
+        ('list_terminals', {'componentId': 'missing'}, 'missing_component'),
+        (
+          'list_wiring_ports',
+          {..._component, 'terminalId': 'missing'},
+          'missing_terminal',
+        ),
+        (
+          'list_net_terminals',
+          {..._net, 'exceptTerminalId': 'missing'},
+          'missing_terminal',
+        ),
+        (
+          'list_net_wires',
+          {..._net, 'terminalId': 'missing'},
+          'missing_terminal',
+        ),
+        ('list_net_terminals', {'netId': 'terminal_a1'}, 'missing_net'),
+        ('list_net_wires', {'netId': 'missing'}, 'missing_net'),
+        ('list_continuations', {'linkId': 'missing'}, 'missing_link'),
+        ('list_continuations', {'fromMarkerId': 'missing'}, 'missing_marker'),
+        (
+          'get_net',
+          {
+            'endpoint': {
+              'kind': 'corner',
+              'cornerId': 'missing',
+              'portId': 'a',
+            },
+          },
+          'missing_corner',
+        ),
+        (
+          'get_net',
+          {
+            'endpoint': {
+              'kind': 'symbol',
+              'deviceId': 'missing',
+              'portId': 'a1',
+            },
+          },
+          'missing_device',
+        ),
+        (
+          'get_net',
+          {
+            'endpoint': {
+              'kind': 'symbol',
+              'deviceId': 'dev_coil',
+              'portId': 'missing',
+            },
+          },
+          'missing_port',
+        ),
+        (
+          'get_net',
+          {
+            'endpoint': {'kind': 'continuation', 'markerId': 'missing'},
+          },
+          'missing_marker',
+        ),
+      ]) {
+        await client.call(tool, args, code);
+      }
+      for (final (tool, args) in <(String, Json)>[
+        ('list_components', {..._component, 'articleId': 'article_material'}),
+        ('list_occurrences', {'componentId': 'material_run'}),
+        (
+          'list_wiring_ports',
+          {'componentId': 'material_spare', 'terminalId': 'terminal_a1'},
+        ),
+        ('list_net_wires', {..._net, 'terminalId': 'terminal_a2'}),
+        (
+          'list_continuations',
+          {'linkId': 'link_earth', 'fromMarkerId': 'marker_a'},
+        ),
+        (
+          'get_net',
+          {
+            'sheetId': 'sheet_contact',
+            'endpoint': {
+              'kind': 'symbol',
+              'deviceId': 'dev_coil',
+              'portId': 'a1',
+            },
+          },
+        ),
+      ]) {
+        expect(await client.pages(tool, args), isEmpty, reason: tool);
+      }
+      await client.close();
+    },
+  );
+
+  test(
+    'net pages use full designation and endpoint IDs across reordered sheets',
+    () async {
+      final client = await start();
+      final expected = await client.pages('get_net', {
+        'designation': 'SIGNAL-A',
+      });
+      await client.close();
+      await file.writeAsString(
+        jsonEncode(project.copyWith(pages: project.pages.reversed.toList())),
+      );
+      final reordered = await start();
+      expect(
+        await reordered.pages('get_net', {'designation': '-K1:A1'}),
+        expected,
+      );
+      expect(expected.map((p) => p['designation']), [
+        '-K1:13',
+        '-K1:A1',
+        'SIGNAL-A',
+        'SIGNAL-A',
+      ]);
+      expect(expected.skip(2).map((p) => p['endpoint']['markerId']), [
+        'marker_a',
+        'marker_b',
+      ]);
+      await reordered.close();
     },
   );
 
