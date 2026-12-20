@@ -63,7 +63,8 @@ requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
-references and drawing test scenarios are adapted from OpenECraft commit
+references, main occurrence selection and drawing test scenarios are adapted
+from OpenECraft commit
 `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -71,6 +72,14 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `lib/src/engine.dart` | `crates/openecraft-design/src/placement_ops.rs` · `set_main` | Change only the affected main occurrence flags |
+| `test/component_occurrences_test.dart` | `crates/openecraft-analysis/tests/it/placements.rs` · `a_device_with_a_chosen_main_function_has_no_finding_of_two`, `both_indexes_file_an_auxiliary_function_alike` | Unique main occurrence across sheets and lookups |
+| `test/component_occurrences_test.dart` | `crates/openecraft-analysis/tests/it/placements.rs` · `nets_stay_the_same_after_the_main_role_moved` | Preserve wiring and terminal warnings during role changes |
+| `lib/src/validation.dart`, `test/component_occurrences_test.dart` | `crates/openecraft-model/src/placements/tests.rs` · `a_link_that_does_not_hold_says_why`, `crates/openecraft-analysis/tests/it/placements.rs` · `a_link_takes_the_function_of_the_same_device_only` | Identify invalid references to functions and terminals |
+| `test/component_occurrences_test.dart` | `crates/openecraft-analysis/tests/it/placements.rs` · `values_of_a_placement_are_those_of_its_function`, `a_placement_joins_no_nets` | Shared terminal data and reference drawings outside the wiring graph |
+| `test/component_occurrences_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` · `poles_drawn_one_by_one_are_one_device` | One installed piece for separately drawn poles |
+| `test/component_occurrences_test.dart` | `crates/openecraft-api/src/builtin/devices/tests.rs` · `list_placements_names_the_representation_type_of_every_place_of_a_device`, `physical_devices_without_a_schematic_or_extras_remain_listed` | Occurrence modes and inventory after removing the last drawing |
+| `test/component_occurrences_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/history.rs` · `a_step_that_swaps_two_device_tags_is_undone_and_redone`, `crates/openecraft-api/src/builtin/devices/tests.rs` · `renaming_the_device_takes_every_function_part_and_panel_item_along` | Stable function, part and placement ownership through a designation swap |
 | `lib/src/catalog.dart` | `crates/openecraft-model/src/symbols.rs` · `builtin` | Library key lookup |
 | `lib/src/device_kind.dart`, `lib/src/catalog.dart` | `crates/openecraft-model/src/parts.rs` · `kind_of_symbol`, `crates/openecraft-model/src/functions.rs` · `default_for_symbol` | Function classification, pole pairs and switched neutral in the IEC catalogue |
 | `lib/src/catalog.dart` | `crates/openecraft-model/src/symlib.rs` · `usage_counts` | Count occurrences on all sheets |
