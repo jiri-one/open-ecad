@@ -1657,6 +1657,85 @@ void main() {
   );
 
   test(
+    'validate identifies every invalid function terminal and port in both languages',
+    () async {
+      final piece = project.components.first;
+      final model = piece.electrical!;
+      final page = project.pages[1];
+      final reference = page.devices.last;
+      final symbol = reference.symbol as BuiltinSymbolSpec;
+      final invalid = project.copyWith(
+        components: [
+          piece.copyWith(
+            electrical: model.copyWith(
+              functions: [
+                model.functions.first.copyWith(
+                  terminalIds: [
+                    ...model.functions.first.terminalIds,
+                    'missing_one',
+                    'missing_two',
+                  ],
+                ),
+                ...model.functions.skip(1),
+              ],
+            ),
+          ),
+          ...project.components.skip(1),
+        ],
+        pages: [
+          project.pages.first,
+          page.copyWith(
+            devices: [
+              page.devices.first,
+              reference.copyWith(
+                symbol: symbol.copyWith(
+                  bindings: {'a1': 'wrong_one', 'a2': 'wrong_two'},
+                ),
+              ),
+            ],
+          ),
+          ...project.pages.skip(2),
+        ],
+      );
+      await file.writeAsString(jsonEncode(invalid));
+      for (final language in ['cs', 'en']) {
+        final client = await start(language: language);
+        final rows = await client.pages('validate');
+        final errors = rows.where(
+          (r) =>
+              r['code'] == 'invalid_function_terminals' ||
+              r['code'] == 'invalid_port_binding',
+        );
+        expect(
+          errors.map((r) => r['parameters']),
+          unorderedEquals([
+            {'terminalId': 'missing_one'},
+            {'terminalId': 'missing_two'},
+            {'terminalId': 'wrong_one', 'portId': 'a1'},
+            {'terminalId': 'wrong_two', 'portId': 'a2'},
+          ]),
+        );
+        for (final row in errors) {
+          expect(row['functionId'], reference.functionId);
+          expect(row['componentId'], piece.id);
+          final terminal = row['parameters']['terminalId'] as String;
+          final port = row['parameters']['portId'] as String?;
+          if (port != null) {
+            expect(row['deviceId'], reference.id);
+            expect(row['sheetId'], page.id);
+          }
+          final text =
+              port == null
+                  ? Msg.unknownFunctionTerminal(terminal)
+                  : Msg.invalidFunctionPortBinding(port, terminal);
+          expect(row['message'], text.render(language));
+        }
+        await client.close();
+      }
+    },
+  );
+
+  test(
     'validate reports structural errors even when the editor cannot open a project',
     () async {
       final invalid = project.copyWith(

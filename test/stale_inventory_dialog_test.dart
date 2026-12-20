@@ -2,6 +2,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/widgets/inventory.dart';
 import 'package:open_ecad/widgets/occurrence_dialog.dart';
@@ -48,6 +49,46 @@ class _Persistence extends ProjectPersistence {
 }
 
 void main() {
+  for (final surface in [false, true]) {
+    testWidgets(
+      'inventory protects a ${surface ? 'surface' : 'placement'} without a mounting view',
+      (tester) async {
+        final seed = _project();
+        final project = seed.copyWith(
+          pages: [Sheet(id: 'empty', name: 'Empty', number: '1')],
+          mountingLayouts: [
+            seed.mountingLayouts.single.copyWith(
+              surfaceComponentId: surface ? 'component' : null,
+              placements: [
+                if (!surface)
+                  const MountingPlacement(
+                    id: 'mounted',
+                    componentId: 'component',
+                    centerMm: Vec2(50, 50),
+                  ),
+              ],
+            ),
+          ],
+        );
+        final app = EditorController(
+          initialProject: project,
+          persistence: _Persistence(),
+        );
+        addTearDown(app.dispose);
+        await tester.pumpWidget(
+          MaterialApp(home: Scaffold(body: InventoryPanel(app: app))),
+        );
+        expect(app.bom.components.single.hasRepresentation, isFalse);
+        await tester.tap(find.byType(PopupMenuButton<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.deleteUnusedComponent));
+        await tester.pumpAndSettle();
+        expect(app.status, l10n.componentStillUsedInADrawingMounting);
+        expect(app.project, same(project));
+      },
+    );
+  }
+
   for (final mounting in [false, true]) {
     testWidgets(
       'a pending ${mounting ? 'placement' : 'assignment'} cannot edit a replacement document',

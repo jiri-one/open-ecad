@@ -295,6 +295,19 @@ class ProjectResolver {
   DeviceOccurrence? mainOccurrence(String componentId) =>
       _mainOccurrences[componentId];
 
+  bool componentInUse(String componentId) =>
+      sheets.values.any(
+        (sheet) => sheet.devices.any((d) => d.componentId == componentId),
+      ) ||
+      layouts.values.any(
+        (layout) =>
+            layout.surfaceComponentId == componentId ||
+            layout.placements.any((p) => p.componentId == componentId),
+      ) ||
+      components.values.any(
+        (c) => c.procurement.includedInComponentId == componentId,
+      );
+
   DeviceOccurrence? schematicOccurrence(
     String componentId, {
     String? terminalId,

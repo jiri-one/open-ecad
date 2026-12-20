@@ -548,9 +548,12 @@ abstract final class Msg {
   static const functionRequiresABoundedName = CoreText._(
     'functionRequiresABoundedName',
   );
-  static const functionTerminalsMustBeDistinctReferencesWithin = CoreText._(
-    'functionTerminalsMustBeDistinctReferencesWithin',
-  );
+  static CoreText functionTerminalLimit(int limit) =>
+      CoreText._('functionTerminalLimit', {'limit': limit});
+  static CoreText unknownFunctionTerminal(String terminalId) =>
+      CoreText._('unknownFunctionTerminal', {'terminalId': terminalId});
+  static CoreText duplicateFunctionTerminal(String terminalId) =>
+      CoreText._('duplicateFunctionTerminal', {'terminalId': terminalId});
   static const aComponentCanHaveOnlyOneMain = CoreText._(
     'aComponentCanHaveOnlyOneMain',
   );
@@ -575,9 +578,20 @@ abstract final class Msg {
   static const terminalIsMissingConnectionPointNames = CoreText._(
     'terminalIsMissingConnectionPointNames',
   );
-  static const everyCataloguePortRequiresExactlyOneBinding = CoreText._(
-    'everyCataloguePortRequiresExactlyOneBinding',
-  );
+  static CoreText missingCatalogueBinding(String portId) =>
+      CoreText._('missingCatalogueBinding', {'portId': portId});
+  static CoreText unknownCataloguePort(String portId, String terminalId) =>
+      CoreText._('unknownCataloguePort', {
+        'portId': portId,
+        'terminalId': terminalId,
+      });
+  static CoreText inconsistentFeedthroughBinding(
+    String portId,
+    String terminalId,
+  ) => CoreText._('inconsistentFeedthroughBinding', {
+    'portId': portId,
+    'terminalId': terminalId,
+  });
   static const blockDimensionsMustBePositive = CoreText._(
     'blockDimensionsMustBePositive',
   );
@@ -589,9 +603,13 @@ abstract final class Msg {
   );
   static const schemaLabels = CoreText._('schemaLabels');
   static const invalidLabelAnchor = CoreText._('invalidLabelAnchor');
-  static const portsMustReferenceTerminalsOfTheSelected = CoreText._(
-    'portsMustReferenceTerminalsOfTheSelected',
-  );
+  static CoreText invalidFunctionPortBinding(
+    String portId,
+    String terminalId,
+  ) => CoreText._('invalidFunctionPortBinding', {
+    'portId': portId,
+    'terminalId': terminalId,
+  });
   static const sheetStructureOrDocumentCodeIsInvalid = CoreText._(
     'sheetStructureOrDocumentCodeIsInvalid',
   );
@@ -1422,8 +1440,10 @@ const _messages = {
     'terminalDesignationsMustBeUniqueWithinA':
         "Označení vývodů musí být v rámci komponenty jedinečná.",
     'functionRequiresABoundedName': "Vyplňte název funkce v povolené délce.",
-    'functionTerminalsMustBeDistinctReferencesWithin':
-        "Funkce musí odkazovat na různé vývody své komponenty.",
+    'functionTerminalLimit': "Funkce může odkazovat nejvýše na {limit} vývodů.",
+    'unknownFunctionTerminal': "Vývod {terminalId} nepatří této komponentě.",
+    'duplicateFunctionTerminal':
+        "Funkce odkazuje na vývod {terminalId} vícekrát.",
     'aComponentCanHaveOnlyOneMain':
         "Komponenta může mít jen jednu hlavní funkci.",
     'occurrenceRequiresAFinitePositionAndA':
@@ -1440,8 +1460,11 @@ const _messages = {
         "Pro logické značky použijte pokračovací odkaz.",
     'terminalIsMissingConnectionPointNames':
         "Chybí názvy přípojných bodů svorky.",
-    'everyCataloguePortRequiresExactlyOneBinding':
-        "Každý port katalogové značky vyžaduje právě jednu vazbu.",
+    'missingCatalogueBinding': "Port {portId} nemá přiřazený vývod.",
+    'unknownCataloguePort':
+        "Vývod {terminalId} je přiřazen neznámému portu {portId}.",
+    'inconsistentFeedthroughBinding':
+        "Port {portId} používá vývod {terminalId}. Všechny porty průchozí svorky musí sdílet jeden vývod.",
     'blockDimensionsMustBePositive': "Rozměry bloku musí být kladné.",
     'blockPortIdsMustBeDistinctValid':
         "ID portů bloku musí být různá platná místní ID.",
@@ -1449,8 +1472,8 @@ const _messages = {
         "Vývody téže svorky musí mít různé polohy uvnitř hrany.",
     'schemaLabels': "popisy značky",
     'invalidLabelAnchor': "Zkontrolujte polohu popisu a vybraný vývod.",
-    'portsMustReferenceTerminalsOfTheSelected':
-        "Porty musí odkazovat na vývody vybrané funkce.",
+    'invalidFunctionPortBinding':
+        "Port {portId} odkazuje na vývod {terminalId}, který nepatří vybrané funkci.",
     'sheetStructureOrDocumentCodeIsInvalid':
         "Neplatná struktura listu nebo kód dokumentu.",
     'sheetAndPaperSizesMustBePositive':
@@ -2170,8 +2193,12 @@ const _messages = {
     'terminalDesignationsMustBeUniqueWithinA':
         "Terminal designations must be unique within a component.",
     'functionRequiresABoundedName': "Function requires a bounded name.",
-    'functionTerminalsMustBeDistinctReferencesWithin':
-        "Function terminals must be distinct references within their component.",
+    'functionTerminalLimit':
+        "A function can reference at most {limit} terminals.",
+    'unknownFunctionTerminal':
+        "Terminal {terminalId} does not belong to this component.",
+    'duplicateFunctionTerminal':
+        "The function refers to terminal {terminalId} more than once.",
     'aComponentCanHaveOnlyOneMain':
         "A component can have only one main function.",
     'occurrenceRequiresAFinitePositionAndA':
@@ -2188,8 +2215,11 @@ const _messages = {
         "Use a continuation marker for logical symbols.",
     'terminalIsMissingConnectionPointNames':
         "Terminal is missing connection point names.",
-    'everyCataloguePortRequiresExactlyOneBinding':
-        "Every catalogue port requires exactly one binding.",
+    'missingCatalogueBinding': "Port {portId} has no terminal assignment.",
+    'unknownCataloguePort':
+        "Terminal {terminalId} is assigned to unknown port {portId}.",
+    'inconsistentFeedthroughBinding':
+        "Port {portId} uses terminal {terminalId}. All feed-through ports must share one terminal.",
     'blockDimensionsMustBePositive': "Block dimensions must be positive.",
     'blockPortIdsMustBeDistinctValid':
         "Block port IDs must be distinct valid local identifiers.",
@@ -2197,8 +2227,8 @@ const _messages = {
         "Ports of the same terminal need distinct positions inside an edge.",
     'schemaLabels': "symbol labels",
     'invalidLabelAnchor': "Check the label position and the selected pin.",
-    'portsMustReferenceTerminalsOfTheSelected':
-        "Ports must reference terminals of the selected function.",
+    'invalidFunctionPortBinding':
+        "Port {portId} refers to terminal {terminalId} outside the selected function.",
     'sheetStructureOrDocumentCodeIsInvalid':
         "Sheet structure or document code is invalid.",
     'sheetAndPaperSizesMustBePositive':

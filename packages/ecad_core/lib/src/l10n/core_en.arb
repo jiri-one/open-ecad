@@ -708,7 +708,30 @@
   "terminalRequiresABoundedDesignationAndSignal": "Terminal requires a bounded designation and signal.",
   "terminalDesignationsMustBeUniqueWithinA": "Terminal designations must be unique within a component.",
   "functionRequiresABoundedName": "Function requires a bounded name.",
-  "functionTerminalsMustBeDistinctReferencesWithin": "Function terminals must be distinct references within their component.",
+  "functionTerminalLimit": "A function can reference at most {limit} terminals.",
+  "@functionTerminalLimit": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "unknownFunctionTerminal": "Terminal {terminalId} does not belong to this component.",
+  "@unknownFunctionTerminal": {
+    "placeholders": {
+      "terminalId": {
+        "type": "String"
+      }
+    }
+  },
+  "duplicateFunctionTerminal": "The function refers to terminal {terminalId} more than once.",
+  "@duplicateFunctionTerminal": {
+    "placeholders": {
+      "terminalId": {
+        "type": "String"
+      }
+    }
+  },
   "aComponentCanHaveOnlyOneMain": "A component can have only one main function.",
   "occurrenceRequiresAFinitePositionAndA": "Occurrence requires a finite position and a 0/90/180/270 rotation.",
   "occurrenceReferencesAnUnknownComponent": "Occurrence references an unknown component.",
@@ -717,13 +740,52 @@
   "terminalSymbolRequiresAPhysicalTerminalAnd": "Terminal symbol requires a physical terminal and its connection points.",
   "useAContinuationMarkerForLogicalSymbols": "Use a continuation marker for logical symbols.",
   "terminalIsMissingConnectionPointNames": "Terminal is missing connection point names.",
-  "everyCataloguePortRequiresExactlyOneBinding": "Every catalogue port requires exactly one binding.",
+  "missingCatalogueBinding": "Port {portId} has no terminal assignment.",
+  "@missingCatalogueBinding": {
+    "placeholders": {
+      "portId": {
+        "type": "String"
+      }
+    }
+  },
+  "unknownCataloguePort": "Terminal {terminalId} is assigned to unknown port {portId}.",
+  "@unknownCataloguePort": {
+    "placeholders": {
+      "portId": {
+        "type": "String"
+      },
+      "terminalId": {
+        "type": "String"
+      }
+    }
+  },
+  "inconsistentFeedthroughBinding": "Port {portId} uses terminal {terminalId}. All feed-through ports must share one terminal.",
+  "@inconsistentFeedthroughBinding": {
+    "placeholders": {
+      "portId": {
+        "type": "String"
+      },
+      "terminalId": {
+        "type": "String"
+      }
+    }
+  },
   "blockDimensionsMustBePositive": "Block dimensions must be positive.",
   "blockPortIdsMustBeDistinctValid": "Block port IDs must be distinct valid local identifiers.",
   "blockPortsRequireDistinctPositionsStrictlyInside": "Ports of the same terminal need distinct positions inside an edge.",
   "schemaLabels": "symbol labels",
   "invalidLabelAnchor": "Check the label position and the selected pin.",
-  "portsMustReferenceTerminalsOfTheSelected": "Ports must reference terminals of the selected function.",
+  "invalidFunctionPortBinding": "Port {portId} refers to terminal {terminalId} outside the selected function.",
+  "@invalidFunctionPortBinding": {
+    "placeholders": {
+      "portId": {
+        "type": "String"
+      },
+      "terminalId": {
+        "type": "String"
+      }
+    }
+  },
   "sheetStructureOrDocumentCodeIsInvalid": "Sheet structure or document code is invalid.",
   "sheetAndPaperSizesMustBePositive": "Sheet and paper sizes must be positive.",
   "sheetMetadataExceedsFormatLimits": "Sheet metadata exceeds format limits.",

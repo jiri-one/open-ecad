@@ -550,20 +550,17 @@ class _Draft {
       case SetMainFunction():
         final sheet = _sheet(command.sheetId);
         _requireDevices(sheet.devices, [command.deviceId]);
-        final componentId =
-            sheet.devices
-                .toList()
-                .firstWhere((d) => d.id == command.deviceId)
-                .componentId;
-        for (final page in _pages) {
-          final draft = _sheet(page.id);
-          final ids =
-              draft.devices
-                  .toList()
-                  .where((d) => d.componentId == componentId)
-                  .map((d) => d.id)
-                  .toList();
-          draft.changeDevices(
+        final componentId = sheet.devices.last(command.deviceId)!.componentId;
+        for (final (index, page) in _pages.indexed) {
+          final devices = _edited[index]?.devices.toList() ?? page.devices;
+          final ids = [
+            for (final d in devices)
+              if (d.componentId == componentId &&
+                  d.isMainFunction != (d.id == command.deviceId))
+                d.id,
+          ];
+          if (ids.isEmpty) continue;
+          _sheet(page.id).devices.update(
             ids,
             (d) => d.copyWith(isMainFunction: d.id == command.deviceId),
           );
