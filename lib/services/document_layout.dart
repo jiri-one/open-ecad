@@ -61,7 +61,8 @@ class DocumentLayout {
   }
 }
 
-final _cache = Expando<({ExportFonts? fonts, DocumentLayout layout})>();
+final _cache =
+    Expando<({ExportFonts? fonts, String language, DocumentLayout layout})>();
 
 DocumentLayout layoutDocument(EcadProject project) {
   requireValidProject(project);
@@ -82,7 +83,9 @@ DocumentLayout _layoutDocument(
   EcadProject? reportSource,
 }) {
   final cached = reportSource == null ? _cache[project] : null;
-  if (cached != null && identical(cached.fonts, ExportFonts.loaded)) {
+  if (cached != null &&
+      cached.language == Languages.current &&
+      identical(cached.fonts, ExportFonts.loaded)) {
     return cached.layout;
   }
   final reports = <String, ReportLayout>{};
@@ -99,7 +102,8 @@ DocumentLayout _layoutDocument(
           project,
           sheet,
           data:
-              reportSource == null
+              reportSource == null ||
+                      reportSource.documentLanguage != project.documentLanguage
                   ? null
                   : buildReport(
                     reportSource,
@@ -166,7 +170,11 @@ DocumentLayout _layoutDocument(
   }
   final result = DocumentLayout(project.revision, pages, reports);
   if (reportSource == null) {
-    _cache[project] = (fonts: ExportFonts.loaded, layout: result);
+    _cache[project] = (
+      fonts: ExportFonts.loaded,
+      language: Languages.current,
+      layout: result,
+    );
   }
   return result;
 }
@@ -215,7 +223,7 @@ List<String> _overlapDiagnostics(
       }
       if (view.showSurfaceDimensions) {
         final label = reportTextPainter(
-          mountingSurfaceCaption(layout),
+          mountingSurfaceCaption(layout, resolver.project.documentLanguage),
           mountingCaptionSize,
         );
         check(

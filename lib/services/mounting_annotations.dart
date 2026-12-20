@@ -19,7 +19,10 @@ RectUnits defaultMountingViewport(
     layoutFrameGeometry(sheet.paperSizeMm, resolveSheetFrame(project, sheet)),
   );
   if (!surfaceDimensions) return content;
-  final painter = reportTextPainter(l10n.surface00Mm, mountingCaptionSize);
+  final painter = reportTextPainter(
+    translations(project.documentLanguage).surface00Mm,
+    mountingCaptionSize,
+  );
   final reserved = mountingCaptionGap + painter.height + 2;
   painter.dispose();
   return RectUnits(
@@ -30,10 +33,11 @@ RectUnits defaultMountingViewport(
   );
 }
 
-String mountingSurfaceCaption(MountingLayout layout) => l10n.surfaceMm(
-  layout.widthMm.toString().replaceAll('.', ','),
-  layout.heightMm.toString().replaceAll('.', ','),
-);
+String mountingSurfaceCaption(MountingLayout layout, String language) =>
+    translations(language).surfaceMm(
+      localDecimal(layout.widthMm.toString(), language),
+      localDecimal(layout.heightMm.toString(), language),
+    );
 
 class MountingAnnotation {
   const MountingAnnotation({

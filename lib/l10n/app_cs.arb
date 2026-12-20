@@ -1167,5 +1167,7 @@
   "pdfPageRotation": "Otočení stránky bylo zahrnuto do všech souřadnic.",
   "pdfPymupdfVersion": "Verze PyMuPDF se liší od předepsané verze.",
   "pdfMupdfWarnings": "MuPDF při čtení stránky ohlásil varování.",
-  "pdfUnsupportedOperations": "Nepodporované operace vykreslování byly vynechány."
+  "pdfUnsupportedOperations": "Nepodporované operace vykreslování byly vynechány.",
+  "projectCaption": "Popisek projektu",
+  "sheetCaption": "Popisek listu"
 }

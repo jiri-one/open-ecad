@@ -627,6 +627,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     final request = await showNewSheetDialog(
       context,
       initialType: type ?? owner.sheet.type,
+      documentLanguage: owner.project.documentLanguage,
     );
     if (request != null && mounted && workspace.document(sessionId) == owner) {
       owner.addSheet(

@@ -2652,5 +2652,7 @@
   "pdfPageRotation": "Page rotation was applied to all coordinates.",
   "pdfPymupdfVersion": "PyMuPDF differs from the pinned version.",
   "pdfMupdfWarnings": "MuPDF reported warnings while reading the page.",
-  "pdfUnsupportedOperations": "Some paint operations are not supported and were skipped."
+  "pdfUnsupportedOperations": "Some paint operations are not supported and were skipped.",
+  "projectCaption": "Project caption",
+  "sheetCaption": "Sheet caption"
 }

@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'dart:async';
 
 import 'package:ecad_core/ecad_core.dart';
@@ -16,15 +17,27 @@ import '../services/ecad_services.dart';
 import '../services/project_import.dart';
 import 'theme.dart';
 
+enum _SaveState {
+  saving,
+  saved,
+  noChanges,
+  saveError,
+  savedToFile,
+  savedLocally,
+}
+
 enum SidePanel { assistant, properties }
 
-String defaultSheetName(SheetType type) => switch (type) {
-  SheetType.multiLine => 'Nové schéma',
-  SheetType.singleLine => 'Nové jednopólové schéma',
-  SheetType.cabinetLayout => 'Nová výstavba rozvaděče',
-  SheetType.form => 'Nový formulář',
-  SheetType.billOfMaterials => 'Kusovník',
-};
+String defaultSheetName(SheetType type, [String? language]) {
+  final labels = translations(language ?? Languages.current);
+  return switch (type) {
+    SheetType.multiLine => labels.newSchematic,
+    SheetType.singleLine => labels.newSingleLineSchematic,
+    SheetType.cabinetLayout => labels.newCabinetLayout,
+    SheetType.form => labels.newForm,
+    SheetType.billOfMaterials => labels.billOfMaterials,
+  };
+}
 
 class ConversationEntry {
   const ConversationEntry(this.text, {this.isUser = false, this.detail});
@@ -62,16 +75,16 @@ class EditorController extends ChangeNotifier {
     );
     activeSheetId = project.pages.first.id;
     showGrid = project.pages.first.sourcePage == null;
-    if (!_persistable) autosaveStatus = 'Bez změn';
+    if (!_persistable) _saveState = _SaveState.noChanges;
   }
 
   static EcadProject _emptyProject() => EcadProject(
     id: newId('project'),
-    name: 'Nový projekt',
+    name: l10n.newProject,
     pages: [
       Sheet(
         id: newId('sheet'),
-        name: 'První schéma',
+        name: l10n.firstSchematic,
         number: '01',
         paperSizeMm: SizeMm.a4Landscape,
       ),
@@ -114,11 +127,14 @@ class EditorController extends ChangeNotifier {
   bool busy = false;
   bool ioBusy = false;
   bool useOllama = false;
-  String _status = 'Připraveno';
+  String _status = l10n.ready;
   int _statusGeneration = 0;
-  String get status => _status;
+  String _statusLanguage = Languages.current;
+  String get status =>
+      _statusLanguage == Languages.current ? _status : l10n.ready;
   int get statusGeneration => _statusGeneration;
   set status(String value) {
+    _statusLanguage = Languages.current;
     _status = value;
     _statusGeneration++;
   }
@@ -129,7 +145,15 @@ class EditorController extends ChangeNotifier {
   int get documentGeneration => _documentGeneration;
   bool isDocumentCurrent(int generation) => _isCurrentDocument(generation);
   int? get savedRevision => _session.savedRevision;
-  String autosaveStatus = 'Ukládání…';
+  _SaveState _saveState = _SaveState.saving;
+  String get autosaveStatus => switch (_saveState) {
+    _SaveState.saving => l10n.saving,
+    _SaveState.saved => l10n.saved,
+    _SaveState.noChanges => l10n.noChanges,
+    _SaveState.saveError => l10n.saveError,
+    _SaveState.savedToFile => l10n.savedToFile,
+    _SaveState.savedLocally => l10n.savedLocally,
+  };
   String? autosaveError;
   String? autosaveWarning;
   bool get canContinueLocally =>
@@ -180,7 +204,8 @@ class EditorController extends ChangeNotifier {
       sheet.devices.where((d) => selectedIds.contains(d.id)).toList();
   List<DrawingElement> get selectedGraphics =>
       sheet.graphics.where((g) => selectedIds.contains(g.id)).toList();
-  String get assistantLabel => useOllama ? aiSettings.model : 'Místní příkazy';
+  String get assistantLabel =>
+      useOllama ? aiSettings.model : l10n.localCommands;
 
   Future<void> initialize({
     String? startupProjectPath,
@@ -222,11 +247,14 @@ class EditorController extends ChangeNotifier {
         }
         _startupFailed = true;
         _persistable = !_restoreAutosave;
-        if (!_persistable) autosaveStatus = 'Bez změn';
+        if (!_persistable) _saveState = _SaveState.noChanges;
         status =
             startupProjectPath != null || startupError != null
-                ? 'Otevření při startu selhalo${startupProjectPath == null ? '' : ': $startupProjectPath'}: $error'
-                : 'Pracovní kopii se nepodařilo obnovit: $error';
+                ? l10n.couldNotOpenAtStartup(
+                  startupProjectPath == null ? '' : ': $startupProjectPath',
+                  error,
+                )
+                : l10n.couldNotRecoverTheWorkingCopy(error);
       }
     } finally {
       _initializing = false;
@@ -286,18 +314,19 @@ class EditorController extends ChangeNotifier {
       placingContinuationLabel = '';
     }
     status = switch (value) {
-      CanvasMode.select => 'Výběr · Shift přidá do výběru',
-      CanvasMode.corner =>
-        'Spojovací roh ${cornerOrientation.glyph} · klikněte do mřížky; orientaci změníte nástrojem Otočit',
-      CanvasMode.wire => 'Vodič · zvolte vývody, mezikliky přidají lomové body',
-      CanvasMode.continuation =>
-        'Pokračovací odkaz · klikněte na místo ve výkrese',
-      CanvasMode.pan => 'Posun · táhněte výkresem',
-      CanvasMode.place =>
-        '${SymbolCatalog.definitionFor(kind!).label} · klikněte do výkresu',
-      CanvasMode.drawLine => 'Čára · tažením určete oba konce',
-      CanvasMode.drawRectangle => 'Obdélník · tažením určete velikost',
-      CanvasMode.drawText => 'Text · klikněte do výkresu a upravte vlastnosti',
+      CanvasMode.select => l10n.selectShiftAddsToTheSelection,
+      CanvasMode.corner => l10n.connectionCornerClickTheGridUseRotate(
+        cornerOrientation.glyph,
+      ),
+      CanvasMode.wire => l10n.wireSelectTerminalsClickBetweenThemTo,
+      CanvasMode.continuation => l10n.continuationClickAPositionInTheDrawing,
+      CanvasMode.pan => l10n.panDragTheDrawing,
+      CanvasMode.place => l10n.clickInTheDrawing(
+        SymbolCatalog.definitionFor(kind!).label,
+      ),
+      CanvasMode.drawLine => l10n.lineDragBetweenTheEndpoints,
+      CanvasMode.drawRectangle => l10n.rectangleDragToSize,
+      CanvasMode.drawText => l10n.textClickInTheDrawingAndEdit,
     };
     notifyListeners();
   }
@@ -333,9 +362,9 @@ class EditorController extends ChangeNotifier {
     if (activeSheetId == id) return;
     if (busy) {
       conversation.add(
-        const ConversationEntry(
-          'Požadavek byl zrušen přepnutím listu. Zadejte ho znovu.',
-          detail: 'Návrh nebyl použit',
+        ConversationEntry(
+          l10n.switchingSheetsCancelledYourRequestEnterIt,
+          detail: l10n.proposalDiscarded,
         ),
       );
     }
@@ -363,7 +392,7 @@ class EditorController extends ChangeNotifier {
   }) {
     if (_disposed) return false;
     if (showingProposal && !_applyingProposal) {
-      status = 'Nejprve zavřete náhled nebo použijte navržené změny';
+      status = l10n.closeThePreviewOrApplyTheProposed;
       notifyListeners();
       return false;
     }
@@ -413,7 +442,7 @@ class EditorController extends ChangeNotifier {
     if (!_persistable || _initializing || changesSaved) return;
     autosaveWarning = null;
     _autosaveFailure = null;
-    autosaveStatus = 'Ukládání…';
+    _saveState = _SaveState.saving;
     autosaveError = null;
     if (_autosaveEnabled) unawaited(flushWorkingCopy());
   }
@@ -455,7 +484,7 @@ class EditorController extends ChangeNotifier {
 
   Future<bool> _autosave(int generation) async {
     if (!_isCurrentDocument(generation)) return false;
-    autosaveStatus = 'Ukládání…';
+    _saveState = _SaveState.saving;
     autosaveError = null;
     while (_isCurrentDocument(generation)) {
       final revision = project.revision;
@@ -468,9 +497,9 @@ class EditorController extends ChangeNotifier {
       } catch (error) {
         if (!_isCurrentDocument(generation)) return false;
         if (revision != project.revision) continue;
-        autosaveStatus = 'Chyba ukládání';
+        _saveState = _SaveState.saveError;
         _autosaveFailure = error;
-        autosaveError = 'Automatické uložení selhalo: $error';
+        autosaveError = l10n.autosaveFailed(error);
         status = autosaveError!;
         return false;
       }
@@ -478,17 +507,15 @@ class EditorController extends ChangeNotifier {
       _autosavedProject = project;
       final warning = _session.checkpointWarning;
       autosaveWarning =
-          warning == null
-              ? null
-              : 'Uloženo do souboru; místní kopie se nezdařila: $warning';
-      autosaveStatus =
+          warning == null ? null : l10n.savedToFileLocalCopyFailed(warning);
+      _saveState =
           warning != null
-              ? 'Uloženo do souboru'
+              ? _SaveState.savedToFile
               : currentFile == null
-              ? 'Uloženo místně'
-              : 'Uloženo';
-      if (status.startsWith('Automatické uložení selhalo:')) {
-        status = 'Automaticky uloženo';
+              ? _SaveState.savedLocally
+              : _SaveState.saved;
+      if (status.startsWith(l10n.autosaveFailedLabel)) {
+        status = l10n.autosaved;
       }
       return true;
     }
@@ -499,7 +526,7 @@ class EditorController extends ChangeNotifier {
     cancelClipboardPreview(notify: true);
     if (showingProposal) return;
     if (_engine.undo()) {
-      status = 'Změna vrácena';
+      status = l10n.changeUndone;
       _changed();
     }
   }
@@ -508,7 +535,7 @@ class EditorController extends ChangeNotifier {
     cancelClipboardPreview(notify: true);
     if (showingProposal) return;
     if (_engine.redo()) {
-      status = 'Změna obnovena';
+      status = l10n.changeRedone;
       _changed();
     }
   }
@@ -532,13 +559,13 @@ class EditorController extends ChangeNotifier {
       } else {
         _engine.undoSteps(count, expectedRevision: expectedRevision);
       }
-      status = '${redo ? 'Obnoveno' : 'Vráceno'} kroků: $count';
+      status = l10n.historyStepCount(redo ? l10n.redone : l10n.undone, count);
       _changed();
       return true;
     } on EcadException catch (error) {
       reportStatus(
         error.code == 'invalid_history_count'
-            ? 'Počet kroků neodpovídá dostupné historii.'
+            ? l10n.stepCountExceedsTheAvailableHistory
             : error.message,
       );
       return false;
@@ -546,7 +573,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void moveDevices(Map<String, Vec2> positions) =>
-      execute([MoveDevices(activeSheetId, positions)], 'Přesunutí přístrojů');
+      execute([MoveDevices(activeSheetId, positions)], l10n.moveDevices);
 
   void moveSelection({
     required Map<String, Vec2> devices,
@@ -557,13 +584,13 @@ class EditorController extends ChangeNotifier {
     final original = sheet;
     final ids = original.devices.map((d) => d.id).toSet();
     if (devices.keys.any((id) => !ids.contains(id))) {
-      execute([MoveDevices(original.id, devices)], 'Přesunutí výběru');
+      execute([MoveDevices(original.id, devices)], l10n.moveSelection);
       return;
     }
     if (graphics.isNotEmpty) {
       final known = original.graphics.map((g) => g.id).toSet();
       if (graphics.keys.any((id) => !known.contains(id))) {
-        execute([MoveGraphics(original.id, graphics)], 'Přesunutí výběru');
+        execute([MoveGraphics(original.id, graphics)], l10n.moveSelection);
         return;
       }
     }
@@ -580,13 +607,13 @@ class EditorController extends ChangeNotifier {
       else if (graphics.isNotEmpty)
         MoveGraphics(original.id, graphics),
     ];
-    if (commands.isNotEmpty) execute(commands, 'Přesunutí výběru');
+    if (commands.isNotEmpty) execute(commands, l10n.moveSelection);
   }
 
   void createGraphic(DrawingElement graphic) {
     if (execute([
       AddGraphics(activeSheetId, [graphic]),
-    ], 'Grafika vložena')) {
+    ], l10n.graphicsInserted)) {
       selectedIds = {graphic.id};
       sidePanel = SidePanel.properties;
       setMode(CanvasMode.select);
@@ -595,7 +622,7 @@ class EditorController extends ChangeNotifier {
 
   bool updateGraphic(DrawingElement graphic) => execute([
     UpdateGraphic(activeSheetId, graphic),
-  ], 'Vlastnosti grafiky upraveny');
+  ], l10n.graphicPropertiesUpdated);
 
   (Object, _DevicePlacement)? _placementPreview;
 
@@ -642,13 +669,16 @@ class EditorController extends ChangeNotifier {
     ];
     final label =
         strip == null
-            ? 'Vložen ${definition.label.toLowerCase()}'
-            : 'Vložena svorka ${strip.reference.full}:${seed.component.terminal!.number}';
+            ? l10n.insertedSymbol(definition.label.toLowerCase())
+            : l10n.terminalInserted(
+              strip.reference.full,
+              seed.component.terminal!.number,
+            );
     final placement = (
       device: seed.device,
       target: target,
       strip: strip,
-      label: target == null ? label : '$label do vodiče',
+      label: target == null ? label : l10n.insertOnWire(label),
       commands: commands,
     );
     _placementPreview = (key, placement);
@@ -735,7 +765,7 @@ class EditorController extends ChangeNotifier {
     );
     if (execute([
       AddConnectionCorner(sheet.id, corner),
-    ], 'Spojovací roh vložen')) {
+    ], l10n.connectionCornerInserted)) {
       selectedIds = {corner.id};
       notifyListeners();
     }
@@ -748,16 +778,16 @@ class EditorController extends ChangeNotifier {
   ]) {
     execute([
       Connect(activeSheetId, from: from, to: to, via: via),
-    ], 'Připojen vodič');
+    ], l10n.wireConnected);
   }
 
   void deleteWire(String id) {
     if (!sheet.wires.any((w) => w.id == id)) {
-      status = 'Automatický spoj nelze smazat jako ruční vodič.';
+      status = l10n.anAutomaticConnectionCannotBeDeletedAs;
       notifyListeners();
       return;
     }
-    execute([DeleteWire(activeSheetId, id)], 'Vodič odstraněn');
+    execute([DeleteWire(activeSheetId, id)], l10n.wireRemoved);
   }
 
   void deleteSelection() {
@@ -780,7 +810,7 @@ class EditorController extends ChangeNotifier {
       if (devices.isNotEmpty) DeleteDevices(activeSheetId, devices),
       if (graphics.isNotEmpty) DeleteGraphics(activeSheetId, graphics),
     ];
-    if (commands.isNotEmpty) execute(commands, 'Výběr odstraněn');
+    if (commands.isNotEmpty) execute(commands, l10n.selectionRemoved);
   }
 
   void rotateSelection() {
@@ -827,16 +857,16 @@ class EditorController extends ChangeNotifier {
               .toList(),
         ),
     ];
-    if (commands.isNotEmpty) execute(commands, 'Výběr otočen o 90°');
+    if (commands.isNotEmpty) execute(commands, l10n.selectionRotated90);
   }
 
   bool updateDevice(Device device, {String? sheetId}) => execute([
     UpdateDevice(sheetId ?? activeSheetId, device),
-  ], 'Vlastnosti přístroje upraveny');
+  ], l10n.devicePropertiesUpdated);
 
   bool setMainFunction(String sheetId, String deviceId) => execute([
     SetMainFunction(sheetId, deviceId),
-  ], 'Hlavní funkce přístroje změněna');
+  ], l10n.mainDeviceFunctionChanged);
 
   void navigateToDevice(String sheetId, String deviceId) {
     if (showingProposal || viewport.hasActiveGesture) return;
@@ -863,7 +893,12 @@ class EditorController extends ChangeNotifier {
         zoom: zoom,
       )) {
         reportStatus(
-          'Cíl ${fullPageDesignation(sheet)} · ${resolver.fullDesignation(componentFor(destination))} · X ${destination.position.x} / Y ${destination.position.y}',
+          l10n.targetXY(
+            fullPageDesignation(sheet),
+            resolver.fullDesignation(componentFor(destination)),
+            localDecimal(destination.position.x.toString()),
+            localDecimal(destination.position.y.toString()),
+          ),
         );
       }
     });
@@ -871,7 +906,7 @@ class EditorController extends ChangeNotifier {
 
   void renameProject(String name) {
     if (name.trim().isNotEmpty) {
-      execute([RenameProject(name.trim())], 'Projekt přejmenován');
+      execute([RenameProject(name.trim())], l10n.projectRenamed);
     }
   }
 
@@ -879,7 +914,7 @@ class EditorController extends ChangeNotifier {
     if (name.trim().isNotEmpty) {
       execute([
         RenameSheet(sheetId ?? activeSheetId, name.trim()),
-      ], 'List přejmenován');
+      ], l10n.sheetRenamed);
     }
   }
 
@@ -895,7 +930,7 @@ class EditorController extends ChangeNotifier {
                   : null,
         ),
       ),
-    ], 'Typ listu: ${type.label}');
+    ], l10n.sheetType(type.label));
   }
 
   void addSheet({
@@ -907,7 +942,7 @@ class EditorController extends ChangeNotifier {
       id: newId('sheet'),
       name:
           name == null || name.trim().isEmpty
-              ? defaultSheetName(type)
+              ? defaultSheetName(type, project.documentLanguage)
               : name.trim(),
       number: nextSheetNumber(),
       structure: sheet.structure,
@@ -935,13 +970,14 @@ class EditorController extends ChangeNotifier {
       }
     }
     if (paper == null) {
-      reportStatus('Rámeček projektu se nevejde na dostupné formáty papíru.');
+      reportStatus(l10n.theProjectFrameDoesNotFitThe);
       return;
     }
     page = page.copyWith(paperSizeMm: paper);
     if (formStarter && type == SheetType.form) {
       page = page.copyWith(
         graphics: SheetTemplates.blankForm(
+          language: project.documentLanguage,
           contentBounds: frameContentUnits(
             page,
             layoutFrameGeometry(
@@ -952,7 +988,7 @@ class EditorController extends ChangeNotifier {
         ),
       );
     }
-    if (execute([AddSheet(page)], 'Přidán nový list · ${type.label}')) {
+    if (execute([AddSheet(page)], l10n.newSheetAdded(type.label))) {
       setSheet(page.id);
     }
   }
@@ -997,11 +1033,11 @@ class EditorController extends ChangeNotifier {
       );
       await Clipboard.setData(ClipboardData(text: fragment.encode()));
       if (current()) {
-        reportStatus('Výběr zkopírován do schránky');
+        reportStatus(l10n.selectionCopiedToClipboard);
       }
     } catch (error) {
       if (current()) {
-        reportStatus('Kopírování selhalo: ${_clipboardError(error)}');
+        reportStatus(l10n.copyFailed(_clipboardError(error)));
       }
     }
   }
@@ -1042,9 +1078,9 @@ class EditorController extends ChangeNotifier {
       if (!current()) return;
       _pasteCurrent = current;
       _pastePreview = placement;
-      reportStatus('Vložit výběr · pohybem určete polohu, kliknutím vložte');
+      reportStatus(l10n.pasteSelectionMoveToPositionClickTo);
     } catch (error) {
-      if (current()) reportStatus('Vložení selhalo: ${_clipboardError(error)}');
+      if (current()) reportStatus(l10n.pasteFailed(_clipboardError(error)));
     }
   }
 
@@ -1059,21 +1095,21 @@ class EditorController extends ChangeNotifier {
       final commands = placement.commandsAt(position);
       if (execute(
         commands,
-        'Vložení ze schránky',
+        l10n.pasteFromClipboard,
         expectedRevision: revision,
       )) {
         select(placement.selectedIds);
       }
     } catch (error) {
       cancelClipboardPreview();
-      reportStatus('Vložení selhalo: ${_clipboardError(error)}');
+      reportStatus(l10n.pasteFailed(_clipboardError(error)));
     }
   }
 
   String _clipboardError(Object error) => switch (error) {
     FormatException e => e.message,
     EcadException e => e.message,
-    _ => 'Systémová schránka není dostupná.',
+    _ => l10n.systemClipboardUnavailable,
   };
 
   void duplicateSelection() {
@@ -1087,7 +1123,7 @@ class EditorController extends ChangeNotifier {
     try {
       execute(
         duplicateSchematicSelection(project, sheet, selectedIds),
-        'Výběr duplikován',
+        l10n.selectionDuplicated,
       );
     } on FormatException catch (error) {
       reportStatus(error.message);
@@ -1128,13 +1164,13 @@ class EditorController extends ChangeNotifier {
       AddArticle(article)
     else
       UpdateArticle(article),
-  ], 'Artikl uložen');
+  ], l10n.articleSaved);
   bool saveComponent(Component component) => execute([
     if (project.componentById(component.id) == null)
       AddComponent(component)
     else
       UpdateComponent(component),
-  ], 'Komponenta uložena');
+  ], l10n.componentSaved);
 
   Component? duplicateInventoryComponent(Component source) {
     final terminals = {
@@ -1198,11 +1234,11 @@ class EditorController extends ChangeNotifier {
               ),
     );
     commands.add(AddComponent(copy));
-    return execute(commands, 'Nový skutečný kus vytvořen') ? copy : null;
+    return execute(commands, l10n.newPhysicalComponentCreated) ? copy : null;
   }
 
   bool updateSheet(Sheet value) =>
-      execute([UpdateSheet(value)], 'Vlastnosti listu uloženy');
+      execute([UpdateSheet(value)], l10n.sheetPropertiesSaved);
 
   bool renameStructureBranch(
     StructureAspect aspect,
@@ -1210,10 +1246,10 @@ class EditorController extends ChangeNotifier {
     List<String> replacement,
   ) => execute([
     RenameStructureBranch(aspect, prefix, replacement),
-  ], 'Větev struktury přejmenována');
+  ], l10n.structureBranchRenamed);
 
   void deleteSheet() =>
-      execute([DeleteSheet(sheet.id)], 'List odstraněn; komponenty zůstávají');
+      execute([DeleteSheet(sheet.id)], l10n.sheetRemovedComponentsRetained);
   void reorderSheet(int delta) {
     final ids = project.pages.map((s) => s.id).toList();
     final index = ids.indexOf(sheet.id);
@@ -1221,7 +1257,7 @@ class EditorController extends ChangeNotifier {
     if (next < 0 || next >= ids.length) return;
     ids.removeAt(index);
     ids.insert(next, sheet.id);
-    execute([ReorderSheets(ids)], 'Pořadí listů změněno');
+    execute([ReorderSheets(ids)], l10n.sheetOrderChanged);
   }
 
   bool addOccurrence(
@@ -1239,7 +1275,7 @@ class EditorController extends ChangeNotifier {
     if (kind != null && definitionFor(kind).isLogical) return false;
     if (component.terminal != null) {
       if (kind != null && !definitionFor(kind).isTerminal) {
-        status = 'Svorka má jednu vodivou funkci. Použijte značku svorky.';
+        status = l10n.aTerminalHasOneConductiveFunctionUse;
         notifyListeners();
         return false;
       }
@@ -1265,8 +1301,7 @@ class EditorController extends ChangeNotifier {
     if (kind != null &&
         definitionFor(kind).isTerminal &&
         component.terminal == null) {
-      status =
-          'Průchozí svorku vložte nástrojem Svorka. Existující blok nemění svou elektrickou funkci automaticky.';
+      status = l10n.useTheTerminalToolForAFeed;
       notifyListeners();
       return false;
     }
@@ -1277,7 +1312,7 @@ class EditorController extends ChangeNotifier {
       if (kind == null) {
         final function = ComponentFunction(
           id: newId('function'),
-          name: 'Obecný blok',
+          name: l10n.genericBlock,
         );
         functionId = function.id;
         commands.add(
@@ -1330,7 +1365,7 @@ class EditorController extends ChangeNotifier {
     } else {
       final function = electrical.functionById(functionId);
       if (function == null) {
-        status = 'Původní elektrická funkce již neexistuje.';
+        status = l10n.theOriginalElectricalFunctionNoLongerExists;
         notifyListeners();
         return false;
       }
@@ -1359,8 +1394,7 @@ class EditorController extends ChangeNotifier {
         final ports = definition.ports;
         if ((definition.isFeedthrough ? 1 : ports.length) !=
             function.terminalIds.length) {
-          status =
-              'Počet vývodů funkce neodpovídá značce. Použijte obecný blok nebo novou funkci.';
+          status = l10n.theTerminalCountDoesNotMatchThe;
           notifyListeners();
           return false;
         }
@@ -1414,7 +1448,7 @@ class EditorController extends ChangeNotifier {
     if (!execute([
       ...commands,
       AddDevice(sheet.id, device),
-    ], 'Další zobrazení komponenty vloženo')) {
+    ], l10n.anotherComponentViewInserted)) {
       return false;
     }
     if (sheet.id == activeSheetId) {
@@ -1448,7 +1482,7 @@ class EditorController extends ChangeNotifier {
           label: label,
           createLink: linkId == null,
         ),
-        'Pokračování vloženo',
+        l10n.continuationInserted,
       )) {
         return false;
       }
@@ -1502,7 +1536,7 @@ class EditorController extends ChangeNotifier {
           ),
         ),
       ),
-    ], 'Montážní pohled uložen');
+    ], l10n.mountingViewSaved);
   }
 
   bool placeComponent(String componentId, Vec2 centerMm) {
@@ -1517,7 +1551,7 @@ class EditorController extends ChangeNotifier {
       UpdateMountingLayout(
         layout.copyWith(placements: [...layout.placements, placement]),
       ),
-    ], 'Komponenta umístěna v mm')) {
+    ], l10n.componentPlacedInMm)) {
       return false;
     }
     select({placement.id});
@@ -1537,13 +1571,13 @@ class EditorController extends ChangeNotifier {
           ],
         ),
       ),
-    ], 'Montážní poloha upravena');
+    ], l10n.mountingPositionUpdated);
   }
 
   bool _showLoadedProject(DocumentIoResult result) {
     final message = switch (result) {
-      DocumentIoResult.opened => 'Projekt otevřen',
-      DocumentIoResult.restored => 'Otevřen místně uložený projekt',
+      DocumentIoResult.opened => l10n.projectOpened,
+      DocumentIoResult.restored => l10n.localProjectOpened,
       DocumentIoResult.restoredWithConflict =>
         'Soubor se změnil. Otevřena místní kopie. Pro další úpravy zvolte Soubor → Pokračovat v místním projektu.',
       DocumentIoResult.openedAfterRecoveryError =>
@@ -1555,7 +1589,7 @@ class EditorController extends ChangeNotifier {
     status = message;
     if (result == DocumentIoResult.restoredWithConflict) {
       _autosavedProject = project;
-      autosaveStatus = 'Uloženo místně';
+      _saveState = _SaveState.savedLocally;
       autosaveWarning = message;
     }
     _scheduleAutosave();
@@ -1571,7 +1605,7 @@ class EditorController extends ChangeNotifier {
     _autosaving = null;
     _autosavedProject = null;
     autosaveError = null;
-    autosaveStatus = 'Ukládání…';
+    _saveState = _SaveState.saving;
     _requestId++;
     activeSheetId = project.pages.first.id;
     _terminalStripId = null;
@@ -1594,7 +1628,7 @@ class EditorController extends ChangeNotifier {
   void newProject({bool demo = false}) {
     _session.replace(demo ? DemoProject.create() : _emptyProject());
     _resetDocumentView();
-    status = demo ? 'Otevřen ukázkový projekt' : 'Vytvořen nový projekt';
+    status = demo ? l10n.exampleProjectOpened : l10n.newProjectCreated;
     _changed();
     viewport.fit();
   }
@@ -1613,8 +1647,8 @@ class EditorController extends ChangeNotifier {
         if (_isCurrentDocument(generation)) {
           status =
               result == DocumentIoResult.canceled
-                  ? 'Otevření zrušeno'
-                  : 'Otevření odloženo: projekt se během výběru souboru změnil';
+                  ? l10n.openCancelled
+                  : l10n.openingPostponedBecauseTheProjectChangedDuring;
         }
         return false;
       }
@@ -1624,20 +1658,22 @@ class EditorController extends ChangeNotifier {
         conversation.add(
           ConversationEntry(
             importer.warnings.join('\n\n'),
-            detail: 'Zpráva o importu PDF',
+            detail: l10n.pdfImportReport,
           ),
         );
         sidePanel = SidePanel.assistant;
       }
       status =
           importPdf
-              ? 'PDF převedeno · ${project.pages.length} listů · grafika bez elektrických vazeb'
-              : 'Projekt otevřen';
+              ? l10n.pdfConvertedSheetsGraphicsWithoutElectricalConnections(
+                project.pages.length,
+              )
+              : l10n.projectOpened;
       _changed();
       viewport.fit();
       return true;
     } catch (error) {
-      if (_isCurrentDocument(generation)) status = 'Otevření selhalo: $error';
+      if (_isCurrentDocument(generation)) status = l10n.openFailed(error);
       return false;
     } finally {
       ioBusy = false;
@@ -1658,7 +1694,7 @@ class EditorController extends ChangeNotifier {
       viewport.fit();
       return true;
     } catch (error) {
-      if (_isCurrentDocument(generation)) status = 'Obnova selhala: $error';
+      if (_isCurrentDocument(generation)) status = l10n.recoveryFailed(error);
       return false;
     } finally {
       ioBusy = false;
@@ -1686,13 +1722,13 @@ class EditorController extends ChangeNotifier {
       autosaveError = null;
       autosaveWarning = null;
       _autosaveFailure = null;
-      autosaveStatus = 'Uloženo místně';
-      status = 'Projekt uložen v tomto zařízení';
+      _saveState = _SaveState.savedLocally;
+      status = l10n.projectSavedOnThisDevice;
       return true;
     } catch (error) {
       if (_isCurrentDocument(generation)) {
         _autosaveFailure = error;
-        autosaveError = 'Místní kopii se nepodařilo uložit: $error';
+        autosaveError = l10n.couldNotSaveLocalCopy(error);
         status = autosaveError!;
       }
       return false;
@@ -1714,12 +1750,12 @@ class EditorController extends ChangeNotifier {
       if (!_isCurrentDocument(generation)) return false;
       status =
           result == DocumentIoResult.saved
-              ? 'Kopie projektu vytvořena'
-              : 'Vytvoření kopie zrušeno';
+              ? l10n.projectCopyCreated
+              : l10n.copyCancelled;
       return result == DocumentIoResult.saved;
     } catch (error) {
       if (_isCurrentDocument(generation)) {
-        status = 'Vytvoření kopie selhalo: $error';
+        status = l10n.couldNotCreateCopy(error);
       }
       return false;
     } finally {
@@ -1732,7 +1768,7 @@ class EditorController extends ChangeNotifier {
     if (_disposed || ioBusy) return;
     final generation = _documentGeneration;
     ioBusy = true;
-    status = pdf ? 'Připravuji PDF…' : 'Připravuji SVG…';
+    status = pdf ? l10n.preparingPdf : l10n.preparingSvg;
     notifyListeners();
     try {
       final path =
@@ -1742,12 +1778,12 @@ class EditorController extends ChangeNotifier {
       if (_isCurrentDocument(generation)) {
         status =
             path == null
-                ? 'Export zrušen'
-                : '${pdf ? 'PDF' : 'SVG'} exportováno';
+                ? l10n.exportCancelled
+                : l10n.exportComplete(pdf ? 'PDF' : 'SVG');
       }
     } catch (error) {
       if (_isCurrentDocument(generation)) {
-        status = 'Export selhal: $error';
+        status = l10n.exportFailed(error);
       }
     } finally {
       ioBusy = false;
@@ -1760,8 +1796,8 @@ class EditorController extends ChangeNotifier {
     diagnosticsVisible = true;
     status =
         diagnostics.isEmpty
-            ? 'Struktura projektu je v pořádku'
-            : 'Kontrola: ${_diagnosticCounts()}';
+            ? l10n.projectStructureIsValid
+            : l10n.validation(_diagnosticCounts());
     notifyListeners();
   }
 
@@ -1779,22 +1815,22 @@ class EditorController extends ChangeNotifier {
             .length;
     final info =
         diagnostics.where((d) => d.severity == DiagnosticSeverity.info).length;
-    return 'chyby $errors · upozornění $warnings${info == 0 ? '' : ' · informace $info'}';
+    return l10n.errorsWarnings(
+      errors,
+      warnings,
+      info == 0 ? '' : l10n.infoCount(info),
+    );
   }
 
   String _validationMessage() {
-    final lines = <String>['Kontrola dokončena: ${_diagnosticCounts()}.'];
+    final lines = <String>[l10n.validationComplete(_diagnosticCounts())];
     lines.addAll(
       diagnostics.take(6).map((d) => '• ${diagnosticText(project, d)}'),
     );
     if (diagnostics.length > 6) {
-      lines.add(
-        'Dalších ${diagnostics.length - 6} výsledků najdete v panelu kontroly.',
-      );
+      lines.add(l10n.moreResultsInTheValidationPanel(diagnostics.length - 6));
     }
-    lines.add(
-      'Kontrola ověřuje strukturu a propojení dokumentu, nikoli elektrickou bezpečnost.',
-    );
+    lines.add(l10n.validationChecksDocumentStructureAndConnectionsIt);
     return lines.join('\n');
   }
 
@@ -1812,7 +1848,7 @@ class EditorController extends ChangeNotifier {
     try {
       await persistence.saveAiSettings(settings);
     } catch (_) {
-      status = 'Nastavení je aktivní pro tuto relaci';
+      status = l10n.settingsActiveForThisSession;
       if (!_disposed) notifyListeners();
     }
   }
@@ -1848,12 +1884,12 @@ class EditorController extends ChangeNotifier {
       if (_disposed || request != _requestId) return;
       if (result.baseRevision != project.revision) {
         conversation.add(
-          const ConversationEntry(
-            'Projekt se během přípravy změnil. Zadejte požadavek znovu nad aktuální verzí.',
-            detail: 'Návrh nebyl použit',
+          ConversationEntry(
+            l10n.theProjectChangedDuringPreparationRepeatThe,
+            detail: l10n.proposalDiscarded,
           ),
         );
-        status = 'Návrh odložen: projekt se mezitím změnil';
+        status = l10n.proposalDeferredBecauseTheProjectChanged;
         return;
       }
       if (result.action == AssistantAction.undo) {
@@ -1865,7 +1901,10 @@ class EditorController extends ChangeNotifier {
       if (result.action == AssistantAction.validate) {
         validate();
         conversation.add(
-          ConversationEntry(_validationMessage(), detail: 'Kontrola projektu'),
+          ConversationEntry(
+            _validationMessage(),
+            detail: l10n.projectValidation,
+          ),
         );
         return;
       }
@@ -1878,22 +1917,22 @@ class EditorController extends ChangeNotifier {
           detail:
               result.source == AssistantSource.ollama
                   ? requestSettings.model
-                  : 'Místní příkazy',
+                  : l10n.localCommands,
         ),
       );
       status =
           proposal == null
-              ? 'Příkaz zpracován'
-              : 'Návrh je připraven ke kontrole';
+              ? l10n.commandProcessed
+              : l10n.proposalReadyForReview;
     } catch (error) {
       if (!_disposed && request == _requestId) {
         conversation.add(
           ConversationEntry(
-            'Příkaz se nepodařilo zpracovat. $error',
+            l10n.couldNotProcessCommand(error),
             detail: assistantLabel,
           ),
         );
-        status = 'Asistent: požadavek selhal';
+        status = l10n.assistantRequestFailed;
       }
     } finally {
       if (!_disposed && request == _requestId) {
@@ -1916,8 +1955,8 @@ class EditorController extends ChangeNotifier {
     if (applied) {
       conversation.add(
         ConversationEntry(
-          'Hotovo. ${pending.label}. Celou změnu lze vrátit jedním krokem.',
-          detail: 'Projekt aktualizován',
+          l10n.assistantApplied(pending.label),
+          detail: l10n.projectUpdated,
         ),
       );
       proposal = null;
@@ -1931,7 +1970,7 @@ class EditorController extends ChangeNotifier {
     proposal = null;
     _proposalPreview = null;
     showingProposal = false;
-    status = 'Návrh odložen';
+    status = l10n.proposalDeferred;
     notifyListeners();
   }
 

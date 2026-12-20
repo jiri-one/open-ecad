@@ -545,14 +545,14 @@ abstract final class FrameTemplates {
         FrameField(
           id: 'project',
           rectMm: RectMm(x: 2, y: 2, width: 176, height: 8),
-          text: '{{project.name}}',
+          text: '{{caption.project}}: {{project.name}}',
           fontSizeMm: 4,
           bold: true,
         ),
         FrameField(
           id: 'sheet',
           rectMm: RectMm(x: 2, y: 14, width: 106, height: 8),
-          text: '{{sheet.name}}',
+          text: '{{caption.sheet}}: {{sheet.name}}',
         ),
         FrameField(
           id: 'page',
@@ -609,6 +609,8 @@ abstract final class FrameTemplateCodec {
 }
 
 const frameBuiltinBindings = <String>{
+  'caption.project',
+  'caption.sheet',
   'project.name',
   'project.description',
   'sheet.name',
@@ -940,7 +942,21 @@ FrameLayout bindFrame(
   if (scale != null && !_positive(scale, ProjectLimits.maxCoordinate)) {
     _fail(Msg.invalidMountingScaleForFrameBinding, 'invalid_frame_context');
   }
+  final language = project.documentLanguage;
+  final issueDate = document['issueDate'];
+  if (issueDate != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(issueDate)) {
+    final date = DateTime.tryParse('${issueDate}T00:00:00Z');
+    if (date != null && date.toIso8601String().startsWith(issueDate)) {
+      document['issueDate'] = Msg.calendarDate(
+        date.year,
+        date.month,
+        date.day,
+      ).render(language);
+    }
+  }
   final bindings = <String, String>{
+    'caption.project': Msg.projectCaption.render(language),
+    'caption.sheet': Msg.sheetCaption.render(language),
     'project.name': project.name,
     'project.description': project.description,
     'sheet.name': sheet.name,

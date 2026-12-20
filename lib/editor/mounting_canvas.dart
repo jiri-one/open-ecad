@@ -821,7 +821,7 @@ class _MountingPainter extends CustomPainter {
       if (view.showComponentDimensions) {
         text(
           canvas,
-          '${decimal(dimensions.width)} × ${decimal(dimensions.height)} mm',
+          '${localDecimal(dimensions.width.toString(), app.project.documentLanguage)} × ${localDecimal(dimensions.height.toString(), app.project.documentLanguage)} mm',
           pos + const Offset(3, 18),
           size: 9,
         );
@@ -839,7 +839,7 @@ class _MountingPainter extends CustomPainter {
     if (view.showSurfaceDimensions) {
       text(
         canvas,
-        mountingSurfaceCaption(layout),
+        mountingSurfaceCaption(layout, app.project.documentLanguage),
         Offset(vp.x, vp.y + vp.height + mountingCaptionGap),
       );
     }

@@ -817,5 +817,21 @@
       }
     }
   },
-  "generic": "Generic"
+  "generic": "Generic",
+  "projectCaption": "Project",
+  "sheetCaption": "Sheet",
+  "calendarDate": "{day}/{month}/{year}",
+  "@calendarDate": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      },
+      "month": {
+        "type": "int"
+      },
+      "day": {
+        "type": "int"
+      }
+    }
+  }
 }

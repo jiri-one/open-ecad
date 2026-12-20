@@ -306,5 +306,8 @@
   "missingTerminal": "Vývod „{name}“ na listu neexistuje.",
   "ambiguousTerminal": "Vývod „{name}“ není jednoznačný. Upřesněte označení a vývod.",
   "combined": "{first} {next}",
-  "generic": "Obecný"
+  "generic": "Obecný",
+  "projectCaption": "Projekt",
+  "sheetCaption": "List",
+  "calendarDate": "{day}. {month}. {year}"
 }

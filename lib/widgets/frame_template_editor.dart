@@ -814,6 +814,8 @@ Map<String, String> get _bindingLabels => <String, String>{
   'sheet.designation': l10n.fullSheetDesignation,
   'sheet.documentCode': l10n.sheetDocumentCode,
   'sheet.type': l10n.sheetTypeName,
+  'caption.project': l10n.projectCaption,
+  'caption.sheet': l10n.sheetCaption,
   'page.number': l10n.physicalPageDesignation,
   'page.index': l10n.pageIndexInDocument,
   'page.count': l10n.documentPageCount,

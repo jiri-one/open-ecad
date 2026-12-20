@@ -90,6 +90,7 @@ class SchematicLayout {
   }
 
   SchematicLayout._(ProjectResolver resolver, Sheet sheet) {
+    final language = resolver.project.documentLanguage;
     final devices = {for (final d in sheet.devices) d.id: d};
     final markers = {for (final m in sheet.continuations) m.id: m};
     final corners = {for (final c in sheet.corners) c.id: c};
@@ -140,14 +141,14 @@ class SchematicLayout {
       final name =
           resolver.project.continuationLinkById(marker.linkId)?.label ?? '';
       final text =
-          '$name → ${pages.isEmpty ? l10n.noTargetLabel : pages.join(', ')}';
+          '$name → ${pages.isEmpty ? translations(language).noTargetLabel : pages.join(', ')}';
       final bounds = _textBounds(
         text,
         marker.position.x + 14,
         marker.position.y - 10,
         10,
       );
-      final area = _markerArea(marker, name, pages, bounds);
+      final area = _markerArea(marker, name, pages, bounds, language);
       final body = bodies[marker.id]!.single;
       final start = Offset(math.max(0, body.right + 2 - area.left), 0);
       final offset =
@@ -180,6 +181,7 @@ class SchematicLayout {
         component?.description ?? '',
         component == null ? '' : resolver.fullDesignation(component),
         labels,
+        language,
       );
       final area = [
         if (!terminal) ...[
@@ -307,9 +309,16 @@ class SchematicCaptions {
       Offset(captionX(body, ports), body.center.dy - 17);
   static const detailOffset = Offset(0, 18);
 
-  static String subtitle(DeviceKind? kind, String description) {
+  static String subtitle(
+    DeviceKind? kind,
+    String description, [
+    String? language,
+  ]) {
     if (description.isNotEmpty) return description;
-    return kind == null ? l10n.genericBlock : schematicKindName(kind);
+    final locale = language ?? Languages.current;
+    return kind == null
+        ? translations(locale).genericBlock
+        : definitionFor(kind).labelFor(locale);
   }
 
   Rect bounds(
@@ -318,10 +327,11 @@ class SchematicCaptions {
     String description,
     String label, [
     List<PortAnnotation> ports = const [],
+    String? language,
   ]) {
     final start = origin(body, ports);
     final name = _measure(label, true);
-    final detail = _measure(subtitle(kind, description), false);
+    final detail = _measure(subtitle(kind, description, language), false);
     return (start & name).expandToInclude((start + detailOffset) & detail);
   }
 
@@ -342,6 +352,7 @@ class SchematicCaptions {
       component?.description ?? '',
       component == null ? '' : resolver!.fullDesignation(component),
       ports,
+      resolver?.project.documentLanguage,
     );
   }
 }
@@ -465,16 +476,18 @@ List<String> exportCaptionLines(
   Device device,
   Component component,
   Article? article,
+  String language,
 ) {
   final function = component.electrical?.functionById(device.functionId);
   final subtitle = [
-    if (device.mode == OccurrenceMode.reference) l10n.reference,
+    if (device.mode == OccurrenceMode.reference)
+      translations(language).reference,
     if (article?.specification.isNotEmpty ?? false)
       article!.specification
     else if (function != null)
       function.name
     else if (device.kind != null)
-      schematicKindName(device.kind!),
+      definitionFor(device.kind!).labelFor(language),
   ].join(' · ');
   return [
     ...wrapSchematicText(subtitle, 42),
@@ -521,6 +534,7 @@ Iterable<Rect> _exportCaptionBounds(
     device,
     component,
     resolver.articles[component.articleId],
+    resolver.project.documentLanguage,
   );
   for (final (i, line) in lines.indexed) {
     yield _textBounds(
@@ -538,10 +552,11 @@ Rect _markerArea(
   String label,
   List<String> pages,
   Rect bounds,
+  String language,
 ) {
   var area = bounds.inflate(2);
   final lines = wrapSchematicText(
-    '$label -> ${pages.isEmpty ? l10n.noCounterpart : pages.join(', ')}'
+    '$label -> ${pages.isEmpty ? translations(language).noCounterpart : pages.join(', ')}'
         .replaceAll(RegExp(r'\s+'), ' '),
     48,
   );
@@ -631,15 +646,20 @@ List<DeviceCrossReference> _references(
                       device,
                       component,
                       resolver.articles[component.articleId],
+                      resolver.project.documentLanguage,
                     ).length,
                   )
           : terminal.numberOrigin.y + 14;
+  final language = resolver.project.documentLanguage;
   final result = <DeviceCrossReference>[];
   for (final target in targets) {
     final point = target.device.position;
     final text =
-        '${fullPageDesignation(target.sheet)}${resolver.isMainFunction(target.device) ? l10n.mainFunctionSuffix : ''} · ${point.x.toStringAsFixed(1)}/${point.y.toStringAsFixed(1)}';
-    final prefix = terminal == null && result.isEmpty ? l10n.seePrefix : '';
+        '${fullPageDesignation(target.sheet)}${resolver.isMainFunction(target.device) ? translations(language).mainFunctionSuffix : ''} · ${localDecimal(point.x.toStringAsFixed(1), language)}/${localDecimal(point.y.toStringAsFixed(1), language)}';
+    final prefix =
+        terminal == null && result.isEmpty
+            ? translations(language).seePrefix
+            : '';
     for (final line in wrapSchematicText('$prefix$text', 42)) {
       final painter = reportTextPainter(line, 8.5);
       final rect = Rect.fromLTWH(x, y, painter.width, painter.height);

@@ -745,6 +745,10 @@ abstract final class Msg {
   static CoreText combined(CoreText first, CoreText next) =>
       CoreText._('combined', {'first': first, 'next': next});
   static const generic = CoreText._('generic');
+  static const projectCaption = CoreText._('projectCaption');
+  static const sheetCaption = CoreText._('sheetCaption');
+  static CoreText calendarDate(int year, int month, int day) =>
+      CoreText._('calendarDate', {'year': year, 'month': month, 'day': day});
 }
 
 const _messages = {
@@ -1212,6 +1216,9 @@ const _messages = {
         "Vývod „{name}“ není jednoznačný. Upřesněte označení a vývod.",
     'combined': "{first} {next}",
     'generic': "Obecný",
+    'projectCaption': "Projekt",
+    'sheetCaption': "List",
+    'calendarDate': "{day}. {month}. {year}",
   },
   'en': {
     'invalidLanguage': "Unsupported language.",
@@ -1677,6 +1684,9 @@ const _messages = {
         "Terminal “{name}” is ambiguous. Specify the designation and terminal.",
     'combined': "{first} {next}",
     'generic': "Generic",
+    'projectCaption': "Project",
+    'sheetCaption': "Sheet",
+    'calendarDate': "{day}/{month}/{year}",
   },
 };
 const _symbols = {

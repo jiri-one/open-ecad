@@ -130,14 +130,16 @@ class NewSheetRequest {
 
 Future<NewSheetRequest?> showNewSheetDialog(
   BuildContext context, {
+  String? documentLanguage,
   SheetType initialType = SheetType.multiLine,
 }) => showDialog<NewSheetRequest>(
   context: context,
-  builder: (context) => _NewSheetDialog(initialType),
+  builder: (context) => _NewSheetDialog(initialType, documentLanguage),
 );
 
 class _NewSheetDialog extends StatefulWidget {
-  const _NewSheetDialog(this.initialType);
+  const _NewSheetDialog(this.initialType, this.documentLanguage);
+  final String? documentLanguage;
   final SheetType initialType;
   @override
   State<_NewSheetDialog> createState() => _NewSheetDialogState();
@@ -145,10 +147,12 @@ class _NewSheetDialog extends StatefulWidget {
 
 class _NewSheetDialogState extends State<_NewSheetDialog> {
   late SheetType type = widget.initialType;
-  late final name = TextEditingController(text: defaultSheetName(type))
+  late final name = TextEditingController(
+      text: defaultSheetName(type, widget.documentLanguage),
+    )
     ..selection = TextSelection(
       baseOffset: 0,
-      extentOffset: defaultSheetName(type).length,
+      extentOffset: defaultSheetName(type, widget.documentLanguage).length,
     );
   bool formStarter = true;
 
@@ -161,12 +165,14 @@ class _NewSheetDialogState extends State<_NewSheetDialog> {
   void selectType(SheetType value) {
     setState(() {
       // A name the user typed is kept; only the suggested name follows type.
-      if (name.text.trim().isEmpty || name.text == defaultSheetName(type)) {
+      if (name.text.trim().isEmpty ||
+          name.text == defaultSheetName(type, widget.documentLanguage)) {
         name.value = TextEditingValue(
-          text: defaultSheetName(value),
+          text: defaultSheetName(value, widget.documentLanguage),
           selection: TextSelection(
             baseOffset: 0,
-            extentOffset: defaultSheetName(value).length,
+            extentOffset:
+                defaultSheetName(value, widget.documentLanguage).length,
           ),
         );
       }
