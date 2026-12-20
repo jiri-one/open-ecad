@@ -138,6 +138,11 @@ void main() {
       ],
       pages: [
         base.pages.single.copyWith(
+          wires: [
+            base.pages.single.wires.single.copyWith(
+              waypoints: const [position],
+            ),
+          ],
           continuations: const [
             ContinuationMarker(
               id: 'm1',

@@ -139,7 +139,7 @@ class _Validation {
   bool rect(RectUnits r) =>
       point(r.topLeft) && positive(r.width) && positive(r.height);
 
-  List<Diagnostic> run() {
+  List<Diagnostic> run({bool includeConnectivityWarnings = true}) {
     id(project.id);
     try {
       validateProjectFrames(project);
@@ -332,7 +332,8 @@ class _Validation {
           );
       }
     }
-    if (!diagnostics.any((d) => d.severity == DiagnosticSeverity.error))
+    if (includeConnectivityWarnings &&
+        !diagnostics.any((d) => d.severity == DiagnosticSeverity.error))
       connectivityWarnings();
     return List.unmodifiable(diagnostics);
   }
@@ -1024,10 +1025,12 @@ final _validProjects = Expando<bool>();
 /// valid work-in-progress documents.
 void requireValidProject(EcadProject project) {
   if (_validProjects[project] == true) return;
+  // Transactions check new routes separately.
+  final diagnostics =
+      _projectDiagnostics[project] ??
+      _Validation(project).run(includeConnectivityWarnings: false);
   final errors =
-      validateProject(
-        project,
-      ).where((d) => d.severity == DiagnosticSeverity.error).toList();
+      diagnostics.where((d) => d.severity == DiagnosticSeverity.error).toList();
   if (errors.isNotEmpty) {
     throw EcadException(
       errors.take(6).map((e) => e.message).join(' '),

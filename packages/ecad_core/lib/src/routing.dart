@@ -41,14 +41,6 @@ class WireTerminal {
   final RouteBox? body;
 }
 
-/// Orthogonal wire geometry shared by the editor, its previews and exports,
-/// so every view draws the same path for the same document.
-///
-/// Routes leave and enter terminals along their outward axis and avoid the
-/// two connected symbol bodies unless those overlap; other symbols are not
-/// obstacles. Geometry never creates connectivity, which comes only from
-/// terminal references. Routing is designed for the editor's 90-degree turns;
-/// other rotation angles in external documents use best-effort geometry.
 abstract final class WireRouter {
   /// Preferred distance from a terminal or symbol body before a turn.
   static const clearance = 10.0;
@@ -215,7 +207,7 @@ abstract final class WireRouter {
       final turn = direction(leg[leg.length - 2], leg.last);
       if (turn != Vec2.zero) heading = turn;
     }
-    return List.unmodifiable(_simplify(points));
+    return List.unmodifiable(simplify(points));
   }
 
   /// Adapts manual waypoints after the wire's devices change from [before]
@@ -426,7 +418,7 @@ abstract final class WireRouter {
         List<Vec2>? best;
         var bestLength = 0.0;
         for (final corners in _shapes(a, b, bends, xs, ys)) {
-          final candidate = _simplify([a, ...corners, b]);
+          final candidate = simplify([a, ...corners, b]);
           if (!_fits(candidate, departure, arrival, avoid)) continue;
           // Reversing immediately would erase the preceding waypoint.
           if (direction(candidate[0], candidate[1]) == -heading) {
@@ -556,9 +548,7 @@ abstract final class WireRouter {
     return true;
   }
 
-  /// Removes repeated points, straight-through corners and spikes, keeping
-  /// the exact first and last points.
-  static List<Vec2> _simplify(List<Vec2> points) {
+  static List<Vec2> simplify(List<Vec2> points) {
     final result = <Vec2>[];
     for (final point in points) {
       result.add(point);

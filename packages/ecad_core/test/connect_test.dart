@@ -127,11 +127,11 @@ void main() {
   });
 
   test('new routes check both exits and the run between them', () {
-    const via = [Vec2(100, 200), Vec2(300, 200)];
+    const via = [Vec2(100, 200), Vec2(210, 200), Vec2(300, 200)];
     for (final position in const [
-      Vec2(100, 140),
+      Vec2(100, 125),
       Vec2(210, 200),
-      Vec2(300, 260),
+      Vec2(300, 275),
     ]) {
       final p = terminalProject({
         'a': const Vec2(100, 100),
@@ -168,7 +168,7 @@ void main() {
         'sheet',
         from: a,
         to: b,
-        via: const [Vec2(100, 200), Vec2(300, 200)],
+        via: const [Vec2(100, 200), Vec2(200, 200), Vec2(300, 200)],
       );
       final p = terminalProject(
         const {

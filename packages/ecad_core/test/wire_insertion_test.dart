@@ -168,7 +168,9 @@ void main() {
 
   test('a corner port in the intended gap prevents a cut', () {
     final sheet = base.pages.single.copyWith(
-      wires: [Wire(id: 'original', from: a, to: b)],
+      wires: [
+        Wire(id: 'original', from: a, to: b, waypoints: const [Vec2(200, 250)]),
+      ],
       corners: const [ConnectionCorner(id: 'tap', position: Vec2(190, 250))],
     );
     final project = base.copyWith(pages: [sheet]);

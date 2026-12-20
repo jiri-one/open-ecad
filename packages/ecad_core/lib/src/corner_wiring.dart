@@ -2,6 +2,7 @@
 import 'autoconnect.dart';
 import 'model.dart';
 import 'routing.dart';
+import 'sheet_routing.dart';
 
 const _tolerance = 1e-6;
 
@@ -13,9 +14,6 @@ List<Wire> insertCornerIntoWires(
   String splitWireId,
   List<CornerCut> cuts,
 ) {
-  final devices = {for (final d in sheet.devices) d.id: d};
-  final markers = {for (final m in sheet.continuations) m.id: m};
-  final corners = {for (final c in sheet.corners) c.id: c};
   final result = <Wire>[];
   final pairs = <(WireEndpoint, WireEndpoint)>{
     for (final wire in sheet.wires)
@@ -34,7 +32,7 @@ List<Wire> insertCornerIntoWires(
       result.add(wire);
       continue;
     }
-    final path = WireRouter.path(wire, devices, markers, corners);
+    final path = SheetRouting(withoutCorner).route(wire).points;
     final atEnd =
         path.isNotEmpty &&
         (corner.position.distanceTo(path.first) <= _tolerance ||
