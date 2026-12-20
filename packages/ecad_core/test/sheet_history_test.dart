@@ -76,7 +76,7 @@ void main() {
       ),
     );
     expect(
-      () => EcadCommand.fromJson({...raw, 'commands': []}),
+      () => EcadCommand.fromJson({...raw, 'commands': <Object?>[]}),
       throwsA(isA<EcadException>()),
     );
     engine.undo();

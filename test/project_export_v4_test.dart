@@ -7,6 +7,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/export_options.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
@@ -377,6 +378,39 @@ void main() {
     }
   });
 
+  test('print modes cover the frame, symbols, wires, cabinet and report', () {
+    final project = _mixedProject();
+    for (final mode in [PrintMode.monochrome, PrintMode.grayscale]) {
+      final svg = exporter.svg(
+        project,
+        options: ExportOptions(mode: mode, minimumWidthMm: .35),
+      );
+      for (final entry in [
+        'data-frame=',
+        'data-device=',
+        '<polyline ',
+        'data-placement=',
+        'data-sheet="bom"',
+      ]) {
+        expect(svg, contains(entry));
+      }
+      final colours =
+          RegExp(
+            r'(?:stroke|fill)="(#[0-9a-fA-F]{6})"',
+          ).allMatches(svg).map((m) => m[1]!).toSet();
+      if (mode == PrintMode.monochrome) {
+        expect(colours, {'#000000', '#ffffff'});
+        expect(svg, isNot(contains('stroke="#ffffff"')));
+      } else {
+        expect(colours.length, greaterThan(2));
+        for (final c in colours) {
+          expect(c.substring(1, 3) * 3, c.substring(1));
+        }
+      }
+      expect(svg, contains('stroke-width="0.35"'));
+    }
+  });
+
   test('100 mm at 1:2 exports as 50 mm independent of graphics or framing', () {
     final project = _mixedProject();
     final sheet = project.sheetById('mounting')!;
@@ -559,6 +593,19 @@ void main() {
       expect(
         layout.pages.where((p) => p.sheet.id == 'bom').length,
         greaterThanOrEqualTo(3),
+      );
+      final subset = exporter.svg(
+        project,
+        options: const ExportOptions(sheetIds: {'last', 'bom'}),
+      );
+      expect(
+        RegExp(r'data-sheet="bom"').allMatches(subset),
+        hasLength(layout.pages.length - 2),
+      );
+      expect(subset, isNot(contains('data-sheet="intro"')));
+      expect(
+        subset,
+        contains('${layout.pages.length} / ${layout.pages.length}'),
       );
       expect(
         exporter.svg(project, sheetId: 'last'),

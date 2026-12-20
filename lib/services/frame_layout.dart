@@ -294,26 +294,39 @@ void paintFrameLayout(
   }
 }
 
+String frameStrokesSvg(
+  PreparedFrameLayout frame,
+  String ink,
+  double minimumWidthMm,
+) {
+  final buffer = StringBuffer();
+  for (final stroke in frame.source.geometry.strokesMm) {
+    buffer.write(
+      '<path d="M${_n(stroke.fromMm.x)} ${_n(stroke.fromMm.y)} L${_n(stroke.toMm.x)} ${_n(stroke.toMm.y)}" fill="none" stroke="$ink" stroke-width="${_n(math.max(stroke.widthMm, minimumWidthMm))}"/>',
+    );
+  }
+  return buffer.toString();
+}
+
 String frameLayoutSvg(
   PreparedFrameLayout frame, {
   String idPrefix = 'frame',
   bool textOnly = false,
+  String ink = '#1e293b',
+  double minimumWidthMm = 0,
+  String Function(String)? encodeImage,
 }) {
   // Encoding every code point keeps arbitrary prefixes distinct and XML-safe.
   final prefix = 'f${idPrefix.runes.map((r) => r.toRadixString(16)).join('_')}';
   final buffer = StringBuffer(
-    '<g data-frame="true" fill="#1e293b" xml:space="preserve">',
+    '<g data-frame="true" fill="$ink" xml:space="preserve">',
   );
   if (!textOnly) {
-    for (final stroke in frame.source.geometry.strokesMm) {
-      buffer.write(
-        '<path d="M${_n(stroke.fromMm.x)} ${_n(stroke.fromMm.y)} L${_n(stroke.toMm.x)} ${_n(stroke.toMm.y)}" fill="none" stroke="#1e293b" stroke-width="${_n(stroke.widthMm)}"/>',
-      );
-    }
+    buffer.write(frameStrokesSvg(frame, ink, minimumWidthMm));
     if (frame.source.geometry.logo case final logo?) {
       final r = logo.rectMm;
       buffer.write(
-        '<image x="${_n(r.x)}" y="${_n(r.y)}" width="${_n(r.width)}" height="${_n(r.height)}" preserveAspectRatio="none" href="data:image/png;base64,${logo.imageData}"/>',
+        '<image x="${_n(r.x)}" y="${_n(r.y)}" width="${_n(r.width)}" height="${_n(r.height)}" preserveAspectRatio="none" href="data:image/png;base64,${encodeImage?.call(logo.imageData) ?? logo.imageData}"/>',
       );
     }
   }

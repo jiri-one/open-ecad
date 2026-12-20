@@ -472,8 +472,9 @@ class ClipboardPlacement {
     final incoming = preview.pages.single;
     if (incoming.devices.isEmpty &&
         incoming.corners.isEmpty &&
-        incoming.continuations.isEmpty)
+        incoming.continuations.isEmpty) {
       return true;
+    }
     return connections.allows(
       insertSchematicObjects(incoming, position - anchor),
     );
