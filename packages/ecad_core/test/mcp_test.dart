@@ -130,15 +130,50 @@ void main() {
   });
   tearDown(() => directory.delete(recursive: true));
 
-  Future<_Client> start() async {
-    final process = await Process.start(Platform.resolvedExecutable, [
-      'bin/open_ecad.dart',
-      'mcp',
-      file.path,
-    ]);
+  Future<_Client> start({String? language = 'en'}) async {
+    final process = await Process.start(
+      Platform.resolvedExecutable,
+      [
+        'bin/open_ecad.dart',
+        'mcp',
+        file.path,
+        if (language != null) ...['--lang', language],
+      ],
+      environment: {'LC_ALL': 'cs_CZ.UTF-8'},
+    );
     addTearDown(process.kill);
     return _Client(process);
   }
+
+  test(
+    'stdio and worker share the CLI locale while tool schemas stay in English',
+    () async {
+      Object? tools;
+      for (final language in [null, 'en']) {
+        final client = await start(language: language);
+        final list = await client.send('tools/list');
+        tools ??= list['tools'];
+        expect(list['tools'], tools);
+        client.process.stdin.writeln('{');
+        final error = (await client.receive())['error'];
+        expect(error['data']['code'], 'invalid_json');
+        expect(
+          error['message'],
+          startsWith(language == null ? 'Neplatné' : 'Invalid'),
+        );
+        final result = await client.call('get_sheet', {
+          'sheetId': 'missing',
+        }, 'missing_sheet');
+        expect(
+          result['message'],
+          Msg.sheetDoesNotExist('missing').render(language ?? 'cs'),
+        );
+        final method = await client.send('invalid', {}, -32601);
+        expect(method['message'], Msg.methodNotFound.render(language ?? 'cs'));
+        await client.close();
+      }
+    },
+  );
 
   test('only modern discovery and tool listings carry caching hints', () async {
     final client = await start();

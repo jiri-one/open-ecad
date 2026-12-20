@@ -28,7 +28,7 @@ T jsonEnum<T extends Enum>(
   for (final value in values) {
     if (value.name == name) return value;
   }
-  throw EcadException('Unknown $key "$name".', code: 'invalid_schema');
+  throw EcadException(Msg.unknownValue(key, name), code: 'invalid_schema');
 }
 
 class Quantity {
@@ -48,7 +48,7 @@ class Quantity {
     if (n == null) return null;
     if (n < 0 || n > maxBaseUnits) {
       throw const EcadException(
-        'Quantity is outside the supported range.',
+        Msg.quantityIsOutsideTheSupportedRange,
         code: 'invalid_quantity',
       );
     }
@@ -58,7 +58,7 @@ class Quantity {
   static String formatBaseUnits(QuantityUnit unit, int n) {
     if (n < 0 || n > ProjectLimits.maxRevision) {
       throw const EcadException(
-        'Quantity total is outside the exact integer range.',
+        Msg.quantityTotalIsOutsideTheExactInteger,
         code: 'invalid_quantity',
       );
     }
@@ -78,7 +78,7 @@ class Quantity {
             : r'^[0-9]{1,12}(\.[0-9]{1,3})?$';
     if (!RegExp(pattern).hasMatch(amount)) {
       throw const EcadException(
-        'Quantity must be a positive decimal string (pieces integral, metres to mm).',
+        Msg.quantityMustBeAPositiveDecimalString,
         code: 'invalid_quantity',
       );
     }
@@ -90,7 +90,7 @@ class Quantity {
                 int.parse(parts.length == 1 ? '0' : parts[1].padRight(3, '0'));
     if (n <= 0 || n > maxBaseUnits) {
       throw const EcadException(
-        'Quantity is outside the supported range.',
+        Msg.quantityIsOutsideTheSupportedRange,
         code: 'invalid_quantity',
       );
     }
@@ -109,13 +109,13 @@ class Quantity {
   factory Quantity.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'quantity',
+      Msg.schemaQuantity,
       allowed: const {'unit', 'amount'},
     );
     if (!map.containsKey('amount') ||
         (map['amount'] != null && map['amount'] is! String)) {
       throw const EcadException(
-        'Quantity amount must be a string or null.',
+        Msg.quantityAmountMustBeAStringOr,
         code: 'invalid_schema',
       );
     }
@@ -130,14 +130,14 @@ sealed class SymbolSpec {
   const SymbolSpec();
   Map<String, Object?> toJson();
   factory SymbolSpec.fromJson(Object? value) {
-    final map = jsonObject(value, 'symbol');
+    final map = jsonObject(value, Msg.schemaSymbol);
     return switch (jsonString(map, 'type')) {
       'builtin' => BuiltinSymbolSpec.fromJson(value),
       'block' => PortBlockSpec.fromJson(value),
       'terminal' => TerminalSymbolSpec.fromJson(value),
       _ =>
         throw const EcadException(
-          'Unknown symbol type.',
+          Msg.unknownSymbolType,
           code: 'invalid_schema',
         ),
     };
@@ -166,7 +166,7 @@ class DimensionsMm {
   factory DimensionsMm.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'DimensionsMm',
+      Msg.schemaDimensionsMm,
       allowed: const {'width', 'height', 'depth'},
     );
     return DimensionsMm(
@@ -185,7 +185,11 @@ class SizeMm {
       SizeMm(width: width ?? this.width, height: height ?? this.height);
   Map<String, Object?> toJson() => {'width': width, 'height': height};
   factory SizeMm.fromJson(Object? value) {
-    final map = jsonObject(value, 'SizeMm', allowed: const {'width', 'height'});
+    final map = jsonObject(
+      value,
+      Msg.schemaSizeMm,
+      allowed: const {'width', 'height'},
+    );
     return SizeMm(
       width: jsonNumber(map, 'width'),
       height: jsonNumber(map, 'height'),
@@ -222,7 +226,7 @@ class RectUnits {
   factory RectUnits.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'RectUnits',
+      Msg.schemaRectUnits,
       allowed: const {'x', 'y', 'width', 'height'},
     );
     return RectUnits(
@@ -301,7 +305,7 @@ class Article {
   factory Article.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'Article',
+      Msg.schemaArticle,
       allowed: const {
         'id',
         'name',
@@ -365,7 +369,7 @@ class Procurement {
   factory Procurement.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'Procurement',
+      Msg.schemaProcurement,
       allowed: const {'source', 'includedInComponentId'},
     );
     return Procurement(
@@ -404,7 +408,7 @@ class ComponentTerminal {
   factory ComponentTerminal.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'ComponentTerminal',
+      Msg.schemaComponentTerminal,
       allowed: const {'id', 'designation', 'signal'},
     );
     return ComponentTerminal(
@@ -418,41 +422,94 @@ class ComponentTerminal {
 class ComponentFunction {
   ComponentFunction({
     required this.id,
-    required this.name,
+    required String name,
     List<String> terminalIds = const [],
-  }) : terminalIds = List.unmodifiable(terminalIds);
+  }) : _name = name,
+       _symbol = null,
+       terminalIds = List.unmodifiable(terminalIds);
+
+  ComponentFunction.fromSymbol({
+    required this.id,
+    required DeviceKind? kind,
+    List<String> terminalIds = const [],
+  }) : _name = null,
+       _symbol = kind,
+       terminalIds = List.unmodifiable(terminalIds);
+
   final String id;
-  final String name;
+  final String? _name;
+  final DeviceKind? _symbol;
   final List<String> terminalIds;
+
+  String get name => nameFor(Languages.current);
+  String nameFor(String language) =>
+      _name ??
+      switch (_symbol) {
+        null => Msg.genericBlock.render(language),
+        DeviceKind.terminal => Msg.feedThroughTerminal.render(language),
+        final kind => symbolLabel(kind.name, language),
+      };
+
   ComponentFunction copyWith({
     String? id,
     String? name,
     List<String>? terminalIds,
-  }) => ComponentFunction(
-    id: id ?? this.id,
-    name: name ?? this.name,
-    terminalIds: terminalIds ?? this.terminalIds,
-  );
+  }) {
+    final literal = name ?? _name;
+    return literal == null
+        ? ComponentFunction.fromSymbol(
+          id: id ?? this.id,
+          kind: _symbol,
+          terminalIds: terminalIds ?? this.terminalIds,
+        )
+        : ComponentFunction(
+          id: id ?? this.id,
+          name: literal,
+          terminalIds: terminalIds ?? this.terminalIds,
+        );
+  }
+
   Map<String, Object?> toJson() => {
     'id': id,
-    'name': name,
+    if (_name != null)
+      'name': _name
+    else
+      'symbolName': _symbol?.name ?? 'portBlock',
     'terminalIds': terminalIds,
   };
   factory ComponentFunction.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'ComponentFunction',
-      allowed: const {'id', 'name', 'terminalIds'},
+      Msg.schemaComponentFunction,
+      allowed: const {'id', 'name', 'symbolName', 'terminalIds'},
     );
+    final id = jsonString(map, 'id', max: 128);
+    final terminalIds =
+        jsonList(
+          map,
+          'terminalIds',
+          max: 256,
+        ).map((v) => jsonString({'value': v}, 'value', max: 128)).toList();
+    if (map.containsKey('symbolName')) {
+      if (map.containsKey('name')) {
+        throw const EcadException(
+          Msg.functionNameConflict,
+          code: 'invalid_schema',
+        );
+      }
+      return ComponentFunction.fromSymbol(
+        id: id,
+        kind:
+            map['symbolName'] == 'portBlock'
+                ? null
+                : jsonEnum(map, 'symbolName', DeviceKind.values),
+        terminalIds: terminalIds,
+      );
+    }
     return ComponentFunction(
-      id: jsonString(map, 'id', max: 128),
+      id: id,
       name: jsonString(map, 'name', max: 200),
-      terminalIds:
-          jsonList(
-            map,
-            'terminalIds',
-            max: 256,
-          ).map((v) => jsonString({'value': v}, 'value', max: 128)).toList(),
+      terminalIds: terminalIds,
     );
   }
 }
@@ -479,7 +536,7 @@ class ElectricalModel {
   factory ElectricalModel.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'ElectricalModel',
+      Msg.schemaElectrical,
       allowed: const {'terminals', 'functions'},
     );
     return ElectricalModel(
@@ -603,7 +660,7 @@ class Component {
   factory Component.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'Component',
+      Msg.schemaComponent,
       allowed: const {
         'id',
         'kind',
@@ -681,12 +738,12 @@ class BuiltinSymbolSpec extends SymbolSpec {
   factory BuiltinSymbolSpec.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'BuiltinSymbolSpec',
+      Msg.schemaBuiltinSymbolSpec,
       allowed: const {'kind', 'bindings', 'type'},
     );
     if (map['type'] != 'builtin')
       throw const EcadException(
-        'Invalid symbol discriminator.',
+        Msg.invalidSymbolDiscriminator,
         code: 'invalid_schema',
       );
     return BuiltinSymbolSpec(
@@ -704,7 +761,7 @@ class TerminalSymbolSpec extends SymbolSpec {
   }) : sides = Set.unmodifiable(sides) {
     if (sides.isEmpty) {
       throw const EcadException(
-        'A terminal requires at least one connection direction.',
+        Msg.aTerminalRequiresAtLeastOneConnection,
         code: 'invalid_terminal_symbol',
       );
     }
@@ -734,12 +791,12 @@ class TerminalSymbolSpec extends SymbolSpec {
   factory TerminalSymbolSpec.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'TerminalSymbolSpec',
+      Msg.schemaTerminalSymbolSpec,
       allowed: const {'type', 'terminalId', 'sides', 'hideStripLabel'},
     );
     if (map['type'] != 'terminal') {
       throw const EcadException(
-        'Invalid symbol discriminator.',
+        Msg.invalidSymbolDiscriminator,
         code: 'invalid_schema',
       );
     }
@@ -749,7 +806,7 @@ class TerminalSymbolSpec extends SymbolSpec {
       final side = PortSide.values.where((s) => s.name == value).firstOrNull;
       if (side == null || !sides.add(side)) {
         throw const EcadException(
-          'Terminal directions must be distinct valid sides.',
+          Msg.terminalDirectionsMustBeDistinctValidSides,
           code: 'invalid_terminal_symbol',
         );
       }
@@ -793,7 +850,7 @@ class BlockPort {
   factory BlockPort.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'BlockPort',
+      Msg.schemaBlockPort,
       allowed: const {'id', 'terminalId', 'side', 'fraction'},
     );
     return BlockPort(
@@ -833,12 +890,12 @@ class PortBlockSpec extends SymbolSpec {
   factory PortBlockSpec.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'PortBlockSpec',
+      Msg.schemaPortBlockSpec,
       allowed: const {'width', 'height', 'ports', 'type'},
     );
     if (map['type'] != 'block')
       throw const EcadException(
-        'Invalid symbol discriminator.',
+        Msg.invalidSymbolDiscriminator,
         code: 'invalid_schema',
       );
     return PortBlockSpec(
@@ -859,7 +916,7 @@ class ContinuationLink {
   factory ContinuationLink.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'ContinuationLink',
+      Msg.schemaContinuationLink,
       allowed: const {'id', 'label'},
     );
     return ContinuationLink(
@@ -905,7 +962,7 @@ class ContinuationMarker {
   factory ContinuationMarker.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'ContinuationMarker',
+      Msg.schemaContinuationMarker,
       allowed: const {'id', 'linkId', 'position', 'direction', 'glyph'},
     );
     return ContinuationMarker(
@@ -949,7 +1006,7 @@ class MountingPlacement {
   factory MountingPlacement.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'MountingPlacement',
+      Msg.schemaMountingPlacement,
       allowed: const {'id', 'componentId', 'centerMm', 'rotation'},
     );
     return MountingPlacement(
@@ -1005,7 +1062,7 @@ class MountingLayout {
   factory MountingLayout.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'MountingLayout',
+      Msg.schemaMountingLayout,
       allowed: const {
         'id',
         'name',
@@ -1076,7 +1133,7 @@ class MountingView {
   factory MountingView.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'MountingView',
+      Msg.schemaMountingView,
       allowed: const {
         'layoutId',
         'originMm',
@@ -1124,7 +1181,7 @@ class BomTableSpec {
   factory BomTableSpec.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'BomTableSpec',
+      Msg.schemaBomTableSpec,
       allowed: const {'kind', 'title', 'note'},
     );
     return BomTableSpec(
@@ -1186,7 +1243,7 @@ class Device {
   factory Device.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'Device',
+      Msg.schemaDevice,
       allowed: const {
         'id',
         'componentId',
@@ -1217,9 +1274,9 @@ class Device {
 }
 
 Map<String, String> jsonStringMap(Object? value, int max) {
-  final map = jsonObject(value, 'bindings');
+  final map = jsonObject(value, Msg.schemaBindings);
   if (map.length > max)
-    throw const EcadException('Too many bindings.', code: 'limit_exceeded');
+    throw const EcadException(Msg.tooManyBindings, code: 'limit_exceeded');
   return map.map(
     (k, v) => MapEntry(
       jsonString({'key': k}, 'key', max: 128),

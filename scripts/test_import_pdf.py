@@ -783,8 +783,9 @@ class DecoderBoundsTests(ConverterTestCase):
             doc.set_metadata({'title': '\ufeff'})
         pdf = self.single_page_pdf('0 0 m 10 10 l S', name='named.pdf',
                                    setup=setup)
-        project, _, _, _ = self.convert(pdf)
+        project, report, _, _ = self.convert(pdf)
         assert_decodable(self, project)
+        self.assertEqual(report['generatedPageNames'], [1])
         self.assertEqual(project['name'], 'named')
         self.assertEqual(project['pages'][0]['name'], 'Page 1')
 

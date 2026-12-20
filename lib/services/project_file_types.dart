@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:typed_data';
 
 class DocumentFileHandle {
@@ -15,7 +16,9 @@ class DocumentFileHandle {
         (json['path'] as String).isEmpty ||
         json['version'] is! String ||
         (json['version'] as String).isEmpty) {
-      throw const FormatException('Neplatný odkaz na soubor pracovní kopie.');
+      throw LocalizedFormatException(
+        () => l10n.invalidWorkingCopyFileReference,
+      );
     }
     return DocumentFileHandle(path: json['path'], version: json['version']);
   }
@@ -39,9 +42,7 @@ class ProjectFileConflict implements Exception {
   final String path;
 
   @override
-  String toString() =>
-      'Soubor se změnil mimo aplikaci nebo již neexistuje: $path. '
-      'Místní projekt zůstává zachován. Vytvořte kopii projektu do jiného souboru.';
+  String toString() => l10n.fileChangedOutsideTheApplicationOrNo(path);
 }
 
 class DocumentOperationSuperseded implements Exception {

@@ -206,10 +206,7 @@ class ProjectResolver {
       }
     }
     if (matches.isEmpty) {
-      throw EcadException(
-        'Vývod „$text“ na listu neexistuje.',
-        code: 'invalid_port',
-      );
+      throw EcadException(Msg.portNotOnSheet(text), code: 'invalid_port');
     }
     if (matches.length == 1) return matches.single;
     // Repeated continuations can identify one net but no unique drawing endpoint.
@@ -222,10 +219,7 @@ class ProjectResolver {
         return matches.first;
       }
     }
-    throw EcadException(
-      'Vývod „$text“ není jednoznačný. Upřesněte označení a vývod.',
-      code: 'ambiguous_port',
-    );
+    throw EcadException(Msg.ambiguousPort(text), code: 'ambiguous_port');
   }
 
   ElectricalNode? nodeFor(Sheet sheet, WireEndpoint endpoint) {

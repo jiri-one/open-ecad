@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,10 +42,10 @@ class StructureFields extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (final (index, label)
-          in const [
-            'Označení funkce (=)',
-            'Označení umístění (+)',
-            'Označení produktu (-)',
+          in [
+            l10n.functionDesignation,
+            l10n.locationDesignation,
+            l10n.productDesignation,
           ].indexed)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -54,17 +55,11 @@ class StructureFields extends StatelessWidget {
             maxLines: 4,
             decoration: InputDecoration(
               labelText: label,
-              helper:
-                  index == 2
-                      ? const Text('Nadřazený přístroj nebo sestava.')
-                      : null,
+              helper: index == 2 ? Text(l10n.parentDeviceOrAssembly) : null,
             ),
           ),
         ),
-      const Text(
-        'Jedna úroveň na řádek. Lomítko a tečka jsou součástí kódu. Prázdné pole = nezařazeno.',
-        style: TextStyle(fontSize: 13),
-      ),
+      Text(l10n.oneLevelPerLineSlashesAndDots, style: TextStyle(fontSize: 13)),
     ],
   );
 }

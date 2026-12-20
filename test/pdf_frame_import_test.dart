@@ -6,7 +6,9 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace_controller.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_session.dart';
+import 'package:open_ecad/services/pdf_conversion.dart';
 import 'package:open_ecad/services/pdf_frame_import.dart';
 import 'package:open_ecad/services/project_import.dart';
 import 'package:open_ecad/services/project_persistence.dart';
@@ -28,7 +30,7 @@ class _ManyImports extends ProjectImportService {
   Future<EcadProject?> importPdf() async {
     final index = calls++;
     await ready[index].future;
-    warnings = ['Upozornění $index'];
+    warningMessages = [() => 'Upozornění $index'];
     return syntheticPdfProject();
   }
 }
@@ -264,7 +266,8 @@ void main() {
   test(
     'review callback receives warnings unchanged and retains them after adoption',
     () async {
-      final importer = _Import()..warnings = ['Syntetické upozornění převodu'];
+      final importer =
+          _Import()..warningMessages = [() => 'Syntetické upozornění převodu'];
       final app = EditorController(importer: importer);
       final workspace = WorkspaceController(app);
       addTearDown(() {
@@ -289,6 +292,53 @@ void main() {
       );
       expect(workspace.active.project.pages.map((p) => p.sourcePage), [1, 2]);
       expect(workspace.active.importer.source, same(importer));
+    },
+  );
+
+  test(
+    'an adopted PDF report keeps its counts through language changes',
+    () async {
+      final language = Languages.current;
+      addTearDown(() => Languages.current = language);
+      Languages.current = 'cs';
+      final importer =
+          _Import()
+            ..warningMessages = [
+              pdfWarning('textSplit', 4),
+              pdfWarning('fontSubstitution', 2),
+            ];
+      final app = EditorController(importer: importer);
+      final workspace = WorkspaceController(app);
+      addTearDown(() {
+        workspace.dispose();
+        app.dispose();
+      });
+      final opening = workspace.open(
+        importPdf: true,
+        reviewPdf: (request) async {
+          expect(request.warnings, [
+            '${l10n.pdfTextSplit} (4)',
+            l10n.notoSansReplacesAFontFromThe,
+          ]);
+          return request.project;
+        },
+      );
+      importer.done.complete(syntheticPdfProject(pages: 2));
+      expect(await opening, isTrue);
+      final report = workspace.active.conversation.single;
+      importer.warningMessages = const [];
+      for (final language in ['en', 'cs']) {
+        Languages.current = language;
+        expect(report.detail, l10n.pdfImportReport);
+        expect(
+          report.text,
+          '${l10n.pdfTextSplit} (4)\n\n${l10n.notoSansReplacesAFontFromThe}',
+        );
+        expect(
+          workspace.active.status,
+          l10n.pdfConvertedSheetsGraphicsWithoutElectricalConnections(2),
+        );
+      }
     },
   );
 

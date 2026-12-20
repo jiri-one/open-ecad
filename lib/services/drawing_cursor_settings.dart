@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -126,7 +127,7 @@ class DrawingCursorPreferences extends ChangeNotifier {
     final preferences = await _store();
     if (_disposed) return;
     if (!await preferences.setString(storageKey, settings._encode())) {
-      throw StateError('Nastavení kreslicího kurzoru se nepodařilo uložit.');
+      throw StateError(l10n.couldNotSaveDrawingCursorSettings);
     }
     _publish(settings);
   });
@@ -135,7 +136,7 @@ class DrawingCursorPreferences extends ChangeNotifier {
 
   Future<void> _enqueue(Future<void> Function() operation) {
     if (_disposed) {
-      return Future<void>.error(StateError('Preferences disposed.'));
+      return Future<void>.error(StateError(l10n.preferencesDisposed));
     }
     // Serial writes keep a slow save from overwriting a newer selection.
     final next = _pending.then((_) async {

@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'dart:math' as math;
 import 'dart:typed_data' show Float32List;
 import 'dart:ui' as ui;
@@ -12,7 +13,6 @@ import 'package:flutter/services.dart';
 import 'drawing_graphics.dart';
 import 'layout_diagnostics.dart';
 import '../services/document_layout.dart';
-import '../widgets/diagnostic_text.dart';
 import '../services/frame_layout.dart';
 import 'drawing_cursor.dart';
 import 'middle_button_double_click.dart';
@@ -334,7 +334,7 @@ class SchematicCanvas extends StatefulWidget {
   final ValueChanged<Vec2>? onPlaceContinuation;
   final void Function(DeviceKind kind, Vec2 position) onPlaceDevice;
   final Wire? Function(DeviceKind kind, Vec2 position)? previewWireInsertion;
-  final ValueChanged<String>? onPlacementError;
+  final ValueChanged<LocalizedText>? onPlacementError;
   final void Function(WireEndpoint from, WireEndpoint to, List<Vec2> via)
   onConnect;
   final ValueChanged<String> onDeleteWire;
@@ -349,7 +349,7 @@ class SchematicCanvas extends StatefulWidget {
 enum _DragKind { none, pan, move, marquee, draw }
 
 class _SchematicCanvasState extends State<SchematicCanvas> {
-  final FocusNode _focus = FocusNode(debugLabel: 'Schematic canvas');
+  final FocusNode _focus = FocusNode(debugLabel: l10n.schematicCanvas);
   final DrawingImageCache _images = DrawingImageCache();
   late _Scene _scene;
   _Scene? _pasteScene;
@@ -578,13 +578,12 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     if (move == null) return '';
     return [
       if (move.removed.isNotEmpty)
-        '− Zanikající spoje (${move.removed.length})',
-      if (move.added.isNotEmpty) '+ Nové spoje (${move.added.length})',
+        l10n.moveLostConnections(move.removed.length),
+      if (move.added.isNotEmpty) l10n.moveNewConnections(move.added.length),
       if (move.removed.any((wire) => !wire.isAutomatic))
-        'Roh by přerušil původní vodič',
-      if (move.unverified) 'Neověřená trasa · Ověří se po puštění',
-      if (move.problem case final problem?)
-        diagnosticCodeText(problem.code, problem.message),
+        l10n.cornerWouldCutWire,
+      if (move.unverified) l10n.moveUnverifiedRoute,
+      if (move.problem case final problem?) problem.message,
     ].join('   ');
   }
 
@@ -597,11 +596,13 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     final colors = Theme.of(context).colorScheme;
     final text = [
       if (inserting)
-        'Klik vloží do vodiče'
+        l10n.clickToInsertIntoWire
       else if (blocked)
-        'OBSAZENO · Zvolte volné místo'
+        l10n.occupiedChooseAClearPosition
       else if (widget.pastePreview != null)
-        'Kliknutím vložit · ${widget.shortcuts.labelFor(EditorCommand.cancelTool)} zrušit',
+        l10n.clickToInsertToCancel(
+          widget.shortcuts.labelFor(EditorCommand.cancelTool),
+        ),
       if (connections.isNotEmpty) connections,
     ].join('\n');
     return Positioned(
@@ -976,7 +977,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       position: widget.mode == CanvasMode.drawText ? a : Vec2(left, top),
       width: widget.mode == CanvasMode.drawText ? 100 : width,
       height: widget.mode == CanvasMode.drawText ? 18 : height,
-      text: widget.mode == CanvasMode.drawText ? 'Text' : '',
+      text: widget.mode == CanvasMode.drawText ? l10n.textTool : '',
       fontSize: 14,
       fill: widget.mode == CanvasMode.drawText ? '#17212B' : null,
       stroke: widget.mode == CanvasMode.drawText ? null : '#17212B',
@@ -1062,7 +1063,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       final position = _snap(world);
       if (_scene.occupancy.blocksInsertion(placementBounds(kind, position)) &&
           _targetWire(kind, position) == null) {
-        widget.onPlacementError?.call(occupiedMessage);
+        widget.onPlacementError?.call(() => occupiedMessage);
       } else {
         _pointerWorld = null;
         widget.onPlaceDevice(kind, position);
@@ -1082,9 +1083,10 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       if (hits.length > 1 || (hits.isEmpty && _wiresAt(world).ids.length > 1)) {
         setState(_cancelGesture);
         widget.onPlacementError?.call(
-          hits.isEmpty
-              ? 'V tomto bodě je více vodičů. Vyberte vývod.'
-              : 'V tomto bodě je více vývodů. Zvolte jiný vývod.',
+          () =>
+              hits.isEmpty
+                  ? l10n.severalWiresMeetHereSelectATerminal
+                  : l10n.severalTerminalsShareThisPointChooseAnother,
         );
         return;
       }
@@ -1093,7 +1095,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
         if (_wireStart == null) return;
         if (_via.length >= ProjectLimits.maxWaypoints) {
           widget.onPlacementError?.call(
-            'Vodič může mít nejvýše ${ProjectLimits.maxWaypoints} lomových bodů.',
+            () => l10n.aWireCanHaveAtMostWaypoints(ProjectLimits.maxWaypoints),
           );
           return;
         }
@@ -1185,7 +1187,10 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       widget.onSelectionChanged({});
       if (wires.length > 1) {
         widget.onPlacementError?.call(
-          'V tomto bodě je více vodičů. Vyberte vodič na jiném místě.',
+          () =>
+              hits.warning
+                  ? l10n.ambiguousWireWarning
+                  : l10n.severalWiresMeetHereSelectTheWire,
         );
       }
       return;
@@ -1657,14 +1662,18 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
               label: '${widget.sheet.type.label}, ${widget.sheet.name}',
               hint:
                   widget.readOnly
-                      ? 'Náhled pouze ke čtení. Kliknutím vyberte přístroj. '
-                          'Kolečkem přibližujte, tažením s ${widget.shortcuts.labelFor(EditorCommand.temporaryPan)} posouvejte výkres.'
-                      : 'Dvojklikem nebo ${widget.shortcuts.labelFor(EditorCommand.editProperties)} upravíte vybraný objekt. '
-                          '${widget.shortcuts.labelFor(EditorCommand.followContinuation)} přejde na protějšek, '
-                          '${widget.shortcuts.labelFor(EditorCommand.fitSheet)} zobrazí celý list. Kolečkem přibližujte. '
-                          'Tažením s ${widget.shortcuts.labelFor(EditorCommand.temporaryPan)} posouvejte výkres. '
-                          'Nástroj Vodič propojí připojovací body. '
-                          '${widget.shortcuts.labelFor(EditorCommand.cancelTool)} zruší rozpracovanou akci.',
+                      ? l10n.readOnlyPreviewClickToSelectA(
+                        widget.shortcuts.labelFor(EditorCommand.temporaryPan),
+                      )
+                      : l10n.doubleClickOrUseToEditThe(
+                        widget.shortcuts.labelFor(EditorCommand.editProperties),
+                        widget.shortcuts.labelFor(
+                          EditorCommand.followContinuation,
+                        ),
+                        widget.shortcuts.labelFor(EditorCommand.fitSheet),
+                        widget.shortcuts.labelFor(EditorCommand.temporaryPan),
+                        widget.shortcuts.labelFor(EditorCommand.cancelTool),
+                      ),
               child: Focus(
                 focusNode: _focus,
                 onKeyEvent: _onKey,
@@ -1816,7 +1825,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
                                     22,
                                 child: IgnorePointer(
                                   child: Semantics(
-                                    label: 'Cíl pokračování · kreslicí fokus',
+                                    label: l10n.continuationTargetDrawingFocus,
                                     child: Icon(
                                       Icons.center_focus_strong,
                                       key: const ValueKey('continuation-focus'),
@@ -2171,7 +2180,10 @@ class _SchematicPainter extends CustomPainter {
       final label = scene.layout?.markerLabels[marker.id];
       _label(
         canvas,
-        label?.text ?? '→ bez cíle',
+        label?.text ??
+            translations(
+              scene.project?.documentLanguage ?? Languages.current,
+            ).noTarget,
         (label?.bounds.topLeft ??
                 (_offset(marker.position) + const Offset(14, -10))) +
             (pos - _offset(marker.position)),
@@ -2332,10 +2344,10 @@ class _SchematicPainter extends CustomPainter {
       _label(
         canvas,
         blocked
-            ? 'OBSAZENO'
+            ? l10n.occupied
             : insertionWire == null
-            ? 'KLIKNUTÍM VLOŽIT'
-            : 'VLOŽIT DO VODIČE',
+            ? l10n.clickToInsert
+            : l10n.insertIntoWire,
         Offset(box.left, box.top - 15),
         color: color,
         size: 9,
@@ -2757,7 +2769,11 @@ class _SchematicPainter extends CustomPainter {
         );
         _label(
           canvas,
-          SchematicCaptions.subtitle(device.kind, scene.subtitle(device)),
+          SchematicCaptions.subtitle(
+            device.kind,
+            scene.subtitle(device),
+            scene.project?.documentLanguage,
+          ),
           origin + SchematicCaptions.detailOffset,
           color: palette.muted,
           size: 8.5,
@@ -2870,11 +2886,11 @@ class _SchematicPainter extends CustomPainter {
       ),
       properties: SemanticsProperties(
         label: switch (graphic.kind) {
-          DrawingKind.path => 'Vektorová kresba',
+          DrawingKind.path => l10n.vectorDrawing,
           DrawingKind.text => graphic.text,
-          DrawingKind.image => 'Obrázek',
+          DrawingKind.image => l10n.image,
         },
-        hint: 'Vybrat grafický prvek',
+        hint: l10n.selectGraphicElement,
         button: true,
         selected: selectedIds.contains(graphic.id),
         textDirection: TextDirection.ltr,
@@ -2897,9 +2913,9 @@ class _SchematicPainter extends CustomPainter {
       properties: SemanticsProperties(
         label:
             '${scene.label(device)}, '
-            '${(device.kind == null ? 'Obecný blok' : schematicKindName(device.kind!))}'
+            '${(device.kind == null ? l10n.genericBlock : schematicKindName(device.kind!))}'
             '${scene.subtitle(device).isEmpty ? '' : ', ${scene.subtitle(device)}'}',
-        hint: 'Vybrat přístroj',
+        hint: l10n.selectDevice,
         button: true,
         selected: selectedIds.contains(device.id),
         textDirection: TextDirection.ltr,

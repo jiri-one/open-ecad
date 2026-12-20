@@ -58,11 +58,11 @@ void main() {
       );
       expect(
         schematicInfo(missing)!.tooltip,
-        'Přístroj bez označení\nSymbol: Jistič\nRozměry: h 21.5 mm',
+        'Přístroj bez označení\nSymbol: Jistič\nRozměry: h 21,5 mm',
       );
       expect(
         mountingInfo(missing)!.tooltip,
-        'Přístroj bez označení\nRozměry: h 21.5 mm',
+        'Přístroj bez označení\nRozměry: h 21,5 mm',
       );
       final blank = missing.copyWith(
         articles: [

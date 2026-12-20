@@ -409,7 +409,7 @@ void main() {
               .electrical!
               .functionById(firstFunction)!
               .name;
-      await tester.tap(find.text('$label (2 vývodů)').last);
+      await tester.tap(find.text('$label (počet vývodů: 2)').last);
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Použít'));
       await tester.pumpAndSettle();

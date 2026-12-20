@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:http/http.dart' as http;
 
@@ -11,22 +12,45 @@ enum AssistantAction { none, undo, redo, validate }
 
 enum AssistantSource { localParser, ollama }
 
-/// A proposed transaction. The live editor remains unchanged until it applies
-/// these commands with [baseRevision] as the expected revision.
 class AssistantProposal {
-  const AssistantProposal({
-    required this.label,
-    required this.message,
+  AssistantProposal({
+    String? label,
+    String? message,
+    LocalizedText? renderMessage,
+    List<LocalizedText> labels = const [],
+    List<LocalizedText> netChanges = const [],
     required this.commands,
     required this.baseRevision,
     this.action = AssistantAction.none,
     this.source = AssistantSource.localParser,
     this.supported = true,
     this.code,
-  });
+  }) : renderLabel = _labelFor(label, List.unmodifiable(labels), supported),
+       reply = AssistantReply._(
+         message == null ? renderMessage : () => message,
+         action,
+         commands.length,
+         List.unmodifiable(netChanges),
+       );
 
-  final String label;
-  final String message;
+  // History can outlive the proposal and its commands.
+  static LocalizedText _labelFor(
+    String? label,
+    List<LocalizedText> labels,
+    bool supported,
+  ) {
+    if (label != null) return () => label;
+    if (!supported) return () => l10n.noProposalAvailable;
+    return () =>
+        labels.isEmpty
+            ? l10n.assistantCommand
+            : labels.map((render) => render()).toSet().join(' + ');
+  }
+
+  final LocalizedText renderLabel;
+  final AssistantReply reply;
+  String get label => renderLabel();
+  String get message => reply.text;
   final List<EcadCommand> commands;
   final int baseRevision;
   final AssistantAction action;
@@ -50,6 +74,37 @@ class AssistantProposal {
   }
 }
 
+// Conversation history must not keep the commands or their project alive.
+class AssistantReply {
+  const AssistantReply._(
+    this._message,
+    this._action,
+    this._count,
+    this._netChanges,
+  );
+
+  final LocalizedText? _message;
+  final AssistantAction _action;
+  final int _count;
+  final List<LocalizedText> _netChanges;
+
+  String get text {
+    final message = _message?.call();
+    final summary =
+        message != null && message.trim().isNotEmpty
+            ? message
+            : switch (_action) {
+              AssistantAction.undo => l10n.undoTheLastProjectChange,
+              AssistantAction.redo => l10n.redoTheLastUndoneChange,
+              AssistantAction.validate =>
+                l10n.checkDesignationsAndElectricalConnections,
+              AssistantAction.none => l10n
+                  .changesReadyReviewThePreviewAndConfirm(_count),
+            };
+    return [summary, for (final render in _netChanges) render()].join('\n');
+  }
+}
+
 /// Local commands and optional model output share the same bounded translator
 /// and the same core command engine. Neither path directly edits editor state.
 class AssistantService {
@@ -67,7 +122,7 @@ class AssistantService {
     Vec2? insertionPoint,
   }) {
     if (prompt.trim().isEmpty || prompt.length > maxPromptLength) {
-      return _unsupported(project, 'Napište příkaz o délce 1 až 4 000 znaků.');
+      return _localError(project, () => l10n.enterACommandOf1To4);
     }
     final request = prompt.trim().replaceFirst(
       RegExp(r'^(?:pros[ií]m|please)\s+', caseSensitive: false),
@@ -77,16 +132,16 @@ class AssistantService {
     final actions = <Map<String, Object?>>[];
     // Removing accents from a designation can select a different terminal.
     final connection = RegExp(
-      r'^(?:propoj|spoj|connect)\s+(\S+:\S+)\s+(?:(?:a|s|to|->)\s+)?(\S+:\S+)$',
+      r'^(?:propoj|spoj|connect)\s+(\S+:\S+)\s+(?:(?:a|s|to|and|->)\s+)?(\S+:\S+)$',
       caseSensitive: false,
     ).firstMatch(request);
     final insertion = RegExp(
-      r'^(vlo[zž]|p[rř]idej|insert)\s+(.+?)\s+(?:do vodi[cč]e|into wire)\s+(?:mezi\s+)?(\S+:\S+)\s+(?:(?:a|s|to|->)\s+)?(\S+:\S+)$',
+      r'^(vlo[zž]|p[rř]idej|insert|add)\s+(.+?)\s+(?:do vodi[cč]e|into (?:the )?wire)\s+(?:(?:mezi|between)\s+)?(\S+:\S+)\s+(?:(?:a|s|to|and|->)\s+)?(\S+:\S+)$',
       caseSensitive: false,
     ).firstMatch(request);
     if (insertion != null) {
       final kind = _kindFromText(_normalize('${insertion[1]} ${insertion[2]}'));
-      if (kind == null) return _unsupported(project, _help);
+      if (kind == null) return _localError(project, _help);
       actions.add({
         'op': 'insert_into_wire',
         'kind': kind.name,
@@ -113,9 +168,9 @@ class AssistantService {
       actions.add({'op': 'validate'});
     } else if (RegExp(r'^(?:rename|prejmenuj|oznac)\b').hasMatch(normalized)) {
       if (_hasOtherScope(normalized.split(RegExp(r'\b(?:na|to)\b')).first)) {
-        return _unsupported(
+        return _localError(
           project,
-          'Lokální přejmenování pracuje s vybraným přístrojem. Použijte „Přejmenuj výběr na KM2“.',
+          () => l10n.localRenamingWorksOnTheSelectedDevice,
         );
       }
       final match = RegExp(
@@ -123,10 +178,7 @@ class AssistantService {
         caseSensitive: false,
       ).firstMatch(prompt);
       if (match == null) {
-        return _unsupported(
-          project,
-          'Použijte například „Přejmenuj výběr na KM2“.',
-        );
+        return _localError(project, () => l10n.tryRenameSelectionToKm2);
       }
       final designation = match
           .group(1)!
@@ -136,34 +188,35 @@ class AssistantService {
     } else if (RegExp(
       r'^(?:duplicate|copy|duplikuj|zkopiruj|kopiruj)\b',
     ).hasMatch(normalized)) {
-      if (_hasOtherScope(normalized)) return _unsupported(project, _help);
+      if (_hasOtherScope(normalized)) return _localError(project, _help);
       final match = RegExp(
         r'\b(\d+)\s*(?:x|times|krat)?\b',
       ).firstMatch(normalized);
       final count = match == null ? 1 : int.tryParse(match.group(1)!);
       if (count == null) {
-        return _unsupported(project, 'Počet kopií musí být 1 až 20.');
+        return _localError(project, () => l10n.choose1To20Copies);
       }
       actions.add({'op': 'duplicate_selected', 'count': count});
     } else if (RegExp(
       r'^(?:delete|remove|smaz|odstran|vymaz)\b',
     ).hasMatch(normalized)) {
-      if (_hasOtherScope(normalized)) return _unsupported(project, _help);
+      if (_hasOtherScope(normalized)) return _localError(project, _help);
       actions.add({'op': 'delete_selected'});
     } else if (RegExp(
       r'^(?:add|insert|create|build|draw|pridej|vloz|vytvor|navrhni|nakresli)\b',
     ).hasMatch(normalized)) {
       if (normalized.contains('do vodice') ||
-          normalized.contains('into wire')) {
-        return _unsupported(
+          RegExp(r'into (?:the )?wire').hasMatch(normalized)) {
+        return _localError(
           project,
-          'Zadejte oba konce vodiče, například „Vlož pojistku do vodiče mezi -Q1:2 a -K1:1“.',
+          () => l10n.specifyBothEndpointsForExampleInsertFuse,
         );
       }
       final isMotorBranch =
           normalized.contains('motor') &&
+          _catalogueKind(normalized) == null &&
           (RegExp(
-                r'branch|circuit|\bvyvod\b|vetev|zapojeni|single.line',
+                r'branch|\bcircuit\b(?![ -]+breaker\b)|feeder|\bvyvod\b|vetev|zapojeni|single.line',
               ).hasMatch(normalized) ||
               (RegExp(r'breaker|jistic').hasMatch(normalized) &&
                   RegExp(r'contactor|stykac').hasMatch(normalized)));
@@ -177,7 +230,7 @@ class AssistantService {
         });
       } else {
         final kind = _kindFromText(normalized);
-        if (kind == null) return _unsupported(project, _help);
+        if (kind == null) return _localError(project, _help);
         final designation =
             _designationPattern.firstMatch(normalized)?.group(0)?.toUpperCase();
         actions.add({
@@ -187,7 +240,7 @@ class AssistantService {
         });
       }
     } else {
-      return _unsupported(project, _help);
+      return _localError(project, _help);
     }
     return fromActions(
       actions,
@@ -209,7 +262,7 @@ class AssistantService {
     if (prompt.trim().isEmpty || prompt.length > maxPromptLength) {
       return _unsupported(
         project,
-        'Napište příkaz o délce 1 až 4 000 znaků.',
+        l10n.enterACommandOf1To4,
         source: AssistantSource.ollama,
       );
     }
@@ -235,7 +288,7 @@ class AssistantService {
     } on Object catch (error) {
       return _unsupported(
         project,
-        'Model neposkytl použitelný návrh: ${_errorText(error)}',
+        l10n.theModelReturnedNoUsableProposal(_errorText(error)),
         source: AssistantSource.ollama,
       );
     }
@@ -257,7 +310,7 @@ class AssistantService {
       if (actions is! List ||
           actions.isEmpty ||
           actions.length > AssistantActions.maxActions) {
-        throw const FormatException('Návrh musí obsahovat 1 až 20 operací.');
+        throw LocalizedFormatException(() => l10n.aProposalMustInclude1To20);
       }
       final sheet = project.pages.firstWhere((page) => page.id == sheetId);
       final builder = _CommandBuilder(
@@ -267,14 +320,14 @@ class AssistantService {
         insertionPoint,
       );
       AssistantAction action = AssistantAction.none;
-      final labels = <String>[];
+      final labels = <LocalizedText>[];
       for (final raw in actions) {
         final fields = AssistantActions.decode(raw);
         final op = fields['op'] as String;
         if (AssistantActions.standalone.contains(op)) {
           if (actions.length != 1) {
-            throw const FormatException(
-              'Zpět, znovu a kontrolu zadávejte samostatně.',
+            throw LocalizedFormatException(
+              () => l10n.enterUndoRedoAndValidationSeparately,
             );
           }
           action = AssistantAction.values.byName(op);
@@ -287,7 +340,7 @@ class AssistantService {
               fields['to'] as String,
               fields['via'] as List<Vec2>? ?? const [],
             );
-            labels.add('Propojit vývody');
+            labels.add(() => l10n.connectTerminals);
           case 'insert_device':
           case 'insert_into_wire':
             final intoWire = op == 'insert_into_wire';
@@ -307,44 +360,35 @@ class AssistantService {
               description: fields['description'] as String? ?? '',
               position: position,
             );
-            labels.add(intoWire ? 'Vložit do vodiče' : 'Vložit přístroj');
+            labels.add(
+              () => intoWire ? l10n.insertIntoWireLabel : l10n.insertDevice,
+            );
           case 'motor_branch':
             builder.motorBranch(fields['rating'] as String? ?? '');
-            labels.add('Motorový vývod');
+            labels.add(() => l10n.motorBranch);
           case 'rename_selected':
             builder.rename(fields['designation'] as String);
-            labels.add('Přejmenovat přístroj');
+            labels.add(() => l10n.renameDevice);
           case 'duplicate_selected':
             builder.duplicate(fields['count'] as int);
-            labels.add('Duplikovat výběr');
+            labels.add(() => l10n.duplicateSelection);
           case 'delete_selected':
             builder.delete();
-            labels.add('Odstranit výběr');
+            labels.add(() => l10n.deleteSelection);
           default:
-            throw FormatException('Nepodporovaná operace: $op.');
+            throw LocalizedFormatException(() => l10n.unsupportedOperation(op));
         }
         if (builder.commands.length > maxCommands) {
-          throw const FormatException(
-            'Návrh překračuje limit $maxCommands změn.',
+          throw LocalizedFormatException(
+            () => l10n.proposalExceedsTheLimitOfChanges(maxCommands),
           );
         }
       }
-      final defaultMessage = switch (action) {
-        AssistantAction.undo => 'Vrátit poslední změnu projektu.',
-        AssistantAction.redo => 'Znovu provést poslední vrácenou změnu.',
-        AssistantAction.validate =>
-          'Spustit kontrolu označení a elektrických spojení.',
-        AssistantAction.none =>
-          '${builder.commands.length} změn je připraveno. Prohlédněte náhled a potvrďte použití.',
-      };
       final proposal = AssistantProposal(
-        label:
-            label ??
-            (labels.isEmpty ? 'Příkaz asistenta' : labels.toSet().join(' + ')),
-        message: [
-          message == null || message.trim().isEmpty ? defaultMessage : message,
-          ...builder.netChanges,
-        ].join('\n'),
+        label: label,
+        message: message,
+        labels: labels,
+        netChanges: builder.netChanges,
         commands: List.unmodifiable(builder.commands),
         baseRevision: project.revision,
         action: action,
@@ -353,6 +397,13 @@ class AssistantService {
       proposal.preview(project);
       return proposal;
     } on Object catch (error) {
+      if (source == AssistantSource.localParser) {
+        return _localError(
+          project,
+          () => _errorText(error),
+          code: error is EcadException ? error.code : null,
+        );
+      }
       return _unsupported(
         project,
         _errorText(error),
@@ -362,6 +413,18 @@ class AssistantService {
     }
   }
 
+  static AssistantProposal _localError(
+    EcadProject project,
+    LocalizedText message, {
+    String? code,
+  }) => AssistantProposal(
+    code: code,
+    renderMessage: message,
+    commands: const [],
+    baseRevision: project.revision,
+    supported: false,
+  );
+
   static AssistantProposal _unsupported(
     EcadProject project,
     String message, {
@@ -369,7 +432,6 @@ class AssistantService {
     String? code,
   }) => AssistantProposal(
     code: code,
-    label: 'Návrh není k dispozici',
     message: message,
     commands: const [],
     baseRevision: project.revision,
@@ -379,18 +441,17 @@ class AssistantService {
 
   static String _errorText(Object error) {
     if (error is EcadException) return error.message;
-    final message = error.toString().replaceFirst(
-      RegExp(r'^(?:FormatException|Bad state):\s*'),
-      '',
-    );
+    final message =
+        error is LocalizedFormatException
+            ? error.message
+            : error.toString().replaceFirst(
+              RegExp(r'^(?:FormatException|Bad state):\s*'),
+              '',
+            );
     return message.length > 500 ? '${message.substring(0, 500)}…' : message;
   }
 
-  static const _help =
-      'Lokální parser tento příkaz neumí. Zkuste „Přidej jistič QF2“, '
-      '„Vytvoř motorový vývod“, „Duplikuj výběr 3×“, '
-      '„Přejmenuj výběr na KM2“, „Smaž výběr“ nebo „Zkontroluj projekt“. '
-      'Volnější zadání vyžaduje připojený model Ollama.';
+  static String _help() => l10n.theLocalParserDoesNotRecogniseThis;
 
   static bool _hasOtherScope(String text) =>
       RegExp(r'\b(?:project|projekt|sheet|list)[a-z0-9]*\b').hasMatch(text);
@@ -404,35 +465,43 @@ class AssistantService {
   );
 
   static final _symbols = {
-    for (final d in SymbolCatalog.definitions) _normalize(d.label): d.kind,
+    for (final d in SymbolCatalog.definitions)
+      for (final lang in Languages.supported)
+        _normalize(d.labelFor(lang)): d.kind,
     for (final d in SymbolCatalog.definitions) d.kind.key: d.kind,
   };
 
-  static DeviceKind? _kindFromText(String text) {
+  static DeviceKind? _catalogueKind(String text) {
     final name = text
         .replaceFirst(RegExp(r'^\S+\s+(?:(?:a|an|symbol|znacku)\s+)?'), '')
         .replaceFirst(RegExp(r'[.!]$'), '')
         .replaceAll(RegExp(r'\s+'), ' ');
     final bare = name.replaceFirst(_designationPattern, '').trimRight();
-    final exact =
-        _symbols[name] ??
+    return _symbols[name] ??
         _symbols[bare] ??
         _symbols[bare.replaceAll(RegExp(r'u\b'), 'a')];
-    if (exact != null) return exact;
+  }
 
-    if (RegExp(r'rcbo|chranic s jisticem').hasMatch(name)) {
-      if (name.contains('3p+n')) return DeviceKind.rcbo3n;
-      if (name.contains('4p')) return DeviceKind.rcbo4;
-      if (name.contains('2p')) return DeviceKind.rcbo2;
+  static DeviceKind? _kindFromText(String text) {
+    final exact = _catalogueKind(text);
+    if (exact != null) return exact;
+    if (RegExp(
+      r'rcbo|chranic s (?:jisticem|nadproudovou ochranou)',
+    ).hasMatch(text)) {
+      if (text.contains('3p+n')) return DeviceKind.rcbo3n;
+      if (text.contains('4p')) return DeviceKind.rcbo4;
+      if (text.contains('2p')) return DeviceKind.rcbo2;
       return DeviceKind.rcbo1n;
     }
-    if (RegExp(r'proudov\w* chranic|\brcd\b').hasMatch(name)) {
-      return RegExp(r'ctyrpol|trifaz|4p').hasMatch(name)
+    if (RegExp(r'proudov\w* chranic|\brcd\b').hasMatch(text)) {
+      return RegExp(r'ctyrpol|trifaz|4p').hasMatch(text)
           ? DeviceKind.rcd4
           : DeviceKind.rcd2;
     }
     for (final entry
         in <DeviceKind, String>{
+          DeviceKind.coilMotorOperator:
+              r'\bmotor[ -](?:drive|operator|actuator) (?:for|of) (?:an? |the )?(?:circuit[ -])?breaker\b',
           DeviceKind.mps3: r'motorov\w* spoustec|motor starter',
           DeviceKind.contactChangeover:
               r'prepinac[iy] kontakt|change.?over|\bspdt\b',
@@ -566,7 +635,7 @@ class _CommandBuilder {
       link.label.trim().toLowerCase(): link,
   };
   final List<EcadCommand> commands = [];
-  final netChanges = <String>[];
+  final netChanges = <LocalizedText>[];
 
   static String _designationKey(String label) =>
       label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
@@ -583,7 +652,9 @@ class _CommandBuilder {
         return candidate;
       }
     }
-    throw const FormatException('Nelze vygenerovat jedinečné označení.');
+    throw LocalizedFormatException(
+      () => l10n.couldNotGenerateAUniqueDesignation,
+    );
   }
 
   void _place({
@@ -607,7 +678,7 @@ class _CommandBuilder {
           current.sheetById(sheet.id)!,
           ProjectResolver(current),
         ).freePosition(source, cursor: insertionPoint);
-    if (delta == null) throw const FormatException(noSpaceMessage);
+    if (delta == null) throw LocalizedFormatException(() => noSpaceMessage);
     final added = insertSchematicObjects(source, delta);
     commands.addAll(added);
     devices.addAll(added.whereType<AddDevice>().map((c) => c.device));
@@ -658,7 +729,7 @@ class _CommandBuilder {
     if (definition.isLogical) {
       if (target != null) {
         throw const EcadException(
-          'Do vodiče lze vložit jen přístroj se dvěma protilehlými vývody.',
+          Msg.oppositePorts,
           code: 'invalid_wire_insertion',
         );
       }
@@ -693,8 +764,17 @@ class _CommandBuilder {
       ..clear()
       ..addAll(placement.sheet.wires);
     final point = placement.command.device.position;
+    final name = resolver.fullDesignation(
+      resolver.components[device.componentId]!,
+    );
     netChanges.add(
-      'Do vodiče ${target.$1} – ${target.$2} se vloží ${resolver.fullDesignation(resolver.components[device.componentId]!)} v bodě (${point.x}, ${point.y}).',
+      () => l10n.insertIntoWireAt(
+        target.$1,
+        target.$2,
+        name,
+        localDecimal(point.x.toString()),
+        localDecimal(point.y.toString()),
+      ),
     );
   }
 
@@ -714,8 +794,8 @@ class _CommandBuilder {
         if (match == null ||
             !validReferenceSegment(match.group(1)!) ||
             !validReferenceSegment(match.group(2)!)) {
-          throw const FormatException(
-            'Označení svorky zadejte jako X9:7 v aktuální struktuře.',
+          throw LocalizedFormatException(
+            () => l10n.enterTheTerminalDesignationAsX97,
           );
         }
         strip = _stripForInsertion(localDesignation: match.group(1)!);
@@ -768,6 +848,39 @@ class _CommandBuilder {
     return seed.device;
   }
 
+  static String Function() _describeNet(
+    ConnectivityIndex index,
+    ProjectResolver resolver,
+    ElectricalNode node,
+  ) {
+    final names = <({String value, bool corner})>{};
+    for (final member in index.net(node)) {
+      if (member.linkId case final id?) {
+        names.add((
+          value: resolver.project.continuationLinkById(id)!.label,
+          corner: false,
+        ));
+      } else if (member.componentId case final id?) {
+        final component = resolver.components[id]!;
+        final terminal =
+            component.electrical!.terminalById(member.terminalId!)!;
+        names.add((
+          value:
+              '${resolver.fullDesignation(component)}:${terminal.designation}',
+          corner: false,
+        ));
+      } else {
+        names.add((value: member.cornerId!, corner: true));
+      }
+      if (names.length == 6) break;
+    }
+    return () => [
+      for (final name in names.take(5))
+        name.corner ? l10n.corner(name.value) : name.value,
+      if (names.length > 5) '…',
+    ].join(', ');
+  }
+
   void connect(String from, String to, List<Vec2> via) {
     final current = _snapshot;
     final resolver = ProjectResolver(current);
@@ -775,33 +888,13 @@ class _CommandBuilder {
     final b = resolver.endpointByDesignation(sheet.id, to);
     final index = ConnectivityIndex.build(current);
     final first = index.portNodes[a]!, second = index.portNodes[b]!;
-    String describe(ElectricalNode node) {
-      final names = <String>{};
-      for (final member in index.net(node)) {
-        if (member.linkId case final id?) {
-          names.add(current.continuationLinkById(id)!.label);
-        } else if (member.componentId case final id?) {
-          final component = resolver.components[id]!;
-          final terminal =
-              component.electrical!.terminalById(member.terminalId!)!;
-          names.add(
-            '${resolver.fullDesignation(component)}:${terminal.designation}',
-          );
-        } else {
-          names.add('roh ${member.cornerId}');
-        }
-        if (names.length == 6) break;
-      }
-      return names.length > 5
-          ? '${names.take(5).join(', ')}, …'
-          : names.join(', ');
+    final left = _describeNet(index, resolver, first);
+    if (index.connected(first, second)) {
+      netChanges.add(() => l10n.bothTerminalsAlreadyBelongToNet(left()));
+    } else {
+      final right = _describeNet(index, resolver, second);
+      netChanges.add(() => l10n.netsAndWillBeJoined(left(), right()));
     }
-
-    netChanges.add(
-      index.connected(first, second)
-          ? 'Oba vývody už patří do sítě ${describe(first)}.'
-          : 'Spojí se sítě [${describe(first)}] a [${describe(second)}].',
-    );
     final command = Connect(sheet.id, from: a, to: b, via: via);
     commands.add(command);
     wires.add(command.wire);
@@ -868,12 +961,10 @@ class _CommandBuilder {
     final selection =
         devices.where((device) => selectedIds.contains(device.id)).toList();
     if (selection.isEmpty) {
-      throw const FormatException('Nejprve vyberte přístroj na výkresu.');
+      throw LocalizedFormatException(() => l10n.selectADeviceInTheDrawingFirst);
     }
     if (selection.length != selectedIds.length) {
-      throw const FormatException(
-        'Výběr již není aktuální. Vyberte přístroje znovu.',
-      );
+      throw LocalizedFormatException(() => l10n.theSelectionIsOutOfDateSelect);
     }
     return selection;
   }
@@ -881,9 +972,7 @@ class _CommandBuilder {
   void rename(String designation) {
     final selected = _selection;
     if (selected.length != 1) {
-      throw const FormatException(
-        'Pro přejmenování vyberte právě jeden přístroj.',
-      );
+      throw LocalizedFormatException(() => l10n.selectExactlyOneDeviceToRename);
     }
     final old = _components.firstWhere(
       (c) => c.id == selected.single.componentId,
@@ -927,8 +1016,10 @@ class _CommandBuilder {
         ids,
       );
       if (commands.length + copy.length > AssistantService.maxCommands) {
-        throw const FormatException(
-          'Kopie překračují limit ${AssistantService.maxCommands} změn. Snižte počet kopií nebo výběr.',
+        throw LocalizedFormatException(
+          () => l10n.copiesExceedTheLimitOfChangesReduce(
+            AssistantService.maxCommands,
+          ),
         );
       }
       commands.addAll(copy);

@@ -52,6 +52,8 @@ if [[ -z "$ECAD_DART_COMMAND" ]]; then
   exit 127
 fi
 
+PATH="$(dirname -- "$ECAD_DART_COMMAND"):$PATH" python3 -I scripts/generate_messages.py --check
+python3 -I scripts/test_localization.py
 "$ECAD_SDK_COMMAND" --no-version-check --suppress-analytics pub get
 (
   cd packages/ecad_core

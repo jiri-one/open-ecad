@@ -85,13 +85,10 @@ class FrameChoice {
 
   void validate({bool projectDefault = false}) {
     if (projectDefault && mode == FrameMode.inherit) {
-      _fail('The project frame cannot inherit.', 'invalid_frame_choice');
+      _fail(Msg.theProjectFrameCannotInherit, 'invalid_frame_choice');
     }
     if (mode == FrameMode.template && !_identifier.hasMatch(templateId ?? '')) {
-      _fail(
-        'A template choice requires a valid template ID.',
-        'invalid_frame_choice',
-      );
+      _fail(Msg.aTemplateChoiceRequiresAValidTemplate, 'invalid_frame_choice');
     }
   }
 
@@ -106,14 +103,14 @@ class FrameChoice {
   factory FrameChoice.fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'frame choice',
+      Msg.schemaFrameChoice,
       allowed: const {'mode', 'templateId', 'border', 'titleBlock', 'zones'},
     );
     final mode = _enum(m, 'mode', FrameMode.values);
     if ((mode != FrameMode.template && m.containsKey('templateId')) ||
         (mode == FrameMode.none && m.keys.any((k) => k != 'mode'))) {
       _fail(
-        'Frame choice contains properties incompatible with its mode.',
+        Msg.frameChoiceContainsPropertiesIncompatibleWithIts,
         'invalid_frame_choice',
       );
     }
@@ -168,7 +165,7 @@ class FrameMargins {
   factory FrameMargins.fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'frame margins',
+      Msg.schemaFrameMargins,
       allowed: const {'left', 'top', 'right', 'bottom'},
     );
     return FrameMargins(
@@ -219,7 +216,11 @@ class FrameLine {
       FrameLine(from ?? this.from, to ?? this.to);
   Map<String, Object?> toJson() => {'from': from.toJson(), 'to': to.toJson()};
   factory FrameLine.fromJson(Object? value) {
-    final m = jsonObject(value, 'frame line', allowed: const {'from', 'to'});
+    final m = jsonObject(
+      value,
+      Msg.schemaFrameLine,
+      allowed: const {'from', 'to'},
+    );
     return FrameLine(Vec2.fromJson(m['from']), Vec2.fromJson(m['to']));
   }
 }
@@ -257,7 +258,7 @@ class FrameZones {
   factory FrameZones.fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'frame zones',
+      Msg.schemaFrameZones,
       allowed: const {'columns', 'rows', 'bandMm', 'tickMm', 'fontSizeMm'},
     );
     return FrameZones(
@@ -320,7 +321,7 @@ class FrameField {
   factory FrameField.fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'frame field',
+      Msg.schemaFrameField,
       allowed: const {
         'id',
         'rectMm',
@@ -376,7 +377,7 @@ class FrameTitleBlock {
   factory FrameTitleBlock.fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'title block',
+      Msg.schemaTitleBlock,
       allowed: const {'widthMm', 'heightMm', 'lines', 'fields'},
     );
     return FrameTitleBlock(
@@ -442,7 +443,7 @@ class FrameTemplate {
   factory FrameTemplate.fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'frame template',
+      Msg.schemaFrameTemplate,
       allowed: const {
         'id',
         'name',
@@ -468,7 +469,7 @@ class FrameTemplate {
 
   void validate() {
     if (!_identifier.hasMatch(id) || !_text(name, 200) || name.trim().isEmpty) {
-      _fail('Invalid frame template identity "$id".', 'invalid_frame_template');
+      _fail(Msg.invalidFrameTemplateIdentity(id), 'invalid_frame_template');
     }
     if (![
           marginsMm.left,
@@ -480,7 +481,7 @@ class FrameTemplate {
         !_positive(strokeWidthMm, FrameLimits.strokeWidthMm) ||
         !_positive(titleBlock.widthMm) ||
         !_positive(titleBlock.heightMm)) {
-      _fail('Invalid dimensions in frame template "$id".');
+      _fail(Msg.invalidDimensionsInFrameTemplate(id));
     }
     final z = zones;
     if (z.columns < 1 ||
@@ -492,11 +493,11 @@ class FrameTemplate {
         z.tickMm > z.bandMm ||
         !_positive(z.fontSizeMm, FrameLimits.fontSizeMm) ||
         z.fontSizeMm > z.bandMm) {
-      _fail('Invalid zones in frame template "$id".');
+      _fail(Msg.invalidZonesInFrameTemplate(id));
     }
     if (titleBlock.lines.length > FrameLimits.lines ||
         titleBlock.fields.length > FrameLimits.fields) {
-      _fail('Too many title block items in "$id".', 'limit_exceeded');
+      _fail(Msg.tooManyTitleBlockItemsIn(id), 'limit_exceeded');
     }
     bool inside(Vec2 p) =>
         p.x.isFinite &&
@@ -507,16 +508,13 @@ class FrameTemplate {
         p.y <= titleBlock.heightMm;
     for (final l in titleBlock.lines) {
       if (!inside(l.from) || !inside(l.to) || l.from == l.to)
-        _fail('Invalid title block line in "$id".');
+        _fail(Msg.invalidTitleBlockLineIn(id));
     }
     final ids = <String>{};
     var textSize = name.length;
     for (final f in titleBlock.fields) {
       if (!_identifier.hasMatch(f.id) || !ids.add(f.id))
-        _fail(
-          'Invalid or duplicate frame field ID "${f.id}" in "$id".',
-          'invalid_frame_template',
-        );
+        _fail(Msg.invalidFrameFieldId(f.id, id), 'invalid_frame_template');
       if (!_positive(f.rectMm.width) ||
           !_positive(f.rectMm.height) ||
           !inside(f.rectMm.topLeft) ||
@@ -524,13 +522,13 @@ class FrameTemplate {
           !_positive(f.fontSizeMm, FrameLimits.fontSizeMm) ||
           !_positive(f.minFontSizeMm, FrameLimits.fontSizeMm) ||
           f.minFontSizeMm > f.fontSizeMm) {
-        _fail('Invalid frame field geometry "$id/${f.id}".');
+        _fail(Msg.invalidFrameFieldGeometry(id, f.id));
       }
       validateFrameText(f.text);
       textSize += f.text.length;
     }
     if (textSize > FrameLimits.templateText)
-      _fail('Frame template text budget exceeded.', 'limit_exceeded');
+      _fail(Msg.frameTemplateTextBudgetExceeded, 'limit_exceeded');
   }
 }
 
@@ -551,14 +549,14 @@ abstract final class FrameTemplates {
         FrameField(
           id: 'project',
           rectMm: RectMm(x: 2, y: 2, width: 176, height: 8),
-          text: '{{project.name}}',
+          text: '{{caption.project}}: {{project.name}}',
           fontSizeMm: 4,
           bold: true,
         ),
         FrameField(
           id: 'sheet',
           rectMm: RectMm(x: 2, y: 14, width: 106, height: 8),
-          text: '{{sheet.name}}',
+          text: '{{caption.sheet}}: {{sheet.name}}',
         ),
         FrameField(
           id: 'page',
@@ -595,13 +593,13 @@ abstract final class FrameTemplateCodec {
   static FrameTemplate fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'frame template envelope',
+      Msg.schemaFrameTemplateEnvelope,
       allowed: const {'format', 'formatVersion', 'template'},
     );
     if (m['format'] != format ||
         m['formatVersion'] is! int ||
         m['formatVersion'] != formatVersion) {
-      _fail('Unsupported frame template format.', 'unsupported_format');
+      _fail(Msg.unsupportedFrameTemplateFormat, 'unsupported_format');
     }
     return FrameTemplate.fromJson(m['template']);
   }
@@ -609,12 +607,14 @@ abstract final class FrameTemplateCodec {
   static String encode(FrameTemplate template) => jsonEncode(toJson(template));
   static FrameTemplate decode(String text) {
     if (text.length > 1024 * 1024)
-      _fail('Frame definition is too large.', 'limit_exceeded');
+      _fail(Msg.frameDefinitionIsTooLarge, 'limit_exceeded');
     return fromJson(jsonDecode(text));
   }
 }
 
 const frameBuiltinBindings = <String>{
+  'caption.project',
+  'caption.sheet',
   'project.name',
   'project.description',
   'sheet.name',
@@ -635,42 +635,39 @@ final _token = RegExp(r'\{\{([^{}]+)\}\}');
 
 void validateFrameText(String text) {
   if (!_text(text, FrameLimits.text))
-    _fail('Frame text exceeds its budget.', 'limit_exceeded');
+    _fail(Msg.frameTextExceedsItsBudget, 'limit_exceeded');
   for (final match in _token.allMatches(text)) {
     final key = match[1]!;
     if (!frameBuiltinBindings.contains(key) &&
         !(key.startsWith('document.') &&
             _documentKey.hasMatch(key.substring(9)))) {
-      _fail('Unknown frame binding "$key".', 'invalid_frame_binding');
+      _fail(Msg.unknownFrameBinding(key), 'invalid_frame_binding');
     }
   }
   final literal = text.replaceAll(_token, '');
   if (literal.contains('{{') || literal.contains('}}'))
-    _fail('Malformed frame binding.', 'invalid_frame_binding');
+    _fail(Msg.malformedFrameBinding, 'invalid_frame_binding');
 }
 
 void validateDocumentFields(Map<String, String> fields) {
   var size = 0;
   if (fields.length > FrameLimits.documentFields)
-    _fail('Too many document fields.', 'limit_exceeded');
+    _fail(Msg.tooManyDocumentFields, 'limit_exceeded');
   for (final entry in fields.entries) {
     if (!_documentKey.hasMatch(entry.key) ||
         !_text(entry.value, FrameLimits.text)) {
-      _fail(
-        'Invalid document field "${entry.key}".',
-        'invalid_document_fields',
-      );
+      _fail(Msg.invalidDocumentField(entry.key), 'invalid_document_fields');
     }
     size += entry.key.length + entry.value.length;
   }
   if (size > FrameLimits.documentText)
-    _fail('Document field text budget exceeded.', 'limit_exceeded');
+    _fail(Msg.documentFieldTextBudgetExceeded, 'limit_exceeded');
 }
 
 Map<String, String> decodeDocumentFields(Object? value) {
-  final m = jsonObject(value, 'document fields');
+  final m = jsonObject(value, Msg.schemaDocumentFields);
   if (m.length > FrameLimits.documentFields)
-    _fail('Too many document fields.', 'limit_exceeded');
+    _fail(Msg.tooManyDocumentFields, 'limit_exceeded');
   final fields = m.map(
     (key, value) => MapEntry(key, jsonString(m, key, max: FrameLimits.text)),
   );
@@ -702,11 +699,11 @@ ResolvedFrame? resolveSheetFrame(EcadProject project, Sheet sheet) {
   );
   if (matches.isEmpty)
     _fail(
-      'Unknown frame template "${choice.templateId}".',
+      Msg.unknownFrameTemplate(choice.templateId!),
       'missing_frame_template',
     );
   if (matches.length != 1)
-    _fail('Duplicate frame template "${choice.templateId}".', 'duplicate_id');
+    _fail(Msg.duplicateFrameTemplate(choice.templateId!), 'duplicate_id');
   final overrides =
       sheet.frame.mode == FrameMode.inherit ? sheet.frame : choice;
   return ResolvedFrame(
@@ -743,7 +740,7 @@ class FrameGeometry {
 
 FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
   if (!_positive(paperSizeMm.width) || !_positive(paperSizeMm.height))
-    _fail('Invalid frame paper size.');
+    _fail(Msg.invalidFramePaperSize);
   final paper = RectMm(
     x: 0,
     y: 0,
@@ -769,7 +766,7 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
   if ([m.left, m.top, m.right, m.bottom].any((v) => v < minMargin) ||
       border.width <= 0 ||
       border.height <= 0) {
-    _fail('Frame "${t.id}" does not fit the paper margins.');
+    _fail(Msg.frameDoesNotFitThePaperMargins(t.id));
   }
   final title =
       frame.titleBlock
@@ -787,7 +784,7 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
           title.y < halfStroke ||
           title.right + halfStroke > paper.right ||
           title.bottom + halfStroke > paper.bottom))
-    _fail('Title block "${t.id}" does not fit the paper.');
+    _fail(Msg.titleBlockDoesNotFitThePaper(t.id));
   final p = t.contentPaddingMm;
   final content = RectMm(
     x: border.x + p,
@@ -796,7 +793,7 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
     height: (title?.y ?? border.bottom) - p - (border.y + p),
   );
   if (content.width < 1 || content.height < 1)
-    _fail('Frame "${t.id}" leaves no usable content rectangle.');
+    _fail(Msg.frameLeavesNoUsableContentRectangle(t.id));
   final strokes = <FrameStroke>[];
   final labels = <FrameField>[];
   void line(Vec2 a, Vec2 b) => strokes.add(FrameStroke(a, b, t.strokeWidthMm));
@@ -818,7 +815,7 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
     final z = t.zones;
     final cw = border.width / z.columns, rh = border.height / z.rows;
     if (cw < z.fontSizeMm || rh < z.fontSizeMm)
-      _fail('Frame coordinate zones are too small.');
+      _fail(Msg.frameCoordinateZonesAreTooSmall);
     void label(String id, String text, RectMm box) => labels.add(
       FrameField(
         id: id,
@@ -910,7 +907,7 @@ class FramePageContext {
         sheetPageIndex > sheetPageCount ||
         sheetPageCount > documentCount ||
         documentCount > 1000000) {
-      _fail('Invalid physical frame page context.', 'invalid_frame_context');
+      _fail(Msg.invalidPhysicalFramePageContext, 'invalid_frame_context');
     }
   }
 }
@@ -947,16 +944,30 @@ FrameLayout bindFrame(
   final document = {...project.documentFields, ...sheet.documentFields};
   final scale = sheet.mountingView?.scaleDenominator;
   if (scale != null && !_positive(scale, ProjectLimits.maxCoordinate)) {
-    _fail('Invalid mounting scale for frame binding.', 'invalid_frame_context');
+    _fail(Msg.invalidMountingScaleForFrameBinding, 'invalid_frame_context');
+  }
+  final language = project.documentLanguage;
+  final issueDate = document['issueDate'];
+  if (issueDate != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(issueDate)) {
+    final date = DateTime.tryParse('${issueDate}T00:00:00Z');
+    if (date != null && date.toIso8601String().startsWith(issueDate)) {
+      document['issueDate'] = Msg.calendarDate(
+        date.year,
+        date.month,
+        date.day,
+      ).render(language);
+    }
   }
   final bindings = <String, String>{
+    'caption.project': Msg.projectCaption.render(language),
+    'caption.sheet': Msg.sheetCaption.render(language),
     'project.name': project.name,
     'project.description': project.description,
     'sheet.name': sheet.name,
     'sheet.number': sheet.number,
     'sheet.designation': fullPageDesignation(sheet),
     'sheet.documentCode': sheet.documentCode,
-    'sheet.type': sheet.type.name,
+    'sheet.type': sheet.type.title.render(project.documentLanguage),
     'page.number': pageContext.number,
     'page.index': '${pageContext.documentIndex}',
     'page.count': '${pageContext.documentCount}',
@@ -965,7 +976,7 @@ FrameLayout bindFrame(
     'view.scale':
         scale == null
             ? ''
-            : '1:${scale == scale.roundToDouble() ? scale.toInt() : scale}',
+            : '1:${Languages.decimal((scale == scale.roundToDouble() ? scale.toInt() : scale).toString(), project.documentLanguage)}',
   };
   final texts = <FrameTextSpec>[];
   for (final slot in [
@@ -977,10 +988,7 @@ FrameLayout bindFrame(
     var offset = 0;
     void append(String value) {
       if (buffer.length + value.length > FrameLimits.templateText)
-        _fail(
-          'Bound frame field "${slot.id}" exceeds text budget.',
-          'limit_exceeded',
-        );
+        _fail(Msg.boundFrameFieldExceedsTextBudget(slot.id), 'limit_exceeded');
       buffer.write(value);
     }
 
@@ -1005,7 +1013,7 @@ RectUnits frameContentUnits(Sheet sheet, FrameGeometry geometry) {
       sheet.paperSizeMm.height != geometry.paperRectMm.height ||
       !_positive(sheet.width, ProjectLimits.maxCoordinate) ||
       !_positive(sheet.height, ProjectLimits.maxCoordinate)) {
-    _fail('Frame geometry must match the target sheet paper.');
+    _fail(Msg.frameGeometryMustMatchTheTargetSheet);
   }
   final transform = SheetTransform(sheet);
   final a = transform.fromPaperMm(geometry.contentRectMm.topLeft);
@@ -1015,13 +1023,13 @@ RectUnits frameContentUnits(Sheet sheet, FrameGeometry geometry) {
 
 void validateProjectFrames(EcadProject project) {
   if (project.frameTemplates.length > FrameLimits.templates)
-    _fail('Too many frame templates.', 'limit_exceeded');
+    _fail(Msg.tooManyFrameTemplates, 'limit_exceeded');
   final ids = <String>{};
   var size = 0;
   for (final template in project.frameTemplates) {
     template.validate();
     if (!ids.add(template.id))
-      _fail('Duplicate frame template "${template.id}".', 'duplicate_id');
+      _fail(Msg.duplicateFrameTemplate(template.id), 'duplicate_id');
     size +=
         template.name.length +
         template.titleBlock.fields.fold<int>(0, (n, f) => n + f.text.length);
@@ -1030,7 +1038,7 @@ void validateProjectFrames(EcadProject project) {
     value.validate(projectDefault: projectDefault);
     if (value.mode == FrameMode.template && !ids.contains(value.templateId))
       _fail(
-        'Unknown frame template "${value.templateId}".',
+        Msg.unknownFrameTemplate(value.templateId!),
         'missing_frame_template',
       );
   }
@@ -1042,7 +1050,7 @@ void validateProjectFrames(EcadProject project) {
       (n, e) => n + e.key.length + e.value.length,
     );
     if (size > FrameLimits.projectText)
-      _fail('Project frame text budget exceeded.', 'limit_exceeded');
+      _fail(Msg.projectFrameTextBudgetExceeded, 'limit_exceeded');
   }
 
   choice(project.defaultFrame, projectDefault: true);
@@ -1054,7 +1062,7 @@ void validateProjectFrames(EcadProject project) {
       layoutFrameGeometry(sheet.paperSizeMm, resolveSheetFrame(project, sheet));
     } on EcadException catch (error) {
       throw EcadException(
-        'Sheet "${sheet.id}": ${error.message}',
+        Msg.sheetError(sheet.id, error.text),
         code: error.code,
       );
     }
@@ -1077,7 +1085,7 @@ T _enum<T extends Enum>(Map<String, Object?> m, String key, List<T> values) {
     orElse:
         () =>
             throw EcadException(
-              'Unknown $key "$text".',
+              Msg.unknownValue(key, text),
               code: 'invalid_schema',
             ),
   );
@@ -1089,5 +1097,5 @@ bool _positive(double value, [double max = FrameLimits.dimensionMm]) =>
     value.isFinite && value > 0 && value <= max;
 bool _nonnegative(double value) =>
     value.isFinite && value >= 0 && value <= FrameLimits.dimensionMm;
-Never _fail(String message, [String code = 'invalid_frame_layout']) =>
+Never _fail(CoreText message, [String code = 'invalid_frame_layout']) =>
     throw EcadException(message, code: code);

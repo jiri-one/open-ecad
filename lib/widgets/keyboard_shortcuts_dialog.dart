@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -61,7 +62,7 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Nastavení se nepodařilo načíst. Zkuste to znovu.';
+        _error = l10n.couldNotLoadSettingsTryAgain;
       });
     }
   }
@@ -79,7 +80,7 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'Nastavení se nepodařilo uložit. Zkuste to znovu.';
+        _error = l10n.couldNotSaveSettingsTryAgain;
       });
     }
   }
@@ -137,7 +138,7 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
       child: ExcludeFocus(
         excluding: _capturing,
         child: AlertDialog(
-          title: const Text('Klávesové zkratky'),
+          title: Text(l10n.keyboardShortcutsLabel),
           content: SizedBox(
             width: 760,
             height: math.min(560, MediaQuery.sizeOf(context).height * 0.62),
@@ -152,18 +153,18 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
                         _error = null;
                       })
                       : null,
-              child: const Text('Vše výchozí'),
+              child: Text(l10n.resetAll),
             ),
             TextButton(
               onPressed:
                   _saving || _capturing
                       ? null
                       : () => Navigator.of(context).pop(),
-              child: const Text('Zrušit'),
+              child: Text(l10n.cancel),
             ),
             FilledButton(
               onPressed: _editable && !_draft!.hasConflicts ? _save : null,
-              child: Text(_saving ? 'Ukládání…' : 'Uložit'),
+              child: Text(_saving ? l10n.saving : l10n.save),
             ),
           ],
         ),
@@ -173,13 +174,13 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
 
   Widget _content(BuildContext context) {
     if (_loading) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             CircularProgressIndicator(),
             SizedBox(height: 16),
-            Text('Načítání zkratek…'),
+            Text(l10n.loadingShortcuts),
           ],
         ),
       );
@@ -192,7 +193,7 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
           children: [
             Text(_error!),
             const SizedBox(height: 12),
-            FilledButton(onPressed: _load, child: const Text('Zkusit znovu')),
+            FilledButton(onPressed: _load, child: Text(l10n.retry)),
           ],
         ),
       );
@@ -209,17 +210,13 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Ctrl znamená také Cmd na macOS. V textových polích zůstávají běžné '
-          'textové zkratky. Projektové příkazy s Ctrl/Cmd fungují i při psaní, '
-          'pokud nekolidují s úpravou textu.',
-        ),
+        Text(l10n.ctrlAlsoMeansCmdOnMacosText),
         const SizedBox(height: 12),
         TextField(
           key: const ValueKey('shortcuts-search'),
           enabled: !_saving && !_capturing,
-          decoration: const InputDecoration(
-            labelText: 'Hledat příkaz nebo zkratku',
+          decoration: InputDecoration(
+            labelText: l10n.searchCommandOrShortcut,
             prefixIcon: Icon(Icons.search),
             border: OutlineInputBorder(),
             isDense: true,
@@ -237,19 +234,17 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Zadejte zkratku: ${_captureCommand!.label}',
+                    l10n.enterShortcut(_captureCommand!.label),
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  const Text(
-                    'Stiskněte klávesu nebo kombinaci. Esc i Space lze přiřadit.',
-                  ),
+                  Text(l10n.pressAKeyOrCombinationEscAnd),
                   TextButton(
                     onPressed:
                         () => setState(() {
                           _captureCommand = null;
                           _captureIndex = null;
                         }),
-                    child: const Text('Zrušit zadávání'),
+                    child: Text(l10n.cancelCapture),
                   ),
                 ],
               ),
@@ -260,7 +255,7 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
         Expanded(
           child:
               groups.isEmpty
-                  ? const Center(child: Text('Žádný odpovídající příkaz.'))
+                  ? Center(child: Text(l10n.noMatchingCommand))
                   : SingleChildScrollView(
                     key: const ValueKey('shortcuts-list'),
                     child: Column(
@@ -286,7 +281,7 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
         if (conflicts.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
-            'Vyřešte konfliktní zkratky před uložením (${conflicts.length}).',
+            l10n.resolveShortcutConflictsBeforeSaving(conflicts.length),
             style: TextStyle(color: errorColor),
           ),
         ],
@@ -316,7 +311,7 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
               Expanded(child: Text(command.label)),
               IconButton(
                 key: ValueKey('shortcut-clear-${command.name}'),
-                tooltip: 'Vymazat zkratky: ${command.label}',
+                tooltip: l10n.clearShortcuts(command.label),
                 onPressed:
                     _editable && bindings.isNotEmpty
                         ? () => _setBindings(command, [])
@@ -325,7 +320,7 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
               ),
               IconButton(
                 key: ValueKey('shortcut-default-${command.name}'),
-                tooltip: 'Výchozí zkratky: ${command.label}',
+                tooltip: l10n.defaultShortcuts(command.label),
                 onPressed:
                     _editable
                         ? () => _setBindings(
@@ -342,12 +337,12 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (bindings.isEmpty) const Text('Bez zkratky'),
+              if (bindings.isEmpty) Text(l10n.noShortcut),
               for (var index = 0; index < bindings.length; index++)
                 InputChip(
                   key: ValueKey('shortcut-binding-${command.name}-$index'),
                   label: Text(bindings[index].label),
-                  tooltip: 'Změnit zkratku: ${command.label}',
+                  tooltip: l10n.changeShortcut(command.label),
                   side:
                       conflicts.containsKey(bindings[index])
                           ? BorderSide(color: errorColor)
@@ -361,13 +356,13 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
                             ...bindings.skip(index + 1),
                           ])
                           : null,
-                  deleteButtonTooltipMessage: 'Odebrat zkratku',
+                  deleteButtonTooltipMessage: l10n.removeShortcut,
                 ),
               ActionChip(
                 key: ValueKey('shortcut-add-${command.name}'),
                 avatar: const Icon(Icons.add, size: 18),
-                label: const Text('Přidat'),
-                tooltip: 'Přidat zkratku: ${command.label}',
+                label: Text(l10n.add),
+                tooltip: l10n.addShortcut(command.label),
                 onPressed: _editable ? () => _startCapture(command) : null,
               ),
             ],
@@ -377,8 +372,13 @@ class _KeyboardShortcutsDialogState extends State<KeyboardShortcutsDialog> {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  '${binding.label}: stejnou zkratku má '
-                  '${conflicts[binding]!.where((c) => c != command).map((c) => c.label).join(', ')}.',
+                  l10n.shortcutAlsoAssignedTo(
+                    binding.label,
+                    conflicts[binding]!
+                        .where((c) => c != command)
+                        .map((c) => c.label)
+                        .join(', '),
+                  ),
                   style: TextStyle(color: errorColor),
                 ),
               ),

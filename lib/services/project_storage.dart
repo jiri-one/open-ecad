@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -26,13 +27,12 @@ class ProjectStorageConflict implements Exception {
   final String id;
 
   @override
-  String toString() =>
-      'Projekt se mezitím změnil v jiném okně. Pokračujte v nové místní kopii.';
+  String toString() => l10n.projectChangedInAnotherWindowContinueIn;
 }
 
 void validateProjectStorageId(String id) {
   if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(id) || id == 'index') {
-    throw const FormatException('Neplatný identifikátor projektu.');
+    throw LocalizedFormatException(() => l10n.invalidProjectIdentifier);
   }
 }
 
@@ -55,7 +55,7 @@ Map<String, dynamic> projectStorageMetadata(String source) {
   }
   final record = jsonDecode(header);
   if (record is! Map<String, dynamic>) {
-    throw const FormatException('Místní projekt je poškozený.');
+    throw LocalizedFormatException(() => l10n.localProjectIsDamaged);
   }
   return record;
 }
@@ -64,7 +64,7 @@ String? projectStorageToken(String? source) {
   if (source == null) return null;
   final token = projectStorageMetadata(source)['storageToken'];
   if (token != null && (token is! String || token.isEmpty)) {
-    throw const FormatException('Neplatná verze místního projektu.');
+    throw LocalizedFormatException(() => l10n.invalidLocalProjectVersion);
   }
   return token as String?;
 }

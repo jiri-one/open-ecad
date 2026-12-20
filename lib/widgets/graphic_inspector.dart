@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
 
 String graphicKindLabel(DrawingKind kind) => switch (kind) {
-  DrawingKind.path => 'Vektorová grafika',
-  DrawingKind.text => 'Text',
-  DrawingKind.image => 'Obrázek',
+  DrawingKind.path => l10n.vectorGraphics,
+  DrawingKind.text => l10n.textTool,
+  DrawingKind.image => l10n.image,
 };
 
 class GraphicInspector extends StatefulWidget {
@@ -23,22 +24,58 @@ class GraphicInspector extends StatefulWidget {
   State<GraphicInspector> createState() => _GraphicInspectorState();
 }
 
+enum _Field {
+  x,
+  y,
+  width,
+  height,
+  rotation,
+  lineWidth,
+  strokeColour,
+  fillColour,
+  textTool;
+
+  String get label => switch (this) {
+    _Field.x => 'X',
+    _Field.y => 'Y',
+    _Field.width => l10n.width,
+    _Field.height => l10n.height,
+    _Field.rotation => l10n.rotation,
+    _Field.lineWidth => l10n.lineWidth,
+    _Field.strokeColour => l10n.strokeColour,
+    _Field.fillColour => l10n.fillColour,
+    _Field.textTool => l10n.textTool,
+  };
+}
+
 class _GraphicInspectorState extends State<GraphicInspector> {
-  late final fields = <String, TextEditingController>{
-    'X': TextEditingController(text: '${widget.graphic.position.x}'),
-    'Y': TextEditingController(text: '${widget.graphic.position.y}'),
-    'Šířka': TextEditingController(text: '${widget.graphic.width}'),
-    'Výška': TextEditingController(text: '${widget.graphic.height}'),
-    'Otočení (°)': TextEditingController(text: '${widget.graphic.rotation}'),
-    'Tloušťka čáry': TextEditingController(
-      text: '${widget.graphic.strokeWidth}',
+  late final fields = <_Field, TextEditingController>{
+    _Field.x: TextEditingController(
+      text: localDecimal('${widget.graphic.position.x}'),
     ),
-    'Barva čáry': TextEditingController(text: widget.graphic.stroke ?? ''),
-    'Barva výplně': TextEditingController(text: widget.graphic.fill ?? ''),
-    'Text': TextEditingController(text: widget.graphic.text),
+    _Field.y: TextEditingController(
+      text: localDecimal('${widget.graphic.position.y}'),
+    ),
+    _Field.width: TextEditingController(
+      text: localDecimal('${widget.graphic.width}'),
+    ),
+    _Field.height: TextEditingController(
+      text: localDecimal('${widget.graphic.height}'),
+    ),
+    _Field.rotation: TextEditingController(
+      text: localDecimal('${widget.graphic.rotation}'),
+    ),
+    _Field.lineWidth: TextEditingController(
+      text: localDecimal('${widget.graphic.strokeWidth}'),
+    ),
+    _Field.strokeColour: TextEditingController(
+      text: widget.graphic.stroke ?? '',
+    ),
+    _Field.fillColour: TextEditingController(text: widget.graphic.fill ?? ''),
+    _Field.textTool: TextEditingController(text: widget.graphic.text),
   };
   late bool bold = widget.graphic.bold;
-  String? error;
+  LocalizedText? error;
 
   @override
   void dispose() {
@@ -50,35 +87,29 @@ class _GraphicInspectorState extends State<GraphicInspector> {
 
   void save() {
     try {
-      double number(String key) {
-        final value = double.tryParse(fields[key]!.text.replaceAll(',', '.'));
-        if (value == null || !value.isFinite) {
-          throw const FormatException('Zadejte platná čísla.');
-        }
-        return value;
-      }
+      double number(_Field key) => parseDecimal(fields[key]!.text);
 
-      String? color(String key) {
+      String? color(_Field key) {
         final value = fields[key]!.text.trim();
         if (value.isEmpty) return null;
         if (!RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(value)) {
-          throw const FormatException(
-            'Barvu zadejte jako #RRGGBB, nebo pole vymažte.',
+          throw LocalizedFormatException(
+            () => l10n.enterAColourAsRrggbbOrClear,
           );
         }
         return value;
       }
 
       final old = widget.graphic;
-      final width = number('Šířka');
-      final height = number('Výška');
+      final width = number(_Field.width);
+      final height = number(_Field.height);
       final sx = old.width == 0 ? 1.0 : width / old.width;
       final sy = old.height == 0 ? 1.0 : height / old.height;
       final changed = old.copyWith(
-        position: Vec2(number('X'), number('Y')),
+        position: Vec2(number(_Field.x), number(_Field.y)),
         width: width,
         height: height,
-        rotation: number('Otočení (°)'),
+        rotation: number(_Field.rotation),
         path:
             old.path
                 .map(
@@ -91,36 +122,36 @@ class _GraphicInspectorState extends State<GraphicInspector> {
                   ),
                 )
                 .toList(),
-        strokeWidth: number('Tloušťka čáry'),
-        stroke: color('Barva čáry'),
-        fill: color('Barva výplně'),
-        text: fields['Text']!.text,
+        strokeWidth: number(_Field.lineWidth),
+        stroke: color(_Field.strokeColour),
+        fill: color(_Field.fillColour),
+        text: fields[_Field.textTool]!.text,
         bold: bold,
       );
       requireValidDrawingElement(changed);
       if (!widget.controller.updateGraphic(changed)) {
-        setState(() => error = widget.controller.status);
+        setState(() => error = widget.controller.statusText);
       }
     } on FormatException catch (e) {
-      setState(() => error = e.message);
+      setState(() => error = () => e.message);
     } on EcadException catch (e) {
-      setState(() => error = e.message);
+      setState(() => error = () => e.message);
     }
   }
 
-  Widget field(String label, {int lines = 1, String? hint}) => Padding(
+  Widget field(_Field key, {int lines = 1, String? hint}) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: TextField(
-      controller: fields[label],
+      controller: fields[key],
       enabled:
           !(widget.graphic.kind == DrawingKind.path &&
-              ((label == 'Šířka' && widget.graphic.width == 0) ||
-                  (label == 'Výška' && widget.graphic.height == 0))),
+              ((key == _Field.width && widget.graphic.width == 0) ||
+                  (key == _Field.height && widget.graphic.height == 0))),
       minLines: lines,
       maxLines: lines,
       cursorOpacityAnimates: false,
       style: const TextStyle(fontSize: 14),
-      decoration: InputDecoration(labelText: label, hintText: hint),
+      decoration: InputDecoration(labelText: key.label, hintText: hint),
       onSubmitted: lines == 1 ? (_) => save() : null,
     ),
   );
@@ -134,52 +165,52 @@ class _GraphicInspectorState extends State<GraphicInspector> {
         style: Theme.of(context).textTheme.titleMedium,
       ),
       const SizedBox(height: 8),
-      const Text(
-        'Grafický objekt bez elektrických vývodů.',
+      Text(
+        l10n.graphicObjectWithoutElectricalTerminals,
         style: TextStyle(fontSize: 13),
       ),
       const SizedBox(height: 24),
       if (widget.graphic.kind == DrawingKind.text) ...[
-        field('Text', lines: 4),
+        field(_Field.textTool, lines: 4),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Tučné písmo'),
+          title: Text(l10n.bold),
           value: bold,
           onChanged: (value) => setState(() => bold = value ?? false),
         ),
       ],
       Row(
         children: [
-          Expanded(child: field('X')),
+          Expanded(child: field(_Field.x)),
           const SizedBox(width: 12),
-          Expanded(child: field('Y')),
+          Expanded(child: field(_Field.y)),
         ],
       ),
       Row(
         children: [
-          Expanded(child: field('Šířka')),
+          Expanded(child: field(_Field.width)),
           const SizedBox(width: 12),
-          Expanded(child: field('Výška')),
+          Expanded(child: field(_Field.height)),
         ],
       ),
-      field('Otočení (°)'),
+      field(_Field.rotation),
       if (widget.graphic.kind == DrawingKind.path) ...[
-        field('Tloušťka čáry'),
-        field('Barva čáry', hint: '#000000'),
+        field(_Field.lineWidth),
+        field(_Field.strokeColour, hint: '#000000'),
       ],
       if (widget.graphic.kind != DrawingKind.image)
-        field('Barva výplně', hint: '#000000'),
+        field(_Field.fillColour, hint: '#000000'),
       if (error != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text(error!, style: const TextStyle(fontSize: 14)),
+          child: Text(error!(), style: const TextStyle(fontSize: 14)),
         ),
-      FilledButton(onPressed: save, child: const Text('Použít vlastnosti')),
+      FilledButton(onPressed: save, child: Text(l10n.applyProperties)),
       const SizedBox(height: 16),
       OutlinedButton.icon(
         onPressed: widget.controller.deleteSelection,
         icon: const Icon(Icons.delete_outline),
-        label: const Text('Odstranit grafiku'),
+        label: Text(l10n.removeGraphics),
       ),
     ],
   );

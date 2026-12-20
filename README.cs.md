@@ -12,8 +12,9 @@ Asistent připraví návrh změn. Než ho potvrdíte, prohlédnete si náhled p�
 ve výkresu. Celý návrh vrátíte jediným krokem zpět. Asistent zvládne několik
 úprav na jedno zadání. Editor tak může zůstat jednoduchý.
 
-Rozhraní je v češtině. Na plné anglické verzi se pracuje. V plánu jsou další
-jazyky a přístup pro AI asistenty přes Model Context Protocol (MCP).
+Rozhraní i dokumentaci projektu můžete mít česky nebo anglicky. V plánu jsou
+další jazyky. Asistenti AI mohou číst uložené projekty přes Model Context
+Protocol (MCP).
 
 **[Stáhnout nejnovější testovací verzi pro Windows x64 (ZIP)](https://github.com/jiri-one/open-ecad/releases/latest/download/open-ecad-windows-x64-portable.zip)**
 
@@ -59,6 +60,31 @@ jsou záměrně nezapojené a část materiálu neurčená.
 směr přívodů kabelů, ztrátové teplo a potřebné odstupy, jak seskupit svorky
 a zkontrolovat počty dílů.
 
+## Jazyk rozhraní a dokumentace
+
+Editor při spuštění použije jazyk systému, pokud ho podporuje. Jinak se spustí
+anglicky. Volbu pro všechny projekty uložíte v nabídce **Nastavení programu →
+Jazyk a písmo rozhraní…**. Volbou **Jazyk systému** se vrátíte k výchozímu
+nastavení. Náhled při tažení i stavová hlášení používají jazyk rozhraní.
+Místní asistent přijímá příkazy v obou jazycích a odpovídá v jazyce
+rozhraní. Přepnutí jazyka aktualizuje text otevřeného návrhu a popisky
+v historii úprav. Zachová připravené příkazy, rozepsané texty, otevřené
+karty, nastavení panelů, výběr, přiblížení i posun výkresu.
+
+Nový projekt převezme jazyk rozhraní. Pro změnu v jednom projektu klikněte na
+složku vedle jeho názvu a zvolte **Rámečky a údaje projektu… → Jazyk
+dokumentace**. Změní se výchozí názvy projektu a listů, popisky razítka,
+křížové odkazy, názvy typů listů, hlavičky výkazů a formát čísel a dat ve
+výkresech i v exportech PDF a SVG. V CSV se překládají pouze hlavičky.
+Čísla mají vždy desetinnou tečku a neobsahují oddělovače tisíců. Změnu můžete
+vrátit zpět. Označení přístrojů, čísla listů a ručně zadané názvy a texty
+zůstanou beze změny.
+
+Příkazový nástroj se řídí prostředím. Jazyk lze zvolit pomocí `--lang en` nebo
+`--lang cs`, například `dart run ecad_core:open_ecad --lang cs validate
+example.ecad.json --json`. Kódy a parametry diagnostiky jsou v obou jazycích
+stejné.
+
 ## Kreslení s asistentem
 
 Stiskněte **Ctrl+L** a popište změnu. Návrh můžete porovnat s původním výkresem.
@@ -99,7 +125,8 @@ Zkontroluj projekt
 Vrať poslední změnu
 ```
 
-Příkaz `Vlož` přijímá i klíč značky nebo český název z knihovny bez diakritiky.
+Příkaz `Vlož` přijímá i klíč značky nebo název z knihovny v obou jazycích,
+s diakritikou i bez ní.
 Pro přejmenování vyberte právě jeden přístroj. Při propojování návrh ukáže,
 které sítě se spojí. Při vkládání přístroje do vodiče asistent vyhledá volný
 přímý úsek a přístroj podle něj natočí.
@@ -117,7 +144,7 @@ není součástí aplikace.
 
 Aplikace se ke službě Ollama připojí až při odeslání zadání v tomto režimu.
 Odešle zadání, název a ID listu, ID vybraných přístrojů a seznam druhů značek
-s českými názvy. Přidá nejvýše 200 zobrazení přístrojů z aktuálního listu
+s názvy z knihovny. Přidá nejvýše 200 zobrazení přístrojů z aktuálního listu
 s údaji o komponentách a vývodech. Poznámky komponent vynechá.
 
 [Ollama Chat API](https://docs.ollama.com/api/chat) vrací strukturovanou odpověď
@@ -136,6 +163,8 @@ splňovat i pravidla prohlížeče pro přístup z jiného původu a HTTPS. Viz
 V adresáři `packages/ecad_core` jednou spusťte `dart pub get`. Příkaz
 `open_ecad mcp projekt.oecad` zpřístupní jeden uložený projekt přes stdio.
 Pro spuštění ze zdrojů upravte obě absolutní cesty v této konfiguraci klienta.
+Popisy nástrojů a schémata jsou anglicky. Jazyk chybových hlášení se řídí
+nastavením CLI (prostředí nebo `--lang cs|en`). Kódy chyb zůstávají stejné.
 
 ```json
 {
@@ -160,8 +189,8 @@ i [inicializaci podle verze 2025-11-25](https://modelcontextprotocol.io/specific
 ## Značky a svorky
 
 V panelu **Značky** vyberte kategorii nebo hledejte podle názvu či klíče.
-Hledání funguje i bez diakritiky. Zkuste `proudovy chranic` nebo `jistic 3f`.
-Filtry **1f** a **3f** zobrazí jednopólové a třípólové varianty.
+Hledání funguje i bez diakritiky. Zkuste `proudovy chranic` nebo `jistic 3P`.
+Filtry **1P** a **3P** zobrazí jednopólové a třípólové varianty.
 
 Značky se přichytávají k mřížce po 10 jednotkách. Při oddálení se část bodů
 mřížky skryje. Editor hlídá místo pro značky, čísla vývodů, popisky i vodiče.
@@ -207,9 +236,9 @@ překážka, hledá obchvat přes zadané lomové body v původním pořadí.
 Kontroluje celou trasu včetně obou výjezdů. Vodiče se mohou křížit bez
 elektrického spojení.
 
-Při tažení přístroje, pokračovacího markeru nebo spojovacího rohu uvidíte
-náhled změn. Znaménko **−** označuje spoje, které by zanikly. Znaménko **+**
-označuje nové spoje. Náhled zahrnuje i automatické spoje.
+Při tažení přístroje, pokračovacího odkazu nebo spojovacího rohu uvidíte
+náhled změn. Údaje **− Zanikající spoje** a **+ Nové spoje** zahrnují
+i automatické spoje. Náhled také upozorní, pokud by roh přerušil vodič.
 Hlášení **Neověřená trasa** znamená, že editor potřebuje na kontrolu trasy
 víc času. Po puštění kontrolu dokončí a odmítne přesun, který by nechtěně
 rozdělil nebo propojil sítě.
@@ -217,13 +246,15 @@ rozdělil nebo propojil sítě.
 Editor hledá v omezeném okolí a po stanoveném počtu kroků hledání ukončí.
 Když nenajde trasu pro nový vodič, hlášení ve stavovém řádku začíná větou
 „Pro vodič nelze najít volnou trasu.“ Na příkazové řádce se zobrazí kód
-`no_route`. Posuňte přístroj nebo veďte vodič přes jiné lomové body.
+`no_route`. Posuňte přístroj nebo upravte lomové body v okolí uvedených
+souřadnic. Pokud je na stejném místě několik vývodů, editor vás vyzve
+k výběru jiného vývodu. Příkazový nástroj ohlásí `ambiguous_port`.
 
 Zablokovaný ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF
 označuje místo problému červený vykřičník. Kliknutím na něj v editoru
 vyberete vodič, i když jeho čára není vidět. Pokud kliknutím zasáhnete
 i další vykřičník nebo čáru jiného vodiče, editor zobrazí upozornění
-a žádný vodič nevybere. Zkuste kliknout na volnou část vykřičníku.
+a žádný vodič nevybere. Zkuste kliknout na volnou část vykřičníku nebo vodiče.
 
 ### Vložení přístroje do vodiče
 
@@ -264,21 +295,21 @@ importovaná z PDF odkazy nevytvoří.
 ## Pokračovací odkazy
 
 Zvolte **Vložit pokračovací odkaz** a klikněte do schématu. Založte pojmenovanou
-síť nebo výslovně vyberte existující síť. Markery téže sítě propojí připojené
+síť nebo výslovně vyberte existující síť. Pokračovací odkazy téže sítě propojí připojené
 vodiče i mezi listy. Samotná shoda textu elektrický spoj nevytvoří.
 
 Při výběru sítě, protějšku nebo cílového listu můžete procházet strom struktur
 nebo hledat podle názvu, plného označení, struktury či ID. Šipkami vyberete
 výsledek, klávesou **Enter** ho potvrdíte a klávesou **Esc** výběr zrušíte.
 
-Vlastnosti markeru otevřete dvojklikem nebo klávesou **F4** po výběru markeru.
+Vlastnosti pokračovacího odkazu otevřete dvojklikem nebo po výběru klávesou **F4**.
 Oba postupy fungují i při skrytém panelu vlastností.
-Volba **Přejmenovat společnou síť** změní označení sítě u všech jejích markerů.
-Přepojení na jinou síť se týká jen upravovaného markeru a připojených vodičů.
-Další marker vložíte přes **Další marker této sítě…** v panelu vlastností.
+Volba **Přejmenovat společnou síť** změní označení sítě u všech jejích odkazů.
+Přepojení na jinou síť se týká jen upravovaného odkazu a připojených vodičů.
+Další odkaz vložíte přes **Další pokračovací odkaz této sítě…** v panelu vlastností.
 Pak vyberte list a místo vložení.
 
-Klávesou **F** přejdete z markeru pod myší nebo z jednoho vybraného markeru
+Klávesou **F** přejdete z odkazu pod myší nebo z jednoho vybraného odkazu
 na protějšek. Pokud jich je víc, vyberte podle plného označení listu, názvu
 a souřadnic X/Y ve výkresových jednotkách. Na cíl můžete kliknout i v panelu
 vlastností. Chybějící protějšek editor ohlásí. Skok vybere cíl a zachová
@@ -296,7 +327,7 @@ otevřete dialog před uložením či skokem znovu.
 
 ## Kopírování a historie úprav
 
-**Ctrl+C** zkopíruje vybrané značky, pokračovací markery, grafiku, spojovací
+**Ctrl+C** zkopíruje vybrané značky, pokračovací odkazy, grafiku, spojovací
 rohy a vodiče mezi vybranými konci. **Ctrl+V** zobrazí výběr u kurzoru nebo
 uprostřed pohledu, pokud je kurzor mimo výkres. Kliknutím výběr vložíte. Po
 kliknutí na obsazené místo zůstane náhled aktivní. Nové objekty zůstanou vybrané.
@@ -310,10 +341,10 @@ Celou kopii vrátíte jediným krokem zpět.
 - Kopírováním zobrazení přístrojů vzniknou nové fyzické kusy. Více zobrazení
   jednoho kusu zůstane jedním novým kusem. Pokud se komponenta dodává jako
   součást jiného kusu, vyberte i nadřazený kus.
-- Vložený marker si ponechá původní síť, pokud ji do té doby nesmažete
+- Vložený odkaz si ponechá původní síť, pokud ji do té doby nesmažete
   a projekt zůstane otevřený ve stejné relaci. Po smazání sítě, opětovném
   otevření projektu nebo při vložení do jiného projektu vytvoří editor novou
-  síť s jedinečným názvem. Každý vložený marker má vlastní ID.
+  síť s jedinečným názvem. Každý vložený odkaz má vlastní ID.
 - Grafika zůstane grafikou. Schránka kresby nepřenáší montážní zobrazení,
   sestavy kusovníku, cesty k projektům ani poznámky.
 - Schránka pojme nejvýše 500 objektů včetně vnitřních vodičů, 2 MiB dat
@@ -450,7 +481,7 @@ nebo barevný motiv. Výchozí je bílý. Přes **Kreslicí kurzor…** nastaví
 velikost, tloušťku a barvu křížku.
 
 Na Linuxu rozhraní reaguje na změny písma GTK a systémového zvětšení textu.
-Na všech platformách můžete přes **Písmo rozhraní…** zvětšit text ze 100 %
+Na všech platformách můžete přes **Jazyk a písmo rozhraní…** zvětšit text ze 100 %
 až na 200 %. **Uložit** uchová nastavení pro všechny projekty, **Zrušit**
 změnu odvolá a **Podle systému** vrátí zvětšení na 100 %. Velikost textu
 ve výkresu a exportech se nemění.
@@ -477,7 +508,7 @@ V klávesových zkratkách můžete místo **Ctrl** použít **Cmd**.
 | L / B / T | Nakreslit čáru / obdélník / text |
 | R | Otočit výběr |
 | Delete nebo Backspace | Odstranit výběr |
-| Dvojklik nebo výběr a F4 | Upravit přístroj, pokračovací marker, grafiku nebo spojovací roh |
+| Dvojklik nebo výběr a F4 | Upravit přístroj, pokračovací odkaz, grafiku nebo spojovací roh |
 | F | Přejít na protějšek pokračovacího odkazu |
 | Home nebo dvojklik kolečkem | Vycentrovat celý list a přizpůsobit ho oknu |
 | PgUp / PgDown | Předchozí / následující list |
@@ -580,6 +611,20 @@ Používá Xvfb a softwarové vykreslování.
 Kontrola před zveřejněním ověřuje cesty v indexu Gitu. Zkontrolujte i obsah
 změn. Kontrolu historie před každým pushem zapnete příkazem
 `git config core.hooksPath .githooks`.
+
+### Přidání jazyka
+
+Zkopírujte tři anglické soubory ARB do `lib/l10n/app_xx.arb`,
+`packages/ecad_core/lib/src/l10n/core_xx.arb` a
+`packages/ecad_core/lib/src/l10n/symbols_xx.arb`. Místo `xx` a do `@@locale`
+uveďte dvoupísmenný kód jazyka. Přeložte hodnoty včetně názvu jazyka v jeho
+vlastní podobě. Zachovejte klíče, názvy a typy parametrů. Pro texty rozhraní,
+jejichž tvar závisí na počtu, použijte množné tvary ICU.
+
+Spusťte `python3 -I scripts/generate_messages.py`, `flutter gen-l10n` a
+`scripts/verify.sh`. Do Gitu přidejte tři soubory a nově vygenerovaný
+`messages.g.dart`. Aplikace i příkazový nástroj převezmou seznam jazyků
+z katalogů automaticky.
 
 ## Omezení
 

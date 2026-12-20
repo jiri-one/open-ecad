@@ -73,6 +73,27 @@ void main() {
     }
   });
 
+  test('invalid coordinates keep a specific localized diagnostic', () {
+    final original = Languages.current;
+    addTearDown(() => Languages.current = original);
+    for (final language in ['cs', 'en']) {
+      Languages.current = language;
+      final proposal = propose({
+        'op': 'insert_device',
+        'kind': 'fuse',
+        'x': 0,
+        'y': 10001,
+      });
+      expect(proposal.code, 'invalid_action_value');
+      expect(
+        proposal.message,
+        language == 'cs'
+            ? 'Souřadnice musí být konečná čísla v rozsahu od −10 000 do 10 000.'
+            : 'Coordinates must be finite numbers between −10,000 and 10,000.',
+      );
+    }
+  });
+
   test('coordinates come in pairs on symbols and every waypoint', () {
     const insert = {'op': 'insert_device', 'kind': 'fuse'};
     const connect = {'op': 'connect', 'from': 'K1:A1', 'to': 'K1:A2'};
@@ -88,14 +109,14 @@ void main() {
     ]) {
       expect(
         () => AssistantActions.decode({...insert, ...point}),
-        throwsFormatException,
+        throwsA(isA<EcadException>()),
       );
       expect(
         () => AssistantActions.decode({
           ...connect,
           'via': [point],
         }),
-        throwsFormatException,
+        throwsA(isA<EcadException>()),
       );
     }
     const point = {'x': -10000, 'y': 10000.0};

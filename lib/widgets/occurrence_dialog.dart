@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
@@ -84,31 +85,29 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
       context,
       title:
           widget.replace == null
-              ? 'Další zobrazení existujícího kusu'
-              : 'Přiřadit výskyt komponentě',
+              ? l10n.anotherOccurrenceOfAnExistingComponent
+              : l10n.assignOccurrenceToComponent,
       error: error,
-      saveLabel: 'Použít',
+      saveLabel: l10n.apply,
       save: () {
         if (!app.isDocumentCurrent(widget.generation)) {
-          setState(() => error = 'Původní projekt již není otevřen.');
+          setState(() => error = l10n.originalProjectIsNoLongerOpen);
           return;
         }
         final sheet = app.project.sheetById(widget.sheetId);
         if (sheet == null || !electricalSheet(sheet)) {
-          setState(() => error = 'Nejprve otevřete elektrický list.');
+          setState(() => error = l10n.openAnElectricalSheetFirst);
           return;
         }
         if (component == null) {
-          setState(() => error = 'Vyberte komponentu.');
+          setState(() => error = l10n.chooseAComponent);
           return;
         }
         bool success;
         if (widget.replace case final device?) {
           if (sheet.deviceById(device.id) != device) {
             setState(
-              () =>
-                  error =
-                      'Původní zobrazení se změnilo. Otevřete editor znovu.',
+              () => error = l10n.originalOccurrenceChangedReopenTheEditor,
             );
             return;
           }
@@ -116,11 +115,7 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
               geometryFor(
                 device,
               ).ports.any((p) => !bindings.containsKey(p.id))) {
-            setState(
-              () =>
-                  error =
-                      'Vyberte existující funkci a přesný vývod pro každý port.',
-            );
+            setState(() => error = l10n.selectAnExistingFunctionAndTheExact);
             return;
           }
           final symbol = switch (device.symbol) {
@@ -168,8 +163,8 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
           itemHeight: null,
           initialValue: componentId,
           isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Existující fyzický kus',
+          decoration: InputDecoration(
+            labelText: l10n.existingPhysicalComponent,
           ),
           items: [
             for (final c in app.project.components.where(
@@ -202,22 +197,22 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
           key: ValueKey('$componentId-$functionId'),
           initialValue: functionId ?? '',
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Elektrická funkce'),
+          decoration: InputDecoration(labelText: l10n.electricalFunction),
           items: [
             if (component?.terminal == null || widget.replace != null)
               DropdownMenuItem(
                 value: '',
                 child: Text(
                   widget.replace == null
-                      ? 'Nová funkce tohoto kusu'
-                      : 'Vyberte funkci',
+                      ? l10n.newFunctionForThisComponent
+                      : l10n.selectFunction,
                 ),
               ),
             for (final f
                 in component?.electrical?.functions ?? <ComponentFunction>[])
               DropdownMenuItem(
                 value: f.id,
-                child: Text('${f.name} (${f.terminalIds.length} vývodů)'),
+                child: Text(l10n.terminals(f.name, f.terminalIds.length)),
               ),
           ],
           onChanged:
@@ -240,18 +235,18 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
               }),
         ),
         if (widget.replace == null && component?.terminal != null)
-          const Text('Průchozí svorka · jedna vodivá funkce'),
+          Text(l10n.feedThroughTerminalOneConductiveFunction),
         if (widget.replace == null && component?.terminal == null)
           DropdownButtonFormField<String>(
             itemHeight: null,
             key: ValueKey('symbol-$componentId'),
             initialValue: kind?.name ?? '',
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Zobrazení'),
+            decoration: InputDecoration(labelText: l10n.occurrence),
             items: [
-              const DropdownMenuItem(
+              DropdownMenuItem(
                 value: '',
-                child: Text('Obecný blok s porty'),
+                child: Text(l10n.genericBlockWithPorts),
               ),
               for (final d in SymbolCatalog.definitions)
                 if (!d.isLogical && !d.isTerminal)
@@ -263,14 +258,12 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
                 ),
           ),
         if (widget.replace case final device?) ...[
-          const Text(
-            'Přiřazení mění elektrickou identitu připojených vodičů. Každý port přiřaďte výslovně.',
-          ),
+          Text(l10n.assignmentChangesTheElectricalIdentityOfConnected),
           for (final p in geometryFor(device).ports)
             DropdownButtonFormField<String>(
               itemHeight: null,
               key: ValueKey('$componentId-$functionId-${p.id}'),
-              decoration: InputDecoration(labelText: 'Port ${p.id} → vývod'),
+              decoration: InputDecoration(labelText: l10n.portTerminal(p.id)),
               items: [
                 for (final id in function?.terminalIds ?? <String>[])
                   DropdownMenuItem(
@@ -287,22 +280,20 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
           itemHeight: null,
           key: ValueKey(mode),
           initialValue: mode,
-          decoration: const InputDecoration(labelText: 'Režim'),
-          items: const [
+          decoration: InputDecoration(labelText: l10n.mode),
+          items: [
             DropdownMenuItem(
               value: OccurrenceMode.wiring,
-              child: Text('Zapojovací zobrazení'),
+              child: Text(l10n.wiringOccurrence),
             ),
             DropdownMenuItem(
               value: OccurrenceMode.reference,
-              child: Text('Referenční zobrazení (bez vodičů)'),
+              child: Text(l10n.referenceOccurrenceNoWires),
             ),
           ],
           onChanged: (v) => mode = v!,
         ),
-        const Text(
-          'Další zobrazení nezvyšuje kusovník. Nový skutečný kus založte v seznamu Přístroje.',
-        ),
+        Text(l10n.anotherOccurrenceDoesNotIncreaseQuantitiesIn),
       ],
     );
   }
@@ -432,7 +423,7 @@ class _PortsDialogState extends State<_PortsDialog> {
   void save() {
     try {
       if (!widget.app.isDocumentCurrent(widget.generation)) {
-        throw const FormatException('Původní projekt již není otevřen.');
+        throw FormatException(l10n.originalProjectIsNoLongerOpen);
       }
       final current = widget.app.project.componentById(component.id);
       final currentDevice = widget.app.project
@@ -442,8 +433,8 @@ class _PortsDialogState extends State<_PortsDialog> {
           currentDevice == null ||
           current.electrical != electrical ||
           currentDevice != widget.device) {
-        throw const FormatException(
-          'Funkce nebo zobrazení se změnily. Otevřete editor znovu.',
+        throw FormatException(
+          l10n.functionsOrOccurrencesChangedReopenTheEditor,
         );
       }
       final terminals = {for (final t in electrical.terminals) t.id: t};
@@ -473,12 +464,15 @@ class _PortsDialogState extends State<_PortsDialog> {
             id: row.portId,
             terminalId: row.terminalId,
             side: row.side,
-            fraction: double.parse(row.fraction.text.replaceAll(',', '.')),
+            fraction: parseDecimal(row.fraction.text),
           ),
         );
       }
       final nextFunction = function.copyWith(
-        name: functionName.text.trim(),
+        name:
+            functionName.text.trim() == function.name
+                ? null
+                : functionName.text.trim(),
         terminalIds:
             {
               ...function.terminalIds,
@@ -503,40 +497,38 @@ class _PortsDialogState extends State<_PortsDialog> {
                 ports: ports,
               )
               : widget.device.symbol;
-      final ok = widget.app.execute([
+      final ok = widget.app.executeEdit([
         UpdateComponent(updated),
         UpdateDevice(widget.sheetId, widget.device.copyWith(symbol: symbol)),
-      ], 'Vývody a funkce upraveny');
+      ], () => l10n.terminalsAndFunctionsUpdated);
       if (ok) {
         Navigator.pop(context);
       } else {
         setState(() => error = widget.app.status);
       }
     } catch (e) {
-      setState(() => error = '$e');
+      setState(() => error = errorText(e));
     }
   }
 
   @override
   Widget build(BuildContext context) => editorDialog(
     context,
-    title: 'Funkce a skutečné vývody',
+    title: l10n.functionsAndPhysicalTerminals,
     error: error,
     save: save,
     children: [
-      formField('Název funkce', functionName),
-      if (component.terminal != null) formField('Signál uzlu', nodeSignal),
+      formField(l10n.functionName, functionName),
+      if (component.terminal != null) formField(l10n.nodeSignal, nodeSignal),
       if (widget.device.symbol is PortBlockSpec)
         Row(
           children: [
-            Expanded(child: formField('Šířka bloku', width)),
+            Expanded(child: formField(l10n.blockWidth, width)),
             const SizedBox(width: 12),
-            Expanded(child: formField('Výška bloku', height)),
+            Expanded(child: formField(l10n.blockHeight, height)),
           ],
         ),
-      const Text(
-        'Změna názvu zachovává identitu vývodu i připojený vodič. Připojený port lze odstranit až po odstranění vodiče.',
-      ),
+      Text(l10n.renamingPreservesTerminalIdentityAndTheConnected),
       for (final row in rows)
         Card(
           key: ValueKey(row.portId),
@@ -552,13 +544,13 @@ class _PortsDialogState extends State<_PortsDialog> {
                         electrical.terminalById(row.terminalId) == null
                             ? ''
                             : row.terminalId,
-                    decoration: const InputDecoration(
-                      labelText: 'Identita vývodu',
+                    decoration: InputDecoration(
+                      labelText: l10n.terminalIdentity,
                     ),
                     items: [
-                      const DropdownMenuItem(
+                      DropdownMenuItem(
                         value: '',
-                        child: Text('Nový vývod'),
+                        child: Text(l10n.newTerminal),
                       ),
                       for (final t in electrical.terminals)
                         DropdownMenuItem(
@@ -574,10 +566,10 @@ class _PortsDialogState extends State<_PortsDialog> {
                   ),
                 Row(
                   children: [
-                    Expanded(child: formField('Vývod', row.name)),
+                    Expanded(child: formField(l10n.terminalLabel, row.name)),
                     if (component.terminal == null) ...[
                       const SizedBox(width: 12),
-                      Expanded(child: formField('Signál', row.signal)),
+                      Expanded(child: formField(l10n.signalLabel, row.signal)),
                     ],
                   ],
                 ),
@@ -588,9 +580,7 @@ class _PortsDialogState extends State<_PortsDialog> {
                         child: DropdownButtonFormField<PortSide>(
                           itemHeight: null,
                           initialValue: row.side,
-                          decoration: const InputDecoration(
-                            labelText: 'Strana',
-                          ),
+                          decoration: InputDecoration(labelText: l10n.side),
                           items: [
                             for (final side in PortSide.values)
                               DropdownMenuItem(
@@ -603,10 +593,10 @@ class _PortsDialogState extends State<_PortsDialog> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: formField('Podíl hrany (0–1)', row.fraction),
+                        child: formField(l10n.edgeFraction01, row.fraction),
                       ),
                       IconButton(
-                        tooltip: 'Odstranit port',
+                        tooltip: l10n.removePort,
                         onPressed:
                             () => setState(() {
                               rows.remove(row);
@@ -645,17 +635,17 @@ class _PortsDialogState extends State<_PortsDialog> {
                 }
               }),
           icon: const Icon(Icons.add),
-          label: const Text('Přidat vývod / port'),
+          label: Text(l10n.addTerminalPort),
         ),
     ],
   );
 }
 
 String sideLabel(PortSide side) => switch (side) {
-  PortSide.left => 'Vlevo',
-  PortSide.right => 'Vpravo',
-  PortSide.top => 'Nahoře',
-  PortSide.bottom => 'Dole',
+  PortSide.left => l10n.leftLabel,
+  PortSide.right => l10n.rightLabel,
+  PortSide.top => l10n.topLabel,
+  PortSide.bottom => l10n.bottomLabel,
 };
 
 Future<void> showMountPlacementDialog(
@@ -677,17 +667,15 @@ Future<void> showMountPlacementDialog(
           builder:
               (ctx, refresh) => editorDialog(
                 ctx,
-                title: 'Umístit existující komponentu',
+                title: l10n.placeExistingComponent,
                 error: error,
                 children: [
-                  const Text(
-                    'Souřadnice středu v mm. Vyžaduje doloženou šířku a výšku. Komponenta má jednu fyzickou polohu sdílenou všemi pohledy.',
-                  ),
+                  Text(l10n.centreCoordinatesInMmRequiresKnownWidth),
                   DropdownButtonFormField<String>(
                     itemHeight: null,
                     initialValue: id,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Komponenta'),
+                    decoration: InputDecoration(labelText: l10n.component),
                     items: [
                       for (final c in app.project.components.where(
                         (c) =>
@@ -703,36 +691,35 @@ Future<void> showMountPlacementDialog(
                     ],
                     onChanged: (v) => id = v,
                   ),
-                  formField('Střed X mm', x),
-                  formField('Střed Y mm', y),
+                  formField(l10n.centreXMm, x),
+                  formField(l10n.centreYMm, y),
                 ],
-                saveLabel: 'Umístit',
+                saveLabel: l10n.place,
                 save: () {
                   try {
                     if (!app.isDocumentCurrent(generation) ||
                         app.activeSheetId != sheetId ||
                         app.activeLayout?.id != layoutId) {
-                      throw const FormatException(
-                        'Původní montážní pohled již není otevřen.',
+                      throw FormatException(
+                        l10n.originalMountingViewIsNoLongerOpen,
                       );
                     }
                     if (app.activeLayout == null) {
-                      throw const FormatException(
-                        'Nejprve nastavte montážní pohled na listu Výstavba.',
+                      throw FormatException(
+                        l10n.configureAMountingViewOnACabinet,
                       );
                     }
                     if (id == null) {
-                      throw const FormatException('Vyberte komponentu.');
+                      throw FormatException(l10n.chooseAComponent);
                     }
-                    final px = double.parse(x.text.replaceAll(',', '.')),
-                        py = double.parse(y.text.replaceAll(',', '.'));
+                    final px = parseDecimal(x.text), py = parseDecimal(y.text);
                     if (app.placeComponent(id!, Vec2(px, py))) {
                       Navigator.pop(ctx);
                     } else {
                       refresh(() => error = app.status);
                     }
                   } catch (e) {
-                    refresh(() => error = '$e');
+                    refresh(() => error = errorText(e));
                   }
                 },
               ),

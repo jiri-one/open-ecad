@@ -225,8 +225,12 @@ void main() {
         'classified': {'form': 2, 'singleLine': 1},
         'unclassified': 5,
       });
-      expect(note, contains('u 3 z 8 listů'));
-      expect(note, contains('vícepólové schéma'));
+      expect(note!(), contains('u 3 z 8 listů'));
+      expect(note(), contains('vícepólové schéma'));
+      final previous = Languages.current;
+      addTearDown(() => Languages.current = previous);
+      Languages.current = 'en';
+      expect(note(), contains('3 of 8'));
       expect(
         sheetTypeImportNote({'classified': <String, int>{}, 'unclassified': 4}),
         isNull,

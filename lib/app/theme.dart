@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../editor/schematic_canvas.dart';
@@ -6,9 +7,9 @@ enum EcadAppearance { paper, ink, studio }
 
 extension AppearanceLabel on EcadAppearance {
   String get label => switch (this) {
-    EcadAppearance.paper => 'Kontrastní bílý',
-    EcadAppearance.ink => 'Kontrastní černý',
-    EcadAppearance.studio => 'Barevný',
+    EcadAppearance.paper => l10n.highContrastWhite,
+    EcadAppearance.ink => l10n.highContrastBlack,
+    EcadAppearance.studio => l10n.colour,
   };
 }
 

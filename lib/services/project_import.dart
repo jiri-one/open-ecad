@@ -1,21 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:async';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 
+import 'pdf_conversion.dart';
 import 'pdf_import.dart';
 import 'pdf_frame_import.dart';
 import 'project_persistence.dart';
 
-EcadProject _decodeImportedProject(String source) =>
-    ProjectPersistence().decode(source);
+EcadProject decodeImportedPdf(PdfConversion converted) {
+  final project = ProjectPersistence().decode(converted.projectJson);
+  return project.copyWith(
+    documentLanguage: Languages.current,
+    description: l10n.pdfProjectDescription,
+    pages: [
+      for (final page in project.pages)
+        if (converted.generatedPageNames.contains(page.sourcePage))
+          page.copyWith(nameSource: SheetNameSource.pdfPage)
+        else
+          page,
+    ],
+  );
+}
 
-typedef _ImportedPdf = ({EcadProject? project, List<String> warnings});
+typedef _ImportedPdf = ({EcadProject? project, List<LocalizedText> warnings});
 
 class ProjectImportService {
-  List<String> warnings = const [];
+  List<LocalizedText> warningMessages = const [];
+  List<String> get warnings => [for (final render in warningMessages) render()];
   Future<void>? _conversion;
 
   ProjectImportService get source => this;
@@ -32,7 +47,7 @@ class ProjectImportService {
     final accepted = await review(
       PdfImportReviewRequest(
         project: converted.project!,
-        warnings: converted.warnings,
+        warnings: [for (final render in converted.warnings) render()],
         reusableTemplates: reusableTemplates,
         isCurrent: isCurrent,
       ),
@@ -49,10 +64,15 @@ class ProjectImportService {
     _conversion = done.future;
     try {
       if (previous != null) await previous;
-      if (!isCurrent()) return (project: null, warnings: const <String>[]);
+      if (!isCurrent()) {
+        return (project: null, warnings: const <LocalizedText>[]);
+      }
       // Shared importers must not mix one conversion's warnings with another.
       final project = await importPdf();
-      return (project: project, warnings: List<String>.unmodifiable(warnings));
+      return (
+        project: project,
+        warnings: List<LocalizedText>.unmodifiable(warningMessages),
+      );
     } finally {
       done.complete();
       if (identical(_conversion, done.future)) _conversion = null;
@@ -60,11 +80,11 @@ class ProjectImportService {
   }
 
   Future<EcadProject?> importPdf() async {
-    warnings = const [];
+    warningMessages = const [];
     if (kIsWeb) {
       final converted = await convertPdfToProject('');
-      warnings = converted.warnings;
-      return compute(_decodeImportedProject, converted.projectJson);
+      warningMessages = converted.warningMessages;
+      return computeLocalized(decodeImportedPdf, converted);
     }
     final file = await openFile(
       acceptedTypeGroups: const [
@@ -77,11 +97,11 @@ class ProjectImportService {
     );
     if (file == null) return null;
     if (await file.length() > ProjectLimits.maxFileBytes) {
-      throw const FormatException('PDF je větší než povolených 128 MiB.');
+      throw LocalizedFormatException(() => l10n.pdfExceedsThe128MibLimit);
     }
     final converted = await convertPdfToProject(file.path);
-    warnings = converted.warnings;
-    return compute(_decodeImportedProject, converted.projectJson);
+    warningMessages = converted.warningMessages;
+    return computeLocalized(decodeImportedPdf, converted);
   }
 }
 
@@ -98,7 +118,7 @@ class _ReviewedProjectImportService extends ProjectImportService {
     _review = null;
     final result =
         await (review?.call() ?? source._importWithWarnings(() => true));
-    warnings = result.warnings;
+    warningMessages = result.warnings;
     return result.project;
   }
 }

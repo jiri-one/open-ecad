@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -119,7 +120,7 @@ class _SheetFilterDialogState extends State<SheetFilterDialog> {
             return result == 0 ? a.longSide.compareTo(b.longSide) : result;
           });
     return AlertDialog(
-      title: const Text('Filtr listů'),
+      title: Text(l10n.sheetFilter),
       scrollable: true,
       insetPadding: const EdgeInsets.all(24),
       content: SizedBox(
@@ -129,23 +130,21 @@ class _SheetFilterDialogState extends State<SheetFilterDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Nalezeno: $count / ${sheets.length}',
+              l10n.found(count, sheets.length),
               key: const ValueKey('sheet-filter-result-count'),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Vyplněná kritéria se kombinují. Text stačí zadat částečně a bez diakritiky.',
-            ),
+            Text(l10n.allCriteriaApplyTogetherPartialTextWithout),
             const SizedBox(height: 20),
             _field(
               'query',
-              'Rychlé hledání',
-              hint: 'Název, číslo, typ nebo úplné označení listu.',
+              l10n.quickSearch,
+              hint: l10n.sheetNameNumberTypeOrFullDesignation,
             ),
-            _field('name', 'Název listu'),
-            _field('number', 'Číslo listu'),
-            const Text(
-              'Typ listu',
+            _field('name', l10n.sheetName),
+            _field('number', l10n.sheetNumber),
+            Text(
+              l10n.sheetTypeName,
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
@@ -154,7 +153,7 @@ class _SheetFilterDialogState extends State<SheetFilterDialog> {
               runSpacing: 8,
               children: [
                 FilterChip(
-                  label: const Text('Všechny typy'),
+                  label: Text(l10n.allTypes),
                   selected: _types.isEmpty,
                   onSelected: (_) => setState(_types.clear),
                 ),
@@ -175,26 +174,23 @@ class _SheetFilterDialogState extends State<SheetFilterDialog> {
               ],
             ),
             const SizedBox(height: 20),
-            _field('function', 'Označení funkce (=)'),
-            _field('location', 'Označení umístění (+)'),
+            _field('function', l10n.functionDesignation),
+            _field('location', l10n.locationDesignation),
             _field(
               'product',
-              'Označení produktu (-)',
-              hint: 'Přístroj nebo sestava ve struktuře listu.',
+              l10n.productDesignation,
+              hint: l10n.deviceOrAssemblyInTheSheetStructure,
             ),
-            _field('documentCode', 'Kód dokumentu (&)'),
+            _field('documentCode', l10n.documentCode),
             DropdownButtonFormField<SheetPaperFormat>(
               key: const ValueKey('sheet-filter-paper-format'),
               initialValue: _format,
               itemHeight: null,
               isDense: false,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Formát papíru'),
+              decoration: InputDecoration(labelText: l10n.paperSize),
               items: [
-                const DropdownMenuItem(
-                  value: null,
-                  child: Text('Všechny formáty'),
-                ),
+                DropdownMenuItem(value: null, child: Text(l10n.allSizes)),
                 for (final format in formats)
                   DropdownMenuItem(
                     value: format,
@@ -210,12 +206,9 @@ class _SheetFilterDialogState extends State<SheetFilterDialog> {
               itemHeight: null,
               isDense: false,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Orientace'),
+              decoration: InputDecoration(labelText: l10n.orientation),
               items: [
-                const DropdownMenuItem(
-                  value: null,
-                  child: Text('Libovolná orientace'),
-                ),
+                DropdownMenuItem(value: null, child: Text(l10n.anyOrientation)),
                 for (final orientation in SheetOrientation.values)
                   DropdownMenuItem(
                     value: orientation,
@@ -228,12 +221,12 @@ class _SheetFilterDialogState extends State<SheetFilterDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _reset, child: const Text('Vymazat kritéria')),
+        TextButton(onPressed: _reset, child: Text(l10n.clearCriteria)),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Zrušit'),
+          child: Text(l10n.cancel),
         ),
-        FilledButton(onPressed: _apply, child: const Text('Použít filtr')),
+        FilledButton(onPressed: _apply, child: Text(l10n.applyFilter)),
       ],
     );
   }

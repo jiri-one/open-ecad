@@ -7,11 +7,11 @@ sealed class EcadCommand {
   Map<String, Object?> toJson();
 
   static EcadCommand fromJson(Object? value) {
-    final map = jsonObject(value, 'command');
+    final map = jsonObject(value, Msg.schemaCommand);
     final type = jsonString(map, 'type', max: 40);
     String sheetId() => jsonString(map, 'sheetId', max: 128);
     void fields(Set<String> names) =>
-        jsonObject(value, 'command', allowed: {'type', ...names});
+        jsonObject(value, Msg.schemaCommand, allowed: {'type', ...names});
     switch (type) {
       case 'addFrameTemplate':
         fields({'template'});
@@ -22,6 +22,9 @@ sealed class EcadCommand {
       case 'deleteFrameTemplate':
         fields({'templateId'});
         return DeleteFrameTemplate(jsonString(map, 'templateId', max: 128));
+      case 'setDocumentLanguage':
+        fields({'language'});
+        return SetDocumentLanguage(jsonString(map, 'language', max: 8));
       case 'setProjectFrame':
         fields({'choice'});
         return SetProjectFrame(FrameChoice.fromJson(map['choice']));
@@ -44,7 +47,7 @@ sealed class EcadCommand {
         );
         if (aspects.isEmpty) {
           throw const EcadException(
-            'Unknown structure aspect.',
+            Msg.unknownStructureAspect,
             code: 'invalid_command',
           );
         }
@@ -124,7 +127,7 @@ sealed class EcadCommand {
         final sheet = Sheet.fromJson(map['sheet']);
         final ids = jsonObject(
           map['splitWireIds'] ?? const <String, Object?>{},
-          'splitWireIds',
+          Msg.schemaSplitWireIds,
           allowed: sheet.corners.map((c) => c.id).toSet(),
         );
         return UpdateSheet(
@@ -158,10 +161,10 @@ sealed class EcadCommand {
         return AddDevice(sheetId(), Device.fromJson(map['device']));
       case 'moveDevices':
         fields({'sheetId', 'positions'});
-        final positions = jsonObject(map['positions'], 'positions');
+        final positions = jsonObject(map['positions'], Msg.schemaPositions);
         if (positions.isEmpty || positions.length > ProjectLimits.maxDevices) {
           throw const EcadException(
-            'Move requires 1–20000 device positions.',
+            Msg.moveRequires120000DevicePositions,
             code: 'limit_exceeded',
           );
         }
@@ -195,7 +198,7 @@ sealed class EcadCommand {
             devices.map((device) => device.id).toSet().length !=
                 devices.length) {
           throw const EcadException(
-            'Update requires distinct device IDs.',
+            Msg.updateRequiresDistinctDeviceIds,
             code: 'invalid_command',
           );
         }
@@ -207,7 +210,7 @@ sealed class EcadCommand {
             rawIds.map((id) => jsonString({'id': id}, 'id', max: 128)).toSet();
         if (ids.isEmpty || ids.length != rawIds.length) {
           throw const EcadException(
-            'Delete requires distinct device IDs.',
+            Msg.deleteRequiresDistinctDeviceIds,
             code: 'invalid_command',
           );
         }
@@ -221,7 +224,7 @@ sealed class EcadCommand {
         );
         if (graphics.isEmpty) {
           throw const EcadException(
-            'Add requires at least one drawing element.',
+            Msg.addRequiresAtLeastOneDrawingElement,
             code: 'invalid_command',
           );
         }
@@ -247,17 +250,17 @@ sealed class EcadCommand {
             graphics.map((graphic) => graphic.id).toSet().length !=
                 graphics.length) {
           throw const EcadException(
-            'Update requires distinct drawing element IDs.',
+            Msg.updateRequiresDistinctDrawingElementIds,
             code: 'invalid_command',
           );
         }
         return UpdateGraphics(sheetId(), graphics);
       case 'moveGraphics':
         fields({'sheetId', 'positions'});
-        final positions = jsonObject(map['positions'], 'positions');
+        final positions = jsonObject(map['positions'], Msg.schemaPositions);
         if (positions.isEmpty || positions.length > ProjectLimits.maxGraphics) {
           throw const EcadException(
-            'Move requires a bounded nonempty set of drawing positions.',
+            Msg.moveRequiresABoundedNonemptySetOf,
             code: 'limit_exceeded',
           );
         }
@@ -277,7 +280,7 @@ sealed class EcadCommand {
             rawIds.map((id) => jsonString({'id': id}, 'id', max: 128)).toSet();
         if (ids.isEmpty || ids.length != rawIds.length) {
           throw const EcadException(
-            'Delete requires distinct drawing element IDs.',
+            Msg.deleteRequiresDistinctDrawingElementIds,
             code: 'invalid_command',
           );
         }
@@ -354,7 +357,7 @@ sealed class EcadCommand {
         return RenameProject(jsonString(map, 'name', max: 200));
       default:
         throw EcadException(
-          'Unknown command type "$type".',
+          Msg.unknownCommandType(type),
           code: 'invalid_command',
         );
     }
@@ -659,7 +662,7 @@ List<EcadCommand> decodeCommands(Object? value) {
       value.isEmpty ||
       value.length > ProjectLimits.maxCommands) {
     throw const EcadException(
-      'Command batch must contain 1–1000 commands.',
+      Msg.commandBatchMustContain11000Commands,
       code: 'limit_exceeded',
     );
   }
@@ -943,6 +946,16 @@ class DeleteFrameTemplate extends EcadCommand {
   Map<String, Object?> toJson() => {
     'type': 'deleteFrameTemplate',
     'templateId': templateId,
+  };
+}
+
+class SetDocumentLanguage extends EcadCommand {
+  const SetDocumentLanguage(this.language);
+  final String language;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setDocumentLanguage',
+    'language': language,
   };
 }
 

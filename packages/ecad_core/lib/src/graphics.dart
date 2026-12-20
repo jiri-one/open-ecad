@@ -33,13 +33,13 @@ class PathSegment {
   factory PathSegment.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'path segment',
+      Msg.schemaPathSegment,
       allowed: const {'verb', 'points'},
     );
     final code = jsonString(map, 'verb', max: 1);
     final matches = PathVerb.values.where((verb) => verb.code == code);
     if (matches.isEmpty) {
-      throw EcadException('Unknown path verb "$code".', code: 'invalid_schema');
+      throw EcadException(Msg.unknownPathVerb(code), code: 'invalid_schema');
     }
     final verb = matches.first;
     final points =
@@ -51,7 +51,7 @@ class PathSegment {
         ).map(Vec2.fromJson).toList();
     if (points.length != verb.pointCount) {
       throw EcadException(
-        'Path verb ${verb.code} requires ${verb.pointCount} points.',
+        Msg.pathVerbRequiresPoints(verb.code, verb.pointCount),
         code: 'invalid_geometry',
       );
     }
@@ -194,7 +194,7 @@ class DrawingElement {
   factory DrawingElement.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'drawing element',
+      Msg.schemaDrawingElement,
       allowed: const {
         'id',
         'kind',
@@ -221,7 +221,7 @@ class DrawingElement {
     final matches = DrawingKind.values.where((kind) => kind.name == kindName);
     if (matches.isEmpty) {
       throw EcadException(
-        'Unknown drawing kind "$kindName".',
+        Msg.unknownDrawingKind(kindName),
         code: 'invalid_schema',
       );
     }
@@ -284,7 +284,7 @@ void requireValidDrawingElement(DrawingElement element) {
 final _colorPattern = RegExp(r'^#[0-9a-fA-F]{6}$');
 
 EcadException? _drawingValidationError(DrawingElement element) {
-  EcadException error(String message, [String code = 'invalid_geometry']) =>
+  EcadException error(CoreText message, [String code = 'invalid_geometry']) =>
       EcadException(message, code: code);
   bool bounded(double n) =>
       n.isFinite && n.abs() <= ProjectLimits.maxCoordinate;
@@ -297,7 +297,7 @@ EcadException? _drawingValidationError(DrawingElement element) {
       element.height < 0 ||
       (element.kind != DrawingKind.path &&
           (element.width == 0 || element.height == 0))) {
-    return error('Drawing position, rotation, or bounds are invalid.');
+    return error(Msg.drawingPositionRotationOrBoundsAreInvalid);
   }
   if (!bounded(element.strokeWidth) ||
       element.strokeWidth < 0 ||
@@ -306,52 +306,47 @@ EcadException? _drawingValidationError(DrawingElement element) {
       element.opacity > 1 ||
       !bounded(element.fontSize) ||
       element.fontSize <= 0) {
-    return error('Drawing stroke width, opacity, or font size is invalid.');
+    return error(Msg.drawingStrokeWidthOpacityOrFontSize);
   }
   if (element.lineCap < 0 ||
       element.lineCap > 2 ||
       element.lineJoin < 0 ||
       element.lineJoin > 2) {
-    return error(
-      'Drawing line cap and join must be 0, 1, or 2.',
-      'invalid_schema',
-    );
+    return error(Msg.drawingLineCapAndJoinMustBe, 'invalid_schema');
   }
   if ((element.stroke != null && !_colorPattern.hasMatch(element.stroke!)) ||
       (element.fill != null && !_colorPattern.hasMatch(element.fill!))) {
-    return error('Drawing colors must be #RRGGBB or null.', 'invalid_schema');
+    return error(Msg.drawingColorsMustBeRrggbbOrNull, 'invalid_schema');
   }
   if (element.dash.length > ProjectLimits.maxDashValues ||
       element.dash.any((n) => !bounded(n) || n < 0) ||
       (element.dash.isNotEmpty && !element.dash.any((n) => n > 0))) {
-    return error(
-      'Drawing dash pattern must contain bounded nonnegative lengths with a positive total.',
-    );
+    return error(Msg.drawingDashPatternMustContainBoundedNonnegative);
   }
   if (element.text.length > ProjectLimits.maxDrawingText ||
       element.text.contains('\u0000')) {
-    return error('Drawing text exceeds the format limits.', 'invalid_schema');
+    return error(Msg.drawingTextExceedsTheFormatLimits, 'invalid_schema');
   }
   if (element.path.length > ProjectLimits.maxPathSegments) {
-    return error('Drawing path exceeds the segment limit.', 'limit_exceeded');
+    return error(Msg.drawingPathExceedsTheSegmentLimit, 'limit_exceeded');
   }
   if (element.kind != DrawingKind.path && element.path.isNotEmpty ||
       element.kind != DrawingKind.text && element.text.isNotEmpty ||
       element.kind != DrawingKind.image && element.imageData.isNotEmpty) {
-    return error('Drawing payload does not match its kind.', 'invalid_schema');
+    return error(Msg.drawingPayloadDoesNotMatchItsKind, 'invalid_schema');
   }
   if (element.kind == DrawingKind.path) {
-    if (element.path.isEmpty) return error('Drawing path must not be empty.');
+    if (element.path.isEmpty) return error(Msg.drawingPathMustNotBeEmpty);
     var hasSubpath = false;
     for (final segment in element.path) {
       if (segment.points.length != segment.verb.pointCount ||
           segment.points.any((p) => !point(p))) {
-        return error('Drawing path contains invalid points or verb arity.');
+        return error(Msg.drawingPathContainsInvalidPointsOrVerb);
       }
       if (segment.verb == PathVerb.moveTo) {
         hasSubpath = true;
       } else if (!hasSubpath) {
-        return error('Drawing path must begin each subpath with M.');
+        return error(Msg.drawingPathMustBeginEachSubpathWith);
       }
     }
   }
@@ -367,12 +362,12 @@ class _PngCheck {
 
 EcadException? _pngValidationError(String data) {
   const invalid = EcadException(
-    'Image data must be raw base64 containing a PNG with bounded dimensions.',
+    Msg.imageDataMustBeRawBase64Containing,
     code: 'invalid_image',
   );
   if (data.length > ProjectLimits.maxImageBase64Chars) {
     return const EcadException(
-      'Embedded image exceeds the byte limit.',
+      Msg.embeddedImageExceedsTheByteLimit,
       code: 'limit_exceeded',
     );
   }
@@ -391,7 +386,7 @@ EcadException? _pngValidationError(String data) {
   }
   if (bytes.length > ProjectLimits.maxImageBytes) {
     return const EcadException(
-      'Embedded image exceeds the byte limit.',
+      Msg.embeddedImageExceedsTheByteLimit,
       code: 'limit_exceeded',
     );
   }

@@ -93,7 +93,7 @@ Future<void> _mount(WidgetTester tester, EditorController app) async {
               previewWireInsertion: app.previewWireInsertion,
               onConnect: app.connect,
               onDeleteWire: app.deleteWire,
-              onPlacementError: app.reportStatus,
+              onPlacementError: app.reportLocalized,
             ),
       ),
     ),
@@ -115,15 +115,29 @@ const _a = TerminalRef(deviceId: 'q', portId: 'out');
 const _b = TerminalRef(deviceId: 'k', portId: 'in');
 const _via = [Vec2(300, 300), Vec2(500, 300)];
 
+void _routingTest(
+  String description,
+  Future<void> Function(WidgetTester, bool english) run,
+) {
+  for (final language in ['cs', 'en']) {
+    testWidgets('$description ($language)', (tester) async {
+      final original = Languages.current;
+      addTearDown(() => Languages.current = original);
+      Languages.current = language;
+      await run(tester, language == 'en');
+    });
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   for (final item in ['device', 'continuation', 'corner']) {
-    testWidgets(
+    _routingTest(
       'a $item drag marks both automatic changes before a refused drop',
-      (tester) async {
+      (tester, english) async {
         final original = testProject(
           id: 'p',
           name: 'Preview',
@@ -180,8 +194,18 @@ void main() {
         final pointer = await tester.startGesture(const Offset(300, 150));
         await pointer.moveTo(const Offset(600, 150));
         await tester.pump();
-        expect(find.textContaining('− Zanikající spoje (1)'), findsOneWidget);
-        expect(find.textContaining('+ Nové spoje (1)'), findsOneWidget);
+        expect(
+          find.textContaining(
+            english ? '− Lost connections (1)' : '− Zanikající spoje (1)',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(
+            english ? '+ New connections (1)' : '+ Nové spoje (1)',
+          ),
+          findsOneWidget,
+        );
         final added = <Rect>[], removed = <Rect>[];
         expect(
           find
@@ -208,13 +232,43 @@ void main() {
         expect(app.canUndo, isFalse);
         await pointer.up();
         await tester.pump();
-        expect(app.status, contains('přerušila stávající spojení'));
+        const en = 'would break an existing connection';
+        const cs = 'přerušila stávající spojení';
+        expect(app.status, contains(english ? en : cs));
+        Languages.current = english ? 'cs' : 'en';
+        expect(app.status, contains(english ? cs : en));
         expect(app.project, same(original));
         expect(app.canUndo, isFalse);
         expect(find.byKey(const ValueKey('move-preview')), findsNothing);
       },
     );
   }
+
+  _routingTest(
+    'the preview and the refused drop explain an unintended net merge',
+    (tester, english) async {
+      final original = _project();
+      final app = _editor(original);
+      await _mount(tester, app);
+      final pointer = await tester.startGesture(const Offset(300, 150));
+      await pointer.moveTo(const Offset(500, 150));
+      await tester.pump();
+      expect(
+        find.text(english ? '+ New connections (1)' : '+ Nové spoje (1)'),
+        findsOneWidget,
+      );
+      await pointer.up();
+      await tester.pump();
+      expect(
+        app.status,
+        contains(
+          english ? 'would merge separate nets' : 'by propojila oddělené sítě',
+        ),
+      );
+      expect(app.project, same(original));
+      expect(app.canUndo, isFalse);
+    },
+  );
 
   testWidgets(
     'a group drag keeps the gap between the corner and the moved wire',
@@ -266,9 +320,9 @@ void main() {
   );
 
   for (final ambiguous in [false, true]) {
-    testWidgets(
+    _routingTest(
       'no_route warnings select an empty path only on a unique hit, ambiguous $ambiguous',
-      (tester) async {
+      (tester, english) async {
         final source = _project(x: 300, blocked: true).pages.single;
         final sheet = source.copyWith(
           devices: [
@@ -322,7 +376,19 @@ void main() {
         await tester.pump();
         expect(app.selectedIds, isEmpty);
         if (ambiguous) {
-          expect(app.status, contains('více vodičů'));
+          expect(
+            app.status,
+            contains(english ? 'Several wires' : 'více vodičů'),
+          );
+          expect(
+            app.status,
+            contains(english ? 'exclamation mark' : 'vykřičníku'),
+          );
+          Languages.current = english ? 'cs' : 'en';
+          expect(
+            app.status,
+            contains(english ? 'vykřičníku' : 'exclamation mark'),
+          );
         }
         await tester.sendKeyEvent(LogicalKeyboardKey.delete);
         await tester.pump();
@@ -338,8 +404,9 @@ void main() {
     );
   }
 
-  testWidgets('a long detour is marked as unverified only during the drag', (
+  _routingTest('a long detour is marked as unverified only during the drag', (
     tester,
+    english,
   ) async {
     final source = _project(x: 300, blocked: true);
     final sheet = source.pages.single;
@@ -360,11 +427,15 @@ void main() {
     final pointer = await tester.startGesture(const Offset(300, 150));
     await pointer.moveTo(const Offset(300, 180));
     await tester.pump();
-    expect(find.textContaining('Neověřená trasa'), findsOneWidget);
+    final hint =
+        english
+            ? 'Unverified route · Release to finish checking'
+            : 'Neověřená trasa · Ověří se po puštění';
+    expect(find.text(hint), findsOneWidget);
     expect(app.project, same(project));
     await pointer.up();
     await tester.pump();
-    expect(find.textContaining('Neověřená trasa'), findsNothing);
+    expect(find.textContaining(hint), findsNothing);
     expect(app.project.revision, 1, reason: app.status);
     final route = SheetRouting(app.sheet).route(app.sheet.wires.single);
     expect(route.conflict, isNull);
@@ -667,6 +738,35 @@ void main() {
       },
     );
   }
+
+  test(
+    'network and insertion details of one proposal follow the interface',
+    () {
+      final language = Languages.current;
+      addTearDown(() => Languages.current = language);
+      Languages.current = 'en';
+      final proposal = AssistantService().fromActions(
+        [
+          _connect,
+          {...insert, 'x': 400, 'y': 300},
+        ],
+        project: _project(),
+        sheetId: 's',
+      );
+      expect(proposal.canApply, isTrue, reason: proposal.message);
+      final english = proposal.message;
+      final label = proposal.label;
+      expect(english, contains('Nets [-Q1:2] and [-K1:1] will be joined.'));
+      expect(english, contains('into wire -Q1:2 – -K1:1 at (400.0, 300.0)'));
+      Languages.current = 'cs';
+      expect(proposal.label, isNot(label));
+      expect(proposal.message, contains('Spojí se sítě [-Q1:2] a [-K1:1]'));
+      expect(proposal.message, contains('Vložení do vodiče -Q1:2 – -K1:1'));
+      expect(proposal.message, contains('bod (x = 400,0, y = 300,0)'));
+      Languages.current = 'en';
+      expect(proposal.message, english);
+    },
+  );
 
   test('assistant can cut the middle run of its own new connection', () {
     final project = _project();

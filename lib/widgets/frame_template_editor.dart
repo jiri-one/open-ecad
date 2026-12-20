@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
@@ -160,94 +161,94 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
       TextField(
         key: const ValueKey('frame-template-name'),
         controller: name,
-        decoration: const InputDecoration(labelText: 'Název šablony'),
+        decoration: InputDecoration(labelText: l10n.templateName),
         onChanged: (v) => _change(draft.copyWith(name: v)),
       ),
-      _section('Okraje papíru (mm)'),
+      _section(l10n.paperMarginsMm),
       _numbers([
         _number(
           'margin-left',
-          'Levý',
+          l10n.left,
           m.left,
           (v) => _change(draft.copyWith(marginsMm: m.copyWith(left: v))),
         ),
         _number(
           'margin-right',
-          'Pravý',
+          l10n.right,
           m.right,
           (v) => _change(draft.copyWith(marginsMm: m.copyWith(right: v))),
         ),
         _number(
           'margin-top',
-          'Horní',
+          l10n.top,
           m.top,
           (v) => _change(draft.copyWith(marginsMm: m.copyWith(top: v))),
         ),
         _number(
           'margin-bottom',
-          'Dolní',
+          l10n.bottom,
           m.bottom,
           (v) => _change(draft.copyWith(marginsMm: m.copyWith(bottom: v))),
         ),
         _number(
           'content-padding',
-          'Odstup kresby',
+          l10n.drawingClearance,
           draft.contentPaddingMm,
           (v) => _change(draft.copyWith(contentPaddingMm: v)),
         ),
         _number(
           'stroke-width',
-          'Tloušťka čar',
+          l10n.lineThickness,
           draft.strokeWidthMm,
           (v) => _change(draft.copyWith(strokeWidthMm: v)),
         ),
       ]),
-      _section('Razítko v pravém dolním rohu (mm)'),
+      _section(l10n.bottomRightTitleBlockMm),
       _numbers([
         _number(
           'title-width',
-          'Šířka',
+          l10n.width,
           b.widthMm,
           (v) => _change(draft.copyWith(titleBlock: b.copyWith(widthMm: v))),
         ),
         _number(
           'title-height',
-          'Výška',
+          l10n.height,
           b.heightMm,
           (v) => _change(draft.copyWith(titleBlock: b.copyWith(heightMm: v))),
         ),
       ]),
-      _section('Souřadnicové zóny'),
+      _section(l10n.coordinateZones),
       _numbers([
         _number(
           'zones-columns',
-          'Počet sloupců',
+          l10n.columnCount,
           z.columns,
           (v) => _change(draft.copyWith(zones: z.copyWith(columns: v.toInt()))),
           integer: true,
         ),
         _number(
           'zones-rows',
-          'Počet řádků',
+          l10n.rowCount,
           z.rows,
           (v) => _change(draft.copyWith(zones: z.copyWith(rows: v.toInt()))),
           integer: true,
         ),
         _number(
           'zones-band',
-          'Pásmo (mm)',
+          l10n.bandMm,
           z.bandMm,
           (v) => _change(draft.copyWith(zones: z.copyWith(bandMm: v))),
         ),
         _number(
           'zones-tick',
-          'Značka (mm)',
+          l10n.tickMm,
           z.tickMm,
           (v) => _change(draft.copyWith(zones: z.copyWith(tickMm: v))),
         ),
         _number(
           'zones-font',
-          'Písmo (mm)',
+          l10n.fontMm,
           z.fontSizeMm,
           (v) => _change(draft.copyWith(zones: z.copyWith(fontSizeMm: v))),
         ),
@@ -279,22 +280,20 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
       }
     }
     return _scroll([
-      const Text(
-        'Vyberte pole kliknutím v náhledu nebo v seznamu. Tažením změníte jeho polohu. Souřadnice jsou od levého horního rohu razítka.',
-      ),
+      Text(l10n.clickAFieldInThePreviewOr),
       const SizedBox(height: 12),
       DropdownButtonFormField<String>(
         itemHeight: null,
         key: ValueKey('field-picker-$selected'),
         initialValue: selected,
         isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Pole razítka'),
+        decoration: InputDecoration(labelText: l10n.titleBlockFields),
         items: [
           for (var i = 0; i < draft.titleBlock.fields.length; i++)
             DropdownMenuItem(
               value: draft.titleBlock.fields[i].id,
               child: Text(
-                '${i + 1}. ${draft.titleBlock.fields[i].text.isEmpty ? 'Prázdné pole' : draft.titleBlock.fields[i].text}',
+                '${i + 1}. ${draft.titleBlock.fields[i].text.isEmpty ? l10n.emptyField : draft.titleBlock.fields[i].text}',
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -321,7 +320,7 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
                     math.min(8, draft.titleBlock.heightMm - 2),
                   ),
                 ),
-                text: 'Nové pole',
+                text: l10n.newField,
               );
               setState(() {
                 draft = draft.copyWith(
@@ -333,7 +332,7 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
               });
             },
             icon: const Icon(Icons.add),
-            label: const Text('Přidat pole'),
+            label: Text(l10n.addFieldLabel),
           ),
           TextButton.icon(
             onPressed:
@@ -357,7 +356,7 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
                       _select(draft.titleBlock.fields.firstOrNull?.id);
                     }),
             icon: const Icon(Icons.delete_outline),
-            label: const Text('Odstranit pole'),
+            label: Text(l10n.removeField),
           ),
         ],
       ),
@@ -368,13 +367,13 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
           minLines: 2,
           maxLines: 5,
           decoration: InputDecoration(
-            labelText: 'Text a vazby',
+            labelText: l10n.textAndBindings,
             errorText: bindingError,
           ),
           onChanged: (v) => _field(f.copyWith(text: v)),
         ),
         PopupMenuButton<String>(
-          tooltip: 'Vložit údaj do textu',
+          tooltip: l10n.insertFieldIntoText,
           onSelected: _insert,
           itemBuilder:
               (_) => [
@@ -391,16 +390,16 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
                 }.where((k) => !frameDocumentLabels.containsKey(k)))
                   PopupMenuItem(
                     value: 'document.$key',
-                    child: Text('Vlastní údaj: $key'),
+                    child: Text(l10n.customField(key)),
                   ),
               ],
-          child: const Padding(
+          child: Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Row(
               children: [
                 Icon(Icons.add_link),
                 SizedBox(width: 8),
-                Text('Vložit údaj…'),
+                Text(l10n.insertField),
               ],
             ),
           ),
@@ -411,21 +410,19 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
               child: TextField(
                 key: const ValueKey('frame-custom-binding'),
                 controller: customBinding,
-                decoration: const InputDecoration(
-                  labelText: 'Klíč vlastního údaje',
-                  hintText: 'naprZakazka',
+                decoration: InputDecoration(
+                  labelText: l10n.customFieldKey,
+                  hintText: l10n.orderKeyHint,
                 ),
               ),
             ),
             IconButton(
-              tooltip: 'Vložit vlastní údaj',
+              tooltip: l10n.insertCustomField,
               onPressed: () {
                 final key = customBinding.text.trim();
                 try {
                   if (!RegExp(r'^[A-Za-z][A-Za-z0-9_]{0,63}$').hasMatch(key)) {
-                    throw const FormatException(
-                      'Klíč musí začínat písmenem; použijte písmena bez diakritiky, číslice a podtržítko (nejvýše 64 znaků).',
-                    );
+                    throw FormatException(l10n.startTheKeyWithALetterUse);
                   }
                   validateFrameText('{{document.$key}}');
                   _insert('document.$key');
@@ -437,7 +434,7 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
             ),
           ],
         ),
-        _section('Poloha a velikost pole (mm)'),
+        _section(l10n.fieldPositionAndSizeMm),
         _numbers([
           _number(
             'field-${f.id}-x',
@@ -453,32 +450,32 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
           ),
           _number(
             'field-${f.id}-width',
-            'Šířka pole',
+            l10n.fieldWidth,
             f.rectMm.width,
             (v) => _field(f.copyWith(rectMm: f.rectMm.copyWith(width: v))),
           ),
           _number(
             'field-${f.id}-height',
-            'Výška pole',
+            l10n.fieldHeight,
             f.rectMm.height,
             (v) => _field(f.copyWith(rectMm: f.rectMm.copyWith(height: v))),
           ),
           _number(
             'field-${f.id}-font',
-            'Písmo',
+            l10n.font,
             f.fontSizeMm,
             (v) => _field(f.copyWith(fontSizeMm: v)),
           ),
           _number(
             'field-${f.id}-min-font',
-            'Nejmenší písmo',
+            l10n.minimumFontSize,
             f.minFontSizeMm,
             (v) => _field(f.copyWith(minFontSizeMm: v)),
           ),
         ]),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Tučné písmo'),
+          title: Text(l10n.bold),
           value: f.bold,
           onChanged: (v) => _field(f.copyWith(bold: v)),
         ),
@@ -487,16 +484,19 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
           isExpanded: true,
           key: ValueKey('align-${f.id}-${f.align}'),
           initialValue: f.align,
-          decoration: const InputDecoration(labelText: 'Zarovnání'),
-          items: const [
-            DropdownMenuItem(value: FrameTextAlign.left, child: Text('Vlevo')),
+          decoration: InputDecoration(labelText: l10n.alignment),
+          items: [
+            DropdownMenuItem(
+              value: FrameTextAlign.left,
+              child: Text(l10n.leftLabel),
+            ),
             DropdownMenuItem(
               value: FrameTextAlign.center,
-              child: Text('Na střed'),
+              child: Text(l10n.centre),
             ),
             DropdownMenuItem(
               value: FrameTextAlign.right,
-              child: Text('Vpravo'),
+              child: Text(l10n.rightLabel),
             ),
           ],
           onChanged: (v) => _field(f.copyWith(align: v)),
@@ -507,19 +507,19 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
           isExpanded: true,
           key: ValueKey('overflow-${f.id}-${f.overflow}'),
           initialValue: f.overflow,
-          decoration: const InputDecoration(labelText: 'Dlouhý text'),
-          items: const [
+          decoration: InputDecoration(labelText: l10n.longText),
+          items: [
             DropdownMenuItem(
               value: FrameTextOverflow.shrink,
               child: Text(
-                'Zmenšit až na nejmenší písmo',
+                l10n.shrinkToMinimumFontSize,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             DropdownMenuItem(
               value: FrameTextOverflow.wrap,
               child: Text(
-                'Zalomit do více řádků',
+                l10n.wrapAcrossLines,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -531,9 +531,7 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
   }
 
   Widget _lines() => _scroll([
-    const Text(
-      'Oddělovače razítka: koncové body v mm od jeho levého horního rohu. Změnou obou bodů posunete celou čáru.',
-    ),
+    Text(l10n.titleBlockDividerEndpointsAreInMm),
     TextButton.icon(
       key: const ValueKey('frame-add-line'),
       onPressed:
@@ -554,14 +552,14 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
             ),
           ),
       icon: const Icon(Icons.add),
-      label: const Text('Přidat oddělovač'),
+      label: Text(l10n.addDivider),
     ),
     for (var i = 0; i < draft.titleBlock.lines.length; i++) ...[
       Row(
         children: [
-          Expanded(child: _section('Oddělovač ${i + 1}')),
+          Expanded(child: _section(l10n.divider(i + 1))),
           IconButton(
-            tooltip: 'Odstranit oddělovač ${i + 1}',
+            tooltip: l10n.removeDivider(i + 1),
             onPressed: () {
               invalidNumbers.removeWhere((key) => key.startsWith('line-'));
               numericText.removeWhere((key, _) => key.startsWith('line-'));
@@ -580,25 +578,25 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
       _numbers([
         _number(
           'line-$i-x1',
-          'Začátek X',
+          l10n.startX,
           draft.titleBlock.lines[i].from.x,
           (v) => _line(i, from: Vec2(v, draft.titleBlock.lines[i].from.y)),
         ),
         _number(
           'line-$i-y1',
-          'Začátek Y',
+          l10n.startY,
           draft.titleBlock.lines[i].from.y,
           (v) => _line(i, from: Vec2(draft.titleBlock.lines[i].from.x, v)),
         ),
         _number(
           'line-$i-x2',
-          'Konec X',
+          l10n.endX,
           draft.titleBlock.lines[i].to.x,
           (v) => _line(i, to: Vec2(v, draft.titleBlock.lines[i].to.y)),
         ),
         _number(
           'line-$i-y2',
-          'Konec Y',
+          l10n.endY,
           draft.titleBlock.lines[i].to.y,
           (v) => _line(i, to: Vec2(draft.titleBlock.lines[i].to.x, v)),
         ),
@@ -660,12 +658,10 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
   void _save() {
     try {
       if (!widget.canCommit()) {
-        throw const FormatException(FrameEditGuard.staleMessage);
+        throw FormatException(FrameEditGuard.staleMessage);
       }
       if (invalidNumbers.isNotEmpty) {
-        throw const FormatException(
-          'Doplňte platná čísla ve všech rozpracovaných polích.',
-        );
+        throw FormatException(l10n.enterValidNumbersInAllPendingFields);
       }
       draft = draft.copyWith(name: name.text.trim());
       layoutDocument(_candidate()).requireExportable();
@@ -688,8 +684,12 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
       length: 3,
       child: Column(
         children: [
-          const TabBar(
-            tabs: [Tab(text: 'Rámeček'), Tab(text: 'Pole'), Tab(text: 'Čáry')],
+          TabBar(
+            tabs: [
+              Tab(text: l10n.frame),
+              Tab(text: l10n.field),
+              Tab(text: l10n.lines),
+            ],
           ),
           Expanded(
             child: TabBarView(children: [_dimensions(), _fields(), _lines()]),
@@ -705,26 +705,29 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             FilterChip(
-              label: const Text('Detail razítka'),
+              label: Text(l10n.titleBlockDetail),
               selected: detail,
               onSelected: (v) => setState(() => detail = v),
             ),
             PopupMenuButton<SizeMm>(
-              tooltip: 'Papír náhledu',
+              tooltip: l10n.previewPaper,
               onSelected: (v) => setState(() => paper = v),
               itemBuilder:
-                  (_) => const [
+                  (_) => [
                     PopupMenuItem(
                       value: SizeMm.a3Landscape,
-                      child: Text('A3 na šířku'),
+                      child: Text(l10n.a3Landscape),
                     ),
                     PopupMenuItem(
                       value: SizeMm.a4Landscape,
-                      child: Text('A4 na šířku'),
+                      child: Text(l10n.a4Landscape),
                     ),
                   ],
               child: Text(
-                'Papír náhledu: ${(paper ?? widget.sheet.paperSizeMm).width} × ${(paper ?? widget.sheet.paperSizeMm).height} mm',
+                l10n.previewPaperMm(
+                  (paper ?? widget.sheet.paperSizeMm).width,
+                  (paper ?? widget.sheet.paperSizeMm).height,
+                ),
               ),
             ),
           ],
@@ -750,28 +753,28 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
         ),
         if (prepared != null && prepared.overflowFieldIds.isNotEmpty)
           Text(
-            'Text se nevejde do ${prepared.overflowFieldIds.length} polí (červený obrys). Zvětšete pole nebo upravte písmo.',
+            l10n.fieldsWithOverflowingTextRedOutlineEnlarge(
+              prepared.overflowFieldIds.length,
+            ),
             key: const ValueKey('frame-overflow'),
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
-        const Text(
-          'Náhled rámečku bez kresby listu. Šedý obrys: prostor pro kresbu. Modrý: vybrané pole. Export obsahuje pouze definici šablony.',
+        Text(
+          l10n.framePreviewWithoutTheSheetDrawingGrey,
           style: TextStyle(fontSize: 14),
         ),
       ],
     );
     return FrameDialog(
-      title: 'Upravit šablonu rámečku',
+      title: l10n.editFrameTemplate,
       width: 1180,
       onSave: _save,
       error: error,
-      saveLabel: 'Použít v návrhu',
+      saveLabel: l10n.applyToDraft,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Sdílená šablona • používá ji ${widget.sharedUses} listů. Změny se do projektu zapíší až uložením nastavení.',
-          ),
+          Text(l10n.sharedTemplateSheetsUsingItChangesAre(widget.sharedUses)),
           const SizedBox(height: 8),
           Expanded(
             child: LayoutBuilder(
@@ -803,20 +806,22 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
   }
 }
 
-const _bindingLabels = <String, String>{
-  'project.name': 'Název projektu',
-  'project.description': 'Popis projektu',
-  'sheet.name': 'Název listu',
-  'sheet.number': 'Číslo listu',
-  'sheet.designation': 'Úplné označení listu',
-  'sheet.documentCode': 'Kód dokumentu listu',
-  'sheet.type': 'Typ listu',
-  'page.number': 'Označení fyzické strany',
-  'page.index': 'Pořadí strany v dokumentu',
-  'page.count': 'Počet stran dokumentu',
-  'page.inSheet': 'Pořadí strany v listu',
-  'page.sheetCount': 'Počet stran listu',
-  'view.scale': 'Měřítko montážního pohledu',
+Map<String, String> get _bindingLabels => <String, String>{
+  'project.name': l10n.projectName,
+  'project.description': l10n.projectDescription,
+  'sheet.name': l10n.sheetName,
+  'sheet.number': l10n.sheetNumber,
+  'sheet.designation': l10n.fullSheetDesignation,
+  'sheet.documentCode': l10n.sheetDocumentCode,
+  'sheet.type': l10n.sheetTypeName,
+  'caption.project': l10n.projectCaption,
+  'caption.sheet': l10n.sheetCaption,
+  'page.number': l10n.physicalPageDesignation,
+  'page.index': l10n.pageIndexInDocument,
+  'page.count': l10n.documentPageCount,
+  'page.inSheet': l10n.pageIndexInSheet,
+  'page.sheetCount': l10n.sheetPageCount,
+  'view.scale': l10n.mountingViewScale,
 };
 
 class _FrameNumberInput extends StatefulWidget {
@@ -855,9 +860,9 @@ class _FrameNumberInputState extends State<_FrameNumberInput> {
         : null;
   }
 
-  String _format(double v) =>
-      (v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(3))
-          .replaceAll('.', ',');
+  String _format(double v) => localDecimal(
+    v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(3),
+  );
   @override
   void didUpdateWidget(covariant _FrameNumberInput oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -886,8 +891,8 @@ class _FrameNumberInputState extends State<_FrameNumberInput> {
           valid
               ? null
               : widget.integer
-              ? 'Celé číslo'
-              : 'Platné číslo',
+              ? l10n.integer
+              : l10n.validNumber,
     ),
     keyboardType: const TextInputType.numberWithOptions(
       decimal: true,

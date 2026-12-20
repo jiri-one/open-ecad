@@ -5,6 +5,8 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ecad_core/ecad_core.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/pdf_import_native.dart';
 
 String? _python() {
@@ -37,6 +39,22 @@ void main() {
     executable: '${root.path}/$executable',
     currentDirectory: '${root.path}/$currentDirectory',
     development: development,
+  );
+
+  test(
+    'stored PDF errors follow the interface and retain their original detail',
+    () {
+      final language = Languages.current;
+      addTearDown(() => Languages.current = language);
+      const detail = 'import_pdf_code=invalidPdf';
+      final error = PdfConversionException('sample.pdf', detail);
+      for (final language in ['en', 'cs']) {
+        Languages.current = language;
+        expect(errorText(error), l10n.invalidPdf);
+        expect(error.source, 'sample.pdf');
+        expect(error.detail, detail);
+      }
+    },
   );
 
   test('the application directory is preferred to the working directory', () {
@@ -97,7 +115,45 @@ void main() {
 
   final python = _python();
   test(
-    'the converter runs in UTF-8 mode and its message reaches the user',
+    'invalid PDFs produce localized summaries with separate diagnostics',
+    () async {
+      final original = Languages.current;
+      addTearDown(() => Languages.current = original);
+      final input = File('${root.path}/invalid.pdf')
+        ..writeAsStringSync('invalid');
+      for (final language in ['cs', 'en']) {
+        Languages.current = language;
+        await expectLater(
+          convertPdfToProject(
+            input.path,
+            environment: {
+              'ECAD_PDF_IMPORTER': File('scripts/import_pdf.py').absolute.path,
+              'ECAD_PDF_PYTHON': python!,
+            },
+          ),
+          throwsA(
+            isA<PdfConversionException>()
+                .having(
+                  errorText,
+                  'summary',
+                  language == 'cs'
+                      ? 'Soubor není platný dokument PDF.'
+                      : 'The file is not a valid PDF.',
+                )
+                .having((e) => e.source, 'source', input.path)
+                .having(
+                  (e) => e.detail,
+                  'diagnostic',
+                  contains('missing %PDF- header'),
+                ),
+          ),
+        );
+      }
+    },
+    skip: python == null ? 'Python is not installed' : false,
+  );
+  test(
+    'converter diagnostics retain UTF-8 and legacy bytes separately',
     () async {
       final script =
           File('${root.path}/fake/scripts/import_pdf.py')
@@ -120,15 +176,17 @@ void main() {
           },
         ),
         throwsA(
-          isA<FormatException>().having(
-            (error) => error.message,
-            'message',
-            allOf(
-              contains('utf8_mode=1'),
-              contains('\uFFFD legacy byte'),
-              endsWith('import_pdf: error: Převod selhal'),
-            ),
-          ),
+          isA<PdfConversionException>()
+              .having(errorText, 'summary', l10n.pdfConversionFailed)
+              .having(
+                (error) => error.detail,
+                'diagnostic',
+                allOf(
+                  contains('utf8_mode=1'),
+                  contains('\uFFFD legacy byte'),
+                  endsWith('import_pdf: error: Převod selhal'),
+                ),
+              ),
         ),
       );
     },

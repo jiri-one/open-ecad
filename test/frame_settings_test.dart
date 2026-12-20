@@ -389,7 +389,7 @@ void main() {
     expect(preview.frame.source.geometry.paperRectMm.width, 297);
     expect(
       preview.frame.source.texts.firstWhere((f) => f.id == 'sheet').text,
-      'Změněný list',
+      'List: Změněný list',
     );
     await select(tester, 'Rámeček listu', 'Bez rámečku');
     await click(tester, 'Použít v návrhu');

@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
@@ -8,6 +9,40 @@ import 'frame_settings.dart';
 import 'frame_settings_draft.dart';
 
 export 'continuation_editor.dart' show editContinuation;
+
+enum _Field {
+  sheetName,
+  sheetNumber,
+  documentCode,
+  reportTitle,
+  reportNote,
+  surfaceWidthMm,
+  surfaceHeightMm,
+  scale1,
+  originXMm,
+  originYMm,
+  viewportX,
+  viewportY,
+  viewportWidth,
+  viewportHeight;
+
+  String get label => switch (this) {
+    _Field.sheetName => l10n.sheetName,
+    _Field.sheetNumber => l10n.sheetNumber,
+    _Field.documentCode => l10n.documentCode,
+    _Field.reportTitle => l10n.reportTitle,
+    _Field.reportNote => l10n.reportNote,
+    _Field.surfaceWidthMm => l10n.surfaceWidthMm,
+    _Field.surfaceHeightMm => l10n.surfaceHeightMm,
+    _Field.scale1 => l10n.scale1,
+    _Field.originXMm => l10n.originXMm,
+    _Field.originYMm => l10n.originYMm,
+    _Field.viewportX => l10n.viewportX,
+    _Field.viewportY => l10n.viewportY,
+    _Field.viewportWidth => l10n.viewportWidth,
+    _Field.viewportHeight => l10n.viewportHeight,
+  };
+}
 
 Future<void> editSheetSettings(
   BuildContext context,
@@ -21,28 +56,29 @@ Future<void> editSheetSettings(
   final fields = {
     for (final e
         in {
-          'Název listu': sheet.name,
-          'Číslo listu': sheet.number,
-          'Kód dokumentu (&)': sheet.documentCode,
-          'Nadpis reportu': sheet.report?.title ?? '',
-          'Poznámka reportu': sheet.report?.note ?? '',
+          _Field.sheetName: sheet.name,
+          _Field.sheetNumber: sheet.number,
+          _Field.documentCode: sheet.documentCode,
+          _Field.reportTitle: sheet.report?.title ?? '',
+          _Field.reportNote: sheet.report?.note ?? '',
         }.entries)
       e.key: TextEditingController(text: e.value),
   };
+  var nameEdited = false;
   var reportKind = sheet.report?.kind ?? BomReportKind.articles;
   var paper = sheet.paperSizeMm;
   Sheet proposedSheet(Sheet current) => current.copyWith(
     structure: structure.value,
-    documentCode: fields['Kód dokumentu (&)']!.text.trim(),
-    name: fields['Název listu']!.text.trim(),
-    number: fields['Číslo listu']!.text.trim(),
+    documentCode: fields[_Field.documentCode]!.text.trim(),
+    name: nameEdited ? fields[_Field.sheetName]!.text.trim() : null,
+    number: fields[_Field.sheetNumber]!.text.trim(),
     paperSizeMm: paper,
     report:
         sheet.type == SheetType.billOfMaterials
             ? BomTableSpec(
               kind: reportKind,
-              title: fields['Nadpis reportu']!.text.trim(),
-              note: fields['Poznámka reportu']!.text.trim(),
+              title: fields[_Field.reportTitle]!.text.trim(),
+              note: fields[_Field.reportNote]!.text.trim(),
             )
             : null,
   );
@@ -54,13 +90,17 @@ Future<void> editSheetSettings(
           builder:
               (ctx, refresh) => editorDialog(
                 ctx,
-                title: 'Vlastnosti listu',
+                title: l10n.sheetProperties,
                 error: error,
                 children: [
-                  formField('Název listu', fields['Název listu']!),
-                  formField('Číslo listu', fields['Číslo listu']!),
+                  formField(
+                    l10n.sheetName,
+                    fields[_Field.sheetName]!,
+                    onChanged: (_) => nameEdited = true,
+                  ),
+                  formField(l10n.sheetNumber, fields[_Field.sheetNumber]!),
                   StructureFields(controller: structure),
-                  formField('Kód dokumentu (&)', fields['Kód dokumentu (&)']!),
+                  formField(l10n.documentCode, fields[_Field.documentCode]!),
                   ListenableBuilder(
                     listenable: Listenable.merge([structure, ...fields.values]),
                     builder:
@@ -69,23 +109,27 @@ Future<void> editSheetSettings(
                             sheet.copyWith(
                               structure: structure.value,
                               documentCode:
-                                  fields['Kód dokumentu (&)']!.text.trim(),
-                              number: fields['Číslo listu']!.text.trim(),
+                                  fields[_Field.documentCode]!.text.trim(),
+                              number: fields[_Field.sheetNumber]!.text.trim(),
                             ),
                           ),
                         ),
                   ),
-                  const Text(
-                    'Změna struktury listu nepřejmenuje existující fyzické přístroje.',
-                  ),
+                  Text(l10n.changingSheetStructureKeepsExistingPhysicalDevice),
                   DropdownButtonFormField<String>(
                     itemHeight: null,
                     initialValue:
                         paper.width == SizeMm.a4Landscape.width ? 'a4' : 'a3',
-                    decoration: const InputDecoration(labelText: 'Papír'),
-                    items: const [
-                      DropdownMenuItem(value: 'a3', child: Text('A3 na šířku')),
-                      DropdownMenuItem(value: 'a4', child: Text('A4 na šířku')),
+                    decoration: InputDecoration(labelText: l10n.paper),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'a3',
+                        child: Text(l10n.a3Landscape),
+                      ),
+                      DropdownMenuItem(
+                        value: 'a4',
+                        child: Text(l10n.a4Landscape),
+                      ),
                     ],
                     onChanged:
                         (v) =>
@@ -96,7 +140,7 @@ Future<void> editSheetSettings(
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.border_outer),
-                    label: const Text('Rámeček a údaje listu…'),
+                    label: Text(l10n.sheetFrameAndFieldsLabel),
                     onPressed: () async {
                       if (!guard.current) {
                         refresh(() => error = FrameEditGuard.staleMessage);
@@ -134,23 +178,23 @@ Future<void> editSheetSettings(
                     DropdownButtonFormField<BomReportKind>(
                       itemHeight: null,
                       initialValue: reportKind,
-                      decoration: const InputDecoration(
-                        labelText: 'Obsah reportu',
+                      decoration: InputDecoration(
+                        labelText: l10n.reportContent,
                       ),
-                      items: const [
+                      items: [
                         DropdownMenuItem(
                           value: BomReportKind.articles,
-                          child: Text('Kusovník podle artiklů'),
+                          child: Text(l10n.billOfMaterialsByArticle),
                         ),
                         DropdownMenuItem(
                           value: BomReportKind.components,
-                          child: Text('Seznam komponent a výskytů'),
+                          child: Text(l10n.componentAndOccurrenceList),
                         ),
                       ],
                       onChanged: (v) => reportKind = v!,
                     ),
-                    formField('Nadpis reportu', fields['Nadpis reportu']!),
-                    formField('Poznámka reportu', fields['Poznámka reportu']!),
+                    formField(l10n.reportTitle, fields[_Field.reportTitle]!),
+                    formField(l10n.reportNote, fields[_Field.reportNote]!),
                   ],
                 ],
                 save: () {
@@ -160,14 +204,14 @@ Future<void> editSheetSettings(
                     refresh(() => error = FrameEditGuard.staleMessage);
                     return;
                   }
-                  if (app.execute(
+                  if (app.executeEdit(
                     [
                       UpdateSheet(
                         proposedSheet(app.project.sheetById(sheet.id)!),
                       ),
                       ...frames.commands(),
                     ],
-                    'Vlastnosti listu uloženy',
+                    () => l10n.sheetPropertiesSaved,
                     expectedRevision: guard.project.revision,
                   )) {
                     Navigator.pop(ctx);
@@ -198,21 +242,23 @@ Future<void> editMountingView(
   final fields = {
     for (final e
         in {
-          'Šířka plochy mm': decimal(app.activeLayout?.widthMm),
-          'Výška plochy mm': decimal(app.activeLayout?.heightMm),
-          'Měřítko 1 :': decimal(view?.scaleDenominator ?? 5),
-          'Počátek X mm': decimal(view?.originMm.x ?? 0),
-          'Počátek Y mm': decimal(view?.originMm.y ?? 0),
-          'Okno X': decimal(view?.viewport.x ?? content.x),
-          'Okno Y': decimal(view?.viewport.y ?? content.y),
-          'Okno šířka': decimal(view?.viewport.width ?? content.width),
-          'Okno výška': decimal(view?.viewport.height ?? content.height),
+          _Field.surfaceWidthMm: decimal(app.activeLayout?.widthMm),
+          _Field.surfaceHeightMm: decimal(app.activeLayout?.heightMm),
+          _Field.scale1: decimal(view?.scaleDenominator ?? 5),
+          _Field.originXMm: decimal(view?.originMm.x ?? 0),
+          _Field.originYMm: decimal(view?.originMm.y ?? 0),
+          _Field.viewportX: decimal(view?.viewport.x ?? content.x),
+          _Field.viewportY: decimal(view?.viewport.y ?? content.y),
+          _Field.viewportWidth: decimal(view?.viewport.width ?? content.width),
+          _Field.viewportHeight: decimal(
+            view?.viewport.height ?? content.height,
+          ),
         }.entries)
       e.key: TextEditingController(text: e.value),
   };
   bool surfaceDimensions = view?.showSurfaceDimensions ?? true,
       componentDimensions = view?.showComponentDimensions ?? false;
-  double n(String key) => double.parse(fields[key]!.text.replaceAll(',', '.'));
+  double n(_Field key) => parseDecimal(fields[key]!.text);
   String? error;
   await showDialog<void>(
     context: context,
@@ -221,21 +267,18 @@ Future<void> editMountingView(
           builder:
               (ctx, refresh) => editorDialog(
                 ctx,
-                title: 'Montážní pohled v mm',
+                title: l10n.mountingViewInMm,
                 error: error,
                 children: [
                   DropdownButtonFormField<String>(
                     itemHeight: null,
                     initialValue: layoutId ?? '',
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Sdílená montážní plocha',
+                    decoration: InputDecoration(
+                      labelText: l10n.sharedMountingSurface,
                     ),
                     items: [
-                      const DropdownMenuItem(
-                        value: '',
-                        child: Text('Nová plocha'),
-                      ),
+                      DropdownMenuItem(value: '', child: Text(l10n.newSurface)),
                       for (final l in app.project.mountingLayouts)
                         DropdownMenuItem(value: l.id, child: Text(l.name)),
                     ],
@@ -243,43 +286,44 @@ Future<void> editMountingView(
                         (v) => refresh(() {
                           layoutId = optionalText(v!);
                           final l = app.project.mountingLayoutById(v);
-                          fields['Šířka plochy mm']!.text = decimal(l?.widthMm);
-                          fields['Výška plochy mm']!.text = decimal(
+                          fields[_Field.surfaceWidthMm]!.text = decimal(
+                            l?.widthMm,
+                          );
+                          fields[_Field.surfaceHeightMm]!.text = decimal(
                             l?.heightMm,
                           );
                         }),
                   ),
-                  for (final f in fields.entries) formField(f.key, f.value),
+                  for (final f in fields.entries)
+                    formField(f.key.label, f.value),
                   CheckboxListTile(
                     value: surfaceDimensions,
                     onChanged: (v) => refresh(() => surfaceDimensions = v!),
-                    title: const Text('Rozměry montážní plochy'),
+                    title: Text(l10n.mountingSurfaceDimensions),
                   ),
                   CheckboxListTile(
                     value: componentDimensions,
                     onChanged: (v) => refresh(() => componentDimensions = v!),
-                    title: const Text('Rozměry komponent'),
+                    title: Text(l10n.componentDimensions),
                   ),
-                  const Text(
-                    'Další pohled stejné plochy sdílí polohy v mm. Měřítko ani posun pohledu nemění skutečné rozměry.',
-                  ),
+                  Text(l10n.viewsOfTheSameSurfaceSharePositions),
                 ],
                 save: () {
                   try {
                     if (!guard.current || app.activeSheetId != sheet.id) {
-                      throw const FormatException(FrameEditGuard.staleMessage);
+                      throw FormatException(FrameEditGuard.staleMessage);
                     }
                     if (app.configureMounting(
                       layout: app.project.mountingLayoutById(layoutId ?? ''),
-                      width: n('Šířka plochy mm'),
-                      height: n('Výška plochy mm'),
-                      scale: n('Měřítko 1 :'),
-                      origin: Vec2(n('Počátek X mm'), n('Počátek Y mm')),
+                      width: n(_Field.surfaceWidthMm),
+                      height: n(_Field.surfaceHeightMm),
+                      scale: n(_Field.scale1),
+                      origin: Vec2(n(_Field.originXMm), n(_Field.originYMm)),
                       viewport: RectUnits(
-                        x: n('Okno X'),
-                        y: n('Okno Y'),
-                        width: n('Okno šířka'),
-                        height: n('Okno výška'),
+                        x: n(_Field.viewportX),
+                        y: n(_Field.viewportY),
+                        width: n(_Field.viewportWidth),
+                        height: n(_Field.viewportHeight),
                       ),
                       surfaceDimensions: surfaceDimensions,
                       componentDimensions: componentDimensions,
@@ -289,7 +333,7 @@ Future<void> editMountingView(
                       refresh(() => error = app.status);
                     }
                   } catch (e) {
-                    refresh(() => error = '$e');
+                    refresh(() => error = errorText(e));
                   }
                 },
               ),
@@ -312,18 +356,16 @@ Future<void> confirmDeleteSheet(
     context: context,
     builder:
         (ctx) => AlertDialog(
-          title: Text('Odstranit list ${fullPageDesignation(sheet)}?'),
-          content: const Text(
-            'Zobrazení a vodiče tohoto listu budou odstraněny. Fyzické komponenty i sdílená montážní plocha zůstávají v projektu. Změnu lze vrátit.',
-          ),
+          title: Text(l10n.deleteSheetWithDetails(fullPageDesignation(sheet))),
+          content: Text(l10n.occurrencesAndWiresOnThisSheetWill),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Zrušit'),
+              child: Text(l10n.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Odstranit list'),
+              child: Text(l10n.deleteSheetLabel),
             ),
           ],
         ),
@@ -331,8 +373,8 @@ Future<void> confirmDeleteSheet(
   if (yes == true &&
       app.isDocumentCurrent(generation) &&
       app.project.sheetById(sheet.id) != null) {
-    app.execute([
+    app.executeEdit([
       DeleteSheet(sheet.id),
-    ], 'List odstraněn; komponenty zůstávají');
+    ], () => l10n.sheetRemovedComponentsRetained);
   }
 }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
@@ -11,10 +12,11 @@ class FrameDialog extends StatelessWidget {
     this.error,
     this.busy = false,
     this.width = 1000,
-    this.saveLabel = 'Uložit',
+    this.saveLabel,
   });
 
-  final String title, saveLabel;
+  final String title;
+  final String? saveLabel;
   final Widget child;
   final VoidCallback onSave;
   final String? error;
@@ -57,13 +59,13 @@ class FrameDialog extends StatelessWidget {
               children: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('Zrušit'),
+                  child: Text(l10n.cancel),
                 ),
                 const SizedBox(width: 12),
                 FilledButton(
                   key: const ValueKey('frame-save'),
                   onPressed: busy ? null : onSave,
-                  child: Text(saveLabel),
+                  child: Text(saveLabel ?? l10n.save),
                 ),
               ],
             ),

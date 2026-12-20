@@ -42,9 +42,13 @@ statement](https://apache.org/licenses/GPL-compatibility.html).
 
 ## OpenECraft
 
-The IEC 60617 symbol library and parts of the EDZ converter are adapted from
-OpenECraft v0.1.7, commit `7161e099a`, under the MIT license. The converter
-uses the following files under `native/import/src/`.
+The IEC 60617 symbol library was ported to Dart from OpenECraft v0.1.7,
+commit `7161e099a`. The English symbol names also use
+`crates/openecraft-model/src/symbols.rs` and
+`crates/openecraft-model/src/symbols/iec.rs` from that commit. Parts of the
+EDZ converter are adapted from the same commit. Open ECAD uses this material
+under the MIT license. The converter uses the following files under
+`native/import/src/`.
 
 | File | Source in OpenECraft |
 | --- | --- |

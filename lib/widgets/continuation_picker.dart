@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
@@ -28,8 +29,13 @@ Future<ContinuationTarget?> showContinuationTargetPicker(
         identity: (page.id, marker.id),
         key: ValueKey(('continuation-target', page.id, marker.id)),
         title: page.title,
-        detail:
-            '$label · X ${_coordinate(marker.position.x)} · Y ${_coordinate(marker.position.y)} · ${marker.id} · list ${page.id}',
+        detail: l10n.xYSheet(
+          label,
+          _coordinate(marker.position.x),
+          _coordinate(marker.position.y),
+          marker.id,
+          page.id,
+        ),
         search: '${page.search} $label ${marker.linkId} ${marker.id}',
         page: page,
       ),
@@ -37,7 +43,7 @@ Future<ContinuationTarget?> showContinuationTargetPicker(
   }
   return _showPicker(
     context,
-    title: 'Vybrat protějšek',
+    title: l10n.selectCounterpart,
     choices: choices,
     isCurrent: isCurrent,
   );
@@ -49,7 +55,7 @@ Future<String?> showContinuationSheetPicker(
   required bool Function() isCurrent,
 }) => _showPicker(
   context,
-  title: 'Vybrat cílový list',
+  title: l10n.selectDestinationSheet,
   choices: [
     for (final sheet in project.pages)
       if (electricalSheet(sheet)) _sheetChoice(sheet),
@@ -87,8 +93,7 @@ Future<String?> showContinuationLinkPicker(
             sheet.id,
           )),
           title: '${link.label} · ${link.id}',
-          detail:
-              '${page.title} · list ${page.id} · markerů: ${entry.value.length}',
+          detail: l10n.sheetMarkers(page.title, page.id, entry.value.length),
           search:
               '${link.label} ${link.id} ${page.search} ${entry.value.join(' ')}',
           page: page,
@@ -108,20 +113,20 @@ Future<String?> showContinuationLinkPicker(
           null,
         )),
         title: '${link.label} · ${link.id}',
-        detail: 'Bez výskytu',
-        search: '${link.label} ${link.id} Bez výskytu',
+        detail: l10n.noOccurrences,
+        search: l10n.noOccurrencesWithDetails(link.label, link.id),
       ),
     );
   }
   final current = links[currentLinkId];
   return _showPicker(
     context,
-    title: 'Vybrat síť pokračování',
+    title: l10n.selectContinuationNet,
     choices: choices,
     currentIdentity: currentLinkId,
     currentLabel:
         current == null
-            ? 'Nová samostatná síť'
+            ? l10n.newIndependentNet
             : '${current.label} · ${current.id}',
     isCurrent: isCurrent,
     newChoice: '',
@@ -135,15 +140,14 @@ _Choice<String> _sheetChoice(Sheet sheet) {
     identity: sheet.id,
     key: ValueKey(('continuation-picker-sheet', sheet.id)),
     title: page.title,
-    detail: 'List ${sheet.id}',
+    detail: l10n.sheetIdentifier(sheet.id),
     search: page.search,
     page: page,
     groupBySheet: false,
   );
 }
 
-String _coordinate(double value) =>
-    value.toStringAsFixed(1).replaceAll('.', ',');
+String _coordinate(double value) => localDecimal(value.toStringAsFixed(1));
 
 String _fold(String value) {
   const accents = 'áčďéěíňóřšťúůýž';
@@ -304,16 +308,19 @@ class _PickerDialogState<T> extends State<_PickerDialog<T>> {
 
       final page = choice.page;
       if (page == null) {
-        descend('orphan', 'Bez výskytu');
+        descend('orphan', l10n.noOccurrences);
       } else {
-        if (page.structure.isEmpty) descend('empty', 'Bez struktury');
+        if (page.structure.isEmpty) descend('empty', l10n.noStructure);
         for (final aspect in order) {
           for (final code in page.structure.paths[aspect.index]) {
             descend((aspect, code), '${['=', '+', '-'][aspect.index]}$code');
           }
         }
         if (choice.groupBySheet) {
-          descend(('sheet', page.id), '${page.title} · list ${page.id}');
+          descend((
+            'sheet',
+            page.id,
+          ), l10n.sheetTitleAndId(page.title, page.id));
         }
       }
       parent.children[choice.key] = _Branch(
@@ -451,11 +458,7 @@ class _PickerDialogState<T> extends State<_PickerDialog<T>> {
 
   void _accept(T value) {
     if (!widget.isCurrent()) {
-      setState(
-        () =>
-            _error =
-                'Původní projekt, list nebo odkaz se změnil. Zavřete výběr a otevřete jej znovu.',
-      );
+      setState(() => _error = l10n.reopenContinuationPicker);
       return;
     }
     Navigator.of(context).pop(value);
@@ -514,7 +517,7 @@ class _PickerDialogState<T> extends State<_PickerDialog<T>> {
                               ),
                               if (widget.currentLabel != null)
                                 Text(
-                                  'Aktuální síť: ${widget.currentLabel}',
+                                  l10n.currentNet(widget.currentLabel!),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -531,14 +534,13 @@ class _PickerDialogState<T> extends State<_PickerDialog<T>> {
                                   onChanged: _filter,
                                   onSubmitted: (_) => _activate(),
                                   decoration: InputDecoration(
-                                    labelText:
-                                        'Hledat síť, list, strukturu nebo ID',
+                                    labelText: l10n.searchNetSheetStructureOrId,
                                     prefixIcon: const Icon(Icons.search),
                                     suffixIcon:
                                         _query.text.isEmpty
                                             ? null
                                             : IconButton(
-                                              tooltip: 'Vymazat hledání',
+                                              tooltip: l10n.clearSearch,
                                               icon: const Icon(Icons.clear),
                                               onPressed: () {
                                                 _query.clear();
@@ -557,7 +559,15 @@ class _PickerDialogState<T> extends State<_PickerDialog<T>> {
                                           WrapCrossAlignment.center,
                                       children: [
                                         Text(
-                                          'Výsledky: $_count / $_total${_matches.length == _count ? '' : ' · míst: ${_matches.length}'}',
+                                          l10n.results(
+                                            _count,
+                                            _total,
+                                            _matches.length == _count
+                                                ? ''
+                                                : l10n.positions(
+                                                  _matches.length,
+                                                ),
+                                          ),
                                           key: const ValueKey(
                                             'continuation-picker-count',
                                           ),
@@ -576,26 +586,26 @@ class _PickerDialogState<T> extends State<_PickerDialog<T>> {
                                                 'continuation-picker-aspect',
                                               ),
                                               value: _first,
-                                              items: const [
+                                              items: [
                                                 DropdownMenuItem(
                                                   value:
                                                       StructureAspect.function,
                                                   child: Text(
-                                                    'Nejprve = funkce',
+                                                    l10n.functionFirst,
                                                   ),
                                                 ),
                                                 DropdownMenuItem(
                                                   value:
                                                       StructureAspect.location,
                                                   child: Text(
-                                                    'Nejprve + umístění',
+                                                    l10n.locationFirst,
                                                   ),
                                                 ),
                                                 DropdownMenuItem(
                                                   value:
                                                       StructureAspect.product,
                                                   child: Text(
-                                                    'Nejprve - produkt',
+                                                    l10n.productFirst,
                                                   ),
                                                 ),
                                               ],
@@ -632,8 +642,8 @@ class _PickerDialogState<T> extends State<_PickerDialog<T>> {
                                 ? Center(
                                   child: Text(
                                     _searching
-                                        ? 'Nic neodpovídá hledání. Zkraťte text nebo hledejte podle označení listu či ID.'
-                                        : 'Žádné položky k výběru.',
+                                        ? l10n.noMatchesShortenYourSearchOrUse
+                                        : l10n.noItemsToSelect,
                                   ),
                                 )
                                 : CallbackShortcuts(
@@ -681,17 +691,20 @@ class _PickerDialogState<T> extends State<_PickerDialog<T>> {
                               Text(
                                 selected == null
                                     ? (active == null
-                                        ? 'Výběr: —'
-                                        : 'Větev: ${active.label}')
-                                    : 'Výběr: ${selected.title}\n${selected.detail}',
+                                        ? l10n.selection
+                                        : l10n.branch(active.label))
+                                    : l10n.selectionWithDetails(
+                                      selected.title,
+                                      selected.detail,
+                                    ),
                                 key: const ValueKey(
                                   'continuation-picker-selection',
                                 ),
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              const Text(
-                                '↑ ↓ výběr · Enter potvrdit / rozbalit · Esc zrušit',
+                              Text(
+                                l10n.selectEnterConfirmExpandEscCancel,
                                 style: TextStyle(fontSize: 14),
                               ),
                               if (_error != null)
@@ -718,23 +731,23 @@ class _PickerDialogState<T> extends State<_PickerDialog<T>> {
                                       onPressed:
                                           () => _accept(widget.newChoice as T),
                                       icon: const Icon(Icons.add),
-                                      label: const Text('Nová samostatná síť'),
+                                      label: Text(l10n.newIndependentNet),
                                     ),
                                   TextButton(
                                     onPressed:
                                         () => Navigator.of(context).pop(),
-                                    child: const Text('Zrušit'),
+                                    child: Text(l10n.cancel),
                                   ),
                                   FilledButton(
                                     onPressed:
                                         active == null ? null : _activate,
                                     child: Text(
                                       selected != null
-                                          ? 'Vybrat'
+                                          ? l10n.labelSelectLabel
                                           : active != null &&
                                               _expanded.contains(active)
-                                          ? 'Sbalit'
-                                          : 'Rozbalit',
+                                          ? l10n.collapse
+                                          : l10n.expand,
                                     ),
                                   ),
                                 ],
@@ -789,7 +802,7 @@ class _PickerDialogState<T> extends State<_PickerDialog<T>> {
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
-              choice?.detail ?? '${branch.count} položek',
+              choice?.detail ?? l10n.items(branch.count),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

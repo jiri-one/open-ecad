@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -37,8 +38,8 @@ class SchematicFragment extends _Selection {
     for (final component in data.components) {
       final parent = component.procurement.includedInComponentId;
       if (parent != null && !ids.contains(parent)) {
-        throw const FormatException(
-          'Vyberte také nadřazený kus zahrnuté komponenty.',
+        throw LocalizedFormatException(
+          () => l10n.alsoSelectTheParentComponentThatIncludes,
         );
       }
     }
@@ -76,11 +77,13 @@ class SchematicFragment extends _Selection {
 
   static SchematicFragment decode(String text) {
     if (text.length > maxBytes || utf8.encode(text).length > maxBytes) {
-      throw const FormatException('Výběr překračuje limit schránky 2 MiB.');
+      throw LocalizedFormatException(
+        () => l10n.selectionExceedsThe2MibClipboardLimit,
+      );
     }
     if (!text.startsWith(begin) || !text.endsWith(end)) {
-      throw const FormatException(
-        'Schránka neobsahuje podporovaný výběr Open ECAD (verze 1).',
+      throw LocalizedFormatException(
+        () => l10n.clipboardDoesNotContainASupportedOpen,
       );
     }
     final json = text.substring(begin.length, text.length - end.length);
@@ -99,7 +102,7 @@ class SchematicFragment extends _Selection {
         quoted = true;
       } else if (char == 123 || char == 91) {
         if (++depth > 32 || ++nodes > 50000) {
-          throw const FormatException('Data schránky jsou příliš složitá.');
+          throw LocalizedFormatException(() => l10n.clipboardDataIsTooComplex);
         }
       } else if (char == 125 || char == 93) {
         depth--;
@@ -107,7 +110,7 @@ class SchematicFragment extends _Selection {
     }
     final map = jsonObject(
       jsonDecode(json),
-      'clipboard',
+      Msg.schemaClipboard,
       allowed: const {
         'instance',
         'session',
@@ -130,11 +133,13 @@ class SchematicFragment extends _Selection {
     if (generation is! int ||
         generation < 0 ||
         generation > ProjectLimits.maxRevision) {
-      throw const FormatException('Neplatná generace dokumentu ve schránce.');
+      throw LocalizedFormatException(
+        () => l10n.invalidDocumentGenerationOnClipboard,
+      );
     }
     final data = EcadProject(
       id: newId('clipboard'),
-      name: 'Clipboard',
+      name: l10n.clipboard,
       articles: read('articles', Article.fromJson),
       components: read('components', Component.fromJson),
       terminalStrips: read('strips', TerminalStrip.fromJson),
@@ -142,7 +147,7 @@ class SchematicFragment extends _Selection {
       pages: [
         Sheet(
           id: newId('clipboard-sheet'),
-          name: 'Clipboard',
+          name: l10n.clipboard,
           number: '1',
           devices: read('devices', Device.fromJson),
           continuations: read('markers', ContinuationMarker.fromJson),
@@ -171,15 +176,15 @@ class SchematicFragment extends _Selection {
         sheet.graphics.length +
         sheet.wires.length;
     if (total == 0 || total > maxObjects) {
-      throw const FormatException(
-        'Schránka podporuje 1 až 500 objektů včetně vnitřních vodičů.',
+      throw LocalizedFormatException(
+        () => l10n.clipboardSupports1To500ObjectsIncluding,
       );
     }
     if (!anchor.x.isFinite ||
         !anchor.y.isFinite ||
         anchor.x.abs() > ProjectLimits.maxCoordinate ||
         anchor.y.abs() > ProjectLimits.maxCoordinate) {
-      throw const FormatException('Neplatná poloha ve schránce.');
+      throw LocalizedFormatException(() => l10n.invalidClipboardPosition);
     }
     final payloadChars = sheet.graphics.fold<int>(
       0,
@@ -190,8 +195,8 @@ class SchematicFragment extends _Selection {
       (sum, g) => sum + g.path.length,
     );
     if (payloadChars > maxBytes || pathSegments > 10000) {
-      throw const FormatException(
-        'Grafika překračuje limit schránky (2 MiB nebo 10000 segmentů).',
+      throw LocalizedFormatException(
+        () => l10n.graphicsExceedTheClipboardLimit2Mib,
       );
     }
     requireValidProject(data);
@@ -202,8 +207,8 @@ class SchematicFragment extends _Selection {
       final header = ByteData.sublistView(base64Decode(graphic.imageData));
       imagePixels += header.getUint32(16) * header.getUint32(20);
       if (imagePixels > 16 * 1024 * 1024) {
-        throw const FormatException(
-          'Obrázky ve výběru překračují celkový limit 16 megapixelů.',
+        throw LocalizedFormatException(
+          () => l10n.selectedImagesExceedTheTotalLimitOf,
         );
       }
     }
@@ -232,8 +237,8 @@ class SchematicFragment extends _Selection {
         ) ||
         data.components.any((v) => v.note.isNotEmpty) ||
         data.articles.any((v) => v.note.isNotEmpty || v.sourceUrl != null)) {
-      throw const FormatException(
-        'Schránka obsahuje nesouvisející závislosti nebo soukromé poznámky.',
+      throw LocalizedFormatException(
+        () => l10n.clipboardContainsUnrelatedDependenciesOrPrivateNotes,
       );
     }
   }
@@ -270,8 +275,8 @@ List<EcadCommand> duplicateSchematicSelection(
           source.wires.length +
           (source.graphics.isEmpty ? 0 : 1) >
       ProjectLimits.maxCommands) {
-    throw const FormatException(
-      'Kopie překračuje limit ${ProjectLimits.maxCommands} změn. Zmenšete výběr.',
+    throw LocalizedFormatException(
+      () => l10n.copyExceedsTheLimitOfChangesReduce(ProjectLimits.maxCommands),
     );
   }
   final copy = selection._prepare(project, sheet, sameDocument: true);
@@ -308,8 +313,8 @@ class _Selection {
   ) {
     if (sheet.type == SheetType.cabinetLayout ||
         sheet.type == SheetType.billOfMaterials) {
-      throw const FormatException(
-        'Schránka podporuje schémata a grafické formuláře. Montážní zobrazení ani kusovník nelze kopírovat jako nové fyzické kusy.',
+      throw LocalizedFormatException(
+        () => l10n.clipboardSupportsSchematicsAndGraphicFormsMounting,
       );
     }
     final devices =
@@ -327,11 +332,11 @@ class _Selection {
       for (final g in graphics) g.id,
     };
     if (ids.isEmpty) {
-      throw const FormatException('Nejprve vyberte objekty ve výkrese.');
+      throw LocalizedFormatException(() => l10n.selectObjectsInTheDrawingFirst);
     }
     if (!ids.containsAll(selectedIds)) {
-      throw const FormatException(
-        'Výběr obsahuje objekt, který schránka nepodporuje.',
+      throw LocalizedFormatException(
+        () => l10n.theClipboardDoesNotSupportOneOf,
       );
     }
     final componentIds = devices.map((d) => d.componentId).toSet();
@@ -349,7 +354,7 @@ class _Selection {
     return _Selection(
       EcadProject(
         id: newId('clipboard'),
-        name: 'Clipboard',
+        name: l10n.clipboard,
         components: components,
         articles:
             project.articles
@@ -367,7 +372,7 @@ class _Selection {
         pages: [
           Sheet(
             id: newId('clipboard-sheet'),
-            name: 'Clipboard',
+            name: l10n.clipboard,
             number: '1',
             devices: devices,
             continuations: markers,
@@ -402,8 +407,8 @@ class _Selection {
             (sheet.devices.isNotEmpty ||
                 sheet.continuations.isNotEmpty ||
                 sheet.corners.isNotEmpty))) {
-      throw const FormatException(
-        'Tento typ listu nepodporuje vložení vybraných objektů.',
+      throw LocalizedFormatException(
+        () => l10n.thisSheetTypeCannotAcceptTheSelected,
       );
     }
     final commands = <EcadCommand>[];
@@ -621,7 +626,7 @@ class _Selection {
     );
     final preview = EcadProject(
       id: 'clipboard-preview',
-      name: 'Clipboard',
+      name: l10n.clipboard,
       components: components,
       articles: [
         for (final id in articleIds.values.toSet())
@@ -676,7 +681,7 @@ class ClipboardPlacement {
 
   List<EcadCommand> commandsAt(Vec2 position) {
     if (!position.x.isFinite || !position.y.isFinite) {
-      throw const FormatException('Neplatná poloha vložení.');
+      throw LocalizedFormatException(() => l10n.invalidPastePosition);
     }
     final sheet = preview.pages.single;
     final delta = position - anchor;
@@ -685,8 +690,9 @@ class ClipboardPlacement {
       ...insertSchematicObjects(sheet, delta),
     ];
     if (commands.length > ProjectLimits.maxCommands) {
-      throw const FormatException(
-        'Vložení překračuje limit ${ProjectLimits.maxCommands} změn. Zmenšete výběr.',
+      throw LocalizedFormatException(
+        () =>
+            l10n.pasteExceedsTheLimitOfChangesReduce(ProjectLimits.maxCommands),
       );
     }
     return commands;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -82,7 +83,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
   void _save() {
     try {
       if (!guard.current) {
-        throw const FormatException(FrameEditGuard.staleMessage);
+        throw FormatException(FrameEditGuard.staleMessage);
       }
       layoutDocument(draft.project).requireExportable();
       if (widget.initialDraft != null) {
@@ -91,11 +92,11 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
       }
       final commands = draft.commands();
       if (commands.isEmpty ||
-          widget.app.execute(
+          widget.app.executeEdit(
             commands,
             widget.sheetId == null
-                ? 'Rámečky a údaje projektu uloženy'
-                : 'Rámeček a údaje listu uloženy',
+                ? () => l10n.projectFramesAndFieldsSaved
+                : () => l10n.sheetFrameAndFieldsSaved,
             expectedRevision: guard.project.revision,
           )) {
         Navigator.pop(context, draft);
@@ -143,8 +144,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
           setState(() {
             draft.templates.add(template);
             managedId = template.id;
-            notice =
-                'Šablona byla načtena jako nová definice. Vyberte ji pro projekt nebo list.';
+            notice = l10n.templateLoadedAsANewDefinitionSelect;
           });
         }
       } else {
@@ -156,13 +156,12 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
         );
         if (!mounted) return;
         if (!guard.current) {
-          throw const FormatException(FrameEditGuard.staleMessage);
+          throw FormatException(FrameEditGuard.staleMessage);
         }
         if (path != null) {
           setState(
             () =>
-                notice =
-                    'Definice šablony exportována. Údaje projektu ani kresba nejsou součástí souboru.',
+                notice = l10n.templateDefinitionExportedTheFileExcludesProject,
           );
         }
       }
@@ -207,11 +206,11 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
         DropdownMenuItem(
           value: -1,
           child: Text(
-            '${draft.choice.mode == FrameMode.inherit ? 'Z projektu' : 'Výchozí'} (${inherited ? 'zapnuto' : 'vypnuto'})',
+            '${draft.choice.mode == FrameMode.inherit ? l10n.fromProject : l10n.labelDefault} (${inherited ? l10n.enabled : l10n.disabled})',
           ),
         ),
-        const DropdownMenuItem(value: 1, child: Text('Zapnuto')),
-        const DropdownMenuItem(value: 0, child: Text('Vypnuto')),
+        DropdownMenuItem(value: 1, child: Text(l10n.labelOn)),
+        DropdownMenuItem(value: 0, child: Text(l10n.off)),
       ],
       onChanged: (v) => setState(() => change(v == -1 ? null : v == 1)),
     );
@@ -240,6 +239,24 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 12),
       children: [
+        if (widget.sheetId == null) ...[
+          DropdownButtonFormField<String>(
+            key: const ValueKey('document-language'),
+            initialValue: draft.documentLanguage,
+            decoration: InputDecoration(labelText: l10n.documentLanguage),
+            items: [
+              for (final language in Languages.supported)
+                DropdownMenuItem(
+                  value: language,
+                  child: Text(translations(language).languageName),
+                ),
+            ],
+            onChanged:
+                (language) =>
+                    setState(() => draft.documentLanguage = language!),
+          ),
+          const SizedBox(height: 12),
+        ],
         DropdownButtonFormField<String>(
           itemHeight: null,
           key: ValueKey('frame-choice-$selection'),
@@ -248,16 +265,13 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
           decoration: InputDecoration(
             labelText:
                 widget.sheetId == null
-                    ? 'Výchozí rámeček projektu'
-                    : 'Rámeček listu',
+                    ? l10n.defaultProjectFrame
+                    : l10n.sheetFrame,
           ),
           items: [
             if (widget.sheetId != null)
-              const DropdownMenuItem(
-                value: 'inherit',
-                child: Text('Z projektu'),
-              ),
-            const DropdownMenuItem(value: 'none', child: Text('Bez rámečku')),
+              DropdownMenuItem(value: 'inherit', child: Text(l10n.fromProject)),
+            DropdownMenuItem(value: 'none', child: Text(l10n.noFrame)),
             for (final t in draft.templates)
               DropdownMenuItem(
                 value: 'template:${t.id}',
@@ -281,12 +295,10 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
         if (draft.choice.mode != FrameMode.none) ...[
           if (draft.choice.mode == FrameMode.inherit &&
               draft.project.defaultFrame.mode == FrameMode.none)
-            const Text(
-              'Projekt nemá rámeček. Pro tento list vyberte šablonu, pokud chcete zobrazit některou jeho část.',
-            ),
+            Text(l10n.theProjectHasNoFrameSelectA),
           part(
             'border',
-            'Obvodový rámeček',
+            l10n.border,
             draft.choice.border,
             base?.border ?? (draft.choice.mode != FrameMode.inherit),
             (v) => draft.choice = draft.choice.copyWith(border: v),
@@ -294,7 +306,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
           const SizedBox(height: 14),
           part(
             'title',
-            'Popisové razítko',
+            l10n.titleBlock,
             draft.choice.titleBlock,
             base?.titleBlock ?? (draft.choice.mode != FrameMode.inherit),
             (v) => draft.choice = draft.choice.copyWith(titleBlock: v),
@@ -302,7 +314,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
           const SizedBox(height: 14),
           part(
             'zones',
-            'Souřadnicové zóny',
+            l10n.coordinateZones,
             draft.choice.zones,
             base?.zones ?? (draft.choice.mode != FrameMode.inherit),
             (v) => draft.choice = draft.choice.copyWith(zones: v),
@@ -311,14 +323,17 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
         const SizedBox(height: 12),
         if (draft.selectedTemplate case final template?) ...[
           Text(
-            'Šablona „${frameTemplateName(template)}“ je sdílená; používá ji ${draft.uses(template.id)} listů.',
+            l10n.sharedTemplateSheetsUsingIt(
+              frameTemplateName(template),
+              draft.uses(template.id),
+            ),
           ),
           Wrap(
             spacing: 8,
             children: [
               TextButton(
                 onPressed: busy ? null : () => _edit(template),
-                child: const Text('Upravit sdílenou šablonu…'),
+                child: Text(l10n.editSharedTemplate),
               ),
               TextButton(
                 key: const ValueKey('frame-independent-copy'),
@@ -328,14 +343,12 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
                         : () => setState(() {
                           managedId = draft.copyForSelection(template).id;
                         }),
-                child: const Text('Vytvořit a použít samostatnou kopii'),
+                child: Text(l10n.createAndUseAnIndependentCopy),
               ),
             ],
           ),
         ],
-        const Text(
-          'Změna rámečku neposouvá ani nezmenšuje existující kresbu. Náhled zobrazuje rámeček bez kresby listu. Šedý obrys označuje prostor pro kresbu.',
-        ),
+        Text(l10n.changingTheFrameKeepsTheDrawingPosition),
         SizedBox(
           height: 240,
           child:
@@ -345,7 +358,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
         ),
         if (frame != null && frame.overflowFieldIds.isNotEmpty)
           Text(
-            'Některý text přesahuje pole razítka (červený obrys).',
+            l10n.someTextExceedsTheTitleBlockField,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         for (final diagnostic in diagnostics)
@@ -362,8 +375,8 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
     children: [
       Text(
         widget.sheetId == null
-            ? 'Údaje projektu se použijí na listech, které nemají vlastní hodnotu.'
-            : '„Z projektu“ dědí hodnotu. „Potlačit“ uloží prázdnou hodnotu pouze pro tento list. Revize výkresu není pořadí úprav projektu.',
+            ? l10n.projectValuesApplyToSheetsWithoutTheir
+            : l10n.fromProjectInheritsAValueSuppressSaves,
       ),
       const SizedBox(height: 12),
       for (final key in {...frameDocumentLabels.keys, ...extraKeys})
@@ -371,7 +384,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
           padding: const EdgeInsets.only(bottom: 14),
           child: _FrameDocumentRow(
             key: ValueKey('document-$key'),
-            label: frameDocumentLabels[key] ?? 'Vlastní údaj: $key',
+            label: frameDocumentLabels[key] ?? l10n.customField(key),
             value: draft.fields[key],
             inherited:
                 widget.sheetId == null
@@ -395,9 +408,9 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
             child: TextField(
               key: const ValueKey('frame-metadata-key'),
               controller: customKey,
-              decoration: const InputDecoration(
-                labelText: 'Klíč nového údaje',
-                hintText: 'naprZakazka',
+              decoration: InputDecoration(
+                labelText: l10n.newFieldKey,
+                hintText: l10n.orderKeyHint,
               ),
             ),
           ),
@@ -405,11 +418,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
             onPressed: () {
               final key = customKey.text.trim();
               if (!RegExp(r'^[A-Za-z][A-Za-z0-9_]{0,63}$').hasMatch(key)) {
-                setState(
-                  () =>
-                      error =
-                          'Klíč musí začínat písmenem; použijte písmena bez diakritiky, číslice a podtržítko (nejvýše 64 znaků).',
-                );
+                setState(() => error = l10n.startTheKeyWithALetterUse);
                 return;
               }
               setState(() {
@@ -418,7 +427,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
                 error = null;
               });
             },
-            child: const Text('Přidat údaj'),
+            child: Text(l10n.addField),
           ),
         ],
       ),
@@ -428,16 +437,14 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
   Widget _templates() => ListView(
     padding: const EdgeInsets.symmetric(vertical: 12),
     children: [
-      const Text(
-        'Šablony jsou uložené v projektu a sdílené jeho listy. Pro použití v jiném projektu exportujte definici do souboru .oecadframe a tam ji importujte. Import vždy vytvoří novou šablonu.',
-      ),
+      Text(l10n.templatesAreStoredInTheProjectAnd),
       const SizedBox(height: 14),
       DropdownButtonFormField<String>(
         itemHeight: null,
         key: ValueKey('managed-template-$managedId'),
         initialValue: managedId,
         isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Spravovaná šablona'),
+        decoration: InputDecoration(labelText: l10n.selectedTemplate),
         items: [
           for (final t in draft.templates)
             DropdownMenuItem(
@@ -453,7 +460,12 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
       const SizedBox(height: 8),
       if (managed case final template?) ...[
         Text(
-          'Používá ${draft.uses(template.id)} listů${draft.project.defaultFrame.templateId == template.id ? ' • výchozí šablona projektu' : ''}.',
+          l10n.sheetsUsingIt(
+            draft.uses(template.id),
+            draft.project.defaultFrame.templateId == template.id
+                ? l10n.defaultProjectTemplate
+                : '',
+          ),
         ),
         Wrap(
           spacing: 8,
@@ -461,7 +473,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
           children: [
             OutlinedButton(
               onPressed: busy ? null : () => _edit(template),
-              child: const Text('Upravit rozvržení / název…'),
+              child: Text(l10n.editLayoutName),
             ),
             OutlinedButton(
               key: const ValueKey('frame-duplicate'),
@@ -471,12 +483,12 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
                       : () => setState(() {
                         final copy = template.copyWith(
                           id: newId('frame'),
-                          name: '${frameTemplateName(template)} – kopie',
+                          name: l10n.templateCopy(frameTemplateName(template)),
                         );
                         draft.templates.add(copy);
                         managedId = copy.id;
                       }),
-              child: const Text('Duplikovat'),
+              child: Text(l10n.duplicate),
             ),
             OutlinedButton(
               key: const ValueKey('frame-delete-template'),
@@ -494,12 +506,12 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
                           setState(() => error = frameError(e));
                         }
                       },
-              child: const Text('Odstranit'),
+              child: Text(l10n.labelDelete),
             ),
             OutlinedButton(
               key: const ValueKey('frame-export'),
               onPressed: busy ? null : () => _fileOperation(false),
-              child: const Text('Exportovat definici…'),
+              child: Text(l10n.exportDefinition),
             ),
           ],
         ),
@@ -516,18 +528,18 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
                     : () => setState(() {
                       final next = FrameTemplate(
                         id: newId('frame'),
-                        name: 'Nový rámeček',
+                        name: l10n.newFrame,
                         titleBlock: FrameTitleBlock(widthMm: 180, heightMm: 36),
                       );
                       draft.templates.add(next);
                       managedId = next.id;
                     }),
-            child: const Text('Nová prázdná šablona'),
+            child: Text(l10n.newBlankTemplate),
           ),
           OutlinedButton(
             key: const ValueKey('frame-import'),
             onPressed: busy ? null : () => _fileOperation(true),
-            child: const Text('Importovat definici…'),
+            child: Text(l10n.importDefinition),
           ),
         ],
       ),
@@ -540,21 +552,21 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
   Widget build(BuildContext context) => FrameDialog(
     title:
         widget.sheetId == null
-            ? 'Rámečky a údaje projektu'
-            : 'Rámeček a údaje listu',
+            ? l10n.projectFramesAndFields
+            : l10n.sheetFrameAndFields,
     error: error,
     busy: busy,
     onSave: _save,
-    saveLabel: widget.initialDraft == null ? 'Uložit' : 'Použít v návrhu',
+    saveLabel: widget.initialDraft == null ? l10n.save : l10n.applyToDraft,
     child: DefaultTabController(
       length: 3,
       child: Column(
         children: [
-          const TabBar(
+          TabBar(
             tabs: [
-              Tab(text: 'Výběr rámečku'),
-              Tab(text: 'Údaje'),
-              Tab(text: 'Šablony'),
+              Tab(text: l10n.frameSelection),
+              Tab(text: l10n.fields),
+              Tab(text: l10n.templates),
             ],
           ),
           Expanded(
@@ -613,13 +625,10 @@ class _FrameDocumentRowState extends State<_FrameDocumentRow> {
         items: [
           DropdownMenuItem(
             value: 0,
-            child: Text(widget.sheet ? 'Z projektu' : 'Neuvedeno'),
+            child: Text(widget.sheet ? l10n.fromProject : l10n.unspecified),
           ),
-          const DropdownMenuItem(
-            value: 1,
-            child: Text('Potlačit (prázdný text)'),
-          ),
-          const DropdownMenuItem(value: 2, child: Text('Vlastní hodnota')),
+          DropdownMenuItem(value: 1, child: Text(l10n.suppressEmptyText)),
+          DropdownMenuItem(value: 2, child: Text(l10n.customValue)),
         ],
         onChanged:
             (v) => setState(() {
@@ -637,15 +646,14 @@ class _FrameDocumentRowState extends State<_FrameDocumentRow> {
         TextField(
           controller: text,
           maxLength: FrameLimits.text,
-          decoration: const InputDecoration(
-            labelText: 'Hodnota',
-            counterText: '',
-          ),
+          decoration: InputDecoration(labelText: l10n.value, counterText: ''),
           onChanged: widget.onChanged,
         ),
       if (mode == 0 && widget.sheet)
         Text(
-          'Z projektu: ${widget.inherited!.isEmpty ? '(prázdné)' : widget.inherited}',
+          l10n.fromProjectWithDetails(
+            widget.inherited!.isEmpty ? l10n.empty : widget.inherited!,
+          ),
           style: Theme.of(context).textTheme.bodySmall,
         ),
     ],

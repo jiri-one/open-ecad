@@ -205,6 +205,29 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
   });
 
+  testWidgets(
+    'separate tab taps do not rename a sheet after the gesture timeout',
+    (tester) async {
+      screen(tester);
+      final app = EditorController(
+        initialProject: syntheticProject('A'),
+        persistence: MemoryPersistence(),
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(OpenEcadApp(controller: app));
+      await tester.pumpAndSettle();
+      final tab = findTooltip('A · 01 Synthetic sheet');
+      await tester.tap(tab);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(tab);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 500));
+    },
+  );
+
   for (final action in ['sheet', 'add']) {
     testWidgets('pending Open keeps $action dialog on its original owner', (
       tester,

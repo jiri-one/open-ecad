@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
+import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/interface_preferences.dart';
@@ -27,6 +29,7 @@ class InterfaceSettingsDialog extends StatefulWidget {
 }
 
 class _InterfaceSettingsDialogState extends State<InterfaceSettingsDialog> {
+  String _language = '';
   double _draft = 1;
   bool _loading = true, _saving = false;
   String? _error;
@@ -43,13 +46,14 @@ class _InterfaceSettingsDialogState extends State<InterfaceSettingsDialog> {
       if (!mounted) return;
       setState(() {
         _draft = widget.preferences.scale;
+        _language = widget.preferences.language ?? '';
         _loading = false;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Nastavení se nepodařilo načíst. Zkuste dialog otevřít znovu.';
+        _error = l10n.couldNotLoadSettingsTryReopeningThe;
       });
     }
   }
@@ -65,13 +69,19 @@ class _InterfaceSettingsDialogState extends State<InterfaceSettingsDialog> {
       _error = null;
     });
     try {
-      await widget.preferences.save(_draft);
+      await widget.preferences.save(
+        _draft,
+        language:
+            (_language == (widget.preferences.language ?? ''))
+                ? null
+                : _language,
+      );
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'Nastavení se nepodařilo uložit. Zkuste to znovu.';
+        _error = l10n.couldNotSaveSettingsTryAgain;
       });
     }
   }
@@ -80,7 +90,7 @@ class _InterfaceSettingsDialogState extends State<InterfaceSettingsDialog> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_saving,
     child: AlertDialog(
-      title: const Text('Písmo rozhraní'),
+      title: Text(l10n.interfaceLanguageAndFont),
       scrollable: true,
       content: SizedBox(
         width: 420,
@@ -88,11 +98,28 @@ class _InterfaceSettingsDialogState extends State<InterfaceSettingsDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Výchozí velikost vychází z nastavení systému. Zde ji můžete dále zvětšit.',
-            ),
+            if (!_loading)
+              DropdownButtonFormField<String>(
+                key: const ValueKey('interface-language'),
+                initialValue: _language,
+                decoration: InputDecoration(labelText: l10n.language),
+                items: [
+                  DropdownMenuItem(value: '', child: Text(l10n.systemLanguage)),
+                  for (final language in Languages.supported)
+                    DropdownMenuItem(
+                      value: language,
+                      child: Text(translations(language).languageName),
+                    ),
+                ],
+                onChanged:
+                    _saving
+                        ? null
+                        : (value) => setState(() => _language = value!),
+              ),
             const SizedBox(height: 16),
-            Text('Zvětšení písma: ${(_draft * 100).round()} %'),
+            Text(l10n.defaultSizeFollowsSystemSettingsYouCan),
+            const SizedBox(height: 16),
+            Text(l10n.fontMagnification((_draft * 100).round())),
             Slider(
               key: const ValueKey('interface-text-scale'),
               value: _draft,
@@ -102,11 +129,9 @@ class _InterfaceSettingsDialogState extends State<InterfaceSettingsDialog> {
               label: '${(_draft * 100).round()} %',
               onChanged: _loading || _saving ? null : _preview,
             ),
-            const Text('Přívod čerpadla · svorka X1:12'),
+            Text(l10n.pumpSupplyExample),
             const SizedBox(height: 12),
-            const Text(
-              'Změna platí pro všechny projekty. Měřítko výkresu a velikost textů při exportu se nemění.',
-            ),
+            Text(l10n.appliesToAllProjectsDrawingScaleAnd),
             if (_error != null) ...[
               const SizedBox(height: 12),
               Text(
@@ -120,15 +145,15 @@ class _InterfaceSettingsDialogState extends State<InterfaceSettingsDialog> {
       actions: [
         TextButton(
           onPressed: _loading || _saving ? null : () => _preview(1),
-          child: const Text('Podle systému'),
+          child: Text(l10n.systemDefault),
         ),
         TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
-          child: const Text('Zrušit'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           onPressed: _loading || _saving ? null : _save,
-          child: const Text('Uložit'),
+          child: Text(l10n.save),
         ),
       ],
     ),

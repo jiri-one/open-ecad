@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,7 +8,26 @@ import 'package:flutter/foundation.dart';
 
 import 'pdf_conversion.dart';
 
-/// Optional, local converter. No PDF scripts or remote services are executed.
+class PdfConversionException extends FormatException {
+  PdfConversionException(String path, this.detail)
+    : _code =
+          RegExp(
+            r'^import_pdf_code=(\w+)',
+            multiLine: true,
+          ).firstMatch(detail)?[1],
+      super('', path);
+
+  final String? _code;
+  final String detail;
+  @override
+  String get message => switch (_code) {
+    'invalidPdf' => l10n.invalidPdf,
+    'emptyPdf' => l10n.emptyPdf,
+    'encryptedPdf' => l10n.encryptedPdf,
+    _ => l10n.pdfConversionFailed,
+  };
+}
+
 Future<PdfConversion> convertPdfToProject(
   String path, {
   @visibleForTesting Map<String, String>? environment,
@@ -20,8 +40,8 @@ Future<PdfConversion> convertPdfToProject(
     development: !kReleaseMode,
   );
   if (script == null) {
-    throw const FormatException(
-      'Převodník PDF není nainstalovaný. Postup instalace je v docs/pdf-import.md.',
+    throw LocalizedFormatException(
+      () => l10n.pdfConverterIsNotInstalledSeeDocs,
     );
   }
   final root = script.parent.parent;
@@ -55,18 +75,18 @@ Future<PdfConversion> convertPdfToProject(
       const Duration(minutes: 10),
       onTimeout: () {
         process.kill(ProcessSignal.sigkill);
-        throw const FormatException('Převod PDF překročil časový limit.');
+        throw LocalizedFormatException(() => l10n.pdfConversionTimedOut);
       },
     );
     await stdoutDone;
     final error = await stderrDone;
     if (exitCode != 0) {
-      throw FormatException('Převod PDF selhal. $error');
+      throw PdfConversionException(path, error);
     }
     if (!await output.exists() ||
         await output.length() > ProjectLimits.maxFileBytes) {
-      throw const FormatException(
-        'Převodník nevytvořil projekt v povolené velikosti.',
+      throw LocalizedFormatException(
+        () => l10n.theConverterDidNotProduceAProject,
       );
     }
     final metadata =
@@ -74,19 +94,21 @@ Future<PdfConversion> convertPdfToProject(
     final warnings =
         (metadata['warnings'] as List<dynamic>).map((dynamic value) {
           final warning = value as Map<String, dynamic>;
-          if (warning['code'] == 'fontSubstitution') {
-            return 'Písmo ze zdrojového PDF je nahrazené písmem Noto Sans. Zkontrolujte vzhled textů.';
-          }
-          return '${warning['message']} (${warning['count']})';
+          return pdfWarning(warning['code'] as String, warning['count'] as int);
         }).toList();
     final typeNote = sheetTypeImportNote(metadata['sheetTypes']);
     return PdfConversion(
       await output.readAsString(),
-      warnings: [...warnings, if (typeNote != null) typeNote],
+      generatedPageNames:
+          (metadata['generatedPageNames'] as List<dynamic>?)
+              ?.whereType<int>()
+              .toSet() ??
+          const {},
+      warningMessages: [...warnings, if (typeNote != null) typeNote],
     );
   } on ProcessException {
-    throw const FormatException(
-      'Python pro převod PDF není dostupný. Postup instalace je v docs/pdf-import.md.',
+    throw LocalizedFormatException(
+      () => l10n.pythonIsUnavailableForPdfConversionSee,
     );
   } finally {
     await temporary.delete(recursive: true);

@@ -292,7 +292,7 @@ void main() {
             sheetPageCount: 3,
           ),
         ),
-        '+A&EL/01|01|EL|cabinetLayout|+A&EL/01.2|4/7|2/3|1:2.5',
+        '+A&EL/01|01|EL|Cabinet layout|+A&EL/01.2|4/7|2/3|1:2.5',
       );
       expect(
         () => _bound(

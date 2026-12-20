@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 ROOT_FILES = {
+    'l10n.yaml',
     '.gitignore', '.metadata', 'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md',
     'analysis_options.yaml', 'pubspec.yaml', 'pubspec.lock',
 }
@@ -56,6 +57,8 @@ def permitted(name: str) -> bool:
         return False
     if path.name == 'AGENTS.md' or name.lower().endswith('.oecad.json'):
         return False
+    if re.fullmatch(r'(lib/l10n/app|packages/ecad_core/lib/src/l10n/(core|symbols))_[a-z]{2}\.arb', name):
+        return True
     if name in PRODUCT_ASSETS:
         return True
     if path.parts[:2] == ('native', 'import'):

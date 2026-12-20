@@ -60,8 +60,8 @@ def _builtin_frame_template():
                 {'from': {'x': 110, 'y': 12}, 'to': {'x': 110, 'y': 36}},
             ],
             'fields': [
-                field('project', 2, 2, 176, '{{project.name}}', font=4, bold=True),
-                field('sheet', 2, 14, 106, '{{sheet.name}}'),
+                field('project', 2, 2, 176, '{{caption.project}}: {{project.name}}', font=4, bold=True),
+                field('sheet', 2, 14, 106, '{{caption.sheet}}: {{sheet.name}}'),
                 field('page', 112, 14, 66,
                       '{{page.number}} · {{page.index}} / {{page.count}}'),
                 field('author', 2, 26, 106,
@@ -138,7 +138,9 @@ WARNING_TEXT = {
 
 
 class UserError(Exception):
-    """Readable failure caused by the input, options or environment."""
+    def __init__(self, message, *, code=None):
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -1455,7 +1457,7 @@ def convert(input_path, output_path, report_path=None, pages: str | None = None,
 
     size = source.stat().st_size
     if size == 0:
-        raise UserError('The input file is empty.')
+        raise UserError('The input file is empty.', code='emptyPdf')
     if size > limits.max_file_bytes:
         raise UserError(
             f'The input is {size} bytes; the limit is {limits.max_file_bytes}.')
@@ -1466,7 +1468,7 @@ def convert(input_path, output_path, report_path=None, pages: str | None = None,
     if len(data) > limits.max_file_bytes:
         raise UserError('The input grew while reading; refusing to continue.')
     if b'%PDF-' not in data[:1024]:
-        raise UserError('The input is not a PDF file (missing %PDF- header).')
+        raise UserError('The input is not a PDF file (missing %PDF- header).', code='invalidPdf')
     digest = hashlib.sha256(data).hexdigest()
 
     mu = _load_pymupdf()
@@ -1475,7 +1477,7 @@ def convert(input_path, output_path, report_path=None, pages: str | None = None,
     try:
         doc = mu.open(stream=data, filetype='pdf')
     except Exception as error:
-        raise UserError(f'The PDF could not be opened: {error}') from None
+        raise UserError(f'The PDF could not be opened: {error}', code='invalidPdf') from None
     del data
     try:
         return _convert_document(
@@ -1488,12 +1490,12 @@ def _convert_document(mu, doc, source, output, report_target, pages_spec,
                       limits, digest, source_size):
     if doc.needs_pass or doc.is_encrypted:
         raise UserError('The PDF is encrypted; decrypt it first. '
-                        'Passwords are not accepted by this tool.')
+                        'Passwords are not accepted by this tool.', code='encryptedPdf')
     if not doc.is_pdf:
-        raise UserError('The input is not a PDF document.')
+        raise UserError('The input is not a PDF document.', code='invalidPdf')
     page_count = doc.page_count
     if page_count < 1:
-        raise UserError('The PDF contains no pages.')
+        raise UserError('The PDF contains no pages.', code='emptyPdf')
     selected = parse_pages(pages_spec, page_count, limits)
 
     names, bookmark_total = _page_names(doc)
@@ -1646,6 +1648,10 @@ def _build_report(mu, source, digest, source_size, page_count, selected, doc,
             'Sheet types were inferred only from generic words in bookmark '
             'page titles; untyped pages use the editor default.',
         ],
+        'generatedPageNames': [
+            s.source_page for s in page_stats
+            if not _clean_label(names.get(s.source_page, ''), limits.max_sheet_name)
+        ],
         'sheetTypes': {
             'source': 'bookmarkTitle',
             'classified': dict(sorted(typed.items())),
@@ -1702,6 +1708,8 @@ def main(argv=None) -> int:
     try:
         report = convert(args.input, args.output, args.report, args.pages)
     except UserError as error:
+        if args.report and error.code:
+            print(f'import_pdf_code={error.code}', file=sys.stderr)
         print(f'import_pdf: error: {error}', file=sys.stderr)
         return 1
     except KeyboardInterrupt:

@@ -59,14 +59,16 @@ void _checkRoutes(Sheet? previous, Sheet sheet, CornerCut? cut) {
     if (original != null && _sameEnds(original, wire)) continue;
     // A cut arm can end exactly on the port it retains.
     final branch = cut?.branches.contains(wire) ?? false;
-    if (routing.ambiguous(wire.from, except: branch ? wire.to : null) ||
-        routing.ambiguous(wire.to, except: branch ? wire.from : null)) {
-      throw const EcadException(
-        'V tomto bodě je více vývodů. Zvolte jiný vývod.',
-        code: 'ambiguous_port',
-      );
+    for (final (end, other) in [(wire.from, wire.to), (wire.to, wire.from)]) {
+      if (routing.ambiguous(end, except: branch ? other : null)) {
+        final point = routing.ports[end]!.point;
+        throw EcadException(
+          Msg.severalTerminalsShareThisPointChooseAnother(point.x, point.y),
+          code: 'ambiguous_port',
+        );
+      }
     }
-    if (routing.route(wire).conflict != null) throw noRoute;
+    if (routing.route(wire).conflict case final point?) throw noRouteAt(point);
   }
 }
 
@@ -239,12 +241,12 @@ void _checkNets(
 }
 
 const _merge = EcadException(
-  'Úprava by propojila oddělené sítě. Propojte vývody výslovně vodičem.',
+  Msg.thisEditWouldMergeSeparateNetsConnect,
   code: 'net_merge',
 );
 
 const _split = EcadException(
-  'Úprava by přerušila stávající spojení. Zachovejte je vodičem nebo nejprve odpojte vývody.',
+  Msg.thisEditWouldBreakAnExistingConnection,
   code: 'net_split',
 );
 
@@ -257,8 +259,11 @@ void _checkCorners(Sheet? previous, Sheet sheet) {
   for (final corner in sheet.corners) {
     final other = positions[corner.position];
     if (other != null && (old[other] == null || old[other] != old[corner.id])) {
-      throw const EcadException(
-        'A connection corner already occupies this point.',
+      throw EcadException(
+        Msg.aConnectionCornerAlreadyOccupiesThisPoint(
+          corner.position.x,
+          corner.position.y,
+        ),
         code: 'corner_overlap',
       );
     }
@@ -283,7 +288,7 @@ void _checkConnections(Sheet? previous, Sheet sheet) {
     final (a, b) = entry.key;
     if (entry.value > (old[(a, b)] ?? old[(b, a)] ?? 0)) {
       throw EcadException(
-        'Tyto vývody na listu ${sheet.number} už spojuje vodič.',
+        Msg.aWireAlreadyConnectsTheseTerminalsOn(sheet.number),
         code: 'duplicate_connection',
       );
     }
@@ -312,7 +317,7 @@ void _checkBodies(Sheet? previous, Sheet sheet) {
       final a = old[id], b = old[otherId];
       if (a != null && b != null && _overlap(a, b)) continue;
       throw EcadException(
-        'Symbols $id and $otherId overlap on sheet ${sheet.number}.',
+        Msg.symbolsAndOverlapOnSheet(id, otherId, sheet.number),
         code: 'symbol_overlap',
       );
     }

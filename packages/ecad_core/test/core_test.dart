@@ -447,7 +447,10 @@ void main() {
       (r) => r.articleId == 'article_material',
     );
     expect(length.requiredTotal.unknownComponentIds, {'unknown_length'});
-    expect(length.toPurchase.display(QuantityUnit.metre), '2,75 + neurčeno');
+    expect(
+      length.toPurchase.display(QuantityUnit.metre, 'cs'),
+      '2,75 + neurčeno',
+    );
     expect(length.available.isKnown, isTrue);
     final included = bom.articles.singleWhere(
       (r) => r.articleId == 'other_article',

@@ -232,16 +232,15 @@ extension _SwitchDrawing on _Builder {
 }
 
 void _contacts(_Builder b) {
-  void contact(DeviceKind kind, String label) =>
-      b.add(kind, label, SymbolCategory.contacts, 'K');
-  for (final (kind, label, nc) in [
-    (DeviceKind.contactNo, 'Spínací kontakt', false),
-    (DeviceKind.contactNc, 'Rozpínací kontakt', true),
+  void contact(DeviceKind kind) => b.add(kind, SymbolCategory.contacts, 'K');
+  for (final (kind, nc) in [
+    (DeviceKind.contactNo, false),
+    (DeviceKind.contactNc, true),
   ]) {
     b
       ..contact(0, nc: nc)
       ..pair(nc ? '21' : '13', nc ? '22' : '14');
-    contact(kind, label);
+    contact(kind);
     for (final (key, early) in [
       (nc ? DeviceKind.ncEarly : DeviceKind.noEarly, true),
       (nc ? DeviceKind.ncLate : DeviceKind.noLate, false),
@@ -251,47 +250,38 @@ void _contacts(_Builder b) {
         ..contact(0, nc: nc)
         ..line(tx, ty, tx - 1, ty + (early ? 1.2 : -1.2))
         ..pair(nc ? '21' : '13', nc ? '22' : '14');
-      contact(key, '$label ${early ? 's předstihem' : 'se zpožděním'}');
+      contact(key);
     }
-    for (final (key, op, name) in [
-      (
-        nc ? DeviceKind.clockNc : DeviceKind.clockNo,
-        _Operator.clock,
-        'spínacích hodin',
-      ),
-      (
-        nc ? DeviceKind.counterNc : DeviceKind.counterNo,
-        _Operator.counter,
-        'čítače',
-      ),
+    for (final (key, op) in [
+      (nc ? DeviceKind.clockNc : DeviceKind.clockNo, _Operator.clock),
+      (nc ? DeviceKind.counterNc : DeviceKind.counterNo, _Operator.counter),
       (
         nc ? DeviceKind.counterCamNc : DeviceKind.counterCamNo,
         _Operator.counterCam,
-        'čítače ovládaný vačkou',
       ),
     ]) {
       b
         ..contact(0, nc: nc)
         ..operatorMark(nc ? _nc : _no, op)
         ..pair(nc ? '21' : '13', nc ? '22' : '14');
-      contact(key, '$label $name');
+      contact(key);
     }
   }
   b.changeover();
-  contact(DeviceKind.contactChangeover, 'Přepínací kontakt');
+  contact(DeviceKind.contactChangeover);
   b
     ..changeover()
     ..arc(2.6, -2, 1.2, 100, 260);
-  contact(DeviceKind.coMbb, 'Přepínací kontakt s překrytím');
+  contact(DeviceKind.coMbb);
   b
     ..changeover()
     ..line(-1.2, -2.6, -1.2, -.4)
     ..arrow(-1.2, -.2, 0, 1, .9);
-  contact(DeviceKind.coPass, 'Přepínací kontakt s přechodným sepnutím');
-  for (final (key, on, off, label) in [
-    (DeviceKind.noPass, true, false, 'při přítahu'),
-    (DeviceKind.noPassRel, false, true, 'při odpadu'),
-    (DeviceKind.noPassBoth, true, true, 'při přítahu i odpadu'),
+  contact(DeviceKind.coPass);
+  for (final (key, on, off) in [
+    (DeviceKind.noPass, true, false),
+    (DeviceKind.noPassRel, false, true),
+    (DeviceKind.noPassBoth, true, true),
   ]) {
     b
       ..contact(0)
@@ -304,56 +294,35 @@ void _contacts(_Builder b) {
       b
         ..line(2.4, -.2, 2.4, -2.4)
         ..arrow(2.4, -2.6, 0, -1, .9);
-    contact(key, 'Spínací kontakt s krátkým sepnutím $label');
+    contact(key);
   }
-  for (final (no, nc, co, on, off, label) in [
-    (
-      DeviceKind.noOn,
-      DeviceKind.ncOn,
-      DeviceKind.coOn,
-      true,
-      false,
-      'při přítahu',
-    ),
-    (
-      DeviceKind.noOff,
-      DeviceKind.ncOff,
-      DeviceKind.coOff,
-      false,
-      true,
-      'při odpadu',
-    ),
-    (
-      DeviceKind.noOnOff,
-      DeviceKind.ncOnOff,
-      DeviceKind.coOnOff,
-      true,
-      true,
-      'při přítahu i odpadu',
-    ),
+  for (final (no, nc, co, on, off) in [
+    (DeviceKind.noOn, DeviceKind.ncOn, DeviceKind.coOn, true, false),
+    (DeviceKind.noOff, DeviceKind.ncOff, DeviceKind.coOff, false, true),
+    (DeviceKind.noOnOff, DeviceKind.ncOnOff, DeviceKind.coOnOff, true, true),
   ]) {
     b
       ..contact(0)
       ..delay(_no, on, off)
       ..pair('17', '18');
-    contact(no, 'Spínací kontakt se zpožděním $label');
+    contact(no);
     b
       ..contact(0, nc: true)
       ..delay(1, on, off)
       ..pair('15', '16');
-    contact(nc, 'Rozpínací kontakt se zpožděním $label');
+    contact(nc);
     b
       ..changeover(timed: true)
       ..delay(1, on, off);
-    contact(co, 'Přepínací kontakt se zpožděním $label');
+    contact(co);
   }
-  for (final (kind, n, name) in [
-    (DeviceKind.contactor, 1, 'Jednopólový stykač'),
-    (DeviceKind.main3, 3, 'Třípólový stykač'),
-    (DeviceKind.main4, 4, 'Čtyřpólový stykač'),
-    (DeviceKind.main3Nc, 3, 'Třípólový stykač s rozpínacími kontakty'),
-    (DeviceKind.main3Trip, 3, 'Třípólový stykač se samočinným vypnutím'),
-    (DeviceKind.main3Semi, 3, 'Třípólový polovodičový stykač'),
+  for (final (kind, n) in [
+    (DeviceKind.contactor, 1),
+    (DeviceKind.main3, 3),
+    (DeviceKind.main4, 4),
+    (DeviceKind.main3Nc, 3),
+    (DeviceKind.main3Trip, 3),
+    (DeviceKind.main3Semi, 3),
   ]) {
     final nc = kind == DeviceKind.main3Nc;
     for (var i = 0; i < n; i++) {
@@ -376,7 +345,7 @@ void _contacts(_Builder b) {
         0,
       );
     b.poles(n);
-    contact(kind, name);
+    contact(kind);
   }
   b
     ..contact(0, nc: true)
@@ -384,462 +353,116 @@ void _contacts(_Builder b) {
     ..rect(-8, -1.5, -5, 1.5)
     ..poly([(-7.6, 1), (-7, 1), (-7, -1), (-6, -1), (-6, 1), (-5.4, 1)])
     ..pair('95', '96')
-    ..add(
-      DeviceKind.olNc,
-      'Rozpínací kontakt nadproudového relé',
-      SymbolCategory.contacts,
-      'F',
-    );
+    ..add(DeviceKind.olNc, SymbolCategory.contacts, 'F');
 }
 
 void _switches(_Builder b) {
-  void add(DeviceKind kind, String label, [String letter = 'S']) =>
-      b.add(kind, label, SymbolCategory.switches, letter);
-  for (final (kind, nc, op, latch, letter, name) in [
-    (
-      DeviceKind.manNo,
-      false,
-      _Operator.manual,
-      false,
-      'S',
-      'Ruční spínač, spínací',
-    ),
-    (
-      DeviceKind.manNc,
-      true,
-      _Operator.manual,
-      false,
-      'S',
-      'Ruční spínač, rozpínací',
-    ),
-    (
-      DeviceKind.manNoM,
-      false,
-      _Operator.manual,
-      true,
-      'S',
-      'Ruční spínač, spínací, s aretací',
-    ),
-    (
-      DeviceKind.manNcM,
-      true,
-      _Operator.manual,
-      true,
-      'S',
-      'Ruční spínač, rozpínací, s aretací',
-    ),
-    (
-      DeviceKind.pbNoM,
-      false,
-      _Operator.push,
-      true,
-      'S',
-      'Tlačítko, spínací, s aretací',
-    ),
-    (
-      DeviceKind.pbNcM,
-      true,
-      _Operator.push,
-      true,
-      'S',
-      'Tlačítko, rozpínací, s aretací',
-    ),
-    (
-      DeviceKind.pullNo,
-      false,
-      _Operator.pull,
-      false,
-      'S',
-      'Tahové tlačítko, spínací',
-    ),
-    (
-      DeviceKind.pullNc,
-      true,
-      _Operator.pull,
-      false,
-      'S',
-      'Tahové tlačítko, rozpínací',
-    ),
-    (
-      DeviceKind.pullNoM,
-      false,
-      _Operator.pull,
-      true,
-      'S',
-      'Tahové tlačítko, spínací, s aretací',
-    ),
-    (
-      DeviceKind.pullNcM,
-      true,
-      _Operator.pull,
-      true,
-      'S',
-      'Tahové tlačítko, rozpínací, s aretací',
-    ),
-    (
-      DeviceKind.keyNc,
-      true,
-      _Operator.key,
-      false,
-      'S',
-      'Klíčový spínač, rozpínací',
-    ),
-    (
-      DeviceKind.keyNoM,
-      false,
-      _Operator.key,
-      true,
-      'S',
-      'Klíčový spínač, spínací, s aretací',
-    ),
-    (
-      DeviceKind.keyNcM,
-      true,
-      _Operator.key,
-      true,
-      'S',
-      'Klíčový spínač, rozpínací, s aretací',
-    ),
-    (
-      DeviceKind.pbKeyNoM,
-      false,
-      _Operator.pushKey,
-      true,
-      'S',
-      'Tlačítko s klíčem, spínací, s aretací',
-    ),
-    (
-      DeviceKind.pbKeyNcM,
-      true,
-      _Operator.pushKey,
-      true,
-      'S',
-      'Tlačítko s klíčem, rozpínací, s aretací',
-    ),
-    (
-      DeviceKind.estopNo,
-      false,
-      _Operator.mushroom,
-      false,
-      'S',
-      'Nouzové zastavení, spínací',
-    ),
-    (
-      DeviceKind.estopTurnNo,
-      false,
-      _Operator.mushroomTurn,
-      true,
-      'S',
-      'Nouzové zastavení s odjištěním otočením, spínací',
-    ),
-    (
-      DeviceKind.estopTurnNc,
-      true,
-      _Operator.mushroomTurn,
-      true,
-      'S',
-      'Nouzové zastavení s odjištěním otočením, rozpínací',
-    ),
-    (
-      DeviceKind.estopPullNo,
-      false,
-      _Operator.mushroomPull,
-      true,
-      'S',
-      'Nouzové zastavení s odjištěním tahem, spínací',
-    ),
-    (
-      DeviceKind.estopPullNc,
-      true,
-      _Operator.mushroomPull,
-      true,
-      'S',
-      'Nouzové zastavení s odjištěním tahem, rozpínací',
-    ),
-    (
-      DeviceKind.estopKeyNo,
-      false,
-      _Operator.mushroomKey,
-      true,
-      'S',
-      'Nouzové zastavení s odjištěním klíčem, spínací',
-    ),
-    (
-      DeviceKind.estopKeyNc,
-      true,
-      _Operator.mushroomKey,
-      true,
-      'S',
-      'Nouzové zastavení s odjištěním klíčem, rozpínací',
-    ),
-    (
-      DeviceKind.selNoM,
-      false,
-      _Operator.turn,
-      true,
-      'S',
-      'Otočný přepínač, spínací, s aretací',
-    ),
-    (
-      DeviceKind.selNcM,
-      true,
-      _Operator.turn,
-      true,
-      'S',
-      'Otočný přepínač, rozpínací, s aretací',
-    ),
-    (
-      DeviceKind.footNo,
-      false,
-      _Operator.foot,
-      false,
-      'S',
-      'Nožní spínač, spínací',
-    ),
-    (
-      DeviceKind.footNc,
-      true,
-      _Operator.foot,
-      false,
-      'S',
-      'Nožní spínač, rozpínací',
-    ),
-    (
-      DeviceKind.counterSwNo,
-      false,
-      _Operator.counterSwitch,
-      false,
-      'S',
-      'Spínač čítače, spínací',
-    ),
-    (
-      DeviceKind.counterSwNc,
-      true,
-      _Operator.counterSwitch,
-      false,
-      'S',
-      'Spínač čítače, rozpínací',
-    ),
-    (
-      DeviceKind.thermoNo,
-      false,
-      _Operator.thermal,
-      false,
-      'B',
-      'Bimetalový spínač, spínací',
-    ),
-    (
-      DeviceKind.thermoNc,
-      true,
-      _Operator.thermal,
-      false,
-      'B',
-      'Bimetalový spínač, rozpínací',
-    ),
-    (
-      DeviceKind.pressureNc,
-      true,
-      _Operator.pressure,
-      false,
-      'B',
-      'Tlakový spínač, rozpínací',
-    ),
-    (
-      DeviceKind.flowNo,
-      false,
-      _Operator.flow,
-      false,
-      'B',
-      'Průtokový spínač kapaliny, spínací',
-    ),
-    (
-      DeviceKind.flowNc,
-      true,
-      _Operator.flow,
-      false,
-      'B',
-      'Průtokový spínač kapaliny, rozpínací',
-    ),
-    (
-      DeviceKind.gasflowNo,
-      false,
-      _Operator.gasFlow,
-      false,
-      'B',
-      'Průtokový spínač plynu, spínací',
-    ),
-    (
-      DeviceKind.gasflowNc,
-      true,
-      _Operator.gasFlow,
-      false,
-      'B',
-      'Průtokový spínač plynu, rozpínací',
-    ),
-    (
-      DeviceKind.levelNc,
-      true,
-      _Operator.level,
-      false,
-      'B',
-      'Plovákový spínač, rozpínací',
-    ),
-    (
-      DeviceKind.camNo,
-      false,
-      _Operator.cam,
-      false,
-      'B',
-      'Vačkový spínač, spínací',
-    ),
-    (
-      DeviceKind.camNc,
-      true,
-      _Operator.cam,
-      false,
-      'B',
-      'Vačkový spínač, rozpínací',
-    ),
-    (
-      DeviceKind.rollerNo,
-      false,
-      _Operator.roller,
-      false,
-      'B',
-      'Kladkový spínač, spínací',
-    ),
-    (
-      DeviceKind.rollerNc,
-      true,
-      _Operator.roller,
-      false,
-      'B',
-      'Kladkový spínač, rozpínací',
-    ),
-    (
-      DeviceKind.camprofNo,
-      false,
-      _Operator.camProfile,
-      false,
-      'B',
-      'Spínač ovládaný profilem vačky, spínací',
-    ),
-    (
-      DeviceKind.camprofNc,
-      true,
-      _Operator.camProfile,
-      false,
-      'B',
-      'Spínač ovládaný profilem vačky, rozpínací',
-    ),
-    (
-      DeviceKind.pushbuttonNo,
-      false,
-      _Operator.push,
-      false,
-      'S',
-      'Spínací tlačítko',
-    ),
-    (
-      DeviceKind.pushbuttonNc,
-      true,
-      _Operator.push,
-      false,
-      'S',
-      'Rozpínací tlačítko',
-    ),
-    (
-      DeviceKind.levelNo,
-      false,
-      _Operator.level,
-      false,
-      'B',
-      'Plovákový spínač, spínací',
-    ),
+  void add(DeviceKind kind, [String letter = 'S']) =>
+      b.add(kind, SymbolCategory.switches, letter);
+  for (final (kind, nc, op, latch, letter) in [
+    (DeviceKind.manNo, false, _Operator.manual, false, 'S'),
+    (DeviceKind.manNc, true, _Operator.manual, false, 'S'),
+    (DeviceKind.manNoM, false, _Operator.manual, true, 'S'),
+    (DeviceKind.manNcM, true, _Operator.manual, true, 'S'),
+    (DeviceKind.pbNoM, false, _Operator.push, true, 'S'),
+    (DeviceKind.pbNcM, true, _Operator.push, true, 'S'),
+    (DeviceKind.pullNo, false, _Operator.pull, false, 'S'),
+    (DeviceKind.pullNc, true, _Operator.pull, false, 'S'),
+    (DeviceKind.pullNoM, false, _Operator.pull, true, 'S'),
+    (DeviceKind.pullNcM, true, _Operator.pull, true, 'S'),
+    (DeviceKind.keyNc, true, _Operator.key, false, 'S'),
+    (DeviceKind.keyNoM, false, _Operator.key, true, 'S'),
+    (DeviceKind.keyNcM, true, _Operator.key, true, 'S'),
+    (DeviceKind.pbKeyNoM, false, _Operator.pushKey, true, 'S'),
+    (DeviceKind.pbKeyNcM, true, _Operator.pushKey, true, 'S'),
+    (DeviceKind.estopNo, false, _Operator.mushroom, false, 'S'),
+    (DeviceKind.estopTurnNo, false, _Operator.mushroomTurn, true, 'S'),
+    (DeviceKind.estopTurnNc, true, _Operator.mushroomTurn, true, 'S'),
+    (DeviceKind.estopPullNo, false, _Operator.mushroomPull, true, 'S'),
+    (DeviceKind.estopPullNc, true, _Operator.mushroomPull, true, 'S'),
+    (DeviceKind.estopKeyNo, false, _Operator.mushroomKey, true, 'S'),
+    (DeviceKind.estopKeyNc, true, _Operator.mushroomKey, true, 'S'),
+    (DeviceKind.selNoM, false, _Operator.turn, true, 'S'),
+    (DeviceKind.selNcM, true, _Operator.turn, true, 'S'),
+    (DeviceKind.footNo, false, _Operator.foot, false, 'S'),
+    (DeviceKind.footNc, true, _Operator.foot, false, 'S'),
+    (DeviceKind.counterSwNo, false, _Operator.counterSwitch, false, 'S'),
+    (DeviceKind.counterSwNc, true, _Operator.counterSwitch, false, 'S'),
+    (DeviceKind.thermoNo, false, _Operator.thermal, false, 'B'),
+    (DeviceKind.thermoNc, true, _Operator.thermal, false, 'B'),
+    (DeviceKind.pressureNc, true, _Operator.pressure, false, 'B'),
+    (DeviceKind.flowNo, false, _Operator.flow, false, 'B'),
+    (DeviceKind.flowNc, true, _Operator.flow, false, 'B'),
+    (DeviceKind.gasflowNo, false, _Operator.gasFlow, false, 'B'),
+    (DeviceKind.gasflowNc, true, _Operator.gasFlow, false, 'B'),
+    (DeviceKind.levelNc, true, _Operator.level, false, 'B'),
+    (DeviceKind.camNo, false, _Operator.cam, false, 'B'),
+    (DeviceKind.camNc, true, _Operator.cam, false, 'B'),
+    (DeviceKind.rollerNo, false, _Operator.roller, false, 'B'),
+    (DeviceKind.rollerNc, true, _Operator.roller, false, 'B'),
+    (DeviceKind.camprofNo, false, _Operator.camProfile, false, 'B'),
+    (DeviceKind.camprofNc, true, _Operator.camProfile, false, 'B'),
+    (DeviceKind.pushbuttonNo, false, _Operator.push, false, 'S'),
+    (DeviceKind.pushbuttonNc, true, _Operator.push, false, 'S'),
+    (DeviceKind.levelNo, false, _Operator.level, false, 'B'),
   ]) {
     b
       ..switchContact(nc)
       ..operatorMark(nc ? _nc : _no, op, latch: latch);
-    add(kind, name, letter);
+    add(kind, letter);
   }
 
   for (final nc in [false, true]) {
-    final label = nc ? 'rozpínací' : 'spínací';
     final blade = nc ? _nc : _no;
     b
       ..switchContact(nc)
       ..dash(blade, 0, -4, 0)
       ..poly([(-4, -1.5), (-5, -1.5), (-5, 1.5), (-6, 1.5)]);
-    add(nc ? DeviceKind.selNc : DeviceKind.sel, 'Otočný přepínač, $label');
+    add(nc ? DeviceKind.selNc : DeviceKind.sel);
     b
       ..switchContact(nc)
       ..dash(blade, 0, -4, 0)
       ..poly([(-4, -1.5), (-6, 0), (-4, 1.5)]);
-    add(
-      nc ? DeviceKind.limitNc : DeviceKind.limit,
-      'Polohový spínač, $label',
-      'B',
-    );
-    for (final (kind, name, active, latch) in [
-      (
-        nc ? DeviceKind.selNcPa : DeviceKind.selNoPa,
-        'diagram A',
-        [false, true],
-        false,
-      ),
-      (
-        nc ? DeviceKind.selNcPb : DeviceKind.selNoPb,
-        'diagram B',
-        [true, false],
-        false,
-      ),
-      (
-        nc ? DeviceKind.selNcMPd : DeviceKind.selNoMPd,
-        's aretací a diagramem poloh',
-        [false, true],
-        true,
-      ),
+    add(nc ? DeviceKind.limitNc : DeviceKind.limit, 'B');
+    for (final (kind, active, latch) in [
+      (nc ? DeviceKind.selNcPa : DeviceKind.selNoPa, [false, true], false),
+      (nc ? DeviceKind.selNcPb : DeviceKind.selNoPb, [true, false], false),
+      (nc ? DeviceKind.selNcMPd : DeviceKind.selNoMPd, [false, true], true),
     ]) {
       b
         ..switchContact(nc)
         ..operatorMark(blade, _Operator.turn, latch: latch)
         ..positions(-6, active);
-      add(kind, 'Otočný přepínač, $label, $name');
+      add(kind);
     }
-    for (final (kind, name, latches, active) in [
+    for (final (kind, latches, active) in [
       (
         nc ? DeviceKind.sel3NcSrOff : DeviceKind.sel3NoSrOff,
-        's návratem do vypnuté střední polohy',
         [false, true, false],
         [true, false, true],
       ),
       (
         nc ? DeviceKind.sel3NcRetOff : DeviceKind.sel3NoRetOff,
-        's aretací a návratem do vypnuté polohy',
         [false, true, true],
         [false, false, true],
       ),
       (
         nc ? DeviceKind.sel3NcMOff : DeviceKind.sel3NoMOff,
-        's aretací, střed vypnut',
         [true, true, true],
         [true, false, true],
       ),
       (
         nc ? DeviceKind.sel3NcSrMid : DeviceKind.sel3NoSrMid,
-        's návratem a aretací uprostřed',
         [false, true, false],
         [false, true, false],
       ),
       (
         nc ? DeviceKind.sel3NcSrMm : DeviceKind.sel3NoSrMm,
-        's návratem a aretací dvou poloh',
         [false, true, true],
         [false, true, true],
       ),
       (
         nc ? DeviceKind.sel3NcM : DeviceKind.sel3NoM,
-        's aretací',
         [true, true, true],
         [false, false, true],
       ),
@@ -857,7 +480,7 @@ void _switches(_Builder b) {
         }
       }
       b.positions(-12, active);
-      add(kind, 'Třípolohový přepínač, $label, $name');
+      add(kind);
     }
   }
 
@@ -866,46 +489,38 @@ void _switches(_Builder b) {
     ..dash(_nc, 0, -4, 0)
     ..line(-4, -1.8, -4, 1.8)
     ..arc(-4, 0, 1.8, 90, 270);
-  add(DeviceKind.estop, 'Nouzové zastavení, rozpínací');
+  add(DeviceKind.estop);
   b
     ..contact(0)
     ..dash(_no, 0, -5, 0)
     ..poly([(-5, 0), (-6.5, -1.5), (-8, 0), (-6.5, 1.5)], closed: true)
     ..pair('BN', 'BK');
-  add(DeviceKind.prox, 'Bezdotykový snímač, spínací', 'B');
+  add(DeviceKind.prox, 'B');
   b
     ..switchContact(false)
     ..dash(_no, 0, -4, 0)
     ..line(-4, 0, -6, 0)
     ..circle(-7, 0, 1)
     ..line(-5, 0, -5, 1);
-  add(DeviceKind.keyNo, 'Klíčový spínač, spínací');
+  add(DeviceKind.keyNo);
   for (final nc in [false, true]) {
     b
       ..switchContact(nc)
       ..dash(nc ? _nc : _no, 0, -4, 0)
       ..rect(-8, -1.5, -4, 1.5)
       ..text(-6, 0, nc ? 'θ' : 'p', 1.6);
-    add(
-      nc ? DeviceKind.tempNc : DeviceKind.pressureNo,
-      nc ? 'Teplotní spínač, rozpínací' : 'Tlakový spínač, spínací',
-      'B',
-    );
+    add(nc ? DeviceKind.tempNc : DeviceKind.pressureNo, 'B');
   }
-  for (final (kind, name, op) in [
-    (DeviceKind.coCam, 'Přepínač ovládaný vačkou', _Operator.cam),
-    (DeviceKind.coRoller, 'Přepínač ovládaný kladkou', _Operator.roller),
-    (
-      DeviceKind.coCamprof,
-      'Přepínač ovládaný profilem vačky',
-      _Operator.camProfile,
-    ),
-    (DeviceKind.coMan, 'Ruční přepínač', _Operator.manual),
+  for (final (kind, op) in [
+    (DeviceKind.coCam, _Operator.cam),
+    (DeviceKind.coRoller, _Operator.roller),
+    (DeviceKind.coCamprof, _Operator.camProfile),
+    (DeviceKind.coMan, _Operator.manual),
   ]) {
     b
       ..changeover()
       ..operatorMark(1, op);
-    add(kind, name, op == _Operator.manual ? 'S' : 'B');
+    add(kind, op == _Operator.manual ? 'S' : 'B');
   }
   b
     ..line(0, -4, 0, -2)
@@ -919,14 +534,14 @@ void _switches(_Builder b) {
     ..pin(4, -4, '2')
     ..pin(0, 4, '3')
     ..pin(4, 4, '4');
-  add(DeviceKind.coInter, 'Ruční křížový přepínač');
+  add(DeviceKind.coInter);
   b
     ..rect(-3, -1, 11, 6)
     ..line(-3, 6, 11, -1)
     ..row(-4, ['+', '-'], from: -1)
     ..text(1, 4, 'p', 1.8)
     ..text(8, 2, 'I', 1.8);
-  add(DeviceKind.transmitter, 'Měřicí převodník tlaku na proud', 'B');
+  add(DeviceKind.transmitter, 'B');
   b
     ..line(0, -4, 0, -3)
     ..rect(-1.2, -3, 1.2, 3)
@@ -935,9 +550,9 @@ void _switches(_Builder b) {
     ..line(-2.2, 2.6, 2.2, -2.6)
     ..text(2.6, 2.4, 'θ', 1.6, centered: false)
     ..pair('T1', 'T2');
-  add(DeviceKind.ptc, 'Termistor PTC', 'B');
+  add(DeviceKind.ptc, 'B');
 
-  for (final (keys, name, op, load, trip) in [
+  for (final (keys, op, load, trip) in [
     (
       [
         DeviceKind.disconnector,
@@ -945,7 +560,6 @@ void _switches(_Builder b) {
         DeviceKind.threePoleDisconnector,
         DeviceKind.isol4,
       ],
-      'odpojovač',
       null,
       false,
       false,
@@ -957,7 +571,6 @@ void _switches(_Builder b) {
         DeviceKind.isol3Lock,
         DeviceKind.isol4Lock,
       ],
-      'uzamykatelný odpojovač',
       _Operator.lock,
       false,
       false,
@@ -969,7 +582,6 @@ void _switches(_Builder b) {
         DeviceKind.swdisc3,
         DeviceKind.swdisc4,
       ],
-      'odpínač',
       null,
       true,
       false,
@@ -981,14 +593,12 @@ void _switches(_Builder b) {
         DeviceKind.swdisc3Trip,
         DeviceKind.swdisc4Trip,
       ],
-      'odpínač se samočinným vypnutím',
       null,
       true,
       true,
     ),
     (
       [DeviceKind.mainSw1, DeviceKind.mainSw2, DeviceKind.disc3],
-      'hlavní vypínač',
       _Operator.manual,
       false,
       false,
@@ -1000,7 +610,6 @@ void _switches(_Builder b) {
         DeviceKind.swdisc3Turn,
         DeviceKind.swdisc4Turn,
       ],
-      'otočný odpínač',
       _Operator.turn,
       true,
       false,
@@ -1026,26 +635,17 @@ void _switches(_Builder b) {
       }
       if (n > 1) b.dash(op == null ? _no : -5, 0, index * 8 + _no, 0);
       b.poles(n, neutral: n == 4);
-      add(
-        kind,
-        kind == DeviceKind.disconnector
-            ? 'Odpojovač'
-            : '${_poleNames[index]} $name',
-        'Q',
-      );
+      add(kind, 'Q');
     }
   }
 }
 
-const _poleNames = ['Jednopólový', 'Dvoupólový', 'Třípólový', 'Čtyřpólový'];
-
 void _protection(_Builder b) {
-  void add(DeviceKind kind, String name, [String prefix = 'F']) =>
-      b.add(kind, name, SymbolCategory.protection, prefix);
+  void add(DeviceKind kind, [String prefix = 'F']) =>
+      b.add(kind, SymbolCategory.protection, prefix);
   for (var i = 0; i < 4; i++) {
     final n = i + 1;
     final end = i * 8.0;
-    final poles = _poleNames[i];
     for (final thermal in [false, true]) {
       for (var j = 0; j < n; j++) {
         b
@@ -1064,7 +664,6 @@ void _protection(_Builder b) {
             DeviceKind.cb3Tm,
             DeviceKind.cb4Tm,
           ][i],
-          '$poles jistič s tepelnou a elektromagnetickou spouští',
           n >= 3 ? 'Q' : 'F',
         );
       } else {
@@ -1078,7 +677,6 @@ void _protection(_Builder b) {
             DeviceKind.threePoleBreaker,
             DeviceKind.cb4,
           ][i],
-          n == 1 ? 'Jistič' : '$poles jistič',
           n >= 3 ? 'Q' : 'F',
         );
       }
@@ -1094,7 +692,6 @@ void _protection(_Builder b) {
       ..poles(n, neutral: n == 4);
     add(
       [DeviceKind.rcd1, DeviceKind.rcd2, DeviceKind.rcd3, DeviceKind.rcd4][i],
-      '$poles proudový chránič',
     );
     if (n == 4) continue;
     for (var j = 0; j < n; j++) {
@@ -1112,11 +709,7 @@ void _protection(_Builder b) {
     } else {
       b.release(rotary: true);
     }
-    add(
-      [DeviceKind.mcb1, DeviceKind.mcb2, DeviceKind.mps3][i],
-      '$poles motorový spouštěč',
-      'Q',
-    );
+    add([DeviceKind.mcb1, DeviceKind.mcb2, DeviceKind.mps3][i], 'Q');
     for (final hbc in [false, true]) {
       for (var j = 0; j < n; j++) {
         final x = j * 8.0;
@@ -1129,30 +722,21 @@ void _protection(_Builder b) {
             ..line(x - 1.2, 1.8, x + 1.2, 1.8);
       }
       b.poles(n);
-      final name = '${poles.substring(0, poles.length - 1)}á';
       if (hbc) {
-        add(
-          [DeviceKind.fuseHbc1, DeviceKind.fuseHbc2, DeviceKind.fuseHbc3][i],
-          '$name výkonová pojistka nn (HBC)',
-        );
+        add([DeviceKind.fuseHbc1, DeviceKind.fuseHbc2, DeviceKind.fuseHbc3][i]);
       } else {
-        add(
-          [DeviceKind.fuse, DeviceKind.fuse2, DeviceKind.fuse3][i],
-          n == 1 ? 'Pojistka' : '$name pojistka',
-        );
+        add([DeviceKind.fuse, DeviceKind.fuse2, DeviceKind.fuse3][i]);
       }
     }
-    for (final (keys, name, bar, circle, motor) in [
+    for (final (keys, bar, circle, motor) in [
       (
         [DeviceKind.fuseSw1, DeviceKind.fuseSw2, DeviceKind.fuseSw3],
-        'pojistkový spínač',
         false,
         false,
         false,
       ),
       (
         [DeviceKind.fuseDisc1, DeviceKind.fuseDisc2, DeviceKind.fuseDisc3],
-        'pojistkový odpojovač',
         true,
         false,
         false,
@@ -1163,14 +747,12 @@ void _protection(_Builder b) {
           DeviceKind.fuseSwdisc2,
           DeviceKind.fuseSwdisc3,
         ],
-        'pojistkový odpínač',
         true,
         true,
         false,
       ),
       (
         [DeviceKind.fuseMcb1, DeviceKind.fuseMcb2, DeviceKind.fuseMcb3],
-        'pojistkový odpojovač s motorovým spouštěčem',
         true,
         false,
         true,
@@ -1190,7 +772,7 @@ void _protection(_Builder b) {
       } else {
         b.line(-5, -1.5, -5, 1.5);
       }
-      add(keys[i], '$poles $name', motor ? 'Q' : 'F');
+      add(keys[i], motor ? 'Q' : 'F');
     }
 
     b.rect(-2, -2.5, end + 2, 2.5);
@@ -1209,10 +791,7 @@ void _protection(_Builder b) {
         ]);
     }
     b.poles(n);
-    add(
-      [DeviceKind.ol1, DeviceKind.ol2, DeviceKind.ol3][i],
-      'Tepelné nadproudové relé $n P',
-    );
+    add([DeviceKind.ol1, DeviceKind.ol2, DeviceKind.ol3][i]);
     b
       ..rect(-3, -3, end + 3, 3)
       ..line(-3, 0, end + 3, 0);
@@ -1232,10 +811,7 @@ void _protection(_Builder b) {
         ..text(x, 1.5, 'I>', 1.5);
     }
     b.poles(n);
-    add(
-      [DeviceKind.olm1, DeviceKind.olm2, DeviceKind.olm3][i],
-      'Tepelné a elektromagnetické nadproudové relé $n P',
-    );
+    add([DeviceKind.olm1, DeviceKind.olm2, DeviceKind.olm3][i]);
   }
   for (final (kind, n, neutral) in [
     (DeviceKind.rcbo1n, 2, true),
@@ -1255,10 +831,7 @@ void _protection(_Builder b) {
       ..rect(-20, -1.5, -14, 1.5)
       ..text(-17, 0, 'IΔ', 1.6)
       ..poles(n, neutral: neutral);
-    add(
-      kind,
-      'Proudový chránič s jističem (RCBO) ${neutral ? '${n - 1}P+N' : '${n}P'}',
-    );
+    add(kind);
   }
   b
     ..line(0, -4, 0, -3)
@@ -1268,12 +841,12 @@ void _protection(_Builder b) {
     ..line(1, -.6, 2.4, -.6)
     ..poly([(-2.6, 3.4), (-1.6, 3.1), (-2.2, 2.4)], fill: true)
     ..pair('L', 'PE');
-  add(DeviceKind.spd, 'Svodič přepětí');
+  add(DeviceKind.spd);
   b
     ..line(0, -4, 0, 0)
     ..line(-3, 0, 3, 0)
     ..line(-2, 1.2, 2, 1.2)
     ..line(-1, 2.4, 1, 2.4)
     ..pin(0, -4, '1');
-  add(DeviceKind.earthElectrode, 'Zemnič', 'E');
+  add(DeviceKind.earthElectrode, 'E');
 }

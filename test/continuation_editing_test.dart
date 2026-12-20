@@ -187,7 +187,7 @@ void main() {
       await tester.pumpAndSettle();
       await selectNetwork(tester, 'RETURN · second-network');
       expect(
-        find.textContaining('Přepojení změní elektrickou síť'),
+        find.textContaining('Přepojení změní síť tohoto pokračovacího odkazu'),
         findsOneWidget,
       );
       await continuationClick(tester, 'Uložit');
@@ -215,7 +215,7 @@ void main() {
       await mountContinuations(tester, app, panel: true);
       await selectContinuation(tester, app);
       await tester.pumpAndSettle();
-      await continuationClick(tester, 'Další marker této sítě…');
+      await continuationClick(tester, 'Další pokračovací odkaz této sítě…');
       await tester.enterText(
         find.byKey(const ValueKey('continuation-picker-search')),
         'target-sheet',

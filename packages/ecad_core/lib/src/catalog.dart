@@ -26,23 +26,23 @@ class PortDefinition {
 }
 
 enum SymbolCategory {
-  coils('Cívky a relé'),
-  contacts('Kontakty'),
-  switches('Spínače a ovladače'),
-  sensors('Snímače'),
-  protection('Jištění a ochrany'),
-  loads('Spotřebiče a pohony'),
-  measuring('Měřicí přístroje'),
-  power('Zdroje a transformátory'),
-  terminals('Svorky'),
-  plugs('Konektory'),
-  plc('Vstupy a výstupy PLC'),
-  potentials('Potenciály a pokračování'),
-  passive('Pasivní součástky'),
-  semiconductors('Polovodiče');
+  coils,
+  contacts,
+  switches,
+  sensors,
+  protection,
+  loads,
+  measuring,
+  power,
+  terminals,
+  plugs,
+  plc,
+  potentials,
+  passive,
+  semiconductors;
 
-  const SymbolCategory(this.label);
-  final String label;
+  String labelFor(String language) => symbolLabel('category_$name', language);
+  String get label => labelFor(Languages.current);
 }
 
 sealed class SymbolPrimitive {
@@ -76,7 +76,6 @@ class SymbolText extends SymbolPrimitive {
 class SymbolDefinition extends SymbolGeometry {
   SymbolDefinition({
     required this.kind,
-    required this.label,
     required this.prefix,
     required this.category,
     required super.width,
@@ -89,7 +88,8 @@ class SymbolDefinition extends SymbolGeometry {
 
   static const strokeWidth = .9;
   final DeviceKind kind;
-  final String label;
+  String labelFor(String language) => symbolLabel(kind.name, language);
+  String get label => labelFor(Languages.current);
   final String prefix;
   final SymbolCategory category;
   final int? poles;
@@ -152,7 +152,7 @@ abstract final class SymbolCatalog {
     final port = geometryFor(device).portById(portId);
     if (port == null) {
       throw EcadException(
-        'Unknown port "$portId" on ${device.id}.',
+        Msg.unknownPortOn(portId, device.id),
         code: 'invalid_port',
       );
     }
@@ -260,9 +260,9 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
     id: newId('terminal'),
     designation: 'through',
   );
-  final function = ComponentFunction(
+  final function = ComponentFunction.fromSymbol(
     id: newId('function'),
-    name: kind == DeviceKind.terminal ? 'Průchozí svorka' : definition.label,
+    kind: kind,
     terminalIds: [terminal.id],
   );
   return (
@@ -303,7 +303,7 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
   final definition = definitionFor(kind);
   if (definition.isLogical)
     throw const EcadException(
-      'Use a continuation marker for a logical symbol.',
+      Msg.useAContinuationMarkerForALogical,
       code: 'logical_symbol',
     );
   final terminals = [
@@ -312,9 +312,9 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
     ))
       ComponentTerminal(id: newId('terminal'), designation: port.label),
   ];
-  final function = ComponentFunction(
+  final function = ComponentFunction.fromSymbol(
     id: newId('function'),
-    name: definition.label,
+    kind: kind,
     terminalIds: terminals.map((t) => t.id).toList(),
   );
   return (

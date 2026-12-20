@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart';
 import 'app/controller.dart';
+import 'services/interface_preferences.dart';
 import 'app/workspace.dart';
 import 'services/startup_options.dart';
 import 'services/desktop_window.dart';
@@ -12,6 +13,7 @@ SemanticsHandle? _webSemantics;
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  await InterfacePreferences.initializeLanguage();
   await DesktopWindow.initialize();
   if (kIsWeb) _webSemantics ??= SemanticsBinding.instance.ensureSemantics();
   final options = StartupOptions.parse(args, isWeb: kIsWeb);

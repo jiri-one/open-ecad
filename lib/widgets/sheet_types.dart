@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/theme.dart';
@@ -11,11 +12,11 @@ IconData sheetTypeIcon(SheetType type) => switch (type) {
 };
 
 String sheetTypeHint(SheetType type) => switch (type) {
-  SheetType.multiLine => 'Obvody se všemi vodiči a vývody přístrojů',
-  SheetType.singleLine => '1P · jedna čára zastupuje více vodičů',
-  SheetType.cabinetLayout => 'Fyzické umístění v mm a sdílené montážní pohledy',
-  SheetType.form => 'Tabulky a seznamy vyplňované ručně',
-  SheetType.billOfMaterials => 'Živý kusovník nebo seznam komponent z projektu',
+  SheetType.multiLine => l10n.circuitsWithAllWiresAndDeviceTerminals,
+  SheetType.singleLine => l10n.label1pASingleLineRepresentsMultipleConductors,
+  SheetType.cabinetLayout => l10n.physicalPlacementInMmAndSharedMounting,
+  SheetType.form => l10n.tablesAndListsFilledInManually,
+  SheetType.billOfMaterials => l10n.liveBillOfMaterialsOrComponentList,
 };
 
 /// Lowercase text without Czech diacritics, so searches work with any keyboard.

@@ -3,6 +3,7 @@ library;
 
 export 'src/assistant_actions.dart';
 export 'src/catalog.dart';
+export 'src/l10n/messages.dart';
 export 'src/commands.dart';
 export 'src/continuations.dart';
 export 'src/demo.dart';

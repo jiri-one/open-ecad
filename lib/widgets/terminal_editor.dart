@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
@@ -17,7 +18,7 @@ Future<void> chooseTerminalTool(
   final sides = await showTerminalSymbolDialog(
     context,
     initialSides: owner.terminalSides,
-    title: 'Vložit průchozí svorku',
+    title: l10n.insertFeedThroughTerminal,
     stripSelector: StatefulBuilder(
       builder:
           (context, refresh) => DropdownButtonFormField<String>(
@@ -25,11 +26,13 @@ Future<void> chooseTerminalTool(
             itemHeight: null,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: 'Svorkovnice',
+              labelText: l10n.terminalStripLabel,
               helperText:
                   strip == null
-                      ? 'Vznikne vložením první svorky.'
-                      : 'Číslo další svorky: ${nextTerminalNumber(project, strip!)}',
+                      ? l10n.createdWhenTheFirstTerminalIsInserted
+                      : l10n.nextTerminalNumber(
+                        nextTerminalNumber(project, strip!),
+                      ),
             ),
             items: [
               for (final existing in project.terminalStrips)
@@ -39,7 +42,7 @@ Future<void> chooseTerminalTool(
                 ),
               DropdownMenuItem(
                 value: '',
-                child: Text('Nová svorkovnice $newDesignation'),
+                child: Text(l10n.newTerminalStripWithDetails(newDesignation)),
               ),
             ],
             onChanged:
@@ -49,9 +52,7 @@ Future<void> chooseTerminalTool(
   );
   if (sides == null || !owner.isDocumentCurrent(generation)) return;
   if (owner.activeSheetId != sheetId || owner.project != project) {
-    owner.reportStatus(
-      'Projekt nebo list se změnil. Zvolte svorkovnici znovu.',
-    );
+    owner.reportLocalized(() => l10n.projectOrSheetChangedSelectTheTerminal);
     return;
   }
   owner.setTerminalTool(sides, strip: strip);
@@ -84,8 +85,7 @@ Future<bool?> editTerminalDirections(
               removed.contains(p.portId),
         ),
       )) {
-    owner.status =
-        'Připojený směr nelze odstranit. Nejprve odpojte jeho vodič.';
+    owner.statusText = () => l10n.cannotRemoveAConnectedDirectionDisconnectIts;
     return false;
   }
   return owner.updateDevice(
@@ -117,11 +117,11 @@ Future<String?> editTerminalStrip(
           builder:
               (context, refresh) => editorDialog(
                 context,
-                title: 'Svorkovnice',
+                title: l10n.terminalStripLabel,
                 error: error,
                 children: [
                   StructureFields(controller: structure),
-                  formField('Produktové označení (-)', local),
+                  formField(l10n.productDesignationLabel, local),
                   ListenableBuilder(
                     listenable: Listenable.merge([structure, local]),
                     builder:
@@ -132,13 +132,11 @@ Future<String?> editTerminalStrip(
                           ).full,
                         ),
                   ),
-                  const Text(
-                    'Logická skupina svorek. Do kusovníku nepřidává další kus.',
-                  ),
+                  Text(l10n.logicalTerminalGroupAddsNoExtraItem),
                 ],
                 save: () {
                   if (!owner.isDocumentCurrent(generation)) {
-                    refresh(() => error = 'Původní projekt již není otevřen.');
+                    refresh(() => error = l10n.originalProjectIsNoLongerOpen);
                     return;
                   }
                   final next = TerminalStrip(
@@ -148,11 +146,11 @@ Future<String?> editTerminalStrip(
                       localDesignation: local.text,
                     ),
                   );
-                  if (owner.execute([
+                  if (owner.executeEdit([
                     strip == null
                         ? AddTerminalStrip(next)
                         : UpdateTerminalStrip(next),
-                  ], 'Svorkovnice uložena')) {
+                  ], () => l10n.terminalStripSaved)) {
                     Navigator.pop(context, id);
                   } else {
                     refresh(() => error = owner.status);

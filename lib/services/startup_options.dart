@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
+
 class StartupOptions {
   const StartupOptions({this.projectPath, this.error});
   final String? projectPath;
@@ -8,9 +10,7 @@ class StartupOptions {
   factory StartupOptions.parse(List<String> args, {bool isWeb = false}) {
     if (args.isEmpty) return const StartupOptions();
     if (isWeb) {
-      return const StartupOptions(
-        error: '--project není dostupný ve webové aplikaci.',
-      );
+      return StartupOptions(error: l10n.projectIsUnavailableOnTheWeb);
     }
     final String path;
     if (args.length == 2 && args.first == '--project') {
@@ -18,16 +18,12 @@ class StartupOptions {
     } else if (args.length == 1 && args.first.startsWith('--project=')) {
       path = args.first.substring('--project='.length);
     } else {
-      return const StartupOptions(
-        error: 'Očekáván argument --project <cesta.oecad>.',
-      );
+      return StartupOptions(error: l10n.expectedArgumentProjectPathOecad);
     }
     if (path.trim().isEmpty ||
         path.startsWith('--') ||
         path.contains('\u0000')) {
-      return const StartupOptions(
-        error: 'Argument --project vyžaduje cestu k souboru.',
-      );
+      return StartupOptions(error: l10n.theProjectArgumentRequiresAFilePath);
     }
     return StartupOptions(projectPath: path);
   }

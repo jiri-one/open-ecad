@@ -1,3 +1,5 @@
+import '../l10n/language.dart';
+import '../l10n/generated/app_localizations.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -84,6 +86,9 @@ class _OpenEcadAppState extends State<OpenEcadApp> with WindowListener {
     builder:
         (context, _) => MaterialApp(
           title: 'Open ECAD',
+          locale: appLocale,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
           debugShowCheckedModeBanner: false,
           theme: buildEcadTheme(
             workspace.active.appearance,
@@ -116,14 +121,14 @@ class _OpenEcadAppState extends State<OpenEcadApp> with WindowListener {
                             children: [Spacer(), DesktopWindowControls()],
                           ),
                         ),
-                        const Expanded(
+                        Expanded(
                           child: Center(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(Icons.hourglass_top, size: 32),
                                 SizedBox(height: 16),
-                                Text('Otevírám projekt…'),
+                                Text(l10n.openingProject),
                               ],
                             ),
                           ),
@@ -158,12 +163,16 @@ class EditorWorkspace extends StatefulWidget {
 }
 
 enum _ToolGroup {
-  electrical('Elektro', Icons.electrical_services),
-  drawing('Kreslení', Icons.draw_outlined),
-  editing('Úpravy', Icons.edit_outlined);
+  electrical(Icons.electrical_services),
+  drawing(Icons.draw_outlined),
+  editing(Icons.edit_outlined);
 
-  const _ToolGroup(this.label, this.icon);
-  final String label;
+  const _ToolGroup(this.icon);
+  String get label => switch (this) {
+    electrical => l10n.electrical,
+    drawing => l10n.drawingLabel,
+    editing => l10n.editing,
+  };
   final IconData icon;
 }
 
@@ -189,7 +198,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     if (mounted) setState(() {});
   }
 
-  final promptFocus = FocusNode(debugLabel: 'Assistant input');
+  final promptFocus = FocusNode(debugLabel: l10n.assistantInput);
   bool showProject = true, showAssistant = true;
   late final localWorkspace =
       widget.workspace == null ? WorkspaceController(widget.controller) : null;
@@ -222,9 +231,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       };
       final discarded = <EditorController, EcadProject>{};
       if (documents.any((doc) => doc.ioBusy)) {
-        app.reportStatus(
-          'Probíhá práce se souborem. Okno zavřete po jejím dokončení.',
-        );
+        app.reportLocalized(() => l10n.aFileOperationIsInProgressClose);
         return;
       }
       final saved = await Future.wait(
@@ -269,27 +276,29 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       if (!ready()) return;
       await windowManager.destroy();
     } catch (error) {
-      if (mounted) app.reportStatus('Okno se nepodařilo zavřít: $error');
+      if (mounted) {
+        app.reportLocalized(
+          () => l10n.couldNotCloseTheWindow(errorText(error)),
+        );
+      }
     } finally {
       _closingWindow = false;
     }
   }
 
+  // The double-tap recognizer would delay activation on the first click.
+  final _tabInterval = WidgetsBinding.instance.samplingClock.stopwatch();
   SheetTab? _lastTabTap;
-  DateTime? _lastTabTapAt;
   void activateTab(SheetTab tab) {
-    final now = DateTime.now();
     final twice =
         _lastTabTap == tab &&
-        _lastTabTapAt != null &&
-        now.difference(_lastTabTapAt!).inMilliseconds < 350;
-    _lastTabTap = tab;
-    _lastTabTapAt = now;
+        _tabInterval.elapsed < const Duration(milliseconds: 350);
+    _lastTabTap = twice ? null : tab;
+    _tabInterval
+      ..reset()
+      ..start();
     workspace.activate(tab);
-    if (twice) {
-      _lastTabTap = null;
-      renameSheet();
-    }
+    if (twice && workspace.activeTab == tab) renameSheet();
   }
 
   void focusAssistant() {
@@ -349,9 +358,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       return;
     }
     if (edited.orientation != corner.orientation) {
-      owner.execute(
+      owner.executeEdit(
         [UpdateConnectionCorner(guard.sheetId, edited)],
-        'Upraven spojovací roh',
+        () => l10n.connectionCornerUpdated,
         expectedRevision: guard.revision,
       );
     }
@@ -434,11 +443,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   void continuationStale() {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Původní projekt, list nebo odkaz se změnil. Zopakujte akci z aktuálního výkresu.',
-        ),
-      ),
+      SnackBar(content: Text(l10n.theOriginalProjectSheetOrLinkChanged)),
     );
   }
 
@@ -457,8 +462,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       owner.project,
     ).targets(sheetId: guard.sheetId, markerId: markerId);
     if (targets.isEmpty) {
-      owner.reportStatus(
-        'Tento odkaz nemá protějšek. Přidejte další marker do stejné sítě.',
+      owner.reportLocalized(
+        () => l10n.noMatchingContinuationAddAnotherMarkerTo,
       );
       return;
     }
@@ -505,8 +510,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         markerId: destination.marker.id,
         zoom: changedSheet ? zoom : null,
       )) {
-        owner.reportStatus(
-          'Cíl ${fullPageDesignation(destination.sheet)} · ${continuationLocation(destination)} · kreslicí fokus',
+        owner.reportLocalized(
+          () => l10n.targetDrawingFocus(
+            fullPageDesignation(destination.sheet),
+            continuationLocation(destination),
+          ),
         );
         statusGeneration = owner.statusGeneration;
         // Reveal changes pan, layout and focus; only the following frame can supply the target.
@@ -534,9 +542,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               now.devicePixelRatio != target.devicePixelRatio) {
             return;
           }
-          owner.reportStatus(
-            'Cíl ${fullPageDesignation(destination.sheet)} · ${continuationLocation(destination)} · '
-            '${moved ? 'ukazatel myši na cíli' : 'kreslicí fokus; přesun ukazatele myši nepotvrzen'}',
+          owner.reportLocalized(
+            () => l10n.target(
+              fullPageDesignation(destination.sheet),
+              continuationLocation(destination),
+              moved
+                  ? l10n.mousePointerOnTarget
+                  : l10n.drawingFocusPointerMovementUnconfirmed,
+            ),
           );
         });
       }
@@ -571,9 +584,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     }
     workspace.openSheet(doc, doc.activeSheetId);
     if (doc.ioBusy) {
-      doc.reportStatus(
-        'Probíhá práce se souborem. Projekt zavřete po jejím dokončení.',
-      );
+      doc.reportLocalized(() => l10n.aFileOperationIsInProgressCloseLabel);
       return;
     }
     if (doc.autosaveError == null) return;
@@ -590,7 +601,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     final owner = app, sessionId = app.documentSessionId;
     final name = await editNameDialog(
       context,
-      title: 'Název projektu',
+      title: l10n.projectName,
       value: owner.project.name,
     );
     if (name != null && mounted && workspace.document(sessionId) == owner) {
@@ -603,7 +614,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     final sheet = owner.sheet;
     final name = await editNameDialog(
       context,
-      title: 'Název listu',
+      title: l10n.sheetName,
       value: sheet.name,
     );
     if (name != null &&
@@ -619,6 +630,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     final request = await showNewSheetDialog(
       context,
       initialType: type ?? owner.sheet.type,
+      documentLanguage: owner.project.documentLanguage,
     );
     if (request != null && mounted && workspace.document(sessionId) == owner) {
       owner.addSheet(
@@ -696,11 +708,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       if (!guard.current || owner.showingProposal) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Historie už nepatří aktuálnímu stavu dokumentu. Otevřete ji znovu.',
-              ),
-            ),
+            SnackBar(content: Text(l10n.thisHistoryIsOutOfDateOpen)),
           );
         }
         return;
@@ -929,9 +937,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                     Positioned.fill(
                                       child:
                                           workspace.activeTab == null
-                                              ? const Center(
+                                              ? Center(
                                                 child: Text(
-                                                  'Otevřete list ze stromu projektů',
+                                                  l10n.openASheetFromTheProjectTree,
                                                 ),
                                               )
                                               : app.sheet.type ==
@@ -1022,7 +1030,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                   onPlaceDevice:
                                                       app.placeDevice,
                                                   onPlacementError:
-                                                      app.reportStatus,
+                                                      app.reportLocalized,
                                                   previewWireInsertion:
                                                       app.previewWireInsertion,
                                                   onConnect: app.connect,
@@ -1080,7 +1088,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                               ),
                                               const SizedBox(width: 8),
                                               Text(
-                                                'NÁHLED NÁVRHU',
+                                                l10n.proposalPreview,
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   letterSpacing: 0.6,
@@ -1092,7 +1100,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                 onPressed:
                                                     app.toggleProposalPreview,
                                                 tooltip:
-                                                    'Zobrazit původní schéma',
+                                                    l10n.showOriginalSchematic,
                                                 icon: Icon(
                                                   Icons.close,
                                                   color: c.onAccent,
@@ -1131,8 +1139,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                           ),
                                           child: Text(
                                             app.mode == CanvasMode.wire
-                                                ? 'Klikněte na první a druhý připojovací bod'
-                                                : 'Klikněte do výkresu · ${keyboardShortcuts.value.labelFor(EditorCommand.cancelTool)} ukončí vkládání',
+                                                ? l10n
+                                                    .clickTheFirstAndSecondConnectionPoints
+                                                : l10n
+                                                    .clickInTheDrawingEndsInsertion(
+                                                      keyboardShortcuts.value
+                                                          .labelFor(
+                                                            EditorCommand
+                                                                .cancelTool,
+                                                          ),
+                                                    ),
                                             style: TextStyle(
                                               color: c.onAccent,
                                               fontSize: 12,
@@ -1159,7 +1175,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                   child: Row(
                                     children: [
                                       PanelTab(
-                                        label: 'Asistent',
+                                        label: l10n.assistant,
                                         icon: Icons.auto_awesome_outlined,
                                         selected:
                                             app.sidePanel ==
@@ -1170,7 +1186,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                             ),
                                       ),
                                       PanelTab(
-                                        label: 'Vlastnosti',
+                                        label: l10n.properties,
                                         icon: Icons.tune,
                                         selected:
                                             app.sidePanel ==
@@ -1290,45 +1306,45 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           if (width >= 680) ...[
             _barButton(
               Icons.undo,
-              '${actionLabel('Vrátit', EditorCommand.undo)}${app.undoLabel == null ? '' : '\n${app.undoLabel}'}',
+              '${actionLabel(l10n.undo, EditorCommand.undo)}${app.undoLabel == null ? '' : '\n${app.undoLabel}'}',
               app.canUndo ? undoEdit : null,
             ),
             _barButton(
               Icons.redo,
-              '${actionLabel('Obnovit', EditorCommand.redo)}${app.redoLabel == null ? '' : '\n${app.redoLabel}'}',
+              '${actionLabel(l10n.redo, EditorCommand.redo)}${app.redoLabel == null ? '' : '\n${app.redoLabel}'}',
               app.canRedo ? redoEdit : null,
             ),
-            _barButton(Icons.history, 'Historie úprav', editHistory),
+            _barButton(Icons.history, l10n.editHistory, editHistory),
           ],
           _toolbarDivider(c),
           _tool(
             Icons.near_me_outlined,
-            'Výběr',
+            l10n.labelSelect,
             EditorCommand.selectTool,
             CanvasMode.select,
           ),
           if (width >= 680)
             _tool(
               Icons.pan_tool_outlined,
-              'Posun',
+              l10n.pan,
               EditorCommand.panTool,
               CanvasMode.pan,
             ),
           if (mounting) ...[
             _barButton(
               Icons.view_quilt_outlined,
-              'Pohled a měřítko',
+              l10n.viewAndScale,
               () => editMountingView(context, app),
             ),
             _barButton(
               Icons.add_box_outlined,
-              'Umístit komponentu',
+              l10n.placeComponent,
               () => showMountPlacementDialog(context, app),
             ),
           ] else if (report)
             _barButton(
               Icons.table_chart_outlined,
-              'Vlastnosti reportu',
+              l10n.reportProperties,
               () => editSheetSettings(context, app),
             )
           else ...[
@@ -1345,26 +1361,26 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             DesktopWindow.dragArea(const SizedBox(width: 24, height: 40)),
           _barButton(
             Icons.content_paste,
-            actionLabel('Vložit ze schránky', EditorCommand.paste),
+            actionLabel(l10n.pasteFromClipboardLabel, EditorCommand.paste),
             pasteSelection,
           ),
           if (width >= 800)
             _barButton(
               Icons.search,
-              actionLabel('Příkazy', EditorCommand.commandPalette),
+              actionLabel(l10n.commands, EditorCommand.commandPalette),
               commandPalette,
             ),
           _barButton(
             Icons.vertical_split_outlined,
-            'Zobrazit projekt a knihovnu',
+            l10n.showProjectAndLibrary,
             () => setState(() => showProject = !showProject),
             selected: showProject,
           ),
-          _barButton(Icons.tune, 'Zobrazit vlastnosti', () {
+          _barButton(Icons.tune, l10n.showProperties, () {
             setState(() => showAssistant = true);
             app.setPanel(SidePanel.properties);
           }, selected: showAssistant && app.sidePanel == SidePanel.properties),
-          _barButton(Icons.auto_awesome_outlined, 'Zobrazit asistenta', () {
+          _barButton(Icons.auto_awesome_outlined, l10n.showAssistant, () {
             if (showAssistant && app.sidePanel == SidePanel.assistant) {
               setState(() => showAssistant = false);
             } else {
@@ -1376,7 +1392,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           if (width >= 680)
             _barButton(
               Icons.help_outline,
-              'Ovládání a klávesové zkratky',
+              l10n.controlsAndKeyboardShortcuts,
               () => showHelpDialog(context, shortcuts: keyboardShortcuts.value),
             ),
           const DesktopWindowControls(),
@@ -1387,7 +1403,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   }
 
   Widget _fileMenu() => PopupMenuButton<String>(
-    tooltip: 'Soubor',
+    tooltip: l10n.file,
     padding: EdgeInsets.zero,
     constraints: const BoxConstraints(minWidth: 280),
     offset: const Offset(0, 40),
@@ -1426,7 +1442,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           PopupMenuItem<String>(
             enabled: false,
             child: Tooltip(
-              message: app.fileName ?? 'Projekt v tomto zařízení',
+              message: app.fileName ?? l10n.projectOnThisDevice,
               child: Text(
                 app.project.name,
                 maxLines: 1,
@@ -1436,70 +1452,57 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             ),
           ),
           const PopupMenuDivider(),
-          const PopupMenuItem(value: 'new', child: Text('Nový projekt')),
+          PopupMenuItem(value: 'new', child: Text(l10n.newProject)),
           PopupMenuItem(
             value: 'open',
             enabled: !app.ioBusy,
             child: Text(
-              actionLabel('Otevřít projekt…', EditorCommand.openProject),
+              actionLabel(l10n.openProjectLabel, EditorCommand.openProject),
             ),
           ),
-          const PopupMenuItem(
-            value: 'recovery',
-            child: Text('Místní projekty…'),
-          ),
+          PopupMenuItem(value: 'recovery', child: Text(l10n.localProjects)),
           PopupMenuItem(
             value: 'importPdf',
             enabled: !app.ioBusy,
-            child: const Text('Importovat PDF jako grafiku…'),
+            child: Text(l10n.importPdfAsGraphics),
           ),
           PopupMenuItem(
             value: 'copyProject',
             enabled: !app.ioBusy,
             child: Text(
               actionLabel(
-                'Vytvořit kopii projektu…',
+                l10n.createProjectCopy,
                 EditorCommand.exportProjectCopy,
               ),
             ),
           ),
           if (app.canContinueLocally)
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'useLocal',
-              child: Text('Pokračovat v místním projektu'),
+              child: Text(l10n.continueWithLocalProject),
             ),
-          const PopupMenuItem(
-            value: 'rename',
-            child: Text('Přejmenovat projekt…'),
-          ),
-          const PopupMenuItem(
-            value: 'close',
-            child: Text('Zavřít aktivní projekt'),
-          ),
+          PopupMenuItem(value: 'rename', child: Text(l10n.renameProject)),
+          PopupMenuItem(value: 'close', child: Text(l10n.closeActiveProject)),
           const PopupMenuDivider(),
           PopupMenuItem(
             value: 'pdf',
             enabled: !app.ioBusy,
-            child: const Text('Exportovat všechny listy do PDF…'),
+            child: Text(l10n.exportAllSheetsToPdf),
           ),
           PopupMenuItem(
             value: 'svg',
             enabled: !app.ioBusy,
-            child: const Text('Exportovat aktuální list do SVG…'),
+            child: Text(l10n.exportCurrentSheetToSvgLabel),
           ),
           const PopupMenuDivider(),
-          const PopupMenuItem(
-            value: 'validate',
-            child: Text('Zkontrolovat projekt'),
-          ),
+          PopupMenuItem(value: 'validate', child: Text(l10n.validateProject)),
           PopupMenuItem(
             value: 'commands',
-            child: Text(actionLabel('Příkazy…', EditorCommand.commandPalette)),
+            child: Text(
+              actionLabel(l10n.commandsLabel, EditorCommand.commandPalette),
+            ),
           ),
-          const PopupMenuItem(
-            value: 'demo',
-            child: Text('Otevřít ukázkový projekt'),
-          ),
+          PopupMenuItem(value: 'demo', child: Text(l10n.openExampleProject)),
         ],
     child: const SizedBox(
       width: 32,
@@ -1509,7 +1512,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   );
 
   Widget _toolGroupMenu({bool showLabel = true}) => PopupMenuButton<Object>(
-    tooltip: 'Sada nástrojů',
+    tooltip: l10n.toolGroup,
     padding: EdgeInsets.zero,
     offset: const Offset(0, 36),
     onSelected: (value) {
@@ -1556,39 +1559,38 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           if (toolGroup == _ToolGroup.electrical) ...[
             PopupMenuItem(
               value: CanvasMode.wire,
-              child: Text(actionLabel('Vodič', EditorCommand.wireTool)),
+              child: Text(actionLabel(l10n.wire, EditorCommand.wireTool)),
             ),
             PopupMenuItem(
               value: 'continuation',
               enabled: electricalSheet(app.sheet),
-              child: const Text('Vložit pokračovací odkaz'),
+              child: Text(l10n.insertContinuation),
             ),
-            const PopupMenuItem(
-              value: 'follow',
-              child: Text('Přejít na protějšek'),
-            ),
-            const PopupMenuItem(
+            PopupMenuItem(value: 'follow', child: Text(l10n.goToCounterpart)),
+            PopupMenuItem(
               value: 'terminal',
-              child: Text('Svorka · 1–4 směry'),
+              child: Text(l10n.terminal14Directions),
             ),
             for (final orientation in CornerOrientation.values)
               PopupMenuItem(
                 value: orientation,
-                child: Text('Spojovací roh ${orientation.glyph}'),
+                child: Text(l10n.connectionCorner(orientation.glyph)),
               ),
           ],
           if (toolGroup == _ToolGroup.drawing) ...[
             PopupMenuItem(
               value: CanvasMode.drawLine,
-              child: Text(actionLabel('Čára', EditorCommand.lineTool)),
+              child: Text(actionLabel(l10n.line, EditorCommand.lineTool)),
             ),
             PopupMenuItem(
               value: CanvasMode.drawRectangle,
-              child: Text(actionLabel('Obdélník', EditorCommand.rectangleTool)),
+              child: Text(
+                actionLabel(l10n.rectangle, EditorCommand.rectangleTool),
+              ),
             ),
             PopupMenuItem(
               value: CanvasMode.drawText,
-              child: Text(actionLabel('Text', EditorCommand.textTool)),
+              child: Text(actionLabel(l10n.textTool, EditorCommand.textTool)),
             ),
           ],
           if (toolGroup == _ToolGroup.editing) ...[
@@ -1596,31 +1598,36 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               value: 'rotate',
               enabled:
                   app.selectedIds.isNotEmpty || app.mode == CanvasMode.corner,
-              child: Text(actionLabel('Otočit výběr', EditorCommand.rotate)),
+              child: Text(
+                actionLabel(l10n.rotateSelection, EditorCommand.rotate),
+              ),
             ),
             PopupMenuItem(
               value: 'duplicate',
               enabled: app.selectedIds.isNotEmpty,
               child: Text(
-                actionLabel('Duplikovat výběr', EditorCommand.duplicate),
+                actionLabel(l10n.duplicateSelection, EditorCommand.duplicate),
               ),
             ),
             PopupMenuItem(
               value: 'copy',
               enabled: app.selectedIds.isNotEmpty,
-              child: Text(actionLabel('Kopírovat výběr', EditorCommand.copy)),
+              child: Text(actionLabel(l10n.copySelection, EditorCommand.copy)),
             ),
             PopupMenuItem(
               value: 'paste',
               child: Text(
-                actionLabel('Vložit ze schránky', EditorCommand.paste),
+                actionLabel(l10n.pasteFromClipboardLabel, EditorCommand.paste),
               ),
             ),
             PopupMenuItem(
               value: 'delete',
               enabled: app.selectedIds.isNotEmpty,
               child: Text(
-                actionLabel('Odstranit výběr', EditorCommand.deleteSelection),
+                actionLabel(
+                  l10n.deleteSelection,
+                  EditorCommand.deleteSelection,
+                ),
               ),
             ),
             PopupMenuItem(
@@ -1628,15 +1635,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               enabled: _canEditSelection,
               child: Text(
                 actionLabel(
-                  'Upravit vybraný objekt',
+                  l10n.editSelectedObject,
                   EditorCommand.editProperties,
                 ),
               ),
             ),
-            const PopupMenuItem(
-              value: 'history',
-              child: Text('Historie úprav'),
-            ),
+            PopupMenuItem(value: 'history', child: Text(l10n.editHistory)),
           ],
         ],
     child: Container(
@@ -1670,24 +1674,24 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     _ToolGroup.electrical => [
       _tool(
         Icons.polyline_outlined,
-        'Vodič',
+        l10n.wire,
         EditorCommand.wireTool,
         CanvasMode.wire,
       ),
       _barButton(
         Icons.arrow_forward,
-        'Vložit pokračovací odkaz',
+        l10n.insertContinuation,
         electricalSheet(app.sheet) ? startContinuation : null,
         selected: app.mode == CanvasMode.continuation,
       ),
       _barButton(
         Icons.subdirectory_arrow_right,
-        actionLabel('Přejít na protějšek', EditorCommand.followContinuation),
+        actionLabel(l10n.goToCounterpart, EditorCommand.followContinuation),
         followSelectedContinuation,
       ),
       _barButton(
         Icons.radio_button_unchecked,
-        'Svorka · 1–4 směry',
+        l10n.terminal14Directions,
         () => chooseTerminalTool(context, app),
         selected:
             app.mode == CanvasMode.place &&
@@ -1697,7 +1701,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         width: 30,
         height: 30,
         child: PopupMenuButton<CornerOrientation>(
-          tooltip: 'Spojovací roh',
+          tooltip: l10n.connectionCornerLabel,
           padding: EdgeInsets.zero,
           icon: Icon(
             Icons.turn_right,
@@ -1713,7 +1717,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                 for (final orientation in CornerOrientation.values)
                   PopupMenuItem(
                     value: orientation,
-                    child: Text('Spojovací roh ${orientation.glyph}'),
+                    child: Text(l10n.connectionCorner(orientation.glyph)),
                   ),
               ],
         ),
@@ -1722,19 +1726,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     _ToolGroup.drawing => [
       _tool(
         Icons.horizontal_rule,
-        'Čára',
+        l10n.line,
         EditorCommand.lineTool,
         CanvasMode.drawLine,
       ),
       _tool(
         Icons.crop_square,
-        'Obdélník',
+        l10n.rectangle,
         EditorCommand.rectangleTool,
         CanvasMode.drawRectangle,
       ),
       _tool(
         Icons.text_fields,
-        'Text',
+        l10n.textTool,
         EditorCommand.textTool,
         CanvasMode.drawText,
       ),
@@ -1742,29 +1746,29 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     _ToolGroup.editing => [
       _barButton(
         Icons.rotate_right,
-        actionLabel('Otočit výběr', EditorCommand.rotate),
+        actionLabel(l10n.rotateSelection, EditorCommand.rotate),
         app.selectedIds.isEmpty && app.mode != CanvasMode.corner
             ? null
             : app.rotateSelection,
       ),
       _barButton(
         Icons.copy_all_outlined,
-        actionLabel('Duplikovat výběr', EditorCommand.duplicate),
+        actionLabel(l10n.duplicateSelection, EditorCommand.duplicate),
         app.selectedIds.isEmpty ? null : app.duplicateSelection,
       ),
       _barButton(
         Icons.content_copy,
-        actionLabel('Kopírovat výběr', EditorCommand.copy),
+        actionLabel(l10n.copySelection, EditorCommand.copy),
         app.selectedIds.isEmpty ? null : copySelection,
       ),
       _barButton(
         Icons.delete_outline,
-        actionLabel('Odstranit výběr', EditorCommand.deleteSelection),
+        actionLabel(l10n.deleteSelection, EditorCommand.deleteSelection),
         app.selectedIds.isEmpty ? null : app.deleteSelection,
       ),
       _barButton(
         Icons.edit_outlined,
-        actionLabel('Upravit vybraný objekt', EditorCommand.editProperties),
+        actionLabel(l10n.editSelectedObject, EditorCommand.editProperties),
         _canEditSelection ? editSelectedDevice : null,
       ),
     ],
@@ -1774,7 +1778,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     width: 30,
     height: 30,
     child: PopupMenuButton<String>(
-      tooltip: 'Nastavení programu',
+      tooltip: l10n.applicationSettings,
       padding: EdgeInsets.zero,
       icon: const Icon(Icons.settings_outlined, size: 18),
       onSelected: (value) {
@@ -1799,22 +1803,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       },
       itemBuilder:
           (_) => [
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'typography',
-              child: Text('Písmo rozhraní…'),
+              child: Text(l10n.interfacePreferencesMenu),
             ),
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'keyboard',
-              child: Text('Klávesové zkratky…'),
+              child: Text(l10n.keyboardShortcuts),
             ),
-            const PopupMenuItem(
-              value: 'cursor',
-              child: Text('Kreslicí kurzor…'),
-            ),
+            PopupMenuItem(value: 'cursor', child: Text(l10n.drawingCursor)),
             CheckedPopupMenuItem(
               value: 'grid',
               checked: app.showGrid,
-              child: const Text('Zobrazit mřížku'),
+              child: Text(l10n.showGrid),
             ),
             const PopupMenuDivider(),
             for (final appearance in EcadAppearance.values)
@@ -1867,7 +1868,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       children: [
         _pageButton(
           Icons.chevron_left,
-          actionLabel('Předchozí list', EditorCommand.previousSheet),
+          actionLabel(l10n.previousSheet, EditorCommand.previousSheet),
           workspace.adjacentSheet(-1) == null || app.ioBusy
               ? null
               : () {
@@ -1878,7 +1879,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         ),
         _pageButton(
           Icons.chevron_right,
-          actionLabel('Následující list', EditorCommand.nextSheet),
+          actionLabel(l10n.nextSheet, EditorCommand.nextSheet),
           workspace.adjacentSheet(1) == null || app.ioBusy
               ? null
               : () {
@@ -1968,8 +1969,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                         ),
                                         EcadIconButton(
                                           icon: Icons.close,
-                                          label:
-                                              'Zavřít tab ${fullPageDesignation(sheet)}',
+                                          label: l10n.closeTab(
+                                            fullPageDesignation(sheet),
+                                          ),
                                           onPressed:
                                               () => workspace.closeTab(tab),
                                           size: 26,
@@ -1993,7 +1995,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                 ),
           ),
         ),
-        _barButton(Icons.add, 'Přidat list', addSheet),
+        _barButton(Icons.add, l10n.addSheetLabel, addSheet),
       ],
     ),
   );
@@ -2013,7 +2015,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     children: [
       EcadIconButton(
         icon: Icons.remove,
-        label: 'Oddálit',
+        label: l10n.zoomOut,
         onPressed: app.viewport.zoomOut,
         size: 25,
         iconSize: 16,
@@ -2035,14 +2037,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       ),
       EcadIconButton(
         icon: Icons.add,
-        label: 'Přiblížit',
+        label: l10n.zoomIn,
         onPressed: app.viewport.zoomIn,
         size: 25,
         iconSize: 16,
       ),
       EcadIconButton(
         icon: Icons.fit_screen,
-        label: actionLabel('Celý list', EditorCommand.fitSheet),
+        label: actionLabel(l10n.fitSheet, EditorCommand.fitSheet),
         onPressed: app.viewport.fit,
         size: 25,
         iconSize: 16,
@@ -2076,8 +2078,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         if (app.sheet.sourcePage != null) ...[
           const SizedBox(width: 8),
           Tooltip(
-            message:
-                'Grafika z PDF · ${app.sheet.graphics.length} objektů · elektrické vazby nejsou obnovené',
+            message: l10n.pdfGraphicsObjectsElectricalConnectionsNotRestored(
+              app.sheet.graphics.length,
+            ),
             child: Icon(Icons.info_outline, size: 14, color: c.muted),
           ),
         ],
@@ -2093,8 +2096,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           const SizedBox(width: 12),
           Text(
             app.sheet.graphics.isEmpty
-                ? '${app.sheet.devices.length} přístrojů · ${AutoConnect.wires(app.sheet).length} vodičů'
-                : '${app.sheet.graphics.length} grafických objektů · ${app.selectedIds.length} vybráno',
+                ? l10n.devicesWires(
+                  app.sheet.devices.length,
+                  AutoConnect.wires(app.sheet).length,
+                )
+                : l10n.graphicObjectsSelected(
+                  app.sheet.graphics.length,
+                  app.selectedIds.length,
+                ),
             style: const TextStyle(fontSize: 12),
           ),
           const SizedBox(width: 12),
@@ -2136,7 +2145,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         ),
         if (app.autosaveError != null || app.autosaveWarning != null)
           IconButton(
-            tooltip: 'Zkusit automatické uložení znovu',
+            tooltip: l10n.retryAutosave,
             visualDensity: VisualDensity.compact,
             iconSize: 16,
             onPressed: app.retryAutosave,
@@ -2163,7 +2172,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Kontrola projektu · ${app.diagnostics.length}',
+                    l10n.projectValidationWithDetails(app.diagnostics.length),
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -2172,7 +2181,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                 ),
                 EcadIconButton(
                   icon: Icons.close,
-                  label: 'Zavřít kontrolu',
+                  label: l10n.closeValidation,
                   onPressed: app.hideDiagnostics,
                   size: 25,
                   iconSize: 16,
@@ -2184,9 +2193,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           Expanded(
             child:
                 app.diagnostics.isEmpty
-                    ? const Center(
+                    ? Center(
                       child: Text(
-                        'Struktura projektu je v pořádku. Kontrola neposuzuje návrh elektrické instalace.',
+                        l10n.projectStructureIsValidValidationDoesNot,
                         style: TextStyle(fontSize: 13),
                       ),
                     )

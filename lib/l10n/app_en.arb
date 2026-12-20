@@ -1,0 +1,2666 @@
+{
+  "@@locale": "en",
+  "language": "Interface language",
+  "languageName": "English",
+  "systemLanguage": "Use system language",
+  "documentLanguage": "Document language",
+  "languageSaveFailed": "Could not save language.",
+  "billOfMaterials": "Bill of materials",
+  "noChanges": "No changes",
+  "newProject": "New project",
+  "ready": "Ready",
+  "saving": "Saving…",
+  "localCommands": "Local commands",
+  "projectOpened": "Project opened",
+  "localProjectOpened": "Local project opened",
+  "couldNotOpenAtStartup": "Could not open at startup{startupProjectPath}: {error}",
+  "@couldNotOpenAtStartup": {
+    "placeholders": {
+      "startupProjectPath": {
+        "type": "Object"
+      },
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotRecoverTheWorkingCopy": "Could not recover the working copy: {error}",
+  "@couldNotRecoverTheWorkingCopy": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "selectShiftAddsToTheSelection": "Select · Shift adds to the selection",
+  "connectionCornerClickTheGridUseRotate": "Connection corner {glyph} · click the grid, use Rotate to change orientation",
+  "@connectionCornerClickTheGridUseRotate": {
+    "placeholders": {
+      "glyph": {
+        "type": "Object"
+      }
+    }
+  },
+  "wireSelectTerminalsClickBetweenThemTo": "Wire · select terminals, click between them to add waypoints",
+  "continuationClickAPositionInTheDrawing": "Continuation · click a position in the drawing",
+  "panDragTheDrawing": "Pan · drag the drawing",
+  "clickInTheDrawing": "{label} · click in the drawing",
+  "@clickInTheDrawing": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "lineDragBetweenTheEndpoints": "Line · drag between the endpoints",
+  "rectangleDragToSize": "Rectangle · drag to size",
+  "textClickInTheDrawingAndEdit": "Text · click in the drawing and edit its properties",
+  "switchingSheetsCancelledYourRequestEnterIt": "Switching sheets cancelled your request. Enter it again.",
+  "proposalDiscarded": "Proposal discarded",
+  "closeThePreviewOrApplyTheProposed": "Close the preview or apply the proposed changes first",
+  "saveError": "Save error",
+  "autosaveFailed": "Autosave failed: {error}",
+  "@autosaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "savedToFileLocalCopyFailed": "Saved to file. Local copy failed: {warning}",
+  "@savedToFileLocalCopyFailed": {
+    "placeholders": {
+      "warning": {
+        "type": "Object"
+      }
+    }
+  },
+  "savedToFile": "Saved to file",
+  "savedLocally": "Saved locally",
+  "saved": "Saved",
+  "autosaved": "Autosaved",
+  "changeUndone": "Change undone",
+  "changeRedone": "Change redone",
+  "historyStepCount": "{operation} · steps: {count}",
+  "@historyStepCount": {
+    "placeholders": {
+      "operation": {
+        "type": "Object"
+      },
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "redone": "Redone",
+  "undone": "Undone",
+  "stepCountExceedsTheAvailableHistory": "Step count exceeds the available history.",
+  "moveDevices": "Move devices",
+  "moveSelection": "Move selection",
+  "graphicsInserted": "Graphics inserted",
+  "graphicPropertiesUpdated": "Graphic properties updated",
+  "insertedSymbol": "Inserted: {value}",
+  "@insertedSymbol": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "terminalInserted": "Terminal {full}:{number} inserted",
+  "@terminalInserted": {
+    "placeholders": {
+      "full": {
+        "type": "Object"
+      },
+      "number": {
+        "type": "Object"
+      }
+    }
+  },
+  "insertOnWire": "{label} into wire",
+  "@insertOnWire": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "connectionCornerInserted": "Connection corner inserted",
+  "wireConnected": "Wire connected",
+  "anAutomaticConnectionCannotBeDeletedAs": "An automatic connection cannot be deleted as a manual wire.",
+  "wireRemoved": "Wire removed",
+  "selectionRemoved": "Selection removed",
+  "selectionRotated90": "Selection rotated 90°",
+  "devicePropertiesUpdated": "Device properties updated",
+  "mainDeviceFunctionChanged": "Main device function changed",
+  "targetXY": "Target {sheet} · {destination} · X {x} / Y {y}",
+  "@targetXY": {
+    "placeholders": {
+      "sheet": {
+        "type": "Object"
+      },
+      "destination": {
+        "type": "Object"
+      },
+      "x": {
+        "type": "Object"
+      },
+      "y": {
+        "type": "Object"
+      }
+    }
+  },
+  "projectRenamed": "Project renamed",
+  "sheetRenamed": "Sheet renamed",
+  "sheetType": "Sheet type: {label}",
+  "@sheetType": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "theProjectFrameDoesNotFitThe": "The project frame does not fit the available paper sizes.",
+  "newSheetAdded": "New sheet added · {label}",
+  "@newSheetAdded": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "selectionCopiedToClipboard": "Selection copied to clipboard",
+  "copyFailed": "Copy failed: {error}",
+  "@copyFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "pasteSelectionMoveToPositionClickTo": "Paste selection · move to position, click to paste",
+  "pasteFailed": "Paste failed: {error}",
+  "@pasteFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "pasteFromClipboard": "Paste from clipboard",
+  "systemClipboardUnavailable": "System clipboard unavailable.",
+  "selectionDuplicated": "Selection duplicated",
+  "articleSaved": "Article saved",
+  "componentSaved": "Component saved",
+  "newPhysicalComponentCreated": "New physical component created",
+  "sheetPropertiesSaved": "Sheet properties saved",
+  "structureBranchRenamed": "Structure branch renamed",
+  "sheetRemovedComponentsRetained": "Sheet removed, components retained",
+  "sheetOrderChanged": "Sheet order changed",
+  "aTerminalHasOneConductiveFunctionUse": "A terminal has one conductive function. Use a terminal symbol.",
+  "useTheTerminalToolForAFeed": "Use the Terminal tool for a feed-through terminal. An existing block retains its electrical function.",
+  "genericBlock": "Generic block",
+  "theOriginalElectricalFunctionNoLongerExists": "The original electrical function no longer exists.",
+  "theTerminalCountDoesNotMatchThe": "The terminal count does not match the symbol. Use a generic block or a new function.",
+  "anotherComponentViewInserted": "Another component view inserted",
+  "continuationInserted": "Continuation inserted",
+  "mountingViewSaved": "Mounting view saved",
+  "componentPlacedInMm": "Component placed in mm",
+  "mountingPositionUpdated": "Mounting position updated",
+  "exampleProjectOpened": "Example project opened",
+  "newProjectCreated": "New project created",
+  "openCancelled": "Open cancelled",
+  "openingPostponedBecauseTheProjectChangedDuring": "Opening postponed because the project changed during file selection",
+  "pdfImportReport": "PDF import report",
+  "pdfConvertedSheetsGraphicsWithoutElectricalConnections": "PDF converted · sheets: {length} · graphics without electrical connections",
+  "@pdfConvertedSheetsGraphicsWithoutElectricalConnections": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "openFailed": "Open failed: {error}",
+  "@openFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "recoveryFailed": "Recovery failed: {error}",
+  "@recoveryFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "projectSavedOnThisDevice": "Project saved on this device",
+  "couldNotSaveLocalCopy": "Could not save local copy: {error}",
+  "@couldNotSaveLocalCopy": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "projectCopyCreated": "Project copy created",
+  "copyCancelled": "Copy cancelled",
+  "couldNotCreateCopy": "Could not create copy: {error}",
+  "@couldNotCreateCopy": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "preparingPdf": "Preparing PDF…",
+  "preparingSvg": "Preparing SVG…",
+  "exportCancelled": "Export cancelled",
+  "exportComplete": "Exported: {value}",
+  "@exportComplete": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "exportFailed": "Export failed: {error}",
+  "@exportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "projectStructureIsValid": "Project structure is valid",
+  "validation": "Validation: {diagnosticCounts}",
+  "@validation": {
+    "placeholders": {
+      "diagnosticCounts": {
+        "type": "Object"
+      }
+    }
+  },
+  "errorsWarnings": "errors: {errors} · warnings: {warnings}{info}",
+  "@errorsWarnings": {
+    "placeholders": {
+      "errors": {
+        "type": "Object"
+      },
+      "warnings": {
+        "type": "Object"
+      },
+      "info": {
+        "type": "Object"
+      }
+    }
+  },
+  "infoCount": " · information: {info}",
+  "@infoCount": {
+    "placeholders": {
+      "info": {
+        "type": "Object"
+      }
+    }
+  },
+  "validationComplete": "Validation complete: {diagnosticCounts}.",
+  "@validationComplete": {
+    "placeholders": {
+      "diagnosticCounts": {
+        "type": "Object"
+      }
+    }
+  },
+  "moreResultsInTheValidationPanel": "More results in the validation panel: {length}.",
+  "@moreResultsInTheValidationPanel": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "validationChecksDocumentStructureAndConnectionsIt": "Validation checks document structure and connections. It does not assess electrical safety.",
+  "settingsActiveForThisSession": "Settings active for this session",
+  "theProjectChangedDuringPreparationRepeatThe": "The project changed during preparation. Repeat the request on the current version.",
+  "proposalDeferredBecauseTheProjectChanged": "Proposal deferred because the project changed",
+  "projectValidation": "Project validation",
+  "commandProcessed": "Command processed",
+  "proposalReadyForReview": "Proposal ready for review",
+  "couldNotProcessCommand": "Could not process command. {error}",
+  "@couldNotProcessCommand": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "assistantRequestFailed": "Assistant request failed",
+  "assistantApplied": "Done. {label}. You can undo the entire change in one step.",
+  "@assistantApplied": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "projectUpdated": "Project updated",
+  "proposalDeferred": "Proposal deferred",
+  "editConnectionCorner": "Edit connection corner",
+  "xYDragInTheDrawingTo": "X {x} · Y {y} · drag in the drawing to reposition",
+  "@xYDragInTheDrawingTo": {
+    "placeholders": {
+      "x": {
+        "type": "Object"
+      },
+      "y": {
+        "type": "Object"
+      }
+    }
+  },
+  "cornerOrientation": "Corner orientation",
+  "cancel": "Cancel",
+  "save": "Save",
+  "name": "Name",
+  "saveName": "Save name",
+  "newSheet": "New sheet",
+  "sheetTypeLabel": "SHEET TYPE",
+  "sheetName": "Sheet name",
+  "insertBlankTable": "Insert blank table",
+  "genericHeaderAndRowsForManualEntry": "Generic header and rows for manual entry, without project data.",
+  "createSheet": "Create sheet",
+  "couldNotSaveProject": "Could not save project",
+  "autosaveFailedForContinueEditingOrCreate": "Autosave failed for “{value}”. Continue editing or create a copy. Closing now keeps saved local copies and discards any remaining changes.",
+  "@autosaveFailedForContinueEditingOrCreate": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "continueEditing": "Continue editing",
+  "closeAnyway": "Close anyway",
+  "createACopyAndClose": "Create a copy and close",
+  "assistantConnection": "Assistant connection",
+  "localCommandsWorkWithoutAModelConnect": "Local commands work without a model. Connect your own Ollama server for free-form requests.",
+  "useAnOllamaModel": "Use an Ollama model",
+  "theConnectionStartsWhenYouSendA": "The connection starts when you send a request.",
+  "serverAddress": "Server address",
+  "installedModelName": "Installed model name",
+  "theServerReceivesYourRequestSelectionAnd": "The server receives your request, selection and up to 200 occurrences on this sheet with component and terminal data. Component notes stay local. The same rules apply to proposals and manual edits. This application does not download the model automatically.",
+  "applySettings": "Apply settings",
+  "editHistory": "Edit history",
+  "copySelection": "Copy selection",
+  "pasteFromClipboardLabel": "Paste from clipboard",
+  "createProjectCopy": "Create project copy…",
+  "openProject": "Open project",
+  "enterAssistantCommand": "Enter assistant command",
+  "selectDevices": "Select devices",
+  "connectDevicesWithAWire": "Connect devices with a wire",
+  "fitSheetToWindow": "Fit sheet to window",
+  "insertContinuation": "Insert continuation",
+  "goToMatchingContinuation": "Go to matching continuation",
+  "selectionProperties": "Selection properties",
+  "undoLastChange": "Undo last change{undoLabel}",
+  "@undoLastChange": {
+    "placeholders": {
+      "undoLabel": {
+        "type": "Object"
+      }
+    }
+  },
+  "redoChange": "Redo change{redoLabel}",
+  "@redoChange": {
+    "placeholders": {
+      "redoLabel": {
+        "type": "Object"
+      }
+    }
+  },
+  "addSheet": "Add sheet…",
+  "newSheetWithDetails": "New sheet · {label}…",
+  "@newSheetWithDetails": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "currentSheetType": "Current sheet type: {label}",
+  "@currentSheetType": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "validateProject": "Validate project",
+  "exportPdf": "Export PDF",
+  "exportCurrentSheetToSvg": "Export current sheet to SVG",
+  "insertTerminal": "Insert terminal…",
+  "insert": "Insert {value}",
+  "@insert": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "theme": "Theme: {label}",
+  "@theme": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "searchCommands": "Search commands…",
+  "enterRunsTheFirstResultEscCloses": "Enter runs the first result · Esc closes the menu",
+  "openEcadControls": "Open ECAD controls",
+  "drawing": "Drawing",
+  "doubleClickObjectOrLinkPropertiesScroll": "Double-click — object or link properties\nScroll — zoom around pointer\nDouble-click wheel — centre entire sheet\nMiddle/right drag — pan\nShift + click — extend selection\nRight-click sheet or tab — sheet options\nCtrl/Cmd + click sheet — open in new tab",
+  "currentKeyboardShortcuts": "Current keyboard shortcuts",
+  "noShortcut": "No shortcut",
+  "addAMotorBranchInsertBreakerQf2": "“Add a motor branch”\n“Insert breaker QF2”\n“Duplicate selection 3x”\n“Rename selection to KM2”\n“Validate project”",
+  "prototype01OpenProjectFormatGpl": "Prototype 0.1 · Open project format · GPL-3.0-or-later",
+  "gotIt": "Got it",
+  "highContrastWhite": "High contrast white",
+  "highContrastBlack": "High contrast black",
+  "colour": "Colour",
+  "openingProject": "Opening project…",
+  "electrical": "Electrical",
+  "drawingLabel": "Drawing",
+  "editing": "Editing",
+  "assistantInput": "Assistant input",
+  "aFileOperationIsInProgressClose": "A file operation is in progress. Close the window once it finishes.",
+  "couldNotCloseTheWindow": "Could not close the window: {error}",
+  "@couldNotCloseTheWindow": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "connectionCornerUpdated": "Connection corner updated",
+  "theOriginalProjectSheetOrLinkChanged": "The original project, sheet or link changed. Repeat the action from the current drawing.",
+  "noMatchingContinuationAddAnotherMarkerTo": "No matching continuation. Add another marker to the same net.",
+  "targetDrawingFocus": "Target {sheet} · {destination} · drawing focus",
+  "@targetDrawingFocus": {
+    "placeholders": {
+      "sheet": {
+        "type": "Object"
+      },
+      "destination": {
+        "type": "Object"
+      }
+    }
+  },
+  "target": "Target {sheet} · {destination} · {value}",
+  "@target": {
+    "placeholders": {
+      "sheet": {
+        "type": "Object"
+      },
+      "destination": {
+        "type": "Object"
+      },
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "mousePointerOnTarget": "mouse pointer on target",
+  "drawingFocusPointerMovementUnconfirmed": "drawing focus, pointer movement unconfirmed",
+  "aFileOperationIsInProgressCloseLabel": "A file operation is in progress. Close the project once it finishes.",
+  "projectName": "Project name",
+  "thisHistoryIsOutOfDateOpen": "This history is out of date. Open it again.",
+  "openASheetFromTheProjectTree": "Open a sheet from the project tree",
+  "proposalPreview": "PROPOSAL PREVIEW",
+  "showOriginalSchematic": "Show original schematic",
+  "clickTheFirstAndSecondConnectionPoints": "Click the first and second connection points",
+  "clickInTheDrawingEndsInsertion": "Click in the drawing · {cancelTool} ends insertion",
+  "@clickInTheDrawingEndsInsertion": {
+    "placeholders": {
+      "cancelTool": {
+        "type": "Object"
+      }
+    }
+  },
+  "assistant": "Assistant",
+  "properties": "Properties",
+  "undo": "Undo",
+  "redo": "Redo",
+  "labelSelect": "Select",
+  "pan": "Pan",
+  "viewAndScale": "View and scale",
+  "placeComponent": "Place component",
+  "reportProperties": "Report properties",
+  "commands": "Commands",
+  "showProjectAndLibrary": "Show project and library",
+  "showProperties": "Show properties",
+  "showAssistant": "Show assistant",
+  "controlsAndKeyboardShortcuts": "Controls and keyboard shortcuts",
+  "file": "File",
+  "projectOnThisDevice": "Project on this device",
+  "openProjectLabel": "Open project…",
+  "localProjects": "Local projects…",
+  "importPdfAsGraphics": "Import PDF as graphics…",
+  "continueWithLocalProject": "Continue with local project",
+  "renameProject": "Rename project…",
+  "closeActiveProject": "Close active project",
+  "exportAllSheetsToPdf": "Export all sheets to PDF…",
+  "exportCurrentSheetToSvgLabel": "Export current sheet to SVG…",
+  "commandsLabel": "Commands…",
+  "openExampleProject": "Open example project",
+  "toolGroup": "Tool group",
+  "wire": "Wire",
+  "goToCounterpart": "Go to counterpart",
+  "terminal14Directions": "Terminal · 1–4 directions",
+  "connectionCorner": "Connection corner {glyph}",
+  "@connectionCorner": {
+    "placeholders": {
+      "glyph": {
+        "type": "Object"
+      }
+    }
+  },
+  "line": "Line",
+  "rectangle": "Rectangle",
+  "textTool": "Text",
+  "rotateSelection": "Rotate selection",
+  "duplicateSelection": "Duplicate selection",
+  "deleteSelection": "Delete selection",
+  "editSelectedObject": "Edit selected object",
+  "connectionCornerLabel": "Connection corner",
+  "applicationSettings": "Application settings",
+  "interfacePreferencesMenu": "Interface language and font…",
+  "keyboardShortcuts": "Keyboard shortcuts…",
+  "drawingCursor": "Drawing cursor…",
+  "showGrid": "Show grid",
+  "previousSheet": "Previous sheet",
+  "nextSheet": "Next sheet",
+  "closeTab": "Close tab {sheet}",
+  "@closeTab": {
+    "placeholders": {
+      "sheet": {
+        "type": "Object"
+      }
+    }
+  },
+  "addSheetLabel": "Add sheet",
+  "zoomOut": "Zoom out",
+  "zoomIn": "Zoom in",
+  "fitSheet": "Fit sheet",
+  "pdfGraphicsObjectsElectricalConnectionsNotRestored": "PDF graphics · objects: {length} · electrical connections not restored",
+  "@pdfGraphicsObjectsElectricalConnectionsNotRestored": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "devicesWires": "Devices: {length} · wires: {length2}",
+  "@devicesWires": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "length2": {
+        "type": "Object"
+      }
+    }
+  },
+  "graphicObjectsSelected": "Graphic objects: {length} · selected: {length2}",
+  "@graphicObjectsSelected": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "length2": {
+        "type": "Object"
+      }
+    }
+  },
+  "retryAutosave": "Retry autosave",
+  "projectValidationWithDetails": "Project validation · {length}",
+  "@projectValidationWithDetails": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "closeValidation": "Close validation",
+  "projectStructureIsValidValidationDoesNot": "Project structure is valid. Validation does not assess electrical design.",
+  "pdfImportCancelledBecauseTheDocumentOr": "PDF import cancelled because the document or displayed sheet changed.",
+  "localChangesWereNotRestoredBecauseThe": "Local changes were not restored because the file is open. Close this project before restoring local changes.",
+  "layoutWarnings": "Layout warnings",
+  "close": "Close",
+  "mountingViewNotConfigured": "Mounting view not configured",
+  "configureMountingView": "Configure mounting view",
+  "schematicCanvas": "Schematic canvas",
+  "clickToInsertIntoWire": "Click to insert into wire",
+  "occupiedChooseAClearPosition": "OCCUPIED · Choose a clear position",
+  "clickToInsertToCancel": "Click to insert · {cancelTool} to cancel",
+  "@clickToInsertToCancel": {
+    "placeholders": {
+      "cancelTool": {
+        "type": "Object"
+      }
+    }
+  },
+  "severalWiresMeetHereSelectATerminal": "Several wires meet here. Select a terminal.",
+  "severalTerminalsShareThisPointChooseAnother": "Several terminals share this point. Choose another terminal.",
+  "aWireCanHaveAtMostWaypoints": "A wire can have at most {maxWaypoints} waypoints.",
+  "@aWireCanHaveAtMostWaypoints": {
+    "placeholders": {
+      "maxWaypoints": {
+        "type": "Object"
+      }
+    }
+  },
+  "severalWiresMeetHereSelectTheWire": "Several wires meet here. Select the wire elsewhere.",
+  "readOnlyPreviewClickToSelectA": "Read-only preview. Click to select a device. Scroll to zoom, drag with {temporaryPan} to pan.",
+  "@readOnlyPreviewClickToSelectA": {
+    "placeholders": {
+      "temporaryPan": {
+        "type": "Object"
+      }
+    }
+  },
+  "doubleClickOrUseToEditThe": "Double-click or use {editProperties} to edit the selected object. Use {followContinuation} to go to its counterpart and {fitSheet} to fit the sheet. Scroll to zoom. Drag with {temporaryPan} to pan. Use Wire to connect points. Press {cancelTool} to cancel the current action.",
+  "@doubleClickOrUseToEditThe": {
+    "placeholders": {
+      "editProperties": {
+        "type": "Object"
+      },
+      "followContinuation": {
+        "type": "Object"
+      },
+      "fitSheet": {
+        "type": "Object"
+      },
+      "temporaryPan": {
+        "type": "Object"
+      },
+      "cancelTool": {
+        "type": "Object"
+      }
+    }
+  },
+  "continuationTargetDrawingFocus": "Continuation target · drawing focus",
+  "noTarget": "→ no target",
+  "clickToInsert": "CLICK TO INSERT",
+  "insertIntoWire": "INSERT INTO WIRE",
+  "vectorDrawing": "Vector drawing",
+  "image": "Image",
+  "selectGraphicElement": "Select graphic element",
+  "selectDevice": "Select device",
+  "enterACommandOf1To4": "Enter a command of 1 to 4,000 characters.",
+  "localRenamingWorksOnTheSelectedDevice": "Local renaming works on the selected device. Use “Rename selection to KM2”.",
+  "tryRenameSelectionToKm2": "Try “Rename selection to KM2”.",
+  "choose1To20Copies": "Choose 1 to 20 copies.",
+  "specifyBothEndpointsForExampleInsertFuse": "Specify both endpoints, for example “Insert fuse into wire between -Q1:2 and -K1:1”.",
+  "theModelReturnedNoUsableProposal": "The model returned no usable proposal: {error}",
+  "@theModelReturnedNoUsableProposal": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "aProposalMustInclude1To20": "A proposal must include 1 to 20 operations.",
+  "connectTerminals": "Connect terminals",
+  "insertIntoWireLabel": "Insert into wire",
+  "insertDevice": "Insert device",
+  "motorBranch": "Motor branch",
+  "renameDevice": "Rename device",
+  "enterUndoRedoAndValidationSeparately": "Enter undo, redo and validation separately.",
+  "unsupportedOperation": "Unsupported operation: {op}.",
+  "@unsupportedOperation": {
+    "placeholders": {
+      "op": {
+        "type": "Object"
+      }
+    }
+  },
+  "proposalExceedsTheLimitOfChanges": "Proposal exceeds the limit of {maxCommands} changes.",
+  "@proposalExceedsTheLimitOfChanges": {
+    "placeholders": {
+      "maxCommands": {
+        "type": "Object"
+      }
+    }
+  },
+  "undoTheLastProjectChange": "Undo the last project change.",
+  "redoTheLastUndoneChange": "Redo the last undone change.",
+  "checkDesignationsAndElectricalConnections": "Check designations and electrical connections.",
+  "changesReadyReviewThePreviewAndConfirm": "Changes ready: {length}. Review the preview and confirm to apply.",
+  "@changesReadyReviewThePreviewAndConfirm": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "assistantCommand": "Assistant command",
+  "noProposalAvailable": "No proposal available",
+  "theLocalParserDoesNotRecogniseThis": "The local parser does not recognise this command. Try “Add breaker QF2”, “Create motor branch”, “Duplicate selection 3x”, “Rename selection to KM2”, “Delete selection” or “Validate project”. Free-form requests require a connected Ollama model.",
+  "couldNotGenerateAUniqueDesignation": "Could not generate a unique designation.",
+  "insertIntoWireAt": "Insert {value} into wire {target} – {target2} at ({x}, {y}).",
+  "@insertIntoWireAt": {
+    "placeholders": {
+      "target": {
+        "type": "Object"
+      },
+      "target2": {
+        "type": "Object"
+      },
+      "value": {
+        "type": "Object"
+      },
+      "x": {
+        "type": "Object"
+      },
+      "y": {
+        "type": "Object"
+      }
+    }
+  },
+  "enterTheTerminalDesignationAsX97": "Enter the terminal designation as X9:7 in the current structure.",
+  "corner": "corner {cornerId}",
+  "@corner": {
+    "placeholders": {
+      "cornerId": {
+        "type": "Object"
+      }
+    }
+  },
+  "bothTerminalsAlreadyBelongToNet": "Both terminals already belong to net {first}.",
+  "@bothTerminalsAlreadyBelongToNet": {
+    "placeholders": {
+      "first": {
+        "type": "Object"
+      }
+    }
+  },
+  "netsAndWillBeJoined": "Nets [{first}] and [{second}] will be joined.",
+  "@netsAndWillBeJoined": {
+    "placeholders": {
+      "first": {
+        "type": "Object"
+      },
+      "second": {
+        "type": "Object"
+      }
+    }
+  },
+  "selectADeviceInTheDrawingFirst": "Select a device in the drawing first.",
+  "theSelectionIsOutOfDateSelect": "The selection is out of date. Select the devices again.",
+  "selectExactlyOneDeviceToRename": "Select exactly one device to rename.",
+  "copiesExceedTheLimitOfChangesReduce": "Copies exceed the limit of {maxCommands} changes. Reduce the copy count or selection.",
+  "@copiesExceedTheLimitOfChangesReduce": {
+    "placeholders": {
+      "maxCommands": {
+        "type": "Object"
+      }
+    }
+  },
+  "minimise": "Minimise",
+  "restoreWindow": "Restore window",
+  "maximise": "Maximise",
+  "closeWindow": "Close window",
+  "device": "Device {tooltip}",
+  "@device": {
+    "placeholders": {
+      "tooltip": {
+        "type": "Object"
+      }
+    }
+  },
+  "terminal": "Terminal",
+  "blockWithTerminals": "Block with terminals",
+  "w": "W {width}",
+  "@w": {
+    "placeholders": {
+      "width": {
+        "type": "Object"
+      }
+    }
+  },
+  "h": "H {height}",
+  "@h": {
+    "placeholders": {
+      "height": {
+        "type": "Object"
+      }
+    }
+  },
+  "d": "D {depth}",
+  "@d": {
+    "placeholders": {
+      "depth": {
+        "type": "Object"
+      }
+    }
+  },
+  "deviceWithoutDesignation": "Device without designation",
+  "description": "Description: {text}",
+  "@description": {
+    "placeholders": {
+      "text": {
+        "type": "Object"
+      }
+    }
+  },
+  "symbol": "Symbol: {symbol}",
+  "@symbol": {
+    "placeholders": {
+      "symbol": {
+        "type": "Object"
+      }
+    }
+  },
+  "function": "Function: {function}",
+  "@function": {
+    "placeholders": {
+      "function": {
+        "type": "Object"
+      }
+    }
+  },
+  "article": "Article: {text}",
+  "@article": {
+    "placeholders": {
+      "text": {
+        "type": "Object"
+      }
+    }
+  },
+  "manufacturer": "Manufacturer: {text}",
+  "@manufacturer": {
+    "placeholders": {
+      "text": {
+        "type": "Object"
+      }
+    }
+  },
+  "model": "Model: {text}",
+  "@model": {
+    "placeholders": {
+      "text": {
+        "type": "Object"
+      }
+    }
+  },
+  "dimensionsMm": "Dimensions: {value} mm",
+  "@dimensionsMm": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "referenceViewWithoutElectricalConnections": "Reference view without electrical connections",
+  "textExceedsTheFrameField": "Text exceeds the frame field: {value}.",
+  "@textExceedsTheFrameField": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "sheet": "Sheet {number}: {error}",
+  "@sheet": {
+    "placeholders": {
+      "number": {
+        "type": "Object"
+      },
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotPrepareFrameTextShortenField": "Could not prepare frame text ({code}). Shorten field values or template text.",
+  "@couldNotPrepareFrameTextShortenField": {
+    "placeholders": {
+      "code": {
+        "type": "Object"
+      }
+    }
+  },
+  "objectsOutsideTheUsableFrameAreaCheck": "Objects outside the usable frame area: {length}. Check for overlap with the drawing.",
+  "@objectsOutsideTheUsableFrameAreaCheck": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotSaveDrawingCursorSettings": "Could not save drawing cursor settings.",
+  "openEcadFrameTemplate": "Open ECAD frame template",
+  "templateExceeds1Mib": "Template exceeds 1 MiB.",
+  "projectChangedReopenSettings": "Project changed. Reopen settings.",
+  "couldNotSaveFontSize": "Could not save font size.",
+  "project": "Project",
+  "commandPalette": "Command palette",
+  "messageAssistant": "Message assistant",
+  "undoChange": "Undo change",
+  "redoChangeLabel": "Redo change",
+  "selectAll": "Select all",
+  "cancelCurrentAction": "Cancel current action",
+  "tools": "Tools",
+  "navigation": "Navigation",
+  "fitEntireSheet": "Fit entire sheet",
+  "panWhileKeyIsHeld": "Pan while key is held",
+  "invalidKey": "Invalid key.",
+  "aShortcutCanOnlyBelongToOne": "A shortcut can only belong to one command.",
+  "couldNotSaveKeyboardShortcuts": "Could not save keyboard shortcuts.",
+  "surface00Mm": "Surface 0 × 0 mm",
+  "surfaceMm": "Surface {width} × {height} mm",
+  "@surfaceMm": {
+    "placeholders": {
+      "width": {
+        "type": "Object"
+      },
+      "height": {
+        "type": "Object"
+      }
+    }
+  },
+  "inferredSheetTypes": "Sheet types were inferred from PDF bookmark names for {classified} of {total, plural, one{1 sheet} other{{total} sheets}}. The others default to {value}. Change the type in sheet properties.",
+  "@inferredSheetTypes": {
+    "placeholders": {
+      "classified": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "labelImport": "Import · {value}",
+  "@labelImport": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "currentProject": "Current project · {value}",
+  "@currentProject": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "theSelectedObjectIsMissingFromThe": "The selected object is missing from the original page.",
+  "onlyNewlyConvertedPdfPagesCanBe": "Only newly converted PDF pages can be fitted.",
+  "chooseAFrameTemplate": "Choose a frame template.",
+  "pdfConverterIsNotInstalledSeeDocs": "PDF converter is not installed. See docs/pdf-import.md for installation instructions.",
+  "pdfConversionTimedOut": "PDF conversion timed out.",
+  "pdfConversionFailed": "PDF conversion failed.",
+  "theConverterDidNotProduceAProject": "The converter did not produce a project within the size limit.",
+  "notoSansReplacesAFontFromThe": "Noto Sans replaces a font from the original PDF. Check the appearance of the text.",
+  "pythonIsUnavailableForPdfConversionSee": "Python is unavailable for PDF conversion. See docs/pdf-import.md for installation instructions.",
+  "importPdfsInTheDesktopAppOn": "Import PDFs in the desktop app. On the web, open the converted .oecad file.",
+  "sheetToExportDoesNotExist": "Sheet to export does not exist.",
+  "couldNotLoadEmbeddedPngForExport": "Could not load embedded PNG for export.",
+  "noCounterpart": "no counterpart",
+  "missingDimensionsForAPlacedComponent": "Missing dimensions for a placed component.",
+  "invalidWorkingCopyFileReference": "Invalid working copy file reference.",
+  "fileChangedOutsideTheApplicationOrNo": "File changed outside the application or no longer exists: {path}. The local project is preserved. Create a project copy in another file.",
+  "@fileChangedOutsideTheApplicationOrNo": {
+    "placeholders": {
+      "path": {
+        "type": "Object"
+      }
+    }
+  },
+  "openEcadProject": "Open ECAD project",
+  "thisFileBelongsToAnOpenProject": "This file belongs to an open project. Choose another file for the copy.",
+  "cannotPreserveFilePermissions": "Cannot preserve file permissions: {stderr}",
+  "@cannotPreserveFilePermissions": {
+    "placeholders": {
+      "stderr": {
+        "type": "Object"
+      }
+    }
+  },
+  "projectExceedsThe128MibLimit": "Project exceeds the 128 MiB limit.",
+  "projectIsUnavailableOnTheWeb": "--project is unavailable on the web.",
+  "pdfExceedsThe128MibLimit": "PDF exceeds the 128 MiB limit.",
+  "projectExceedsThe128MibAutosaveLimit": "Project exceeds the 128 MiB autosave limit.",
+  "workingCopyIsDamagedOrUnsupported": "Working copy is damaged or unsupported.",
+  "invalidLocalProjectHeader": "Invalid local project header.",
+  "headerDoesNotMatchTheLocalProject": "Header does not match the local project.",
+  "olderWorkingCopyUnsupportedItRemainsUnchanged": "Older working copy unsupported. It remains unchanged in local storage.",
+  "workingCopyMissing": "Working copy missing.",
+  "projectChangedInAnotherWindowContinueIn": "Project changed in another window. Continue in a new local copy.",
+  "invalidProjectIdentifier": "Invalid project identifier.",
+  "localProjectIsDamaged": "Local project is damaged.",
+  "invalidLocalProjectVersion": "Invalid local project version.",
+  "couldNotSaveProjectLabel": "Could not save project.",
+  "couldNotDeleteProject": "Could not delete project.",
+  "ollamaAddressMustBeAnHttpS": "Ollama address must be an HTTP(S) URL without a password, query or fragment.",
+  "enterAValidOllamaModelName": "Enter a valid Ollama model name.",
+  "incompleteArticlesNoArticleUnspecifiedQuantities": "Incomplete articles: {incomplete} · No article: {withoutArticle} · Unspecified quantities: {unknown}",
+  "@incompleteArticlesNoArticleUnspecifiedQuantities": {
+    "placeholders": {
+      "incomplete": {
+        "type": "Object"
+      },
+      "withoutArticle": {
+        "type": "Object"
+      },
+      "unknown": {
+        "type": "Object"
+      }
+    }
+  },
+  "reportColumnIsTooNarrow": "Report column is too narrow.",
+  "componentList": "Component list",
+  "theUsableFrameAreaIsTooSmall": "The usable frame area is too small for the report.",
+  "noItems": "No items.",
+  "rowContinued": "Row {index} - continued",
+  "@rowContinued": {
+    "placeholders": {
+      "index": {
+        "type": "Object"
+      }
+    }
+  },
+  "rowContinuesOnTheNextPage": "Row {index} continues on the next page",
+  "@rowContinuesOnTheNextPage": {
+    "placeholders": {
+      "index": {
+        "type": "Object"
+      }
+    }
+  },
+  "noTargetLabel": "no target",
+  "reference": "Reference",
+  "alsoSelectTheParentComponentThatIncludes": "Also select the parent component that includes this item.",
+  "selectionExceedsThe2MibClipboardLimit": "Selection exceeds the 2 MiB clipboard limit.",
+  "clipboardDoesNotContainASupportedOpen": "Clipboard does not contain a supported Open ECAD selection (version 1).",
+  "clipboardDataIsTooComplex": "Clipboard data is too complex.",
+  "invalidDocumentGenerationOnClipboard": "Invalid document generation on clipboard.",
+  "clipboard": "Clipboard",
+  "clipboardSupports1To500ObjectsIncluding": "Clipboard supports 1 to 500 objects including internal wires.",
+  "invalidClipboardPosition": "Invalid clipboard position.",
+  "graphicsExceedTheClipboardLimit2Mib": "Graphics exceed the clipboard limit (2 MiB or 10,000 segments).",
+  "selectedImagesExceedTheTotalLimitOf": "Selected images exceed the total limit of 16 megapixels.",
+  "clipboardContainsUnrelatedDependenciesOrPrivateNotes": "Clipboard contains unrelated dependencies or private notes.",
+  "copyExceedsTheLimitOfChangesReduce": "Copy exceeds the limit of {maxCommands} changes. Reduce the selection.",
+  "@copyExceedsTheLimitOfChangesReduce": {
+    "placeholders": {
+      "maxCommands": {
+        "type": "Object"
+      }
+    }
+  },
+  "clipboardSupportsSchematicsAndGraphicFormsMounting": "Clipboard supports schematics and graphic forms. Mounting views and bills of materials cannot be copied as new physical components.",
+  "selectObjectsInTheDrawingFirst": "Select objects in the drawing first.",
+  "theClipboardDoesNotSupportOneOf": "The clipboard does not support one of the selected objects.",
+  "thisSheetTypeCannotAcceptTheSelected": "This sheet type cannot accept the selected objects.",
+  "invalidPastePosition": "Invalid paste position.",
+  "pasteExceedsTheLimitOfChangesReduce": "Paste exceeds the limit of {maxCommands} changes. Reduce the selection.",
+  "@pasteExceedsTheLimitOfChangesReduce": {
+    "placeholders": {
+      "maxCommands": {
+        "type": "Object"
+      }
+    }
+  },
+  "insufficientSpaceToPasteWhilePreservingConnections": "Insufficient space to paste while preserving connections. Add a sheet or move existing devices.",
+  "noFreeSpaceToTheRightOf": "No free space to the right of the selection.",
+  "expectedArgumentProjectPathOecad": "Expected argument --project <path.oecad>.",
+  "theProjectArgumentRequiresAFilePath": "The --project argument requires a file path.",
+  "labelFrom": "From: {text}",
+  "@labelFrom": {
+    "placeholders": {
+      "text": {
+        "type": "Object"
+      }
+    }
+  },
+  "to": "To: {text}",
+  "@to": {
+    "placeholders": {
+      "text": {
+        "type": "Object"
+      }
+    }
+  },
+  "connectionFromTo": "Connection from {label} to {label2}.",
+  "@connectionFromTo": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      },
+      "label2": {
+        "type": "Object"
+      }
+    }
+  },
+  "missingDevice": "Missing device",
+  "missingComponent": "Missing component",
+  "terminalNotFound": "terminal not found",
+  "unnamedTerminal": "unnamed terminal",
+  "signal": "Signal: {signal}",
+  "@signal": {
+    "placeholders": {
+      "signal": {
+        "type": "Object"
+      }
+    }
+  },
+  "missingContinuation": "Missing continuation",
+  "unnamedContinuation": "Unnamed continuation",
+  "continuation": "Continuation {value}",
+  "@continuation": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "missingContinuationDefinition": "Missing continuation definition",
+  "targetSheetUnspecified": "Target sheet unspecified",
+  "targetSheet": "Target sheet",
+  "targetSheets": "Target sheets",
+  "junction": "Junction",
+  "nextEndpointUnspecified": "Next endpoint unspecified",
+  "unnumbered": "unnumbered",
+  "untitled": "untitled",
+  "routeWithoutAConnectedDeviceTerminal": "Route without a connected device terminal",
+  "branchTerminals": "Branch · terminals: {length}",
+  "@branchTerminals": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "sheetWithDetails": "Sheet: {value}",
+  "@sheetWithDetails": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "aiConnectionSettings": "AI connection settings",
+  "fromIdeaToDrawing": "From idea to drawing.",
+  "describeTheChangeTheConfiguredModelWill": "Describe the change. The configured model will prepare a proposal for you to review in the drawing.",
+  "startWithACommandYouCanReview": "Start with a command. You can review, apply and undo the proposed change.",
+  "addAMotorBranch": "Add a motor branch",
+  "circuitBreakerContactorAndMotor": "Circuit breaker, contactor and motor",
+  "insertTerminalLabel": "Insert terminal",
+  "deviceOnTheCurrentSheet": "Device on the current sheet",
+  "validateProjectLabel": "Validate project",
+  "designationsAndElectricalConnections": "Designations and electrical connections",
+  "yourRequestAndCurrentProjectWillBe": "Your request and current project will be sent to the configured endpoint.",
+  "localModeSupportsSelectedCommandsConnectYour": "Local mode supports selected commands. Connect your own model in settings for free-form requests.",
+  "preparingProposal": "Preparing proposal…",
+  "whatWouldYouLikeToChangeIn": "What would you like to change in the schematic?",
+  "assistantSheet": "Sheet {sheet}{value}",
+  "@assistantSheet": {
+    "placeholders": {
+      "sheet": {
+        "type": "Object"
+      },
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "selected": " · selected: {length}",
+  "@selected": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "sendCommand": "Send command",
+  "enterToSendShiftEnterForA": "Enter to send  ·  Shift + Enter for a new line",
+  "changesOneHistoryStep": "Changes: {length} · one history step",
+  "@changesOneHistoryStep": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "andMore": "and {length} more…",
+  "@andMore": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "projectChangedEnterYourRequestAgain": "Project changed. Enter your request again.",
+  "previewInDrawing": "Preview in drawing",
+  "applyChanges": "Apply changes",
+  "deferProposal": "Defer proposal",
+  "insertOccurrence": "Insert occurrence · {value}",
+  "@insertOccurrence": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "editOccurrence": "Edit occurrence",
+  "editDevices": "Edit devices",
+  "connectPoints": "Connect points",
+  "removeWire": "Remove wire",
+  "addSheetWithDetails": "Add sheet {value}",
+  "@addSheetWithDetails": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeSelectedDevices": "Remove selected devices",
+  "moveDevicesLabel": "Move devices",
+  "insertGraphics": "Insert graphics",
+  "editGraphics": "Edit graphics",
+  "moveGraphics": "Move graphics",
+  "removeGraphics": "Remove graphics",
+  "renameSheetTo": "Rename sheet to {value}",
+  "@renameSheetTo": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "changeSheetType": "Change sheet type: {label}",
+  "@changeSheetType": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "newComponent": "New component {component}",
+  "@newComponent": {
+    "placeholders": {
+      "component": {
+        "type": "Object"
+      }
+    }
+  },
+  "editComponent": "Edit component {component}",
+  "@editComponent": {
+    "placeholders": {
+      "component": {
+        "type": "Object"
+      }
+    }
+  },
+  "terminalStrip": "Terminal strip {full}",
+  "@terminalStrip": {
+    "placeholders": {
+      "full": {
+        "type": "Object"
+      }
+    }
+  },
+  "editTerminalStrip": "Edit terminal strip {full}",
+  "@editTerminalStrip": {
+    "placeholders": {
+      "full": {
+        "type": "Object"
+      }
+    }
+  },
+  "insertContinuationLabel": "Insert continuation",
+  "createContinuationNet": "Create continuation net",
+  "renameProjectTo": "Rename project to {value}",
+  "@renameProjectTo": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "editProject": "Edit project",
+  "xY": "X {x} · Y {y} · {id}",
+  "@xY": {
+    "placeholders": {
+      "x": {
+        "type": "Object"
+      },
+      "y": {
+        "type": "Object"
+      },
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "editContinuation": "Edit continuation",
+  "continuationNet": "Continuation net: {value}",
+  "@continuationNet": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "newIndependentNet": "New independent net",
+  "theOriginalProjectSheetOrLinkChangedLabel": "The original project, sheet or link changed. Reopen the editor.",
+  "reconnectingChangesTheElectricalNetOfThis": "Reconnecting changes the electrical net of this marker and its connected wires. Other markers on the original net remain unchanged.",
+  "renameSharedNet": "Rename shared net",
+  "thisNameChangeAffectsAllExistingMarkers": "This name change affects all existing markers on the net ({length}).",
+  "@thisNameChangeAffectsAllExistingMarkers": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "netDesignation": "Net designation",
+  "selectANetExplicitlyEnterAUnique": "Select a net explicitly. Enter a unique designation for a new net. Text alone does not create connections.",
+  "xPosition": "X position",
+  "yPosition": "Y position",
+  "portDirection": "Port direction",
+  "symbolLabel": "Symbol",
+  "arrow": "Arrow",
+  "potential": "Potential",
+  "protectiveEarthContinuation": "Protective earth continuation",
+  "counterparts": "Counterparts ({length})",
+  "@counterparts": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "noCounterpartYetInsertAMarkerElsewhere": "No counterpart yet. Insert a marker elsewhere and select this net.",
+  "searchCounterparts": "Search counterparts ({length})…",
+  "@searchCounterparts": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "clickingACounterpartNavigatesThereWithoutSaving": "Clicking a counterpart navigates there without saving pending changes. Coordinates are in drawing units.",
+  "positionMustBeAFiniteNumber": "Position must be a finite number.",
+  "continuationUpdated": "Continuation updated",
+  "xYSheet": "{label} · X {x} · Y {y} · {id} · sheet {id5}",
+  "@xYSheet": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      },
+      "x": {
+        "type": "Object"
+      },
+      "y": {
+        "type": "Object"
+      },
+      "id": {
+        "type": "Object"
+      },
+      "id5": {
+        "type": "Object"
+      }
+    }
+  },
+  "selectCounterpart": "Select counterpart",
+  "selectDestinationSheet": "Select target sheet",
+  "sheetMarkers": "{title} · sheet {id} · markers: {length}",
+  "@sheetMarkers": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      },
+      "id": {
+        "type": "Object"
+      },
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "noOccurrences": "No occurrences",
+  "noOccurrencesWithDetails": "{label} {id} No occurrences",
+  "@noOccurrencesWithDetails": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      },
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "selectContinuationNet": "Select continuation net",
+  "sheetIdentifier": "Sheet {id}",
+  "@sheetIdentifier": {
+    "placeholders": {
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "noStructure": "No structure",
+  "sheetTitleAndId": "{title} · sheet {id}",
+  "@sheetTitleAndId": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      },
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "reopenContinuationPicker": "The original project, sheet or link changed. Close and reopen the picker.",
+  "currentNet": "Current net: {currentLabel}",
+  "@currentNet": {
+    "placeholders": {
+      "currentLabel": {
+        "type": "Object"
+      }
+    }
+  },
+  "searchNetSheetStructureOrId": "Search net, sheet, structure or ID",
+  "clearSearch": "Clear search",
+  "results": "Results: {count} / {total}{length}",
+  "@results": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      },
+      "total": {
+        "type": "Object"
+      },
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "positions": " · positions: {length}",
+  "@positions": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "functionFirst": "Function (=) first",
+  "locationFirst": "Location (+) first",
+  "productFirst": "Product (-) first",
+  "noMatchesShortenYourSearchOrUse": "No matches. Shorten your search or use the sheet designation or ID.",
+  "noItemsToSelect": "No items to select.",
+  "selection": "Selection: —",
+  "branch": "Branch: {label}",
+  "@branch": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "selectionWithDetails": "Selection: {title}\n{detail}",
+  "@selectionWithDetails": {
+    "placeholders": {
+      "title": {
+        "type": "Object"
+      },
+      "detail": {
+        "type": "Object"
+      }
+    }
+  },
+  "selectEnterConfirmExpandEscCancel": "↑ ↓ select · Enter confirm / expand · Esc cancel",
+  "labelSelectLabel": "Select",
+  "collapse": "Collapse",
+  "expand": "Expand",
+  "items": "Items: {count}",
+  "@items": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotSaveSettingsTryAgain": "Could not save settings. Try again.",
+  "drawingCursorLabel": "Drawing cursor",
+  "customCrosshairInTheDrawingArea": "Custom crosshair in the drawing area",
+  "pixelSizeStaysConstantWhenZooming": "Pixel size stays constant when zooming.",
+  "armLengthPx": "Arm length: {value} px",
+  "@armLengthPx": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "thicknessPx": "Thickness: {value} px",
+  "@thicknessPx": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "crosshairColour": "Crosshair colour",
+  "labelDefault": "Default",
+  "automaticBasedOnBackground": "Automatic based on background",
+  "black": "Black",
+  "white": "White",
+  "red": "Red",
+  "turquoise": "Turquoise",
+  "after": "After: {first}",
+  "@after": {
+    "placeholders": {
+      "first": {
+        "type": "Object"
+      }
+    }
+  },
+  "oldestAvailableState": "Oldest available state.",
+  "noEditsRecordedInThisSessionYet": "No edits recorded in this session yet.",
+  "currentState": "Current state",
+  "undoRedo": "Undo: {length} · Redo: {length2}",
+  "@undoRedo": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "length2": {
+        "type": "Object"
+      }
+    }
+  },
+  "theNearestStepIsAtTheTop": "The nearest step is at the top. Selecting an action also selects all steps above it in that list.",
+  "editLimitForThisSessionOlderSteps": "Edit limit for this session: {historyLimit}. Older steps are unavailable. Opening or recovering a project starts a new history. Making an edit clears redo steps.",
+  "@editLimitForThisSessionOlderSteps": {
+    "placeholders": {
+      "historyLimit": {
+        "type": "Object"
+      }
+    }
+  },
+  "nothingToUndo": "Nothing to undo.",
+  "nothingToRedo": "Nothing to redo.",
+  "actionsToUndo": "Actions to undo",
+  "actionsToRedo": "Actions to redo",
+  "untitledEdit": "Untitled edit",
+  "projectFramesAndFieldsSaved": "Project frames and fields saved",
+  "sheetFrameAndFieldsSaved": "Sheet frame and fields saved",
+  "templateLoadedAsANewDefinitionSelect": "Template loaded as a new definition. Select it for the project or sheet.",
+  "templateDefinitionExportedTheFileExcludesProject": "Template definition exported. The file excludes project data and drawing content.",
+  "fromProject": "From project",
+  "labelOn": "On",
+  "off": "Off",
+  "defaultProjectFrame": "Default project frame",
+  "sheetFrame": "Sheet frame",
+  "noFrame": "No frame",
+  "theProjectHasNoFrameSelectA": "The project has no frame. Select a template to show frame elements on this sheet.",
+  "border": "Border",
+  "titleBlock": "Title block",
+  "coordinateZones": "Coordinate zones",
+  "sharedTemplateSheetsUsingIt": "Shared template “{template}” · sheets using it: {id}.",
+  "@sharedTemplateSheetsUsingIt": {
+    "placeholders": {
+      "template": {
+        "type": "Object"
+      },
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "editSharedTemplate": "Edit shared template…",
+  "createAndUseAnIndependentCopy": "Create and use an independent copy",
+  "changingTheFrameKeepsTheDrawingPosition": "Changing the frame keeps the drawing position and scale. The preview shows the frame alone. The grey outline marks the drawing area.",
+  "someTextExceedsTheTitleBlockField": "Some text exceeds the title block field (red outline).",
+  "projectValuesApplyToSheetsWithoutTheir": "Project values apply to sheets without their own values.",
+  "fromProjectInheritsAValueSuppressSaves": "“From project” inherits a value. “Suppress” saves a blank value for this sheet alone. Drawing revision is independent of the project edit count.",
+  "customField": "Custom field: {key}",
+  "@customField": {
+    "placeholders": {
+      "key": {
+        "type": "Object"
+      }
+    }
+  },
+  "newFieldKey": "New field key",
+  "startTheKeyWithALetterUse": "Start the key with a letter. Use ASCII letters, digits and underscores (up to 64 characters).",
+  "addField": "Add field",
+  "templatesAreStoredInTheProjectAnd": "Templates are stored in the project and shared across its sheets. To reuse one elsewhere, export its definition to an .oecadframe file and import it into the other project. Import always creates a new template.",
+  "selectedTemplate": "Selected template",
+  "sheetsUsingIt": "Sheets using it: {id}{value}.",
+  "@sheetsUsingIt": {
+    "placeholders": {
+      "id": {
+        "type": "Object"
+      },
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "defaultProjectTemplate": "  • default project template",
+  "editLayoutName": "Edit layout / name…",
+  "duplicate": "Duplicate",
+  "labelDelete": "Delete",
+  "exportDefinition": "Export definition…",
+  "newFrame": "New frame",
+  "newBlankTemplate": "New blank template",
+  "importDefinition": "Import definition…",
+  "projectFramesAndFields": "Project frames and fields",
+  "sheetFrameAndFields": "Sheet frame and fields",
+  "applyToDraft": "Apply to draft",
+  "frameSelection": "Frame selection",
+  "fields": "Fields",
+  "templates": "Templates",
+  "unspecified": "Unspecified",
+  "suppressEmptyText": "Suppress (empty text)",
+  "customValue": "Custom value",
+  "value": "Value",
+  "fromProjectWithDetails": "From project: {inherited}",
+  "@fromProjectWithDetails": {
+    "placeholders": {
+      "inherited": {
+        "type": "Object"
+      }
+    }
+  },
+  "empty": "(empty)",
+  "projectOrSheetChangedCloseThisDialog": "Project or sheet changed. Close this dialog and reopen settings.",
+  "templateInUseChangeTheProjectDefault": "Template in use. Change the project default and any sheets using this template first.",
+  "basicFrame": "Basic frame",
+  "documentNumber": "Document number",
+  "drawingRevision": "Drawing revision",
+  "issueDate": "Issue date",
+  "drawnBy": "Drawn by",
+  "checkedBy": "Checked by",
+  "approvedBy": "Approved by",
+  "company": "Company",
+  "customer": "Customer",
+  "invalidTextBindingUseTheFieldMenu": "Invalid text binding. Use the field menu and double braces.",
+  "frameDoesNotFitThePaperCheck": "Frame does not fit the paper. Check the margins and title block dimensions.",
+  "invalidTemplateCheckDimensionsDividersAndFields": "Invalid template. Check dimensions, dividers and fields inside the title block.",
+  "invalidDocumentFieldsKeysMustStartWith": "Invalid document fields. Keys must start with a letter and contain only ASCII letters, digits or underscores.",
+  "tooManyItemsOrTooMuchText": "Too many items or too much text.",
+  "couldNotApplySettingsCheckTheValues": "Could not apply settings. Check the values and template references ({code}).",
+  "@couldNotApplySettingsCheckTheValues": {
+    "placeholders": {
+      "code": {
+        "type": "Object"
+      }
+    }
+  },
+  "operationFailed": "Operation failed: {error}",
+  "@operationFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "templateName": "Template name",
+  "paperMarginsMm": "Paper margins (mm)",
+  "left": "Left",
+  "right": "Right",
+  "top": "Top",
+  "bottom": "Bottom",
+  "drawingClearance": "Drawing clearance",
+  "lineThickness": "Line thickness",
+  "bottomRightTitleBlockMm": "Bottom right title block (mm)",
+  "width": "Width",
+  "height": "Height",
+  "columnCount": "Column count",
+  "rowCount": "Row count",
+  "bandMm": "Band (mm)",
+  "tickMm": "Tick (mm)",
+  "fontMm": "Font (mm)",
+  "clickAFieldInThePreviewOr": "Click a field in the preview or list to select it. Drag to move it. Coordinates start at the top left of the title block.",
+  "titleBlockFields": "Title block fields",
+  "emptyField": "Empty field",
+  "newField": "New field",
+  "addFieldLabel": "Add field",
+  "removeField": "Remove field",
+  "textAndBindings": "Text and bindings",
+  "insertFieldIntoText": "Insert field into text",
+  "insertField": "Insert field…",
+  "customFieldKey": "Custom field key",
+  "insertCustomField": "Insert custom field",
+  "fieldPositionAndSizeMm": "Field position and size (mm)",
+  "fieldWidth": "Field width",
+  "fieldHeight": "Field height",
+  "font": "Font",
+  "minimumFontSize": "Minimum font size",
+  "bold": "Bold",
+  "alignment": "Alignment",
+  "leftLabel": "Left",
+  "centre": "Centre",
+  "rightLabel": "Right",
+  "longText": "Long text",
+  "shrinkToMinimumFontSize": "Shrink to minimum font size",
+  "wrapAcrossLines": "Wrap across lines",
+  "titleBlockDividerEndpointsAreInMm": "Title block divider endpoints are in mm from its top left corner. Move both endpoints to move the entire line.",
+  "addDivider": "Add divider",
+  "divider": "Divider {i}",
+  "@divider": {
+    "placeholders": {
+      "i": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeDivider": "Remove divider {i}",
+  "@removeDivider": {
+    "placeholders": {
+      "i": {
+        "type": "Object"
+      }
+    }
+  },
+  "startX": "Start X",
+  "startY": "Start Y",
+  "endX": "End X",
+  "endY": "End Y",
+  "enterValidNumbersInAllPendingFields": "Enter valid numbers in all pending fields.",
+  "frame": "Frame",
+  "field": "Field",
+  "lines": "Lines",
+  "titleBlockDetail": "Title block detail",
+  "previewPaper": "Preview paper",
+  "a3Landscape": "A3 landscape",
+  "a4Landscape": "A4 landscape",
+  "previewPaperMm": "Preview paper: {width} × {height} mm",
+  "@previewPaperMm": {
+    "placeholders": {
+      "width": {
+        "type": "Object"
+      },
+      "height": {
+        "type": "Object"
+      }
+    }
+  },
+  "fieldsWithOverflowingTextRedOutlineEnlarge": "Fields with overflowing text: {length} (red outline). Enlarge the fields or adjust the font.",
+  "@fieldsWithOverflowingTextRedOutlineEnlarge": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "framePreviewWithoutTheSheetDrawingGrey": "Frame preview without the sheet drawing. Grey outline: drawing area. Blue outline: selected field. Export contains only the template definition.",
+  "editFrameTemplate": "Edit frame template",
+  "sharedTemplateSheetsUsingItChangesAre": "Shared template · sheets using it: {sharedUses}. Changes are committed when you save settings.",
+  "@sharedTemplateSheetsUsingItChangesAre": {
+    "placeholders": {
+      "sharedUses": {
+        "type": "Object"
+      }
+    }
+  },
+  "projectDescription": "Project description",
+  "sheetNumber": "Sheet number",
+  "fullSheetDesignation": "Full sheet designation",
+  "sheetDocumentCode": "Sheet document code",
+  "sheetTypeName": "Sheet type",
+  "physicalPageDesignation": "Physical page designation",
+  "pageIndexInDocument": "Page index in document",
+  "documentPageCount": "Document page count",
+  "pageIndexInSheet": "Page index in sheet",
+  "sheetPageCount": "Sheet page count",
+  "mountingViewScale": "Mounting view scale",
+  "integer": "Integer",
+  "validNumber": "Valid number",
+  "vectorGraphics": "Vector graphics",
+  "rotation": "Rotation (°)",
+  "lineWidth": "Line width",
+  "strokeColour": "Stroke colour",
+  "fillColour": "Fill colour",
+  "enterValidNumbers": "Enter valid numbers.",
+  "enterAColourAsRrggbbOrClear": "Enter a colour as #RRGGBB or clear the field.",
+  "graphicObjectWithoutElectricalTerminals": "Graphic object without electrical terminals.",
+  "applyProperties": "Apply properties",
+  "couldNotLoadSettingsTryReopeningThe": "Could not load settings. Try reopening the dialog.",
+  "interfaceLanguageAndFont": "Interface language and font",
+  "defaultSizeFollowsSystemSettingsYouCan": "Default size follows system settings. You can enlarge it here.",
+  "fontMagnification": "Font magnification: {value}%",
+  "@fontMagnification": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "pumpSupplyExample": "Pump supply · terminal X1:12",
+  "appliesToAllProjectsDrawingScaleAnd": "Applies to all projects. Drawing scale and exported text size remain unchanged.",
+  "systemDefault": "System default",
+  "enterPositiveDimensionsInMmOrLeave": "Enter positive dimensions in mm or leave blank.",
+  "search": "Search…",
+  "manufacturerUnspecified": "Manufacturer unspecified",
+  "codeUnspecified": "Code unspecified",
+  "articleAssignedToAComponentUnassignBefore": "Article assigned to a component. Unassign before deleting.",
+  "articleRemoved": "Article removed",
+  "copyArticle": "Copy article",
+  "assignToComponent": "Assign to component…",
+  "deleteUnusedArticle": "Delete unused article",
+  "articlesFormAProductCatalogueAssignThem": "Articles form a product catalogue. Assign them to physical components and materials.",
+  "undesignatedMaterial": "Undesignated material",
+  "missingArticle": "⚠ Missing article",
+  "unspecifiedLabel": "unspecified",
+  "occurrences": "Occurrences: {length}",
+  "@occurrences": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "noOccurrencesLabel": "no occurrences",
+  "incompleteArticle": "\n⚠ Incomplete article",
+  "componentStillUsedInADrawingMounting": "Component still used in a drawing, mounting layout or another component’s supply. Remove these links first.",
+  "componentRemoved": "Component removed",
+  "anotherElectricalOccurrence": "Another electrical occurrence…",
+  "placeInMountingLayout": "Place in mounting layout…",
+  "goToSheet": "Go to sheet {id}",
+  "@goToSheet": {
+    "placeholders": {
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "newPhysicalComponentBasedOnThis": "New physical component based on this…",
+  "deleteUnusedComponent": "Delete unused component",
+  "createAPhysicalDeviceOrMaterialSymbols": "Create a physical device or material. Symbols and mounting views represent existing components.",
+  "newArticle": "New article",
+  "newComponentMaterial": "New component / material",
+  "originalProjectIsNoLongerOpen": "Original project is no longer open.",
+  "articleName": "Article name",
+  "manufacturerLabel": "Manufacturer",
+  "partNumber": "Part number",
+  "specification": "Specification",
+  "widthMm": "Width mm",
+  "heightMm": "Height mm",
+  "depthMm": "Depth mm",
+  "note": "Note",
+  "sourceUrl": "Source URL",
+  "enterArticleName": "Enter article name.",
+  "originalArticleNoLongerExists": "Original article no longer exists.",
+  "articleLabel": "Article",
+  "unit": "Unit",
+  "blankDimensionsRemainUnknownChangesAffectAll": "Blank dimensions remain unknown. Changes affect all components assigned this article.",
+  "designation": "Designation",
+  "descriptionLabel": "Description",
+  "quantity": "Quantity",
+  "location": "Location",
+  "widthMmOverride": "Width mm (override)",
+  "heightMmOverride": "Height mm (override)",
+  "depthMmOverride": "Depth mm (override)",
+  "originalComponentNoLongerExists": "Original component no longer exists.",
+  "enterAPhysicalDeviceDesignation": "Enter a physical device designation.",
+  "componentMaterial": "Component / material",
+  "kind": "Kind",
+  "physicalDevice1Pc": "Physical device — 1 pc",
+  "materialQuantityLength": "Material — quantity / length",
+  "terminalStripLabel": "Terminal strip",
+  "newTerminalStrip": "New terminal strip…",
+  "editTerminalStripDesignation": "Edit terminal strip designation…",
+  "convertToStructuredDesignation": "Convert to structured designation…",
+  "terminalNumber": "Terminal number",
+  "unassignedArticle": "Unassigned article",
+  "noCode": "no code",
+  "emptyQuantityHint": "Blank = unspecified, e.g. 2.75",
+  "usage": "Usage",
+  "installed": "Installed",
+  "spare": "Spare",
+  "availability": "Availability",
+  "toPurchase": "To purchase",
+  "available": "Available",
+  "partOfAnotherComponent": "Part of another component",
+  "includedInComponent": "Included in component",
+  "allOccurrencesShareTheDesignationAndArticle": "All occurrences share the designation and article. A blank override uses the article dimension when known.",
+  "assign": "Assign {value}",
+  "@assign": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "component": "Component",
+  "chooseAnExistingComponentAndArticle": "Choose an existing component and article.",
+  "couldNotLoadSettingsTryAgain": "Could not load settings. Try again.",
+  "keyboardShortcutsLabel": "Keyboard shortcuts",
+  "resetAll": "Reset all",
+  "loadingShortcuts": "Loading shortcuts…",
+  "retry": "Retry",
+  "ctrlAlsoMeansCmdOnMacosText": "Ctrl also means Cmd on macOS. Text fields keep standard editing shortcuts. Project commands with Ctrl/Cmd work while typing unless they conflict with text editing.",
+  "searchCommandOrShortcut": "Search command or shortcut",
+  "enterShortcut": "Enter shortcut: {label}",
+  "@enterShortcut": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "pressAKeyOrCombinationEscAnd": "Press a key or combination. Esc and Space are assignable.",
+  "cancelCapture": "Cancel capture",
+  "noMatchingCommand": "No matching command.",
+  "resolveShortcutConflictsBeforeSaving": "Resolve shortcut conflicts before saving ({length}).",
+  "@resolveShortcutConflictsBeforeSaving": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "clearShortcuts": "Clear shortcuts: {label}",
+  "@clearShortcuts": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "defaultShortcuts": "Default shortcuts: {label}",
+  "@defaultShortcuts": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "changeShortcut": "Change shortcut: {label}",
+  "@changeShortcut": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeShortcut": "Remove shortcut",
+  "add": "Add",
+  "addShortcut": "Add shortcut: {label}",
+  "@addShortcut": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "shortcutAlsoAssignedTo": "{label}: shortcut also assigned to {value}.",
+  "@shortcutAlsoAssignedTo": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      },
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "anotherOccurrenceOfAnExistingComponent": "Another occurrence of an existing component",
+  "assignOccurrenceToComponent": "Assign occurrence to component",
+  "apply": "Apply",
+  "openAnElectricalSheetFirst": "Open an electrical sheet first.",
+  "chooseAComponent": "Choose a component.",
+  "originalOccurrenceChangedReopenTheEditor": "Original occurrence changed. Reopen the editor.",
+  "selectAnExistingFunctionAndTheExact": "Select an existing function and the exact terminal for each port.",
+  "existingPhysicalComponent": "Existing physical component",
+  "electricalFunction": "Electrical function",
+  "newFunctionForThisComponent": "New function for this component",
+  "selectFunction": "Select function",
+  "terminals": "{value} (terminals: {length})",
+  "@terminals": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      },
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "feedThroughTerminalOneConductiveFunction": "Feed-through terminal · one conductive function",
+  "occurrence": "Occurrence",
+  "genericBlockWithPorts": "Generic block with ports",
+  "assignmentChangesTheElectricalIdentityOfConnected": "Assignment changes the electrical identity of connected wires. Assign each port explicitly.",
+  "portTerminal": "Port {id} → terminal",
+  "@portTerminal": {
+    "placeholders": {
+      "id": {
+        "type": "Object"
+      }
+    }
+  },
+  "mode": "Mode",
+  "wiringOccurrence": "Wiring occurrence",
+  "referenceOccurrenceNoWires": "Reference occurrence (no wires)",
+  "anotherOccurrenceDoesNotIncreaseQuantitiesIn": "Another occurrence does not increase quantities in the bill of materials. Create new physical components under Devices.",
+  "functionsOrOccurrencesChangedReopenTheEditor": "Functions or occurrences changed. Reopen the editor.",
+  "terminalsAndFunctionsUpdated": "Terminals and functions updated",
+  "functionsAndPhysicalTerminals": "Functions and physical terminals",
+  "functionName": "Function name",
+  "nodeSignal": "Node signal",
+  "blockWidth": "Block width",
+  "blockHeight": "Block height",
+  "renamingPreservesTerminalIdentityAndTheConnected": "Renaming preserves terminal identity and the connected wire. Disconnect the wire before removing its port.",
+  "terminalIdentity": "Terminal identity",
+  "newTerminal": "New terminal",
+  "terminalLabel": "Terminal",
+  "signalLabel": "Signal",
+  "side": "Side",
+  "edgeFraction01": "Edge fraction (0–1)",
+  "removePort": "Remove port",
+  "addTerminalPort": "Add terminal / port",
+  "topLabel": "Top",
+  "bottomLabel": "Bottom",
+  "placeExistingComponent": "Place existing component",
+  "centreCoordinatesInMmRequiresKnownWidth": "Centre coordinates in mm. Requires known width and height. All views share the same physical position.",
+  "centreXMm": "Centre X mm",
+  "centreYMm": "Centre Y mm",
+  "place": "Place",
+  "originalMountingViewIsNoLongerOpen": "Original mounting view is no longer open.",
+  "configureAMountingViewOnACabinet": "Configure a mounting view on a cabinet layout sheet first.",
+  "couldNotPreparePreviewCheckTheTemplate": "Could not prepare preview. Check the template and object selection. {failure}",
+  "@couldNotPreparePreviewCheckTheTemplate": {
+    "placeholders": {
+      "failure": {
+        "type": "Object"
+      }
+    }
+  },
+  "pdfImportReviewResult": "PDF import · review result",
+  "pdfImportPageAppearance": "PDF import · page appearance",
+  "reviewEveryPageTheProjectOpensOnce": "Review every page. The project opens once you accept the entire import.",
+  "keepTheOriginalAppearanceOrChooseA": "Keep the original appearance or choose a frame and select entire original objects for removal.",
+  "previousPage": "Previous page",
+  "originalAppearance": "Original appearance",
+  "reviewed": " · Reviewed",
+  "nextPage": "Next page",
+  "originalProjectChangedDuringImportCancelThe": "Original project changed during import. Cancel the import and restart.",
+  "cancelImport": "Cancel import",
+  "backToSelection": "Back to selection",
+  "reviewResult": "Review result",
+  "acceptEntireImport": "Accept entire import",
+  "conversionWarnings": "Conversion warnings ({length})",
+  "@conversionWarnings": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "keepOriginalAppearance": "Keep original appearance",
+  "useOurTemplate": "Use our template",
+  "allOriginalObjectsRemainUnchangedNoAdditional": "All original objects remain unchanged. No additional frame will be added to this page.",
+  "clickToSelectTheOldFrameAnd": "Click to select the old frame and title block. Red indicates entire objects for removal. Joined paths and images cannot be split.",
+  "forRemovalOf": "For removal: {length} of {length2}",
+  "@forRemovalOf": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      },
+      "length2": {
+        "type": "Object"
+      }
+    }
+  },
+  "undoLastSelection": "Undo last selection",
+  "clearSelection": "Clear selection",
+  "resetPage": "Reset page",
+  "pageWithoutAnOldFrameLeaveAll": "Page without an old frame: leave all objects unselected.",
+  "allObjects": "All objects",
+  "selectedForRemoval": "Selected for removal",
+  "atClickPosition": "At click position ({length})",
+  "@atClickPosition": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "objectsOverlapSelectThemIndividuallyInThe": "Objects overlap. Select them individually in the list.",
+  "searchTextOrObjectId": "Search text or object ID",
+  "path": "Path",
+  "pagesReviewedOf": "Pages reviewed: {length} of {total}",
+  "@pagesReviewedOf": {
+    "placeholders": {
+      "length": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "wholeObjectsRemoved": "Whole objects removed: {length}",
+  "@wholeObjectsRemoved": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "objectsRetained": "Objects retained: {length}",
+  "@objectsRetained": {
+    "placeholders": {
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "remainingGraphicsAreScaledUniformlyToFit": "Remaining graphics are scaled uniformly to fit the free area in the new template.",
+  "someTextDoesNotFitInThe": "Some text does not fit in the frame field. Check it or choose another template.",
+  "originalGraphicsAndPositionsAreUnchanged": "Original graphics and positions are unchanged.",
+  "backToSelectionLetsYouChangeTemplates": "Back to selection lets you change templates and restore removed objects.",
+  "zoomPreviewOut": "Zoom preview out",
+  "fitPage": "Fit page",
+  "zoomPreviewIn": "Zoom preview in",
+  "scrollToZoomDragToPan": "Scroll to zoom · drag to pan",
+  "sheets": "Sheets",
+  "symbols": "Symbols",
+  "devices": "Devices",
+  "articles": "Articles",
+  "findSheetOrType": "Find sheet or type…",
+  "clearSheetFilter": "Clear sheet filter",
+  "editSheetFilter": "Edit sheet filter…",
+  "filterSheets": "Filter sheets…",
+  "findSymbol": "Find symbol…",
+  "allCategories": "All categories",
+  "all": "All",
+  "allSymbols": "All symbols",
+  "singlePoleSymbols": "Single-pole symbols",
+  "threePoleSymbols": "Three-pole symbols",
+  "noMatchingSymbol": "No matching symbol.",
+  "insertWithDetails": "Insert: {label}",
+  "@insertWithDetails": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "aSymbolCreatesANewPhysicalComponent": "A symbol creates a new physical component. Add more views of an existing component under Devices. PE is a continuation without a component. {cancelTool} ends insertion.",
+  "@aSymbolCreatesANewPhysicalComponent": {
+    "placeholders": {
+      "cancelTool": {
+        "type": "Object"
+      }
+    }
+  },
+  "deviceProperties": "Device properties",
+  "originalDeviceIsNoLongerOpen": "Original device is no longer open.",
+  "missingNet": "Missing net",
+  "net": "Net: {linkId}",
+  "@net": {
+    "placeholders": {
+      "linkId": {
+        "type": "Object"
+      }
+    }
+  },
+  "editContinuationLabel": "Edit continuation",
+  "goToCounterpartWithDetails": "Go to counterpart{value}",
+  "@goToCounterpartWithDetails": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "anotherMarkerOnThisNet": "Another marker on this net…",
+  "noCounterpartAddAnotherMarkerToThis": "No counterpart. Add another marker to this net.",
+  "removeMarker": "Remove marker",
+  "selectAnObject": "Select an object",
+  "clickADeviceOrGraphicToOpen": "Click a device or graphic to open its properties.",
+  "currentSheet": "CURRENT SHEET",
+  "wires": "Wires",
+  "graphics": "Graphics",
+  "grid": "Grid",
+  "numberPaperAndSheetProperties": "Number, paper and sheet properties",
+  "anotherComponentView": "Another component view",
+  "shiftClickExtendsTheSelectionDragAcross": "Shift + click extends the selection. Drag across an empty area to select several devices.",
+  "selectedObjects": "Selected objects: {selectionCount}",
+  "@selectedObjects": {
+    "placeholders": {
+      "selectionCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "rotate": "Rotate",
+  "showingTheFirst100ObjectsOfEach": "Showing the first 100 objects of each type.",
+  "propertiesUpdated": "Properties updated",
+  "mainFunction": "Main function",
+  "auxiliaryFunction": "Auxiliary function",
+  "setAsMainFunction": "Set as main function",
+  "onThisSheet": "On this sheet: {value}",
+  "@onThisSheet": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "hideTerminalStripDesignation": "Hide terminal strip designation",
+  "forThisTerminalAtTheStartOf": "For this terminal at the start of the row",
+  "applyPropertyChangesBeforeChoosingATerminal": "Apply property changes before choosing a terminal strip.",
+  "selectTerminalStripOnSheet": "Select terminal strip on sheet",
+  "componentArticleAndAvailability": "Component, article and availability…",
+  "editAssignedArticle": "Edit assigned article…",
+  "functionBlockAndTerminals": "Function, block and terminals…",
+  "terminalDirections14": "Terminal directions (1–4)…",
+  "assignToAnotherComponentFunction": "Assign to another component / function…",
+  "anotherViewOfThisComponent": "Another view of this component…",
+  "wiringTerminal": "Wiring terminal",
+  "referenceTerminal": "Reference terminal",
+  "occurrenceDetails": "{value} function: {sheet} · {value3} · X {x} / Y {y}",
+  "@occurrenceDetails": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      },
+      "sheet": {
+        "type": "Object"
+      },
+      "value3": {
+        "type": "Object"
+      },
+      "x": {
+        "type": "Object"
+      },
+      "y": {
+        "type": "Object"
+      }
+    }
+  },
+  "main": "Main",
+  "auxiliary": "Auxiliary",
+  "occurrenceRotated": "Occurrence rotated",
+  "rotate90": "Rotate 90°",
+  "occurrenceRemoved": "Occurrence removed",
+  "removeOccurrenceOnly": "Remove occurrence only",
+  "mountingPositionMm": "Mounting position · {width} × {height} mm · {value}°",
+  "@mountingPositionMm": {
+    "placeholders": {
+      "width": {
+        "type": "Object"
+      },
+      "height": {
+        "type": "Object"
+      },
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "applyPosition": "Apply position",
+  "componentAndDimensions": "Component and dimensions…",
+  "removePhysicalPlacement": "Remove physical placement",
+  "allViewsOfThisMountingSurfaceShare": "All views of this mounting surface share the position. The component remains in the project.",
+  "deleteLocalProject": "Delete local project “{value}”?",
+  "@deleteLocalProject": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "theProjectAndItsLocalChangesWill": "The project and its local changes will be permanently deleted.",
+  "theLocalCopyAndItsChangesWill": "The local copy and its changes will be permanently deleted. The source file stays on disk.",
+  "closeTheOpenProjectFirst": "Close the open project first.",
+  "projectChangedRefreshTheListAndTry": "Project changed. Refresh the list and try deleting again.",
+  "couldNotDeleteProjectWithDetails": "Could not delete project: {failure}",
+  "@couldNotDeleteProjectWithDetails": {
+    "placeholders": {
+      "failure": {
+        "type": "Object"
+      }
+    }
+  },
+  "localProjectsLabel": "Local projects",
+  "refreshList": "Refresh list",
+  "noLocallySavedProjectsYet": "No locally saved projects yet.",
+  "selectAProjectToReopenItDelete": "Select a project to reopen it. Delete closed projects to free up space.",
+  "projectUnavailable": "Project unavailable",
+  "savedOnThisDevice": "Saved on this device",
+  "localChangesWaitingToBeWrittenTo": "\nLocal changes waiting to be written to file",
+  "deleteLocalProjectLabel": "Delete local project",
+  "closeTheOpenProjectFirstLabel": "Close the open project first",
+  "reportPropertiesLabel": "Report properties",
+  "previousReportPage": "Previous report page",
+  "nextReportPage": "Next report page",
+  "openSheet": "Open sheet",
+  "openInNewTab": "Open in new tab",
+  "closeTabLabel": "Close tab",
+  "renameSheet": "Rename sheet…",
+  "numberPaperAndProperties": "Number, paper and properties…",
+  "sheetFrameAndFieldsLabel": "Sheet frame and fields…",
+  "deleteSheet": "Delete sheet…",
+  "sheetOptions": "Sheet options {sheet}",
+  "@sheetOptions": {
+    "placeholders": {
+      "sheet": {
+        "type": "Object"
+      }
+    }
+  },
+  "landscape": "Landscape",
+  "portrait": "Portrait",
+  "square": "Square",
+  "sheetFilter": "Sheet filter",
+  "found": "Found: {count} / {length}",
+  "@found": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      },
+      "length": {
+        "type": "Object"
+      }
+    }
+  },
+  "allCriteriaApplyTogetherPartialTextWithout": "All criteria apply together. Partial text without accents is enough.",
+  "quickSearch": "Quick search",
+  "sheetNameNumberTypeOrFullDesignation": "Sheet name, number, type or full designation.",
+  "allTypes": "All types",
+  "functionDesignation": "Function designation (=)",
+  "locationDesignation": "Location designation (+)",
+  "productDesignation": "Product designation (-)",
+  "deviceOrAssemblyInTheSheetStructure": "Device or assembly in the sheet structure.",
+  "documentCode": "Document code (&)",
+  "paperSize": "Paper size",
+  "allSizes": "All sizes",
+  "orientation": "Orientation",
+  "anyOrientation": "Any orientation",
+  "clearCriteria": "Clear criteria",
+  "applyFilter": "Apply filter",
+  "noFile": "No file",
+  "projectWithDetails": "Project {value}",
+  "@projectWithDetails": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "projectFramesAndFieldsLabel": "Project frames and fields…",
+  "closeProject": "Close project…",
+  "sheetProperties": "Sheet properties",
+  "openProjects": "Open projects",
+  "noSheetsMatchTheFilter": "No sheets match the filter.",
+  "reportTitle": "Report title",
+  "reportNote": "Report note",
+  "changingSheetStructureKeepsExistingPhysicalDevice": "Changing sheet structure keeps existing physical device designations.",
+  "paper": "Paper",
+  "reportContent": "Report content",
+  "billOfMaterialsByArticle": "Bill of materials by article",
+  "componentAndOccurrenceList": "Component and occurrence list",
+  "surfaceWidthMm": "Surface width mm",
+  "surfaceHeightMm": "Surface height mm",
+  "scale1": "Scale 1 :",
+  "originXMm": "Origin X mm",
+  "originYMm": "Origin Y mm",
+  "viewportX": "Viewport X",
+  "viewportY": "Viewport Y",
+  "viewportWidth": "Viewport width",
+  "viewportHeight": "Viewport height",
+  "mountingViewInMm": "Mounting view in mm",
+  "sharedMountingSurface": "Shared mounting surface",
+  "newSurface": "New surface",
+  "mountingSurfaceDimensions": "Mounting surface dimensions",
+  "componentDimensions": "Component dimensions",
+  "viewsOfTheSameSurfaceSharePositions": "Views of the same surface share positions in mm. Zooming and panning do not change physical dimensions.",
+  "deleteSheetWithDetails": "Delete sheet {sheet}?",
+  "@deleteSheetWithDetails": {
+    "placeholders": {
+      "sheet": {
+        "type": "Object"
+      }
+    }
+  },
+  "occurrencesAndWiresOnThisSheetWill": "Occurrences and wires on this sheet will be removed. Physical components and the shared mounting surface stay in the project. You can undo this change.",
+  "deleteSheetLabel": "Delete sheet",
+  "circuitsWithAllWiresAndDeviceTerminals": "Circuits with all wires and device terminals",
+  "label1pASingleLineRepresentsMultipleConductors": "1P · a single line represents multiple conductors",
+  "physicalPlacementInMmAndSharedMounting": "Physical placement in mm and shared mounting views",
+  "tablesAndListsFilledInManually": "Tables and lists filled in manually",
+  "liveBillOfMaterialsOrComponentList": "Live bill of materials or component list from the project",
+  "parentDeviceOrAssembly": "Parent device or assembly.",
+  "oneLevelPerLineSlashesAndDots": "One level per line. Slashes and dots are part of the code. Leave blank for unassigned.",
+  "groupBy": "Group by…",
+  "renameBranch": "Rename branch",
+  "newLevelCode": "New level code",
+  "changesAllSheetsAndComponentsOnThis": "Changes all sheets and components on this path. Identity and connections are preserved.",
+  "insertFeedThroughTerminal": "Insert feed-through terminal",
+  "createdWhenTheFirstTerminalIsInserted": "Created when the first terminal is inserted.",
+  "nextTerminalNumber": "Next terminal number: {strip}",
+  "@nextTerminalNumber": {
+    "placeholders": {
+      "strip": {
+        "type": "Object"
+      }
+    }
+  },
+  "newTerminalStripWithDetails": "New terminal strip {newDesignation}",
+  "@newTerminalStripWithDetails": {
+    "placeholders": {
+      "newDesignation": {
+        "type": "Object"
+      }
+    }
+  },
+  "projectOrSheetChangedSelectTheTerminal": "Project or sheet changed. Select the terminal strip again.",
+  "cannotRemoveAConnectedDirectionDisconnectIts": "Cannot remove a connected direction. Disconnect its wire first.",
+  "productDesignationLabel": "Product designation (-)",
+  "logicalTerminalGroupAddsNoExtraItem": "Logical terminal group. Adds no extra item to the bill of materials.",
+  "terminalStripSaved": "Terminal strip saved",
+  "terminalSymbol": "Terminal symbol",
+  "selectOneToFourTerminalDirections": "Select one to four terminal directions.",
+  "noTerminals": "No terminals",
+  "preview": "Preview: {value}",
+  "@preview": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "selectAtLeastOneDirection": "Select at least one direction.",
+  "directionsApplyToThisTerminalOccurrence": "Directions apply to this terminal occurrence.",
+  "up": "Up",
+  "toRight": "Right",
+  "down": "Down",
+  "toLeft": "Left",
+  "projectPanelWidth": "Project panel width",
+  "assistantAndPropertiesPanelWidth": "Assistant and properties panel width",
+  "resizePanel": "{label} · drag or use arrow keys · double-click to reset",
+  "@resizePanel": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "occupied": "OCCUPIED",
+  "you": "YOU",
+  "assistantRole": "ASSISTANT",
+  "enabled": "on",
+  "disabled": "off",
+  "pieces": "pcs",
+  "spareUsage": "spare",
+  "installedUsage": "installed",
+  "gridSpacing": "10 units",
+  "seePrefix": "see ",
+  "mainFunctionSuffix": " (M)",
+  "templateCopy": "{template} – copy",
+  "@templateCopy": {
+    "placeholders": {
+      "template": {
+        "type": "Object"
+      }
+    }
+  },
+  "articleCopy": "{value} — copy",
+  "@articleCopy": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "orderKeyHint": "exampleOrder",
+  "frameFile": "frame",
+  "projectFile": "project",
+  "sheetSuffix": "-sheet",
+  "bomFile": "{value}-bom.csv",
+  "@bomFile": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "terminalAddress": "terminal {label}",
+  "@terminalAddress": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "sheetAddress": "sheet {number}",
+  "@sheetAddress": {
+    "placeholders": {
+      "number": {
+        "type": "Object"
+      }
+    }
+  },
+  "pdfWarning": "PDF conversion warning",
+  "pdfStrokeOnlyText": "Stroke-only text is imported as filled text.",
+  "pdfVerticalWriting": "Vertical writing mode is imported as horizontal text.",
+  "pdfBidiText": "Bidirectional text is imported in content-stream order.",
+  "pdfUnmappedTextCharacters": "Characters without a Unicode mapping were replaced by U+FFFD.",
+  "pdfControlCharacters": "Control characters in text were replaced by spaces.",
+  "pdfNonBmpText": "Text contains characters outside the BMP (kept as-is).",
+  "pdfTextSplit": "Text spans longer than the text limit were split.",
+  "pdfDegenerateText": "Text with unusable direction or size was skipped.",
+  "pdfClipping": "Clipping paths are not supported; clipped objects are imported without their clip.",
+  "pdfTransparencyGroups": "Transparency groups and blend modes are not represented.",
+  "pdfMixedLineCaps": "Different start, end or dash caps on one path were approximated by a single cap style.",
+  "pdfDashPhase": "Dash phase offsets are not represented and were dropped.",
+  "pdfDashInvalid": "Unusable dash patterns were imported as solid lines.",
+  "pdfDashClamped": "Dash lengths beyond the supported range were shortened to its limit.",
+  "pdfStrokeWidthClamped": "Stroke widths outside the supported range were clamped; negative widths became hairlines.",
+  "pdfPathSplit": "Stroked paths over the segment limit were split.",
+  "pdfPathTooLong": "Filled paths over the segment limit cannot be split and were skipped.",
+  "pdfCoordinateOutOfRange": "Objects with coordinates outside the supported range were skipped.",
+  "pdfFillStrokeSplit": "Paths with different fill and stroke opacity were imported as two objects.",
+  "pdfUnsupportedPaint": "Shadings, patterns or other paints without a colour are not imported.",
+  "pdfShadingResources": "The page declares shading or pattern resources that are not imported.",
+  "pdfImageMask": "Stencil image masks are not imported.",
+  "pdfInlineImage": "Inline images are not extracted and were skipped.",
+  "pdfImageUnreadable": "Images that could not be decoded were skipped.",
+  "pdfImageTooLarge": "Images over the size limits were skipped.",
+  "pdfImageSkewed": "Skewed images were approximated by a rotated rectangle.",
+  "pdfImageMirrored": "Mirrored images were flipped explicitly in the embedded PNG.",
+  "pdfImageMaskIgnored": "Explicit /Mask or colour-key masks are not applied to images.",
+  "pdfImageOrder": "Image paint order could not be determined exactly.",
+  "pdfLayers": "Optional-content layer membership is not preserved.",
+  "pdfPageRotation": "Page rotation was applied to all coordinates.",
+  "pdfPymupdfVersion": "PyMuPDF differs from the pinned version.",
+  "pdfMupdfWarnings": "MuPDF reported warnings while reading the page.",
+  "pdfUnsupportedOperations": "Some paint operations are not supported and were skipped.",
+  "projectCaption": "Project caption",
+  "sheetCaption": "Sheet caption",
+  "historyAction": "{verb} {steps, plural, one{this step} other{these {steps} steps}}",
+  "connectionPointCount": "{count, plural, one{1 connection point} other{{count} connection points}}",
+  "@historyAction": {
+    "placeholders": {
+      "verb": {
+        "type": "String"
+      },
+      "steps": {
+        "type": "int"
+      }
+    }
+  },
+  "@connectionPointCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "singlePoleFilter": "1P",
+  "threePoleFilter": "3P",
+  "pdfProjectDescription": "Graphics imported from PDF without electrical connectivity",
+  "invalidPdf": "The file is not a valid PDF.",
+  "encryptedPdf": "The PDF is encrypted. Decrypt it before importing.",
+  "emptyPdf": "The file is empty or has no pages.",
+  "restoredWithConflict": "The file has changed. The local copy is open. To keep editing, choose {fileMenu} → {action}.",
+  "openedAfterRecoveryError": "The local copy could not be read. It was preserved and the file on disk was opened.",
+  "singlePoleSearch": "1P single-pole",
+  "threePoleSearch": "3P three-pole",
+  "preferencesDisposed": "These settings are no longer available.",
+  "mountingScaleCaption": "{name} · mm · 1:{scale}",
+  "@mountingScaleCaption": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "scale": {
+        "type": "String"
+      }
+    }
+  },
+  "@restoredWithConflict": {
+    "placeholders": {
+      "fileMenu": {
+        "type": "String"
+      },
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "moveLostConnections": "− Lost connections ({count})",
+  "@moveLostConnections": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "moveNewConnections": "+ New connections ({count})",
+  "@moveNewConnections": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cornerWouldCutWire": "The corner would cut the original wire",
+  "moveUnverifiedRoute": "Unverified route · Release to finish checking",
+  "ambiguousWireWarning": "Several wires meet here. Click a clear part of the exclamation mark or wire."
+}

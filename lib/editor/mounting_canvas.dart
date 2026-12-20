@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
@@ -436,15 +437,18 @@ class _MountingCanvasState extends State<MountingCanvas> {
               children: [
                 Text(
                   layout == null
-                      ? 'Montážní pohled není nastaven'
-                      : '${layout.name} · mm · 1:${decimal(view.scaleDenominator)}',
+                      ? l10n.mountingViewNotConfigured
+                      : l10n.mountingScaleCaption(
+                        layout.name,
+                        decimal(view.scaleDenominator),
+                      ),
                 ),
                 TextButton(
                   onPressed: () => editMountingView(context, app),
                   child: Text(
                     layout == null
-                        ? 'Nastavit montážní pohled'
-                        : 'Pohled a měřítko',
+                        ? l10n.configureMountingView
+                        : l10n.viewAndScale,
                   ),
                 ),
                 TextButton(
@@ -452,11 +456,11 @@ class _MountingCanvasState extends State<MountingCanvas> {
                       layout == null
                           ? null
                           : () => showMountPlacementDialog(context, app),
-                  child: const Text('Umístit komponentu'),
+                  child: Text(l10n.placeComponent),
                 ),
                 TextButton(
                   onPressed: () => transformation.value = Matrix4.identity(),
-                  child: const Text('Celý list'),
+                  child: Text(l10n.fitSheet),
                 ),
                 LayoutDiagnostics(messages),
               ],
@@ -820,7 +824,7 @@ class _MountingPainter extends CustomPainter {
       if (view.showComponentDimensions) {
         text(
           canvas,
-          '${decimal(dimensions.width)} × ${decimal(dimensions.height)} mm',
+          '${localDecimal(dimensions.width.toString(), app.project.documentLanguage)} × ${localDecimal(dimensions.height.toString(), app.project.documentLanguage)} mm',
           pos + const Offset(3, 18),
           size: 9,
         );
@@ -838,7 +842,7 @@ class _MountingPainter extends CustomPainter {
     if (view.showSurfaceDimensions) {
       text(
         canvas,
-        mountingSurfaceCaption(layout),
+        mountingSurfaceCaption(layout, app.project.documentLanguage),
         Offset(vp.x, vp.y + vp.height + mountingCaptionGap),
       );
     }

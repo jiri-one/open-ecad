@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -148,7 +149,7 @@ class ProjectExportService {
             .where((p) => sheetId == null || p.sheet.id == sheetId)
             .toList();
     if (pages.isEmpty) {
-      throw const FormatException('List pro export neexistuje.');
+      throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
     }
     return pages;
   }
@@ -205,8 +206,8 @@ class ProjectExportService {
     if (bytes[24] == 8 && bytes[25] == 6) return data;
     final decoded = raster.decodePng(bytes);
     if (decoded == null) {
-      throw const FormatException(
-        'Vložený PNG obrázek nelze načíst pro export.',
+      throw LocalizedFormatException(
+        () => l10n.couldNotLoadEmbeddedPngForExport,
       );
     }
     return base64Encode(
@@ -221,7 +222,7 @@ class ProjectExportService {
     return _persistence.saveBytes(
       Uint8List.fromList(utf8.encode(svg(project, sheetId: sheetId))),
       fileName:
-          '${ProjectPersistence.safeFileName(project.name)}${sheetId == null ? '' : '-list'}.svg',
+          '${ProjectPersistence.safeFileName(project.name)}${sheetId == null ? '' : translations(project.documentLanguage).sheetSuffix}.svg',
       mimeType: 'image/svg+xml',
       extension: 'svg',
     );
@@ -233,7 +234,7 @@ class ProjectExportService {
   }) async => _persistence.saveBytes(
     await pdf(project, sheetId: sheetId),
     fileName:
-        '${ProjectPersistence.safeFileName(project.name)}${sheetId == null ? '' : '-list'}.pdf',
+        '${ProjectPersistence.safeFileName(project.name)}${sheetId == null ? '' : translations(project.documentLanguage).sheetSuffix}.pdf',
     mimeType: 'application/pdf',
     extension: 'pdf',
   );
@@ -370,7 +371,12 @@ class ProjectExportService {
     buffer.writeln(
       '<text x="${_n(labelX)}" y="${_n(labelY - 5)}" font-size="12" font-weight="600">${_xml(resolver.fullDesignation(component))}</text>',
     );
-    final lines = exportCaptionLines(device, component, article);
+    final lines = exportCaptionLines(
+      device,
+      component,
+      article,
+      resolver.project.documentLanguage,
+    );
     for (var i = 0; i < lines.length; i++) {
       buffer.writeln(
         '<text x="${_n(labelX)}" y="${_n(labelY + 11 + i * 13)}" font-size="9" fill="#526276">${_xml(lines[i])}</text>',
@@ -428,7 +434,12 @@ class ProjectExportService {
     buffer.write(
       _referenceTextSvg(
         [
-          if (pages.isEmpty) (text: 'bez protějšku', destination: null),
+          if (pages.isEmpty)
+            (
+              text:
+                  translations(resolver.project.documentLanguage).noCounterpart,
+              destination: null,
+            ),
           for (final page in pages)
             (
               text: page,
@@ -533,7 +544,9 @@ class ProjectExportService {
       final component = resolver.components[placement.componentId]!;
       final size = resolver.dimensionsFor(component);
       if (size.width == null || size.height == null) {
-        throw const FormatException('Chybí rozměry umístěné komponenty.');
+        throw LocalizedFormatException(
+          () => l10n.missingDimensionsForAPlacedComponent,
+        );
       }
       final center = transform.toSheet(placement.centerMm);
       final width = size.width! * scale, height = size.height! * scale;
@@ -547,7 +560,7 @@ class ProjectExportService {
           Vec2(placement.centerMm.x, bounds.y + bounds.height),
         );
         buffer.writeln(
-          '<text x="${_n(bottom.x)}" y="${_n(bottom.y + 12)}" text-anchor="middle" font-size="9" fill="#526276">${_n(size.width!)} × ${_n(size.height!)} mm</text>',
+          '<text x="${_n(bottom.x)}" y="${_n(bottom.y + 12)}" text-anchor="middle" font-size="9" fill="#526276">${localDecimal(_n(size.width!), resolver.project.documentLanguage)} × ${localDecimal(_n(size.height!), resolver.project.documentLanguage)} mm</text>',
         );
       }
     }
@@ -594,7 +607,10 @@ class ProjectExportService {
     }
     buffer.writeln('</g>');
     if (view.showSurfaceDimensions) {
-      final caption = mountingSurfaceCaption(layout);
+      final caption = mountingSurfaceCaption(
+        layout,
+        resolver.project.documentLanguage,
+      );
       final painter = reportTextPainter(caption, mountingCaptionSize);
       final baseline =
           viewport.y +
@@ -612,9 +628,9 @@ class ProjectExportService {
   String csv(EcadProject project, {required String sheetId}) {
     final sheet = project.sheetById(sheetId);
     if (sheet == null) {
-      throw const FormatException('List pro export neexistuje.');
+      throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
     }
-    final data = buildReport(project, sheet);
+    final data = buildReport(project, sheet, forCsv: true);
     String cell(String value) {
       final text =
           RegExp(r'^[=+@\-\t\r\n]').hasMatch(value) ? "'$value" : value;
@@ -625,15 +641,17 @@ class ProjectExportService {
     return '${[row(data.columns), ...data.rows.map((r) => row(r.cells))].join('\r\n')}\r\n';
   }
 
-  Future<String?> saveCsv(
-    EcadProject project, {
-    required String sheetId,
-  }) => _persistence.saveBytes(
-    Uint8List.fromList(utf8.encode('\ufeff${csv(project, sheetId: sheetId)}')),
-    fileName: '${ProjectPersistence.safeFileName(project.name)}-kusovnik.csv',
-    mimeType: 'text/csv',
-    extension: 'csv',
-  );
+  Future<String?> saveCsv(EcadProject project, {required String sheetId}) =>
+      _persistence.saveBytes(
+        Uint8List.fromList(
+          utf8.encode('\ufeff${csv(project, sheetId: sheetId)}'),
+        ),
+        fileName: translations(
+          project.documentLanguage,
+        ).bomFile(ProjectPersistence.safeFileName(project.name)),
+        mimeType: 'text/csv',
+        extension: 'csv',
+      );
 
   String _graphicSvg(
     DrawingElement element, {

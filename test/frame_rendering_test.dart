@@ -8,6 +8,7 @@ import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/theme.dart';
 import 'package:open_ecad/editor/mounting_canvas.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/frame_layout.dart';
@@ -252,6 +253,19 @@ void main() {
         contains('příliš malá'),
       );
       expect(() => ProjectExportService().svg(project), throwsFormatException);
+      final previous = Languages.current;
+      addTearDown(() => Languages.current = previous);
+      final page = layout.firstPageFor(sheet.id);
+      expect(page.diagnostics, contains(page.layoutError));
+      try {
+        layout.requireExportable();
+        fail('Expected a layout error');
+      } on FormatException catch (error) {
+        Languages.current = 'en';
+        expect(page.layoutError, l10n.theUsableFrameAreaIsTooSmall);
+        expect(page.diagnostics, contains(page.layoutError));
+        expect(error.message, l10n.sheet(page.number, page.layoutError!));
+      }
     },
   );
 

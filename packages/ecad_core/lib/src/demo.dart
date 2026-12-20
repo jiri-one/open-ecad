@@ -2,23 +2,26 @@
 import 'model.dart';
 
 abstract final class DemoProject {
-  static EcadProject create() => EcadProject(
+  static EcadProject create({String? language}) => EcadProject(
+    documentLanguage: language,
     id: 'project_demo',
-    name: 'Ukázka · jeden kus, více zobrazení',
-    description: 'Syntetická ukázka editace; nejde o realizační dokumentaci.',
-    articles: const [
+    name: Msg.exampleOneComponentMultipleViews.render(language),
+    description: Msg.fictionalEditingExampleUnsuitableForConstruction.render(
+      language,
+    ),
+    articles: [
       Article(
         id: 'article_relay',
-        name: 'Ukázkové relé',
+        name: Msg.sampleRelay.render(language),
         manufacturer: 'Demo Works',
         partNumber: 'DEMO-1',
         unit: QuantityUnit.piece,
-        specification: 'Ukázková funkce',
+        specification: Msg.sampleFunction.render(language),
         dimensionsMm: DimensionsMm(width: 48, height: 60, depth: 30),
       ),
       Article(
         id: 'article_material',
-        name: 'Ukázkový metrážový materiál',
+        name: Msg.sampleBulkMaterial.render(language),
         unit: QuantityUnit.metre,
       ),
     ],
@@ -37,22 +40,22 @@ abstract final class DemoProject {
           functions: [
             ComponentFunction(
               id: 'function_coil',
-              name: 'Cívka relé',
+              name: Msg.relayCoil.render(language),
               terminalIds: ['terminal_a1', 'terminal_a2'],
             ),
             ComponentFunction(
               id: 'function_contact',
-              name: 'Spínací kontakt',
+              name: Msg.normallyOpenContact.render(language),
               terminalIds: ['terminal_13', 'terminal_14'],
             ),
           ],
         ),
       ),
-      const Component(
+      Component(
         id: 'material_run',
         kind: ComponentKind.material,
         articleId: 'article_material',
-        description: 'Souhrnná délka',
+        description: Msg.totalLength.render(language),
         quantity: Quantity.millimetres(2750),
       ),
       const Component(
@@ -63,10 +66,10 @@ abstract final class DemoProject {
         usage: ComponentUsage.spare,
         procurement: Procurement(source: ProcurementSource.available),
       ),
-      const Component(
+      Component(
         id: 'material_unknown',
         kind: ComponentKind.material,
-        description: 'Dosud neurčený drobný materiál',
+        description: Msg.miscellaneousMaterialToBeSpecified.render(language),
         quantity: Quantity.pieces(null),
       ),
     ],
@@ -77,7 +80,7 @@ abstract final class DemoProject {
     mountingLayouts: [
       MountingLayout(
         id: 'layout_demo',
-        name: 'Ukázková montážní plocha',
+        name: Msg.sampleMountingSurface.render(language),
         widthMm: 240,
         heightMm: 160,
         placements: const [
@@ -92,7 +95,7 @@ abstract final class DemoProject {
     pages: [
       Sheet(
         id: 'sheet_control',
-        name: 'Cívka',
+        name: Msg.coil.render(language),
         number: '01',
         devices: [
           Device(
@@ -131,7 +134,7 @@ abstract final class DemoProject {
       ),
       Sheet(
         id: 'sheet_contact',
-        name: 'Kontakt a opakovaný pohled',
+        name: Msg.contactAndRepeatedView.render(language),
         number: '02',
         devices: [
           Device(
@@ -174,7 +177,7 @@ abstract final class DemoProject {
       ),
       Sheet(
         id: 'sheet_mounting',
-        name: 'Výstavba',
+        name: Msg.mountingLayout.render(language),
         number: '03',
         type: SheetType.cabinetLayout,
         mountingView: const MountingView(
@@ -185,22 +188,22 @@ abstract final class DemoProject {
       ),
       Sheet(
         id: 'sheet_bom',
-        name: 'Kusovník',
+        name: Msg.billOfMaterials.render(language),
         number: 'B01',
         type: SheetType.billOfMaterials,
-        report: const BomTableSpec(
+        report: BomTableSpec(
           kind: BomReportKind.articles,
-          title: 'Materiálový přehled',
+          title: Msg.materialSummary.render(language),
         ),
       ),
       Sheet(
         id: 'sheet_components',
-        name: 'Komponenty',
+        name: Msg.components.render(language),
         number: 'C01',
         type: SheetType.billOfMaterials,
-        report: const BomTableSpec(
+        report: BomTableSpec(
           kind: BomReportKind.components,
-          title: 'Seznam komponent',
+          title: Msg.seznamKomponent.render(language),
         ),
       ),
     ],

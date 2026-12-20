@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/painting.dart';
 
@@ -13,26 +14,32 @@ class DocumentPage {
   DocumentPage._({
     required this.sheet,
     required this.index,
-    required ({PreparedFrameLayout frame, String? error}) Function()
+    required ({PreparedFrameLayout frame, LocalizedText? error}) Function()
     prepareFrame,
     this.report,
-    required List<String> Function() overlaps,
+    required int Function() countOutside,
   }) : _prepareFrame = prepareFrame,
-       _overlaps = overlaps;
+       _countOutside = countOutside;
   final Sheet sheet;
   final int index;
   final ReportPage? report;
-  final ({PreparedFrameLayout frame, String? error}) Function() _prepareFrame;
-  final List<String> Function() _overlaps;
+  final ({PreparedFrameLayout frame, LocalizedText? error}) Function()
+  _prepareFrame;
+  final int Function() _countOutside;
+  late final _outside = _countOutside();
   late final _prepared = _prepareFrame();
   PreparedFrameLayout get frame => _prepared.frame;
-  String? get layoutError => _prepared.error;
-  late final List<String> diagnostics = List.unmodifiable([
-    if (layoutError case final error?) error,
-    if (frame.overflowFieldIds.isNotEmpty)
-      'Text přesahuje pole rámu: ${frame.overflowFieldIds.join(', ')}.',
-    ..._overlaps(),
-  ]);
+  String? get layoutError => _prepared.error?.call();
+  final _diagnostics = <String, List<String>>{};
+  List<String> get diagnostics => _diagnostics.putIfAbsent(
+    Languages.current,
+    () => List.unmodifiable([
+      if (layoutError case final error?) error,
+      if (frame.overflowFieldIds.isNotEmpty)
+        l10n.textExceedsTheFrameField(frame.overflowFieldIds.join(', ')),
+      if (_outside > 0) l10n.objectsOutsideTheUsableFrameAreaCheck(_outside),
+    ]),
+  );
   String get number => report?.number ?? fullPageDesignation(sheet);
   SizeMm get sizeMm => sheet.paperSizeMm;
 }
@@ -53,8 +60,9 @@ class DocumentLayout {
 
   void requireExportable() {
     for (final page in pages) {
-      if (page.layoutError case final error?) {
-        throw FormatException('List ${page.number}: $error');
+      if (page._prepared.error case final error?) {
+        final number = page.number;
+        throw LocalizedFormatException(() => l10n.sheet(number, error()));
       }
     }
   }
@@ -86,7 +94,7 @@ DocumentLayout _layoutDocument(
   }
   final reports = <String, ReportLayout>{};
   final geometries = <String, FrameGeometry>{};
-  final drafts = <({Sheet sheet, ReportPage? report, String? error})>[];
+  final drafts = <({Sheet sheet, ReportPage? report, LocalizedText? error})>[];
   for (final sheet in project.pages) {
     geometries[sheet.id] = layoutFrameGeometry(
       sheet.paperSizeMm,
@@ -98,7 +106,8 @@ DocumentLayout _layoutDocument(
           project,
           sheet,
           data:
-              reportSource == null
+              reportSource == null ||
+                      reportSource.documentLanguage != project.documentLanguage
                   ? null
                   : buildReport(
                     reportSource,
@@ -110,14 +119,14 @@ DocumentLayout _layoutDocument(
           report.pages.map((p) => (sheet: sheet, report: p, error: null)),
         );
       } on FormatException catch (error) {
-        drafts.add((sheet: sheet, report: null, error: error.message));
+        drafts.add((sheet: sheet, report: null, error: () => error.message));
       }
     } else {
       drafts.add((sheet: sheet, report: null, error: null));
     }
   }
   final resolver = ProjectResolver(project);
-  final overlaps = <String, List<String>>{};
+  final outsideCounts = <String, int>{};
   final pages = <DocumentPage>[];
   for (final (index, draft) in drafts.indexed) {
     final sheet = draft.sheet, report = draft.report;
@@ -152,14 +161,14 @@ DocumentLayout _layoutDocument(
                 FrameLayout(geometry: geometry, texts: const []),
               ),
               error:
-                  'Text rámu nelze připravit (${failure.code}). Zkraťte hodnoty nebo text polí šablony.',
+                  () => l10n.couldNotPrepareFrameTextShortenField(failure.code),
             );
           }
         },
-        overlaps:
-            () => overlaps.putIfAbsent(
+        countOutside:
+            () => outsideCounts.putIfAbsent(
               sheet.id,
-              () => _overlapDiagnostics(resolver, sheet, geometry),
+              () => _countOutsideFrame(resolver, sheet, geometry),
             ),
       ),
     );
@@ -171,12 +180,12 @@ DocumentLayout _layoutDocument(
   return result;
 }
 
-List<String> _overlapDiagnostics(
+int _countOutsideFrame(
   ProjectResolver resolver,
   Sheet sheet,
   FrameGeometry frame,
 ) {
-  if (frame.borderRectMm == null) return const [];
+  if (frame.borderRectMm == null) return 0;
   final area = frameContentUnits(sheet, frame);
   final content = Rect.fromLTWH(area.x, area.y, area.width, area.height);
   final outside = <String>{};
@@ -215,7 +224,7 @@ List<String> _overlapDiagnostics(
       }
       if (view.showSurfaceDimensions) {
         final label = reportTextPainter(
-          mountingSurfaceCaption(layout),
+          mountingSurfaceCaption(layout, resolver.project.documentLanguage),
           mountingCaptionSize,
         );
         check(
@@ -231,8 +240,5 @@ List<String> _overlapDiagnostics(
       }
     }
   }
-  return [
-    if (outside.isNotEmpty)
-      'Objekty mimo využitelnou plochu rámu: ${outside.length}. Zkontrolujte překrytí rámu a výkresu.',
-  ];
+  return outside.length;
 }

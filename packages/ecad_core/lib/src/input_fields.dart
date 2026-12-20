@@ -25,7 +25,7 @@ class InputField {
         return value.toInt();
       }
       throw EcadException(
-        '$key must be an integer between $min and $max.',
+        Msg.fieldIntegerRange(key, min, max),
         code: 'invalid_schema',
       );
     },
@@ -50,7 +50,7 @@ class InputField {
           value.runes.length > max ||
           (pattern != null && !pattern.hasMatch(value)) ||
           (forbidden != null && forbidden.hasMatch(value))) {
-        throw EcadException('Invalid text for $key.', code: 'invalid_schema');
+        throw EcadException(Msg.invalidFieldText(key), code: 'invalid_schema');
       }
       return trim ? value.trim() : value;
     },
@@ -86,12 +86,12 @@ class InputObject {
     if (dependencies.isNotEmpty) 'dependentRequired': dependencies,
   };
 
-  Map<String, Object> decode(Object? value, String context) {
+  Map<String, Object> decode(Object? value, CoreText context) {
     final raw = jsonObject(value, context, allowed: fields.keys.toSet());
     if (alternatives.isNotEmpty &&
         alternatives.where(raw.containsKey).length != 1) {
       throw EcadException(
-        'Supply exactly one of ${alternatives.join(', ')}.',
+        Msg.oneFieldRequired(alternatives.join(', ')),
         code: 'invalid_schema',
       );
     }
@@ -101,7 +101,7 @@ class InputObject {
     ]) {
       if (!raw.containsKey(key)) {
         throw EcadException(
-          'Missing $context field: $key.',
+          Msg.missingField(context, key),
           code: 'invalid_schema',
         );
       }

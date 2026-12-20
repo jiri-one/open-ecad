@@ -7,6 +7,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace_controller.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_session.dart';
 import 'package:open_ecad/services/project_files_native.dart';
 import 'package:open_ecad/services/project_persistence.dart';
@@ -53,6 +54,28 @@ void main() {
   Future<File> writeProject(String name) => File(
     '${directory.path}/$name.oecad',
   ).writeAsString(jsonEncode(_project(name).toJson()));
+
+  test(
+    'a missing startup file has a localized summary and retains the OS error',
+    () async {
+      final initial = Languages.current;
+      addTearDown(() => Languages.current = initial);
+      final path = '${directory.path}/absent.oecad';
+      for (final language in ['cs', 'en']) {
+        Languages.current = language;
+        final app = EditorController(startEmpty: true, autosaveEnabled: false);
+        addTearDown(app.dispose);
+        await app.initialize(startupProjectPath: path);
+        expect(app.status, contains(Msg.fileErrorAt(path).render(language)));
+        expect(app.status, isNot(contains('FileSystemException')));
+        expect(app.status, isNot(contains('No such file')));
+        expect(
+          app.lastOpenError,
+          isA<FileSystemException>().having((e) => e.path, 'path', path),
+        );
+      }
+    },
+  );
 
   test(
     'edits, undo and redo update the opened file without a picker',
@@ -193,7 +216,20 @@ void main() {
     expect(await workspace.restore(id), isTrue);
     final reopened = workspace.active;
     expect(reopened.autosaveError, isNull);
-    expect(reopened.autosaveWarning, contains('Soubor se změnil'));
+    final initial = Languages.current;
+    addTearDown(() => Languages.current = initial);
+    for (final (language, warning) in [
+      ('en', 'The file has changed'),
+      ('cs', 'Soubor se změnil'),
+    ]) {
+      Languages.current = language;
+      expect(reopened.autosaveWarning, contains(warning));
+      expect(
+        reopened.autosaveWarning,
+        contains('${l10n.file} → ${l10n.continueWithLocalProject}'),
+      );
+      expect(reopened.status, reopened.autosaveWarning);
+    }
     expect(reopened.canContinueLocally, isTrue);
     expect(await reopened.retryAutosave(), isFalse);
     expect(reopened.autosaveError, contains('Soubor se změnil'));
@@ -262,6 +298,9 @@ void main() {
       expect(app.currentFile?.path, path);
       expect(app.project.name, 'source');
       expect(app.status, contains('Místní kopii'));
+      Languages.current = 'en';
+      expect(app.status, contains('The local copy could not be read'));
+      Languages.current = 'cs';
       expect(app.documentSessionId, isNot(id));
       expect(await app.flushWorkingCopy(), isTrue);
       expect(prefs.getString(key), damaged);

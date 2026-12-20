@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart' show compute;
 
 import 'project_file_types.dart';
 
-const _projectTypes = [
-  XTypeGroup(label: 'Open ECAD project', extensions: ['oecad', 'json']),
+List<XTypeGroup> get _projectTypes => [
+  XTypeGroup(label: l10n.openEcadProject, extensions: ['oecad', 'json']),
 ];
 
 Future<String?> _pickOpen() async =>
@@ -21,8 +21,8 @@ Future<String?> _pickSave(String name, String? currentPath) async =>
           currentPath == null ? name : File(currentPath).uri.pathSegments.last,
       initialDirectory:
           currentPath == null ? null : File(currentPath).parent.path,
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'Open ECAD project', extensions: ['oecad']),
+      acceptedTypeGroups: [
+        XTypeGroup(label: l10n.openEcadProject, extensions: ['oecad']),
       ],
     ))?.path;
 
@@ -80,9 +80,7 @@ class PlatformProjectFiles implements ProjectFiles {
                 ? p.toLowerCase() == path.toLowerCase()
                 : p == path,
       )) {
-        throw StateError(
-          'Tento soubor patří otevřenému projektu. Pro kopii vyberte jiný soubor.',
-        );
+        throw LocalizedStateError(() => l10n.thisFileBelongsToAnOpenProject);
       }
     }
 
@@ -111,14 +109,14 @@ class PlatformProjectFiles implements ProjectFiles {
           ]);
           if (changed.exitCode != 0) {
             throw FileSystemException(
-              'Cannot preserve file permissions: ${changed.stderr}',
+              l10n.cannotPreserveFilePermissions(changed.stderr),
               path,
             );
           }
         }
       }
       final stat = await temporary.stat();
-      final writtenVersion = await compute(_tokenData, (
+      final writtenVersion = await computeLocalized(_tokenData, (
         size: stat.size,
         modified: stat.modified.microsecondsSinceEpoch,
         bytes: bytes,
@@ -156,13 +154,14 @@ Future<String?> _version(File file) async {
   return (await _read(file)).$2;
 }
 
-Future<(Uint8List, String)> _read(File file) => compute(_readPath, file.path);
+Future<(Uint8List, String)> _read(File file) =>
+    computeLocalized(_readPath, file.path);
 
 (Uint8List, String) _readPath(String path) {
   final file = File(path);
   final before = file.statSync();
   if (before.size > ProjectLimits.maxFileBytes) {
-    throw const FormatException('Projekt je větší než povolených 128 MiB.');
+    throw LocalizedFormatException(() => l10n.projectExceedsThe128MibLimit);
   }
   final bytes = file.readAsBytesSync();
   final after = file.statSync();

@@ -23,8 +23,9 @@ Formát v6 odděluje artikl (`Article`), fyzickou komponentu nebo materiál
 funkcí a výskytů; kusovník se počítá z komponent, nikoli ze značek. Materiál může
 mít kusové množství, přesnou metráž nebo neurčené množství. JSON ukládá desetinné
 množství jako řetězec s tečkou; české formuláře a množstevní buňky reportů používají
-čárku. CSV exportuje buňky v uvozovkách, takže desetinná čárka nenaruší oddělení
-sloupců. Text začínající znakem vzorce nebo tabulátorem či koncem řádku dostane
+čárku. V CSV se překládají pouze hlavičky. Čísla se zapisují s desetinnou
+tečkou bez oddělovačů tisíců. Jednotky, použití a zdroj používají identifikátory
+z JSON. Neurčené množství má prázdnou buňku, částečný součet příponu ` + ?`. Text začínající znakem vzorce nebo tabulátorem či koncem řádku dostane
 v CSV úvodní apostrof, aby jej tabulkový program nevyhodnotil jako vzorec.
 Uložené údaje ani ostatní exporty se tím nemění.
 
@@ -36,7 +37,7 @@ celá struktura a místní název. Nový kus jednou převezme kontext listu; dal
 výskyt ani pozdější změna struktury listu jeho označení nemění. Resolver poskytuje
 plná a relativní označení pro stromy, popisky, mezilistové odkazy, hover a reporty.
 
-`SymbolCatalog` poskytuje pro každý `DeviceKind` český název, kategorii,
+`SymbolCatalog` poskytuje pro každý `DeviceKind` lokalizovaný název, kategorii,
 písmeno pro číslování, rozměry, připojovací body a kresbu IEC 60617.
 `iec_builder.dart` převádí zdrojový rastr 4 mm na 10 jednotek schématu.
 Posun počátku zaokrouhluje na celý krok rastru, takže i nesymetrické značky
@@ -75,7 +76,11 @@ Po zjednodušení trasy se znovu ověří oba výjezdy, pořadí bodů a každý
 ze stejného vývodu mohou sdílet jeho krátký výjezd. Cizí vodič lze
 pouze kolmo překřížit uvnitř přímého úseku. Křížení sítě nespojí.
 Editor, diagnostika a export sdílejí výslednou geometrii i souřadnice
-kolize. Neprůchodný nový spoj jádro odmítne s kódem `no_route`.
+kolize. Neprůchodný nový spoj jádro odmítne s kódem `no_route`. Při
+nejednoznačném vývodu vrací kontrola trasy `ambiguous_port`. Souřadnice
+`x` a `y` zůstávají v parametrech JSON čísly. Desetinný oddělovač se mění
+až při překladu zprávy. U stávajícího vodiče uvádí varování `no_route` také
+`wireId`. Změna jazyka ani posun překážky nemění identitu závady.
 
 Listy mají typ schématu, montáže, formuláře nebo živého reportu. Montážní plocha
 ukládá skutečné mm, další listy ji mohou zobrazit v jiném měřítku a výřezu. Společné
@@ -127,6 +132,55 @@ Všechna trvalá editace jde přes `ProjectEngine.execute`. Dávka se provede na
 pracovní kopii, zkontroluje a zveřejní jako jedna nová revize. Chyba odmítne celou
 dávku. Undo i redo zvětšují revizi, aby návrh asistenta nemohl omylem platit po
 návratu ke zdánlivě stejným datům. Historie je paměťová a neukládá se do souboru.
+
+## Jazyky rozhraní a dokumentace
+
+V nabídce **Nastavení programu → Jazyk a písmo rozhraní…** ukládá
+`InterfacePreferences` volbu do `open_ecad.language`. Bez volby použije při
+startu podporovaný jazyk systému, jinak angličtinu. Flutter generuje
+`AppLocalizations` z `lib/l10n/app_*.arb` pomocí `gen_l10n`. Šablonou je
+`app_en.arb`. Výpočty v samostatných izolátech dostanou jazyk volajícího
+přes `computeLocalized`.
+
+Přepnutí jazyka zachová instanci pracovního prostoru, takže panely nepřijdou
+o rozepsané vstupy a plátno si ponechá přiblížení a posun. Pro hlášení,
+náhledy a popisky historie uchovává editor funkce `LocalizedText`, které
+vytvoří text při zobrazení. `ProjectEngine.execute` přijímá pro generované
+popisky funkci `renderLabel`. Vlastní text předaný v `label` se nepřekládá.
+Upozornění na rozvržení se přeloží bez nového výpočtu geometrie výkresu.
+
+Nový projekt převezme aktuální jazyk. **Rámečky a údaje projektu… → Jazyk
+dokumentace** mění uložené pole `documentLanguage` příkazem
+`SetDocumentLanguage`. Změna patří do historie. Rámečky používají vazby
+`{{caption.project}}`, `{{caption.sheet}}` a `{{sheet.type}}`. Datum vydání
+`{{document.issueDate}}` ve tvaru `YYYY-MM-DD` se formátuje až při zobrazení.
+Popisky křížových odkazů, záhlaví výkazů i formáty čísel se řídí projektem
+při měření, vykreslení a exportu. Ruční texty, čísla listů a označení
+přístrojů se nepřekládají. Výchozí název funkce ukládá `ComponentFunction`
+jako `symbolName` s klíčem značky nebo hodnotou `portBlock`. Ručně zadaný
+`name` zůstane stejný i při shodě s názvem značky. Převodník PDF předává
+v `generatedPageNames` čísla stránek bez názvu, aby aplikace mohla přeložit
+pouze vygenerované názvy a zachovat text záložek. Pole `nameSource` na listu
+a `automaticName` v projektu odlišují návrhy názvů od ručně zadaných textů.
+Potvrzení upraveného názvu vypne překlad i při shodě s návrhem.
+
+Jádro používá soubory `core_*.arb` a `symbols_*.arb` v
+`packages/ecad_core/lib/src/l10n/`. Generátor vytváří čistý Dart bez Flutteru.
+`Msg` vytváří `CoreText` s typovanými parametry. `EcadException` a
+`Diagnostic` odkládají překlad na okamžik zobrazení. V JSON jsou `code`,
+`messageKey`, `parameters` i lokalizovaná `message`. CLI vybírá jazyk podle
+`--lang cs|en`, jinak podle první neprázdné hodnoty z `LC_ALL`,
+`LC_MESSAGES`, `LANG` a systémového nastavení. Klíčem značky je
+`DeviceKind.name`, klíčem kategorie `category_` s názvem hodnoty výčtu.
+Místní asistent rozpozná příkazy a názvy značek v obou jazycích.
+
+Pro další jazyk zkopírujte anglické soubory `app_en.arb`, `core_en.arb` a
+`symbols_en.arb` s novým dvoupísmenným kódem v názvu a v `@@locale`.
+Přeložte hodnoty, zachovejte klíče i typy a názvy parametrů. Spusťte
+`python3 -I scripts/generate_messages.py`, `flutter gen-l10n` a
+`scripts/verify.sh`. Ověření kontroluje shodu katalogů včetně typů, aktuálnost
+vygenerovaného `messages.g.dart`, pokrytí všech značek a výskyt textů mimo
+katalogy. Seznam jazyků vzniká přímo z překladů.
 
 ## Asistent
 
@@ -253,6 +307,9 @@ přístroje a vodiče. Výběr pracuje v souřadnicích dokumentu. Při tažení
 listu. Přebírá ověřené trasy mimo oblasti změn. Do těchto oblastí patří
 původní i nové překážky a úseky změněných vodičů. U obchvatů se sleduje
 celé prohledané okolí, protože odstranění překážky může zkrátit trasu.
+Počty zanikajících a nových spojů, upozornění na neověřenou trasu i chybu
+přesunu zobrazuje plátno v jazyce rozhraní. Vykřičník je součástí výběru
+vodiče i při prázdné trase. Nejednoznačný zásah ponechá vodiče bez výběru.
 
 Ruční vodič může přerušit jen samostatně vložený nebo přesunutý roh.
 Při společném přesunu s jiným objektem včetně grafiky se vodiče neřežou.

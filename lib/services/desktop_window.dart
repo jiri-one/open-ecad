@@ -1,3 +1,4 @@
+import '../l10n/generated/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
@@ -130,16 +131,22 @@ class _DesktopWindowControlsState extends State<DesktopWindowControls>
   @override
   Widget build(BuildContext context) {
     if (!DesktopWindow.enabled) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _button(Icons.remove, 'Minimalizovat', windowManager.minimize),
+        _button(Icons.remove, l10n.minimise, windowManager.minimize),
         _button(
           maximized ? Icons.filter_none : Icons.crop_square,
-          maximized ? 'Obnovit velikost okna' : 'Maximalizovat',
+          maximized ? l10n.restoreWindow : l10n.maximise,
           maximized ? windowManager.unmaximize : windowManager.maximize,
         ),
-        _button(Icons.close, 'Zavřít okno', windowManager.close, close: true),
+        _button(
+          Icons.close,
+          l10n.closeWindow,
+          windowManager.close,
+          close: true,
+        ),
       ],
     );
   }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart' show PortSide;
 import 'package:ecad_core/terminal_symbol_geometry.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +12,7 @@ Future<Set<PortSide>?> showTerminalSymbolDialog(
   int quarterTurns = 0,
   double radius = TerminalSymbolGeometry.defaultRadius,
   double portDistance = TerminalSymbolGeometry.defaultPortDistance,
-  String title = 'Svorková značka',
+  String? title,
   Widget? stripSelector,
 }) => showDialog<Set<PortSide>>(
   context: context,
@@ -33,7 +34,7 @@ class TerminalSymbolDialog extends StatefulWidget {
     this.quarterTurns = 0,
     this.radius = TerminalSymbolGeometry.defaultRadius,
     this.portDistance = TerminalSymbolGeometry.defaultPortDistance,
-    this.title = 'Svorková značka',
+    this.title,
     this.stripSelector,
   });
 
@@ -41,7 +42,7 @@ class TerminalSymbolDialog extends StatefulWidget {
   final int quarterTurns;
   final double radius;
   final double portDistance;
-  final String title;
+  final String? title;
   final Widget? stripSelector;
 
   @override
@@ -60,7 +61,7 @@ class _TerminalSymbolDialogState extends State<TerminalSymbolDialog> {
       ),
     );
     return AlertDialog(
-      title: Text(widget.title),
+      title: Text(widget.title ?? l10n.terminalSymbol),
       content: SizedBox(
         width: 360,
         child: SingleChildScrollView(
@@ -72,7 +73,7 @@ class _TerminalSymbolDialogState extends State<TerminalSymbolDialog> {
                 selector,
                 const SizedBox(height: 16),
               ],
-              const Text('Vyberte jeden až čtyři směry vývodů.'),
+              Text(l10n.selectOneToFourTerminalDirections),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -88,7 +89,7 @@ class _TerminalSymbolDialogState extends State<TerminalSymbolDialog> {
                 child: Center(
                   child:
                       _sides.isEmpty
-                          ? const Text('Bez vývodů')
+                          ? Text(l10n.noTerminals)
                           : TerminalSymbolPreview(
                             key: const ValueKey('terminal-symbol-preview'),
                             geometry: TerminalSymbolGeometry(
@@ -98,8 +99,9 @@ class _TerminalSymbolDialogState extends State<TerminalSymbolDialog> {
                               quarterTurns: widget.quarterTurns,
                             ),
                             size: const Size(100, 100),
-                            semanticLabel:
-                                'Náhled: ${worldSides.map(_sideLabel).join(', ')}',
+                            semanticLabel: l10n.preview(
+                              worldSides.map(_sideLabel).join(', '),
+                            ),
                           ),
                 ),
               ),
@@ -107,12 +109,12 @@ class _TerminalSymbolDialogState extends State<TerminalSymbolDialog> {
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    'Vyberte alespoň jeden směr.',
+                    l10n.selectAtLeastOneDirection,
                     style: TextStyle(color: colors.error),
                   ),
                 )
               else
-                const Text('Směry platí pro toto zobrazení svorky.'),
+                Text(l10n.directionsApplyToThisTerminalOccurrence),
             ],
           ),
         ),
@@ -120,7 +122,7 @@ class _TerminalSymbolDialogState extends State<TerminalSymbolDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Zrušit'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           onPressed:
@@ -131,7 +133,7 @@ class _TerminalSymbolDialogState extends State<TerminalSymbolDialog> {
                       TerminalSymbolGeometry.sideOrder.where(_sides.contains),
                     ),
                   ),
-          child: const Text('Uložit'),
+          child: Text(l10n.save),
         ),
       ],
     );
@@ -170,8 +172,8 @@ class _TerminalSymbolDialogState extends State<TerminalSymbolDialog> {
 }
 
 String _sideLabel(PortSide side) => switch (side) {
-  PortSide.top => 'Nahoru',
-  PortSide.right => 'Doprava',
-  PortSide.bottom => 'Dolů',
-  PortSide.left => 'Doleva',
+  PortSide.top => l10n.up,
+  PortSide.right => l10n.toRight,
+  PortSide.bottom => l10n.down,
+  PortSide.left => l10n.toLeft,
 };

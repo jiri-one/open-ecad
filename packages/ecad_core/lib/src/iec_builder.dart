@@ -146,12 +146,14 @@ class _Builder {
           ? Vec2(delta.x.sign, 0)
           : Vec2(0, delta.y.sign);
     }
-    throw StateError('Missing lead at $p');
+    throw EcadException(
+      Msg.missingSymbolLead(p.x, p.y),
+      code: 'invalid_symbol',
+    );
   }
 
   void add(
     DeviceKind kind,
-    String label,
     SymbolCategory category,
     String prefix, {
     String defaultLabel = '',
@@ -207,7 +209,6 @@ class _Builder {
     definitions.add(
       SymbolDefinition(
         kind: kind,
-        label: label,
         prefix: prefix,
         category: category,
         poles: _poles,

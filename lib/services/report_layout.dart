@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -139,6 +140,7 @@ ReportLayout layoutReport(
   }
   // Position-only edits and title-field drags do not change table pagination.
   final key = jsonEncode([
+    project.documentLanguage,
     sheet.id,
     fullPageDesignation(sheet),
     sheet.name,
@@ -157,7 +159,14 @@ ReportLayout layoutReport(
   ]);
   final cached = _reportPages.remove(key);
   final pages =
-      cached ?? _ReportBuilder(sheet, data, content, summary).build().pages;
+      cached ??
+      _ReportBuilder(
+        sheet,
+        data,
+        content,
+        summary,
+        project.documentLanguage,
+      ).build().pages;
   _reportPages[key] = pages;
   if (_reportPages.length > 32) _reportPages.remove(_reportPages.keys.first);
   return ReportLayout(data, pages);
@@ -178,7 +187,13 @@ String _reportSummary(EcadProject project) {
       project.components.where((c) => c.articleId == null).length;
   final unknown =
       project.components.where((c) => c.quantity.baseUnits == null).length;
-  return 'Neúplné artikly: $incomplete · Bez artiklu: $withoutArticle · Neurčená množství: $unknown';
+  return translations(
+    project.documentLanguage,
+  ).incompleteArticlesNoArticleUnspecifiedQuantities(
+    incomplete,
+    withoutArticle,
+    unknown,
+  );
 }
 
 void paintReportPage(
@@ -269,7 +284,7 @@ class _Metrics {
           }
           final part = String.fromCharCodes(runes.take(low));
           if (width(part, size, bold) > available) {
-            throw const FormatException('Sloupec sestavy je příliš úzký.');
+            throw LocalizedFormatException(() => l10n.reportColumnIsTooNarrow);
           }
           lines.add(part);
           word = String.fromCharCodes(runes.skip(low));
@@ -289,7 +304,14 @@ class _Page {
 }
 
 class _ReportBuilder {
-  _ReportBuilder(this.sheet, this.data, this.content, this.summary);
+  _ReportBuilder(
+    this.sheet,
+    this.data,
+    this.content,
+    this.summary,
+    this.language,
+  );
+  final String language;
   final RectMm content;
   final String summary;
   final Sheet sheet;
@@ -336,8 +358,8 @@ class _ReportBuilder {
     pages.add(_Page());
     final title =
         data.spec.kind == BomReportKind.articles
-            ? 'Kusovník'
-            : 'Seznam komponent';
+            ? translations(language).billOfMaterials
+            : translations(language).componentList;
     text(title, margin, content.y, fontSize: 4.5, bold: true);
     y = tableTop;
     if (table) header();
@@ -353,9 +375,7 @@ class _ReportBuilder {
         padding * 2;
     bodyTop = tableTop + height;
     if (bottom - bodyTop < lineHeight + padding * 2 + 4) {
-      throw const FormatException(
-        'Využitelná plocha rámu je příliš malá pro sestavu.',
-      );
+      throw LocalizedFormatException(() => l10n.theUsableFrameAreaIsTooSmall);
     }
     if (y + height + lineHeight + padding * 2 > bottom) {
       newPage(table: false);
@@ -407,14 +427,10 @@ class _ReportBuilder {
     final sum = weights.reduce((a, b) => a + b);
     columns = weights.map((w) => width * w / sum).toList();
     if (width <= 0 || columns.any((w) => w <= padding * 2)) {
-      throw const FormatException(
-        'Využitelná plocha rámu je příliš malá pro sestavu.',
-      );
+      throw LocalizedFormatException(() => l10n.theUsableFrameAreaIsTooSmall);
     }
     if (content.height < 35 || width < 70) {
-      throw const FormatException(
-        'Využitelná plocha rámu je příliš malá pro sestavu.',
-      );
+      throw LocalizedFormatException(() => l10n.theUsableFrameAreaIsTooSmall);
     }
     newPage(table: false);
     paragraph(
@@ -424,7 +440,7 @@ class _ReportBuilder {
     paragraph(data.spec.note);
     paragraph(summary);
     header();
-    if (data.rows.isEmpty) paragraph('Žádné položky.');
+    if (data.rows.isEmpty) paragraph(translations(language).noItems);
     for (var index = 0; index < data.rows.length; index++) {
       final row = data.rows[index];
       final lines = [
@@ -445,7 +461,7 @@ class _ReportBuilder {
         }
         if (start > 0) {
           text(
-            'Řádek ${index + 1} - pokračování',
+            translations(language).rowContinued(index + 1),
             margin + padding,
             y,
             fontSize: 2.4,
@@ -480,7 +496,7 @@ class _ReportBuilder {
         start = end;
         if (start < count) {
           text(
-            'Řádek ${index + 1} pokračuje na další straně',
+            translations(language).rowContinuesOnTheNextPage(index + 1),
             margin,
             bottom,
             fontSize: 2.4,

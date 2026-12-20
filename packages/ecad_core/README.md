@@ -5,7 +5,7 @@ and command-line tools for Open ECAD. No Flutter dependency.
 
 The version 6 `.oecad` / `.ecad.json` format contains `format: "open-ecad"`,
 `formatVersion: 6`, a project ID, name, description, monotonic revision,
-`pages`, embedded `frameTemplates`, a `defaultFrame` and `documentFields`.
+`documentLanguage`, `pages`, embedded `frameTemplates`, a `defaultFrame` and `documentFields`.
 The reader accepts versions 4, 5 and 6; the editor and PDF converter write
 version 6. Earlier versions are rejected.
 
@@ -17,6 +17,9 @@ aspects. Continuation links join markers by identity across sheets. Circular
 terminal symbols expose one electrical node through one to four connection
 points. Mounting layouts use millimetres, shared placements and explicit scales;
 BOM report sheets derive their rows from the current project.
+
+Functions store a custom `name` or a `symbolName` identifying a `DeviceKind`
+or `portBlock`. Only the latter follows the document language in the drawing.
 
 During early development the format may change without backward compatibility.
 
@@ -35,6 +38,10 @@ the transaction with `no_route`. If a move blocks an existing manual wire with
 unchanged endpoints, the wire stays connected and `validateProject` reports
 a `no_route` warning. A conflicted route reserves no space for routing other
 wires. The route can have an empty point list when the search limit is reached.
+The routing check also rejects a shared endpoint with `ambiguous_port`.
+Both routing errors carry numeric `x` and `y` parameters. A `no_route` warning
+on an existing wire also identifies the wire by `wireId`. The message uses
+the selected language and decimal separator.
 
 Each sheet also has
 `width`, `height`, `frame`, `documentFields`, an optional 1-based `sourcePage`, and a `graphics`
@@ -118,6 +125,12 @@ supported. Default drawing fields are omitted when serialized to keep large
 documents compact. Drawing models own immutable copies of their collections.
 
 ## Commands
+
+Use `--lang cs` or `--lang en` to override the environment language.
+JSON diagnostics expose a stable `code`, a `messageKey`, typed `parameters`
+and a localized `message`. A new sample uses the selected language. Existing
+projects keep their own `documentLanguage` for frame captions, report headings
+and display formats. Change it with `SetDocumentLanguage`.
 
 From this directory:
 
