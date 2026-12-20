@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 
 import 'autoconnect_test.dart' show a, b, block, sheet, project;
 import 'corner_insertion_test.dart' show fixture;
+import 'drag_fixture.dart';
 import 'obstacle_routing_test.dart'
     show row, barrier, horizontal, vertical, c, d, passes;
 import 'support.dart' show movingCornerCrossing;
@@ -27,68 +28,8 @@ bool _joined(EcadProject project) {
   return nets.connected(nets.portNodes[a]!, nets.portNodes[b]!);
 }
 
-class _CountedWire extends Wire {
-  _CountedWire({
-    required super.id,
-    required super.from,
-    required super.to,
-    required super.waypoints,
-  });
-
-  int reads = 0;
-
-  @override
-  List<Vec2> get waypoints {
-    reads++;
-    return super.waypoints;
-  }
-}
-
-(Sheet, List<_CountedWire>) _anchoredSheet({int extraCorners = 0}) {
-  final devices = <Device>[];
-  final wires = <_CountedWire>[];
-  for (var row = 0; row < 5; row++) {
-    final y = 160.0 + 140 * row;
-    for (var col = 0; col < 17; col++) {
-      final x = 150.0 + 600 * col;
-      final id = 'q_${row}_$col';
-      final seed = createBuiltinComponent(
-        componentId: 'owner_$id',
-        deviceId: id,
-        designation: '-Q${devices.length + 1}',
-        kind: DeviceKind.breaker,
-        position: Vec2(x, y),
-      );
-      devices.add(seed.device.copyWith(rotation: 270));
-      if (col == 0) continue;
-      wires.add(
-        _CountedWire(
-          id: 'w_$id',
-          from: TerminalRef(deviceId: 'q_${row}_${col - 1}', portId: 'out'),
-          to: TerminalRef(deviceId: id, portId: 'in'),
-          waypoints: [
-            for (var i = 1; i <= 220; i++) Vec2(x - 580 + i * 2.0, y),
-          ],
-        ),
-      );
-    }
-  }
-  for (var i = 0; i < 15; i++) {
-    devices.add(barrier('spare$i', Vec2(160.0 + i * 570, 950)));
-  }
-  final original = sheet(
-    devices,
-    wires: wires,
-    corners: [
-      const ConnectionCorner(
-        id: 'turn',
-        position: Vec2(9650, 770),
-        orientation: CornerOrientation.topRight,
-      ),
-      for (var i = 1; i <= extraCorners; i++)
-        ConnectionCorner(id: 'extra$i', position: Vec2(9000 - i * 100.0, 900)),
-    ],
-  ).copyWith(width: 10000, height: 1100);
+(Sheet, List<CountedWire>) _anchoredSheet({int extraCorners = 0}) {
+  final (original, wires) = anchoredSheet(extraCorners: extraCorners);
   expect(original.devices, hasLength(100));
   final routing = SheetRouting(original);
   for (final wire in wires) {
@@ -99,6 +40,101 @@ class _CountedWire extends Wire {
 }
 
 void main() {
+  test(
+    'a local drag matches the full plan including hidden automatic runs',
+    () {
+      final s = sheet(
+        [
+          ...row(),
+          barrier('wall', const Vec2(300, 400)),
+          for (final y in [100, 400, 600, 800, 1600]) ...[
+            block('left$y', Vec2(100, y.toDouble()), PortSide.right),
+            block(
+              'right$y',
+              Vec2(500, y + AutoConnect.tolerance / 2),
+              PortSide.left,
+            ),
+          ],
+        ],
+        wires: [horizontal],
+      ).copyWith(height: 1800);
+      final base = SheetRouting(s);
+      final before = AutoConnect.wires(s);
+      for (final wire in before) {
+        expect(base.route(wire).conflict, isNull);
+      }
+
+      const positions = {'wall': Vec2(300, 200), 'left600': Vec2(100, 650)};
+      final moved = moveSchematicSelection(s, positions);
+      final full = RoutingPreview().forMove(
+        base,
+        moved,
+        positions.keys.toSet(),
+      );
+      final after = AutoConnect.wires(moved);
+      final local = MovePreview(s, positions);
+      expect(local.problem, isNull);
+      expect(local.unverified, isFalse);
+      expect(local.removed.single.from.ownerId, 'left600');
+      expect(local.added.single.from.ownerId, 'left400');
+      expect(local.routes.keys.map((w) => w.id), after.map((w) => w.id));
+      for (final (i, entry) in local.routes.entries.indexed) {
+        final expected = full.route(after[i]);
+        expect(entry.value.points, expected.points);
+        expect(entry.value.conflict, expected.conflict);
+        expect(entry.value.unverified, expected.unverified);
+        expect(entry.value.points, SheetRouting(moved).route(after[i]).points);
+      }
+      expect(local.reused, full.reused);
+      expect(local.changedRoutes.map((e) => e.key.id), [
+        horizontal.id,
+        local.added.single.id,
+      ]);
+    },
+  );
+
+  test('widening the second search keeps the first detour and its cost', () {
+    final wires = [
+      for (var i = 0; i < 3; i++)
+        CountedWire(
+          id: 'w$i',
+          from: TerminalRef(deviceId: 'a$i', portId: 'port'),
+          to: TerminalRef(deviceId: 'b$i', portId: 'port'),
+          waypoints: [],
+        ),
+    ];
+    final s = sheet([
+      for (var i = 0; i < 3; i++) ...[
+        block('a$i', Vec2(100, 200.0 + i * 1800), PortSide.right),
+        block('b$i', Vec2(4000, 200.0 + i * 1800), PortSide.left),
+        if (i < 2) barrier('wall$i', Vec2(500, 100.0 + i * 1800)),
+      ],
+      barrier('nearSecond', const Vec2(850, 2310)),
+    ], wires: wires).copyWith(width: 4500, height: 4000);
+    final base = SheetRouting(s);
+    for (final wire in wires) {
+      expect(base.route(wire).points, hasLength(2));
+    }
+    base.prepareMovePreview();
+    wires.last.endpointReads = 0;
+    const positions = {'wall0': Vec2(500, 200), 'wall1': Vec2(500, 2000)};
+    final local = MovePreview(s, positions);
+    expect(local.changedRoutes.map((e) => e.key.id), ['w0', 'w1']);
+    expect(local.isReused('w2'), isTrue);
+    expect(wires.last.endpointReads, 0);
+    expect(local.unverified, isFalse);
+    final candidate = moveSchematicSelection(s, positions);
+    final full = RoutingPreview().forMove(
+      base,
+      candidate,
+      positions.keys.toSet(),
+    );
+    for (final wire in wires) {
+      expect(local.routes[wire]!.points, full.route(wire).points);
+    }
+    expect(local.reused, full.reused);
+  });
+
   test(
     'a drag shows the automatic connection it loses and the one it gains',
     () {
@@ -889,7 +925,7 @@ void main() {
 
   test('a distant corner cannot trigger a second search for a blocked run', () {
     for (final neighbour in [false, true]) {
-      final wire = _CountedWire(id: 'long', from: a, to: b, waypoints: []);
+      final wire = CountedWire(id: 'long', from: a, to: b, waypoints: []);
       final s = sheet(
         [
           ...row(end: 4800),

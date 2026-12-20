@@ -9,6 +9,7 @@ import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/wire_route_description.dart';
 
+import '../packages/ecad_core/test/drag_fixture.dart';
 import '../packages/ecad_core/test/support.dart';
 
 class _MemoryPersistence extends ProjectPersistence {
@@ -68,9 +69,10 @@ const _palette = CanvasPalette(
 Future<EditorController> _mount(
   WidgetTester tester,
   Sheet sheet,
-  Set<String> selected,
-) async {
-  tester.view.physicalSize = const Size(1100, 780);
+  Set<String> selected, {
+  Size size = const Size(1100, 780),
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -118,6 +120,61 @@ Future<EditorController> _mount(
 }
 
 void main() {
+  testWidgets('six dragged corners ignore 240 wires below the viewport', (
+    tester,
+  ) async {
+    Future<int> median(int distant) async {
+      final (sheet, wires) = anchoredSheet(extraCorners: 5, distant: distant);
+      final app = await _mount(tester, sheet, {
+        'spare0',
+        for (final c in sheet.corners) c.id,
+      }, size: const Size(2200, 1100));
+      final view = app.viewport;
+      expect(
+        view.revealDevice(
+          documentIdentity: app,
+          sheetId: sheet.id,
+          deviceId: 'q_4_16',
+          zoom: 1,
+        ),
+        isTrue,
+      );
+      await tester.pumpAndSettle();
+      final drag = await tester.startGesture(
+        view.worldToLocal(sheet.corners.first.position)!,
+      );
+      await tester.pump();
+      for (final w in wires) {
+        w.endpointReads = 0;
+      }
+      final samples = <int>[];
+      for (var i = 0; i < 50; i++) {
+        final next = view.worldToLocal(Vec2(9660 + 10.0 * (i % 7), 720))!;
+        final watch = Stopwatch()..start();
+        await drag.moveTo(next);
+        await tester.pump();
+        watch.stop();
+        if (i >= 15) samples.add(watch.elapsedMicroseconds);
+      }
+      expect(wires[79].endpointReads, greaterThan(0));
+      expect(wires.skip(80).map((w) => w.endpointReads), everyElement(0));
+      await drag.cancel();
+      await tester.pumpWidget(const SizedBox.shrink());
+      samples.sort();
+      return samples[samples.length ~/ 2];
+    }
+
+    final before = await median(0);
+    final loaded = await median(240);
+    final after = await median(0);
+    final control = before > after ? before : after;
+    expect(
+      loaded,
+      lessThan(2 * control + 3000),
+      reason: 'Frame medians (µs) $before, $loaded, $after',
+    );
+  });
+
   testWidgets('a warning on another wire is ambiguous only on the line', (
     tester,
   ) async {
