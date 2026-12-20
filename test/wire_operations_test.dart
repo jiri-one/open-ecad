@@ -88,6 +88,7 @@ Future<void> _mount(WidgetTester tester, EditorController app) async {
               controller: app.viewport,
               onSelectionChanged: app.select,
               onMoveDevices: app.moveDevices,
+              onMoveSelection: app.moveSelection,
               onPlaceDevice: app.placeDevice,
               previewWireInsertion: app.previewWireInsertion,
               onConnect: app.connect,
@@ -118,6 +119,156 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final item in ['device', 'continuation', 'corner']) {
+    testWidgets(
+      'a $item drag marks both automatic changes before a refused drop',
+      (tester) async {
+        final original = testProject(
+          id: 'p',
+          name: 'Preview',
+          pages: [
+            Sheet(
+              id: 's',
+              number: '1',
+              name: 'Sheet',
+              showFrame: false,
+              devices: [
+                if (item == 'device')
+                  testBuiltin(
+                    id: 'm',
+                    kind: DeviceKind.breaker,
+                    designation: '-Q1',
+                    position: const Vec2(300, 150),
+                  ),
+                testBuiltin(
+                  id: 'b',
+                  kind: DeviceKind.breaker,
+                  designation: '-Q2',
+                  position: const Vec2(300, 500),
+                ),
+                testBuiltin(
+                  id: 'c',
+                  kind: DeviceKind.breaker,
+                  designation: '-Q3',
+                  position: const Vec2(600, 500),
+                ),
+              ],
+              continuations: [
+                if (item == 'continuation')
+                  const ContinuationMarker(
+                    id: 'm',
+                    linkId: 'link',
+                    direction: PortSide.bottom,
+                    position: Vec2(300, 150),
+                  ),
+              ],
+              corners: [
+                if (item == 'corner')
+                  const ConnectionCorner(id: 'm', position: Vec2(300, 150)),
+              ],
+            ),
+          ],
+        ).copyWith(
+          continuationLinks: [
+            if (item == 'continuation')
+              const ContinuationLink(id: 'link', label: 'L'),
+          ],
+        );
+        final app = _editor(original);
+        await _mount(tester, app);
+        final pointer = await tester.startGesture(const Offset(300, 150));
+        await pointer.moveTo(const Offset(600, 150));
+        await tester.pump();
+        expect(find.textContaining('− Zanikající spoje (1)'), findsOneWidget);
+        expect(find.textContaining('+ Nové spoje (1)'), findsOneWidget);
+        final added = <Rect>[], removed = <Rect>[];
+        expect(
+          find
+              .descendant(
+                of: find.byType(SchematicCanvas),
+                matching: find.byType(CustomPaint),
+              )
+              .first,
+          paints..everything((method, args) {
+            if (method == #drawPath) {
+              final color = (args.last as Paint).color.toARGB32();
+              final path = args.first as Path;
+              if (color == 0xffc62828) removed.add(path.getBounds());
+              if (color == 0xff008362) added.add(path.getBounds());
+            }
+            return true;
+          }),
+        );
+        expect(removed.length, greaterThan(1));
+        expect(removed.map((r) => r.left), everyElement(300));
+        expect(added.single.left, 600);
+        expect(added.single.bottom, 490);
+        expect(app.project, same(original));
+        expect(app.canUndo, isFalse);
+        await pointer.up();
+        await tester.pump();
+        expect(app.status, contains('přerušila stávající spojení'));
+        expect(app.project, same(original));
+        expect(app.canUndo, isFalse);
+        expect(find.byKey(const ValueKey('move-preview')), findsNothing);
+      },
+    );
+  }
+
+  testWidgets('a long detour is marked as unverified only during the drag', (
+    tester,
+  ) async {
+    final source = _project(x: 300, blocked: true);
+    final sheet = source.pages.single;
+    final project = source.copyWith(
+      pages: [
+        sheet.copyWith(
+          devices: [
+            sheet.devices.first,
+            sheet.devices[1].copyWith(position: const Vec2(300, 14000)),
+            sheet.devices.last.copyWith(position: const Vec2(300, 7000)),
+          ],
+          wires: [Wire(id: 'long', from: _a, to: _b)],
+        ),
+      ],
+    );
+    final app = _editor(project);
+    await _mount(tester, app);
+    final pointer = await tester.startGesture(const Offset(300, 150));
+    await pointer.moveTo(const Offset(300, 180));
+    await tester.pump();
+    expect(find.textContaining('Neověřená trasa'), findsOneWidget);
+    expect(app.project, same(project));
+    await pointer.up();
+    await tester.pump();
+    expect(find.textContaining('Neověřená trasa'), findsNothing);
+    expect(app.project.revision, 1, reason: app.status);
+    final route = SheetRouting(app.sheet).route(app.sheet.wires.single);
+    expect(route.conflict, isNull);
+    expect(route.unverified, isFalse);
+    expect(route.points.length, greaterThan(2));
+  });
+
+  testWidgets('dragging back clears the warning before release', (
+    tester,
+  ) async {
+    final app = _editor(_project(x: 300));
+    await _mount(tester, app);
+    final pointer = await tester.startGesture(const Offset(300, 150));
+    await pointer.moveTo(const Offset(460, 150));
+    await tester.pump();
+    expect(find.textContaining('Zanikající spoje'), findsOneWidget);
+    expect(find.textContaining('Nové spoje'), findsNothing);
+    await pointer.moveTo(const Offset(300, 210));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('move-preview')), findsNothing);
+    await pointer.up();
+    await tester.pump();
+    expect(app.sheet.devices.first.position, const Vec2(300, 210));
+    expect(AutoConnect.automaticWires(app.sheet).single.joins(_a, _b), isTrue);
+    expect(app.undoHistory, hasLength(1));
+  });
 
   test('assistant resolves terminal names and reports the nets in preview', () {
     final project = _project();

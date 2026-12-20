@@ -8,12 +8,40 @@ const _tolerance = 1e-6;
 
 typedef CornerCut = ({String cornerId, Wire original, List<Wire> branches});
 
+Sheet applyCornerChanges(
+  Iterable<ConnectionCorner> original,
+  Sheet sheet,
+  String Function(String) splitId,
+  List<CornerCut> cuts, {
+  RoutingPreview? preview,
+}) {
+  final before = {for (final c in original) c.id: c};
+  for (final corner in sheet.corners) {
+    final previous = before[corner.id];
+    if (previous != null &&
+        previous.position == corner.position &&
+        previous.orientation == corner.orientation)
+      continue;
+    sheet = sheet.copyWith(
+      wires: insertCornerIntoWires(
+        sheet,
+        corner,
+        splitId(corner.id),
+        cuts,
+        preview: preview,
+      ),
+    );
+  }
+  return sheet;
+}
+
 List<Wire> insertCornerIntoWires(
   Sheet sheet,
   ConnectionCorner corner,
   String splitWireId,
-  List<CornerCut> cuts,
-) {
+  List<CornerCut> cuts, {
+  RoutingPreview? preview,
+}) {
   final result = <Wire>[];
   final pairs = <(WireEndpoint, WireEndpoint)>{
     for (final wire in sheet.wires)
@@ -26,13 +54,20 @@ List<Wire> insertCornerIntoWires(
   final withoutCorner = sheet.copyWith(
     corners: sheet.corners.where((c) => c.id != corner.id).toList(),
   );
+  final routing =
+      preview?.forSheet(withoutCorner) ?? SheetRouting(withoutCorner);
   var hit = false;
   for (final wire in AutoConnect.wires(withoutCorner)) {
     if (wire.from.ownerId == corner.id || wire.to.ownerId == corner.id) {
       result.add(wire);
       continue;
     }
-    final path = SheetRouting(withoutCorner).route(wire).points;
+    final route = routing.route(wire);
+    if (route.unverified) {
+      result.add(wire);
+      continue;
+    }
+    final path = route.points;
     final atEnd =
         path.isNotEmpty &&
         (corner.position.distanceTo(path.first) <= _tolerance ||

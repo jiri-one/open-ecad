@@ -297,27 +297,13 @@ class _Draft {
       case UpdateWire():
         _sheet(command.sheetId).updateWire(command.wire);
       case UpdateSheet():
-        final before = {
-          for (final corner in _sheet(command.sheet.id).corners.toList())
-            corner.id: corner,
-        };
-        var replacement = command.sheet;
-        for (final corner in command.sheet.corners) {
-          final previous = before[corner.id];
-          if (previous == null ||
-              previous.position != corner.position ||
-              previous.orientation != corner.orientation) {
-            replacement = replacement.copyWith(
-              wires: insertCornerIntoWires(
-                replacement,
-                corner,
-                command.splitWireIds[corner.id]!,
-                cornerCuts,
-              ),
-            );
-          }
-        }
-        _pages[_pageIndex[command.sheet.id]!] = replacement;
+        final original = _sheet(command.sheet.id).corners.toList();
+        _pages[_pageIndex[command.sheet.id]!] = applyCornerChanges(
+          original,
+          command.sheet,
+          (id) => command.splitWireIds[id]!,
+          cornerCuts,
+        );
         _edited.remove(_pageIndex[command.sheet.id]);
       case DeleteSheet():
         _sheet(command.sheetId);
