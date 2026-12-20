@@ -131,6 +131,32 @@ The HTTP tests use simulated responses. The web app is subject to the browser's
 cross-origin and HTTPS rules. See `OLLAMA_ORIGINS` in the
 [Ollama FAQ](https://docs.ollama.com/faq).
 
+### Read-only MCP server
+
+Run `dart pub get` in `packages/ecad_core` once. The command
+`open_ecad mcp project.oecad` serves one saved project over stdio. To run it
+from source, replace both absolute paths in this client configuration.
+
+```json
+{
+  "mcpServers": {
+    "open-ecad": {
+      "command": "dart",
+      "args": ["/src/open-ecad/packages/ecad_core/bin/open_ecad.dart", "mcp", "/projects/panel.oecad"]
+    }
+  }
+}
+```
+
+Start with `project_info` and `list_sheets`. Use `get_sheet` for symbols and
+wire routes, `list_ports` for endpoints and `get_net` to trace a net across
+sheets. `validate` reports diagnostics. `describe_actions` lists the editor
+assistant’s action schemas. The server cannot execute actions, write files
+or connect to the editor. Restart it to read a newer revision.
+
+The server supports [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)
+and the [2025-11-25 handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle).
+
 ## Symbols and terminals
 
 In **Značky**, choose a category or search by name or key. Czech searches

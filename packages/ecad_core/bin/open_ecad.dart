@@ -4,16 +4,19 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/src/mcp/server.dart';
 
 const _usage = '''Open ECAD — portable project tools
 
 Usage:
+  dart run ecad_core:open_ecad mcp project.oecad
   dart run ecad_core:open_ecad sample [output.ecad.json|-]
   dart run ecad_core:open_ecad validate project.ecad.json [--json]
   dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]
       [--expected-revision N]
 
-Use - to read one input from stdin or write output to stdout.
+MCP serves one read-only project file over stdio.
+For other commands, use - to read one input from stdin or write output to stdout.
 Apply accepts a command array or {"commands": [...], "expectedRevision": N, "label": "..."}.
 All commands are applied atomically with the same engine as the editor.
 Validation checks document integrity, not electrical safety or compliance.
@@ -63,6 +66,16 @@ Future<int> _run(List<String> arguments) async {
   }
   final args = arguments.skip(1).toList();
   switch (arguments.first) {
+    case 'mcp':
+      if (args.length != 1 || args.single == '-') return _usageError();
+      await serveMcp(() async {
+        if (await FileSystemEntity.type(args.single) !=
+            FileSystemEntityType.file) {
+          throw FileSystemException('Expected a project file', args.single);
+        }
+        return EcadProject.fromJson(await _readJson(args.single));
+      });
+      return 0;
     case 'sample':
       if (args.length > 1) return _usageError();
       await _writeJson(
@@ -174,36 +187,22 @@ int _usageError() {
 }
 
 Future<Object?> _readJson(String path) async {
-  List<int> bytes;
-  if (path == '-') {
-    final input = BytesBuilder(copy: false);
-    await for (final chunk in stdin) {
-      if (input.length + chunk.length > ProjectLimits.maxFileBytes) {
-        throw const EcadException(
-          'Input exceeds the 128 MiB file limit.',
-          code: 'limit_exceeded',
-        );
-      }
-      input.add(chunk);
-    }
-    bytes = input.takeBytes();
-  } else {
-    final file = File(path);
-    if (await file.length() > ProjectLimits.maxFileBytes) {
-      throw const EcadException(
-        'Input exceeds the 128 MiB file limit.',
-        code: 'limit_exceeded',
-      );
-    }
-    bytes = await file.readAsBytes();
-    if (bytes.length > ProjectLimits.maxFileBytes) {
-      throw const EcadException(
-        'Input exceeds the 128 MiB file limit.',
-        code: 'limit_exceeded',
-      );
-    }
+  const tooLarge = EcadException(
+    'Input exceeds the 128 MiB file limit.',
+    code: 'limit_exceeded',
+  );
+  if (path != '-' && await File(path).length() > ProjectLimits.maxFileBytes) {
+    throw tooLarge;
   }
-  return jsonDecode(utf8.decode(bytes));
+  final input = BytesBuilder(copy: false);
+  final stream = path == '-' ? stdin : File(path).openRead();
+  await for (final chunk in stream) {
+    if (input.length + chunk.length > ProjectLimits.maxFileBytes) {
+      throw tooLarge;
+    }
+    input.add(chunk);
+  }
+  return jsonDecode(utf8.decode(input.takeBytes()));
 }
 
 Future<void> _writeJson(String path, Object? data) async {

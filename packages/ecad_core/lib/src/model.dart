@@ -12,6 +12,7 @@ export 'structure.dart';
 
 /// Shared format limits. Project files are data, never executable instructions.
 abstract final class ProjectLimits {
+  static final identifier = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$');
   static const maxPages = 10000;
   static const maxArticles = 20000;
   static const maxComponents = 20000;
@@ -49,6 +50,9 @@ class EcadException implements Exception {
   @override
   String toString() => 'EcadException ($code): $message';
 }
+
+EcadException missingSheet(String id) =>
+    EcadException('Sheet $id does not exist.', code: 'missing_sheet');
 
 class Vec2 {
   const Vec2(this.x, this.y);

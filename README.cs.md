@@ -131,6 +131,32 @@ Testy HTTP používají simulované odpovědi. Ve webové aplikaci musí připoj
 splňovat i pravidla prohlížeče pro přístup z jiného původu a HTTPS. Viz
 `OLLAMA_ORIGINS` v [Ollama FAQ](https://docs.ollama.com/faq).
 
+### Server MCP jen pro čtení
+
+V adresáři `packages/ecad_core` jednou spusťte `dart pub get`. Příkaz
+`open_ecad mcp projekt.oecad` zpřístupní jeden uložený projekt přes stdio.
+Pro spuštění ze zdrojů upravte obě absolutní cesty v této konfiguraci klienta.
+
+```json
+{
+  "mcpServers": {
+    "open-ecad": {
+      "command": "dart",
+      "args": ["/src/open-ecad/packages/ecad_core/bin/open_ecad.dart", "mcp", "/projects/panel.oecad"]
+    }
+  }
+}
+```
+
+Začněte nástroji `project_info` a `list_sheets`. Nástroj `get_sheet` vrátí
+značky a trasy vodičů, `list_ports` vývody a `get_net` členy sítě napříč
+listy. Diagnostiku poskytuje `validate`. Schémata akcí asistenta v editoru
+vypíše `describe_actions`. Server neumí akce provádět, zapisovat soubory ani
+se připojit k editoru. Novější revizi načte po restartu.
+
+Server podporuje [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)
+i [inicializaci podle verze 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle).
+
 ## Značky a svorky
 
 V panelu **Značky** vyberte kategorii nebo hledejte podle názvu či klíče.

@@ -11,6 +11,15 @@ import 'transaction_checks.dart';
 import 'validation.dart';
 import 'wire_insertion.dart';
 
+void requireRevision(EcadProject project, int? expectedRevision) {
+  if (expectedRevision != null && expectedRevision != project.revision) {
+    throw EcadException(
+      'This edit targets revision $expectedRevision; the project is at revision ${project.revision}.',
+      code: 'stale_revision',
+    );
+  }
+}
+
 class _HistoryEntry {
   const _HistoryEntry(this.project, this.label);
   final EcadProject project;
@@ -55,7 +64,7 @@ class ProjectEngine {
     int? expectedRevision,
     void Function(EcadProject)? validateCandidate,
   }) {
-    _checkRevision(expectedRevision);
+    requireRevision(_project, expectedRevision);
     if (commands.isEmpty || commands.length > ProjectLimits.maxCommands) {
       throw const EcadException(
         'A transaction requires 1–1000 commands.',
@@ -112,7 +121,7 @@ class ProjectEngine {
     int count,
     int? expectedRevision,
   ) {
-    _checkRevision(expectedRevision);
+    requireRevision(_project, expectedRevision);
     if (count < 1 || count > source.length) {
       throw const EcadException(
         'History step count must be positive and within available history.',
@@ -134,15 +143,6 @@ class ProjectEngine {
     destination.addAll(moved);
     _project = candidate;
     return true;
-  }
-
-  void _checkRevision(int? expectedRevision) {
-    if (expectedRevision != null && expectedRevision != _project.revision) {
-      throw EcadException(
-        'This edit targets revision $expectedRevision; the project is at revision ${_project.revision}.',
-        code: 'stale_revision',
-      );
-    }
   }
 
   int _nextRevision([int count = 1]) {
@@ -205,7 +205,7 @@ class _Draft {
   _SheetDraft _sheet(String id) {
     final index = _pageIndex[id];
     if (index == null) {
-      throw EcadException('Sheet $id does not exist.', code: 'missing_sheet');
+      throw missingSheet(id);
     }
     return _edited[index] ??= _SheetDraft(_pages[index], cornerCuts);
   }
