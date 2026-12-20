@@ -318,12 +318,12 @@ a to i na stránkách přehledů.
 
 ## Ukládání a přenos projektů
 
-Open ECAD ukládá každou úpravu včetně kroků Zpět a Znovu. Když na počítači
-otevřete soubor `.oecad`, upravujete ho přímo. Open ECAD si uchovává i místní
-kopii. Při dalším otevření stejného souboru znovu použije jeho synchronizovanou
-kopii. Místní projekty zapisuje atomicky do samostatných souborů v datovém
-adresáři aplikace. Nové a importované projekty se nejdřív ukládají místně.
-Webová aplikace ukládá změny do úložiště prohlížeče.
+Po každé úpravě včetně kroků Zpět a Znovu spustí Open ECAD automatické ukládání.
+V desktopové aplikaci upravujete otevřený soubor `.oecad` přímo. Open ECAD si
+uchovává i místní kopii. Při dalším otevření stejného souboru znovu použije
+jeho synchronizovanou kopii. Místní projekty zapisuje atomicky do samostatných
+souborů v datovém adresáři aplikace. Nové a importované projekty se nejdřív
+ukládají místně. Webová aplikace ukládá změny do úložiště prohlížeče.
 
 Přes **Soubor → Místní projekty…** můžete zavřené projekty znovu otevřít
 nebo odstranit. Editor je sám nepromazává. Volba **Vytvořit kopii projektu…**
@@ -331,12 +331,19 @@ zapíše samostatný soubor `.oecad` a ponechá cíl automatického ukládání.
 Soubor zachycuje aktuální stav projektu. Historie úprav a konverzace s asistentem
 zůstanou jen v otevřené relaci.
 
-Stav zápisu najdete ve spodní liště. Při chybě můžete zápis zopakovat. Pokud
-je zdrojový soubor nedostupný, zvolte **Pokračovat v místním projektu**.
-Když selže jen místní kopie, editor vás upozorní a změny přesto uloží do
-dostupného zdrojového souboru. Při zavírání projektu nebo aplikace se běžně
-dokončí všechny zápisy bez dotazu. Při chybě můžete pokračovat v úpravách,
-vytvořit kopii nebo projekt zavřít se ztrátou neuložených změn.
+Stavový řádek ukazuje průběh ukládání a při chybě umožní zápis zopakovat.
+Když zavřete projekt v editoru nebo okno desktopové aplikace, editor počká
+na dokončení zápisů. Při chybě můžete pokračovat v úpravách, vytvořit kopii
+nebo projekt zavřít se ztrátou neuložených změn. **Před zavřením karty
+prohlížeče** počkejte, až stavový řádek potvrdí uložení každého upraveného
+projektu. Zavření karty může zápis přerušit.
+
+Při běžné chybě zápisu místní kopie se editor přesto pokusí uložit změny do
+zdrojového souboru. Pokud místní kopie zůstane neaktuální, upozorní vás.
+Jestliže se místní kopie změnila v jiném okně, automatické ukládání se zastaví
+ještě před zápisem vašich změn do zdrojového souboru. Při konfliktu nebo
+nedostupném zdrojovém souboru zvolte **Soubor → Pokračovat v místním projektu**.
+Vaše úpravy se uloží do samostatného místního projektu.
 
 ### PDF, SVG a CSV
 
@@ -434,8 +441,8 @@ nejnovější vydání. Průběžné balíčky uchovávají Actions sedm dní.
 ### Spouštěč pro Linux
 
 Nainstalujte Python 3.10 nebo novější, Git, Flutter, Clang, CMake, Ninja,
-pkg-config, GTK 3 a libstdc++. Pro zapojení do desktopového prostředí
-nainstalujte `desktop-file-utils`, `shared-mime-info` a `libnotify`.
+pkg-config a vývojové balíčky GTK 3 a libstdc++. Pro zapojení do desktopového
+prostředí nainstalujte `desktop-file-utils`, `shared-mime-info` a `libnotify`.
 
 ```bash
 ./scripts/linux_desktop.py --install

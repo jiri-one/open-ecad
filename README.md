@@ -315,8 +315,8 @@ same frame layout, including on report pages.
 
 ## Saving and exchanging projects
 
-Open ECAD saves each edit, including undo and redo. On the desktop, opening
-an `.oecad` file means you edit that file directly. Open ECAD also keeps a
+Open ECAD starts an autosave after each edit, including undo and redo. On the
+desktop, you edit an open `.oecad` file directly. Open ECAD also keeps a
 local copy and reuses it when you reopen the same synchronised file. It
 writes local projects atomically to separate files in the application data
 directory. New and imported projects start as local projects. The web app
@@ -328,12 +328,18 @@ writes a separate `.oecad` file and leaves the autosave destination unchanged.
 The file contains the current project. Edit history and assistant conversations
 last only for the open session.
 
-The status bar shows save progress and lets you retry a failed write. If the
-source file is unavailable, choose **Pokračovat v místním projektu**. If only
-the local copy fails, the editor warns you and still saves to the source file
-when possible. Closing a project or the app normally finishes pending writes
-without prompting. If saving fails, you can keep editing, save a copy or
-close and lose unsaved changes.
+The status bar shows save progress and lets you retry a failed write. The
+editor waits for pending saves when you close a project or the desktop window.
+If saving fails, you can keep editing, save a copy or close and lose unsaved
+changes. **Before closing a browser tab**, wait for the status bar to confirm
+that each edited project is saved. Closing the tab can interrupt a write.
+
+After a local write error, the editor still tries to update the source file.
+It warns you if the local copy remains out of date. If another window has
+changed the local copy, autosave stops before writing your edits to the source
+file. If you see this conflict or the source file is unavailable, choose
+**Soubor → Pokračovat v místním projektu** to keep your edits in a separate
+local project.
 
 ### PDF, SVG and CSV
 
@@ -432,9 +438,9 @@ days.
 
 ### Linux desktop launcher
 
-Install Python 3.10 or later, Git, Flutter, Clang, CMake, Ninja, pkg-config,
-GTK 3 and libstdc++. For desktop integration, install `desktop-file-utils`,
-`shared-mime-info` and `libnotify`.
+Install Python 3.10 or later, Git, Flutter, Clang, CMake, Ninja, pkg-config
+and the development packages for GTK 3 and libstdc++. For desktop integration,
+install `desktop-file-utils`, `shared-mime-info` and `libnotify`.
 
 ```bash
 ./scripts/linux_desktop.py --install
