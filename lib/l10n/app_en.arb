@@ -1232,6 +1232,7 @@
   "invalidProjectIdentifier": "Invalid project identifier.",
   "localProjectIsDamaged": "Local project is damaged.",
   "invalidLocalProjectVersion": "Invalid local project version.",
+  "browserStorageUnavailable": "Browser storage is unavailable. Check site permissions and free space.",
   "couldNotSaveProjectLabel": "Could not save project.",
   "couldNotDeleteProject": "Could not delete project.",
   "ollamaAddressMustBeAnHttpS": "Ollama address must be an HTTP(S) URL without a password, query or fragment.",

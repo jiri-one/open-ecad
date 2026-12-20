@@ -8,6 +8,7 @@ import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'routing.dart';
+import 'schematic_delta.dart';
 import 'sheet_routing.dart';
 import 'symbol_replacement.dart';
 import 'transaction_checks.dart';
@@ -24,7 +25,8 @@ void requireRevision(EcadProject project, int? expectedRevision) {
 }
 
 class _HistoryEntry {
-  const _HistoryEntry(this.project, this.renderLabel);
+  const _HistoryEntry(this.project, this.renderLabel, this.local);
+  final bool local;
   final EcadProject project;
   final String Function() renderLabel;
   String get label => renderLabel();
@@ -45,11 +47,17 @@ class ProjectEngine {
     }
     readOnly = allowMissingSymbols && requiresSymbolRepair(project);
     if (!allowMissingSymbols) requireValidProject(project);
+    if (!readOnly) {
+      _schematic = SchematicIndex(project);
+      // The first edit should only measure changed records.
+      projectFileSizeBound(project);
+    }
   }
 
   late final bool readOnly;
 
   EcadProject _project;
+  SchematicIndex? _schematic;
   final int historyLimit;
   final _undo = <_HistoryEntry>[];
   final _redo = <_HistoryEntry>[];
@@ -90,11 +98,13 @@ class ProjectEngine {
         code: 'invalid_command',
       );
     }
+    final local = commands.every(isSchematicEdit);
+    final index = local ? (_schematic ??= SchematicIndex(_project)) : null;
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
-      draft.apply(command);
+      draft.apply(command, index);
     }
-    final candidate = draft.build(_project.revision + 1);
+    final candidate = draft.build(_project.revision + 1, local: local);
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
       return;
@@ -119,7 +129,9 @@ class ProjectEngine {
         throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
       }
     }
-    requireValidProject(candidate);
+    final delta =
+        index == null ? null : SchematicDelta(index, _project, candidate);
+    requireValidEdit(candidate, delta);
     requireProjectFileSize(candidate);
     validateCandidate?.call(candidate);
     checkSchematicChanges(
@@ -131,11 +143,17 @@ class ProjectEngine {
       draft.renamedPorts,
       draft.explicitWires,
       draft.junction,
+      delta: delta,
     );
     // Nothing observable changes until every command and the final graph pass.
-    _undo.add(_HistoryEntry(_project, renderLabel ?? () => label));
+    _undo.add(_HistoryEntry(_project, renderLabel ?? () => label, local));
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
+    if (delta == null) {
+      _schematic = null;
+    } else {
+      delta.commit();
+    }
     _project = candidate;
   }
 
@@ -171,19 +189,28 @@ class ProjectEngine {
     _checkRevisionLimit(count);
     final revision = _project.revision + count;
     final boundary = source.length - count;
-    final candidate = source[boundary].project.copyWith(revision: revision);
+    final candidate = EcadProject.sheetRevision(
+      source[boundary].project,
+      revision,
+    );
     // A longer revision can push an otherwise unchanged snapshot over the limit.
     requireProjectFileSize(candidate);
     final moved = <_HistoryEntry>[];
     var previous = _project;
     for (var index = source.length - 1; index >= boundary; index--) {
       final entry = source[index];
-      moved.add(_HistoryEntry(previous, entry.renderLabel));
+      moved.add(_HistoryEntry(previous, entry.renderLabel, entry.local));
       previous = entry.project;
     }
     // A rejected jump must leave both stacks intact.
     source.removeRange(boundary, source.length);
     destination.addAll(moved);
+    final index = _schematic;
+    if (index != null && moved.every((entry) => entry.local)) {
+      SchematicDelta(index, _project, candidate).commit();
+    } else {
+      _schematic = null;
+    }
     _project = candidate;
     return true;
   }
@@ -236,29 +263,34 @@ class _Draft {
   final _pageIndex = <String, int>{};
   final _edited = <int, _SheetDraft>{};
 
-  EcadProject build(int revision) => _project.copyWith(
-    name: _name,
-    sections: _sections,
-    pageSeparator: _pageSeparator,
-    sheetProfiles: _profiles.toList(),
-    sheetTemplates: _sheetTemplates.toList(),
-    frameTemplates: _frameTemplates.toList(),
-    defaultFrame: _defaultFrame,
-    documentLanguage: _documentLanguage,
-    continuationFormat: _continuationFormat,
-    documentFields: _documentFields,
-    description: _description,
-    articles: _articles.toList(),
-    components: _components.toList(),
-    continuationLinks: _links.toList(),
-    terminalStrips: _strips.toList(),
-    mountingLayouts: _layouts.toList(),
-    revision: revision,
-    pages: [
+  EcadProject build(int revision, {required bool local}) {
+    final pages = [
       for (final (index, sheet) in _pages.indexed)
         _edited[index]?.build() ?? sheet,
-    ],
-  );
+    ];
+    if (local)
+      return EcadProject.sheetRevision(_project, revision, pages: pages);
+    return _project.copyWith(
+      name: _name,
+      sections: _sections,
+      pageSeparator: _pageSeparator,
+      sheetProfiles: _profiles.toList(),
+      sheetTemplates: _sheetTemplates.toList(),
+      frameTemplates: _frameTemplates.toList(),
+      defaultFrame: _defaultFrame,
+      documentLanguage: _documentLanguage,
+      continuationFormat: _continuationFormat,
+      documentFields: _documentFields,
+      description: _description,
+      articles: _articles.toList(),
+      components: _components.toList(),
+      continuationLinks: _links.toList(),
+      terminalStrips: _strips.toList(),
+      mountingLayouts: _layouts.toList(),
+      revision: revision,
+      pages: pages,
+    );
+  }
 
   _SheetDraft _sheet(String id) {
     final index = _pageIndex[id];
@@ -268,7 +300,7 @@ class _Draft {
     return _edited[index] ??= _SheetDraft(_pages[index], cornerCuts, batch);
   }
 
-  void apply(EcadCommand command) {
+  void apply(EcadCommand command, SchematicIndex? index) {
     switch (command) {
       case DefineSheetProfile():
         final profile = command.profile;
@@ -359,6 +391,8 @@ class _Draft {
           _project,
           command.sheetId,
           command.corner,
+          // A batch can move an endpoint between sheets before cutting.
+          networkOn: batch ? null : index?.networkOn,
         );
         final result = placement.apply(sheet, command);
         junction = result;
@@ -430,7 +464,7 @@ class _Draft {
       case ArrangeSheets():
         _sections = command.sections;
         _pageSeparator = command.separator;
-        apply(ReorderSheets([for (final row in command.order) row.id]));
+        apply(ReorderSheets([for (final row in command.order) row.id]), index);
         for (final (i, row) in command.order.indexed) {
           final page = _pages[i];
           if (page.sectionId != row.sectionId || page.number != row.number) {

@@ -553,7 +553,7 @@ desktop, you edit an open `.oecad` file directly. Open ECAD also keeps a
 local copy and reuses it when you reopen the same synchronised file. It
 writes local projects atomically to separate files in the application data
 directory. New and imported projects start as local projects. The web app
-saves changes in browser storage.
+saves local projects in IndexedDB. Clearing site data removes these copies.
 
 Under **File → Local projects…** you can reopen or delete closed projects.
 The editor keeps them until you remove them. **Create project copy…**

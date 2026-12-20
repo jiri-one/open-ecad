@@ -543,6 +543,7 @@
   "invalidProjectIdentifier": "Neplatný identifikátor projektu.",
   "localProjectIsDamaged": "Místní projekt je poškozený.",
   "invalidLocalProjectVersion": "Neplatná verze místního projektu.",
+  "browserStorageUnavailable": "Úložiště prohlížeče není dostupné. Zkontrolujte oprávnění webu a volné místo.",
   "couldNotSaveProjectLabel": "Projekt se nepodařilo uložit.",
   "couldNotDeleteProject": "Projekt se nepodařilo odstranit.",
   "ollamaAddressMustBeAnHttpS": "Adresa Ollama musí být HTTP(S) URL bez hesla, dotazu a fragmentu.",

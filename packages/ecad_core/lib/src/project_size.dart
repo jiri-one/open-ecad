@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'model.dart';
 
-typedef _JsonItems =
-    List<Object?> Function<T extends Object>(
-      List<T> values,
-      Map<String, Object?> Function(T) encode,
-    );
-
-List<Object?> _encodeItems<T extends Object>(
-  List<T> values,
-  Map<String, Object?> Function(T) encode,
-) => values.map(encode).toList();
+int projectFileSizeBound(EcadProject project) {
+  final estimate = _FileSize.estimate.project(project);
+  return estimate <= ProjectLimits.maxFileBytes
+      ? estimate
+      : _FileSize.exact.project(project);
+}
 
 void requireProjectFileSize(EcadProject project) {
-  const limit = ProjectLimits.maxFileBytes;
-  if (_FileSize.estimate.project(project) > limit &&
-      _FileSize.exact.project(project) > limit) {
+  if (projectFileSizeBound(project) > ProjectLimits.maxFileBytes) {
     throw const EcadException(
       Msg.outputExceedsThe128MibFileLimit,
       code: 'limit_exceeded',
@@ -35,27 +29,36 @@ class _FileSize {
   int project(EcadProject project) =>
       _bytes[project] ??= _measure(project._json);
 
-  int _measure(Map<String, Object?> Function(_JsonItems) fields) {
+  int _records<T extends Object>(
+    List<T> values,
+    Map<String, Object?> Function(T) encode,
+  ) {
+    var total = values.length - 1;
+    for (final item in values) {
+      total +=
+          _bytes[item] ??= switch (item) {
+            Sheet page => _measure(
+              (items) => page._json(items, expand: _exact),
+            ),
+            SheetTemplate template => project(template.content),
+            DrawingElement graphic when graphic.imageData.isNotEmpty =>
+              graphic.imageData.length +
+                  _size(encode(item)..['imageData'] = ''),
+            _ => _size(encode(item)),
+          };
+      if (total > ProjectLimits.maxFileBytes) break;
+    }
+    return total;
+  }
+
+  int _measure(Map<String, Object?> Function(JsonRecords) fields) {
     var total = 0;
     List<Object?> items<T extends Object>(
       List<T> values,
       Map<String, Object?> Function(T) encode,
     ) {
-      if (values.isNotEmpty) total += values.length - 1;
-      for (final item in values) {
-        total +=
-            _bytes[item] ??= switch (item) {
-              Sheet page => _measure(
-                (items) => page._json(items, expand: _exact),
-              ),
-              SheetTemplate template => project(template.content),
-              DrawingElement graphic when graphic.imageData.isNotEmpty =>
-                graphic.imageData.length +
-                    _size(encode(item)..['imageData'] = ''),
-              _ => _size(encode(item)),
-            };
-        if (total > ProjectLimits.maxFileBytes) break;
-      }
+      if (values.isNotEmpty)
+        total += _bytes[values] ??= _records(values, encode);
       // The envelope contributes the array brackets, the loop includes commas.
       return const [];
     }

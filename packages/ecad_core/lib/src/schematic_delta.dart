@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'commands.dart';
+import 'model.dart';
+import 'resolver.dart';
+
+bool isSchematicEdit(EcadCommand command) => switch (command) {
+  AddWire() ||
+  UpdateWire() ||
+  DeleteWire() ||
+  DeleteWiring() ||
+  MoveDevices() ||
+  MirrorDevices() ||
+  UpdateDevice() ||
+  UpdateDevices() ||
+  AddDevice() ||
+  DeleteDevices() ||
+  InsertIntoWire() ||
+  MoveIntoWire() ||
+  InsertJunction() ||
+  AddConnectionCorner() ||
+  UpdateConnectionCorner() ||
+  DeleteConnectionCorner() ||
+  AddContinuationMarker() ||
+  UpdateContinuationMarker() ||
+  DeleteContinuationMarker() => true,
+  _ => false,
+};
+
+Iterable<String> _ids(Sheet s) sync* {
+  yield s.id;
+  for (final d in s.devices) {
+    yield d.id;
+  }
+  for (final m in s.continuations) {
+    yield m.id;
+  }
+  for (final c in s.corners) {
+    yield c.id;
+  }
+  for (final w in s.wires) {
+    yield w.id;
+  }
+}
+
+int _ports(Device d) => switch (d.symbol) {
+  BuiltinSymbolSpec(:final bindings) => bindings.length,
+  PortBlockSpec(:final ports) => ports.length,
+  TerminalSymbolSpec(:final sides) => sides.length,
+};
+
+class SchematicIndex {
+  SchematicIndex(EcadProject project) {
+    for (final s in project.pages) {
+      _track(s, true);
+      for (final g in s.graphics) {
+        _known.add(g.id);
+      }
+    }
+    _known.add(project.id);
+    _known.addAll(project.sections.map((s) => s.id));
+    _known.addAll(project.sheetProfiles.map((p) => p.id));
+    _known.addAll(project.sheetTemplates.map((t) => t.id));
+    for (final component in project.components) {
+      _known.add(component.id);
+      if (component.electrical case final model?) {
+        for (final t in model.terminals) {
+          _known.add(t.id);
+        }
+        for (final f in model.functions) {
+          _known.add(f.id);
+        }
+      }
+    }
+    for (final a in project.articles) {
+      _known.add(a.id);
+    }
+    for (final link in project.continuationLinks) {
+      _known.add(link.id);
+    }
+    for (final strip in project.terminalStrips) {
+      _known.add(strip.id);
+    }
+    for (final layout in project.mountingLayouts) {
+      _known.add(layout.id);
+      for (final placement in layout.placements) {
+        _known.add(placement.id);
+      }
+    }
+  }
+
+  final _known = <String>{};
+  final _occurrences = <String, Set<Sheet>>{};
+  int _portsTotal = 0, _devices = 0, _wires = 0, _corners = 0, _markers = 0;
+
+  void _track(Sheet sheet, bool add) {
+    final sign = add ? 1 : -1;
+    _devices += sign * sheet.devices.length;
+    _wires += sign * sheet.wires.length;
+    _corners += sign * sheet.corners.length;
+    _markers += sign * sheet.continuations.length;
+    if (add) {
+      _known.addAll(_ids(sheet));
+    } else {
+      _known.removeAll(_ids(sheet));
+    }
+    void track(String key) {
+      if (add) {
+        (_occurrences[key] ??= {}).add(sheet);
+      } else {
+        final sheets = _occurrences[key];
+        if (sheets != null && sheets.remove(sheet) && sheets.isEmpty)
+          _occurrences.remove(key);
+      }
+    }
+
+    for (final d in sheet.devices) {
+      _portsTotal += sign * _ports(d);
+      if (d.mode == OccurrenceMode.wiring) track(d.componentId);
+    }
+    for (final m in sheet.continuations) {
+      track(m.linkId);
+    }
+  }
+
+  ConnectivityIndex networkOn(EcadProject project, Sheet sheet) {
+    final resolver = ProjectResolver(project);
+    final wiring = _Wiring();
+    if (project.analyses(sheet)) {
+      wiring.add(resolver, sheet);
+      _includeRemote(resolver, {sheet}, wiring, includeDrafts: false);
+    }
+    return ConnectivityIndex.fromWiring(resolver, wiring.nodes, wiring.wires);
+  }
+
+  void _includeRemote(
+    ProjectResolver old,
+    Set<Sheet> previous,
+    _Wiring wiring, {
+    _Wiring? other,
+    bool includeDrafts = true,
+    List<EcadCommand> commands = const [],
+  }) {
+    final seen = <ElectricalNode>{};
+    final pending = <ElectricalNode>[];
+    void enqueue(ElectricalNode node) {
+      if (node.cornerId == null && seen.add(node)) pending.add(node);
+    }
+
+    wiring.nodes.values.forEach(enqueue);
+    other?.nodes.values.forEach(enqueue);
+    // A batch can use an intermediate binding in the permitted graph.
+    if (commands.length > 1) {
+      for (final c in commands) {
+        switch (c) {
+          case UpdateContinuationMarker(:final marker):
+            enqueue(ElectricalNode.link(marker.linkId));
+          case UpdateDevice() || UpdateDevices():
+            final devices =
+                c is UpdateDevice ? [c.device] : (c as UpdateDevices).devices;
+            for (final d in devices) {
+              final terminals = switch (d.symbol) {
+                BuiltinSymbolSpec(:final bindings) => bindings.values,
+                TerminalSymbolSpec(:final terminalId) => [terminalId],
+                PortBlockSpec(:final ports) => ports.map((p) => p.terminalId),
+              };
+              for (final id in terminals) {
+                enqueue(ElectricalNode.terminal(d.componentId, id));
+              }
+            }
+          default:
+            break;
+        }
+      }
+    }
+    // Unchanged sheets matter only through a shared terminal or link.
+    final external = <Wire>{};
+    while (pending.isNotEmpty) {
+      final node = pending.removeLast();
+      final pages = _occurrences[node.componentId ?? node.linkId];
+      if (pages == null) continue;
+      for (final s in pages) {
+        if (previous.contains(s) ||
+            (!includeDrafts && !old.project.analyses(s)))
+          continue;
+        final remote = _external[s] ??= _ExternalSheet(old, s);
+        remote.visit(
+          node,
+          (ref, n) {
+            wiring.nodes[ref] = n;
+            other?.nodes[ref] = n;
+          },
+          external,
+          enqueue,
+        );
+      }
+    }
+    wiring.wires.addAll(external);
+    other?.wires.addAll(external);
+  }
+}
+
+class SchematicDelta {
+  SchematicDelta(this._index, this.before, this.after) {
+    for (final (i, sheet) in after.pages.indexed) {
+      final old = before.pages[i];
+      if (identical(old, sheet)) continue;
+      previous.add(old);
+      changed.add(sheet);
+    }
+  }
+
+  final SchematicIndex _index;
+  final EcadProject before, after;
+  final previous = <Sheet>{}, changed = <Sheet>{};
+
+  void commit() {
+    for (final s in previous) {
+      _index._track(s, false);
+    }
+    for (final s in changed) {
+      _index._track(s, true);
+    }
+  }
+
+  bool withinLimits() {
+    var ports = _index._portsTotal;
+    final mains = <(String, String)>{};
+    for (final s in previous) {
+      for (final d in s.devices) {
+        ports -= _ports(d);
+        if (d.isMainFunction) mains.add((d.componentId, d.id));
+      }
+    }
+    for (final s in changed) {
+      for (final d in s.devices) {
+        ports += _ports(d);
+        if (_ports(d) > 256 ||
+            (d.isMainFunction && !mains.contains((d.componentId, d.id))))
+          return false;
+      }
+    }
+    int total(int initial, int Function(Sheet) count) =>
+        changed.fold(initial, (n, s) => n + count(s)) -
+        previous.fold<int>(0, (n, s) => n + count(s));
+    return ports <= ProjectLimits.maxPorts &&
+        total(_index._devices, (s) => s.devices.length) <=
+            ProjectLimits.maxDevices &&
+        total(_index._corners, (s) => s.corners.length) <=
+            ProjectLimits.maxDevices &&
+        total(_index._markers, (s) => s.continuations.length) <=
+            ProjectLimits.maxDevices &&
+        total(_index._wires, (s) => s.wires.length) <= ProjectLimits.maxWires;
+  }
+
+  bool uniqueIds(Set<String> ids) {
+    final replaced = previous.expand(_ids).toSet();
+    return ids.every(
+      (id) => replaced.contains(id) || !_index._known.contains(id),
+    );
+  }
+
+  (ConnectivityIndex, ConnectivityIndex) networks(List<EcadCommand> commands) {
+    final old = ProjectResolver(before), next = ProjectResolver(after);
+    final a = _Wiring(), b = _Wiring();
+    for (final s in previous) {
+      a.add(old, s);
+    }
+    for (final s in changed) {
+      b.add(next, s);
+    }
+    _index._includeRemote(old, previous, a, other: b, commands: commands);
+    return (
+      ConnectivityIndex.fromWiring(old, a.nodes, a.wires),
+      ConnectivityIndex.fromWiring(next, b.nodes, b.wires),
+    );
+  }
+}
+
+final _external = Expando<_ExternalSheet>();
+
+class _Wiring {
+  final nodes = <WireEndpoint, ElectricalNode>{};
+  final wires = <Wire>[];
+  void add(ProjectResolver resolver, Sheet sheet) {
+    ConnectivityIndex.collectSheet(resolver, sheet, nodes, wires);
+  }
+}
+
+class _ExternalSheet extends _Wiring {
+  final _aliases = <ElectricalNode, List<WireEndpoint>>{};
+  final _edges = <ElectricalNode, List<Wire>>{};
+  _ExternalSheet(ProjectResolver resolver, Sheet sheet) {
+    add(resolver, sheet);
+    for (final e in nodes.entries) {
+      (_aliases[e.value] ??= []).add(e.key);
+    }
+    for (final w in wires) {
+      (_edges[nodes[w.from]!] ??= []).add(w);
+      (_edges[nodes[w.to]!] ??= []).add(w);
+    }
+  }
+  void visit(
+    ElectricalNode start,
+    void Function(WireEndpoint, ElectricalNode) add,
+    Set<Wire> external,
+    void Function(ElectricalNode) enqueue,
+  ) {
+    final remaining = [start];
+    while (remaining.isNotEmpty) {
+      final n = remaining.removeLast();
+      for (final ref in _aliases[n] ?? const <WireEndpoint>[]) {
+        add(ref, n);
+      }
+      for (final w in _edges[n] ?? const <Wire>[]) {
+        if (!external.add(w)) continue;
+        final other = nodes[w.from] == n ? nodes[w.to]! : nodes[w.from]!;
+        if (other.cornerId != null) {
+          remaining.add(other);
+        } else {
+          enqueue(other);
+        }
+      }
+    }
+  }
+}

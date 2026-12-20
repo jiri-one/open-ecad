@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import '../l10n/language.dart';
 import 'dart:convert';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:crypto/crypto.dart';
 import 'package:ecad_core/ecad_core.dart';
@@ -8,12 +9,17 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'file_download.dart';
+import 'project_encoding_native.dart'
+    if (dart.library.js_interop) 'project_encoding_browser.dart'
+    as platform;
 import 'project_files.dart';
 import 'provider_settings.dart';
 import 'project_storage.dart';
 
 export 'project_file_types.dart';
 export 'project_storage.dart' show ProjectStorageConflict;
+
+part 'web_project_encoder.dart';
 
 class AutosaveTooLargeException implements Exception {
   const AutosaveTooLargeException();
@@ -139,16 +145,24 @@ class _DigestSink implements Sink<Digest> {
 
 typedef _EncodedWorkingCopy = ({String source, Uint8List bytes, String token});
 
-_EncodedWorkingCopy _encodeWorkingCopy(
-  ({Map<String, Object?> metadata, EncodedProject encoded}) input,
-) {
+typedef _WorkingCopyInput =
+    ({Map<String, Object?> metadata, EncodedProject encoded});
+
+_EncodedWorkingCopy _encodeWorkingCopy(_WorkingCopyInput input) {
   final (:metadata, :encoded) = input;
   final digest = _DigestSink();
   sha256.startChunkedConversion(digest)
     ..add(utf8.encode(jsonEncode(metadata)))
     ..add(encoded.bytes)
     ..close();
-  final token = digest.value.toString();
+  return _assembleWorkingCopy(input, digest.value.toString());
+}
+
+_EncodedWorkingCopy _assembleWorkingCopy(
+  _WorkingCopyInput input,
+  String token,
+) {
+  final (:metadata, :encoded) = input;
   final header = jsonEncode({...metadata, 'storageToken': token});
   final prefix =
       '${header.substring(0, header.length - 1)}$projectStorageHeaderEnd\n';
@@ -445,7 +459,9 @@ class ProjectPersistence {
   String encode(EcadProject project) => _projectSource(project);
 
   Future<EncodedProject> prepareProject(EcadProject project) async =>
-      _largeProject(project)
+      kIsWeb
+          ? _prepareWebProject(project)
+          : _largeProject(project)
           ? computeLocalized(_encodeProject, project)
           : _encodeProject(project);
 
@@ -571,7 +587,9 @@ class ProjectPersistence {
         encoded: prepared,
       );
       final record =
-          prepared.bytes.length > _backgroundThreshold
+          kIsWeb
+              ? await _prepareWebCopy(input)
+              : prepared.bytes.length > _backgroundThreshold
               ? await computeLocalized(_encodeWorkingCopy, input)
               : _encodeWorkingCopy(input);
       await storage.write(
