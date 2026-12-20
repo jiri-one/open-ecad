@@ -762,6 +762,8 @@ class ClipboardPlacement {
             from: endpoint(w.from),
             to: endpoint(w.to),
             waypoints: w.waypoints.map(transform.toWorld).toList(),
+            fromLeadLimit: w.fromLeadLimit,
+            toLeadLimit: w.toLeadLimit,
           ),
       ],
       graphics: sheet.graphics.map(graphic).toList(),

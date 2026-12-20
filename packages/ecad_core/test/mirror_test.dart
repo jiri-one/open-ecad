@@ -123,6 +123,8 @@ void main() {
           const start = TerminalRef(deviceId: 'q', portId: 'port');
           const end = TerminalRef(deviceId: 'b', portId: 'port');
           for (final bends in const [
+            [Vec2(305, 200), Vec2(400, 200)],
+            [Vec2(295, 245), Vec2(305, 200), Vec2(400, 200)],
             [Vec2(295, 200), Vec2(305, 200), Vec2(305, 160), Vec2(400, 160)],
             [
               Vec2(295, 290),
@@ -183,6 +185,104 @@ void main() {
       );
     }
   }
+
+  for (final reverse in [false, true]) {
+    test(
+      'a bend on the future pin axis stays clear of a neighbour, reversed $reverse',
+      () {
+        final device = block('q', const Vec2(300, 300), PortSide.top);
+        final spec = device.symbol as PortBlockSpec;
+        const start = TerminalRef(deviceId: 'q', portId: 'port');
+        const end = TerminalRef(deviceId: 'b', portId: 'port');
+        for (final bends in const [
+          [Vec2(310, 200), Vec2(400, 200)],
+          [Vec2(290, 250), Vec2(310, 200), Vec2(400, 200)],
+        ]) {
+          final wire = Wire(
+            id: 'wire',
+            from: reverse ? end : start,
+            to: reverse ? start : end,
+            waypoints: reverse ? bends.reversed.toList() : bends,
+          );
+          final sheet = Sheet(
+            id: 's',
+            number: '1',
+            name: 'Wiring',
+            devices: [
+              device.copyWith(
+                symbol: spec.copyWith(
+                  width: 40,
+                  ports: [spec.ports.single.copyWith(fraction: .25)],
+                ),
+              ),
+              block('b', const Vec2(400, 100), PortSide.bottom),
+              block('obstacle', const Vec2(285, 200), PortSide.left),
+            ],
+            wires: [wire],
+          );
+          final project = syntheticProject(
+            id: 'p',
+            name: 'Manual',
+            pages: [sheet],
+          );
+          final original = SheetRouting(sheet).route(wire);
+          expect(original.conflict, isNull);
+          final once = ProjectEngine(project)..execute([command]);
+          final moved = once.project.pages.single;
+          final changed = moved.wires.single;
+          final route = SheetRouting(moved).route(changed);
+          expect(
+            reverse ? changed.toLeadLimit : changed.fromLeadLimit,
+            bends.length - 2,
+          );
+          expect(reverse ? changed.fromLeadLimit : changed.toLeadLimit, isNull);
+          expect(reverse ? changed.waypoints.reversed : changed.waypoints, [
+            if (bends.length == 3) const Vec2(310, 250),
+            const Vec2(310, 200),
+            const Vec2(400, 200),
+          ]);
+          expect(route.conflict, isNull);
+          expect(route.missedWaypoint, isNull);
+          expect(
+            reverse ? route.points.last : route.points.first,
+            const Vec2(310, 290),
+          );
+          expect(connected(once.project, start, end), isTrue);
+          final loaded = EcadProject.fromJson(
+            jsonDecode(jsonEncode(once.project)),
+          );
+          final twice = ProjectEngine(loaded)..execute([command]);
+          final restored = twice.project.pages.single;
+          expect(restored.wires.single.waypoints, wire.waypoints);
+          expect(
+            SheetRouting(restored).route(restored.wires.single).points,
+            original.points,
+          );
+          expect(jsonEncode(restored), jsonEncode(sheet));
+        }
+      },
+    );
+  }
+
+  test(
+    'the fixed waypoint must exist and is cleared by replacing the route',
+    () {
+      final wire = wiredPoles().pages.single.wires.first;
+      for (final key in ['fromLeadLimit', 'toLeadLimit']) {
+        for (final index in [-1, wire.waypoints.length, 1.5]) {
+          expect(
+            () => Wire.fromJson({...wire.toJson(), key: index}),
+            failsWith('invalid_schema'),
+          );
+        }
+      }
+      final limited = wire.copyWith(fromLeadLimit: 0, toLeadLimit: 1);
+      expect(Wire.fromJson(limited.toJson()).toJson(), limited.toJson());
+      final edited = limited.copyWith(waypoints: const []);
+      expect(edited.fromLeadLimit, isNull);
+      expect(edited.toLeadLimit, isNull);
+    },
+  );
 
   test('a mirror cannot silently exchange automatic nets', () {
     final source = wiredPoles(automatic: true);

@@ -172,6 +172,7 @@ void main() {
             from: const TerminalRef(deviceId: 'f', portId: 'out'),
             to: const CornerRef(cornerId: 'c', portId: 'b'),
             waypoints: const [Vec2(200, 100)],
+            fromLeadLimit: 0,
           ),
         ],
         graphics: [
@@ -224,9 +225,11 @@ void main() {
           expected(source.wires.single.waypoints.single),
         );
         expect(SheetRouting(page).route(wire).conflict, isNull);
+        expect(wire.fromLeadLimit, 0);
         final engine = ProjectEngine(project)
           ..execute(result.commandsAt(paste.anchor + const Vec2(500, 350)));
         expect(engine.project.pages.single.devices.last.mirrored, isTrue);
+        expect(engine.project.pages.single.wires.last.fromLeadLimit, 0);
         expect(engine.undoHistory, hasLength(1));
       }
     },

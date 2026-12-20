@@ -250,14 +250,24 @@ abstract final class WireRouter {
     final end = endChanged ? mirrored(wire.to) : null;
     if ((!startChanged || start != null) && (!endChanged || end != null)) {
       final points = [...original];
+      var fromLimit = wire.fromLeadLimit, toLimit = wire.toLeadLimit;
       void fromStart() {
         if (start != null) {
-          _mirrorLead(points, start, oldStart, newStart, false);
+          fromLimit = _mirrorLead(
+            points,
+            start,
+            oldStart,
+            newStart,
+            false,
+            fromLimit,
+          );
         }
       }
 
       void fromEnd() {
-        if (end != null) _mirrorLead(points, end, oldEnd, newEnd, true);
+        if (end != null) {
+          toLimit = _mirrorLead(points, end, oldEnd, newEnd, true, toLimit);
+        }
       }
 
       // A shared bend must see the two reflections in reverse order on the way back.
@@ -268,7 +278,11 @@ abstract final class WireRouter {
         fromStart();
         fromEnd();
       }
-      return wire.copyWith(waypoints: points);
+      return wire.copyWith(
+        waypoints: points,
+        fromLeadLimit: fromLimit,
+        toLeadLimit: toLimit,
+      );
     }
     final shift = newStart.point - oldStart.point;
     if (startChanged &&
@@ -279,6 +293,8 @@ abstract final class WireRouter {
       // Translating the symbols with the route keeps it exactly as valid.
       return wire.copyWith(
         waypoints: [for (final point in original) _tidy(point + shift)],
+        fromLeadLimit: wire.fromLeadLimit,
+        toLeadLimit: wire.toLeadLimit,
       );
     }
     final points = [...original];
@@ -316,42 +332,46 @@ abstract final class WireRouter {
     return wire.copyWith(waypoints: points.map(_tidy).toList());
   }
 
-  static void _mirrorLead(
+  static int? _mirrorLead(
     List<Vec2> points,
     Device device,
     WireTerminal before,
     WireTerminal after,
     bool reverse,
+    int? limit,
   ) {
     final verticalAxis = device.rotation % 180 == 0;
     double across(Vec2 p) => verticalAxis ? p.x : p.y;
     double along(Vec2 p) => verticalAxis ? p.y : p.x;
     final oldLine = across(before.point), newLine = across(after.point);
     final axis = across(device.position);
-    final reversed = before.direction != after.direction;
     double reflect(double x) =>
         x == oldLine
             ? newLine
             : x == newLine
             ? oldLine
             : 2 * axis - x;
-    double? previous;
+    bool onLead(Vec2 point, WireTerminal terminal) {
+      final delta = point - terminal.point;
+      final direction = terminal.direction;
+      return direction.x == 0
+          ? delta.x == 0 && delta.y * direction.y >= 0
+          : delta.y == 0 && delta.x * direction.x >= 0;
+    }
+
     for (var i = 0; i < points.length; i++) {
       final index = reverse ? points.length - 1 - i : i;
       final point = points[index];
       final x = across(point), y = along(point);
-      if (reversed) {
-        if (y != along(before.point)) break;
-      } else {
-        // A collapsed bend still has two consecutive equal coordinates along the axis.
-        if (x != oldLine && x != newLine || y == previous) break;
-      }
-      previous = y;
       final next = reflect(x);
       // A rounded reflection cannot recover an arbitrary sub-grid coordinate.
       if (reflect(next) != x) break;
+      if (i == limit || !onLead(point, before)) {
+        return onLead(point, after) ? i : null;
+      }
       points[index] = verticalAxis ? Vec2(next, y) : Vec2(y, next);
     }
+    return null;
   }
 
   /// Waypoint indices next to a terminal, in [order] from it: those on the

@@ -797,6 +797,10 @@ class _Validation {
     for (final w in s.wires) {
       id(w.id);
       if (w.waypoints.length > ProjectLimits.maxWaypoints ||
+          [
+            w.fromLeadLimit,
+            w.toLeadLimit,
+          ].any((n) => n != null && (n < 0 || n >= w.waypoints.length)) ||
           w.waypoints.any((p) => !point(p)))
         add(
           'invalid_geometry',

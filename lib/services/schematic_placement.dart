@@ -65,7 +65,11 @@ List<EcadCommand> insertSchematicObjects(Sheet source, Vec2 delta) => [
   for (final w in source.wires)
     AddWire(
       source.id,
-      w.copyWith(waypoints: w.waypoints.map((p) => p + delta).toList()),
+      w.copyWith(
+        waypoints: w.waypoints.map((p) => p + delta).toList(),
+        fromLeadLimit: w.fromLeadLimit,
+        toLeadLimit: w.toLeadLimit,
+      ),
     ),
 ];
 
