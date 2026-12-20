@@ -153,8 +153,10 @@ void _checkNets(
 
   if (splits.isNotEmpty) {
     final owners = <ElectricalNode, String>{};
-    final inserted =
-        commands.whereType<InsertIntoWire>().map((c) => c.device.id).toSet();
+    final inserted = {
+      for (final c in commands.whereType<InsertIntoWire>()) c.device.id,
+      for (final c in commands.whereType<MoveIntoWire>()) c.target.deviceId,
+    };
     for (final entry in current.portNodes.entries) {
       final owner = entry.key.ownerId;
       final other = owners.putIfAbsent(entry.value, () => owner);

@@ -305,6 +305,55 @@ sealed class EcadCommand {
           sheetId(),
           jsonString(map, 'cornerId', max: 128),
         );
+      case 'moveIntoWire':
+        fields({
+          'projectId',
+          'revision',
+          'sheetId',
+          'deviceId',
+          'position',
+          'wireId',
+          'from',
+          'to',
+          'path',
+          'waypoints',
+          'segment',
+          'entryPort',
+          'exitPort',
+          'firstWireId',
+          'secondWireId',
+        });
+        return MoveIntoWire(
+          WireMoveTarget(
+            projectId: jsonString(map, 'projectId', max: 128),
+            revision: jsonInteger(map, 'revision'),
+            sheetId: sheetId(),
+            deviceId: jsonString(map, 'deviceId', max: 128),
+            position: Vec2.fromJson(map['position']),
+            wireId: jsonString(map, 'wireId', max: 1024),
+            from: WireEndpoint.fromJson(map['from']),
+            to: WireEndpoint.fromJson(map['to']),
+            path: jsonList(
+              map,
+              'path',
+              max: ProjectLimits.maxPathSegments + 1,
+            ).map(Vec2.fromJson),
+            waypoints: jsonList(
+              map,
+              'waypoints',
+              max: ProjectLimits.maxWaypoints,
+            ).map(Vec2.fromJson),
+            segment: jsonInteger(
+              map,
+              'segment',
+              max: ProjectLimits.maxPathSegments,
+            ),
+            entryPort: jsonString(map, 'entryPort', max: 128),
+            exitPort: jsonString(map, 'exitPort', max: 128),
+          ),
+          firstWireId: jsonString(map, 'firstWireId', max: 128),
+          secondWireId: jsonString(map, 'secondWireId', max: 128),
+        );
       case 'insertIntoWire':
         fields({
           'sheetId',
@@ -486,6 +535,62 @@ class AddWire extends EcadCommand {
     'type': 'addWire',
     'sheetId': sheetId,
     'wire': wire.toJson(),
+  };
+}
+
+class WireMoveTarget {
+  WireMoveTarget({
+    required this.projectId,
+    required this.revision,
+    required this.sheetId,
+    required this.deviceId,
+    required this.position,
+    required this.wireId,
+    required this.from,
+    required this.to,
+    required Iterable<Vec2> path,
+    required Iterable<Vec2> waypoints,
+    required this.segment,
+    required this.entryPort,
+    required this.exitPort,
+  }) : path = List.unmodifiable(path),
+       waypoints = List.unmodifiable(waypoints);
+
+  final String projectId, sheetId, deviceId, wireId;
+  final int revision;
+  final Vec2 position;
+  final WireEndpoint from, to;
+  final List<Vec2> path, waypoints;
+  final int segment;
+  final String entryPort, exitPort;
+}
+
+class MoveIntoWire extends EcadCommand {
+  MoveIntoWire(this.target, {String? firstWireId, String? secondWireId})
+    : firstWireId = firstWireId ?? newId('wire'),
+      secondWireId = secondWireId ?? newId('wire');
+
+  final WireMoveTarget target;
+  final String firstWireId, secondWireId;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'moveIntoWire',
+    'projectId': target.projectId,
+    'revision': target.revision,
+    'sheetId': target.sheetId,
+    'deviceId': target.deviceId,
+    'position': target.position.toJson(),
+    'wireId': target.wireId,
+    'from': target.from.toJson(),
+    'to': target.to.toJson(),
+    'path': target.path.map((p) => p.toJson()).toList(),
+    'waypoints': target.waypoints.map((p) => p.toJson()).toList(),
+    'segment': target.segment,
+    'entryPort': target.entryPort,
+    'exitPort': target.exitPort,
+    'firstWireId': firstWireId,
+    'secondWireId': secondWireId,
   };
 }
 

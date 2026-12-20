@@ -393,6 +393,10 @@ void checkSchematicPlacement(
   List<EcadCommand> commands = const [],
 ]) {
   final insertions = <String, (WireEndpoint, WireEndpoint)>{};
+  for (final move in commands.whereType<MoveIntoWire>()) {
+    final target = move.target;
+    insertions[target.deviceId] = (target.from, target.to);
+  }
   for (final cut in commands.whereType<InsertIntoWire>()) {
     // A later cut may target one half of a wire split earlier in this batch.
     insertions[cut.device.id] =

@@ -341,6 +341,18 @@ class _Draft {
         }
         _pageIndex.putIfAbsent(command.sheet.id, () => _pages.length);
         _pages.add(command.sheet);
+      case MoveIntoWire():
+        // Other edits in the batch could change the route covered by consent.
+        if (batch) {
+          throw const EcadException(
+            Msg.wireCutSeparate,
+            code: 'invalid_command',
+          );
+        }
+        requireRevision(_project, command.target.revision);
+        final insertion = WireInsertion.applyMove(_project, command);
+        wireSplits.add(insertion.split);
+        _pages[_pageIndex[command.target.sheetId]!] = insertion.sheet;
       case InsertIntoWire():
         final draft = _sheet(command.sheetId);
         if (draft.devices.contains(command.device.id)) {

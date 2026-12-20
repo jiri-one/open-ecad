@@ -62,7 +62,7 @@ The desktop converter uses MIT-licensed crates and the Apache-2.0 libraries
 requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
-The pin snapping algorithm and test scenarios in `packages/ecad_core/` are
+The pin snapping algorithm and drawing test scenarios in `packages/ecad_core/` are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry.
 
@@ -72,6 +72,8 @@ under the MIT license. The Dart tests use synthetic geometry.
 | `test/pin_snap_test.dart` | `crates/openecraft-model/src/snap_lines/tests.rs` | Pin and wire end axes, grid spacing, nearest axis, pin offsets, moving selections and grid-only sheets |
 | `test/pin_snap_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Placing and moving a rotated symbol, refreshing axes after edits and ignoring wire midpoints during placement |
 | `test/pin_snap_test.dart` | `crates/openecraft-core/src/spatial/tests.rs` | Excluding hidden targets |
+| `test/move_into_wire_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Placed and moved symbols splitting a wire once, retaining anchors across crossings and refusing incompatible poles or an intervening branch |
+| `test/move_into_wire_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` | Two distinct wire sections after replaying a cut |
 
 ```text
 MIT License
