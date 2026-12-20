@@ -190,8 +190,9 @@ If the editor cannot route a new wire, the status message starts with
 Move a device or choose different bends.
 
 If a move blocks an existing manual wire, it stays connected. A red exclamation
-mark shows the conflict in the schematic, SVG and PDF. Click the mark in the
-editor to select the wire even if no line is visible.
+mark shows the conflict in the schematic, SVG and PDF. Clicking a single mark
+in the editor selects its wire even if no line is visible. If marks overlap
+where you click, the editor shows a warning without selecting a wire.
 
 ### Inserting a device into a wire
 

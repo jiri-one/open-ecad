@@ -215,9 +215,11 @@ listu. Přebírá ověřené trasy mimo oblasti změn. Do těchto oblastí patř
 původní i nové překážky a úseky změněných vodičů. U obchvatů se sleduje
 celé prohledané okolí, protože odstranění překážky může zkrátit trasu.
 
-Náhled i konečný přesun ověřují řez rohem na úplné trase původního
-vodiče se stejnými konci. Při vyčerpání rozpočtu pro snímek náhled
-označí neověřenou trasu.
+Náhled i konečný přesun ověřují, že místem řezu vede původní vodič
+i po přesunu jeho konců. Při této kontrole zůstává roh na původním
+místě, aby jeho odstranění nezměnilo obchvat. Při společném posunu
+rohu a obou konců vodiče se spoj zachová. Při vyčerpání rozpočtu pro
+snímek náhled označí neověřenou trasu.
 Puštění provede jedinou transakci s plným rozpočtem trasování a kontrolou
 sítí v celém projektu. Omezena je velikost cache rozvržených textů.
 Při velmi malém zoomu se vypustí nečitelné popisky a drobné tečky, geometrie

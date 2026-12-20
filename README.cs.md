@@ -194,8 +194,10 @@ Když nenajde trasu pro nový vodič, hlášení ve stavovém řádku začíná 
 `no_route`. Posuňte přístroj nebo veďte vodič přes jiné lomové body.
 
 Zablokovaný ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF
-označuje místo problému červený vykřičník. Kliknutím na něj v editoru
-vyberete vodič, i když jeho čára není vidět.
+označuje místo problému červený vykřičník. Kliknutím na jediný vykřičník
+v editoru vyberete vodič, i když jeho čára není vidět. Pokud se v místě
+kliknutí překrývá více vykřičníků, editor zobrazí upozornění a žádný vodič
+nevybere.
 
 ### Vložení přístroje do vodiče
 
