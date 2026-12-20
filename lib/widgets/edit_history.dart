@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../services/keyboard_shortcuts.dart';
@@ -27,7 +28,7 @@ Future<void> showEditHistoryDialog({
 
       return AlertDialog(
         constraints: const BoxConstraints(maxWidth: 840),
-        title: const Text('Historie úprav'),
+        title: Text(l10n.editHistory),
         content: SizedBox(
           width: 760,
           height: MediaQuery.sizeOf(dialogContext).height * .65,
@@ -43,7 +44,7 @@ Future<void> showEditHistoryDialog({
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Zavřít'),
+            child: Text(l10n.close),
           ),
         ],
       );
@@ -74,10 +75,10 @@ class EditHistoryView extends StatelessWidget {
     final theme = Theme.of(context);
     final state =
         undoHistory.isNotEmpty
-            ? 'Po akci: ${_label(undoHistory.first)}'
+            ? l10n.after(_label(undoHistory.first))
             : redoHistory.isNotEmpty
-            ? 'Nejstarší dostupný stav.'
-            : 'V této relaci zatím nejsou zaznamenané úpravy.';
+            ? l10n.oldestAvailableState
+            : l10n.noEditsRecordedInThisSessionYet;
     return ListView(
       key: const ValueKey('edit-history-scroll'),
       primary: false,
@@ -90,23 +91,18 @@ class EditHistoryView extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Aktuální stav', style: theme.textTheme.titleMedium),
+                Text(l10n.currentState, style: theme.textTheme.titleMedium),
                 const SizedBox(height: 4),
                 Text(state),
                 const SizedBox(height: 4),
-                Text(
-                  'K vrácení: ${undoHistory.length} · K obnovení: ${redoHistory.length}',
-                ),
+                Text(l10n.undoRedo(undoHistory.length, redoHistory.length)),
               ],
             ),
           ),
         ),
-        const Padding(
+        Padding(
           padding: EdgeInsets.symmetric(vertical: 12),
-          child: Text(
-            'Nejbližší krok je nahoře. Výběr zahrne zvolenou akci '
-            'i všechny kroky nad ní v daném seznamu.',
-          ),
+          child: Text(l10n.theNearestStepIsAtTheTop),
         ),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -150,10 +146,7 @@ class EditHistoryView extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 16),
           child: Text(
-            'Maximální počet uchovaných úprav v této relaci: $historyLimit. '
-            'Starší kroky nad tento limit nejsou dostupné. '
-            'Otevření nebo obnova projektu začíná novou historii. '
-            'Nová úprava zruší kroky k obnovení.',
+            l10n.editLimitForThisSessionOlderSteps(historyLimit),
             style: theme.textTheme.bodySmall,
           ),
         ),
@@ -193,8 +186,8 @@ class _HistorySectionState extends State<_HistorySection> {
     final undo = widget.undo;
     final entries = widget.entries;
     final onSteps = widget.onSteps;
-    final empty = undo ? 'Není co vrátit.' : 'Není co obnovit.';
-    final verb = undo ? 'Vrátit' : 'Obnovit';
+    final empty = undo ? l10n.nothingToUndo : l10n.nothingToRedo;
+    final verb = undo ? l10n.undo : l10n.redo;
     final shortcut = widget.shortcut.isEmpty ? '' : ' (${widget.shortcut})';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -203,7 +196,7 @@ class _HistorySectionState extends State<_HistorySection> {
           children: [
             Expanded(
               child: Text(
-                undo ? 'Akce k vrácení' : 'Akce k obnovení',
+                undo ? l10n.actionsToUndo : l10n.actionsToRedo,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
@@ -240,9 +233,9 @@ class _HistorySectionState extends State<_HistorySection> {
                   final entry = entries[index];
                   final steps = entry.steps;
                   final action = switch (steps) {
-                    1 => '$verb tento krok',
-                    >= 2 && <= 4 => '$verb tyto $steps kroky',
-                    _ => '$verb těchto $steps kroků',
+                    1 => l10n.thisStep(verb),
+                    >= 2 && <= 4 => l10n.theseSteps(verb, steps),
+                    _ => l10n.theseStepsWithDetails(verb, steps),
                   };
                   return ListTile(
                     enabled: onSteps != null,
@@ -260,4 +253,4 @@ class _HistorySectionState extends State<_HistorySection> {
 }
 
 String _label(EditHistoryEntry entry) =>
-    entry.label.trim().isEmpty ? 'Úprava bez názvu' : entry.label;
+    entry.label.trim().isEmpty ? l10n.untitledEdit : entry.label;

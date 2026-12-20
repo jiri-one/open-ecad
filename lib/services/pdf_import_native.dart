@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,9 +21,7 @@ Future<PdfConversion> convertPdfToProject(
     development: !kReleaseMode,
   );
   if (script == null) {
-    throw const FormatException(
-      'Převodník PDF není nainstalovaný. Postup instalace je v docs/pdf-import.md.',
-    );
+    throw FormatException(l10n.pdfConverterIsNotInstalledSeeDocs);
   }
   final root = script.parent.parent;
   final localPython = File(
@@ -55,19 +54,17 @@ Future<PdfConversion> convertPdfToProject(
       const Duration(minutes: 10),
       onTimeout: () {
         process.kill(ProcessSignal.sigkill);
-        throw const FormatException('Převod PDF překročil časový limit.');
+        throw FormatException(l10n.pdfConversionTimedOut);
       },
     );
     await stdoutDone;
     final error = await stderrDone;
     if (exitCode != 0) {
-      throw FormatException('Převod PDF selhal. $error');
+      throw FormatException(l10n.pdfConversionFailed(error));
     }
     if (!await output.exists() ||
         await output.length() > ProjectLimits.maxFileBytes) {
-      throw const FormatException(
-        'Převodník nevytvořil projekt v povolené velikosti.',
-      );
+      throw FormatException(l10n.theConverterDidNotProduceAProject);
     }
     final metadata =
         jsonDecode(await report.readAsString()) as Map<String, dynamic>;
@@ -75,9 +72,46 @@ Future<PdfConversion> convertPdfToProject(
         (metadata['warnings'] as List<dynamic>).map((dynamic value) {
           final warning = value as Map<String, dynamic>;
           if (warning['code'] == 'fontSubstitution') {
-            return 'Písmo ze zdrojového PDF je nahrazené písmem Noto Sans. Zkontrolujte vzhled textů.';
+            return l10n.notoSansReplacesAFontFromThe;
           }
-          return '${warning['message']} (${warning['count']})';
+          final message = switch (warning['code']) {
+            'strokeOnlyText' => l10n.pdfStrokeOnlyText,
+            'verticalWriting' => l10n.pdfVerticalWriting,
+            'bidiText' => l10n.pdfBidiText,
+            'unmappedTextCharacters' => l10n.pdfUnmappedTextCharacters,
+            'controlCharacters' => l10n.pdfControlCharacters,
+            'nonBmpText' => l10n.pdfNonBmpText,
+            'textSplit' => l10n.pdfTextSplit,
+            'degenerateText' => l10n.pdfDegenerateText,
+            'clipping' => l10n.pdfClipping,
+            'transparencyGroups' => l10n.pdfTransparencyGroups,
+            'mixedLineCaps' => l10n.pdfMixedLineCaps,
+            'dashPhase' => l10n.pdfDashPhase,
+            'dashInvalid' => l10n.pdfDashInvalid,
+            'dashClamped' => l10n.pdfDashClamped,
+            'strokeWidthClamped' => l10n.pdfStrokeWidthClamped,
+            'pathSplit' => l10n.pdfPathSplit,
+            'pathTooLong' => l10n.pdfPathTooLong,
+            'coordinateOutOfRange' => l10n.pdfCoordinateOutOfRange,
+            'fillStrokeSplit' => l10n.pdfFillStrokeSplit,
+            'unsupportedPaint' => l10n.pdfUnsupportedPaint,
+            'shadingResources' => l10n.pdfShadingResources,
+            'imageMask' => l10n.pdfImageMask,
+            'inlineImage' => l10n.pdfInlineImage,
+            'imageUnreadable' => l10n.pdfImageUnreadable,
+            'imageTooLarge' => l10n.pdfImageTooLarge,
+            'imageSkewed' => l10n.pdfImageSkewed,
+            'imageMirrored' => l10n.pdfImageMirrored,
+            'imageMaskIgnored' => l10n.pdfImageMaskIgnored,
+            'imageOrder' => l10n.pdfImageOrder,
+            'layers' => l10n.pdfLayers,
+            'pageRotation' => l10n.pdfPageRotation,
+            'pymupdfVersion' => l10n.pdfPymupdfVersion,
+            'mupdfWarnings' => l10n.pdfMupdfWarnings,
+            'unsupportedOperations' => l10n.pdfUnsupportedOperations,
+            _ => l10n.pdfWarning,
+          };
+          return '$message (${warning['count']})';
         }).toList();
     final typeNote = sheetTypeImportNote(metadata['sheetTypes']);
     return PdfConversion(
@@ -85,9 +119,7 @@ Future<PdfConversion> convertPdfToProject(
       warnings: [...warnings, if (typeNote != null) typeNote],
     );
   } on ProcessException {
-    throw const FormatException(
-      'Python pro převod PDF není dostupný. Postup instalace je v docs/pdf-import.md.',
-    );
+    throw FormatException(l10n.pythonIsUnavailableForPdfConversionSee);
   } finally {
     await temporary.delete(recursive: true);
   }

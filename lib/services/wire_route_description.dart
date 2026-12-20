@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 
 import 'wire_hover_info.dart';
@@ -20,11 +21,11 @@ class _WireRouteDescriptions {
   _WireRouteDescriptions(this.resolver);
 
   final ProjectResolver resolver;
-  final _information = <(String, String), WireHoverInfo?>{};
+  final _information = <(String, String, String), WireHoverInfo?>{};
 
   // Resolver identity ties the cache to one immutable scene, not project IDs.
   WireHoverInfo? resolve(String sheetId, String wireId) =>
-      _information.putIfAbsent((sheetId, wireId), () {
+      _information.putIfAbsent((Languages.current, sheetId, wireId), () {
         final sheet = resolver.sheets[sheetId];
         if (sheet == null) return null;
         return _describe(sheet, wireId);
@@ -100,9 +101,10 @@ class _WireRouteDescriptions {
       if (terminals.isEmpty) {
         if (endpoint is CornerRef) {
           return WireHoverEndpointInfo(
-            label:
-                'Spojovací roh ${sheet.cornerById(endpoint.cornerId)?.orientation.glyph ?? ''}',
-            detail: 'Trasa bez připojeného přístrojového vývodu',
+            label: l10n.connectionCorner(
+              sheet.cornerById(endpoint.cornerId)?.orientation.glyph ?? '',
+            ),
+            detail: l10n.routeWithoutAConnectedDeviceTerminal,
           );
         }
         return describeWireHoverEndpoint(
@@ -116,8 +118,8 @@ class _WireRouteDescriptions {
         label:
             '${terminals.take(3).map((t) => t.label).join(', ')}${terminals.length > 3 ? ' (+${terminals.length - 3})' : ''}',
         detail: [
-          if (terminals.length > 1) 'Větev · ${terminals.length} vývody',
-          'List: ${pages.join(', ')}',
+          if (terminals.length > 1) l10n.branchTerminals(terminals.length),
+          l10n.sheetWithDetails(pages.join(', ')),
           if (terminals.length == 1 && terminals.single.detail != null)
             terminals.single.detail!,
         ].join(' · '),

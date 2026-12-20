@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
@@ -25,13 +26,13 @@ class FrameEditGuard {
       identical(app.project, project) &&
       (sheetId == null || app.project.sheetById(sheetId!) != null);
 
-  static const staleMessage =
-      'Projekt nebo list se mezitím změnil. Zavřete dialog a otevřete nastavení znovu.';
+  static String get staleMessage => l10n.projectOrSheetChangedCloseThisDialog;
 }
 
 class FrameSettingsDraft {
   FrameSettingsDraft(this.original, {this.sheetId})
-    : templates = [...original.frameTemplates],
+    : documentLanguage = original.documentLanguage,
+      templates = [...original.frameTemplates],
       choice =
           sheetId == null
               ? original.defaultFrame
@@ -45,10 +46,12 @@ class FrameSettingsDraft {
   final EcadProject original;
   final String? sheetId;
   final List<FrameTemplate> templates;
+  String documentLanguage;
   FrameChoice choice;
   final Map<String, String> fields;
 
   EcadProject get project => original.copyWith(
+    documentLanguage: documentLanguage,
     frameTemplates: templates,
     defaultFrame: sheetId == null ? choice : original.defaultFrame,
     documentFields: sheetId == null ? fields : original.documentFields,
@@ -90,7 +93,7 @@ class FrameSettingsDraft {
     final defaults = original.defaultFrame;
     final copy = source.copyWith(
       id: newId('frame'),
-      name: '${frameTemplateName(source)} – kopie',
+      name: l10n.templateCopy(frameTemplateName(source)),
     );
     templates.add(copy);
     choice = FrameChoice.template(
@@ -107,9 +110,7 @@ class FrameSettingsDraft {
     final candidate = project;
     if (candidate.defaultFrame.templateId == id ||
         candidate.pages.any((s) => s.frame.templateId == id)) {
-      throw const FormatException(
-        'Šablona je používána. Nejprve změňte výchozí rámeček projektu a všechny listy s touto šablonou.',
-      );
+      throw FormatException(l10n.templateInUseChangeTheProjectDefault);
     }
     templates.removeWhere((t) => t.id == id);
   }
@@ -129,6 +130,8 @@ class FrameSettingsDraft {
         if (!templates.any((t) => t.id == template.id))
           DeleteFrameTemplate(template.id),
       if (sheetId == null) ...[
+        if (documentLanguage != original.documentLanguage)
+          SetDocumentLanguage(documentLanguage),
         if (differs(choice.toJson(), original.defaultFrame.toJson()))
           SetProjectFrame(choice),
         if (differs(fields, original.documentFields))
@@ -148,36 +151,32 @@ class FrameSettingsDraft {
 
 String frameTemplateName(FrameTemplate template) =>
     template.id == FrameTemplates.builtinId && template.name == 'Generic'
-        ? 'Základní rámeček'
+        ? l10n.basicFrame
         : template.name;
 
-const frameDocumentLabels = <String, String>{
-  'documentNumber': 'Číslo dokumentu',
-  'drawingRevision': 'Revize výkresu',
-  'issueDate': 'Datum vydání',
-  'drawnBy': 'Kreslil',
-  'checkedBy': 'Kontroloval',
-  'approvedBy': 'Schválil',
-  'company': 'Firma',
-  'customer': 'Zákazník',
+Map<String, String> get frameDocumentLabels => <String, String>{
+  'documentNumber': l10n.documentNumber,
+  'drawingRevision': l10n.drawingRevision,
+  'issueDate': l10n.issueDate,
+  'drawnBy': l10n.drawnBy,
+  'checkedBy': l10n.checkedBy,
+  'approvedBy': l10n.approvedBy,
+  'company': l10n.company,
+  'customer': l10n.customer,
 };
 
 String frameError(Object error) {
   if (error is FormatException) return error.message;
   if (error is EcadException) {
     return switch (error.code) {
-      'invalid_frame_binding' =>
-        'Neplatná vazba v textu. Použijte nabídku údajů a dvojité složené závorky.',
-      'invalid_frame_layout' =>
-        'Rámeček se nevejde na papír. Zkontrolujte okraje a rozměry razítka.',
+      'invalid_frame_binding' => l10n.invalidTextBindingUseTheFieldMenu,
+      'invalid_frame_layout' => l10n.frameDoesNotFitThePaperCheck,
       'invalid_frame_template' =>
-        'Neplatná šablona. Zkontrolujte rozměry, oddělovače a pole uvnitř razítka.',
-      'invalid_document_fields' =>
-        'Neplatné údaje dokumentu. Klíče musí začínat písmenem a obsahovat jen písmena bez diakritiky, číslice nebo podtržítko.',
-      'limit_exceeded' => 'Překročen povolený počet položek nebo délka textu.',
-      _ =>
-        'Nastavení nelze použít. Zkontrolujte hodnoty a odkazy na šablony (${error.code}).',
+        l10n.invalidTemplateCheckDimensionsDividersAndFields,
+      'invalid_document_fields' => l10n.invalidDocumentFieldsKeysMustStartWith,
+      'limit_exceeded' => l10n.tooManyItemsOrTooMuchText,
+      _ => l10n.couldNotApplySettingsCheckTheValues(error.code),
     };
   }
-  return 'Operace se nezdařila: $error';
+  return l10n.operationFailed(error);
 }

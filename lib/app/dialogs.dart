@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../editor/schematic_canvas.dart';
@@ -20,21 +21,24 @@ Future<ConnectionCorner?> showCornerEditor(
         (context) => StatefulBuilder(
           builder:
               (context, setState) => AlertDialog(
-                title: const Text('Upravit spojovací roh'),
+                title: Text(l10n.editConnectionCorner),
                 content: SizedBox(
                   width: 320,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'X ${corner.position.x} · Y ${corner.position.y} · polohu změníte tažením v kresbě',
+                        l10n.xYDragInTheDrawingTo(
+                          localDecimal(corner.position.x.toString()),
+                          localDecimal(corner.position.y.toString()),
+                        ),
                       ),
                       const SizedBox(height: 16),
                       DropdownButtonFormField<CornerOrientation>(
                         itemHeight: null,
                         initialValue: orientation,
-                        decoration: const InputDecoration(
-                          labelText: 'Orientace rohu',
+                        decoration: InputDecoration(
+                          labelText: l10n.cornerOrientation,
                         ),
                         items: [
                           for (final value in CornerOrientation.values)
@@ -55,7 +59,7 @@ Future<ConnectionCorner?> showCornerEditor(
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('Zrušit'),
+                    child: Text(l10n.cancel),
                   ),
                   FilledButton(
                     onPressed:
@@ -63,7 +67,7 @@ Future<ConnectionCorner?> showCornerEditor(
                           context,
                           corner.copyWith(orientation: orientation),
                         ),
-                    child: const Text('Uložit'),
+                    child: Text(l10n.save),
                   ),
                 ],
               ),
@@ -88,7 +92,7 @@ Future<String?> editNameDialog(
               controller: input,
               autofocus: true,
               cursorOpacityAnimates: false,
-              decoration: const InputDecoration(labelText: 'Název'),
+              decoration: InputDecoration(labelText: l10n.name),
               onSubmitted: (value) {
                 if (value.trim().isNotEmpty) {
                   Navigator.pop(context, value.trim());
@@ -99,7 +103,7 @@ Future<String?> editNameDialog(
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Zrušit'),
+              child: Text(l10n.cancel),
             ),
             FilledButton(
               onPressed: () {
@@ -107,7 +111,7 @@ Future<String?> editNameDialog(
                   Navigator.pop(context, input.text.trim());
                 }
               },
-              child: const Text('Uložit název'),
+              child: Text(l10n.saveName),
             ),
           ],
         ),
@@ -184,7 +188,7 @@ class _NewSheetDialogState extends State<_NewSheetDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Nový list'),
+    title: Text(l10n.newSheet),
     content: SizedBox(
       width: 420,
       child: SingleChildScrollView(
@@ -192,8 +196,8 @@ class _NewSheetDialogState extends State<_NewSheetDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'TYP LISTU',
+            Text(
+              l10n.sheetTypeLabel,
               style: TextStyle(
                 fontSize: 12,
                 letterSpacing: 1.1,
@@ -207,7 +211,7 @@ class _NewSheetDialogState extends State<_NewSheetDialog> {
               controller: name,
               autofocus: true,
               cursorOpacityAnimates: false,
-              decoration: const InputDecoration(labelText: 'Název listu'),
+              decoration: InputDecoration(labelText: l10n.sheetName),
               onSubmitted: (_) => submit(),
             ),
             if (type == SheetType.form)
@@ -216,12 +220,12 @@ class _NewSheetDialogState extends State<_NewSheetDialog> {
                 value: formStarter,
                 onChanged:
                     (value) => setState(() => formStarter = value ?? false),
-                title: const Text(
-                  'Vložit prázdnou tabulku',
+                title: Text(
+                  l10n.insertBlankTable,
                   style: TextStyle(fontSize: 14),
                 ),
-                subtitle: const Text(
-                  'Obecné záhlaví a řádky k ručnímu vyplnění, bez údajů z projektu.',
+                subtitle: Text(
+                  l10n.genericHeaderAndRowsForManualEntry,
                   style: TextStyle(fontSize: 12),
                 ),
               ),
@@ -232,9 +236,9 @@ class _NewSheetDialogState extends State<_NewSheetDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Zrušit'),
+        child: Text(l10n.cancel),
       ),
-      FilledButton(onPressed: submit, child: const Text('Vytvořit list')),
+      FilledButton(onPressed: submit, child: Text(l10n.createSheet)),
     ],
   );
 }
@@ -250,24 +254,24 @@ Future<bool> confirmDiscardAfterSaveError(
     context: context,
     builder:
         (context) => AlertDialog(
-          title: const Text('Ukládání projektu selhalo'),
+          title: Text(l10n.couldNotSaveProject),
           content: SingleChildScrollView(
             child: Text(
-              'Automatické uložení projektu „${snapshot.name}“ se nepodařilo dokončit. Můžete pokračovat v úpravách nebo vytvořit kopii. Při zavření bez dalšího ukládání zůstanou úspěšně uložené místní kopie zachované; ostatní změny se ztratí.',
+              l10n.autosaveFailedForContinueEditingOrCreate(snapshot.name),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Pokračovat v úpravách'),
+              child: Text(l10n.continueEditing),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, 'discard'),
-              child: const Text('Přesto zavřít'),
+              child: Text(l10n.closeAnyway),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, 'copy'),
-              child: const Text('Vytvořit kopii a zavřít'),
+              child: Text(l10n.createACopyAndClose),
             ),
           ],
         ),
@@ -315,7 +319,7 @@ class _AiSettingsDialogState extends State<_AiSettingsDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Připojení asistenta'),
+    title: Text(l10n.assistantConnection),
     content: SizedBox(
       width: 450,
       child: SingleChildScrollView(
@@ -323,19 +327,19 @@ class _AiSettingsDialogState extends State<_AiSettingsDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Bez modelu fungují místní příkazy. Pro volné zadání lze připojit vlastní server Ollama.',
+            Text(
+              l10n.localCommandsWorkWithoutAModelConnect,
               style: TextStyle(fontSize: 14, height: 1.35),
             ),
             const SizedBox(height: 18),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text(
-                'Používat model Ollama',
+              title: Text(
+                l10n.useAnOllamaModel,
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
-              subtitle: const Text(
-                'Připojení se použije až při odeslání zadání.',
+              subtitle: Text(
+                l10n.theConnectionStartsWhenYouSendA,
                 style: TextStyle(fontSize: 13),
               ),
               value: enabled,
@@ -345,8 +349,8 @@ class _AiSettingsDialogState extends State<_AiSettingsDialog> {
             TextField(
               controller: url,
               cursorOpacityAnimates: false,
-              decoration: const InputDecoration(
-                labelText: 'Adresa serveru',
+              decoration: InputDecoration(
+                labelText: l10n.serverAddress,
                 hintText: 'http://localhost:11434',
               ),
             ),
@@ -354,13 +358,11 @@ class _AiSettingsDialogState extends State<_AiSettingsDialog> {
             TextField(
               controller: model,
               cursorOpacityAnimates: false,
-              decoration: const InputDecoration(
-                labelText: 'Název nainstalovaného modelu',
-              ),
+              decoration: InputDecoration(labelText: l10n.installedModelName),
             ),
             const SizedBox(height: 18),
-            const Text(
-              'Na nastavený server se odešle zadání, výběr a nejvýše 200 zobrazení z aktuálního listu s údaji jejich komponent a vývodů. Poznámky komponent se neposílají. Návrhy se kontrolují stejnými pravidly jako ruční úpravy. Model se v této aplikaci automaticky nestahuje.',
+            Text(
+              l10n.theServerReceivesYourRequestSelectionAnd,
               style: TextStyle(fontSize: 13, height: 1.35),
             ),
             if (error != null)
@@ -381,7 +383,7 @@ class _AiSettingsDialogState extends State<_AiSettingsDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Zrušit'),
+        child: Text(l10n.cancel),
       ),
       FilledButton(
         onPressed: () {
@@ -398,7 +400,7 @@ class _AiSettingsDialogState extends State<_AiSettingsDialog> {
           widget.controller.configureAi(settings, enabled: enabled);
           Navigator.pop(context);
         },
-        child: const Text('Použít nastavení'),
+        child: Text(l10n.applySettings),
       ),
     ],
   );
@@ -429,132 +431,132 @@ Future<void> showCommandPalette(
   KeyboardShortcuts shortcuts = const KeyboardShortcuts.defaults(),
 }) async {
   final commands = <PaletteCommand>[
-    PaletteCommand('Historie úprav', Icons.history, editHistory),
+    PaletteCommand(l10n.editHistory, Icons.history, editHistory),
     PaletteCommand(
-      'Kopírovat výběr',
+      l10n.copySelection,
       Icons.content_copy,
       copySelection,
       shortcut: shortcuts.labelFor(EditorCommand.copy),
     ),
     PaletteCommand(
-      'Vložit ze schránky',
+      l10n.pasteFromClipboardLabel,
       Icons.content_paste,
       pasteSelection,
       shortcut: shortcuts.labelFor(EditorCommand.paste),
     ),
     PaletteCommand(
-      'Vytvořit kopii projektu…',
+      l10n.createProjectCopy,
       Icons.copy_outlined,
       exportProjectCopy,
       shortcut: shortcuts.labelFor(EditorCommand.exportProjectCopy),
     ),
     PaletteCommand(
-      'Otevřít projekt',
+      l10n.openProject,
       Icons.folder_open_outlined,
       openProject,
       shortcut: shortcuts.labelFor(EditorCommand.openProject),
     ),
     PaletteCommand(
-      'Zadat příkaz asistentovi',
+      l10n.enterAssistantCommand,
       Icons.terminal_outlined,
       focusAssistant,
       shortcut: shortcuts.labelFor(EditorCommand.focusAssistant),
     ),
     PaletteCommand(
-      'Vybrat přístroje',
+      l10n.selectDevices,
       Icons.near_me_outlined,
       () => app.setMode(CanvasMode.select),
       shortcut: shortcuts.labelFor(EditorCommand.selectTool),
     ),
     PaletteCommand(
-      'Propojit přístroje vodičem',
+      l10n.connectDevicesWithAWire,
       Icons.polyline_outlined,
       () => app.setMode(CanvasMode.wire),
       shortcut: shortcuts.labelFor(EditorCommand.wireTool),
     ),
     PaletteCommand(
-      'Přizpůsobit list oknu',
+      l10n.fitSheetToWindow,
       Icons.fit_screen,
       app.viewport.fit,
       shortcut: shortcuts.labelFor(EditorCommand.fitSheet),
     ),
     PaletteCommand(
-      'Vložit pokračovací odkaz',
+      l10n.insertContinuation,
       Icons.arrow_forward,
       addContinuation,
     ),
     PaletteCommand(
-      'Přejít na protějšek odkazu',
+      l10n.goToMatchingContinuation,
       Icons.subdirectory_arrow_right,
       followContinuation,
       shortcut: shortcuts.labelFor(EditorCommand.followContinuation),
     ),
     PaletteCommand(
-      'Vlastnosti výběru',
+      l10n.selectionProperties,
       Icons.edit_outlined,
       editSelection,
       shortcut: shortcuts.labelFor(EditorCommand.editProperties),
     ),
     PaletteCommand(
-      'Vrátit poslední změnu${app.undoLabel == null ? '' : ' · ${app.undoLabel}'}',
+      l10n.undoLastChange(app.undoLabel == null ? '' : ' · ${app.undoLabel}'),
       Icons.undo,
       undoEdit,
       shortcut: shortcuts.labelFor(EditorCommand.undo),
     ),
     PaletteCommand(
-      'Obnovit změnu${app.redoLabel == null ? '' : ' · ${app.redoLabel}'}',
+      l10n.redoChange(app.redoLabel == null ? '' : ' · ${app.redoLabel}'),
       Icons.redo,
       redoEdit,
       shortcut: shortcuts.labelFor(EditorCommand.redo),
     ),
     PaletteCommand(
-      'Přidat nový list…',
+      l10n.addSheet,
       Icons.note_add_outlined,
       () => addSheet(app.sheet.type),
     ),
     for (final type in SheetType.values) ...[
       PaletteCommand(
-        'Nový list · ${type.label}…',
+        l10n.newSheetWithDetails(type.label),
         sheetTypeIcon(type),
         () => addSheet(type),
       ),
       PaletteCommand(
-        'Typ aktuálního listu: ${type.label}',
+        l10n.currentSheetType(type.label),
         sheetTypeIcon(type),
         () => app.setSheetType(type),
       ),
     ],
     PaletteCommand(
-      'Zkontrolovat projekt',
+      l10n.validateProject,
       Icons.fact_check_outlined,
       app.validate,
     ),
     PaletteCommand(
-      'Exportovat PDF',
+      l10n.exportPdf,
       Icons.picture_as_pdf_outlined,
       () => app.exportProject(pdf: true),
     ),
     PaletteCommand(
-      'Exportovat SVG aktuálního listu',
+      l10n.exportCurrentSheetToSvg,
       Icons.image_outlined,
       () => app.exportProject(pdf: false),
     ),
     for (final kind in DeviceKind.values)
       if (kind == DeviceKind.terminal)
         PaletteCommand(
-          'Vložit svorku…',
+          l10n.insertTerminal,
           Icons.add_box_outlined,
           () => chooseTerminalTool(context, app),
         )
       else
         PaletteCommand(
-          'Vložit ${SymbolCatalog.definitionFor(kind).label.toLowerCase()}',
+          l10n.insert(SymbolCatalog.definitionFor(kind).label.toLowerCase()),
           Icons.add_box_outlined,
           () => app.setMode(CanvasMode.place, kind: kind),
         ),
     for (final theme in EcadAppearance.values)
       PaletteCommand(
-        'Motiv: ${theme.label}',
+        l10n.theme(theme.label),
         Icons.contrast,
         () => app.setAppearance(theme),
       ),
@@ -602,8 +604,8 @@ class _CommandPaletteState extends State<_CommandPalette> {
                 onSubmitted: (_) {
                   if (results.isNotEmpty) run(results.first);
                 },
-                decoration: const InputDecoration(
-                  hintText: 'Hledat příkaz…',
+                decoration: InputDecoration(
+                  hintText: l10n.searchCommands,
                   prefixIcon: Icon(Icons.search, size: 20),
                 ),
               ),
@@ -637,8 +639,8 @@ class _CommandPaletteState extends State<_CommandPalette> {
               decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: c.border)),
               ),
-              child: const Text(
-                'Enter spustí první výsledek · Esc zavře nabídku',
+              child: Text(
+                l10n.enterRunsTheFirstResultEscCloses,
                 style: TextStyle(fontSize: 12),
               ),
             ),
@@ -656,7 +658,7 @@ Future<void> showHelpDialog(
   context: context,
   builder:
       (context) => AlertDialog(
-        title: const Text('Ovládání Open ECAD'),
+        title: Text(l10n.openEcadControls),
         content: SizedBox(
           width: 540,
           child: SingleChildScrollView(
@@ -664,38 +666,41 @@ Future<void> showHelpDialog(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Výkres', style: TextStyle(fontWeight: FontWeight.w600)),
+                Text(
+                  l10n.drawing,
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 SizedBox(height: 10),
                 Text(
-                  'Dvojklik — vlastnosti objektu či odkazu\nKolečko — zoom pod kurzorem\nDvojklik kolečkem — celý list doprostřed\nProstřední/pravé tlačítko + tažení — posun\nShift + kliknutí — rozšířit výběr\nPravý klik na list nebo tab — možnosti listu\nCtrl/Cmd + kliknutí na list — otevřít v novém tabu',
+                  l10n.doubleClickObjectOrLinkPropertiesScroll,
                   style: TextStyle(fontSize: 14, height: 1.35),
                 ),
                 SizedBox(height: 20),
                 Text(
-                  'Aktuální klávesové zkratky',
+                  l10n.currentKeyboardShortcuts,
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 SizedBox(height: 10),
                 Text(
                   [
                     for (final command in EditorCommand.values)
-                      '${shortcuts.labelFor(command).isEmpty ? 'Bez zkratky' : shortcuts.labelFor(command)} — ${command.label}',
+                      '${shortcuts.labelFor(command).isEmpty ? l10n.noShortcut : shortcuts.labelFor(command)} — ${command.label}',
                   ].join('\n'),
                   style: TextStyle(fontSize: 14, height: 1.35),
                 ),
                 SizedBox(height: 20),
                 Text(
-                  'Místní příkazy',
+                  l10n.localCommands,
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 SizedBox(height: 10),
                 Text(
-                  '„Přidej motorový vývod“\n„Vlož jistič QF2“\n„Duplikuj výběr 3×“\n„Přejmenuj výběr na KM2“\n„Zkontroluj projekt“',
+                  l10n.addAMotorBranchInsertBreakerQf2,
                   style: TextStyle(fontSize: 14, height: 1.35),
                 ),
                 SizedBox(height: 20),
                 Text(
-                  'Prototyp 0.1 · Otevřený formát projektu · GPL-3.0-or-later',
+                  l10n.prototype01OpenProjectFormatGpl,
                   style: TextStyle(fontSize: 12),
                 ),
               ],
@@ -705,7 +710,7 @@ Future<void> showHelpDialog(
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Rozumím'),
+            child: Text(l10n.gotIt),
           ),
         ],
       ),

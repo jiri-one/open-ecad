@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 
 import 'canvas_hover_info.dart';
@@ -50,8 +51,8 @@ class WireHoverInfo implements CanvasHoverInfo {
 
   @override
   String get detail => [
-    if (_text(from.detail) case final text?) 'Odkud: $text',
-    if (_text(to.detail) case final text?) 'Kam: $text',
+    if (_text(from.detail) case final text?) l10n.labelFrom(text),
+    if (_text(to.detail) case final text?) l10n.to(text),
   ].join('\n');
 
   @override
@@ -59,7 +60,7 @@ class WireHoverInfo implements CanvasHoverInfo {
 
   @override
   String get semanticsLabel => [
-    'Spoj z ${from.label} do ${to.label}.',
+    l10n.connectionFromTo(from.label, to.label),
     if (detail.isNotEmpty) detail,
   ].join('\n');
 }
@@ -108,31 +109,32 @@ WireHoverEndpointInfo describeWireHoverEndpoint({
   if (endpoint is TerminalRef) {
     final device = sheet.deviceById(endpoint.deviceId);
     if (device == null) {
-      return const WireHoverEndpointInfo(label: 'Chybějící přístroj');
+      return WireHoverEndpointInfo(label: l10n.missingDevice);
     }
     final component = resolver.components[device.componentId];
     if (component == null) {
-      return const WireHoverEndpointInfo(label: 'Chybějící komponenta');
+      return WireHoverEndpointInfo(label: l10n.missingComponent);
     }
     final designation = _text(resolver.fullDesignation(component));
     final port = resolver.port(device, endpoint.portId);
     final terminal =
         port == null
-            ? 'vývod nenalezen'
-            : _text(port.label) ?? 'vývod bez označení';
+            ? l10n.terminalNotFound
+            : _text(port.label) ?? l10n.unnamedTerminal;
     final function = _text(
       component.electrical?.functionById(device.functionId)?.name,
     );
     final signal = _text(port?.signal);
     final description = _text(component.description);
     return WireHoverEndpointInfo(
-      label: '${designation ?? 'Přístroj bez označení'}:$terminal',
+      label: '${designation ?? l10n.deviceWithoutDesignation}:$terminal',
       detail: _detail([
-        if (designation == null && description != null) 'Popis: $description',
-        if (function != null) 'Funkce: $function',
-        if (signal != null) 'Signál: $signal',
+        if (designation == null && description != null)
+          l10n.description(description),
+        if (function != null) l10n.function(function),
+        if (signal != null) l10n.signal(signal),
         if (device.mode == OccurrenceMode.reference)
-          'Referenční zobrazení, bez elektrického připojení',
+          l10n.referenceViewWithoutElectricalConnections,
       ]),
     );
   }
@@ -140,7 +142,7 @@ WireHoverEndpointInfo describeWireHoverEndpoint({
   if (endpoint is ContinuationRef) {
     final marker = sheet.continuationById(endpoint.markerId);
     if (marker == null) {
-      return const WireHoverEndpointInfo(label: 'Chybějící pokračování');
+      return WireHoverEndpointInfo(label: l10n.missingContinuation);
     }
     final link = resolver.project.continuationLinkById(marker.linkId);
     final name = _text(link?.label);
@@ -152,28 +154,28 @@ WireHoverEndpointInfo describeWireHoverEndpoint({
             target.sheet.id: target.sheet,
         }.values.toList();
     return WireHoverEndpointInfo(
-      label: name == null ? 'Pokračování bez názvu' : 'Pokračování $name',
+      label: name == null ? l10n.unnamedContinuation : l10n.continuation(name),
       detail: _detail([
-        if (link == null) 'Definice pokračování chybí',
+        if (link == null) l10n.missingContinuationDefinition,
         if (targets.isEmpty)
-          'Cílový list není určen'
+          l10n.targetSheetUnspecified
         else
-          '${targets.length == 1 ? 'Cílový list' : 'Cílové listy'}: '
+          '${targets.length == 1 ? l10n.targetSheet : l10n.targetSheets}: '
               '${targets.map(_sheetLabel).join(', ')}',
       ]),
     );
   }
 
-  return const WireHoverEndpointInfo(
-    label: 'Spojovací bod',
-    detail: 'Navazující konec není určen',
+  return WireHoverEndpointInfo(
+    label: l10n.junction,
+    detail: l10n.nextEndpointUnspecified,
   );
 }
 
 String _sheetLabel(Sheet sheet) {
   final number = _text(fullPageDesignation(sheet));
   final name = _text(sheet.name);
-  return [number ?? 'bez čísla', name ?? 'bez názvu'].join(' — ');
+  return [number ?? l10n.unnumbered, name ?? l10n.untitled].join(' — ');
 }
 
 String? _detail(List<String> parts) => parts.isEmpty ? null : parts.join(' · ');

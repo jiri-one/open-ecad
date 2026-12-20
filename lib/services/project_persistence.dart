@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -18,8 +19,7 @@ class AutosaveTooLargeException implements Exception {
   const AutosaveTooLargeException();
 
   @override
-  String toString() =>
-      'Projekt překračuje limit 128 MiB pro automatické uložení.';
+  String toString() => l10n.projectExceedsThe128MibAutosaveLimit;
 }
 
 class LoadedProject {
@@ -84,7 +84,7 @@ class SavedProjectSummary {
 const _backgroundThreshold = 64 * 1024;
 
 class _PayloadTooLarge extends FormatException {
-  const _PayloadTooLarge() : super('Projekt je větší než povolených 128 MiB.');
+  _PayloadTooLarge() : super(l10n.projectExceedsThe128MibLimit);
 }
 
 Object? _canonicalJson(Object? value) {
@@ -101,12 +101,12 @@ String _projectSource(EcadProject project) =>
 
 EncodedProject _encodeProject(EcadProject project) {
   if (project.description.length > ProjectPersistence.maxFileBytes) {
-    throw const _PayloadTooLarge();
+    throw _PayloadTooLarge();
   }
   final source = _projectSource(project);
   final bytes = utf8.encode(source);
   if (bytes.length > ProjectPersistence.maxFileBytes) {
-    throw const _PayloadTooLarge();
+    throw _PayloadTooLarge();
   }
   return EncodedProject(
     source: source,
@@ -117,7 +117,7 @@ EncodedProject _encodeProject(EcadProject project) {
 
 EcadProject _decodeProjectBytes(Uint8List bytes) {
   if (bytes.length > ProjectPersistence.maxFileBytes) {
-    throw const _PayloadTooLarge();
+    throw _PayloadTooLarge();
   }
   final project = EcadProject.fromJson(jsonDecode(utf8.decode(bytes)));
   requireValidProject(project);
@@ -163,9 +163,7 @@ _EncodedWorkingCopy _encodeWorkingCopy(
 void _checkRecord(Map<String, dynamic> record, String id) {
   if ((record['version'] != 1 && record['version'] != 2) ||
       record['sessionId'] != id) {
-    throw const FormatException(
-      'Pracovní kopie je poškozená nebo nepodporovaná.',
-    );
+    throw FormatException(l10n.workingCopyIsDamagedOrUnsupported);
   }
 }
 
@@ -200,7 +198,7 @@ SavedProjectSummary _decodeSummary((String, String) input) {
       hash is! String ||
       !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash) ||
       token == null) {
-    throw const FormatException('Neplatná hlavička místního projektu.');
+    throw FormatException(l10n.invalidLocalProjectHeader);
   }
   return SavedProjectSummary(
     sessionId: id,
@@ -222,9 +220,7 @@ WorkingCopy _decodeWorkingCopy((String, String) input) {
   final (id, source) = input;
   final record = jsonDecode(source);
   if (record is! Map<String, dynamic>) {
-    throw const FormatException(
-      'Pracovní kopie je poškozená nebo nepodporovaná.',
-    );
+    throw FormatException(l10n.workingCopyIsDamagedOrUnsupported);
   }
   _checkRecord(record, id);
   final header = projectStorageHeader(source);
@@ -234,14 +230,14 @@ WorkingCopy _decodeWorkingCopy((String, String) input) {
           : jsonEncode(record['project']);
   if (payload.length > ProjectPersistence.maxFileBytes ||
       utf8.encode(payload).length > ProjectPersistence.maxFileBytes) {
-    throw const _PayloadTooLarge();
+    throw _PayloadTooLarge();
   }
   final project = EcadProject.fromJson(record['project']);
   requireValidProject(project);
   if (record['version'] == 2) {
     final summary = _decodeSummary((id, header));
     if (summary.name != project.name || summary.revision != project.revision) {
-      throw const FormatException('Hlavička neodpovídá místnímu projektu.');
+      throw FormatException(l10n.headerDoesNotMatchTheLocalProject);
     }
   }
   return WorkingCopy(
@@ -425,18 +421,18 @@ class ProjectPersistence {
 
   Future<EncodedProject> prepareProject(EcadProject project) async =>
       _largeProject(project)
-          ? compute(_encodeProject, project)
+          ? computeLocalized(_encodeProject, project)
           : _encodeProject(project);
 
   Future<ProjectEngine> prepareEngine(EcadProject project) async =>
       _largeProject(project)
-          ? compute(_createEngine, project)
+          ? computeLocalized(_createEngine, project)
           : _createEngine(project);
 
   Future<bool> projectsMatch(EcadProject a, EcadProject b) async {
     if (identical(a, b)) return true;
     return _largeProject(a) || _largeProject(b)
-        ? compute(_projectsMatch, (a, b))
+        ? computeLocalized(_projectsMatch, (a, b))
         : _projectsMatch((a, b));
   }
 
@@ -449,7 +445,7 @@ class ProjectPersistence {
   }
 
   EcadProject decode(String source) {
-    if (source.length > maxFileBytes) throw const _PayloadTooLarge();
+    if (source.length > maxFileBytes) throw _PayloadTooLarge();
     return _decodeProjectBytes(utf8.encode(source));
   }
 
@@ -463,7 +459,7 @@ class ProjectPersistence {
 
   Future<LoadedProject> _load(ProjectFileData file) async => LoadedProject(
     file.bytes.length > _backgroundThreshold
-        ? await compute(_decodeProjectBytes, file.bytes)
+        ? await computeLocalized(_decodeProjectBytes, file.bytes)
         : _decodeProjectBytes(file.bytes),
     origin: file.origin,
     fileName: file.origin?.path ?? file.name,
@@ -500,7 +496,7 @@ class ProjectPersistence {
   }) async {
     final bytes = (encoded ?? await prepareProject(project)).bytes;
     if (bytes.length > maxFileBytes) {
-      throw const FormatException('Projekt je větší než povolených 128 MiB.');
+      throw FormatException(l10n.projectExceedsThe128MibLimit);
     }
     if (!canCommit()) throw const DocumentOperationSuperseded();
     return files.save(
@@ -551,7 +547,7 @@ class ProjectPersistence {
       );
       final record =
           prepared.bytes.length > _backgroundThreshold
-              ? await compute(_encodeWorkingCopy, input)
+              ? await computeLocalized(_encodeWorkingCopy, input)
               : _encodeWorkingCopy(input);
       await storage.write(
         copy.sessionId,
@@ -584,16 +580,16 @@ class ProjectPersistence {
       final preferences = await SharedPreferences.getInstance();
       await preferences.reload();
       if (preferences.containsKey(autosaveKey)) {
-        throw const FormatException(
-          'Starší pracovní kopie není podporována; zůstala beze změny v místním úložišti.',
+        throw FormatException(
+          l10n.olderWorkingCopyUnsupportedItRemainsUnchanged,
         );
       }
       return null;
     }
     final source = await storage.read(id);
-    if (source == null) throw const FormatException('Pracovní kopie chybí.');
+    if (source == null) throw FormatException(l10n.workingCopyMissing);
     return source.length > _backgroundThreshold
-        ? compute(_decodeWorkingCopy, (id, source))
+        ? computeLocalized(_decodeWorkingCopy, (id, source))
         : _decodeWorkingCopy((id, source));
   }
 
@@ -602,7 +598,7 @@ class ProjectPersistence {
     final header = await storage.readHeader(sessionId);
     if (header == null) return null;
     return header.length > _backgroundThreshold
-        ? compute(_decodeSummary, (sessionId, header))
+        ? computeLocalized(_decodeSummary, (sessionId, header))
         : _decodeSummary((sessionId, header));
   }
 
@@ -699,7 +695,7 @@ class ProjectPersistence {
             .replaceAll(RegExp(r'[. ]+$'), '')
             .trim();
     return clean.isEmpty
-        ? 'projekt'
+        ? l10n.projectFile
         : clean.substring(0, clean.length.clamp(0, 100));
   }
 }

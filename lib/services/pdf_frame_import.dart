@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 
 typedef PdfImportReview = Future<EcadProject?> Function(PdfImportReviewRequest);
@@ -54,11 +55,11 @@ class PdfFrameImportDraft {
   }) {
     templates.addAll([
       for (final definition in source.frameTemplates)
-        PdfImportTemplate(definition, 'Import · ${definition.name}'),
+        PdfImportTemplate(definition, l10n.labelImport(definition.name)),
       for (final definition in reusableTemplates)
         PdfImportTemplate(
           definition.copyWith(id: newId('frame')),
-          'Aktuální projekt · ${definition.name}',
+          l10n.currentProject(definition.name),
         ),
     ]);
     if (source.defaultFrame.mode == FrameMode.template) {
@@ -84,9 +85,7 @@ class PdfFrameImportDraft {
   void toggleRemoved(String sheetId, String graphicId) {
     final sheet = source.sheetById(sheetId)!;
     if (sheet.graphicById(graphicId) == null) {
-      throw const FormatException(
-        'Vybraný objekt na původní straně neexistuje.',
-      );
+      throw FormatException(l10n.theSelectedObjectIsMissingFromThe);
     }
     final page = choice(sheetId);
     final ids = {...page._removed};
@@ -108,14 +107,12 @@ class PdfFrameImportDraft {
           : original.copyWith(frame: const FrameChoice.none());
     }
     if (original.sourcePage == null) {
-      throw const FormatException(
-        'Přizpůsobit lze pouze nově převedenou stranu PDF.',
-      );
+      throw FormatException(l10n.onlyNewlyConvertedPdfPagesCanBe);
     }
     final template =
         templates.where((t) => t.definition.id == page.templateId).firstOrNull;
     if (template == null) {
-      throw const FormatException('Vyberte šablonu rámečku.');
+      throw FormatException(l10n.chooseAFrameTemplate);
     }
     final target = original.copyWith(
       frame: FrameChoice.template(template.definition.id),

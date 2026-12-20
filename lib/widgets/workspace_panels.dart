@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -181,8 +182,8 @@ class _WorkspacePanelsState extends State<WorkspacePanels> {
           key: ValueKey('workspace-${panel.name}-resize'),
           label:
               isProject
-                  ? 'Šířka panelu projektu'
-                  : 'Šířka panelu asistenta a vlastností',
+                  ? l10n.projectPanelWidth
+                  : l10n.assistantAndPropertiesPanelWidth,
           width: width,
           minimum: minimum,
           maximum: maximum,
@@ -350,8 +351,7 @@ class _PanelResizeHandleState extends State<_PanelResizeHandle> {
           onShowHoverHighlight: (value) => setState(() => _hover = value),
           onShowFocusHighlight: (value) => setState(() => _focused = value),
           child: Tooltip(
-            message:
-                '${widget.label} · tažením nebo šipkami · dvojklik obnoví výchozí',
+            message: l10n.resizePanel(widget.label),
             child: Listener(
               onPointerDown: (event) {
                 _pointer = event.pointer;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
@@ -9,12 +10,15 @@ import 'sheet_types.dart';
 typedef SheetPaperFormat = ({double shortSide, double longSide});
 
 enum SheetOrientation {
-  landscape('Na šířku'),
-  portrait('Na výšku'),
-  square('Čtverec');
+  landscape,
+  portrait,
+  square;
 
-  const SheetOrientation(this.label);
-  final String label;
+  String get label => switch (this) {
+    landscape => l10n.landscape,
+    portrait => l10n.portrait,
+    square => l10n.square,
+  };
 }
 
 double _roundedMm(double value) => (value * 10).round() / 10;
@@ -47,7 +51,7 @@ String sheetPaperFormatLabel(SheetPaperFormat format) {
   String mm(double value) =>
       value == value.roundToDouble()
           ? value.toInt().toString()
-          : value.toStringAsFixed(1).replaceAll('.', ',');
+          : localDecimal(value.toStringAsFixed(1));
   final prefix = switch (format) {
     (shortSide: 210.0, longSide: 297.0) => 'A4 · ',
     (shortSide: 297.0, longSide: 420.0) => 'A3 · ',

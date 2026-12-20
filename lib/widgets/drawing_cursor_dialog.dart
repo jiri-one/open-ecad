@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/drawing_cursor_settings.dart';
@@ -36,7 +37,7 @@ class _DrawingCursorDialogState extends State<DrawingCursorDialog> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = 'Nastavení se nepodařilo uložit. Zkuste to znovu.';
+          _error = l10n.couldNotSaveSettingsTryAgain;
         });
       }
     }
@@ -46,7 +47,7 @@ class _DrawingCursorDialogState extends State<DrawingCursorDialog> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_saving,
     child: AlertDialog(
-      title: const Text('Kreslicí kurzor'),
+      title: Text(l10n.drawingCursorLabel),
       content: SizedBox(
         width: 360,
         child: SingleChildScrollView(
@@ -56,7 +57,7 @@ class _DrawingCursorDialogState extends State<DrawingCursorDialog> {
             children: [
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Vlastní křížek v kreslicí ploše'),
+                title: Text(l10n.customCrosshairInTheDrawingArea),
                 value: _draft.enabled,
                 onChanged:
                     _saving
@@ -65,11 +66,9 @@ class _DrawingCursorDialogState extends State<DrawingCursorDialog> {
                           _draft = _draft.copyWith(enabled: value);
                         }),
               ),
-              const Text(
-                'Velikost v obrazových bodech se při přiblížení výkresu nemění.',
-              ),
+              Text(l10n.pixelSizeStaysConstantWhenZooming),
               const SizedBox(height: 16),
-              Text('Délka ramene: ${_draft.armLength.toStringAsFixed(0)} px'),
+              Text(l10n.armLengthPx(_draft.armLength.toStringAsFixed(0))),
               Slider(
                 key: const ValueKey('drawing-cursor-arm-length'),
                 value: _draft.armLength,
@@ -84,14 +83,19 @@ class _DrawingCursorDialogState extends State<DrawingCursorDialog> {
                           _draft = _draft.copyWith(armLength: value);
                         }),
               ),
-              Text('Tloušťka: ${_draft.strokeWidth.toStringAsFixed(1)} px'),
+              Text(
+                l10n.thicknessPx(
+                  localDecimal(_draft.strokeWidth.toStringAsFixed(1)),
+                ),
+              ),
               Slider(
                 key: const ValueKey('drawing-cursor-stroke-width'),
                 value: _draft.strokeWidth,
                 min: DrawingCursorSettings.minStrokeWidth,
                 max: DrawingCursorSettings.maxStrokeWidth,
                 divisions: 5,
-                label: '${_draft.strokeWidth.toStringAsFixed(1)} px',
+                label:
+                    '${localDecimal(_draft.strokeWidth.toStringAsFixed(1))} px',
                 onChanged:
                     _saving
                         ? null
@@ -104,7 +108,7 @@ class _DrawingCursorDialogState extends State<DrawingCursorDialog> {
                 key: ValueKey(_draft.color),
                 initialValue: _draft.color,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Barva křížku'),
+                decoration: InputDecoration(labelText: l10n.crosshairColour),
                 selectedItemBuilder:
                     (_) => [
                       for (final color in DrawingCursorColor.values)
@@ -150,25 +154,22 @@ class _DrawingCursorDialogState extends State<DrawingCursorDialog> {
                     _draft = DrawingCursorSettings.defaults;
                     _error = null;
                   }),
-          child: const Text('Výchozí'),
+          child: Text(l10n.labelDefault),
         ),
         TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
-          child: const Text('Zrušit'),
+          child: Text(l10n.cancel),
         ),
-        FilledButton(
-          onPressed: _saving ? null : _save,
-          child: const Text('Uložit'),
-        ),
+        FilledButton(onPressed: _saving ? null : _save, child: Text(l10n.save)),
       ],
     ),
   );
 }
 
 String _colorLabel(DrawingCursorColor color) => switch (color) {
-  DrawingCursorColor.automatic => 'Automatická podle pozadí',
-  DrawingCursorColor.black => 'Černá',
-  DrawingCursorColor.white => 'Bílá',
-  DrawingCursorColor.red => 'Červená',
-  DrawingCursorColor.cyan => 'Tyrkysová',
+  DrawingCursorColor.automatic => l10n.automaticBasedOnBackground,
+  DrawingCursorColor.black => l10n.black,
+  DrawingCursorColor.white => l10n.white,
+  DrawingCursorColor.red => l10n.red,
+  DrawingCursorColor.cyan => l10n.turquoise,
 };

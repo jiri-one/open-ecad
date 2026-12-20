@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -6,44 +7,88 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum EditorCommand {
-  openProject('Otevřít projekt', 'Projekt', allowWhileEditingText: true),
-  exportProjectCopy(
-    'Vytvořit kopii projektu…',
-    'Projekt',
-    allowWhileEditingText: true,
-  ),
-  commandPalette('Paleta příkazů', 'Projekt', allowWhileEditingText: true),
-  focusAssistant('Psát asistentovi', 'Projekt', allowWhileEditingText: true),
-  undo('Vrátit změnu', 'Úpravy'),
-  redo('Obnovit změnu', 'Úpravy'),
-  copy('Kopírovat výběr', 'Úpravy'),
-  paste('Vložit ze schránky', 'Úpravy'),
-  duplicate('Duplikovat výběr', 'Úpravy'),
-  selectAll('Vybrat vše', 'Úpravy'),
-  cancelTool('Zrušit rozpracovanou akci', 'Nástroje'),
-  selectTool('Výběr', 'Nástroje'),
-  lineTool('Čára', 'Nástroje'),
-  rectangleTool('Obdélník', 'Nástroje'),
-  textTool('Text', 'Nástroje'),
-  wireTool('Vodič', 'Nástroje'),
-  panTool('Posun', 'Nástroje'),
-  followContinuation('Přejít na protějšek odkazu', 'Navigace'),
-  fitSheet('Zobrazit celý list', 'Navigace'),
-  rotate('Otočit výběr', 'Úpravy'),
-  deleteSelection('Odstranit výběr', 'Úpravy'),
-  editProperties('Vlastnosti výběru', 'Úpravy'),
-  previousSheet('Předchozí list', 'Navigace'),
-  nextSheet('Následující list', 'Navigace'),
-  temporaryPan('Dočasný posun při držení klávesy', 'Navigace');
+  openProject(allowWhileEditingText: true),
+  exportProjectCopy(allowWhileEditingText: true),
+  commandPalette(allowWhileEditingText: true),
+  focusAssistant(allowWhileEditingText: true),
+  undo,
+  redo,
+  copy,
+  paste,
+  duplicate,
+  selectAll,
+  cancelTool,
+  selectTool,
+  lineTool,
+  rectangleTool,
+  textTool,
+  wireTool,
+  panTool,
+  followContinuation,
+  fitSheet,
+  rotate,
+  deleteSelection,
+  editProperties,
+  previousSheet,
+  nextSheet,
+  temporaryPan;
 
-  const EditorCommand(
-    this.label,
-    this.group, {
-    this.allowWhileEditingText = false,
-  });
-
-  final String label, group;
+  const EditorCommand({this.allowWhileEditingText = false});
   final bool allowWhileEditingText;
+  String get label => switch (this) {
+    EditorCommand.openProject => l10n.openProject,
+    EditorCommand.exportProjectCopy => l10n.createProjectCopy,
+    EditorCommand.commandPalette => l10n.commandPalette,
+    EditorCommand.focusAssistant => l10n.messageAssistant,
+    EditorCommand.undo => l10n.undoChange,
+    EditorCommand.redo => l10n.redoChangeLabel,
+    EditorCommand.copy => l10n.copySelection,
+    EditorCommand.paste => l10n.pasteFromClipboardLabel,
+    EditorCommand.duplicate => l10n.duplicateSelection,
+    EditorCommand.selectAll => l10n.selectAll,
+    EditorCommand.cancelTool => l10n.cancelCurrentAction,
+    EditorCommand.selectTool => l10n.labelSelect,
+    EditorCommand.lineTool => l10n.line,
+    EditorCommand.rectangleTool => l10n.rectangle,
+    EditorCommand.textTool => l10n.textTool,
+    EditorCommand.wireTool => l10n.wire,
+    EditorCommand.panTool => l10n.pan,
+    EditorCommand.followContinuation => l10n.goToMatchingContinuation,
+    EditorCommand.fitSheet => l10n.fitEntireSheet,
+    EditorCommand.rotate => l10n.rotateSelection,
+    EditorCommand.deleteSelection => l10n.deleteSelection,
+    EditorCommand.editProperties => l10n.selectionProperties,
+    EditorCommand.previousSheet => l10n.previousSheet,
+    EditorCommand.nextSheet => l10n.nextSheet,
+    EditorCommand.temporaryPan => l10n.panWhileKeyIsHeld,
+  };
+  String get group => switch (this) {
+    EditorCommand.openProject ||
+    EditorCommand.exportProjectCopy ||
+    EditorCommand.commandPalette ||
+    EditorCommand.focusAssistant => l10n.project,
+    EditorCommand.undo ||
+    EditorCommand.redo ||
+    EditorCommand.copy ||
+    EditorCommand.paste ||
+    EditorCommand.duplicate ||
+    EditorCommand.selectAll ||
+    EditorCommand.rotate ||
+    EditorCommand.deleteSelection ||
+    EditorCommand.editProperties => l10n.editing,
+    EditorCommand.cancelTool ||
+    EditorCommand.selectTool ||
+    EditorCommand.lineTool ||
+    EditorCommand.rectangleTool ||
+    EditorCommand.textTool ||
+    EditorCommand.wireTool ||
+    EditorCommand.panTool => l10n.tools,
+    EditorCommand.followContinuation ||
+    EditorCommand.fitSheet ||
+    EditorCommand.previousSheet ||
+    EditorCommand.nextSheet ||
+    EditorCommand.temporaryPan => l10n.navigation,
+  };
 }
 
 @immutable
@@ -219,7 +264,7 @@ class KeyboardShortcuts {
     List<ShortcutBinding> bindings,
   ) {
     if (bindings.any((binding) => !ShortcutBinding._validKey(binding.key))) {
-      throw ArgumentError.value(bindings, 'bindings', 'Neplatná klávesa.');
+      throw ArgumentError.value(bindings, 'bindings', l10n.invalidKey);
     }
     return KeyboardShortcuts._({
       ..._overrides,
@@ -359,13 +404,13 @@ class KeyboardShortcutPreferences extends ChangeNotifier {
 
   Future<void> save(KeyboardShortcuts settings) => _enqueue(() async {
     if (settings.hasConflicts) {
-      throw ArgumentError('Jedna zkratka nesmí patřit více příkazům.');
+      throw ArgumentError(l10n.aShortcutCanOnlyBelongToOne);
     }
     final preferences = await _store();
     if (_disposed) return;
     try {
       if (!await preferences.setString(storageKey, settings.encode())) {
-        throw StateError('Klávesové zkratky se nepodařilo uložit.');
+        throw StateError(l10n.couldNotSaveKeyboardShortcuts);
       }
     } catch (_) {
       _reloadRequired = true;

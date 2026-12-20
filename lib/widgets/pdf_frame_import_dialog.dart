@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
@@ -110,9 +111,7 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
       });
     } catch (failure) {
       setState(
-        () =>
-            error =
-                'Náhled nelze připravit. Zkontrolujte šablonu a výběr objektů. $failure',
+        () => error = l10n.couldNotPreparePreviewCheckTheTemplate(failure),
       );
     }
   }
@@ -143,21 +142,21 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
             children: [
               Text(
                 reviewing
-                    ? 'Import PDF · kontrola výsledku'
-                    : 'Import PDF · vzhled stran',
+                    ? l10n.pdfImportReviewResult
+                    : l10n.pdfImportPageAppearance,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
               Text(
                 reviewing
-                    ? 'Prohlédněte všechny strany. Projekt se otevře až po přijetí celého importu.'
-                    : 'Zachovejte původní vzhled, nebo vyberte rámeček a označte celé původní objekty k odstranění.',
+                    ? l10n.reviewEveryPageTheProjectOpensOnce
+                    : l10n.keepTheOriginalAppearanceOrChooseA,
               ),
               const SizedBox(height: 8),
               Row(
                 children: [
                   IconButton(
-                    tooltip: 'Předchozí strana',
+                    tooltip: l10n.previousPage,
                     onPressed:
                         pageIndex > 0 ? () => goToPage(pageIndex - 1) : null,
                     icon: const Icon(Icons.chevron_left),
@@ -174,8 +173,8 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
                             value: index,
                             child: Text(
                               '${index + 1}/${draft.source.pages.length} · ${sheet.name} · '
-                              '${draft.choice(sheet.id).replace ? 'Nový rámeček' : 'Původní vzhled'}'
-                              '${reviewed.contains(sheet.id) && reviewing ? ' · Prohlédnuto' : ''}',
+                              '${draft.choice(sheet.id).replace ? l10n.newFrame : l10n.originalAppearance}'
+                              '${reviewed.contains(sheet.id) && reviewing ? l10n.reviewed : ''}',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -186,7 +185,7 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Další strana',
+                    tooltip: l10n.nextPage,
                     onPressed:
                         pageIndex + 1 < draft.source.pages.length
                             ? () => goToPage(pageIndex + 1)
@@ -200,7 +199,7 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
                     stale
-                        ? 'Původní projekt se během importu změnil. Zrušte import a spusťte jej znovu.'
+                        ? l10n.originalProjectChangedDuringImportCancelThe
                         : error!,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
@@ -254,7 +253,7 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
                 children: [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Zrušit import'),
+                    child: Text(l10n.cancelImport),
                   ),
                   if (reviewing)
                     OutlinedButton(
@@ -266,12 +265,12 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
                                 prepared.clear();
                                 reviewed.clear();
                               }),
-                      child: const Text('Zpět k výběru'),
+                      child: Text(l10n.backToSelection),
                     ),
                   if (!reviewing)
                     FilledButton(
                       onPressed: stale ? null : showResult,
-                      child: const Text('Zkontrolovat výsledek'),
+                      child: Text(l10n.reviewResult),
                     )
                   else
                     FilledButton(
@@ -279,7 +278,7 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
                           !stale && reviewed.length == draft.source.pages.length
                               ? accept
                               : null,
-                      child: const Text('Přijmout celý import'),
+                      child: Text(l10n.acceptEntireImport),
                     ),
                 ],
               ),
@@ -296,7 +295,7 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
           : ExpansionTile(
             tilePadding: EdgeInsets.zero,
             title: Text(
-              'Upozornění převodu (${widget.request.warnings.length})',
+              l10n.conversionWarnings(widget.request.warnings.length),
             ),
             children: [
               for (final warning in widget.request.warnings)
@@ -319,15 +318,12 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
               key: const ValueKey('pdf-frame-mode'),
               isExpanded: true,
               value: choice.replace,
-              items: const [
+              items: [
                 DropdownMenuItem(
                   value: false,
-                  child: Text('Zachovat původní vzhled'),
+                  child: Text(l10n.keepOriginalAppearance),
                 ),
-                DropdownMenuItem(
-                  value: true,
-                  child: Text('Použít naši šablonu'),
-                ),
+                DropdownMenuItem(value: true, child: Text(l10n.useOurTemplate)),
               ],
               onChanged:
                   stale
@@ -338,9 +334,7 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
                       }),
             ),
             if (!choice.replace) ...[
-              const Text(
-                'Všechny původní objekty zůstanou beze změny. K této straně se nepřidá další rámeček.',
-              ),
+              Text(l10n.allOriginalObjectsRemainUnchangedNoAdditional),
               warningList(),
             ] else ...[
               DropdownButton<String>(
@@ -361,19 +355,20 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
                 onChanged:
                     stale ? null : (id) => change(() => choice.templateId = id),
               ),
-              const Text(
-                'Kliknutím označte starý rámeček a popisové pole. Červeně jsou celé objekty k odstranění. Spojené cesty a obrázky nelze rozdělit.',
-              ),
+              Text(l10n.clickToSelectTheOldFrameAnd),
               const SizedBox(height: 6),
               Text(
-                'K odstranění: ${choice.removedIds.length} z ${sourcePage.graphics.length}',
+                l10n.forRemovalOf(
+                  choice.removedIds.length,
+                  sourcePage.graphics.length,
+                ),
                 key: const ValueKey('pdf-removed-count'),
               ),
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   IconButton(
-                    tooltip: 'Vrátit poslední výběr',
+                    tooltip: l10n.undoLastSelection,
                     onPressed:
                         !stale && choice.canUndo
                             ? () => change(choice.undoSelection)
@@ -385,10 +380,10 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
                         !stale && choice.removedIds.isNotEmpty
                             ? () => change(choice.clearSelection)
                             : null,
-                    child: const Text('Zrušit výběr'),
+                    child: Text(l10n.clearSelection),
                   ),
                   IconButton(
-                    tooltip: 'Obnovit stranu',
+                    tooltip: l10n.resetPage,
                     onPressed:
                         stale
                             ? null
@@ -398,8 +393,8 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
                   ),
                 ],
               ),
-              const Text(
-                'Strana bez starého rámečku: nevybírejte žádný objekt.',
+              Text(
+                l10n.pageWithoutAnOldFrameLeaveAll,
                 style: TextStyle(fontSize: 14),
               ),
               DropdownButton<_ObjectFilter>(
@@ -407,30 +402,30 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
                 isExpanded: true,
                 value: filter,
                 items: [
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                     value: _ObjectFilter.all,
-                    child: Text('Všechny objekty'),
+                    child: Text(l10n.allObjects),
                   ),
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                     value: _ObjectFilter.selected,
-                    child: Text('Vybrané k odstranění'),
+                    child: Text(l10n.selectedForRemoval),
                   ),
                   DropdownMenuItem(
                     value: _ObjectFilter.hit,
-                    child: Text('V místě kliknutí (${hits.length})'),
+                    child: Text(l10n.atClickPosition(hits.length)),
                   ),
                 ],
                 onChanged: (value) => setState(() => filter = value!),
               ),
               if (filter == _ObjectFilter.hit && hits.length > 1)
-                const Text(
-                  'Objekty se překrývají. Vyberte je jednotlivě v seznamu.',
+                Text(
+                  l10n.objectsOverlapSelectThemIndividuallyInThe,
                   style: TextStyle(fontSize: 14),
                 ),
               TextField(
                 controller: search,
-                decoration: const InputDecoration(
-                  labelText: 'Hledat text nebo ID objektu',
+                decoration: InputDecoration(
+                  labelText: l10n.searchTextOrObjectId,
                   isDense: true,
                 ),
                 onChanged: (_) => setState(() {}),
@@ -463,9 +458,9 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
       itemBuilder: (context, index) {
         final graphic = graphics[index];
         final kind = switch (graphic.kind) {
-          DrawingKind.path => 'Cesta',
-          DrawingKind.text => 'Text',
-          DrawingKind.image => 'Obrázek',
+          DrawingKind.path => l10n.path,
+          DrawingKind.text => l10n.textTool,
+          DrawingKind.image => l10n.image,
         };
         return MouseRegion(
           onEnter: (_) => setState(() => highlighted = graphic.id),
@@ -503,35 +498,31 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
   Widget resultControls() => ListView(
     children: [
       Text(
-        'Prohlédnuto ${reviewed.length} z ${draft.source.pages.length} stran',
+        l10n.pagesReviewedOf(reviewed.length, draft.source.pages.length),
         style: Theme.of(context).textTheme.titleMedium,
       ),
       const SizedBox(height: 16),
       Text(
-        choice.replace ? 'Nový rámeček' : 'Původní vzhled',
+        choice.replace ? l10n.newFrame : l10n.originalAppearance,
         style: Theme.of(context).textTheme.titleMedium,
       ),
       if (choice.replace) ...[
-        Text('Odstraněno celých objektů: ${choice.removedIds.length}'),
-        Text('Zachováno objektů: ${result!.pages[pageIndex].graphics.length}'),
+        Text(l10n.wholeObjectsRemoved(choice.removedIds.length)),
+        Text(l10n.objectsRetained(result!.pages[pageIndex].graphics.length)),
         const SizedBox(height: 8),
-        const Text(
-          'Zbývající grafika je rovnoměrně přizpůsobena volné ploše nové šablony.',
-        ),
+        Text(l10n.remainingGraphicsAreScaledUniformlyToFit),
         if (prepared[sourcePage.id]!.overflowFieldIds.isNotEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 8),
             child: Text(
-              'Některý text v rámečku se nevejde do svého pole. Zkontrolujte jej nebo zvolte jinou šablonu.',
+              l10n.someTextDoesNotFitInThe,
               style: TextStyle(color: Color(0xffb45309)),
             ),
           ),
       ] else
-        const Text('Původní grafika a její umístění zůstávají beze změny.'),
+        Text(l10n.originalGraphicsAndPositionsAreUnchanged),
       const SizedBox(height: 16),
-      const Text(
-        'Zpět k výběru umožní změnit šablonu i vrátit odstraněné objekty.',
-      ),
+      Text(l10n.backToSelectionLetsYouChangeTemplates),
       warningList(),
     ],
   );
@@ -678,18 +669,18 @@ class _PdfImportPagePreviewState extends State<PdfImportPagePreview> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      tooltip: 'Oddálit náhled',
+                      tooltip: l10n.zoomPreviewOut,
                       onPressed: () => zoom(1 / 1.5, size),
                       icon: const Icon(Icons.remove),
                     ),
                     IconButton(
-                      tooltip: 'Celá strana',
+                      tooltip: l10n.fitPage,
                       onPressed:
                           () => transformation.value = Matrix4.identity(),
                       icon: const Icon(Icons.fit_screen),
                     ),
                     IconButton(
-                      tooltip: 'Přiblížit náhled',
+                      tooltip: l10n.zoomPreviewIn,
                       onPressed: () => zoom(1.5, size),
                       icon: const Icon(Icons.add),
                     ),
@@ -697,7 +688,7 @@ class _PdfImportPagePreviewState extends State<PdfImportPagePreview> {
                 ),
               ),
             ),
-            const Positioned(
+            Positioned(
               bottom: 4,
               left: 4,
               child: IgnorePointer(
@@ -705,7 +696,7 @@ class _PdfImportPagePreviewState extends State<PdfImportPagePreview> {
                   child: Padding(
                     padding: EdgeInsets.all(6),
                     child: Text(
-                      'Kolečko: přiblížení · tažení: posun',
+                      l10n.scrollToZoomDragToPan,
                       style: TextStyle(fontSize: 13),
                     ),
                   ),

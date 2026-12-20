@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -178,7 +179,11 @@ String _reportSummary(EcadProject project) {
       project.components.where((c) => c.articleId == null).length;
   final unknown =
       project.components.where((c) => c.quantity.baseUnits == null).length;
-  return 'Neúplné artikly: $incomplete · Bez artiklu: $withoutArticle · Neurčená množství: $unknown';
+  return l10n.incompleteArticlesNoArticleUnspecifiedQuantities(
+    incomplete,
+    withoutArticle,
+    unknown,
+  );
 }
 
 void paintReportPage(
@@ -269,7 +274,7 @@ class _Metrics {
           }
           final part = String.fromCharCodes(runes.take(low));
           if (width(part, size, bold) > available) {
-            throw const FormatException('Sloupec sestavy je příliš úzký.');
+            throw FormatException(l10n.reportColumnIsTooNarrow);
           }
           lines.add(part);
           word = String.fromCharCodes(runes.skip(low));
@@ -336,8 +341,8 @@ class _ReportBuilder {
     pages.add(_Page());
     final title =
         data.spec.kind == BomReportKind.articles
-            ? 'Kusovník'
-            : 'Seznam komponent';
+            ? l10n.billOfMaterials
+            : l10n.componentList;
     text(title, margin, content.y, fontSize: 4.5, bold: true);
     y = tableTop;
     if (table) header();
@@ -353,9 +358,7 @@ class _ReportBuilder {
         padding * 2;
     bodyTop = tableTop + height;
     if (bottom - bodyTop < lineHeight + padding * 2 + 4) {
-      throw const FormatException(
-        'Využitelná plocha rámu je příliš malá pro sestavu.',
-      );
+      throw FormatException(l10n.theUsableFrameAreaIsTooSmall);
     }
     if (y + height + lineHeight + padding * 2 > bottom) {
       newPage(table: false);
@@ -407,14 +410,10 @@ class _ReportBuilder {
     final sum = weights.reduce((a, b) => a + b);
     columns = weights.map((w) => width * w / sum).toList();
     if (width <= 0 || columns.any((w) => w <= padding * 2)) {
-      throw const FormatException(
-        'Využitelná plocha rámu je příliš malá pro sestavu.',
-      );
+      throw FormatException(l10n.theUsableFrameAreaIsTooSmall);
     }
     if (content.height < 35 || width < 70) {
-      throw const FormatException(
-        'Využitelná plocha rámu je příliš malá pro sestavu.',
-      );
+      throw FormatException(l10n.theUsableFrameAreaIsTooSmall);
     }
     newPage(table: false);
     paragraph(
@@ -424,7 +423,7 @@ class _ReportBuilder {
     paragraph(data.spec.note);
     paragraph(summary);
     header();
-    if (data.rows.isEmpty) paragraph('Žádné položky.');
+    if (data.rows.isEmpty) paragraph(l10n.noItems);
     for (var index = 0; index < data.rows.length; index++) {
       final row = data.rows[index];
       final lines = [
@@ -445,7 +444,7 @@ class _ReportBuilder {
         }
         if (start > 0) {
           text(
-            'Řádek ${index + 1} - pokračování',
+            l10n.rowContinued(index + 1),
             margin + padding,
             y,
             fontSize: 2.4,
@@ -480,7 +479,7 @@ class _ReportBuilder {
         start = end;
         if (start < count) {
           text(
-            'Řádek ${index + 1} pokračuje na další straně',
+            l10n.rowContinuesOnTheNextPage(index + 1),
             margin,
             bottom,
             fontSize: 2.4,

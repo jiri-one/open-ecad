@@ -300,7 +300,7 @@ void main() {
     app.select(selected.map((device) => device.id).toSet());
     app.setPanel(SidePanel.properties);
     await tester.pumpAndSettle();
-    expect(find.text('2 objektů ve výběru'), findsOneWidget);
+    expect(find.text('Počet vybraných objektů: 2'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.text(app.componentFor(selected.first).designation!));
     await tester.pumpAndSettle();

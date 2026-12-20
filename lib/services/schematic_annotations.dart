@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
@@ -138,7 +139,8 @@ class SchematicLayout {
             ..sort(naturalCompare);
       final name =
           resolver.project.continuationLinkById(marker.linkId)?.label ?? '';
-      final text = '$name → ${pages.isEmpty ? 'bez cíle' : pages.join(', ')}';
+      final text =
+          '$name → ${pages.isEmpty ? l10n.noTargetLabel : pages.join(', ')}';
       final bounds = _textBounds(
         text,
         marker.position.x + 14,
@@ -307,7 +309,7 @@ class SchematicCaptions {
 
   static String subtitle(DeviceKind? kind, String description) {
     if (description.isNotEmpty) return description;
-    return kind == null ? 'Obecný blok' : schematicKindName(kind);
+    return kind == null ? l10n.genericBlock : schematicKindName(kind);
   }
 
   Rect bounds(
@@ -466,7 +468,7 @@ List<String> exportCaptionLines(
 ) {
   final function = component.electrical?.functionById(device.functionId);
   final subtitle = [
-    if (device.mode == OccurrenceMode.reference) 'Reference',
+    if (device.mode == OccurrenceMode.reference) l10n.reference,
     if (article?.specification.isNotEmpty ?? false)
       article!.specification
     else if (function != null)
@@ -539,7 +541,7 @@ Rect _markerArea(
 ) {
   var area = bounds.inflate(2);
   final lines = wrapSchematicText(
-    '$label -> ${pages.isEmpty ? 'bez protějšku' : pages.join(', ')}'
+    '$label -> ${pages.isEmpty ? l10n.noCounterpart : pages.join(', ')}'
         .replaceAll(RegExp(r'\s+'), ' '),
     48,
   );
@@ -636,8 +638,8 @@ List<DeviceCrossReference> _references(
   for (final target in targets) {
     final point = target.device.position;
     final text =
-        '${fullPageDesignation(target.sheet)}${resolver.isMainFunction(target.device) ? ' (H)' : ''} · ${point.x.toStringAsFixed(1)}/${point.y.toStringAsFixed(1)}';
-    final prefix = terminal == null && result.isEmpty ? 'viz ' : '';
+        '${fullPageDesignation(target.sheet)}${resolver.isMainFunction(target.device) ? l10n.mainFunctionSuffix : ''} · ${point.x.toStringAsFixed(1)}/${point.y.toStringAsFixed(1)}';
+    final prefix = terminal == null && result.isEmpty ? l10n.seePrefix : '';
     for (final line in wrapSchematicText('$prefix$text', 42)) {
       final painter = reportTextPainter(line, 8.5);
       final rect = Rect.fromLTWH(x, y, painter.width, painter.height);

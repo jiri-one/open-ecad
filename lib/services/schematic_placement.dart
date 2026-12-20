@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -8,8 +9,7 @@ import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import '../editor/spatial_index.dart';
 import 'schematic_annotations.dart';
 
-const occupiedMessage =
-    'Místo je obsazené značkou, popisem nebo vodičem. Zvolte volné místo.';
+String get occupiedMessage => Msg.occupied.render();
 
 Rect placementBounds(DeviceKind kind, Vec2 center) {
   final definition = SymbolCatalog.definitionFor(kind);
@@ -48,8 +48,8 @@ Rect placementBounds(DeviceKind kind, Vec2 center) {
   );
 }
 
-const noSpaceMessage =
-    'Na listu není dost volného místa pro vložení se zachováním spojů. Přidejte nový list nebo přesuňte stávající přístroje.';
+String get noSpaceMessage =>
+    l10n.insufficientSpaceToPasteWhilePreservingConnections;
 
 List<EcadCommand> insertSchematicObjects(Sheet source, Vec2 delta) => [
   for (final d in source.devices)
@@ -191,7 +191,7 @@ class SchematicOccupancy {
           blocksInsertion(rect, into: wire)) {
         if (position != null) {
           throw const EcadException(
-            occupiedMessage,
+            Msg.occupied,
             code: 'wire_insertion_occupied',
           );
         }
@@ -212,10 +212,7 @@ class SchematicOccupancy {
         }
       }
     }
-    throw const EcadException(
-      'Na vodiči není vhodný volný přímý úsek. Posuňte přístroj nebo upravte trasu.',
-      code: 'invalid_wire_insertion',
-    );
+    throw const EcadException(Msg.clearSegment, code: 'invalid_wire_insertion');
   }
 
   bool blocksPaste(SchematicOccupancy source, Offset offset) {
@@ -307,7 +304,7 @@ class SchematicOccupancy {
       commands,
     );
     if (offset == null) {
-      throw const FormatException('Vpravo od výběru není volné místo.');
+      throw FormatException(l10n.noFreeSpaceToTheRightOf);
     }
     return offset;
   }
@@ -430,7 +427,7 @@ void checkSchematicPlacement(
               corner: corner ? id : null,
               insertion: insertions[id],
             )) {
-          throw const EcadException(occupiedMessage, code: 'symbol_overlap');
+          throw const EcadException(Msg.occupied, code: 'symbol_overlap');
         }
         for (final other in next._hits(rect)) {
           if (other.id == id || other.part != _Part.body) continue;
@@ -445,7 +442,7 @@ void checkSchematicPlacement(
               )) {
             continue;
           }
-          throw const EcadException(occupiedMessage, code: 'symbol_overlap');
+          throw const EcadException(Msg.occupied, code: 'symbol_overlap');
         }
       }
     }

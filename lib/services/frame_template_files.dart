@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
@@ -21,8 +22,8 @@ class FrameTemplateFiles {
   final FrameFileReader read;
   final FrameFileWriter write;
   static const maxBytes = 1024 * 1024;
-  static const fileType = XTypeGroup(
-    label: 'Šablona rámečku Open ECAD',
+  static XTypeGroup get fileType => XTypeGroup(
+    label: l10n.openEcadFrameTemplate,
     extensions: ['oecadframe'],
     mimeTypes: ['application/json'],
   );
@@ -34,7 +35,7 @@ class FrameTemplateFiles {
     _check(canCommit);
     if (source == null) return null;
     if (utf8.encode(source).length > maxBytes) {
-      throw const FormatException('Šablona je větší než 1 MiB.');
+      throw FormatException(l10n.templateExceeds1Mib);
     }
     return FrameTemplateCodec.decode(source).copyWith(id: newId('frame'));
   }
@@ -51,16 +52,14 @@ class FrameTemplateFiles {
     );
     return write(
       source,
-      '${name.isEmpty ? 'ramecek' : name}.oecadframe',
+      '${name.isEmpty ? l10n.frameFile : name}.oecadframe',
       canCommit,
     );
   }
 
   static void _check(bool Function() canCommit) {
     if (!canCommit()) {
-      throw const FormatException(
-        'Projekt se mezitím změnil. Otevřete nastavení znovu.',
-      );
+      throw FormatException(l10n.projectChangedReopenSettings);
     }
   }
 
@@ -68,7 +67,7 @@ class FrameTemplateFiles {
     final file = await openFile(acceptedTypeGroups: [fileType]);
     if (file == null) return null;
     if (await file.length() > maxBytes) {
-      throw const FormatException('Šablona je větší než 1 MiB.');
+      throw FormatException(l10n.templateExceeds1Mib);
     }
     return file.readAsString();
   }

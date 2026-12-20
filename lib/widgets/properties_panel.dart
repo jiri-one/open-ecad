@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
@@ -23,7 +24,7 @@ Future<void> showDeviceProperties(
     context: context,
     builder:
         (context) => AlertDialog(
-          title: const Text('Vlastnosti přístroje'),
+          title: Text(l10n.deviceProperties),
           content: SizedBox(
             width: 540,
             height: 620,
@@ -35,7 +36,7 @@ Future<void> showDeviceProperties(
                         ? owner.project.sheetById(sheetId)?.deviceById(deviceId)
                         : null;
                 if (device == null) {
-                  return const Text('Původní přístroj již není otevřen.');
+                  return Text(l10n.originalDeviceIsNoLongerOpen);
                 }
                 return _DeviceInspector(
                   key: ValueKey((deviceId, owner.project.revision)),
@@ -49,7 +50,7 @@ Future<void> showDeviceProperties(
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Zavřít'),
+              child: Text(l10n.close),
             ),
           ],
         ),
@@ -87,16 +88,16 @@ class PropertiesPanel extends StatelessWidget {
         children: [
           Text(
             controller.project.continuationLinkById(marker.linkId)?.label ??
-                'Chybějící síť',
+                l10n.missingNet,
           ),
-          Text('Síť: ${marker.linkId}'),
+          Text(l10n.net(marker.linkId)),
           OutlinedButton(
             onPressed:
                 () =>
                     onEditContinuation != null
                         ? onEditContinuation!(marker.id)
                         : editContinuation(context, controller, marker: marker),
-            child: const Text('Upravit pokračování'),
+            child: Text(l10n.editContinuationLabel),
           ),
           OutlinedButton(
             onPressed:
@@ -104,7 +105,11 @@ class PropertiesPanel extends StatelessWidget {
                     ? null
                     : () => onFollowContinuation!(marker.id, null),
             child: Text(
-              'Přejít na protějšek${shortcuts.labelFor(EditorCommand.followContinuation).isEmpty ? '' : ' · ${shortcuts.labelFor(EditorCommand.followContinuation)}'}',
+              l10n.goToCounterpartWithDetails(
+                shortcuts.labelFor(EditorCommand.followContinuation).isEmpty
+                    ? ''
+                    : ' · ${shortcuts.labelFor(EditorCommand.followContinuation)}',
+              ),
             ),
           ),
           OutlinedButton(
@@ -112,12 +117,9 @@ class PropertiesPanel extends StatelessWidget {
                 onAddContinuationPeer == null
                     ? null
                     : () => onAddContinuationPeer!(marker.id),
-            child: const Text('Další marker této sítě…'),
+            child: Text(l10n.anotherMarkerOnThisNet),
           ),
-          if (targets.isEmpty)
-            const Text(
-              'Odkaz nemá protějšek. Přidejte další marker do této sítě.',
-            ),
+          if (targets.isEmpty) Text(l10n.noCounterpartAddAnotherMarkerToThis),
           for (final target in targets)
             ContinuationTargetTile(
               target: target,
@@ -128,7 +130,7 @@ class PropertiesPanel extends StatelessWidget {
             ),
           OutlinedButton(
             onPressed: controller.deleteSelection,
-            child: const Text('Odstranit marker'),
+            child: Text(l10n.removeMarker),
           ),
         ],
       );
@@ -150,21 +152,21 @@ class PropertiesPanel extends StatelessWidget {
           const Icon(Icons.touch_app_outlined, size: 32),
           const SizedBox(height: 16),
           Text(
-            'Vyberte objekt',
+            l10n.selectAnObject,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
           Text(
-            'Kliknutím na přístroj nebo grafiku otevřete jeho vlastnosti.',
+            l10n.clickADeviceOrGraphicToOpen,
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14, color: c.muted, height: 1.35),
           ),
           const SizedBox(height: 28),
           const Divider(),
           const SizedBox(height: 20),
-          const Text(
-            'AKTUÁLNÍ LIST',
+          Text(
+            l10n.currentSheet,
             style: TextStyle(
               fontSize: 12,
               letterSpacing: 1.1,
@@ -172,37 +174,37 @@ class PropertiesPanel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          _info('Název', controller.sheet.name),
-          _info('Přístroje', '${controller.sheet.devices.length}'),
-          _info('Vodiče', '${AutoConnect.wires(controller.sheet).length}'),
-          _info('Grafika', '${controller.sheet.graphics.length}'),
-          _info('Mřížka', '10 jednotek'),
+          _info(l10n.name, controller.sheet.name),
+          _info(l10n.devices, '${controller.sheet.devices.length}'),
+          _info(l10n.wires, '${AutoConnect.wires(controller.sheet).length}'),
+          _info(l10n.graphics, '${controller.sheet.graphics.length}'),
+          _info(l10n.grid, l10n.gridSpacing),
           OutlinedButton(
             onPressed: () => editSheetSettings(context, controller),
-            child: const Text('Číslo, papír a vlastnosti listu'),
+            child: Text(l10n.numberPaperAndSheetProperties),
           ),
           if (controller.sheet.type == SheetType.cabinetLayout) ...[
             OutlinedButton(
               onPressed: () => editMountingView(context, controller),
-              child: const Text('Nastavit montážní pohled'),
+              child: Text(l10n.configureMountingView),
             ),
             OutlinedButton(
               onPressed: () => showMountPlacementDialog(context, controller),
-              child: const Text('Umístit komponentu'),
+              child: Text(l10n.placeComponent),
             ),
           ],
           if (electricalSheet(controller.sheet)) ...[
             OutlinedButton(
               onPressed: () => showOccurrenceDialog(context, controller),
-              child: const Text('Další zobrazení komponenty'),
+              child: Text(l10n.anotherComponentView),
             ),
             OutlinedButton(
               onPressed: onAddContinuation ?? controller.setContinuationTool,
-              child: const Text('Vložit pokračovací odkaz'),
+              child: Text(l10n.insertContinuation),
             ),
           ],
           const SizedBox(height: 10),
-          const Text('Typ listu', style: TextStyle(fontSize: 13)),
+          Text(l10n.sheetTypeName, style: TextStyle(fontSize: 13)),
           const SizedBox(height: 8),
           SheetTypeSelector(
             value: controller.sheet.type,
@@ -211,7 +213,7 @@ class PropertiesPanel extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Text(
-            'Shift + kliknutí rozšíří výběr. Tažením prázdnou plochou vyberete více přístrojů.',
+            l10n.shiftClickExtendsTheSelectionDragAcross,
             style: TextStyle(fontSize: 13, height: 1.35, color: c.muted),
           ),
         ],
@@ -222,7 +224,7 @@ class PropertiesPanel extends StatelessWidget {
         padding: const EdgeInsets.all(18),
         children: [
           Text(
-            '$selectionCount objektů ve výběru',
+            l10n.selectedObjects(selectionCount),
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 16),
@@ -233,12 +235,12 @@ class PropertiesPanel extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: controller.rotateSelection,
                 icon: const Icon(Icons.rotate_right, size: 16),
-                label: const Text('Otočit'),
+                label: Text(l10n.rotate),
               ),
               OutlinedButton.icon(
                 onPressed: controller.duplicateSelection,
                 icon: const Icon(Icons.copy_outlined, size: 16),
-                label: const Text('Duplikovat'),
+                label: Text(l10n.duplicate),
               ),
             ],
           ),
@@ -263,7 +265,7 @@ class PropertiesPanel extends StatelessWidget {
               ),
               subtitle: Text(
                 device.kind == null
-                    ? 'Obecný blok'
+                    ? l10n.genericBlock
                     : SymbolCatalog.definitionFor(device.kind!).label,
                 style: const TextStyle(fontSize: 12),
               ),
@@ -289,7 +291,7 @@ class PropertiesPanel extends StatelessWidget {
               onTap: () => controller.select({graphic.id}),
             ),
           if (selected.length > 100 || graphics.length > 100)
-            const Text('Zobrazeno prvních 100 objektů každého typu.'),
+            Text(l10n.showingTheFirst100ObjectsOfEach),
         ],
       );
     }
@@ -402,7 +404,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
           ),
         ),
         UpdateDevice(widget.sheetId, next),
-      ], 'Vlastnosti upraveny');
+      ], l10n.propertiesUpdated);
       if (!ok) setState(() => error = widget.controller.status);
     } catch (e) {
       setState(() => error = '$e');
@@ -422,22 +424,27 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
         Text(component.electrical!.functionById(device.functionId)!.name),
         Text(
           app.resolver.isMainFunction(device)
-              ? 'Hlavní funkce'
-              : 'Vedlejší funkce',
+              ? l10n.mainFunction
+              : l10n.auxiliaryFunction,
           key: const ValueKey('device-function-role'),
         ),
         if (!device.isMainFunction)
           OutlinedButton(
             key: const ValueKey('set-main-function'),
             onPressed: () => app.setMainFunction(widget.sheetId, device.id),
-            child: const Text('Nastavit jako hlavní funkci'),
+            child: Text(l10n.setAsMainFunction),
           ),
         Text(
-          'Na tomto listu: ${app.resolver.relativeDesignation(component, app.project.sheetById(widget.sheetId)!.structure)}',
+          l10n.onThisSheet(
+            app.resolver.relativeDesignation(
+              component,
+              app.project.sheetById(widget.sheetId)!.structure,
+            ),
+          ),
         ),
         const SizedBox(height: 16),
         formField(
-          component.terminal == null ? 'Označení' : 'Číslo svorky',
+          component.terminal == null ? l10n.designation : l10n.terminalNumber,
           designation,
         ),
         if (component.terminal != null) ...[
@@ -445,8 +452,8 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              title: const Text('Skrýt označení svorkovnice'),
-              subtitle: const Text('U této svorky na začátku řady'),
+              title: Text(l10n.hideTerminalStripDesignation),
+              subtitle: Text(l10n.forThisTerminalAtTheStartOf),
               value: hideStripLabel,
               onChanged: (value) => setState(() => hideStripLabel = value!),
             ),
@@ -464,7 +471,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
                   setState(
                     () =>
                         error =
-                            'Před výběrem svorkovnice použijte změny vlastností.',
+                            l10n.applyPropertyChangesBeforeChoosingATerminal,
                   );
                   return;
                 }
@@ -484,21 +491,21 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
                       member.id,
                 });
               },
-              child: const Text('Vybrat svorkovnici na listu'),
+              child: Text(l10n.selectTerminalStripOnSheet),
             ),
         ],
         const SizedBox(height: 12),
-        formField('Popis', description),
+        formField(l10n.descriptionLabel, description),
         const SizedBox(height: 12),
-        formField('Poloha X', x),
+        formField(l10n.xPosition, x),
         const SizedBox(height: 12),
-        formField('Poloha Y', y),
+        formField(l10n.yPosition, y),
         if (error != null) Text(error!),
         const SizedBox(height: 16),
-        FilledButton(onPressed: save, child: const Text('Použít vlastnosti')),
+        FilledButton(onPressed: save, child: Text(l10n.applyProperties)),
         OutlinedButton(
           onPressed: () => editComponent(context, app, component: component),
-          child: const Text('Komponenta, artikl a dostupnost…'),
+          child: Text(l10n.componentArticleAndAvailability),
         ),
         if (component.articleId case final id?)
           TextButton(
@@ -508,11 +515,11 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
                   app,
                   article: app.project.articleById(id),
                 ),
-            child: const Text('Upravit přiřazený artikl…'),
+            child: Text(l10n.editAssignedArticle),
           ),
         OutlinedButton(
           onPressed: () => editPorts(context, app, device),
-          child: const Text('Funkce, blok a vývody…'),
+          child: Text(l10n.functionBlockAndTerminals),
         ),
         if (device.symbol is TerminalSymbolSpec)
           OutlinedButton(
@@ -525,11 +532,11 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
               );
               if (mounted && ok == false) setState(() => error = app.status);
             },
-            child: const Text('Směry svorky (1–4)…'),
+            child: Text(l10n.terminalDirections14),
           ),
         OutlinedButton(
           onPressed: () => showOccurrenceDialog(context, app, replace: device),
-          child: const Text('Přiřadit jinému kusu / funkci…'),
+          child: Text(l10n.assignToAnotherComponentFunction),
         ),
         OutlinedButton(
           onPressed:
@@ -539,14 +546,14 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
                 component: component,
                 sheetId: widget.sheetId,
               ),
-          child: const Text('Další zobrazení tohoto kusu…'),
+          child: Text(l10n.anotherViewOfThisComponent),
         ),
         for (final port in app.resolver.ports(device))
           ListTile(
             dense: true,
             title: Text('${port.label} · ${port.signal}'),
             subtitle: Text(
-              port.connectable ? 'Zapojovací vývod' : 'Referenční vývod',
+              port.connectable ? l10n.wiringTerminal : l10n.referenceTerminal,
             ),
           ),
         for (final occurrence in app.resolver.otherOccurrences(device))
@@ -556,7 +563,15 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
               app.navigateToDevice(occurrence.sheet.id, occurrence.device.id);
             },
             child: Text(
-              '${app.resolver.isMainFunction(occurrence.device) ? 'Hlavní' : 'Vedlejší'} funkce: ${fullPageDesignation(occurrence.sheet)} · ${occurrence.sheet.name} · X ${decimal(occurrence.device.position.x)} / Y ${decimal(occurrence.device.position.y)}',
+              l10n.occurrenceDetails(
+                app.resolver.isMainFunction(occurrence.device)
+                    ? l10n.main
+                    : l10n.auxiliary,
+                fullPageDesignation(occurrence.sheet),
+                occurrence.sheet.name,
+                decimal(occurrence.device.position.x),
+                decimal(occurrence.device.position.y),
+              ),
             ),
           ),
         OutlinedButton.icon(
@@ -566,17 +581,17 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
                   widget.sheetId,
                   device.copyWith(rotation: (device.rotation + 90) % 360),
                 ),
-              ], 'Zobrazení otočeno'),
+              ], l10n.occurrenceRotated),
           icon: const Icon(Icons.rotate_right),
-          label: const Text('Otočit o 90°'),
+          label: Text(l10n.rotate90),
         ),
         OutlinedButton.icon(
           onPressed:
               () => app.execute([
                 DeleteDevices(widget.sheetId, {device.id}),
-              ], 'Zobrazení odstraněno'),
+              ], l10n.occurrenceRemoved),
           icon: const Icon(Icons.delete_outline),
-          label: const Text('Odstranit pouze zobrazení'),
+          label: Text(l10n.removeOccurrenceOnly),
         ),
       ],
     );
@@ -623,12 +638,16 @@ class _MountingInspectorState extends State<_MountingInspector> {
           style: Theme.of(context).textTheme.titleMedium,
         ),
         Text(
-          'Montážní poloha · ${decimal(size.width)} × ${decimal(size.height)} mm · ${p.rotation.toInt()}°',
+          l10n.mountingPositionMm(
+            decimal(size.width),
+            decimal(size.height),
+            p.rotation.toInt(),
+          ),
         ),
         const SizedBox(height: 14),
-        formField('Střed X mm', x),
+        formField(l10n.centreXMm, x),
         const SizedBox(height: 14),
-        formField('Střed Y mm', y),
+        formField(l10n.centreYMm, y),
         if (error != null) Text(error!),
         FilledButton(
           onPressed: () {
@@ -647,23 +666,21 @@ class _MountingInspectorState extends State<_MountingInspector> {
               setState(() => error = '$e');
             }
           },
-          child: const Text('Použít polohu'),
+          child: Text(l10n.applyPosition),
         ),
         OutlinedButton(
           onPressed: app.rotateSelection,
-          child: const Text('Otočit o 90°'),
+          child: Text(l10n.rotate90),
         ),
         OutlinedButton(
           onPressed: () => editComponent(context, app, component: c),
-          child: const Text('Komponenta a rozměry…'),
+          child: Text(l10n.componentAndDimensions),
         ),
         OutlinedButton(
           onPressed: app.deleteSelection,
-          child: const Text('Odstranit fyzické umístění'),
+          child: Text(l10n.removePhysicalPlacement),
         ),
-        const Text(
-          'Polohu sdílí všechny pohledy této montážní plochy. Kus v projektu zůstává.',
-        ),
+        Text(l10n.allViewsOfThisMountingSurfaceShare),
       ],
     );
   }

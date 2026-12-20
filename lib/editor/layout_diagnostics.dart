@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:material_ui/material_ui.dart';
 
 class LayoutDiagnostics extends StatelessWidget {
@@ -18,12 +19,12 @@ class LayoutDiagnostics extends StatelessWidget {
                     context: context,
                     builder:
                         (context) => AlertDialog(
-                          title: const Text('Upozornění rozložení'),
+                          title: Text(l10n.layoutWarnings),
                           content: Text(messages.join('\n\n')),
                           actions: [
                             TextButton(
                               onPressed: () => Navigator.pop(context),
-                              child: const Text('Zavřít'),
+                              child: Text(l10n.close),
                             ),
                           ],
                         ),

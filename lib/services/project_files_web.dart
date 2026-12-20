@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:typed_data';
 
 import 'package:ecad_core/ecad_core.dart';
@@ -11,9 +12,9 @@ class PlatformProjectFiles implements ProjectFiles {
   @override
   Future<ProjectFileData?> pick() async {
     final file = await openFile(
-      acceptedTypeGroups: const [
+      acceptedTypeGroups: [
         XTypeGroup(
-          label: 'Open ECAD project',
+          label: l10n.openEcadProject,
           extensions: ['oecad', 'json'],
           mimeTypes: ['application/json', 'application/octet-stream'],
         ),
@@ -21,14 +22,14 @@ class PlatformProjectFiles implements ProjectFiles {
     );
     if (file == null) return null;
     if (await file.length() > ProjectLimits.maxFileBytes) {
-      throw const FormatException('Projekt je větší než povolených 128 MiB.');
+      throw FormatException(l10n.projectExceedsThe128MibLimit);
     }
     return ProjectFileData(await file.readAsBytes(), name: file.name);
   }
 
   @override
   Future<ProjectFileData> readPath(String path) =>
-      throw UnsupportedError('--project není dostupný ve webové aplikaci.');
+      throw UnsupportedError(l10n.projectIsUnavailableOnTheWeb);
 
   @override
   Future<SavedProjectFile?> save(

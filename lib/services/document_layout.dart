@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/painting.dart';
 
@@ -30,7 +31,7 @@ class DocumentPage {
   late final List<String> diagnostics = List.unmodifiable([
     if (layoutError case final error?) error,
     if (frame.overflowFieldIds.isNotEmpty)
-      'Text přesahuje pole rámu: ${frame.overflowFieldIds.join(', ')}.',
+      l10n.textExceedsTheFrameField(frame.overflowFieldIds.join(', ')),
     ..._overlaps(),
   ]);
   String get number => report?.number ?? fullPageDesignation(sheet);
@@ -54,7 +55,7 @@ class DocumentLayout {
   void requireExportable() {
     for (final page in pages) {
       if (page.layoutError case final error?) {
-        throw FormatException('List ${page.number}: $error');
+        throw FormatException(l10n.sheet(page.number, error));
       }
     }
   }
@@ -151,8 +152,7 @@ DocumentLayout _layoutDocument(
               frame: prepareFrameLayout(
                 FrameLayout(geometry: geometry, texts: const []),
               ),
-              error:
-                  'Text rámu nelze připravit (${failure.code}). Zkraťte hodnoty nebo text polí šablony.',
+              error: l10n.couldNotPrepareFrameTextShortenField(failure.code),
             );
           }
         },
@@ -233,6 +233,6 @@ List<String> _overlapDiagnostics(
   }
   return [
     if (outside.isNotEmpty)
-      'Objekty mimo využitelnou plochu rámu: ${outside.length}. Zkontrolujte překrytí rámu a výkresu.',
+      l10n.objectsOutsideTheUsableFrameAreaCheck(outside.length),
   ];
 }

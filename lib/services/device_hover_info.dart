@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 
 import 'canvas_hover_info.dart';
@@ -27,7 +28,7 @@ class DeviceHoverInfo implements CanvasHoverInfo {
   String get tooltip => [label, if (detail.isNotEmpty) detail].join('\n');
 
   @override
-  String get semanticsLabel => 'Přístroj $tooltip';
+  String get semanticsLabel => l10n.device(tooltip);
 }
 
 DeviceHoverInfo? resolveDeviceHoverInfo({
@@ -46,8 +47,8 @@ DeviceHoverInfo? resolveDeviceHoverInfo({
     component: component,
     symbol: switch (device.symbol) {
       BuiltinSymbolSpec(:final kind) => SymbolCatalog.definitionFor(kind).label,
-      TerminalSymbolSpec() => 'Svorka',
-      PortBlockSpec() => 'Blok s vývody',
+      TerminalSymbolSpec() => l10n.terminal,
+      PortBlockSpec() => l10n.blockWithTerminals,
     },
     functions: [
       if (component.electrical?.functionById(device.functionId) case final f?)
@@ -93,32 +94,36 @@ DeviceHoverInfo _describe({
   final function = functions.map(_text).nonNulls.toSet().join(', ');
   final size = resolver.dimensionsFor(component);
   final dimensions = [
-    if (_dimension(size.width) case final width?) 'š $width',
-    if (_dimension(size.height) case final height?) 'v $height',
-    if (_dimension(size.depth) case final depth?) 'h $depth',
+    if (_dimension(size.width) case final width?) l10n.w(width),
+    if (_dimension(size.height) case final height?) l10n.h(height),
+    if (_dimension(size.depth) case final depth?) l10n.d(depth),
   ];
   return DeviceHoverInfo(
     project: resolver.project,
     sheetId: sheetId,
     targetIdentity: identity,
     label:
-        _text(resolver.fullDesignation(component)) ?? 'Přístroj bez označení',
+        _text(resolver.fullDesignation(component)) ??
+        l10n.deviceWithoutDesignation,
     detail: [
-      if (_text(component.description) case final text?) 'Popis: $text',
-      if (symbol != null) 'Symbol: $symbol',
-      if (function.isNotEmpty && function != symbol) 'Funkce: $function',
-      if (_text(article?.name) case final text?) 'Artikl: $text',
-      if (_text(article?.manufacturer) case final text?) 'Výrobce: $text',
-      if (_text(article?.partNumber) case final text?) 'Model: $text',
-      if (dimensions.isNotEmpty) 'Rozměry: ${dimensions.join(' × ')} mm',
-      if (reference) 'Referenční zobrazení, bez elektrického připojení',
+      if (_text(component.description) case final text?) l10n.description(text),
+      if (symbol != null) l10n.symbol(symbol),
+      if (function.isNotEmpty && function != symbol) l10n.function(function),
+      if (_text(article?.name) case final text?) l10n.article(text),
+      if (_text(article?.manufacturer) case final text?)
+        l10n.manufacturer(text),
+      if (_text(article?.partNumber) case final text?) l10n.model(text),
+      if (dimensions.isNotEmpty) l10n.dimensionsMm(dimensions.join(' × ')),
+      if (reference) l10n.referenceViewWithoutElectricalConnections,
     ].join('\n'),
   );
 }
 
 String? _dimension(double? value) =>
     value != null && value.isFinite && value > 0
-        ? value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '')
+        ? localDecimal(
+          value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), ''),
+        )
         : null;
 
 String? _text(String? value) {

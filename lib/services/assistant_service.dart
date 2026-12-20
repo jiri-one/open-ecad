@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:http/http.dart' as http;
 
@@ -67,7 +68,7 @@ class AssistantService {
     Vec2? insertionPoint,
   }) {
     if (prompt.trim().isEmpty || prompt.length > maxPromptLength) {
-      return _unsupported(project, 'Napište příkaz o délce 1 až 4 000 znaků.');
+      return _unsupported(project, l10n.enterACommandOf1To4);
     }
     final request = prompt.trim().replaceFirst(
       RegExp(r'^(?:pros[ií]m|please)\s+', caseSensitive: false),
@@ -77,11 +78,11 @@ class AssistantService {
     final actions = <Map<String, Object?>>[];
     // Removing accents from a designation can select a different terminal.
     final connection = RegExp(
-      r'^(?:propoj|spoj|connect)\s+(\S+:\S+)\s+(?:(?:a|s|to|->)\s+)?(\S+:\S+)$',
+      r'^(?:propoj|spoj|connect)\s+(\S+:\S+)\s+(?:(?:a|s|to|and|->)\s+)?(\S+:\S+)$',
       caseSensitive: false,
     ).firstMatch(request);
     final insertion = RegExp(
-      r'^(vlo[zž]|p[rř]idej|insert)\s+(.+?)\s+(?:do vodi[cč]e|into wire)\s+(?:mezi\s+)?(\S+:\S+)\s+(?:(?:a|s|to|->)\s+)?(\S+:\S+)$',
+      r'^(vlo[zž]|p[rř]idej|insert|add)\s+(.+?)\s+(?:do vodi[cč]e|into (?:the )?wire)\s+(?:(?:mezi|between)\s+)?(\S+:\S+)\s+(?:(?:a|s|to|and|->)\s+)?(\S+:\S+)$',
       caseSensitive: false,
     ).firstMatch(request);
     if (insertion != null) {
@@ -115,7 +116,7 @@ class AssistantService {
       if (_hasOtherScope(normalized.split(RegExp(r'\b(?:na|to)\b')).first)) {
         return _unsupported(
           project,
-          'Lokální přejmenování pracuje s vybraným přístrojem. Použijte „Přejmenuj výběr na KM2“.',
+          l10n.localRenamingWorksOnTheSelectedDevice,
         );
       }
       final match = RegExp(
@@ -123,10 +124,7 @@ class AssistantService {
         caseSensitive: false,
       ).firstMatch(prompt);
       if (match == null) {
-        return _unsupported(
-          project,
-          'Použijte například „Přejmenuj výběr na KM2“.',
-        );
+        return _unsupported(project, l10n.tryRenameSelectionToKm2);
       }
       final designation = match
           .group(1)!
@@ -142,7 +140,7 @@ class AssistantService {
       ).firstMatch(normalized);
       final count = match == null ? 1 : int.tryParse(match.group(1)!);
       if (count == null) {
-        return _unsupported(project, 'Počet kopií musí být 1 až 20.');
+        return _unsupported(project, l10n.choose1To20Copies);
       }
       actions.add({'op': 'duplicate_selected', 'count': count});
     } else if (RegExp(
@@ -154,10 +152,10 @@ class AssistantService {
       r'^(?:add|insert|create|build|draw|pridej|vloz|vytvor|navrhni|nakresli)\b',
     ).hasMatch(normalized)) {
       if (normalized.contains('do vodice') ||
-          normalized.contains('into wire')) {
+          RegExp(r'into (?:the )?wire').hasMatch(normalized)) {
         return _unsupported(
           project,
-          'Zadejte oba konce vodiče, například „Vlož pojistku do vodiče mezi -Q1:2 a -K1:1“.',
+          l10n.specifyBothEndpointsForExampleInsertFuse,
         );
       }
       final isMotorBranch =
@@ -209,7 +207,7 @@ class AssistantService {
     if (prompt.trim().isEmpty || prompt.length > maxPromptLength) {
       return _unsupported(
         project,
-        'Napište příkaz o délce 1 až 4 000 znaků.',
+        l10n.enterACommandOf1To4,
         source: AssistantSource.ollama,
       );
     }
@@ -235,7 +233,7 @@ class AssistantService {
     } on Object catch (error) {
       return _unsupported(
         project,
-        'Model neposkytl použitelný návrh: ${_errorText(error)}',
+        l10n.theModelReturnedNoUsableProposal(_errorText(error)),
         source: AssistantSource.ollama,
       );
     }
@@ -257,7 +255,7 @@ class AssistantService {
       if (actions is! List ||
           actions.isEmpty ||
           actions.length > AssistantActions.maxActions) {
-        throw const FormatException('Návrh musí obsahovat 1 až 20 operací.');
+        throw FormatException(l10n.aProposalMustInclude1To20);
       }
       final sheet = project.pages.firstWhere((page) => page.id == sheetId);
       final builder = _CommandBuilder(
@@ -273,8 +271,8 @@ class AssistantService {
         final op = fields['op'] as String;
         if (AssistantActions.standalone.contains(op)) {
           if (actions.length != 1) {
-            throw const FormatException(
-              'Zpět, znovu a kontrolu zadávejte samostatně.',
+            throw FormatException(
+              l10n.enterUndoRedoAndValidationSeparately,
             );
           }
           action = AssistantAction.values.byName(op);
@@ -287,7 +285,7 @@ class AssistantService {
               fields['to'] as String,
               fields['via'] as List<Vec2>? ?? const [],
             );
-            labels.add('Propojit vývody');
+            labels.add(l10n.connectTerminals);
           case 'insert_device':
           case 'insert_into_wire':
             final intoWire = op == 'insert_into_wire';
@@ -307,40 +305,43 @@ class AssistantService {
               description: fields['description'] as String? ?? '',
               position: position,
             );
-            labels.add(intoWire ? 'Vložit do vodiče' : 'Vložit přístroj');
+            labels.add(intoWire ? l10n.insertIntoWireLabel : l10n.insertDevice);
           case 'motor_branch':
             builder.motorBranch(fields['rating'] as String? ?? '');
-            labels.add('Motorový vývod');
+            labels.add(l10n.motorBranch);
           case 'rename_selected':
             builder.rename(fields['designation'] as String);
-            labels.add('Přejmenovat přístroj');
+            labels.add(l10n.renameDevice);
           case 'duplicate_selected':
             builder.duplicate(fields['count'] as int);
-            labels.add('Duplikovat výběr');
+            labels.add(l10n.duplicateSelection);
           case 'delete_selected':
             builder.delete();
-            labels.add('Odstranit výběr');
+            labels.add(l10n.deleteSelection);
           default:
-            throw FormatException('Nepodporovaná operace: $op.');
+            throw FormatException(l10n.unsupportedOperation(op));
         }
         if (builder.commands.length > maxCommands) {
-          throw const FormatException(
-            'Návrh překračuje limit $maxCommands změn.',
+          throw FormatException(
+            l10n.proposalExceedsTheLimitOfChanges(maxCommands),
           );
         }
       }
       final defaultMessage = switch (action) {
-        AssistantAction.undo => 'Vrátit poslední změnu projektu.',
-        AssistantAction.redo => 'Znovu provést poslední vrácenou změnu.',
+        AssistantAction.undo => l10n.undoTheLastProjectChange,
+        AssistantAction.redo => l10n.redoTheLastUndoneChange,
         AssistantAction.validate =>
-          'Spustit kontrolu označení a elektrických spojení.',
-        AssistantAction.none =>
-          '${builder.commands.length} změn je připraveno. Prohlédněte náhled a potvrďte použití.',
+          l10n.checkDesignationsAndElectricalConnections,
+        AssistantAction.none => l10n.changesReadyReviewThePreviewAndConfirm(
+          builder.commands.length,
+        ),
       };
       final proposal = AssistantProposal(
         label:
             label ??
-            (labels.isEmpty ? 'Příkaz asistenta' : labels.toSet().join(' + ')),
+            (labels.isEmpty
+                ? l10n.assistantCommand
+                : labels.toSet().join(' + ')),
         message: [
           message == null || message.trim().isEmpty ? defaultMessage : message,
           ...builder.netChanges,
@@ -369,7 +370,7 @@ class AssistantService {
     String? code,
   }) => AssistantProposal(
     code: code,
-    label: 'Návrh není k dispozici',
+    label: l10n.noProposalAvailable,
     message: message,
     commands: const [],
     baseRevision: project.revision,
@@ -386,11 +387,7 @@ class AssistantService {
     return message.length > 500 ? '${message.substring(0, 500)}…' : message;
   }
 
-  static const _help =
-      'Lokální parser tento příkaz neumí. Zkuste „Přidej jistič QF2“, '
-      '„Vytvoř motorový vývod“, „Duplikuj výběr 3×“, '
-      '„Přejmenuj výběr na KM2“, „Smaž výběr“ nebo „Zkontroluj projekt“. '
-      'Volnější zadání vyžaduje připojený model Ollama.';
+  static String get _help => l10n.theLocalParserDoesNotRecogniseThis;
 
   static bool _hasOtherScope(String text) =>
       RegExp(r'\b(?:project|projekt|sheet|list)[a-z0-9]*\b').hasMatch(text);
@@ -404,7 +401,9 @@ class AssistantService {
   );
 
   static final _symbols = {
-    for (final d in SymbolCatalog.definitions) _normalize(d.label): d.kind,
+    for (final d in SymbolCatalog.definitions)
+      for (final lang in Languages.supported)
+        _normalize(d.labelFor(lang)): d.kind,
     for (final d in SymbolCatalog.definitions) d.kind.key: d.kind,
   };
 
@@ -583,7 +582,7 @@ class _CommandBuilder {
         return candidate;
       }
     }
-    throw const FormatException('Nelze vygenerovat jedinečné označení.');
+    throw FormatException(l10n.couldNotGenerateAUniqueDesignation);
   }
 
   void _place({
@@ -607,7 +606,7 @@ class _CommandBuilder {
           current.sheetById(sheet.id)!,
           ProjectResolver(current),
         ).freePosition(source, cursor: insertionPoint);
-    if (delta == null) throw const FormatException(noSpaceMessage);
+    if (delta == null) throw FormatException(noSpaceMessage);
     final added = insertSchematicObjects(source, delta);
     commands.addAll(added);
     devices.addAll(added.whereType<AddDevice>().map((c) => c.device));
@@ -658,7 +657,7 @@ class _CommandBuilder {
     if (definition.isLogical) {
       if (target != null) {
         throw const EcadException(
-          'Do vodiče lze vložit jen přístroj se dvěma protilehlými vývody.',
+          Msg.oppositePorts,
           code: 'invalid_wire_insertion',
         );
       }
@@ -694,7 +693,13 @@ class _CommandBuilder {
       ..addAll(placement.sheet.wires);
     final point = placement.command.device.position;
     netChanges.add(
-      'Do vodiče ${target.$1} – ${target.$2} se vloží ${resolver.fullDesignation(resolver.components[device.componentId]!)} v bodě (${point.x}, ${point.y}).',
+      l10n.insertIntoWireAt(
+        target.$1,
+        target.$2,
+        resolver.fullDesignation(resolver.components[device.componentId]!),
+        point.x,
+        point.y,
+      ),
     );
   }
 
@@ -714,9 +719,7 @@ class _CommandBuilder {
         if (match == null ||
             !validReferenceSegment(match.group(1)!) ||
             !validReferenceSegment(match.group(2)!)) {
-          throw const FormatException(
-            'Označení svorky zadejte jako X9:7 v aktuální struktuře.',
-          );
+          throw FormatException(l10n.enterTheTerminalDesignationAsX97);
         }
         strip = _stripForInsertion(localDesignation: match.group(1)!);
         terminalNumber = match.group(2)!;
@@ -788,7 +791,7 @@ class _CommandBuilder {
             '${resolver.fullDesignation(component)}:${terminal.designation}',
           );
         } else {
-          names.add('roh ${member.cornerId}');
+          names.add(l10n.corner(member.cornerId!));
         }
         if (names.length == 6) break;
       }
@@ -799,8 +802,8 @@ class _CommandBuilder {
 
     netChanges.add(
       index.connected(first, second)
-          ? 'Oba vývody už patří do sítě ${describe(first)}.'
-          : 'Spojí se sítě [${describe(first)}] a [${describe(second)}].',
+          ? l10n.bothTerminalsAlreadyBelongToNet(describe(first))
+          : l10n.netsAndWillBeJoined(describe(first), describe(second)),
     );
     final command = Connect(sheet.id, from: a, to: b, via: via);
     commands.add(command);
@@ -868,12 +871,10 @@ class _CommandBuilder {
     final selection =
         devices.where((device) => selectedIds.contains(device.id)).toList();
     if (selection.isEmpty) {
-      throw const FormatException('Nejprve vyberte přístroj na výkresu.');
+      throw FormatException(l10n.selectADeviceInTheDrawingFirst);
     }
     if (selection.length != selectedIds.length) {
-      throw const FormatException(
-        'Výběr již není aktuální. Vyberte přístroje znovu.',
-      );
+      throw FormatException(l10n.theSelectionIsOutOfDateSelect);
     }
     return selection;
   }
@@ -881,9 +882,7 @@ class _CommandBuilder {
   void rename(String designation) {
     final selected = _selection;
     if (selected.length != 1) {
-      throw const FormatException(
-        'Pro přejmenování vyberte právě jeden přístroj.',
-      );
+      throw FormatException(l10n.selectExactlyOneDeviceToRename);
     }
     final old = _components.firstWhere(
       (c) => c.id == selected.single.componentId,
@@ -927,8 +926,10 @@ class _CommandBuilder {
         ids,
       );
       if (commands.length + copy.length > AssistantService.maxCommands) {
-        throw const FormatException(
-          'Kopie překračují limit ${AssistantService.maxCommands} změn. Snižte počet kopií nebo výběr.',
+        throw FormatException(
+          l10n.copiesExceedTheLimitOfChangesReduce(
+            AssistantService.maxCommands,
+          ),
         );
       }
       commands.addAll(copy);

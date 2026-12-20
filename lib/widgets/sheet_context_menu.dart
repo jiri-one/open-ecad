@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,31 +29,25 @@ class SheetContextMenu extends StatelessWidget {
 
   List<PopupMenuEntry<String>> _items() {
     return [
-      const PopupMenuItem(value: 'open', child: Text('Otevřít list')),
+      PopupMenuItem(value: 'open', child: Text(l10n.openSheet)),
       if (workspace != null)
-        const PopupMenuItem(
-          value: 'newTab',
-          child: Text('Otevřít v novém tabu'),
-        ),
+        PopupMenuItem(value: 'newTab', child: Text(l10n.openInNewTab)),
       if (workspace?.tabs.contains(
             SheetTab(controller.documentSessionId, sheet.id),
           ) ==
           true)
-        const PopupMenuItem(value: 'closeTab', child: Text('Zavřít tab')),
+        PopupMenuItem(value: 'closeTab', child: Text(l10n.closeTabLabel)),
       const PopupMenuDivider(),
-      const PopupMenuItem(value: 'rename', child: Text('Přejmenovat list…')),
-      const PopupMenuItem(
+      PopupMenuItem(value: 'rename', child: Text(l10n.renameSheet)),
+      PopupMenuItem(
         value: 'settings',
-        child: Text('Číslo, papír a vlastnosti…'),
+        child: Text(l10n.numberPaperAndProperties),
       ),
-      const PopupMenuItem(
-        value: 'frame',
-        child: Text('Rámeček a údaje listu…'),
-      ),
+      PopupMenuItem(value: 'frame', child: Text(l10n.sheetFrameAndFieldsLabel)),
       PopupMenuItem(
         value: 'delete',
         enabled: controller.project.pages.length > 1,
-        child: const Text('Odstranit list…'),
+        child: Text(l10n.deleteSheet),
       ),
       const PopupMenuDivider(),
       for (final type in SheetType.values)
@@ -104,7 +99,7 @@ class SheetContextMenu extends StatelessWidget {
       return PopupMenuButton<String>(
         onOpened:
             () => menuGuard = FrameEditGuard(controller, sheetId: sheet.id),
-        tooltip: tooltip ?? 'Možnosti listu ${fullPageDesignation(sheet)}',
+        tooltip: tooltip ?? l10n.sheetOptions(fullPageDesignation(sheet)),
         onSelected: (action) {
           if (menuGuard?.current ?? false) _select(context, action);
         },

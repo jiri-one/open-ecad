@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
@@ -18,12 +19,18 @@ String _searchText(SymbolDefinition symbol) {
   final poles = symbol.poles;
   return foldForSearch(
     [
-      symbol.label,
-      symbol.category.label,
+      for (final language in Languages.supported) ...[
+        symbol.labelFor(language),
+        symbol.category.labelFor(language),
+      ],
       symbol.kind.key,
       if (poles != null) '${poles}P',
-      if (poles == 1) '1f jednopólový',
-      if (poles == 3) '3f třípólový',
+      if (poles == 1)
+        for (final language in Languages.supported)
+          translations(language).label1phSinglePole,
+      if (poles == 3)
+        for (final language in Languages.supported)
+          translations(language).label3phThreePole,
     ].join(' '),
   );
 }
@@ -157,11 +164,11 @@ class _ProjectPanelState extends State<ProjectPanel> {
                     indicatorSize: TabBarIndicatorSize.tab,
                     dividerColor: c.border,
                     tabs: [
-                      for (final label in const [
-                        'Listy',
-                        'Značky',
-                        'Přístroje',
-                        'Artikly',
+                      for (final label in [
+                        l10n.sheets,
+                        l10n.symbols,
+                        l10n.devices,
+                        l10n.articles,
                       ])
                         Tab(text: label, height: tabHeight - 2),
                     ],
@@ -215,14 +222,14 @@ class _ProjectPanelState extends State<ProjectPanel> {
         child: TextField(
           controller: sheetSearchController,
           decoration: InputDecoration(
-            hintText: 'Najít list nebo typ…',
+            hintText: l10n.findSheetOrType,
             prefixIcon: const Icon(Icons.search),
             suffixIcon: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (sheetFilter.isActive)
                   IconButton(
-                    tooltip: 'Zrušit filtr listů',
+                    tooltip: l10n.clearSheetFilter,
                     onPressed: _clearSheetFilter,
                     icon: const Icon(Icons.close, size: 18),
                   ),
@@ -230,8 +237,8 @@ class _ProjectPanelState extends State<ProjectPanel> {
                   key: const ValueKey('sheet-filter-button'),
                   tooltip:
                       sheetFilter.isActive
-                          ? 'Upravit filtr listů…'
-                          : 'Filtrovat listy…',
+                          ? l10n.editSheetFilter
+                          : l10n.filterSheets,
                   onPressed: _editSheetFilter,
                   isSelected: sheetFilter.isActive,
                   selectedIcon: const Icon(Icons.filter_alt, size: 20),
@@ -279,8 +286,8 @@ class _ProjectPanelState extends State<ProjectPanel> {
             onChanged: (value) => setState(() => search = value),
             cursorOpacityAnimates: false,
             style: const TextStyle(fontSize: 13),
-            decoration: const InputDecoration(
-              hintText: 'Najít symbol…',
+            decoration: InputDecoration(
+              hintText: l10n.findSymbol,
               prefixIcon: Icon(Icons.search, size: 17),
               contentPadding: EdgeInsets.symmetric(
                 horizontal: 10,
@@ -295,9 +302,9 @@ class _ProjectPanelState extends State<ProjectPanel> {
             isExpanded: true,
             isDense: true,
             value: _category,
-            hint: const Text('Všechny kategorie'),
+            hint: Text(l10n.allCategories),
             items: [
-              const DropdownMenuItem(child: Text('Všechny kategorie')),
+              DropdownMenuItem(child: Text(l10n.allCategories)),
               for (final category in SymbolCategory.values)
                 DropdownMenuItem(
                   value: category,
@@ -319,21 +326,21 @@ class _ProjectPanelState extends State<ProjectPanel> {
                 borderRadius: BorderRadius.circular(5),
               ),
             ),
-            segments: const [
+            segments: [
               ButtonSegment(
                 value: null,
-                label: Text('Vše'),
-                tooltip: 'Všechny značky',
+                label: Text(l10n.all),
+                tooltip: l10n.allSymbols,
               ),
               ButtonSegment(
                 value: 1,
                 label: Text('1f'),
-                tooltip: 'Jednopólové značky',
+                tooltip: l10n.singlePoleSymbols,
               ),
               ButtonSegment(
                 value: 3,
                 label: Text('3f'),
-                tooltip: 'Třípólové značky',
+                tooltip: l10n.threePoleSymbols,
               ),
             ],
             selected: {_poleFilter},
@@ -351,9 +358,9 @@ class _ProjectPanelState extends State<ProjectPanel> {
         Expanded(
           child:
               sections.isEmpty
-                  ? const Padding(
+                  ? Padding(
                     padding: EdgeInsets.all(16),
-                    child: Text('Žádný odpovídající symbol.'),
+                    child: Text(l10n.noMatchingSymbol),
                   )
                   : ListView.builder(
                     key:
@@ -381,7 +388,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
     final definition = SymbolCatalog.definitionFor(kind);
     final active = app.mode == CanvasMode.place && app.placingKind == kind;
     return Tooltip(
-      message: 'Vložit: ${definition.label}',
+      message: l10n.insertWithDetails(definition.label),
       child: Semantics(
         button: true,
         selected: active,
@@ -428,9 +435,9 @@ class _ProjectPanelState extends State<ProjectPanel> {
                       ),
                       Text(
                         '${definition.isLogical ? '' : '${definition.prefix} · '}${definition.ports.length} ${switch (definition.ports.length) {
-                          1 => 'připojovací bod',
-                          < 5 => 'připojovací body',
-                          _ => 'připojovacích bodů',
+                          1 => l10n.connectionPoint,
+                          < 5 => l10n.connectionPoints,
+                          _ => l10n.connectionPointsLabel,
                         }}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -467,7 +474,9 @@ class _ProjectPanelState extends State<ProjectPanel> {
         const SizedBox(width: 9),
         Expanded(
           child: Text(
-            'Značka vytvoří nový fyzický kus. Další zobrazení existujícího kusu přidejte přes Přístroje. PE je pokračování bez kusu. ${widget.shortcuts.labelFor(EditorCommand.cancelTool)} ukončí vkládání.',
+            l10n.aSymbolCreatesANewPhysicalComponent(
+              widget.shortcuts.labelFor(EditorCommand.cancelTool),
+            ),
             style: TextStyle(fontSize: 12, color: c.muted, height: 1.35),
           ),
         ),

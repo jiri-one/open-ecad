@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'pdf_conversion.dart';
 
 Future<PdfConversion> convertPdfToProject(String path) async {
-  throw const FormatException(
-    'PDF importujte v desktopové aplikaci. Ve webu otevřete převedený soubor .oecad.',
-  );
+  throw FormatException(l10n.importPdfsInTheDesktopAppOn);
 }

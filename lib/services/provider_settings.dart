@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
+
 /// Explicit settings for the optional Ollama HTTP integration.
 /// Merely constructing or saving these settings makes no network requests.
 class AiProviderSettings {
@@ -26,12 +28,10 @@ class AiProviderSettings {
         uri.userInfo.isNotEmpty ||
         uri.hasQuery ||
         uri.hasFragment) {
-      throw const FormatException(
-        'Adresa Ollama musí být HTTP(S) URL bez hesla, dotazu a fragmentu.',
-      );
+      throw FormatException(l10n.ollamaAddressMustBeAnHttpS);
     }
     if (model.trim().isEmpty || model.length > 120) {
-      throw const FormatException('Vyplňte platný název modelu Ollama.');
+      throw FormatException(l10n.enterAValidOllamaModelName);
     }
   }
 

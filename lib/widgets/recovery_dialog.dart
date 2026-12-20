@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/workspace_controller.dart';
 import '../services/project_persistence.dart';
@@ -48,29 +49,29 @@ class _RecoveryDialogState extends State<_RecoveryDialog> {
       context: context,
       builder:
           (context) => AlertDialog(
-            title: Text('Odstranit místní projekt „${summary.name}“?'),
+            title: Text(l10n.deleteLocalProject(summary.name)),
             content: SingleChildScrollView(
               child: Text(
                 summary.currentFile == null
-                    ? 'Projekt a jeho místně uložené změny budou trvale odstraněny.'
-                    : 'Místní kopie a její změny budou trvale odstraněny. Zdrojový soubor zůstane na disku.',
+                    ? l10n.theProjectAndItsLocalChangesWill
+                    : l10n.theLocalCopyAndItsChangesWill,
               ),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('Zrušit'),
+                child: Text(l10n.cancel),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('Odstranit'),
+                child: Text(l10n.labelDelete),
               ),
             ],
           ),
     );
     if (confirmed != true || !mounted) return;
     if (widget.workspace.document(summary.sessionId) != null) {
-      setState(() => error = 'Otevřený projekt nejprve zavřete.');
+      setState(() => error = l10n.closeTheOpenProjectFirst);
       return;
     }
     try {
@@ -89,8 +90,8 @@ class _RecoveryDialogState extends State<_RecoveryDialog> {
           () =>
               error =
                   failure is ProjectStorageConflict
-                      ? 'Projekt se mezitím změnil. Obnovte seznam a zkuste odstranění znovu.'
-                      : 'Projekt se nepodařilo odstranit: $failure',
+                      ? l10n.projectChangedRefreshTheListAndTry
+                      : l10n.couldNotDeleteProjectWithDetails(failure),
         );
       }
     }
@@ -100,9 +101,9 @@ class _RecoveryDialogState extends State<_RecoveryDialog> {
   Widget build(BuildContext context) => AlertDialog(
     title: Row(
       children: [
-        const Expanded(child: Text('Místní projekty')),
+        Expanded(child: Text(l10n.localProjectsLabel)),
         IconButton(
-          tooltip: 'Obnovit seznam',
+          tooltip: l10n.refreshList,
           onPressed:
               () => setState(() {
                 error = null;
@@ -130,21 +131,19 @@ class _RecoveryDialogState extends State<_RecoveryDialog> {
                 }
                 final rows = snapshot.data!;
                 if (rows.isEmpty) {
-                  return const Text(
-                    'Zatím nemáte žádné místně uložené projekty.',
-                  );
+                  return Text(l10n.noLocallySavedProjectsYet);
                 }
                 return ListView(
                   children: [
-                    const Text(
-                      'Výběrem projekt znovu otevřete. Zavřené projekty můžete odstranit a uvolnit místo.',
-                    ),
+                    Text(l10n.selectAProjectToReopenItDelete),
                     for (final row in rows)
                       ListTile(
-                        title: Text(row.summary?.name ?? 'Nedostupný projekt'),
+                        title: Text(
+                          row.summary?.name ?? l10n.projectUnavailable,
+                        ),
                         subtitle: Text(
                           row.error ??
-                              '${row.summary?.currentFile?.path ?? 'Uloženo v tomto zařízení'}${row.summary?.hasPendingFileChanges == true ? '\nMístní změny čekají na zápis do souboru' : ''}',
+                              '${row.summary?.currentFile?.path ?? l10n.savedOnThisDevice}${row.summary?.hasPendingFileChanges == true ? l10n.localChangesWaitingToBeWrittenTo : ''}',
                         ),
                         trailing:
                             row.summary == null
@@ -152,8 +151,8 @@ class _RecoveryDialogState extends State<_RecoveryDialog> {
                                 : IconButton(
                                   tooltip:
                                       widget.workspace.document(row.id) == null
-                                          ? 'Odstranit místní projekt'
-                                          : 'Otevřený projekt nejprve zavřete',
+                                          ? l10n.deleteLocalProjectLabel
+                                          : l10n.closeTheOpenProjectFirstLabel,
                                   onPressed:
                                       widget.workspace.document(row.id) != null
                                           ? null
@@ -176,7 +175,7 @@ class _RecoveryDialogState extends State<_RecoveryDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Zavřít'),
+        child: Text(l10n.close),
       ),
     ],
   );

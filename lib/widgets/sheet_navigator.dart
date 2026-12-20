@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
@@ -164,9 +165,9 @@ class _SheetNavigatorState extends State<SheetNavigator> {
       ),
     ),
     subtitle: Tooltip(
-      message: doc.currentFile?.path ?? doc.fileName ?? 'Bez souboru',
+      message: doc.currentFile?.path ?? doc.fileName ?? l10n.noFile,
       child: Text(
-        doc.fileName ?? 'Bez souboru',
+        doc.fileName ?? l10n.noFile,
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.ellipsis,
@@ -186,7 +187,7 @@ class _SheetNavigatorState extends State<SheetNavigator> {
             FrameEditGuard? menuGuard;
             return PopupMenuButton<String>(
               onOpened: () => menuGuard = FrameEditGuard(doc),
-              tooltip: 'Projekt ${doc.project.name}',
+              tooltip: l10n.projectWithDetails(doc.project.name),
               onSelected: (action) {
                 if (!(menuGuard?.current ?? false)) return;
                 if (action == 'frame') {
@@ -196,14 +197,14 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                 }
               },
               itemBuilder:
-                  (_) => const [
+                  (_) => [
                     PopupMenuItem(
                       value: 'frame',
-                      child: Text('Rámečky a údaje projektu…'),
+                      child: Text(l10n.projectFramesAndFieldsLabel),
                     ),
                     PopupMenuItem(
                       value: 'close',
-                      child: Text('Zavřít projekt…'),
+                      child: Text(l10n.closeProject),
                     ),
                   ],
               child: const SizedBox.square(
@@ -263,7 +264,7 @@ class _SheetNavigatorState extends State<SheetNavigator> {
         onRenameSheet: widget.onRenameSheet,
         tooltip:
             doc == widget.controller && sheet.id == doc.activeSheetId
-                ? 'Vlastnosti listu'
+                ? l10n.sheetProperties
                 : null,
       ),
     ),
@@ -326,9 +327,9 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                             child: SizedBox(
                               width: bounds.maxWidth,
                               child: SectionCaption(
-                                'Otevřené projekty',
+                                l10n.openProjects,
                                 trailing: IconButton(
-                                  tooltip: 'Přidat list',
+                                  tooltip: l10n.addSheetLabel,
                                   onPressed: widget.onAddSheet,
                                   icon: const Icon(Icons.add, size: 18),
                                 ),
@@ -393,11 +394,9 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                                 alignment: AlignmentDirectional.centerStart,
                                 child: SizedBox(
                                   width: bounds.maxWidth,
-                                  child: const Padding(
+                                  child: Padding(
                                     padding: EdgeInsets.all(16),
-                                    child: Text(
-                                      'Žádný list neodpovídá filtru.',
-                                    ),
+                                    child: Text(l10n.noSheetsMatchTheFilter),
                                   ),
                                 ),
                               ),

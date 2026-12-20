@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
 import '../services/sheet_navigation.dart';
@@ -217,9 +218,7 @@ class WorkspaceController extends ChangeNotifier {
           _documents.contains(owner) &&
           owner.isDocumentCurrent(generation) &&
           owner.statusGeneration == statusGeneration) {
-        owner.reportStatus(
-          'Import PDF zrušen: dokument nebo zobrazený list se mezitím změnil.',
-        );
+        owner.reportStatus(l10n.pdfImportCancelledBecauseTheDocumentOr);
       }
     }
 
@@ -297,9 +296,7 @@ class WorkspaceController extends ChangeNotifier {
       candidate.dispose();
       openSheet(existing, existing.activeSheetId);
       if (pendingRecovery) {
-        existing.reportStatus(
-          'Místní změny nebyly obnoveny: soubor je již otevřený. Nejprve tento projekt zavřete a pak obnovte místní změny.',
-        );
+        existing.reportStatus(l10n.localChangesWereNotRestoredBecauseThe);
         return false;
       }
     } else {

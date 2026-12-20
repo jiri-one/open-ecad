@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 
 class PdfConversion {
@@ -16,8 +17,9 @@ String? sheetTypeImportNote(Object? summary) {
       .fold<int>(0, (total, count) => total + count);
   final unclassified = summary['unclassified'];
   if (classified == 0 || unclassified is! int) return null;
-  return 'Typ listu je odhadnutý z názvu stránky v záložkách PDF u '
-      '$classified z ${classified + unclassified} listů. Ostatní mají výchozí '
-      'typ ${SheetType.multiLine.label.toLowerCase()}. Typ lze změnit '
-      've vlastnostech listu.';
+  return l10n.inferredSheetTypes(
+    classified,
+    classified + unclassified,
+    SheetType.multiLine.label.toLowerCase(),
+  );
 }

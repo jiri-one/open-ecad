@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
@@ -7,17 +8,16 @@ import 'structure_fields.dart';
 import 'structure_tree.dart';
 import 'terminal_editor.dart';
 
-String unitLabel(QuantityUnit unit) => unit == QuantityUnit.piece ? 'ks' : 'm';
-String decimal(Object? value) => value?.toString().replaceAll('.', ',') ?? '';
+String unitLabel(QuantityUnit unit) =>
+    unit == QuantityUnit.piece ? l10n.pieces : 'm';
+String decimal(Object? value) => localDecimal(value?.toString() ?? '');
 String? optionalText(String value) =>
     value.trim().isEmpty ? null : value.trim();
 double? dimension(String value) {
   if (value.trim().isEmpty) return null;
   final number = double.tryParse(value.replaceAll(',', '.'));
   if (number == null || !number.isFinite || number <= 0) {
-    throw const FormatException(
-      'Rozměry musí být kladná čísla v mm, nebo prázdné.',
-    );
+    throw FormatException(l10n.enterPositiveDimensionsInMmOrLeave);
   }
   return number;
 }
@@ -43,8 +43,8 @@ class _InventoryPanelState extends State<InventoryPanel> {
         Padding(
           padding: const EdgeInsets.all(10),
           child: TextField(
-            decoration: const InputDecoration(
-              hintText: 'Hledat…',
+            decoration: InputDecoration(
+              hintText: l10n.search,
               prefixIcon: Icon(Icons.search),
             ),
             onChanged: (v) => setState(() => query = v),
@@ -65,7 +65,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
                         dense: true,
                         title: Text(article.name),
                         subtitle: Text(
-                          '${article.manufacturer ?? 'Výrobce neuveden'} · ${article.partNumber ?? 'Kód neuveden'} · ${unitLabel(article.unit)}',
+                          '${article.manufacturer ?? l10n.manufacturerUnspecified} · ${article.partNumber ?? l10n.codeUnspecified} · ${unitLabel(article.unit)}',
                         ),
                         onTap:
                             () => editArticle(context, app, article: article),
@@ -77,7 +77,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                 app,
                                 article: article.copyWith(
                                   id: newId('article'),
-                                  name: '${article.name} — kopie',
+                                  name: l10n.articleCopy(article.name),
                                 ),
                               );
                             }
@@ -89,37 +89,37 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                 (c) => c.articleId == article.id,
                               )) {
                                 app.reportStatus(
-                                  'Artikl je přiřazený komponentě. Před odstraněním zrušte jeho přiřazení.',
+                                  l10n.articleAssignedToAComponentUnassignBefore,
                                 );
                                 return;
                               }
                               app.execute([
                                 DeleteArticle(article.id),
-                              ], 'Artikl odstraněn');
+                              ], l10n.articleRemoved);
                             }
                           },
                           itemBuilder:
-                              (_) => const [
+                              (_) => [
                                 PopupMenuItem(
                                   value: 'copy',
-                                  child: Text('Kopírovat artikl'),
+                                  child: Text(l10n.copyArticle),
                                 ),
                                 PopupMenuItem(
                                   value: 'assign',
-                                  child: Text('Přiřadit komponentě…'),
+                                  child: Text(l10n.assignToComponent),
                                 ),
                                 PopupMenuItem(
                                   value: 'delete',
-                                  child: Text('Odstranit nepoužitý artikl'),
+                                  child: Text(l10n.deleteUnusedArticle),
                                 ),
                               ],
                         ),
                       ),
                     if (app.project.articles.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.all(16),
                         child: Text(
-                          'Artikly jsou katalog výrobků. Přiřazují se fyzickým komponentám a materiálu.',
+                          l10n.articlesFormAProductCatalogueAssignThem,
                         ),
                       ),
                   ]
@@ -164,13 +164,13 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                         .fullDesignation(row.component)
                                         .isEmpty
                                     ? row.article?.name ??
-                                        'Materiál bez označení'
+                                        l10n.undesignatedMaterial
                                     : app.resolver.fullDesignation(
                                       row.component,
                                     ),
                               ),
                               subtitle: Text(
-                                '${row.article?.name ?? '⚠ Chybí artikl'}\n${decimal(row.component.quantity.amount ?? 'neurčeno')} ${unitLabel(row.component.quantity.unit)} · ${row.component.usage == ComponentUsage.spare ? 'rezerva' : 'instalace'} · ${row.hasRepresentation ? '${row.occurrences.length} zobrazení' : 'bez zobrazení'}${row.article != null && (row.article!.manufacturer == null || row.article!.partNumber == null) ? '\n⚠ Neúplný artikl' : ''}',
+                                '${row.article?.name ?? l10n.missingArticle}\n${decimal(row.component.quantity.amount ?? l10n.unspecifiedLabel)} ${unitLabel(row.component.quantity.unit)} · ${row.component.usage == ComponentUsage.spare ? l10n.spareUsage : l10n.installedUsage} · ${row.hasRepresentation ? l10n.occurrences(row.occurrences.length) : l10n.noOccurrencesLabel}${row.article != null && (row.article!.manufacturer == null || row.article!.partNumber == null) ? l10n.incompleteArticle : ''}',
                               ),
                               onTap:
                                   () => editComponent(
@@ -221,13 +221,13 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                               row.component.id,
                                         )) {
                                       app.reportStatus(
-                                        'Komponenta je stále používána ve výkresu, montáži nebo dodávce jiného kusu. Nejprve zrušte tyto vazby.',
+                                        l10n.componentStillUsedInADrawingMounting,
                                       );
                                       return;
                                     }
                                     app.execute([
                                       DeleteComponent(row.component.id),
-                                    ], 'Komponenta odstraněna');
+                                    ], l10n.componentRemoved);
                                   }
                                   if (v.startsWith('goto:')) {
                                     final id = v.substring(5);
@@ -240,15 +240,17 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                               ComponentKind.physical &&
                                           row.component.usage !=
                                               ComponentUsage.spare) ...[
-                                        const PopupMenuItem(
+                                        PopupMenuItem(
                                           value: 'show',
                                           child: Text(
-                                            'Další elektrické zobrazení…',
+                                            l10n.anotherElectricalOccurrence,
                                           ),
                                         ),
-                                        const PopupMenuItem(
+                                        PopupMenuItem(
                                           value: 'mount',
-                                          child: Text('Umístit v montáži…'),
+                                          child: Text(
+                                            l10n.placeInMountingLayout,
+                                          ),
                                         ),
                                       ],
                                       for (final id in {
@@ -260,20 +262,22 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                         PopupMenuItem(
                                           value: 'goto:$id',
                                           child: Text(
-                                            'Přejít na list ${fullPageDesignation(app.project.sheetById(id)!)}',
+                                            l10n.goToSheet(
+                                              fullPageDesignation(
+                                                app.project.sheetById(id)!,
+                                              ),
+                                            ),
                                           ),
                                         ),
-                                      const PopupMenuItem(
+                                      PopupMenuItem(
                                         value: 'copy',
                                         child: Text(
-                                          'Nový skutečný kus podle tohoto…',
+                                          l10n.newPhysicalComponentBasedOnThis,
                                         ),
                                       ),
-                                      const PopupMenuItem(
+                                      PopupMenuItem(
                                         value: 'delete',
-                                        child: Text(
-                                          'Odstranit nepoužitou komponentu',
-                                        ),
+                                        child: Text(l10n.deleteUnusedComponent),
                                       ),
                                     ],
                               ),
@@ -304,10 +308,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
                           ),
                     ),
                     if (app.project.components.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.all(16),
                         child: Text(
-                          'Založte skutečný přístroj nebo materiál. Elektrická značka ani montážní pohled nejsou další kus.',
+                          l10n.createAPhysicalDeviceOrMaterialSymbols,
                         ),
                       ),
                   ]),
@@ -332,7 +336,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   ? editArticle(context, app)
                   : editComponent(context, app),
       icon: const Icon(Icons.add, size: 16),
-      label: Text(widget.articles ? 'Nový artikl' : 'Nový kus / materiál'),
+      label: Text(
+        widget.articles ? l10n.newArticle : l10n.newComponentMaterial,
+      ),
     ),
   );
 }
@@ -365,11 +371,11 @@ Future<void> showDocumentEditorDialog(
             owner.isDocumentCurrent(generation)
                 ? builder(generation)
                 : AlertDialog(
-                  content: const Text('Původní projekt již není otevřen.'),
+                  content: Text(l10n.originalProjectIsNoLongerOpen),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(context),
-                      child: const Text('Zavřít'),
+                      child: Text(l10n.close),
                     ),
                   ],
                 ),
@@ -395,15 +401,15 @@ class _ArticleDialogState extends State<_ArticleDialog> {
   late final fields = {
     for (final e
         in <String, String>{
-          'Název artiklu': widget.article?.name ?? '',
-          'Výrobce': widget.article?.manufacturer ?? '',
-          'Objednací kód': widget.article?.partNumber ?? '',
-          'Specifikace': widget.article?.specification ?? '',
-          'Šířka mm': decimal(widget.article?.dimensionsMm?.width),
-          'Výška mm': decimal(widget.article?.dimensionsMm?.height),
-          'Hloubka mm': decimal(widget.article?.dimensionsMm?.depth),
-          'Poznámka': widget.article?.note ?? '',
-          'Zdroj URL': widget.article?.sourceUrl ?? '',
+          l10n.articleName: widget.article?.name ?? '',
+          l10n.manufacturerLabel: widget.article?.manufacturer ?? '',
+          l10n.partNumber: widget.article?.partNumber ?? '',
+          l10n.specification: widget.article?.specification ?? '',
+          l10n.widthMm: decimal(widget.article?.dimensionsMm?.width),
+          l10n.heightMm: decimal(widget.article?.dimensionsMm?.height),
+          l10n.depthMm: decimal(widget.article?.dimensionsMm?.depth),
+          l10n.note: widget.article?.note ?? '',
+          l10n.sourceUrl: widget.article?.sourceUrl ?? '',
         }.entries)
       e.key: TextEditingController(text: e.value),
   };
@@ -420,30 +426,30 @@ class _ArticleDialogState extends State<_ArticleDialog> {
 
   void save() {
     try {
-      if (value('Název artiklu').isEmpty) {
-        throw const FormatException('Vyplňte název artiklu.');
+      if (value(l10n.articleName).isEmpty) {
+        throw FormatException(l10n.enterArticleName);
       }
       if (!widget.app.isDocumentCurrent(widget.generation)) {
-        throw const FormatException('Původní projekt již není otevřen.');
+        throw FormatException(l10n.originalProjectIsNoLongerOpen);
       }
       if (widget.wasExisting &&
           widget.app.project.articleById(widget.article!.id) == null) {
-        throw const FormatException('Původní artikl již neexistuje.');
+        throw FormatException(l10n.originalArticleNoLongerExists);
       }
       final article = Article(
         id: widget.article?.id ?? newId('article'),
-        name: value('Název artiklu'),
+        name: value(l10n.articleName),
         unit: unit,
-        manufacturer: optionalText(value('Výrobce')),
-        partNumber: optionalText(value('Objednací kód')),
-        specification: value('Specifikace'),
+        manufacturer: optionalText(value(l10n.manufacturerLabel)),
+        partNumber: optionalText(value(l10n.partNumber)),
+        specification: value(l10n.specification),
         dimensionsMm: DimensionsMm(
-          width: dimension(value('Šířka mm')),
-          height: dimension(value('Výška mm')),
-          depth: dimension(value('Hloubka mm')),
+          width: dimension(value(l10n.widthMm)),
+          height: dimension(value(l10n.heightMm)),
+          depth: dimension(value(l10n.depthMm)),
         ),
-        note: value('Poznámka'),
-        sourceUrl: optionalText(value('Zdroj URL')),
+        note: value(l10n.note),
+        sourceUrl: optionalText(value(l10n.sourceUrl)),
       );
       if (widget.app.saveArticle(article)) {
         Navigator.pop(context);
@@ -458,7 +464,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
   @override
   Widget build(BuildContext context) => editorDialog(
     context,
-    title: 'Artikl',
+    title: l10n.articleLabel,
     error: error,
     save: save,
     children: [
@@ -466,16 +472,14 @@ class _ArticleDialogState extends State<_ArticleDialog> {
       DropdownButtonFormField<QuantityUnit>(
         itemHeight: null,
         initialValue: unit,
-        decoration: const InputDecoration(labelText: 'Jednotka'),
+        decoration: InputDecoration(labelText: l10n.unit),
         items: [
           for (final u in QuantityUnit.values)
             DropdownMenuItem(value: u, child: Text(unitLabel(u))),
         ],
         onChanged: (v) => setState(() => unit = v!),
       ),
-      const Text(
-        'Prázdné rozměry zůstávají neznámé. Změna artiklu se projeví u všech přiřazených komponent.',
-      ),
+      Text(l10n.blankDimensionsRemainUnknownChangesAffectAll),
     ],
   );
 }
@@ -529,25 +533,25 @@ class _ComponentDialogState extends State<_ComponentDialog> {
   late final fields = {
     for (final e
         in <String, String>{
-          'Označení':
+          l10n.designation:
               widget.component?.reference?.localDesignation ??
               widget.component?.terminal?.number ??
               widget.component?.designation ??
               '',
-          'Popis': widget.component?.description ?? '',
-          'Množství': decimal(
+          l10n.descriptionLabel: widget.component?.description ?? '',
+          l10n.quantity: decimal(
             widget.component?.quantity.amount ??
                 (widget.component == null ? '1' : ''),
           ),
-          'Umístění': widget.component?.location ?? '',
-          'Poznámka': widget.component?.note ?? '',
-          'Šířka mm (override)': decimal(
+          l10n.location: widget.component?.location ?? '',
+          l10n.note: widget.component?.note ?? '',
+          l10n.widthMmOverride: decimal(
             widget.component?.mountingSizeOverrideMm?.width,
           ),
-          'Výška mm (override)': decimal(
+          l10n.heightMmOverride: decimal(
             widget.component?.mountingSizeOverrideMm?.height,
           ),
-          'Hloubka mm (override)': decimal(
+          l10n.depthMmOverride: decimal(
             widget.component?.mountingSizeOverrideMm?.depth,
           ),
         }.entries)
@@ -576,17 +580,17 @@ class _ComponentDialogState extends State<_ComponentDialog> {
   void save() {
     try {
       if (!widget.app.isDocumentCurrent(widget.generation)) {
-        throw const FormatException('Původní projekt již není otevřen.');
+        throw FormatException(l10n.originalProjectIsNoLongerOpen);
       }
       final current =
           widget.component == null
               ? null
               : widget.app.project.componentById(widget.component!.id);
       if (widget.wasExisting && current == null) {
-        throw const FormatException('Původní komponenta již neexistuje.');
+        throw FormatException(l10n.originalComponentNoLongerExists);
       }
-      if (kind == ComponentKind.physical && value('Označení').isEmpty) {
-        throw const FormatException('Vyplňte označení fyzického přístroje.');
+      if (kind == ComponentKind.physical && value(l10n.designation).isEmpty) {
+        throw FormatException(l10n.enterAPhysicalDeviceDesignation);
       }
       final component = Component(
         id: widget.component?.id ?? newId('component'),
@@ -594,26 +598,26 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         designation:
             structured || stripId != null
                 ? widget.component?.legacyDesignation
-                : optionalText(value('Označení')),
+                : optionalText(value(l10n.designation)),
         reference:
-            structured && stripId == null && value('Označení').isNotEmpty
+            structured && stripId == null && value(l10n.designation).isNotEmpty
                 ? ComponentReference(
                   context: structure.value,
-                  localDesignation: value('Označení'),
+                  localDesignation: value(l10n.designation),
                 )
                 : null,
         terminal: (current?.terminal ?? widget.component?.terminal)?.copyWith(
           stripId: stripId,
-          number: value('Označení'),
+          number: value(l10n.designation),
         ),
-        description: value('Popis'),
+        description: value(l10n.descriptionLabel),
         articleId: articleId,
         quantity:
             kind == ComponentKind.physical
                 ? const Quantity.pieces(1)
                 : Quantity.parse(
                   unit,
-                  optionalText(value('Množství').replaceAll(',', '.')),
+                  optionalText(value(l10n.quantity).replaceAll(',', '.')),
                 ),
         usage: usage,
         procurement: Procurement(
@@ -621,15 +625,15 @@ class _ComponentDialogState extends State<_ComponentDialog> {
           includedInComponentId:
               source == ProcurementSource.included ? included : null,
         ),
-        location: kind == ComponentKind.physical ? value('Umístění') : '',
-        note: value('Poznámka'),
+        location: kind == ComponentKind.physical ? value(l10n.location) : '',
+        note: value(l10n.note),
         electrical: current?.electrical,
         mountingSizeOverrideMm:
             kind == ComponentKind.physical
                 ? DimensionsMm(
-                  width: dimension(value('Šířka mm (override)')),
-                  height: dimension(value('Výška mm (override)')),
-                  depth: dimension(value('Hloubka mm (override)')),
+                  width: dimension(value(l10n.widthMmOverride)),
+                  height: dimension(value(l10n.heightMmOverride)),
+                  depth: dimension(value(l10n.depthMmOverride)),
                 )
                 : null,
       );
@@ -646,22 +650,22 @@ class _ComponentDialogState extends State<_ComponentDialog> {
   @override
   Widget build(BuildContext context) => editorDialog(
     context,
-    title: 'Komponenta / materiál',
+    title: l10n.componentMaterial,
     error: error,
     save: save,
     children: [
       DropdownButtonFormField<ComponentKind>(
         itemHeight: null,
         initialValue: kind,
-        decoration: const InputDecoration(labelText: 'Druh'),
-        items: const [
+        decoration: InputDecoration(labelText: l10n.kind),
+        items: [
           DropdownMenuItem(
             value: ComponentKind.physical,
-            child: Text('Fyzický přístroj — 1 ks'),
+            child: Text(l10n.physicalDevice1Pc),
           ),
           DropdownMenuItem(
             value: ComponentKind.material,
-            child: Text('Materiál — množství / metráž'),
+            child: Text(l10n.materialQuantityLength),
           ),
         ],
         onChanged:
@@ -678,7 +682,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
           key: ValueKey('strip-$stripId'),
           initialValue: stripId,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Svorkovnice'),
+          decoration: InputDecoration(labelText: l10n.terminalStripLabel),
           items: [
             for (final strip in widget.app.project.terminalStrips)
               DropdownMenuItem(
@@ -693,7 +697,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
             final id = await editTerminalStrip(context, widget.app);
             if (mounted && id != null) setState(() => stripId = id);
           },
-          child: const Text('Nová svorkovnice…'),
+          child: Text(l10n.newTerminalStrip),
         ),
         TextButton(
           onPressed: () async {
@@ -704,43 +708,43 @@ class _ComponentDialogState extends State<_ComponentDialog> {
             );
             if (mounted) setState(() {});
           },
-          child: const Text('Upravit označení svorkovnice…'),
+          child: Text(l10n.editTerminalStripDesignation),
         ),
       ] else if (structured)
         StructureFields(controller: structure)
       else
         TextButton(
           onPressed: () => setState(() => structured = true),
-          child: const Text('Převést na strukturované označení…'),
+          child: Text(l10n.convertToStructuredDesignation),
         ),
       formField(
-        stripId == null ? 'Označení' : 'Číslo svorky',
-        fields['Označení']!,
+        stripId == null ? l10n.designation : l10n.terminalNumber,
+        fields[l10n.designation]!,
       ),
       ListenableBuilder(
-        listenable: Listenable.merge([structure, fields['Označení']!]),
+        listenable: Listenable.merge([structure, fields[l10n.designation]!]),
         builder:
             (_, _) => Text(
               stripId != null
-                  ? '${widget.app.project.terminalStripById(stripId!)?.reference.full}:${value('Označení')}'
+                  ? '${widget.app.project.terminalStripById(stripId!)?.reference.full}:${value(l10n.designation)}'
                   : structured
                   ? ComponentReference(
                     context: structure.value,
-                    localDesignation: value('Označení'),
+                    localDesignation: value(l10n.designation),
                   ).full
-                  : value('Označení'),
+                  : value(l10n.designation),
               key: const ValueKey('full-designation-preview'),
             ),
       ),
-      formField('Popis', fields['Popis']!),
+      formField(l10n.descriptionLabel, fields[l10n.descriptionLabel]!),
       DropdownButtonFormField<String>(
         itemHeight: null,
         key: ValueKey('article-$articleId-$kind'),
         initialValue: articleId ?? '',
         isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Artikl'),
+        decoration: InputDecoration(labelText: l10n.articleLabel),
         items: [
-          const DropdownMenuItem(value: '', child: Text('Nepřiřazený artikl')),
+          DropdownMenuItem(value: '', child: Text(l10n.unassignedArticle)),
           for (final a in widget.app.project.articles.where(
             (a) =>
                 kind == ComponentKind.material || a.unit == QuantityUnit.piece,
@@ -748,7 +752,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
             DropdownMenuItem(
               value: a.id,
               child: Text(
-                '${a.name} · ${a.partNumber ?? 'bez kódu'}',
+                '${a.name} · ${a.partNumber ?? l10n.noCode}',
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -763,15 +767,15 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       ),
       if (kind == ComponentKind.material) ...[
         formField(
-          'Množství',
-          fields['Množství']!,
-          hint: 'Prázdné = neurčeno, např. 2,75',
+          l10n.quantity,
+          fields[l10n.quantity]!,
+          hint: l10n.emptyQuantityHint,
         ),
         DropdownButtonFormField<QuantityUnit>(
           itemHeight: null,
           key: ValueKey(unit),
           initialValue: unit,
-          decoration: const InputDecoration(labelText: 'Jednotka'),
+          decoration: InputDecoration(labelText: l10n.unit),
           items: [
             for (final u in QuantityUnit.values)
               DropdownMenuItem(value: u, child: Text(unitLabel(u))),
@@ -783,32 +787,35 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       DropdownButtonFormField<ComponentUsage>(
         itemHeight: null,
         initialValue: usage,
-        decoration: const InputDecoration(labelText: 'Použití'),
-        items: const [
+        decoration: InputDecoration(labelText: l10n.usage),
+        items: [
           DropdownMenuItem(
             value: ComponentUsage.installed,
-            child: Text('Instalace'),
+            child: Text(l10n.installed),
           ),
-          DropdownMenuItem(value: ComponentUsage.spare, child: Text('Rezerva')),
+          DropdownMenuItem(
+            value: ComponentUsage.spare,
+            child: Text(l10n.spare),
+          ),
         ],
         onChanged: (v) => setState(() => usage = v!),
       ),
       DropdownButtonFormField<ProcurementSource>(
         itemHeight: null,
         initialValue: source,
-        decoration: const InputDecoration(labelText: 'Dostupnost'),
-        items: const [
+        decoration: InputDecoration(labelText: l10n.availability),
+        items: [
           DropdownMenuItem(
             value: ProcurementSource.purchase,
-            child: Text('K nákupu'),
+            child: Text(l10n.toPurchase),
           ),
           DropdownMenuItem(
             value: ProcurementSource.available,
-            child: Text('K dispozici'),
+            child: Text(l10n.available),
           ),
           DropdownMenuItem(
             value: ProcurementSource.included,
-            child: Text('Součást jiného kusu'),
+            child: Text(l10n.partOfAnotherComponent),
           ),
         ],
         onChanged: (v) => setState(() => source = v!),
@@ -818,7 +825,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
           itemHeight: null,
           initialValue: included,
           isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Zahrnuto v komponentě'),
+          decoration: InputDecoration(labelText: l10n.includedInComponent),
           items: [
             for (final c in widget.app.project.components.where(
               (c) => c.id != widget.component?.id,
@@ -836,16 +843,14 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         ),
       if (kind == ComponentKind.physical)
         for (final name in [
-          'Umístění',
-          'Šířka mm (override)',
-          'Výška mm (override)',
-          'Hloubka mm (override)',
+          l10n.location,
+          l10n.widthMmOverride,
+          l10n.heightMmOverride,
+          l10n.depthMmOverride,
         ])
           formField(name, fields[name]!),
-      formField('Poznámka', fields['Poznámka']!),
-      const Text(
-        'Označení a artikl jsou společné všem zobrazením. Prázdný override přebírá rozměr artiklu; jinak zůstává neznámý.',
-      ),
+      formField(l10n.note, fields[l10n.note]!),
+      Text(l10n.allOccurrencesShareTheDesignationAndArticle),
     ],
   );
 }
@@ -865,7 +870,7 @@ Widget editorDialog(
   required List<Widget> children,
   String? error,
   required VoidCallback save,
-  String saveLabel = 'Uložit',
+  String? saveLabel,
 }) => AlertDialog(
   title: Text(title),
   content: SizedBox(
@@ -889,9 +894,9 @@ Widget editorDialog(
   actions: [
     TextButton(
       onPressed: () => Navigator.pop(context),
-      child: const Text('Zrušit'),
+      child: Text(l10n.cancel),
     ),
-    FilledButton(onPressed: save, child: Text(saveLabel)),
+    FilledButton(onPressed: save, child: Text(saveLabel ?? l10n.save)),
   ],
 );
 
@@ -910,12 +915,12 @@ Future<void> assignArticle(
           builder:
               (ctx, refresh) => editorDialog(
                 ctx,
-                title: 'Přiřadit ${article.name}',
+                title: l10n.assign(article.name),
                 children: [
                   DropdownButtonFormField<String>(
                     itemHeight: null,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Komponenta'),
+                    decoration: InputDecoration(labelText: l10n.component),
                     items: [
                       for (final c in app.project.components.where(
                         (c) => c.quantity.unit == article.unit,
@@ -935,14 +940,14 @@ Future<void> assignArticle(
                 error: error,
                 save: () {
                   if (!app.isDocumentCurrent(generation)) {
-                    refresh(() => error = 'Původní projekt již není otevřen.');
+                    refresh(() => error = l10n.originalProjectIsNoLongerOpen);
                     return;
                   }
                   final component = app.project.componentById(id ?? '');
                   if (component == null ||
                       app.project.articleById(article.id) == null) {
                     refresh(
-                      () => error = 'Vyberte existující komponentu a artikl.',
+                      () => error = l10n.chooseAnExistingComponentAndArticle,
                     );
                     return;
                   }

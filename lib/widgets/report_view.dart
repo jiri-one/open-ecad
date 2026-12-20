@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
@@ -227,7 +228,7 @@ class _ReportViewState extends State<ReportView> {
             Text(layoutError!, textAlign: TextAlign.center),
             TextButton(
               onPressed: () => editSheetSettings(context, app),
-              child: const Text('Vlastnosti sestavy'),
+              child: Text(l10n.reportPropertiesLabel),
             ),
           ],
         ),
@@ -248,7 +249,7 @@ class _ReportViewState extends State<ReportView> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 IconButton(
-                  tooltip: 'Předchozí strana reportu',
+                  tooltip: l10n.previousReportPage,
                   onPressed:
                       index == 0
                           ? null
@@ -263,7 +264,7 @@ class _ReportViewState extends State<ReportView> {
                 ),
                 Text('${page.number} · ${index + 1}/${layout.pages.length}'),
                 IconButton(
-                  tooltip: 'Další strana reportu',
+                  tooltip: l10n.nextReportPage,
                   onPressed:
                       index + 1 == layout.pages.length
                           ? null
@@ -280,7 +281,7 @@ class _ReportViewState extends State<ReportView> {
                 if (widget.showControls)
                   TextButton(
                     onPressed: () => editSheetSettings(context, app),
-                    child: const Text('Vlastnosti reportu'),
+                    child: Text(l10n.reportProperties),
                   ),
               ],
             ),

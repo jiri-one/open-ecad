@@ -53,7 +53,7 @@ void expectUnclipped(WidgetTester tester, Finder text) {
 Future<void> openSettings(WidgetTester tester) async {
   await tester.tap(findTooltip('Nastavení programu'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Písmo rozhraní…'));
+  await tester.tap(find.text('Jazyk a písmo rozhraní…'));
   await tester.pumpAndSettle();
 }
 

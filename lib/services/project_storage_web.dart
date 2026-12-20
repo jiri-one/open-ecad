@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:typed_data';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -65,7 +66,7 @@ class PreferencesProjectStorage implements ProjectStorage {
       throw ProjectStorageConflict(id);
     }
     if (!await preferences.setString('$prefix$id', source)) {
-      throw StateError('Projekt se nepodařilo uložit.');
+      throw StateError(l10n.couldNotSaveProjectLabel);
     }
     await _rememberOrder(
       preferences,
@@ -98,7 +99,7 @@ class PreferencesProjectStorage implements ProjectStorage {
           throw ProjectStorageConflict(id);
         }
         if (!await preferences.remove('$prefix$id')) {
-          throw StateError('Projekt se nepodařilo odstranit.');
+          throw StateError(l10n.couldNotDeleteProject);
         }
         await _rememberOrder(preferences, _ids(preferences));
       });

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../l10n/language.dart';
 import 'dart:async';
 
 import 'package:ecad_core/ecad_core.dart';
@@ -64,7 +65,10 @@ class ProjectImportService {
     if (kIsWeb) {
       final converted = await convertPdfToProject('');
       warnings = converted.warnings;
-      return compute(_decodeImportedProject, converted.projectJson);
+      return (await computeLocalized(
+        _decodeImportedProject,
+        converted.projectJson,
+      )).copyWith(documentLanguage: Languages.current);
     }
     final file = await openFile(
       acceptedTypeGroups: const [
@@ -77,11 +81,14 @@ class ProjectImportService {
     );
     if (file == null) return null;
     if (await file.length() > ProjectLimits.maxFileBytes) {
-      throw const FormatException('PDF je větší než povolených 128 MiB.');
+      throw FormatException(l10n.pdfExceedsThe128MibLimit);
     }
     final converted = await convertPdfToProject(file.path);
     warnings = converted.warnings;
-    return compute(_decodeImportedProject, converted.projectJson);
+    return (await computeLocalized(
+      _decodeImportedProject,
+      converted.projectJson,
+    )).copyWith(documentLanguage: Languages.current);
   }
 }
 

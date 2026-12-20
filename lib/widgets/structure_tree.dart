@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,10 +7,10 @@ import '../app/typography.dart';
 import 'inventory.dart';
 
 const structureTreeIndent = 16.0;
-const _aspectLabels = [
-  'Označení funkce (=)',
-  'Označení umístění (+)',
-  'Označení produktu (-)',
+List<String> get _aspectLabels => [
+  l10n.functionDesignation,
+  l10n.locationDesignation,
+  l10n.productDesignation,
 ];
 
 class StructureTree<T> extends StatefulWidget {
@@ -168,7 +169,7 @@ class _StructureTreeState<T> extends State<StructureTree<T>> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Seskupit podle…', style: Theme.of(context).textTheme.bodySmall),
+        Text(l10n.groupBy, style: Theme.of(context).textTheme.bodySmall),
         DropdownButton<StructureAspect>(
           itemHeight: null,
           isExpanded: true,
@@ -215,7 +216,7 @@ class _StructureTreeState<T> extends State<StructureTree<T>> {
       dense: true,
       title: Text(node.label, style: const TextStyle(fontSize: 13)),
       trailing: IconButton(
-        tooltip: 'Přejmenovat větev',
+        tooltip: l10n.renameBranch,
         icon: const Icon(Icons.edit_outlined, size: 14),
         onPressed: () => widget.onRename(node.aspect, node.path),
       ),
@@ -298,7 +299,7 @@ class _StructureTreeState<T> extends State<StructureTree<T>> {
                     ),
                   ),
                   trailing: IconButton(
-                    tooltip: 'Přejmenovat větev',
+                    tooltip: l10n.renameBranch,
                     icon: const Icon(Icons.edit_outlined, size: 14),
                     onPressed: () => widget.onRename(node.aspect, node.path),
                   ),
@@ -328,18 +329,16 @@ Future<void> renameStructureBranchDialog(
       builder:
           (context, refresh) => editorDialog(
             context,
-            title: 'Přejmenovat větev',
+            title: l10n.renameBranch,
             error: error,
             children: [
               Text('${['=', '+', '-'][aspect.index]}${prefix.join(' → ')}'),
-              formField('Nový kód úrovně', name),
-              const Text(
-                'Změní všechny listy a komponenty s touto cestou. Identita a propojení zůstanou zachovány.',
-              ),
+              formField(l10n.newLevelCode, name),
+              Text(l10n.changesAllSheetsAndComponentsOnThis),
             ],
             save: () {
               if (!owner.isDocumentCurrent(generation)) {
-                refresh(() => error = 'Původní projekt již není otevřen.');
+                refresh(() => error = l10n.originalProjectIsNoLongerOpen);
                 return;
               }
               if (owner.renameStructureBranch(aspect, prefix, [

@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,8 +8,11 @@ import 'continuation_picker.dart';
 import 'inventory.dart';
 import 'occurrence_dialog.dart';
 
-String continuationLocation(ContinuationTarget target) =>
-    'X ${decimal(target.marker.position.x)} · Y ${decimal(target.marker.position.y)} · ${target.marker.id}';
+String continuationLocation(ContinuationTarget target) => l10n.xY(
+  decimal(target.marker.position.x),
+  decimal(target.marker.position.y),
+  target.marker.id,
+);
 
 class ContinuationTargetTile extends StatelessWidget {
   const ContinuationTargetTile({super.key, required this.target, this.onTap});
@@ -92,8 +96,8 @@ Future<void> editContinuation(
               ctx,
               title:
                   marker == null
-                      ? 'Vložit pokračovací odkaz'
-                      : 'Upravit pokračovací odkaz',
+                      ? l10n.insertContinuation
+                      : l10n.editContinuation,
               error: error,
               children: [
                 OutlinedButton.icon(
@@ -102,7 +106,11 @@ Future<void> editContinuation(
                   label: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'Síť pokračování: ${linkId == null ? 'Nová samostatná síť' : '${snapshot.continuationLinkById(linkId!)!.label} · $linkId'}',
+                      l10n.continuationNet(
+                        linkId == null
+                            ? l10n.newIndependentNet
+                            : '${snapshot.continuationLinkById(linkId!)!.label} · $linkId',
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -119,7 +127,7 @@ Future<void> editContinuation(
                       refresh(
                         () =>
                             error =
-                                'Původní projekt, list nebo odkaz se změnil. Otevřete editor znovu.',
+                                l10n.theOriginalProjectSheetOrLinkChangedLabel,
                       );
                       return;
                     }
@@ -134,16 +142,16 @@ Future<void> editContinuation(
                   },
                 ),
                 if (marker != null && linkId != marker.linkId)
-                  const Text(
-                    'Přepojení změní elektrickou síť tohoto markeru i vodičů, které jsou k němu připojené. Ostatní markery původní sítě zůstanou beze změny.',
-                  ),
+                  Text(l10n.reconnectingChangesTheElectricalNetOfThis),
                 if (linkId != null)
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     value: renameLink,
-                    title: const Text('Přejmenovat společnou síť'),
+                    title: Text(l10n.renameSharedNet),
                     subtitle: Text(
-                      'Změna názvu platí pro všech ${index.occurrences(linkId!).length} stávajících markerů této sítě.',
+                      l10n.thisNameChangeAffectsAllExistingMarkers(
+                        index.occurrences(linkId!).length,
+                      ),
                     ),
                     onChanged:
                         (value) => refresh(() {
@@ -157,22 +165,20 @@ Future<void> editContinuation(
                 TextField(
                   controller: label,
                   enabled: linkId == null || renameLink,
-                  decoration: const InputDecoration(labelText: 'Označení sítě'),
+                  decoration: InputDecoration(labelText: l10n.netDesignation),
                 ),
-                const Text(
-                  'Síť se vybírá výslovně. Pro novou síť zadejte vlastní označení; samotný text nevytváří propojení.',
-                ),
+                Text(l10n.selectANetExplicitlyEnterAUnique),
                 Row(
                   children: [
-                    Expanded(child: formField('Poloha X', x)),
+                    Expanded(child: formField(l10n.xPosition, x)),
                     const SizedBox(width: 12),
-                    Expanded(child: formField('Poloha Y', y)),
+                    Expanded(child: formField(l10n.yPosition, y)),
                   ],
                 ),
                 DropdownButtonFormField<PortSide>(
                   itemHeight: null,
                   initialValue: side,
-                  decoration: const InputDecoration(labelText: 'Směr portu'),
+                  decoration: InputDecoration(labelText: l10n.portDirection),
                   items: [
                     for (final s in PortSide.values)
                       DropdownMenuItem(value: s, child: Text(sideLabel(s))),
@@ -182,31 +188,29 @@ Future<void> editContinuation(
                 DropdownButtonFormField<ContinuationGlyph>(
                   itemHeight: null,
                   initialValue: glyph,
-                  decoration: const InputDecoration(labelText: 'Značka'),
-                  items: const [
+                  decoration: InputDecoration(labelText: l10n.symbolLabel),
+                  items: [
                     DropdownMenuItem(
                       value: ContinuationGlyph.arrow,
-                      child: Text('Šipka'),
+                      child: Text(l10n.arrow),
                     ),
                     DropdownMenuItem(
                       value: ContinuationGlyph.potential,
-                      child: Text('Potenciál'),
+                      child: Text(l10n.potential),
                     ),
                     DropdownMenuItem(
                       value: ContinuationGlyph.earth,
-                      child: Text('Ochranné pokračování PE'),
+                      child: Text(l10n.protectiveEarthContinuation),
                     ),
                   ],
                   onChanged: (value) => glyph = value!,
                 ),
                 Text(
-                  'Protějšky (${peers.length})',
+                  l10n.counterparts(peers.length),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 if (peers.isEmpty)
-                  const Text(
-                    'Síť zatím nemá protějšek. Na dalším místě vložte marker a vyberte tuto síť.',
-                  ),
+                  Text(l10n.noCounterpartYetInsertAMarkerElsewhere),
                 for (final peer in peers.take(4))
                   ContinuationTargetTile(
                     target: peer,
@@ -220,7 +224,7 @@ Future<void> editContinuation(
                                 refresh(
                                   () =>
                                       error =
-                                          'Původní projekt, list nebo odkaz se změnil. Otevřete editor znovu.',
+                                          l10n.theOriginalProjectSheetOrLinkChangedLabel,
                                 );
                               } else {
                                 Navigator.pop(ctx, peer);
@@ -231,7 +235,7 @@ Future<void> editContinuation(
                   OutlinedButton.icon(
                     key: const ValueKey('continuation-editor-peers'),
                     icon: const Icon(Icons.search),
-                    label: Text('Vyhledat mezi ${peers.length} protějšky…'),
+                    label: Text(l10n.searchCounterparts(peers.length)),
                     onPressed:
                         marker == null ||
                                 onNavigate == null ||
@@ -252,7 +256,7 @@ Future<void> editContinuation(
                                 refresh(
                                   () =>
                                       error =
-                                          'Původní projekt, list nebo odkaz se změnil. Otevřete editor znovu.',
+                                          l10n.theOriginalProjectSheetOrLinkChangedLabel,
                                 );
                                 return;
                               }
@@ -260,16 +264,13 @@ Future<void> editContinuation(
                             },
                   ),
                 if (onNavigate != null && marker != null)
-                  const Text(
-                    'Kliknutí na protějšek přejde bez uložení rozepsaných změn. Souřadnice jsou v jednotkách výkresu.',
-                  ),
+                  Text(l10n.clickingACounterpartNavigatesThereWithoutSaving),
               ],
               save: () {
                 if (!owner.current) {
                   refresh(
                     () =>
-                        error =
-                            'Původní projekt, list nebo odkaz se změnil. Otevřete editor znovu.',
+                        error = l10n.theOriginalProjectSheetOrLinkChangedLabel,
                   );
                   return;
                 }
@@ -279,9 +280,7 @@ Future<void> editContinuation(
                     double.parse(y.text.replaceAll(',', '.')),
                   );
                   if (!point.x.isFinite || !point.y.isFinite) {
-                    throw const FormatException(
-                      'Poloha musí být konečné číslo.',
-                    );
+                    throw FormatException(l10n.positionMustBeAFiniteNumber);
                   }
                   final next = ContinuationMarker(
                     id: marker?.id ?? newId('marker'),
@@ -302,8 +301,8 @@ Future<void> editContinuation(
                   if (app.execute(
                     commands,
                     marker == null
-                        ? 'Pokračování vloženo'
-                        : 'Pokračování upraveno',
+                        ? l10n.continuationInserted
+                        : l10n.continuationUpdated,
                     expectedRevision: owner.revision,
                   )) {
                     app.select({next.id});

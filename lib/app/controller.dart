@@ -380,10 +380,7 @@ class EditorController extends ChangeNotifier {
       _changed();
       return true;
     } catch (error) {
-      status =
-          error is EcadException
-              ? diagnosticCodeText(error.code, error.message)
-              : error.toString();
+      status = error is EcadException ? error.message : error.toString();
       notifyListeners();
       return false;
     }
@@ -542,7 +539,7 @@ class EditorController extends ChangeNotifier {
       reportStatus(
         error.code == 'invalid_history_count'
             ? 'Počet kroků neodpovídá dostupné historii.'
-            : diagnosticCodeText(error.code, error.message),
+            : error.message,
       );
       return false;
     }
@@ -1095,7 +1092,7 @@ class EditorController extends ChangeNotifier {
     } on FormatException catch (error) {
       reportStatus(error.message);
     } on EcadException catch (error) {
-      reportStatus(diagnosticCodeText(error.code, error.message));
+      reportStatus(error.message);
     }
   }
 
@@ -1405,7 +1402,7 @@ class EditorController extends ChangeNotifier {
           current,
         ).freeOccurrencePosition(device);
       } on EcadException catch (error) {
-        reportStatus(diagnosticCodeText(error.code, error.message));
+        reportStatus(error.message);
         return false;
       }
       if (free == null) {
@@ -1456,7 +1453,7 @@ class EditorController extends ChangeNotifier {
         return false;
       }
     } on EcadException catch (error) {
-      reportStatus(diagnosticCodeText(error.code, error.message));
+      reportStatus(error.message);
       return false;
     }
     select({marker.id});

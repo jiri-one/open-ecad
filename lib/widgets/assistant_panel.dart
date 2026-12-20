@@ -1,3 +1,4 @@
+import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -78,7 +79,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                     ),
                     EcadIconButton(
                       icon: Icons.tune,
-                      label: 'Nastavení AI připojení',
+                      label: l10n.aiConnectionSettings,
                       onPressed: widget.onSettings,
                       size: 26,
                       iconSize: 16,
@@ -94,14 +95,14 @@ class _AssistantPanelState extends State<AssistantPanel> {
                     if (app.conversation.isEmpty) ...[
                       const SizedBox(height: 6),
                       Text(
-                        'Od záměru k výkresu.',
+                        l10n.fromIdeaToDrawing,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 8),
                       Text(
                         app.useOllama
-                            ? 'Popište změnu. Nastavený model připraví návrh, který si prohlédnete přímo ve výkresu.'
-                            : 'Začněte příkazem. Návrh změny můžete zkontrolovat, použít a kdykoli vrátit.',
+                            ? l10n.describeTheChangeTheConfiguredModelWill
+                            : l10n.startWithACommandYouCanReview,
                         style: TextStyle(
                           fontSize: 14,
                           color: c.muted,
@@ -111,20 +112,20 @@ class _AssistantPanelState extends State<AssistantPanel> {
                       const SizedBox(height: 12),
                       _suggestion(
                         context,
-                        'Přidej motorový vývod',
-                        'Jistič, stykač a motor',
+                        l10n.addAMotorBranch,
+                        l10n.circuitBreakerContactorAndMotor,
                         Icons.account_tree_outlined,
                       ),
                       _suggestion(
                         context,
-                        'Vlož svorku',
-                        'Přístroj do aktuálního listu',
+                        l10n.insertTerminalLabel,
+                        l10n.deviceOnTheCurrentSheet,
                         Icons.add_box_outlined,
                       ),
                       _suggestion(
                         context,
-                        'Zkontroluj projekt',
-                        'Značení a elektrické vazby',
+                        l10n.validateProjectLabel,
+                        l10n.designationsAndElectricalConnections,
                         Icons.fact_check_outlined,
                       ),
                       const SizedBox(height: 16),
@@ -136,8 +137,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
                         ),
                         child: Text(
                           app.useOllama
-                              ? 'Zadání a aktuální projekt se odešlou na vámi nastavený endpoint.'
-                              : 'Místní režim rozumí vybraným příkazům. Pro volné zadání připojte vlastní model v nastavení.',
+                              ? l10n.yourRequestAndCurrentProjectWillBe
+                              : l10n
+                                  .localModeSupportsSelectedCommandsConnectYour,
                           style: TextStyle(
                             fontSize: 12,
                             height: 1.35,
@@ -164,8 +166,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
                                 Expanded(
                                   child: Text(
                                     entry.isUser
-                                        ? 'VY'
-                                        : (entry.detail ?? 'ASISTENT')
+                                        ? l10n.you
+                                        : (entry.detail ?? l10n.assistantRole)
                                             .toUpperCase(),
                                     style: const TextStyle(
                                       fontSize: 12,
@@ -188,13 +190,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
                         ),
                       ),
                     if (app.busy)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
                         child: Row(
                           children: [
                             Icon(Icons.hourglass_top, size: 16),
                             SizedBox(width: 9),
-                            Expanded(child: Text('Připravuji návrh…')),
+                            Expanded(child: Text(l10n.preparingProposal)),
                           ],
                         ),
                       ),
@@ -241,8 +243,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
                   maxLines: 5,
                   cursorOpacityAnimates: false,
                   style: const TextStyle(fontSize: 14, height: 1.35),
-                  decoration: const InputDecoration(
-                    hintText: 'Co chcete ve schématu změnit?',
+                  decoration: InputDecoration(
+                    hintText: l10n.whatWouldYouLikeToChangeIn,
                     filled: false,
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
@@ -257,7 +259,12 @@ class _AssistantPanelState extends State<AssistantPanel> {
                   children: [
                     Expanded(
                       child: Text(
-                        'List ${fullPageDesignation(app.sheet)}${app.selectedIds.isEmpty ? '' : ' · ${app.selectedIds.length} ve výběru'}',
+                        l10n.assistantSheet(
+                          fullPageDesignation(app.sheet),
+                          app.selectedIds.isEmpty
+                              ? ''
+                              : l10n.selected(app.selectedIds.length),
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: c.muted),
@@ -265,7 +272,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                     ),
                     EcadIconButton(
                       icon: Icons.arrow_upward,
-                      label: 'Odeslat příkaz',
+                      label: l10n.sendCommand,
                       onPressed: app.busy ? null : send,
                       selected: true,
                       size: 30,
@@ -279,7 +286,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Enter odeslat  ·  Shift + Enter nový řádek',
+          l10n.enterToSendShiftEnterForA,
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12, color: c.muted),
         ),
@@ -357,7 +364,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           ),
           const SizedBox(height: 10),
           Text(
-            '${pending.commands.length} změn · jeden krok v historii',
+            l10n.changesOneHistoryStep(pending.commands.length),
             style: const TextStyle(fontSize: 12),
           ),
           const SizedBox(height: 10),
@@ -371,15 +378,15 @@ class _AssistantPanelState extends State<AssistantPanel> {
             ),
           if (pending.commands.length > 8)
             Text(
-              'a ${pending.commands.length - 8} dalších…',
+              l10n.andMore(pending.commands.length - 8),
               style: const TextStyle(fontSize: 12),
             ),
           const SizedBox(height: 12),
           if (!app.proposalIsCurrent)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(bottom: 10),
               child: Text(
-                'Projekt se mezitím změnil. Zadejte požadavek znovu.',
+                l10n.projectChangedEnterYourRequestAgain,
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ),
@@ -394,20 +401,20 @@ class _AssistantPanelState extends State<AssistantPanel> {
               ),
               label: Text(
                 app.showingProposal
-                    ? 'Zobrazit původní schéma'
-                    : 'Náhled ve výkresu',
+                    ? l10n.showOriginalSchematic
+                    : l10n.previewInDrawing,
               ),
             ),
           const SizedBox(height: 6),
           FilledButton.icon(
             onPressed: app.proposalIsCurrent ? app.applyProposal : null,
             icon: const Icon(Icons.check, size: 16),
-            label: const Text('Použít změny'),
+            label: Text(l10n.applyChanges),
           ),
           const SizedBox(height: 6),
           TextButton(
             onPressed: app.discardProposal,
-            child: const Text('Odložit návrh'),
+            child: Text(l10n.deferProposal),
           ),
         ],
       ),
@@ -418,32 +425,38 @@ class _AssistantPanelState extends State<AssistantPanel> {
     EcadCommand command,
     ProjectResolver resolver,
   ) => switch (command) {
-    AddDevice(:final device) =>
-      'Vložit zobrazení · ${device.kind == null ? 'Obecný blok' : SymbolCatalog.definitionFor(device.kind!).label}',
-    UpdateDevice() => 'Upravit zobrazení',
-    UpdateDevices() => 'Upravit přístroje',
-    AddWire() => 'Propojit připojovací body',
-    DeleteWire() => 'Odstranit vodič',
-    AddSheet(:final sheet) => 'Přidat list ${sheet.name}',
-    DeleteDevices() => 'Odstranit vybrané přístroje',
-    MoveDevices() => 'Přesunout přístroje',
-    AddGraphics() => 'Vložit grafiku',
-    UpdateGraphic() => 'Upravit grafiku',
-    UpdateGraphics() => 'Upravit grafiku',
-    MoveGraphics() => 'Přesunout grafiku',
-    DeleteGraphics() => 'Odstranit grafiku',
-    RenameSheet(:final name) => 'Přejmenovat list na $name',
-    SetSheetType(:final sheetType) => 'Změnit typ listu: ${sheetType.label}',
-    AddComponent(:final component) =>
-      'Nový kus ${resolver.fullDesignation(component)}',
-    UpdateComponent(:final component) =>
-      'Upravit kus ${resolver.fullDesignation(component)}',
-    AddTerminalStrip(:final strip) => 'Svorkovnice ${strip.reference.full}',
-    UpdateTerminalStrip(:final strip) =>
-      'Upravit svorkovnici ${strip.reference.full}',
-    AddContinuationMarker() => 'Vložit pokračování',
-    AddContinuationLink() => 'Založit síť pokračování',
-    RenameProject(:final name) => 'Přejmenovat projekt na $name',
-    _ => 'Upravit projekt',
+    AddDevice(:final device) => l10n.insertOccurrence(
+      device.kind == null
+          ? l10n.genericBlock
+          : SymbolCatalog.definitionFor(device.kind!).label,
+    ),
+    UpdateDevice() => l10n.editOccurrence,
+    UpdateDevices() => l10n.editDevices,
+    AddWire() => l10n.connectPoints,
+    DeleteWire() => l10n.removeWire,
+    AddSheet(:final sheet) => l10n.addSheetWithDetails(sheet.name),
+    DeleteDevices() => l10n.removeSelectedDevices,
+    MoveDevices() => l10n.moveDevicesLabel,
+    AddGraphics() => l10n.insertGraphics,
+    UpdateGraphic() => l10n.editGraphics,
+    UpdateGraphics() => l10n.editGraphics,
+    MoveGraphics() => l10n.moveGraphics,
+    DeleteGraphics() => l10n.removeGraphics,
+    RenameSheet(:final name) => l10n.renameSheetTo(name),
+    SetSheetType(:final sheetType) => l10n.changeSheetType(sheetType.label),
+    AddComponent(:final component) => l10n.newComponent(
+      resolver.fullDesignation(component),
+    ),
+    UpdateComponent(:final component) => l10n.editComponent(
+      resolver.fullDesignation(component),
+    ),
+    AddTerminalStrip(:final strip) => l10n.terminalStrip(strip.reference.full),
+    UpdateTerminalStrip(:final strip) => l10n.editTerminalStrip(
+      strip.reference.full,
+    ),
+    AddContinuationMarker() => l10n.insertContinuationLabel,
+    AddContinuationLink() => l10n.createContinuationNet,
+    RenameProject(:final name) => l10n.renameProjectTo(name),
+    _ => l10n.editProject,
   };
 }
