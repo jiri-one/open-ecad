@@ -12,6 +12,7 @@ typedef CornerCut =
       String cornerId,
       Vec2 position,
       Wire original,
+      int index,
       List<Vec2> path,
       List<Wire> branches,
     });
@@ -28,10 +29,35 @@ bool cutsOriginalWire(Sheet? sheet, Sheet? current, Wire wire, CornerCut cut) {
   final ports = SheetRouting(current).ports;
   if (ports[cut.original.from]?.point != cut.path.first ||
       ports[cut.original.to]?.point != cut.path.last ||
-      _movesWithCorner(sheet, current, wire, cut.cornerId, cut.position)) {
+      _movesWithCorner(sheet, current, wire, cut.cornerId, cut.position) ||
+      !_canCut(SheetRouting(sheet).route(wire), cut.position)) {
     return false;
   }
-  return _canCut(SheetRouting(sheet).route(wire), cut.position);
+
+  // Later obstacles or crossing wires can change the route without moving a pin.
+  final wires = current.wires.toList();
+  final index = wires.indexWhere((w) => w.id == wire.id);
+  if (cut.branches.isEmpty) {
+    if (index >= 0) return false;
+    wires.insert(cut.index.clamp(0, wires.length), cut.original);
+  } else {
+    final first = cut.branches.first;
+    if (index < 0 || !wires[index].joins(first.from, first.to)) return false;
+    wires[index] = cut.original;
+    for (final branch in cut.branches.skip(1)) {
+      wires.removeWhere(
+        (w) => w.id == branch.id && w.joins(branch.from, branch.to),
+      );
+    }
+  }
+  final target = _beforeDrop(
+    sheet,
+    current.copyWith(wires: wires),
+    cut.cornerId,
+    {for (final w in sheet.wires) w.id: w},
+  );
+  return _cutTarget(target, SheetRouting(target), cut.cornerId, cut.position) ==
+      cut.original;
 }
 
 Sheet applyCornerChanges(
@@ -162,9 +188,10 @@ List<Wire> insertCornerIntoWires(
   final wire = _cutTarget(target, atDrop, corner.id, corner.position);
   if (wire == null) return wires;
   final old = previous[wire.id];
+  final index = wires.indexOf(wire);
   if (old == null ||
       !old.joins(wire.from, wire.to) ||
-      !wires.contains(wire) ||
+      index < 0 ||
       _movesWithCorner(original, target, wire, corner.id, corner.position)) {
     return wires;
   }
@@ -228,13 +255,11 @@ List<Wire> insertCornerIntoWires(
     cornerId: corner.id,
     position: corner.position,
     original: wire,
+    index: index,
     path: path,
     branches: retained,
   ));
-  return [
-    for (final w in wires)
-      if (w == wire) ...retained else w,
-  ];
+  return wires.toList()..replaceRange(index, index + 1, retained);
 }
 
 List<Vec2> _withAnchors(List<Vec2> path, Iterable<Vec2> via) {

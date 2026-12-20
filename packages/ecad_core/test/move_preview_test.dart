@@ -215,6 +215,64 @@ void main() {
     expect(engine.canUndo, isFalse);
   });
 
+  test('a cut must still be on the wire after the last obstacle move', () {
+    const corner = ConnectionCorner(
+      id: 'turn',
+      position: Vec2(340, 250),
+      orientation: CornerOrientation.topRight,
+    );
+    const drop = Vec2(340, 200);
+    final s = sheet(
+      [
+        block('a', const Vec2(120, 200), PortSide.right),
+        block('b', const Vec2(600, 200), PortSide.left),
+        barrier('left', const Vec2(300, 360), height: 100),
+        barrier('right', const Vec2(380, 360), height: 100),
+      ],
+      corners: const [corner],
+      wires: [horizontal],
+    );
+    expect(passes(SheetRouting(s).route(horizontal).points, drop), isTrue);
+    final base = project(s);
+    final cut = UpdateConnectionCorner(s.id, corner.copyWith(position: drop));
+    for (final both in [false, true]) {
+      final move = {
+        if (both) 'left': const Vec2(300, 200),
+        'right': const Vec2(380, 200),
+      };
+      final uncut = moveSchematicSelection(s, move);
+      final route = SheetRouting(uncut).route(horizontal);
+      expect(route.conflict, isNull);
+      expect(passes(route.points, drop), !both);
+      final together = {...move, 'turn': drop};
+      expect(MovePreview(s, together).removed, hasLength(both ? 0 : 1));
+      final walls = MoveDevices(s.id, move);
+      for (final commands in [
+        [UpdateSheet(moveSchematicSelection(s, together))],
+        [walls, cut],
+      ]) {
+        final engine = ProjectEngine(base)..execute(commands);
+        expect(_joined(engine.project), both);
+      }
+
+      final engine = ProjectEngine(base);
+      if (both) {
+        expect(
+          () => engine.execute([cut, walls]),
+          throwsA(
+            isA<EcadException>().having((e) => e.code, 'code', 'net_split'),
+          ),
+        );
+        expect(engine.project, same(base));
+        expect(engine.canUndo, isFalse);
+      } else {
+        engine.execute([cut, walls]);
+        expect(_joined(engine.project), isFalse);
+        expect(engine.project.pages.single.wires.single.from, a);
+      }
+    }
+  });
+
   test('a crossing formed during a group drag makes the corner ambiguous', () {
     const corner = ConnectionCorner(
       id: 'turn',
@@ -253,6 +311,23 @@ void main() {
         expect(preview.removed, isEmpty);
         expect(preview.added, isEmpty);
         rejected(project(s), positions, 'ambiguous_corner');
+        final base = project(s);
+        final engine = ProjectEngine(base);
+        expect(
+          () => engine.execute([
+            UpdateConnectionCorner(s.id, corner.copyWith(position: drop)),
+            MoveDevices(s.id, move),
+          ]),
+          throwsA(
+            isA<EcadException>().having(
+              (e) => e.code,
+              'code',
+              'ambiguous_corner',
+            ),
+          ),
+        );
+        expect(engine.project, same(base));
+        expect(engine.canUndo, isFalse);
       }
     }
   });

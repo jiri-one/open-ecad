@@ -238,6 +238,25 @@ void main() {
     expect(project.pages.single.wires.map((w) => w.id).toSet(), hasLength(2));
   });
 
+  test('an opposite elbow can intentionally leave both ends disconnected', () {
+    final base = fixture(bent: true);
+    final engine = ProjectEngine(base);
+    engine.execute([
+      AddConnectionCorner(
+        'sheet',
+        const ConnectionCorner(
+          id: 'corner',
+          position: Vec2(200, 200),
+          orientation: CornerOrientation.bottomLeft,
+        ),
+      ),
+    ]);
+    expect(engine.project.pages.single.wires, isEmpty);
+    expect(connected(engine.project, a, b), isFalse);
+    expect(engine.undo(), isTrue);
+    expect(connected(engine.project, a, b), isTrue);
+  });
+
   test(
     'a nearby corner leaves the route unchanged and moving onto it cuts it atomically',
     () {
