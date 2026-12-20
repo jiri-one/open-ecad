@@ -151,7 +151,7 @@ class SchematicPreview {
 class PreviewNets {
   static final _cache = Expando<PreviewNets>();
   factory PreviewNets(EcadProject project) =>
-      _cache[project] ??= PreviewNets._(ConnectivityIndex.build(project));
+      _cache[project] ??= PreviewNets._(ConnectivityIndex.forEditing(project));
 
   PreviewNets._(this._index) {
     final owners = <ElectricalNode, String>{};

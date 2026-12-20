@@ -132,6 +132,7 @@ class EditorController extends ChangeNotifier {
       hasActiveGesture: () => viewport.hasActiveGesture,
     );
     activeSheetId = project.pages.first.id;
+    _documentOrder = project.sections.isNotEmpty;
     showGrid = project.pages.first.sourcePage == null;
     if (!_persistable || readOnly) _saveState = _SaveState.noChanges;
     diagnosticsVisible = readOnly;
@@ -195,6 +196,14 @@ class EditorController extends ChangeNotifier {
   String get junctionId => _junctionId;
   bool get alignJunction => _alignJunction;
   bool showGrid = true;
+  bool _documentOrder = false;
+  bool get documentOrder => _documentOrder;
+  void showDocumentOrder(bool value) {
+    if (_documentOrder == value) return;
+    _documentOrder = value;
+    notifyListeners();
+  }
+
   SidePanel sidePanel = SidePanel.assistant;
   bool busy = false;
   bool ioBusy = false;
@@ -520,9 +529,20 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setSheet(String id, {bool fitViewport = true}) {
+  void stepView({bool forward = false}) {
+    if (ioBusy || showingProposal || viewport.hasActiveGesture) return;
+    viewport.stepView(
+      forward,
+      project,
+      (id) => setSheet(id, fitViewport: false, recordView: false),
+    );
+  }
+
+  void setSheet(String id, {bool fitViewport = true, bool recordView = true}) {
+    if (project.sheetById(id) == null) return;
     cancelClipboardPreview();
     if (activeSheetId == id) return;
+    if (recordView) viewport.leaveSheet(activeSheetId);
     viewport.cancelGesture();
     if (busy) {
       conversation.add(
@@ -546,7 +566,7 @@ class EditorController extends ChangeNotifier {
     placingContinuationGlyph = ContinuationGlyph.arrow;
     placingContinuationLabel = '';
     notifyListeners();
-    if (fitViewport) viewport.fit();
+    if (fitViewport) viewport.fit(record: false);
   }
 
   bool execute(
@@ -595,8 +615,7 @@ class EditorController extends ChangeNotifier {
     cancelClipboardPreview();
     showingProposal = false;
     if (!project.pages.any((p) => p.id == activeSheetId)) {
-      activeSheetId = project.pages.first.id;
-      _terminalStripId = null;
+      setSheet(project.pages.first.id);
     }
     if (selectedIds.isNotEmpty) {
       selectedIds = selectedIds.intersection(_selectableIds);
@@ -1354,6 +1373,7 @@ class EditorController extends ChangeNotifier {
     final generation = documentGeneration;
     final revision = project.revision;
     final zoom = viewport.zoom;
+    final sameSheet = sheetId == activeSheetId;
     setSheet(sheetId, fitViewport: false);
     select({deviceId});
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1370,6 +1390,7 @@ class EditorController extends ChangeNotifier {
         sheetId: sheetId,
         deviceId: deviceId,
         zoom: zoom,
+        record: sameSheet,
       )) {
         final page = fullPageDesignation(sheet);
         final designation = resolver.fullDesignation(componentFor(destination));
@@ -1392,11 +1413,10 @@ class EditorController extends ChangeNotifier {
   }
 
   void renameSheet(String name, {String? sheetId}) {
-    if (name.trim().isNotEmpty) {
-      executeEdit([
-        RenameSheet(sheetId ?? activeSheetId, name.trim()),
-      ], () => l10n.sheetRenamed);
-    }
+    final page = project.sheetById(sheetId ?? activeSheetId);
+    final value = name.trim();
+    if (page == null || value.isEmpty || value == page.name) return;
+    executeEdit([RenameSheet(page.id, value)], () => l10n.sheetRenamed);
   }
 
   void setSheetType(SheetType type) {
@@ -1418,7 +1438,18 @@ class EditorController extends ChangeNotifier {
     SheetType type = SheetType.multiLine,
     String? name,
     bool formStarter = false,
+    bool subpage = false,
+    String? sectionId,
   }) {
+    final template =
+        sectionId == null ? sheet : sheet.copyWith(sectionId: sectionId);
+    String number;
+    try {
+      number = nextPageNumber(project, template, subpage: subpage);
+    } on EcadException catch (error) {
+      reportLocalized(() => error.message);
+      return;
+    }
     final customName = name?.trim() ?? '';
     var page = Sheet(
       id: newId('sheet'),
@@ -1430,7 +1461,8 @@ class EditorController extends ChangeNotifier {
           customName.isEmpty
               ? SheetNameSource.sheetType
               : SheetNameSource.custom,
-      number: nextSheetNumber(),
+      number: number,
+      sectionId: template.sectionId,
       structure: sheet.structure,
       documentCode: sheet.documentCode,
       type: type,
@@ -1474,9 +1506,12 @@ class EditorController extends ChangeNotifier {
         ),
       );
     }
-    if (executeEdit([AddSheet(page)], () => l10n.newSheetAdded(type.label))) {
-      setSheet(page.id);
-    }
+    _insertSheet(
+      [AddSheet(page)],
+      page,
+      () => l10n.newSheetAdded(type.label),
+      after: subpage ? lastInSheetFamily(project, sheet).id : null,
+    );
   }
 
   final String _clipboardInstanceId = newId('clipboard-owner');
@@ -1741,14 +1776,214 @@ class EditorController extends ChangeNotifier {
   void deleteSheet() => executeEdit([
     DeleteSheet(sheet.id),
   ], () => l10n.sheetRemovedComponentsRetained);
-  void reorderSheet(int delta) {
+
+  void toggleSheetLock(String id) {
+    final page = project.sheetById(id);
+    if (page == null) return;
+    if (executeEdit([
+          SetSheetLocked(id, !page.locked),
+        ], () => l10n.sheetLockChanged) &&
+        id == activeSheetId &&
+        !page.locked) {
+      cancelTool();
+    }
+  }
+
+  bool _insertSheet(
+    List<EcadCommand> edits,
+    Sheet page,
+    LocalizedText label, {
+    String? after,
+  }) {
     final ids = project.pages.map((s) => s.id).toList();
-    final index = ids.indexOf(sheet.id);
+    var index = after == null ? ids.length : ids.indexOf(after) + 1;
+    if (after == null && project.sections.isNotEmpty) {
+      final order = [
+        '',
+        for (final section in SheetOrganizer(project).tree.ordered) section.id,
+      ];
+      final ranks = {for (final (i, id) in order.indexed) id: i};
+      final rank = ranks[page.sectionId]!;
+      final next = project.pages.indexWhere((p) => ranks[p.sectionId]! > rank);
+      if (next >= 0) index = next;
+    }
+    if (!executeEdit([
+      ...edits,
+      if (index < ids.length) ReorderSheets(ids..insert(index, page.id)),
+    ], label)) {
+      return false;
+    }
+    if (after != null) _documentOrder = true;
+    setSheet(page.id);
+    return true;
+  }
+
+  bool attachDocument(SheetDocument document, {String? replaceId}) {
+    final current = replaceId == null ? null : project.sheetById(replaceId);
+    if (current?.document != null) {
+      final page = current!;
+      return executeEdit([
+        UpdateSheet(
+          page.copyWith(
+            name:
+                page.name == page.document!.title ? document.title : page.name,
+            document: document,
+            graphics: [document.caption(page.graphics.single.id)],
+          ),
+        ),
+      ], () => l10n.sheetDocumentReplaced);
+    }
+    try {
+      final page = Sheet(
+        id: newId('sheet'),
+        name: document.title,
+        number: nextPageNumber(project, sheet),
+        sectionId: sheet.sectionId,
+        structure: sheet.structure,
+        documentCode: sheet.documentCode,
+        type: SheetType.form,
+        document: document,
+        graphics: [document.caption(newId('graphic'))],
+        frame: const FrameChoice.none(),
+      );
+      return _insertSheet(
+        [AddSheet(page)],
+        page,
+        () => l10n.sheetDocumentAdded,
+        after: sheet.id,
+      );
+    } on EcadException catch (e) {
+      reportLocalized(() => e.message);
+      return false;
+    }
+  }
+
+  bool saveSheetTemplate(String id, String name) {
+    final source = project.sheetById(id);
+    if (source == null) return false;
+    return executeEdit([
+      AddSheetTemplate(SheetTemplates.capture(project, source, name)),
+    ], () => l10n.sheetTemplateSaved);
+  }
+
+  bool deleteSheetTemplate(String id) =>
+      executeEdit([DeleteSheetTemplate(id)], () => l10n.sheetTemplateDeleted);
+
+  bool insertSheetTemplate(SheetTemplate template) {
+    try {
+      requireValidProject(template.content);
+      final source = template.sheet;
+      final commands = <EcadCommand>[];
+      String includeFrame(FrameTemplate frame) {
+        final existing = project.frameTemplateById(frame.id);
+        if (existing == null) {
+          commands.add(AddFrameTemplate(frame));
+          return frame.id;
+        }
+        if (identical(existing, frame)) return existing.id;
+        final definition = jsonEncode(frame);
+        for (final item in project.frameTemplates) {
+          if (jsonEncode(item.copyWith(id: frame.id)) == definition) {
+            return item.id;
+          }
+        }
+        final resolved = frame.copyWith(id: newId('frame'));
+        commands.add(AddFrameTemplate(resolved));
+        return resolved.id;
+      }
+
+      final target = source.copyWith(
+        id: newId('sheet'),
+        profileId: SheetTemplates.copyProfile(project, template, commands),
+        frame: SheetTemplates.copyFrame(template.content, source, includeFrame),
+        sectionId: sheet.sectionId,
+        number: nextPageNumber(
+          project,
+          source.copyWith(sectionId: sheet.sectionId),
+        ),
+      );
+      commands.addAll(
+        SheetTemplates.copyContents(
+          project,
+          source,
+          target,
+          origin: template.content,
+        ),
+      );
+      return _insertSheet(
+        commands,
+        target,
+        () => l10n.sheetTemplateInserted,
+        after: sheet.id,
+      );
+    } on Exception catch (error) {
+      reportLocalized(() => errorText(error));
+      return false;
+    }
+  }
+
+  bool duplicateSheet({String? sheetId}) {
+    final source = project.sheetById(sheetId ?? activeSheetId);
+    if (source == null) return false;
+    try {
+      final page = source.copyWith(
+        id: newId('sheet'),
+        number: nextPageNumber(project, source),
+        locked: false,
+      );
+      return _insertSheet(
+        SheetTemplates.copyContents(project, source, page),
+        page,
+        () => l10n.sheetDuplicated,
+        after: source.id,
+      );
+    } on Exception catch (error) {
+      reportLocalized(() => errorText(error));
+      return false;
+    }
+  }
+
+  bool arrangeSheets(
+    ArrangeSheets Function(SheetOrganizer) build,
+    LocalizedText label,
+  ) {
+    try {
+      final command = build(SheetOrganizer(project));
+      if (!command.changes(project)) return false;
+      if (!executeEdit([command], label)) return false;
+      showDocumentOrder(true);
+      return true;
+    } on EcadException catch (error) {
+      reportLocalized(() => error.message);
+      return false;
+    }
+  }
+
+  bool moveSheet(String id, {String? before, String? sectionId}) {
+    final source = project.sheetById(id);
+    if (source == null || before == id || source.locked) return false;
+    final target =
+        sectionId ??
+        (before == null
+            ? source.sectionId
+            : project.sheetById(before)?.sectionId);
+    if (target == null) return false;
+    return arrangeSheets(
+      (o) => o.movePage(id, target, before: before),
+      () => l10n.sheetOrderChanged,
+    );
+  }
+
+  void reorderSheet(int delta) {
+    final pages = project.pages;
+    final index = pages.indexOf(sheet);
     final next = index + delta;
-    if (next < 0 || next >= ids.length) return;
-    ids.removeAt(index);
-    ids.insert(next, sheet.id);
-    executeEdit([ReorderSheets(ids)], () => l10n.sheetOrderChanged);
+    if (next < 0 || next >= pages.length) return;
+    final target = next > index ? next + 1 : next;
+    moveSheet(
+      sheet.id,
+      before: target == pages.length ? null : pages[target].id,
+    );
   }
 
   bool addOccurrence(
@@ -2089,6 +2324,7 @@ class EditorController extends ChangeNotifier {
 
   void _resetDocumentView() {
     viewport.resetCoordinates();
+    viewport.clearViews();
     _startupFailed = false;
     lastOpenError = null;
     _persistable = true;
@@ -2101,6 +2337,7 @@ class EditorController extends ChangeNotifier {
     activeSheetId = project.pages.first.id;
     _terminalStripId = null;
     selectedIds = {};
+    _documentOrder = project.sections.isNotEmpty;
     showGrid = project.pages.first.sourcePage == null;
     mode = CanvasMode.select;
     placingKind = null;
@@ -2121,7 +2358,7 @@ class EditorController extends ChangeNotifier {
     _resetDocumentView();
     _setStatus(() => demo ? l10n.exampleProjectOpened : l10n.newProjectCreated);
     _changed();
-    viewport.fit();
+    viewport.fit(record: false);
   }
 
   Future<bool> openProject({bool importPdf = false, String? path}) async {
@@ -2167,7 +2404,7 @@ class EditorController extends ChangeNotifier {
                 : l10n.projectOpened,
       );
       _changed();
-      viewport.fit();
+      viewport.fit(record: false);
       return true;
     } catch (error) {
       if (_isCurrentDocument(generation)) {
@@ -2191,7 +2428,7 @@ class EditorController extends ChangeNotifier {
       if (!_isCurrentDocument(generation + 1) || !_showLoadedProject(result)) {
         return false;
       }
-      viewport.fit();
+      viewport.fit(record: false);
       return true;
     } catch (error) {
       if (_isCurrentDocument(generation)) {

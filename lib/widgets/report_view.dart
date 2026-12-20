@@ -165,6 +165,17 @@ class _ReportViewState extends State<ReportView> {
     widget.app.viewport.bindNavigation(
       this,
       hasActiveGesture: () => _activePointers.isNotEmpty,
+      capture:
+          () => transformation.capture(
+            sheetId ?? widget.app.activeSheetId,
+            page: index,
+          ),
+      restore: (view) {
+        if (documentPages.isNotEmpty) {
+          setState(() => index = view.page.clamp(0, documentPages.length - 1));
+        }
+        transformation.restore(view);
+      },
       fit: _fit,
       zoom: (factor) {
         final current = transformation.value.getMaxScaleOnAxis();
@@ -177,6 +188,7 @@ class _ReportViewState extends State<ReportView> {
   }
 
   void _fit() {
+    if (!transformation.value.isIdentity()) widget.app.viewport.remember();
     // Replace the viewer/controller pair so its old fling cannot overwrite fit.
     final previous = transformation;
     previous.removeListener(_zoomChanged);
@@ -252,6 +264,7 @@ class _ReportViewState extends State<ReportView> {
                       index == 0
                           ? null
                           : () => setState(() {
+                            app.viewport.remember();
                             index--;
                             _middleDoubleClick.reset();
                             _clearHover();
@@ -267,6 +280,7 @@ class _ReportViewState extends State<ReportView> {
                       index + 1 == layout.pages.length
                           ? null
                           : () => setState(() {
+                            app.viewport.remember();
                             index++;
                             _middleDoubleClick.reset();
                             _clearHover();
@@ -337,6 +351,8 @@ class _ReportViewState extends State<ReportView> {
                     _dismissHover();
                   },
                   child: InteractiveViewer(
+                    onInteractionStart:
+                        (_) => widget.app.viewport.remember(continuous: true),
                     key: ObjectKey(transformation),
                     transformationController: transformation,
                     minScale: .5,

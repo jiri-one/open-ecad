@@ -208,19 +208,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                     );
                                   }
                                   if (v == 'delete') {
-                                    if (app.bom.components.any(
-                                          (r) =>
-                                              r.component.id ==
-                                                  row.component.id &&
-                                              r.hasRepresentation,
-                                        ) ||
-                                        app.project.components.any(
-                                          (c) =>
-                                              c
-                                                  .procurement
-                                                  .includedInComponentId ==
-                                              row.component.id,
-                                        )) {
+                                    if (app.resolver.componentInUse(
+                                      row.component.id,
+                                    )) {
                                       app.reportLocalized(
                                         () =>
                                             l10n.componentStillUsedInADrawingMounting,

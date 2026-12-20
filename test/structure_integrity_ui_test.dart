@@ -74,7 +74,7 @@ void main() {
           Sheet(
             id: 'other',
             name: 'Other',
-            number: '01/01',
+            number: '01/04',
             structure: StructureContext(locationPath: ['TEST']),
           ),
         ],
@@ -82,7 +82,8 @@ void main() {
     );
     app.addSheet();
     expect(app.project.pages, hasLength(3));
-    expect(app.project.pages.last.number, '02');
+    expect(app.project.pages.last.number, '05');
+    expect(fullPageDesignation(app.project.pages.last), '+TEST/01/05');
   });
 
   test('controller renames 1000 components and their sheet in one undo', () {

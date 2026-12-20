@@ -63,7 +63,8 @@ requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
-references and drawing test scenarios are adapted from OpenECraft commit
+references, main occurrence selection and drawing test scenarios are adapted
+from OpenECraft commit
 `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -71,6 +72,14 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `lib/src/engine.dart` | `crates/openecraft-design/src/placement_ops.rs` · `set_main` | Change only the affected main occurrence flags |
+| `test/component_occurrences_test.dart` | `crates/openecraft-analysis/tests/it/placements.rs` · `a_device_with_a_chosen_main_function_has_no_finding_of_two`, `both_indexes_file_an_auxiliary_function_alike` | Unique main occurrence across sheets and lookups |
+| `test/component_occurrences_test.dart` | `crates/openecraft-analysis/tests/it/placements.rs` · `nets_stay_the_same_after_the_main_role_moved` | Preserve wiring and terminal warnings during role changes |
+| `lib/src/validation.dart`, `test/component_occurrences_test.dart` | `crates/openecraft-model/src/placements/tests.rs` · `a_link_that_does_not_hold_says_why`, `crates/openecraft-analysis/tests/it/placements.rs` · `a_link_takes_the_function_of_the_same_device_only` | Identify invalid references to functions and terminals |
+| `test/component_occurrences_test.dart` | `crates/openecraft-analysis/tests/it/placements.rs` · `values_of_a_placement_are_those_of_its_function`, `a_placement_joins_no_nets` | Shared terminal data and reference drawings outside the wiring graph |
+| `test/component_occurrences_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` · `poles_drawn_one_by_one_are_one_device` | One installed piece for separately drawn poles |
+| `test/component_occurrences_test.dart` | `crates/openecraft-api/src/builtin/devices/tests.rs` · `list_placements_names_the_representation_type_of_every_place_of_a_device`, `physical_devices_without_a_schematic_or_extras_remain_listed` | Occurrence modes and inventory after removing the last drawing |
+| `test/component_occurrences_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/history.rs` · `a_step_that_swaps_two_device_tags_is_undone_and_redone`, `crates/openecraft-api/src/builtin/devices/tests.rs` · `renaming_the_device_takes_every_function_part_and_panel_item_along` | Stable function, part and placement ownership through a designation swap |
 | `lib/src/catalog.dart` | `crates/openecraft-model/src/symbols.rs` · `builtin` | Library key lookup |
 | `lib/src/device_kind.dart`, `lib/src/catalog.dart` | `crates/openecraft-model/src/parts.rs` · `kind_of_symbol`, `crates/openecraft-model/src/functions.rs` · `default_for_symbol` | Function classification, pole pairs and switched neutral in the IEC catalogue |
 | `lib/src/catalog.dart` | `crates/openecraft-model/src/symlib.rs` · `usage_counts` | Count occurrences on all sheets |
@@ -158,6 +167,15 @@ the repository root.
 | Widget `test/wiring_feedback_regression_test.dart` | `crates/openecraft-session/src/session/tests.rs` (975, 999, 1521) | One undo step per drag, no history at the origin and local preview work |
 | Widget `test/wire_routing_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` (933), `openecraft/src/app/commands_ui/tests.rs` (499) | Turning during a drag in both directions and rejecting a lost connection |
 | Widget `test/graphics_controller_test.dart` | `crates/openecraft-core/src/arrange/tests.rs` (16, 43) | Aligning wired objects and distributing their origins evenly |
+| Widget `test/sheet_commands_test.dart` | `openecraft/src/app/commands_ui/tests.rs`, `openecraft/src/app/tests.rs`, `crates/openecraft-session/src/session/tests.rs` | Named sheet edits, undo and redo, rejected commands, locked sheets and active tabs |
+| Widget `test/sheet_commands_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/engine_object.rs`, `crates/openecraft-analysis/tests/it/design_crate/ops.rs`, `crates/openecraft-canvas/src/editor/tests.rs` | Object IDs, sheet copies, subpage order and clearing the current tool |
+| `test/sheet_sections_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/sections.rs`, `crates/openecraft-core/src/numbering/tests.rs`, `crates/openecraft-api/src/builtin/pages/tests.rs` | Section prefixes, parents, separators, renumbering, imported numbers and command replay |
+| Widget `test/sheet_organization_test.dart` | `openecraft/src/app/page_dnd/tests.rs`, `cli/src/tools/pages/tests.rs` | Moving sheets between sections and creating pages in a numbered hierarchy |
+| Widget `test/view_history_test.dart` | `crates/openecraft-canvas/src/view_history/tests.rs`, `crates/openecraft-canvas/src/editor/views/tests.rs` | Back and forward views, grouped zoom, resizing, rapid steps, history limits and missing sheets |
+| `test/templates_test.dart` | `crates/openecraft-core/src/page_templates/tests.rs`, `crates/openecraft-core/src/project_templates/tests.rs`, `crates/openecraft-analysis/tests/it/project_templates.rs`, `crates/openecraft-api/src/builtin/templates/tests.rs` | Built-in and saved pages, frame and part dependencies, command replay, document identity, dates, revision fields, assembly ratings and template parameters |
+| Widget `test/templates_test.dart`, `test/project_template_storage_test.dart` | `openecraft/src/app/pages_ui/tests.rs`, `cli/src/tools/templates/tests.rs`, `cli/src/tools/project/tests.rs` | Undoable page template management, local template names, parameter values and creating an independent project |
+| Widget `test/sheet_document_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/document.rs`, `openecraft/src/app/pages_ui/tests.rs` | Inserting and replacing an attached document, undo and the file name in SVG |
+| `test/sheet_profile_test.dart`, Widget `test/sheet_profile_test.dart` | `crates/openecraft-model/src/model/page_types/tests.rs`, `crates/openecraft-api/src/builtin/pages/tests.rs`, `crates/openecraft-analysis/tests/it/check_queries.rs` | Named sheet types, electrical checks and nets on draft pages, incompatible assignments and type removal |
 
 ```text
 MIT License

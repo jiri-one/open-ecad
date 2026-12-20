@@ -184,8 +184,10 @@ class SchematicSelection {
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
+    bool wholeSheet = false,
   }) {
-    if (target.type == SheetType.cabinetLayout ||
+    final view = wholeSheet ? sheet.mountingView : null;
+    if ((target.type == SheetType.cabinetLayout && view == null) ||
         target.type == SheetType.billOfMaterials ||
         (target.type == SheetType.form &&
             (sheet.devices.isNotEmpty ||
@@ -204,7 +206,7 @@ class SchematicSelection {
       if (sameDocument &&
           existing != null &&
           jsonEncode(_cleanArticle(existing).toJson()) ==
-              jsonEncode(a.toJson())) {
+              jsonEncode(_cleanArticle(a).toJson())) {
         articleIds[a.id] = a.id;
       } else {
         final copy = a.copyWith(id: newId('article'));
@@ -267,6 +269,10 @@ class SchematicSelection {
         targetStrips[source.id] = strip;
       }
     }
+    final firstDevices = <String, Device>{};
+    for (final d in sheet.devices) {
+      firstDevices.putIfAbsent(d.componentId, () => d);
+    }
     for (final c in data.components) {
       TerminalAssignment? terminal;
       if (c.terminal case final source?) {
@@ -276,16 +282,15 @@ class SchematicSelection {
           number: nextTerminalNumber(allocation(), strip),
         );
       }
-      final device = sheet.devices.firstWhere((d) => d.componentId == c.id);
+      final kind = firstDevices[c.id]?.kind;
       final prefix =
-          device.kind == null
-              ? 'A'
-              : SymbolCatalog.definitionFor(device.kind!).prefix;
+          kind == null ? 'A' : SymbolCatalog.definitionFor(kind).prefix;
       final copy = c.copyWith(
         id: componentIds[c.id],
         designation: null,
         reference:
-            terminal == null
+            terminal == null &&
+                    (c.kind == ComponentKind.physical || c.designation != null)
                 ? ComponentReference(
                   context: target.structure,
                   localDesignation: nextLocalDesignation(
@@ -324,11 +329,30 @@ class SchematicSelection {
       components.add(copy);
       commands.add(AddComponent(copy));
     }
+    MountingLayout? layout;
+    if (view != null) {
+      final original = data.mountingLayoutById(view.layoutId)!;
+      layout = original.copyWith(
+        id: newId('layout'),
+        surfaceComponentId: componentIds[original.surfaceComponentId],
+        placements: [
+          for (final placement in original.placements)
+            placement.copyWith(
+              id: newId('placement'),
+              componentId: componentIds[placement.componentId]!,
+            ),
+        ],
+      );
+      commands.add(AddMountingLayout(layout));
+    }
     final links = <ContinuationLink>[];
     final linkIds = <String, String>{};
     final labels = project.continuationLinks.map((l) => l.key).toSet();
     for (final link in data.continuationLinks) {
-      if (sameDocument && project.continuationLinkById(link.id) != null) {
+      // Reusing the link would wire the new sheet to the original circuit.
+      if (!wholeSheet &&
+          sameDocument &&
+          project.continuationLinkById(link.id) != null) {
         linkIds[link.id] = link.id;
       } else {
         var label = link.label;
@@ -362,6 +386,8 @@ class SchematicSelection {
       id: target.id,
       name: target.name,
       number: target.number,
+      type: target.type,
+      mountingView: view?.copyWith(layoutId: layout!.id),
       devices: [
         for (final d in sheet.devices)
           d.copyWith(
@@ -393,7 +419,7 @@ class SchematicSelection {
       drawingLayers: target.drawingLayers,
       graphics: [
         for (final g in sheet.graphics)
-          if (target.canEditLayer(g.layerId))
+          if (wholeSheet || target.canEditLayer(g.layerId))
             g.copyWith(id: ids[g.id])
           else
             (sheet.drawingLayer(g.layerId)?.resolve(g) ?? g).copyWith(
@@ -425,6 +451,7 @@ class SchematicSelection {
           project.continuationLinkById(id) ??
               links.firstWhere((l) => l.id == id),
       ],
+      mountingLayouts: [if (layout != null) layout],
       pages: [cloned],
     );
     // The source anchor can still be occupied until the user picks a destination.

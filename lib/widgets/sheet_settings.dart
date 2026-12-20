@@ -351,13 +351,17 @@ Future<void> confirmDeleteSheet(
   EditorController app,
 ) async {
   final sheet = app.sheet;
-  final generation = app.documentGeneration;
+  final guard = FrameEditGuard(app, sheetId: sheet.id);
   final yes = await showDialog<bool>(
     context: context,
     builder:
         (ctx) => AlertDialog(
           title: Text(l10n.deleteSheetWithDetails(fullPageDesignation(sheet))),
-          content: Text(l10n.occurrencesAndWiresOnThisSheetWill),
+          content: Text(
+            sheet.document == null
+                ? l10n.occurrencesAndWiresOnThisSheetWill
+                : l10n.deleteSheetDocumentWarning,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -370,9 +374,7 @@ Future<void> confirmDeleteSheet(
           ],
         ),
   );
-  if (yes == true &&
-      app.isDocumentCurrent(generation) &&
-      app.project.sheetById(sheet.id) != null) {
+  if (yes == true && guard.current) {
     app.executeEdit([
       DeleteSheet(sheet.id),
     ], () => l10n.sheetRemovedComponentsRetained);

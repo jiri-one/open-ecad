@@ -19,6 +19,7 @@ import '../widgets/interface_settings_dialog.dart';
 import '../widgets/keyboard_shortcuts_dialog.dart';
 import '../widgets/sheet_context_menu.dart';
 import '../widgets/sheet_settings.dart';
+import '../widgets/templates.dart';
 import '../editor/mounting_canvas.dart';
 import '../widgets/report_view.dart';
 import '../widgets/recovery_dialog.dart';
@@ -1077,7 +1078,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                   documentIdentity: app,
                                                   project: app.displayProject,
                                                   sheet: app.displaySheet,
-                                                  readOnly: app.showingProposal,
+                                                  readOnly:
+                                                      app.showingProposal ||
+                                                      app.sheet.locked ||
+                                                      app.sheet.document !=
+                                                          null,
                                                   selectedIds: app.selectedIds,
                                                   mode: app.mode,
                                                   cornerOrientation:
@@ -1540,6 +1545,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       switch (value) {
         case 'new':
           newProject();
+        case 'fromTemplate':
+          projectTemplatesDialog(context, workspace);
+        case 'saveTemplate':
+          saveTemplateDialog(context, app);
         case 'demo':
           newProject(demo: true);
         case 'open':
@@ -1583,6 +1592,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           const PopupMenuDivider(),
           PopupMenuItem(value: 'new', child: Text(l10n.newProject)),
           PopupMenuItem(
+            value: 'fromTemplate',
+            child: Text(l10n.projectTemplates),
+          ),
+          PopupMenuItem(
             value: 'open',
             enabled: !app.ioBusy,
             child: Text(
@@ -1610,6 +1623,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               value: 'useLocal',
               child: Text(l10n.continueWithLocalProject),
             ),
+          PopupMenuItem(
+            value: 'saveTemplate',
+            enabled: !app.ioBusy && !app.showingProposal && !app.readOnly,
+            child: Text(l10n.saveProjectTemplate),
+          ),
           if (!app.readOnly)
             PopupMenuItem(value: 'rename', child: Text(l10n.renameProject)),
           PopupMenuItem(value: 'close', child: Text(l10n.closeActiveProject)),
@@ -2089,6 +2107,25 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     height: interfaceRowHeight(context) - 1,
     child: Row(
       children: [
+        ListenableBuilder(
+          listenable: app.viewport,
+          builder:
+              (_, _) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final forward in [false, true])
+                    _pageButton(
+                      forward ? Icons.arrow_forward : Icons.arrow_back,
+                      forward ? l10n.nextView : l10n.previousView,
+                      app.ioBusy ||
+                              app.showingProposal ||
+                              !app.viewport.canStep(forward, app.project)
+                          ? null
+                          : () => app.stepView(forward: forward),
+                    ),
+                ],
+              ),
+        ),
         _pageButton(
           Icons.chevron_left,
           actionLabel(l10n.previousSheet, EditorCommand.previousSheet),

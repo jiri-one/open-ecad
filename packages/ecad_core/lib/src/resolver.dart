@@ -183,6 +183,7 @@ class ProjectResolver {
     final matches = <WireEndpoint>{};
     for (final sheet
         in sheetId == null ? project.pages : [requireSheet(sheetId)]) {
+      if (forNet && !project.analyses(sheet)) continue;
       for (final device in sheet.devices) {
         if (device.mode != OccurrenceMode.wiring) continue;
         final component = components[device.componentId]!;
@@ -293,6 +294,19 @@ class ProjectResolver {
 
   DeviceOccurrence? mainOccurrence(String componentId) =>
       _mainOccurrences[componentId];
+
+  bool componentInUse(String componentId) =>
+      sheets.values.any(
+        (sheet) => sheet.devices.any((d) => d.componentId == componentId),
+      ) ||
+      layouts.values.any(
+        (layout) =>
+            layout.surfaceComponentId == componentId ||
+            layout.placements.any((p) => p.componentId == componentId),
+      ) ||
+      components.values.any(
+        (c) => c.procurement.includedInComponentId == componentId,
+      );
 
   DeviceOccurrence? schematicOccurrence(
     String componentId, {
@@ -470,11 +484,26 @@ class ConnectivityIndex {
   factory ConnectivityIndex.build(EcadProject project) =>
       _cache[project] ??= ConnectivityIndex._build(project);
 
-  factory ConnectivityIndex._build(EcadProject project) {
+  static final _drawings = Expando<ConnectivityIndex>();
+
+  // Switching a sheet to draft must not bypass connection checks during edits.
+  factory ConnectivityIndex.forEditing(EcadProject project) =>
+      project.sheetProfiles.isEmpty
+          ? ConnectivityIndex.build(project)
+          : _drawings[project] ??= ConnectivityIndex._build(
+            project,
+            includeDrafts: true,
+          );
+
+  factory ConnectivityIndex._build(
+    EcadProject project, {
+    bool includeDrafts = false,
+  }) {
     final resolver = ProjectResolver(project);
     final nodes = <WireEndpoint, ElectricalNode>{};
     final wires = <Wire>[];
     for (final sheet in project.pages) {
+      if (!includeDrafts && !project.analyses(sheet)) continue;
       for (final device in sheet.devices) {
         if (device.mode != OccurrenceMode.wiring) continue;
         for (final port in resolver.ports(device)) {

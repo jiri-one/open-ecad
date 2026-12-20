@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+part of 'model.dart';
+
+typedef _JsonItems =
+    List<Object?> Function<T extends Object>(
+      List<T> values,
+      Map<String, Object?> Function(T) encode,
+    );
+
+List<Object?> _encodeItems<T extends Object>(
+  List<T> values,
+  Map<String, Object?> Function(T) encode,
+) => values.map(encode).toList();
+
+void requireProjectFileSize(EcadProject project) {
+  const limit = ProjectLimits.maxFileBytes;
+  if (_FileSize.estimate.project(project) > limit &&
+      _FileSize.exact.project(project) > limit) {
+    throw const EcadException(
+      Msg.outputExceedsThe128MibFileLimit,
+      code: 'limit_exceeded',
+    );
+  }
+}
+
+class _FileSize {
+  _FileSize(this._exact);
+  static final estimate = _FileSize(false), exact = _FileSize(true);
+  final bool _exact;
+  final _encoder = JsonUtf8Encoder();
+
+  // Drafts share immutable sheets and objects. Weak keys let discarded edits go.
+  final _bytes = Expando<int>();
+
+  int project(EcadProject project) =>
+      _bytes[project] ??= _measure(project._json);
+
+  int _measure(Map<String, Object?> Function(_JsonItems) fields) {
+    var total = 0;
+    List<Object?> items<T extends Object>(
+      List<T> values,
+      Map<String, Object?> Function(T) encode,
+    ) {
+      if (values.isNotEmpty) total += values.length - 1;
+      for (final item in values) {
+        total +=
+            _bytes[item] ??= switch (item) {
+              Sheet page => _measure(
+                (items) => page._json(items, expand: _exact),
+              ),
+              SheetTemplate template => project(template.content),
+              DrawingElement graphic when graphic.imageData.isNotEmpty =>
+                graphic.imageData.length +
+                    _size(encode(item)..['imageData'] = ''),
+              _ => _size(encode(item)),
+            };
+        if (total > ProjectLimits.maxFileBytes) break;
+      }
+      // The envelope contributes the array brackets, the loop includes commas.
+      return const [];
+    }
+
+    final json = fields(items);
+    if (json['document'] case final Map<String, Object?> document) {
+      // Canonical Base64 needs neither escaping nor a second copy.
+      total += (document['data'] as String).length;
+      document['data'] = '';
+    }
+    return total + _size(json);
+  }
+
+  int _size(Object? value) {
+    if (_exact) return _encoder.convert(value).length;
+    return switch (value) {
+      // One UTF-16 code unit needs at most six bytes as a JSON escape.
+      String text => 2 + 6 * text.length,
+      // Reserve fixed keys and numeric fields without encoding sheet metadata.
+      SizeMm _ => 96,
+      StructureContext s => 64 + _size(s.paths),
+      FrameChoice f =>
+        256 +
+            _size(f.templateId) +
+            f.titles.byType.values.fold<int>(0, (n, id) => n + 32 + _size(id)),
+      SheetDocument d => 32 + _size(d.name) + d.encodedLength,
+      MountingView m => 512 + _size(m.layoutId),
+      BomTableSpec r => 96 + _size(r.title) + _size(r.note),
+      Map<Object?, Object?> map => map.entries.fold<int>(
+        2,
+        (n, e) => n + _size(e.key) + 2 + _size(e.value),
+      ),
+      List<Object?> list => list.fold<int>(2, (n, e) => n + 1 + _size(e)),
+      num _ => 32,
+      null || bool _ => 5,
+      _ => _encoder.convert(value).length,
+    };
+  }
+}

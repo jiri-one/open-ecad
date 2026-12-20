@@ -181,6 +181,39 @@ názvu na ruční se počítá jako změna i při shodě textu. Chyba odmítne c
 dávku. Undo i redo zvětšují revizi, aby návrh asistenta nemohl omylem platit po
 návratu ke zdánlivě stejným datům. Historie je paměťová a neukládá se do souboru.
 
+## Listy a šablony
+
+`SheetOrganizer` sestaví z pořadí, vnořených sekcí a pravidel číslování
+jeden příkaz `ArrangeSheets`. Číslo v `Sheet.number` už obsahuje předponu
+sekce. Struktura přístrojů a kód dokumentu zůstávají samostatné. Při zamčení
+listu jádro odmítne i úpravu jeho montážního rozložení přes jiný list. Odemknutí je
+samostatný krok. Historie pohledů zůstává u každého otevřeného dokumentu
+a nemění revizi.
+
+`SheetProfile` určuje název a účast na elektrických kontrolách.
+`ConnectivityIndex.build` vynechává rozpracované listy. Kontroly změn
+zapojení a jejich náhledy používají `ConnectivityIndex.forEditing`, aby
+vyřazení z analýzy neobešlo pravidla pro úpravy vodičů.
+
+`SheetTemplate` obsahuje snímek jediného listu s jeho závislostmi.
+Vnořené šablony odmítne už dekodér. Při vložení se přidělí nová ID kresby
+a kusů včetně nadřazených položek dodávky. `SchematicSelection.prepareCopy`
+přidělí každému pokračovacímu odkazu při kopii celého listu právě jedno nové
+ID. Původní síť tak zůstane oddělená. Při kolizi definic typu listu vznikne
+samostatná definice se stejnou účastí v analýze jako ve snímku. Vložení
+montážní šablony vytvoří nové rozložení se součástmi ze snímku. Duplikace
+pohledu v projektu zachová odkaz na společnou montáž.
+
+Šablony celých projektů ukládá
+`ProjectPersistence` odděleně od
+obnovitelných dokumentů pod předponou `template_`. Při založení vznikne
+nové ID projektu i relace. Zástupné výrazy se vyhodnotí jednou a do šablon
+listů uvnitř projektu se nedosazují. Přiložený dokument se ukládá jako data
+v listu formuláře. Export vykreslí pouze jméno souboru. Před přijetím úpravy
+i při pohybu historií jádro hlídá limit výsledného JSON v UTF-8 včetně snímků
+a příloh. U neměnných částí sdílí mezi revizemi horní odhad velikosti. Přesný
+počet bajtů počítá až při možném překročení limitu a také jej sdílí.
+
 ## Jazyky rozhraní a dokumentace
 
 V nabídce **Nastavení programu → Jazyk a písmo rozhraní…** ukládá

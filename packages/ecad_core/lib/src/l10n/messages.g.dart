@@ -548,9 +548,12 @@ abstract final class Msg {
   static const functionRequiresABoundedName = CoreText._(
     'functionRequiresABoundedName',
   );
-  static const functionTerminalsMustBeDistinctReferencesWithin = CoreText._(
-    'functionTerminalsMustBeDistinctReferencesWithin',
-  );
+  static CoreText functionTerminalLimit(int limit) =>
+      CoreText._('functionTerminalLimit', {'limit': limit});
+  static CoreText unknownFunctionTerminal(String terminalId) =>
+      CoreText._('unknownFunctionTerminal', {'terminalId': terminalId});
+  static CoreText duplicateFunctionTerminal(String terminalId) =>
+      CoreText._('duplicateFunctionTerminal', {'terminalId': terminalId});
   static const aComponentCanHaveOnlyOneMain = CoreText._(
     'aComponentCanHaveOnlyOneMain',
   );
@@ -575,9 +578,20 @@ abstract final class Msg {
   static const terminalIsMissingConnectionPointNames = CoreText._(
     'terminalIsMissingConnectionPointNames',
   );
-  static const everyCataloguePortRequiresExactlyOneBinding = CoreText._(
-    'everyCataloguePortRequiresExactlyOneBinding',
-  );
+  static CoreText missingCatalogueBinding(String portId) =>
+      CoreText._('missingCatalogueBinding', {'portId': portId});
+  static CoreText unknownCataloguePort(String portId, String terminalId) =>
+      CoreText._('unknownCataloguePort', {
+        'portId': portId,
+        'terminalId': terminalId,
+      });
+  static CoreText inconsistentFeedthroughBinding(
+    String portId,
+    String terminalId,
+  ) => CoreText._('inconsistentFeedthroughBinding', {
+    'portId': portId,
+    'terminalId': terminalId,
+  });
   static const blockDimensionsMustBePositive = CoreText._(
     'blockDimensionsMustBePositive',
   );
@@ -589,9 +603,13 @@ abstract final class Msg {
   );
   static const schemaLabels = CoreText._('schemaLabels');
   static const invalidLabelAnchor = CoreText._('invalidLabelAnchor');
-  static const portsMustReferenceTerminalsOfTheSelected = CoreText._(
-    'portsMustReferenceTerminalsOfTheSelected',
-  );
+  static CoreText invalidFunctionPortBinding(
+    String portId,
+    String terminalId,
+  ) => CoreText._('invalidFunctionPortBinding', {
+    'portId': portId,
+    'terminalId': terminalId,
+  });
   static const sheetStructureOrDocumentCodeIsInvalid = CoreText._(
     'sheetStructureOrDocumentCodeIsInvalid',
   );
@@ -1054,6 +1072,37 @@ abstract final class Msg {
     'continuationMissingOutgoing',
   );
   static const invalidWireCrossSection = CoreText._('invalidWireCrossSection');
+  static const lockedSheetEdit = CoreText._('lockedSheetEdit');
+  static const pageNumberTooLong = CoreText._('pageNumberTooLong');
+  static const invalidSheetSection = CoreText._('invalidSheetSection');
+  static const invalidPageSeparator = CoreText._('invalidPageSeparator');
+  static const invalidSectionNumber = CoreText._('invalidSectionNumber');
+  static const invalidNumberingStep = CoreText._('invalidNumberingStep');
+  static const schemaSheetSection = CoreText._('schemaSheetSection');
+  static const schemaSheetPosition = CoreText._('schemaSheetPosition');
+  static const invalidSheetTemplate = CoreText._('invalidSheetTemplate');
+  static const invalidProjectTemplate = CoreText._('invalidProjectTemplate');
+  static const templateTitleSheet = CoreText._('templateTitleSheet');
+  static const templateMachine = CoreText._('templateMachine');
+  static const templateBoard = CoreText._('templateBoard');
+  static const templatePower = CoreText._('templatePower');
+  static const templateControl = CoreText._('templateControl');
+  static const templateFormPortrait = CoreText._('templateFormPortrait');
+  static const templateDiagramLandscape = CoreText._(
+    'templateDiagramLandscape',
+  );
+  static const invalidSheetDocument = CoreText._('invalidSheetDocument');
+  static const schemaSheetDocument = CoreText._('schemaSheetDocument');
+  static const invalidSheetProfile = CoreText._('invalidSheetProfile');
+  static const schemaSheetProfile = CoreText._('schemaSheetProfile');
+  static const templateSignals = CoreText._('templateSignals');
+  static const templateRatings = CoreText._('templateRatings');
+  static const templateVoltage = CoreText._('templateVoltage');
+  static const templateCurrent = CoreText._('templateCurrent');
+  static const templateFrequency = CoreText._('templateFrequency');
+  static const templateIcc = CoreText._('templateIcc');
+  static const templateRatingInvalid = CoreText._('templateRatingInvalid');
+  static const templateBoardLocation = CoreText._('templateBoardLocation');
 }
 
 const _messages = {
@@ -1391,8 +1440,10 @@ const _messages = {
     'terminalDesignationsMustBeUniqueWithinA':
         "Označení vývodů musí být v rámci komponenty jedinečná.",
     'functionRequiresABoundedName': "Vyplňte název funkce v povolené délce.",
-    'functionTerminalsMustBeDistinctReferencesWithin':
-        "Funkce musí odkazovat na různé vývody své komponenty.",
+    'functionTerminalLimit': "Funkce může odkazovat nejvýše na {limit} vývodů.",
+    'unknownFunctionTerminal': "Vývod {terminalId} nepatří této komponentě.",
+    'duplicateFunctionTerminal':
+        "Funkce odkazuje na vývod {terminalId} vícekrát.",
     'aComponentCanHaveOnlyOneMain':
         "Komponenta může mít jen jednu hlavní funkci.",
     'occurrenceRequiresAFinitePositionAndA':
@@ -1409,8 +1460,11 @@ const _messages = {
         "Pro logické značky použijte pokračovací odkaz.",
     'terminalIsMissingConnectionPointNames':
         "Chybí názvy přípojných bodů svorky.",
-    'everyCataloguePortRequiresExactlyOneBinding':
-        "Každý port katalogové značky vyžaduje právě jednu vazbu.",
+    'missingCatalogueBinding': "Port {portId} nemá přiřazený vývod.",
+    'unknownCataloguePort':
+        "Vývod {terminalId} je přiřazen neznámému portu {portId}.",
+    'inconsistentFeedthroughBinding':
+        "Port {portId} používá vývod {terminalId}. Všechny porty průchozí svorky musí sdílet jeden vývod.",
     'blockDimensionsMustBePositive': "Rozměry bloku musí být kladné.",
     'blockPortIdsMustBeDistinctValid':
         "ID portů bloku musí být různá platná místní ID.",
@@ -1418,8 +1472,8 @@ const _messages = {
         "Vývody téže svorky musí mít různé polohy uvnitř hrany.",
     'schemaLabels': "popisy značky",
     'invalidLabelAnchor': "Zkontrolujte polohu popisu a vybraný vývod.",
-    'portsMustReferenceTerminalsOfTheSelected':
-        "Porty musí odkazovat na vývody vybrané funkce.",
+    'invalidFunctionPortBinding':
+        "Port {portId} odkazuje na vývod {terminalId}, který nepatří vybrané funkci.",
     'sheetStructureOrDocumentCodeIsInvalid':
         "Neplatná struktura listu nebo kód dokumentu.",
     'sheetAndPaperSizesMustBePositive':
@@ -1762,6 +1816,44 @@ const _messages = {
         "Na předchozím listu řetězu chybí odchozí značka.",
     'invalidWireCrossSection':
         "Průřez vodiče musí být kladná konečná hodnota v mezích dokumentu.",
+    'lockedSheetEdit': "Před úpravou nebo smazáním list odemkněte.",
+    'pageNumberTooLong':
+        "Další číslo listu je příliš dlouhé. Nejdřív listy přečíslujte.",
+    'invalidSheetSection':
+        "Zadejte jedinečné číslo sekce z písmen nebo číslic a platnou nadřazenou sekci.",
+    'invalidPageSeparator':
+        "Jako oddělovač použijte tečku, pomlčku, podtržítko nebo žádný znak.",
+    'invalidSectionNumber':
+        "Číslo listu musí začínat předponou sekce a obsahovat místní číslo.",
+    'invalidNumberingStep':
+        "Počáteční číslo a krok musí být celá kladná čísla do 1 000 000.",
+    'schemaSheetSection': "sekce listů",
+    'schemaSheetPosition': "pořadí listu",
+    'invalidSheetTemplate':
+        "Zadejte jedinečný název šablony a jeden odemčený list bez vnořených šablon.",
+    'invalidProjectTemplate':
+        "Zadejte platný název šablony a vyplňte každý parametr právě jednou.",
+    'templateTitleSheet': "Titulní list",
+    'templateMachine': "Stroj",
+    'templateBoard': "Rozváděč",
+    'templatePower': "Silový obvod",
+    'templateControl': "Ovládací obvod",
+    'templateFormPortrait': "Formulář · A4 na výšku",
+    'templateDiagramLandscape': "Schéma · A3 na šířku",
+    'invalidSheetDocument':
+        "Vyberte dokument s platným názvem o velikosti nejvýše 16 MiB.",
+    'schemaSheetDocument': "přiložený dokument",
+    'invalidSheetProfile':
+        "Zvolte jedinečný název typu a odpovídající základní typ. List určený jen pro grafiku nemůže obsahovat elektrické objekty.",
+    'schemaSheetProfile': "vlastní typ listu",
+    'templateSignals': "Signály",
+    'templateRatings': "Jmenovité údaje rozváděče",
+    'templateVoltage': "Jmenovité napětí (V)",
+    'templateCurrent': "Jmenovitý proud (A)",
+    'templateFrequency': "Jmenovitý kmitočet (Hz)",
+    'templateIcc': "Jmenovitý podmíněný zkratový proud (kA)",
+    'templateRatingInvalid': "Pro každý jmenovitý údaj zadejte kladné číslo.",
+    'templateBoardLocation': "+DB1",
   },
   'en': {
     'lockedDrawingLayer':
@@ -2101,8 +2193,12 @@ const _messages = {
     'terminalDesignationsMustBeUniqueWithinA':
         "Terminal designations must be unique within a component.",
     'functionRequiresABoundedName': "Function requires a bounded name.",
-    'functionTerminalsMustBeDistinctReferencesWithin':
-        "Function terminals must be distinct references within their component.",
+    'functionTerminalLimit':
+        "A function can reference at most {limit} terminals.",
+    'unknownFunctionTerminal':
+        "Terminal {terminalId} does not belong to this component.",
+    'duplicateFunctionTerminal':
+        "The function refers to terminal {terminalId} more than once.",
     'aComponentCanHaveOnlyOneMain':
         "A component can have only one main function.",
     'occurrenceRequiresAFinitePositionAndA':
@@ -2119,8 +2215,11 @@ const _messages = {
         "Use a continuation marker for logical symbols.",
     'terminalIsMissingConnectionPointNames':
         "Terminal is missing connection point names.",
-    'everyCataloguePortRequiresExactlyOneBinding':
-        "Every catalogue port requires exactly one binding.",
+    'missingCatalogueBinding': "Port {portId} has no terminal assignment.",
+    'unknownCataloguePort':
+        "Terminal {terminalId} is assigned to unknown port {portId}.",
+    'inconsistentFeedthroughBinding':
+        "Port {portId} uses terminal {terminalId}. All feed-through ports must share one terminal.",
     'blockDimensionsMustBePositive': "Block dimensions must be positive.",
     'blockPortIdsMustBeDistinctValid':
         "Block port IDs must be distinct valid local identifiers.",
@@ -2128,8 +2227,8 @@ const _messages = {
         "Ports of the same terminal need distinct positions inside an edge.",
     'schemaLabels': "symbol labels",
     'invalidLabelAnchor': "Check the label position and the selected pin.",
-    'portsMustReferenceTerminalsOfTheSelected':
-        "Ports must reference terminals of the selected function.",
+    'invalidFunctionPortBinding':
+        "Port {portId} refers to terminal {terminalId} outside the selected function.",
     'sheetStructureOrDocumentCodeIsInvalid':
         "Sheet structure or document code is invalid.",
     'sheetAndPaperSizesMustBePositive':
@@ -2464,6 +2563,43 @@ const _messages = {
         "The previous sheet in the chain has no outgoing marker.",
     'invalidWireCrossSection':
         "Wire cross-section must be a positive, finite value within the document limits.",
+    'lockedSheetEdit': "Unlock the sheet before editing or deleting it.",
+    'pageNumberTooLong':
+        "The next sheet number is too long. Renumber the sheets first.",
+    'invalidSheetSection':
+        "Provide a unique section number with letters or digits and a valid parent.",
+    'invalidPageSeparator': "Use a dot, dash, underscore or no separator.",
+    'invalidSectionNumber':
+        "The sheet number must start with the section prefix and include a local number.",
+    'invalidNumberingStep':
+        "The starting number and increment must be positive integers up to 1,000,000.",
+    'schemaSheetSection': "sheet section",
+    'schemaSheetPosition': "sheet position",
+    'invalidSheetTemplate':
+        "Use a unique template name and one unlocked sheet without nested templates.",
+    'invalidProjectTemplate':
+        "Enter a valid template name and fill in each parameter once.",
+    'templateTitleSheet': "Title sheet",
+    'templateMachine': "Machine",
+    'templateBoard': "Distribution board",
+    'templatePower': "Power circuit",
+    'templateControl': "Control circuit",
+    'templateFormPortrait': "Form · A4 portrait",
+    'templateDiagramLandscape': "Schematic · A3 landscape",
+    'invalidSheetDocument':
+        "Choose a document up to 16 MiB with a valid file name.",
+    'schemaSheetDocument': "attached document",
+    'invalidSheetProfile':
+        "Choose a unique type name and a matching base type. A graphics-only sheet cannot contain electrical objects.",
+    'schemaSheetProfile': "custom sheet type",
+    'templateSignals': "Signals",
+    'templateRatings': "Assembly ratings",
+    'templateVoltage': "Rated voltage (V)",
+    'templateCurrent': "Rated current (A)",
+    'templateFrequency': "Rated frequency (Hz)",
+    'templateIcc': "Rated conditional short-circuit current (kA)",
+    'templateRatingInvalid': "Enter a positive number for each rating.",
+    'templateBoardLocation': "+DB1",
   },
 };
 const _symbols = {

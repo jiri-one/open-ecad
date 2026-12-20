@@ -478,6 +478,49 @@ filtr. Pokud je cílový list otevřený, přepnou na jeho záložku. Jinak pou�
 aktuální záložku. Na obou koncích se zastaví. Při psaní a tažení listy
 nepřepínají.
 
+### Pořadí, sekce a pohledy
+
+V nabídce listu přidáte podlist, vytvoříte kopii listu, přesunete ho, zamknete
+nebo smažete. Kopie získá nová ID objektů a označení kusů. Při kopírování listu
+nebo vložení šablony dostanou značky se společným pokračovacím odkazem nový
+společný odkaz. Zkopírovaný obvod zůstane oddělený od původního. Každou úpravu
+listu vrátíte jedním krokem. Před změnou kresby, čísla nebo sdíleného montážního
+rozložení list odemkněte.
+
+V nabídce složky projektu zvolte **Pořadí dokumentu**. Listy a sekce můžete
+přetahovat. Přetažením na sekci přesunete položku dovnitř, přetažením na
+položku stejné úrovně ji zařadíte před ni. V dialogu **Přesunout sekci…** lze
+vybrat rodiče i pozici klávesnicí. **Nová sekce…** funguje i uvnitř
+sekce. Při odstranění sekce se její obsah přesune do nadřazené sekce.
+V nabídce **Číslování listů…** nastavíte oddělovač, počáteční číslo a krok.
+Můžete zachovat přípony podlistů, začínat číslování v každé struktuře znovu
+a přečíslovat sekce na každé úrovni.
+
+Tlačítka **Předchozí pohled** a **Následující pohled** vedle záložek obnoví
+list, přiblížení i střed zobrazení. Každý projekt si pamatuje až 50 pohledů
+odděleně od historie úprav.
+
+### Opakované použití výkresů
+
+- V nabídce listu zvolte **Uložit jako šablonu listu…**. V nabídce složky
+  projektu pod **Šablony listů…** najdete uložené listy i vestavěné formáty
+  papíru. Vložením šablony přidáte list do aktuální sekce a zachováte
+  jeho nastavení elektrických kontrol. Z montážní šablony vznikne samostatné
+  rozložení s uloženými součástmi a jejich polohami.
+- Příkaz **Soubor → Uložit jako šablonu projektu…** uloží celý výkres místně.
+  V názvech listů, textech kresby a polích dokumentu použijte `${PROJECT}` pro
+  název nového projektu a třeba `${LINE}` pro hodnotu zadávanou při založení.
+  Volbou **Soubor → Nový projekt ze šablony…** založíte samostatný projekt
+  s odemčenými listy a novým datem vydání. Šablona rozváděče vypíše zadané
+  jmenovité údaje do samostatného formuláře.
+- Přes **Vlastní typ listu…** můžete typ pojmenovat a vynechat rozpracované
+  listy z elektrických kontrol a sítí. Jejich kresby a kusy v projektu zůstanou.
+- **Vložit dokument jako list…** v nabídce složky projektu přiloží soubor PDF,
+  TXT, CSV, DOCX, XLSX, ODT nebo ODS do velikosti 16 MiB. Na listu i v exportech
+  výkresu uvidíte název souboru. V nabídce listu můžete dokument nahradit nebo
+  uložit jeho kopii. Každý snímek ukládá vlastní kopii přílohy. Celý projekt
+  včetně šablon listů se musí vejít do 128 MiB.
+
 ### Hledání listů
 
 Hledejte podle názvu či typu nebo vedle vyhledávacího pole otevřete **Filtr

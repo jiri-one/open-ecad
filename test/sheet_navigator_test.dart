@@ -185,6 +185,49 @@ void main() {
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets(
+    'a deep section and its drag handle leave the full sheet title reachable',
+    (tester) async {
+      final sheet = Sheet(
+        id: 's',
+        name: 'Control wiring',
+        sectionId: 'level7',
+        number: '1.1.1.1.1.1.1.1',
+      );
+      final controller = EditorController(
+        initialProject: EcadProject(
+          id: 'p',
+          name: 'P',
+          pages: [sheet],
+          sections: [
+            for (var i = 1; i <= 7; i++)
+              SheetSection(
+                id: 'level$i',
+                parentId: i == 1 ? '' : 'level${i - 1}',
+                name: 'Section $i',
+                number: '1',
+              ),
+          ],
+        ),
+        persistence: MemoryPersistence(),
+      );
+      addTearDown(controller.dispose);
+      await _pumpNavigator(tester, controller, width: 220);
+      _expectSingleLine(tester, sheet);
+      final width = _horizontalController(tester).position.maxScrollExtent;
+      controller.showDocumentOrder(false);
+      await tester.pumpAndSettle();
+      _expectSingleLine(tester, sheet);
+      expect(
+        _horizontalController(tester).position.maxScrollExtent,
+        lessThan(width),
+      );
+      controller.showDocumentOrder(true);
+      await tester.pumpAndSettle();
+      _expectSingleLine(tester, sheet);
+    },
+  );
+
   testWidgets('4000 grouped sheets stay lazy and the last sheet is reachable', (
     tester,
   ) async {
