@@ -208,29 +208,29 @@ class _FindingsPanelState extends State<FindingsPanel> {
           ),
         ),
         const SizedBox(width: 8),
-        Semantics(
+        MergeSemantics(
           key: const ValueKey('findings-sheet'),
-          container: true,
-          excludeSemantics: true,
-          label: l10n.onlyCurrentSheet,
-          checked: _onlyCurrentSheet,
-          onTap: _toggleSheet,
-          child: InkWell(
-            onTap: _toggleSheet,
-            child: Row(
-              children: [
-                ExcludeFocus(
-                  child: Checkbox(
-                    value: _onlyCurrentSheet,
-                    visualDensity: VisualDensity.compact,
-                    onChanged: (_) => _toggleSheet,
+          child: Semantics(
+            checked: _onlyCurrentSheet,
+            child: InkWell(
+              onTap: _toggleSheet,
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: ExcludeFocus(
+                      child: Checkbox(
+                        value: _onlyCurrentSheet,
+                        visualDensity: VisualDensity.compact,
+                        onChanged: (_) => _toggleSheet(),
+                      ),
+                    ),
                   ),
-                ),
-                Text(
-                  l10n.onlyCurrentSheet,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ],
+                  Text(
+                    l10n.onlyCurrentSheet,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

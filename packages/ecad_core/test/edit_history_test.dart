@@ -71,7 +71,32 @@ void _expectRejected(
   expect(engine.redoLabel, redo.firstOrNull?.$1);
 }
 
+class _Paper extends SizeMm {
+  _Paper() : super(width: 420, height: 297);
+  int serializations = 0;
+  @override
+  Map<String, Object?> toJson() {
+    serializations++;
+    return super.toJson();
+  }
+}
+
 void main() {
+  test(
+    'a removed wire suffices to detect a change without serializing sheet metadata',
+    () {
+      final demo = DemoProject.create();
+      final paper = _Paper();
+      final first = demo.pages.first.copyWith(paperSizeMm: paper);
+      final project = demo.copyWith(pages: [first, ...demo.pages.skip(1)]);
+      final engine = ProjectEngine(project);
+      paper.serializations = 0;
+      engine.execute([DeleteWire(first.id, first.wires.first.id)]);
+      expect(engine.project.revision, project.revision + 1);
+      expect(paper.serializations, 0);
+    },
+  );
+
   test('an unchanged transaction preserves revision, undo and redo', () {
     final engine = _engine();
     _editABC(engine);

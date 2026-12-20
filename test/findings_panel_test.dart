@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:async';
-import 'dart:ui' show CheckedState, SemanticsAction;
+import 'dart:ui' show CheckedState, SemanticsAction, Tristate;
+
+import 'package:flutter/services.dart';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -295,6 +297,45 @@ void main() {
       }
     });
   }
+
+  testWidgets(
+    'sheet filter exposes keyboard focus and the space action on the same node',
+    (tester) async {
+      final app = await _mount(tester, _empty().copyWith(articles: [_article]));
+      app.showDiagnostics();
+      await tester.pumpAndSettle();
+      final finder = _key('findings-sheet');
+      final focus = Focus.of(
+        tester.element(
+          find.descendant(
+            of: finder,
+            matching: find.text(l10n.onlyCurrentSheet),
+          ),
+        ),
+      );
+      focus.requestFocus();
+      await tester.pumpAndSettle();
+      expect(focus.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      final node = tester.getSemantics(finder);
+      final data = node.getSemanticsData();
+      expect(node.childrenCount, 0);
+      expect(data.label, l10n.onlyCurrentSheet);
+      expect(data.flagsCollection.isChecked, CheckedState.isTrue);
+      expect(data.flagsCollection.isFocused, Tristate.isTrue);
+      focus.unfocus();
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSemantics(finder)
+            .getSemanticsData()
+            .flagsCollection
+            .isFocused,
+        Tristate.isFalse,
+      );
+    },
+  );
 
   testWidgets('a drag refreshes findings only after confirmation', (
     tester,

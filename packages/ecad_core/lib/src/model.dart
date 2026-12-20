@@ -563,6 +563,9 @@ class Sheet {
   );
 
   bool _sameContent(Sheet other) =>
+      wires.length == other.wires.length &&
+      devices.length == other.devices.length &&
+      graphics.length == other.graphics.length &&
       _sameJson(_metadata(), other._metadata()) &&
       _sameItems(devices, other.devices, (d) => d.toJson()) &&
       _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
@@ -863,19 +866,14 @@ class EcadProject {
 
   bool sameContent(EcadProject other) {
     if (identical(this, other)) return true;
-    if (pages.length != other.pages.length ||
-        !_sameJson(_metadata(), other._metadata()))
-      return false;
+    if (pages.length != other.pages.length) return false;
     for (var i = 0; i < pages.length; i++) {
       if (!identical(pages[i], other.pages[i]) &&
           !pages[i]._sameContent(other.pages[i]))
         return false;
     }
-    return _sameItems(
-          frameTemplates,
-          other.frameTemplates,
-          (t) => t.toJson(),
-        ) &&
+    return _sameJson(_metadata(), other._metadata()) &&
+        _sameItems(frameTemplates, other.frameTemplates, (t) => t.toJson()) &&
         _sameItems(articles, other.articles, (a) => a.toJson()) &&
         _sameItems(components, other.components, (c) => c.toJson()) &&
         _sameItems(
