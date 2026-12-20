@@ -241,6 +241,8 @@ void main() {
     expect(find.text('Cívky a relé'), findsWidgets);
     for (final (filter, breaker, disconnector, poles) in [
       ('1P', DeviceKind.breaker, DeviceKind.disconnector, '1P'),
+      ('2P', DeviceKind.cb2, DeviceKind.isol2, '2P'),
+      ('4P', DeviceKind.cb4, DeviceKind.isol4, '4P'),
       (
         '3P',
         DeviceKind.threePoleBreaker,

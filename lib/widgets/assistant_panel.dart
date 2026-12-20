@@ -432,6 +432,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     ),
     UpdateDevice() => l10n.editOccurrence,
     UpdateDevices() => l10n.editDevices,
+    ReplaceSymbols() => l10n.symbolReplaced,
     AddWire() => l10n.connectPoints,
     DeleteWire() => l10n.removeWire,
     AddSheet(:final sheet) => l10n.addSheetWithDetails(sheet.name),

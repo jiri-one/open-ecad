@@ -212,6 +212,7 @@ For a structurally valid project, use these additional tools.
 | What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
+| Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId` and `ids`. |
 | Where does a connection continue? | `list_continuations` accepts a `linkId` or a `fromMarkerId` to find the other markers on that link. |
 | Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
 
@@ -261,9 +262,17 @@ and the [2025-11-25 handshake](https://modelcontextprotocol.io/specification/202
 
 ## Symbols and terminals
 
-In **Symbols**, choose a category or search by name or key. Czech searches
-ignore accents. Try `RCD` or `circuit breaker 3P`. The **1P** and **3P**
-filters show single-pole and three-pole variants.
+In **Symbols**, choose a category or search by name, function or key. Czech
+searches ignore accents. Try `RCD` or `circuit breaker 3P`. Choose **1P** to
+**4P** to filter by pole count. The filter icon in the search field shows
+only symbols used in the project, with their counts across all sheets.
+
+Select one or more devices on a sheet and choose **Properties → Replace symbol…**.
+The picker offers compatible library symbols with the same number of connection
+points. The component, function and terminal names stay the same. Wires and
+labels follow the connection points in order. A lost automatic alignment
+becomes a routed wire. If a replacement would create another connection or
+block a route, the edit is rejected. Undo restores the whole selection in one step.
 
 Symbols snap to a 10-unit grid. Zooming out hides some grid points. The editor
 reserves space for symbols, pin numbers, labels and wires. Labels can move when

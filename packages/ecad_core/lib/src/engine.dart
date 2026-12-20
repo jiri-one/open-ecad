@@ -7,6 +7,7 @@ import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'routing.dart';
+import 'symbol_replacement.dart';
 import 'transaction_checks.dart';
 import 'validation.dart';
 import 'wire_insertion.dart';
@@ -98,6 +99,7 @@ class ProjectEngine {
       commands,
       draft.cornerCuts,
       draft.wireSplits,
+      draft.renamedPorts,
     );
     // Nothing observable changes until every command and the final graph pass.
     _undo.add(_HistoryEntry(_project, renderLabel ?? () => label));
@@ -188,6 +190,7 @@ class _Draft {
   final List<Sheet> _pages;
   final cornerCuts = <CornerCut>[];
   final wireSplits = <WireSplit>[];
+  final renamedPorts = <String, Map<String, String>>{};
 
   // A repeated sheet ID addresses its first sheet until validation rejects it.
   final _pageIndex = <String, int>{};
@@ -385,6 +388,15 @@ class _Draft {
         sheet.changeDevices(
           positions.keys,
           (device) => device.copyWith(position: positions[device.id]),
+        );
+      case ReplaceSymbols():
+        final sheet = _sheet(command.sheetId);
+        _requireDevices(sheet.devices, command.ids);
+        final changed = replaceSymbols(sheet.build(), command, renamedPorts);
+        _edited[_pageIndex[command.sheetId]!] = _SheetDraft(
+          changed,
+          cornerCuts,
+          batch,
         );
       case MirrorDevices():
         final sheet = _sheet(command.sheetId);

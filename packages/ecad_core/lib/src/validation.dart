@@ -600,6 +600,13 @@ class _Validation {
     }
     for (final function in electrical.functions) {
       id(function.id);
+      if (function.missingSymbol case final missing?) {
+        add(
+          'missing_symbol',
+          Msg.missingCatalogSymbol(missing),
+          componentId: c.id,
+        );
+      }
       if (!text(function.name, 200, required: true))
         add(
           'invalid_metadata',
@@ -673,6 +680,16 @@ class _Validation {
             deviceId: d.id,
           );
         }
+      case BuiltinSymbolSpec(resolvedKind: null, :final kindName):
+        add(
+          'missing_symbol',
+          Msg.missingCatalogSymbol(kindName),
+          sheetId: sheet.id,
+          deviceId: d.id,
+          componentId: d.componentId,
+          position: d.position,
+        );
+        return;
       case BuiltinSymbolSpec(:final kind, bindings: final map):
         final definition = definitionFor(kind);
         if (definition.isLogical)
@@ -906,6 +923,9 @@ class _Validation {
                 Msg.referenceOccurrencesCannotAcceptWires,
                 wireId: w.id,
               );
+            } else if (device.symbol is BuiltinSymbolSpec &&
+                device.kind == null) {
+              continue;
             } else if (geometryFor(device).portById(portId) == null) {
               add(
                 'invalid_port',

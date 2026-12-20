@@ -9,6 +9,7 @@ import 'model.dart';
 import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
+import 'symbol_replacement.dart';
 import 'wire_insertion.dart';
 
 void checkSchematicChanges(
@@ -17,6 +18,7 @@ void checkSchematicChanges(
   List<EcadCommand> commands,
   List<CornerCut> cuts,
   List<WireSplit> splits,
+  Map<String, Map<String, String>> renamedPorts,
 ) {
   // Two explicit corner commands can hide a crossing from each other.
   if (cuts.length > 1) throw _split;
@@ -46,9 +48,9 @@ void checkSchematicChanges(
     if (sheet.wires.length > 1) _checkConnections(previous, sheet);
     if (sheet.devices.length > 1) _checkBodies(previous, sheet);
     if (sheet.corners.length > 1) _checkCorners(previous, sheet);
-    _checkRoutes(previous, sheet, cut);
+    _checkRoutes(previous, sheet, cut, renamedPorts);
   }
-  if (changed) _checkNets(before, after, commands, cut, splits);
+  if (changed) _checkNets(before, after, commands, cut, splits, renamedPorts);
 }
 
 void _checkDrawingLocks(Sheet before, Sheet after) {
@@ -82,15 +84,36 @@ void _checkDrawingLocks(Sheet before, Sheet after) {
   }
 }
 
-void _checkRoutes(Sheet? previous, Sheet sheet, CornerCut? cut) {
+void _checkRoutes(
+  Sheet? previous,
+  Sheet sheet,
+  CornerCut? cut,
+  Map<String, Map<String, String>> renamedPorts,
+) {
   if (sheet.wires.isEmpty) return;
   final old = {
     for (final wire in previous?.wires ?? const <Wire>[]) wire.id: wire,
   };
   final routing = SheetRouting(sheet);
+  final replaced =
+      renamedPorts.isNotEmpty &&
+      sheet.devices.any((d) => renamedPorts.containsKey(d.id));
   for (final wire in sheet.wires) {
     final original = old[wire.id];
-    if (original != null && _sameEnds(original, wire)) continue;
+    if (original != null &&
+        _sameEnds(original, wire) &&
+        !renamedPorts.containsKey(wire.from.ownerId) &&
+        !renamedPorts.containsKey(wire.to.ownerId)) {
+      // A wider replacement can obstruct a wire between two other devices.
+      if (replaced) {
+        final conflict = routing.route(wire).conflict;
+        if (conflict != null &&
+            SheetRouting(previous!).route(original).conflict == null) {
+          throw noRouteAt(conflict);
+        }
+      }
+      continue;
+    }
     // A cut arm can end exactly on the port it retains.
     final branch = cut?.branches.contains(wire) ?? false;
     for (final (end, other) in [(wire.from, wire.to), (wire.to, wire.from)]) {
@@ -114,8 +137,25 @@ void _checkNets(
   List<EcadCommand> commands,
   CornerCut? cut,
   List<WireSplit> splits,
+  Map<String, Map<String, String>> renamedPorts,
 ) {
-  final old = ConnectivityIndex.build(before);
+  final original = ConnectivityIndex.build(before);
+  // A symbol can give the same physical terminal a different port name.
+  WireEndpoint rename(WireEndpoint ref) => remapPort(ref, renamedPorts);
+  final old =
+      renamedPorts.isEmpty
+          ? original
+          : ConnectivityIndex.fromWiring(
+            original.resolver,
+            {
+              for (final e in original.portNodes.entries)
+                rename(e.key): e.value,
+            },
+            [
+              for (final w in original.wires)
+                w.copyWith(from: rename(w.from), to: rename(w.to)),
+            ],
+          );
   if (old.portNodes.isEmpty && splits.isEmpty) return;
   final current = ConnectivityIndex.build(after);
   final originalPorts = old.portNodes.keys;

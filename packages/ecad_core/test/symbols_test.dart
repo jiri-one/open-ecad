@@ -13,6 +13,15 @@ void main() {
     for (final d in catalog) {
       final key = d.kind.key;
       expect(key, isNotEmpty);
+      expect(SymbolCatalog.byKey(key), same(d));
+      for (final language in Languages.supported) {
+        expect(
+          d.function.text.render(language).trim(),
+          isNotEmpty,
+          reason: key,
+        );
+        expect(d.labelFor(language).trim(), isNotEmpty, reason: key);
+      }
       expect(d.label.trim(), isNotEmpty, reason: key);
       expect(d.category.label.trim(), isNotEmpty, reason: key);
       expect(d.isLogical ? d.defaultLabel : d.prefix, isNotEmpty, reason: key);
@@ -156,6 +165,140 @@ void main() {
           );
         }
       }
+    }
+  });
+
+  test('pole pairs number both sides and distinguish switched neutrals', () {
+    for (final d in SymbolCatalog.definitions) {
+      final n = d.poles;
+      if (n == null) {
+        expect(d.overcurrentPoles, 0, reason: d.kind.key);
+        expect(d.polePairs, isEmpty);
+        continue;
+      }
+      expect(d.ports, hasLength(n * 2), reason: d.kind.key);
+      expect(d.polePairs, hasLength(n), reason: d.kind.key);
+      for (final (i, (a, b)) in d.polePairs.indexed) {
+        final neutral = i == n - 1 && d.switchedNeutral;
+        expect(
+          (a.label, b.label),
+          neutral ? ('N', "N'") : ('${2 * i + 1}', '${2 * i + 2}'),
+          reason: d.kind.key,
+        );
+        expect(a.position.x, b.position.x, reason: d.kind.key);
+        expect(a.position.y, lessThan(b.position.y), reason: d.kind.key);
+      }
+    }
+    for (final (kind, function, ports) in [
+      (DeviceKind.cb3Tm, SymbolFunction.breaker, 6),
+      (DeviceKind.coOn, SymbolFunction.changeover, 3),
+      (DeviceKind.trafo3Yyd, SymbolFunction.transformer, 9),
+      (DeviceKind.estopTurnNc, SymbolFunction.pushbuttonNc, 2),
+    ]) {
+      expect(definitionFor(kind).function, function);
+      expect(definitionFor(kind).ports, hasLength(ports));
+    }
+  });
+
+  test(
+    'breaker crosses mark the protected poles and leave switched neutral clear',
+    () {
+      for (final (kind, count, neutral) in [
+        (DeviceKind.cb4Tm, 4, false),
+        (DeviceKind.rcbo1n, 1, true),
+        (DeviceKind.rcbo2, 2, false),
+        (DeviceKind.rcbo3n, 3, true),
+        (DeviceKind.rcbo4, 4, false),
+      ]) {
+        final d = definitionFor(kind);
+        expect(d.overcurrentPoles, count);
+        expect(d.switchedNeutral, neutral);
+        if (kind != DeviceKind.cb4Tm) {
+          expect(d.function, SymbolFunction.rcbo);
+          expect(
+            d.graphics.whereType<SymbolText>().map((g) => g.text),
+            containsAll(['IΔ', 'I>']),
+          );
+        }
+        final crosses = <double>[
+          for (final path in d.graphics.whereType<SymbolPath>())
+            if (path.points case [
+              Vec2(x: final x, y: -3.25),
+              Vec2(x: final end, y: -6.75),
+            ] when (end - x - 3.5).abs() < 1e-6)
+              (end + x) / 2,
+        ];
+        expect(
+          crosses,
+          unorderedEquals(
+            d.ports.take(count).map((p) => closeTo(p.position.x, 1e-6)),
+          ),
+          reason: kind.key,
+        );
+      }
+      final main = createBuiltinComponent(
+        componentId: 'main',
+        deviceId: 'switch',
+        kind: DeviceKind.swdisc4Turn,
+        designation: '-Q1',
+        position: const Vec2(200, 150),
+      );
+      final project = EcadProject(
+        id: 'p',
+        name: 'Test',
+        components: [main.component],
+        pages: [
+          Sheet(id: 's', number: '1', name: 'Test', devices: [main.device]),
+        ],
+      );
+      final saved = EcadProject.fromJson(
+        jsonDecode(jsonEncode(project.toJson())),
+      );
+      final d = definitionFor(saved.pages.single.devices.single.kind!);
+      expect(d.function, SymbolFunction.disconnector);
+      expect(d.switchedNeutral, isTrue);
+      expect(d.poles, 4);
+      expect(d.overcurrentPoles, 0);
+      expect(
+        saved.components.single.electrical!.functions.single.terminalIds,
+        hasLength(8),
+      );
+    },
+  );
+
+  test('push, pull and rotary operators have distinct actuators', () {
+    bool line(DeviceKind kind, Vec2 a, Vec2 b) => definitionFor(
+      kind,
+    ).graphics.whereType<SymbolPath>().any(
+      (p) => p.points.length == 2 && p.points.first == a && p.points.last == b,
+    );
+    for (final kind in [
+      DeviceKind.pushbuttonNo,
+      DeviceKind.pushbuttonNc,
+      DeviceKind.pbNoM,
+      DeviceKind.pullNo,
+      DeviceKind.pullNcM,
+    ]) {
+      final push = kind != DeviceKind.pullNo && kind != DeviceKind.pullNcM;
+      final x = push ? -15.0 : -12.5;
+      expect(
+        line(kind, Vec2(x, -3.75), Vec2(x, 3.75)),
+        isTrue,
+        reason: kind.key,
+      );
+    }
+    for (final kind in [
+      DeviceKind.swdisc2Turn,
+      DeviceKind.swdisc4Turn,
+      DeviceKind.swdisc4,
+      DeviceKind.isol4Lock,
+    ]) {
+      final x = definitionFor(kind).ports.first.position.x - 12.5;
+      expect(
+        line(kind, Vec2(x, -3.75), Vec2(x + 2.5, -3.75)),
+        kind == DeviceKind.swdisc2Turn || kind == DeviceKind.swdisc4Turn,
+        reason: kind.key,
+      );
     }
   });
 

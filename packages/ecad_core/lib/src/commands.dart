@@ -180,6 +180,21 @@ sealed class EcadCommand {
       case 'updateDevice':
         fields({'sheetId', 'device'});
         return UpdateDevice(sheetId(), Device.fromJson(map['device']));
+      case 'replaceSymbols':
+        fields({'sheetId', 'ids', 'kind', 'wirePrefix'});
+        return ReplaceSymbols(
+          sheetId(),
+          jsonList(
+            map,
+            'ids',
+            max: ProjectLimits.maxDevices,
+          ).map((id) => jsonString({'id': id}, 'id', max: 128)),
+          jsonEnum(map, 'kind', DeviceKind.values),
+          wirePrefix:
+              map.containsKey('wirePrefix')
+                  ? jsonString(map, 'wirePrefix', max: 100)
+                  : null,
+        );
       case 'mirrorDevices':
         fields({'sheetId', 'ids'});
         final ids = jsonList(
@@ -499,6 +514,45 @@ class MoveDevices extends EcadCommand {
     'type': 'moveDevices',
     'sheetId': sheetId,
     'positions': positions.map((id, point) => MapEntry(id, point.toJson())),
+  };
+}
+
+class ReplaceSymbols extends EcadCommand {
+  ReplaceSymbols(
+    this.sheetId,
+    Iterable<String> ids,
+    this.kind, {
+    String? wirePrefix,
+  }) : ids = List.unmodifiable(ids),
+       wirePrefix = wirePrefix ?? newId('wire') {
+    if (this.ids.isEmpty ||
+        this.ids.toSet().length != this.ids.length ||
+        this.ids.length > ProjectLimits.maxDevices) {
+      throw const EcadException(
+        Msg.updateRequiresDistinctDeviceIds,
+        code: 'invalid_command',
+      );
+    }
+    if (this.wirePrefix.length > 100 ||
+        !ProjectLimits.identifier.hasMatch(this.wirePrefix)) {
+      throw EcadException(
+        Msg.invalidIdentifier(this.wirePrefix),
+        code: 'invalid_id',
+      );
+    }
+  }
+  final String sheetId;
+  final List<String> ids;
+  final DeviceKind kind;
+  final String wirePrefix;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'replaceSymbols',
+    'sheetId': sheetId,
+    'ids': ids,
+    'kind': kind.name,
+    'wirePrefix': wirePrefix,
   };
 }
 

@@ -93,6 +93,24 @@ class SymbolDefinition extends SymbolGeometry {
   final String prefix;
   final SymbolCategory category;
   final int? poles;
+  SymbolFunction get function => kind.function;
+  bool get switchedNeutral => poles != null && ports.last.label == "N'";
+  int get overcurrentPoles => switch (function) {
+    SymbolFunction.breaker ||
+    SymbolFunction.rcbo ||
+    SymbolFunction.fuse ||
+    SymbolFunction.overload ||
+    SymbolFunction.motorProtection => poles! - (switchedNeutral ? 1 : 0),
+    _ => 0,
+  };
+  Iterable<(PortDefinition, PortDefinition)> get polePairs sync* {
+    if (poles case final n?) {
+      for (var i = 0; i < n; i++) {
+        yield (ports[i], ports[i + n]);
+      }
+    }
+  }
+
   final String defaultLabel;
   final List<SymbolPrimitive> graphics;
   bool get isLogical => category == SymbolCategory.potentials;
@@ -130,6 +148,40 @@ extension ContinuationSymbol on ContinuationMarker {
 abstract final class SymbolCatalog {
   static final definitions = _iecSymbols();
   static final _byKind = {for (final d in definitions) d.kind: d};
+  static final _byKey = {for (final d in definitions) d.kind.key: d};
+  static SymbolDefinition? byKey(String key) => _byKey[key];
+
+  static final _potentials = {
+    for (final d in definitions)
+      if (d.isLogical && d.glyph == ContinuationGlyph.potential)
+        d.defaultLabel: d.kind,
+  };
+  static final _usage = Expando<Map<DeviceKind, int>>();
+  static Map<DeviceKind, int> usage(EcadProject project) =>
+      _usage[project] ??= _count(project);
+
+  static Map<DeviceKind, int> _count(EcadProject project) {
+    final counts = <DeviceKind, int>{};
+    late final labels = {
+      for (final link in project.continuationLinks) link.id: link.label,
+    };
+    void add(DeviceKind kind) =>
+        counts.update(kind, (n) => n + 1, ifAbsent: () => 1);
+    for (final page in project.pages) {
+      for (final device in page.devices) {
+        if (device.kind case final kind?) add(kind);
+      }
+      for (final marker in page.continuations) {
+        // Potential presets share a glyph and differ only by their net label.
+        add(
+          marker.glyph == ContinuationGlyph.potential
+              ? _potentials[labels[marker.linkId]] ?? DeviceKind.pot
+              : marker.definition.kind,
+        );
+      }
+    }
+    return Map.unmodifiable(counts);
+  }
 
   static SymbolDefinition definitionFor(DeviceKind kind) => _byKind[kind]!;
 

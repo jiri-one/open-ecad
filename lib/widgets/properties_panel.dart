@@ -12,6 +12,7 @@ import 'inventory.dart';
 import 'occurrence_dialog.dart';
 import 'sheet_settings.dart';
 import 'terminal_editor.dart';
+import 'symbol_replacement.dart';
 import 'continuation_editor.dart';
 
 Future<void> showDeviceProperties(
@@ -277,6 +278,8 @@ class PropertiesPanel extends StatelessWidget {
               ),
             ],
           ),
+          if (selectionCount == selected.length)
+            ReplaceSymbolButton(controller: controller, devices: selected),
           const SizedBox(height: 20),
           for (final device in selected.take(100))
             ListTile(
@@ -418,12 +421,11 @@ class _DeviceInspector extends StatefulWidget {
 
 class _DeviceInspectorState extends State<_DeviceInspector> {
   late final component = widget.controller.componentFor(widget.device);
-  late final designation = TextEditingController(
-    text:
-        component.reference?.localDesignation ??
-        component.terminal?.number ??
-        component.designation,
-  );
+  late final initialDesignation =
+      component.reference?.localDesignation ??
+      component.terminal?.number ??
+      component.designation;
+  late final designation = TextEditingController(text: initialDesignation);
   late final description = TextEditingController(text: component.description);
   late bool hideStripLabel = switch (widget.device.symbol) {
     TerminalSymbolSpec s => s.hideStripLabel,
@@ -480,6 +482,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
   @override
   Widget build(BuildContext context) {
     final app = widget.controller, device = widget.device;
+    final function = component.electrical!.functionById(device.functionId)!;
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
@@ -487,7 +490,11 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
           app.resolver.fullDesignation(component),
           style: Theme.of(context).textTheme.titleMedium,
         ),
-        Text(component.electrical!.functionById(device.functionId)!.name),
+        Text(function.name),
+        if (device.symbol case BuiltinSymbolSpec(
+          :final kind,
+        ) when definitionFor(kind).label != function.name)
+          Text(l10n.drawnWithSymbol(definitionFor(kind).label)),
         Text(
           app.resolver.isMainFunction(device)
               ? l10n.mainFunction
@@ -570,6 +577,22 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
         if (error != null) Text(error!()),
         const SizedBox(height: 16),
         FilledButton(onPressed: save, child: Text(l10n.applyProperties)),
+        if (app.activeSheetId == widget.sheetId &&
+            device.symbol is BuiltinSymbolSpec)
+          ReplaceSymbolButton(
+            controller: app,
+            devices: [device],
+            beforeOpen: () {
+              if (designation.text == initialDesignation &&
+                  description.text == component.description &&
+                  x.text == decimal(device.position.x) &&
+                  y.text == decimal(device.position.y)) {
+                return true;
+              }
+              setState(() => error = () => l10n.applyBeforeReplacing);
+              return false;
+            },
+          ),
         OutlinedButton(
           onPressed: () => editComponent(context, app, component: component),
           child: Text(l10n.componentArticleAndAvailability),
