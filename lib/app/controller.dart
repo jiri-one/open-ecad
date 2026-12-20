@@ -1,5 +1,6 @@
 import '../l10n/language.dart';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/services.dart';
@@ -368,13 +369,14 @@ class EditorController extends ChangeNotifier {
   }
 
   void select(Set<String> ids) {
-    selectedIds = {...ids};
+    selectedIds = ids.difference(sheet.protectedGraphics);
     notifyListeners();
   }
 
   Set<String> get _selectableIds => {
     for (final d in sheet.devices) d.id,
-    for (final g in sheet.graphics) g.id,
+    for (final g in sheet.graphics)
+      if (sheet.canEditLayer(g.layerId)) g.id,
     for (final m in sheet.continuations) m.id,
     for (final c in sheet.corners) c.id,
     for (final w in AutoConnect.wires(sheet)) w.id,
@@ -775,9 +777,39 @@ class EditorController extends ChangeNotifier {
     }
   }
 
+  bool applyDrawingLayers(
+    Sheet original,
+    List<DrawingLayer> layers,
+    String active,
+  ) {
+    if (!identical(original, sheet)) {
+      reportLocalized(() => l10n.staleGraphic);
+      return false;
+    }
+    if (active == sheet.activeLayerId &&
+        jsonEncode(layers) == jsonEncode(sheet.drawingLayers)) {
+      return true;
+    }
+    final ids = {for (final layer in layers) layer.id, ''};
+    return executeEdit([
+      UpdateSheet(
+        sheet.copyWith(
+          drawingLayers: layers,
+          activeLayerId: active,
+          graphics: [
+            for (final g in sheet.graphics)
+              ids.contains(g.layerId) ? g : g.copyWith(layerId: ''),
+          ],
+        ),
+      ),
+    ], () => l10n.drawingLayers);
+  }
+
   void createGraphic(DrawingElement graphic) {
     if (executeEdit([
-      AddGraphics(activeSheetId, [graphic]),
+      AddGraphics(activeSheetId, [
+        graphic.copyWith(layerId: sheet.activeLayerId),
+      ]),
     ], () => l10n.graphicsInserted)) {
       selectedIds = {graphic.id};
       sidePanel = SidePanel.properties;
@@ -785,9 +817,19 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  bool updateGraphic(DrawingElement graphic) => executeEdit([
-    UpdateGraphic(activeSheetId, graphic),
-  ], () => l10n.graphicPropertiesUpdated);
+  bool updateGraphic(DrawingElement graphic, {DrawingElement? original}) {
+    final current = sheet.graphicById(graphic.id);
+    if (original != null && !identical(current, original)) {
+      reportLocalized(() => l10n.staleGraphic);
+      return false;
+    }
+    if (current != null && jsonEncode(current) == jsonEncode(graphic)) {
+      return true;
+    }
+    return executeEdit([
+      UpdateGraphic(activeSheetId, graphic),
+    ], () => l10n.graphicPropertiesUpdated);
+  }
 
   (Object, _PlacementSeed)? _placementSeed;
 

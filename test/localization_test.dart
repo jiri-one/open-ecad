@@ -39,7 +39,7 @@ String _visibleText(WidgetTester tester) => tester
     .map((w) => w.data ?? w.textSpan?.toPlainText() ?? '')
     .join('\n');
 
-Future<String> _pdfText(Uint8List bytes, String python) async {
+Future<String> pdfText(Uint8List bytes, String python) async {
   final process = await Process.start(python, [
     '-I',
     '-c',
@@ -820,7 +820,7 @@ void main() {
         RegExp(
           r'<text\b[^>]*>([^<]*)</text>',
         ).allMatches(svg).map((m) => m[1]).join('\n'),
-        if (python != null) await _pdfText(pdf, python),
+        if (python != null) await pdfText(pdf, python),
       ]) {
         expect(text, contains(english ? 'Project:' : 'Projekt:'));
         expect(text, contains(english ? '17/3/2026' : '17. 3. 2026'));

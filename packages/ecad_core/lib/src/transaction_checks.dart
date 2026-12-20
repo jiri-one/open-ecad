@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'commands.dart';
@@ -27,6 +29,7 @@ void checkSchematicChanges(
   for (final sheet in after.pages) {
     final previous = original[sheet.id];
     if (identical(previous, sheet)) continue;
+    if (previous != null) _checkDrawingLocks(previous, sheet);
     if (commands.length > 1 && sheet.corners.isNotEmpty) {
       final start = previous ?? added[sheet.id];
       if (start != null) {
@@ -46,6 +49,27 @@ void checkSchematicChanges(
     _checkRoutes(previous, sheet, cut);
   }
   if (changed) _checkNets(before, after, commands, cut, splits);
+}
+
+void _checkDrawingLocks(Sheet before, Sheet after) {
+  if (before.drawingLayers.isEmpty && after.drawingLayers.isEmpty) return;
+  final protected = {...before.protectedGraphics, ...after.protectedGraphics};
+  if (protected.isEmpty) return;
+  final old = before.graphics.where((g) => protected.contains(g.id)).iterator;
+  final current =
+      after.graphics.where((g) => protected.contains(g.id)).iterator;
+  // A layer toggle can arrive with a freshly decoded copy of the same sheet.
+  while (old.moveNext()) {
+    if (!current.moveNext() ||
+        old.current.id != current.current.id ||
+        !identical(old.current, current.current) &&
+            jsonEncode(old.current) != jsonEncode(current.current)) {
+      throw const EcadException(Msg.lockedDrawingLayer, code: 'locked_layer');
+    }
+  }
+  if (current.moveNext()) {
+    throw const EcadException(Msg.lockedDrawingLayer, code: 'locked_layer');
+  }
 }
 
 void _checkRoutes(Sheet? previous, Sheet sheet, CornerCut? cut) {

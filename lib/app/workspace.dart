@@ -13,6 +13,7 @@ import '../services/keyboard_shortcuts.dart';
 import '../services/pointer_warp.dart';
 import '../services/desktop_window.dart';
 import '../widgets/drawing_cursor_dialog.dart';
+import '../widgets/drawing_layers_dialog.dart';
 import '../widgets/interface_settings_dialog.dart';
 import '../widgets/keyboard_shortcuts_dialog.dart';
 import '../widgets/sheet_context_menu.dart';
@@ -1537,6 +1538,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         app.setCornerTool(value);
       } else {
         switch (value) {
+          case 'layers':
+            showDrawingLayers(context, app);
           case 'terminal':
             chooseTerminalTool(context, app);
           case 'continuation':
@@ -1593,6 +1596,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               ),
           ],
           if (toolGroup == _ToolGroup.drawing) ...[
+            PopupMenuItem(value: 'layers', child: Text(l10n.drawingLayers)),
             PopupMenuItem(
               value: CanvasMode.drawLine,
               child: Text(actionLabel(l10n.line, EditorCommand.lineTool)),
@@ -1748,6 +1752,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       ),
     ],
     _ToolGroup.drawing => [
+      _barButton(
+        Icons.layers_outlined,
+        l10n.drawingLayers,
+        () => showDrawingLayers(context, app),
+      ),
       _tool(
         Icons.horizontal_rule,
         l10n.line,

@@ -62,7 +62,7 @@ class ProjectExportService {
     final pages = _pages(layout, sheetId);
     final pdfImages = <String, String>{};
     for (final page in pages) {
-      for (final graphic in page.sheet.graphics) {
+      for (final graphic in page.sheet.visibleGraphics(printing: true)) {
         if (graphic.kind == DrawingKind.image) {
           pdfImages.putIfAbsent(
             graphic.imageData,
@@ -254,7 +254,7 @@ class ProjectExportService {
       '<g font-family="Noto Sans" fill="#1e293b"><g>',
     );
 
-    for (final graphic in sheet.graphics) {
+    for (final graphic in sheet.visibleGraphics(printing: true)) {
       buffer.write(
         _graphicSvg(
           graphic,

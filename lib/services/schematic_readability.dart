@@ -165,7 +165,7 @@ List<ReadabilityIssue> checkReadability(
     }
   }
   _checkMountingBounds(resolver, sheet, check);
-  for (final g in sheet.graphics) {
+  for (final g in sheet.visibleGraphics()) {
     if (g.opacity == 0) continue;
     final visual = DrawingVisual(g);
     if (g.kind == DrawingKind.text) {

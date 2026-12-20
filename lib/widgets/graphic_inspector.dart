@@ -4,6 +4,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
+import 'drawing_layers_dialog.dart';
 
 String graphicKindLabel(DrawingKind kind) => switch (kind) {
   DrawingKind.path => l10n.vectorGraphics,
@@ -75,6 +76,11 @@ class _GraphicInspectorState extends State<GraphicInspector> {
     _Field.textTool: TextEditingController(text: widget.graphic.text),
   };
   late bool bold = widget.graphic.bold;
+  late String layerId = widget.graphic.layerId;
+  late StrokePattern? pattern =
+      StrokePattern.values
+          .where((p) => p.dash.join(',') == widget.graphic.dash.join(','))
+          .firstOrNull;
   LocalizedText? error;
 
   @override
@@ -127,9 +133,11 @@ class _GraphicInspectorState extends State<GraphicInspector> {
         fill: color(_Field.fillColour),
         text: fields[_Field.textTool]!.text,
         bold: bold,
+        layerId: layerId,
+        dash: pattern?.dash,
       );
       requireValidDrawingElement(changed);
-      if (!widget.controller.updateGraphic(changed)) {
+      if (!widget.controller.updateGraphic(changed, original: old)) {
         setState(() => error = widget.controller.statusText);
       }
     } on FormatException catch (e) {
@@ -169,7 +177,13 @@ class _GraphicInspectorState extends State<GraphicInspector> {
         l10n.graphicObjectWithoutElectricalTerminals,
         style: TextStyle(fontSize: 13),
       ),
-      const SizedBox(height: 24),
+      const SizedBox(height: 18),
+      layerPicker(
+        widget.controller.sheet.drawingLayers,
+        layerId,
+        (id) => setState(() => layerId = id),
+      ),
+      const SizedBox(height: 14),
       if (widget.graphic.kind == DrawingKind.text) ...[
         field(_Field.textTool, lines: 4),
         CheckboxListTile(
@@ -195,6 +209,12 @@ class _GraphicInspectorState extends State<GraphicInspector> {
       ),
       field(_Field.rotation),
       if (widget.graphic.kind == DrawingKind.path) ...[
+        patternPicker(
+          pattern,
+          (p) => setState(() => pattern = p),
+          allowInherit: false,
+        ),
+        const SizedBox(height: 14),
         field(_Field.lineWidth),
         field(_Field.strokeColour, hint: '#000000'),
       ],

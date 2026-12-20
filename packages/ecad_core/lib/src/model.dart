@@ -467,6 +467,8 @@ class Sheet {
     List<ContinuationMarker> continuations = const [],
     List<Device> devices = const [],
     List<Wire> wires = const [],
+    List<DrawingLayer> drawingLayers = const [],
+    this.activeLayerId = '',
     List<DrawingElement> graphics = const [],
   }) : frame = _sheetFrame(frame, showFrame),
        documentFields = Map.unmodifiable(documentFields),
@@ -474,6 +476,7 @@ class Sheet {
        continuations = List.unmodifiable(continuations),
        devices = List.unmodifiable(devices),
        wires = List.unmodifiable(wires),
+       drawingLayers = List.unmodifiable(drawingLayers),
        graphics = List.unmodifiable(graphics);
   final String id;
   final String name;
@@ -514,6 +517,38 @@ class Sheet {
   final List<Device> devices;
   final List<Wire> wires;
   final List<DrawingElement> graphics;
+  final List<DrawingLayer> drawingLayers;
+  final String activeLayerId;
+  late final Map<String, DrawingLayer> _layers = {
+    for (final layer in drawingLayers) layer.id: layer,
+  };
+
+  DrawingLayer? drawingLayer(String id) => _layers[id];
+
+  bool canEditLayer(String id) => id.isEmpty || _layers[id]?.editable == true;
+
+  late final Set<String> protectedGraphics = Set.unmodifiable({
+    for (final g in graphics)
+      if (!canEditLayer(g.layerId)) g.id,
+  });
+
+  Iterable<DrawingElement> visibleGraphics({bool printing = false}) sync* {
+    if (drawingLayers.isEmpty) {
+      yield* graphics;
+      return;
+    }
+    final grouped = <String, List<DrawingElement>>{};
+    for (final g in graphics) {
+      (grouped[g.layerId] ??= []).add(g);
+    }
+    yield* grouped[''] ?? const [];
+    for (final layer in drawingLayers) {
+      if (!layer.visible || printing && !layer.printable) continue;
+      for (final g in grouped[layer.id] ?? const <DrawingElement>[]) {
+        yield layer.resolve(g);
+      }
+    }
+  }
 
   Device? deviceById(String id) {
     for (final device in devices) {
@@ -551,6 +586,8 @@ class Sheet {
     List<Device>? devices,
     List<Wire>? wires,
     List<DrawingElement>? graphics,
+    List<DrawingLayer>? drawingLayers,
+    String? activeLayerId,
   }) => Sheet(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -585,6 +622,8 @@ class Sheet {
     devices: devices ?? this.devices,
     wires: wires ?? this.wires,
     graphics: graphics ?? this.graphics,
+    drawingLayers: drawingLayers ?? this.drawingLayers,
+    activeLayerId: activeLayerId ?? this.activeLayerId,
   );
 
   Map<String, Object?> toJson() => {
@@ -607,6 +646,9 @@ class Sheet {
     'continuations': continuations.map((v) => v.toJson()).toList(),
     'devices': devices.map((d) => d.toJson()).toList(),
     'wires': wires.map((w) => w.toJson()).toList(),
+    if (drawingLayers.isNotEmpty)
+      'drawingLayers': drawingLayers.map((l) => l.toJson()).toList(),
+    if (activeLayerId.isNotEmpty) 'activeLayerId': activeLayerId,
     'graphics': graphics.map((g) => g.toJson()).toList(),
   };
 
@@ -636,6 +678,8 @@ class Sheet {
         'devices',
         'wires',
         'graphics',
+        'drawingLayers',
+        'activeLayerId',
       },
     );
     final width = jsonNumber(map, 'width', fallback: 1100);
@@ -712,6 +756,14 @@ class Sheet {
             'wires',
             max: ProjectLimits.maxWires,
           ).map(Wire.fromJson).toList(),
+      activeLayerId: jsonString(map, 'activeLayerId', max: 128, fallback: ''),
+      drawingLayers:
+          jsonList(
+            map,
+            'drawingLayers',
+            max: DrawingLayer.maxLayers,
+            optional: true,
+          ).map(DrawingLayer.fromJson).toList(),
       graphics:
           jsonList(
             map,

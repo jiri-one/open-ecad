@@ -65,6 +65,8 @@ class SchematicFragment extends _Selection {
       'devices': sheet.devices.map((v) => v.toJson()).toList(),
       'markers': sheet.continuations.map((v) => v.toJson()).toList(),
       'corners': sheet.corners.map((v) => v.toJson()).toList(),
+      if (sheet.drawingLayers.isNotEmpty)
+        'drawingLayers': sheet.drawingLayers.map((v) => v.toJson()).toList(),
       'graphics': sheet.graphics.map((v) => v.toJson()).toList(),
       'wires': sheet.wires.map((v) => v.toJson()).toList(),
       'components': data.components.map((v) => v.toJson()).toList(),
@@ -120,6 +122,7 @@ class SchematicFragment extends _Selection {
         'markers',
         'corners',
         'graphics',
+        'drawingLayers',
         'wires',
         'components',
         'articles',
@@ -152,6 +155,10 @@ class SchematicFragment extends _Selection {
           devices: read('devices', Device.fromJson),
           continuations: read('markers', ContinuationMarker.fromJson),
           corners: read('corners', ConnectionCorner.fromJson),
+          drawingLayers:
+              map.containsKey('drawingLayers')
+                  ? read('drawingLayers', DrawingLayer.fromJson)
+                  : const [],
           graphics: read('graphics', DrawingElement.fromJson),
           wires: read('wires', Wire.fromJson),
         ),
@@ -219,7 +226,12 @@ class SchematicFragment extends _Selection {
           available.containsAll(referenced);
     }
 
-    if (!exact(
+    if (sheet.protectedGraphics.isNotEmpty ||
+        !exact(
+          sheet.drawingLayers.map((l) => l.id),
+          sheet.graphics.map((g) => g.layerId).where((id) => id.isNotEmpty),
+        ) ||
+        !exact(
           data.components.map((v) => v.id),
           sheet.devices.map((v) => v.componentId),
         ) ||
@@ -324,7 +336,12 @@ class _Selection {
     final corners =
         sheet.corners.where((c) => selectedIds.contains(c.id)).toList();
     final graphics =
-        sheet.graphics.where((g) => selectedIds.contains(g.id)).toList();
+        sheet.graphics
+            .where(
+              (g) =>
+                  selectedIds.contains(g.id) && sheet.canEditLayer(g.layerId),
+            )
+            .toList();
     final ids = {
       for (final d in devices) d.id,
       for (final m in markers) m.id,
@@ -387,6 +404,10 @@ class _Selection {
             continuations: markers,
             corners: corners,
             graphics: graphics,
+            drawingLayers: [
+              for (final layer in sheet.drawingLayers)
+                if (graphics.any((g) => g.layerId == layer.id)) layer,
+            ],
             wires:
                 sheet.wires
                     .where(
@@ -624,7 +645,17 @@ class _Selection {
             orientation: c.orientation,
           ),
       ],
-      graphics: [for (final g in sheet.graphics) g.copyWith(id: ids[g.id])],
+      drawingLayers: target.drawingLayers,
+      graphics: [
+        for (final g in sheet.graphics)
+          if (target.canEditLayer(g.layerId))
+            g.copyWith(id: ids[g.id])
+          else
+            (sheet.drawingLayer(g.layerId)?.resolve(g) ?? g).copyWith(
+              id: ids[g.id],
+              layerId: target.activeLayerId,
+            ),
+      ],
       wires: [
         for (final w in sheet.wires)
           w.copyWith(

@@ -2437,10 +2437,10 @@ class _Scene {
         }
       }
     }
-    for (final (order, graphic) in sheet.graphics.indexed) {
+    for (final (order, graphic) in sheet.visibleGraphics().indexed) {
       final visual = DrawingVisual(graphic);
       graphics[graphic.id] = visual;
-      selection.addGraphic(visual);
+      if (sheet.canEditLayer(graphic.layerId)) selection.addGraphic(visual);
       graphicOrder[graphic.id] = order;
       index.insert('g:${graphic.id}', visual.bounds);
     }
@@ -3460,7 +3460,8 @@ class _SchematicPainter extends CustomPainter {
       for (final key in keys)
         if (key.startsWith('d:'))
           _deviceSemantics(scene.devices[key.substring(2)]!)
-        else if (key.startsWith('g:'))
+        else if (key.startsWith('g:') &&
+            scene.selection[key.substring(2)] != null)
           _graphicSemantics(scene.graphics[key.substring(2)]!),
     ];
   };

@@ -73,6 +73,7 @@ class DrawingElement {
     required this.width,
     required this.height,
     this.rotation = 0,
+    this.layerId = '',
     List<PathSegment> path = const [],
     this.stroke,
     this.fill,
@@ -95,6 +96,7 @@ class DrawingElement {
   final double width;
   final double height;
   final double rotation;
+  final String layerId;
   final List<PathSegment> path;
   final String? stroke;
   final String? fill;
@@ -125,6 +127,7 @@ class DrawingElement {
     double? width,
     double? height,
     double? rotation,
+    String? layerId,
     List<PathSegment>? path,
     Object? stroke = _unchanged,
     Object? fill = _unchanged,
@@ -146,6 +149,7 @@ class DrawingElement {
       width: width ?? this.width,
       height: height ?? this.height,
       rotation: rotation ?? this.rotation,
+      layerId: layerId ?? this.layerId,
       path: path ?? this.path,
       stroke: identical(stroke, _unchanged) ? this.stroke : stroke as String?,
       fill: identical(fill, _unchanged) ? this.fill : fill as String?,
@@ -173,6 +177,7 @@ class DrawingElement {
     'position': position.toJson(),
     'width': width,
     'height': height,
+    if (layerId.isNotEmpty) 'layerId': layerId,
     if (rotation != 0) 'rotation': rotation,
     if (kind == DrawingKind.path || path.isNotEmpty)
       'path': path.map((segment) => segment.toJson()).toList(),
@@ -202,6 +207,7 @@ class DrawingElement {
         'width',
         'height',
         'rotation',
+        'layerId',
         'path',
         'stroke',
         'fill',
@@ -234,6 +240,7 @@ class DrawingElement {
       width: jsonNumber(map, 'width'),
       height: jsonNumber(map, 'height'),
       rotation: jsonNumber(map, 'rotation', fallback: 0),
+      layerId: jsonString(map, 'layerId', max: 128, fallback: ''),
       path:
           jsonList(
             map,
@@ -413,4 +420,105 @@ EcadException? _pngValidationError(String data) {
     return invalid;
   }
   return null;
+}
+
+class DrawingLayer {
+  const DrawingLayer({
+    required this.id,
+    required this.name,
+    this.visible = true,
+    this.locked = false,
+    this.printable = true,
+    this.colour,
+    this.lineWidth,
+    this.pattern,
+    this.bold = false,
+  });
+
+  static const maxLayers = 256;
+  final String id, name;
+  final bool visible, locked, printable, bold;
+  final String? colour;
+  final double? lineWidth;
+  final StrokePattern? pattern;
+
+  bool get editable => visible && !locked;
+  bool get valid =>
+      ProjectLimits.identifier.hasMatch(id) &&
+      name.trim().isNotEmpty &&
+      name.length <= 100 &&
+      !name.contains('\u0000') &&
+      (colour == null || _colorPattern.hasMatch(colour!)) &&
+      (lineWidth == null || lineWidth! > 0 && lineWidth! <= 100);
+
+  DrawingElement resolve(DrawingElement g) {
+    if (g.kind == DrawingKind.image) return g;
+    if (g.kind == DrawingKind.text) {
+      return g.copyWith(fill: colour ?? g.fill, bold: bold || g.bold);
+    }
+    return g.copyWith(
+      stroke: g.stroke == null ? null : colour ?? g.stroke,
+      strokeWidth: lineWidth,
+      dash: pattern?.dash,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    if (!visible) 'visible': false,
+    if (locked) 'locked': true,
+    if (!printable) 'printable': false,
+    if (colour != null) 'colour': colour,
+    if (lineWidth != null) 'lineWidth': lineWidth,
+    if (pattern != null) 'pattern': pattern!.name,
+    if (bold) 'bold': true,
+  };
+
+  factory DrawingLayer.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.invalidDrawingLayer,
+      allowed: const {
+        'id',
+        'name',
+        'visible',
+        'locked',
+        'printable',
+        'colour',
+        'lineWidth',
+        'pattern',
+        'bold',
+      },
+    );
+    final layer = DrawingLayer(
+      id: jsonString(map, 'id', max: 128),
+      name: jsonString(map, 'name', max: 100),
+      visible: jsonBool(map, 'visible', fallback: true),
+      locked: jsonBool(map, 'locked', fallback: false),
+      printable: jsonBool(map, 'printable', fallback: true),
+      colour:
+          map.containsKey('colour') ? jsonString(map, 'colour', max: 7) : null,
+      lineWidth:
+          map.containsKey('lineWidth') ? jsonNumber(map, 'lineWidth') : null,
+      pattern:
+          map.containsKey('pattern')
+              ? jsonEnum(map, 'pattern', StrokePattern.values)
+              : null,
+      bold: jsonBool(map, 'bold', fallback: false),
+    );
+    if (!layer.valid)
+      throw const EcadException(Msg.invalidDrawingLayer, code: 'invalid_layer');
+    return layer;
+  }
+}
+
+enum StrokePattern {
+  solid([]),
+  dashed([8, 4]),
+  dotted([1, 3]),
+  dashDot([10, 4, 1, 4]);
+
+  const StrokePattern(this.dash);
+  final List<double> dash;
 }
