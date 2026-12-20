@@ -967,6 +967,79 @@ void _referenceTests() {
     },
   );
 
+  test(
+    'a format-only revision is undoable and a repeated format is a no-op',
+    () {
+      final original = _chain([
+        [outgoing],
+        [incoming],
+      ]);
+      final engine = ProjectEngine(original);
+      const change = SetContinuationFormat('{page}');
+      engine.execute([change]);
+      final changed = engine.project;
+      expect(changed.continuationFormat, '{page}');
+      expect(changed.revision, original.revision + 1);
+      expect(changed.sameContent(original), isFalse);
+      engine.execute([change]);
+      expect(engine.project, same(changed));
+      expect(engine.undo(), isTrue);
+      expect(engine.project.sameContent(original), isTrue);
+      expect(engine.canUndo, isFalse);
+    },
+  );
+
+  test('a repaired incoming peer leaves the separate end warning intact', () {
+    final before = _chain([
+      [incoming],
+      [outgoing],
+      [incoming],
+    ]);
+    final engine = ProjectEngine(before)..execute([
+      const AddContinuationMarker(
+        's1',
+        ContinuationMarker(
+          id: 'added',
+          linkId: 'bus',
+          position: Vec2(420, 310),
+          flow: ContinuationFlow.incoming,
+        ),
+      ),
+    ]);
+    final old = ProjectFindings(before);
+    final delta = ProjectFindings(engine.project).changesSince(old);
+    Iterable<ProjectFinding> directions(Iterable<ProjectFinding> findings) =>
+        findings.where(
+          (f) =>
+              f.key.markerId == 'm00' &&
+              f.key.code.startsWith('continuation_direction_'),
+        );
+    expect(
+      directions(delta.resolved).single.text,
+      Msg.continuationMissingIncoming,
+    );
+    expect(
+      directions(delta.persisting).single.text,
+      Msg.continuationNoEarlierSheet,
+    );
+    expect(directions(delta.introduced), isEmpty);
+    final rows =
+        ProjectReadTools(before).call('list_findings', {'limit': 20})['items']
+            as List;
+    expect(
+      [
+        for (final row in rows)
+          if (row['key']['markerId'] == 'm00' &&
+              (row['code'] as String).startsWith('continuation_direction_'))
+            row['key']['code'],
+      ],
+      unorderedEquals([
+        'continuation_direction_no_earlier_sheet',
+        'continuation_direction_missing_incoming',
+      ]),
+    );
+  });
+
   test('direction warnings retain both the end and adjacent sheet problem', () {
     for (final (pages, id, expected) in [
       (
@@ -988,9 +1061,9 @@ void _referenceTests() {
         [Msg.continuationNoLaterSheet, Msg.continuationMissingOutgoing],
       ),
     ]) {
-      final problems = validateProject(
-        _chain(pages),
-      ).where((d) => d.code == 'continuation_direction' && d.markerId == id);
+      final problems = validateProject(_chain(pages)).where(
+        (d) => d.code.startsWith('continuation_direction_') && d.markerId == id,
+      );
       expect(problems.map((d) => d.text), unorderedEquals(expected));
     }
   });
@@ -1002,7 +1075,7 @@ void _referenceTests() {
           validateProject(p)
               .where(
                 (d) =>
-                    d.code == 'continuation_direction' &&
+                    d.code.startsWith('continuation_direction_') &&
                     d.severity == DiagnosticSeverity.warning,
               )
               .map((d) => d.markerId)

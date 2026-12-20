@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 
@@ -55,9 +59,45 @@ Rect _lead(ContinuationMarker marker) {
   ).inflate(1);
 }
 
+class _SvgFile extends ProjectPersistence {
+  late String source;
+  @override
+  Future<String?> saveBytes(
+    Uint8List bytes, {
+    required String fileName,
+    required String mimeType,
+    required String extension,
+  }) async {
+    source = utf8.decode(bytes);
+    return fileName;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
+
+  test('saving SVG in page steps matches the synchronous export', () async {
+    final file = _SvgFile();
+    final export = ProjectExportService(persistence: file);
+    final project = _drawing(_marker);
+    for (final sheetId in [null, 'first']) {
+      await export.saveSvg(project, sheetId: sheetId);
+      expect(file.source, export.svg(project, sheetId: sheetId));
+    }
+  });
+
+  test('cold export prepares frames in resumable page steps', () {
+    final project = _drawing(_marker, peers: 12);
+    final steps = prepareExportLayout(project).toList();
+    expect(steps.last!.pages, hasLength(project.pages.length));
+    expect(steps.whereType<DocumentLayout>(), hasLength(1));
+    expect(steps.length, greaterThan(3 * project.pages.length));
+    final warm = prepareExportLayout(project).toList();
+    expect(warm.last, same(steps.last));
+    expect(warm.length, project.pages.length + 1);
+    expect(() => warm.last!.requireExportable(), returnsNormally);
+  });
 
   for (final port in PortSide.values) {
     test(

@@ -31,6 +31,33 @@ ClipboardPlacement prepare(
 
 void main() {
   test(
+    'copied continuation scope and source and target formats remain distinct',
+    () {
+      final target = continuationProject(
+        sameSheet: 0,
+      ).copyWith(continuationFormat: '{ref}');
+      final source = target.copyWith(
+        continuationFormat: '{page}',
+        continuationLinks: [
+          target.continuationLinks.first.copyWith(scope: 'A'),
+          target.continuationLinks.last,
+        ],
+      );
+      final fragment = capture(source, {'source'});
+      expect(fragment.data.continuationFormat, '{page}');
+      final placement = prepare(fragment, target, session: 'other');
+      expect(placement.preview.continuationFormat, target.continuationFormat);
+      final engine = ProjectEngine(target)
+        ..execute(placement.commandsAt(const Vec2(500, 400)));
+      final copied = engine.project.continuationLinks.last;
+      expect(copied.scope, 'A');
+      expect(copied.label, 'SIGNAL');
+      expect(copied.id, isNot('network'));
+      expect(engine.project.continuationFormat, target.continuationFormat);
+    },
+  );
+
+  test(
     'marker snapshot keeps same-session network; external wire stays outside',
     () {
       final p = continuationProject(sameSheet: 0);

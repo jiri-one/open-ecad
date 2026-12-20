@@ -9,6 +9,29 @@ class ContinuationTarget {
   final ContinuationMarker marker;
 }
 
+enum ContinuationDirectionWarning {
+  noEarlierSheet(
+    'continuation_direction_no_earlier_sheet',
+    Msg.continuationNoEarlierSheet,
+  ),
+  noLaterSheet(
+    'continuation_direction_no_later_sheet',
+    Msg.continuationNoLaterSheet,
+  ),
+  missingIncoming(
+    'continuation_direction_missing_incoming',
+    Msg.continuationMissingIncoming,
+  ),
+  missingOutgoing(
+    'continuation_direction_missing_outgoing',
+    Msg.continuationMissingOutgoing,
+  );
+
+  const ContinuationDirectionWarning(this.code, this.text);
+  final String code;
+  final CoreText text;
+}
+
 class ContinuationIndex {
   static const _directReferences = 12;
   static final _cache = Expando<ContinuationIndex>();
@@ -52,9 +75,9 @@ class ContinuationIndex {
   final _modes = <String, ContinuationMode>{};
   final _positions = <String, int>{};
   final _adjacent = <String, List<ContinuationTarget>>{};
-  final _warnings = <String, Set<CoreText>>{};
+  final _warnings = <String, Set<ContinuationDirectionWarning>>{};
   final _compactTargets = <String, List<ContinuationTarget>>{};
-  void _warn(String id, CoreText warning) =>
+  void _warn(String id, ContinuationDirectionWarning warning) =>
       (_warnings[id] ??= {}).add(warning);
 
   List<List<ContinuationTarget>> _sheets(List<ContinuationTarget> group) {
@@ -92,9 +115,9 @@ class ContinuationIndex {
           outgoing = <ContinuationTarget>[];
       for (final t in page) {
         if (first && t.marker.flow == ContinuationFlow.incoming) {
-          _warn(t.marker.id, Msg.continuationNoEarlierSheet);
+          _warn(t.marker.id, ContinuationDirectionWarning.noEarlierSheet);
         } else if (last && t.marker.flow == ContinuationFlow.outgoing) {
-          _warn(t.marker.id, Msg.continuationNoLaterSheet);
+          _warn(t.marker.id, ContinuationDirectionWarning.noLaterSheet);
         }
         (first || !last && t.marker.outgoing ? outgoing : incoming).add(t);
       }
@@ -123,8 +146,8 @@ class ContinuationIndex {
             _warn(
               source.marker.id,
               forward
-                  ? Msg.continuationMissingIncoming
-                  : Msg.continuationMissingOutgoing,
+                  ? ContinuationDirectionWarning.missingIncoming
+                  : ContinuationDirectionWarning.missingOutgoing,
             );
           }
         }
@@ -135,8 +158,10 @@ class ContinuationIndex {
     }
   }
 
-  Iterable<CoreText> directionWarnings(String markerId) sync* {
-    yield* _warnings[markerId] ?? const <CoreText>{};
+  Iterable<ContinuationDirectionWarning> directionWarnings(
+    String markerId,
+  ) sync* {
+    yield* _warnings[markerId] ?? const <ContinuationDirectionWarning>{};
   }
 
   ContinuationTarget? occurrence({

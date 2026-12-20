@@ -28,19 +28,29 @@ class ProjectExportService {
 
   String svg(EcadProject project, {String? sheetId}) {
     final document = layoutDocument(project)..requireExportable();
+    final output = StringBuffer();
+    for (final _ in _writeSvg(output, project, document, sheetId)) {}
+    return output.toString();
+  }
+
+  Iterable<void> _writeSvg(
+    StringBuffer buffer,
+    EcadProject project,
+    DocumentLayout document,
+    String? sheetId,
+  ) sync* {
     final resolver = ProjectResolver(project);
     final pages = _pages(document, sheetId);
     final width = pages.map((p) => p.sizeMm.width).reduce(math.max);
     final height = pages.fold<double>(0, (h, p) => h + p.sizeMm.height);
-    final buffer =
-        StringBuffer()
-          ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
-          ..writeln(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="${_n(width)}mm" height="${_n(height)}mm" viewBox="0 0 ${_n(width)} ${_n(height)}">',
-          )
-          ..writeln('<title>${_xml(project.name)}</title>')
-          ..writeln('<desc>${_xml(project.description)}</desc>')
-          ..writeln(ExportFonts.loaded?.svgStyle ?? '');
+    buffer
+      ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
+      ..writeln(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="${_n(width)}mm" height="${_n(height)}mm" viewBox="0 0 ${_n(width)} ${_n(height)}">',
+      )
+      ..writeln('<title>${_xml(project.name)}</title>')
+      ..writeln('<desc>${_xml(project.description)}</desc>')
+      ..writeln(ExportFonts.loaded?.svgStyle ?? '');
     var offset = 0.0;
     for (final page in pages) {
       buffer
@@ -50,19 +60,43 @@ class ProjectExportService {
         ..write(_pageContent(resolver, page, document.pages.length))
         ..writeln('</svg>');
       offset += page.sizeMm.height;
+      yield null;
     }
     buffer.writeln('</svg>');
-    return buffer.toString();
+  }
+
+  Future<DocumentLayout> _prepare(EcadProject project, Stopwatch slice) async {
+    late DocumentLayout layout;
+    for (final step in prepareExportLayout(project)) {
+      if (step != null) layout = step;
+      if (slice.elapsedMilliseconds >= 12) {
+        await Future<void>.delayed(Duration.zero);
+        slice.reset();
+      }
+    }
+    return layout;
   }
 
   Future<Uint8List> pdf(EcadProject project, {String? sheetId}) async {
     final fonts = await ExportFonts.load();
-    final layout = layoutDocument(project)..requireExportable();
+    final slice = Stopwatch()..start();
+    final layout = await _prepare(project, slice);
     final resolver = ProjectResolver(project);
     final pages = _pages(layout, sheetId);
     final pdfImages = <String, String>{};
     final logos = <String, PdfImage>{};
+    final destinations = <String, Map<String, Vec2>>{};
+    final targetIds = <String>{};
     for (final page in pages) {
+      if (page.report == null) {
+        final targets = {
+          for (final device in page.sheet.devices) device.id: device.position,
+          for (final marker in page.sheet.continuations)
+            marker.id: marker.position,
+        };
+        destinations[page.sheet.id] = targets;
+        targetIds.addAll(targets.keys);
+      }
       for (final graphic in page.sheet.visibleGraphics(printing: true)) {
         if (graphic.kind == DrawingKind.image) {
           pdfImages.putIfAbsent(
@@ -70,6 +104,10 @@ class ProjectExportService {
             () => _pdfPng(graphic.imageData),
           );
         }
+      }
+      if (slice.elapsedMilliseconds >= 12) {
+        await Future<void>.delayed(Duration.zero);
+        slice.reset();
       }
     }
     final regular = pw.Font.ttf(fonts.regular);
@@ -83,15 +121,6 @@ class ProjectExportService {
     final context = pw.Context(document: document.document);
     final regularPdf = regular.getFont(context);
     final boldPdf = bold.getFont(context);
-    final destinations = {
-      for (final page in pages.where((p) => p.report == null))
-        page.sheet.id: {
-          for (final device in page.sheet.devices) device.id: device.position,
-          for (final marker in page.sheet.continuations)
-            marker.id: marker.position,
-        },
-    };
-    final targetIds = destinations.values.expand((d) => d.keys).toSet();
     _TextMeasure measure(String text, bool isBold, double size) {
       final font = isBold ? boldPdf : regularPdf;
       return _TextMeasure(
@@ -101,7 +130,6 @@ class ProjectExportService {
       );
     }
 
-    final slice = Stopwatch()..start();
     for (final page in pages) {
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
@@ -278,8 +306,17 @@ class ProjectExportService {
 
   Future<String?> saveSvg(EcadProject project, {String? sheetId}) async {
     await ExportFonts.load();
+    final slice = Stopwatch()..start();
+    final layout = await _prepare(project, slice);
+    final output = StringBuffer();
+    for (final _ in _writeSvg(output, project, layout, sheetId)) {
+      if (slice.elapsedMilliseconds >= 12) {
+        await Future<void>.delayed(Duration.zero);
+        slice.reset();
+      }
+    }
     return _persistence.saveBytes(
-      Uint8List.fromList(utf8.encode(svg(project, sheetId: sheetId))),
+      utf8.encode(output.toString()),
       fileName:
           '${ProjectPersistence.safeFileName(project.name)}${sheetId == null ? '' : translations(project.documentLanguage).sheetSuffix}.svg',
       mimeType: 'image/svg+xml',

@@ -197,7 +197,7 @@ class _Validation {
   Iterable<void> structure() sync* {
     id(project.id);
     try {
-      validateProjectFrames(project);
+      yield* validateFrameSteps(project);
     } on EcadException catch (error) {
       add(error.code, error.text);
     }
@@ -1172,8 +1172,8 @@ class _Validation {
           );
         for (final warning in continuations.directionWarnings(marker.id)) {
           add(
-            'continuation_direction',
-            warning,
+            warning.code,
+            warning.text,
             warning: true,
             sheetId: sheet.id,
             markerId: marker.id,
@@ -1252,11 +1252,15 @@ bool requiresSymbolRepair(EcadProject project) {
 }
 
 void requireValidProject(EcadProject project) {
+  for (final _ in validateProjectStructure(project)) {}
+}
+
+Iterable<void> validateProjectStructure(EcadProject project) sync* {
   if (_validated[project] != null) return;
   var diagnostics = _projectDiagnostics[project];
   if (diagnostics == null) {
     final check = _Validation(project);
-    for (final _ in check.structure()) {}
+    yield* check.structure();
     diagnostics = check.diagnostics;
   }
   final errors =
