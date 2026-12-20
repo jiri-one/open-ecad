@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'l10n/messages.dart';
@@ -13,6 +14,8 @@ export 'device_kind.dart';
 export 'domain.dart';
 export 'drawing_frames.dart';
 export 'structure.dart';
+
+part 'project_size.dart';
 
 /// Shared format limits. Project files are data, never executable instructions.
 abstract final class ProjectLimits {
@@ -737,16 +740,18 @@ class Sheet {
     if (report != null) 'report': report!.toJson(),
   };
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson() => _json(_encodeItems);
+
+  Map<String, Object?> _json(_JsonItems items) => {
     ..._metadata(),
-    if (corners.isNotEmpty) 'corners': corners.map((v) => v.toJson()).toList(),
-    'continuations': continuations.map((v) => v.toJson()).toList(),
-    'devices': devices.map((d) => d.toJson()).toList(),
-    'wires': wires.map((w) => w.toJson()).toList(),
+    if (corners.isNotEmpty) 'corners': items(corners, (v) => v.toJson()),
+    'continuations': items(continuations, (v) => v.toJson()),
+    'devices': items(devices, (d) => d.toJson()),
+    'wires': items(wires, (w) => w.toJson()),
     if (drawingLayers.isNotEmpty)
-      'drawingLayers': drawingLayers.map((l) => l.toJson()).toList(),
+      'drawingLayers': items(drawingLayers, (l) => l.toJson()),
     if (activeLayerId.isNotEmpty) 'activeLayerId': activeLayerId,
-    'graphics': graphics.map((g) => g.toJson()).toList(),
+    'graphics': items(graphics, (g) => g.toJson()),
   };
 
   factory Sheet.fromJson(Object? value) {
@@ -1156,24 +1161,25 @@ class EcadProject {
     'documentFields': documentFields,
   };
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson() => _json(_encodeItems);
+
+  Map<String, Object?> _json(_JsonItems items) => {
     ..._metadata(),
     'revision': revision,
-    'frameTemplates': frameTemplates.map((v) => v.toJson()).toList(),
-    'articles': articles.map((v) => v.toJson()).toList(),
-    'components': components.map((v) => v.toJson()).toList(),
-    'continuationLinks': continuationLinks.map((v) => v.toJson()).toList(),
+    'frameTemplates': items(frameTemplates, (v) => v.toJson()),
+    'articles': items(articles, (v) => v.toJson()),
+    'components': items(components, (v) => v.toJson()),
+    'continuationLinks': items(continuationLinks, (v) => v.toJson()),
     if (terminalStrips.isNotEmpty)
-      'terminalStrips': terminalStrips.map((v) => v.toJson()).toList(),
-    'mountingLayouts': mountingLayouts.map((v) => v.toJson()).toList(),
+      'terminalStrips': items(terminalStrips, (v) => v.toJson()),
+    'mountingLayouts': items(mountingLayouts, (v) => v.toJson()),
     if (sheetProfiles.isNotEmpty)
-      'sheetProfiles': sheetProfiles.map((s) => s.toJson()).toList(),
+      'sheetProfiles': items(sheetProfiles, (s) => s.toJson()),
     if (sheetTemplates.isNotEmpty)
-      'sheetTemplates': sheetTemplates.map((s) => s.toJson()).toList(),
-    if (sections.isNotEmpty)
-      'sections': sections.map((s) => s.toJson()).toList(),
+      'sheetTemplates': items(sheetTemplates, (s) => s.toJson()),
+    if (sections.isNotEmpty) 'sections': items(sections, (s) => s.toJson()),
     if (pageSeparator != '.') 'pageSeparator': pageSeparator,
-    'pages': pages.map((p) => p.toJson()).toList(),
+    'pages': items(pages, (p) => p.toJson()),
   };
 
   /// Use ProjectEngine or requireValidProject to check reference integrity.

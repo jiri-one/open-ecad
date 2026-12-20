@@ -504,7 +504,9 @@ odděleně od historie úprav.
 
 - V nabídce listu zvolte **Uložit jako šablonu listu…**. V nabídce složky
   projektu pod **Šablony listů…** najdete uložené listy i vestavěné formáty
-  papíru. Vložením šablony přidáte list do aktuální sekce.
+  papíru. Vložením šablony přidáte list do aktuální sekce a zachováte
+  jeho nastavení elektrických kontrol. Z montážní šablony vznikne samostatné
+  rozložení s uloženými součástmi a jejich polohami.
 - Příkaz **Soubor → Uložit jako šablonu projektu…** uloží celý výkres místně.
   V názvech listů, textech kresby a polích dokumentu použijte `${PROJECT}` pro
   název nového projektu a třeba `${LINE}` pro hodnotu zadávanou při založení.

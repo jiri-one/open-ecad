@@ -347,6 +347,9 @@ class SectionTree {
         : sheet.number;
   }
 
+  String familyNumber(Sheet page) =>
+      localNumber(page).replaceFirst(RegExp(r'\.[a-zA-Z0-9]+$'), '');
+
   String nextSectionNumber(String parent) {
     final used = {
       for (final section in children[parent] ?? const <SheetSection>[])
@@ -360,9 +363,6 @@ class SectionTree {
   }
 }
 
-String _parentNumber(String number) =>
-    number.replaceFirst(RegExp(r'\.(?:[0-9]+|[a-z]+)$'), '');
-
 bool _sameScope(Sheet page, Sheet template) =>
     page.sectionId == template.sectionId &&
     page.structure.key == template.structure.key &&
@@ -370,10 +370,9 @@ bool _sameScope(Sheet page, Sheet template) =>
 
 Sheet lastInSheetFamily(EcadProject project, Sheet template) {
   final tree = SectionTree(project.sections, project.pageSeparator);
-  final parent = _parentNumber(tree.localNumber(template));
+  final parent = tree.familyNumber(template);
   return project.pages.lastWhere(
-    (p) =>
-        _sameScope(p, template) && _parentNumber(tree.localNumber(p)) == parent,
+    (p) => _sameScope(p, template) && tree.familyNumber(p) == parent,
   );
 }
 
@@ -405,10 +404,7 @@ String nextPageNumber(
 }) {
   final tree = SectionTree(project.sections, project.pageSeparator);
   final section = tree.prefix(template.sectionId);
-  final prefix =
-      subpage
-          ? '$section${_parentNumber(tree.localNumber(template))}.'
-          : section;
+  final prefix = subpage ? '$section${tree.familyNumber(template)}.' : section;
   final full = {
     for (final p in project.pages) referenceKey(fullPageDesignation(p)),
   };

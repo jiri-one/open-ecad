@@ -133,6 +133,154 @@ void main() {
     },
   );
 
+  for (final id in ['draft', 'multiLine']) {
+    test('a $id snapshot preserves analysis after a profile change', () {
+      final demo = DemoProject.create();
+      final original = demo.pages.first.copyWith(
+        profileId: id == 'draft' ? id : '',
+      );
+      SheetProfile profile(bool analysed) => SheetProfile(
+        id: id,
+        name: 'Circuit',
+        base: SheetType.multiLine,
+        analysed: analysed,
+      );
+      final project = demo.copyWith(
+        pages: [original, ...demo.pages.skip(1)],
+        sheetProfiles: [profile(false)],
+      );
+      final doc = EditorController(
+        initialProject: project,
+        autosaveEnabled: false,
+      );
+      addTearDown(doc.dispose);
+      expect(doc.saveSheetTemplate(original.id, 'Draft'), isTrue);
+      final saved = doc.project.sheetTemplates.single;
+      expect(
+        doc.execute([DefineSheetProfile(profile(true))], 'Release'),
+        isTrue,
+      );
+      expect(doc.insertSheetTemplate(saved), isTrue, reason: doc.status);
+      final copy = doc.sheet;
+      expect(doc.project.analyses(original), isTrue);
+      expect(doc.project.analyses(copy), isFalse);
+      final wires = ConnectivityIndex.build(doc.project).wires.map((w) => w.id);
+      expect(wires, contains(original.wires.single.id));
+      expect(wires, isNot(contains(copy.wires.single.id)));
+      expect(doc.insertSheetTemplate(saved), isTrue, reason: doc.status);
+      expect(doc.sheet.profileId, copy.profileId);
+      expect(doc.project.sheetProfiles, hasLength(2));
+      doc.undo();
+      doc.undo();
+      expect(doc.project.sheetProfiles, hasLength(1));
+      doc.redo();
+      expect(doc.project.analyses(doc.project.sheetById(copy.id)!), isFalse);
+    });
+  }
+
+  test('default analysis survives a target with a draft default', () {
+    final demo = DemoProject.create();
+    final saved = SheetTemplates.capture(demo, demo.pages.first, 'Wiring');
+    final project = demo.copyWith(
+      sheetProfiles: const [
+        SheetProfile(
+          id: 'multiLine',
+          name: 'Draft',
+          base: SheetType.multiLine,
+          analysed: false,
+        ),
+      ],
+    );
+    final doc = EditorController(
+      initialProject: project,
+      autosaveEnabled: false,
+    );
+    addTearDown(doc.dispose);
+    expect(doc.insertSheetTemplate(saved), isTrue, reason: doc.status);
+    expect(doc.project.analyses(doc.sheet), isTrue);
+    expect(doc.project.analyses(project.pages.first), isFalse);
+  });
+
+  test('a mounting snapshot is independent of its live layout and parts', () {
+    final demo = DemoProject.create();
+    const surface = Component(
+      id: 'surface',
+      designation: '-A1',
+      description: 'Surface',
+    );
+    final project = demo.copyWith(
+      components: [...demo.components, surface],
+      mountingLayouts: [
+        demo.mountingLayouts.single.copyWith(surfaceComponentId: surface.id),
+      ],
+    );
+    final doc = EditorController(
+      initialProject: project,
+      autosaveEnabled: false,
+    )..setSheet('sheet_mounting');
+    addTearDown(doc.dispose);
+    final source = doc.sheet;
+    final layout = doc.activeLayout!;
+    final relay = layout.placements.single;
+    final original = doc.project.componentById(relay.componentId)!;
+    expect(doc.saveSheetTemplate(source.id, 'Layout'), isTrue);
+    final saved = SheetTemplate.fromJson(
+      jsonDecode(jsonEncode(doc.project.sheetTemplates.single)),
+    );
+    final moved = relay.copyWith(centerMm: const Vec2(90, 75));
+    expect(doc.updatePlacement(moved), isTrue);
+    expect(
+      doc.saveComponent(original.copyWith(description: 'Changed')),
+      isTrue,
+    );
+    final before = doc.project;
+    expect(doc.insertSheetTemplate(saved), isTrue, reason: doc.status);
+    final inserted = doc.project;
+    final copy = doc.activeLayout!;
+    final placement = copy.placements.single;
+    expect(copy.id, isNot(layout.id));
+    expect(copy.surfaceComponentId, isNot(surface.id));
+    expect(
+      doc.project.componentById(copy.surfaceComponentId!)!.description,
+      surface.description,
+    );
+    expect(placement.centerMm, relay.centerMm);
+    expect(placement.id, isNot(relay.id));
+    expect(placement.componentId, isNot(relay.componentId));
+    expect(
+      doc.project.componentById(placement.componentId)!.description,
+      original.description,
+    );
+    expect(
+      doc.project.mountingLayoutById(layout.id)!.placements.single.centerMm,
+      moved.centerMm,
+    );
+    doc.undo();
+    expect(doc.project.sameContent(before), isTrue);
+    doc.redo();
+    expect(doc.project.sameContent(inserted), isTrue);
+    doc.undo();
+    expect(
+      doc.execute([
+        DeleteSheet(source.id),
+        DeleteMountingLayout(layout.id),
+      ], 'Remove source'),
+      isTrue,
+    );
+    expect(doc.insertSheetTemplate(saved), isTrue, reason: doc.status);
+    expect(doc.activeLayout!.placements.single.centerMm, relay.centerMm);
+    final empty = EditorController(
+      initialProject: pagesProject('Test'),
+      autosaveEnabled: false,
+    );
+    addTearDown(empty.dispose);
+    expect(empty.insertSheetTemplate(saved), isTrue, reason: empty.status);
+    expect(empty.activeLayout!.placements.single.centerMm, relay.centerMm);
+    requireValidProject(
+      EcadProject.fromJson(jsonDecode(jsonEncode(empty.project))),
+    );
+  });
+
   test('a snapshot keeps its title source when the target reuses its ID', () {
     final base = pagesProject('Test');
     final frame = FrameTemplates.builtin;

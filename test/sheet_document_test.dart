@@ -16,6 +16,81 @@ void main() {
   SheetDocument doc(String name, String content) =>
       SheetDocument(name, utf8.encode(content));
   test(
+    'a drawing edit beyond the file limit leaves both history stacks intact',
+    () {
+      final initial = EcadProject(
+        id: 'drawing',
+        name: 'Drawing',
+        pages: [Sheet(id: 's', name: 'Sheet', number: '1')],
+      );
+      final app = EditorController(
+        initialProject: initial,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      final bytes = Uint8List(SheetDocument.maxBytes);
+      for (var i = 0; i < 3; i++) {
+        final data =
+            i == 2
+                ? Uint8List.sublistView(bytes, 0, bytes.length - 8192)
+                : bytes;
+        expect(app.attachDocument(SheetDocument('doc-$i.txt', data)), isTrue);
+        expect(app.saveSheetTemplate(app.activeSheetId, 'Copy $i'), isTrue);
+      }
+      app.renameSheet('Short');
+      app.undo();
+      final before = app.project;
+      requireProjectFileSize(before);
+      final note = DrawingElement(
+        id: 'note',
+        kind: DrawingKind.text,
+        position: const Vec2(40, 50),
+        width: 120,
+        height: 20,
+        text: 'a' * 32768,
+      );
+      expect(
+        app.execute([
+          AddGraphics('s', [note]),
+        ], 'Note'),
+        isFalse,
+      );
+      expect(app.status, contains('128'));
+      expect(app.project, same(before));
+      expect(app.undoHistory, hasLength(6));
+      expect(app.redoHistory, hasLength(1));
+      final sample = before.copyWith(
+        pages: [
+          before.pages.first.copyWith(graphics: [note.copyWith(text: 'Č')]),
+          ...before.pages.skip(1),
+        ],
+      );
+      final metadata = sample.toJson();
+      var remaining = ProjectLimits.maxFileBytes;
+      for (final snapshot in [
+        metadata,
+        ...metadata['sheetTemplates']! as List,
+      ]) {
+        for (final page in snapshot['pages'] as List) {
+          if (page['document'] case final Map<String, Object?> doc) {
+            remaining -= (doc['data']! as String).length;
+            doc['data'] = '';
+          }
+        }
+      }
+      remaining -= utf8.encode(jsonEncode(metadata)).length;
+      final exact = 'Č${'a' * remaining}';
+      bool insert(String text) => app.execute([
+        AddGraphics('s', [note.copyWith(text: text)]),
+      ], 'Note');
+      expect(insert('${exact}a'), isFalse);
+      expect(app.project, same(before));
+      expect(insert(exact), isTrue, reason: app.status);
+      requireProjectFileSize(app.project);
+    },
+  );
+
+  test(
     'the complete project must fit before a document or snapshot is added',
     () {
       final app = EditorController(

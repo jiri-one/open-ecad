@@ -118,14 +118,7 @@ class ProjectEngine {
       }
     }
     requireValidProject(candidate);
-    if (commands.any(
-      (command) =>
-          command is AddSheetTemplate ||
-          command is AddSheet ||
-          command is UpdateSheet && command.sheet.document != null,
-    )) {
-      requireProjectFileSize(candidate);
-    }
+    requireProjectFileSize(candidate);
     validateCandidate?.call(candidate);
     checkSchematicChanges(
       _project,
@@ -176,6 +169,8 @@ class ProjectEngine {
     final revision = _project.revision + count;
     final boundary = source.length - count;
     final candidate = source[boundary].project.copyWith(revision: revision);
+    // A longer revision can push an otherwise unchanged snapshot over the limit.
+    requireProjectFileSize(candidate);
     final moved = <_HistoryEntry>[];
     var previous = _project;
     for (var index = source.length - 1; index >= boundary; index--) {

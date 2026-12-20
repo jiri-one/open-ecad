@@ -263,6 +263,25 @@ void main() {
     expect(numbers(engine.project), ['2', '1', '3']);
   });
 
+  test(
+    'an alphanumeric parent keeps its generated subpages in either order',
+    () {
+      final parent = page('alpha', '1.A', 's');
+      final project = book().copyWith(pages: [parent]);
+      final child = page(
+        'child',
+        nextPageNumber(project, parent, subpage: true),
+        's',
+      );
+      expect(child.number, '1.A.a');
+      engine = ProjectEngine(
+        project.copyWith(pages: [child, page('other', '1.2B', 's'), parent]),
+      );
+      apply(organizer().renumber(start: 10, step: 10));
+      expect(numbers(engine.project), ['1.10.a', '1.20', '1.10']);
+    },
+  );
+
   test('a subpage before its parent reserves one number for the family', () {
     engine = ProjectEngine(
       book().copyWith(

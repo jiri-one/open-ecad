@@ -1714,14 +1714,9 @@ class EditorController extends ChangeNotifier {
 
   bool insertSheetTemplate(SheetTemplate template) {
     try {
+      requireValidProject(template.content);
       final source = template.sheet;
       final commands = <EcadCommand>[];
-      final profile = template.content.profileOf(source);
-      if (source.profileId.isNotEmpty &&
-          profile != null &&
-          !project.sheetProfiles.any((p) => p.id == profile.id)) {
-        commands.add(DefineSheetProfile(profile));
-      }
       String includeFrame(FrameTemplate frame) {
         final existing = project.frameTemplateById(frame.id);
         if (existing == null) {
@@ -1742,6 +1737,7 @@ class EditorController extends ChangeNotifier {
 
       final target = source.copyWith(
         id: newId('sheet'),
+        profileId: SheetTemplates.copyProfile(project, template, commands),
         frame: SheetTemplates.copyFrame(template.content, source, includeFrame),
         sectionId: sheet.sectionId,
         number: nextPageNumber(

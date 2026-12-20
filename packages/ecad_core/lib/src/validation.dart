@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'dart:convert';
-
 import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
@@ -1350,42 +1348,4 @@ Iterable<void> validateProjectStructure(EcadProject project) sync* {
     );
   }
   _validated[project] = diagnostics;
-}
-
-void requireProjectFileSize(EcadProject project) => _FileSize().check(project);
-
-class _FileSize implements Sink<List<int>> {
-  int _remaining = ProjectLimits.maxFileBytes;
-
-  void _charge(int length) {
-    _remaining -= length;
-    if (_remaining < 0) {
-      throw const EcadException(
-        Msg.outputExceedsThe128MibFileLimit,
-        code: 'limit_exceeded',
-      );
-    }
-  }
-
-  void check(EcadProject project) {
-    final json = project.toJson();
-    // Base64 is already JSON-safe ASCII. Count it without copying it again.
-    for (final snapshot in [json, ...?json['sheetTemplates'] as List?]) {
-      for (final page in snapshot['pages'] as List) {
-        if (page['document'] case final Map<String, Object?> doc) {
-          _charge((doc['data'] as String).length);
-          doc['data'] = '';
-        }
-      }
-    }
-    JsonUtf8Encoder().startChunkedConversion(this)
-      ..add(json)
-      ..close();
-  }
-
-  @override
-  void add(List<int> data) => _charge(data.length);
-
-  @override
-  void close() {}
 }

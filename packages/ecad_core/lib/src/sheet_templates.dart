@@ -93,13 +93,68 @@ abstract final class SheetTemplates {
     );
   }
 
+  static String copyProfile(
+    EcadProject project,
+    SheetTemplate template,
+    List<EcadCommand> commands,
+  ) {
+    final source = template.sheet;
+    final saved = template.content.profileOf(source);
+    final current = project.profileOf(source);
+    if (saved == null && current == null) return '';
+    final base = source.type;
+    final analysed = template.content.analyses(source);
+    final graphicsOnly = saved?.graphicsOnly ?? false;
+    bool matches(SheetProfile p) =>
+        p.base == base &&
+        p.analysed == analysed &&
+        p.graphicsOnly == graphicsOnly;
+    final original =
+        saved?.name ?? base.title.render(template.content.documentLanguage);
+    if (current != null && matches(current) && current.name == original) {
+      return source.profileId;
+    }
+    final profiles = {
+      for (final p in project.sheetProfiles)
+        if (p.base == base) referenceKey(p.name): p,
+    };
+    var name = original;
+    for (var n = 2; ; n++) {
+      final existing = profiles[referenceKey(name)];
+      if (existing == null) break;
+      if (matches(existing)) return existing.id;
+      final suffix = ' ($n)';
+      name =
+          original.substring(
+            0,
+            math.min(200 - suffix.length, original.length),
+          ) +
+          suffix;
+    }
+    // Redefining a built-in ID would also change unrelated sheets in the target.
+    final id = newId('profile');
+    commands.add(
+      DefineSheetProfile(
+        SheetProfile(
+          id: id,
+          name: name,
+          base: base,
+          analysed: analysed,
+          graphicsOnly: graphicsOnly,
+        ),
+      ),
+    );
+    return id;
+  }
+
   static List<EcadCommand> copyContents(
     EcadProject project,
     Sheet source,
     Sheet target, {
     EcadProject? origin,
   }) {
-    if (source.devices.isEmpty &&
+    if ((origin == null || source.mountingView == null) &&
+        source.devices.isEmpty &&
         source.corners.isEmpty &&
         source.continuations.isEmpty) {
       return [
@@ -126,6 +181,7 @@ abstract final class SheetTemplates {
       ...copy.dependencies,
       AddSheet(
         target.copyWith(
+          mountingView: drawing.mountingView,
           devices: drawing.devices,
           continuations: drawing.continuations,
           corners: drawing.corners,

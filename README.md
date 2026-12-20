@@ -494,7 +494,9 @@ and centre. Each project remembers up to 50 views separately from edit history.
 
 - Choose **Save as sheet template…** on a sheet. The project folder menu
   under **Sheet templates…** offers saved sheets and built-in paper formats.
-  Inserting a template adds a sheet in the current section.
+  Inserting a template adds a sheet in the current section and retains its
+  electrical analysis settings. A mounting template creates a separate layout
+  with the components and positions saved in the template.
 - Use **File → Save as project template…** to store the whole drawing locally.
   In sheet names, drawing text and document fields, use `${PROJECT}` for the
   new project name and tokens such as `${LINE}` for values to enter when

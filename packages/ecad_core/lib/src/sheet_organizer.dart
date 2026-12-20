@@ -121,20 +121,19 @@ class SheetOrganizer {
     };
     final counters = <(String, String, String), int>{};
     final numbers = <String, String>{};
-    final suffix = RegExp(r'^([0-9]+)(\.[a-zA-Z0-9]+)$');
     final families =
         <(String, String, String, String), List<(Sheet, String)>>{};
     for (final page in project.pages) {
       if (page.locked) continue;
       final local = tree.localNumber(page);
-      final match = subpages ? suffix.firstMatch(local) : null;
+      final family = subpages ? tree.familyNumber(page) : local;
       final key = (
         page.sectionId,
         page.structure.key,
         referenceKey(page.documentCode),
-        match?[1] ?? local,
+        family,
       );
-      (families[key] ??= []).add((page, match?[2] ?? ''));
+      (families[key] ??= []).add((page, local.substring(family.length)));
     }
     // A subpage can appear first, and a locked label can block any family member.
     for (final entry in families.entries) {

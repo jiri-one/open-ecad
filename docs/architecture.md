@@ -199,14 +199,20 @@ vyřazení z analýzy neobešlo pravidla pro úpravy vodičů.
 Vnořené šablony odmítne už dekodér. Při vložení se přidělí nová ID kresby
 a kusů včetně nadřazených položek dodávky. `SchematicSelection.prepareCopy`
 přidělí každému pokračovacímu odkazu při kopii celého listu právě jedno nové
-ID. Původní síť tak zůstane oddělená. Šablony celých projektů ukládá
+ID. Původní síť tak zůstane oddělená. Při kolizi definic typu listu vznikne
+samostatná definice se stejnou účastí v analýze jako ve snímku. Vložení
+montážní šablony vytvoří nové rozložení se součástmi ze snímku. Duplikace
+pohledu v projektu zachová odkaz na společnou montáž.
+
+Šablony celých projektů ukládá
 `ProjectPersistence` odděleně od
 obnovitelných dokumentů pod předponou `template_`. Při založení vznikne
 nové ID projektu i relace. Zástupné výrazy se vyhodnotí jednou a do šablon
 listů uvnitř projektu se nedosazují. Přiložený dokument se ukládá jako data
-v listu formuláře. Export vykreslí pouze jméno souboru. Před přidáním listu,
-šablony nebo výměnou přílohy jádro kontroluje velikost výsledného JSON v UTF-8
-včetně všech snímků.
+v listu formuláře. Export vykreslí pouze jméno souboru. Před přijetím úpravy
+i při pohybu historií jádro hlídá limit výsledného JSON v UTF-8 včetně snímků
+a příloh. U neměnných částí sdílí mezi revizemi horní odhad velikosti. Přesný
+počet bajtů počítá až při možném překročení limitu a také jej sdílí.
 
 ## Jazyky rozhraní a dokumentace
 

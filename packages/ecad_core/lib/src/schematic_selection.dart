@@ -139,7 +139,8 @@ class SchematicSelection {
     required bool sameDocument,
     bool wholeSheet = false,
   }) {
-    if (target.type == SheetType.cabinetLayout ||
+    final view = wholeSheet ? sheet.mountingView : null;
+    if ((target.type == SheetType.cabinetLayout && view == null) ||
         target.type == SheetType.billOfMaterials ||
         (target.type == SheetType.form &&
             (sheet.devices.isNotEmpty ||
@@ -281,6 +282,22 @@ class SchematicSelection {
       components.add(copy);
       commands.add(AddComponent(copy));
     }
+    MountingLayout? layout;
+    if (view != null) {
+      final original = data.mountingLayoutById(view.layoutId)!;
+      layout = original.copyWith(
+        id: newId('layout'),
+        surfaceComponentId: componentIds[original.surfaceComponentId],
+        placements: [
+          for (final placement in original.placements)
+            placement.copyWith(
+              id: newId('placement'),
+              componentId: componentIds[placement.componentId]!,
+            ),
+        ],
+      );
+      commands.add(AddMountingLayout(layout));
+    }
     final links = <ContinuationLink>[];
     final linkIds = <String, String>{};
     final labels = project.continuationLinks.map((l) => l.key).toSet();
@@ -322,6 +339,8 @@ class SchematicSelection {
       id: target.id,
       name: target.name,
       number: target.number,
+      type: target.type,
+      mountingView: view?.copyWith(layoutId: layout!.id),
       devices: [
         for (final d in sheet.devices)
           d.copyWith(
@@ -392,6 +411,7 @@ class SchematicSelection {
           project.continuationLinkById(id) ??
               links.firstWhere((l) => l.id == id),
       ],
+      mountingLayouts: [if (layout != null) layout],
       pages: [cloned],
     );
     // The source anchor can still be occupied until the user picks a destination.
