@@ -258,7 +258,7 @@ void main() {
     expect(lines, everyElement(isNot(contains(_terminalControls))));
     expect(
       lines.first,
-      r'Řídicí panel\x1b]0;title\x07\x1b[31m\x0d: 5 sheets, revision 0',
+      r'Řídicí panel\x1b]0;title\x07\x1b[31m\x0d: sheets: 5, revision: 0',
     );
     expect(
       lines,

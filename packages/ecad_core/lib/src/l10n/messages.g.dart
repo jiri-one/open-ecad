@@ -1652,7 +1652,7 @@ const _messages = {
     'eachWireSectionNeedsANewId': "Each wire section needs a new ID.",
     'validationScope':
         "Document integrity and connectivity; not electrical safety or compliance.",
-    'projectSummary': "{name}: {sheets} sheets, revision {revision}",
+    'projectSummary': "{name}: sheets: {sheets}, revision: {revision}",
     'validationSummary':
         "Structural errors: {errors}. Validation does not certify electrical safety or compliance.",
     'expectedRevisionMustBeANonnegativeInteger':

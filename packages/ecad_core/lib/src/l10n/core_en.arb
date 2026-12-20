@@ -736,7 +736,7 @@
   "thereIsNoDirectWireBetweenThese": "There is no direct wire between these terminals.",
   "eachWireSectionNeedsANewId": "Each wire section needs a new ID.",
   "validationScope": "Document integrity and connectivity; not electrical safety or compliance.",
-  "projectSummary": "{name}: {sheets} sheets, revision {revision}",
+  "projectSummary": "{name}: sheets: {sheets}, revision: {revision}",
   "@projectSummary": {
     "placeholders": {
       "name": {

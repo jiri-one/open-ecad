@@ -990,17 +990,17 @@
       }
     }
   },
-  "inferredSheetTypes": "Sheet types were inferred from PDF bookmark names for {classified} of {unclassified} sheets. The others default to {value}. Change the type in sheet properties.",
+  "inferredSheetTypes": "Sheet types were inferred from PDF bookmark names for {classified} of {total, plural, one{1 sheet} other{{total} sheets}}. The others default to {value}. Change the type in sheet properties.",
   "@inferredSheetTypes": {
     "placeholders": {
       "classified": {
-        "type": "Object"
+        "type": "int"
       },
-      "unclassified": {
-        "type": "Object"
+      "total": {
+        "type": "int"
       },
       "value": {
-        "type": "Object"
+        "type": "String"
       }
     }
   },
@@ -2168,14 +2168,14 @@
   "objectsOverlapSelectThemIndividuallyInThe": "Objects overlap. Select them individually in the list.",
   "searchTextOrObjectId": "Search text or object ID",
   "path": "Path",
-  "pagesReviewedOf": "Pages reviewed: {length} of {length2}",
+  "pagesReviewedOf": "Pages reviewed: {length} of {total}",
   "@pagesReviewedOf": {
     "placeholders": {
       "length": {
-        "type": "Object"
+        "type": "int"
       },
-      "length2": {
-        "type": "Object"
+      "total": {
+        "type": "int"
       }
     }
   },

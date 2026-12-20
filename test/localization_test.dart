@@ -7,6 +7,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/app/dialogs.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/l10n/generated/app_localizations.dart';
 import 'package:open_ecad/l10n/language.dart';
@@ -203,6 +204,32 @@ void main() {
         isNot(contains(english ? 'Zkontroluj projekt' : 'Validate project')),
       );
       if (english) expect(text, isNot(matches(_czech)));
+      final workspace = tester.element(find.byType(EditorWorkspace));
+      final newSheet = showNewSheetDialog(workspace, documentLanguage: other);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(english ? 'Create sheet' : 'Vytvořit list'),
+        findsOneWidget,
+      );
+      expect(find.text(translations(other).newSchematic), findsOneWidget);
+      expect(find.text(english ? 'Nový list' : 'New sheet'), findsNothing);
+      await tester.tap(find.text(l10n.cancel));
+      await tester.pumpAndSettle();
+      expect(await newSheet, isNull);
+      final help = showHelpDialog(workspace);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(english ? 'Open ECAD controls' : 'Ovládání Open ECAD'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(translations(other).currentKeyboardShortcuts),
+        findsNothing,
+      );
+      if (english) expect(_visibleText(tester), isNot(matches(_czech)));
+      await tester.tap(find.text(l10n.gotIt));
+      await tester.pumpAndSettle();
+      await help;
       await tester.tap(
         findTooltip(english ? 'Application settings' : 'Nastavení programu'),
       );
