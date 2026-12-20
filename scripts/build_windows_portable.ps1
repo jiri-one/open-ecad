@@ -14,6 +14,7 @@ Dot-sourcing defines helpers without running the Windows entry point.
 [CmdletBinding()]
 param(
     [switch]$SkipBuild,
+    [switch]$IncludeImporter,
     [string]$ReleaseDirectory,
     [string]$OutputDirectory,
     [string]$VisualCppRuntimeDirectory
@@ -177,7 +178,8 @@ function New-EcadWindowsPortablePackage {
         [Parameter(Mandatory = $true)][string]$ProjectDirectory,
         [Parameter(Mandatory = $true)][string]$ReleaseDirectory,
         [Parameter(Mandatory = $true)][string]$OutputDirectory,
-        [Parameter(Mandatory = $true)][string]$RuntimeDirectory
+        [Parameter(Mandatory = $true)][string]$RuntimeDirectory,
+        [switch]$IncludeImporter
     )
     $version = Get-EcadProjectVersion $ProjectDirectory
     $archiveName = "open-ecad-windows-native-$version-x64"
@@ -269,6 +271,14 @@ function New-EcadWindowsPortablePackage {
         }
         $licenses = Join-Path $bundle 'licenses'
         [void][IO.Directory]::CreateDirectory($licenses)
+        if ($IncludeImporter) {
+            $importer = Join-Path $ProjectDirectory 'native/import/target/release/oecad-import.exe'
+            $crateLicenses = Join-Path $ProjectDirectory 'native/import/LICENSE.txt'
+            Assert-EcadX64Binary $importer
+            Assert-EcadFile $crateLicenses
+            Copy-Item -LiteralPath $importer -Destination $bundle
+            Copy-Item -LiteralPath $crateLicenses -Destination (Join-Path $licenses 'oecad-import-LICENSE.txt')
+        }
         Copy-Item -LiteralPath (Join-Path $ProjectDirectory 'assets/fonts/LICENSE.txt') -Destination (Join-Path $licenses 'NotoSans-LICENSE.txt')
         $utf8 = [Text.UTF8Encoding]::new($true)
         $sourceProvenance = Get-EcadSourceProvenance $ProjectDirectory
@@ -366,4 +376,4 @@ if (-not $SkipBuild) {
         if ($LASTEXITCODE -ne 0) { throw 'flutter build windows failed; no package was created.' }
     } finally { Pop-Location }
 }
-New-EcadWindowsPortablePackage -ProjectDirectory $project -ReleaseDirectory $ReleaseDirectory -OutputDirectory $OutputDirectory -RuntimeDirectory $runtime
+New-EcadWindowsPortablePackage -ProjectDirectory $project -ReleaseDirectory $ReleaseDirectory -OutputDirectory $OutputDirectory -RuntimeDirectory $runtime -IncludeImporter:$IncludeImporter

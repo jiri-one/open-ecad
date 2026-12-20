@@ -23,10 +23,11 @@ DOCUMENTS = {
 PRIVATE_PARTS = {
     'output', 'tmp', 'dist', 'build', 'artifacts', 'examples', 'datasets',
     'training-data', 'input-data', '.venv-pdf', '.dart_tool', '__pycache__',
+    'target', 'private', '.ai',
 }
 DATA_SUFFIXES = {
     '.pdf', '.oecad', '.csv', '.tsv', '.xlsx', '.xls', '.zip', '.gz', '.7z',
-    '.sqlite', '.db', '.pem', '.key', '.log', '.pyc',
+    '.sqlite', '.db', '.pem', '.key', '.log', '.pyc', '.edz', '.ema', '.ems', '.epj',
 }
 SOURCE_SUFFIXES = {
     '.dart', '.py', '.ps1', '.sh', '.cc', '.cpp', '.h', '.cmake', '.yaml',
@@ -57,6 +58,12 @@ def permitted(name: str) -> bool:
         return False
     if name in PRODUCT_ASSETS:
         return True
+    if path.parts[:2] == ('native', 'import'):
+        return (name in {
+            'native/import/Cargo.toml', 'native/import/Cargo.lock',
+            'native/import/rust-toolchain.toml', 'native/import/LICENSE.txt',
+        } or (len(path.parts) >= 4 and path.parts[2] in {'src', 'tests'}
+              and path.suffix == '.rs' and '..' not in path.parts))
     if path.suffix.lower() not in SOURCE_SUFFIXES and path.name not in {
         'LICENSE', '.gitignore', '.metadata', 'pre-push',
     }:

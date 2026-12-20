@@ -416,6 +416,21 @@ text and images. Keep the original frame or select objects to remove and apply
 a template. Imported graphics carry no device or wiring information. On the
 web, open the converted `.oecad` file.
 
+### Manufacturer packages (.edz)
+
+The optional desktop tool `oecad-import` reads local `.edz` packages and writes
+versioned JSON with parts, pictures and 2D macro geometry (including `.ema`).
+With Rust installed through rustup, run these commands from the repository root.
+
+```sh
+cd native/import
+cargo build --locked --release
+./target/release/oecad-import edz package.edz
+```
+
+The editor builds and runs without Rust. Import into the parts catalogue and
+the editor interface will follow later.
+
 ## Interface
 
 The left panel has four tabs. Use **Listy** for sheets, **Značky** for symbols,

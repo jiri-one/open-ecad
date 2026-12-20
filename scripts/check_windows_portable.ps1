@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Smoke check the actual ZIP, not the developer's build directory.
 [CmdletBinding()]
-param([string]$ArchiveDirectory = 'dist')
+param([string]$ArchiveDirectory = 'dist', [switch]$RequireImporter)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -26,6 +26,18 @@ try {
     $executables = @(Get-ChildItem -LiteralPath $smokeRoot -Recurse -File -Filter 'open_ecad.exe')
     if ($executables.Count -ne 1) { throw 'Expected exactly one Open ECAD executable.' }
     $exe = $executables[0]
+    if ($RequireImporter) {
+        $importer = Join-Path $exe.DirectoryName 'oecad-import.exe'
+        if (-not (Test-Path -LiteralPath (Join-Path $exe.DirectoryName 'licenses/oecad-import-LICENSE.txt') -PathType Leaf)) {
+            throw 'EDZ converter licenses missing from portable ZIP.'
+        }
+        $json = Join-Path $smokeRoot 'import.json'
+        $probe = Start-Process -FilePath $importer -RedirectStandardOutput $json -PassThru -Wait
+        $response = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json
+        if ($probe.ExitCode -ne 2 -or $response.version -ne 1 -or $response.code -ne 'usage') {
+            throw 'EDZ converter startup check failed.'
+        }
+    }
     $env:LOCALAPPDATA = Join-Path $smokeRoot 'profile-local'
     $env:APPDATA = Join-Path $smokeRoot 'profile-roaming'
     New-Item -ItemType Directory -Path $env:LOCALAPPDATA, $env:APPDATA | Out-Null

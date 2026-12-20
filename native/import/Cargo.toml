@@ -1,0 +1,18 @@
+[package]
+name = "oecad-import"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+flate2 = "1"
+rawzip = "0.5"
+roxmltree = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sevenz-rust2 = { version = "0.28", default-features = false }
+
+[dev-dependencies]
+sevenz-rust2 = { version = "0.28", default-features = false, features = ["compress"] }
