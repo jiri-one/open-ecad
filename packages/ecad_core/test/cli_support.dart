@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:io';
 
-// Compiles bin/open_ecad.dart once into a native executable so CLI tests avoid
-// recompiling or JIT-warming the program on every process invocation.
+// `dart run` recompiles for every process, which times tests out under load.
 class CompiledCli {
   Directory? _directory;
   File? _executable;
