@@ -1159,7 +1159,7 @@ class EditorController extends ChangeNotifier {
         UpdateGraphics(
           activeSheetId,
           selectedGraphics
-              .map((g) => g.copyWith(rotation: (g.rotation + 90) % 360))
+              .map((g) => g.turned((g.rotation + 90) % 360))
               .toList(),
         ),
     ];

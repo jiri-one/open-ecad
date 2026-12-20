@@ -762,6 +762,22 @@ class ClipboardPlacement {
           position: transform.toWorld(g.position + center) - center,
         );
       }
+      final geometry = g.geometry;
+      if (geometry != null) {
+        final placed = g.copyWith(
+          position: transform.toWorld(g.position),
+          rotation: transform.angle(g.rotation),
+        );
+        if (!transform.mirrored) return placed;
+        final mirrored = geometry.map(
+          const SymbolTransform(mirrored: true).vector,
+        );
+        return placed.reshaped(
+          geometry.shape.isArc
+              ? mirrored.copyWith(clockwise: !geometry.clockwise)
+              : mirrored,
+        );
+      }
       return g.copyWith(
         position: transform.toWorld(g.position),
         rotation: transform.angle(g.rotation),

@@ -761,6 +761,10 @@ class ProjectExportService {
         );
     }
     buffer.writeln('</g>');
+    final caption = element.dimensionLabel;
+    if (caption != null) {
+      buffer.write(_graphicSvg(caption, measureText: measureText, pdf: pdf));
+    }
     return buffer.toString();
   }
 

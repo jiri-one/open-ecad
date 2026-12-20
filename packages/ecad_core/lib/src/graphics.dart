@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'model.dart';
+
+part 'drawing_shapes.dart';
+part 'drawing_grips.dart';
 
 /// Drawing geometry carries no inferred electrical connectivity.
 enum DrawingKind { path, text, image }
@@ -74,6 +78,7 @@ class DrawingElement {
     required this.height,
     this.rotation = 0,
     this.layerId = '',
+    this.geometry,
     List<PathSegment> path = const [],
     this.stroke,
     this.fill,
@@ -87,7 +92,7 @@ class DrawingElement {
     this.fontSize = 12,
     this.bold = false,
     this.imageData = '',
-  }) : path = List.unmodifiable(path),
+  }) : path = geometry?.path ?? List.unmodifiable(path),
        dash = List.unmodifiable(dash);
 
   final String id;
@@ -97,6 +102,7 @@ class DrawingElement {
   final double height;
   final double rotation;
   final String layerId;
+  final DrawingGeometry? geometry;
   final List<PathSegment> path;
   final String? stroke;
   final String? fill;
@@ -128,6 +134,7 @@ class DrawingElement {
     double? height,
     double? rotation,
     String? layerId,
+    DrawingGeometry? geometry,
     List<PathSegment>? path,
     Object? stroke = _unchanged,
     Object? fill = _unchanged,
@@ -150,6 +157,7 @@ class DrawingElement {
       height: height ?? this.height,
       rotation: rotation ?? this.rotation,
       layerId: layerId ?? this.layerId,
+      geometry: geometry ?? (path == null ? this.geometry : null),
       path: path ?? this.path,
       stroke: identical(stroke, _unchanged) ? this.stroke : stroke as String?,
       fill: identical(fill, _unchanged) ? this.fill : fill as String?,
@@ -179,7 +187,9 @@ class DrawingElement {
     'height': height,
     if (layerId.isNotEmpty) 'layerId': layerId,
     if (rotation != 0) 'rotation': rotation,
-    if (kind == DrawingKind.path || path.isNotEmpty)
+    if (geometry != null)
+      'geometry': geometry!.toJson()
+    else if (kind == DrawingKind.path || path.isNotEmpty)
       'path': path.map((segment) => segment.toJson()).toList(),
     if (stroke != null) 'stroke': stroke,
     if (fill != null) 'fill': fill,
@@ -208,6 +218,7 @@ class DrawingElement {
         'height',
         'rotation',
         'layerId',
+        'geometry',
         'path',
         'stroke',
         'fill',
@@ -233,7 +244,17 @@ class DrawingElement {
     }
     String? color(String key) =>
         map[key] == null ? null : jsonString(map, key, max: 7);
+    if (map.containsKey('geometry') && map.containsKey('path')) {
+      throw const EcadException(
+        Msg.drawingPayloadDoesNotMatchItsKind,
+        code: 'invalid_schema',
+      );
+    }
     final element = DrawingElement(
+      geometry:
+          map['geometry'] == null
+              ? null
+              : DrawingGeometry.fromJson(map['geometry']),
       id: jsonString(map, 'id', max: 128),
       kind: matches.first,
       position: Vec2.fromJson(map['position']),

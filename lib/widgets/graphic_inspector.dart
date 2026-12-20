@@ -109,33 +109,19 @@ class _GraphicInspectorState extends State<GraphicInspector> {
       final old = widget.graphic;
       final width = number(_Field.width);
       final height = number(_Field.height);
-      final sx = old.width == 0 ? 1.0 : width / old.width;
-      final sy = old.height == 0 ? 1.0 : height / old.height;
-      final changed = old.copyWith(
-        position: Vec2(number(_Field.x), number(_Field.y)),
-        width: width,
-        height: height,
-        rotation: number(_Field.rotation),
-        path:
-            old.path
-                .map(
-                  (segment) => PathSegment(
-                    verb: segment.verb,
-                    points:
-                        segment.points
-                            .map((p) => Vec2(p.x * sx, p.y * sy))
-                            .toList(),
-                  ),
-                )
-                .toList(),
-        strokeWidth: number(_Field.lineWidth),
-        stroke: color(_Field.strokeColour),
-        fill: color(_Field.fillColour),
-        text: fields[_Field.textTool]!.text,
-        bold: bold,
-        layerId: layerId,
-        dash: pattern?.dash,
-      );
+      final changed = old
+          .resized(width, height)
+          .copyWith(
+            position: Vec2(number(_Field.x), number(_Field.y)),
+            rotation: number(_Field.rotation),
+            strokeWidth: number(_Field.lineWidth),
+            stroke: color(_Field.strokeColour),
+            fill: color(_Field.fillColour),
+            text: fields[_Field.textTool]!.text,
+            bold: bold,
+            layerId: layerId,
+            dash: pattern?.dash,
+          );
       requireValidDrawingElement(changed);
       if (!widget.controller.updateGraphic(changed, original: old)) {
         setState(() => error = widget.controller.statusText);
