@@ -238,7 +238,7 @@ void main() {
     () {
       final labels = translations('cs');
       expect(
-        labels.insertIntoWireAt('A', 'B', 'Pojistka', 1, 2),
+        Msg.insertIntoWireAt('A', 'B', 'Pojistka', 1, 2).render('cs'),
         'Vložení do vodiče A – B: Pojistka, bod (x = 1, y = 2).',
       );
       for (final text in [
@@ -429,7 +429,7 @@ void main() {
       expect(help.text, l10n.theLocalParserDoesNotRecogniseThis);
       await app.sendPrompt('Delete selection');
       final rejection = app.conversation.last;
-      expect(rejection.text, l10n.selectADeviceInTheDrawingFirst);
+      expect(rejection.text, Msg.selectADeviceInTheDrawingFirst.render());
       await app.sendPrompt('Zkontroluj projekt');
       final validation = app.conversation.last;
       final original = validation.text;
@@ -445,7 +445,7 @@ void main() {
       expect(validation.text, startsWith('Validation complete'));
       expect(validation.text, isNot(matches(_czech)));
       expect(help.text, l10n.theLocalParserDoesNotRecogniseThis);
-      expect(rejection.text, l10n.selectADeviceInTheDrawingFirst);
+      expect(rejection.text, Msg.selectADeviceInTheDrawingFirst.render());
       expect(app.conversation[4].text, 'Zkontroluj projekt');
       app.renameProject('Custom');
       expect(app.diagnostics, isEmpty);

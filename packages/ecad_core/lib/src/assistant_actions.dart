@@ -152,6 +152,24 @@ abstract final class AssistantActions {
     (name, input) => MapEntry(name, input.schema),
   );
 
+  static List<Map<String, Object>> decodeBatch(Object? raw) {
+    if (raw is! List || raw.isEmpty || raw.length > maxActions) {
+      throw const EcadException(
+        Msg.aProposalMustInclude1To20,
+        code: 'invalid_schema',
+      );
+    }
+    final actions = raw.map(decode).toList();
+    if (actions.length > 1 &&
+        actions.any((fields) => standalone.contains(fields['op']))) {
+      throw const EcadException(
+        Msg.enterUndoRedoAndValidationSeparately,
+        code: 'invalid_schema',
+      );
+    }
+    return actions;
+  }
+
   static Map<String, Object> decode(Object? raw) {
     if (raw is! Map<String, Object?>) {
       throw const EcadException(

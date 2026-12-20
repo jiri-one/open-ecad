@@ -294,7 +294,26 @@ void main() {
         ..._reads.keys,
         'validate',
         'describe_actions',
+        'preview_actions',
       ]);
+      final preview = descriptors.last;
+      final input = preview['inputSchema'];
+      expect(input['required'], ['baseRevision', 'actions']);
+      final actionsInput = input['properties']['actions'];
+      expect(actionsInput['minItems'], 1);
+      expect(actionsInput['maxItems'], AssistantActions.maxActions);
+      expect(actionsInput['items']['oneOf'], AssistantActions.schemas.values);
+      expect(input['properties']['selectedDeviceIds']['uniqueItems'], isTrue);
+      final output = preview['outputSchema']['oneOf'][0];
+      expect(output['additionalProperties'], isFalse);
+      final simulated = await client.call('preview_actions', {
+        'baseRevision': 7,
+        'actions': [
+          {'op': 'insert_device', 'kind': 'fuse'},
+        ],
+      });
+      expect(simulated.keys, unorderedEquals(output['required'] as List));
+      expect(simulated['valid'], isTrue);
       for (final tool in descriptors) {
         expect(tool['annotations']['readOnlyHint'], isTrue);
         expect(tool['inputSchema']['additionalProperties'], isFalse);
@@ -403,6 +422,358 @@ void main() {
       expect(await file.readAsBytes(), before);
       expect(await file.lastModified(), modified);
       expect(directory.listSync(), hasLength(1));
+    },
+  );
+
+  test(
+    'preview_actions simulates one transaction without changing the snapshot or file',
+    () async {
+      await file.writeAsString(
+        jsonEncode(DemoProject.create().copyWith(revision: 7)),
+      );
+      final bytes = await file.readAsBytes(),
+          modified = await file.lastModified();
+      for (final language in ['cs', 'en']) {
+        final client = await start(language: language);
+        final before = await client.pages('list_findings');
+        const insert = {
+          'op': 'insert_device',
+          'kind': 'fuse',
+          'designation': '-F1',
+          'x': 950,
+          'y': 500,
+        };
+        const connect = {'op': 'connect', 'from': '-K1:A2', 'to': 'PE'};
+        final result = await client.call('preview_actions', {
+          'baseRevision': 7,
+          'sheetId': 'sheet_control',
+          'actions': [insert, connect],
+        });
+        expect(result['valid'], isTrue);
+        expect(result['newRevision'], 8);
+        expect(result['sheetId'], 'sheet_control');
+        final affected = (result['affected'] as List).cast<Json>();
+        expect(
+          affected.map((r) => r['type']),
+          unorderedEquals([
+            'component',
+            'device',
+            'terminal',
+            'terminal',
+            'function',
+            'wire',
+          ]),
+        );
+        expect(affected.every((row) => row['change'] == 'created'), isTrue);
+        expect(result['createdIds'], affected.map((r) => r['id']));
+        final device = affected.singleWhere((r) => r['type'] == 'device');
+        expect(device['sheetId'], 'sheet_control');
+        final added = (result['introduced'] as List).cast<Json>();
+        expect(added.map((r) => r['code']), [
+          'unassigned_article',
+          'unconnected_port',
+          'unconnected_port',
+        ]);
+        expect(
+          added.first['message'],
+          Msg.componentHasNoArticle.render(language),
+        );
+        expect(added.last['deviceId'], device['id']);
+        expect(added.last['position'], {'x': 950, 'y': 500});
+        expect(
+          result['resolved'],
+          before.where((row) => row['sheetId'] == 'sheet_control'),
+        );
+        expect(result['persisting'], before.length - 2);
+
+        final failed = await client.call('preview_actions', {
+          'baseRevision': 7,
+          'actions': [
+            insert,
+            {'op': 'connect', 'from': 'SIGNAL-A', 'to': '-K1:A1'},
+          ],
+        }, 'duplicate_connection');
+        expect(failed['valid'], isFalse);
+        expect(
+          failed['message'],
+          Msg.aWireAlreadyConnectsTheseTerminalsOn('01').render(language),
+        );
+        expect(failed, isNot(contains('newRevision')));
+        expect(failed, isNot(contains('createdIds')));
+        final duplicate = await client.call('preview_actions', {
+          'baseRevision': 7,
+          'actions': [
+            {'op': 'insert_device', 'kind': 'earth', 'designation': 'PE'},
+            connect,
+          ],
+        }, 'duplicate_link_label');
+        expect(duplicate['valid'], isFalse);
+        expect(
+          duplicate['message'],
+          Msg.continuationLabelIsRepeated('PE').render(language),
+        );
+        final stale = await client.call('preview_actions', {
+          'baseRevision': 6,
+          'actions': [insert],
+        }, 'stale_revision');
+        expect(stale['message'], Msg.revisionMismatch(6, 7).render(language));
+        expect(stale['valid'], isFalse);
+        final history = await client.call('preview_actions', {
+          'baseRevision': 7,
+          'actions': [
+            {'op': 'undo'},
+          ],
+        }, 'history_unavailable');
+        expect(history['message'], Msg.historyUnavailable.render(language));
+        expect(await client.pages('list_findings'), before);
+        expect(
+          (await client.call('project_info'))['counts']['components'],
+          project.components.length,
+        );
+        await client.close();
+        expect(await file.readAsBytes(), bytes);
+        expect(await file.lastModified(), modified);
+      }
+    },
+  );
+
+  test(
+    'preview_actions rejects malformed batches, unknown selections and oversized results',
+    () async {
+      final client = await start();
+      const insert = {'op': 'insert_device', 'kind': 'fuse'};
+      const batch = {
+        'baseRevision': 7,
+        'actions': [insert],
+      };
+      for (final args in <Json>[
+        {
+          'actions': [insert],
+        },
+        {'baseRevision': 7},
+        {...batch, 'actions': <Json>[]},
+        {...batch, 'actions': List.filled(21, insert)},
+        {
+          ...batch,
+          'actions': [
+            {'op': 'validate'},
+            insert,
+          ],
+        },
+        {
+          ...batch,
+          'actions': [
+            {'op': 'apply'},
+          ],
+        },
+        {
+          ...batch,
+          'actions': [
+            {...insert, 'x': 30},
+          ],
+        },
+        {
+          ...batch,
+          'actions': [
+            {...insert, 'note': 'extra'},
+          ],
+        },
+        {...batch, 'path': 'output'},
+        {...batch, 'limit': 1},
+        {
+          ...batch,
+          'selectedDeviceIds': ['dev_coil', 'dev_coil'],
+        },
+        {
+          ...batch,
+          'selectedDeviceIds': [false],
+        },
+        {...batch, 'sheetId': null},
+      ]) {
+        final error = await client.call(
+          'preview_actions',
+          args,
+          'invalid_schema',
+        );
+        expect(error['valid'], isFalse);
+      }
+      await client.call('preview_actions', {
+        ...batch,
+        'sheetId': 'unknown',
+      }, 'missing_sheet');
+      await client.call('preview_actions', {
+        ...batch,
+        'selectedDeviceIds': ['dev_contact'],
+      }, 'missing_device');
+      await client.call('preview_actions', {
+        ...batch,
+        'actions': [
+          {'op': 'rename_selected', 'designation': '-K2'},
+        ],
+      }, 'selection_required');
+      await client.call('preview_actions', {
+        ...batch,
+        'actions': [
+          {...insert, 'x': 300, 'y': 250},
+        ],
+      }, 'symbol_overlap');
+      await client.call('preview_actions', {
+        ...batch,
+        'actions': [
+          {...insert, 'kind': 'unknown'},
+        ],
+      }, 'invalid_action_value');
+      await client.call('preview_actions', {
+        ...batch,
+        'actions': [
+          {'op': 'redo'},
+        ],
+      }, 'history_unavailable');
+      await client.call('preview_actions', {
+        ...batch,
+        'actions': [
+          {'op': 'connect', 'from': '-K1:A2', 'to': 'PE'},
+        ],
+      }, 'net_split');
+      await client.call('preview_actions', {
+        ...batch,
+        'selectedDeviceIds': ['dev_coil'],
+        'actions': List.filled(3, {'op': 'duplicate_selected', 'count': 20}),
+      }, 'limit_exceeded');
+      final full = await client.call('preview_actions', {
+        ...batch,
+        'actions': List.filled(AssistantActions.maxActions, insert),
+      });
+      expect(
+        (full['affected'] as List).where((r) => r['type'] == 'device'),
+        hasLength(AssistantActions.maxActions),
+      );
+      final validation = await client.call('preview_actions', {
+        ...batch,
+        'actions': [
+          {'op': 'validate'},
+        ],
+      });
+      expect(validation['newRevision'], 7);
+      expect(validation['affected'], isEmpty);
+      expect(validation['persisting'], ProjectFindings(project).items.length);
+      await client.close();
+
+      final large = project.copyWith(
+        pages: [
+          project.pages.first.copyWith(
+            devices: [
+              ...project.pages.first.devices,
+              for (var i = 0; i < 800; i++)
+                project.pages.first.devices.single.copyWith(id: 'repeated_$i'),
+            ],
+          ),
+          ...project.pages.skip(1),
+        ],
+      );
+      await file.writeAsString(jsonEncode(large));
+      final other = await start();
+      final tooLarge = await other.call('preview_actions', {
+        'baseRevision': 7,
+        'selectedDeviceIds': [for (var i = 0; i < 800; i++) 'repeated_$i'],
+        'actions': [
+          {'op': 'delete_selected'},
+        ],
+      }, 'limit_exceeded');
+      expect(tooLarge['message'], Msg.previewTooLarge.render('en'));
+      expect(tooLarge, isNot(contains('affected')));
+      await other.close();
+    },
+  );
+
+  test(
+    'preview_actions includes implicit wire changes and provisional IDs',
+    () async {
+      final client = await start();
+      const selected = {
+        'baseRevision': 7,
+        'selectedDeviceIds': ['dev_coil'],
+      };
+      Future<Json> preview(Json action) => client.call('preview_actions', {
+        ...selected,
+        'actions': [action],
+      });
+      final removed = await preview({'op': 'delete_selected'});
+      expect(removed['affected'], [
+        {
+          'id': 'dev_coil',
+          'type': 'device',
+          'sheetId': 'sheet_control',
+          'change': 'deleted',
+        },
+        {
+          'id': 'wire_coil',
+          'type': 'wire',
+          'sheetId': 'sheet_control',
+          'change': 'deleted',
+        },
+      ]);
+      expect(removed['createdIds'], isEmpty);
+      final dependent = await client.call('preview_actions', {
+        ...selected,
+        'actions': [
+          {'op': 'insert_device', 'kind': 'fuse', 'designation': '-F1'},
+          {'op': 'connect', 'from': '-K1:A2', 'to': '-F1:1'},
+        ],
+      });
+      expect(dependent['newRevision'], 8);
+      expect(
+        (dependent['affected'] as List).where((r) => r['type'] == 'wire'),
+        hasLength(1),
+      );
+      expect((dependent['resolved'] as List).single['deviceId'], 'dev_coil');
+      final cut = await preview({
+        'op': 'insert_into_wire',
+        'kind': 'fuse',
+        'from': 'SIGNAL-A',
+        'to': '-K1:A1',
+      });
+      final wires = (cut['affected'] as List).cast<Json>().where(
+        (row) => row['type'] == 'wire',
+      );
+      expect(
+        wires.where((w) => w['change'] == 'deleted').single['id'],
+        'wire_coil',
+      );
+      expect(wires.where((w) => w['change'] == 'created'), hasLength(2));
+      final renamed = await preview({
+        'op': 'rename_selected',
+        'designation': '-K2',
+      });
+      expect(renamed['affected'], [
+        {'type': 'component', 'id': 'component_relay', 'change': 'updated'},
+      ]);
+      final copies = await preview({'op': 'duplicate_selected', 'count': 2});
+      expect(
+        (copies['affected'] as List).where((r) => r['type'] == 'device'),
+        hasLength(2),
+      );
+      final branch = await preview({'op': 'motor_branch'});
+      expect(
+        (branch['affected'] as List).where((r) => r['type'] == 'wire'),
+        hasLength(10),
+      );
+      final terminal = await preview({
+        'op': 'insert_device',
+        'kind': 'terminal',
+        'designation': 'X9:7',
+      });
+      expect(
+        (terminal['affected'] as List).where((r) => r['type'] == 'strip'),
+        hasLength(1),
+      );
+      expect(
+        (await client.pages('get_sheet', {
+          'sheetId': 'sheet_control',
+        })).where((r) => r['id'] == 'wire_coil'),
+        hasLength(1),
+      );
+      await client.close();
     },
   );
 
@@ -867,6 +1238,14 @@ void main() {
           'limit': 1,
         }, 'limit_exceeded');
         expect(error['message'], Msg.tooManyOverlaps('plate').render(language));
+        final preview = await client.call('preview_actions', {
+          'baseRevision': 7,
+          'actions': [
+            {'op': 'validate'},
+          ],
+        }, 'limit_exceeded');
+        expect(preview['valid'], isFalse);
+        expect(preview['message'], error['message']);
         expect((await client.call('validate'))['valid'], isTrue);
         await client.close();
       }
@@ -1065,7 +1444,7 @@ void main() {
     expect(discover['capabilities'], {'tools': <String, Object>{}});
     expect(
       (await client.send('tools/list'))['tools'],
-      hasLength(7 + _reads.length),
+      hasLength(8 + _reads.length),
     );
     final error = await client.send('tools/list', {
       '_meta': {..._meta, 'io.modelcontextprotocol/protocolVersion': 'unknown'},
@@ -1149,6 +1528,13 @@ void main() {
       final code = ProjectFindings(invalid).structuralErrors.first.code;
       await client.call('list_findings', {}, code);
       await client.call('list_components', {}, code);
+      final preview = await client.call('preview_actions', {
+        'baseRevision': 7,
+        'actions': [
+          {'op': 'insert_device', 'kind': 'fuse'},
+        ],
+      }, code);
+      expect(preview['valid'], isFalse);
       final result = await client.call('validate');
       expect(result['valid'], isFalse);
       expect(

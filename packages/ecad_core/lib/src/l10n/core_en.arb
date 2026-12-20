@@ -1042,6 +1042,87 @@
   "coordinatesMustBeFiniteNumbersWithin10": "Coordinates must be finite numbers between −10,000 and 10,000.",
   "enterWaypointsAsAListOfX": "Enter waypoints as a list of x, y points.",
   "anOperationMustBeAJsonObject": "An operation must be a JSON object.",
+  "aProposalMustInclude1To20": "A proposal must include 1 to 20 operations.",
+  "enterUndoRedoAndValidationSeparately": "Enter undo, redo and validation separately.",
+  "proposalExceedsTheLimitOfChanges": "Proposal exceeds the limit of {maxCommands} changes.",
+  "@proposalExceedsTheLimitOfChanges": {
+    "placeholders": {
+      "maxCommands": {
+        "type": "int"
+      }
+    }
+  },
+  "couldNotGenerateAUniqueDesignation": "Could not generate a unique designation.",
+  "insufficientSpaceToPasteWhilePreservingConnections": "Insufficient space to paste while preserving connections. Add a sheet or move existing devices.",
+  "insertIntoWireAt": "Insert {value} into wire {target} – {target2} at ({x}, {y}).",
+  "@insertIntoWireAt": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      },
+      "target2": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      },
+      "x": {
+        "type": "num"
+      },
+      "y": {
+        "type": "num"
+      }
+    }
+  },
+  "enterTheTerminalDesignationAsX97": "Enter the terminal designation as X9:7 in the current structure.",
+  "corner": "corner {cornerId}",
+  "@corner": {
+    "placeholders": {
+      "cornerId": {
+        "type": "String"
+      }
+    }
+  },
+  "bothTerminalsAlreadyBelongToNet": "Both terminals already belong to net {first}.",
+  "@bothTerminalsAlreadyBelongToNet": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      }
+    }
+  },
+  "netsAndWillBeJoined": "Nets [{first}] and [{second}] will be joined.",
+  "@netsAndWillBeJoined": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "selectADeviceInTheDrawingFirst": "Select a device in the drawing first.",
+  "theSelectionIsOutOfDateSelect": "The selection is out of date. Select the devices again.",
+  "selectExactlyOneDeviceToRename": "Select exactly one device to rename.",
+  "copiesExceedTheLimitOfChangesReduce": "Copies exceed the limit of {maxCommands} changes. Reduce the copy count or selection.",
+  "@copiesExceedTheLimitOfChangesReduce": {
+    "placeholders": {
+      "maxCommands": {
+        "type": "int"
+      }
+    }
+  },
+  "clipboardSupportsSchematicsAndGraphicFormsMounting": "Clipboard supports schematics and graphic forms. Mounting views and bills of materials cannot be copied as new physical components.",
+  "selectWireEnds": "To copy a wire, select the objects at both ends.",
+  "selectObjectsInTheDrawingFirst": "Select objects in the drawing first.",
+  "theClipboardDoesNotSupportOneOf": "The clipboard does not support one of the selected objects.",
+  "clipboard": "Clipboard",
+  "thisSheetTypeCannotAcceptTheSelected": "This sheet type cannot accept the selected objects.",
+  "noFreeSpaceToTheRightOf": "No free space to the right of the selection.",
+  "historyUnavailable": "A snapshot has no undo or redo history.",
+  "invalidDeviceSelection": "Select distinct device IDs on the target sheet.",
+  "previewTooLarge": "Preview exceeds the response limit. Try fewer actions or a smaller selection.",
   "unsupportedAction": "Unsupported operation.",
   "invalidActionFields": "The operation has missing or unsupported fields.",
   "schemaFrameChoice": "frame choice",

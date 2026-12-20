@@ -235,7 +235,7 @@ class PropertiesPanel extends StatelessWidget {
         children: [
           Text(wireSelectionLabel(controller.resolver, controller.sheet, wire)),
           const SizedBox(height: 12),
-          Text(l10n.selectWireEnds),
+          Text(Msg.selectWireEnds.render()),
           if (wire.isAutomatic)
             Text(l10n.anAutomaticConnectionCannotBeDeletedAs)
           else

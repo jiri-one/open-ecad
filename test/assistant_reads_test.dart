@@ -330,6 +330,111 @@ void main() {
     expect(read('Read list_findings').message, isNot(contains('extra0')));
   });
 
+  test('Try and Zkus simulate the same batch as the snapshot tool', () {
+    final locale = Languages.current;
+    addTearDown(() => Languages.current = locale);
+    const batch = {
+      'baseRevision': 7,
+      'actions': [
+        {'op': 'delete_selected'},
+      ],
+    };
+    for (final (language, verb) in [('en', 'Try'), ('cs', 'Zkus')]) {
+      Languages.current = language;
+      final result = read('$verb ${jsonEncode(batch)}', selected: {'dev_coil'});
+      expect(result.supported, isTrue);
+      final data = jsonDecode(result.message) as Map<String, dynamic>;
+      expect(
+        data..remove('sessionId'),
+        ProjectReadTools(project).call('preview_actions', {
+          ...batch,
+          'selectedDeviceIds': ['dev_coil'],
+        })..remove('sessionId'),
+      );
+      final rejected = read('$verb ${jsonEncode(batch)}');
+      expect(rejected.code, 'selection_required');
+      final error = jsonDecode(rejected.message);
+      expect(error['valid'], isFalse);
+      expect(
+        error['message'],
+        Msg.selectADeviceInTheDrawingFirst.render(language),
+      );
+      expect(error['code'], rejected.code);
+    }
+  });
+
+  test(
+    'Try defaults to the current sheet and respects explicit selections',
+    () {
+      AssistantProposal simulate(Map<String, Object> args) {
+        final batch = {
+          'baseRevision': 7,
+          'actions': [
+            {'op': 'delete_selected'},
+          ],
+          ...args,
+        };
+        return assistant.propose(
+          'Try ${jsonEncode(batch)}',
+          project: project,
+          sheetId: 'sheet_contact',
+          selectedDeviceIds: {'dev_contact'},
+        );
+      }
+
+      final here = jsonDecode(simulate({}).message);
+      expect(here['sheetId'], 'sheet_contact');
+      expect(here['affected'], contains(containsPair('id', 'dev_contact')));
+      expect(
+        simulate({'selectedDeviceIds': <String>[]}).code,
+        'selection_required',
+      );
+      expect(simulate({'sheetId': 'sheet_control'}).code, 'selection_required');
+      final other = simulate({
+        'sheetId': 'sheet_control',
+        'selectedDeviceIds': ['dev_coil'],
+      });
+      expect(
+        jsonDecode(other.message)['affected'],
+        contains(containsPair('id', 'dev_coil')),
+      );
+    },
+  );
+
+  test(
+    'Try enforces strict inputs and returns a complete result or an error',
+    () {
+      for (final (prompt, code) in [
+        ('Try {', 'invalid_json'),
+        ('Zkus []', 'invalid_schema'),
+        ('Try {"actions":[{"op":"validate"}]}', 'invalid_schema'),
+        (
+          'Try {"baseRevision":6,"actions":[{"op":"validate"}]}',
+          'stale_revision',
+        ),
+        (
+          'Zkus {"baseRevision":7,"actions":[{"op":"redo"}]}',
+          'history_unavailable',
+        ),
+        ('Try {"baseRevision":7,"actions":[{"op":"save"}]}', 'invalid_schema'),
+        ('Try ${'ě' * 32768}', 'limit_exceeded'),
+      ]) {
+        final result = read(prompt);
+        expect(result.supported, isFalse);
+        expect(result.code, code);
+      }
+      final tooLarge = read(
+        'Try {"baseRevision":7,"actions":[{"op":"duplicate_selected","count":20}]}',
+        selected: {'dev_coil'},
+      );
+      expect(tooLarge.code, 'limit_exceeded');
+      expect(
+        jsonDecode(tooLarge.message)['message'],
+        Msg.previewTooLarge.render(),
+      );
+    },
+  );
+
   test('reads cannot run actions and never enter an edit batch', () {
     for (final (prompt, code) in [
       ('Read undo', 'unknown_tool'),
@@ -375,6 +480,14 @@ void main() {
         'Read list_occurrences {"componentId":"component_relay"}',
       );
       expect(jsonDecode(app.conversation.last.text)['items'], hasLength(3));
+      app.select({'dev_coil'});
+      await app.sendPrompt(
+        'Zkus {"baseRevision":8,"actions":[{"op":"delete_selected"}]}',
+      );
+      final simulated = jsonDecode(app.conversation.last.text);
+      expect(simulated['revision'], 8);
+      expect(simulated['newRevision'], 9);
+      expect(simulated['affected'], contains(containsPair('id', 'dev_coil')));
       expect(app.project, same(before));
       expect(app.proposal, isNull);
       expect(app.showingProposal, isFalse);
