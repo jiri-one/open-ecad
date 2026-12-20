@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:io' show FileSystemException;
 import 'dart:ui';
 import 'package:flutter/foundation.dart' show compute, kIsWeb;
 import 'package:ecad_core/ecad_core.dart';
@@ -25,6 +26,8 @@ double parseDecimal(String text) {
 
 String errorText(Object error) => switch (error) {
   EcadException e => e.message,
+  FileSystemException(:final path) =>
+    (path == null ? Msg.fileError : Msg.fileErrorAt(path)).render(),
   FormatException e => e.message,
   StateError e => e.message,
   _ => error.toString(),

@@ -8,7 +8,21 @@ import 'package:flutter/foundation.dart';
 
 import 'pdf_conversion.dart';
 
-/// Optional, local converter. No PDF scripts or remote services are executed.
+class PdfConversionException extends FormatException {
+  PdfConversionException(String path, this.detail)
+    : super(switch (RegExp(
+        r'^import_pdf_code=(\w+)',
+        multiLine: true,
+      ).firstMatch(detail)?[1]) {
+        'invalidPdf' => l10n.invalidPdf,
+        'emptyPdf' => l10n.emptyPdf,
+        'encryptedPdf' => l10n.encryptedPdf,
+        _ => l10n.pdfConversionFailed,
+      }, path);
+
+  final String detail;
+}
+
 Future<PdfConversion> convertPdfToProject(
   String path, {
   @visibleForTesting Map<String, String>? environment,
@@ -60,7 +74,7 @@ Future<PdfConversion> convertPdfToProject(
     await stdoutDone;
     final error = await stderrDone;
     if (exitCode != 0) {
-      throw FormatException(l10n.pdfConversionFailed(error));
+      throw PdfConversionException(path, error);
     }
     if (!await output.exists() ||
         await output.length() > ProjectLimits.maxFileBytes) {

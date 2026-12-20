@@ -372,7 +372,7 @@
   "chooseAFrameTemplate": "Vyberte šablonu rámečku.",
   "pdfConverterIsNotInstalledSeeDocs": "Převodník PDF není nainstalovaný. Postup instalace je v docs/pdf-import.md.",
   "pdfConversionTimedOut": "Převod PDF překročil časový limit.",
-  "pdfConversionFailed": "Převod PDF selhal. {error}",
+  "pdfConversionFailed": "Převod PDF selhal.",
   "theConverterDidNotProduceAProject": "Převodník nevytvořil projekt v povolené velikosti.",
   "notoSansReplacesAFontFromThe": "Písmo ze zdrojového PDF je nahrazené písmem Noto Sans. Zkontrolujte vzhled textů.",
   "pythonIsUnavailableForPdfConversionSee": "Python pro převod PDF není dostupný. Postup instalace je v docs/pdf-import.md.",
@@ -1156,5 +1156,8 @@
   "connectionPointCount": "{count, plural, one{1 připojovací bod} few{{count} připojovací body} other{{count} připojovacích bodů}}",
   "singlePoleFilter": "1f",
   "threePoleFilter": "3f",
-  "pdfProjectDescription": "Grafika z PDF bez rekonstrukce elektrických spojů"
+  "pdfProjectDescription": "Grafika z PDF bez rekonstrukce elektrických spojů",
+  "invalidPdf": "Soubor není platný dokument PDF.",
+  "encryptedPdf": "PDF je zašifrované. Před importem je dešifrujte.",
+  "emptyPdf": "Soubor je prázdný nebo nemá žádné stránky."
 }

@@ -55,6 +55,28 @@ void main() {
   ).writeAsString(jsonEncode(_project(name).toJson()));
 
   test(
+    'a missing startup file has a localized summary and retains the OS error',
+    () async {
+      final initial = Languages.current;
+      addTearDown(() => Languages.current = initial);
+      final path = '${directory.path}/absent.oecad';
+      for (final language in ['cs', 'en']) {
+        Languages.current = language;
+        final app = EditorController(startEmpty: true, autosaveEnabled: false);
+        addTearDown(app.dispose);
+        await app.initialize(startupProjectPath: path);
+        expect(app.status, contains(Msg.fileErrorAt(path).render(language)));
+        expect(app.status, isNot(contains('FileSystemException')));
+        expect(app.status, isNot(contains('No such file')));
+        expect(
+          app.lastOpenError,
+          isA<FileSystemException>().having((e) => e.path, 'path', path),
+        );
+      }
+    },
+  );
+
+  test(
     'edits, undo and redo update the opened file without a picker',
     () async {
       final file = await writeProject('original');

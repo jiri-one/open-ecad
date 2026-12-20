@@ -88,6 +88,7 @@ class EditorController extends ChangeNotifier {
   bool _persistable;
   bool _initializing = false;
   bool _startupFailed = false;
+  Object? lastOpenError;
   bool get canRememberStartup => !_startupFailed;
   bool get initializing => _initializing;
   Object? _autosaveFailure;
@@ -236,13 +237,17 @@ class EditorController extends ChangeNotifier {
         if (!_isCurrentDocument(generation) || project.revision != revision) {
           return;
         }
+        lastOpenError = error;
         _startupFailed = true;
         _persistable = !_restoreAutosave;
         if (!_persistable) _saveState = _SaveState.noChanges;
         status =
             startupProjectPath != null || startupError != null
                 ? l10n.couldNotOpenAtStartup(
-                  startupProjectPath == null ? '' : ': $startupProjectPath',
+                  startupProjectPath == null ||
+                          errorText(error).contains(startupProjectPath)
+                      ? ''
+                      : ': $startupProjectPath',
                   errorText(error),
                 )
                 : l10n.couldNotRecoverTheWorkingCopy(errorText(error));
@@ -409,6 +414,7 @@ class EditorController extends ChangeNotifier {
   void _changed() {
     _placementPreview = null;
     _startupFailed = false;
+    lastOpenError = null;
     _persistable = true;
     cancelClipboardPreview();
     showingProposal = false;
@@ -1596,6 +1602,7 @@ class EditorController extends ChangeNotifier {
 
   void _resetDocumentView() {
     _startupFailed = false;
+    lastOpenError = null;
     _persistable = true;
     autosaveWarning = null;
     _autosaveFailure = null;
@@ -1672,6 +1679,7 @@ class EditorController extends ChangeNotifier {
       return true;
     } catch (error) {
       if (_isCurrentDocument(generation)) {
+        lastOpenError = error;
         status = l10n.openFailed(errorText(error));
       }
       return false;

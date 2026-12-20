@@ -1006,14 +1006,7 @@
   "chooseAFrameTemplate": "Choose a frame template.",
   "pdfConverterIsNotInstalledSeeDocs": "PDF converter is not installed. See docs/pdf-import.md for installation instructions.",
   "pdfConversionTimedOut": "PDF conversion timed out.",
-  "pdfConversionFailed": "PDF conversion failed. {error}",
-  "@pdfConversionFailed": {
-    "placeholders": {
-      "error": {
-        "type": "Object"
-      }
-    }
-  },
+  "pdfConversionFailed": "PDF conversion failed.",
   "theConverterDidNotProduceAProject": "The converter did not produce a project within the size limit.",
   "notoSansReplacesAFontFromThe": "Noto Sans replaces a font from the original PDF. Check the appearance of the text.",
   "pythonIsUnavailableForPdfConversionSee": "Python is unavailable for PDF conversion. See docs/pdf-import.md for installation instructions.",
@@ -2624,5 +2617,8 @@
   },
   "singlePoleFilter": "1P",
   "threePoleFilter": "3P",
-  "pdfProjectDescription": "Graphics imported from PDF without electrical connectivity"
+  "pdfProjectDescription": "Graphics imported from PDF without electrical connectivity",
+  "invalidPdf": "The file is not a valid PDF.",
+  "encryptedPdf": "The PDF is encrypted. Decrypt it before importing.",
+  "emptyPdf": "The file is empty or has no pages."
 }
