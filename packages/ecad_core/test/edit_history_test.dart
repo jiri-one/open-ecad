@@ -72,6 +72,62 @@ void _expectRejected(
 }
 
 void main() {
+  test('an unchanged transaction preserves revision, undo and redo', () {
+    final engine = _engine();
+    _editABC(engine);
+    engine.undo();
+    final before = engine.project;
+    final sheet = before.pages.single;
+    engine.execute([
+      RenameProject(before.name),
+      SetProjectDescription(before.description),
+      UpdateSheet(Sheet.fromJson(sheet.toJson())),
+      RenameSheet(sheet.id, 'Temporary'),
+      RenameSheet(sheet.id, sheet.name),
+    ]);
+    expect(engine.project, same(before));
+    expect(engine.undoHistory, hasLength(2));
+    expect(engine.redoHistory, hasLength(1));
+    expect(
+      () => engine.execute([RenameProject(before.name)], expectedRevision: 0),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'stale_revision'),
+      ),
+    );
+  });
+
+  test(
+    'pinning an automatic name is a real change even with the same text',
+    () {
+      final engine = ProjectEngine(
+        EcadProject(
+          id: 'p',
+          name: 'P',
+          automaticName: true,
+          pages: [Sheet(id: 's', name: 'S', number: '1')],
+        ),
+      );
+      engine.execute([RenameProject(engine.project.name)]);
+      expect(engine.project.revision, 1);
+      expect(engine.project.automaticName, isFalse);
+      engine.execute([RenameProject(engine.project.name)]);
+      expect(engine.project.revision, 1);
+    },
+  );
+
+  test('equivalent nested objects are a no-op even at the last revision', () {
+    final project = DemoProject.create().copyWith(
+      revision: ProjectLimits.maxRevision,
+    );
+    final engine = ProjectEngine(project);
+    engine.execute([
+      UpdateComponent(Component.fromJson(project.components.first.toJson())),
+      UpdateSheet(Sheet.fromJson(project.pages.first.toJson())),
+    ]);
+    expect(engine.project, same(project));
+    expect(engine.canUndo, isFalse);
+  });
+
   test(
     'localized labels follow both history stacks without changing edits',
     () {

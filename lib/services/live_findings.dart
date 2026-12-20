@@ -4,12 +4,14 @@ import 'dart:async';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
 
-import '../l10n/language.dart';
-
 class FindingsResult {
-  FindingsResult._(this.findings, ProjectFindings? previous) {
+  FindingsResult._(this.findings);
+
+  Iterable<void> _evaluate(ProjectFindings? previous) sync* {
     try {
-      for (final item in findings.items) {
+      yield* findings.prepareItems();
+      for (final (i, item) in findings.items.indexed) {
+        if (i % 256 == 255) yield null;
         switch (item.severity) {
           case DiagnosticSeverity.error:
             errors++;
@@ -25,11 +27,20 @@ class FindingsResult {
     }
     if (previous == null) return;
     try {
-      final delta = findings.changesSince(previous);
+      yield* previous.prepareItems();
+      late FindingDelta delta;
+      for (final step in findings.comparisonSteps(previous)) {
+        if (step == null) {
+          yield null;
+        } else {
+          delta = step;
+        }
+      }
       resolved = delta.resolved.length;
       // Matching consumes earlier occurrences of the same key first.
       var remaining = delta.introduced.length;
       for (var i = findings.items.length - 1; remaining > 0; i--) {
+        if (i % 256 == 255) yield null;
         if (findings.items[i].key == delta.introduced[remaining - 1].key) {
           introduced.add(i);
           remaining--;
@@ -49,49 +60,10 @@ class FindingsResult {
   CoreText? failure;
 }
 
-typedef _Request =
-    ({EcadProject project, EcadProject? previous, ProjectFindings? cached});
-
-FindingsResult _evaluate(_Request request) => FindingsResult._(
-  ProjectFindings(request.project),
-  request.cached ??
-      (request.previous == null ? null : ProjectFindings(request.previous!)),
-);
-
-const _inlineLimit = 100;
-
-bool _large(EcadProject project) {
-  var size =
-      project.pages.length +
-      project.components.length +
-      project.articles.length +
-      project.continuationLinks.length +
-      project.terminalStrips.length;
-  if (size > _inlineLimit) return true;
-  for (final component in project.components) {
-    size += component.electrical?.terminals.length ?? 0;
-  }
-  for (final layout in project.mountingLayouts) {
-    size += layout.placements.length;
-    if (size > _inlineLimit) return true;
-  }
-  for (final sheet in project.pages) {
-    size +=
-        sheet.devices.length +
-        sheet.graphics.length +
-        sheet.wires.length +
-        sheet.continuations.length +
-        sheet.corners.length;
-    if (size > _inlineLimit) return true;
-    for (final wire in sheet.wires) {
-      size += wire.waypoints.length;
-    }
-  }
-  return size > _inlineLimit;
-}
-
 class LiveFindings extends ChangeNotifier {
-  LiveFindings(this._project);
+  LiveFindings(this._project, {this.hasActiveGesture});
+
+  final bool Function()? hasActiveGesture;
 
   EcadProject _project;
   EcadProject? _previous;
@@ -99,6 +71,7 @@ class LiveFindings extends ChangeNotifier {
   Timer? _timer;
   int _generation = 0;
   int? _running;
+  bool _manual = false;
   Future<void>? _pending;
   FindingsResult? _last;
   FindingsResult? get last => _last;
@@ -135,13 +108,22 @@ class LiveFindings extends ChangeNotifier {
 
   void _schedule() {
     _timer?.cancel();
-    _timer = Timer(const Duration(milliseconds: 120), refresh);
+    _timer = Timer(
+      const Duration(milliseconds: 120),
+      () => _start(manual: false),
+    );
   }
 
-  Future<void> refresh() {
+  Future<void> refresh() => _start(manual: true);
+
+  Future<void> _start({required bool manual}) {
     _timer?.cancel();
     _timer = null;
-    if (_running == _generation) return _pending!;
+    if (_running == _generation) {
+      _manual |= manual;
+      return _pending!;
+    }
+    _manual = manual;
     final generation = _generation;
     _running = generation;
     return _pending = _refresh(generation, _pending).whenComplete(() {
@@ -153,23 +135,38 @@ class LiveFindings extends ChangeNotifier {
   }
 
   Future<void> _refresh(int generation, Future<void>? pending) async {
-    // Limit each document to one worker even when validation is slower than edits.
-    if (pending != null) await pending;
-    if (_generation != generation) return;
-    final request = (
-      project: _project,
-      previous: _previous,
-      cached: _cached?.findings,
-    );
-    final background =
-        _large(_project) ||
-        (_cached?.items.length ?? 0) > _inlineLimit ||
-        _cached?.failure != null ||
-        (_previous != null && _large(_previous!));
-    final result =
-        background
-            ? await computeLocalized(_evaluate, request)
-            : _evaluate(request);
+    await pending;
+    bool interrupted() {
+      if (_generation != generation) return true;
+      if (_manual || hasActiveGesture?.call() != true) return false;
+      if (hasListeners) _schedule();
+      return true;
+    }
+
+    if (interrupted()) return;
+    final project = _project;
+    final previous = _previous;
+    final cached = _cached?.findings;
+    late FindingsResult result;
+    Iterable<void> evaluate() sync* {
+      yield* prepareProjectValidation(project);
+      result = FindingsResult._(ProjectFindings(project));
+      if (previous != null) yield* prepareProjectValidation(previous);
+      yield* result._evaluate(
+        cached ?? (previous == null ? null : ProjectFindings(previous)),
+      );
+    }
+
+    // Web compute blocks input, and native isolates copy the entire drawing.
+    final clock = Stopwatch()..start();
+    var steps = 0;
+    for (final _ in evaluate()) {
+      if (++steps < 1024 && clock.elapsedMicroseconds < 3000) continue;
+      await Future<void>.delayed(Duration.zero);
+      if (interrupted()) return;
+      steps = 0;
+      clock.reset();
+    }
     if (generation != _generation) return;
     _last = result;
     notifyListeners();

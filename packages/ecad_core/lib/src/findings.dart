@@ -98,23 +98,34 @@ final class ProjectFindings {
   bool get isValid => structuralErrors.isEmpty;
 
   // An incomparable pair must never hit the overlap limit on its valid side.
-  late final List<ProjectFinding> items = _resolve();
+  List<ProjectFinding>? _items;
+  List<ProjectFinding> get items {
+    if (_items == null) {
+      for (final _ in prepareItems()) {}
+    }
+    return _items!;
+  }
 
-  List<ProjectFinding> _resolve() {
-    final result =
-        isValid
-            ? List<ProjectFinding>.unmodifiable(
-              (_selection ?? diagnostics).expand(_Keys(_project!).resolve),
-            )
-            : const <ProjectFinding>[];
-    // A materialized comparison baseline need not copy the whole drawing between isolates.
+  Iterable<void> prepareItems() sync* {
+    if (_items != null) return;
+    final result = <ProjectFinding>[];
+    if (isValid) {
+      final keys = _Keys(_project!);
+      for (final item in (_selection ?? diagnostics).expand(keys.resolve)) {
+        result.add(item);
+        if (result.length % 64 == 0) yield null;
+      }
+    }
+    _items ??= List.unmodifiable(result);
     _project = null;
-    return result;
   }
 
   /// Only structurally valid snapshots are comparable because validation may
   /// skip checks or encounter ambiguous object IDs in a damaged project.
-  FindingDelta changesSince(ProjectFindings before) {
+  FindingDelta changesSince(ProjectFindings before) =>
+      comparisonSteps(before).last!;
+
+  Iterable<FindingDelta?> comparisonSteps(ProjectFindings before) sync* {
     final reason = switch ((before.isValid, isValid)) {
       (true, true) => null,
       (false, true) => FindingComparisonFailure.invalidBefore,
@@ -122,7 +133,7 @@ final class ProjectFindings {
       (false, false) => FindingComparisonFailure.invalidBoth,
     };
     if (reason != null) {
-      return FindingDelta._(
+      yield FindingDelta._(
         before,
         this,
         reason: reason,
@@ -134,6 +145,7 @@ final class ProjectFindings {
               (side: FindingSide.after, diagnostic: d),
         ],
       );
+      return;
     }
     if (before.projectId != projectId) {
       throw ArgumentError.value(before.projectId, 'before.projectId');
@@ -141,12 +153,14 @@ final class ProjectFindings {
 
     // A terminal or connection may have several excess occurrences.
     final unmatched = <FindingKey, List<ProjectFinding>>{};
-    for (final item in before.items) {
+    for (final (i, item) in before.items.indexed) {
       (unmatched[item.key] ??= []).add(item);
+      if (i % 128 == 127) yield null;
     }
     final introduced = <ProjectFinding>[];
     final persisting = <ProjectFinding>[];
-    for (final item in items) {
+    for (final (i, item) in items.indexed) {
+      if (i % 128 == 127) yield null;
       final matches = unmatched[item.key];
       if (matches == null || matches.isEmpty) {
         introduced.add(item);
@@ -155,7 +169,7 @@ final class ProjectFindings {
         persisting.add(item);
       }
     }
-    return FindingDelta._(
+    yield FindingDelta._(
       before,
       this,
       introduced: introduced,

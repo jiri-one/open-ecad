@@ -1162,6 +1162,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                 FindingsPanel(
                                   key: ValueKey(app.documentSessionId),
                                   app: app,
+                                  workspace: workspace,
                                 ),
                             ],
                           ),

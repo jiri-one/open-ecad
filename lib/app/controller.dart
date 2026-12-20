@@ -105,7 +105,10 @@ class EditorController extends ChangeNotifier {
       initialProject ?? (startEmpty ? _emptyProject() : DemoProject.create()),
       persistence: this.persistence,
     );
-    findings = LiveFindings(project);
+    findings = LiveFindings(
+      project,
+      hasActiveGesture: () => viewport.hasActiveGesture,
+    );
     activeSheetId = project.pages.first.id;
     showGrid = project.pages.first.sourcePage == null;
     if (!_persistable) _saveState = _SaveState.noChanges;
@@ -490,6 +493,7 @@ class EditorController extends ChangeNotifier {
       return false;
     }
     try {
+      final before = project;
       _engine.execute(
         commands,
         renderLabel: label,
@@ -498,6 +502,7 @@ class EditorController extends ChangeNotifier {
             (candidate) =>
                 checkSchematicPlacement(project, candidate, commands),
       );
+      if (identical(before, project)) return true;
       _setStatus(label);
       _changed();
       return true;
@@ -729,7 +734,9 @@ class EditorController extends ChangeNotifier {
   bool _commitPreview(SchematicPreview preview, LocalizedText label) {
     if (_disposed || showingProposal) return false;
     try {
+      final before = project;
       preview.commit(_engine, renderLabel: label);
+      if (identical(before, project)) return true;
       _setStatus(label);
       _changed();
       return true;

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
 import '../app/theme.dart';
+import '../app/workspace_controller.dart';
 import '../app/typography.dart';
 import '../l10n/language.dart';
 import '../services/live_findings.dart';
@@ -65,7 +66,8 @@ class FindingsStatus extends StatelessWidget {
 }
 
 class FindingsPanel extends StatefulWidget {
-  const FindingsPanel({super.key, required this.app});
+  const FindingsPanel({super.key, required this.app, required this.workspace});
+  final WorkspaceController workspace;
   final EditorController app;
 
   @override
@@ -158,6 +160,8 @@ class _FindingsPanelState extends State<FindingsPanel> {
     );
   }
 
+  void _toggleSheet() => setState(() => _onlyCurrentSheet = !_onlyCurrentSheet);
+
   Widget _filters(FindingsResult result) => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
     padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -204,19 +208,30 @@ class _FindingsPanelState extends State<FindingsPanel> {
           ),
         ),
         const SizedBox(width: 8),
-        InkWell(
+        Semantics(
           key: const ValueKey('findings-sheet'),
-          onTap: () => setState(() => _onlyCurrentSheet = !_onlyCurrentSheet),
-          child: Row(
-            children: [
-              Checkbox(
-                value: _onlyCurrentSheet,
-                visualDensity: VisualDensity.compact,
-                onChanged:
-                    (value) => setState(() => _onlyCurrentSheet = value!),
-              ),
-              Text(l10n.onlyCurrentSheet, style: const TextStyle(fontSize: 12)),
-            ],
+          container: true,
+          excludeSemantics: true,
+          label: l10n.onlyCurrentSheet,
+          checked: _onlyCurrentSheet,
+          onTap: _toggleSheet,
+          child: InkWell(
+            onTap: _toggleSheet,
+            child: Row(
+              children: [
+                ExcludeFocus(
+                  child: Checkbox(
+                    value: _onlyCurrentSheet,
+                    visualDensity: VisualDensity.compact,
+                    onChanged: (_) => _toggleSheet,
+                  ),
+                ),
+                Text(
+                  l10n.onlyCurrentSheet,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -256,7 +271,15 @@ class _FindingsPanelState extends State<FindingsPanel> {
           key: ValueKey('finding-$i'),
           dense: true,
           minLeadingWidth: 18,
-          leading: Icon(_icon(issue.severity), size: 16),
+          leading: Icon(
+            _icon(issue.severity),
+            size: 16,
+            semanticLabel: switch (issue.severity) {
+              DiagnosticSeverity.warning => l10n.findingWarning,
+              DiagnosticSeverity.error => l10n.findingError,
+              DiagnosticSeverity.info => l10n.findingInfo,
+            },
+          ),
           title: Text(
             findingLabel(_resolver, issue)(),
             style: const TextStyle(fontSize: 13),
@@ -295,10 +318,15 @@ class _FindingsPanelState extends State<FindingsPanel> {
     if (app.viewport.hasActiveGesture || app.showingProposal) return;
     final sheet = issue.sheetId;
     final marker = issue.key.markerId, wire = issue.wireId;
-    if (sheet != null &&
-        (issue.deviceId != null || marker != null || wire != null)) {
+    if (sheet != null) {
       FocusManager.instance.primaryFocus?.unfocus();
       app.cancelTool();
+      final target = issue.deviceId != null || marker != null || wire != null;
+      widget.workspace.openSheet(app, sheet, fitViewport: !target);
+      if (!target) {
+        app.select({});
+        return;
+      }
       app.setPanel(SidePanel.properties);
       if (issue.deviceId case final device?) {
         app.navigateToDevice(sheet, device);
@@ -306,7 +334,6 @@ class _FindingsPanelState extends State<FindingsPanel> {
       }
       final project = app.project;
       final zoom = app.viewport.zoom;
-      app.setSheet(sheet, fitViewport: false);
       app.select({if (marker != null) marker});
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted ||

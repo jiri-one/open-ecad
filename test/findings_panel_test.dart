@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:async';
+import 'dart:ui' show CheckedState, SemanticsAction;
+
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +12,22 @@ import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/live_findings.dart';
 import 'package:open_ecad/widgets/findings_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+@pragma('vm:isolate-unsendable')
+class _LocalPath extends DrawingElement {
+  _LocalPath(int index)
+    : super(
+        id: 'path_$index',
+        kind: DrawingKind.path,
+        position: Vec2.zero,
+        width: 10,
+        height: 10,
+        path: [
+          PathSegment(verb: PathVerb.moveTo, points: [Vec2.zero]),
+          PathSegment(verb: PathVerb.lineTo, points: [const Vec2(10, 10)]),
+        ],
+      );
+}
 
 const _article = Article(id: 'part', name: 'Q', unit: QuantityUnit.piece);
 const _delay = Duration(milliseconds: 150);
@@ -131,6 +150,149 @@ void main() {
       app.select({});
       await tester.pump(_delay);
       expect(app.findings.current, same(result));
+    });
+  }
+
+  test('large drawings keep vector data on the original isolate', () async {
+    final project = _empty();
+    final large = project.copyWith(
+      pages: [
+        project.pages.single.copyWith(
+          graphics: List.generate(120, _LocalPath.new),
+        ),
+      ],
+    );
+    final state = LiveFindings(large);
+    addTearDown(state.dispose);
+    await state.refresh();
+    state.update(large.copyWith(name: 'Changed', revision: 1));
+    await state.refresh();
+    expect(state.current!.items, isEmpty);
+    expect(state.current!.resolved, 0);
+  });
+
+  test('large checks leave the event queue responsive', () async {
+    final project = _empty().copyWith(
+      articles: [for (var i = 0; i < 3200; i++) _article.copyWith(id: 'a$i')],
+    );
+    final state = LiveFindings(project);
+    addTearDown(state.dispose);
+    var ticks = 0;
+    final events = Timer.periodic(Duration.zero, (_) => ticks++);
+    addTearDown(events.cancel);
+    await state.refresh();
+    expect(state.current!.warnings, project.articles.length);
+    expect(ticks, greaterThanOrEqualTo(2));
+  });
+
+  testWidgets('a queued check waits until the next drag ends', (tester) async {
+    final app = await _mount(tester, DemoProject.create());
+    app.moveDevices({app.sheet.devices.single.id: const Vec2(650, 400)});
+    await tester.pump();
+    final point = app.sheet.devices.single.position;
+    final start =
+        tester.getTopLeft(find.byType(SchematicCanvas)) +
+        app.viewport.worldToLocal(point)!;
+    final drag = await tester.startGesture(start);
+    await drag.moveBy(const Offset(50, 0));
+    final before = app.project;
+    await tester.pump(_delay);
+    expect(app.viewport.hasActiveGesture, isTrue);
+    expect(app.findings.current, isNull);
+    await drag.cancel();
+    await tester.pump(_delay);
+    expect(app.project, same(before));
+    expect(app.findings.current!.findings.revision, before.revision);
+  });
+
+  testWidgets(
+    'a finding reopens its closed sheet before revealing the device',
+    (tester) async {
+      final app = await _mount(tester, DemoProject.create());
+      final workspace =
+          tester
+              .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+              .workspace!;
+      app.showDiagnostics();
+      await tester.pumpAndSettle();
+      workspace.closeTab(workspace.activeTab!);
+      await tester.pumpAndSettle();
+      expect(find.byType(SchematicCanvas), findsNothing);
+      final index = app.diagnostics.indexWhere(
+        (f) => f.sheetId == app.activeSheetId && f.deviceId != null,
+      );
+      await _openRow(tester, index);
+      expect(workspace.activeTab?.sheetId, app.activeSheetId);
+      expect(find.byType(SchematicCanvas), findsOneWidget);
+      expect(app.selectedIds, {app.diagnostics[index].deviceId!});
+      expect(app.viewport.deviceFocus, app.sheet.devices.single.position);
+    },
+  );
+
+  testWidgets('a sheet warning opens its tab without an object ID', (
+    tester,
+  ) async {
+    final project = _empty();
+    final app = await _mount(
+      tester,
+      project.copyWith(
+        mountingLayouts: [
+          MountingLayout(
+            id: 'layout',
+            name: 'Panel',
+            widthMm: 300,
+            heightMm: 200,
+          ),
+        ],
+        pages: [
+          ...project.pages,
+          Sheet(
+            id: 'mounting',
+            name: 'Mounting',
+            number: '2',
+            type: SheetType.cabinetLayout,
+            mountingView: const MountingView(
+              layoutId: 'layout',
+              viewport: RectUnits(x: -10, y: 30, width: 250, height: 150),
+            ),
+          ),
+        ],
+      ),
+    );
+    app.showDiagnostics();
+    await tester.pumpAndSettle();
+    expect(app.diagnostics.single.key.code, 'viewport_outside_sheet');
+    await _openRow(tester, 0);
+    expect(app.activeSheetId, 'mounting');
+    expect(app.selectedIds, isEmpty);
+  });
+
+  for (final (language, severity) in [
+    ('en', 'Warning'),
+    ('cs', 'Upozornění'),
+  ]) {
+    testWidgets('finding severity and single checked filter in $language', (
+      tester,
+    ) async {
+      final original = Languages.current;
+      addTearDown(() => Languages.current = original);
+      Languages.current = language;
+      final app = await _mount(tester, _empty().copyWith(articles: [_article]));
+      app.showDiagnostics();
+      await tester.pumpAndSettle();
+      final row = tester.getSemantics(_key('finding-0')).getSemanticsData();
+      expect(row.label, contains(severity));
+      expect(row.hasAction(SemanticsAction.tap), isTrue);
+      for (final checked in [CheckedState.isFalse, CheckedState.isTrue]) {
+        final node = tester.getSemantics(_key('findings-sheet'));
+        final data = node.getSemanticsData();
+        expect(data.label, l10n.onlyCurrentSheet);
+        expect(data.flagsCollection.isChecked, checked);
+        expect(node.childrenCount, 0);
+        expect(data.hasAction(SemanticsAction.tap), isTrue);
+        node.owner!.performAction(node.id, SemanticsAction.tap);
+        await tester.pumpAndSettle();
+      }
     });
   }
 

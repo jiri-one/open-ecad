@@ -114,6 +114,8 @@
   "theProjectChangedDuringPreparationRepeatThe": "Projekt se během přípravy změnil. Zadejte požadavek znovu nad aktuální verzí.",
   "proposalDeferredBecauseTheProjectChanged": "Návrh odložen: projekt se mezitím změnil",
   "findingSeverity": "Závažnost",
+  "findingWarning": "Upozornění",
+  "findingError": "Chyba",
   "findingErrors": "Chyby",
   "findingWarnings": "Upozornění",
   "findingInfo": "Informace",

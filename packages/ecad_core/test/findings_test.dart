@@ -81,6 +81,49 @@ EcadProject _repeated() {
 }
 
 void main() {
+  test('cached sheets track component edits and wiring on other sheets', () {
+    final original = _repeated();
+    final engine = ProjectEngine(original);
+    final first = ProjectFindings(original);
+    expect(
+      first.items.where((f) => f.key.code == 'repeated_wiring_terminal'),
+      hasLength(2),
+    );
+    final part = original.components.single;
+    final terminal = part.terminal!;
+    engine.execute([
+      UpdateComponent(
+        part.copyWith(
+          terminal: terminal.copyWith(
+            connectionPoints: {...terminal.connectionPoints, 'bottom': '9'},
+          ),
+        ),
+      ),
+    ]);
+    final updated = engine.project;
+    expect(updated.pages.first, same(original.pages.first));
+    final after = ProjectFindings(updated);
+    expect(
+      after.diagnostics
+          .firstWhere((d) => d.code == 'unconnected_port')
+          .portLabel,
+      '9',
+    );
+    expect(after.changesSince(first).introduced, isEmpty);
+    engine.execute([DeleteSheet(original.pages.first.id)]);
+    final remaining = ProjectFindings(engine.project);
+    expect(
+      remaining.items
+          .singleWhere((f) => f.key.code == 'unconnected_port')
+          .deviceId,
+      'b',
+    );
+    expect(
+      remaining.items.where((f) => f.key.code == 'repeated_wiring_terminal'),
+      hasLength(1),
+    );
+  });
+
   test('findings follow sheet order and stable keys within each sheet', () {
     final demo = DemoProject.create();
     final sheet = demo.pages.first;

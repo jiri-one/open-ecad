@@ -327,6 +327,8 @@
   "theProjectChangedDuringPreparationRepeatThe": "The project changed during preparation. Repeat the request on the current version.",
   "proposalDeferredBecauseTheProjectChanged": "Proposal deferred because the project changed",
   "findingSeverity": "Severity",
+  "findingWarning": "Warning",
+  "findingError": "Error",
   "findingErrors": "Errors",
   "findingWarnings": "Warnings",
   "findingInfo": "Information",
