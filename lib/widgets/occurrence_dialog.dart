@@ -331,11 +331,13 @@ class _PortDraft {
     this.terminal,
     this.side,
     double fraction, {
+    this.labelSide,
     String? pointName,
   }) : pointName =
            pointName == null ? null : TextEditingController(text: pointName),
        fraction = TextEditingController(text: decimal(fraction));
   final String portId;
+  final PortSide? labelSide;
   String terminalId;
   _TerminalDraft terminal;
   final TextEditingController? pointName;
@@ -401,7 +403,37 @@ class _PortsDialogState extends State<_PortsDialog> {
       _terminalDraft(id),
       blockPort?.side ?? PortSide.left,
       blockPort?.fraction ?? .5,
+      labelSide: blockPort?.labelSide,
       pointName: component.terminal?.connectionPoints[portId],
+    );
+  }
+
+  String _newTerminal() {
+    final active = rows.map((r) => r.terminalId).toSet();
+    final id = newId('terminal');
+    _terminalDraft(id).name.text = ElectricalModel.nextTerminalDesignation([
+      for (final t in electrical.terminals)
+        if (!active.contains(t.id)) t.designation,
+      for (final row in rows) row.name.text,
+    ]);
+    return id;
+  }
+
+  void _addPort() {
+    final id = _newTerminal();
+    final fraction = PortBlockSpec.freeFraction([
+      for (final row in rows)
+        if (row.side == PortSide.left)
+          double.tryParse(row.fraction.text.replaceAll(',', '.')) ?? double.nan,
+    ]);
+    rows.add(
+      _PortDraft(
+        newId('port'),
+        id,
+        _terminalDraft(id),
+        PortSide.left,
+        fraction,
+      ),
     );
   }
 
@@ -465,6 +497,7 @@ class _PortsDialogState extends State<_PortsDialog> {
             terminalId: row.terminalId,
             side: row.side,
             fraction: parseDecimal(row.fraction.text),
+            labelSide: row.labelSide,
           ),
         );
       }
@@ -489,17 +522,25 @@ class _PortsDialogState extends State<_PortsDialog> {
           ],
         ),
       );
-      final symbol =
-          widget.device.symbol is PortBlockSpec
-              ? PortBlockSpec(
-                width: dimension(width.text)!,
-                height: dimension(height.text)!,
-                ports: ports,
-              )
-              : widget.device.symbol;
+      var device = widget.device;
+      if (device.symbol is PortBlockSpec) {
+        final deleted = removed.map((r) => r.portId).toSet();
+        device = device.copyWith(
+          symbol: PortBlockSpec(
+            width: parseDecimal(width.text),
+            height: parseDecimal(height.text),
+            ports: ports,
+          ),
+          labels: device.labels.copyWith(
+            pins: Map.of(device.labels.pins)
+              ..removeWhere((id, _) => deleted.contains(id)),
+          ),
+          manualPorts: ManualPorts(device.manualPorts.ids.difference(deleted)),
+        );
+      }
       final ok = widget.app.executeEdit([
         UpdateComponent(updated),
-        UpdateDevice(widget.sheetId, widget.device.copyWith(symbol: symbol)),
+        UpdateDevice(widget.sheetId, device),
       ], () => l10n.terminalsAndFunctionsUpdated);
       if (ok) {
         Navigator.pop(context);
@@ -560,7 +601,7 @@ class _PortsDialogState extends State<_PortsDialog> {
                     ],
                     onChanged:
                         (id) => setState(() {
-                          row.terminalId = id!.isEmpty ? newId('terminal') : id;
+                          row.terminalId = id!.isEmpty ? _newTerminal() : id;
                           row.terminal = _terminalDraft(row.terminalId);
                         }),
                   ),
@@ -612,28 +653,7 @@ class _PortsDialogState extends State<_PortsDialog> {
         ),
       if (widget.device.symbol is PortBlockSpec)
         OutlinedButton.icon(
-          onPressed:
-              () => setState(() {
-                final terminalId = newId('terminal');
-                final draft = _PortDraft(
-                  newId('port'),
-                  terminalId,
-                  _terminalDraft(terminalId),
-                  PortSide.left,
-                  .5,
-                );
-                rows.add(draft);
-                final left =
-                    rows.where((r) => r.side == PortSide.left).toList();
-                for (final (i, r) in left.indexed) {
-                  r.fraction.text = decimal((i + 1) / (left.length + 1));
-                }
-                final minHeight = (left.length + 1) * 28;
-                if ((double.tryParse(height.text.replaceAll(',', '.')) ?? 0) <
-                    minHeight) {
-                  height.text = '$minHeight';
-                }
-              }),
+          onPressed: () => setState(_addPort),
           icon: const Icon(Icons.add),
           label: Text(l10n.addTerminalPort),
         ),

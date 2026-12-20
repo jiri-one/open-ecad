@@ -1,11 +1,17 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:convert';
+
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/project_persistence.dart';
+import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/widgets/occurrence_dialog.dart';
+
+import 'tooltip_finder.dart';
 
 class _MemoryPersistence extends ProjectPersistence {
   @override
@@ -140,6 +146,36 @@ Finder _field(String label) => find.byWidgetPredicate(
   (w) => w is TextField && w.decoration?.labelText == label,
 );
 
+EcadProject _labelledBlock() {
+  final project = _sharedTerminalProject();
+  final sheet = project.pages.single;
+  final device = sheet.devices.single;
+  final block = device.symbol as PortBlockSpec;
+  return project.copyWith(
+    pages: [
+      sheet.copyWith(
+        devices: [
+          device.copyWith(
+            symbol: block.copyWith(
+              ports: [
+                block.ports.first.copyWith(labelSide: PortSide.top),
+                block.ports.last.copyWith(labelSide: PortSide.bottom),
+              ],
+            ),
+            manualPorts: ManualPorts(['left', 'right']),
+            labels: DeviceLabels(
+              pins: const {
+                'left': PinLabel(anchor: Vec2(-35, -20)),
+                'right': PinLabel(side: PortSide.bottom),
+              },
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
 Future<void> _openPorts(WidgetTester tester, EditorController app) async {
   tester.view.physicalSize = const Size(1500, 1500);
   tester.view.devicePixelRatio = 1;
@@ -171,6 +207,108 @@ Future<void> _save(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('adding a port keeps the other pins and their wire in place', (
+    tester,
+  ) async {
+    final original = _labelledBlock();
+    final app = _controller(original);
+    await _openPorts(tester, app);
+    await tester.enterText(_field('Vývod').first, 'X9');
+    await tester.tap(find.text('Přidat vývod / port'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(_field('Vývod').last).controller!.text,
+      'X10',
+    );
+    await _save(tester);
+    final device = app.sheet.devices.single;
+    final block = device.symbol as PortBlockSpec;
+    final before = original.pages.single.devices.single;
+    final old = before.symbol as PortBlockSpec;
+    expect(block.height, old.height);
+    expect(
+      block.ports.take(2).map((p) => p.toJson()),
+      old.ports.map((p) => p.toJson()),
+    );
+    expect(block.ports.last.fraction, .25);
+    expect(device.labels.toJson(), before.labels.toJson());
+    expect(device.manualPorts.ids, before.manualPorts.ids);
+    expect(app.sheet.wires.single, same(original.pages.single.wires.single));
+    final saved = EcadProject.fromJson(jsonDecode(jsonEncode(app.project)));
+    final ports = ProjectResolver(
+      saved,
+    ).ports(saved.pages.single.devices.single);
+    expect(ports.map((p) => p.label), ['X9', 'X9', 'X10']);
+    expect(ports.map((p) => p.node).toSet(), hasLength(2));
+    expect(ProjectExportService().svg(saved), contains('>X10</text>'));
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    expect(app.project.sameContent(original), isTrue);
+    app.redo();
+    expect(app.project.sameContent(saved), isTrue);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('removing a free port clears only its local settings', (
+    tester,
+  ) async {
+    final project = _labelledBlock();
+    final app = _controller(project);
+    await _openPorts(tester, app);
+    await tester.tap(findTooltip('Odstranit port').last);
+    await tester.pumpAndSettle();
+    await _save(tester);
+    final device = app.sheet.devices.single;
+    expect(device.manualPorts.ids, {'left'});
+    expect(device.labels.pins.keys, ['left']);
+    expect(device.labels.pins['left']!.anchor, const Vec2(-35, -20));
+    expect(
+      (device.symbol as PortBlockSpec).ports.single.labelSide,
+      PortSide.top,
+    );
+    expect(
+      app.componentFor(device).electrical!.terminals.single.id,
+      'terminal',
+    );
+    expect(
+      app.sheet.wires.single.to,
+      const TerminalRef(deviceId: 'device', portId: 'left'),
+    );
+    app.undo();
+    expect(app.project.sameContent(project), isTrue);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a stale block editor cannot overwrite a more recent change', (
+    tester,
+  ) async {
+    final app = _controller(_labelledBlock());
+    await _openPorts(tester, app);
+    await tester.enterText(_field('Šířka bloku'), '180');
+    final device = app.sheet.devices.single;
+    final symbol = device.symbol as PortBlockSpec;
+    expect(
+      app.execute([
+        UpdateDevice(
+          app.sheet.id,
+          device.copyWith(symbol: symbol.copyWith(width: 120)),
+        ),
+      ], 'Resize'),
+      isTrue,
+    );
+    final current = app.project;
+    await tester.tap(find.text('Uložit'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Funkce nebo zobrazení se změnily. Otevřete editor znovu.'),
+      findsOneWidget,
+    );
+    expect(app.project, same(current));
+    expect(app.undoHistory, hasLength(1));
+    await tester.tap(find.text('Zrušit'));
+    await tester.pumpAndSettle();
+  });
 
   for (final childFirst in [false, true]) {
     test(

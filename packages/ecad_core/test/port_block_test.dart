@@ -63,6 +63,30 @@ Matcher _fails(String code) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
 
 void main() {
+  test(
+    'new terminals continue the highest numeric suffix within the size limit',
+    () {
+      final next = ElectricalModel.nextTerminalDesignation;
+      expect(next([]), '1');
+      expect(next(['1', '2', 'L']), '3');
+      expect(next(['X9', 'PE', '1', '+24V']), 'X10');
+      expect(next(['1.9', '2']), '1.10');
+      expect(next(['13', 'X3']), '14');
+      expect(next(['1', '9' * 64]), '2');
+      expect(next(['X9007199254740999']), 'X9007199254741000');
+    },
+  );
+
+  test(
+    'a new port fits the largest unused gap without redistributing the rest',
+    () {
+      expect(PortBlockSpec.freeFraction([]), .5);
+      expect(PortBlockSpec.freeFraction([.75, .25, .75]), .5);
+      expect(PortBlockSpec.freeFraction([.5, .25]), .75);
+      expect(PortBlockSpec.freeFraction([double.nan, -.2, 1, .5]), .25);
+    },
+  );
+
   for (final automatic in [false, true]) {
     test(
       'terminal, function and port order do not change wiring (automatic $automatic)',
