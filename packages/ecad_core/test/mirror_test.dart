@@ -7,6 +7,7 @@
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/src/mcp/schemas.dart' as mcp;
 import 'package:test/test.dart';
 
 import 'corner_insertion_test.dart' show connected;
@@ -283,6 +284,35 @@ void main() {
       expect(edited.toLeadLimit, isNull);
     },
   );
+
+  test('fixed waypoints stay within the published sheet schema', () {
+    final project = wiredPoles();
+    final sheet = project.pages.single;
+    final wire = sheet.wires.first.copyWith(fromLeadLimit: 0, toLeadLimit: 1);
+    final limited = project.copyWith(
+      pages: [
+        sheet.copyWith(wires: [wire, ...sheet.wires.skip(1)]),
+      ],
+    );
+    final dynamic page = ProjectReadTools(
+      limited,
+    ).call('get_sheet', {'sheetId': sheet.id});
+    final dynamic descriptor = jsonDecode(
+      jsonEncode(mcp.tools['get_sheet']!.toJson()),
+    );
+    final variants =
+        descriptor['outputSchema']['oneOf'][0]['properties']['items']['items']['oneOf']
+            as List;
+    final schema = variants.singleWhere(
+      (v) => v['properties']['type']['const'] == 'wire',
+    );
+    final row = (page['items'] as List)
+        .cast<Map<String, Object?>>()
+        .singleWhere((r) => r['id'] == wire.id);
+    expect(row['fromLeadLimit'], 0);
+    expect(row['toLeadLimit'], 1);
+    expect((schema['properties'] as Map).keys, containsAll(row.keys));
+  });
 
   test('a mirror cannot silently exchange automatic nets', () {
     final source = wiredPoles(automatic: true);
