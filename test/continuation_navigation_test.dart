@@ -129,7 +129,7 @@ void main() {
       expect(a.viewport.zoom, 1);
       expect(
         FocusManager.instance.primaryFocus?.debugLabel,
-        'Schematic canvas',
+        'Plocha schématu',
       );
       expect(a.viewport.continuationFocus, const Vec2(950, 650));
       expect(

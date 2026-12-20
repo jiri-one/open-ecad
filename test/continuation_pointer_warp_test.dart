@@ -72,7 +72,7 @@ void main() {
         expect(app.canUndo, isFalse);
         expect(
           FocusManager.instance.primaryFocus?.debugLabel,
-          'Schematic canvas',
+          'Plocha schématu',
         );
         await unmountContinuations(tester);
       },
@@ -104,7 +104,7 @@ void main() {
         expect(app.status, contains('přesun ukazatele myši nepotvrzen'));
         expect(
           FocusManager.instance.primaryFocus?.debugLabel,
-          'Schematic canvas',
+          'Plocha schématu',
         );
         expect(app.dirty, isFalse);
         expect(app.canUndo, isFalse);

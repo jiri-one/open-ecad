@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+import 'dart:io';
+import 'package:ecad_core/ecad_core.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('each device and category has its own entry in every catalogue', () {
+    for (final language in Languages.supported) {
+      final names =
+          jsonDecode(
+                File('lib/src/l10n/symbols_$language.arb').readAsStringSync(),
+              )
+              as Map;
+      expect(names.keys.toSet(), {
+        '@@locale',
+        for (final kind in DeviceKind.values) kind.name,
+        for (final category in SymbolCategory.values)
+          'category_${category.name}',
+      });
+      for (final kind in DeviceKind.values) {
+        final symbol = definitionFor(kind);
+        expect(symbol.labelFor(language), names[kind.name]);
+        expect(symbol.labelFor(language).trim(), isNotEmpty);
+        expect(
+          symbol.category.labelFor(language),
+          names['category_${symbol.category.name}'],
+        );
+        expect(symbol.category.labelFor(language).trim(), isNotEmpty);
+      }
+    }
+  });
+
+  test('diagnostics retain typed values and do not cache translated text', () {
+    final project = DemoProject.create();
+    final duplicate = project.copyWith(
+      pages: [project.pages.first, project.pages.first],
+    );
+    final problem = validateProject(
+      duplicate,
+    ).firstWhere((d) => d.code == 'duplicate_sheet_number');
+    expect(problem.parameters.values, contains('01'));
+    expect(problem.text.render('cs'), contains('Číslo listu'));
+    expect(problem.text.render('en'), contains('Sheet number'));
+    expect(problem.toJson(), containsPair('messageKey', problem.text.key));
+    final engine = ProjectEngine(project);
+    expect(
+      () => engine.execute([const RenameProject('A')], expectedRevision: 4),
+      throwsA(
+        isA<EcadException>().having((e) => e.parameters, 'revisions', {
+          'expected': 4,
+          'actual': 0,
+        }),
+      ),
+    );
+  });
+
+  test(
+    'document language changes through commands without translating data',
+    () {
+      final project = DemoProject.create(
+        language: 'en',
+      ).copyWith(name: 'Š1 · X1.7');
+      final engine = ProjectEngine(project);
+      final command = EcadCommand.fromJson(
+        const SetDocumentLanguage('cs').toJson(),
+      );
+      engine.execute([command]);
+      final restored = EcadProject.fromJson(engine.project.toJson());
+      expect(restored.documentLanguage, 'cs');
+      expect(restored.name, project.name);
+      expect(restored.pages.first.name, project.pages.first.name);
+      final report = buildReport(restored, restored.sheetById('sheet_bom')!);
+      expect(report.columns, contains('Výrobce'));
+      expect(report.rows.expand((r) => r.cells), contains('2,75'));
+      expect(
+        () => engine.execute([const SetDocumentLanguage('zz')]),
+        throwsA(isA<EcadException>()),
+      );
+      engine.undo();
+      expect(engine.project.documentLanguage, 'en');
+      expect(
+        buildReport(
+          engine.project,
+          engine.project.sheetById('sheet_bom')!,
+        ).columns,
+        contains('Manufacturer'),
+      );
+    },
+  );
+
+  test(
+    'CLI honours locale environment, explicit override and JSON errors',
+    () async {
+      Future<ProcessResult> run(List<String> args) => Process.run(
+        Platform.resolvedExecutable,
+        ['bin/open_ecad.dart', ...args],
+        environment: {'LC_ALL': 'cs_CZ.UTF-8'},
+      );
+      final sample = await run(['sample']);
+      expect(sample.exitCode, 0, reason: sample.stderr.toString());
+      expect(jsonDecode(sample.stdout as String)['documentLanguage'], 'cs');
+      final help = await run(['--lang', 'en', '--help']);
+      expect(help.stdout, contains('Usage'));
+      expect(help.stdout, isNot(contains('Použití')));
+      expect((await run(['--lang', 'zz'])).exitCode, 2);
+      final temp = await Directory.systemTemp.createTemp('ecad_lang_');
+      addTearDown(() => temp.delete(recursive: true));
+      final file = File('${temp.path}/sample.json');
+      final missing = await run(['validate', file.path, '--json']);
+      expect(missing.exitCode, 2);
+      final failure = jsonDecode(missing.stderr as String);
+      expect(failure['code'], 'file_error');
+      expect(failure['parameters'], containsPair('path', file.path));
+      await file.writeAsString(sample.stdout as String);
+      for (final language in ['cs', 'en']) {
+        final result = await run([
+          'validate',
+          file.path,
+          '--json',
+          '--lang',
+          language,
+        ]);
+        final body = jsonDecode(result.stdout as String);
+        final issue = (body['diagnostics'] as List).firstWhere(
+          (d) => d['code'] == 'unconnected_port',
+        );
+        expect(issue['parameters'], isNotEmpty);
+        expect(
+          issue['message'],
+          contains(language == 'en' ? 'unconnected' : 'není připojen'),
+        );
+      }
+      await file.writeAsString('{}');
+      final error = await run(['validate', file.path, '--json']);
+      expect(error.exitCode, 2);
+      final body = jsonDecode(error.stderr as String);
+      expect(body['code'], isNotEmpty);
+      expect(body['parameters'], isA<Map<String, dynamic>>());
+      expect(body['message'], contains('Nepodporovaný'));
+    },
+  );
+}

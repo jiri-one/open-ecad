@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/app/workspace.dart';
+import 'package:open_ecad/l10n/generated/app_localizations.dart';
+import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/assistant_service.dart';
+import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/interface_preferences.dart';
+import 'package:open_ecad/services/pdf_conversion.dart';
+import 'package:open_ecad/services/project_import.dart';
+import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/widgets/frame_settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'tooltip_finder.dart';
+
+final _czech = RegExp('[áčďéěíňóřšťúůýž]', caseSensitive: false);
+
+String _visibleText(WidgetTester tester) => tester
+    .widgetList<Text>(find.byType(Text))
+    .map((w) => w.data ?? w.textSpan?.toPlainText() ?? '')
+    .join('\n');
+
+Future<String> _pdfText(Uint8List bytes, String python) async {
+  final process = await Process.start(python, [
+    '-I',
+    '-c',
+    '''
+import sys
+import pymupdf
+doc = pymupdf.open(stream=sys.stdin.buffer.read(), filetype="pdf")
+sys.stdout.buffer.write("\\n".join(page.get_text() for page in doc).encode())
+''',
+  ]);
+  final text = process.stdout.transform(utf8.decoder).join();
+  final error = process.stderr.transform(utf8.decoder).join();
+  process.stdin.add(bytes);
+  await process.stdin.close();
+  expect(await process.exitCode, 0, reason: await error);
+  return text;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ExportFonts.load);
+  tearDown(() => Languages.current = 'cs');
+  test('system fallback, supported languages and saved preference', () async {
+    expect(
+      AppLocalizations.supportedLocales.map((l) => l.languageCode),
+      unorderedEquals(Languages.supported),
+    );
+    expect(Languages.resolve('cs_CZ.UTF-8'), 'cs');
+    expect(Languages.resolve('zz'), 'en');
+    SharedPreferences.setMockInitialValues({
+      InterfacePreferences.languageKey: 'cs',
+    });
+    await InterfacePreferences.initializeLanguage();
+    expect(Languages.current, 'cs');
+    final settings = InterfacePreferences();
+    addTearDown(settings.dispose);
+    await settings.save(1, language: 'en');
+    Languages.current = 'cs';
+    await InterfacePreferences.initializeLanguage();
+    expect(Languages.current, 'en');
+    final app = EditorController(startEmpty: true, autosaveEnabled: false);
+    addTearDown(app.dispose);
+    expect(app.project.documentLanguage, 'en');
+    await settings.save(1, language: 'cs');
+    expect(app.project.documentLanguage, 'en');
+    expect(l10n.connectionPointCount(2), '2 připojovací body');
+    expect(l10n.connectionPointCount(5), '5 připojovacích bodů');
+  });
+
+  test(
+    'PDF import preserves bookmark titles even when they look generated',
+    () {
+      Languages.current = 'cs';
+      final input = EcadProject(
+        id: 'pdf',
+        name: 'PDF',
+        pages: [
+          for (final n in [1, 2])
+            Sheet(id: 's$n', name: 'Page $n', number: '$n', sourcePage: n),
+        ],
+      );
+      final result = decodeImportedPdf(
+        PdfConversion(jsonEncode(input.toJson()), generatedPageNames: {2}),
+      );
+      expect(result.pages.map((s) => s.name), ['Page 1', 'Strana 2']);
+      expect(result.description, contains('Grafika z PDF'));
+    },
+  );
+
+  test('symbol captions follow the document until explicitly renamed', () {
+    Languages.current = 'cs';
+    final seed = createBuiltinComponent(
+      componentId: 'c1',
+      deviceId: 'd1',
+      kind: DeviceKind.fuse,
+      designation: '-F1',
+      position: const Vec2(200, 200),
+    );
+    final project = EcadProject(
+      id: 'example',
+      name: 'A',
+      documentLanguage: 'en',
+      components: [seed.component],
+      pages: [
+        Sheet(id: 's1', name: 'Sheet A', number: '1', devices: [seed.device]),
+      ],
+    );
+    final saved = project.toJson();
+    final restored = EcadProject.fromJson(saved);
+    final export = ProjectExportService();
+    final name = definitionFor(DeviceKind.fuse);
+    expect(export.svg(restored), contains(name.labelFor('en')));
+    expect(export.svg(restored), isNot(contains(name.labelFor('cs'))));
+    Languages.current = 'en';
+    expect(restored.toJson(), saved);
+    expect(
+      export.svg(restored.copyWith(documentLanguage: 'cs')),
+      contains(name.labelFor('cs')),
+    );
+    final electrical = restored.components.single.electrical!;
+    final custom = electrical.functions.single.copyWith(
+      name: name.labelFor('cs'),
+    );
+    expect(
+      ComponentFunction.fromJson(custom.toJson()).nameFor('en'),
+      name.labelFor('cs'),
+    );
+    expect(
+      () => ComponentFunction.fromJson({
+        ...custom.toJson(),
+        'symbolName': 'fuse',
+      }),
+      throwsA(isA<EcadException>()),
+    );
+  });
+
+  for (final language in ['cs', 'en']) {
+    final english = language == 'en';
+    final other = english ? 'cs' : 'en';
+    test('local commands in both languages use $language replies', () {
+      Languages.current = language;
+      final project = DemoProject.create(language: other);
+      final parser = AssistantService();
+      for (final prompt in ['Insert fuse F7', 'Vlož pojistku F7']) {
+        final result = parser.propose(
+          prompt,
+          project: project,
+          sheetId: project.pages.first.id,
+        );
+        expect(result.canApply, isTrue, reason: result.message);
+        expect(
+          result.message,
+          contains(english ? 'Changes ready' : 'Počet připravených změn'),
+        );
+        expect(
+          result.preview(project).components.last.designation,
+          contains('F7'),
+        );
+      }
+      for (final prompt in ['Validate project', 'Zkontroluj projekt']) {
+        final result = parser.propose(
+          prompt,
+          project: project,
+          sheetId: project.pages.first.id,
+        );
+        expect(result.action, AssistantAction.validate);
+        expect(
+          result.message,
+          contains(english ? 'Check designations' : 'kontrolu označení'),
+        );
+      }
+    });
+    testWidgets('workspace, settings and live language switch in $language', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        InterfacePreferences.languageKey: language,
+      });
+      Languages.current = language;
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final app = EditorController(autosaveEnabled: false);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(OpenEcadApp(controller: app));
+      await tester.pumpAndSettle();
+      final text = _visibleText(tester);
+      expect(text, contains(english ? 'Sheets' : 'Listy'));
+      expect(
+        text,
+        isNot(contains(english ? 'Zkontroluj projekt' : 'Validate project')),
+      );
+      if (english) expect(text, isNot(matches(_czech)));
+      await tester.tap(
+        findTooltip(english ? 'Application settings' : 'Nastavení programu'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.interfacePreferencesMenu));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.language), findsOneWidget);
+      if (english) expect(_visibleText(tester), isNot(matches(_czech)));
+      await tester.tap(find.byKey(const ValueKey('interface-language')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(translations(other).languageName).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.save));
+      await tester.pumpAndSettle();
+      expect(Languages.current, other);
+      expect(
+        findTooltip(english ? 'Nastavení programu' : 'Application settings'),
+        findsOneWidget,
+      );
+      expect(app.project.documentLanguage, language);
+      final context = tester.element(find.byType(EditorWorkspace));
+      final dialog = editFrameSettings(context, app);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.documentLanguage), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('document-language')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(translations(other).languageName).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('frame-save')));
+      await tester.pumpAndSettle();
+      expect((await dialog)?.documentLanguage, other);
+      expect(app.project.documentLanguage, other);
+      expect(tester.takeException(), isNull);
+    });
+    test('SVG, PDF and CSV use $language when UI is $other', () async {
+      Languages.current = other;
+      final project = DemoProject.create(
+        language: language,
+      ).copyWith(documentFields: {'issueDate': '2026-03-17'});
+      final export = ProjectExportService();
+      final svg = export.svg(project);
+      final csv = export.csv(project, sheetId: 'sheet_bom');
+      expect(csv, contains(english ? 'Manufacturer' : 'Výrobce'));
+      expect(csv, contains(english ? '2.75' : '2,75'));
+      final pdf = await export.pdf(project);
+      expect(pdf, isNotEmpty);
+      final python = Platform.environment['ECAD_PDF_PYTHON'];
+      for (final text in [
+        RegExp(
+          r'<text\b[^>]*>([^<]*)</text>',
+        ).allMatches(svg).map((m) => m[1]).join('\n'),
+        if (python != null) await _pdfText(pdf, python),
+      ]) {
+        expect(text, contains(english ? 'Project:' : 'Projekt:'));
+        expect(text, contains(english ? '17/3/2026' : '17. 3. 2026'));
+        expect(text, contains(english ? 'see ' : 'viz '));
+        expect(text, contains(english ? 'Bill of materials' : 'Kusovník'));
+        expect(
+          text,
+          isNot(contains(english ? 'Kusovník' : 'Bill of materials')),
+        );
+        if (english) expect(text, isNot(matches(_czech)));
+      }
+    });
+  }
+}
