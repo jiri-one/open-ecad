@@ -133,6 +133,43 @@ void main() {
     },
   );
 
+  test('a snapshot keeps its title source when the target reuses its ID', () {
+    final base = pagesProject('Test');
+    final frame = FrameTemplates.builtin;
+    final title = frame.copyWith(
+      id: 'title',
+      name: 'Source',
+      titleBlock: FrameTitleBlock(widthMm: 120, heightMm: 20),
+    );
+    final source = base.copyWith(
+      frameTemplates: [frame, title],
+      defaultFrame: FrameChoice.template(
+        frame.id,
+        titles: FrameTitleSources({SheetType.multiLine: title.id}),
+      ),
+    );
+    final saved = SheetTemplates.capture(source, source.pages.first, 'Saved');
+    final template = SheetTemplate.fromJson(jsonDecode(jsonEncode(saved)));
+    final target = base.copyWith(
+      frameTemplates: [frame, frame.copyWith(id: title.id, name: 'Local')],
+    );
+    final doc = EditorController(
+      initialProject: target,
+      autosaveEnabled: false,
+    );
+    addTearDown(doc.dispose);
+    expect(doc.insertSheetTemplate(template), isTrue, reason: doc.status);
+    final inserted = resolveSheetFrame(doc.project, doc.sheet)!;
+    expect(inserted.titleSource?.titleBlock.widthMm, 120);
+    expect(inserted.titleSource!.id, isNot(title.id));
+    expect(doc.project.frameTemplateById(title.id)!.name, 'Local');
+    expect(doc.insertSheetTemplate(template), isTrue, reason: doc.status);
+    expect(doc.project.frameTemplates, hasLength(3));
+    doc.undo();
+    doc.undo();
+    expect(doc.project.sameContent(target), isTrue);
+  });
+
   test('a template restores an included supply without a drawn occurrence', () {
     final demo = DemoProject.create();
     final source = demo.copyWith(

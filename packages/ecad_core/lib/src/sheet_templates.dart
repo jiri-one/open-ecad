@@ -7,8 +7,33 @@ import 'frame_graphics.dart';
 import 'model.dart';
 
 abstract final class SheetTemplates {
-  static SheetTemplate capture(EcadProject project, Sheet sheet, String name) {
+  static FrameChoice copyFrame(
+    EcadProject project,
+    Sheet sheet,
+    String Function(FrameTemplate) include,
+  ) {
     final frame = resolveSheetFrame(project, sheet);
+    if (frame == null) return const FrameChoice.none();
+    final id = include(frame.template);
+    final title = frame.titleSource;
+    return FrameChoice.template(
+      id,
+      titles: FrameTitleSources({
+        if (title != null)
+          sheet.type: title.id == frame.template.id ? id : include(title),
+      }),
+      border: frame.border,
+      titleBlock: frame.titleBlock,
+      zones: frame.zones,
+    );
+  }
+
+  static SheetTemplate capture(EcadProject project, Sheet sheet, String name) {
+    final frames = <FrameTemplate>[];
+    final choice = copyFrame(project, sheet, (frame) {
+      frames.add(frame);
+      return frame.id;
+    });
     final layout =
         sheet.mountingView == null
             ? null
@@ -44,21 +69,13 @@ abstract final class SheetTemplates {
           if (project.profileOf(sheet) case final profile?) profile,
         ],
         defaultFrame: const FrameChoice.none(),
-        frameTemplates: [if (frame != null) frame.template],
+        frameTemplates: frames,
         pages: [
           sheet.copyWith(
             locked: false,
             sectionId: '',
             number: '1',
-            frame:
-                frame == null
-                    ? const FrameChoice.none()
-                    : FrameChoice.template(
-                      frame.template.id,
-                      border: frame.border,
-                      titleBlock: frame.titleBlock,
-                      zones: frame.zones,
-                    ),
+            frame: choice,
           ),
         ],
         components: components,

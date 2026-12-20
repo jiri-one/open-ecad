@@ -1722,28 +1722,27 @@ class EditorController extends ChangeNotifier {
           !project.sheetProfiles.any((p) => p.id == profile.id)) {
         commands.add(DefineSheetProfile(profile));
       }
-      var choice = source.frame;
-      final frame = resolveSheetFrame(template.content, source)?.template;
-      if (frame != null) {
+      String includeFrame(FrameTemplate frame) {
         final existing = project.frameTemplateById(frame.id);
         if (existing == null) {
           commands.add(AddFrameTemplate(frame));
-        } else if (!identical(existing, frame)) {
-          final definition = jsonEncode(frame);
-          final match =
-              project.frameTemplates
-                  .where(
-                    (f) => jsonEncode(f.copyWith(id: frame.id)) == definition,
-                  )
-                  .firstOrNull;
-          final resolved = match ?? frame.copyWith(id: newId('frame'));
-          if (match == null) commands.add(AddFrameTemplate(resolved));
-          choice = choice.copyWith(templateId: resolved.id);
+          return frame.id;
         }
+        if (identical(existing, frame)) return existing.id;
+        final definition = jsonEncode(frame);
+        for (final item in project.frameTemplates) {
+          if (jsonEncode(item.copyWith(id: frame.id)) == definition) {
+            return item.id;
+          }
+        }
+        final resolved = frame.copyWith(id: newId('frame'));
+        commands.add(AddFrameTemplate(resolved));
+        return resolved.id;
       }
+
       final target = source.copyWith(
         id: newId('sheet'),
-        frame: choice,
+        frame: SheetTemplates.copyFrame(template.content, source, includeFrame),
         sectionId: sheet.sectionId,
         number: nextPageNumber(
           project,
