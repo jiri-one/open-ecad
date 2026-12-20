@@ -155,10 +155,10 @@ class SelectionIndex {
     final area = Rect.fromPoints(start, end);
     return {
       for (final target in nearby(area))
-        if (end.dx < start.dx
-            ? target.visual != null && encloses(area, target.searchBounds) ||
-                target.crosses(area)
-            : encloses(area, target.bounds))
+        if (target.visual != null && encloses(area, target.searchBounds) ||
+            (end.dx < start.dx
+                ? target.crosses(area)
+                : encloses(area, target.bounds)))
           target.id,
     };
   }

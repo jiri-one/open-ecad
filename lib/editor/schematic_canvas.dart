@@ -3026,7 +3026,10 @@ class _SchematicPainter extends CustomPainter {
       }
       final preview = previewPositions[id] ?? visual.element.position;
       final delta = _offset(preview) - _offset(visual.element.position);
-      final box = visual.inkBounds.shift(delta).inflate(3 / zoom);
+      // Measuring every stroke here would undo the enclosure shortcut for a group.
+      final bounds =
+          selectedIds.length == 1 ? visual.inkBounds : visual.searchBounds;
+      final box = bounds.shift(delta).inflate(3 / zoom);
       canvas.drawRect(
         box,
         Paint()

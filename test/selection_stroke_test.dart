@@ -59,7 +59,35 @@ Future<void> _checkPixel(DrawingVisual v, Offset point, bool expected) async {
   expect(selection.window(point + delta, point - delta).isNotEmpty, expected);
 }
 
+class _CountedVisual extends DrawingVisual {
+  _CountedVisual(super.element);
+  int measurements = 0;
+  @override
+  Rect get inkBounds {
+    measurements++;
+    return super.inkBounds;
+  }
+}
+
 void main() {
+  test('an enclosing window measures the stroke only at its boundary', () {
+    final v = _CountedVisual(
+      _stroke([const Vec2(61, 70), const Vec2(137, 70)]).element,
+    );
+    addTearDown(v.dispose);
+    final index = SelectionIndex()..addGraphic(v);
+    expect(index.window(Offset.zero, const Offset(200, 201)), {'stroke'});
+    expect(v.measurements, 0);
+    expect(index.window(const Offset(61, 60), const Offset(137, 80)), {
+      'stroke',
+    });
+    expect(
+      index.window(const Offset(61, 60.01), const Offset(137, 80)),
+      isEmpty,
+    );
+    expect(v.measurements, 2);
+  });
+
   for (final cap in StrokeCap.values) {
     test(
       'a zero length $cap stroke agrees with its pixels and bounds',
