@@ -917,8 +917,11 @@ List<DeviceCrossReference> _references(
   final result = <DeviceCrossReference>[];
   for (final target in targets) {
     final point = target.device.position;
+    final address =
+        frameAddress(resolver.project, target.sheet, point)?.label ??
+        '${localDecimal(point.x.toStringAsFixed(1), language)}/${localDecimal(point.y.toStringAsFixed(1), language)}';
     final text =
-        '${fullPageDesignation(target.sheet)}${resolver.isMainFunction(target.device) ? translations(language).mainFunctionSuffix : ''} · ${localDecimal(point.x.toStringAsFixed(1), language)}/${localDecimal(point.y.toStringAsFixed(1), language)}';
+        '${fullPageDesignation(target.sheet)}${resolver.isMainFunction(target.device) ? translations(language).mainFunctionSuffix : ''} · $address';
     final prefix =
         terminal == null && result.isEmpty
             ? translations(language).seePrefix

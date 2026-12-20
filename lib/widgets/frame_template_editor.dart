@@ -219,21 +219,74 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
         ),
       ]),
       _section(l10n.coordinateZones),
+      DropdownButtonFormField<FramePitch>(
+        key: const ValueKey('frame-pitch'),
+        decoration: InputDecoration(labelText: l10n.frameGridPitch),
+        initialValue: z.pitch,
+        isExpanded: true,
+        items: [
+          for (final pitch in FramePitch.values)
+            DropdownMenuItem(
+              value: pitch,
+              child: Text(
+                pitch == FramePitch.custom
+                    ? l10n.frameGridCustom
+                    : '${pitch.mm} mm',
+              ),
+            ),
+        ],
+        onChanged: (pitch) {
+          if (pitch != FramePitch.custom) {
+            for (final id in ['zones-columns', 'zones-rows']) {
+              invalidNumbers.remove(id);
+              numericText.remove(id);
+            }
+          }
+          _change(draft.copyWith(zones: z.copyWith(pitch: pitch)));
+        },
+      ),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<FrameNumbering>(
+        key: const ValueKey('frame-numbering'),
+        decoration: InputDecoration(labelText: l10n.frameColumnNumbering),
+        initialValue: z.numbering,
+        isExpanded: true,
+        items: [
+          for (final mode in FrameNumbering.values)
+            DropdownMenuItem(
+              value: mode,
+              child: Text(switch (mode) {
+                FrameNumbering.sheet => l10n.frameBySheet,
+                FrameNumbering.project => l10n.frameByProject,
+                FrameNumbering.function => l10n.frameByFunction,
+                FrameNumbering.location => l10n.frameByLocation,
+                FrameNumbering.product => l10n.frameByProduct,
+              }),
+            ),
+        ],
+        onChanged:
+            (mode) =>
+                _change(draft.copyWith(zones: z.copyWith(numbering: mode))),
+      ),
+      const SizedBox(height: 12),
       _numbers([
-        _number(
-          'zones-columns',
-          l10n.columnCount,
-          z.columns,
-          (v) => _change(draft.copyWith(zones: z.copyWith(columns: v.toInt()))),
-          integer: true,
-        ),
-        _number(
-          'zones-rows',
-          l10n.rowCount,
-          z.rows,
-          (v) => _change(draft.copyWith(zones: z.copyWith(rows: v.toInt()))),
-          integer: true,
-        ),
+        if (z.pitch == FramePitch.custom)
+          _number(
+            'zones-columns',
+            l10n.columnCount,
+            z.columns,
+            (v) =>
+                _change(draft.copyWith(zones: z.copyWith(columns: v.toInt()))),
+            integer: true,
+          ),
+        if (z.pitch == FramePitch.custom)
+          _number(
+            'zones-rows',
+            l10n.rowCount,
+            z.rows,
+            (v) => _change(draft.copyWith(zones: z.copyWith(rows: v.toInt()))),
+            integer: true,
+          ),
         _number(
           'zones-band',
           l10n.bandMm,

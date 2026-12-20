@@ -118,6 +118,7 @@ the repository root.
 | Dart `packages/ecad_core/test/drawing_layers_test.dart`, widget `test/drawing_layers_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/graphics.rs`, `crates/openecraft-canvas/src/editor/tests.rs`, `openecraft/src/app/drawing_ui/steps/tests.rs` | Layer names and order, screen and print visibility, stroke and text styles, safe layer selection, locks and one-step edits |
 | Dart `packages/ecad_core/test/drawing_shapes_test.dart`, widget `test/drawing_shapes_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/graphics.rs`, `crates/openecraft-core/src/grips/tests.rs`, `crates/openecraft-canvas/src/editor/tests.rs` | Circle and arc bounds, sector closure, spline anchors, smooth closure, round trips, rotated resize, image proportions, polygon completion, three-point dimensions and labels, open line and curve arrowheads, short shafts and dashed strokes |
 | Widget `test/drawing_text_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-canvas/src/editor/text_frame/tests.rs` | Repeated text placement, confirmation, cancellation, editing without a redundant undo step |
+| Dart `packages/ecad_core/test/frame_grid_test.dart`, widget `test/frame_grid_test.dart` | `crates/openecraft-model/src/frame/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Reference strips, paper margins and orientation, target columns, project and structure numbering, and mixed frames |
 
 ```text
 MIT License

@@ -659,7 +659,16 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
                 app.resolver.isMainFunction(occurrence.device)
                     ? l10n.main
                     : l10n.auxiliary,
-                fullPageDesignation(occurrence.sheet),
+                [
+                  fullPageDesignation(occurrence.sheet),
+                  if (frameAddress(
+                        app.project,
+                        occurrence.sheet,
+                        occurrence.device.position,
+                      )
+                      case final address?)
+                    address.label,
+                ].join(' · '),
                 occurrence.sheet.name,
                 decimal(occurrence.device.position.x),
                 decimal(occurrence.device.position.y),

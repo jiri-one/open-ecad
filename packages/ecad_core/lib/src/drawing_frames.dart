@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'model.dart';
 import 'resolver.dart';
 
+part 'frame_grid.dart';
+
 abstract final class FrameLimits {
   static const templates = 128;
   static const fields = 128;
@@ -225,23 +227,45 @@ class FrameLine {
   }
 }
 
+enum FrameNumbering { sheet, project, function, location, product }
+
+enum FramePitch {
+  custom(0),
+  mm25(25),
+  mm40(40),
+  mm50(50);
+
+  const FramePitch(this.mm);
+  final int mm;
+}
+
 class FrameZones {
   const FrameZones({
+    this.pitch = FramePitch.custom,
+    this.numbering = FrameNumbering.sheet,
     this.columns = 5,
     this.rows = 4,
     this.bandMm = 5,
     this.tickMm = 2,
     this.fontSizeMm = 2.5,
   });
+  final FramePitch pitch;
+  final FrameNumbering numbering;
   final int columns, rows;
   final double bandMm, tickMm, fontSizeMm;
   FrameZones copyWith({
+    FramePitch? pitch,
+    FrameNumbering? numbering,
     int? columns,
     int? rows,
     double? bandMm,
     double? tickMm,
     double? fontSizeMm,
   }) => FrameZones(
+    pitch:
+        pitch ??
+        (columns != null || rows != null ? FramePitch.custom : this.pitch),
+    numbering: numbering ?? this.numbering,
     columns: columns ?? this.columns,
     rows: rows ?? this.rows,
     bandMm: bandMm ?? this.bandMm,
@@ -249,6 +273,8 @@ class FrameZones {
     fontSizeMm: fontSizeMm ?? this.fontSizeMm,
   );
   Map<String, Object?> toJson() => {
+    if (pitch != FramePitch.custom) 'pitch': pitch.name,
+    if (numbering != FrameNumbering.sheet) 'numbering': numbering.name,
     'columns': columns,
     'rows': rows,
     'bandMm': bandMm,
@@ -259,9 +285,25 @@ class FrameZones {
     final m = jsonObject(
       value,
       Msg.schemaFrameZones,
-      allowed: const {'columns', 'rows', 'bandMm', 'tickMm', 'fontSizeMm'},
+      allowed: const {
+        'pitch',
+        'numbering',
+        'columns',
+        'rows',
+        'bandMm',
+        'tickMm',
+        'fontSizeMm',
+      },
     );
     return FrameZones(
+      pitch:
+          m.containsKey('pitch')
+              ? _enum(m, 'pitch', FramePitch.values)
+              : FramePitch.custom,
+      numbering:
+          m.containsKey('numbering')
+              ? _enum(m, 'numbering', FrameNumbering.values)
+              : FrameNumbering.sheet,
       columns: jsonInteger(m, 'columns', max: FrameLimits.zones),
       rows: jsonInteger(m, 'rows', max: FrameLimits.zones),
       bandMm: jsonNumber(m, 'bandMm'),
@@ -537,6 +579,7 @@ abstract final class FrameTemplates {
   static final builtin = FrameTemplate(
     id: builtinId,
     name: 'Generic',
+    zones: const FrameZones(pitch: FramePitch.mm40, columns: 10, rows: 7),
     titleBlock: FrameTitleBlock(
       widthMm: 180,
       heightMm: 36,
@@ -681,12 +724,29 @@ class ResolvedFrame {
     this.border = true,
     this.titleBlock = true,
     this.zones = true,
+    this.columnOffset = 0,
   });
   final FrameTemplate template;
   final bool border, titleBlock, zones;
+  final int columnOffset;
 }
 
 ResolvedFrame? resolveSheetFrame(EcadProject project, Sheet sheet) {
+  final frame = _resolveFrame(project, sheet);
+  if (frame == null ||
+      !frame.zones ||
+      frame.template.zones.numbering == FrameNumbering.sheet)
+    return frame;
+  final offsets = _offsets[project] ??= _columnOffsets(project);
+  return ResolvedFrame(
+    frame.template,
+    border: frame.border,
+    titleBlock: frame.titleBlock,
+    columnOffset: offsets[sheet.id] ?? 0,
+  );
+}
+
+ResolvedFrame? _resolveFrame(EcadProject project, Sheet sheet) {
   project.defaultFrame.validate(projectDefault: true);
   sheet.frame.validate();
   final choice =
@@ -727,6 +787,7 @@ class FrameGeometry {
     this.borderRectMm,
     this.titleBlockRectMm,
     List<FrameStroke> strokesMm = const [],
+    this.grid,
     List<FrameField> zoneLabelSlots = const [],
     List<FrameField> titleFieldSlots = const [],
   }) : strokesMm = List.unmodifiable(strokesMm),
@@ -735,6 +796,7 @@ class FrameGeometry {
   final RectMm paperRectMm, contentRectMm;
   final RectMm? borderRectMm, titleBlockRectMm;
   final List<FrameStroke> strokesMm;
+  final FrameGrid? grid;
   final List<FrameField> zoneLabelSlots, titleFieldSlots;
 }
 
@@ -752,12 +814,7 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
   final t = frame.template;
   t.validate();
   final m = t.marginsMm;
-  final border = RectMm(
-    x: m.left,
-    y: m.top,
-    width: paper.width - m.left - m.right,
-    height: paper.height - m.top - m.bottom,
-  );
+  final border = _borderRect(paperSizeMm, m);
   final halfStroke = t.strokeWidthMm / 2;
   final minMargin =
       frame.zones
@@ -811,11 +868,9 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
       line(l.from + title.topLeft, l.to + title.topLeft);
     }
   }
-  if (frame.zones) {
+  final grid = frame.zones ? FrameGrid._(border, frame) : null;
+  if (grid != null) {
     final z = t.zones;
-    final cw = border.width / z.columns, rh = border.height / z.rows;
-    if (cw < z.fontSizeMm || rh < z.fontSizeMm)
-      _fail(Msg.frameCoordinateZonesAreTooSmall);
     void label(String id, String text, RectMm box) => labels.add(
       FrameField(
         id: id,
@@ -826,16 +881,17 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
         align: FrameTextAlign.center,
       ),
     );
-    for (var i = 0; i < z.columns; i++) {
-      final x = border.x + i * cw;
+    for (var i = 0; i < grid.columns; i++) {
+      final x = grid._x.edge(i);
+      final cw = grid._x.edge(i + 1) - x;
       label(
         'zone.top.$i',
-        _column(i),
+        grid.column(i),
         RectMm(x: x, y: border.y - z.bandMm, width: cw, height: z.bandMm),
       );
       label(
         'zone.bottom.$i',
-        _column(i),
+        grid.column(i),
         RectMm(x: x, y: border.bottom, width: cw, height: z.bandMm),
       );
       if (i > 0) {
@@ -843,11 +899,12 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
         line(Vec2(x, border.bottom), Vec2(x, border.bottom + z.tickMm));
       }
     }
-    for (var i = 0; i < z.rows; i++) {
-      final y = border.y + i * rh;
+    for (var i = 0; i < grid.rows; i++) {
+      final y = grid._y.edge(i);
+      final rh = grid._y.edge(i + 1) - y;
       label(
         'zone.left.$i',
-        '${i + 1}',
+        grid.row(i),
         RectMm(
           x: border.x - z.bandMm,
           y: y + (rh - z.bandMm) / 2,
@@ -857,7 +914,7 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
       );
       label(
         'zone.right.$i',
-        '${i + 1}',
+        grid.row(i),
         RectMm(
           x: border.right,
           y: y + (rh - z.bandMm) / 2,
@@ -877,6 +934,7 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
     titleBlockRectMm: title,
     contentRectMm: content,
     strokesMm: strokes,
+    grid: grid,
     zoneLabelSlots: labels,
     titleFieldSlots:
         title == null
@@ -1067,15 +1125,6 @@ void validateProjectFrames(EcadProject project) {
       );
     }
   }
-}
-
-String _column(int index) {
-  var result = '';
-  do {
-    result = String.fromCharCode(65 + index % 26) + result;
-    index = index ~/ 26 - 1;
-  } while (index >= 0);
-  return result;
 }
 
 T _enum<T extends Enum>(Map<String, Object?> m, String key, List<T> values) {
