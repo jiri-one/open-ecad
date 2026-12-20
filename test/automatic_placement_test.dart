@@ -54,6 +54,76 @@ void main() {
     return app;
   }
 
+  test('a batch of automatically placed breakers adds no connections', () {
+    final project = _project(blank);
+    final proposal = AssistantService().fromActions(
+      List.filled(20, _breaker),
+      project: project,
+      sheetId: blank.id,
+    );
+    expect(proposal.canApply, isTrue, reason: proposal.message);
+    final sheet = proposal.preview(project).pages.single;
+    expect(sheet.devices, hasLength(20));
+    expect(AutoConnect.wires(sheet), isEmpty);
+  });
+
+  test('only explicit coordinates may connect a breaker to a free port', () {
+    final app = editor(blank);
+    app.placeDevice(DeviceKind.breaker, const Vec2(200, 200));
+    const cursor = Vec2(200, 500);
+    Sheet preview(Map<String, Object> action) {
+      final proposal = app.assistant.fromActions(
+        [action],
+        project: app.project,
+        sheetId: blank.id,
+        insertionPoint: cursor,
+      );
+      expect(proposal.canApply, isTrue, reason: proposal.message);
+      return proposal.preview(app.project).pages.single;
+    }
+
+    final automatic = preview(_breaker);
+    expect(automatic.devices, hasLength(2));
+    expect(automatic.devices.last.position, isNot(cursor));
+    expect(AutoConnect.wires(automatic), isEmpty);
+
+    final explicit = preview({..._breaker, 'x': cursor.x, 'y': cursor.y});
+    expect(explicit.devices.last.position, cursor);
+    expect(AutoConnect.automaticWires(explicit), hasLength(1));
+  });
+
+  test('Ctrl+D keeps a rotated breaker disconnected from its copy', () {
+    final app = editor(blank);
+    app.placeDevice(DeviceKind.breaker, const Vec2(200, 200));
+    app.rotateSelection();
+    final original = app.sheet.devices.single;
+    expect(original.rotation, 90);
+    app.duplicateSelection();
+    expect(app.sheet.devices, hasLength(2), reason: app.status);
+    final copy = app.sheet.devices.last;
+    expect(copy.rotation, original.rotation);
+    expect(copy.position.x, greaterThan(original.position.x));
+    expect(copy.position.y, isNot(original.position.y));
+    expect(AutoConnect.wires(app.sheet), isEmpty);
+    app.undo();
+    expect(app.sheet.devices.single.id, original.id);
+  });
+
+  test('a copy near the bottom edge can use the row above', () {
+    final app = editor(blank);
+    app.placeDevice(DeviceKind.breaker, const Vec2(200, 620));
+    app.rotateSelection();
+    app.duplicateSelection();
+    expect(app.sheet.devices, hasLength(2), reason: app.status);
+    final copy = app.sheet.devices.last;
+    expect(copy.position.y, lessThan(620));
+    expect(AutoConnect.wires(app.sheet), isEmpty);
+    expect(
+      symbolBounds(copy).bottom,
+      lessThan(schematicContent(app.project, app.sheet).bottom),
+    );
+  });
+
   test(
     'automatic placement skips an occupied cursor and takes the first safe grid point',
     () {

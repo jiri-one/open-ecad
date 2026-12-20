@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 
 import '../editor/spatial_index.dart';
 import 'schematic_annotations.dart';
@@ -232,14 +232,20 @@ class SchematicOccupancy {
         _areas(
           incoming,
         ).where((a) => a.part != _Part.spacing).map((a) => a.rect).toList();
-    final left = areas.map((a) => a.left).reduce(math.min);
+    final paper = schematicContent(resolver.project, sheet);
+    final box = areas.reduce((a, b) => a.expandToInclude(b));
     final right = _areas(
       layout,
-    ).fold(start + left, (x, area) => math.max(x, area.rect.right));
+    ).fold(start + box.left, (x, area) => math.max(x, area.rect.right));
     final offset = _firstFree(
       incoming,
       areas,
-      Rect.fromLTRB(start, 0, right - left + 10, 0),
+      Rect.fromLTRB(
+        start,
+        math.min(0, paper.top - box.top),
+        right - box.left + 10,
+        math.max(0, paper.bottom - box.bottom),
+      ),
       commands,
     );
     if (offset == null) {
@@ -282,7 +288,7 @@ class SchematicOccupancy {
       }
       final result = engine.project.sheetById(sheet.id)!;
       final wires = AutoConnect.wires(result).map(connection).toSet();
-      return wires.containsAll(expected) ? 0 : 10;
+      return setEquals(wires, expected) ? 0 : 10;
     }
 
     if (cursor != null &&
@@ -293,7 +299,7 @@ class SchematicOccupancy {
         advance(cursor) == 0) {
       return cursor;
     }
-    for (var y = offsets.top; y <= offsets.bottom; y += 10) {
+    for (final y in _nearestRows(offsets)) {
       var x = offsets.left;
       while (x <= offsets.right) {
         final point = Vec2(x, y);
@@ -303,6 +309,14 @@ class SchematicOccupancy {
       }
     }
     return null;
+  }
+
+  Iterable<double> _nearestRows(Rect offsets) sync* {
+    final end = math.max(offsets.bottom, -offsets.top);
+    for (var y = math.max(0.0, offsets.top); y <= end; y += 10) {
+      if (y <= offsets.bottom) yield y;
+      if (y > 0 && -y >= offsets.top && -y <= offsets.bottom) yield -y;
+    }
   }
 }
 
