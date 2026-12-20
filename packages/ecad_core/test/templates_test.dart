@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
@@ -8,6 +9,42 @@ import 'package:test/test.dart';
 void main() {
   EcadProject reload(EcadProject project) =>
       EcadProject.fromJson(jsonDecode(jsonEncode(project)));
+
+  test('expanded project parameters must fit alongside saved snapshots', () {
+    final document = SheetDocument(
+      'notes.txt',
+      Uint8List(SheetDocument.maxBytes - 2048),
+    );
+    final source = EcadProject(
+      id: 'p',
+      name: 'Template',
+      description: r'${PROJECT}' * 40,
+      pages: [
+        for (var i = 1; i <= 3; i++)
+          Sheet(
+            id: 'p$i',
+            name: 'Page $i',
+            number: '$i',
+            type: SheetType.form,
+            document: document,
+            graphics: [document.caption('caption$i')],
+          ),
+      ],
+    );
+    final template = source.copyWith(
+      sheetTemplates: [
+        for (final page in source.pages)
+          SheetTemplates.capture(source, page, page.name),
+      ],
+    );
+    expect(ProjectTemplates.instantiate(template, 'A').description, 'A' * 40);
+    expect(
+      () => ProjectTemplates.instantiate(template, '★' * 200),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'limit_exceeded'),
+      ),
+    );
+  });
   test('built-in pages set the sheet kind, frame and physical size', () {
     for (final language in ['cs', 'en']) {
       final templates = SheetTemplates.builtins(language);

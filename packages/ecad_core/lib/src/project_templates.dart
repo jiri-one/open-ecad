@@ -42,6 +42,7 @@ abstract final class ProjectTemplates {
       pages: _unlocked(project),
     );
     requireValidProject(template);
+    requireProjectFileSize(template);
     parameters(template);
     return template;
   }
@@ -146,6 +147,7 @@ abstract final class ProjectTemplates {
       ],
     );
     requireValidProject(instance);
+    requireProjectFileSize(instance);
     return instance;
   }
 

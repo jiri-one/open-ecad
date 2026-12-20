@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'dart:convert';
-
 import 'commands.dart';
 import 'corner_wiring.dart';
 import 'autoconnect.dart';
@@ -21,42 +19,6 @@ void requireRevision(EcadProject project, int? expectedRevision) {
       code: 'stale_revision',
     );
   }
-}
-
-class _FileSize implements Sink<List<int>> {
-  int _remaining = ProjectLimits.maxFileBytes;
-
-  void _charge(int length) {
-    _remaining -= length;
-    if (_remaining < 0) {
-      throw const EcadException(
-        Msg.outputExceedsThe128MibFileLimit,
-        code: 'limit_exceeded',
-      );
-    }
-  }
-
-  void check(EcadProject project) {
-    final json = project.toJson();
-    // Base64 is already JSON-safe ASCII. Count it without copying it again.
-    for (final snapshot in [json, ...?json['sheetTemplates'] as List?]) {
-      for (final page in snapshot['pages'] as List) {
-        if (page['document'] case final Map<String, Object?> doc) {
-          _charge((doc['data'] as String).length);
-          doc['data'] = '';
-        }
-      }
-    }
-    JsonUtf8Encoder().startChunkedConversion(this)
-      ..add(json)
-      ..close();
-  }
-
-  @override
-  void add(List<int> data) => _charge(data.length);
-
-  @override
-  void close() {}
 }
 
 class _HistoryEntry {
@@ -162,7 +124,7 @@ class ProjectEngine {
           command is AddSheet ||
           command is UpdateSheet && command.sheet.document != null,
     )) {
-      _FileSize().check(candidate);
+      requireProjectFileSize(candidate);
     }
     validateCandidate?.call(candidate);
     checkSchematicChanges(
