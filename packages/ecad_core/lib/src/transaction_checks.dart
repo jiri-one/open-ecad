@@ -73,7 +73,7 @@ void _checkNets(
   }
   final deleted = <String>{};
   final disconnected = <String>{};
-  final updates = <String>{};
+  final updates = <String, Wire>{};
   final connections = <String, Wire>{};
   final corners = <String>{};
   final bindings = <WireEndpoint, ElectricalNode>{};
@@ -108,7 +108,7 @@ void _checkNets(
         deleted.addAll(sheet.continuations.map((m) => m.id));
       case AddWire(:final wire) || UpdateWire(:final wire):
         connections[wire.id] = wire;
-        if (command is UpdateWire) updates.add(wire.id);
+        if (command is UpdateWire) updates[wire.id] = wire;
       case AddConnectionCorner():
         corners.add(command.corner.id);
       case UpdateDevice():
@@ -123,11 +123,11 @@ void _checkNets(
         break;
     }
   }
-  final cutWires = <String, Wire>{};
+  final cutWires = <String, CornerCut>{};
   for (final cut in cuts) {
     // The free arm of a cut can reach an unrelated net.
     corners.remove(cut.cornerId);
-    cutWires.putIfAbsent(cut.original.id, () => cut.original);
+    cutWires.putIfAbsent(cut.original.id, () => cut);
     for (final branch in cut.branches) {
       connections[branch.id] = branch;
     }
@@ -179,8 +179,10 @@ void _checkNets(
         disconnected.contains(wire.id))
       continue;
     final cut = cutWires[wire.id];
-    if (cut != null && _sameEnds(cut, wire)) continue;
-    if (updates.contains(wire.id) && !_sameEnds(connections[wire.id]!, wire))
+    if (cut != null &&
+        cutsOriginalWire(old.resolver.sheets[cut.sheetId], wire, cut))
+      continue;
+    if (updates[wire.id] case final update? when !_sameEnds(update, wire))
       continue;
     if (!current.portNodes.containsKey(wire.from) ||
         !current.portNodes.containsKey(wire.to))

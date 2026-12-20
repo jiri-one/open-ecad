@@ -266,14 +266,10 @@ class _Draft {
       case DeleteMountingLayout():
         _remove(_layouts, command.layoutId);
       case AddConnectionCorner():
-        _add(
-          _sheet(command.sheetId).corners,
-          command.corner,
-          command.corner.id,
-        );
-        _sheet(
-          command.sheetId,
-        ).insertCorner(command.corner, command.splitWireId);
+        final draft = _sheet(command.sheetId);
+        final original = draft.build();
+        _add(draft.corners, command.corner, command.corner.id);
+        draft.insertCorner(original, command.corner, command.splitWireId);
       case UpdateConnectionCorner():
         _sheet(
           command.sheetId,
@@ -297,7 +293,7 @@ class _Draft {
       case UpdateWire():
         _sheet(command.sheetId).updateWire(command.wire);
       case UpdateSheet():
-        final original = _sheet(command.sheet.id).corners.toList();
+        final original = _sheet(command.sheet.id).build();
         _pages[_pageIndex[command.sheet.id]!] = applyCornerChanges(
           original,
           command.sheet,
@@ -765,7 +761,8 @@ class _SheetDraft {
   }
 
   void changeCorner(ConnectionCorner corner, String splitWireId) {
-    final before = {for (final c in corners.toList()) c.id: c};
+    final original = build();
+    final before = {for (final c in original.corners) c.id: c};
     _Draft._replace(corners, corner, corner.id);
     final after = {...before, corner.id: corner};
     final deviceMap = {for (final d in devices.toList()) d.id: d};
@@ -786,13 +783,18 @@ class _SheetDraft {
         ),
       );
     }
-    insertCorner(corner, splitWireId);
+    insertCorner(original, corner, splitWireId);
   }
 
-  void insertCorner(ConnectionCorner corner, String splitWireId) {
+  void insertCorner(
+    Sheet original,
+    ConnectionCorner corner,
+    String splitWireId,
+  ) {
     final previous = wires.toList();
     final next = insertCornerIntoWires(
-      build(),
+      original,
+      previous,
       corner,
       splitWireId,
       _cornerCuts,

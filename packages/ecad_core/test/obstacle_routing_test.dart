@@ -17,21 +17,25 @@ List<Device> row({double y = 200, double end = 500}) => [
   block('b', Vec2(end, y), PortSide.left),
 ];
 
-Device barrier(String id, Vec2 point, {double height = 20}) =>
-    block(id, point, PortSide.top, mode: OccurrenceMode.reference).copyWith(
-      symbol: PortBlockSpec(
-        width: 20,
-        height: height,
-        ports: [
-          BlockPort(
-            id: 'port',
-            terminalId: 'terminal_$id',
-            side: PortSide.top,
-            fraction: .5,
-          ),
-        ],
+Device barrier(
+  String id,
+  Vec2 point, {
+  double width = 20,
+  double height = 20,
+}) => block(id, point, PortSide.top, mode: OccurrenceMode.reference).copyWith(
+  symbol: PortBlockSpec(
+    width: width,
+    height: height,
+    ports: [
+      BlockPort(
+        id: 'port',
+        terminalId: 'terminal_$id',
+        side: PortSide.top,
+        fraction: .5,
       ),
-    );
+    ],
+  ),
+);
 
 List<Vec2> checked(Sheet s, Wire wire) {
   final routing = SheetRouting(s);

@@ -51,11 +51,10 @@ class MovePreview {
     if (sheet.corners.isNotEmpty) {
       try {
         candidate = applyCornerChanges(
-          sheet.corners,
+          sheet,
           candidate,
           (id) => '@preview:$id',
           [],
-          preview: preview,
         );
       } on EcadException catch (e) {
         error = e;

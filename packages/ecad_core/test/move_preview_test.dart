@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 
 import 'autoconnect_test.dart' show a, b, block, sheet, project;
 import 'corner_insertion_test.dart' show fixture;
-import 'obstacle_routing_test.dart' show row, barrier, horizontal, c, d;
+import 'obstacle_routing_test.dart' show row, barrier, horizontal, c, d, passes;
 
 void rejected(EcadProject base, Map<String, Vec2> positions, String code) {
   final engine = ProjectEngine(base);
@@ -70,6 +70,88 @@ void main() {
       rejected(base, move, 'net_split');
     },
   );
+
+  test('moving a corner cannot cut a wire rerouted by removing it', () {
+    const corner = ConnectionCorner(
+      id: 'turn',
+      position: Vec2(520, 200),
+      orientation: CornerOrientation.bottomLeft,
+    );
+    final s = sheet(
+      [
+        ...row(end: 800),
+        barrier('wall', const Vec2(350, 200), width: 100, height: 182),
+      ],
+      corners: const [corner],
+      wires: [horizontal],
+    ).copyWith(width: 900, height: 600);
+    const drop = Vec2(530, 200);
+    const move = {'turn': drop};
+    final original = SheetRouting(s).route(horizontal);
+    expect(original.conflict, isNull);
+    expect(passes(original.points, drop), isFalse);
+    final without = s.copyWith(corners: []);
+    expect(
+      passes(SheetRouting(without).route(horizontal).points, drop),
+      isTrue,
+    );
+    expect(
+      RoutingPreview().forSheet(without).route(horizontal).unverified,
+      isTrue,
+    );
+    final preview = MovePreview(s, move);
+    expect(preview.removed, isEmpty);
+    expect(preview.added, isEmpty);
+    expect(preview.problem, isNull);
+    final base = project(s);
+    for (final command in [
+      UpdateSheet(moveSchematicSelection(s, move)),
+      UpdateConnectionCorner(s.id, corner.copyWith(position: drop)),
+    ]) {
+      final engine = ProjectEngine(base)..execute([command]);
+      final after = engine.project.pages.single;
+      expect(after.wires.single.joins(a, b), isTrue);
+      expect(SheetRouting(after).route(after.wires.single).conflict, isNull);
+      final nets = ConnectivityIndex.build(engine.project);
+      expect(nets.connected(nets.portNodes[a]!, nets.portNodes[b]!), isTrue);
+    }
+    const cut = {'turn': Vec2(600, 200)};
+    final onWire = MovePreview(s, cut);
+    expect(onWire.removed.single, horizontal);
+    expect(onWire.added.single.to.ownerId, 'turn');
+    final engine = ProjectEngine(base)
+      ..execute([UpdateSheet(moveSchematicSelection(s, cut))]);
+    expect(
+      engine.project.pages.single.wires.single.toJson(),
+      onWire.added.single.toJson(),
+    );
+  });
+
+  test('a different route in a batch cannot authorize a split', () {
+    final s = sheet(row(), wires: [horizontal]);
+    final base = project(s);
+    final engine = ProjectEngine(base);
+    final shifted = horizontal.copyWith(
+      waypoints: const [
+        Vec2(180, 200),
+        Vec2(180, 100),
+        Vec2(400, 100),
+        Vec2(400, 200),
+      ],
+    );
+    expect(
+      () => engine.execute([
+        UpdateWire(s.id, shifted),
+        AddConnectionCorner(
+          s.id,
+          const ConnectionCorner(id: 'turn', position: Vec2(300, 100)),
+        ),
+      ]),
+      throwsA(isA<EcadException>().having((e) => e.code, 'code', 'net_split')),
+    );
+    expect(engine.project, same(base));
+    expect(engine.canUndo, isFalse);
+  });
 
   test('a targeted corner cut is previewed but cannot merge a neighbour', () {
     final p = fixture();
