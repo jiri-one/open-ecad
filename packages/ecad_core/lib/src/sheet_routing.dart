@@ -7,6 +7,7 @@ import 'catalog.dart';
 import 'corner_wiring.dart';
 import 'model.dart';
 import 'routing.dart';
+import 'wire_insertion.dart';
 
 part 'grid_routing.dart';
 part 'move_region.dart';

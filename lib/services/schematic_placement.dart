@@ -224,7 +224,7 @@ class SchematicOccupancy {
     return false;
   }
 
-  bool blocksMove(Map<String, Vec2> positions) {
+  bool blocksMove(Map<String, Vec2> positions, {Wire? into}) {
     final moving = positions.keys.toSet();
     for (final entry in positions.entries) {
       final id = entry.key;
@@ -236,6 +236,7 @@ class SchematicOccupancy {
           rect.translate(delta.x, delta.y),
           moving: moving,
           corner: _corners.contains(id) ? id : null,
+          insertion: into == null ? null : (into.from, into.to),
         )) {
           return true;
         }
@@ -393,6 +394,10 @@ void checkSchematicPlacement(
   List<EcadCommand> commands = const [],
 ]) {
   final insertions = <String, (WireEndpoint, WireEndpoint)>{};
+  for (final move in commands.whereType<MoveIntoWire>()) {
+    final target = move.target;
+    insertions[target.deviceId] = (target.from, target.to);
+  }
   for (final cut in commands.whereType<InsertIntoWire>()) {
     // A later cut may target one half of a wire split earlier in this batch.
     insertions[cut.device.id] =

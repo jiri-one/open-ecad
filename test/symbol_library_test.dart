@@ -226,6 +226,7 @@ void main() {
     expect(placed.kind, DeviceKind.threePoleBreaker);
     expect(app.componentFor(placed).designation, matches(RegExp(r'^-Q\d+$')));
     expect(app.selectedIds, {placed.id});
+    app.cancelTool();
     app.rotateSelection();
     await tester.pumpAndSettle();
     expect(app.sheet.deviceById(placed.id)!.rotation, 90);

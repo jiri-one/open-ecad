@@ -427,6 +427,7 @@ void main() {
     app.setTerminalTool({PortSide.top}, strip: null);
     app.placeTerminal(const Vec2(300, 350));
     app.placeTerminal(const Vec2(300, 370));
+    app.cancelTool();
     app.selectAll();
     app.rotateSelection();
     String svg() => ProjectExportService().svg(app.project);

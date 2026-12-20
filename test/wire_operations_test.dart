@@ -1,15 +1,24 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), under crates/.
+// openecraft-analysis/tests/it/design_crate/routing.rs: off-grid insertion and wire cuts.
+// openecraft-canvas/src/editor/tests.rs: rotated symbols, arrows and dragging. See THIRD_PARTY_NOTICES.md.
+import 'dart:convert';
+import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
+
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../packages/ecad_core/test/support.dart' show blockedAttachmentProject;
 import 'connection_corner_ui_test.dart' as ui;
 import 'model_fixtures.dart';
 
@@ -72,8 +81,6 @@ Future<void> _mount(WidgetTester tester, EditorController app) async {
               project: app.project,
               selectedIds: app.selectedIds,
               mode: app.mode,
-              placingKind: app.placingKind,
-              terminalSides: app.terminalSides,
               showGrid: false,
               palette: const CanvasPalette(
                 background: Colors.white,
@@ -90,7 +97,8 @@ Future<void> _mount(WidgetTester tester, EditorController app) async {
               onMoveDevices: app.moveDevices,
               onMoveSelection: app.moveSelection,
               onPlaceDevice: app.placeDevice,
-              previewWireInsertion: app.previewWireInsertion,
+              placingDevice: app.placingDevice,
+              onMoveIntoWire: app.confirmWireMove,
               onConnect: app.connect,
               onDeleteWire: app.deleteWire,
               onPlacementError: app.reportLocalized,
@@ -100,6 +108,19 @@ Future<void> _mount(WidgetTester tester, EditorController app) async {
   );
   app.viewport.reset();
   await tester.pump();
+}
+
+Future<Offset> _mountWorkspace(
+  WidgetTester tester,
+  EditorController app,
+) async {
+  tester.view.physicalSize = const Size(1600, 1000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(OpenEcadApp(controller: app));
+  await tester.pumpAndSettle();
+  return tester.getTopLeft(find.byType(SchematicCanvas));
 }
 
 const _connect = {
@@ -133,6 +154,512 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('R rotates the next placement even with a selection', (
+    tester,
+  ) async {
+    final base = _project();
+    final app =
+        _editor(base)
+          ..select({'q'})
+          ..setMode(CanvasMode.place, kind: DeviceKind.fuse);
+    final origin = await _mountWorkspace(tester, app);
+    final at = origin + app.viewport.worldToLocal(const Vec2(750, 300))!;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: at);
+    app.viewport.focus();
+    await tester.pump();
+    expect(app.selectedIds, {'q'});
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(app.placingDevice!.rotation, 90);
+    expect(app.sheet.deviceById('q')!.rotation, 0);
+    expect(app.project, same(base));
+    expect(app.canUndo, isFalse);
+    await mouse.down(at);
+    await mouse.up();
+    await tester.pumpAndSettle();
+    final placed = app.sheet.devices.last;
+    expect(app.selectedIds, {placed.id});
+    expect(placed.rotation, 90);
+    expect(placed.position, const Vec2(750, 300));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(app.placingDevice!.rotation, 180);
+    expect(app.sheet.devices.last, same(placed));
+    expect(app.project.revision, base.revision + 1);
+    expect(app.undoHistory, hasLength(1));
+    await mouse.removePointer();
+  });
+
+  testWidgets('cancelling a press abandons the placement and any cut', (
+    tester,
+  ) async {
+    final base = _project(x: 300);
+    final app = _editor(base)..setMode(CanvasMode.place, kind: DeviceKind.fuse);
+    await _mount(tester, app);
+    for (final at in [const Offset(750, 300), const Offset(300, 300)]) {
+      final gesture = await tester.startGesture(at);
+      await tester.pump();
+      expect(app.project, same(base));
+      await gesture.cancel();
+      await tester.pump();
+      expect(app.viewport.hasActiveGesture, isFalse);
+      expect(app.project, same(base));
+      expect(app.canUndo, isFalse);
+    }
+    final press = await tester.startGesture(const Offset(750, 300));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await press.up();
+    await tester.pump();
+    expect(app.project, same(base));
+    await tester.tapAt(const Offset(750, 300));
+    await tester.pump();
+    expect(app.sheet.devices, hasLength(3));
+    expect(app.project.revision, base.revision + 1);
+    expect(app.undoHistory, hasLength(1));
+  });
+
+  _routingTest('a blocked attachment rejects a split before drop', (
+    tester,
+    _,
+  ) async {
+    final base = blockedAttachmentProject();
+    final app = _editor(base);
+    await _mount(tester, app);
+    final drag = await tester.startGesture(const Offset(300, 450));
+    await drag.moveTo(const Offset(300, 240));
+    await tester.pump();
+    expect(find.text(l10n.connectionChangeRejected), findsOneWidget);
+    expect(find.text(l10n.connectionsProposed), findsNothing);
+    expect(find.text(l10n.moveIntoWire), findsNothing);
+    await drag.up();
+    await tester.pump();
+    expect(find.text(l10n.splitWire), findsNothing);
+    expect(app.project, same(base));
+    expect(app.canUndo, isFalse);
+  });
+
+  testWidgets('Tab out of the canvas and Escape invalidate a pending cut', (
+    tester,
+  ) async {
+    final base = _project(blocked: true, x: 300);
+    final app = _editor(base);
+    final origin = await _mountWorkspace(tester, app);
+    final start = origin + app.viewport.worldToLocal(const Vec2(400, 300))!;
+    final end = origin + app.viewport.worldToLocal(const Vec2(300, 300))!;
+    await tester.dragFrom(start, end - start);
+    await tester.pumpAndSettle();
+    final button = find.widgetWithText(FilledButton, l10n.splitWire);
+    final stale = tester.widget<FilledButton>(button).onPressed!;
+    bool inCanvas() =>
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<SchematicCanvas>() !=
+        null;
+    expect(inCanvas(), isTrue);
+    for (var i = 0; i < 10 && inCanvas(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+    }
+    expect(inCanvas(), isFalse);
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<EditableText>(),
+      isNull,
+    );
+    expect(button, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(button, findsNothing);
+    stale();
+    await tester.pump();
+    expect(app.viewport.hasActiveGesture, isFalse);
+    expect(app.project, same(base));
+    expect(app.canUndo, isFalse);
+  });
+
+  testWidgets('leaving a split invalidates its confirmation after returning', (
+    tester,
+  ) async {
+    final project = _project(blocked: true, x: 300);
+    final base = project.copyWith(
+      pages: [...project.pages, Sheet(id: 'other', number: '2', name: 'Other')],
+    );
+    final app = _editor(base);
+    await _mount(tester, app);
+    final button = find.widgetWithText(FilledButton, l10n.splitWire);
+    Future<void> checkExit(Future<void> Function() leave) async {
+      await tester.dragFrom(const Offset(400, 300), const Offset(-100, 0));
+      await tester.pumpAndSettle();
+      final stale = tester.widget<FilledButton>(button).onPressed!;
+      await leave();
+      await tester.pumpAndSettle();
+      expect(button, findsNothing);
+      stale();
+      await tester.pump();
+      expect(app.viewport.hasActiveGesture, isFalse);
+      expect(app.project, same(base));
+      expect(app.canUndo, isFalse);
+    }
+
+    await checkExit(() async => app.cancelTool());
+    await checkExit(() async {
+      final context = tester.element(find.byType(SchematicCanvas));
+      final navigator = Navigator.of(context);
+      final closed = showDialog<void>(
+        context: context,
+        requestFocus: false,
+        builder: (_) => const AlertDialog(),
+      );
+      await tester.pumpAndSettle();
+      navigator.pop();
+      await tester.pumpAndSettle();
+      await closed;
+    });
+    await checkExit(() async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+    await checkExit(() async {
+      for (final state in [ViewFocusState.unfocused, ViewFocusState.focused]) {
+        tester.binding.handleViewFocusChanged(
+          ViewFocusEvent(
+            viewId: tester.view.viewId,
+            state: state,
+            direction: ViewFocusDirection.undefined,
+          ),
+        );
+        await tester.pump();
+      }
+    });
+    await checkExit(() async {
+      app.setSheet('other', fitViewport: false);
+      await tester.pump();
+      app.setSheet('s', fitViewport: false);
+    });
+  });
+
+  testWidgets('a rotated placement and its drag align pins on different axes', (
+    tester,
+  ) async {
+    final base = _project().pages.single;
+    final sheet = base.copyWith(
+      devices: [
+        base.devices.first.copyWith(position: const Vec2(303.5, 150)),
+        base.devices.last.copyWith(position: const Vec2(506.5, 500)),
+      ],
+    );
+    final project = testProject(
+      id: 'rotated',
+      name: 'Rotation',
+      pages: [sheet],
+    );
+    final app = _editor(project)
+      ..setMode(CanvasMode.place, kind: DeviceKind.fuse);
+    await _mount(tester, app);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(310, 298));
+    const at = Offset(293.4, 303);
+    await mouse.moveTo(at);
+    await tester.pump();
+    app.rotateSelection();
+    await tester.pump();
+    expect(app.project, same(project));
+    await mouse.down(at);
+    await mouse.up();
+    await tester.pump();
+    final symbol = app.sheet.devices.last;
+    expect(symbol.rotation, 90);
+    expect(symbol.position, const Vec2(293.5, 300));
+    expect(worldPortPosition(symbol, 'in'), const Vec2(303.5, 300));
+    app.setMode(CanvasMode.select);
+    await tester.pump();
+    await mouse.down(const Offset(293.5, 300));
+    await mouse.moveTo(const Offset(496.3, 302));
+    await tester.pump();
+    expect(app.sheet.devices.last, same(symbol));
+    await mouse.up();
+    await tester.pump();
+    final moved = app.sheet.deviceById(symbol.id)!;
+    expect(moved.position, const Vec2(496.5, 300));
+    expect(worldPortPosition(moved, 'in'), const Vec2(506.5, 300));
+    expect(app.undoHistory, hasLength(2));
+    app.undo();
+    expect(app.sheet.devices.last, same(symbol));
+    app.undo();
+    await mouse.removePointer();
+    await tester.pump();
+    expect(app.sheet, same(sheet));
+  });
+
+  testWidgets('a document change withdraws a pending split even when undone', (
+    tester,
+  ) async {
+    final base = _project(blocked: true, x: 300);
+    final app = _editor(base);
+    await _mount(tester, app);
+    await tester.dragFrom(const Offset(400, 300), const Offset(-100, 0));
+    await tester.pump();
+    expect(find.text(l10n.splitWire), findsOneWidget);
+    expect(app.execute([const RenameProject('Renamed')], 'Rename'), isTrue);
+    await tester.pump();
+    expect(find.text(l10n.splitWire), findsNothing);
+    app.undo();
+    await tester.pump();
+    expect(find.text(l10n.splitWire), findsNothing);
+    expect(app.sheet, same(base.pages.single));
+    expect(app.canUndo, isFalse);
+  });
+
+  _routingTest(
+    'an off-grid placement previews its actual pins before a click',
+    (tester, english) async {
+      final source = _project();
+      final sheet = source.pages.single;
+      final original = source.copyWith(
+        pages: [
+          sheet.copyWith(
+            devices: [
+              sheet.devices.first.copyWith(position: const Vec2(303.5, 150)),
+              sheet.devices.last,
+            ],
+          ),
+        ],
+      );
+      final app = _editor(original)
+        ..setMode(CanvasMode.place, kind: DeviceKind.fuse);
+      await _mount(tester, app);
+      final seed = app.placingDevice!;
+      app.viewport.focus();
+      await tester.pump();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(310, 298));
+      const at = Offset(303.3, 302);
+      await mouse.moveTo(at);
+      await tester.pump();
+      expect(
+        find.text(english ? 'Proposed connections' : 'Navržené spoje'),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.moveNewConnections(1)), findsOneWidget);
+      expect(app.project, same(original));
+      expect(app.canUndo, isFalse);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('move-preview')), findsNothing);
+      expect(app.project, same(original));
+      await mouse.moveTo(at + const Offset(.1, 0));
+      await tester.pump();
+      expect(find.text(l10n.moveNewConnections(1)), findsOneWidget);
+      await mouse.down(at);
+      await mouse.up();
+      await tester.pump();
+      final placed = app.sheet.deviceById(seed.id)!;
+      expect(placed.position, const Vec2(303.5, 300));
+      final branch = AutoConnect.wires(app.sheet).single;
+      expect(
+        branch.joins(_a, TerminalRef(deviceId: placed.id, portId: 'in')),
+        isTrue,
+      );
+      expect(SheetRouting(app.sheet).route(branch).points, const [
+        Vec2(303.5, 160),
+        Vec2(303.5, 290),
+      ]);
+      expect(app.sheet.wires, isEmpty);
+      expect(app.undoHistory, hasLength(1));
+      app.undo();
+      await mouse.removePointer();
+      await tester.pump();
+      expect(app.sheet, same(original.pages.single));
+    },
+  );
+
+  _routingTest('drag and arrow previews reject the same net merge', (
+    tester,
+    english,
+  ) async {
+    final original = _project(x: 310);
+    final app = _editor(original);
+    await _mount(tester, app);
+    final drag = await tester.startGesture(const Offset(300, 150));
+    await drag.moveTo(const Offset(310, 150));
+    await tester.pump();
+    void rejected() {
+      expect(
+        find.text(
+          english ? 'Connection change rejected' : 'Změna spojů zamítnuta',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.moveNewConnections(1)), findsOneWidget);
+      expect(app.project, same(original));
+      expect(app.canUndo, isFalse);
+    }
+
+    rejected();
+    await drag.up();
+    await tester.pump();
+    final message = app.status;
+    expect(
+      message,
+      contains(
+        english ? 'would merge separate nets' : 'by propojila oddělené sítě',
+      ),
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    rejected();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(app.status, message);
+    expect(app.project, same(original));
+    expect(app.canUndo, isFalse);
+    expect(find.byKey(const ValueKey('move-preview')), findsNothing);
+  });
+
+  testWidgets('a held arrow commits one edit and Escape cancels it', (
+    tester,
+  ) async {
+    final original = _project();
+    final app = _editor(original)..select({'q'});
+    await _mount(tester, app);
+    app.viewport.focus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    expect(app.project, same(original));
+    expect(app.canUndo, isFalse);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(app.project, same(original));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(app.sheet.deviceById('q')!.position, const Vec2(320, 150));
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    await tester.pump();
+    expect(app.sheet, same(original.pages.single));
+  });
+
+  for (final manual in [true, false]) {
+    _routingTest('confirm a moved off-grid fuse on a wire, manual $manual', (
+      tester,
+      english,
+    ) async {
+      final original = testProject(
+        id: 'wire',
+        name: 'Split',
+        pages: [
+          Sheet(
+            id: 's',
+            number: '1',
+            name: 'Sheet',
+            showFrame: false,
+            devices: [
+              for (final (id, point) in const [
+                ('q', Vec2(303.5, 150)),
+                ('k', Vec2(303.5, 500)),
+                ('f', Vec2(550, 300)),
+              ])
+                testBuiltin(
+                  id: id,
+                  kind: DeviceKind.fuse,
+                  designation: '-F${id.toUpperCase()}',
+                  position: point,
+                ),
+            ],
+            wires: [
+              if (manual)
+                Wire(
+                  id: 'target',
+                  from: _a,
+                  to: _b,
+                  waypoints: const [Vec2(303.5, 220), Vec2(303.5, 420)],
+                ),
+            ],
+          ),
+        ],
+      );
+      final app = _editor(original);
+      await _mount(tester, app);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(555, 310));
+      final confirm = find.text(english ? 'Split wire' : 'Rozdělit vodič');
+      Future<void> offer() async {
+        const start = Offset(550, 300);
+        await mouse.moveTo(start);
+        await mouse.down(start);
+        await mouse.moveTo(const Offset(303.4, 301));
+        await tester.pump();
+        expect(find.text(l10n.moveIntoWire), findsOneWidget);
+        expect(find.textContaining(l10n.moveNewConnections(2)), findsOneWidget);
+        expect(
+          find.textContaining(l10n.moveLostConnections(1)),
+          findsOneWidget,
+        );
+        expect(confirm, findsNothing);
+        await mouse.up();
+        await tester.pump();
+        expect(confirm, findsOneWidget, reason: app.status);
+        expect(find.text(l10n.confirmWireSplit), findsOneWidget);
+        expect(app.project, same(original));
+        expect(app.canUndo, isFalse);
+      }
+
+      await offer();
+      await tester.tap(find.text(l10n.cancel));
+      await tester.pump();
+      expect(confirm, findsNothing);
+      await offer();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(confirm, findsNothing);
+      await offer();
+      await tester.tapAt(const Offset(800, 550));
+      await tester.pump();
+      expect(confirm, findsNothing);
+      await offer();
+      await tester.tap(confirm);
+      await tester.pump();
+      expect(confirm, findsNothing);
+      expect(app.undoHistory, hasLength(1), reason: app.status);
+      expect(app.project.revision, original.revision + 1);
+      expect(app.sheet.deviceById('f')!.position, const Vec2(303.5, 300));
+      void check(EcadProject project) {
+        final page = project.pages.single;
+        expect(page.wires, hasLength(manual ? 2 : 0));
+        final wires = AutoConnect.wires(page);
+        expect(wires, hasLength(2));
+        final first = wires.singleWhere(
+          (w) => w.joins(_a, const TerminalRef(deviceId: 'f', portId: 'in')),
+        );
+        final second = wires.singleWhere(
+          (w) => w.joins(_b, const TerminalRef(deviceId: 'f', portId: 'out')),
+        );
+        expect(first.waypoints, manual ? const [Vec2(303.5, 220)] : isEmpty);
+        expect(second.waypoints, manual ? const [Vec2(303.5, 420)] : isEmpty);
+        final nets = ConnectivityIndex.build(project);
+        expect(
+          nets.connected(nets.portNodes[_a]!, nets.portNodes[_b]!),
+          isFalse,
+        );
+      }
+
+      check(app.project);
+      check(EcadProject.fromJson(jsonDecode(jsonEncode(app.project))));
+      app.undo();
+      await tester.pump();
+      expect(app.sheet, same(original.pages.single));
+      app.redo();
+      await tester.pump();
+      check(app.project);
+      await mouse.removePointer();
+    });
+  }
 
   for (final item in ['device', 'continuation', 'corner']) {
     _routingTest(

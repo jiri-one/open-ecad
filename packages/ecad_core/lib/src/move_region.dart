@@ -203,10 +203,14 @@ class _MoveRegion {
     _lines[axis] = old.include(pin);
   }
 
-  Sheet? select(Map<String, Vec2> positions) {
+  Sheet? select(Map<String, Vec2> positions, Device? placement) {
     final ids = positions.keys.toSet();
     final original = _sheet(ids);
-    final moved = SheetRouting(moveSchematicSelection(original, positions));
+    final moved = SheetRouting(
+      placement == null
+          ? moveSchematicSelection(original, positions)
+          : original.copyWith(devices: [placement]),
+    );
     final xs = _Rows(index.xs), ys = _Rows(index.ys);
     for (final entry in moved.ports.entries) {
       final pin = entry.value;

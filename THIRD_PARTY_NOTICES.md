@@ -15,7 +15,7 @@ are recorded in `pubspec.lock`, `packages/ecad_core/pubspec.lock` and
 | `cupertino_icons` | MIT, Vladimir Kharlampidi; platform-adaptive controls |
 | `file_selector`, `shared_preferences`, `path_provider` and platform implementations | BSD-3-Clause, The Flutter Authors |
 | `window_manager`, `screen_retriever` and platform implementations | MIT, LeanFlutter contributors; desktop window controls |
-| `http`, `web` and Dart package dependencies | Their package licenses, included in Flutter license assets |
+| `crypto`, `http`, `web` and Dart package dependencies | Their package licenses, included in Flutter license assets |
 | `pdf` | Apache-2.0, David PHAM-VAN and contributors |
 | `image` | MIT, Brendan Duncan and contributors; PNG normalization for PDF export |
 | Noto Sans Regular and SemiBold | SIL Open Font License 1.1, The Noto Project Authors; complete notice in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt) |
@@ -61,6 +61,28 @@ The desktop converter uses MIT-licensed crates and the Apache-2.0 libraries
 `sevenz-rust2` and `lzma-rust2`. The Unicode data in `unicode-ident` also
 requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
+
+The pin snapping algorithm and drawing test scenarios are
+adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
+under the MIT license. The Dart tests use synthetic geometry. Core file
+paths are relative to `packages/ecad_core/`. Widget tests are relative to
+the repository root.
+
+| File | Source in OpenECraft | Adaptation |
+| --- | --- | --- |
+| `lib/src/pin_snap.dart` | `crates/openecraft-model/src/snap_lines.rs` | Off-grid axes and nearest shifts for points, symbol pins and selections |
+| `test/pin_snap_test.dart` | `crates/openecraft-model/src/snap_lines/tests.rs` | Pin and wire end axes, grid spacing, nearest axis, pin offsets, moving selections and grid-only sheets |
+| `test/pin_snap_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Placing and moving a rotated symbol, refreshing axes after edits and ignoring wire midpoints during placement |
+| `test/pin_snap_test.dart` | `crates/openecraft-core/src/spatial/tests.rs` | Excluding hidden targets |
+| `test/move_into_wire_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Placed and moved symbols splitting a wire once, retaining anchors across crossings and refusing incompatible poles or an intervening branch |
+| `test/move_into_wire_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` | Two distinct wire sections after replaying a cut |
+| `test/schematic_preview_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Frame visibility, occupied endpoints, port directions after reopening, independent crossings, facing poles and off-grid placement previews |
+| `test/schematic_preview_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` | Manual and automatic connections without duplicates |
+| `test/schematic_preview_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Matching connection changes for arrow keys and dragging |
+| Widget `test/editor_spatial_index_test.dart` | `crates/openecraft-core/src/spatial/tests.rs` | Segment ends, midpoints, intersections and the snap radius |
+| Widget `test/editor_canvas_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-core/src/spatial/tests.rs` | Refreshing axes, excluding reference pins and separating wire geometry from symbol placement |
+| Widget `test/wire_operations_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Placing and moving a rotated symbol, matching mouse and arrow previews |
+| Widget `test/wire_operations_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Off-grid hover before placement and explicit confirmation of a moved device splitting a wire |
 
 ```text
 MIT License

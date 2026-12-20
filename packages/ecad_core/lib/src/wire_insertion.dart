@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
 import 'dart:math' as math;
+
+import 'package:crypto/crypto.dart';
 
 import 'autoconnect.dart';
 import 'catalog.dart';
@@ -24,11 +27,14 @@ const _ambiguous = EcadException(
   Msg.cannotIdentifyASingleWireToSplit,
   code: 'ambiguous_wire',
 );
+const _stale = EcadException(Msg.wireCutChanged, code: 'stale_wire_cut');
 
 class WireInsertion {
-  WireInsertion(this.sheet);
+  WireInsertion(this.sheet) : _preview = null;
+  WireInsertion._local(this.sheet, this._preview);
+  final RoutingPreview? _preview;
   final Sheet sheet;
-  late final _wires = AutoConnect.wires(sheet);
+  late final _wires = _preview?.wires(sheet) ?? AutoConnect.wires(sheet);
   late final _routing = SheetRouting(sheet);
 
   Wire between(WireEndpoint from, WireEndpoint to) {
@@ -42,12 +48,109 @@ class WireInsertion {
     return matches.singleOrNull ?? (throw _ambiguous);
   }
 
-  Wire? at(Device device) {
+  Wire? at(Device device) => _hit(device)?.wire;
+
+  ({Wire wire, WireRoute route, _Cut cut})? _hit(Device device) {
     final pins = _pins(device);
     if (pins == null) return null;
-    return _wires
-        .where((w) => _cut(_routing.route(w).points, pins) != null)
-        .singleOrNull;
+    ({Wire wire, WireRoute route, _Cut cut})? hit;
+    for (final wire in _wires) {
+      final route = _routing.route(wire);
+      final cut = _cut(route.points, pins);
+      if (cut == null) continue;
+      if (hit != null) return null;
+      hit = (wire: wire, route: route, cut: cut);
+    }
+    return hit;
+  }
+
+  static ({Sheet sheet, WireSplit split})? previewSplit(
+    Sheet sheet,
+    RoutingPreview preview,
+    Device device, {
+    required bool moving,
+  }) {
+    final insertion = WireInsertion._local(sheet, preview);
+    final hit = insertion._hit(device);
+    if (hit == null ||
+        hit.wire.from.ownerId == device.id ||
+        hit.wire.to.ownerId == device.id)
+      return null;
+    return insertion._split(
+      device,
+      hit.wire.from,
+      hit.wire.to,
+      '@preview:first',
+      '@preview:second',
+      moving: moving,
+    );
+  }
+
+  static WireMoveTarget? moveTarget(
+    EcadProject project,
+    String sheetId,
+    String deviceId,
+    Vec2 position,
+  ) {
+    final sheet = project.sheetById(sheetId);
+    final device = sheet?.deviceById(deviceId);
+    if (sheet == null || device == null || device.position == position)
+      return null;
+    final insertion = WireInsertion(sheet);
+    final moved = device.copyWith(position: position);
+    final hit = insertion._hit(moved);
+    if (hit == null ||
+        hit.route.conflict != null ||
+        hit.wire.from.ownerId == deviceId ||
+        hit.wire.to.ownerId == deviceId ||
+        insertion._occupiedAt(moved, hit.wire, hit.cut))
+      return null;
+    // Separate edits can produce the same revision number in two open documents.
+    final confirmation = sha256.convert(
+      utf8.encode(jsonEncode([project, sheetId, deviceId, position])),
+    );
+    return WireMoveTarget(
+      confirmation: confirmation.toString(),
+      projectId: project.id,
+      revision: project.revision,
+      sheetId: sheetId,
+      deviceId: deviceId,
+      position: position,
+      wireId: hit.wire.id,
+      from: hit.wire.from,
+      to: hit.wire.to,
+      path: hit.route.points,
+      waypoints: hit.wire.waypoints,
+      segment: hit.cut.segment,
+      entryPort: hit.cut.entry.ref.portId,
+      exitPort: hit.cut.exit.ref.portId,
+    );
+  }
+
+  static ({Sheet sheet, WireSplit split}) applyMove(
+    EcadProject project,
+    MoveIntoWire command,
+  ) {
+    final target = command.target;
+    final current = moveTarget(
+      project,
+      target.sheetId,
+      target.deviceId,
+      target.position,
+    );
+    if (!target.matches(current)) throw _stale;
+    final sheet = project.sheetById(target.sheetId)!;
+    final device = sheet
+        .deviceById(target.deviceId)!
+        .copyWith(position: target.position);
+    return WireInsertion(sheet)._split(
+      device,
+      target.from,
+      target.to,
+      command.firstWireId,
+      command.secondWireId,
+      moving: true,
+    );
   }
 
   Iterable<Device> placements(
@@ -161,14 +264,16 @@ class WireInsertion {
     return found;
   }
 
-  ({Sheet sheet, WireSplit split}) apply(InsertIntoWire command) {
-    final device = command.device;
-    final pins = _pins(device);
-    if (pins == null) throw _invalidCut;
-    final original = between(command.from, command.to);
-    final route = _routing.route(original);
-    final cut = _cut(route.points, pins);
-    if (cut == null) throw _invalidCut;
+  ({Sheet sheet, WireSplit split}) apply(InsertIntoWire command) => _split(
+    command.device,
+    command.from,
+    command.to,
+    command.firstWireId,
+    command.secondWireId,
+    moving: false,
+  );
+
+  bool _occupiedAt(Device device, Wire original, _Cut cut) {
     final a = cut.entry, b = cut.exit;
     if (_routing.ports.values.any(
           (p) => WireRouter.onSegment(a.point, b.point, p.point),
@@ -176,57 +281,91 @@ class WireInsertion {
         sheet.corners.any(
           (c) => WireRouter.onSegment(a.point, b.point, c.position),
         ))
-      throw _occupied;
-    if (route.conflict case final point?) throw noRouteAt(point);
+      return true;
     final body = WireRouter.body(device);
     for (final wire in _wires) {
       final path = _routing.route(wire).points;
       for (var i = 1; i < path.length; i++) {
         if (identical(wire, original) && i == cut.segment) continue;
-        if (body.crosses(path[i - 1], path[i])) throw _occupied;
+        if (body.crosses(path[i - 1], path[i])) return true;
       }
     }
+    return false;
+  }
 
-    final devices = [...sheet.devices, device];
+  ({Sheet sheet, WireSplit split}) _split(
+    Device device,
+    WireEndpoint from,
+    WireEndpoint to,
+    String firstId,
+    String secondId, {
+    required bool moving,
+  }) {
+    final pins = _pins(device);
+    if (pins == null) throw _invalidCut;
+    final original = between(from, to);
+    final route = _routing.route(original);
+    final cut = _cut(route.points, pins);
+    if (cut == null) throw _invalidCut;
+    final a = cut.entry, b = cut.exit;
+    if (_occupiedAt(device, original, cut)) throw _occupied;
+    if (route.conflict case final point?) throw noRouteAt(point);
+
+    // The consent refers to the original path, before the move reroutes it.
+    final placed =
+        moving
+            ? moveSchematicSelection(sheet, {device.id: device.position})
+            : sheet.copyWith(devices: [...sheet.devices, device]);
     late final Wire first, second;
     late final Sheet result;
     if (original.isAutomatic) {
-      result = sheet.copyWith(devices: devices);
+      result = placed;
     } else {
-      if (command.firstWireId == original.id ||
-          command.secondWireId == original.id) {
+      if (firstId == original.id ||
+          secondId == original.id ||
+          firstId == secondId) {
         throw const EcadException(
           Msg.eachWireSectionNeedsANewId,
           code: 'duplicate_id',
         );
       }
       final (left, right) = _anchors(route.points, original.waypoints, cut);
-      first = original.copyWith(
-        id: command.firstWireId,
-        to: a.ref,
-        waypoints: left,
-      );
-      second = original.copyWith(
-        id: command.secondWireId,
-        from: b.ref,
-        waypoints: right,
-      );
-      result = sheet.copyWith(
-        devices: devices,
+      first = original.copyWith(id: firstId, to: a.ref, waypoints: left);
+      second = original.copyWith(id: secondId, from: b.ref, waypoints: right);
+      result = placed.copyWith(
         wires: [
-          for (final wire in sheet.wires)
+          for (final wire in placed.wires)
             if (identical(wire, original)) ...[first, second] else wire,
         ],
       );
-      for (final branch in [first, second]) {
-        final next = SheetRouting(result).route(branch);
-        if (next.conflict case final point?) throw noRouteAt(point);
+      // Live branches share the move's routing budget and corridor checks.
+      if (_preview == null) {
+        for (final branch in [first, second]) {
+          final next = SheetRouting(result).route(branch);
+          if (next.conflict case final point?) throw noRouteAt(point);
+        }
+      }
+    }
+
+    if (moving && _preview == null) {
+      final routing = SheetRouting(result);
+      final prior = {for (final wire in sheet.wires) wire.id: wire};
+      for (final wire in result.wires) {
+        final old = prior[wire.id];
+        if (old == null) continue;
+        if (routing.route(wire).conflict case final point?) {
+          if (!canKeepRouteConflict(_routing, old, movedIntoWire: device.id)) {
+            throw noRouteAt(point);
+          }
+        }
       }
     }
 
     // Occupying a ray can also hide a neighbour's automatic connection.
     final auto = {
-      for (final wire in AutoConnect.automaticWires(result)) wire.id: wire,
+      for (final wire
+          in _preview?.wires(result) ?? AutoConnect.automaticWires(result))
+        if (wire.isAutomatic) wire.id: wire,
     };
     for (final wire in _wires) {
       if (wire.isAutomatic &&

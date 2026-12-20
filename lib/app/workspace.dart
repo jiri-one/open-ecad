@@ -999,9 +999,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                   readOnly: app.showingProposal,
                                                   selectedIds: app.selectedIds,
                                                   mode: app.mode,
-                                                  placingKind: app.placingKind,
-                                                  terminalSides:
-                                                      app.terminalSides,
                                                   cornerOrientation:
                                                       app.cornerOrientation,
                                                   onPlaceCorner:
@@ -1031,8 +1028,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                       app.placeDevice,
                                                   onPlacementError:
                                                       app.reportLocalized,
-                                                  previewWireInsertion:
-                                                      app.previewWireInsertion,
+                                                  placingDevice:
+                                                      app.placingDevice,
+                                                  onMoveIntoWire:
+                                                      app.confirmWireMove,
                                                   onConnect: app.connect,
                                                   onDeleteWire: app.deleteWire,
                                                   onEditDevice:
@@ -1597,7 +1596,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             PopupMenuItem(
               value: 'rotate',
               enabled:
-                  app.selectedIds.isNotEmpty || app.mode == CanvasMode.corner,
+                  app.selectedIds.isNotEmpty ||
+                  app.mode == CanvasMode.corner ||
+                  app.mode == CanvasMode.place,
               child: Text(
                 actionLabel(l10n.rotateSelection, EditorCommand.rotate),
               ),
@@ -1747,7 +1748,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       _barButton(
         Icons.rotate_right,
         actionLabel(l10n.rotateSelection, EditorCommand.rotate),
-        app.selectedIds.isEmpty && app.mode != CanvasMode.corner
+        app.selectedIds.isEmpty &&
+                app.mode != CanvasMode.corner &&
+                app.mode != CanvasMode.place
             ? null
             : app.rotateSelection,
       ),
