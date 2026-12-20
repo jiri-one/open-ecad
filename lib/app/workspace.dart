@@ -14,6 +14,7 @@ import '../services/pointer_warp.dart';
 import '../services/desktop_window.dart';
 import '../widgets/drawing_cursor_dialog.dart';
 import '../widgets/drawing_layers_dialog.dart';
+import '../widgets/drawing_text_dialog.dart';
 import '../widgets/interface_settings_dialog.dart';
 import '../widgets/keyboard_shortcuts_dialog.dart';
 import '../widgets/sheet_context_menu.dart';
@@ -339,13 +340,51 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     }
   }
 
+  Future<void> _createGraphic(DrawingElement graphic) async {
+    if (graphic.kind != DrawingKind.text) {
+      app.createGraphic(graphic);
+      return;
+    }
+    await _editText(graphic, inserting: true);
+  }
+
+  Future<void> _editText(
+    DrawingElement graphic, {
+    required bool inserting,
+  }) async {
+    final owner = app, sheet = app.sheet;
+    final changed = await editDrawingText(
+      context,
+      graphic,
+      inserting: inserting,
+    );
+    if (!mounted || !identical(app, owner)) return;
+    if (changed != null) {
+      if (!identical(owner.sheet, sheet)) {
+        owner.reportLocalized(() => l10n.staleGraphic);
+        return;
+      }
+      if (inserting) {
+        owner.createGraphic(changed, repeatText: true);
+      } else {
+        owner.updateGraphic(changed, original: graphic);
+      }
+    }
+    owner.viewport.focus();
+  }
+
   Future<void> editDrawingObject(String id) async {
     _continuationNavigationRequest++;
     if (!app.viewport.canInteract) return;
     final guard = continuationContext();
     final owner = guard.owner;
-    if (owner.sheet.graphics.any((g) => g.id == id)) {
+    if (owner.sheet.graphicById(id) case final graphic?) {
+      if (!owner.sheet.canEditLayer(graphic.layerId)) return;
       owner.select({id});
+      if (graphic.kind == DrawingKind.text) {
+        await _editText(graphic, inserting: false);
+        return;
+      }
       setState(() => showAssistant = true);
       owner.setPanel(SidePanel.properties);
       return;
@@ -1035,7 +1074,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                   onMoveSelection:
                                                       app.moveSelection,
                                                   onCreateGraphic:
-                                                      app.createGraphic,
+                                                      _createGraphic,
                                                   onUpdateGraphic:
                                                       (original, changed) =>
                                                           app.updateGraphic(

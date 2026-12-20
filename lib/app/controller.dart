@@ -803,7 +803,7 @@ class EditorController extends ChangeNotifier {
     ], () => l10n.drawingLayers);
   }
 
-  void createGraphic(DrawingElement graphic) {
+  void createGraphic(DrawingElement graphic, {bool repeatText = false}) {
     if (executeEdit([
       AddGraphics(activeSheetId, [
         graphic.copyWith(layerId: sheet.activeLayerId),
@@ -811,7 +811,7 @@ class EditorController extends ChangeNotifier {
     ], () => l10n.graphicsInserted)) {
       selectedIds = {graphic.id};
       sidePanel = SidePanel.properties;
-      setMode(CanvasMode.select);
+      setMode(repeatText ? CanvasMode.drawText : CanvasMode.select);
     }
   }
 

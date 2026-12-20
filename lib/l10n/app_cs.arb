@@ -1,5 +1,6 @@
 {
   "@@locale": "cs",
+  "drawingTextHint": "Enter text uloží, Shift+Enter vloží nový řádek.",
   "dimensionScale": "Měřítko kóty",
   "dimensionPrecision": "Desetinná místa",
   "dimensionOverride": "Vlastní text kóty",
@@ -81,7 +82,7 @@
   "clickInTheDrawing": "{label} · klikněte do výkresu",
   "lineDragBetweenTheEndpoints": "Čára · tažením určete oba konce",
   "rectangleDragToSize": "Obdélník · tažením určete velikost",
-  "textClickInTheDrawingAndEdit": "Text · klikněte do výkresu a upravte vlastnosti",
+  "textClickInTheDrawingAndEdit": "Text · klikněte na místo a zadejte text",
   "switchingSheetsCancelledYourRequestEnterIt": "Požadavek byl zrušen přepnutím listu. Zadejte ho znovu.",
   "proposalDiscarded": "Návrh nebyl použit",
   "closeThePreviewOrApplyTheProposed": "Nejprve zavřete náhled nebo použijte navržené změny",

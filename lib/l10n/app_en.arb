@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "drawingTextHint": "Enter saves, Shift+Enter starts a new line.",
   "dimensionScale": "Dimension scale",
   "dimensionPrecision": "Decimal places",
   "dimensionOverride": "Dimension text override",
@@ -112,7 +113,7 @@
   },
   "lineDragBetweenTheEndpoints": "Line · drag between the endpoints",
   "rectangleDragToSize": "Rectangle · drag to size",
-  "textClickInTheDrawingAndEdit": "Text · click in the drawing and edit its properties",
+  "textClickInTheDrawingAndEdit": "Text · click to place text, then type",
   "switchingSheetsCancelledYourRequestEnterIt": "Switching sheets cancelled your request. Enter it again.",
   "proposalDiscarded": "Proposal discarded",
   "closeThePreviewOrApplyTheProposed": "Close the preview or apply the proposed changes first",
