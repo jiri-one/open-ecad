@@ -55,12 +55,10 @@ abstract final class WireRouter {
     final definition = geometryFor(device);
     final port = definition.portById(portId);
     if (port == null) return null;
-    final offset = _offset(device, port);
+    final transform = device.transform;
     return WireTerminal(
-      device.position + offset,
-      direction: _axis(
-        (port.direction ?? port.position).rotated(device.rotation),
-      ),
+      transform.toWorld(port.position),
+      direction: _axis(transform.vector(port.direction ?? port.position)),
       body: _body(device, definition),
     );
   }
@@ -238,6 +236,54 @@ abstract final class WireRouter {
     final endChanged = !_same(oldEnd, newEnd);
     if (!startChanged && !endChanged) return wire;
     final original = wire.waypoints;
+    Device? mirrored(WireEndpoint ref) {
+      if (ref is! TerminalRef) return null;
+      final a = before[ref.deviceId]!, b = after[ref.deviceId]!;
+      return a.mirrored != b.mirrored &&
+              a.rotation == b.rotation &&
+              a.position == b.position
+          ? a
+          : null;
+    }
+
+    final start = startChanged ? mirrored(wire.from) : null;
+    final end = endChanged ? mirrored(wire.to) : null;
+    if ((!startChanged || start != null) && (!endChanged || end != null)) {
+      final points = [...original];
+      var fromLimit = wire.fromLeadLimit, toLimit = wire.toLeadLimit;
+      void fromStart() {
+        if (start != null) {
+          fromLimit = _mirrorLead(
+            points,
+            start,
+            oldStart,
+            newStart,
+            false,
+            fromLimit,
+          );
+        }
+      }
+
+      void fromEnd() {
+        if (end != null) {
+          toLimit = _mirrorLead(points, end, oldEnd, newEnd, true, toLimit);
+        }
+      }
+
+      // A shared bend must see the two reflections in reverse order on the way back.
+      if (start?.mirrored == true) {
+        fromEnd();
+        fromStart();
+      } else {
+        fromStart();
+        fromEnd();
+      }
+      return wire.copyWith(
+        waypoints: points,
+        fromLeadLimit: fromLimit,
+        toLeadLimit: toLimit,
+      );
+    }
     final shift = newStart.point - oldStart.point;
     if (startChanged &&
         endChanged &&
@@ -247,6 +293,8 @@ abstract final class WireRouter {
       // Translating the symbols with the route keeps it exactly as valid.
       return wire.copyWith(
         waypoints: [for (final point in original) _tidy(point + shift)],
+        fromLeadLimit: wire.fromLeadLimit,
+        toLeadLimit: wire.toLeadLimit,
       );
     }
     final points = [...original];
@@ -282,6 +330,48 @@ abstract final class WireRouter {
       );
     }
     return wire.copyWith(waypoints: points.map(_tidy).toList());
+  }
+
+  static int? _mirrorLead(
+    List<Vec2> points,
+    Device device,
+    WireTerminal before,
+    WireTerminal after,
+    bool reverse,
+    int? limit,
+  ) {
+    final verticalAxis = device.rotation % 180 == 0;
+    double across(Vec2 p) => verticalAxis ? p.x : p.y;
+    double along(Vec2 p) => verticalAxis ? p.y : p.x;
+    final oldLine = across(before.point), newLine = across(after.point);
+    final axis = across(device.position);
+    double reflect(double x) =>
+        x == oldLine
+            ? newLine
+            : x == newLine
+            ? oldLine
+            : 2 * axis - x;
+    bool onLead(Vec2 point, WireTerminal terminal) {
+      final delta = point - terminal.point;
+      final direction = terminal.direction;
+      return direction.x == 0
+          ? delta.x == 0 && delta.y * direction.y >= 0
+          : delta.y == 0 && delta.x * direction.x >= 0;
+    }
+
+    for (var i = 0; i < points.length; i++) {
+      final index = reverse ? points.length - 1 - i : i;
+      final point = points[index];
+      final x = across(point), y = along(point);
+      final next = reflect(x);
+      // A rounded reflection cannot recover an arbitrary sub-grid coordinate.
+      if (reflect(next) != x) break;
+      if (i == limit || !onLead(point, before)) {
+        return onLead(point, after) ? i : null;
+      }
+      points[index] = verticalAxis ? Vec2(next, y) : Vec2(y, next);
+    }
+    return null;
   }
 
   /// Waypoint indices next to a terminal, in [order] from it: those on the
@@ -579,12 +669,10 @@ abstract final class WireRouter {
     var bottom = device.position.y + halfHeight;
     // A terminal inside the box, as with odd rotations, must remain able to
     // leave it.
+    final transform = device.transform;
     for (final port in definition.ports) {
-      final offset = _offset(device, port);
-      final point = device.position + offset;
-      final axis = _axis(
-        (port.direction ?? port.position).rotated(device.rotation),
-      );
+      final point = transform.toWorld(port.position);
+      final axis = _axis(transform.vector(port.direction ?? port.position));
       if (axis.x > 0) right = math.min(right, point.x);
       if (axis.x < 0) left = math.max(left, point.x);
       if (axis.y > 0) bottom = math.min(bottom, point.y);
@@ -593,13 +681,6 @@ abstract final class WireRouter {
     if (right - left < _epsilon || bottom - top < _epsilon) return null;
     return RouteBox(left, top, right, bottom);
   }
-
-  // Most symbols are unrotated; skipping the trigonometry keeps large batch
-  // moves cheap.
-  static Vec2 _offset(Device device, PortDefinition port) =>
-      device.rotation == 0
-          ? port.position
-          : port.position.rotated(device.rotation);
 
   static bool _same(WireTerminal a, WireTerminal b) =>
       _near(a.point, b.point) && a.direction == b.direction;

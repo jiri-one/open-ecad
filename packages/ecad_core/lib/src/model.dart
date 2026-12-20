@@ -332,11 +332,15 @@ class Wire {
     required this.from,
     required this.to,
     List<Vec2> waypoints = const [],
+    this.fromLeadLimit,
+    this.toLeadLimit,
   }) : waypoints = List.unmodifiable(waypoints);
   final String id;
   final WireEndpoint from;
   final WireEndpoint to;
   final List<Vec2> waypoints;
+  // A fixed bend can land on the moving lead's axis and look attached after reload.
+  final int? fromLeadLimit, toLeadLimit;
   bool get isAutomatic => false;
 
   (WireEndpoint, WireEndpoint) get orderedEnds =>
@@ -350,11 +354,16 @@ class Wire {
     WireEndpoint? from,
     WireEndpoint? to,
     List<Vec2>? waypoints,
+    int? fromLeadLimit,
+    int? toLeadLimit,
   }) => Wire(
     id: id ?? this.id,
     from: from ?? this.from,
     to: to ?? this.to,
     waypoints: waypoints ?? this.waypoints,
+    fromLeadLimit:
+        fromLeadLimit ?? (waypoints == null ? this.fromLeadLimit : null),
+    toLeadLimit: toLeadLimit ?? (waypoints == null ? this.toLeadLimit : null),
   );
 
   Map<String, Object?> toJson() => {
@@ -362,24 +371,40 @@ class Wire {
     'from': from.toJson(),
     'to': to.toJson(),
     'waypoints': waypoints.map((p) => p.toJson()).toList(),
+    if (fromLeadLimit != null) 'fromLeadLimit': fromLeadLimit,
+    if (toLeadLimit != null) 'toLeadLimit': toLeadLimit,
   };
   factory Wire.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaWire,
-      allowed: const {'id', 'from', 'to', 'waypoints'},
+      allowed: const {
+        'id',
+        'from',
+        'to',
+        'waypoints',
+        'fromLeadLimit',
+        'toLeadLimit',
+      },
     );
+    final points =
+        jsonList(
+          map,
+          'waypoints',
+          max: ProjectLimits.maxWaypoints,
+          optional: true,
+        ).map(Vec2.fromJson).toList();
+    int? limit(String key) =>
+        map.containsKey(key)
+            ? jsonInteger(map, key, max: points.length - 1)
+            : null;
     return Wire(
       id: jsonString(map, 'id', max: 128),
       from: WireEndpoint.fromJson(map['from']),
       to: WireEndpoint.fromJson(map['to']),
-      waypoints:
-          jsonList(
-            map,
-            'waypoints',
-            max: ProjectLimits.maxWaypoints,
-            optional: true,
-          ).map(Vec2.fromJson).toList(),
+      waypoints: points,
+      fromLeadLimit: limit('fromLeadLimit'),
+      toLeadLimit: limit('toLeadLimit'),
     );
   }
 }

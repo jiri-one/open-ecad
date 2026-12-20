@@ -253,3 +253,48 @@ EcadProject denseMountingProject() {
     ],
   );
 }
+
+EcadProject wiredPoles({bool automatic = false, bool anchored = true}) {
+  final breaker = syntheticDevice(
+    id: 'q',
+    kind: DeviceKind.threePoleBreaker,
+    position: const Vec2(300, 300),
+  );
+  final pins = geometryFor(breaker).ports.take(3);
+  return syntheticProject(
+    id: 'p',
+    name: 'Poles',
+    pages: [
+      Sheet(
+        id: 's',
+        number: '1',
+        name: 'S',
+        showFrame: false,
+        devices: [
+          breaker,
+          for (final (i, pin) in pins.indexed)
+            block(
+              'd$i',
+              Vec2(300 + pin.position.x * (automatic ? 1 : 5), 100),
+              PortSide.bottom,
+            ),
+        ],
+        wires: [
+          if (!automatic)
+            for (final (i, pin) in pins.indexed)
+              Wire(
+                id: 'w$i',
+                from: TerminalRef(deviceId: 'q', portId: pin.id),
+                to: TerminalRef(deviceId: 'd$i', portId: 'port'),
+                waypoints: [
+                  if (anchored) ...[
+                    Vec2(300 + pin.position.x, 180 + 30.0 * i),
+                    if (i != 1) Vec2(300 + pin.position.x * 5, 180 + 30.0 * i),
+                  ],
+                ],
+              ),
+        ],
+      ),
+    ],
+  );
+}

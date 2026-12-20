@@ -53,7 +53,7 @@ class PinSnap {
   Vec2 snapPlacement(Device device) => _snap(device.position, [
     if (device.mode == OccurrenceMode.wiring)
       for (final port in geometryFor(device).ports)
-        port.position.rotated(device.rotation),
+        device.transform.vector(port.position),
   ]);
 
   Vec2 snapDelta(Vec2 delta) => _snap(delta, _moving);

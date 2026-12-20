@@ -15,6 +15,47 @@ enum OccurrenceMode { wiring, reference }
 
 enum PortSide { left, right, top, bottom }
 
+class SymbolTransform {
+  const SymbolTransform({
+    this.origin = Vec2.zero,
+    this.rotation = 0,
+    this.mirrored = false,
+  });
+
+  final Vec2 origin;
+  final double rotation;
+  final bool mirrored;
+
+  Vec2 _reflect(Vec2 v) => mirrored && v.x != 0 ? Vec2(-v.x, v.y) : v;
+  Vec2 vector(Vec2 local) => _reflect(local).rotated(rotation);
+  Vec2 inverseVector(Vec2 world) => _reflect(world.rotated(-rotation));
+  Vec2 toWorld(Vec2 local) => origin + vector(local);
+  Vec2 toLocal(Vec2 world) => inverseVector(world - origin);
+
+  static const sides = [
+    PortSide.top,
+    PortSide.right,
+    PortSide.bottom,
+    PortSide.left,
+  ];
+  PortSide side(PortSide local) {
+    final index = sides.indexOf(local);
+    return sides[((mirrored ? -index : index) + rotation ~/ 90) % 4];
+  }
+
+  PortSide localSide(PortSide world) {
+    final index = sides.indexOf(world) - rotation ~/ 90;
+    return sides[(mirrored ? -index : index) % 4];
+  }
+
+  double angle(double local) => (rotation + (mirrored ? -local : local)) % 360;
+  Device transformDevice(Device device) => device.copyWith(
+    position: toWorld(device.position),
+    rotation: angle(device.rotation),
+    mirrored: mirrored != device.mirrored,
+  );
+}
+
 enum ContinuationGlyph { arrow, earth, potential }
 
 enum BomReportKind { articles, components }
@@ -825,39 +866,51 @@ class BlockPort {
     required this.terminalId,
     required this.side,
     required this.fraction,
+    this.labelSide,
   });
   final String id;
   final String terminalId;
   final PortSide side;
   final double fraction;
+  final PortSide? labelSide;
   BlockPort copyWith({
     String? id,
     String? terminalId,
     PortSide? side,
     double? fraction,
+    Object? labelSide = unchanged,
   }) => BlockPort(
     id: id ?? this.id,
     terminalId: terminalId ?? this.terminalId,
     side: side ?? this.side,
     fraction: fraction ?? this.fraction,
+    labelSide:
+        identical(labelSide, unchanged)
+            ? this.labelSide
+            : labelSide as PortSide?,
   );
   Map<String, Object?> toJson() => {
     'id': id,
     'terminalId': terminalId,
     'side': side.name,
     'fraction': fraction,
+    if (labelSide != null) 'labelSide': labelSide!.name,
   };
   factory BlockPort.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaBlockPort,
-      allowed: const {'id', 'terminalId', 'side', 'fraction'},
+      allowed: const {'id', 'terminalId', 'side', 'fraction', 'labelSide'},
     );
     return BlockPort(
       id: jsonString(map, 'id', max: 128),
       terminalId: jsonString(map, 'terminalId', max: 128),
       side: jsonEnum(map, 'side', PortSide.values),
       fraction: jsonNumber(map, 'fraction'),
+      labelSide:
+          map.containsKey('labelSide')
+              ? jsonEnum(map, 'labelSide', PortSide.values)
+              : null,
     );
   }
 }
@@ -933,24 +986,38 @@ class ContinuationMarker {
     required this.position,
     this.direction = PortSide.left,
     this.glyph = ContinuationGlyph.arrow,
+    this.nameAnchor,
+    this.referenceAnchor,
   });
   final String id;
   final String linkId;
   final Vec2 position;
   final PortSide direction;
   final ContinuationGlyph glyph;
+  final Vec2? nameAnchor;
+  final Vec2? referenceAnchor;
   ContinuationMarker copyWith({
     String? id,
     String? linkId,
     Vec2? position,
     PortSide? direction,
     ContinuationGlyph? glyph,
+    Object? nameAnchor = unchanged,
+    Object? referenceAnchor = unchanged,
   }) => ContinuationMarker(
     id: id ?? this.id,
     linkId: linkId ?? this.linkId,
     position: position ?? this.position,
     direction: direction ?? this.direction,
     glyph: glyph ?? this.glyph,
+    nameAnchor:
+        identical(nameAnchor, unchanged)
+            ? this.nameAnchor
+            : nameAnchor as Vec2?,
+    referenceAnchor:
+        identical(referenceAnchor, unchanged)
+            ? this.referenceAnchor
+            : referenceAnchor as Vec2?,
   );
   Map<String, Object?> toJson() => {
     'id': id,
@@ -958,12 +1025,22 @@ class ContinuationMarker {
     'position': position.toJson(),
     'direction': direction.name,
     'glyph': glyph.name,
+    if (nameAnchor != null) 'nameAnchor': nameAnchor!.toJson(),
+    if (referenceAnchor != null) 'referenceAnchor': referenceAnchor!.toJson(),
   };
   factory ContinuationMarker.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaContinuationMarker,
-      allowed: const {'id', 'linkId', 'position', 'direction', 'glyph'},
+      allowed: const {
+        'id',
+        'linkId',
+        'position',
+        'direction',
+        'glyph',
+        'nameAnchor',
+        'referenceAnchor',
+      },
     );
     return ContinuationMarker(
       id: jsonString(map, 'id', max: 128),
@@ -971,6 +1048,14 @@ class ContinuationMarker {
       position: Vec2.fromJson(map['position']),
       direction: jsonEnum(map, 'direction', PortSide.values),
       glyph: jsonEnum(map, 'glyph', ContinuationGlyph.values),
+      nameAnchor:
+          map.containsKey('nameAnchor')
+              ? Vec2.fromJson(map['nameAnchor'])
+              : null,
+      referenceAnchor:
+          map.containsKey('referenceAnchor')
+              ? Vec2.fromJson(map['referenceAnchor'])
+              : null,
     );
   }
 }
@@ -1192,6 +1277,97 @@ class BomTableSpec {
   }
 }
 
+class PinLabel {
+  const PinLabel({this.anchor, this.side, this.hidden = false});
+  final Vec2? anchor;
+  final PortSide? side;
+  final bool hidden;
+  bool get automatic => anchor == null && side == null && !hidden;
+
+  PinLabel copyWith({
+    Object? anchor = unchanged,
+    Object? side = unchanged,
+    bool? hidden,
+  }) => PinLabel(
+    anchor: identical(anchor, unchanged) ? this.anchor : anchor as Vec2?,
+    side: identical(side, unchanged) ? this.side : side as PortSide?,
+    hidden: hidden ?? this.hidden,
+  );
+
+  Map<String, Object?> toJson() => {
+    if (anchor != null) 'anchor': anchor!.toJson(),
+    if (side != null) 'side': side!.name,
+    if (hidden) 'hidden': true,
+  };
+  factory PinLabel.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaLabels,
+      allowed: const {'anchor', 'side', 'hidden'},
+    );
+    return PinLabel(
+      anchor: map.containsKey('anchor') ? Vec2.fromJson(map['anchor']) : null,
+      side:
+          map.containsKey('side')
+              ? jsonEnum(map, 'side', PortSide.values)
+              : null,
+      hidden: jsonBool(map, 'hidden', fallback: false),
+    );
+  }
+}
+
+class DeviceLabels {
+  const DeviceLabels.automatic()
+    : caption = null,
+      number = null,
+      pins = const {};
+  DeviceLabels({
+    this.caption,
+    this.number,
+    Map<String, PinLabel> pins = const {},
+  }) : pins = Map.unmodifiable({
+         for (final e in pins.entries)
+           if (!e.value.automatic) e.key: e.value,
+       });
+  final Vec2? caption;
+  final Vec2? number;
+  final Map<String, PinLabel> pins;
+  bool get automatic => caption == null && number == null && pins.isEmpty;
+
+  DeviceLabels copyWith({
+    Object? caption = unchanged,
+    Object? number = unchanged,
+    Map<String, PinLabel>? pins,
+  }) => DeviceLabels(
+    caption: identical(caption, unchanged) ? this.caption : caption as Vec2?,
+    number: identical(number, unchanged) ? this.number : number as Vec2?,
+    pins: pins ?? this.pins,
+  );
+
+  Map<String, Object?> toJson() => {
+    if (caption != null) 'caption': caption!.toJson(),
+    if (number != null) 'number': number!.toJson(),
+    if (pins.isNotEmpty)
+      'pins': pins.map((key, label) => MapEntry(key, label.toJson())),
+  };
+  factory DeviceLabels.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaLabels,
+      allowed: const {'caption', 'number', 'pins'},
+    );
+    final pins = jsonObject(map['pins'] ?? const {}, Msg.schemaLabels);
+    if (pins.length > 256) {
+      throw const EcadException(Msg.invalidLabelAnchor, code: 'invalid_label');
+    }
+    return DeviceLabels(
+      caption: map['caption'] == null ? null : Vec2.fromJson(map['caption']),
+      number: map['number'] == null ? null : Vec2.fromJson(map['number']),
+      pins: pins.map((key, value) => MapEntry(key, PinLabel.fromJson(value))),
+    );
+  }
+}
+
 class Device {
   const Device({
     required this.id,
@@ -1200,6 +1376,8 @@ class Device {
     required this.symbol,
     required this.position,
     this.rotation = 0,
+    this.mirrored = false,
+    this.labels = const DeviceLabels.automatic(),
     this.mode = OccurrenceMode.wiring,
     this.isMainFunction = false,
   });
@@ -1209,6 +1387,10 @@ class Device {
   final SymbolSpec symbol;
   final Vec2 position;
   final double rotation;
+  final bool mirrored;
+  final DeviceLabels labels;
+  SymbolTransform get transform =>
+      SymbolTransform(origin: position, rotation: rotation, mirrored: mirrored);
   final OccurrenceMode mode;
   final bool isMainFunction;
   Device copyWith({
@@ -1218,6 +1400,8 @@ class Device {
     SymbolSpec? symbol,
     Vec2? position,
     double? rotation,
+    bool? mirrored,
+    DeviceLabels? labels,
     OccurrenceMode? mode,
     bool? isMainFunction,
   }) => Device(
@@ -1227,6 +1411,8 @@ class Device {
     symbol: symbol ?? this.symbol,
     position: position ?? this.position,
     rotation: rotation ?? this.rotation,
+    mirrored: mirrored ?? this.mirrored,
+    labels: labels ?? this.labels,
     mode: mode ?? this.mode,
     isMainFunction: isMainFunction ?? this.isMainFunction,
   );
@@ -1237,6 +1423,8 @@ class Device {
     'symbol': symbol.toJson(),
     'position': position.toJson(),
     'rotation': rotation,
+    if (mirrored) 'mirrored': true,
+    if (!labels.automatic) 'labels': labels.toJson(),
     'mode': mode.name,
     'isMainFunction': isMainFunction,
   };
@@ -1251,6 +1439,8 @@ class Device {
         'symbol',
         'position',
         'rotation',
+        'mirrored',
+        'labels',
         'mode',
         'isMainFunction',
       },
@@ -1262,6 +1452,11 @@ class Device {
       symbol: SymbolSpec.fromJson(map['symbol']),
       position: Vec2.fromJson(map['position']),
       rotation: jsonNumber(map, 'rotation', fallback: 0),
+      mirrored: jsonBool(map, 'mirrored', fallback: false),
+      labels:
+          map.containsKey('labels')
+              ? DeviceLabels.fromJson(map['labels'])
+              : const DeviceLabels.automatic(),
       mode: jsonEnum(map, 'mode', OccurrenceMode.values),
       isMainFunction: jsonBool(map, 'isMainFunction', fallback: false),
     );

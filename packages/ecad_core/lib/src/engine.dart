@@ -382,6 +382,13 @@ class _Draft {
           positions.keys,
           (device) => device.copyWith(position: positions[device.id]),
         );
+      case MirrorDevices():
+        final sheet = _sheet(command.sheetId);
+        _requireDevices(sheet.devices, command.ids);
+        sheet.changeDevices(
+          command.ids,
+          (d) => d.copyWith(mirrored: !d.mirrored),
+        );
       case UpdateDevice():
         final sheet = _sheet(command.sheetId);
         _requireDevices(sheet.devices, [command.device.id]);

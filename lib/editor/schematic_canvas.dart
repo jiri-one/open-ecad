@@ -284,6 +284,8 @@ class SchematicCanvas extends StatefulWidget {
     required this.onPlaceDevice,
     this.placingDevice,
     this.onMoveIntoWire,
+    this.onMirror,
+    this.onEditLabel,
     this.onPlacementError,
     required this.onConnect,
     required this.onDeleteWire,
@@ -333,6 +335,8 @@ class SchematicCanvas extends StatefulWidget {
   final void Function(DeviceKind kind, Vec2 position) onPlaceDevice;
   final Device? placingDevice;
   final ValueChanged<SchematicPreview>? onMoveIntoWire;
+  final VoidCallback? onMirror;
+  final ValueChanged<EcadCommand>? onEditLabel;
   final ValueChanged<LocalizedText>? onPlacementError;
   final void Function(WireEndpoint from, WireEndpoint to, List<Vec2> via)
   onConnect;
@@ -376,6 +380,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   PinSnap? _dragSnap;
   LogicalKeyboardKey? _nudgeKey;
   SchematicPreview? _pendingSplit;
+  SchematicLabel? _dragLabel;
   Device? _placement;
   MovePreview? _placementPreview;
   WireEndpoint? _wireStart;
@@ -400,6 +405,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   final _middleDoubleClick = MiddleButtonDoubleClick();
   bool _panZoomActive = false;
   bool get _hasPendingEdit =>
+      _dragLabel != null ||
       _nudgeKey != null ||
       _pendingSplit != null ||
       _drag == _DragKind.move ||
@@ -508,6 +514,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
 
     if (!identical(oldWidget.pastePreview, widget.pastePreview)) {
+      if (_dragLabel != null) _cancelGesture();
       _pasteScene?.dispose();
       final preview = widget.pastePreview?.preview;
       _pasteScene =
@@ -541,6 +548,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
     if (oldWidget.mode != widget.mode ||
         oldWidget.readOnly != widget.readOnly ||
+        _dragLabel != null &&
+            !setEquals(oldWidget.selectedIds, widget.selectedIds) ||
         ((_nudgeKey != null || _pendingSplit != null) &&
             !setEquals(_previewPositions.keys.toSet(), widget.selectedIds)) ||
         oldWidget.cornerOrientation != widget.cornerOrientation ||
@@ -888,6 +897,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   void _cancelGesture() {
+    _dragLabel = null;
     _middleDoubleClick.reset();
     _placement = null;
     _placementPreview = null;
@@ -981,15 +991,12 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       if (!key.startsWith('d:')) continue;
       final id = key.substring(2);
       final order = _scene.deviceOrder[id]!;
-      final device = _scene.devices[id]!;
       final hit =
-          device.symbol is TerminalSymbolSpec
-              ? TerminalSymbolGeometry(
-                sides: (device.symbol as TerminalSymbolSpec).sides,
-                center: device.position,
-                quarterTurns: device.rotation ~/ 90,
-              ).hitTest(Vec2(point.dx, point.dy), tolerance: tolerance)
-              : _scene.deviceBounds[id]!.inflate(tolerance).contains(point);
+          _scene.terminals[id]?.hitTest(
+            Vec2(point.dx, point.dy),
+            tolerance: tolerance,
+          ) ??
+          _scene.deviceBounds[id]!.inflate(tolerance).contains(point);
       final onLabel =
           _scene.terminalLabels[id]?.any((l) => l.bounds.contains(point)) ??
           false;
@@ -1099,6 +1106,121 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         _ => const [],
       },
     );
+  }
+
+  SchematicLabel? _labelAt(Offset point) {
+    if (widget.mode != CanvasMode.select ||
+        widget.readOnly ||
+        widget.onEditLabel == null) {
+      return null;
+    }
+    final hits = _scene.layout?.labels.query(
+      Rect.fromCircle(center: point, radius: .01),
+    );
+    return hits
+        ?.where(
+          (l) =>
+              l.bounds.contains(point) &&
+              (l.part != LabelPart.caption && l.part != LabelPart.number ||
+                  _zoom >= .45 ||
+                  widget.selectedIds.contains(l.owner)),
+        )
+        .lastOrNull;
+  }
+
+  Future<void> _canvasMenu(TapUpDetails event) async {
+    if (widget.readOnly || widget.pastePreview != null) return;
+    final mode = widget.mode;
+    final world = _toWorld(event.localPosition);
+    final label = _labelAt(world);
+    final id =
+        label?.owner ?? (mode == CanvasMode.select ? _deviceAt(world) : null);
+    final device = _scene.devices[id];
+    final hidden =
+        widget.onEditLabel != null &&
+        device != null &&
+        device.labels.pins.values.any((p) => p.hidden);
+    final mirror =
+        widget.onMirror != null &&
+        (mode == CanvasMode.place || _scene.devices.containsKey(id));
+    final reset = label?.hasAnchor(widget.sheet) ?? false;
+    if (!mirror && !reset && label?.part != LabelPart.pin && !hidden) return;
+    final scene = _scene;
+    final selection = widget.selectedIds;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final action = await showMenu<Object>(
+      context: context,
+      position: RelativeRect.fromSize(
+        overlay.globalToLocal(event.globalPosition) & Size.zero,
+        overlay.size,
+      ),
+      items: [
+        if (mirror)
+          PopupMenuItem(value: 'mirror', child: Text(l10n.mirrorSymbols)),
+        if (hidden)
+          PopupMenuItem(value: 'show', child: Text(l10n.showPinLabels)),
+        if (reset) PopupMenuItem(value: 'reset', child: Text(l10n.resetLabel)),
+        if (label?.part == LabelPart.pin) ...[
+          PopupMenuItem(value: 'hide', child: Text(l10n.hidePinLabel)),
+          const PopupMenuDivider(),
+          PopupMenuItem(enabled: false, child: Text(l10n.pinLabelSide)),
+          PopupMenuItem(value: 'auto', child: Text(l10n.autoLabelSide)),
+          for (final side in PortSide.values)
+            PopupMenuItem(
+              value: side,
+              child: Text(switch (side) {
+                PortSide.left => l10n.left,
+                PortSide.right => l10n.right,
+                PortSide.top => l10n.top,
+                PortSide.bottom => l10n.bottom,
+              }),
+            ),
+        ],
+      ],
+    );
+    if (!mounted ||
+        scene != _scene ||
+        widget.readOnly ||
+        mode != widget.mode ||
+        !setEquals(selection, widget.selectedIds)) {
+      return;
+    }
+    if (action == 'mirror') {
+      if (id != null && !selection.contains(id)) {
+        widget.onSelectionChanged({id});
+      }
+      widget.onMirror?.call();
+    } else if (action == 'show' && device != null) {
+      widget.onEditLabel?.call(
+        UpdateDevice(
+          widget.sheet.id,
+          device.copyWith(
+            labels: device.labels.copyWith(
+              pins: device.labels.pins.map(
+                (id, pin) => MapEntry(id, pin.copyWith(hidden: false)),
+              ),
+            ),
+          ),
+        ),
+      );
+    } else if (label != null && action == 'reset') {
+      widget.onEditLabel?.call(label.move(widget.sheet, null));
+    } else if (label != null && action == 'hide') {
+      widget.onEditLabel?.call(
+        label.editPin(widget.sheet, (pin) => pin.copyWith(hidden: true)),
+      );
+    } else if (label != null && (action is PortSide || action == 'auto')) {
+      final side =
+          action is PortSide ? device!.transform.localSide(action) : null;
+      final previous = device!.labels.pins[label.portId];
+      if (previous?.side == side && previous?.anchor == null) return;
+      widget.onEditLabel?.call(
+        label.editPin(
+          widget.sheet,
+          (pin) => pin.copyWith(side: side, anchor: null),
+        ),
+      );
+    }
   }
 
   void _pointerDown(PointerDownEvent event) {
@@ -1217,6 +1339,12 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       return;
     }
 
+    if (_labelAt(world) case final label?) {
+      _dragLabel = label;
+      _selectedWire = null;
+      _lastDeviceTap = null;
+      return;
+    }
     final hits = _wiresAt(world);
     final wires = hits.ids;
     final deviceId =
@@ -1345,7 +1473,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
             ..._baseSelection,
             for (final key in candidates)
               if (key.startsWith('d:') &&
-                  _scene.deviceBounds[key.substring(2)]!.overlaps(_marquee!))
+                  _scene.intersectsDevice(key.substring(2), _marquee!))
                 key.substring(2)
               else if (key.startsWith('m:') || key.startsWith('c:'))
                 key.substring(2)
@@ -1414,7 +1542,20 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _lastDeviceTap = null;
     }
     _tapDevice = null;
-    if (_drag == _DragKind.move && _previewPositions.isNotEmpty) {
+    if (_dragLabel case final label?) {
+      if ((event.localPosition - _downLocal!).distance >= 3) {
+        final delta = _toWorld(event.localPosition) - _downWorld!;
+        widget.onEditLabel?.call(
+          label.move(widget.sheet, label.bounds.center + delta),
+        );
+      } else if (HardwareKeyboard.instance.isShiftPressed) {
+        final selection = {...widget.selectedIds};
+        if (!selection.remove(label.owner)) selection.add(label.owner);
+        widget.onSelectionChanged(selection);
+      } else {
+        widget.onSelectionChanged({label.owner});
+      }
+    } else if (_drag == _DragKind.move && _previewPositions.isNotEmpty) {
       final changed = <String, Vec2>{};
       for (final entry in _previewPositions.entries) {
         final original = _moveOrigin[entry.key]!;
@@ -1439,6 +1580,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
     setState(() {
       _activePointer = null;
+      _dragLabel = null;
       _drag = _DragKind.none;
       _marquee = null;
       if (_pendingSplit == null) {
@@ -1528,45 +1670,63 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
   }
 
-  Widget _withConfirmation(Widget canvas) {
+  Widget _withCanvasControls(Widget drawing) {
+    final canvas = GestureDetector(
+      onSecondaryTapUp: _canvasMenu,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (event) {
+          if (event.buttons != kMiddleMouseButton) _pointerDown(event);
+        },
+        onPointerHover: _pointerHover,
+        child: drawing,
+      ),
+    );
     final preview = _pendingSplit;
-    if (preview == null) return canvas;
+    final diagnostics = _scene.documentPage?.diagnostics;
     return Stack(
       fit: StackFit.expand,
       children: [
         canvas,
-        Positioned(
-          left: 12,
-          right: 12,
-          bottom: 12,
-          child: Center(
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [
-                    Text(l10n.confirmWireSplit),
-                    TextButton(
-                      onPressed: () => setState(_cancelGesture),
-                      child: Text(l10n.cancel),
-                    ),
-                    FilledButton(
-                      onPressed: () {
-                        if (!identical(_pendingSplit, preview)) return;
-                        setState(_cancelGesture);
-                        widget.onMoveIntoWire?.call(preview);
-                      },
-                      child: Text(l10n.splitWire),
-                    ),
-                  ],
+        if (diagnostics != null && diagnostics.isNotEmpty)
+          Positioned(
+            right: 8,
+            bottom: 8,
+            child: LayoutDiagnostics(diagnostics),
+          ),
+        if (preview != null)
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: Center(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    children: [
+                      Text(l10n.confirmWireSplit),
+                      TextButton(
+                        onPressed: () => setState(_cancelGesture),
+                        child: Text(l10n.cancel),
+                      ),
+                      FilledButton(
+                        onPressed: () {
+                          if (!identical(_pendingSplit, preview)) return;
+                          setState(_cancelGesture);
+                          widget.onMoveIntoWire?.call(preview);
+                        },
+                        child: Text(l10n.splitWire),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -1942,55 +2102,58 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                         _hoverDevice = null;
                         _hoverPort = null;
                       }),
-                  child: _withConfirmation(
-                    Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerDown: _pointerDown,
-                      onPointerMove: _pointerMove,
-                      onPointerUp: _pointerUp,
-                      onPointerCancel: (_) {
-                        if (mounted) setState(_cancelGesture);
-                      },
-                      onPointerHover: _pointerHover,
-                      onPointerSignal: (event) {
-                        _middleDoubleClick.reset();
-                        if (event is PointerScrollEvent) {
-                          GestureBinding.instance.pointerSignalResolver
-                              .register(event, (resolved) {
-                                final scroll = resolved as PointerScrollEvent;
-                                _zoomAt(
-                                  scroll.localPosition,
-                                  math.exp(-scroll.scrollDelta.dy * 0.0015),
-                                );
-                              });
-                        }
-                      },
-                      onPointerPanZoomStart: (_) {
-                        _middleDoubleClick.reset();
-                        setState(() {
-                          _clearHover();
-                          _panZoomActive = true;
-                        });
-                        _panZoomStartScale = _zoom;
-                      },
-                      onPointerPanZoomEnd:
-                          (_) => setState(() => _panZoomActive = false),
-                      onPointerPanZoomUpdate: (event) {
-                        if (!mounted) return;
-                        final factor =
-                            _clampZoom(_panZoomStartScale * event.scale) /
-                            _zoom;
-                        final anchor = event.localPosition;
-                        final world = _toWorld(anchor);
-                        setState(() {
-                          _clearHover();
-                          _fitted = false;
-                          _zoom *= factor;
-                          _pan = anchor - world * _zoom + event.panDelta;
-                        });
-                        _scheduleStats();
-                      },
-                      child: RepaintBoundary(
+                  child: Listener(
+                    onPointerDown: (event) {
+                      if (event.buttons == kMiddleMouseButton) {
+                        _pointerDown(event);
+                      }
+                    },
+                    onPointerMove: _pointerMove,
+                    onPointerUp: _pointerUp,
+                    onPointerCancel: (_) {
+                      if (mounted) setState(_cancelGesture);
+                    },
+                    onPointerSignal: (event) {
+                      _middleDoubleClick.reset();
+                      if (event is PointerScrollEvent) {
+                        GestureBinding.instance.pointerSignalResolver.register(
+                          event,
+                          (resolved) {
+                            final scroll = resolved as PointerScrollEvent;
+                            _zoomAt(
+                              scroll.localPosition,
+                              math.exp(-scroll.scrollDelta.dy * 0.0015),
+                            );
+                          },
+                        );
+                      }
+                    },
+                    onPointerPanZoomStart: (_) {
+                      _middleDoubleClick.reset();
+                      setState(() {
+                        _clearHover();
+                        _panZoomActive = true;
+                      });
+                      _panZoomStartScale = _zoom;
+                    },
+                    onPointerPanZoomEnd:
+                        (_) => setState(() => _panZoomActive = false),
+                    onPointerPanZoomUpdate: (event) {
+                      if (!mounted) return;
+                      final factor =
+                          _clampZoom(_panZoomStartScale * event.scale) / _zoom;
+                      final anchor = event.localPosition;
+                      final world = _toWorld(anchor);
+                      setState(() {
+                        _clearHover();
+                        _fitted = false;
+                        _zoom *= factor;
+                        _pan = anchor - world * _zoom + event.panDelta;
+                      });
+                      _scheduleStats();
+                    },
+                    child: _withCanvasControls(
+                      RepaintBoundary(
                         child: CustomPaint(
                           foregroundPainter: _pastePainter,
                           painter: _SchematicPainter(
@@ -2003,6 +2166,11 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                             showGrid: widget.showGrid,
                             selectedIds: selected,
                             previewPositions: _previewPositions,
+                            dragLabel: _dragLabel,
+                            labelDelta:
+                                _dragLabel != null && _pointerWorld != null
+                                    ? _pointerWorld! - _downWorld!
+                                    : Offset.zero,
                             move: move,
                             marquee: _marquee,
                             placingCorner:
@@ -2030,15 +2198,6 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                             clipBehavior: Clip.hardEdge,
                             children: [
                               const SizedBox.expand(),
-                              if (_scene.documentPage?.diagnostics.isNotEmpty ??
-                                  false)
-                                Positioned(
-                                  right: 8,
-                                  bottom: 8,
-                                  child: LayoutDiagnostics(
-                                    _scene.documentPage!.diagnostics,
-                                  ),
-                                ),
                               if (widget.pastePreview != null ||
                                   blocked ||
                                   connections.isNotEmpty ||
@@ -2164,6 +2323,14 @@ class _Scene {
     for (final (order, device) in sheet.devices.indexed) {
       devices[device.id] = device;
       deviceOrder[device.id] = order;
+      if (device.symbol case TerminalSymbolSpec(:final sides)) {
+        terminals[device.id] = TerminalSymbolGeometry(
+          sides: sides,
+          center: device.position,
+          quarterTurns: device.rotation ~/ 90,
+          mirrored: device.mirrored,
+        );
+      }
       final bounds = symbolBounds(device).inflate(4);
       deviceBounds[device.id] = bounds;
       var visible = bounds.inflate(45);
@@ -2258,6 +2425,7 @@ class _Scene {
   String portLabel(Device d, String id) =>
       project == null ? id : (resolver!.port(d, id)?.label ?? id);
   final Map<String, Device> devices = {};
+  final Map<String, TerminalSymbolGeometry> terminals = {};
   final Map<String, List<DeviceCrossReference>> references = {};
   final Map<String, ContinuationCrossReference> continuationReferences = {};
   final Map<String, DrawingVisual> graphics = {};
@@ -2268,6 +2436,23 @@ class _Scene {
   final Map<String, List<Offset>> wirePoints = {};
   final Map<String, Vec2> conflicts = {};
   final SpatialIndex<String> index = SpatialIndex();
+
+  bool intersectsDevice(String id, Rect area) {
+    final terminal = terminals[id];
+    if (terminal == null) return deviceBounds[id]!.overlaps(area);
+    final center = _offset(terminal.center);
+    final nearest = Offset(
+      center.dx.clamp(area.left, area.right),
+      center.dy.clamp(area.top, area.bottom),
+    );
+    if ((center - nearest).distance <= terminal.radius) return true;
+    return terminal.arms.any(
+      (arm) => Rect.fromPoints(
+        _offset(arm.start),
+        _offset(arm.end),
+      ).inflate(SymbolDefinition.strokeWidth / 2).overlaps(area),
+    );
+  }
 
   void dispose() {
     for (final visual in graphics.values) {
@@ -2287,6 +2472,8 @@ class _SchematicPainter extends CustomPainter {
     required this.showGrid,
     required this.selectedIds,
     required this.previewPositions,
+    this.dragLabel,
+    this.labelDelta = Offset.zero,
     this.move,
     required this.marquee,
     required this.wireStart,
@@ -2314,6 +2501,14 @@ class _SchematicPainter extends CustomPainter {
   final bool showGrid;
   final Set<String> selectedIds;
   final Map<String, Vec2> previewPositions;
+  final SchematicLabel? dragLabel;
+  final Offset labelDelta;
+  Offset _labelShift(String owner, LabelPart part, [String? portId]) =>
+      dragLabel?.owner == owner &&
+              dragLabel?.part == part &&
+              dragLabel?.portId == portId
+          ? labelDelta
+          : Offset.zero;
   final MovePreview? move;
   final Rect? marquee;
   final WireEndpoint? wireStart;
@@ -2392,11 +2587,16 @@ class _SchematicPainter extends CustomPainter {
             .where((key) => key.startsWith('d:') || key.startsWith('r:'))
             .map((key) => key.substring(2))
             .toSet()
-            .toList()
-          ..sort(
-            (a, b) => scene.deviceOrder[a]!.compareTo(scene.deviceOrder[b]!),
-          );
-    for (final id in visibleDevices) {
+          ..addAll([
+            if (dragLabel case final label?
+                when scene.devices.containsKey(label.owner))
+              label.owner,
+          ]);
+    final orderedDevices =
+        visibleDevices.toList()..sort(
+          (a, b) => scene.deviceOrder[a]!.compareTo(scene.deviceOrder[b]!),
+        );
+    for (final id in orderedDevices) {
       final device = scene.devices[id]!;
       _drawDevice(canvas, device);
     }
@@ -2423,19 +2623,28 @@ class _SchematicPainter extends CustomPainter {
         );
       }
       final label = scene.layout?.markerLabels[marker.id];
-      _label(
-        canvas,
-        label?.text ??
-            translations(
-              scene.project?.documentLanguage ?? Languages.current,
-            ).noTarget,
-        (label?.bounds.topLeft ??
-                (_offset(marker.position) + const Offset(14, -10))) +
-            (pos - _offset(marker.position)),
-        color: color,
-        size: 10,
-        background: palette.paper,
-      );
+      final delta = pos - _offset(marker.position);
+      if (label != null) {
+        for (final (text, area, part) in [
+          (label.name, label.nameBounds, LabelPart.name),
+          (label.reference, label.referenceBounds, LabelPart.reference),
+        ]) {
+          _label(
+            canvas,
+            text,
+            area.topLeft + delta + _labelShift(marker.id, part),
+            color: color,
+            background: palette.paper,
+          );
+        }
+      } else {
+        _label(
+          canvas,
+          l10n.noTarget,
+          pos + const Offset(14, -10),
+          color: color,
+        );
+      }
       if (marker.id == activeContinuationLink) {
         final bounds = scene.continuationReferences[marker.id]!.bounds;
         canvas.drawLine(
@@ -2570,15 +2779,25 @@ class _SchematicPainter extends CustomPainter {
       if (!blocked) {
         canvas.save();
         canvas.translate(snapped.x, snapped.y);
-        canvas.rotate(device.rotation * math.pi / 180);
         if (device.symbol case TerminalSymbolSpec(:final sides)) {
           paintTerminalSymbol(
             canvas,
-            TerminalSymbolGeometry(sides: sides),
+            TerminalSymbolGeometry(
+              sides: sides,
+              quarterTurns: device.rotation ~/ 90,
+              mirrored: device.mirrored,
+            ),
             ink: color,
           );
         } else {
-          _paintSymbol(canvas, definitionFor(device.kind!).graphics, color);
+          _paintSymbol(
+            canvas,
+            orientSymbol(
+              definitionFor(device.kind!).graphics,
+              device.transform,
+            ),
+            color,
+          );
         }
         canvas.restore();
       }
@@ -2936,21 +3155,29 @@ class _SchematicPainter extends CustomPainter {
 
     canvas.save();
     canvas.translate(position.dx, position.dy);
-    canvas.rotate(device.rotation * math.pi / 180);
     if (device.symbol case TerminalSymbolSpec(:final sides)) {
       paintTerminalSymbol(
         canvas,
-        TerminalSymbolGeometry(sides: sides),
+        TerminalSymbolGeometry(
+          sides: sides,
+          quarterTurns: device.rotation ~/ 90,
+          mirrored: device.mirrored,
+        ),
         ink: selected ? palette.selection : palette.ink,
         paper: palette.paper,
       );
     } else if (device.kind case final kind?) {
       _paintSymbol(
         canvas,
-        scene.resolver?.builtinGraphics(device) ?? definitionFor(kind).graphics,
+        orientSymbol(
+          scene.resolver?.builtinGraphics(device) ??
+              definitionFor(kind).graphics,
+          device.transform,
+        ),
         selected ? palette.selection : palette.ink,
       );
     } else {
+      canvas.rotate(device.rotation * math.pi / 180);
       canvas.drawRect(
         Rect.fromCenter(
           center: Offset.zero,
@@ -2984,7 +3211,12 @@ class _SchematicPainter extends CustomPainter {
           _label(
             canvas,
             label.text,
-            label.bounds.topLeft + (position - _offset(device.position)),
+            label.bounds.topLeft +
+                (position - _offset(device.position)) +
+                _labelShift(
+                  device.id,
+                  label.bold ? LabelPart.caption : LabelPart.number,
+                ),
             color: ink,
             size: label.size,
             weight: label.bold ? FontWeight.w600 : FontWeight.w400,
@@ -2997,7 +3229,8 @@ class _SchematicPainter extends CustomPainter {
                   originalBounds.deflate(4),
                   annotations,
                 )) +
-            position -
+            position +
+            _labelShift(device.id, LabelPart.caption) -
             _offset(device.position);
         _label(
           canvas,
@@ -3022,7 +3255,9 @@ class _SchematicPainter extends CustomPainter {
       for (final reference
           in scene.references[device.id] ?? const <DeviceCrossReference>[]) {
         final rect = reference.bounds.shift(
-          position - _offset(device.position),
+          position -
+              _offset(device.position) +
+              _labelShift(device.id, LabelPart.caption),
         );
         final active = identical(reference, activeReference);
         _label(
@@ -3049,6 +3284,7 @@ class _SchematicPainter extends CustomPainter {
         canvas,
         annotation.text,
         annotation.bounds.topLeft +
+            _labelShift(device.id, LabelPart.pin, annotation.port.ref.portId) +
             const Offset(0, 1) +
             position -
             _offset(device.position),

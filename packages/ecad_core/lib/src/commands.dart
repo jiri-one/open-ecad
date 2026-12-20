@@ -180,6 +180,14 @@ sealed class EcadCommand {
       case 'updateDevice':
         fields({'sheetId', 'device'});
         return UpdateDevice(sheetId(), Device.fromJson(map['device']));
+      case 'mirrorDevices':
+        fields({'sheetId', 'ids'});
+        final ids = jsonList(
+          map,
+          'ids',
+          max: ProjectLimits.maxDevices,
+        ).map((id) => jsonString({'id': id}, 'id', max: 128));
+        return MirrorDevices(sheetId(), ids);
       case 'setMainFunction':
         fields({'sheetId', 'deviceId'});
         return SetMainFunction(
@@ -475,6 +483,26 @@ class MoveDevices extends EcadCommand {
     'type': 'moveDevices',
     'sheetId': sheetId,
     'positions': positions.map((id, point) => MapEntry(id, point.toJson())),
+  };
+}
+
+class MirrorDevices extends EcadCommand {
+  MirrorDevices(this.sheetId, Iterable<String> ids)
+    : ids = List.unmodifiable(ids) {
+    if (this.ids.isEmpty || this.ids.toSet().length != this.ids.length) {
+      throw const EcadException(
+        Msg.updateRequiresDistinctDeviceIds,
+        code: 'invalid_command',
+      );
+    }
+  }
+  final String sheetId;
+  final List<String> ids;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'mirrorDevices',
+    'sheetId': sheetId,
+    'ids': ids,
   };
 }
 

@@ -153,6 +153,7 @@ class EditorController extends ChangeNotifier {
   CanvasMode mode = CanvasMode.select;
   DeviceKind? placingKind;
   double _placementRotation = 0;
+  bool _placementMirrored = false;
   String? placingContinuationLinkId;
   ContinuationGlyph placingContinuationGlyph = ContinuationGlyph.arrow;
   String placingContinuationLabel = '';
@@ -385,6 +386,7 @@ class EditorController extends ChangeNotifier {
     mode = value;
     placingKind = kind;
     _placementRotation = 0;
+    _placementMirrored = false;
     if (value != CanvasMode.continuation) {
       placingContinuationLinkId = null;
       placingContinuationGlyph = ContinuationGlyph.arrow;
@@ -760,15 +762,15 @@ class EditorController extends ChangeNotifier {
   }
 
   _PlacementSeed _seedFor(DeviceKind kind) {
-    final rotation =
-        mode == CanvasMode.place && placingKind == kind
-            ? _placementRotation
-            : 0.0;
+    final placing = mode == CanvasMode.place && placingKind == kind;
+    final rotation = placing ? _placementRotation : 0.0;
+    final mirrored = placing && _placementMirrored;
     final key = (
       project,
       sheet,
       kind,
       rotation,
+      mirrored,
       terminalSides,
       _terminalStripId,
     );
@@ -792,7 +794,7 @@ class EditorController extends ChangeNotifier {
               sides: terminalSides,
             );
     final result = (
-      device: seed.device.copyWith(rotation: rotation),
+      device: seed.device.copyWith(rotation: rotation, mirrored: mirrored),
       component: seed.component,
       strip: strip,
     );
@@ -975,7 +977,41 @@ class EditorController extends ChangeNotifier {
     if (commands.isNotEmpty) executeEdit(commands, () => l10n.selectionRemoved);
   }
 
+  bool get canMirror =>
+      !showingProposal &&
+      !ioBusy &&
+      (mode == CanvasMode.place ||
+          pastePreview != null ||
+          mode == CanvasMode.select && selectedDevices.isNotEmpty);
+
+  void mirrorSelection() {
+    if (!canMirror) return;
+    if (pastePreview case final paste?) {
+      _pastePreview = paste.transformed(const SymbolTransform(mirrored: true));
+      notifyListeners();
+    } else if (mode == CanvasMode.place) {
+      _placementMirrored = !_placementMirrored;
+      notifyListeners();
+    } else {
+      final command = MirrorDevices(
+        activeSheetId,
+        selectedDevices.map((d) => d.id),
+      );
+      _commitPreview(
+        SchematicPreview(project, activeSheetId, [
+          command,
+        ], checkPlacement: checkSchematicPlacement),
+        () => l10n.symbolsMirrored,
+      );
+    }
+  }
+
   void rotateSelection() {
+    if (pastePreview case final paste?) {
+      _pastePreview = paste.transformed(const SymbolTransform(rotation: 90));
+      notifyListeners();
+      return;
+    }
     if (mode == CanvasMode.place) {
       _placementRotation = (_placementRotation + 90) % 360;
       notifyListeners();

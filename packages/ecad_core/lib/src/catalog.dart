@@ -106,6 +106,9 @@ class SymbolDefinition extends SymbolGeometry {
 }
 
 extension ContinuationSymbol on ContinuationMarker {
+  SymbolTransform get labelTransform =>
+      SymbolTransform(origin: position, rotation: rotation);
+
   SymbolDefinition get definition => definitionFor(switch (glyph) {
     ContinuationGlyph.arrow => DeviceKind.intr,
     ContinuationGlyph.potential => DeviceKind.pot,
@@ -156,8 +159,36 @@ abstract final class SymbolCatalog {
         code: 'invalid_port',
       );
     }
-    return device.position + port.position.rotated(device.rotation);
+    return device.transform.toWorld(port.position);
   }
+}
+
+List<SymbolPrimitive> orientSymbol(
+  List<SymbolPrimitive> graphics,
+  SymbolTransform transform,
+) {
+  if (!transform.mirrored && transform.rotation == 0) return graphics;
+  return [
+    for (final shape in graphics)
+      switch (shape) {
+        SymbolPath() => SymbolPath(
+          shape.points.map(transform.vector),
+          closed: shape.closed,
+          filled: shape.filled,
+        ),
+        SymbolCircle() => SymbolCircle(
+          transform.vector(shape.center),
+          shape.radius,
+          shape.filled,
+        ),
+        SymbolText() => SymbolText(
+          transform.vector(shape.position),
+          shape.text,
+          shape.size,
+          shape.centered,
+        ),
+      },
+  ];
 }
 
 SymbolDefinition definitionFor(DeviceKind kind) =>
@@ -231,6 +262,31 @@ SymbolGeometry geometryFor(Device device) {
             ),
         ],
       );
+  }
+}
+
+extension DevicePinLabels on Device {
+  // Coincident poles share a designation but keep distinct electrical IDs.
+  String pinLabelId(String portId) {
+    if (symbol case PortBlockSpec(:final ports)) {
+      final pin = findById(ports, portId, (p) => p.id);
+      if (pin != null) {
+        return ports
+            .firstWhere((p) => p.side == pin.side && p.fraction == pin.fraction)
+            .id;
+      }
+    }
+    return portId;
+  }
+
+  Device editPinLabel(String portId, PinLabel Function(PinLabel) change) {
+    final id = pinLabelId(portId);
+    final pins = labels.pins;
+    return copyWith(
+      labels: labels.copyWith(
+        pins: {...pins, id: change(pins[id] ?? const PinLabel())},
+      ),
+    );
   }
 }
 

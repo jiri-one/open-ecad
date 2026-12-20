@@ -10,7 +10,7 @@ class LayoutDiagnostics extends StatelessWidget {
       messages.isEmpty
           ? const SizedBox.shrink()
           : Tooltip(
-            message: messages.join('\n'),
+            message: messages.take(3).join('\n'),
             child: IconButton(
               tooltip: null,
               icon: const Icon(Icons.warning_amber_rounded),
@@ -19,6 +19,7 @@ class LayoutDiagnostics extends StatelessWidget {
                     context: context,
                     builder:
                         (context) => AlertDialog(
+                          scrollable: true,
                           title: Text(l10n.layoutWarnings),
                           content: Text(messages.join('\n\n')),
                           actions: [

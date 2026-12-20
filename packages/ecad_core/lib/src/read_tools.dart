@@ -395,6 +395,7 @@ class ProjectReadTools {
         'mode': d.mode.name,
         'position': d.position.toJson(),
         'rotation': d.rotation,
+        'mirrored': d.mirrored,
       };
     }
     final markers = [...sheet.continuations]..sort((a, b) {

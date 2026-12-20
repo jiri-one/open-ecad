@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:math' as math;
 
-import 'model.dart' show Msg, PortSide, RectUnits, Vec2;
+import 'model.dart' show Msg, PortSide, RectUnits, SymbolTransform, Vec2;
 
 class TerminalSymbolPort {
   const TerminalSymbolPort({
@@ -47,6 +47,7 @@ class TerminalSymbolGeometry {
     double radius = defaultRadius,
     double portDistance = defaultPortDistance,
     int quarterTurns = 0,
+    bool mirrored = false,
   }) {
     final selected = sides.toSet();
     if (selected.isEmpty) {
@@ -72,15 +73,19 @@ class TerminalSymbolGeometry {
       sideOrder.where(selected.contains),
     );
     final turns = quarterTurns % 4;
+    final transform = SymbolTransform(
+      rotation: turns * 90.0,
+      mirrored: mirrored,
+    );
     final ports = <TerminalSymbolPort>[
       for (final localSide in orderedSides)
         TerminalSymbolPort(
           localSide: localSide,
-          side: rotateSide(localSide, turns),
+          side: transform.side(localSide),
           position:
               center +
-              normalForSide(rotateSide(localSide, turns)) * portDistance,
-          normal: normalForSide(rotateSide(localSide, turns)),
+              transform.vector(normalForSide(localSide)) * portDistance,
+          normal: transform.vector(normalForSide(localSide)),
         ),
     ];
     return TerminalSymbolGeometry._(
@@ -110,12 +115,7 @@ class TerminalSymbolGeometry {
   static const defaultRadius = 2.5;
   // A snapped center keeps every default port on the editor's 10-unit grid.
   static const defaultPortDistance = 10.0;
-  static const sideOrder = [
-    PortSide.top,
-    PortSide.right,
-    PortSide.bottom,
-    PortSide.left,
-  ];
+  static const sideOrder = SymbolTransform.sides;
 
   final Vec2 center;
   final double radius;
@@ -126,7 +126,7 @@ class TerminalSymbolGeometry {
   final List<TerminalSymbolArm> arms;
 
   static PortSide rotateSide(PortSide side, int quarterTurns) =>
-      sideOrder[(sideOrder.indexOf(side) + quarterTurns) % 4];
+      SymbolTransform(rotation: quarterTurns * 90.0).side(side);
 
   static Vec2 normalForSide(PortSide side) => switch (side) {
     PortSide.top => const Vec2(0, -1),
