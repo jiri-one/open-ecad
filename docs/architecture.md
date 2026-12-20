@@ -110,8 +110,10 @@ až při překladu zprávy. U stávajícího vodiče uvádí varování `no_rout
 `wireId`. Změna jazyka ani posun překážky nemění identitu závady.
 Konečný výpočet má na vodič čtyři kroky na bod rastru listu, nejvýše
 4 800 kroků. Po 2 048 krocích na jediném úseku pokračuje A* po vybraných
-souřadnicích konců, obrysů a čar rastru u překážek. I na dlouhých hranách
-se kontroluje celý průběh. Pokud zúžené hledání nenajde cestu nebo dojde
+souřadnicích konců, obrysů a čar rastru u překážek. V tomto zúženém hledání
+má odhad zbývající ceny dvojnásobnou váhu, aby i na hustém listu dostaly
+přednost cesty blízko cíle. Každá hrana se dál ověřuje v celé délce.
+Pokud zúžené hledání nenajde cestu nebo dojde
 rozpočet bez důkazu neprůchodnosti, jádro vrátí prázdnou trasu s příznakem
 `unverified`. Potvrzení i diagnostika uvedou kód `route_unverified`.
 Původní elektrický spoj zůstane zachovaný.

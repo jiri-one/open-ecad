@@ -60,8 +60,10 @@ class _Step {
   bool noWorseThan(double otherCost, double otherOffAxis) =>
       cost < otherCost || cost == otherCost && offAxis <= otherOffAxis;
 
-  int compareTo(_Step other) {
-    final total = (cost + estimate).compareTo(other.cost + other.estimate);
+  int compareTo(_Step other, {double weight = 1}) {
+    final total = (cost + weight * estimate).compareTo(
+      other.cost + weight * other.estimate,
+    );
     if (total != 0) return total;
     if (reverses != other.reverses) return reverses ? 1 : -1;
     final detour = offAxis.compareTo(other.offAxis);
@@ -501,7 +503,7 @@ class _GridRouter {
     }
 
     var order = 0;
-    final frontier = SplayTreeSet<_Step>((a, b) => a.compareTo(b));
+    var frontier = SplayTreeSet<_Step>((a, b) => a.compareTo(b));
     final initial = _Step(
       from,
       heading,
@@ -594,8 +596,9 @@ class _GridRouter {
           area = _union(pageBounds() ?? area, window(_margins.last));
           final sparse = _GridLines.sparse(corridor, area, from, to, fixed);
           lines = sparse;
-          frontier.clear();
-          frontier.addAll(best.values.where((s) => sparse.retains(s.point)));
+          // Crowded pages can retain almost every grid line.
+          frontier = SplayTreeSet<_Step>((a, b) => a.compareTo(b, weight: 2))
+            ..addAll(best.values.where((s) => sparse.retains(s.point)));
         }
         final current = frontier.first;
         frontier.remove(current);
