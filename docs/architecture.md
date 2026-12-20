@@ -142,6 +142,13 @@ startu podporovaný jazyk systému, jinak angličtinu. Flutter generuje
 `app_en.arb`. Výpočty v samostatných izolátech dostanou jazyk volajícího
 přes `computeLocalized`.
 
+Přepnutí jazyka zachová instanci pracovního prostoru, takže panely nepřijdou
+o rozepsané vstupy a plátno si ponechá přiblížení a posun. Pro hlášení,
+náhledy a popisky historie uchovává editor funkce `LocalizedText`, které
+vytvoří text při zobrazení. `ProjectEngine.execute` přijímá pro generované
+popisky funkci `renderLabel`. Vlastní text předaný v `label` se nepřekládá.
+Upozornění na rozvržení se přeloží bez nového výpočtu geometrie výkresu.
+
 Nový projekt převezme aktuální jazyk. **Rámečky a údaje projektu… → Jazyk
 dokumentace** mění uložené pole `documentLanguage` příkazem
 `SetDocumentLanguage`. Změna patří do historie. Rámečky používají vazby

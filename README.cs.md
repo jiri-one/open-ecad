@@ -67,8 +67,9 @@ anglicky. Volbu pro všechny projekty uložíte v nabídce **Nastavení programu
 Jazyk a písmo rozhraní…**. Volbou **Jazyk systému** se vrátíte k výchozímu
 nastavení. Náhled při tažení i stavová hlášení používají jazyk rozhraní.
 Místní asistent přijímá příkazy v obou jazycích a odpovídá v jazyce
-rozhraní. Přepnutí jazyka aktualizuje text otevřeného návrhu a ponechá
-připravené příkazy beze změny.
+rozhraní. Přepnutí jazyka aktualizuje text otevřeného návrhu a popisky
+v historii úprav. Zachová připravené příkazy, rozepsané texty, otevřené
+karty, nastavení panelů, výběr, přiblížení i posun výkresu.
 
 Nový projekt převezme jazyk rozhraní. Pro změnu v jednom projektu klikněte na
 složku vedle jeho názvu a zvolte **Rámečky a údaje projektu… → Jazyk

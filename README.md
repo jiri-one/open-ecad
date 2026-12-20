@@ -68,7 +68,8 @@ preference for all projects. Choose **Use system language** to follow the
 system again. Drag previews and status messages use the interface language.
 The local assistant accepts commands in both languages and replies in the
 interface language. Switching languages updates the text of a pending
-proposal without changing its commands.
+proposal and the labels in the edit history. The proposal's commands,
+drafts, open tabs, panel settings, selection, zoom and pan stay intact.
 
 New projects start in the interface language. To change one project, click
 the folder beside its name and choose **Project frames and fields… → Document
