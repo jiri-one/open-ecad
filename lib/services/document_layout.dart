@@ -192,42 +192,15 @@ List<String> _overlapDiagnostics(
     check(graphic.id, visual.bounds);
     visual.dispose();
   }
-  final terminalLabels = layoutTerminalLabels(resolver, sheet);
-  final captions = SchematicCaptions();
-  for (final device in sheet.devices) {
-    check(device.id, symbolBounds(device));
-    for (final bounds in deviceAnnotationBounds(
-      resolver,
-      device,
-      terminalLabels[device.id],
-      captions,
-    )) {
-      check(device.id, bounds);
+  final layout = SchematicLayout(resolver, sheet);
+  for (final entry in layout.bodies.entries) {
+    for (final area in [...entry.value, ...layout.texts(entry.key)]) {
+      check(entry.key, area);
     }
   }
-  final devices = {for (final d in sheet.devices) d.id: d};
-  final markers = {for (final m in sheet.continuations) m.id: m};
-  final corners = {for (final c in sheet.corners) c.id: c};
-  for (final wire in resolver.wires(sheet)) {
-    for (final p in WireRouter.path(wire, devices, markers, corners)) {
-      check(wire.id, Rect.fromLTWH(p.x, p.y, 0, 0));
-    }
-  }
-  final continuationIndex = ContinuationIndex(resolver.project);
-  for (final marker in sheet.continuations) {
-    check(marker.id, continuationBounds(marker));
-    for (final bounds in continuationAnnotationBounds(
-      resolver.project,
-      sheet,
-      marker,
-      continuationIndex,
-    )) {
-      check(marker.id, bounds);
-    }
-  }
-  for (final corner in sheet.corners) {
-    for (final p in corner.path) {
-      check(corner.id, Rect.fromLTWH(p.x, p.y, 0, 0));
+  for (final route in layout.routes.entries) {
+    for (final p in route.value) {
+      check(route.key.id, Rect.fromLTWH(p.x, p.y, 0, 0));
     }
   }
   if (sheet.mountingView case final view?) {

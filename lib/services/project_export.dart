@@ -248,13 +248,7 @@ class ProjectExportService {
     bool pdf = false,
     _PdfPageLinks? links,
   }) {
-    final devices = {for (final d in sheet.devices) d.id: d};
-    final markers = {for (final m in sheet.continuations) m.id: m};
-    final corners = {for (final c in sheet.corners) c.id: c};
-    final routes = [
-      for (final wire in resolver.wires(sheet))
-        WireRouter.path(wire, devices, markers, corners),
-    ];
+    final layout = SchematicLayout(resolver, sheet);
     final buffer = StringBuffer(
       '<g font-family="Noto Sans" fill="#1e293b"><g>',
     );
@@ -276,20 +270,25 @@ class ProjectExportService {
       );
     }
     for (final marker in sheet.continuations) {
-      buffer.write(_continuationSvg(resolver, sheet, marker, links: links));
-    }
-    final terminalLabels = layoutTerminalLabels(resolver, sheet);
-    for (final device in sheet.devices) {
       buffer.write(
-        _deviceSvg(resolver, device, terminalLabels[device.id], links: links),
+        _continuationSvg(
+          resolver,
+          sheet,
+          marker,
+          layout.markerOffsets[marker.id]!,
+          links: links,
+        ),
       );
+    }
+    for (final device in sheet.devices) {
+      buffer.write(_deviceSvg(resolver, device, layout, links: links));
     }
     for (final corner in sheet.corners) {
       buffer.writeln(
         '<polyline data-corner="${_xml(corner.id)}" points="${corner.path.map((p) => '${_n(p.x)},${_n(p.y)}').join(' ')}" fill="none" stroke="#26374d" stroke-width="1.8" stroke-linejoin="round"/>',
       );
     }
-    for (final points in routes) {
+    for (final points in layout.routes.values) {
       if (points.length < 2) continue;
       buffer.writeln(
         '<polyline points="${points.map((point) => '${_n(point.x)},${_n(point.y)}').join(' ')}" '
@@ -304,7 +303,7 @@ class ProjectExportService {
   String _deviceSvg(
     ProjectResolver resolver,
     Device device,
-    List<TerminalLabel>? terminalLabels, {
+    SchematicLayout layout, {
     _PdfPageLinks? links,
   }) {
     final component = resolver.components[device.componentId]!;
@@ -321,7 +320,7 @@ class ProjectExportService {
           quarterTurns: device.rotation ~/ 90,
         );
         final texts =
-            terminalLabels!
+            layout.terminals[device.id]!
                 .map(
                   (label) =>
                       '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="${_n(label.size)}"${label.bold ? ' font-weight="600"' : ''}>${_xml(label.text)}</text>',
@@ -331,7 +330,7 @@ class ProjectExportService {
             '${terminal.arms.map((a) => '<line x1="${_n(a.start.x)}" y1="${_n(a.start.y)}" x2="${_n(a.end.x)}" y2="${_n(a.end.y)}"/>').join()}'
             '<circle cx="${_n(terminal.center.x)}" cy="${_n(terminal.center.y)}" r="${_n(terminal.radius)}" fill="#ffffff"/>'
             '</g>$texts'
-            '${_deviceReferencesSvg(resolver, device, links: links)}';
+            '${_deviceReferencesSvg(layout, device, links: links)}';
       case BuiltinSymbolSpec():
         buffer.write(_graphicsSvg(resolver.builtinGraphics(device)));
       case PortBlockSpec(:final width, :final height):
@@ -340,8 +339,10 @@ class ProjectExportService {
         );
     }
     buffer.writeln('</g>');
-    final labels = layoutPortAnnotations(resolver, device);
-    final labelX = captionX(symbolBounds(device), labels);
+    final labels = layout.ports[device.id]!;
+    final caption = layout.captions[device.id]!;
+    final labelX = caption.left;
+    final labelY = caption.top + 17;
     for (final label in labels) {
       final p = label.port.geometry.point;
       final r = label.bounds;
@@ -351,50 +352,31 @@ class ProjectExportService {
       final lines = label.text.split('\n');
       for (var i = 0; i < lines.length; i++) {
         buffer.writeln(
-          '<text x="${_n(r.left + 2)}" y="${_n(r.top + 9.5 + i * 11.25)}" font-size="9" fill="#26374d">${_xml(lines[i])}</text>',
+          '<text x="${_n(r.left)}" y="${_n(label.baselines[i])}" font-size="9" fill="#26374d">${_xml(lines[i])}</text>',
         );
       }
     }
     buffer.writeln(
-      '<text x="${_n(labelX)}" y="${_n(device.position.y - 5)}" font-size="12" font-weight="600">${_xml(resolver.fullDesignation(component))}</text>',
+      '<text x="${_n(labelX)}" y="${_n(labelY - 5)}" font-size="12" font-weight="600">${_xml(resolver.fullDesignation(component))}</text>',
     );
     final lines = exportCaptionLines(device, component, article);
     for (var i = 0; i < lines.length; i++) {
       buffer.writeln(
-        '<text x="${_n(labelX)}" y="${_n(device.position.y + 11 + i * 13)}" font-size="9" fill="#526276">${_xml(lines[i])}</text>',
+        '<text x="${_n(labelX)}" y="${_n(labelY + 11 + i * 13)}" font-size="9" fill="#526276">${_xml(lines[i])}</text>',
       );
     }
-    final references = resolver.otherOccurrences(device);
-    if (references.isNotEmpty) {
-      buffer.write(
-        _referenceTextSvg(
-          [
-            for (final target in references)
-              (
-                text:
-                    '${fullPageDesignation(target.sheet)}${resolver.isMainFunction(target.device) ? ' (H)' : ''} · ${target.device.position.x}/${target.device.position.y}',
-                destination: target.device.id,
-              ),
-          ],
-          prefix: 'viz ',
-          x: labelX,
-          baseline: device.position.y + 11 + lines.length * 13,
-          wrapWidth: 42,
-          attributes: ' fill="#526276"',
-          links: links,
-        ),
-      );
-    }
+    buffer.write(_deviceReferencesSvg(layout, device, links: links));
     return buffer.toString();
   }
 
   String _deviceReferencesSvg(
-    ProjectResolver resolver,
+    SchematicLayout layout,
     Device device, {
     _PdfPageLinks? links,
   }) {
     final buffer = StringBuffer();
-    for (final reference in layoutDeviceCrossReferences(resolver, device)) {
+    for (final reference
+        in layout.references[device.id] ?? const <DeviceCrossReference>[]) {
       links?.addText(
         reference.target.device.id,
         reference.text,
@@ -412,7 +394,8 @@ class ProjectExportService {
   String _continuationSvg(
     ProjectResolver resolver,
     Sheet sheet,
-    ContinuationMarker marker, {
+    ContinuationMarker marker,
+    Offset offset, {
     _PdfPageLinks? links,
   }) {
     final origin = marker.symbolOrigin;
@@ -449,10 +432,9 @@ class ProjectExportService {
             pages.length == 1 && targets[pages.single]!.length == 1
                 ? targets[pages.single]!.single.marker.id
                 : null,
-        x: marker.position.x + 8,
-        baseline: marker.position.y - 12,
+        x: marker.position.x + 8 + offset.dx,
+        baseline: marker.position.y - 12 + offset.dy,
         wrapWidth: 48,
-        upwards: true,
         links: links,
       ),
     );
@@ -466,8 +448,6 @@ class ProjectExportService {
     required double baseline,
     required int wrapWidth,
     String? wholeDestination,
-    bool upwards = false,
-    String attributes = '',
     _PdfPageLinks? links,
   }) {
     final text = StringBuffer(prefix.replaceAll(RegExp(r'\s+'), ' '));
@@ -495,9 +475,9 @@ class ProjectExportService {
       final line = lines[i];
       final start = source.indexOf(line, offset);
       offset = start + line.length;
-      final y = baseline + (upwards ? i + 1 - lines.length : i) * 13;
+      final y = baseline + (i + 1 - lines.length) * 13;
       buffer.writeln(
-        '<text x="${_n(x)}" y="${_n(y)}" font-size="9"$attributes>${_xml(line)}</text>',
+        '<text x="${_n(x)}" y="${_n(y)}" font-size="9">${_xml(line)}</text>',
       );
       if (links == null) continue;
       for (final span in spans) {

@@ -1054,21 +1054,23 @@ class EditorController extends ChangeNotifier {
   };
 
   void duplicateSelection() {
-    if (selectedDevices.isEmpty && selectedGraphics.isEmpty) return;
-    final List<EcadCommand> commands;
-    try {
-      commands = assistant.duplicateCommands(
-        project: project,
-        sheetId: activeSheetId,
-        deviceIds: selectedDevices.map((d) => d.id).toSet(),
-        graphicIds: selectedGraphics.map((g) => g.id).toSet(),
-      );
-    } on FormatException catch (error) {
-      status = error.message;
-      notifyListeners();
+    if (selectedIds.isEmpty ||
+        showingProposal ||
+        ioBusy ||
+        viewport.hasActiveGesture ||
+        pastePreview != null) {
       return;
     }
-    execute(commands, 'Výběr duplikován');
+    try {
+      execute(
+        duplicateSchematicSelection(project, sheet, selectedIds),
+        'Výběr duplikován',
+      );
+    } on FormatException catch (error) {
+      reportStatus(error.message);
+    } on EcadException catch (error) {
+      reportStatus(diagnosticCodeText(error.code, error.message));
+    }
   }
 
   ProjectResolver get resolver => ProjectResolver(project);
@@ -1370,14 +1372,18 @@ class EditorController extends ChangeNotifier {
                   ],
                 ),
               );
-      final free = SchematicOccupancy(
-        sheet,
-        current,
-      ).freeOccurrencePosition(device);
+      Vec2? free;
+      try {
+        free = SchematicOccupancy(
+          sheet,
+          current,
+        ).freeOccurrencePosition(device);
+      } on EcadException catch (error) {
+        reportStatus(diagnosticCodeText(error.code, error.message));
+        return false;
+      }
       if (free == null) {
-        status =
-            'Na listu není dost volného místa. Přesuňte zobrazení nebo přidejte list.';
-        notifyListeners();
+        reportStatus(noSpaceMessage);
         return false;
       }
       device = device.copyWith(position: free);

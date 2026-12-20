@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'dart:math' as math;
-import 'dart:ui' show Offset, Rect;
-
 import 'package:ecad_core/ecad_core.dart';
 import 'package:http/http.dart' as http;
 
 import 'ollama_provider.dart';
 import 'provider_settings.dart';
-import 'schematic_annotations.dart';
+import 'schematic_clipboard.dart';
 import 'schematic_placement.dart';
 
 enum AssistantAction { none, undo, redo, validate }
@@ -323,7 +320,9 @@ class AssistantService {
             throw FormatException('Nepodporovaná operace: $op.');
         }
         if (builder.commands.length > maxCommands) {
-          throw const FormatException('Návrh překračuje limit 100 změn.');
+          throw const FormatException(
+            'Návrh překračuje limit $maxCommands změn.',
+          );
         }
       }
       final defaultMessage = switch (action) {
@@ -352,42 +351,6 @@ class AssistantService {
     } on Object catch (error) {
       return _unsupported(project, _errorText(error), source: source);
     }
-  }
-
-  /// Manual duplication with the assistant's cloning rules: new IDs and
-  /// designations, copied internal wires and one offset shared by graphics.
-  /// Only the engine's transaction size bounds it, not [maxCommands].
-  List<EcadCommand> duplicateCommands({
-    required EcadProject project,
-    required String sheetId,
-    required Set<String> deviceIds,
-    required Set<String> graphicIds,
-  }) {
-    final sheet = project.pages.firstWhere((page) => page.id == sheetId);
-    final graphics =
-        sheet.graphics
-            .where((graphic) => graphicIds.contains(graphic.id))
-            .toList();
-    final builder = _CommandBuilder(project, sheet, deviceIds, null);
-    final offset =
-        deviceIds.isEmpty
-            ? const Vec2(20, 20)
-            : builder.duplicate(
-              1,
-              limit: ProjectLimits.maxCommands,
-              reserved: graphics.isEmpty ? 0 : 1,
-            );
-    return [
-      ...builder.commands,
-      if (graphics.isNotEmpty)
-        AddGraphics(sheetId, [
-          for (final graphic in graphics)
-            graphic.copyWith(
-              id: newId('graphic'),
-              position: graphic.position + offset,
-            ),
-        ]),
-    ];
   }
 
   static AssistantProposal _unsupported(
@@ -571,8 +534,27 @@ class _CommandBuilder {
   final Sheet sheet;
   final EcadProject _project;
   final List<TerminalStrip> _strips;
-  EcadProject get _snapshot =>
-      _project.copyWith(components: _components, terminalStrips: _strips);
+  EcadProject get _snapshot => _project.copyWith(
+    components: _components,
+    terminalStrips: _strips,
+    continuationLinks: _links.values.toList(),
+    pages: [
+      for (final page in _project.pages)
+        if (page.id == sheet.id)
+          sheet.copyWith(
+            devices: devices,
+            wires: wires,
+            continuations: [
+              ...sheet.continuations,
+              ...commands.whereType<AddContinuationMarker>().map(
+                (c) => c.marker,
+              ),
+            ],
+          )
+        else
+          page,
+    ],
+  );
 
   TerminalStrip _stripForInsertion({String? localDesignation}) {
     final existing =
@@ -587,7 +569,7 @@ class _CommandBuilder {
             .firstOrNull;
     if (existing != null) return existing;
     final strip = TerminalStrip(
-      id: _id('strip'),
+      id: newId('strip'),
       reference: ComponentReference(
         context: sheet.structure,
         localDesignation:
@@ -614,16 +596,11 @@ class _CommandBuilder {
       link.label.trim().toLowerCase(): link,
   };
   final List<EcadCommand> commands = [];
-  static int _idCounter = 0;
-
-  String _id(String kind) =>
-      '${kind}_${DateTime.now().microsecondsSinceEpoch}_${_idCounter++}';
 
   static String _designationKey(String label) =>
       label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
 
-  // Reservations only grow, so a prefix can resume after its last result
-  // instead of rescanning every taken number for each copy.
+  // Reservations only grow within a proposal.
   final Map<String, int> _nextNumbers = {};
 
   String _designation(String prefix) {
@@ -638,111 +615,33 @@ class _CommandBuilder {
     throw const FormatException('Nelze vygenerovat jedinečné označení.');
   }
 
-  late final _paper = _placementArea();
-
-  Rect _placementArea() {
-    final area = frameContentUnits(
-      sheet,
-      layoutFrameGeometry(
-        sheet.paperSizeMm,
-        resolveSheetFrame(_project, sheet),
-      ),
+  void _place({
+    List<Device> symbols = const [],
+    List<ContinuationMarker> markers = const [],
+    List<Wire> connections = const [],
+    Vec2? position,
+  }) {
+    final source = Sheet(
+      id: sheet.id,
+      number: sheet.number,
+      name: sheet.name,
+      devices: symbols,
+      continuations: markers,
+      wires: connections,
     );
-    return Rect.fromLTRB(
-      area.x,
-      area.y,
-      area.x + area.width,
-      area.y + area.height,
-    );
+    late final current = _snapshot;
+    final delta =
+        position ??
+        SchematicOccupancy(
+          current.sheetById(sheet.id)!,
+          ProjectResolver(current),
+        ).freePosition(source, cursor: insertionPoint);
+    if (delta == null) throw const FormatException(noSpaceMessage);
+    final added = insertSchematicObjects(source, delta);
+    commands.addAll(added);
+    devices.addAll(added.whereType<AddDevice>().map((c) => c.device));
+    wires.addAll(added.whereType<AddWire>().map((c) => c.wire));
   }
-
-  Vec2 _freePosition(Rect footprint) {
-    final occupied = _occupiedFootprints();
-    bool fits(Vec2 position) {
-      final candidate = footprint.translate(position.x, position.y);
-      return _paper.expandToInclude(candidate) == _paper &&
-          !occupied.any((existing) => existing.overlaps(candidate));
-    }
-
-    final cursor = insertionPoint?.snapped(10);
-    if (cursor != null && fits(cursor)) {
-      return cursor;
-    }
-    final firstX = ((_paper.left - footprint.left) / 10).ceil() * 10.0;
-    final firstY = ((_paper.top - footprint.top) / 10).ceil() * 10.0;
-    for (var y = firstY; y + footprint.bottom <= _paper.bottom; y += 10) {
-      for (var x = firstX; x + footprint.right <= _paper.right; x += 10) {
-        final position = Vec2(x, y);
-        if (fits(position)) return position;
-      }
-    }
-    throw const FormatException(
-      'Na listu není dost volného místa. Přidejte nový list nebo přesuňte stávající přístroje.',
-    );
-  }
-
-  // Keep the entire connected branch free, including wire bends.
-  List<Rect> _occupiedFootprints() {
-    final resolver = ProjectResolver(_snapshot);
-    final areas = {
-      for (final device in devices)
-        device.id: _deviceFootprint(device, resolver),
-      for (final marker in [
-        ...sheet.continuations,
-        ...commands.whereType<AddContinuationMarker>().map((c) => c.marker),
-      ])
-        marker.id: _markerArea.translate(marker.position.x, marker.position.y),
-    };
-    final links = <String, List<Wire>>{};
-    for (final wire in wires) {
-      (links[wire.from.ownerId] ??= []).add(wire);
-      (links[wire.to.ownerId] ??= []).add(wire);
-    }
-    final visited = <String>{};
-    final result = <Rect>[];
-    for (final entry in areas.entries) {
-      if (!visited.add(entry.key)) continue;
-      var bounds = entry.value;
-      final queue = [entry.key];
-      for (var index = 0; index < queue.length; index++) {
-        final id = queue[index];
-        if (index > 0) bounds = bounds.expandToInclude(areas[id]!);
-        for (final wire in links[id] ?? const <Wire>[]) {
-          for (final point in wire.waypoints) {
-            bounds = bounds.expandToInclude(
-              Rect.fromCircle(center: Offset(point.x, point.y), radius: 8),
-            );
-          }
-          final other =
-              wire.from.ownerId == id ? wire.to.ownerId : wire.from.ownerId;
-          if (areas.containsKey(other) && visited.add(other)) queue.add(other);
-        }
-      }
-      result.add(bounds);
-    }
-    return result;
-  }
-
-  final _captions = SchematicCaptions();
-
-  Rect _deviceFootprint(Device device, ProjectResolver resolver) {
-    if (device.symbol is TerminalSymbolSpec) {
-      // Leave space for the strip designation and the terminal number.
-      return const Rect.fromLTRB(
-        -16,
-        -25,
-        64,
-        22,
-      ).translate(device.position.x, device.position.y);
-    }
-    return placementAreas(
-      device,
-      resolver,
-      _captions,
-    ).reduce((a, b) => a.expandToInclude(b)).inflate(6);
-  }
-
-  static const _markerArea = Rect.fromLTRB(-25, -25, 125, 25);
 
   ContinuationMarker _marker(
     SymbolDefinition definition,
@@ -759,13 +658,13 @@ class _CommandBuilder {
     final key = label.trim().toLowerCase();
     var link = reuseLink ? _links[key] : null;
     if (link == null) {
-      link = ContinuationLink(id: _id('link'), label: label);
+      link = ContinuationLink(id: newId('link'), label: label);
       _links[key] = link;
       commands.add(AddContinuationLink(link));
       _reservedDesignations.add(_designationKey(label));
     }
-    final marker = ContinuationMarker(
-      id: _id('marker'),
+    return ContinuationMarker(
+      id: newId('marker'),
       linkId: link.id,
       position: position,
       glyph: definition.glyph,
@@ -774,11 +673,9 @@ class _CommandBuilder {
               ? PortSide.bottom
               : PortSide.top,
     );
-    commands.add(AddContinuationMarker(sheet.id, marker));
-    return marker;
   }
 
-  Device? insert(
+  void insert(
     DeviceKind kind, {
     String? designation,
     String rating = '',
@@ -787,13 +684,34 @@ class _CommandBuilder {
   }) {
     final definition = definitionFor(kind);
     if (definition.isLogical) {
-      _marker(
-        definition,
-        position ?? _freePosition(_markerArea),
-        designation: designation,
+      _place(
+        markers: [_marker(definition, Vec2.zero, designation: designation)],
+        position: position,
       );
-      return null;
+    } else {
+      _place(
+        symbols: [
+          _device(
+            kind,
+            Vec2.zero,
+            designation: designation,
+            rating: rating,
+            description: description,
+          ),
+        ],
+        position: position,
+      );
     }
+  }
+
+  Device _device(
+    DeviceKind kind,
+    Vec2 position, {
+    String? designation,
+    String rating = '',
+    String description = '',
+  }) {
+    final definition = definitionFor(kind);
     TerminalStrip? strip;
     String? terminalNumber;
     if (definition.isTerminal) {
@@ -815,8 +733,8 @@ class _CommandBuilder {
     final seed =
         strip == null
             ? createBuiltinComponent(
-              componentId: _id('component'),
-              deviceId: _id('device'),
+              componentId: newId('component'),
+              deviceId: newId('device'),
               kind: kind,
               designation:
                   designation ??
@@ -825,7 +743,7 @@ class _CommandBuilder {
                     sheet.structure,
                     SymbolCatalog.definitionFor(kind).prefix,
                   ),
-              position: position ?? const Vec2(0, 0),
+              position: position,
               description: [
                 description,
                 rating,
@@ -833,14 +751,13 @@ class _CommandBuilder {
             )
             : createTerminalComponent(
               kind: kind,
-              componentId: _id('component'),
-              deviceId: _id('device'),
+              componentId: newId('component'),
+              deviceId: newId('device'),
               stripId: strip.id,
               number: terminalNumber ?? _terminalNumber(strip),
-              position: position ?? Vec2.zero,
+              position: position,
               description: description,
             );
-    var device = seed.device;
     final component =
         strip != null
             ? seed.component
@@ -853,36 +770,30 @@ class _CommandBuilder {
             );
     _components.add(component);
     commands.add(AddComponent(component));
-    if (position == null) {
-      device = device.copyWith(
-        position: _freePosition(
-          _deviceFootprint(device, ProjectResolver(_snapshot)),
-        ),
-      );
-    }
-    commands.add(AddDevice(sheet.id, device));
-    devices.add(device);
-
-    _reservedDesignations.add(_designationKey((component.designation ?? '')));
-    return device;
+    _reservedDesignations.add(_designationKey(component.designation ?? ''));
+    return seed.device;
   }
 
   void motorBranch(String rating) {
-    const footprint = Rect.fromLTRB(-50, -65, 185, 460);
-    final origin = _freePosition(footprint);
-    final breaker =
-        insert(
-          DeviceKind.threePoleBreaker,
-          position: Vec2(origin.x, origin.y + 120),
-        )!;
-    final contactor =
-        insert(DeviceKind.main3, position: Vec2(origin.x, origin.y + 250))!;
-    final motor =
-        insert(
-          DeviceKind.motor,
-          position: Vec2(origin.x + 10, origin.y + 390),
-          rating: rating,
-        )!;
+    final breaker = _device(DeviceKind.threePoleBreaker, const Vec2(0, 120));
+    final contactor = _device(DeviceKind.main3, const Vec2(0, 250));
+    final motor = _device(
+      DeviceKind.motor,
+      const Vec2(10, 390),
+      rating: rating,
+    );
+    final markers = <ContinuationMarker>[];
+    final connections = <Wire>[];
+    void connect(
+      WireEndpoint from,
+      WireEndpoint to, {
+      List<Vec2> waypoints = const [],
+    }) {
+      connections.add(
+        Wire(id: newId('wire'), from: from, to: to, waypoints: waypoints),
+      );
+    }
+
     TerminalRef pin(Device device, String port) =>
         TerminalRef(deviceId: device.id, portId: port);
 
@@ -894,42 +805,30 @@ class _CommandBuilder {
     ]) {
       final supply = _marker(
         definitionFor(kind),
-        Vec2(worldPortPosition(breaker, input).x, origin.y + y),
+        Vec2(worldPortPosition(breaker, input).x, y.toDouble()),
         reuseLink: true,
       );
-      _connect(ContinuationRef(markerId: supply.id), pin(breaker, input));
-      _connect(pin(breaker, output), pin(contactor, input));
-      _connect(pin(contactor, output), pin(motor, phase));
+      markers.add(supply);
+      connect(ContinuationRef(markerId: supply.id), pin(breaker, input));
+      connect(pin(breaker, output), pin(contactor, input));
+      connect(pin(contactor, output), pin(motor, phase));
     }
     final earth = _marker(
       definitionFor(DeviceKind.earth),
-      Vec2(origin.x + 60, origin.y + 340),
+      const Vec2(60, 340),
       reuseLink: true,
     );
     final motorPe = worldPortPosition(motor, 'pe');
-    _connect(
+    connect(
       pin(motor, 'pe'),
       ContinuationRef(markerId: earth.id),
-      waypoints: [
-        Vec2(motorPe.x, origin.y + 320),
-        Vec2(earth.position.x, origin.y + 320),
-      ],
+      waypoints: [Vec2(motorPe.x, 320), Vec2(earth.position.x, 320)],
     );
-  }
-
-  void _connect(
-    WireEndpoint from,
-    WireEndpoint to, {
-    List<Vec2> waypoints = const [],
-  }) {
-    final wire = Wire(
-      id: _id('wire'),
-      from: from,
-      to: to,
-      waypoints: waypoints,
+    _place(
+      symbols: [breaker, contactor, motor],
+      markers: [...markers, earth],
+      connections: connections,
     );
-    commands.add(AddWire(sheet.id, wire));
-    wires.add(wire);
   }
 
   List<Device> get _selection {
@@ -985,189 +884,38 @@ class _CommandBuilder {
     );
   }
 
-  /// Returns the offset of the first copy. [reserved] commands are added by
-  /// the caller within the same [limit].
-  Vec2 duplicate(
-    int count, {
-    int limit = AssistantService.maxCommands,
-    int reserved = 0,
-  }) {
-    final selected = _selection;
-    final internalWires =
-        wires
-            .where(
-              (wire) =>
-                  selectedIds.contains(wire.from.ownerId) &&
-                  selectedIds.contains(wire.to.ownerId),
-            )
-            .toList();
-    if ((selected.length * 2 + internalWires.length) * count +
-            commands.length +
-            reserved >
-        limit) {
-      throw FormatException(
-        'Kopie překračují limit $limit změn. Snižte počet kopií nebo výběr.',
+  void duplicate(int count) {
+    final ids = _selection.map((d) => d.id).toSet();
+    for (var i = 0; i < count; i++) {
+      final current = _snapshot;
+      final copy = duplicateSchematicSelection(
+        current,
+        current.sheetById(sheet.id)!,
+        ids,
       );
-    }
-    final minX = selected.map((device) => device.position.x).reduce(math.min);
-    final maxX = selected.map((device) => device.position.x).reduce(math.max);
-    final spacing = maxX - minX + 160;
-    var dx = 0.0;
-    late final double firstOffset;
-    for (var copy = 1; copy <= count; copy++) {
-      final componentIds = {
-        for (final id in selected.map((d) => d.componentId).toSet())
-          id: _id('component'),
-      };
-      final ids = <String, String>{};
-      final copies = <Device>[];
-      final clones =
-          <
-            String,
-            ({
-              Component component,
-              Map<String, String> terminals,
-              Map<String, String> functions,
-            })
-          >{};
-      for (final device in selected) {
-        final id = _id('device');
-        ids[device.id] = id;
-        final component = _components.firstWhere(
-          (c) => c.id == device.componentId,
-        );
-        final cloned = clones.putIfAbsent(component.id, () {
-          final prefix =
-              device.kind == null
-                  ? 'A'
-                  : SymbolCatalog.definitionFor(device.kind!).prefix;
-          TerminalStrip? strip;
-          if (component.terminal case final terminal?) {
-            strip = _strips.where((s) => s.id == terminal.stripId).firstOrNull;
-            if (strip?.reference.context != sheet.structure) {
-              strip = _stripForInsertion();
-            }
-          }
-          final terminals = {
-            for (final t
-                in component.electrical?.terminals ?? <ComponentTerminal>[])
-              t.id: _id('terminal'),
-          };
-          final functions = {
-            for (final f
-                in component.electrical?.functions ?? <ComponentFunction>[])
-              f.id: _id('function'),
-          };
-          final clone = component.copyWith(
-            id: componentIds[component.id]!,
-            designation: null,
-            procurement: component.procurement.copyWith(
-              includedInComponentId:
-                  componentIds[component.procurement.includedInComponentId] ??
-                  component.procurement.includedInComponentId,
-            ),
-            reference:
-                strip == null
-                    ? ComponentReference(
-                      context: sheet.structure,
-                      localDesignation: nextLocalDesignation(
-                        _snapshot,
-                        sheet.structure,
-                        prefix,
-                      ),
-                    )
-                    : null,
-            terminal:
-                strip == null
-                    ? null
-                    : component.terminal!.copyWith(
-                      stripId: strip.id,
-                      number: _terminalNumber(strip),
-                    ),
-            electrical:
-                component.electrical == null
-                    ? null
-                    : ElectricalModel(
-                      terminals: [
-                        for (final t in component.electrical!.terminals)
-                          t.copyWith(id: terminals[t.id]),
-                      ],
-                      functions: [
-                        for (final f in component.electrical!.functions)
-                          f.copyWith(
-                            id: functions[f.id],
-                            terminalIds:
-                                f.terminalIds
-                                    .map((t) => terminals[t]!)
-                                    .toList(),
-                          ),
-                      ],
-                    ),
-          );
-          commands.add(AddComponent(clone));
-          _components.add(clone);
-          _reservedDesignations.add(
-            _designationKey(ProjectResolver(_snapshot).fullDesignation(clone)),
-          );
-          return (component: clone, terminals: terminals, functions: functions);
-        });
-        final symbol = switch (device.symbol) {
-          TerminalSymbolSpec s => s.copyWith(
-            terminalId: cloned.terminals[s.terminalId]!,
-          ),
-          BuiltinSymbolSpec s => BuiltinSymbolSpec(
-            kind: s.kind,
-            bindings: s.bindings.map(
-              (k, v) => MapEntry(k, cloned.terminals[v]!),
-            ),
-          ),
-          PortBlockSpec s => s.copyWith(
-            ports: [
-              for (final p in s.ports)
-                p.copyWith(terminalId: cloned.terminals[p.terminalId]),
-            ],
-          ),
-        };
-        copies.add(
-          device.copyWith(
-            id: id,
-            componentId: cloned.component.id,
-            functionId: cloned.functions[device.functionId],
-            symbol: symbol,
-          ),
+      if (commands.length + copy.length > AssistantService.maxCommands) {
+        throw const FormatException(
+          'Kopie překračují limit ${AssistantService.maxCommands} změn. Snižte počet kopií nebo výběr.',
         );
       }
-      final occupied = SchematicOccupancy(
-        sheet.copyWith(devices: devices),
-        ProjectResolver(_snapshot),
-      );
-      dx = occupied.freeOffsetToRight(copies, dx + spacing);
-      if (copy == 1) firstOffset = dx;
-      for (final device in copies) {
-        final clone = device.copyWith(position: device.position + Vec2(dx, 0));
-        commands.add(AddDevice(sheet.id, clone));
-        devices.add(clone);
-      }
-      for (final wire in internalWires) {
-        final clone = Wire(
-          id: _id('wire'),
-          from: TerminalRef(
-            deviceId: ids[wire.from.ownerId]!,
-            portId: (wire.from as TerminalRef).portId,
-          ),
-          to: TerminalRef(
-            deviceId: ids[wire.to.ownerId]!,
-            portId: (wire.to as TerminalRef).portId,
-          ),
-          waypoints:
-              wire.waypoints
-                  .map((point) => Vec2(point.x + dx, point.y))
-                  .toList(),
-        );
-        commands.add(AddWire(sheet.id, clone));
-        wires.add(clone);
+      commands.addAll(copy);
+      for (final command in copy) {
+        switch (command) {
+          case AddDevice():
+            devices.add(command.device);
+          case AddComponent():
+            _components.add(command.component);
+            _reservedDesignations.add(
+              _designationKey(command.component.designation ?? ''),
+            );
+          case AddTerminalStrip():
+            _strips.add(command.strip);
+          case AddWire():
+            wires.add(command.wire);
+          default:
+            break;
+        }
       }
     }
-    return Vec2(firstOffset, 0);
   }
 }

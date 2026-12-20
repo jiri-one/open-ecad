@@ -129,13 +129,26 @@ kvality návrhů. Současný adaptér prokazuje cestu od zadání k vratné úpr
 Výchozí označení generuje společný alokátor v rámci struktury nového kusu.
 Jednoduché staré `X1` a `-X1` rezervují pro automatické číslování v prázdné
 struktuře totéž číslo. Staré neprůhledné označení se při otevření neparsuje ani
-nepřepisuje; převod do struktury vyžaduje výslovnou editaci. Automatické vložení hledá místo uvnitř pracovní části listu,
-rezervuje rozměry symbolů a přibližné rozměry popisků. Propojenou skupinu bere
-konzervativně jako jeden obdélník. Zaplněný list vyvolá zprávu místo vložení mimo
-výkres; nejde o obecný optimalizátor rozložení ani trasování. Ruční duplikace
-výběru kopíruje podle stejných pravidel, včetně vodičů uvnitř výběru a společného
-posunu grafiky. Omezuje ji jen velikost transakce jádra (1000 příkazů), nikoli
-limit 100 změn pro návrh asistenta.
+nepřepisuje. Převod do struktury vyžaduje výslovnou editaci.
+
+Plátno, SVG a PDF používají společné rozložení `SchematicLayout`. Rezervuje
+tělesa značek, ramena rohů a jednotlivé úseky ručních i automatických vodičů.
+Kolem nich umístí čísla vývodů, popisky a odkazy. Při kolizi zkusí volnou
+stranu nebo nejbližší volnou výšku. Rozložení se ukládá pro danou verzi celého
+projektu, protože i změna komponenty nebo výskytu na jiném listu mění texty.
+
+Editor i asistent používají `SchematicOccupancy`. Automatické vložení vyzkouší
+polohu kurzoru a pak body mřížky po řádcích uvnitř pracovní části listu.
+Započítá i objekty a spoje z předchozích kroků návrhu. Pro každou volnou
+polohu spočítá `AutoConnect.wires` na dotčeném listu. Výsledek musí přesně
+odpovídat původním spojům a vnitřním spojům vkládané skupiny včetně ID
+a obou konců každého vodiče. Návrh i výslednou transakci ověří jádro
+nad celým projektem. Když místo nelze najít, projekt zůstane beze změny.
+
+Duplikace používá stejný výběr a přidělení nových ID jako kopírování a vložení.
+Společně posune i grafiku, spojovací rohy a lomové body vnitřních vodičů.
+Systémovou schránku nečte ani nemění. Pro ruční duplikaci platí limit jádra
+1000 příkazů na transakci, pro návrh asistenta 100 příkazů.
 
 CLI umí tentýž příkazový protokol bez GUI. Příklad obálky:
 
