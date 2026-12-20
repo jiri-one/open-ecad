@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod contacts;
+
 use flate2::{Compression, write::DeflateEncoder};
 use rawzip::{CompressionMethod, ZipArchiveWriter};
 use serde_json::{Value, json};
@@ -209,9 +211,13 @@ fn macro_package(source: &str) -> Vec<u8> {
 }
 
 fn contacts(body: &str) -> Value {
+    contact_view(1, body)
+}
+
+fn contact_view(function_type: u32, body: &str) -> Value {
     let source = format!(
         r#"<TestPxfRoot Type="WindowMacro" Name="Test">
-        <MacroVariant MacroFuncType="1" VariantId="0" ReferencePoint="1/2">
+        <MacroVariant MacroFuncType="{function_type}" VariantId="0" ReferencePoint="1/2">
         <ESymLib ID="s" Name="SPECIAL"/><ESymLib ID="i" Name="IEC_symbol"/>
         {body}</MacroVariant></TestPxfRoot>"#
     );
@@ -236,7 +242,8 @@ fn ambiguous_contacts_do_not_invent_pins() {
 
 #[test]
 fn contact_logic_distinguishes_unnamed_pins_from_absent_pins() {
-    let drawing = contacts(
+    let drawing = contact_view(
+        4,
         r#"
         <O17 A1261="s" A1262="17" A185="" A194="X"><S61x183 A1061="1"/></O17>
         <O17 A1261="s" A1262="17"><S61x183 A1061="0"/></O17>

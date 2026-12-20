@@ -51,7 +51,7 @@ uses the following files under `native/import/src/`.
 | `archive.rs`, `edz.rs` | `crates/openecraft-edz/src/archive.rs` |
 | `xml.rs` | `crates/openecraft-edz/src/archive.rs` and `crates/openecraft-base/src/charset.rs` |
 | `parts_xml.rs` | `crates/openecraft-parts/src/`, Git blob `7430505c8a45633c830f584e417322f8a37f1ef7`, lines 31–93, 166–224, 360–367, 458–484, 595–634 |
-| `ema.rs` | `crates/openecraft-model/src/symlib/ema.rs` and `crates/openecraft-model/src/symlib/ema/contact.rs` |
+| `ema.rs`, `ema/contact.rs` | `crates/openecraft-model/src/symlib/ema.rs` and `crates/openecraft-model/src/symlib/ema/contact.rs` |
 
 The desktop converter uses MIT-licensed crates and the Apache-2.0 libraries
 `sevenz-rust2` and `lzma-rust2`. The Unicode data in `unicode-ident` also
