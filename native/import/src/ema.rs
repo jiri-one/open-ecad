@@ -61,7 +61,18 @@ enum Primitive {
     Connection {
         at: P,
         name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        label_side: Option<LabelSide>,
     },
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum LabelSide {
+    Left,
+    Right,
+    Above,
+    Below,
 }
 
 #[derive(Serialize, Clone, Copy, Default)]
@@ -172,6 +183,54 @@ struct Drawing<'a, 'input> {
     variant: Variant,
 }
 
+fn is_pin_field(el: Node<'_, '_>) -> bool {
+    el.tag_name().name() == "S53x5"
+        && matches!(el.attribute("A771"), Some("20036" | "20038" | "20028"))
+}
+
+fn label_side(field: Node<'_, '_>, f: Frame) -> Option<LabelSide> {
+    if field.attribute("A406") == Some("1") || field.attribute("A771") != Some("20036") {
+        return None;
+    }
+    let d = f.vector(xy(field.attribute("A501")?)?);
+    if d.x.abs() < 0.01 && d.y.abs() < 0.01 {
+        return None;
+    }
+    Some(if d.x.abs() >= d.y.abs() {
+        if d.x > 0. {
+            LabelSide::Right
+        } else {
+            LabelSide::Left
+        }
+    } else if d.y > 0. {
+        LabelSide::Below
+    } else {
+        LabelSide::Above
+    })
+}
+
+fn stored_property<'a>(field: Node<'a, '_>) -> Option<&'a str> {
+    let id = field.attribute("A771")?;
+    let sub = field.attribute("A772").unwrap_or("0");
+    let key = if sub == "0" {
+        format!("P{id}")
+    } else {
+        format!("P{id}_{sub}")
+    };
+    child(field.parent_element()?, "P11")?.attribute(key.as_str())
+}
+
+fn charge_node(el: Node<'_, '_>, depth: usize, budget: &mut Budget) -> Result<()> {
+    if depth > 64 {
+        return Err(Error::LimitExceeded);
+    }
+    budget.charge(96)?;
+    for attr in el.attributes() {
+        budget.charge(attr.value().len())?;
+    }
+    Ok(())
+}
+
 impl Drawing<'_, '_> {
     fn walk(
         &mut self,
@@ -180,16 +239,10 @@ impl Drawing<'_, '_> {
         depth: usize,
         budget: &mut Budget,
     ) -> Result<()> {
-        if depth > 64 {
-            return Err(Error::LimitExceeded);
-        }
-        budget.charge(96)?;
-        for attr in el.attributes() {
-            budget.charge(attr.value().len())?;
-        }
+        charge_node(el, depth, budget)?;
         let tag = el.tag_name().name();
         let f = frame.local(el).ok_or(Error::InvalidMacro)?.checked()?;
-        match tag {
+        let pins = match tag {
             "O5" | "ESymLib" | "O76" | "O6" | "O14" | "ExternalFile" | "S40x1201" | "S61x183" => {
                 return Ok(());
             }
@@ -204,8 +257,12 @@ impl Drawing<'_, '_> {
                 }
                 return Ok(());
             }
-            "O17" => self.connection(el, f, budget)?,
-            "O26" | "O4" | "MacroVariant" => (),
+            "O17" => {
+                let first = self.variant.primitives.len();
+                self.connection(el, f, budget)?;
+                first..self.variant.primitives.len()
+            }
+            "O26" | "O4" | "MacroVariant" => 0..0,
             "O37" => {
                 for g in el
                     .children()
@@ -218,9 +275,21 @@ impl Drawing<'_, '_> {
             name if name.starts_with('P') => return Ok(()),
             _ if el.attribute("A406") == Some("1") => return Ok(()),
             _ => return self.graphic(el, f, budget),
-        }
+        };
         for g in el.children().filter(Node::is_element) {
-            self.walk(g, f, depth + 1, budget)?;
+            if pins.is_empty() || !is_pin_field(g) {
+                self.walk(g, f, depth + 1, budget)?;
+                continue;
+            }
+            // Drawing the designation as text would duplicate the pin label.
+            charge_node(g, depth + 1, budget)?;
+            if let Some(side) = label_side(g, f) {
+                for pin in &mut self.variant.primitives[pins.clone()] {
+                    if let Primitive::Connection { label_side, .. } = pin {
+                        *label_side = Some(side);
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -304,42 +373,56 @@ impl Drawing<'_, '_> {
                 });
             }
             "S30x5" | "O30" | "O83" | "S53x5" => {
-                let raw = el.attribute("A511").or_else(|| {
+                let label = is_pin_field(el);
+                let stored = el
+                    .attribute("A511")
+                    .filter(|_| !label)
+                    .or_else(|| stored_property(el));
+                let id = el.attribute("A771");
+                let raw = stored.or_else(|| {
                     let owner = el.parent_element()?;
-                    let id = el.attribute("A771")?;
                     let sub = el.attribute("A772").unwrap_or("0");
-                    let key = if sub == "0" {
-                        format!("P{id}")
-                    } else {
-                        format!("P{id}_{sub}")
-                    };
-                    child(owner, "P11")
-                        .and_then(|n| n.attribute(key.as_str()))
-                        .or_else(|| match id {
-                            "20038" => owner.attribute("A185"),
-                            "20039" => owner.attribute("A186"),
-                            _ => None,
-                        })
+                    match (id?, sub) {
+                        ("20038", "0") => owner.attribute("A185"),
+                        ("20028", _) => owner
+                            .attribute("A185")?
+                            .split(';')
+                            .nth(sub.parse::<usize>().ok()?.checked_sub(1)?),
+                        ("20039", _) => owner.attribute("A186"),
+                        _ => None,
+                    }
                 });
-                let Some(raw) = raw else {
+                let pos = match (raw, label) {
+                    (None, _) => None,
+                    (_, true) => el.attribute("A501").and_then(xy),
+                    (_, false) => Some(point("A501")?),
+                };
+                let (Some(raw), Some(at)) = (raw, pos) else {
                     self.variant.unresolved += 1;
                     return Ok(());
                 };
                 budget.charge(raw.len())?;
+                let mut text = display_text(raw);
+                if stored.is_none() && id == Some("20038") {
+                    text = text.replace(';', "\n");
+                }
+                if label && text.trim().is_empty() {
+                    return Ok(());
+                }
                 let style = child(el, "S54x505");
                 let field = |key| style.and_then(|s| s.attribute(key));
                 let size = field("A961")
                     .and_then(number)
                     .filter(|v| *v > 0.)
-                    .unwrap_or(2.5);
+                    .unwrap_or(if label { 2. } else { 2.5 });
                 let angle = field("A962").and_then(number).unwrap_or_default();
                 let axis = f.x * angle.cos() + f.y * angle.sin();
                 let alignment = field("A966")
                     .and_then(|s| s.parse().ok())
                     .unwrap_or_default();
                 prims.push(Primitive::Text {
-                    at: f.at(point("A501")?),
-                    text: display_text(raw),
+                    at: f.at(at),
+                    text,
                     size,
                     angle: axis.y.atan2(axis.x),
                     alignment,

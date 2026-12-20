@@ -326,8 +326,10 @@ uvnitř archivu. Každý obrázek se přenese jednou v Base64. Před vykreslení
 bude nutné ověřit jeho formát a rozměry. Souřadnice jsou v mm, osa y směřuje
 dolů. U artiklu je počátek vlevo nahoře v čelním pohledu, u makra v referenčním
 bodě varianty. Eliptický oblouk vyjadřuje `center + axisX·cos(t) + axisY·sin(t)`
-od `start` po `start + sweep` v radiánech. Počet nerozpoznaných prvků udává
-`unresolved`. Služba dekóduje odpověď do typovaných objektů v jiném izolátu.
+od `start` po `start + sweep` v radiánech. Vývod `connection` může mít pole
+`labelSide` se stranou popisku po transformaci (`left`, `right`, `above` nebo
+`below`). Počet nerozpoznaných prvků udává `unresolved`. Služba dekóduje
+odpověď do typovaných objektů v jiném izolátu.
 
 Po dokončení modelu přístrojů a artiklů vytvoří samostatný adaptér z těchto
 objektů návrh změn katalogu. Podle výrobce, čísla artiklu a varianty vyhledá

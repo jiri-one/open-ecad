@@ -152,8 +152,19 @@ final class EdzText extends EdzPrimitive {
   final int alignment;
 }
 
+enum EdzLabelSide { left, right, above, below }
+
 final class EdzPin extends EdzPrimitive {
-  EdzPin._(_Json json) : at = _point(json['at']), name = json['name'] as String;
+  EdzPin._(_Json json)
+    : at = _point(json['at']),
+      name = json['name'] as String,
+      labelSide = switch (json['labelSide']) {
+        null => null,
+        final String side => EdzLabelSide.values.byName(side),
+        _ => throw const FormatException(),
+      };
+
   final EdzPoint at;
   final String name;
+  final EdzLabelSide? labelSide;
 }

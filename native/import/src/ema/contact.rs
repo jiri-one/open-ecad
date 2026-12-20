@@ -192,9 +192,11 @@ impl Drawing<'_, '_> {
         } else {
             format!("{plug}.{label}")
         };
-        self.variant
-            .primitives
-            .push(Primitive::Connection { at, name });
+        self.variant.primitives.push(Primitive::Connection {
+            at,
+            name,
+            label_side: None,
+        });
         Ok(())
     }
 }

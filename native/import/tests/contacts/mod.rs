@@ -231,3 +231,102 @@ fn plug_contact_requires_the_overview_representation() {
         check(view, &[(source.into(), expected)]);
     }
 }
+
+#[test]
+fn pin_fields_belong_to_their_own_contact() {
+    let drawing = super::contacts(
+        r#"
+        <O17 A1261="s" A1262="17" A1263="0" A185="K">
+          <S61x183 A1061="1"/><S53x5 A771="20036" A501="1/2"/>
+        </O17>
+        <O17 A1261="s" A1262="17" A1263="1" A185="L">
+          <S61x183 A1061="1"/><S53x5 A771="20038" A501="-3/1"/>
+          <S53x5 A771="20028" A772="1" A501="1/3"/>
+        </O17>
+        <O17 A1261="s" A1262="22" A1263="0" A185="M;M">
+          <S40x1201 A762="3/4"><S39x761 A751="0" A752="1" A753="-1" A754="0"/></S40x1201>
+          <P11 P20036="duplicate" P20038="duplicate" P20028_1="duplicate"/>
+          <S53x5 A771="20036" A501="1/2"/>
+          <S53x5 A771="20036" A501="0/-1" A406="1"/>
+          <S53x5 A771="20038" A501="2/0"/><S53x5 A771="20028" A772="1" A501="2/0"/>
+        </O17>"#,
+    );
+    assert_eq!(drawing["unresolved"], 0);
+    assert_eq!(
+        drawing["primitives"],
+        json!([
+            {"kind":"connection","name":"K","at":{"x":-1.0,"y":-2.0},"labelSide":"above"},
+            {"kind":"connection","name":"L","at":{"x":-5.0,"y":2.0}},
+            {"kind":"connection","name":"M","at":{"x":-2.0,"y":-2.0},"labelSide":"left"},
+            {"kind":"connection","name":"M","at":{"x":4.0,"y":-2.0},"labelSide":"left"}
+        ])
+    );
+}
+
+#[test]
+fn pin_field_positions_use_the_dominant_axis() {
+    for (pos, side) in [
+        ("1/1", Some("right")),
+        ("-1/1", Some("left")),
+        ("1/-2", Some("below")),
+        ("0/0.01", Some("above")),
+        ("0.009/-0.009", None),
+        ("bad", None),
+    ] {
+        let drawing = super::contacts(&format!(
+            r#"
+            <O17 A1261="i" A1381="300" A185="K">
+              <S61x183 A1061="1"/><S53x5 A771="20036" A501="{pos}"/>
+            </O17>"#
+        ));
+        assert_eq!(drawing["unresolved"], 0, "{pos}");
+        let objects = drawing["primitives"].as_array().unwrap();
+        assert_eq!(objects.len(), 1);
+        assert_eq!(
+            objects[0].get("labelSide"),
+            side.map(|s| json!(s)).as_ref(),
+            "{pos}"
+        );
+    }
+}
+
+#[test]
+fn pin_fields_without_own_pins_keep_their_text() {
+    let drawing = super::contacts(
+        r#"
+        <O17 A1261="s" A1262="17" A1263="0" A185="K"><S61x183 A1061="1"/></O17>
+        <O17 A1261="s" A1262="14"><S61x183 A1061="0"/>
+          <P11 P20036="A" P20038="B" P20028_1="C"/>
+          <S53x5 A771="20036" A501="1/2"/><S53x5 A771="20038" A501="2/2"/>
+          <S53x5 A771="20028" A772="1" A501="3/2"/>
+        </O17>
+        <O26 A185="D;E"><S53x5 A771="20038" A501="4/2"/>
+          <S53x5 A771="20028" A772="2" A501="5/2"/>
+        </O26>"#,
+    );
+    assert_eq!(drawing["unresolved"], 0);
+    let objects = drawing["primitives"].as_array().unwrap();
+    assert_eq!(
+        objects[0],
+        json!({"kind":"connection","name":"K","at":{"x":-1.0,"y":-2.0}})
+    );
+    assert_eq!(objects.len(), 6);
+    for (i, text) in ["A", "B", "C", "D\nE", "E"].into_iter().enumerate() {
+        let object = &objects[i + 1];
+        assert_eq!(object["kind"], "text");
+        assert_eq!(object["text"], text);
+        assert_eq!(object["at"], json!({"x":i as f64,"y":0.0}));
+    }
+}
+
+#[test]
+fn pin_fields_without_pins_or_values_are_unresolved() {
+    for id in ["20036", "20038", "20028"] {
+        let drawing = super::contacts(&format!(
+            r#"<O17 A1261="s" A1262="14">
+            <S61x183 A1061="0"/><S53x5 A771="{id}" A501="1/2"/></O17>"#
+        ));
+        assert_eq!(drawing["unresolved"], 1, "{id}");
+        assert_eq!(drawing["primitives"], json!([]));
+    }
+}
