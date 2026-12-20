@@ -1758,11 +1758,11 @@ class EditorController extends ChangeNotifier {
       }
       if (!_isCurrentDocument(generation + 1)) return false;
       _resetDocumentView();
-      if (importPdf && importer.warnings.isNotEmpty) {
-        final warnings = importer.warnings.join('\n\n');
+      if (importPdf && importer.warningMessages.isNotEmpty) {
+        final warnings = List.of(importer.warningMessages);
         conversation.add(
           ConversationEntry.localized(
-            () => warnings,
+            () => warnings.map((render) => render()).join('\n\n'),
             detail: () => l10n.pdfImportReport,
           ),
         );

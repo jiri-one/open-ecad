@@ -10,17 +10,22 @@ import 'pdf_conversion.dart';
 
 class PdfConversionException extends FormatException {
   PdfConversionException(String path, this.detail)
-    : super(switch (RegExp(
-        r'^import_pdf_code=(\w+)',
-        multiLine: true,
-      ).firstMatch(detail)?[1]) {
-        'invalidPdf' => l10n.invalidPdf,
-        'emptyPdf' => l10n.emptyPdf,
-        'encryptedPdf' => l10n.encryptedPdf,
-        _ => l10n.pdfConversionFailed,
-      }, path);
+    : _code =
+          RegExp(
+            r'^import_pdf_code=(\w+)',
+            multiLine: true,
+          ).firstMatch(detail)?[1],
+      super('', path);
 
+  final String? _code;
   final String detail;
+  @override
+  String get message => switch (_code) {
+    'invalidPdf' => l10n.invalidPdf,
+    'emptyPdf' => l10n.emptyPdf,
+    'encryptedPdf' => l10n.encryptedPdf,
+    _ => l10n.pdfConversionFailed,
+  };
 }
 
 Future<PdfConversion> convertPdfToProject(
@@ -35,7 +40,9 @@ Future<PdfConversion> convertPdfToProject(
     development: !kReleaseMode,
   );
   if (script == null) {
-    throw FormatException(l10n.pdfConverterIsNotInstalledSeeDocs);
+    throw LocalizedFormatException(
+      () => l10n.pdfConverterIsNotInstalledSeeDocs,
+    );
   }
   final root = script.parent.parent;
   final localPython = File(
@@ -68,7 +75,7 @@ Future<PdfConversion> convertPdfToProject(
       const Duration(minutes: 10),
       onTimeout: () {
         process.kill(ProcessSignal.sigkill);
-        throw FormatException(l10n.pdfConversionTimedOut);
+        throw LocalizedFormatException(() => l10n.pdfConversionTimedOut);
       },
     );
     await stdoutDone;
@@ -78,54 +85,16 @@ Future<PdfConversion> convertPdfToProject(
     }
     if (!await output.exists() ||
         await output.length() > ProjectLimits.maxFileBytes) {
-      throw FormatException(l10n.theConverterDidNotProduceAProject);
+      throw LocalizedFormatException(
+        () => l10n.theConverterDidNotProduceAProject,
+      );
     }
     final metadata =
         jsonDecode(await report.readAsString()) as Map<String, dynamic>;
     final warnings =
         (metadata['warnings'] as List<dynamic>).map((dynamic value) {
           final warning = value as Map<String, dynamic>;
-          if (warning['code'] == 'fontSubstitution') {
-            return l10n.notoSansReplacesAFontFromThe;
-          }
-          final message = switch (warning['code']) {
-            'strokeOnlyText' => l10n.pdfStrokeOnlyText,
-            'verticalWriting' => l10n.pdfVerticalWriting,
-            'bidiText' => l10n.pdfBidiText,
-            'unmappedTextCharacters' => l10n.pdfUnmappedTextCharacters,
-            'controlCharacters' => l10n.pdfControlCharacters,
-            'nonBmpText' => l10n.pdfNonBmpText,
-            'textSplit' => l10n.pdfTextSplit,
-            'degenerateText' => l10n.pdfDegenerateText,
-            'clipping' => l10n.pdfClipping,
-            'transparencyGroups' => l10n.pdfTransparencyGroups,
-            'mixedLineCaps' => l10n.pdfMixedLineCaps,
-            'dashPhase' => l10n.pdfDashPhase,
-            'dashInvalid' => l10n.pdfDashInvalid,
-            'dashClamped' => l10n.pdfDashClamped,
-            'strokeWidthClamped' => l10n.pdfStrokeWidthClamped,
-            'pathSplit' => l10n.pdfPathSplit,
-            'pathTooLong' => l10n.pdfPathTooLong,
-            'coordinateOutOfRange' => l10n.pdfCoordinateOutOfRange,
-            'fillStrokeSplit' => l10n.pdfFillStrokeSplit,
-            'unsupportedPaint' => l10n.pdfUnsupportedPaint,
-            'shadingResources' => l10n.pdfShadingResources,
-            'imageMask' => l10n.pdfImageMask,
-            'inlineImage' => l10n.pdfInlineImage,
-            'imageUnreadable' => l10n.pdfImageUnreadable,
-            'imageTooLarge' => l10n.pdfImageTooLarge,
-            'imageSkewed' => l10n.pdfImageSkewed,
-            'imageMirrored' => l10n.pdfImageMirrored,
-            'imageMaskIgnored' => l10n.pdfImageMaskIgnored,
-            'imageOrder' => l10n.pdfImageOrder,
-            'layers' => l10n.pdfLayers,
-            'pageRotation' => l10n.pdfPageRotation,
-            'pymupdfVersion' => l10n.pdfPymupdfVersion,
-            'mupdfWarnings' => l10n.pdfMupdfWarnings,
-            'unsupportedOperations' => l10n.pdfUnsupportedOperations,
-            _ => l10n.pdfWarning,
-          };
-          return '$message (${warning['count']})';
+          return pdfWarning(warning['code'] as String, warning['count'] as int);
         }).toList();
     final typeNote = sheetTypeImportNote(metadata['sheetTypes']);
     return PdfConversion(
@@ -135,10 +104,12 @@ Future<PdfConversion> convertPdfToProject(
               ?.whereType<int>()
               .toSet() ??
           const {},
-      warnings: [...warnings, if (typeNote != null) typeNote],
+      warningMessages: [...warnings, if (typeNote != null) typeNote],
     );
   } on ProcessException {
-    throw FormatException(l10n.pythonIsUnavailableForPdfConversionSee);
+    throw LocalizedFormatException(
+      () => l10n.pythonIsUnavailableForPdfConversionSee,
+    );
   } finally {
     await temporary.delete(recursive: true);
   }

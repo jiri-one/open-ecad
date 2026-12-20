@@ -152,7 +152,7 @@ void main() {
 
   test(
     'PDF import preserves bookmark titles even when they look generated',
-    () {
+    () async {
       Languages.current = 'cs';
       final input = EcadProject(
         id: 'pdf',
@@ -162,9 +162,13 @@ void main() {
             Sheet(id: 's$n', name: 'Page $n', number: '$n', sourcePage: n),
         ],
       );
-      final result = decodeImportedPdf(
-        PdfConversion(jsonEncode(input.toJson()), generatedPageNames: {2}),
+      final converted = PdfConversion(
+        jsonEncode(input.toJson()),
+        generatedPageNames: {2},
+        warningMessages: [pdfWarning('textSplit', 2)],
       );
+      final result = await computeLocalized(decodeImportedPdf, converted);
+      expect(converted.warnings, ['${l10n.pdfTextSplit} (2)']);
       expect(result.pages.map((s) => s.name), ['Page 1', 'Strana 2']);
       expect(result.description, contains('Grafika z PDF'));
       expect(

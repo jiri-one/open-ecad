@@ -41,6 +41,22 @@ void main() {
     development: development,
   );
 
+  test(
+    'stored PDF errors follow the interface and retain their original detail',
+    () {
+      final language = Languages.current;
+      addTearDown(() => Languages.current = language);
+      const detail = 'import_pdf_code=invalidPdf';
+      final error = PdfConversionException('sample.pdf', detail);
+      for (final language in ['en', 'cs']) {
+        Languages.current = language;
+        expect(errorText(error), l10n.invalidPdf);
+        expect(error.source, 'sample.pdf');
+        expect(error.detail, detail);
+      }
+    },
+  );
+
   test('the application directory is preferred to the working directory', () {
     final bundled = install('app');
     install('work');
