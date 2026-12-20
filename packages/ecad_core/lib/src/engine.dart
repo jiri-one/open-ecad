@@ -202,6 +202,7 @@ class _Draft {
   late final _links = _Items(_project.continuationLinks, (v) => v.id);
   late final _strips = _Items(_project.terminalStrips, (v) => v.id);
   late final _layouts = _Items(_project.mountingLayouts, (v) => v.id);
+  late final _profiles = _Items(_project.sheetProfiles, (v) => v.id);
   late final _sheetTemplates = _Items(_project.sheetTemplates, (v) => v.id);
   late final _frameTemplates = _Items(_project.frameTemplates, (v) => v.id);
   String? _documentLanguage;
@@ -224,6 +225,7 @@ class _Draft {
     name: _name,
     sections: _sections,
     pageSeparator: _pageSeparator,
+    sheetProfiles: _profiles.toList(),
     sheetTemplates: _sheetTemplates.toList(),
     frameTemplates: _frameTemplates.toList(),
     defaultFrame: _defaultFrame,
@@ -253,6 +255,22 @@ class _Draft {
 
   void apply(EcadCommand command) {
     switch (command) {
+      case DefineSheetProfile():
+        final profile = command.profile;
+        if (_profiles.contains(profile.id)) {
+          _replace(_profiles, profile, profile.id);
+        } else {
+          _add(_profiles, profile, profile.id);
+        }
+      case DeleteSheetProfile():
+        _remove(_profiles, command.profileId);
+        _flushSheets();
+        for (final (i, sheet) in _pages.indexed) {
+          if (sheet.profileId == command.profileId)
+            _pages[i] = sheet.copyWith(profileId: '');
+        }
+      case AssignSheetProfile():
+        _sheet(command.sheetId).profileId = command.profileId;
       case AddSheetTemplate():
         _add(_sheetTemplates, command.template, command.template.id);
       case DeleteSheetTemplate():
@@ -739,6 +757,7 @@ class _SheetDraft {
   final bool _batch;
   String? name;
   SheetType? type;
+  String? profileId;
   FrameChoice? frame;
   Map<String, String>? documentFields;
   _Items<Device>? _devices;
@@ -763,6 +782,7 @@ class _SheetDraft {
 
   Sheet build() => _sheet.copyWith(
     locked: locked,
+    profileId: profileId,
     number: number,
     name: name,
     type: type,

@@ -1716,6 +1716,12 @@ class EditorController extends ChangeNotifier {
     try {
       final source = template.sheet;
       final commands = <EcadCommand>[];
+      final profile = template.content.profileOf(source);
+      if (source.profileId.isNotEmpty &&
+          profile != null &&
+          !project.sheetProfiles.any((p) => p.id == profile.id)) {
+        commands.add(DefineSheetProfile(profile));
+      }
       var choice = source.frame;
       final frame = resolveSheetFrame(template.content, source)?.template;
       if (frame != null) {

@@ -525,5 +525,7 @@
   "templateFormPortrait": "Formulář · A4 na výšku",
   "templateDiagramLandscape": "Schéma · A3 na šířku",
   "invalidSheetDocument": "Vyberte dokument s platným názvem o velikosti nejvýše 16 MiB.",
-  "schemaSheetDocument": "přiložený dokument"
+  "schemaSheetDocument": "přiložený dokument",
+  "invalidSheetProfile": "Zvolte jedinečný název typu a odpovídající základní typ. List určený jen pro grafiku nemůže obsahovat elektrické objekty.",
+  "schemaSheetProfile": "vlastní typ listu"
 }

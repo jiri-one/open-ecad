@@ -2916,5 +2916,13 @@
   "sheetDocumentAdded": "Document inserted as sheet",
   "sheetDocumentReplaced": "Attached document replaced",
   "documentFiles": "Documents",
-  "deleteSheetDocumentWarning": "Deleting the sheet also deletes the attached document from this project."
+  "deleteSheetDocumentWarning": "Deleting the sheet also deletes the attached document from this project.",
+  "editSheetProfile": "Custom sheet type…",
+  "sheetProfileChanged": "Sheet type settings changed",
+  "sheetProfileNew": "Create a new type",
+  "sheetProfileTitle": "Type name",
+  "sheetProfileAnalysis": "Include in electrical checks and nets",
+  "sheetProfileGraphics": "Allow graphics only",
+  "sheetProfileScope": "Changing a type updates all sheets that use it. Removing it restores their base type.",
+  "sheetProfileRemove": "Remove type from project"
 }

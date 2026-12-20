@@ -40,6 +40,9 @@ abstract final class SheetTemplates {
         id: newId('template'),
         name: name.trim(),
         documentLanguage: project.documentLanguage,
+        sheetProfiles: [
+          if (project.profileOf(sheet) case final profile?) profile,
+        ],
         defaultFrame: const FrameChoice.none(),
         frameTemplates: [if (frame != null) frame.template],
         pages: [

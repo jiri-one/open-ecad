@@ -540,7 +540,10 @@ class ProjectQueries {
           mode: _resolver.links[marker.linkId]!.mode,
           flow: marker.flow,
           wired: _wired.contains(ContinuationRef(markerId: id)),
-          netId: _nets.ids[ElectricalNode.link(marker.linkId)],
+          netId:
+              _project.analyses(item.sheet)
+                  ? _nets.ids[ElectricalNode.link(marker.linkId)]
+                  : null,
         );
       }),
     );

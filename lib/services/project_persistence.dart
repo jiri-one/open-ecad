@@ -300,6 +300,10 @@ bool _largeProject(EcadProject project, [_ProjectEstimate? total]) {
   for (final template in project.sheetTemplates) {
     if (_largeProject(template.content, estimate)) return true;
   }
+  for (final profile in project.sheetProfiles) {
+    estimate.json(profile.toJson());
+    if (estimate.large) return true;
+  }
   for (final section in project.sections) {
     estimate.json(section.toJson());
     if (estimate.large) return true;

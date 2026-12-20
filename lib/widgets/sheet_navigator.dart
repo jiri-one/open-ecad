@@ -270,7 +270,7 @@ class _SheetNavigatorState extends State<SheetNavigator> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 12),
       selected: doc == widget.controller && sheet.id == doc.activeSheetId,
       leading: Tooltip(
-        message: sheet.type.label,
+        message: doc.project.typeLabel(sheet),
         child: Icon(
           sheet.locked ? Icons.lock_outline : sheetTypeIcon(sheet.type),
           size: 16,

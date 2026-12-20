@@ -450,6 +450,47 @@ SheetType jsonSheetType(
   throw EcadException(Msg.unknownSheetType(name), code: 'invalid_schema');
 }
 
+extension ElectricalSheetType on SheetType {
+  bool get electrical =>
+      this == SheetType.multiLine || this == SheetType.singleLine;
+}
+
+class SheetProfile {
+  const SheetProfile({
+    required this.id,
+    required this.name,
+    required this.base,
+    required this.analysed,
+    this.graphicsOnly = false,
+  });
+  final String id, name;
+  final SheetType base;
+  final bool analysed, graphicsOnly;
+
+  factory SheetProfile.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaSheetProfile,
+      allowed: const {'id', 'name', 'base', 'analysed', 'graphicsOnly'},
+    );
+    return SheetProfile(
+      id: jsonString(map, 'id', max: 128),
+      name: jsonString(map, 'name'),
+      base: jsonEnum(map, 'base', SheetType.values),
+      analysed: jsonBool(map, 'analysed'),
+      graphicsOnly: jsonBool(map, 'graphicsOnly', fallback: false),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'base': base.name,
+    'analysed': analysed,
+    if (graphicsOnly) 'graphicsOnly': true,
+  };
+}
+
 enum SheetNameSource { custom, firstSchematic, sheetType, pdfPage }
 
 String defaultSheetName(SheetType type, [String? language]) => switch (type) {
@@ -465,6 +506,7 @@ class Sheet {
     required this.id,
     required this.name,
     this.locked = false,
+    this.profileId = '',
     this.sectionId = '',
     this.nameSource = SheetNameSource.custom,
     required this.number,
@@ -500,6 +542,7 @@ class Sheet {
   final String name;
   final SheetNameSource nameSource;
   final bool locked;
+  final String profileId;
   final String sectionId;
 
   Sheet _localized(String language) {
@@ -593,6 +636,7 @@ class Sheet {
     String? name,
     SheetNameSource? nameSource,
     bool? locked,
+    String? profileId,
     String? sectionId,
     String? number,
     StructureContext? structure,
@@ -619,6 +663,8 @@ class Sheet {
     id: id ?? this.id,
     name: name ?? this.name,
     locked: locked ?? this.locked,
+    profileId:
+        profileId ?? (type == null || type == this.type ? this.profileId : ''),
     sectionId: sectionId ?? this.sectionId,
     nameSource:
         nameSource ?? (name == null ? this.nameSource : SheetNameSource.custom),
@@ -673,6 +719,7 @@ class Sheet {
     'id': id,
     'name': name,
     if (locked) 'locked': true,
+    if (profileId.isNotEmpty) 'profileId': profileId,
     if (sectionId.isNotEmpty) 'sectionId': sectionId,
     if (nameSource != SheetNameSource.custom) 'nameSource': nameSource.name,
     'number': number,
@@ -711,6 +758,7 @@ class Sheet {
         'name',
         'nameSource',
         'locked',
+        'profileId',
         'sectionId',
         'number',
         'structure',
@@ -757,6 +805,7 @@ class Sheet {
       id: jsonString(map, 'id', max: 128),
       name: jsonString(map, 'name', max: 200),
       locked: jsonBool(map, 'locked', fallback: false),
+      profileId: jsonString(map, 'profileId', fallback: '', max: 128),
       sectionId: jsonString(map, 'sectionId', fallback: '', max: 128),
       nameSource:
           map.containsKey('nameSource')
@@ -919,6 +968,7 @@ class EcadProject {
     this.defaultFrame = const FrameChoice.template(FrameTemplates.builtinId),
     Map<String, String> documentFields = const {},
     required List<Sheet> pages,
+    List<SheetProfile> sheetProfiles = const [],
     List<SheetTemplate> sheetTemplates = const [],
     List<SheetSection> sections = const [],
     this.pageSeparator = '.',
@@ -944,6 +994,7 @@ class EcadProject {
        components = List.unmodifiable(components),
        continuationLinks = List.unmodifiable(continuationLinks),
        mountingLayouts = List.unmodifiable(mountingLayouts),
+       sheetProfiles = List.unmodifiable(sheetProfiles),
        sheetTemplates = List.unmodifiable(sheetTemplates),
        sections = List.unmodifiable(sections),
        pages = List.unmodifiable(
@@ -990,6 +1041,14 @@ class EcadProject {
   FrameTemplate? frameTemplateById(String id) =>
       findById(frameTemplates, id, (t) => t.id);
   final List<Sheet> pages;
+  final List<SheetProfile> sheetProfiles;
+  late final _profiles = {for (final p in sheetProfiles) p.id: p};
+  SheetProfile? profileOf(Sheet page) =>
+      _profiles[page.profileId.isEmpty ? page.type.name : page.profileId];
+  bool analyses(Sheet page) =>
+      page.type.electrical && (profileOf(page)?.analysed ?? true);
+  String typeLabel(Sheet page) => profileOf(page)?.name ?? page.type.label;
+
   final List<SheetTemplate> sheetTemplates;
   final List<SheetSection> sections;
   final String pageSeparator;
@@ -1025,6 +1084,7 @@ class EcadProject {
     FrameChoice? defaultFrame,
     Map<String, String>? documentFields,
     List<Sheet>? pages,
+    List<SheetProfile>? sheetProfiles,
     List<SheetTemplate>? sheetTemplates,
     List<SheetSection>? sections,
     String? pageSeparator,
@@ -1045,6 +1105,7 @@ class EcadProject {
     defaultFrame: defaultFrame ?? this.defaultFrame,
     documentFields: documentFields ?? this.documentFields,
     pages: pages ?? this.pages,
+    sheetProfiles: sheetProfiles ?? this.sheetProfiles,
     sheetTemplates: sheetTemplates ?? this.sheetTemplates,
     sections: sections ?? this.sections,
     pageSeparator: pageSeparator ?? this.pageSeparator,
@@ -1067,6 +1128,7 @@ class EcadProject {
     return _sameJson(_metadata(), other._metadata()) &&
         pageSeparator == other.pageSeparator &&
         _sameItems(sections, other.sections, (s) => s.toJson()) &&
+        _sameItems(sheetProfiles, other.sheetProfiles, (p) => p.toJson()) &&
         _sameItems(sheetTemplates, other.sheetTemplates, (t) => t.toJson()) &&
         _sameItems(frameTemplates, other.frameTemplates, (t) => t.toJson()) &&
         _sameItems(articles, other.articles, (a) => a.toJson()) &&
@@ -1104,6 +1166,8 @@ class EcadProject {
     if (terminalStrips.isNotEmpty)
       'terminalStrips': terminalStrips.map((v) => v.toJson()).toList(),
     'mountingLayouts': mountingLayouts.map((v) => v.toJson()).toList(),
+    if (sheetProfiles.isNotEmpty)
+      'sheetProfiles': sheetProfiles.map((s) => s.toJson()).toList(),
     if (sheetTemplates.isNotEmpty)
       'sheetTemplates': sheetTemplates.map((s) => s.toJson()).toList(),
     if (sections.isNotEmpty)
@@ -1130,6 +1194,7 @@ class EcadProject {
         'defaultFrame',
         'documentFields',
         'pages',
+        'sheetProfiles',
         'sheetTemplates',
         'sections',
         'pageSeparator',
@@ -1349,6 +1414,13 @@ class EcadProject {
               ? decodeDocumentFields(map['documentFields'])
               : const {},
       pages: rawPages.map(Sheet.fromJson).toList(),
+      sheetProfiles:
+          jsonList(
+            map,
+            'sheetProfiles',
+            optional: true,
+            max: ProjectLimits.maxPages,
+          ).map(SheetProfile.fromJson).toList(),
       sheetTemplates:
           jsonList(
             map,

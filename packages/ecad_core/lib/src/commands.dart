@@ -13,6 +13,18 @@ sealed class EcadCommand {
     void fields(Set<String> names) =>
         jsonObject(value, Msg.schemaCommand, allowed: {'type', ...names});
     switch (type) {
+      case 'defineSheetProfile':
+        fields({'profile'});
+        return DefineSheetProfile(SheetProfile.fromJson(map['profile']));
+      case 'deleteSheetProfile':
+        fields({'profileId'});
+        return DeleteSheetProfile(jsonString(map, 'profileId', max: 128));
+      case 'assignSheetProfile':
+        fields({'sheetId', 'profileId'});
+        return AssignSheetProfile(
+          sheetId(),
+          jsonString(map, 'profileId', max: 128),
+        );
       case 'addSheetTemplate':
         fields({'template'});
         return AddSheetTemplate(SheetTemplate.fromJson(map['template']));
@@ -1281,6 +1293,37 @@ class DeleteConnectionCorner extends EcadCommand {
     'type': 'deleteConnectionCorner',
     'sheetId': sheetId,
     'cornerId': cornerId,
+  };
+}
+
+class DefineSheetProfile extends EcadCommand {
+  const DefineSheetProfile(this.profile);
+  final SheetProfile profile;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'defineSheetProfile',
+    'profile': profile.toJson(),
+  };
+}
+
+class DeleteSheetProfile extends EcadCommand {
+  const DeleteSheetProfile(this.profileId);
+  final String profileId;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'deleteSheetProfile',
+    'profileId': profileId,
+  };
+}
+
+class AssignSheetProfile extends EcadCommand {
+  const AssignSheetProfile(this.sheetId, this.profileId);
+  final String sheetId, profileId;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'assignSheetProfile',
+    'profileId': profileId,
+    'sheetId': sheetId,
   };
 }
 

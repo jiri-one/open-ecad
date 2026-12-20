@@ -145,7 +145,7 @@ void _checkNets(
   Map<String, Map<String, String>> renamedPorts,
   Map<String, Wire> connections,
 ) {
-  final original = ConnectivityIndex.build(before);
+  final original = ConnectivityIndex.forEditing(before);
   // A symbol can give the same physical terminal a different port name.
   WireEndpoint rename(WireEndpoint ref) => remapPort(ref, renamedPorts);
   final old =
@@ -163,7 +163,7 @@ void _checkNets(
             ],
           );
   if (old.portNodes.isEmpty && splits.isEmpty) return;
-  final current = ConnectivityIndex.build(after);
+  final current = ConnectivityIndex.forEditing(after);
   final originalPorts = old.portNodes.keys;
   if (splits.isEmpty &&
       originalPorts.every(current.portNodes.containsKey) &&

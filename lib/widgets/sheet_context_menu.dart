@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../app/workspace_controller.dart';
 import 'sheet_settings.dart';
+import 'sheet_profile.dart';
 import 'sheet_document_files.dart';
 import 'templates.dart';
 import 'sheet_organization.dart';
@@ -47,6 +48,11 @@ class SheetContextMenu extends StatelessWidget {
         child: Text(l10n.renameSheet),
       ),
       PopupMenuItem(value: 'duplicate', child: Text(l10n.duplicateSheet)),
+      PopupMenuItem(
+        value: 'profile',
+        enabled: !sheet.locked,
+        child: Text(l10n.editSheetProfile),
+      ),
       if (sheet.document != null) ...[
         PopupMenuItem(
           value: 'replaceDocument',
@@ -110,6 +116,10 @@ class SheetContextMenu extends StatelessWidget {
         controller.project.sheetById(sheet.id) == null ||
         (workspace != null &&
             workspace!.document(controller.documentSessionId) != controller)) {
+      return;
+    }
+    if (action == 'profile') {
+      editSheetProfile(context, controller, sheet);
       return;
     }
     if (action == 'replaceDocument') {

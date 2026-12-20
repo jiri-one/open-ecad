@@ -201,6 +201,25 @@ class _Validation {
       if (project.sheetTemplates.length > ProjectLimits.maxPages) {
         add('limit_exceeded', Msg.invalidSheetTemplate);
       }
+      final profileNames = <(SheetType, String)>{};
+      if (project.sheetProfiles.length > ProjectLimits.maxPages) {
+        add('limit_exceeded', Msg.invalidSheetProfile);
+      }
+      for (final profile in project.sheetProfiles) {
+        id(profile.id);
+        if (!text(profile.name, 200, required: true) ||
+            !profileNames.add((
+              profile.base,
+              profile.name.trim().toLowerCase(),
+            )) ||
+            SheetType.values.any(
+              (t) => t.name == profile.id && t != profile.base,
+            ) ||
+            (profile.analysed &&
+                (!profile.base.electrical || profile.graphicsOnly))) {
+          add('invalid_sheet_profile', Msg.invalidSheetProfile);
+        }
+      }
       final names = <String>{};
       for (final template in project.sheetTemplates) {
         id(template.id);
@@ -386,6 +405,21 @@ class _Validation {
     var imageChars = 0;
     for (final sheet in project.pages) {
       yield null;
+      final profile = project.profileOf(sheet);
+      if ((sheet.profileId.isNotEmpty && profile == null) ||
+          (profile != null &&
+              (profile.base != sheet.type ||
+                  (profile.graphicsOnly &&
+                      (sheet.devices.isNotEmpty ||
+                          sheet.wires.isNotEmpty ||
+                          sheet.corners.isNotEmpty ||
+                          sheet.continuations.isNotEmpty))))) {
+        add(
+          'invalid_sheet_profile',
+          Msg.invalidSheetProfile,
+          sheetId: sheet.id,
+        );
+      }
       validateSheet(sheet);
       if (sheet.document case final doc?) {
         imageChars += doc.encodedLength;
@@ -846,8 +880,7 @@ class _Validation {
         Msg.sheetMetadataExceedsFormatLimits,
         sheetId: s.id,
       );
-    final electrical =
-        s.type == SheetType.multiLine || s.type == SheetType.singleLine;
+    final electrical = s.type.electrical;
     if ((!electrical &&
             (s.corners.isNotEmpty ||
                 s.devices.isNotEmpty ||
@@ -1131,7 +1164,8 @@ class _Validation {
     final continuations = resolver.continuations;
     final wired = <String>{};
     final sheets = <_SheetWiring>[];
-    for (final sheet in project.pages) {
+    final analysed = project.pages.where(project.analyses);
+    for (final sheet in analysed) {
       final data = _SheetWiring.forSheet(sheet, resolver);
       sheets.add(data);
       wired.addAll(data.wired);
@@ -1144,7 +1178,7 @@ class _Validation {
       }
       yield null;
     }
-    for (final (i, sheet) in project.pages.indexed) {
+    for (final (i, sheet) in analysed.indexed) {
       final data = sheets[i];
       final routing = SheetRouting(sheet);
       for (final wire in sheet.wires) {

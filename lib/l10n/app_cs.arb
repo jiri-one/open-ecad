@@ -1395,5 +1395,13 @@
   "sheetDocumentAdded": "Dokument vložen jako list",
   "sheetDocumentReplaced": "Přiložený dokument nahrazen",
   "documentFiles": "Dokumenty",
-  "deleteSheetDocumentWarning": "Smazáním listu odstraníte z projektu i přiložený dokument."
+  "deleteSheetDocumentWarning": "Smazáním listu odstraníte z projektu i přiložený dokument.",
+  "editSheetProfile": "Vlastní typ listu…",
+  "sheetProfileChanged": "Nastavení typu listu změněno",
+  "sheetProfileNew": "Vytvořit nový typ",
+  "sheetProfileTitle": "Název typu",
+  "sheetProfileAnalysis": "Zahrnout do elektrických kontrol a sítí",
+  "sheetProfileGraphics": "Povolit jen grafiku",
+  "sheetProfileScope": "Změna typu se projeví na všech listech, které ho používají. Po odstranění se vrátí k základnímu typu.",
+  "sheetProfileRemove": "Odstranit typ z projektu"
 }

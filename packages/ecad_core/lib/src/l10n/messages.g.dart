@@ -1073,6 +1073,8 @@ abstract final class Msg {
   );
   static const invalidSheetDocument = CoreText._('invalidSheetDocument');
   static const schemaSheetDocument = CoreText._('schemaSheetDocument');
+  static const invalidSheetProfile = CoreText._('invalidSheetProfile');
+  static const schemaSheetProfile = CoreText._('schemaSheetProfile');
 }
 
 const _messages = {
@@ -1805,6 +1807,9 @@ const _messages = {
     'invalidSheetDocument':
         "Vyberte dokument s platným názvem o velikosti nejvýše 16 MiB.",
     'schemaSheetDocument': "přiložený dokument",
+    'invalidSheetProfile':
+        "Zvolte jedinečný název typu a odpovídající základní typ. List určený jen pro grafiku nemůže obsahovat elektrické objekty.",
+    'schemaSheetProfile': "vlastní typ listu",
   },
   'en': {
     'lockedDrawingLayer':
@@ -2530,6 +2535,9 @@ const _messages = {
     'invalidSheetDocument':
         "Choose a document up to 16 MiB with a valid file name.",
     'schemaSheetDocument': "attached document",
+    'invalidSheetProfile':
+        "Choose a unique type name and a matching base type. A graphics-only sheet cannot contain electrical objects.",
+    'schemaSheetProfile': "custom sheet type",
   },
 };
 const _symbols = {
