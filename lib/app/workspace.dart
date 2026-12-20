@@ -285,21 +285,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     }
   }
 
+  // The double-tap recognizer would delay activation on the first click.
+  final _tabInterval = WidgetsBinding.instance.samplingClock.stopwatch();
   SheetTab? _lastTabTap;
-  DateTime? _lastTabTapAt;
   void activateTab(SheetTab tab) {
-    final now = DateTime.now();
     final twice =
         _lastTabTap == tab &&
-        _lastTabTapAt != null &&
-        now.difference(_lastTabTapAt!).inMilliseconds < 350;
-    _lastTabTap = tab;
-    _lastTabTapAt = now;
+        _tabInterval.elapsed < const Duration(milliseconds: 350);
+    _lastTabTap = twice ? null : tab;
+    _tabInterval
+      ..reset()
+      ..start();
     workspace.activate(tab);
-    if (twice) {
-      _lastTabTap = null;
-      renameSheet();
-    }
+    if (twice && workspace.activeTab == tab) renameSheet();
   }
 
   void focusAssistant() {
