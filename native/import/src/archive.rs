@@ -37,17 +37,22 @@ struct Archive {
     count: usize,
 }
 
-// rawzip represents a missing ZIP64 end record with offset zero, where an empty one lives.
-fn empty_zip64(before_end: &[u8]) -> bool {
+// rawzip treats a ZIP64 end record at offset zero as absent and can fall back to a conflicting footer.
+fn empty_zip64(before_end: &[u8], classic: &[u8]) -> bool {
     let Some((record, locator)) = before_end.split_last_chunk::<20>() else {
         return false;
     };
-    record.len() >= 56
+    let zero_or_sentinel =
+        |field: &[u8]| field.iter().all(|&b| b == 0) || field.iter().all(|&b| b == 0xff);
+    record.starts_with(b"PK\x06\x06")
+        && record.len() >= 56
         && record[4..12] == ((record.len() - 12) as u64).to_le_bytes()
         && record[16..56] == [0; 40]
         && locator.starts_with(b"PK\x06\x07")
         && locator[4..16] == [0; 12]
         && locator[16..] == 1_u32.to_le_bytes()
+        && classic[4..12].chunks(2).all(zero_or_sentinel)
+        && classic[12..20].chunks(4).all(zero_or_sentinel)
 }
 
 impl Archive {
@@ -83,11 +88,11 @@ impl Archive {
     fn zip(&mut self, bytes: &[u8]) -> Result<()> {
         let zip = ZipArchive::from_slice(bytes).map_err(|_| Error::InvalidArchive)?;
         if !bytes.starts_with(b"PK\x03\x04") {
-            let end = zip.eocd_offset() as usize;
-            let empty = if end == 0 {
-                bytes[4..20] == [0; 16]
+            let (prefix, classic) = bytes.split_at(zip.eocd_offset() as usize);
+            let empty = if prefix.is_empty() {
+                classic[4..20] == [0; 16]
             } else {
-                bytes.starts_with(b"PK\x06\x06") && empty_zip64(&bytes[..end])
+                empty_zip64(prefix, classic)
             };
             return if !empty || zip.entries_hint() != 0 || zip.directory_offset() != 0 {
                 Err(Error::InvalidArchive)

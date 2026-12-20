@@ -402,8 +402,7 @@ fn empty_zip_is_valid_but_lacks_a_manifest() {
     rejects(&[], 4, "invalid_archive");
 }
 
-#[test]
-fn empty_zip64_has_its_directory_end_at_offset_zero() {
+fn empty_zip64() -> Vec<u8> {
     let mut bytes = b"PK\x06\x06".to_vec();
     bytes.extend(44_u64.to_le_bytes());
     bytes.extend([45, 0, 45, 0]);
@@ -412,11 +411,33 @@ fn empty_zip64_has_its_directory_end_at_offset_zero() {
     bytes.extend([0; 12]);
     bytes.extend(1_u32.to_le_bytes());
     bytes.extend(ZipArchiveWriter::new(Vec::new()).finish().unwrap());
+    bytes
+}
+
+#[test]
+fn empty_zip64_has_its_directory_end_at_offset_zero() {
+    let mut bytes = empty_zip64();
     rejects(&bytes, 5, "missing_manifest");
     bytes[84..96].fill(0xff);
     rejects(&bytes, 5, "missing_manifest");
     bytes[4] = 45;
     rejects(&bytes, 4, "invalid_archive");
+}
+
+#[test]
+fn empty_zip64_must_agree_with_every_classic_directory_field() {
+    let mut bytes = empty_zip64();
+    let end = bytes.len() - 22;
+    for field in [4..6, 6..8, 8..10, 10..12, 12..16, 16..20] {
+        let range = end + field.start..end + field.end;
+        bytes[range.start] = 1;
+        rejects(&bytes, 4, "invalid_archive");
+        bytes[range.start] = 0xff;
+        rejects(&bytes, 4, "invalid_archive");
+        bytes[range.clone()].fill(0xff);
+        rejects(&bytes, 5, "missing_manifest");
+        bytes[range].fill(0);
+    }
 }
 
 #[test]
