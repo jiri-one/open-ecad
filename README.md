@@ -343,6 +343,12 @@ writes a separate `.oecad` file and leaves the autosave destination unchanged.
 The file contains the current project. Edit history and assistant conversations
 last only for the open session.
 
+If the source file changed while the local copy had pending edits, the editor
+restores the local copy and warns you in the status bar. You can close it
+without writing to the file if you make no further edits. If the editor
+cannot decode the local copy at startup, it keeps it and tries to open the
+source file.
+
 The status bar shows save progress and lets you retry a failed write. The
 editor waits for pending saves when you close a project or the desktop window.
 If saving fails, you can keep editing, save a copy or close and lose unsaved

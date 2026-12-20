@@ -133,8 +133,9 @@ class EditorController extends ChangeNotifier {
   String? autosaveError;
   String? autosaveWarning;
   bool get canContinueLocally =>
-      autosaveError != null &&
-      (currentFile != null || _autosaveFailure is ProjectStorageConflict);
+      (currentFile != null && dirty && autosaveWarning != null) ||
+      (autosaveError != null &&
+          (currentFile != null || _autosaveFailure is ProjectStorageConflict));
   AiProviderSettings aiSettings = const AiProviderSettings();
   AssistantProposal? proposal;
   EcadProject? _proposalPreview;
@@ -212,17 +213,8 @@ class EditorController extends ChangeNotifier {
           startupError: startupError,
           restoreAutosave: _restoreAutosave,
         );
-        if (result == DocumentIoResult.opened ||
-            result == DocumentIoResult.restored) {
-          if (!_isCurrentDocument(generation + 1)) return;
-          _resetDocumentView();
-          status =
-              result == DocumentIoResult.opened
-                  ? 'Projekt otevřen'
-                  : 'Otevřen místně uložený projekt';
-          _scheduleAutosave();
-        } else if (result == DocumentIoResult.unchanged) {
-          _scheduleAutosave();
+        if (_isCurrentDocument(generation + 1)) {
+          _showLoadedProject(result);
         }
       } catch (error) {
         if (!_isCurrentDocument(generation) || project.revision != revision) {
@@ -1572,6 +1564,28 @@ class EditorController extends ChangeNotifier {
     ], 'Montážní poloha upravena');
   }
 
+  bool _showLoadedProject(DocumentIoResult result) {
+    final message = switch (result) {
+      DocumentIoResult.opened => 'Projekt otevřen',
+      DocumentIoResult.restored => 'Otevřen místně uložený projekt',
+      DocumentIoResult.restoredWithConflict =>
+        'Soubor se změnil. Otevřena místní kopie. Pro další úpravy zvolte Soubor → Pokračovat v místním projektu.',
+      DocumentIoResult.openedAfterRecoveryError =>
+        'Místní kopii nelze načíst. Zůstala zachovaná. Otevřen soubor z disku.',
+      _ => null,
+    };
+    if (message == null) return false;
+    _resetDocumentView();
+    status = message;
+    if (result == DocumentIoResult.restoredWithConflict) {
+      _autosavedProject = project;
+      autosaveStatus = 'Uloženo místně';
+      autosaveWarning = message;
+    }
+    _scheduleAutosave();
+    return true;
+  }
+
   void _resetDocumentView() {
     _startupFailed = false;
     _persistable = true;
@@ -1661,14 +1675,10 @@ class EditorController extends ChangeNotifier {
     ioBusy = true;
     notifyListeners();
     try {
-      if (await _session.restore(recoveryId: sessionId) !=
-          DocumentIoResult.restored) {
+      final result = await _session.restore(recoveryId: sessionId);
+      if (!_isCurrentDocument(generation + 1) || !_showLoadedProject(result)) {
         return false;
       }
-      if (!_isCurrentDocument(generation + 1)) return false;
-      _resetDocumentView();
-      status = 'Otevřen místně uložený projekt';
-      _scheduleAutosave();
       viewport.fit();
       return true;
     } catch (error) {

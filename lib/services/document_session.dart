@@ -7,7 +7,9 @@ import 'project_persistence.dart';
 
 enum DocumentIoResult {
   opened,
+  openedAfterRecoveryError,
   restored,
+  restoredWithConflict,
   saved,
   canceled,
   superseded,
@@ -90,25 +92,16 @@ class DocumentSession {
     if (startupError != null) throw FormatException(startupError);
     if (startupProjectPath != null) return open(path: startupProjectPath);
     if (!restoreAutosave) return DocumentIoResult.unchanged;
-    final generation = _generation, revision = project.revision;
-    final request = ++_loadRequest;
-    bool current() =>
-        _isCurrent(generation) &&
-        project.revision == revision &&
-        request == _loadRequest;
-    final startup = await persistence.loadStartupProject();
-    if (!current()) return DocumentIoResult.superseded;
-    if (startup != null) {
-      final summary = await persistence.loadProjectSummary(startup.sessionId);
-      if (!current()) return DocumentIoResult.superseded;
-      if (summary != null) return restore(recoveryId: startup.sessionId);
-      if (startup.filePath != null) return open(path: startup.filePath);
-      return DocumentIoResult.unchanged;
-    }
-    return restore();
+    return _restore(startup: true);
   }
 
-  Future<DocumentIoResult> restore({String? recoveryId}) async {
+  Future<DocumentIoResult> restore({String? recoveryId}) =>
+      _restore(recoveryId: recoveryId);
+
+  Future<DocumentIoResult> _restore({
+    String? recoveryId,
+    bool startup = false,
+  }) async {
     if (_disposed) return DocumentIoResult.superseded;
     final generation = _generation;
     final revision = project.revision;
@@ -117,16 +110,49 @@ class DocumentSession {
         _isCurrent(generation) &&
         request == _loadRequest &&
         project.revision == revision;
+    final remembered = startup ? await persistence.loadStartupProject() : null;
+    if (!current()) return DocumentIoResult.superseded;
+    final WorkingCopy? copy;
     try {
-      final copy = await persistence.loadAutosave(sessionId: recoveryId);
+      final missing =
+          remembered != null &&
+          await persistence.loadProjectSummary(remembered.sessionId) == null;
       if (!current()) return DocumentIoResult.superseded;
-      if (copy == null) return DocumentIoResult.unchanged;
+      copy =
+          missing
+              ? null
+              : await persistence.loadAutosave(
+                sessionId: remembered?.sessionId ?? recoveryId,
+              );
+    } catch (error) {
+      if (!current()) return DocumentIoResult.superseded;
+      final path = remembered?.filePath;
+      if (path == null ||
+          (error is! FormatException && error is! EcadException)) {
+        rethrow;
+      }
+      final disk = await persistence.loadPath(path);
+      if (!current()) return DocumentIoResult.superseded;
+      final engine = await persistence.prepareEngine(disk.project);
+      if (!current()) return DocumentIoResult.superseded;
+      // A fresh session keeps even an unreadable checkpoint recoverable.
+      _replace(disk, savedRevision: disk.project.revision, engine: engine);
+      return DocumentIoResult.openedAfterRecoveryError;
+    }
+    if (!current()) return DocumentIoResult.superseded;
+    if (copy == null) {
+      final path = remembered?.filePath;
+      if (path != null) return open(path: path);
+      return DocumentIoResult.unchanged;
+    }
+    try {
       var loaded = LoadedProject(
         copy.project,
         origin: copy.currentFile,
         fileName: copy.fileName,
       );
       var savedRevision = copy.savedRevision;
+      var result = DocumentIoResult.restored;
       final origin = copy.currentFile;
       if (origin != null) {
         try {
@@ -146,6 +172,9 @@ class DocumentSession {
               fileName: disk.fileName,
             );
             savedRevision = copy.project.revision;
+          } else if (disk.origin?.version != origin.version ||
+              disk.origin?.path != origin.path) {
+            result = DocumentIoResult.restoredWithConflict;
           }
         } catch (_) {
           if (!current()) return DocumentIoResult.superseded;
@@ -162,7 +191,7 @@ class DocumentSession {
         engine: engine,
         checkpoint: copy,
       );
-      return DocumentIoResult.restored;
+      return result;
     } catch (_) {
       if (!current()) return DocumentIoResult.superseded;
       rethrow;

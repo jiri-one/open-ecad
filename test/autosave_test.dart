@@ -157,6 +157,120 @@ void main() {
     expect(await restored.autosave(), DocumentIoResult.saved);
   });
 
+  test('an unchanged recovery in conflict closes without a write', () async {
+    final file = await writeProject('original');
+    final persistence = ProjectPersistence();
+    final session = DocumentSession(
+      _project('initial'),
+      persistence: persistence,
+    );
+    addTearDown(session.dispose);
+    await session.open(path: file.path);
+    session.engine.execute([const RenameProject('local edit')]);
+    final id = session.sessionId;
+    final token = await persistence.saveWorkingCopy(session.workingCopy);
+    await persistence.rememberStartupProject(
+      id,
+      filePath: session.currentFile!.path,
+    );
+    final external = jsonEncode(_project('external').toJson());
+    await file.writeAsString(external);
+
+    final app = EditorController(startEmpty: true, persistence: persistence);
+    final workspace = WorkspaceController(app);
+    addTearDown(workspace.dispose);
+    addTearDown(app.dispose);
+    await app.initialize();
+    expect(app.project.name, 'local edit');
+    expect(app.dirty, isTrue);
+    expect(await workspace.closeDocument(app), isTrue);
+    expect(
+      (await persistence.loadAutosave(sessionId: id))!.storageToken,
+      token,
+    );
+    expect(await file.readAsString(), external);
+
+    expect(await workspace.restore(id), isTrue);
+    final reopened = workspace.active;
+    expect(reopened.autosaveError, isNull);
+    expect(reopened.autosaveWarning, contains('Soubor se změnil'));
+    expect(reopened.canContinueLocally, isTrue);
+    expect(await reopened.retryAutosave(), isFalse);
+    expect(reopened.autosaveError, contains('Soubor se změnil'));
+    reopened.renameProject('another edit');
+    expect(await workspace.closeDocument(reopened), isFalse);
+    expect(reopened.autosaveError, contains('Soubor se změnil'));
+    expect(
+      (await persistence.loadAutosave(sessionId: id))!.project.name,
+      'another edit',
+    );
+    expect(await file.readAsString(), external);
+  });
+
+  test(
+    'startup finishes a pending save when the source has not changed',
+    () async {
+      final file = await writeProject('original');
+      final persistence = ProjectPersistence();
+      final original = await persistence.loadPath(file.path);
+      final id = persistence.fileSessionId(original.origin!.path);
+      await persistence.saveWorkingCopy(
+        WorkingCopy(
+          _project('pending').copyWith(revision: 1),
+          sessionId: id,
+          savedRevision: 0,
+          currentFile: original.origin,
+        ),
+      );
+      await persistence.rememberStartupProject(
+        id,
+        filePath: original.origin!.path,
+      );
+      final app = EditorController(startEmpty: true, persistence: persistence);
+      addTearDown(app.dispose);
+      await app.initialize();
+      expect(await app.flushWorkingCopy(), isTrue);
+      expect(app.dirty, isFalse);
+      expect((await persistence.loadPath(file.path)).project.name, 'pending');
+    },
+  );
+
+  test(
+    'startup keeps an unreadable checkpoint and opens its source separately',
+    () async {
+      final file = await writeProject('source');
+      final persistence = ProjectPersistence();
+      final path = await file.resolveSymbolicLinks();
+      final id = persistence.fileSessionId(path);
+      final original = await file.readAsString();
+      final key = '${ProjectPersistence.recoveryPrefix}$id';
+      await persistence.saveWorkingCopy(
+        WorkingCopy(
+          _project('local').copyWith(pages: const []),
+          sessionId: id,
+          savedRevision: 0,
+          currentFile: (await persistence.loadPath(path)).origin,
+        ),
+      );
+      final prefs = await SharedPreferences.getInstance();
+      final damaged = prefs.getString(key)!;
+      await persistence.rememberStartupProject(id, filePath: path);
+
+      final app = EditorController(startEmpty: true, persistence: persistence);
+      addTearDown(app.dispose);
+      await app.initialize();
+      expect(app.currentFile?.path, path);
+      expect(app.project.name, 'source');
+      expect(app.status, contains('Místní kopii'));
+      expect(app.documentSessionId, isNot(id));
+      expect(await app.flushWorkingCopy(), isTrue);
+      expect(prefs.getString(key), damaged);
+      expect(await file.readAsString(), original);
+      expect(await app.restoreWorkingCopy(id), isFalse);
+      expect(app.project.name, 'source');
+    },
+  );
+
   test(
     'file conflicts keep a checkpoint and can continue as a local project',
     () async {

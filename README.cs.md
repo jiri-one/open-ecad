@@ -348,6 +348,11 @@ zapíše samostatný soubor `.oecad` a ponechá cíl automatického ukládání.
 Soubor zachycuje aktuální stav projektu. Historie úprav a konverzace s asistentem
 zůstanou jen v otevřené relaci.
 
+Když máte v místní kopii vlastní úpravy a zdrojový soubor se mezitím změnil,
+editor při obnově zobrazí místní kopii a upozorní vás ve stavovém řádku.
+Bez dalších úprav ji můžete zavřít bez zápisu do souboru. Pokud při spuštění
+nelze místní kopii načíst, editor ji zachová a zkusí otevřít zdrojový soubor.
+
 Stavový řádek ukazuje průběh ukládání a při chybě umožní zápis zopakovat.
 Když zavřete projekt v editoru nebo okno desktopové aplikace, editor počká
 na dokončení zápisů. Při chybě můžete pokračovat v úpravách, vytvořit kopii

@@ -1463,7 +1463,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               ),
             ),
           ),
-          if (app.autosaveError != null && app.canContinueLocally)
+          if (app.canContinueLocally)
             const PopupMenuItem(
               value: 'useLocal',
               child: Text('Pokračovat v místním projektu'),
