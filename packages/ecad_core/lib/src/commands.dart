@@ -143,6 +143,9 @@ sealed class EcadCommand {
       case 'updateWire':
         fields({'wire', 'sheetId'});
         return UpdateWire(sheetId(), Wire.fromJson(map['wire']));
+      case 'setSheetLocked':
+        fields({'sheetId', 'locked'});
+        return SetSheetLocked(sheetId(), jsonBool(map, 'locked'));
       case 'deleteSheet':
         fields({'sheetId'});
         return DeleteSheet(sheetId());
@@ -1123,6 +1126,18 @@ class UpdateWire extends EcadCommand {
     'type': 'updateWire',
     'sheetId': sheetId,
     'wire': wire.toJson(),
+  };
+}
+
+class SetSheetLocked extends EcadCommand {
+  const SetSheetLocked(this.sheetId, this.locked);
+  final String sheetId;
+  final bool locked;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setSheetLocked',
+    'sheetId': sheetId,
+    'locked': locked,
   };
 }
 

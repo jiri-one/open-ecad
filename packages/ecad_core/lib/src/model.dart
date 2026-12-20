@@ -462,6 +462,7 @@ class Sheet {
   Sheet({
     required this.id,
     required this.name,
+    this.locked = false,
     this.nameSource = SheetNameSource.custom,
     required this.number,
     this.structure = const StructureContext.empty(),
@@ -494,6 +495,7 @@ class Sheet {
   final String id;
   final String name;
   final SheetNameSource nameSource;
+  final bool locked;
 
   Sheet _localized(String language) {
     if (nameSource == SheetNameSource.custom) return this;
@@ -584,6 +586,7 @@ class Sheet {
     String? id,
     String? name,
     SheetNameSource? nameSource,
+    bool? locked,
     String? number,
     StructureContext? structure,
     String? documentCode,
@@ -607,6 +610,7 @@ class Sheet {
   }) => Sheet(
     id: id ?? this.id,
     name: name ?? this.name,
+    locked: locked ?? this.locked,
     nameSource:
         nameSource ?? (name == null ? this.nameSource : SheetNameSource.custom),
     number: number ?? this.number,
@@ -658,6 +662,7 @@ class Sheet {
   Map<String, Object?> _metadata() => {
     'id': id,
     'name': name,
+    if (locked) 'locked': true,
     if (nameSource != SheetNameSource.custom) 'nameSource': nameSource.name,
     'number': number,
     if (!structure.isEmpty) 'structure': structure.toJson(),
@@ -693,6 +698,7 @@ class Sheet {
         'id',
         'name',
         'nameSource',
+        'locked',
         'number',
         'structure',
         'documentCode',
@@ -736,6 +742,7 @@ class Sheet {
     return Sheet(
       id: jsonString(map, 'id', max: 128),
       name: jsonString(map, 'name', max: 200),
+      locked: jsonBool(map, 'locked', fallback: false),
       nameSource:
           map.containsKey('nameSource')
               ? jsonEnum(map, 'nameSource', SheetNameSource.values)
@@ -1339,7 +1346,7 @@ double jsonNumber(Map<String, Object?> map, String key, {double? fallback}) {
   return value.toDouble();
 }
 
-bool jsonBool(Map<String, Object?> map, String key, {required bool fallback}) {
+bool jsonBool(Map<String, Object?> map, String key, {bool? fallback}) {
   final value = map.containsKey(key) ? map[key] : fallback;
   if (value is! bool) {
     throw EcadException(Msg.booleanExpected(key), code: 'invalid_schema');

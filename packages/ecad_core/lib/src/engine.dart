@@ -98,6 +98,17 @@ class ProjectEngine {
       return;
     }
     _checkRevisionLimit(1);
+    if (_project.pages.any((page) => page.locked)) {
+      final pages = {for (final page in candidate.pages) page.id: page};
+      for (final page in _project.pages) {
+        if (!page.locked || identical(page, pages[page.id])) continue;
+        if (commands case [
+          SetSheetLocked(:final sheetId),
+        ] when sheetId == page.id)
+          continue;
+        throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+      }
+    }
     requireValidProject(candidate);
     validateCandidate?.call(candidate);
     checkSchematicChanges(
@@ -331,6 +342,8 @@ class _Draft {
           deferCrossings: batch,
         );
         _edited.remove(_pageIndex[command.sheet.id]);
+      case SetSheetLocked():
+        _sheet(command.sheetId).locked = command.locked;
       case DeleteSheet():
         _sheet(command.sheetId);
         _flushSheets();
@@ -709,7 +722,10 @@ class _SheetDraft {
   _Items<DrawingElement> get graphics =>
       _graphics ??= _Items(_sheet.graphics, (graphic) => graphic.id);
 
+  bool? locked;
+
   Sheet build() => _sheet.copyWith(
+    locked: locked,
     name: name,
     type: type,
     frame: frame,

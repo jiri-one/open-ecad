@@ -139,6 +139,8 @@ the repository root.
 | Widget `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/interruption/tests.rs` | Text metrics, clearances, manual anchors, turns and individual target areas |
 | Widget `test/continuation_navigation_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Direct navigation from each part of a multiple reference |
 | Widget `test/project_export_navigation_test.dart`, `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/tests.rs` | Placed and rotated text with matching link rectangles |
+| Widget `test/sheet_commands_test.dart` | `openecraft/src/app/commands_ui/tests.rs`, `openecraft/src/app/tests.rs`, `crates/openecraft-session/src/session/tests.rs` | Named sheet edits, undo and redo, rejected commands, locked sheets and active tabs |
+| Widget `test/sheet_commands_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/engine_object.rs`, `crates/openecraft-analysis/tests/it/design_crate/ops.rs`, `crates/openecraft-canvas/src/editor/tests.rs` | Object IDs, sheet copies, subpage order and clearing the current tool |
 
 ```text
 MIT License

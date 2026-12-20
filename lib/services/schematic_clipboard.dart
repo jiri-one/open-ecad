@@ -283,6 +283,47 @@ class SchematicFragment extends SchematicSelection {
   }
 }
 
+List<EcadCommand> copySheetContents(
+  EcadProject project,
+  Sheet source,
+  Sheet target,
+) {
+  if (source.devices.isEmpty &&
+      source.corners.isEmpty &&
+      source.continuations.isEmpty) {
+    return [
+      AddSheet(
+        target.copyWith(
+          graphics: [
+            for (final item in source.graphics)
+              item.copyWith(id: newId('graphic')),
+          ],
+        ),
+      ),
+    ];
+  }
+  final selection = SchematicSelection.capture(project, source, {
+    for (final d in source.devices) d.id,
+    for (final c in source.corners) c.id,
+    for (final m in source.continuations) m.id,
+    for (final g in source.graphics) g.id,
+  });
+  final copy = selection.prepareCopy(project, target, sameDocument: true);
+  final drawing = copy.preview.pages.single;
+  return [
+    ...copy.dependencies,
+    AddSheet(
+      target.copyWith(
+        devices: drawing.devices,
+        continuations: drawing.continuations,
+        corners: drawing.corners,
+        graphics: drawing.graphics,
+        wires: drawing.wires,
+      ),
+    ),
+  ];
+}
+
 List<EcadCommand> duplicateSchematicSelection(
   EcadProject project,
   Sheet sheet,

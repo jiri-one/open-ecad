@@ -1326,5 +1326,16 @@
   "continuationProjectFormat": "Formát odkazu pro projekt",
   "continuationMarkerFormat": "Vlastní formát této značky",
   "continuationFormatHint": "Dostupná pole",
-  "continuationReset": "Obnovit polohu obou textů"
+  "continuationReset": "Obnovit polohu obou textů",
+  "duplicateSheet": "Duplikovat list",
+  "sheetDuplicated": "List duplikován",
+  "moveSheet": "Přesunout list…",
+  "moveSheetBefore": "Přesunout před",
+  "endOfSheets": "Konec dokumentu",
+  "sheetOrder": "Pořadí dokumentu",
+  "sheetStructureOrder": "Seskupit podle struktury",
+  "sheetLocked": "Zamknout list",
+  "unlockSheet": "Odemknout list",
+  "sheetLockChanged": "Změněn zámek listu",
+  "addSubsheet": "Přidat podlist"
 }

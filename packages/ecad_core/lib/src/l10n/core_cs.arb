@@ -506,5 +506,7 @@
   "continuationNoLaterSheet": "Na dalších listech chybí protějšek odchozí značky.",
   "continuationMissingIncoming": "Na následujícím listu řetězu chybí příchozí značka.",
   "continuationMissingOutgoing": "Na předchozím listu řetězu chybí odchozí značka.",
-  "invalidWireCrossSection": "Průřez vodiče musí být kladná konečná hodnota v mezích dokumentu."
+  "invalidWireCrossSection": "Průřez vodiče musí být kladná konečná hodnota v mezích dokumentu.",
+  "lockedSheetEdit": "Před úpravou nebo smazáním list odemkněte.",
+  "pageNumberTooLong": "Další číslo listu je příliš dlouhé. Nejdřív listy přečíslujte."
 }

@@ -351,7 +351,7 @@ Future<void> confirmDeleteSheet(
   EditorController app,
 ) async {
   final sheet = app.sheet;
-  final generation = app.documentGeneration;
+  final guard = FrameEditGuard(app, sheetId: sheet.id);
   final yes = await showDialog<bool>(
     context: context,
     builder:
@@ -370,9 +370,7 @@ Future<void> confirmDeleteSheet(
           ],
         ),
   );
-  if (yes == true &&
-      app.isDocumentCurrent(generation) &&
-      app.project.sheetById(sheet.id) != null) {
+  if (yes == true && guard.current) {
     app.executeEdit([
       DeleteSheet(sheet.id),
     ], () => l10n.sheetRemovedComponentsRetained);

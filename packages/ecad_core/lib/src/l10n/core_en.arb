@@ -1286,5 +1286,7 @@
   "continuationNoLaterSheet": "No later sheet has a counterpart for this outgoing marker.",
   "continuationMissingIncoming": "The next sheet in the chain has no incoming marker.",
   "continuationMissingOutgoing": "The previous sheet in the chain has no outgoing marker.",
-  "invalidWireCrossSection": "Wire cross-section must be a positive, finite value within the document limits."
+  "invalidWireCrossSection": "Wire cross-section must be a positive, finite value within the document limits.",
+  "lockedSheetEdit": "Unlock the sheet before editing or deleting it.",
+  "pageNumberTooLong": "The next sheet number is too long. Renumber the sheets first."
 }

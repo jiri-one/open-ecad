@@ -1068,7 +1068,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                   documentIdentity: app,
                                                   project: app.displayProject,
                                                   sheet: app.displaySheet,
-                                                  readOnly: app.showingProposal,
+                                                  readOnly:
+                                                      app.showingProposal ||
+                                                      app.sheet.locked,
                                                   selectedIds: app.selectedIds,
                                                   mode: app.mode,
                                                   cornerOrientation:

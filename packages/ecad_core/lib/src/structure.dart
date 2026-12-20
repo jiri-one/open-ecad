@@ -252,13 +252,52 @@ String nextTerminalNumber(EcadProject project, TerminalStrip strip) {
   }
 }
 
-String nextPageNumber(EcadProject project, Sheet template) {
+String _parentNumber(String number) =>
+    number.replaceFirst(RegExp(r'\.(?:[0-9]+|[a-z]+)$'), '');
+
+Sheet lastInSheetFamily(EcadProject project, Sheet template) {
+  final parent = _parentNumber(template.number);
+  return project.pages.lastWhere(
+    (page) =>
+        page.structure.key == template.structure.key &&
+        referenceKey(page.documentCode) ==
+            referenceKey(template.documentCode) &&
+        _parentNumber(page.number) == parent,
+  );
+}
+
+String nextPageNumber(
+  EcadProject project,
+  Sheet template, {
+  bool subpage = false,
+}) {
+  final prefix = subpage ? '${_parentNumber(template.number)}.' : '';
   final keys = project.pages.map(pageDesignationKey).toSet();
   final fullDesignations = {
     for (final page in project.pages) referenceKey(fullPageDesignation(page)),
   };
-  for (var i = 1; ; i++) {
-    final number = i.toString().padLeft(2, '0');
+  final start = RegExp(r'^([0-9]+)');
+  var next = BigInt.one;
+  var width = subpage ? 1 : 2;
+  for (final page in project.pages) {
+    if (page.structure.key != template.structure.key ||
+        referenceKey(page.documentCode) !=
+            referenceKey(template.documentCode) ||
+        !page.number.startsWith(prefix))
+      continue;
+    final digits = start.firstMatch(page.number.substring(prefix.length))?[1];
+    if (digits == null) continue;
+    final value = BigInt.parse(digits);
+    if (value >= next && value < (BigInt.one << 64) - BigInt.one) {
+      next = value + BigInt.one;
+      width = digits.length;
+    }
+  }
+  for (; ; next += BigInt.one) {
+    final number = prefix + next.toString().padLeft(width, '0');
+    if (number.length > 32) {
+      throw const EcadException(Msg.pageNumberTooLong, code: 'limit_exceeded');
+    }
     final candidate = template.copyWith(number: number);
     if (!keys.contains(pageDesignationKey(candidate)) &&
         !fullDesignations.contains(

@@ -38,15 +38,39 @@ class SheetContextMenu extends StatelessWidget {
           true)
         PopupMenuItem(value: 'closeTab', child: Text(l10n.closeTabLabel)),
       const PopupMenuDivider(),
-      PopupMenuItem(value: 'rename', child: Text(l10n.renameSheet)),
+      PopupMenuItem(
+        value: 'rename',
+        enabled: !sheet.locked,
+        child: Text(l10n.renameSheet),
+      ),
+      PopupMenuItem(value: 'duplicate', child: Text(l10n.duplicateSheet)),
+      PopupMenuItem(
+        value: 'subpage',
+        enabled: sheet.report == null,
+        child: Text(l10n.addSubsheet),
+      ),
+      PopupMenuItem(
+        value: 'move',
+        enabled: !sheet.locked && controller.project.pages.length > 1,
+        child: Text(l10n.moveSheet),
+      ),
+      PopupMenuItem(
+        value: 'lock',
+        child: Text(sheet.locked ? l10n.unlockSheet : l10n.sheetLocked),
+      ),
       PopupMenuItem(
         value: 'settings',
+        enabled: !sheet.locked,
         child: Text(l10n.numberPaperAndProperties),
       ),
-      PopupMenuItem(value: 'frame', child: Text(l10n.sheetFrameAndFieldsLabel)),
+      PopupMenuItem(
+        value: 'frame',
+        enabled: !sheet.locked,
+        child: Text(l10n.sheetFrameAndFieldsLabel),
+      ),
       PopupMenuItem(
         value: 'delete',
-        enabled: controller.project.pages.length > 1,
+        enabled: !sheet.locked && controller.project.pages.length > 1,
         child: Text(l10n.deleteSheet),
       ),
       const PopupMenuDivider(),
@@ -54,6 +78,7 @@ class SheetContextMenu extends StatelessWidget {
         CheckedPopupMenuItem(
           value: type.name,
           checked: sheet.type == type,
+          enabled: !sheet.locked,
           child: Text(type.label),
         ),
     ];
@@ -64,6 +89,20 @@ class SheetContextMenu extends StatelessWidget {
         controller.project.sheetById(sheet.id) == null ||
         (workspace != null &&
             workspace!.document(controller.documentSessionId) != controller)) {
+      return;
+    }
+    if (action == 'move') {
+      moveSheetDialog(context, controller, sheet);
+      return;
+    }
+    if (action == 'lock') {
+      controller.toggleSheetLock(sheet.id);
+      return;
+    }
+    if (action == 'duplicate') {
+      if (controller.duplicateSheet(sheetId: sheet.id)) {
+        workspace?.openSheet(controller, controller.activeSheetId);
+      }
       return;
     }
     if (action == 'closeTab') {
@@ -79,6 +118,8 @@ class SheetContextMenu extends StatelessWidget {
       case 'open':
       case 'newTab':
         return;
+      case 'subpage':
+        controller.addSheet(type: sheet.type, subpage: true);
       case 'rename':
         onRenameSheet();
       case 'settings':
@@ -127,5 +168,50 @@ class SheetContextMenu extends StatelessWidget {
       },
       child: child,
     );
+  }
+}
+
+Future<void> moveSheetDialog(
+  BuildContext context,
+  EditorController doc,
+  Sheet sheet,
+) async {
+  final guard = FrameEditGuard(doc, sheetId: sheet.id);
+  final pages = doc.project.pages.where((item) => item.id != sheet.id).toList();
+  final before = await showDialog<String>(
+    context: context,
+    builder:
+        (context) => AlertDialog(
+          title: Text(
+            '${l10n.moveSheetBefore} · ${fullPageDesignation(sheet)}',
+          ),
+          content: SizedBox(
+            width: 420,
+            height: 340,
+            child: ListView.builder(
+              itemCount: pages.length + 1,
+              itemBuilder: (context, index) {
+                final page = pages.elementAtOrNull(index);
+                return ListTile(
+                  title: Text(
+                    page == null
+                        ? l10n.endOfSheets
+                        : '${fullPageDesignation(page)} · ${page.name}',
+                  ),
+                  onTap: () => Navigator.pop(context, page?.id ?? ''),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(l10n.cancel),
+            ),
+          ],
+        ),
+  );
+  if (before != null && guard.current) {
+    doc.moveSheet(sheet.id, before: before.isEmpty ? null : before);
   }
 }

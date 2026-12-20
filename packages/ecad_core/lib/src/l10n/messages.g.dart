@@ -1052,6 +1052,8 @@ abstract final class Msg {
     'continuationMissingOutgoing',
   );
   static const invalidWireCrossSection = CoreText._('invalidWireCrossSection');
+  static const lockedSheetEdit = CoreText._('lockedSheetEdit');
+  static const pageNumberTooLong = CoreText._('pageNumberTooLong');
 }
 
 const _messages = {
@@ -1757,6 +1759,9 @@ const _messages = {
         "Na předchozím listu řetězu chybí odchozí značka.",
     'invalidWireCrossSection':
         "Průřez vodiče musí být kladná konečná hodnota v mezích dokumentu.",
+    'lockedSheetEdit': "Před úpravou nebo smazáním list odemkněte.",
+    'pageNumberTooLong':
+        "Další číslo listu je příliš dlouhé. Nejdřív listy přečíslujte.",
   },
   'en': {
     'lockedDrawingLayer':
@@ -2456,6 +2461,9 @@ const _messages = {
         "The previous sheet in the chain has no outgoing marker.",
     'invalidWireCrossSection':
         "Wire cross-section must be a positive, finite value within the document limits.",
+    'lockedSheetEdit': "Unlock the sheet before editing or deleting it.",
+    'pageNumberTooLong':
+        "The next sheet number is too long. Renumber the sheets first.",
   },
 };
 const _symbols = {

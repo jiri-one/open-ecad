@@ -112,10 +112,13 @@ class WorkspaceController extends ChangeNotifier {
 
   Sheet? adjacentSheet(int delta) {
     if (activeTab == null) return null;
-    final sheets = orderedSheets(
-      active.project.pages,
-      first: sheetNavigationAspect(active),
-    );
+    final sheets =
+        active.documentOrder
+            ? active.project.pages
+            : orderedSheets(
+              active.project.pages,
+              first: sheetNavigationAspect(active),
+            );
     final index = sheets.indexWhere((s) => s.id == active.activeSheetId);
     final target = index + delta;
     return index < 0 || target < 0 || target >= sheets.length

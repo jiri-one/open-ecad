@@ -170,6 +170,14 @@ class EditorController extends ChangeNotifier {
   String? _terminalStripId;
   CornerOrientation cornerOrientation = CornerOrientation.topLeft;
   bool showGrid = true;
+  bool _documentOrder = false;
+  bool get documentOrder => _documentOrder;
+  void showDocumentOrder(bool value) {
+    if (_documentOrder == value) return;
+    _documentOrder = value;
+    notifyListeners();
+  }
+
   SidePanel sidePanel = SidePanel.assistant;
   bool busy = false;
   bool ioBusy = false;
@@ -493,6 +501,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void setSheet(String id, {bool fitViewport = true}) {
+    if (project.sheetById(id) == null) return;
     cancelClipboardPreview();
     if (activeSheetId == id) return;
     viewport.cancelGesture();
@@ -567,8 +576,7 @@ class EditorController extends ChangeNotifier {
     cancelClipboardPreview();
     showingProposal = false;
     if (!project.pages.any((p) => p.id == activeSheetId)) {
-      activeSheetId = project.pages.first.id;
-      _terminalStripId = null;
+      setSheet(project.pages.first.id);
     }
     if (selectedIds.isNotEmpty) {
       selectedIds = selectedIds.intersection(_selectableIds);
@@ -1235,11 +1243,10 @@ class EditorController extends ChangeNotifier {
   }
 
   void renameSheet(String name, {String? sheetId}) {
-    if (name.trim().isNotEmpty) {
-      executeEdit([
-        RenameSheet(sheetId ?? activeSheetId, name.trim()),
-      ], () => l10n.sheetRenamed);
-    }
+    final page = project.sheetById(sheetId ?? activeSheetId);
+    final value = name.trim();
+    if (page == null || value.isEmpty || value == page.name) return;
+    executeEdit([RenameSheet(page.id, value)], () => l10n.sheetRenamed);
   }
 
   void setSheetType(SheetType type) {
@@ -1261,7 +1268,15 @@ class EditorController extends ChangeNotifier {
     SheetType type = SheetType.multiLine,
     String? name,
     bool formStarter = false,
+    bool subpage = false,
   }) {
+    String number;
+    try {
+      number = nextPageNumber(project, sheet, subpage: subpage);
+    } on EcadException catch (error) {
+      reportLocalized(() => error.message);
+      return;
+    }
     final customName = name?.trim() ?? '';
     var page = Sheet(
       id: newId('sheet'),
@@ -1273,7 +1288,7 @@ class EditorController extends ChangeNotifier {
           customName.isEmpty
               ? SheetNameSource.sheetType
               : SheetNameSource.custom,
-      number: nextSheetNumber(),
+      number: number,
       structure: sheet.structure,
       documentCode: sheet.documentCode,
       type: type,
@@ -1317,9 +1332,12 @@ class EditorController extends ChangeNotifier {
         ),
       );
     }
-    if (executeEdit([AddSheet(page)], () => l10n.newSheetAdded(type.label))) {
-      setSheet(page.id);
-    }
+    _insertSheet(
+      [AddSheet(page)],
+      page,
+      () => l10n.newSheetAdded(type.label),
+      after: subpage ? lastInSheetFamily(project, sheet).id : null,
+    );
   }
 
   final String _clipboardInstanceId = newId('clipboard-owner');
@@ -1584,14 +1602,81 @@ class EditorController extends ChangeNotifier {
   void deleteSheet() => executeEdit([
     DeleteSheet(sheet.id),
   ], () => l10n.sheetRemovedComponentsRetained);
-  void reorderSheet(int delta) {
+
+  void toggleSheetLock(String id) {
+    final page = project.sheetById(id);
+    if (page == null) return;
+    if (executeEdit([
+          SetSheetLocked(id, !page.locked),
+        ], () => l10n.sheetLockChanged) &&
+        id == activeSheetId &&
+        !page.locked)
+      cancelTool();
+  }
+
+  bool _insertSheet(
+    List<EcadCommand> edits,
+    Sheet page,
+    LocalizedText label, {
+    String? after,
+  }) {
     final ids = project.pages.map((s) => s.id).toList();
-    final index = ids.indexOf(sheet.id);
-    final next = index + delta;
-    if (next < 0 || next >= ids.length) return;
+    final index = after == null ? ids.length : ids.indexOf(after) + 1;
+    if (!executeEdit([
+      ...edits,
+      if (index < ids.length) ReorderSheets(ids..insert(index, page.id)),
+    ], label))
+      return false;
+    if (after != null) _documentOrder = true;
+    setSheet(page.id);
+    return true;
+  }
+
+  bool duplicateSheet({String? sheetId}) {
+    final source = project.sheetById(sheetId ?? activeSheetId);
+    if (source == null) return false;
+    try {
+      final page = source.copyWith(
+        id: newId('sheet'),
+        number: nextPageNumber(project, source),
+        locked: false,
+      );
+      return _insertSheet(
+        copySheetContents(project, source, page),
+        page,
+        () => l10n.sheetDuplicated,
+        after: source.id,
+      );
+    } on Exception catch (error) {
+      reportLocalized(() => errorText(error));
+      return false;
+    }
+  }
+
+  bool moveSheet(String id, {String? before}) {
+    final ids = project.pages.map((s) => s.id).toList();
+    final index = ids.indexOf(id);
+    if (index < 0 || before == id || project.pages[index].locked) return false;
     ids.removeAt(index);
-    ids.insert(next, sheet.id);
-    executeEdit([ReorderSheets(ids)], () => l10n.sheetOrderChanged);
+    final target = before == null ? ids.length : ids.indexOf(before);
+    if (target < 0 || target == index) return false;
+    ids.insert(target, id);
+    if (!executeEdit([ReorderSheets(ids)], () => l10n.sheetOrderChanged))
+      return false;
+    showDocumentOrder(true);
+    return true;
+  }
+
+  void reorderSheet(int delta) {
+    final pages = project.pages;
+    final index = pages.indexOf(sheet);
+    final next = index + delta;
+    if (next < 0 || next >= pages.length) return;
+    final target = next > index ? next + 1 : next;
+    moveSheet(
+      sheet.id,
+      before: target == pages.length ? null : pages[target].id,
+    );
   }
 
   bool addOccurrence(
@@ -1943,6 +2028,7 @@ class EditorController extends ChangeNotifier {
     activeSheetId = project.pages.first.id;
     _terminalStripId = null;
     selectedIds = {};
+    _documentOrder = false;
     showGrid = project.pages.first.sourcePage == null;
     mode = CanvasMode.select;
     placingKind = null;

@@ -2847,5 +2847,16 @@
   "continuationProjectFormat": "Reference format for the project",
   "continuationMarkerFormat": "Override for this marker",
   "continuationFormatHint": "Available fields",
-  "continuationReset": "Reset both text positions"
+  "continuationReset": "Reset both text positions",
+  "duplicateSheet": "Duplicate sheet",
+  "sheetDuplicated": "Sheet duplicated",
+  "moveSheet": "Move sheet…",
+  "moveSheetBefore": "Move before",
+  "endOfSheets": "End of document",
+  "sheetOrder": "Document order",
+  "sheetStructureOrder": "Group by structure",
+  "sheetLocked": "Lock sheet",
+  "unlockSheet": "Unlock sheet",
+  "sheetLockChanged": "Sheet lock changed",
+  "addSubsheet": "Add subpage"
 }

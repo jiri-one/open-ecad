@@ -190,7 +190,9 @@ class _SheetNavigatorState extends State<SheetNavigator> {
               tooltip: l10n.projectWithDetails(doc.project.name),
               onSelected: (action) {
                 if (!(menuGuard?.current ?? false)) return;
-                if (action == 'frame') {
+                if (action == 'order') {
+                  doc.showDocumentOrder(!doc.documentOrder);
+                } else if (action == 'frame') {
                   editFrameSettings(context, doc);
                 } else {
                   widget.onCloseProject?.call(doc);
@@ -198,6 +200,14 @@ class _SheetNavigatorState extends State<SheetNavigator> {
               },
               itemBuilder:
                   (_) => [
+                    PopupMenuItem(
+                      value: 'order',
+                      child: Text(
+                        doc.documentOrder
+                            ? l10n.sheetStructureOrder
+                            : l10n.sheetOrder,
+                      ),
+                    ),
                     PopupMenuItem(
                       value: 'frame',
                       child: Text(l10n.projectFramesAndFieldsLabel),
@@ -234,7 +244,10 @@ class _SheetNavigatorState extends State<SheetNavigator> {
       selected: doc == widget.controller && sheet.id == doc.activeSheetId,
       leading: Tooltip(
         message: sheet.type.label,
-        child: Icon(sheetTypeIcon(sheet.type), size: 16),
+        child: Icon(
+          sheet.locked ? Icons.lock_outline : sheetTypeIcon(sheet.type),
+          size: 16,
+        ),
       ),
       title: Tooltip(
         message: _sheetTitle(sheet),
@@ -354,37 +367,50 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                               padding: const EdgeInsets.only(
                                 left: structureTreeIndent,
                               ),
-                              sliver: StructureTree<Sheet>(
-                                key: PageStorageKey(
-                                  'sheet-tree/${doc.documentSessionId}',
-                                ),
-                                sliver: true,
-                                controlsWidth: math.max(
-                                  0,
-                                  bounds.maxWidth - structureTreeIndent,
-                                ),
-                                initialFirst:
-                                    widget.workspace?.sheetNavigationAspect(
-                                      doc,
-                                    ) ??
-                                    StructureAspect.function,
-                                items: _items(doc, filter).items,
-                                contextFor: _sheetStructure,
-                                keyFor: _sheetKey,
-                                compare: compareSheetDesignations,
-                                onFirstChanged:
-                                    (aspect) => widget.workspace
-                                        ?.setSheetNavigationAspect(doc, aspect),
-                                onRename:
-                                    (aspect, path) =>
-                                        renameStructureBranchDialog(
-                                          context,
-                                          doc,
-                                          aspect,
-                                          path,
+                              sliver:
+                                  doc.documentOrder
+                                      ? SliverList.builder(
+                                        itemCount:
+                                            _items(doc, filter).items.length,
+                                        itemBuilder:
+                                            (_, index) => _sheet(
+                                              doc,
+                                              _data[doc]!.items[index],
+                                            ),
+                                      )
+                                      : StructureTree<Sheet>(
+                                        key: PageStorageKey(
+                                          'sheet-tree/${doc.documentSessionId}',
                                         ),
-                                leaf: (sheet) => _sheet(doc, sheet),
-                              ),
+                                        sliver: true,
+                                        controlsWidth: math.max(
+                                          0,
+                                          bounds.maxWidth - structureTreeIndent,
+                                        ),
+                                        initialFirst:
+                                            widget.workspace
+                                                ?.sheetNavigationAspect(doc) ??
+                                            StructureAspect.function,
+                                        items: _items(doc, filter).items,
+                                        contextFor: _sheetStructure,
+                                        keyFor: _sheetKey,
+                                        compare: compareSheetDesignations,
+                                        onFirstChanged:
+                                            (aspect) => widget.workspace
+                                                ?.setSheetNavigationAspect(
+                                                  doc,
+                                                  aspect,
+                                                ),
+                                        onRename:
+                                            (aspect, path) =>
+                                                renameStructureBranchDialog(
+                                                  context,
+                                                  doc,
+                                                  aspect,
+                                                  path,
+                                                ),
+                                        leaf: (sheet) => _sheet(doc, sheet),
+                                      ),
                             ),
                           if (_isExpanded(doc) &&
                               filter.isActive &&
