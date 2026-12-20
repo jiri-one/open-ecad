@@ -316,12 +316,23 @@ class _GraphicInspectorState extends State<GraphicInspector> {
             onChanged: (value) => setState(() => bold = value ?? false),
           ),
         ],
-        if (geometry?.shape.isChain == true || geometry?.shape.isArc == true)
+        if (isDimension ||
+            geometry?.shape.isChain == true ||
+            geometry?.shape.isArc == true)
           OutlinedButton(
             key: const ValueKey('edit-drawing-points'),
             onPressed: () async {
               final original = widget.graphic;
-              final next = await editDrawingGrip(context, original);
+              final next = await editDrawingGrip(
+                context,
+                original,
+                grip:
+                    isDimension
+                        ? original.grips().firstWhere(
+                          (g) => g.kind == GripKind.point && g.index == 2,
+                        )
+                        : null,
+              );
               if (mounted && next != null && !identical(next, original)) {
                 if (!widget.controller.updateGraphic(
                   next,
@@ -332,7 +343,11 @@ class _GraphicInspectorState extends State<GraphicInspector> {
               }
             },
             child: Text(
-              geometry!.shape.isArc ? l10n.drawingAngles : l10n.drawingPoints,
+              isDimension
+                  ? l10n.editDimensionLine
+                  : geometry!.shape.isArc
+                  ? l10n.drawingAngles
+                  : l10n.drawingPoints,
             ),
           ),
         ...section(

@@ -175,6 +175,94 @@ void main() {
     expect(app.undoHistory, hasLength(1));
   });
 
+  for (final (shape, axis) in [
+    (DrawingShape.horizontalDimension, 'y'),
+    (DrawingShape.verticalDimension, 'x'),
+    (DrawingShape.alignedDimension, 'y'),
+  ]) {
+    testWidgets(
+      'F4 and Tab adjust the $shape line without moving its endpoints',
+      (tester) async {
+        final item = drawingFromPoints(
+          'measure',
+          DrawingGeometry(shape, const [
+            Vec2(291, 257),
+            Vec2(481, 321),
+            Vec2(572, 358),
+          ], unit: 'mm'),
+        );
+        final app = await mountEditor(tester, _source([item]));
+        app.select({item.id});
+        await tester.pumpAndSettle();
+        Future<void> key(LogicalKeyboardKey k) async {
+          await tester.sendKeyEvent(k);
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> tabTo(Finder target) async {
+          expect(target, findsOneWidget);
+          final node = target.evaluate().single;
+          for (var i = 0; i < 100; i++) {
+            final focus =
+                FocusManager.instance.primaryFocus?.context as Element?;
+            if (focus == node) return;
+            var found = false;
+            focus?.visitAncestorElements((e) {
+              found = e == node;
+              return !found;
+            });
+            if (found) return;
+            await key(LogicalKeyboardKey.tab);
+          }
+          fail('Could not tab to $target');
+        }
+
+        await key(LogicalKeyboardKey.f4);
+        await tabTo(
+          find.widgetWithText(OutlinedButton, l10n.editDimensionLine),
+        );
+        await key(LogicalKeyboardKey.enter);
+        await tabTo(find.byKey(ValueKey('point-2-$axis')));
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: '429',
+            selection: TextSelection.collapsed(offset: 3),
+          ),
+        );
+        await tester.pump();
+        await tabTo(find.widgetWithText(FilledButton, l10n.save));
+        await key(LogicalKeyboardKey.enter);
+        final result = app.sheet.graphics.single;
+        final line = result.geometry!.dimensionLine;
+        if (shape == DrawingShape.alignedDimension) {
+          final start = result.toSheet(line.start);
+          final end = result.toSheet(line.end);
+          final old = item.geometry!.dimensionLine;
+          final middle = item.toSheet((old.start + old.end) / 2);
+          final expected = Vec2(middle.x, 429) - start;
+          final along = end - start;
+          expect(along.x * expected.y - along.y * expected.x, closeTo(0, 1e-8));
+        } else {
+          for (final p in [line.start, line.end]) {
+            final at = result.toSheet(p);
+            expect(axis == 'x' ? at.x : at.y, 429);
+          }
+        }
+        for (final i in [0, 1]) {
+          expect(
+            result.toSheet(result.geometry!.points[i]),
+            item.toSheet(item.geometry!.points[i]),
+          );
+        }
+        expect(app.undoHistory, hasLength(1));
+        app.undo();
+        expect(app.sheet.graphics.single.toJson(), item.toJson());
+        app.redo();
+        expect(app.sheet.graphics.single.toJson(), result.toJson());
+      },
+    );
+  }
+
   testWidgets('the shape menu and properties keep a dimension editable', (
     tester,
   ) async {

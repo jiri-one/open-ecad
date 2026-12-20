@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "editDimensionLine": "Edit dimension line position",
   "drawingPoints": "Edit points",
   "drawingAngles": "Edit arc angles",
   "drawingAngleStart": "Start angle (°)",

@@ -1,5 +1,6 @@
 {
   "@@locale": "cs",
+  "editDimensionLine": "Upravit polohu kótovací čáry",
   "drawingPoints": "Upravit body",
   "drawingAngles": "Upravit úhly oblouku",
   "drawingAngleStart": "Počáteční úhel (°)",
