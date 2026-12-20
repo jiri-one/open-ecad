@@ -133,6 +133,15 @@ fn utf8_descriptions_with_and_without_bom() {
     }
 }
 
+fn utf16_bytes(xml: &str, order: &str) -> Vec<u8> {
+    let encode = if order == "UTF-16LE" {
+        u16::to_le_bytes
+    } else {
+        u16::to_be_bytes
+    };
+    xml.encode_utf16().flat_map(encode).collect()
+}
+
 #[test]
 fn utf16_encoding_agrees_with_the_byte_order_mark() {
     for (order, other) in [("UTF-16LE", "UTF-16BE"), ("UTF-16BE", "UTF-16LE")] {
@@ -140,18 +149,39 @@ fn utf16_encoding_agrees_with_the_byte_order_mark() {
             let xml = format!(
                 "\u{feff}<?xml version='1.0' encoding='{encoding}'?><part P_ARTICLE_PARTNR='Žlutý'/>"
             );
-            let encode = if order == "UTF-16LE" {
-                u16::to_le_bytes
-            } else {
-                u16::to_be_bytes
-            };
-            xml.encode_utf16().flat_map(encode).collect::<Vec<_>>()
+            utf16_bytes(&xml, order)
         };
         for encoding in ["UTF-16", order] {
             let result = run(&part_package(&document(encoding)), 0);
             assert_eq!(result["parts"][0]["number"], "Žlutý");
         }
         rejects(&part_package(&document(other)), 5, "invalid_xml");
+    }
+}
+
+#[test]
+fn utf16_without_bom_requires_matching_explicit_byte_order() {
+    for (order, other) in [("UTF-16LE", "UTF-16BE"), ("UTF-16BE", "UTF-16LE")] {
+        let document = |declaration: &str| {
+            let xml = format!(
+                "<?xml version='1.0'{declaration}?><part P_ARTICLE_PARTNR='A' \
+                 P_ARTICLE_DESCR1='cs_CZ@Žluťoučký kůň;de_DE@Grüße;'/>"
+            );
+            utf16_bytes(&xml, order)
+        };
+        let mut bytes = document(&format!(" encoding='{order}'"));
+        let result = run(&part_package(&bytes), 0);
+        assert_eq!(
+            result["parts"][0]["descriptions"],
+            json!({"cs-CZ":"Žluťoučký kůň","de-DE":"Grüße"})
+        );
+        bytes.pop();
+        rejects(&part_package(&bytes), 5, "invalid_xml");
+        for encoding in [other, "UTF-16", "UTF-8"] {
+            let bytes = document(&format!(" encoding='{encoding}'"));
+            rejects(&part_package(&bytes), 5, "invalid_xml");
+        }
+        rejects(&part_package(&document("")), 5, "invalid_xml");
     }
 }
 

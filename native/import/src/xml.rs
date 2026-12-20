@@ -53,36 +53,41 @@ fn declared_encoding(bytes: &[u8]) -> Result<Option<&str>> {
     Ok(None)
 }
 
+fn utf16(data: &[u8], little_endian: bool, bom: bool) -> Result<Cow<'_, str>> {
+    let (words, tail) = data.as_chunks::<2>();
+    if !tail.is_empty() {
+        return Err(Error::InvalidXml);
+    }
+    let decode = if little_endian {
+        u16::from_le_bytes
+    } else {
+        u16::from_be_bytes
+    };
+    let text = char::decode_utf16(words.iter().copied().map(decode))
+        .collect::<std::result::Result<String, _>>()
+        .map_err(|_| Error::InvalidXml)?;
+    let endian = if little_endian {
+        "UTF-16LE"
+    } else {
+        "UTF-16BE"
+    };
+    match declared_encoding(text.as_bytes())? {
+        Some(enc) if enc.eq_ignore_ascii_case(endian) => (),
+        Some(enc) if bom && enc.eq_ignore_ascii_case("UTF-16") => (),
+        None if bom => (),
+        _ => return Err(Error::InvalidXml),
+    }
+    Ok(Cow::Owned(text))
+}
+
 pub fn text(bytes: &[u8]) -> Result<Cow<'_, str>> {
     if bytes.len() > 8 << 20 {
         return Err(Error::LimitExceeded);
     }
     match bytes {
-        [0xff, 0xfe, rest @ ..] | [0xfe, 0xff, rest @ ..] => {
-            let (words, tail) = rest.as_chunks::<2>();
-            if !tail.is_empty() {
-                return Err(Error::InvalidXml);
-            }
-            let decode = if bytes[0] == 0xff {
-                u16::from_le_bytes
-            } else {
-                u16::from_be_bytes
-            };
-            let text = char::decode_utf16(words.iter().copied().map(decode))
-                .collect::<std::result::Result<String, _>>()
-                .map_err(|_| Error::InvalidXml)?;
-            let endian = if bytes[0] == 0xff {
-                "UTF-16LE"
-            } else {
-                "UTF-16BE"
-            };
-            if declared_encoding(text.as_bytes())?.is_some_and(|enc| {
-                !enc.eq_ignore_ascii_case("UTF-16") && !enc.eq_ignore_ascii_case(endian)
-            }) {
-                return Err(Error::InvalidXml);
-            }
-            Ok(Cow::Owned(text))
-        }
+        [0xff, 0xfe, rest @ ..] | [0xfe, 0xff, rest @ ..] => utf16(rest, bytes[0] == 0xff, true),
+        // Without a BOM the initial "<?" suggests byte order, but the declaration must confirm it.
+        [b'<', 0, b'?', 0, ..] | [0, b'<', 0, b'?', ..] => utf16(bytes, bytes[0] == b'<', false),
         _ => {
             let (data, bom) = match bytes {
                 [0xef, 0xbb, 0xbf, rest @ ..] => (rest, true),
