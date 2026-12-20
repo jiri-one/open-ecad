@@ -194,10 +194,10 @@ Když nenajde trasu pro nový vodič, hlášení ve stavovém řádku začíná 
 `no_route`. Posuňte přístroj nebo veďte vodič přes jiné lomové body.
 
 Zablokovaný ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF
-označuje místo problému červený vykřičník. Kliknutím na jediný vykřičník
-v editoru vyberete vodič, i když jeho čára není vidět. Pokud se v místě
-kliknutí překrývá více vykřičníků, editor zobrazí upozornění a žádný vodič
-nevybere.
+označuje místo problému červený vykřičník. Kliknutím na něj v editoru
+vyberete vodič, i když jeho čára není vidět. Pokud kliknutím zasáhnete
+i další vykřičník nebo čáru jiného vodiče, editor zobrazí upozornění
+a žádný vodič nevybere. Zkuste kliknout na volnou část vykřičníku.
 
 ### Vložení přístroje do vodiče
 
@@ -209,8 +209,10 @@ U automatického spoje vzniknou dva nové automatické spoje. Jeden krok zpět
 odstraní přístroj a obnoví původní spoj.
 
 Chcete-li přerušit ruční vodič, umístěte nebo přetáhněte střed spojovacího
-rohu přímo na rovný úsek vodiče. Zůstanou jen návaznosti ve směrech obou
-ramen rohu. Změnu polohy rohu i přepojení vrátíte společně jedním krokem zpět.
+rohu přímo na rovný úsek vodiče. Pokud tímto místem při puštění vede více
+vodičů, editor přesun odmítne. Po přerušení zůstanou jen návaznosti ve
+směrech obou ramen rohu. Změnu polohy rohu i přepojení vrátíte společně
+jedním krokem zpět.
 
 ## Odkazy u přístrojů
 

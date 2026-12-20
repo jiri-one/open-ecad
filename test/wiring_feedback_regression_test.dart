@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -117,6 +118,72 @@ Future<EditorController> _mount(
 }
 
 void main() {
+  testWidgets('a warning on another wire is ambiguous only on the line', (
+    tester,
+  ) async {
+    final short = Wire(
+      id: 'short',
+      from: const TerminalRef(deviceId: 'c', portId: 'p'),
+      to: const TerminalRef(deviceId: 'd', portId: 'p'),
+      waypoints: const [Vec2(250, 200), Vec2(450, 200)],
+    );
+    final long = Wire(
+      id: 'long',
+      from: const TerminalRef(deviceId: 'a', portId: 'p'),
+      to: const TerminalRef(deviceId: 'b', portId: 'p'),
+    );
+    final sheet = Sheet(
+      id: 's',
+      name: 'Warning',
+      number: '1',
+      showFrame: false,
+      width: 205000,
+      devices: [
+        _block('a', const Vec2(100, 200), PortSide.right),
+        _block('b', const Vec2(200000, 200), PortSide.left),
+        _block('c', const Vec2(250, 100), PortSide.bottom),
+        _block('d', const Vec2(450, 320), PortSide.top),
+      ],
+      wires: [short, long],
+    );
+    final routing = SheetRouting(sheet);
+    expect(routing.route(short).conflict, isNull);
+    expect(routing.route(long).points, isEmpty);
+    expect(routing.route(long).conflict, const Vec2(250, 200));
+    final app = await _mount(tester, sheet, {});
+    final view = app.viewport;
+    expect(
+      view.revealDevice(
+        documentIdentity: app,
+        sheetId: sheet.id,
+        deviceId: 'a',
+        zoom: 1,
+      ),
+      isTrue,
+    );
+    await tester.pumpAndSettle();
+    for (final (point, deleted) in const [
+      (Vec2(250, 200), null),
+      (Vec2(246, 204), 'long'),
+      (Vec2(290, 200), 'short'),
+    ]) {
+      final before = app.project;
+      await tester.tapAt(view.worldToLocal(point)!);
+      await tester.pump();
+      if (deleted == null) expect(app.status, contains('více vodičů'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pump();
+      if (deleted == null) {
+        expect(app.project, same(before));
+      } else {
+        expect(app.sheet.wires.single.id, deleted == 'long' ? 'short' : 'long');
+        app.undo();
+        await tester.pump();
+        expect(app.sheet, same(sheet));
+      }
+    }
+  });
+
   testWidgets(
     'a newly formed crossing refuses a corner during drag and on release',
     (tester) async {

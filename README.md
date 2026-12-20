@@ -190,9 +190,10 @@ If the editor cannot route a new wire, the status message starts with
 Move a device or choose different bends.
 
 If a move blocks an existing manual wire, it stays connected. A red exclamation
-mark shows the conflict in the schematic, SVG and PDF. Clicking a single mark
-in the editor selects its wire even if no line is visible. If marks overlap
-where you click, the editor shows a warning without selecting a wire.
+mark shows the conflict in the schematic, SVG and PDF. Click the mark in the
+editor to select its wire even if no line is visible. If the click also hits
+another mark or the line of a different wire, the editor shows a warning and
+selects no wire. Try clicking a clear part of the mark.
 
 ### Inserting a device into a wire
 
@@ -203,9 +204,10 @@ keeps its bends. An automatic connection becomes two automatic connections.
 One undo removes the device and restores the original wire.
 
 To break a manual wire, place or drag the centre of a connection corner
-directly onto a straight section of the wire. Only connections in the
-directions of the two arms remain. You can undo the corner and the wiring
-change together.
+directly onto a straight section of the wire. If more than one wire passes
+through that point when you release the pointer, the editor rejects the move.
+A cut keeps only the connections in the directions of the two arms. You can
+undo the corner and the wiring change together.
 
 ## Device references
 

@@ -215,13 +215,18 @@ listu. Přebírá ověřené trasy mimo oblasti změn. Do těchto oblastí patř
 původní i nové překážky a úseky změněných vodičů. U obchvatů se sleduje
 celé prohledané okolí, protože odstranění překážky může zkrátit trasu.
 
-Náhled i konečný přesun ověřují, že místem řezu vede původní vodič
-i po přesunu jeho konců. Při této kontrole zůstává roh na původním
-místě, aby jeho odstranění nezměnilo obchvat. Při společném posunu
-rohu a obou konců vodiče se spoj zachová. Při vyčerpání rozpočtu pro
-snímek náhled označí neověřenou trasu.
-Puštění provede jedinou transakci s plným rozpočtem trasování a kontrolou
-sítí v celém projektu. Omezena je velikost cache rozvržených textů.
+Náhled i konečný přesun ověřují, že po přesunu prochází místem řezu
+jediný vodič a že tudy vedl už před přesunem. Při této kontrole zůstává
+roh na původním místě, aby jeho odstranění nezměnilo obchvat. Při společném
+posunu rohu a obou konců vodiče se spoj zachová. Náhled přebírá nedotčené
+trasy i při ověřování řezu, které má vždy plný rozpočet. Při vyčerpání
+rozpočtu pro vykreslení snímku označí neověřenou trasu.
+
+Puštění provede jedinou transakci s kontrolou sítí v celém projektu.
+Před povolením rozdělení sítě jádro znovu prověří nerozříznutý vodič
+mezi překážkami v konečném stavu transakce.
+
+Omezena je velikost cache rozvržených textů.
 Při velmi malém zoomu se vypustí nečitelné popisky a drobné tečky, geometrie
 přístrojů a vodičů zůstává. Syntetický benchmark zahrnuje i tento režim.
 Přerušovaná čára grafiky se rozloží na čárky jednou a s omezeným počtem kroků.
