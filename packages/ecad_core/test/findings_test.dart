@@ -143,12 +143,7 @@ void main() {
   });
 
   test('moving a conflict keeps the wire, changing either end replaces it', () {
-    final wire = Wire(
-      id: 'route',
-      from: _a,
-      to: _b,
-      waypoints: const [Vec2(100, 200), Vec2(300, 200)],
-    );
+    // Routes may detour around bodies, but never past an anchor inside one.
     final project = terminalProject(
       const {
         'a': Vec2(100, 100),
@@ -156,38 +151,47 @@ void main() {
         'c': Vec2(500, 300),
         'block': Vec2(150, 200),
       },
-      wires: [wire],
+      wires: [
+        Wire(id: 'route', from: _a, to: _b, waypoints: const [Vec2(150, 200)]),
+      ],
     );
-    final engine = ProjectEngine(project)..execute([
-      MoveDevices('sheet', const {'block': Vec2(220, 200)}),
-    ]);
-    final moved = ProjectFindings(engine.project);
+    const anchor = Vec2(220, 200);
+    EcadProject edited(Map<String, Vec2> moves, {TerminalRef to = _b}) {
+      final sheet = project.pages.single;
+      return project.copyWith(
+        pages: [
+          sheet.copyWith(
+            devices: [
+              for (final device in sheet.devices)
+                device.copyWith(position: moves[device.id] ?? device.position),
+            ],
+            wires: [
+              sheet.wires.single.copyWith(to: to, waypoints: const [anchor]),
+            ],
+          ),
+        ],
+      );
+    }
+
+    final moved = ProjectFindings(edited(const {'block': anchor}));
     final delta = moved.changesSince(ProjectFindings(project));
     expect(delta.introduced, isEmpty);
     expect(delta.resolved, isEmpty);
     final issue = delta.persisting.singleWhere((f) => f.key.code == 'no_route');
-    expect((issue.key.wireId, issue.position), ('route', const Vec2(220, 200)));
+    expect((issue.key.wireId, issue.position), ('route', anchor));
     expect(issue.key.relatedId, isNull);
-    final replacement = ProjectEngine(engine.project)..execute([
-      MoveDevices('sheet', const {
-        'block': Vec2(200, 400),
-        'c': Vec2(220, 200),
-      }),
-    ]);
-    final replaced = ProjectFindings(replacement.project).changesSince(moved);
+    final replaced = ProjectFindings(
+      edited(const {'block': Vec2(200, 400), 'c': anchor}),
+    ).changesSince(moved);
     expect(replaced.introduced, isEmpty);
     expect(replaced.resolved, isEmpty);
     expect(
       replaced.persisting.singleWhere((f) => f.key.code == 'no_route').key,
       issue.key,
     );
-    final page = engine.project.pages.single;
-    final rewired = engine.project.copyWith(
-      pages: [
-        page.copyWith(wires: [wire.copyWith(to: _c)]),
-      ],
-    );
-    final change = ProjectFindings(rewired).changesSince(moved);
+    final change = ProjectFindings(
+      edited(const {'block': anchor}, to: _c),
+    ).changesSince(moved);
     expect(
       change.introduced
           .singleWhere((f) => f.key.code == 'no_route')
@@ -631,39 +635,31 @@ void main() {
     },
   );
 
-  test(
-    'obstacle order changes the reported point but keeps the route issue',
-    () {
-      final initial = terminalProject(
-        const {
-          'a': Vec2(100, 100),
-          'b': Vec2(300, 300),
-          'left': Vec2(150, 200),
-          'right': Vec2(220, 200),
-        },
-        wires: [
-          Wire(
-            id: 'w',
-            from: _a,
-            to: _b,
-            waypoints: const [Vec2(100, 200), Vec2(300, 200)],
-          ),
-        ],
-      );
-      final sheet = initial.pages.single;
-      final reversed = initial.copyWith(
-        pages: [sheet.copyWith(devices: sheet.devices.reversed.toList())],
-      );
-      expect(_counts(initial, reversed, 'no_route'), (0, 0, 1));
-      final change = ProjectFindings(
-        reversed,
-      ).changesSince(ProjectFindings(initial));
-      expect(
-        change.persisting.singleWhere((f) => f.key.code == 'no_route').position,
-        const Vec2(220, 200),
-      );
-    },
-  );
+  test('obstacle order keeps the route issue at the first blocking body', () {
+    final initial = terminalProject(
+      const {
+        'a': Vec2(100, 100),
+        'b': Vec2(300, 300),
+        'left': Vec2(150, 200),
+        'right': Vec2(220, 200),
+      },
+      wires: [
+        Wire(id: 'w', from: _a, to: _b, waypoints: const [Vec2(220, 200)]),
+      ],
+    );
+    final sheet = initial.pages.single;
+    final reversed = initial.copyWith(
+      pages: [sheet.copyWith(devices: sheet.devices.reversed.toList())],
+    );
+    expect(_counts(initial, reversed, 'no_route'), (0, 0, 1));
+    final change = ProjectFindings(
+      reversed,
+    ).changesSince(ProjectFindings(initial));
+    expect(
+      change.persisting.singleWhere((f) => f.key.code == 'no_route').position,
+      const Vec2(150, 200),
+    );
+  });
 
   test(
     'random deletions leave the excess count independent of sheet and wire order',
