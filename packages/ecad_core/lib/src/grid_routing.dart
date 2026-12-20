@@ -4,11 +4,12 @@ part of 'sheet_routing.dart';
 class _Budget {
   _Budget(this.remaining, {this.preview = true});
   final bool preview;
+  static const perWire = 4800;
   factory _Budget.forSheet(Sheet sheet) {
-    // Each grid point can be reached from four directions.
+    // The painter and the command run synchronously, even on a large page.
     final columns = (sheet.width / _GridRouter._grid).ceil() + 1;
     final rows = (sheet.height / _GridRouter._grid).ceil() + 1;
-    return _Budget(4 * columns * rows, preview: false);
+    return _Budget(math.min(perWire, 4 * columns * rows), preview: false);
   }
   int remaining;
   bool truncated = false;
@@ -79,7 +80,8 @@ class _Step {
 }
 
 class _GridLines {
-  _GridLines(_Corridor corridor, RouteBox area, Vec2 start, Vec2 end) {
+  _GridLines(_Corridor corridor, RouteBox area, Vec2 start, Vec2 end)
+    : sparse = false {
     // A straight crossing may leave less than one cell to turn.
     corridor.include(area);
     for (final (box, _) in corridor.obstacles.bodies.near(area)) {
@@ -94,6 +96,58 @@ class _GridLines {
     }
   }
 
+  _GridLines.sparse(
+    _Corridor corridor,
+    RouteBox area,
+    Vec2 start,
+    Vec2 end,
+    _Index<Null>? fixed,
+  ) : sparse = true {
+    corridor.include(area);
+    const grid = _GridRouter._grid;
+    void near(SplayTreeMap<double, Null> axis, double value) {
+      final index = (value / grid).round();
+      for (var i = index - 1; i <= index + 1; i++) {
+        axis[i * grid] = null;
+      }
+    }
+
+    void include(RouteBox box, {bool outline = false}) {
+      for (final x in [box.left, box.right]) {
+        near(_xs, x);
+        if (outline) _add(_xs, x);
+      }
+      for (final y in [box.top, box.bottom]) {
+        near(_ys, y);
+        if (outline) _add(_ys, y);
+      }
+    }
+
+    for (final point in [start, end]) {
+      _xs[point.x] = null;
+      _ys[point.y] = null;
+      include(_bounds(point, point));
+    }
+    final index = corridor.obstacles;
+    for (final (box, _) in index.bodies.near(area)) {
+      include(box, outline: true);
+    }
+    for (final (box, _) in index.pins.near(area)) {
+      include(box);
+    }
+    for (final (box, _) in index.runs.near(area)) {
+      include(box);
+    }
+    if (fixed != null) {
+      for (final (box, _) in fixed.near(area)) {
+        include(box);
+      }
+    }
+  }
+
+  final bool sparse;
+  bool retains(Vec2 p) => _xs.containsKey(p.x) && _ys.containsKey(p.y);
+
   final _xs = SplayTreeMap<double, Null>();
   final _ys = SplayTreeMap<double, Null>();
 
@@ -104,7 +158,7 @@ class _GridLines {
     }
   }
 
-  Vec2 next(Vec2 p, Vec2 dir) {
+  Vec2? next(Vec2 p, Vec2 dir) {
     final horizontal = dir.x != 0;
     final at = horizontal ? p.x : p.y;
     final sign = horizontal ? dir.x : dir.y;
@@ -112,7 +166,12 @@ class _GridLines {
     final grid = _GridRouter._grid;
     var line = ((at * sign / grid).floor() + 1) * grid * sign;
     final extra = sign > 0 ? lines.firstKeyAfter(at) : lines.lastKeyBefore(at);
-    if (extra != null && (extra - at).abs() < (line - at).abs()) line = extra;
+    if (sparse) {
+      if (extra == null) return null;
+      line = extra;
+    } else if (extra != null && (extra - at).abs() < (line - at).abs()) {
+      line = extra;
+    }
     return horizontal ? Vec2(line, p.y) : Vec2(p.x, line);
   }
 }
@@ -127,6 +186,7 @@ class _GridRouter {
   bool incompleteRepair = false;
   bool _separated = false;
   static const _grid = 10.0;
+  static const _denseSteps = 2048;
   static const _margins = [40.0, 120.0, 320.0, 640.0];
   static const _maxLead = 640.0;
   static const _bend = 30.0;
@@ -201,11 +261,12 @@ class _GridRouter {
       final p = i < last ? via[i] : end.last;
       final point = _bounds(p, p);
       corridor.include(point);
-      if (corridor.obstacles.obstruction(p, p, point, null, null) != null) {
+      if (corridor.blockedAnchor(p) ||
+          corridor.obstacles.obstruction(p, p, point, null, null) != null) {
         return null;
       }
       if (p == previous) continue;
-      if (corridor.obstacles.regions.separatingWall(previous, p)
+      if (corridor.obstacles.regions.separatingWall(corridor, previous, p)
           case final wall?) {
         corridor.include(wall);
         _separated = true;
@@ -367,6 +428,29 @@ class _GridRouter {
     }
   }
 
+  List<Vec2>? _elbow(Vec2 from, Vec2 to, Vec2 heading) {
+    if (heading == Vec2.zero ||
+        from.x == to.x ||
+        from.y == to.y ||
+        from.x % _grid != 0 ||
+        from.y % _grid != 0 ||
+        to.x % _grid != 0 ||
+        to.y % _grid != 0)
+      return null;
+    // The incoming direction either favours one axis or forbids its reverse.
+    final horizontal =
+        heading.x * (to.x - from.x) > 0 || heading.y * (to.y - from.y) < 0;
+    final turn = horizontal ? Vec2(to.x, from.y) : Vec2(from.x, to.y);
+    if (corridor.obstacles.exits.contains(turn) ||
+        corridor.obstacles.exits.contains(from))
+      return null;
+    for (final (a, b) in [(from, turn), (turn, to)]) {
+      final pass = corridor.check(a, b);
+      if (pass.hit != null || pass.crossings != 0) return null;
+    }
+    return [from, turn, to];
+  }
+
   List<Vec2>? _leg({
     required List<Vec2> previous,
     required _Leg leg,
@@ -384,6 +468,21 @@ class _GridRouter {
     final from = previous.last;
     final heading = _heading(previous);
     final to = leg.to;
+    final distance = (to.x - from.x).abs() + (to.y - from.y).abs();
+    if (distance > budget.remaining * _grid) {
+      budget.remaining = 0;
+      return null;
+    }
+    if (fixed == null &&
+        exit == Vec2.zero &&
+        distance < budget.remaining * _grid) {
+      final elbow = _elbow(from, to, heading);
+      if (elbow != null) {
+        // Charge the same grid states as the unopposed minimum-cost path.
+        budget.remaining -= 1 + (distance / _grid).round();
+        return elbow;
+      }
+    }
     double estimate(Vec2 p, Vec2 incoming) {
       final dx = to.x - p.x, dy = to.y - p.y;
       if (dx == 0 && dy == 0) return 0;
@@ -479,33 +578,45 @@ class _GridRouter {
       }
     }
 
+    RouteBox? pageBounds() {
+      final page = sheet;
+      return page == null
+          ? null
+          : RouteBox(-_grid, -_grid, page.width + _grid, page.height + _grid);
+    }
+
     var margin = 0;
+    var settled = 0;
     while (budget.remaining > 0) {
       while (frontier.isNotEmpty && budget.remaining > 0) {
+        if (settled == _denseSteps && lines?.sparse != true) {
+          // Distant obstacle edges would exhaust the budget one cell at a time.
+          area = _union(pageBounds() ?? area, window(_margins.last));
+          final sparse = _GridLines.sparse(corridor, area, from, to, fixed);
+          lines = sparse;
+          frontier.clear();
+          frontier.addAll(best.values.where((s) => sparse.retains(s.point)));
+        }
         final current = frontier.first;
         frontier.remove(current);
         if (current != best[(current.point, current.direction)]) continue;
         budget.remaining--;
+        settled++;
         if (current.point == to) return current.path();
         expand(current);
       }
+      // Exhausting only the reduced graph cannot establish impossibility.
+      if (lines?.sparse == true) budget.remaining = 0;
       if (budget.remaining == 0 || margin > 0 && rim.isEmpty) return null;
-      if (margin == 0 && corridor.blockedAnchor(to)) return null;
       if (margin < _margins.length) {
         area = window(_margins[margin]);
       } else if (margin == _margins.length) {
-        final page = sheet;
-        if (page == null) {
+        final pageBox = pageBounds();
+        if (pageBox == null) {
           // A local preview has no obstacles outside its last window.
           budget.remaining = 0;
           return null;
         }
-        final pageBox = RouteBox(
-          -_grid,
-          -_grid,
-          page.width + _grid,
-          page.height + _grid,
-        );
         if (area.left <= pageBox.left &&
             area.top <= pageBox.top &&
             area.right >= pageBox.right &&
@@ -543,7 +654,7 @@ class _GridRouter {
     }
     if (lines != null) {
       for (final dir in _directions) {
-        yield lines.next(p, dir);
+        if (lines.next(p, dir) case final next?) yield next;
       }
       return;
     }

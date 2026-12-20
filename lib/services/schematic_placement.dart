@@ -410,6 +410,13 @@ void checkSchematicPlacement(
   for (final sheet in after.pages) {
     final previous = original.sheets[sheet.id];
     if (identical(previous, sheet)) continue;
+    // Wire edits leave all body bounds intact, even when labels move.
+    if (previous != null &&
+        listEquals(previous.devices, sheet.devices) &&
+        listEquals(previous.continuations, sheet.continuations) &&
+        listEquals(previous.corners, sheet.corners)) {
+      continue;
+    }
     final old =
         previous == null ? null : SchematicOccupancy(previous, original);
     final next = SchematicOccupancy(sheet, current);

@@ -94,7 +94,7 @@ class SchematicLayout {
     final devices = {for (final d in sheet.devices) d.id: d};
     final markers = {for (final m in sheet.continuations) m.id: m};
     final corners = {for (final c in sheet.corners) c.id: c};
-    final occupied = SpatialIndex<Rect>();
+    final occupied = SpatialIndex<Rect>(cellSize: 40);
     for (final d in devices.values) {
       bodies[d.id] = [symbolBounds(d)];
     }

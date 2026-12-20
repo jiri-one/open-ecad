@@ -41,7 +41,206 @@ Sheet _enclosed() {
   return sheet(devices, wires: wires).copyWith(width: 4200, height: 2700);
 }
 
+Sheet _seam({required bool pin}) {
+  final template = _enclosed();
+  return template.copyWith(
+    devices: [
+      for (final d in template.devices)
+        if (d.id == 'left')
+          d.copyWith(
+            position: const Vec2(3910, 2560),
+            mode: pin ? OccurrenceMode.wiring : OccurrenceMode.reference,
+          )
+        else
+          d,
+    ],
+  );
+}
+
 void main() {
+  test('preferring an unobstructed elbow preserves the grid budget', () {
+    for (final (count, steps) in [(24, 129), (50, 259)]) {
+      final wire = horizontal.copyWith(
+        waypoints: [
+          for (var i = 0; i < count; i++)
+            Vec2(150 + i * 20.0, i.isOdd ? 120 : 100),
+        ],
+      );
+      final page = sheet(
+        [
+          ...row(y: 100, end: 180 + count * 20.0),
+          block('wall', const Vec2(135, 100), PortSide.bottom),
+        ],
+        wires: [wire],
+      );
+      WireRoute route(int limit) =>
+          RoutingPreview(limit: limit).forSheet(page).route(wire);
+      expect(route(steps - 1).unverified, isTrue);
+      final preview = route(steps);
+      expect(preview.problem, isNull);
+      expect(preview.points, SheetRouting(page).route(wire).points);
+    }
+  });
+
+  test('a distant reserved bend rejects an anchor before the first window', () {
+    const turn = Vec2(3900, 2500);
+    final first = vertical.copyWith(waypoints: const [turn]);
+    final last = horizontal.copyWith(waypoints: const [turn]);
+    final page = sheet(
+      [
+        block('c', const Vec2(3600, 2500), PortSide.right),
+        block('d', const Vec2(3900, 2650), PortSide.top),
+        block('a', const Vec2(100, 100), PortSide.right),
+        block('b', const Vec2(4100, 2500), PortSide.left),
+      ],
+      wires: [first, last],
+    ).copyWith(width: 4200, height: 2700);
+    final preview = RoutingPreview(limit: 4);
+    final plan = preview.forSheet(page);
+    expect(plan.route(first).points, contains(turn));
+    expect(plan.route(last).problem?.code, 'no_route');
+    expect(preview.unverified, isFalse);
+    final engine = ProjectEngine(project(page.copyWith(wires: [first])));
+    expect(
+      () => engine.execute([
+        Connect(page.id, from: a, to: b, via: last.waypoints),
+      ]),
+      throwsA(isA<EcadException>().having((e) => e.code, 'code', 'no_route')),
+    );
+    expect(engine.canUndo, isFalse);
+  });
+
+  test(
+    'a pin seals the only shared outline before exploring the enclosure',
+    () {
+      final page = _seam(pin: true);
+      final preview = RoutingPreview(limit: 24);
+      final plan = preview.forSheet(page);
+      for (final wire in page.wires) {
+        expect(plan.route(wire).problem?.code, 'no_route');
+      }
+      expect(preview.unverified, isFalse);
+    },
+  );
+
+  test(
+    'the first reservation closes the only shared outline for all later wires',
+    () {
+      final page = _seam(pin: false);
+      final preview = RoutingPreview(limit: 4096);
+      final plan = preview.forSheet(page);
+      final path = plan.route(page.wires.first);
+      expect(path.problem, isNull);
+      expect(passes(path.points, const Vec2(3910, 2420)), isTrue);
+      for (final wire in page.wires.skip(1)) {
+        expect(plan.route(wire).problem?.code, 'no_route');
+      }
+      expect(preview.unverified, isFalse);
+      final finalPlan = SheetRouting(page);
+      expect(finalPlan.route(page.wires.first).points, path.points);
+      expect(finalPlan.route(page.wires.last).problem?.code, 'no_route');
+    },
+  );
+
+  test('a terminal at the entrance blocks the entire shared outline', () {
+    final original = _seam(pin: false);
+    final page = original.copyWith(
+      devices: [
+        for (final d in original.devices)
+          if (d.id == 'top')
+            d.copyWith(
+              position: const Vec2(4010, 2410),
+              mode: OccurrenceMode.wiring,
+              symbol: PortBlockSpec(
+                width: 240,
+                height: 20,
+                ports: const [
+                  BlockPort(
+                    id: 'port',
+                    terminalId: 'terminal_top',
+                    side: PortSide.bottom,
+                    fraction: 1 / 24,
+                  ),
+                ],
+              ),
+            )
+          else
+            d,
+      ],
+    );
+    final path = RoutingPreview(
+      limit: 24,
+    ).forSheet(page).route(page.wires.first);
+    expect(path.problem?.code, 'no_route');
+  });
+
+  test('closing one outline leaves a second exit available', () {
+    final original = _seam(pin: true);
+    final page = original.copyWith(
+      devices: [
+        for (final d in original.devices)
+          if (d.id == 'right')
+            d.copyWith(position: const Vec2(4120, 2560))
+          else
+            d,
+      ],
+    );
+    final path = SheetRouting(page).route(page.wires.first);
+    expect(path.problem, isNull);
+    expect(passes(path.points, const Vec2(4120, 2420)), isTrue);
+  });
+
+  test('the rotated off-grid outline is free until its port closes it', () {
+    Vec2 rotate(Vec2 p) => Vec2(3005 - p.y, p.x - 3500);
+    for (final pin in [false, true]) {
+      final original = _seam(pin: pin);
+      final wire = original.wires.first;
+      final moved = wire.copyWith(
+        waypoints: wire.waypoints.map(rotate).toList(),
+      );
+      final rotated = original.copyWith(
+        devices: [
+          for (final d in original.devices)
+            if (d.position.x > 3500)
+              d.copyWith(position: rotate(d.position), rotation: 90),
+        ],
+        wires: [moved],
+      );
+      final plan = RoutingPreview(limit: pin ? 24 : 4096);
+      final path = plan.forSheet(rotated).route(moved);
+      expect(path.unverified, isFalse);
+      if (pin) {
+        expect(path.problem?.code, 'no_route');
+      } else {
+        expect(path.problem, isNull);
+        expect(passes(path.points, rotate(const Vec2(3910, 2420))), isTrue);
+      }
+    }
+  });
+
+  test('a bounded search without proof leaves the connection unverified', () {
+    final page = sheet(
+      [
+        ...row(y: 1300, end: 3900),
+        barrier('wall', const Vec2(2050, 1300), height: 4000),
+      ],
+      wires: [horizontal],
+    ).copyWith(width: 4200, height: 2700);
+    final route = SheetRouting(page).route(horizontal);
+    expect(route.problem?.code, 'route_unverified');
+    expect(route.points, isEmpty);
+    final preview = RoutingPreview(limit: 10320);
+    expect(preview.forSheet(page).route(horizontal).unverified, isTrue);
+    final engine = ProjectEngine(project(page.copyWith(wires: [])));
+    expect(
+      () => engine.execute([Connect(page.id, from: a, to: b)]),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'route_unverified'),
+      ),
+    );
+    expect(engine.canUndo, isFalse);
+  });
+
   test('a detour between rows leaves the next terminal lead free', () {
     final devices = [
       for (var i = 0; i < 6; i++)
@@ -269,6 +468,9 @@ void main() {
         wires: [wire],
       ).copyWith(width: 1700, height: 1300);
       final route = SheetRouting(page).route(wire);
+      final bounded = RoutingPreview(limit: 3000).forSheet(page).route(wire);
+      expect(bounded.unverified, isFalse);
+      expect(bounded.points, route.points);
       expect(route.unverified, isFalse);
       expect(route.conflict, isNull);
       expect(passes(route.points, wire.waypoints.single), isTrue);

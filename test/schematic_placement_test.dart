@@ -13,6 +13,22 @@ import 'package:open_ecad/services/schematic_placement.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device_editing_feedback_test.dart' as ui;
+import 'wiring_fixtures.dart';
+
+class _ObservedWire extends Wire {
+  _ObservedWire()
+    : super(
+        id: 'wire',
+        from: const TerminalRef(deviceId: 'a', portId: 'p'),
+        to: const TerminalRef(deviceId: 'b', portId: 'p'),
+      );
+  int reads = 0;
+  @override
+  List<Vec2> get waypoints {
+    reads++;
+    return super.waypoints;
+  }
+}
 
 EditorController _editor() {
   final app = EditorController(
@@ -53,6 +69,21 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+    'a wire-only edit does not reroute the sheet to compare body bounds',
+    () {
+      final before = wiringScene();
+      final wire = _ObservedWire();
+      final after = before.copyWith(
+        pages: [
+          before.pages.single.copyWith(wires: [wire]),
+        ],
+      );
+      checkSchematicPlacement(before, after);
+      expect(wire.reads, 0);
+    },
+  );
 
   test('successive assistant previews can both be applied', () async {
     final app = _editor();

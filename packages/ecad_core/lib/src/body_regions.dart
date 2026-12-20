@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'sheet_routing.dart';
 
+const _regionLimit = 100000;
+
 class _Gap {
   _Gap(this.low, this.high);
   final double low, high;
@@ -28,21 +30,124 @@ class _Gap {
   }
 }
 
+class _Seam {
+  _Seam(this.line);
+  final RouteBox line;
+
+  static bool _near(double? value, double edge) =>
+      value != null &&
+      value != edge &&
+      (value - edge).abs() <= WireRouter.tolerance;
+
+  // A second line within the outline tolerance could bypass a single pin.
+  bool hasAlternative(
+    SplayTreeMap<double, Null> xs,
+    SplayTreeMap<double, Null> ys,
+  ) {
+    const grid = _GridRouter._grid;
+    bool alternative(SplayTreeMap<double, Null> axis, double edge) =>
+        _near((edge / grid).round() * grid, edge) ||
+        _near(axis.lastKeyBefore(edge), edge) ||
+        _near(axis.firstKeyAfter(edge), edge);
+    return alternative(xs, line.left) ||
+        alternative(xs, line.right) ||
+        alternative(ys, line.top) ||
+        alternative(ys, line.bottom);
+  }
+
+  bool blocked(_Corridor corridor, Vec2 a, Vec2 b) {
+    bool bypass(Vec2 p) =>
+        _near(p.x, line.left) ||
+        _near(p.x, line.right) ||
+        _near(p.y, line.top) ||
+        _near(p.y, line.bottom);
+    return !bypass(a) &&
+        !bypass(b) &&
+        corridor.check(line.first, line.last).hit != null;
+  }
+
+  // After both interiors shrink by the tolerance they still have to overlap.
+  static const _pad = 3 * WireRouter.tolerance;
+  late final wall =
+      line.top == line.bottom
+          ? RouteBox(line.left, line.top - _pad, line.right, line.bottom + _pad)
+          : RouteBox(
+            line.left - _pad,
+            line.top,
+            line.right + _pad,
+            line.bottom,
+          );
+}
+
 class _BodyRegions {
   _BodyRegions(_Index<String> bodies) {
-    // A closed barrier needs overlapping interiors. Touching outlines are legal tracks.
+    const e = WireRouter.tolerance;
+    var work = 0;
+    for (final (box, _) in bodies._all) {
+      for (final (other, _) in bodies.near(box)) {
+        if (other == box) continue;
+        if (++work > _regionLimit) {
+          _seams.clear();
+          return;
+        }
+        final left = math.max(other.left, box.left);
+        final right = math.min(other.right, box.right);
+        final top = math.max(other.top, box.top);
+        final bottom = math.min(other.bottom, box.bottom);
+        if (right - left > 2 * e && bottom - top > 2 * e) {
+          _walls.add(box);
+          continue;
+        }
+        if (right - left > 2 * e && box.bottom == other.top) {
+          _seams.add(_Seam(RouteBox(left, top, right, top)));
+        } else if (bottom - top > 2 * e && box.right == other.left) {
+          _seams.add(_Seam(RouteBox(left, top, left, bottom)));
+        } else {
+          continue;
+        }
+        _walls.addAll([box, other]);
+      }
+    }
+    if (_seams.isEmpty) return;
+    final xs = SplayTreeMap<double, Null>(), ys = SplayTreeMap<double, Null>();
+    for (final (box, _) in bodies._all) {
+      xs[box.left] = null;
+      xs[box.right] = null;
+      ys[box.top] = null;
+      ys[box.bottom] = null;
+    }
+    _seams.removeWhere((s) => s.hasAlternative(xs, ys));
+  }
+
+  final _walls = <RouteBox>{};
+  final _seams = <_Seam>[];
+  late final _open = _Regions(_walls);
+  late final _closed = _Regions([
+    ..._walls,
+    for (final seam in _seams) seam.wall,
+  ]);
+
+  RouteBox? separatingWall(_Corridor corridor, Vec2 a, Vec2 b) {
+    final wall = _open.separatingWall(a, b);
+    if (wall != null || _seams.isEmpty) return wall;
+    final possible = _closed.separatingWall(a, b);
+    if (possible == null) return null;
+    // Reservations change after each verified wire.
+    final blocked = [
+      for (final seam in _seams)
+        if (seam.blocked(corridor, a, b)) seam.wall,
+    ];
+    if (blocked.isEmpty) return null;
+    if (blocked.length == _seams.length) return possible;
+    return _Regions([..._walls, ...blocked]).separatingWall(a, b);
+  }
+}
+
+class _Regions {
+  _Regions(Iterable<RouteBox> walls) {
     const e = WireRouter.tolerance;
     final edges = SplayTreeMap<double, List<RouteBox>>();
-    for (final (box, _) in bodies._all) {
-      if (!bodies.near(box).any((pair) {
-        final other = pair.$1;
-        return other != box &&
-            math.min(other.right, box.right) - math.max(other.left, box.left) >
-                2 * e &&
-            math.min(other.bottom, box.bottom) - math.max(other.top, box.top) >
-                2 * e;
-      }))
-        continue;
+    for (final box in walls) {
       _bounds = _bounds == null ? box : _union(_bounds!, box);
       (edges[box.left + e] ??= []).add(box);
       (edges[box.right - e] ??= []).add(box);
@@ -68,7 +173,7 @@ class _BodyRegions {
     for (final MapEntry(key: x, value: boxes) in edges.entries) {
       // Dense overlapping artwork can have quadratically many intervals.
       work += active.length + boxes.length;
-      if (work > 100000) {
+      if (work > _regionLimit) {
         _columns.clear();
         return;
       }
@@ -93,7 +198,6 @@ class _BodyRegions {
 
   RouteBox? separatingWall(Vec2 a, Vec2 b) {
     if (_columns.isEmpty) return null;
-    // Even ignoring pins, wires and the grid, these regions cannot meet.
     final start = _region(a), end = _region(b);
     return start != null && end != null && start != end ? _bounds : null;
   }

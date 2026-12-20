@@ -76,14 +76,18 @@ tak víc místa pro další vodiče například mezi dvěma řadami svorek.
 
 Překrývající se tělesa mohou prostor uzavřít. Pro jeden snímek listu
 se volné intervaly na svislých hranách a v pásech mezi nimi propojí do
-souvislých oblastí. Společný obrys zůstane průchozí. Konce úseku v různých
-oblastech prokazují neprůchodnost i při zanedbání vývodů a vodičů.
-Uvnitř stejné oblasti musí cestu dál ověřit vyhledávání.
+souvislých oblastí. Společný obrys může tvořit úzký průchod. Pokud na něm
+závisí propojení oblastí, ověří se jeho průchodnost vůči vývodům, ramenům
+a dosud rezervovaným vodičům. Je-li v toleranci obrysu další možná cesta,
+průchod se předem neuzavře. Různé oblasti prokazují neprůchodnost,
+uvnitř stejné oblasti musí cestu dál ověřit vyhledávání.
 
 Při rozšíření okolí úseku A* naváže na dosažené okraje a zachová ceny
 dosavadních cest. Nové souřadnice obrysů těles a konců úseku mohou
 zpřístupnit další odbočení i uvnitř prohledané části. Kotva na cizím ohybu
-nebo na křížení dvou obsazených os je neprůchodná ze všech směrů.
+nebo na křížení dvou obsazených os se odmítne ještě před prvním krokem A*.
+Má-li úsek mezi body rastru jednoznačný nejlevnější ohyb, stačí ověřit
+obě přímé části a započítat jim odpovídající kroky na rastru.
 Výjezd mimo rastr míří po ose vývodu k nejbližší čáře rastru. Při kolizi
 se zkusí opačná strana a postupně i vzdálenější čáry na obou koncích.
 Neověřená ani kolizní trasa neblokuje ostatní vodiče. Výpočet postupuje
@@ -104,10 +108,13 @@ nejednoznačném vývodu vrací kontrola trasy `ambiguous_port`. Souřadnice
 `x` a `y` zůstávají v parametrech JSON čísly. Desetinný oddělovač se mění
 až při překladu zprávy. U stávajícího vodiče uvádí varování `no_route` také
 `wireId`. Změna jazyka ani posun překážky nemění identitu závady.
-Konečný výpočet má na vodič čtyři kroky na bod rastru listu podle čtyř
-možných směrů příjezdu. Pokud tento rozpočet vyčerpá bez výsledku,
-jádro vrátí prázdnou trasu s příznakem `unverified`. Potvrzení i diagnostika
-uvedou kód `route_unverified`. Původní elektrický spoj zůstane zachovaný.
+Konečný výpočet má na vodič čtyři kroky na bod rastru listu, nejvýše
+4 800 kroků. Po 2 048 krocích na jediném úseku pokračuje A* po vybraných
+souřadnicích konců, obrysů a čar rastru u překážek. I na dlouhých hranách
+se kontroluje celý průběh. Pokud zúžené hledání nenajde cestu nebo dojde
+rozpočet bez důkazu neprůchodnosti, jádro vrátí prázdnou trasu s příznakem
+`unverified`. Potvrzení i diagnostika uvedou kód `route_unverified`.
+Původní elektrický spoj zůstane zachovaný.
 Jen náhled může ukázat provizorní průběh.
 
 Listy mají typ schématu, montáže, formuláře nebo živého reportu. Montážní plocha
