@@ -331,12 +331,21 @@ class _Selection {
       for (final c in corners) c.id,
       for (final g in graphics) g.id,
     };
-    if (ids.isEmpty) {
-      throw LocalizedFormatException(() => l10n.selectObjectsInTheDrawingFirst);
+    final otherIds = selectedIds.difference(ids);
+    if (otherIds.isNotEmpty) {
+      otherIds.removeAll(AutoConnect.wires(sheet).map((w) => w.id));
     }
-    if (!ids.containsAll(selectedIds)) {
+    if (otherIds.isNotEmpty) {
       throw LocalizedFormatException(
         () => l10n.theClipboardDoesNotSupportOneOf,
+      );
+    }
+    if (ids.isEmpty) {
+      throw LocalizedFormatException(
+        () =>
+            selectedIds.isEmpty
+                ? l10n.selectObjectsInTheDrawingFirst
+                : l10n.selectWireEnds,
       );
     }
     final componentIds = devices.map((d) => d.componentId).toSet();
@@ -566,6 +575,7 @@ class _Selection {
       for (final m in sheet.continuations) m.id: newId('marker'),
       for (final c in sheet.corners) c.id: newId('corner'),
       for (final g in sheet.graphics) g.id: newId('graphic'),
+      for (final w in sheet.wires) w.id: newId('wire'),
     };
     WireEndpoint endpoint(WireEndpoint e) => switch (e) {
       TerminalRef e => TerminalRef(
@@ -618,7 +628,7 @@ class _Selection {
       wires: [
         for (final w in sheet.wires)
           w.copyWith(
-            id: newId('wire'),
+            id: ids[w.id]!,
             from: endpoint(w.from),
             to: endpoint(w.to),
           ),

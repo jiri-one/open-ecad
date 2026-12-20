@@ -3,6 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../services/keyboard_shortcuts.dart';
+import '../services/wire_hover_info.dart';
 import '../app/theme.dart';
 import '../editor/schematic_canvas.dart';
 import 'graphic_inspector.dart';
@@ -76,10 +77,18 @@ class PropertiesPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final selected = controller.selectedDevices;
     final graphics = controller.selectedGraphics;
-    final selectionCount = selected.length + graphics.length;
+    final wires = controller.selectedWires;
+    final markers = controller.selectedMarkers;
+    final corners = controller.selectedCorners;
+    final selectionCount =
+        selected.length +
+        graphics.length +
+        wires.length +
+        markers.length +
+        corners.length;
     final c = EcadColors.of(context);
-    if (controller.selectedMarkers.length == 1) {
-      final marker = controller.selectedMarkers.single;
+    if (selectionCount == 1 && markers.isNotEmpty) {
+      final marker = markers.single;
       final targets = ContinuationIndex(
         controller.project,
       ).targets(sheetId: controller.sheet.id, markerId: marker.id);
@@ -219,7 +228,25 @@ class PropertiesPanel extends StatelessWidget {
         ],
       );
     }
-    if (selectionCount > 1) {
+    if (selectionCount == 1 && wires.isNotEmpty) {
+      final wire = wires.single;
+      return ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          Text(wireSelectionLabel(controller.resolver, controller.sheet, wire)),
+          const SizedBox(height: 12),
+          Text(l10n.selectWireEnds),
+          if (wire.isAutomatic)
+            Text(l10n.anAutomaticConnectionCannotBeDeletedAs)
+          else
+            OutlinedButton(
+              onPressed: () => controller.deleteWire(wire.id),
+              child: Text(l10n.removeWire),
+            ),
+        ],
+      );
+    }
+    if (selectionCount > 1 || corners.isNotEmpty) {
       return ListView(
         padding: const EdgeInsets.all(18),
         children: [
@@ -233,12 +260,18 @@ class PropertiesPanel extends StatelessWidget {
             runSpacing: 8,
             children: [
               OutlinedButton.icon(
-                onPressed: controller.rotateSelection,
+                onPressed:
+                    selectionCount == wires.length
+                        ? null
+                        : controller.rotateSelection,
                 icon: const Icon(Icons.rotate_right, size: 16),
                 label: Text(l10n.rotate),
               ),
               OutlinedButton.icon(
-                onPressed: controller.duplicateSelection,
+                onPressed:
+                    selectionCount == wires.length
+                        ? null
+                        : controller.duplicateSelection,
                 icon: const Icon(Icons.copy_outlined, size: 16),
                 label: Text(l10n.duplicate),
               ),
@@ -290,7 +323,43 @@ class PropertiesPanel extends StatelessWidget {
               ),
               onTap: () => controller.select({graphic.id}),
             ),
-          if (selected.length > 100 || graphics.length > 100)
+          for (final marker in markers.take(100))
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                l10n.continuation(
+                  controller.project
+                          .continuationLinkById(marker.linkId)
+                          ?.label ??
+                      l10n.missingNet,
+                ),
+              ),
+              onTap: () => controller.select({marker.id}),
+            ),
+          for (final corner in corners.take(100))
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.connectionCorner(corner.orientation.glyph)),
+              onTap: () => controller.select({corner.id}),
+            ),
+          for (final wire in wires.take(100))
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                wireSelectionLabel(controller.resolver, controller.sheet, wire),
+              ),
+              onTap: () => controller.select({wire.id}),
+            ),
+          if ([
+            selected,
+            graphics,
+            wires,
+            markers,
+            corners,
+          ].any((items) => items.length > 100))
             Text(l10n.showingTheFirst100ObjectsOfEach),
         ],
       );

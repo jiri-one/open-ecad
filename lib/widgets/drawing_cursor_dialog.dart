@@ -66,6 +66,17 @@ class _DrawingCursorDialogState extends State<DrawingCursorDialog> {
                           _draft = _draft.copyWith(enabled: value);
                         }),
               ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.fullCrosshair),
+                value: _draft.fullCrosshair,
+                onChanged:
+                    _saving || !_draft.enabled
+                        ? null
+                        : (value) => setState(() {
+                          _draft = _draft.copyWith(fullCrosshair: value);
+                        }),
+              ),
               Text(l10n.pixelSizeStaysConstantWhenZooming),
               const SizedBox(height: 16),
               Text(l10n.armLengthPx(_draft.armLength.toStringAsFixed(0))),

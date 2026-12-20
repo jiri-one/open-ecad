@@ -146,7 +146,7 @@ Future<void> selectContinuation(
     continuationPoint(
       tester,
       app,
-      app.sheet.continuationById('source')!.position,
+      app.sheet.continuationById('source')!.position + const Vec2(9, 0),
     ),
   );
   await tester.pump();

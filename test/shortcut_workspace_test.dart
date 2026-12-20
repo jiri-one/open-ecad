@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), under crates/.
+// openecraft-canvas/src/editor/tests.rs. See THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +9,7 @@ import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/keyboard_shortcuts.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'tooltip_finder.dart';
 
@@ -53,6 +56,45 @@ Future<EditorController> mount(
 }
 
 void main() {
+  for (final language in ['cs', 'en']) {
+    testWidgets(
+      'active tool follows remapped keys and the next designation ($language)',
+      (tester) async {
+        final original = Languages.current;
+        addTearDown(() => Languages.current = original);
+        Languages.current = language;
+        final shortcuts = const KeyboardShortcuts.defaults()
+            .withBindings(EditorCommand.rotate, [
+              const ShortcutBinding(key: LogicalKeyboardKey.f8),
+            ])
+            .withBindings(EditorCommand.cancelTool, [
+              const ShortcutBinding(key: LogicalKeyboardKey.f7),
+            ]);
+        final app = await mount(tester, shortcuts);
+        final active = find.byKey(const ValueKey('active-tool-hint'));
+        String hint() => tester.widget<Text>(active).data!;
+        app.setMode(CanvasMode.place, kind: DeviceKind.breaker);
+        await tester.pump();
+        expect(hint(), contains('-F1'));
+        expect(hint(), contains('${l10n.rotate} · F8'));
+        expect(hint(), contains('F7'));
+        app.placeDevice(DeviceKind.breaker, const Vec2(600, 490));
+        await tester.pumpAndSettle();
+        expect(app.sheet.devices, hasLength(2), reason: app.status);
+        expect(hint(), contains('-F2'), reason: app.placingDesignation);
+        app.setMode(CanvasMode.wire);
+        await tester.pump();
+        expect(hint(), contains(l10n.clickTheFirstAndSecondConnectionPoints));
+        expect(hint(), contains('F7'));
+        expect(hint(), isNot(contains('F8')));
+        expect(hint(), isNot(contains('-F')));
+        app.setMode(CanvasMode.select);
+        await tester.pump();
+        expect(active, findsNothing);
+      },
+    );
+  }
+
   testWidgets(
     'bare arrows move the caret in search and the selection on canvas',
     (tester) async {

@@ -17,9 +17,17 @@ class DrawingVisual {
             element.evenOdd ? PathFillType.evenOdd : PathFillType.nonZero;
       _strokeSegments = _flatten(element.path);
     }
-    final geometry = _worldBounds(element, path?.getBounds());
+    final worldBounds = _worldBounds(element, path?.getBounds());
+    final geometry =
+        _strokeSegments.isEmpty
+            ? worldBounds
+            : _strokeSegments
+                .map(
+                  (line) => Rect.fromPoints(_world(line.$1), _world(line.$2)),
+                )
+                .reduce((a, b) => a.expandToInclude(b));
     final halfStroke = element.strokeWidth / 2;
-    bounds = geometry.inflate(math.max(.5, halfStroke));
+    bounds = worldBounds.inflate(math.max(.5, halfStroke));
     inkBounds =
         element.kind == DrawingKind.path && element.stroke != null
             ? geometry.inflate(halfStroke)
@@ -61,21 +69,35 @@ class DrawingVisual {
   }
 
   bool intersects(Rect area) {
-    if (element.opacity == 0 || !bounds.overlaps(area)) return false;
-    if (element.kind != DrawingKind.path) return true;
-    if (element.fill != null &&
-        [
-          area.center,
-          area.topLeft,
-          area.topRight,
-          area.bottomLeft,
-          area.bottomRight,
-        ].any((point) => hitTest(point, 0))) {
-      return true;
+    if (element.opacity == 0 || !touches(inkBounds, area)) return false;
+    if (path == null) {
+      final box = Rect.fromLTWH(0, 0, element.width, element.height);
+      final corners =
+          [
+            box.topLeft,
+            box.topRight,
+            box.bottomRight,
+            box.bottomLeft,
+            box.topLeft,
+          ].map(_world).toList();
+      if (hitTest(area.center, 0)) return true;
+      for (var i = 1; i < corners.length; i++) {
+        if (segmentIntersects(corners[i - 1], corners[i], area)) return true;
+      }
+      return false;
     }
+    if (element.fill != null && hitTest(area.center, 0)) return true;
     if (element.stroke == null && element.fill == null) return false;
+    final expanded =
+        element.stroke == null ? area : area.inflate(element.strokeWidth / 2);
+    return _strokeSegments.any(
+      (line) => segmentIntersects(_world(line.$1), _world(line.$2), expanded),
+    );
+  }
+
+  Offset _world(Offset point) {
     final angle = element.rotation * math.pi / 180;
-    Offset world(Offset point) => Offset(
+    return Offset(
       element.position.x +
           point.dx * math.cos(angle) -
           point.dy * math.sin(angle),
@@ -83,35 +105,6 @@ class DrawingVisual {
           point.dx * math.sin(angle) +
           point.dy * math.cos(angle),
     );
-    final expanded = area.inflate(element.strokeWidth / 2);
-    return _strokeSegments.any(
-      (line) => _segmentIntersects(world(line.$1), world(line.$2), expanded),
-    );
-  }
-
-  static bool _segmentIntersects(Offset a, Offset b, Rect area) {
-    var minimum = 0.0;
-    var maximum = 1.0;
-    final delta = b - a;
-    for (final (direction, distance) in [
-      (-delta.dx, a.dx - area.left),
-      (delta.dx, area.right - a.dx),
-      (-delta.dy, a.dy - area.top),
-      (delta.dy, area.bottom - a.dy),
-    ]) {
-      if (direction == 0) {
-        if (distance < 0) return false;
-        continue;
-      }
-      final fraction = distance / direction;
-      if (direction < 0) {
-        minimum = math.max(minimum, fraction);
-      } else {
-        maximum = math.min(maximum, fraction);
-      }
-      if (minimum > maximum) return false;
-    }
-    return true;
   }
 
   void paint(

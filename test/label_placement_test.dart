@@ -485,8 +485,8 @@ void main() {
         const Vec2(510, 400),
       );
       for (final dx in [-9.0, 9.0]) {
-        final drag = await tester.startGesture(screen(Offset(500 + dx, 370)));
-        await drag.moveTo(screen(Offset(502 + dx, 402)));
+        final drag = await tester.startGesture(screen(Offset(502 + dx, 370)));
+        await drag.moveTo(screen(Offset(500 + dx, 402)));
         await drag.up();
         await tester.pumpAndSettle();
         expect(app.selectedIds, dx < 0 ? isEmpty : equals({'x'}));

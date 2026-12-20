@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), under crates/.
+// openecraft-canvas/src/editor/tests.rs. See THIRD_PARTY_NOTICES.md.
 import 'dart:async';
 import 'dart:ui' show ViewFocusEvent, ViewFocusState, ViewFocusDirection;
 
@@ -18,6 +20,7 @@ Widget _host({
   DrawingCursorSettings settings = DrawingCursorSettings.defaults,
   Color background = Colors.white,
   bool active = true,
+  Offset Function(Offset)? workingPoint,
   Object? resetKey = 'first-sheet',
   double zoom = 1,
   Widget? child,
@@ -37,6 +40,7 @@ Widget _host({
             backgroundColor: background,
             active: active,
             resetKey: resetKey,
+            workingPoint: workingPoint,
             child: Builder(
               builder:
                   (context) => MouseRegion(
@@ -107,6 +111,36 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('full guides through the snapped point do not query on repaint', (
+    tester,
+  ) async {
+    var queries = 0;
+    await tester.pumpWidget(
+      _host(
+        settings: const DrawingCursorSettings(fullCrosshair: true),
+        workingPoint: (p) {
+          queries++;
+          return const Offset(82, 60);
+        },
+      ),
+    );
+    final mouse = await _mouse(tester, const Offset(85, 62));
+    final afterPointer = queries;
+    expect(afterPointer, greaterThan(0));
+    final painter = tester.widget<CustomPaint>(_overlay).painter!;
+    void draw(Canvas canvas) => painter.paint(canvas, tester.getSize(_overlay));
+    for (var i = 0; i < 3; i++) {
+      expect(
+        draw,
+        paints
+          ..line(p1: const Offset(0, 60), p2: const Offset(320, 60))
+          ..line(p1: const Offset(82, 0), p2: const Offset(82, 240)),
+      );
+    }
+    expect(queries, afterPointer);
+    await mouse.removePointer();
+  });
+
   test(
     'preferences are lazy, round trip, reset and preserve other keys',
     () async {
@@ -133,6 +167,7 @@ void main() {
       expect(loads, 1);
       const changed = DrawingCursorSettings(
         enabled: false,
+        fullCrosshair: true,
         armLength: 24,
         strokeWidth: 2.5,
         color: DrawingCursorColor.cyan,
@@ -591,9 +626,10 @@ void main() {
       final width = find.byKey(const ValueKey('drawing-cursor-stroke-width'));
       await tester.tapAt(tester.getCenter(arm) + const Offset(60, 0));
       await tester.tapAt(tester.getCenter(width) + const Offset(60, 0));
-      await tester.tap(
-        find.byType(DropdownButtonFormField<DrawingCursorColor>),
-      );
+      final colors = find.byType(DropdownButtonFormField<DrawingCursorColor>);
+      await tester.ensureVisible(colors);
+      await tester.pumpAndSettle();
+      await tester.tap(colors);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Červená').last);
       await tester.pumpAndSettle();

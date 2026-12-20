@@ -981,12 +981,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                     drawingCursor.value,
                                               )
                                               : DrawingCursorRegion(
+                                                workingPoint:
+                                                    app.viewport.workingPoint,
                                                 settings: drawingCursor.value,
                                                 backgroundColor:
                                                     c.canvasPalette.background,
                                                 resetKey: (
                                                   app.documentSessionId,
                                                   app.sheet.id,
+                                                  app.mode,
                                                 ),
                                                 child: SchematicCanvas(
                                                   key: ValueKey(
@@ -1035,6 +1038,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                   onMoveIntoWire:
                                                       app.confirmWireMove,
                                                   onMirror: app.mirrorSelection,
+                                                  onRestack:
+                                                      app.restackSelection,
                                                   onEditLabel:
                                                       (
                                                         command,
@@ -1147,17 +1152,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                             ),
                                           ),
                                           child: Text(
-                                            app.mode == CanvasMode.wire
-                                                ? l10n
-                                                    .clickTheFirstAndSecondConnectionPoints
-                                                : l10n
-                                                    .clickInTheDrawingEndsInsertion(
-                                                      keyboardShortcuts.value
-                                                          .labelFor(
-                                                            EditorCommand
-                                                                .cancelTool,
-                                                          ),
-                                                    ),
+                                            _toolHint,
+                                            key: const ValueKey(
+                                              'active-tool-hint',
+                                            ),
                                             style: TextStyle(
                                               color: c.onAccent,
                                               fontSize: 12,
@@ -2078,6 +2076,24 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       ),
     ],
   );
+
+  String get _toolHint {
+    final cancel = keyboardShortcuts.value.labelFor(EditorCommand.cancelTool);
+    if (app.mode == CanvasMode.wire) {
+      return [
+        l10n.clickTheFirstAndSecondConnectionPoints,
+        if (cancel.isNotEmpty)
+          actionLabel(l10n.cancelCurrentAction, EditorCommand.cancelTool),
+      ].join(' · ');
+    }
+    return [
+      if (app.placingDesignation case final designation?) designation,
+      actionLabel(l10n.rotate, EditorCommand.rotate),
+      if (app.mode == CanvasMode.place)
+        actionLabel(l10n.mirrorSymbols, EditorCommand.mirror),
+      if (cancel.isNotEmpty) l10n.clickInTheDrawingEndsInsertion(cancel),
+    ].join(' · ');
+  }
 
   Widget _statusBar(EcadColors c, bool compact) => Container(
     key: const ValueKey('workspace-status-bar'),

@@ -14,6 +14,7 @@ class DrawingCursorRegion extends StatefulWidget {
     required this.child,
     this.active = true,
     this.resetKey,
+    this.workingPoint,
   });
 
   final DrawingCursorSettings settings;
@@ -21,6 +22,7 @@ class DrawingCursorRegion extends StatefulWidget {
   final Widget child;
   final bool active;
   final Object? resetKey;
+  final Offset Function(Offset)? workingPoint;
 
   // A descendant MouseRegion otherwise overrides the wrapper's cursor.
   static MouseCursor cursorOf(
@@ -101,7 +103,11 @@ class _DrawingCursorRegionState extends State<DrawingCursorRegion>
       return;
     }
     _device = event.device;
-    _position.value = event.localPosition;
+    _position.value =
+        widget.settings.fullCrosshair
+            ? widget.workingPoint?.call(event.localPosition) ??
+                event.localPosition
+            : event.localPosition;
   }
 
   void _exit(PointerEvent event) {
@@ -214,8 +220,17 @@ class _DrawingCursorPainter extends CustomPainter {
     final vertical = Offset(0, settings.armLength);
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    canvas.drawLine(point - horizontal, point + horizontal, paint);
-    canvas.drawLine(point - vertical, point + vertical, paint);
+    if (settings.fullCrosshair) {
+      canvas.drawLine(Offset(0, point.dy), Offset(size.width, point.dy), paint);
+      canvas.drawLine(
+        Offset(point.dx, 0),
+        Offset(point.dx, size.height),
+        paint,
+      );
+    } else {
+      canvas.drawLine(point - horizontal, point + horizontal, paint);
+      canvas.drawLine(point - vertical, point + vertical, paint);
+    }
     canvas.restore();
   }
 

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), under crates/.
+// openecraft-canvas/src/editor/tests.rs. See THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -90,6 +93,13 @@ void main() {
     await tester.pump();
     expect(app.project.revision, revision);
     expect(app.sheet.devices.single.position, const Vec2(600, 500));
+    expect(app.viewport.hitIds(const Vec2(600, 500)), contains('device'));
+    app.select({'device'});
+    app.deleteSelection();
+    await tester.pump();
+    expect(app.viewport.hitIds(const Vec2(600, 500)), isEmpty);
+    expect(app.viewport.selectionBounds('device'), isNull);
+    expect(app.selectedIds, isEmpty);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 500));
