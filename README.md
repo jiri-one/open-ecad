@@ -206,8 +206,17 @@ For a structurally valid project, use these additional tools.
 
 Project-wide findings come first, followed by sheets in drawing order.
 Within each group, findings sort by code, key IDs and then current object IDs.
-`get_net` sorts by full designation and then endpoint ID, with unnamed corners
-last. Unknown IDs return an error such as `missing_sheet`. Valid IDs with no
+When wires compete for the only available route, `list_findings` reports
+`no_route` on the later wire in document order.
+
+`list_cross_references` puts the main occurrence first, then follows sheet
+order, Y, X and device ID. `list_ports` and `get_net` sort by full designation
+and then endpoint ID, with unnamed corners last. `get_sheet` groups devices,
+continuation markers, corners and wires in that order. Devices sort by full
+designation and markers by label, with ID breaking ties. Corners and wires
+sort by ID.
+
+Unknown IDs return an error such as `missing_sheet`. Valid IDs with no
 matches return an empty page.
 
 Lists start at `offset` 0 and default to 20 items. Set `limit` to 1–50.

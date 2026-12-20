@@ -305,34 +305,31 @@ class ProjectQueries {
     );
   }
 
+  SchematicOccurrence _occurrence(DeviceOccurrence item) {
+    final device = item.device;
+    return (
+      sheetId: item.sheet.id,
+      componentId: device.componentId,
+      deviceId: device.id,
+      functionId: device.functionId,
+      position: device.position,
+      mode: device.mode,
+      isMain: _resolver.isMainFunction(device),
+    );
+  }
+
   QueryPage<SchematicOccurrence> occurrences(
     String componentId, {
     String? exceptDeviceId,
     QueryWindow window = const QueryWindow(),
   }) {
-    final ids = [
+    final matches = [
       for (final entry in _devices.values)
         if (entry.device.componentId == componentId &&
             entry.device.id != exceptDeviceId)
-          entry.device.id,
-    ]..sort();
-    return QueryPage.fromRows(
-      _project,
-      window,
-      ids.map((id) {
-        final item = _devices[id]!;
-        final device = item.device;
-        return (
-          sheetId: item.sheet.id,
-          componentId: componentId,
-          deviceId: id,
-          functionId: device.functionId,
-          position: device.position,
-          mode: device.mode,
-          isMain: _resolver.isMainFunction(device),
-        );
-      }),
-    );
+          entry,
+    ]..sort((a, b) => a.device.id.compareTo(b.device.id));
+    return QueryPage.fromRows(_project, window, matches.map(_occurrence));
   }
 
   QueryPage<SchematicOccurrence> crossReferences(
@@ -341,10 +338,10 @@ class ProjectQueries {
   }) {
     final source = _devices[deviceId];
     if (source == null) return QueryPage.fromRows(_project, window, const []);
-    return occurrences(
-      source.device.componentId,
-      exceptDeviceId: deviceId,
-      window: window,
+    return QueryPage.fromRows(
+      _project,
+      window,
+      _resolver.otherOccurrences(source.device).map(_occurrence),
     );
   }
 

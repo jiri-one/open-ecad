@@ -254,7 +254,13 @@ class ProjectResolver {
   late final Map<String, List<DeviceOccurrence>> _occurrences = () {
     final result = <String, List<DeviceOccurrence>>{};
     for (final sheet in project.pages) {
-      for (final device in sheet.devices) {
+      final devices = [...sheet.devices]..sort((a, b) {
+        final row = a.position.y.compareTo(b.position.y);
+        if (row != 0) return row;
+        final column = a.position.x.compareTo(b.position.x);
+        return column != 0 ? column : a.id.compareTo(b.id);
+      });
+      for (final device in devices) {
         result.putIfAbsent(device.componentId, () => []).add((
           sheet: sheet,
           device: device,

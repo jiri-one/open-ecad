@@ -204,6 +204,52 @@ void main() {
     },
   );
 
+  test('local reads keep stable pages and put the main reference first', () {
+    final sheet = project.pages[1];
+    final devices = [
+      sheet.devices.first.copyWith(isMainFunction: true),
+      sheet.devices.last,
+      sheet.devices.first.copyWith(
+        id: 'z_contact',
+        position: const Vec2(700, 500),
+      ),
+    ];
+    for (final order in [devices, devices.reversed.toList()]) {
+      final snapshot = project.copyWith(
+        pages: [
+          project.pages.first,
+          sheet.copyWith(devices: order),
+          ...project.pages.skip(2),
+        ],
+      );
+      List<Map<String, dynamic>> items(String command) {
+        final page = jsonDecode(read(command, snapshot: snapshot).message);
+        return (page['items'] as List<Object?>).cast<Map<String, dynamic>>();
+      }
+
+      const filter = '{"sheetId":"sheet_contact","limit":1}';
+      expect(items('Čti get_sheet $filter').single['id'], 'dev_contact');
+      expect(
+        items('Read list_ports $filter').single['endpoint']['deviceId'],
+        'dev_contact',
+      );
+      final refs = items(
+        'Read list_cross_references {"deviceId":"dev_reference"}',
+      );
+      const expected = ['dev_contact', 'dev_coil', 'z_contact'];
+      expect(refs.map((row) => row['deviceId']), expected);
+      final summary = read(
+        'Odkazy',
+        snapshot: snapshot,
+        selected: {'dev_reference'},
+      );
+      expect(
+        summary.message.split('\n').map((line) => line.split(' · ').last),
+        expected,
+      );
+    }
+  });
+
   test('local queries use the same filtered pages as the read tools', () {
     const component = {'componentId': 'component_relay'};
     const net = {'netId': 'link_signal'};

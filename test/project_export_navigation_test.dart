@@ -11,6 +11,7 @@ import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/mounting_annotations.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -18,6 +19,43 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   final exporter = ProjectExportService();
+
+  test('drawing, SVG and PDF agree on the order of auxiliary links', () async {
+    final demo = DemoProject.create();
+    final first = demo.pages.first;
+    final second = demo.pages[1];
+    final devices = [
+      second.devices.first.copyWith(isMainFunction: true),
+      second.devices.last,
+      second.devices.first.copyWith(
+        id: 'a_contact',
+        position: const Vec2(700, 500),
+      ),
+    ];
+    const expected = ['dev_contact', 'dev_reference', 'a_contact'];
+    for (final order in [devices, devices.reversed.toList()]) {
+      final project = demo.copyWith(
+        pages: [first, second.copyWith(devices: order)],
+      );
+      final layout = SchematicLayout(ProjectResolver(project), first);
+      final links = layout.references['dev_coil']!;
+      expect(links.map((r) => r.target.device.id), expected);
+      final svg = exporter.svg(project, sheetId: first.id);
+      expect(
+        RegExp(
+          r'data-cross-reference="([^"]+)"',
+        ).allMatches(svg).map((m) => m[1]),
+        expected,
+      );
+      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final rows =
+          pdf.links
+              .where((r) => r.page == 0 && expected.contains(r.target))
+              .toList()
+            ..sort((a, b) => b.rect.center.dy.compareTo(a.rect.center.dy));
+      expect(rows.map((r) => r.target), expected);
+    }
+  });
 
   test(
     'PDF links resolve across derived pages and mixed paper transforms',

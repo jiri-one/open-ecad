@@ -208,9 +208,18 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 
 Nejprve se vypíšou závady celého projektu, pak závady jednotlivých listů
 v pořadí výkresu. V každé skupině rozhoduje kód, ID v klíči a poté aktuální
-ID objektů. `get_net` řadí podle úplného označení a poté podle ID připojovacího
-bodu. Rohy bez označení jsou na konci. Neznámé ID vrátí chybu, například
-`missing_sheet`. Platná ID bez shody vrátí prázdnou stránku.
+ID objektů. Když dva vodiče soutěží o jedinou volnou trasu, `list_findings`
+ohlásí závadu `no_route` u pozdějšího vodiče v pořadí dokumentu.
+
+`list_cross_references` uvede hlavní výskyt jako první. U dalších rozhoduje
+pořadí listů, souřadnice Y, souřadnice X a ID přístroje. `list_ports` a
+`get_net` řadí podle úplného označení a poté podle ID připojovacího bodu.
+Rohy bez označení jsou na konci. `get_sheet` vypisuje postupně přístroje,
+pokračovací značky, rohy a vodiče. Přístroje řadí podle úplného označení
+a značky podle popisku, při shodě rozhoduje ID. Rohy a vodiče řadí podle ID.
+
+Neznámé ID vrátí chybu, například `missing_sheet`. Platná ID bez shody vrátí
+prázdnou stránku.
 
 Výpisy začínají na `offset` 0 a standardně vracejí 20 položek. Parametr
 `limit` přijímá hodnoty 1–50. Stránka může být kratší, aby se položky vešly

@@ -322,14 +322,14 @@ final tools = {
     ),
     Tool(
       'get_sheet',
-      'Read devices, continuation markers, corners and wires in that order. Routes include automatic connections. Coordinates are in sheet units.',
+      'Read devices, continuation markers, corners and wires in that order. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Coordinates are in sheet units.',
       required: {'sheetId': _lookupId},
       result: {'sheetId': _id},
       item: _sheetItem,
     ),
     Tool(
       'list_ports',
-      'List device, continuation and corner ports, optionally on one sheet. Use a connectable endpoint or designation with get_net.',
+      'List device, continuation and corner ports, optionally on one sheet. Ports sort by full designation and then endpoint ID, with unnamed corners last. Use a connectable endpoint or designation with get_net.',
       optional: {'sheetId': _lookupId},
       item: _port,
     ),
@@ -346,7 +346,7 @@ final tools = {
     ),
     Tool(
       'list_findings',
-      'List current findings on a structurally valid project. Project-wide findings come first, then sheets in drawing order. Each group sorts by code, stable key IDs and current IDs. Filters combine before paging. Compare the structured key across revisions, preserving duplicates. Location fields may change independently. Use validate for structural errors.',
+      'List current findings on a structurally valid project. Project-wide findings come first, then sheets in drawing order. Each group sorts by code, stable key IDs and current IDs. When wires compete for the only available route, the later wire in document order gets no_route. Filters combine before paging. Compare the structured key across revisions, preserving duplicates. Location fields may change independently. Use validate for structural errors.',
       optional: {
         'sheetId': _lookupId,
         'code': _lookupId,
@@ -407,7 +407,7 @@ final tools = {
     ),
     Tool(
       'list_cross_references',
-      'List the other schematic occurrences of the same component as this device.',
+      'List the other schematic occurrences of the same component as this device. The main occurrence comes first, then the others in drawing order by sheet, Y, X and device ID.',
       required: {'deviceId': _lookupId},
       item: _occurrence,
     ),

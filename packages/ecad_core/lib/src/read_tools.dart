@@ -160,6 +160,11 @@ class ProjectReadTools {
       return {...result, 'items': items, if (next != null) 'nextOffset': next};
     }
 
+    Json portPage(Iterable<_Port> source) {
+      final ports = source.toList()..sort(_comparePorts);
+      return page(QueryPage.fromRows(project, window, ports), _portJson);
+    }
+
     final componentId = args['componentId'] as String?;
     final terminalId = args['terminalId'] as String?;
     final netId = args['netId'] as String?;
@@ -186,8 +191,7 @@ class ProjectReadTools {
         result['sheetId'] = sheet!.id;
         rows = _items(sheet);
       case 'list_ports':
-        final ports = _ports(sheet == null ? project.pages : [sheet]);
-        return page(QueryPage.fromRows(project, window, ports), _portJson);
+        return portPage(_ports(sheet == null ? project.pages : [sheet]));
       case 'get_net':
         final endpoint =
             args['endpoint'] as WireEndpoint? ??
@@ -203,10 +207,7 @@ class ProjectReadTools {
                 !SheetRouting(sheet).ports.containsKey(endpoint))) {
           rows = const [];
         } else {
-          final ports =
-              _ports(project.pages, net: index.net(node)).toList()
-                ..sort(_comparePorts);
-          return page(QueryPage.fromRows(project, window, ports), _portJson);
+          return portPage(_ports(project.pages, net: index.net(node)));
         }
       case 'list_findings':
         return page(
@@ -374,34 +375,50 @@ class ProjectReadTools {
     return page(QueryPage.fromRows(project, window, rows), (row) => row);
   }
 
+  String _designation(Device device) =>
+      _resolver.fullDesignation(_resolver.components[device.componentId]!);
+
   Iterable<Json> _items(Sheet sheet) sync* {
-    for (final d in sheet.devices) {
+    final devices = [for (final d in sheet.devices) (d, _designation(d))]
+      ..sort((a, b) {
+        final name = a.$2.compareTo(b.$2);
+        return name != 0 ? name : a.$1.id.compareTo(b.$1.id);
+      });
+    for (final (d, designation) in devices) {
       yield {
         'type': 'device',
         'id': d.id,
         'componentId': d.componentId,
         'functionId': d.functionId,
-        'designation': _resolver.fullDesignation(
-          _resolver.components[d.componentId]!,
-        ),
+        'designation': designation,
         'kind': d.kind?.name ?? 'portBlock',
         'mode': d.mode.name,
         'position': d.position.toJson(),
         'rotation': d.rotation,
       };
     }
-    for (final m in sheet.continuations) {
+    final markers = [...sheet.continuations]..sort((a, b) {
+      final label = _resolver.links[a.linkId]!.label.compareTo(
+        _resolver.links[b.linkId]!.label,
+      );
+      return label != 0 ? label : a.id.compareTo(b.id);
+    });
+    for (final m in markers) {
       yield {
         'type': 'continuation',
         ...m.toJson(),
         'label': _resolver.links[m.linkId]!.label,
       };
     }
-    for (final c in sheet.corners) {
+    final corners = [...sheet.corners]..sort((a, b) => a.id.compareTo(b.id));
+    for (final c in corners) {
       yield {'type': 'corner', ...c.toJson()};
     }
     final routing = SheetRouting(sheet);
-    for (final w in _resolver.wires(sheet)) {
+    // Routing priority still comes from the original sheet.
+    final wires =
+        _resolver.wires(sheet).toList()..sort((a, b) => a.id.compareTo(b.id));
+    for (final w in wires) {
       final route = routing.route(w);
       yield {
         'type': 'wire',
@@ -419,9 +436,7 @@ class ProjectReadTools {
   }) sync* {
     for (final sheet in sheets) {
       for (final device in sheet.devices) {
-        final designation = _resolver.fullDesignation(
-          _resolver.components[device.componentId]!,
-        );
+        final designation = _designation(device);
         for (final p in _resolver.ports(device)) {
           if (net != null && (!p.connectable || !net.contains(p.node)))
             continue;

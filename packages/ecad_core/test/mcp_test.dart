@@ -380,7 +380,7 @@ void main() {
       expect(await client.pages('get_net', {'designation': 'K1:a1'}), net);
       expect(await client.pages('get_net', {'designation': 'SIGNAL-A'}), net);
       final corner = await client.pages('get_net', {
-        'endpoint': items.last['from'],
+        'endpoint': items.singleWhere((r) => r['automatic'] == true)['from'],
       });
       expect(corner, hasLength(3));
       expect(corner.first['designation'], 'PE');
@@ -405,6 +405,91 @@ void main() {
       expect(directory.listSync(), hasLength(1));
     },
   );
+
+  test('sheet and port pages ignore storage order within the sheet', () async {
+    final other = createBuiltinComponent(
+      componentId: 'earlier',
+      deviceId: 'z_device',
+      kind: DeviceKind.coil,
+      designation: '-A1',
+      position: const Vec2(700, 500),
+    );
+    final sheet = project.pages[1];
+    final devices = [...sheet.devices, other.device];
+    final markers = [
+      ...sheet.continuations,
+      const ContinuationMarker(
+        id: 'z_marker',
+        linkId: 'link_earth',
+        position: Vec2(900, 130),
+        direction: PortSide.bottom,
+      ),
+    ];
+    const corners = [
+      ConnectionCorner(
+        id: 'z_corner',
+        position: Vec2(900, 300),
+        orientation: CornerOrientation.bottomLeft,
+      ),
+      ConnectionCorner(id: 'a_corner', position: Vec2(1050, 400)),
+    ];
+    final wires = [
+      ...sheet.wires,
+      Wire(
+        id: 'a_wire',
+        from: const ContinuationRef(markerId: 'z_marker'),
+        to: const CornerRef(cornerId: 'z_corner', portId: 'a'),
+      ),
+    ];
+    Future<(List<Json>, List<Json>, List<Json>)> read(bool reverse) async {
+      List<T> ordered<T>(List<T> rows) =>
+          reverse ? rows.reversed.toList() : rows;
+      final variant = project.copyWith(
+        components: [...project.components, other.component],
+        pages: [
+          project.pages.first,
+          sheet.copyWith(
+            devices: ordered(devices),
+            continuations: ordered(markers),
+            corners: ordered(corners),
+            wires: ordered(wires),
+          ),
+          ...project.pages.skip(2),
+        ],
+      );
+      await file.writeAsString(jsonEncode(variant));
+      final client = await start();
+      final args = {'sheetId': sheet.id};
+      final items = await client.pages('get_sheet', args);
+      final ports = await client.pages('list_ports', args);
+      final allPorts = await client.pages('list_ports');
+      await client.close();
+      return (items, ports, allPorts);
+    }
+
+    final (items, ports, allPorts) = await read(false);
+    final reversed = await read(true);
+    expect(reversed.$1, items);
+    expect(reversed.$2, ports);
+    expect(reversed.$3, allPorts);
+    expect(items.map((r) => r['id']), [
+      'z_device',
+      'dev_contact',
+      'dev_reference',
+      'z_marker',
+      'marker_b',
+      'a_corner',
+      'z_corner',
+      'a_wire',
+      'wire_contact',
+    ]);
+    expect(ports.first['endpoint']['deviceId'], 'z_device');
+    expect(ports.last['endpoint'], {
+      'kind': 'corner',
+      'cornerId': 'z_corner',
+      'portId': 'b',
+    });
+  });
 
   test('findings keep key identity separate from current location', () async {
     final sheet = project.pages.first;

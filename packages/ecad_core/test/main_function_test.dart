@@ -40,6 +40,61 @@ EcadProject _project() {
 }
 
 void main() {
+  test('cross-references follow main, drawing order, position and ID', () {
+    final seed = _project();
+    final first = seed.pages.first;
+    final main = first.devices.single;
+    final second = seed.pages.last;
+    final source = second.devices.last;
+    final devices = [
+      ...second.devices,
+      source.copyWith(id: 'left', position: const Vec2(200, 500)),
+      source.copyWith(id: 'top_z', position: const Vec2(900, 200)),
+      source.copyWith(id: 'top_a', position: const Vec2(900, 200)),
+    ];
+    for (final reverse in [false, true]) {
+      final a = first.copyWith(
+        devices: [
+          main,
+          source.copyWith(id: 'other', position: const Vec2(500, 300)),
+        ],
+      );
+      final b = second.copyWith(
+        devices: reverse ? devices.reversed.toList() : devices,
+      );
+      for (final drawing in [
+        [a, b],
+        [b, a],
+      ]) {
+        final project = seed.copyWith(pages: drawing);
+        final expected = [
+          main.id,
+          if (drawing.first == a) 'other',
+          'top_a',
+          'top_z',
+          'left',
+          'aux',
+          if (drawing.last == a) 'other',
+        ];
+        expect(
+          ProjectResolver(
+            project,
+          ).otherOccurrences(source).map((o) => o.device.id),
+          expected,
+        );
+        final queries = ProjectQueries(project);
+        for (final (offset, id) in expected.indexed) {
+          final page = queries.crossReferences(
+            source.id,
+            window: QueryWindow(offset: offset, limit: 1),
+          );
+          expect(page.items.single.deviceId, id);
+          expect(page.items.single.isMain, offset == 0);
+        }
+      }
+    }
+  });
+
   test('main occurrence follows priority, function order and device ID', () {
     final demo = DemoProject.create();
     final coil = demo.pages.first.devices.single;
