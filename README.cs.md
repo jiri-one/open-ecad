@@ -2,15 +2,15 @@
 
 [English](README.md) · **Čeština**
 
-Open ECAD je otevřený editor pro elektroprojektanty, kteří kreslí elektrická
-schémata a navrhují výstavbu rozvaděčů podle norem IEC a EN. Projekt se
-zaměřuje na evropský trh, nejdřív na Česko, Německo, Polsko, Slovensko
-a Rakousko.
+Open ECAD je editor s otevřeným zdrojovým kódem pro elektroprojektanty, kteří
+kreslí elektrická schémata a navrhují výstavbu rozvaděčů podle norem IEC a EN.
+Projekt se zaměřuje na evropský trh, nejdřív na Česko, Německo, Polsko,
+Slovensko a Rakousko.
 
 Kreslit můžete ručně s knihovnou 372 značek IEC 60617 nebo s pomocí AI.
 Asistent připraví návrh změn. Než ho potvrdíte, prohlédnete si náhled přímo
-ve výkresu. Celý návrh vrátíte jediným krokem zpět. Asistent zvládne na jedno
-zadání několik úprav, takže editor může zůstat jednoduchý.
+ve výkresu. Celý návrh vrátíte jediným krokem zpět. Asistent zvládne několik
+úprav na jedno zadání. Editor tak může zůstat jednoduchý.
 
 Rozhraní je v češtině. Na plné anglické verzi se pracuje. V plánu jsou další
 jazyky a přístup pro AI asistenty přes Model Context Protocol (MCP).
@@ -50,9 +50,10 @@ se instaluje zvlášť.
   a spoje. Upozorní na nepřipojené vývody. Kontrola neposuzuje dimenzování
   vodičů, jištění ani soulad elektroinstalace s normami.
 
-Editor si můžete vyzkoušet přes **Soubor → Otevřít ukázkový projekt**. Na pěti
-listech najdete cívku, kontakt s opakovaným pohledem, výstavbu a dva živé
-přehledy. Některé vývody jsou záměrně nezapojené a část materiálu neurčená.
+Editor si můžete vyzkoušet přes **Soubor → Otevřít ukázkový projekt**. Na prvním
+listu najdete cívku relé, na druhém kontakt a referenční zobrazení cívky.
+Na dalších třech listech je výstavba a dva živé přehledy. Některé vývody
+jsou záměrně nezapojené a část materiálu neurčená.
 
 [Zásady výstavby rozvaděče](docs/cabinet-layout.md) popisují, jak zohlednit
 směr přívodů kabelů, ztrátové teplo a potřebné odstupy, jak seskupit svorky
@@ -75,6 +76,11 @@ Výchozí režim **Místní příkazy** rozumí omezené sadě českých a angli
 příkazů. Funguje bez jazykového modelu i bez připojení k síti. Příkazy
 zkoušejte jednotlivě.
 
+Ve dvou příkladech zapojení nahraďte `-Q1:2` a `-K1:1` označením přístrojů
+a vývodů z aktuálního listu. Ve vestavěné ukázce tyto vývody nejsou. Pro
+vložení pojistky použijte existující vodič nebo vývody nejdřív propojte.
+Oba vývody musí spojovat jeden vodič s volným přímým úsekem pro pojistku.
+
 ```text
 Přidej motorový vývod
 Vlož svorku
@@ -94,10 +100,9 @@ Vrať poslední změnu
 ```
 
 Příkaz `Vlož` přijímá i klíč značky nebo český název z knihovny bez diakritiky.
-Pro přejmenování vyberte právě jeden přístroj. Při propojování zadejte na obou
-koncích označení přístroje a vývodu na aktuálním listu. Návrh ukáže, které sítě
-se spojí. Pro vložení přístroje do vodiče zadejte oba konce vodiče. Asistent
-vyhledá volný přímý úsek a přístroj podle něj natočí.
+Pro přejmenování vyberte právě jeden přístroj. Při propojování návrh ukáže,
+které sítě se spojí. Při vkládání přístroje do vodiče asistent vyhledá volný
+přímý úsek a přístroj podle něj natočí.
 
 Motorový vývod vede fáze L1, L2 a L3 přes třípólový jistič a stykač k motoru.
 Ochranný vývod motoru připojí k PE. Takto vytvořené motorové vývody sdílejí
@@ -194,8 +199,8 @@ vrátíte společně jedním krokem zpět.
 ## Odkazy u přístrojů
 
 Najetím na přístroj ve schématu nebo výstavbě zobrazíte jeho označení, popis
-a dostupné údaje artiklu. Při kreslení a tažení se bublina skryje. Dvojklikem
-nebo klávesou **F4** otevřete vlastnosti přístroje.
+a dostupné údaje artiklu. Při kreslení a tažení se bublina skryje. Vlastnosti
+přístroje otevřete dvojklikem nebo klávesou **F4** po výběru přístroje.
 
 Jedno zobrazení komponenty ve schématu je její hlavní funkcí, ostatní jsou
 vedlejší funkce. V panelu vlastností můžete zvolit **Nastavit jako hlavní
@@ -221,7 +226,8 @@ Při výběru sítě, protějšku nebo cílového listu můžete procházet stro
 nebo hledat podle názvu, plného označení, struktury či ID. Šipkami vyberete
 výsledek, klávesou **Enter** ho potvrdíte a klávesou **Esc** výběr zrušíte.
 
-Dvojklik nebo **F4** otevře vlastnosti markeru i při skrytém panelu vlastností.
+Vlastnosti markeru otevřete dvojklikem nebo klávesou **F4** po výběru markeru.
+Oba postupy fungují i při skrytém panelu vlastností.
 Volba **Přejmenovat společnou síť** změní označení sítě u všech jejích markerů.
 Přepojení na jinou síť se týká jen upravovaného markeru a připojených vodičů.
 Další marker vložíte přes **Další marker této sítě…** v panelu vlastností.
@@ -259,13 +265,14 @@ Celou kopii vrátíte jediným krokem zpět.
 - Kopírováním zobrazení přístrojů vzniknou nové fyzické kusy. Více zobrazení
   jednoho kusu zůstane jedním novým kusem. Pokud se komponenta dodává jako
   součást jiného kusu, vyberte i nadřazený kus.
-- V rámci stejné otevřené relace dokumentu si zkopírované markery ponechají
-  síť. V jiném dokumentu nebo po opětovném otevření projektu dostanou nové sítě
-  s nekolidujícími názvy. Každý vložený marker má vlastní ID.
+- Vložený marker si ponechá původní síť, pokud ji do té doby nesmažete
+  a projekt zůstane otevřený ve stejné relaci. Po smazání sítě, opětovném
+  otevření projektu nebo při vložení do jiného projektu vytvoří editor novou
+  síť s jedinečným názvem. Každý vložený marker má vlastní ID.
 - Grafika zůstane grafikou. Schránka kresby nepřenáší montážní zobrazení,
   sestavy kusovníku, cesty k projektům ani poznámky.
-- Výběr může obsahovat nejvýše 500 objektů včetně vnitřních vodičů, 2 MiB dat,
-  10 000 segmentů cest a obrázky o celkovém rozlišení 16 megapixelů.
+- Schránka pojme nejvýše 500 objektů včetně vnitřních vodičů, 2 MiB dat
+  a 10 000 segmentů cest. Obrázky mohou mít dohromady až 16 777 216 pixelů.
 
 Na liště nebo v paletě příkazů zvolte **Historie úprav**. Nejbližší krok Zpět
 a Znovu je vždy nahoře. Vrátíte nebo obnovíte vybraný krok i všechny kroky
@@ -274,16 +281,19 @@ pamatuje až 100 kroků. Nová úprava zruší možnost obnovit vrácené kroky.
 
 ## Listy a rámečky
 
-Kliknutím na list v panelu **Listy** ho otevřete v aktuální záložce.
-**Ctrl + kliknutí** nebo **Cmd + kliknutí** otevře další záložku. Pravým
-tlačítkem na listu či záložce nebo přes tři tečky u listu otevřete nabídku
-pro otevření, přejmenování a úpravu vlastností. Typ listu vyberete při jeho
-vytvoření a změníte ve vlastnostech nebo v nabídce listu.
+Kliknutím na otevřený list v panelu **Listy** vždy přejdete na jeho záložku.
+Ostatní listy otevřete kliknutím v aktuální záložce. Pokud při kliknutí
+přidržíte **Ctrl** nebo **Cmd**, otevřete je v nové záložce.
+Pravým tlačítkem na listu či záložce nebo přes tři tečky u listu otevřete
+nabídku pro otevření, přejmenování a úpravu vlastností. Typ listu vyberete
+při jeho vytvoření a změníte v panelu vlastností nebo v nabídce listu.
 
 Názvy listů zůstávají na jednom řádku. Celé označení a název zobrazíte
-najetím myší nebo vodorovným posunutím stromu. **PgUp** a **PgDown** postupují
-po listech aktivního projektu v pořadí stromu, používají stejnou záložku a na
-obou koncích se zastaví. Při psaní a tažení listy nepřepínají.
+najetím myší nebo vodorovným posunutím stromu. **PgUp** a **PgDown** procházejí
+v pořadí stromu všechny listy aktivního projektu včetně těch, které skryl
+filtr. Pokud je cílový list otevřený, přepnou na jeho záložku. Jinak použijí
+aktuální záložku. Na obou koncích se zastaví. Při psaní a tažení listy
+nepřepínají.
 
 ### Hledání listů
 
@@ -300,7 +310,7 @@ i rychlé hledání.
 Pod ikonou složky u projektu otevřete **Rámečky a údaje projektu…**. Pro jeden
 list zvolte **Rámeček a údaje listu…** v jeho nabídce nebo vlastnostech.
 List může dědit rámeček projektu, použít jinou šablonu nebo zůstat bez rámečku.
-Obvod, razítko a souřadnicové zóny můžete zapínat samostatně.
+Okraj rámečku, razítko a souřadnicové zóny můžete zapínat samostatně.
 
 Na kartě **Šablony** můžete šablony vytvářet, kopírovat a upravovat. Nastavte
 okraje a čáry, přetáhněte pole razítka myší nebo zadejte přesné rozměry.
@@ -311,7 +321,11 @@ a použít samostatnou kopii**. Mezi projekty přenesete šablonu jako soubor
 
 Na kartě **Údaje** zadejte autora výkresu, datum vydání a revizi výkresu.
 List může dědit hodnotu projektu, přepsat ji nebo potlačit prázdným textem.
-Změny uložíte potvrzením vnějšího dialogu a vrátíte je jedním krokem zpět.
+V dialogu rámečku projektu nebo listu zvolte **Uložit**. Pokud jste rámeček
+otevřeli přes **Vlastnosti listu**, zvolte **Použít v návrhu** a po návratu
+do vlastností listu stiskněte **Uložit**. Všechny změny vrátíte jedním krokem
+zpět.
+
 Editor upozorní na dlouhý text a obsah mimo pracovní oblast. Změna rámečku
 nepřesune existující kresbu. V editoru, PDF i SVG je rozvržení rámečku stejné,
 a to i na stránkách přehledů.
@@ -398,7 +412,7 @@ V klávesových zkratkách můžete místo **Ctrl** použít **Cmd**.
 | L / B / T | Nakreslit čáru / obdélník / text |
 | R | Otočit výběr |
 | Delete nebo Backspace | Odstranit výběr |
-| Dvojklik nebo F4 | Upravit přístroj, pokračovací marker, grafiku nebo spojovací roh |
+| Dvojklik nebo výběr a F4 | Upravit přístroj, pokračovací marker, grafiku nebo spojovací roh |
 | F | Přejít na protějšek pokračovacího odkazu |
 | Home nebo dvojklik kolečkem | Vycentrovat celý list a přizpůsobit ho oknu |
 | PgUp / PgDown | Předchozí / následující list |
@@ -504,8 +518,8 @@ změn. Kontrolu historie před každým pushem zapnete příkazem
 
 ## Omezení
 
-Open ECAD je raný prototyp. Rozhraní pro počítače se testuje při rozlišení
-1024 × 768 i na větších obrazovkách. Mobilní rozhraní zatím chybí.
+Open ECAD je raný prototyp. Rozhraní se testuje v oknech o velikosti
+1024 × 768 a větších. Mobilní rozhraní zatím chybí.
 
 Vlastní přístroje můžete zobrazit blokem s upravitelnými vývody. Chybí editor
 knihovny vlastních značek, rozsáhlý katalog výrobců, číslování vodičů,

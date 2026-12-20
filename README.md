@@ -9,7 +9,7 @@ the European market, starting with Czechia, Germany, Poland, Slovakia and Austri
 Draw by hand with a library of 372 IEC 60617 symbols or ask the AI assistant
 to prepare a change. Preview the proposal in the drawing and decide whether
 to apply it. You can undo the whole change in one step. The assistant can
-handle several edits in one request, so the editor can stay simple.
+handle several edits in one request. This helps keep the editor simple.
 
 The interface is in Czech. A full English translation is in progress. More
 languages and access for AI assistants through the Model Context Protocol (MCP)
@@ -51,10 +51,11 @@ installed separately.
   and connections. It flags unconnected pins. It does not assess conductor
   sizing, protection or compliance with electrical standards.
 
-To try the editor, choose **Soubor → Otevřít ukázkový projekt**. The five
-sheets show a coil, a contact with a repeated view, a cabinet layout and two
-live reports. The example deliberately leaves some pins unconnected and some
-material unspecified.
+To try the editor, choose **Soubor → Otevřít ukázkový projekt**. The first
+sheet shows a relay coil. The second shows a contact and a reference view of
+the coil. The other three sheets show the cabinet layout and two live reports.
+The example deliberately leaves some pins unconnected and some material
+unspecified.
 
 The [cabinet layout guide](docs/cabinet-layout.md) covers cable entry points,
 heat dissipation, clearances, terminal grouping and how to check the BOM.
@@ -76,6 +77,11 @@ The default **Místní příkazy** mode recognises a limited set of Czech and
 English commands. It works without a language model or a network connection.
 Try one command at a time.
 
+For the two wiring commands, replace `-Q1:2` and `-K1:1` with device and pin
+designations from the current sheet. The built-in example lacks these pins.
+To insert a fuse, use an existing wire or connect the pins first. A single
+wire must link the pins directly and have a clear straight section for the fuse.
+
 ```text
 Add a motor circuit
 Insert a terminal
@@ -95,10 +101,9 @@ Undo
 ```
 
 `Insert` also accepts a symbol key or a Czech catalogue name without accents.
-To rename a device, select just that device. For a connection, give the device
-designation and pin at each end on the current sheet. The proposal shows which
-nets will join. To insert a device into a wire, specify both ends of the wire.
-The assistant finds a clear straight section and turns the device to match.
+To rename a device, select just that device. A connection proposal shows which
+nets will join. When inserting a device into a wire, the assistant finds a
+clear straight section and turns the device to match.
 
 The motor circuit connects L1, L2 and L3 to the motor through a three-pole
 circuit breaker and a contactor. It connects the motor's protective terminal to
@@ -192,7 +197,7 @@ corner and the wiring change together.
 
 Hover over a device in the schematic or cabinet layout to see its designation,
 description and available catalogue data. The tooltip hides while you draw
-or drag. Double-click a device or press **F4** to edit it.
+or drag. To edit a device, double-click it or select it and press **F4**.
 
 One schematic view of a component is its main function. The others are auxiliary
 functions. Choose **Nastavit jako hlavní funkci** in the properties panel to
@@ -219,8 +224,9 @@ When choosing a net, a matching marker or a target sheet, browse the structure
 tree or search by name, full designation, structure or ID. Use the arrow keys
 to select a result, **Enter** to confirm and **Esc** to cancel.
 
-Double-click a marker or press **F4** to edit it, even with the properties panel
-hidden. **Přejmenovat společnou síť** renames the net for all its markers.
+To edit a marker, double-click it or select it and press **F4**. This works
+even when the properties panel is hidden. **Přejmenovat společnou síť**
+renames the net for all its markers.
 Reassigning a marker moves only that marker and its attached wires to another
 net. To place another marker on the same net, choose **Další marker této sítě…**
 in the properties panel, then choose a sheet and a position.
@@ -247,9 +253,9 @@ before saving or jumping.
 **Ctrl+C** copies the selected symbols, continuation markers, graphics,
 connection corners and wires between selected endpoints. **Ctrl+V** shows the
 selection at the pointer or in the centre of the view if the pointer is outside
-the drawing. Click to paste. A blocked click keeps the preview active. The new
-objects stay selected, and you can paste again or undo the entire paste in one
-step. Text fields keep the usual text shortcuts.
+the drawing. Click to paste. If you click an occupied spot, the preview stays
+open. The new objects stay selected after you paste. You can paste again or
+undo the entire paste in one step. Text fields keep the usual text shortcuts.
 
 **Ctrl+D** duplicates the selection without changing the clipboard. If placing
 the copy to the right would connect it to the original, the editor tries
@@ -258,13 +264,14 @@ neighbouring grid rows. You can undo the duplicate in one step.
 - Copies of device views create new physical components. Several views of one
   device still count as one new component. When a component is supplied as part
   of another, select its parent too.
-- Copied markers keep their net within the same open document session. In
-  another document or after reopening the project, they get new nets with
-  distinct names. Each pasted marker has its own ID.
+- A pasted marker keeps its original net if the project is still open in the
+  same session and the net still exists. If you delete the net, reopen the
+  project or paste into another project, the editor creates a new net with a
+  unique name. Each pasted marker has its own ID.
 - Graphics stay graphics. The drawing clipboard excludes mounting views, BOM
   reports, project paths and notes.
-- A selection can contain up to 500 objects including internal wires, 2 MiB of
-  data, 10,000 path segments and 16 megapixels of images in total.
+- The clipboard holds up to 500 objects including internal wires, 2 MiB of data
+  and 10,000 path segments. Images can total up to 16,777,216 pixels.
 
 Open **Historie úprav** on the toolbar or in the command palette. The nearest
 undo and redo steps appear first. Select a step to undo or redo everything up
@@ -273,15 +280,17 @@ project keeps up to 100 steps. A new edit clears redo history.
 
 ## Sheets and frames
 
-Click a sheet in **Listy** to use the current tab. **Ctrl+click** or **Cmd+click**
-opens another tab. Right-click a sheet or tab, or use the three dots beside a
-sheet, to open it, rename it or edit its properties. Choose the sheet type
-when creating it or change it in the properties or sheet menu.
+Clicking an open sheet in **Listy** always selects its tab. For other sheets,
+click to reuse the current tab or hold **Ctrl** or **Cmd** as you click to open
+a new tab. Right-click a sheet or tab, or use the three dots beside a sheet,
+to open it, rename it or edit its properties. Choose the sheet type when you
+create the sheet. You can change it in the properties panel or the sheet menu.
 
 Sheet names stay on one line. Hover to see the full designation and name, or
-scroll the tree horizontally. **PgUp** and **PgDown** follow tree order within
-the active project, reuse the tab and stop at either end. They do not switch
-sheets while you type or drag.
+scroll the tree horizontally. **PgUp** and **PgDown** follow tree order through
+all sheets in the active project, including sheets hidden by a filter. They
+switch to the target sheet's tab if it is open or reuse the current tab.
+They stop at either end and do not switch sheets while you type or drag.
 
 ### Finding a sheet
 
@@ -308,10 +317,13 @@ sheet. Transfer templates between projects as `.oecadframe` files.
 
 Enter the drafter, issue date and drawing revision under **Údaje**. A sheet
 can inherit a project value, override it or suppress it with an empty value.
-Confirm the outer dialog to save the edits together as one undo step. The
-editor flags long text and content outside the drawing area. Changing the
-frame leaves existing objects in place. The editor, PDF and SVG share the
-same frame layout, including on report pages.
+Choose **Uložit** in the project or sheet frame dialog. If you opened it from
+**Vlastnosti listu**, choose **Použít v návrhu**, then **Uložit** back in the
+sheet properties dialog. You can undo all the edits in one step.
+
+The editor flags long text and content outside the drawing area. Changing the
+frame leaves existing objects in place. The editor, PDF and SVG share the same
+frame layout, including on report pages.
 
 ## Saving and exchanging projects
 
@@ -395,7 +407,7 @@ for keyboard commands.
 | L / B / T | Draw a line / rectangle / text |
 | R | Rotate the selection |
 | Delete or Backspace | Delete the selection |
-| Double-click or F4 | Edit a device, continuation marker, graphic or connection corner |
+| Double-click or select and press F4 | Edit a device, continuation marker, graphic or connection corner |
 | F | Go to the matching continuation marker |
 | Home or double-click the middle button | Centre and fit the whole sheet |
 | PgUp / PgDown | Previous / next sheet |
@@ -502,8 +514,8 @@ well. To check the history before each push, enable the hook with
 
 ## Limitations
 
-Open ECAD is an early prototype. The workspace is tested at 1024 × 768
-and larger desktop sizes. There is no mobile interface yet.
+Open ECAD is an early prototype. The workspace is tested in windows sized
+1024 × 768 and larger. There is no mobile interface yet.
 
 You can represent custom devices as blocks with editable pins. There is no
 custom symbol library editor, extensive manufacturer catalogue, wire numbering,
