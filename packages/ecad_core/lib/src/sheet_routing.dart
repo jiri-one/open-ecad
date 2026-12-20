@@ -181,11 +181,13 @@ class SheetRouting {
   _MoveIndex? _moveIndex;
 
   void prepareMovePreview() {
-    if (_moveIndex == null &&
-        _trials.length == _sheet.wires.length &&
-        _routes.length == _sheet.wires.length + _automatic.length) {
-      _moveIndex = _MoveIndex(this);
+    if (_moveIndex != null || _previewBudget != null) return;
+    // A caller without a canvas still needs the old routes outside the frame budget.
+    while (_steps.moveNext()) {
+      final (wire, route) = _steps.current;
+      _routes[wire] = route;
     }
+    if (_trials.length == _sheet.wires.length) _moveIndex = _MoveIndex(this);
   }
 
   final _routes = <Wire, WireRoute>{};

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/src/corner_wiring.dart' show applyCornerChanges;
 import 'package:test/test.dart';
 
 import 'autoconnect_test.dart' show a, b, block, sheet, project;
@@ -39,7 +40,96 @@ bool _joined(EcadProject project) {
   return (original, wires);
 }
 
+void _checkFullPlan(
+  Sheet original,
+  Map<String, Vec2> positions,
+  MovePreview local, {
+  Sheet? released,
+}) {
+  final preview = RoutingPreview();
+  final moved = positions.keys.toSet();
+  final candidate = applyCornerChanges(
+    original,
+    moveSchematicSelection(original, positions),
+    (id) => '@preview:$id',
+    [],
+    preview: (routing: preview, moved: moved),
+  );
+  final full = preview.forMove(SheetRouting(original), candidate, moved);
+  final wires = AutoConnect.wires(candidate);
+  final finalSheet = released ?? candidate;
+  final saved = SheetRouting(finalSheet);
+  final after = AutoConnect.wires(finalSheet);
+  expect(
+    local.routes.keys.map((w) => w.toJson()),
+    wires.map((w) => w.toJson()),
+  );
+  expect(after.map((w) => w.id), wires.map((w) => w.id));
+  for (final (i, entry) in local.routes.entries.indexed) {
+    final planned = full.route(wires[i]);
+    final actual = saved.route(after[i]);
+    if (planned.unverified) expect(released, isNotNull);
+    final expected = planned.unverified ? actual : planned;
+    expect(entry.value.points, expected.points);
+    expect(entry.value.conflict, expected.conflict);
+    expect(entry.value.missedWaypoint, expected.missedWaypoint);
+    expect(entry.value.unverified, expected.unverified);
+    expect(entry.value.points, actual.points);
+  }
+  if (!preview.unverified) expect(local.unverified, preview.unverified);
+  expect(local.reused, full.reused);
+}
+
 void main() {
+  test('a distant detour cannot spend the budget of a moved corner', () {
+    final attached = Wire(
+      id: 'local',
+      from: const CornerRef(cornerId: 'turn', portId: 'a'),
+      to: b,
+    );
+    final far = Wire(id: 'far', from: c, to: d);
+    final s = sheet(
+      [
+        block('b', const Vec2(600, 350), PortSide.left),
+        barrier('wall', const Vec2(400, 550), height: 80),
+        block('left', const Vec2(1300, 8000), PortSide.right),
+        block('right', const Vec2(1550, 8000), PortSide.left),
+        block('c', const Vec2(100, 6500), PortSide.right),
+        block('d', const Vec2(600, 6500), PortSide.left),
+        barrier('distant', const Vec2(350, 6500)),
+      ],
+      corners: const [ConnectionCorner(id: 'turn', position: Vec2(110, 550))],
+      wires: [attached, far],
+    ).copyWith(width: 10000, height: 9000);
+    final base = SheetRouting(s);
+    for (final w in AutoConnect.wires(s)) {
+      expect(base.route(w).conflict, isNull);
+    }
+    expect(base.route(far).points.length, greaterThan(2));
+    const move = {'turn': Vec2(110, 350), 'wall': Vec2(400, 350)};
+    final local = MovePreview(s, move);
+    expect(local.problem, isNull);
+    expect(local.unverified, isFalse);
+    expect(local.added, isEmpty);
+    expect(local.removed, isEmpty);
+    expect(local.routes[far], same(base.route(far)));
+    final detour = local.changedRoutes.single.value;
+    expect(detour.unverified, isFalse);
+    expect(
+      detour.points,
+      containsAllInOrder(const [Vec2(390, 310), Vec2(410, 310)]),
+    );
+
+    final engine = ProjectEngine(project(s))
+      ..execute([UpdateSheet(moveSchematicSelection(s, move))]);
+    final released = engine.project.pages.single;
+    _checkFullPlan(s, move, local, released: released);
+    final cold = MovePreview(s.copyWith(), move);
+    expect(cold.unverified, isFalse);
+    expect(cold.routes[far]!.unverified, isFalse);
+    expect(cold.changedRoutes.single.value.points, detour.points);
+  });
+
   test(
     'a local drag matches the full plan including hidden automatic runs',
     () {
@@ -65,27 +155,12 @@ void main() {
       }
 
       const positions = {'wall': Vec2(300, 200), 'left600': Vec2(100, 650)};
-      final moved = moveSchematicSelection(s, positions);
-      final full = RoutingPreview().forMove(
-        base,
-        moved,
-        positions.keys.toSet(),
-      );
-      final after = AutoConnect.wires(moved);
       final local = MovePreview(s, positions);
       expect(local.problem, isNull);
       expect(local.unverified, isFalse);
       expect(local.removed.single.from.ownerId, 'left600');
       expect(local.added.single.from.ownerId, 'left400');
-      expect(local.routes.keys.map((w) => w.id), after.map((w) => w.id));
-      for (final (i, entry) in local.routes.entries.indexed) {
-        final expected = full.route(after[i]);
-        expect(entry.value.points, expected.points);
-        expect(entry.value.conflict, expected.conflict);
-        expect(entry.value.unverified, expected.unverified);
-        expect(entry.value.points, SheetRouting(moved).route(after[i]).points);
-      }
-      expect(local.reused, full.reused);
+      _checkFullPlan(s, positions, local);
       expect(local.changedRoutes.map((e) => e.key.id), [
         horizontal.id,
         local.added.single.id,
@@ -123,16 +198,7 @@ void main() {
     expect(local.isReused('w2'), isTrue);
     expect(wires.last.endpointReads, 0);
     expect(local.unverified, isFalse);
-    final candidate = moveSchematicSelection(s, positions);
-    final full = RoutingPreview().forMove(
-      base,
-      candidate,
-      positions.keys.toSet(),
-    );
-    for (final wire in wires) {
-      expect(local.routes[wire]!.points, full.route(wire).points);
-    }
-    expect(local.reused, full.reused);
+    _checkFullPlan(s, positions, local);
   });
 
   test(
