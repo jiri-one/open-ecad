@@ -145,6 +145,13 @@ unconnected pins. A `Read` command accepts up to 64 KiB. Replies fit whole
 items in 16 KiB. To continue, pass `nextOffset` as `offset` and `revision`
 as `baseRevision`. Reads run locally without creating a change proposal.
 
+To simulate an edit, get the current revision with `Read project_info`.
+For revision 7, try
+`Try {"baseRevision":7,"actions":[{"op":"insert_device","kind":"fuse"}]}`.
+This uses `preview_actions` with the active sheet and selected devices as
+defaults. The command accepts 64 KiB and returns up to 16 KiB of JSON.
+The drawing, undo history and any proposal awaiting approval stay unchanged.
+
 `Insert` also accepts a symbol key or a catalogue name in either language,
 with or without accents.
 To rename a device, select just that device. A connection proposal shows which
@@ -228,9 +235,26 @@ Pages can be shorter to stay within 256 KiB of items. Repeat the same query
 with `nextOffset` as `offset` until `nextOffset` is absent. An optional
 `baseRevision` guards against reading a different revision.
 
-`describe_actions` lists the editor assistant’s action schemas. The server
-cannot execute actions, write files or connect to the editor. Restart it to
-read a newer revision.
+`describe_actions` lists the editor assistant’s action schemas. To simulate a
+batch in memory, pass `preview_actions` the `revision` from `project_info` as
+`baseRevision` and an `actions` array of 1–20 actions (up to 100 commands).
+The default target is the first sheet with no selection. Use `sheetId` and
+`selectedDeviceIds` to specify a different target or selection.
+
+On success, `valid` is true. `revision` identifies the original snapshot,
+`newRevision` the simulated result. `createdIds` are provisional. `affected`
+lists created, updated and deleted objects. `introduced` and `resolved` use the
+same format as `list_findings`, and `persisting` counts remaining findings
+from the original snapshot. A rejection returns `valid: false`, a `code`
+such as `stale_revision` and a localised `message`. The UTF-8 encoded
+`structuredContent` must fit in 256 KiB. The full JSON-RPC response,
+including its text copy, is limited to 1 MiB. Reduce the batch or selection
+on `limit_exceeded`.
+
+Use `validate` alone to keep the same revision. A snapshot has no history
+for `undo` or `redo`. Placement uses drawing geometry. The editor also
+measures text, so placement can differ. The server cannot write files or
+connect to the editor. Restart it to read a newer revision.
 
 The server supports [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)
 and the [2025-11-25 handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle).

@@ -820,6 +820,75 @@ abstract final class Msg {
   static const anOperationMustBeAJsonObject = CoreText._(
     'anOperationMustBeAJsonObject',
   );
+  static const aProposalMustInclude1To20 = CoreText._(
+    'aProposalMustInclude1To20',
+  );
+  static const enterUndoRedoAndValidationSeparately = CoreText._(
+    'enterUndoRedoAndValidationSeparately',
+  );
+  static CoreText proposalExceedsTheLimitOfChanges(int maxCommands) =>
+      CoreText._('proposalExceedsTheLimitOfChanges', {
+        'maxCommands': maxCommands,
+      });
+  static const couldNotGenerateAUniqueDesignation = CoreText._(
+    'couldNotGenerateAUniqueDesignation',
+  );
+  static const insufficientSpaceToPasteWhilePreservingConnections = CoreText._(
+    'insufficientSpaceToPasteWhilePreservingConnections',
+  );
+  static CoreText insertIntoWireAt(
+    String target,
+    String target2,
+    String value,
+    num x,
+    num y,
+  ) => CoreText._('insertIntoWireAt', {
+    'target': target,
+    'target2': target2,
+    'value': value,
+    'x': x,
+    'y': y,
+  });
+  static const enterTheTerminalDesignationAsX97 = CoreText._(
+    'enterTheTerminalDesignationAsX97',
+  );
+  static CoreText corner(String cornerId) =>
+      CoreText._('corner', {'cornerId': cornerId});
+  static CoreText bothTerminalsAlreadyBelongToNet(String first) =>
+      CoreText._('bothTerminalsAlreadyBelongToNet', {'first': first});
+  static CoreText netsAndWillBeJoined(String first, String second) =>
+      CoreText._('netsAndWillBeJoined', {'first': first, 'second': second});
+  static const selectADeviceInTheDrawingFirst = CoreText._(
+    'selectADeviceInTheDrawingFirst',
+  );
+  static const theSelectionIsOutOfDateSelect = CoreText._(
+    'theSelectionIsOutOfDateSelect',
+  );
+  static const selectExactlyOneDeviceToRename = CoreText._(
+    'selectExactlyOneDeviceToRename',
+  );
+  static CoreText copiesExceedTheLimitOfChangesReduce(int maxCommands) =>
+      CoreText._('copiesExceedTheLimitOfChangesReduce', {
+        'maxCommands': maxCommands,
+      });
+  static const clipboardSupportsSchematicsAndGraphicFormsMounting = CoreText._(
+    'clipboardSupportsSchematicsAndGraphicFormsMounting',
+  );
+  static const selectWireEnds = CoreText._('selectWireEnds');
+  static const selectObjectsInTheDrawingFirst = CoreText._(
+    'selectObjectsInTheDrawingFirst',
+  );
+  static const theClipboardDoesNotSupportOneOf = CoreText._(
+    'theClipboardDoesNotSupportOneOf',
+  );
+  static const clipboard = CoreText._('clipboard');
+  static const thisSheetTypeCannotAcceptTheSelected = CoreText._(
+    'thisSheetTypeCannotAcceptTheSelected',
+  );
+  static const noFreeSpaceToTheRightOf = CoreText._('noFreeSpaceToTheRightOf');
+  static const historyUnavailable = CoreText._('historyUnavailable');
+  static const invalidDeviceSelection = CoreText._('invalidDeviceSelection');
+  static const previewTooLarge = CoreText._('previewTooLarge');
   static const unsupportedAction = CoreText._('unsupportedAction');
   static const invalidActionFields = CoreText._('invalidActionFields');
   static const schemaFrameChoice = CoreText._('schemaFrameChoice');
@@ -1428,6 +1497,43 @@ const _messages = {
         "Souřadnice musí být konečná čísla v rozsahu od −10 000 do 10 000.",
     'enterWaypointsAsAListOfX': "Lomové body zadejte jako seznam bodů x, y.",
     'anOperationMustBeAJsonObject': "Operace musí být objekt JSON.",
+    'aProposalMustInclude1To20': "Návrh musí obsahovat 1 až 20 operací.",
+    'enterUndoRedoAndValidationSeparately':
+        "Zpět, znovu a kontrolu zadávejte samostatně.",
+    'proposalExceedsTheLimitOfChanges':
+        "Návrh překračuje limit {maxCommands} změn.",
+    'couldNotGenerateAUniqueDesignation':
+        "Nelze vygenerovat jedinečné označení.",
+    'insufficientSpaceToPasteWhilePreservingConnections':
+        "Na listu není dost volného místa pro vložení se zachováním spojů. Přidejte nový list nebo přesuňte stávající přístroje.",
+    'insertIntoWireAt':
+        "Vložení do vodiče {target} – {target2}: {value}, bod (x = {x}, y = {y}).",
+    'enterTheTerminalDesignationAsX97':
+        "Označení svorky zadejte jako X9:7 v aktuální struktuře.",
+    'corner': "roh {cornerId}",
+    'bothTerminalsAlreadyBelongToNet': "Oba vývody už patří do sítě {first}.",
+    'netsAndWillBeJoined': "Spojí se sítě [{first}] a [{second}].",
+    'selectADeviceInTheDrawingFirst': "Nejprve vyberte přístroj na výkresu.",
+    'theSelectionIsOutOfDateSelect':
+        "Výběr již není aktuální. Vyberte přístroje znovu.",
+    'selectExactlyOneDeviceToRename':
+        "Pro přejmenování vyberte právě jeden přístroj.",
+    'copiesExceedTheLimitOfChangesReduce':
+        "Kopie překračují limit {maxCommands} změn. Snižte počet kopií nebo výběr.",
+    'clipboardSupportsSchematicsAndGraphicFormsMounting':
+        "Schránka podporuje schémata a grafické formuláře. Montážní zobrazení ani kusovník nelze kopírovat jako nové fyzické kusy.",
+    'selectWireEnds': "Pro kopírování vodiče vyberte objekty na obou koncích.",
+    'selectObjectsInTheDrawingFirst': "Nejprve vyberte objekty ve výkrese.",
+    'theClipboardDoesNotSupportOneOf':
+        "Výběr obsahuje objekt, který schránka nepodporuje.",
+    'clipboard': "Schránka",
+    'thisSheetTypeCannotAcceptTheSelected':
+        "Tento typ listu nepodporuje vložení vybraných objektů.",
+    'noFreeSpaceToTheRightOf': "Vpravo od výběru není volné místo.",
+    'historyUnavailable': "Snímek projektu nemá historii kroků zpět ani znovu.",
+    'invalidDeviceSelection': "Vyberte různá ID přístrojů na cílovém listu.",
+    'previewTooLarge':
+        "Náhled překračuje limit odpovědi. Zkuste méně akcí nebo menší výběr.",
     'unsupportedAction': "Nepodporovaná operace.",
     'invalidActionFields':
         "Operace obsahuje chybějící nebo nepovolené položky.",
@@ -2015,6 +2121,43 @@ const _messages = {
         "Coordinates must be finite numbers between −10,000 and 10,000.",
     'enterWaypointsAsAListOfX': "Enter waypoints as a list of x, y points.",
     'anOperationMustBeAJsonObject': "An operation must be a JSON object.",
+    'aProposalMustInclude1To20': "A proposal must include 1 to 20 operations.",
+    'enterUndoRedoAndValidationSeparately':
+        "Enter undo, redo and validation separately.",
+    'proposalExceedsTheLimitOfChanges':
+        "Proposal exceeds the limit of {maxCommands} changes.",
+    'couldNotGenerateAUniqueDesignation':
+        "Could not generate a unique designation.",
+    'insufficientSpaceToPasteWhilePreservingConnections':
+        "Insufficient space to paste while preserving connections. Add a sheet or move existing devices.",
+    'insertIntoWireAt':
+        "Insert {value} into wire {target} – {target2} at ({x}, {y}).",
+    'enterTheTerminalDesignationAsX97':
+        "Enter the terminal designation as X9:7 in the current structure.",
+    'corner': "corner {cornerId}",
+    'bothTerminalsAlreadyBelongToNet':
+        "Both terminals already belong to net {first}.",
+    'netsAndWillBeJoined': "Nets [{first}] and [{second}] will be joined.",
+    'selectADeviceInTheDrawingFirst': "Select a device in the drawing first.",
+    'theSelectionIsOutOfDateSelect':
+        "The selection is out of date. Select the devices again.",
+    'selectExactlyOneDeviceToRename': "Select exactly one device to rename.",
+    'copiesExceedTheLimitOfChangesReduce':
+        "Copies exceed the limit of {maxCommands} changes. Reduce the copy count or selection.",
+    'clipboardSupportsSchematicsAndGraphicFormsMounting':
+        "Clipboard supports schematics and graphic forms. Mounting views and bills of materials cannot be copied as new physical components.",
+    'selectWireEnds': "To copy a wire, select the objects at both ends.",
+    'selectObjectsInTheDrawingFirst': "Select objects in the drawing first.",
+    'theClipboardDoesNotSupportOneOf':
+        "The clipboard does not support one of the selected objects.",
+    'clipboard': "Clipboard",
+    'thisSheetTypeCannotAcceptTheSelected':
+        "This sheet type cannot accept the selected objects.",
+    'noFreeSpaceToTheRightOf': "No free space to the right of the selection.",
+    'historyUnavailable': "A snapshot has no undo or redo history.",
+    'invalidDeviceSelection': "Select distinct device IDs on the target sheet.",
+    'previewTooLarge':
+        "Preview exceeds the response limit. Try fewer actions or a smaller selection.",
     'unsupportedAction': "Unsupported operation.",
     'invalidActionFields': "The operation has missing or unsupported fields.",
     'schemaFrameChoice': "frame choice",

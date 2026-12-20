@@ -1,10 +1,12 @@
 import '../l10n/language.dart';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../services/assistant_preview.dart';
 import '../services/schematic_clipboard.dart';
 import '../services/schematic_placement.dart';
 import '../services/mounting_annotations.dart';
@@ -2174,13 +2176,42 @@ class EditorController extends ChangeNotifier {
     final request = ++_requestId;
     final requestSettings = aiSettings;
     conversation.add(ConversationEntry(prompt, isUser: true));
-    proposal = null;
-    _proposalPreview = null;
-    showingProposal = false;
+    final preview = useOllama ? null : AssistantService.parsePreview(input);
+    if (preview == null) {
+      proposal = null;
+      _proposalPreview = null;
+      showingProposal = false;
+    }
     busy = true;
     sidePanel = SidePanel.assistant;
     notifyListeners();
     try {
+      if (preview != null) {
+        final revision = project.revision;
+        var data = await preview.runInEditor(
+          project,
+          activeSheetId,
+          selectedDevices.map((d) => d.id).toSet(),
+        );
+        if (_disposed || request != _requestId) return;
+        if (project.revision != revision) {
+          data = AssistantPreview.failure(
+            project,
+            EcadException(
+              Msg.revisionMismatch(revision, project.revision),
+              code: 'stale_revision',
+            ),
+          );
+        }
+        final text = jsonEncode(data);
+        conversation.add(
+          ConversationEntry.localized(
+            () => text,
+            detail: () => l10n.localCommands,
+          ),
+        );
+        return;
+      }
       final result =
           useOllama
               ? await assistant.proposeWithOllama(

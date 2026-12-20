@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
+import 'action_plan.dart';
+import 'autoconnect.dart';
+import 'engine.dart';
+import 'findings.dart';
+import 'model.dart';
+
+typedef AffectedObject =
+    ({String id, String type, String change, String? sheetId});
+
+class ActionPreview {
+  ActionPreview._(this.sheetId, this.revision, this.delta, this.affected);
+  final String sheetId;
+  final int revision;
+  final FindingDelta delta;
+  final Iterable<AffectedObject> affected;
+
+  static Iterable<ActionPreview?> steps(
+    EcadProject project,
+    List<Map<String, Object>> actions, {
+    required int baseRevision,
+    required String? sheetId,
+    required Set<String> selected,
+  }) sync* {
+    final engine = ProjectEngine(project);
+    yield null;
+    final sheet =
+        sheetId == null
+            ? project.pages.first
+            : project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
+    if (selected.isNotEmpty) {
+      final devices = {for (final device in sheet.devices) device.id};
+      for (final id in selected) {
+        if (!devices.contains(id)) {
+          throw EcadException(Msg.missingId(id), code: 'missing_device');
+        }
+      }
+    }
+    late ActionPlan plan;
+    for (final step in ActionPlan.steps(
+      actions,
+      project: project,
+      sheetId: sheet.id,
+      selectedDeviceIds: selected,
+    )) {
+      if (step == null) {
+        yield null;
+      } else {
+        plan = step;
+      }
+    }
+    if (plan.standalone == 'undo' || plan.standalone == 'redo') {
+      throw const EcadException(
+        Msg.historyUnavailable,
+        code: 'history_unavailable',
+      );
+    }
+    if (plan.commands.isNotEmpty) {
+      engine.execute(plan.commands, expectedRevision: baseRevision);
+      yield null;
+    }
+    final next = engine.project;
+    final before = ProjectFindings(project);
+    yield null;
+    final after = identical(project, next) ? before : ProjectFindings(next);
+    try {
+      yield null;
+      yield ActionPreview._(
+        sheet.id,
+        next.revision,
+        after.changesSince(before),
+        _changes(project, next, sheet.id),
+      );
+    } on OverlapLimitExceeded catch (error) {
+      throw EcadException(
+        Msg.tooManyOverlaps(error.layoutId),
+        code: 'limit_exceeded',
+      );
+    }
+  }
+}
+
+typedef _Object = ({String type, Object value, String? sheetId});
+
+// Command lists omit implicit wire deletions, split wires and nested IDs.
+Iterable<AffectedObject> _changes(
+  EcadProject before,
+  EcadProject after,
+  String sheetId,
+) sync* {
+  if (identical(before, after)) return;
+  final unchanged = before.components.toSet().intersection(
+    after.components.toSet(),
+  );
+  Map<String, _Object> objects(EcadProject project) {
+    final sheet = project.sheetById(sheetId)!;
+    return {
+      for (final strip in project.terminalStrips)
+        strip.id: (type: 'strip', value: strip, sheetId: null),
+      for (final link in project.continuationLinks)
+        link.id: (type: 'link', value: link, sheetId: null),
+      for (final component in project.components)
+        if (!unchanged.contains(component)) ...{
+          component.id: (type: 'component', value: component, sheetId: null),
+          if (component.electrical case final electrical?) ...{
+            for (final terminal in electrical.terminals)
+              terminal.id: (type: 'terminal', value: terminal, sheetId: null),
+            for (final function in electrical.functions)
+              function.id: (type: 'function', value: function, sheetId: null),
+          },
+        },
+      for (final device in sheet.devices)
+        device.id: (type: 'device', value: device, sheetId: sheetId),
+      for (final marker in sheet.continuations)
+        marker.id: (type: 'continuation', value: marker, sheetId: sheetId),
+      for (final wire in AutoConnect.wires(sheet))
+        wire.id: (
+          type: wire.isAutomatic ? 'automaticWire' : 'wire',
+          value: wire.isAutomatic ? wire.orderedEnds : wire,
+          sheetId: sheetId,
+        ),
+    };
+  }
+
+  final old = objects(before);
+  for (final entry in objects(after).entries) {
+    final previous = old.remove(entry.key);
+    if (previous == entry.value) continue;
+    if (previous != null &&
+        previous.type == entry.value.type &&
+        previous.type != 'automaticWire' &&
+        jsonEncode(previous.value) == jsonEncode(entry.value.value)) {
+      continue;
+    }
+    yield (
+      id: entry.key,
+      type: entry.value.type,
+      sheetId: entry.value.sheetId,
+      change: previous == null ? 'created' : 'updated',
+    );
+  }
+  for (final entry in old.entries) {
+    yield (
+      id: entry.key,
+      type: entry.value.type,
+      sheetId: entry.value.sheetId,
+      change: 'deleted',
+    );
+  }
+}

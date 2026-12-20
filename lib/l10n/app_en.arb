@@ -4,7 +4,6 @@
   "bringToFront": "Bring to front",
   "sendToBack": "Send to back",
   "drawingOrderChanged": "Drawing order changed",
-  "selectWireEnds": "To copy a wire, select the objects at both ends.",
   "fullCrosshair": "Extend crosshair across the drawing at the snap point",
   "language": "Interface language",
   "languageName": "English",
@@ -823,25 +822,15 @@
       }
     }
   },
-  "aProposalMustInclude1To20": "A proposal must include 1 to 20 operations.",
   "connectTerminals": "Connect terminals",
   "insertIntoWireLabel": "Insert into wire",
   "insertDevice": "Insert device",
   "motorBranch": "Motor branch",
   "renameDevice": "Rename device",
-  "enterUndoRedoAndValidationSeparately": "Enter undo, redo and validation separately.",
   "unsupportedOperation": "Unsupported operation: {op}.",
   "@unsupportedOperation": {
     "placeholders": {
       "op": {
-        "type": "Object"
-      }
-    }
-  },
-  "proposalExceedsTheLimitOfChanges": "Proposal exceeds the limit of {maxCommands} changes.",
-  "@proposalExceedsTheLimitOfChanges": {
-    "placeholders": {
-      "maxCommands": {
         "type": "Object"
       }
     }
@@ -861,69 +850,9 @@
   "noProposalAvailable": "No proposal available",
   "theLocalParserDoesNotRecogniseThis": "The local parser does not recognise this command. Try “Findings”, “Connections -K1:A1”, “References”, “Add breaker QF2”, “Create motor branch”, “Duplicate selection 3x”, “Rename selection to KM2”, “Delete selection” or “Validate project”. Free-form requests require a connected Ollama model.",
   "selectOneForReferences": "Select one device to list its cross-references.",
-  "readCommandUsage": "Try “Findings”, “Connections -K1:A1”, “References” or “Read list_components”.",
+  "readCommandUsage": "Try “Findings”, “Connections -K1:A1”, “References” or “Read list_components”. To simulate a batch, enter “Try” followed by JSON.",
   "noQueryResults": "No matching items.",
   "readFirstPageAsJson": "The first item is too long for a summary. Read it as JSON.",
-  "couldNotGenerateAUniqueDesignation": "Could not generate a unique designation.",
-  "insertIntoWireAt": "Insert {value} into wire {target} – {target2} at ({x}, {y}).",
-  "@insertIntoWireAt": {
-    "placeholders": {
-      "target": {
-        "type": "Object"
-      },
-      "target2": {
-        "type": "Object"
-      },
-      "value": {
-        "type": "Object"
-      },
-      "x": {
-        "type": "Object"
-      },
-      "y": {
-        "type": "Object"
-      }
-    }
-  },
-  "enterTheTerminalDesignationAsX97": "Enter the terminal designation as X9:7 in the current structure.",
-  "corner": "corner {cornerId}",
-  "@corner": {
-    "placeholders": {
-      "cornerId": {
-        "type": "Object"
-      }
-    }
-  },
-  "bothTerminalsAlreadyBelongToNet": "Both terminals already belong to net {first}.",
-  "@bothTerminalsAlreadyBelongToNet": {
-    "placeholders": {
-      "first": {
-        "type": "Object"
-      }
-    }
-  },
-  "netsAndWillBeJoined": "Nets [{first}] and [{second}] will be joined.",
-  "@netsAndWillBeJoined": {
-    "placeholders": {
-      "first": {
-        "type": "Object"
-      },
-      "second": {
-        "type": "Object"
-      }
-    }
-  },
-  "selectADeviceInTheDrawingFirst": "Select a device in the drawing first.",
-  "theSelectionIsOutOfDateSelect": "The selection is out of date. Select the devices again.",
-  "selectExactlyOneDeviceToRename": "Select exactly one device to rename.",
-  "copiesExceedTheLimitOfChangesReduce": "Copies exceed the limit of {maxCommands} changes. Reduce the copy count or selection.",
-  "@copiesExceedTheLimitOfChangesReduce": {
-    "placeholders": {
-      "maxCommands": {
-        "type": "Object"
-      }
-    }
-  },
   "minimise": "Minimise",
   "restoreWindow": "Restore window",
   "maximise": "Maximise",
@@ -1221,10 +1150,6 @@
       }
     }
   },
-  "clipboardSupportsSchematicsAndGraphicFormsMounting": "Clipboard supports schematics and graphic forms. Mounting views and bills of materials cannot be copied as new physical components.",
-  "selectObjectsInTheDrawingFirst": "Select objects in the drawing first.",
-  "theClipboardDoesNotSupportOneOf": "The clipboard does not support one of the selected objects.",
-  "thisSheetTypeCannotAcceptTheSelected": "This sheet type cannot accept the selected objects.",
   "invalidPastePosition": "Invalid paste position.",
   "pasteExceedsTheLimitOfChangesReduce": "Paste exceeds the limit of {maxCommands} changes. Reduce the selection.",
   "@pasteExceedsTheLimitOfChangesReduce": {

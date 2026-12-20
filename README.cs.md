@@ -146,6 +146,13 @@ nezapojených vývodů. Příkaz `Čti` přijímá až 64 KiB. Odpověď obsahuj
 položky do 16 KiB. Pro pokračování předejte `nextOffset` jako `offset`
 a `revision` jako `baseRevision`. Čtení probíhá místně a nevytváří návrh změn.
 
+Chcete-li vyzkoušet úpravu, zjistěte aktuální revizi příkazem `Čti project_info`.
+Pro revizi 7 zadejte
+`Zkus {"baseRevision":7,"actions":[{"op":"insert_device","kind":"fuse"}]}`.
+Příkaz volá `preview_actions` a ve výchozím stavu použije aktivní list
+a vybrané přístroje. Přijímá až 64 KiB a vrací nejvýše 16 KiB ve formátu JSON.
+Výkres, historie úprav i návrh čekající na schválení zůstanou beze změny.
+
 Příkaz `Vlož` přijímá i klíč značky nebo název z knihovny v obou jazycích,
 s diakritikou i bez ní.
 Pro přejmenování vyberte právě jeden přístroj. Při propojování návrh ukáže,
@@ -232,9 +239,26 @@ do 256 KiB. Opakujte stejný dotaz s hodnotou `nextOffset` v parametru
 `offset`, dokud odpověď nepřestane obsahovat `nextOffset`. Volitelný
 parametr `baseRevision` chrání před čtením jiné revize.
 
-Schémata akcí asistenta v editoru vypíše `describe_actions`. Server neumí
-akce provádět, zapisovat soubory ani se připojit k editoru. Novější revizi
-načte po restartu.
+Schémata akcí asistenta v editoru vypíše `describe_actions`. Pro simulaci
+dávky v paměti předejte nástroji `preview_actions` hodnotu `revision`
+z `project_info` jako `baseRevision` a pole `actions` s 1–20 akcemi (nejvýše
+100 příkazů). Výchozím cílem je první list bez výběru. Jiný list nebo výběr
+určíte pomocí `sheetId` a `selectedDeviceIds`.
+
+Při úspěchu je `valid` pravdivé. Hodnota `revision` označuje původní snímek,
+`newRevision` výsledek simulace. ID v `createdIds` jsou dočasná. Seznam
+`affected` uvádí vytvořené, změněné a smazané objekty. Nové závady
+`introduced` a odstraněné závady `resolved` mají stejný formát jako
+`list_findings`. Počet přetrvávajících závad udává `persisting`. Při odmítnutí
+dostanete `valid: false`, kód `code` (například `stale_revision`) a přeloženou
+zprávu `message`. Část `structuredContent` v kódování UTF-8 se musí vejít
+do 256 KiB. Celá odpověď JSON-RPC včetně textové kopie má limit 1 MiB.
+Při chybě `limit_exceeded` zmenšete dávku nebo výběr.
+
+Samostatná akce `validate` zachová revizi. Snímek nemá historii pro akce
+`undo` a `redo`. Umístění vychází z geometrie výkresu. Editor navíc měří text,
+takže se umístění může lišit. Server neumí zapisovat soubory ani se připojit
+k editoru. Novější revizi načte po restartu.
 
 Server podporuje [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)
 i [inicializaci podle verze 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle).

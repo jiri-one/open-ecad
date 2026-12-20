@@ -8,7 +8,7 @@ import 'package:ecad_core/ecad_core.dart';
 
 import 'schematic_placement.dart';
 
-class SchematicFragment extends _Selection {
+class SchematicFragment extends SchematicSelection {
   SchematicFragment._(
     this.sessionId,
     this.generation,
@@ -32,7 +32,7 @@ class SchematicFragment extends _Selection {
     required String instanceId,
     required int generation,
   }) {
-    final selection = _Selection.capture(project, sheet, selectedIds);
+    final selection = _capture(project, sheet, selectedIds);
     final data = selection.data;
     final ids = data.components.map((c) => c.id).toSet();
     for (final component in data.components) {
@@ -251,6 +251,7 @@ class SchematicFragment extends _Selection {
     required int generation,
   }) {
     return _prepare(
+      this,
       project,
       target,
       sameDocument:
@@ -266,7 +267,7 @@ List<EcadCommand> duplicateSchematicSelection(
   Sheet sheet,
   Set<String> selectedIds,
 ) {
-  final selection = _Selection.capture(project, sheet, selectedIds);
+  final selection = _capture(project, sheet, selectedIds);
   final source = selection.sheet;
   if (source.devices.length +
           selection.data.components.length +
@@ -279,7 +280,7 @@ List<EcadCommand> duplicateSchematicSelection(
       () => l10n.copyExceedsTheLimitOfChangesReduce(ProjectLimits.maxCommands),
     );
   }
-  final copy = selection._prepare(project, sheet, sameDocument: true);
+  final copy = _prepare(selection, project, sheet, sameDocument: true);
   final xs = [
     for (final d in source.devices) d.position.x,
     for (final m in source.continuations) m.position.x,
@@ -299,382 +300,32 @@ List<EcadCommand> duplicateSchematicSelection(
   return commands(offset);
 }
 
-class _Selection {
-  _Selection(this.data, this.anchor);
-
-  final EcadProject data;
-  final Vec2 anchor;
-  Sheet get sheet => data.pages.single;
-
-  factory _Selection.capture(
-    EcadProject project,
-    Sheet sheet,
-    Set<String> selectedIds,
-  ) {
-    if (sheet.type == SheetType.cabinetLayout ||
-        sheet.type == SheetType.billOfMaterials) {
-      throw LocalizedFormatException(
-        () => l10n.clipboardSupportsSchematicsAndGraphicFormsMounting,
-      );
-    }
-    final devices =
-        sheet.devices.where((d) => selectedIds.contains(d.id)).toList();
-    final markers =
-        sheet.continuations.where((m) => selectedIds.contains(m.id)).toList();
-    final corners =
-        sheet.corners.where((c) => selectedIds.contains(c.id)).toList();
-    final graphics =
-        sheet.graphics.where((g) => selectedIds.contains(g.id)).toList();
-    final ids = {
-      for (final d in devices) d.id,
-      for (final m in markers) m.id,
-      for (final c in corners) c.id,
-      for (final g in graphics) g.id,
-    };
-    final otherIds = selectedIds.difference(ids);
-    if (otherIds.isNotEmpty) {
-      otherIds.removeAll(AutoConnect.wires(sheet).map((w) => w.id));
-    }
-    if (otherIds.isNotEmpty) {
-      throw LocalizedFormatException(
-        () => l10n.theClipboardDoesNotSupportOneOf,
-      );
-    }
-    if (ids.isEmpty) {
-      throw LocalizedFormatException(
-        () =>
-            selectedIds.isEmpty
-                ? l10n.selectObjectsInTheDrawingFirst
-                : l10n.selectWireEnds,
-      );
-    }
-    final componentIds = devices.map((d) => d.componentId).toSet();
-    final components =
-        project.components.where((c) => componentIds.contains(c.id)).toList();
-    final articleIds = components.map((c) => c.articleId).toSet();
-    final stripIds = components.map((c) => c.terminal?.stripId).toSet();
-    final linkIds = markers.map((m) => m.linkId).toSet();
-    final positions = [
-      for (final d in devices) d.position,
-      for (final m in markers) m.position,
-      for (final c in corners) c.position,
-      for (final g in graphics) g.position,
-    ];
-    return _Selection(
-      EcadProject(
-        id: newId('clipboard'),
-        name: l10n.clipboard,
-        components: components,
-        articles:
-            project.articles
-                .where((a) => articleIds.contains(a.id))
-                .map(_cleanArticle)
-                .toList(),
-        terminalStrips:
-            project.terminalStrips
-                .where((s) => stripIds.contains(s.id))
-                .toList(),
-        continuationLinks:
-            project.continuationLinks
-                .where((l) => linkIds.contains(l.id))
-                .toList(),
-        pages: [
-          Sheet(
-            id: newId('clipboard-sheet'),
-            name: l10n.clipboard,
-            number: '1',
-            devices: devices,
-            continuations: markers,
-            corners: corners,
-            graphics: graphics,
-            wires:
-                sheet.wires
-                    .where(
-                      (w) =>
-                          ids.contains(w.from.ownerId) &&
-                          ids.contains(w.to.ownerId),
-                    )
-                    .toList(),
-          ),
-        ],
-      ),
-      Vec2(
-        positions.map((p) => p.x).reduce(math.min),
-        positions.map((p) => p.y).reduce(math.min),
-      ),
-    );
-  }
-
-  ClipboardPlacement _prepare(
-    EcadProject project,
-    Sheet target, {
-    required bool sameDocument,
-  }) {
-    if (target.type == SheetType.cabinetLayout ||
-        target.type == SheetType.billOfMaterials ||
-        (target.type == SheetType.form &&
-            (sheet.devices.isNotEmpty ||
-                sheet.continuations.isNotEmpty ||
-                sheet.corners.isNotEmpty))) {
-      throw LocalizedFormatException(
-        () => l10n.thisSheetTypeCannotAcceptTheSelected,
-      );
-    }
-    final commands = <EcadCommand>[];
-    final articles = <Article>[];
-    final articleIds = <String, String>{};
-    for (final a in data.articles) {
-      final existing = project.articleById(a.id);
-      if (sameDocument &&
-          existing != null &&
-          jsonEncode(_cleanArticle(existing).toJson()) ==
-              jsonEncode(a.toJson())) {
-        articleIds[a.id] = a.id;
-      } else {
-        final copy = a.copyWith(id: newId('article'));
-        articles.add(copy);
-        commands.add(AddArticle(copy));
-        articleIds[a.id] = copy.id;
-      }
-    }
-    final components = <Component>[];
-    final strips = <TerminalStrip>[];
-    EcadProject allocation() => project.copyWith(
-      components: [...project.components, ...components],
-      terminalStrips: [...project.terminalStrips, ...strips],
-    );
-    final componentIds = {
-      for (final c in data.components) c.id: newId('component'),
-    };
-    final terminals = {
-      for (final c in data.components)
-        for (final t in c.electrical?.terminals ?? <ComponentTerminal>[])
-          t.id: newId('terminal'),
-    };
-    final functions = {
-      for (final c in data.components)
-        for (final f in c.electrical?.functions ?? <ComponentFunction>[])
-          f.id: newId('function'),
-    };
-    final targetStrips = <String, TerminalStrip>{};
-    if (data.terminalStrips.isNotEmpty) {
-      final sourceIds = data.terminalStrips.map((s) => s.id).toSet();
-      final byName = <String, TerminalStrip>{};
-      // A renamed strip still belongs to its original ID, even if a name was reused.
-      for (final strip in project.terminalStrips) {
-        if (strip.reference.context != target.structure) continue;
-        if (sameDocument && sourceIds.contains(strip.id)) {
-          targetStrips[strip.id] = strip;
-        } else {
-          byName[referenceKey(strip.reference.localDesignation)] = strip;
-        }
-      }
-      for (final source in data.terminalStrips) {
-        if (targetStrips.containsKey(source.id)) continue;
-        final name = referenceKey(source.reference.localDesignation);
-        var strip = byName.remove(name);
-        if (strip == null) {
-          strip = TerminalStrip(
-            id: newId('strip'),
-            reference: ComponentReference(
-              context: target.structure,
-              localDesignation: nextLocalDesignation(
-                allocation(),
-                target.structure,
-                'X',
-              ),
-            ),
-          );
-          strips.add(strip);
-          commands.add(AddTerminalStrip(strip));
-        }
-        targetStrips[source.id] = strip;
-      }
-    }
-    for (final c in data.components) {
-      TerminalAssignment? terminal;
-      if (c.terminal case final source?) {
-        final strip = targetStrips[source.stripId]!;
-        terminal = source.copyWith(
-          stripId: strip.id,
-          number: nextTerminalNumber(allocation(), strip),
-        );
-      }
-      final device = sheet.devices.firstWhere((d) => d.componentId == c.id);
-      final prefix =
-          device.kind == null
-              ? 'A'
-              : SymbolCatalog.definitionFor(device.kind!).prefix;
-      final copy = c.copyWith(
-        id: componentIds[c.id],
-        designation: null,
-        reference:
-            terminal == null
-                ? ComponentReference(
-                  context: target.structure,
-                  localDesignation: nextLocalDesignation(
-                    allocation(),
-                    target.structure,
-                    prefix,
-                  ),
-                )
-                : null,
-        terminal: terminal,
-        articleId: articleIds[c.articleId],
-        procurement: Procurement(
-          source: c.procurement.source,
-          includedInComponentId:
-              componentIds[c.procurement.includedInComponentId] ??
-              c.procurement.includedInComponentId,
-        ),
-        electrical:
-            c.electrical == null
-                ? null
-                : ElectricalModel(
-                  terminals: [
-                    for (final t in c.electrical!.terminals)
-                      t.copyWith(id: terminals[t.id]),
-                  ],
-                  functions: [
-                    for (final f in c.electrical!.functions)
-                      f.copyWith(
-                        id: functions[f.id],
-                        terminalIds:
-                            f.terminalIds.map((id) => terminals[id]!).toList(),
-                      ),
-                  ],
-                ),
-      );
-      components.add(copy);
-      commands.add(AddComponent(copy));
-    }
-    final links = <ContinuationLink>[];
-    final linkIds = <String, String>{};
-    final labels =
-        project.continuationLinks
-            .map((l) => l.label.trim().toLowerCase())
-            .toSet();
-    for (final link in data.continuationLinks) {
-      if (sameDocument && project.continuationLinkById(link.id) != null) {
-        linkIds[link.id] = link.id;
-      } else {
-        var label = link.label;
-        for (var n = 2; labels.contains(label.trim().toLowerCase()); n++) {
-          label =
-              '${link.label.substring(0, math.min(link.label.length, 180))} ($n)';
-        }
-        labels.add(label.trim().toLowerCase());
-        final copy = link.copyWith(id: newId('link'), label: label);
-        links.add(copy);
-        commands.add(AddContinuationLink(copy));
-        linkIds[link.id] = copy.id;
-      }
-    }
-    final ids = {
-      for (final d in sheet.devices) d.id: newId('device'),
-      for (final m in sheet.continuations) m.id: newId('marker'),
-      for (final c in sheet.corners) c.id: newId('corner'),
-      for (final g in sheet.graphics) g.id: newId('graphic'),
-      for (final w in sheet.wires) w.id: newId('wire'),
-    };
-    WireEndpoint endpoint(WireEndpoint e) => switch (e) {
-      TerminalRef e => TerminalRef(
-        deviceId: ids[e.deviceId]!,
-        portId: e.portId,
-      ),
-      ContinuationRef e => ContinuationRef(markerId: ids[e.markerId]!),
-      CornerRef e => CornerRef(cornerId: ids[e.cornerId]!, portId: e.portId),
-    };
-    final cloned = Sheet(
-      id: target.id,
-      name: target.name,
-      number: target.number,
-      devices: [
-        for (final d in sheet.devices)
-          d.copyWith(
-            id: ids[d.id],
-            componentId: componentIds[d.componentId],
-            functionId: functions[d.functionId],
-            symbol: switch (d.symbol) {
-              BuiltinSymbolSpec s => BuiltinSymbolSpec(
-                kind: s.kind,
-                bindings: s.bindings.map((k, v) => MapEntry(k, terminals[v]!)),
-              ),
-              TerminalSymbolSpec s => s.copyWith(
-                terminalId: terminals[s.terminalId]!,
-              ),
-              PortBlockSpec s => s.copyWith(
-                ports: [
-                  for (final p in s.ports)
-                    p.copyWith(terminalId: terminals[p.terminalId]),
-                ],
-              ),
-            },
-          ),
-      ],
-      continuations: [
-        for (final m in sheet.continuations)
-          m.copyWith(id: ids[m.id], linkId: linkIds[m.linkId]),
-      ],
-      corners: [
-        for (final c in sheet.corners)
-          ConnectionCorner(
-            id: ids[c.id]!,
-            position: c.position,
-            orientation: c.orientation,
-          ),
-      ],
-      graphics: [for (final g in sheet.graphics) g.copyWith(id: ids[g.id])],
-      wires: [
-        for (final w in sheet.wires)
-          w.copyWith(
-            id: ids[w.id]!,
-            from: endpoint(w.from),
-            to: endpoint(w.to),
-          ),
-      ],
-    );
-    final preview = EcadProject(
-      id: 'clipboard-preview',
-      name: l10n.clipboard,
-      components: components,
-      articles: [
-        for (final id in articleIds.values.toSet())
-          project.articleById(id) ?? articles.firstWhere((a) => a.id == id),
-      ],
-      terminalStrips: targetStrips.values.toList(),
-      continuationLinks: [
-        for (final id in linkIds.values.toSet())
-          project.continuationLinkById(id) ??
-              links.firstWhere((l) => l.id == id),
-      ],
-      pages: [cloned],
-    );
-    // The source anchor can still be occupied until the user picks a destination.
-    requireValidProject(
-      allocation().copyWith(
-        articles: [...project.articles, ...articles],
-        continuationLinks: [...project.continuationLinks, ...links],
-        pages: [
-          for (final page in project.pages)
-            if (page.id == target.id)
-              page.copyWith(
-                devices: [...page.devices, ...cloned.devices],
-                continuations: [...page.continuations, ...cloned.continuations],
-                corners: [...page.corners, ...cloned.corners],
-                graphics: [...page.graphics, ...cloned.graphics],
-                wires: [...page.wires, ...cloned.wires],
-              )
-            else
-              page,
-        ],
-      ),
-    );
-    return ClipboardPlacement._(preview, anchor, commands, ids.values.toSet());
+SchematicSelection _capture(EcadProject project, Sheet sheet, Set<String> ids) {
+  try {
+    return SchematicSelection.capture(project, sheet, ids);
+  } on EcadException catch (error) {
+    throw LocalizedFormatException(() => error.message);
   }
 }
 
-Article _cleanArticle(Article a) => a.copyWith(note: '', sourceUrl: null);
+ClipboardPlacement _prepare(
+  SchematicSelection selection,
+  EcadProject project,
+  Sheet target, {
+  required bool sameDocument,
+}) {
+  final copy = selection.prepareCopy(
+    project,
+    target,
+    sameDocument: sameDocument,
+  );
+  return ClipboardPlacement._(
+    copy.preview,
+    selection.anchor,
+    copy.dependencies,
+    copy.selectedIds,
+  );
+}
 
 class ClipboardPlacement {
   ClipboardPlacement._(

@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'action_preview.dart';
 import 'assistant_actions.dart';
 import 'engine.dart';
 import 'findings.dart';
@@ -17,6 +18,7 @@ class ProjectReadTools {
   ProjectReadTools(this.project, {this.maxPageBytes});
 
   static const maxRequestBytes = 64 * 1024;
+  static const _maxResultBytes = 256 * 1024;
   final int? maxPageBytes;
   final EcadProject project;
   late final Json identity = Map.unmodifiable({
@@ -94,13 +96,28 @@ class ProjectReadTools {
     }
   }
 
+  Json failure(String name, EcadException error) {
+    final data = {
+      ...identity,
+      if (name == 'preview_actions') 'valid': false,
+      'code': error.code,
+      'message': error.message,
+    };
+    if (maxPageBytes case final limit?) {
+      if (utf8.encode(jsonEncode(data)).length > limit) {
+        data['message'] = Msg.resultSizeLimit.render();
+      }
+    }
+    return data;
+  }
+
   Json call(String name, [Object? arguments = const <String, Object>{}]) {
     final tool = tools[name];
     if (tool == null) {
       throw EcadException(Msg.unknownTool(name), code: 'unknown_tool');
     }
-    final args = tool.input.decode(arguments, Msg.schemaToolInput(tool.name));
-    requireRevision(project, args['baseRevision'] as int?);
+    if (name == 'preview_actions') return previewSteps(arguments).last!;
+    final args = _arguments(tool, arguments);
     int sum(int Function(Sheet) count) =>
         project.pages.fold(0, (total, sheet) => total + count(sheet));
     if (tool.name == 'project_info') {
@@ -132,7 +149,7 @@ class ProjectReadTools {
     Json page<T>(QueryPage<T> source, Json Function(T) encode) {
       final items = <Json>[];
       // MCP also sends an escaped text copy of the structured result.
-      var remaining = 256 * 1024;
+      var remaining = _maxResultBytes;
       if (maxPageBytes case final bytes?) {
         final envelope = jsonEncode({
           ...result,
@@ -373,6 +390,74 @@ class ProjectReadTools {
         throw EcadException(Msg.unknownTool(tool.name), code: 'unknown_tool');
     }
     return page(QueryPage.fromRows(project, window, rows), (row) => row);
+  }
+
+  Map<String, Object> _arguments(Tool tool, Object? arguments) {
+    final args = tool.input.decode(arguments, Msg.schemaToolInput(tool.name));
+    requireRevision(project, args['baseRevision'] as int?);
+    return args;
+  }
+
+  Iterable<Json?> previewSteps(Object? arguments) sync* {
+    final args = _arguments(tools['preview_actions']!, arguments);
+    for (final step in ActionPreview.steps(
+      project,
+      args['actions'] as List<Map<String, Object>>,
+      baseRevision: args['baseRevision'] as int,
+      sheetId: args['sheetId'] as String?,
+      selected: args['selectedDeviceIds'] as Set<String>? ?? const {},
+    )) {
+      yield step == null ? null : _previewResult(step);
+    }
+  }
+
+  Json _previewResult(ActionPreview preview) {
+    final created = <String>[];
+    final affected = <Json>[];
+    final introduced = <Json>[], resolved = <Json>[];
+    final result = {
+      ...identity,
+      'valid': true,
+      'newRevision': preview.revision,
+      'sheetId': preview.sheetId,
+      'createdIds': created,
+      'affected': affected,
+      'introduced': introduced,
+      'resolved': resolved,
+      'persisting': preview.delta.persisting.length,
+    };
+    // A second simulation allocates different IDs, so a partial page cannot be resumed.
+    var remaining = min(_maxResultBytes, maxPageBytes ?? _maxResultBytes);
+    void reserve(Object? value) {
+      remaining -= utf8.encode(jsonEncode(value)).length;
+      if (remaining < 0) {
+        throw const EcadException(Msg.previewTooLarge, code: 'limit_exceeded');
+      }
+    }
+
+    reserve(result);
+    void append<T>(List<T> rows, T row) {
+      if (rows.isNotEmpty) remaining--;
+      reserve(row);
+      rows.add(row);
+    }
+
+    for (final item in preview.affected) {
+      if (item.change == 'created') append(created, item.id);
+      append(affected, {
+        'id': item.id,
+        'type': item.type,
+        'change': item.change,
+        if (item.sheetId != null) 'sheetId': item.sheetId,
+      });
+    }
+    for (final item in preview.delta.introduced) {
+      append(introduced, _finding(item));
+    }
+    for (final item in preview.delta.resolved) {
+      append(resolved, _finding(item));
+    }
+    return result;
   }
 
   String _designation(Device device) =>

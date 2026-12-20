@@ -247,7 +247,16 @@ limit 64 KiB. Stránka JSON má nejvýše 16 KiB včetně metadat a `nextOffset`
 ukazuje na první nevrácenou položku. Zkratky `Závady`, `Spoje -K1:A1`
 a `Odkazy` vrátí nejvýše šest položek do 4 KiB včetně příkazu pro pokračování
 s výchozí revizí. `Spoje` v něm určí síť pomocí ID připojovacího bodu.
-Čtení nevytváří náhled a nevstupuje do historie úprav.
+Příkaz `Zkus` nebo `Try` přijme objekt JSON pro `preview_actions` se stejnými
+limity 64 KiB na vstupu a 16 KiB na výstupu. Doplní aktivní list a jeho výběr,
+pokud je zadání neurčuje. Při volbě jiného listu se výběr nepřenese.
+Simulace zachová i rozpracovaný návrh a jeho zobrazení. V editoru běží
+na desktopu v samostatném izolátu a na webu předává řízení mezi akcemi
+i jednotlivými fázemi kontroly. Do izolátu se nepřenáší ověřená grafika listů,
+protože žádná povolená akce ji nečte ani neupravuje. Při změně revize během
+výpočtu asistent vrátí `stale_revision`. Chyby včetně neplatného JSON a příliš
+dlouhého příkazu mají stejnou strukturu jako odmítnutí nástrojem.
+Čtení vrací jen text, nevytváří návrh ke schválení a nevstupuje do historie.
 
 Parser funguje bez internetu. Ollama adaptér žádá omezené JSON operace; nevyhodnocuje
 modelový text jako kód. Oba poskytovatelé převádějí záměr na stejné doménové příkazy.
@@ -332,10 +341,10 @@ používá `server/discover` a metadata v každém požadavku. Klienti podle
 začínají `initialize` a `notifications/initialized`. Schémata poskytuje
 `tools/list`. Výsledek `tools/call` je v `structuredContent` i v textu jako JSON.
 
-Každý nástroj vrací `documentId`, `sessionId` a `revision`. Volitelná
+Každý nástroj vrací `documentId`, `sessionId` a `revision`. Parametr
 `baseRevision` se kontroluje stejně jako v `ProjectEngine`. Nesoulad vrátí
 `stale_revision`. Chyba nástroje má `isError: true`, `code` a `message`.
-`project_info` shrne uložené objekty. Ostatní nástroje vracejí `items`
+`project_info` shrne uložené objekty. Stránkované nástroje vracejí `items`
 od `offset` (výchozí 0), nejvýše `limit` položek (výchozí 20, maximum 50).
 Pokud odpověď obsahuje `nextOffset`, použijte ho jako další `offset`.
 `ProjectReadTools` vrátí pro neznámé ID chybu podle typu objektu, například
@@ -368,7 +377,24 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `ProjectResolver` podle výslovné volby, pak upřednostní zapojovací režim.
   V každé skupině rozhoduje pořadí funkcí v definici komponenty a ID přístroje.
 - `describe_actions` popisuje akce asistenta včetně `connect` a
-  `insert_into_wire`. Návrhy změn a jejich schvalování zatím MCP nenabízí.
+  `insert_into_wire`.
+- `preview_actions` vyžaduje `baseRevision` a `actions`. Volitelné `sheetId`
+  a `selectedDeviceIds` určují list a výběr. Výchozí je první list bez výběru.
+  `AssistantActions.decodeBatch` a `ActionPlan` sdílejí s editorem kontrolu
+  1–20 akcí a převod na nejvýše 100 příkazů. `ActionPlacement` používá těla
+  značek, trasy a automatické spoje. Při přípravě návrhu ke schválení používá
+  editor vlastní umístění se sazbou textů ve Flutteru.
+
+`ActionPreview` spustí jednu transakci v oddělené instanci `ProjectEngine`.
+Samostatné `validate` revizi nemění. `undo` a `redo` vrátí `history_unavailable`.
+Při odmítnutí má výsledek `valid: false`. Při úspěchu nese `valid: true`,
+původní `revision`, výslednou `newRevision`, dočasná `createdIds` a rozdíl
+objektů `affected` včetně změn vodičů. `ProjectFindings.changesSince` dodá
+`introduced`, `resolved` a počet `persisting`. Opakování může vytvořit jiná ID,
+proto se výsledek nestránkuje. Limit 256 KiB se počítá pro `structuredContent`
+v UTF-8. Celá odpověď JSON-RPC zahrnuje i kopii v `content[0].text` a má limit
+1 MiB. Překročení limitu vrátí chybu `limit_exceeded`. Snímek serveru se nemění
+a MCP nemůže návrh schválit.
 
 Projekt smí mít 128 MiB, požadavek 64 KiB a odpověď 1 MiB. Stránka se může
 zkrátit po 256 KiB položek. Fronta pojme osm požadavků včetně zpracovávaného.

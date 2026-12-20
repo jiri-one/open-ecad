@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
@@ -6,6 +7,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/assistant_service.dart';
+
+@pragma('vm:isolate-unsendable')
+class _LocalPath extends DrawingElement {
+  _LocalPath()
+    : super(
+        id: 'local_path',
+        kind: DrawingKind.path,
+        position: Vec2.zero,
+        width: 10,
+        height: 10,
+        path: [
+          PathSegment(verb: PathVerb.moveTo, points: [Vec2.zero]),
+          PathSegment(verb: PathVerb.lineTo, points: [const Vec2(10, 10)]),
+        ],
+      );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -330,6 +347,323 @@ void main() {
     expect(read('Read list_findings').message, isNot(contains('extra0')));
   });
 
+  test('Try preserves the pending commands, their preview and approval', () async {
+    for (final (language, verb) in [
+      ('en', 'Please Try'),
+      ('cs', 'Prosím Zkus'),
+    ]) {
+      final original = Languages.current;
+      addTearDown(() => Languages.current = original);
+      Languages.current = language;
+      final app = EditorController(
+        initialProject: project,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await app.sendPrompt('Add fuse F9');
+      final pending = app.proposal!;
+      final preview = app.proposalPreview!;
+      for (final (input, valid) in [
+        (
+          '$verb {"baseRevision":7,"actions":[{"op":"insert_device","kind":"fuse"}]}',
+          true,
+        ),
+        (
+          '$verb {"baseRevision":7,"actions":[{"op":"delete_selected"}]}',
+          false,
+        ),
+        ('$verb {', false),
+        (
+          'Read preview_actions {"baseRevision":7,"actions":[{"op":"validate"}]}',
+          true,
+        ),
+      ]) {
+        final length = app.conversation.length;
+        await app.sendPrompt(input);
+        expect(app.conversation, hasLength(length + 2));
+        expect(jsonDecode(app.conversation.last.text)['valid'], valid);
+        expect(app.proposal, same(pending));
+        expect(app.proposalPreview, same(preview));
+        expect(app.showingProposal, isTrue);
+        expect(app.proposalIsCurrent, isTrue);
+        expect(app.project, same(project));
+      }
+      app.toggleProposalPreview();
+      await app.sendPrompt(
+        '$verb {"baseRevision":7,"actions":[{"op":"validate"}]}',
+      );
+      expect(app.showingProposal, isFalse);
+      expect(app.proposalPreview, same(preview));
+      app.applyProposal();
+      expect(app.project.toJson(), preview.toJson());
+      expect(app.undoHistory, hasLength(1));
+    }
+  });
+
+  test('Try excludes drawing paths from the isolate transfer', () async {
+    final path = _LocalPath();
+    final source = project.copyWith(
+      pages: [
+        project.pages.first.copyWith(graphics: [path]),
+        ...project.pages.skip(1),
+      ],
+    );
+    final app = EditorController(
+      initialProject: source,
+      autosaveEnabled: false,
+    );
+    addTearDown(app.dispose);
+    const input = 'Try {"baseRevision":7,"actions":[{"op":"validate"}]}';
+    await app.sendPrompt(input);
+    expect(
+      jsonDecode(app.conversation.last.text)..remove('sessionId'),
+      jsonDecode(read(input, snapshot: source).message)..remove('sessionId'),
+    );
+    expect(app.project.pages.first.graphics.single, same(path));
+  });
+
+  test('events can run during Try before success and late rejection', () async {
+    final app = EditorController(
+      initialProject: project,
+      autosaveEnabled: false,
+    );
+    addTearDown(app.dispose);
+    final insert = {'op': 'insert_device', 'kind': 'fuse'};
+    for (final valid in [true, false]) {
+      final batch = {
+        'baseRevision': 7,
+        'actions': [
+          insert,
+          insert,
+          if (!valid) {'op': 'delete_selected'},
+        ],
+      };
+      var dispatched = false;
+      Timer.run(() => Timer.run(() => dispatched = true));
+      final completion = app.sendPrompt('Try ${jsonEncode(batch)}');
+      expect(app.busy, isTrue);
+      await completion;
+      expect(dispatched, isTrue);
+      expect(jsonDecode(app.conversation.last.text)['valid'], valid);
+      expect(app.project, same(project));
+      expect(app.busy, isFalse);
+    }
+  });
+
+  test(
+    'an editor change while Try runs cannot publish an obsolete result',
+    () async {
+      final app = EditorController(
+        initialProject: project,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      final completion = app.sendPrompt(
+        'Try {"baseRevision":7,"actions":[{"op":"validate"}]}',
+      );
+      app.renameProject('Changed');
+      await completion;
+      expect(app.project.name, 'Changed');
+      final reply = jsonDecode(app.conversation.last.text);
+      expect(reply['valid'], isFalse);
+      expect(reply['code'], 'stale_revision');
+      expect(reply['revision'], 8);
+    },
+  );
+
+  test(
+    'invalid JSON and large Try prompts use the localized JSON envelope',
+    () async {
+      final original = Languages.current;
+      addTearDown(() => Languages.current = original);
+      for (final (language, verb) in [('en', 'Try'), ('cs', 'Zkus')]) {
+        Languages.current = language;
+        final app = EditorController(
+          initialProject: project,
+          autosaveEnabled: false,
+        );
+        addTearDown(app.dispose);
+        for (final (prompt, code, message) in [
+          ('$verb {', 'invalid_json', Msg.invalidJson),
+          ('$verb ${'ě' * 32768}', 'limit_exceeded', Msg.requestSizeLimit),
+          (
+            '$verb {"baseRevision":7,"actions":[{"op":"validate"}]}'.padRight(
+              65537,
+            ),
+            'limit_exceeded',
+            Msg.requestSizeLimit,
+          ),
+        ]) {
+          await app.sendPrompt(prompt);
+          for (final text in [
+            read(prompt).message,
+            app.conversation.last.text,
+          ]) {
+            final data = jsonDecode(text);
+            expect(data['valid'], isFalse);
+            expect(data['code'], code);
+            expect(data['message'], message.render(language));
+            expect(data['revision'], 7);
+            expect(data['documentId'], project.id);
+          }
+        }
+      }
+    },
+  );
+
+  test('duplicate preview and approval use the gap between the symbols', () {
+    final seeds = [
+      for (final (i, x) in [200.0, 600.0, 960.0].indexed)
+        createBuiltinComponent(
+          componentId: 'c$i',
+          deviceId: 'd$i',
+          kind: DeviceKind.fuse,
+          designation: '-F${i + 1}',
+          position: Vec2(x, 400),
+        ),
+    ];
+    final source = EcadProject(
+      id: 'gap',
+      name: 'Gap',
+      components: [for (final seed in seeds) seed.component],
+      pages: [
+        Sheet(
+          id: 's',
+          name: 'Sheet',
+          number: '1',
+          devices: [for (final seed in seeds) seed.device],
+        ),
+      ],
+    );
+    const actions = [
+      {'op': 'duplicate_selected'},
+    ];
+    const selection = {'d0', 'd1'};
+    final proposed = assistant.fromActions(
+      actions,
+      project: source,
+      sheetId: 's',
+      selectedDeviceIds: selection,
+    );
+    final simulated = ActionPlan.build(
+      AssistantActions.decodeBatch(actions),
+      project: source,
+      sheetId: 's',
+      selectedDeviceIds: selection,
+    );
+    for (final commands in [simulated.commands, proposed.commands]) {
+      expect(commands.whereType<AddDevice>().map((c) => c.device.position), [
+        const Vec2(760, 400),
+        const Vec2(1160, 400),
+      ]);
+    }
+  });
+
+  test('Try and Zkus simulate the same batch as the snapshot tool', () {
+    final locale = Languages.current;
+    addTearDown(() => Languages.current = locale);
+    const batch = {
+      'baseRevision': 7,
+      'actions': [
+        {'op': 'delete_selected'},
+      ],
+    };
+    for (final (language, verb) in [('en', 'Try'), ('cs', 'Zkus')]) {
+      Languages.current = language;
+      final result = read('$verb ${jsonEncode(batch)}', selected: {'dev_coil'});
+      expect(result.supported, isTrue);
+      final data = jsonDecode(result.message) as Map<String, dynamic>;
+      expect(
+        data..remove('sessionId'),
+        ProjectReadTools(project).call('preview_actions', {
+          ...batch,
+          'selectedDeviceIds': ['dev_coil'],
+        })..remove('sessionId'),
+      );
+      final rejected = read('$verb ${jsonEncode(batch)}');
+      expect(rejected.code, 'selection_required');
+      final error = jsonDecode(rejected.message);
+      expect(error['valid'], isFalse);
+      expect(
+        error['message'],
+        Msg.selectADeviceInTheDrawingFirst.render(language),
+      );
+      expect(error['code'], rejected.code);
+    }
+  });
+
+  test(
+    'Try defaults to the current sheet and respects explicit selections',
+    () {
+      AssistantProposal simulate(Map<String, Object> args) {
+        final batch = {
+          'baseRevision': 7,
+          'actions': [
+            {'op': 'delete_selected'},
+          ],
+          ...args,
+        };
+        return assistant.propose(
+          'Try ${jsonEncode(batch)}',
+          project: project,
+          sheetId: 'sheet_contact',
+          selectedDeviceIds: {'dev_contact'},
+        );
+      }
+
+      final here = jsonDecode(simulate({}).message);
+      expect(here['sheetId'], 'sheet_contact');
+      expect(here['affected'], contains(containsPair('id', 'dev_contact')));
+      expect(
+        simulate({'selectedDeviceIds': <String>[]}).code,
+        'selection_required',
+      );
+      expect(simulate({'sheetId': 'sheet_control'}).code, 'selection_required');
+      final other = simulate({
+        'sheetId': 'sheet_control',
+        'selectedDeviceIds': ['dev_coil'],
+      });
+      expect(
+        jsonDecode(other.message)['affected'],
+        contains(containsPair('id', 'dev_coil')),
+      );
+    },
+  );
+
+  test(
+    'Try enforces strict inputs and returns a complete result or an error',
+    () {
+      for (final (prompt, code) in [
+        ('Try {', 'invalid_json'),
+        ('Zkus []', 'invalid_schema'),
+        ('Try {"actions":[{"op":"validate"}]}', 'invalid_schema'),
+        (
+          'Try {"baseRevision":6,"actions":[{"op":"validate"}]}',
+          'stale_revision',
+        ),
+        (
+          'Zkus {"baseRevision":7,"actions":[{"op":"redo"}]}',
+          'history_unavailable',
+        ),
+        ('Try {"baseRevision":7,"actions":[{"op":"save"}]}', 'invalid_schema'),
+        ('Try ${'ě' * 32768}', 'limit_exceeded'),
+      ]) {
+        final result = read(prompt);
+        expect(result.supported, isFalse);
+        expect(result.code, code);
+      }
+      final tooLarge = read(
+        'Try {"baseRevision":7,"actions":[{"op":"duplicate_selected","count":20}]}',
+        selected: {'dev_coil'},
+      );
+      expect(tooLarge.code, 'limit_exceeded');
+      expect(
+        jsonDecode(tooLarge.message)['message'],
+        Msg.previewTooLarge.render(),
+      );
+    },
+  );
+
   test('reads cannot run actions and never enter an edit batch', () {
     for (final (prompt, code) in [
       ('Read undo', 'unknown_tool'),
@@ -375,6 +709,14 @@ void main() {
         'Read list_occurrences {"componentId":"component_relay"}',
       );
       expect(jsonDecode(app.conversation.last.text)['items'], hasLength(3));
+      app.select({'dev_coil'});
+      await app.sendPrompt(
+        'Zkus {"baseRevision":8,"actions":[{"op":"delete_selected"}]}',
+      );
+      final simulated = jsonDecode(app.conversation.last.text);
+      expect(simulated['revision'], 8);
+      expect(simulated['newRevision'], 9);
+      expect(simulated['affected'], contains(containsPair('id', 'dev_coil')));
       expect(app.project, same(before));
       expect(app.proposal, isNull);
       expect(app.showingProposal, isFalse);

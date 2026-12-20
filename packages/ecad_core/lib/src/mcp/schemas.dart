@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import '../assistant_actions.dart';
 import '../input_fields.dart';
 import '../model.dart';
 import '../validation.dart';
@@ -194,6 +195,57 @@ final _findingKey = _object(
     'relatedId': _id,
   },
 );
+final _finding = _object({
+  'key': _findingKey,
+  'code': _string,
+  'severity': _severity.schema,
+  'message': _string,
+}, _location);
+final _actions = InputField({
+  'type': 'array',
+  'minItems': 1,
+  'maxItems': AssistantActions.maxActions,
+  'items': {'oneOf': AssistantActions.schemas.values.toList()},
+  'if': {'minItems': 2},
+  'then': {
+    'not': {
+      'contains': {
+        'properties': {
+          'op': {'enum': AssistantActions.standalone.toList()},
+        },
+      },
+    },
+  },
+}, (_, value) => AssistantActions.decodeBatch(value));
+final _selected = InputField(
+  {
+    'type': 'array',
+    'items': _lookupId.schema,
+    'maxItems': ProjectLimits.maxDevices,
+    'uniqueItems': true,
+  },
+  (key, value) {
+    if (value is List && value.length <= ProjectLimits.maxDevices) {
+      final ids = {for (final id in value) _lookupId.decode(key, id) as String};
+      if (ids.length == value.length) return ids;
+    }
+    throw const EcadException(
+      Msg.invalidDeviceSelection,
+      code: 'invalid_schema',
+    );
+  },
+);
+final _affected = _object(
+  {
+    'type': _string,
+    'id': _string,
+    'change': {
+      'enum': ['created', 'updated', 'deleted'],
+    },
+  },
+  {'sheetId': _id},
+);
+
 final _occurrence = _object({
   'sheetId': _id,
   'componentId': _id,
@@ -254,13 +306,14 @@ class Tool {
     Map<String, InputField> required = const {},
     Map<String, InputField> optional = const {},
     this.result = const {},
+    this.error = const {},
     this.item,
     List<String> alternatives = const [],
   }) : input = InputObject(
          required: required,
          optional: {
            ...optional,
-           'baseRevision': _revision,
+           if (!required.containsKey('baseRevision')) 'baseRevision': _revision,
            if (item != null) ...{'offset': _offset, 'limit': _limit},
          },
          alternatives: alternatives,
@@ -270,6 +323,7 @@ class Tool {
   final String description;
   final InputObject input;
   final Json result;
+  final Json error;
   final Json? item;
 
   Json toJson() => {
@@ -292,7 +346,7 @@ class Tool {
           },
           {if (item != null) 'nextOffset': _integer},
         ),
-        _object({..._identity, 'code': _string, 'message': _string}),
+        _object({..._identity, ...error, 'code': _string, 'message': _string}),
       ],
     },
   };
@@ -358,12 +412,7 @@ final tools = {
         'code': _lookupId,
         'severity': _severity,
       },
-      item: _object({
-        'key': _findingKey,
-        'code': _string,
-        'severity': _severity.schema,
-        'message': _string,
-      }, _location),
+      item: _finding,
     ),
     Tool(
       'list_components',
@@ -498,13 +547,32 @@ final tools = {
     ),
     Tool(
       'describe_actions',
-      'Read the editor assistant’s action schemas. Standalone actions must be supplied alone. This server cannot run actions.',
+      'Read the editor assistant’s action schemas. Standalone actions must be supplied alone. Use preview_actions to simulate a batch without saving.',
       result: {'maxActions': _integer, 'maxCommands': _integer},
       item: _object({
         'op': _string,
         'standalone': _bool,
         'schema': {'type': 'object'},
       }),
+    ),
+    Tool(
+      'preview_actions',
+      'Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.',
+      required: {'baseRevision': _revision, 'actions': _actions},
+      optional: {'sheetId': _lookupId, 'selectedDeviceIds': _selected},
+      result: {
+        'valid': {'const': true},
+        'sheetId': _id,
+        'newRevision': _integer,
+        'createdIds': {'type': 'array', 'items': _string},
+        'affected': {'type': 'array', 'items': _affected},
+        'introduced': {'type': 'array', 'items': _finding},
+        'resolved': {'type': 'array', 'items': _finding},
+        'persisting': _integer,
+      },
+      error: {
+        'valid': {'const': false},
+      },
     ),
   ])
     tool.name: tool,

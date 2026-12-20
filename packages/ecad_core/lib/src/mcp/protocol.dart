@@ -164,11 +164,7 @@ class McpProtocol {
       data = queries.call(name, arguments);
     } on EcadException catch (error) {
       failed = true;
-      data = {
-        ...queries.identity,
-        'code': error.code,
-        'message': error.message,
-      };
+      data = queries.failure(name, error);
     }
     return {
       'content': [
