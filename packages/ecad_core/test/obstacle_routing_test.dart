@@ -301,6 +301,27 @@ void main() {
     },
   );
 
+  test('asking for a clear wire spends no budget on unrelated detours', () {
+    final s = sheet(
+      [
+        ...row(),
+        barrier('wall', const Vec2(250, 200)),
+        block('c', const Vec2(100, 400), PortSide.right),
+        block('d', const Vec2(500, 400), PortSide.left),
+      ],
+      wires: [horizontal, vertical],
+    );
+    final preview = RoutingPreview(limit: 1);
+    final routing = preview.forSheet(s);
+    expect(routing.route(vertical).points, const [
+      Vec2(110, 400),
+      Vec2(490, 400),
+    ]);
+    expect(preview.unverified, isFalse);
+    expect(routing.route(horizontal).unverified, isTrue);
+    expect(preview.unverified, isTrue);
+  });
+
   test('an exhausted preview cannot contaminate the final plan', () {
     final s = sheet(
       [...row(), barrier('block', const Vec2(260, 200))],

@@ -46,14 +46,88 @@ class RoutingPreview {
   RoutingPreview({int limit = 1200}) : _budget = _Budget(limit);
   final _Budget _budget;
   bool get unverified => _budget.truncated;
-  SheetRouting forSheet(Sheet sheet) => SheetRouting._(sheet, _budget);
+  SheetRouting forSheet(Sheet sheet) => SheetRouting._(sheet, budget: _budget);
+  SheetRouting forMove(Sheet source, Sheet candidate, Set<String> moved) =>
+      SheetRouting._(
+        candidate,
+        budget: _budget,
+        changes: _Changes(SheetRouting(source), moved),
+      );
+}
+
+class _Changes {
+  _Changes(this.source, this.moved);
+  final SheetRouting source;
+  final Set<String> moved;
+  final _areas = _Index<Null>();
+  final reused = <String>{};
+  final automatic = <String, WireRoute>{};
+
+  bool attached(Wire wire) =>
+      moved.contains(wire.from.ownerId) || moved.contains(wire.to.ownerId);
+
+  void prepare(SheetRouting target) {
+    for (final plan in [source, target]) {
+      for (final id in moved) {
+        if (plan.bodies[id] case final body?) _areas.add(body, null);
+      }
+      for (final entry in plan.ports.entries) {
+        if (!moved.contains(entry.key.ownerId)) continue;
+        final p = entry.value.point;
+        _areas.add(_bounds(p, p), null);
+      }
+      for (final c in plan._sheet.corners) {
+        if (!moved.contains(c.id)) continue;
+        for (final id in ConnectionCorner.portIds) {
+          _areas.add(_bounds(c.position, c.portPosition(id)!), null);
+        }
+      }
+    }
+    final manual = target._sheet.wires.toSet();
+    final auto =
+        AutoConnect.automaticWires(target._sheet).map((w) => w.id).toSet();
+    for (final MapEntry(key: wire, value: route) in source._routes.entries) {
+      final retained =
+          wire.isAutomatic ? auto.contains(wire.id) : manual.contains(wire);
+      if (attached(wire) || !retained) {
+        changed(route);
+      } else if (wire.isAutomatic) {
+        automatic[wire.id] = route;
+      }
+    }
+  }
+
+  void changed(WireRoute? route) {
+    if (route == null || route.conflict != null || route.unverified) return;
+    final path = route.points;
+    for (var i = 1; i < path.length; i++) {
+      _areas.add(_bounds(path[i - 1], path[i]), null);
+    }
+  }
+
+  bool untouched(Wire wire) {
+    final prior = source._trials[wire];
+    return prior != null &&
+        !attached(wire) &&
+        _areas.near(prior.corridor.tested).isEmpty;
+  }
 }
 
 class SheetRouting {
   factory SheetRouting(Sheet sheet) => _cache[sheet] ??= SheetRouting._(sheet);
   static final _cache = Expando<SheetRouting>();
-  SheetRouting._(this._sheet, [this._previewBudget]);
+  SheetRouting._(
+    this._sheet, {
+    _Budget? budget,
+    _Changes? changes,
+    WireTerminal? pointer,
+  }) : _previewBudget = budget,
+       _changes = changes,
+       _pointer = pointer;
   final _Budget? _previewBudget;
+  final _Changes? _changes;
+  final WireTerminal? _pointer;
+  Set<String> get reused => _changes?.reused ?? const {};
   final Sheet _sheet;
   late final ports = Map<WireEndpoint, WireTerminal>.unmodifiable({
     for (final device in _sheet.devices)
@@ -79,7 +153,9 @@ class SheetRouting {
       marker.id: WireRouter.markerBody(marker),
   });
   late final _obstacles = _index();
-  late final _routes = _plan();
+  final _routes = <Wire, WireRoute>{};
+  final _trials = <Wire, ({_Corridor corridor, WireRoute simple})>{};
+  late final _steps = _plan().iterator;
 
   _Obstacles _index() {
     final index = _Obstacles();
@@ -101,42 +177,78 @@ class SheetRouting {
     return index;
   }
 
-  Map<Wire, WireRoute> _plan({WireTerminal? pointer}) {
-    final routes = <Wire, WireRoute>{};
-    void reserve(Wire wire, WireRoute route) {
-      routes[wire] = route;
+  Iterable<(Wire, WireRoute)> _plan() sync* {
+    final changes = _changes;
+    changes?.prepare(this);
+    (Wire, WireRoute) reserve(Wire wire, WireRoute route) {
       if (route.conflict == null && !route.unverified) {
         _obstacles.reserve(wire, route.points);
       }
+      if (changes != null) {
+        final old =
+            wire.isAutomatic
+                ? changes.automatic[wire.id]
+                : changes.source._routes[wire];
+        if (identical(old, route)) {
+          changes.reused.add(wire.id);
+        } else {
+          changes.changed(old);
+          changes.changed(route);
+        }
+      }
+      return (wire, route);
     }
 
     for (final wire in AutoConnect.automaticWires(_sheet)) {
-      reserve(
+      yield reserve(
         wire,
-        WireRoute._([ports[wire.from]!.point, ports[wire.to]!.point], null),
+        changes?.automatic[wire.id] ??
+            WireRoute._([ports[wire.from]!.point, ports[wire.to]!.point], null),
       );
     }
     // A detour must not occupy the exit of a later, already clear wire.
     final pending = <(_Corridor, WireRoute)>[];
     for (final wire in _sheet.wires) {
       final start = ports[wire.from];
-      final end = ports[wire.to] ?? (wire.id == '@preview' ? pointer : null);
+      final end = ports[wire.to] ?? (wire.id == '@preview' ? _pointer : null);
       if (start == null || end == null) continue;
       final corridor = _Corridor(_obstacles, wire, start, end);
-      final simple = _verify(
-        corridor,
-        WireRouter.route(start, end, wire.waypoints),
-      );
-      if (simple.conflict == null) {
-        reserve(wire, simple);
+      final previous = changes?.source._trials[wire]?.simple;
+      final WireRoute simple;
+      if (previous != null && !changes!.attached(wire)) {
+        simple =
+            changes.untouched(wire)
+                ? previous
+                : WireRoute._(
+                  previous.points,
+                  _conflict(corridor, previous.points),
+                  previous.missedWaypoint,
+                );
       } else {
+        simple = _verify(
+          corridor,
+          WireRouter.route(start, end, wire.waypoints),
+        );
+      }
+      if (_previewBudget == null)
+        _trials[wire] = (corridor: corridor, simple: simple);
+      if (simple.conflict == null) {
+        yield reserve(wire, simple);
+      } else {
+        if (previous != null && previous.conflict == null)
+          changes!.changed(previous);
         pending.add((corridor, simple));
       }
     }
     for (final (corridor, simple) in pending) {
-      reserve(corridor.wire, _detour(corridor, simple));
+      final wire = corridor.wire;
+      // A later clear run may have invalidated this detour.
+      final previous =
+          changes != null && changes.untouched(wire)
+              ? changes.source._routes[wire]
+              : null;
+      yield reserve(wire, previous ?? _detour(corridor, simple));
     }
-    return routes;
   }
 
   bool ambiguous(WireEndpoint ref, {WireEndpoint? except}) {
@@ -162,18 +274,22 @@ class SheetRouting {
       to: to ?? const ContinuationRef(markerId: ''),
       waypoints: via,
     );
-    final routing = RoutingPreview().forSheet(
+    final routing = SheetRouting._(
       sheet.copyWith(wires: [...sheet.wires, wire]),
+      budget: RoutingPreview()._budget,
+      pointer: to == null ? WireTerminal(pointer) : null,
     );
-    return routing._plan(
-          pointer: to == null ? WireTerminal(pointer) : null,
-        )[wire] ??
-        const WireRoute._([], null);
+    return routing.route(wire);
   }
 
   WireRoute route(Wire wire) {
-    final result = _routes[wire];
-    if (result != null) return result;
+    if (_routes[wire] case final cached?) return cached;
+    // A clear wire never has to wait for unrelated detours.
+    while (_steps.moveNext()) {
+      final (planned, route) = _steps.current;
+      _routes[planned] = route;
+      if (planned == wire) return route;
+    }
     if (ports[wire.from] == null || ports[wire.to] == null) {
       return const WireRoute._([], null);
     }
@@ -192,7 +308,7 @@ class SheetRouting {
     }
     return SheetRouting._(
       _sheet.copyWith(wires: wires),
-      _previewBudget,
+      budget: _previewBudget,
     ).route(wire);
   }
 

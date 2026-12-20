@@ -60,7 +60,6 @@ class _GridRouter {
       if (moreStarts) left.add(starts.current);
       if (moreEnds) right.add(ends.current);
       if (left.isEmpty || right.isEmpty) return;
-      // Try the closest exits on both ends before extending either lead again.
       for (final (start, end) in [
         if (moreStarts)
           for (final end in right) (left.last, end),
@@ -82,8 +81,9 @@ class _GridRouter {
     final last = via.length - _onLead(end, via.reversed);
     final anchors = [if (first < last) ...via.sublist(first, last), end.last];
     for (final p in anchors) {
-      if (corridor.obstacles.obstruction(p, p, _bounds(p, p), null, null) !=
-          null) {
+      final point = _bounds(p, p);
+      corridor.include(point);
+      if (corridor.obstacles.obstruction(p, p, point, null, null) != null) {
         return null;
       }
     }

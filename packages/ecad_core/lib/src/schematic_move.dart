@@ -70,12 +70,14 @@ class MovePreview {
     };
     removed = difference(before, after);
     added = difference(after, before);
-    final routing = preview.forSheet(candidate);
+    final routing = preview.forMove(sheet, candidate, positions.keys.toSet());
     routes = {for (final wire in after.values) wire: routing.route(wire)};
+    reused = routing.reused;
     unverified = preview.unverified;
   }
 
   late final Set<Wire> removed, added;
+  late final Set<String> reused;
   late final Map<Wire, WireRoute> routes;
   late final bool unverified;
   late final EcadException? problem;

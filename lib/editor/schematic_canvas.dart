@@ -2181,19 +2181,19 @@ class _SchematicPainter extends CustomPainter {
       final corner = c.copyWith(position: previewPositions[c.id]);
       _drawCorner(canvas, corner, selectedIds.contains(c.id));
     }
+    for (final key in visible) {
+      if (!key.startsWith('w:')) continue;
+      final id = key.substring(2);
+      if (move?.reused.contains(id) == false) continue;
+      _drawWire(
+        canvas,
+        scene.wirePoints[id]!,
+        id == selectedWire || id == insertionWire,
+        conflict: SheetRouting(scene.sheet).route(scene.wires[id]!).conflict,
+      );
+    }
     if (move case final preview?) {
       _drawMoveWires(canvas, preview, visibleRect.inflate(12 / zoom));
-    } else {
-      for (final key in visible) {
-        if (!key.startsWith('w:')) continue;
-        final id = key.substring(2);
-        _drawWire(
-          canvas,
-          scene.wirePoints[id]!,
-          id == selectedWire || id == insertionWire,
-          conflict: SheetRouting(scene.sheet).route(scene.wires[id]!).conflict,
-        );
-      }
     }
     // Selection affordances stay above the document without recoloring the
     // imported content, which would obscure the source line and fill styles.
@@ -2464,6 +2464,7 @@ class _SchematicPainter extends CustomPainter {
 
   void _drawMoveWires(Canvas canvas, MovePreview preview, Rect visible) {
     for (final MapEntry(key: wire, value: route) in preview.routes.entries) {
+      if (preview.reused.contains(wire.id)) continue;
       final points = route.points.map(_offset).toList();
       if (route.unverified) {
         _drawPreviewStroke(canvas, points, visible, _PreviewStroke.unverified);

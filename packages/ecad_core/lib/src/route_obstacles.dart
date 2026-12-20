@@ -116,13 +116,31 @@ class _Obstacles {
 typedef _Passage = ({Vec2? hit, int crossings});
 
 class _Corridor {
-  _Corridor(this.obstacles, this.wire, this.start, this.end);
+  _Corridor(this.obstacles, this.wire, this.start, this.end)
+    : tested = _bounds(start.point, end.point);
   final _Obstacles obstacles;
   final Wire wire;
   final WireTerminal start, end;
+  RouteBox tested;
+
+  // Removing an obstacle can open a shorter route outside the final path.
+  void include(RouteBox box) {
+    if (box.left < tested.left ||
+        box.top < tested.top ||
+        box.right > tested.right ||
+        box.bottom > tested.bottom) {
+      tested = RouteBox(
+        math.min(box.left, tested.left),
+        math.min(box.top, tested.top),
+        math.max(box.right, tested.right),
+        math.max(box.bottom, tested.bottom),
+      );
+    }
+  }
 
   _Passage check(Vec2 a, Vec2 b, {bool first = false, bool last = false}) {
     final span = _bounds(a, b);
+    include(span);
     final hit = obstacles.obstruction(
       a,
       b,

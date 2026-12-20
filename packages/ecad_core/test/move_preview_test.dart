@@ -197,6 +197,110 @@ void main() {
     expect(invalid.problem?.code, 'corner_clearance');
   });
 
+  test('an isolated drag reuses 80 routes with 220 anchors each', () {
+    final devices = <Device>[];
+    final wires = <Wire>[];
+    for (var row = 0; row < 5; row++) {
+      final y = 160.0 + 140 * row;
+      for (var col = 0; col < 17; col++) {
+        final x = 150.0 + 600 * col;
+        final id = 'q_${row}_$col';
+        final seed = createBuiltinComponent(
+          componentId: 'owner_$id',
+          deviceId: id,
+          designation: '-Q${devices.length + 1}',
+          kind: DeviceKind.breaker,
+          position: Vec2(x, y),
+        );
+        devices.add(seed.device.copyWith(rotation: 270));
+        if (col == 0) continue;
+        wires.add(
+          Wire(
+            id: 'w_$id',
+            from: TerminalRef(deviceId: 'q_${row}_${col - 1}', portId: 'out'),
+            to: TerminalRef(deviceId: id, portId: 'in'),
+            waypoints: [
+              for (var i = 1; i <= 220; i++) Vec2(x - 580 + i * 2.5, y),
+            ],
+          ),
+        );
+      }
+    }
+    for (var i = 0; i < 15; i++) {
+      devices.add(barrier('spare$i', Vec2(160.0 + i * 300, 960)));
+    }
+    final original = sheet(
+      devices,
+      wires: wires,
+    ).copyWith(width: 10000, height: 1100);
+    expect(original.devices, hasLength(100));
+    final routing = SheetRouting(original);
+    for (final wire in wires) {
+      expect(routing.route(wire).conflict, isNull);
+    }
+    for (final x in [200.0, 210.0, 220.0]) {
+      final preview = MovePreview(original, {'spare0': Vec2(x, 960)});
+      expect(preview.reused, hasLength(80));
+      for (final wire in wires) {
+        expect(preview.routes[wire], same(routing.route(wire)));
+      }
+      expect(preview.unverified, isFalse);
+    }
+  });
+
+  test('moving a barrier invalidates both its old and new tracks', () {
+    final original = sheet(
+      [
+        ...row(),
+        block('c', const Vec2(100, 400), PortSide.right),
+        block('d', const Vec2(500, 400), PortSide.left),
+        barrier('wall', const Vec2(300, 200)),
+        barrier('spare', const Vec2(300, 600)),
+      ],
+      wires: [horizontal, Wire(id: 'cd', from: c, to: d)],
+    );
+    final routing = SheetRouting(original);
+    expect(routing.route(horizontal).points.length, greaterThan(2));
+    final remote = MovePreview(original, const {'spare': Vec2(350, 600)});
+    expect(remote.routes[horizontal], same(routing.route(horizontal)));
+    const shift = {'wall': Vec2(300, 400)};
+    final preview = MovePreview(original, shift);
+    expect(preview.reused, isEmpty);
+    expect(preview.routes[horizontal]!.points, hasLength(2));
+    expect(preview.routes[original.wires.last]!.points.length, greaterThan(2));
+    final after = SheetRouting(moveSchematicSelection(original, shift));
+    for (final w in original.wires) {
+      expect(preview.routes[w]!.points, after.route(w).points);
+    }
+  });
+
+  for (final automatic in [false, true]) {
+    test(
+      'a later clear route invalidates an earlier detour, automatic $automatic',
+      () {
+        final s = sheet(
+          [
+            ...row(),
+            barrier('wall', const Vec2(250, 200)),
+            block('c', const Vec2(50, 80), PortSide.right),
+            block('d', const Vec2(550, 80), PortSide.left),
+          ],
+          wires: [horizontal, if (!automatic) Wire(id: 'cd', from: c, to: d)],
+        );
+        final initial = SheetRouting(s).route(horizontal);
+        final y = initial.points.firstWhere((p) => p.y != 200).y;
+        final move = {'c': Vec2(50, y), 'd': Vec2(550, y)};
+        final preview = MovePreview(s, move);
+        expect(preview.reused, isNot(contains(horizontal.id)));
+        final route = preview.routes[horizontal]!;
+        expect(route.points, isNot(initial.points));
+        final after = SheetRouting(moveSchematicSelection(s, move));
+        expect(route.points, after.route(horizontal).points);
+        expect(route.conflict, isNull);
+      },
+    );
+  }
+
   test('rerouting after a group move leaves the crossing net alone', () {
     final s = sheet(
       [
