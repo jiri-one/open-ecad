@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'dart:math' as math;
 
 import 'model.dart';
