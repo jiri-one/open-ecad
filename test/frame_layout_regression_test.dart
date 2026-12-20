@@ -2,6 +2,7 @@
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/report_layout.dart';
@@ -106,7 +107,14 @@ void main() {
     final project = _schematic(
       description: List.filled(50, 'description').join(' '),
     );
-    expect(layoutDocument(project).pages.single.diagnostics, isNotEmpty);
+    final page = layoutDocument(project).pages.single;
+    final previous = Languages.current;
+    addTearDown(() => Languages.current = previous);
+    for (final language in ['cs', 'en', 'cs']) {
+      Languages.current = language;
+      expect(page.diagnostics, [l10n.objectsOutsideTheUsableFrameAreaCheck(1)]);
+      expect(layoutDocument(project).pages.single, same(page));
+    }
     expect(layoutDocument(_schematic()).pages.single.diagnostics, isEmpty);
   });
 

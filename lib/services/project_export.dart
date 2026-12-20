@@ -149,7 +149,7 @@ class ProjectExportService {
             .where((p) => sheetId == null || p.sheet.id == sheetId)
             .toList();
     if (pages.isEmpty) {
-      throw FormatException(l10n.sheetToExportDoesNotExist);
+      throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
     }
     return pages;
   }
@@ -206,7 +206,9 @@ class ProjectExportService {
     if (bytes[24] == 8 && bytes[25] == 6) return data;
     final decoded = raster.decodePng(bytes);
     if (decoded == null) {
-      throw FormatException(l10n.couldNotLoadEmbeddedPngForExport);
+      throw LocalizedFormatException(
+        () => l10n.couldNotLoadEmbeddedPngForExport,
+      );
     }
     return base64Encode(
       raster.encodePng(
@@ -542,7 +544,9 @@ class ProjectExportService {
       final component = resolver.components[placement.componentId]!;
       final size = resolver.dimensionsFor(component);
       if (size.width == null || size.height == null) {
-        throw FormatException(l10n.missingDimensionsForAPlacedComponent);
+        throw LocalizedFormatException(
+          () => l10n.missingDimensionsForAPlacedComponent,
+        );
       }
       final center = transform.toSheet(placement.centerMm);
       final width = size.width! * scale, height = size.height! * scale;
@@ -624,7 +628,7 @@ class ProjectExportService {
   String csv(EcadProject project, {required String sheetId}) {
     final sheet = project.sheetById(sheetId);
     if (sheet == null) {
-      throw FormatException(l10n.sheetToExportDoesNotExist);
+      throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
     }
     final data = buildReport(project, sheet, forCsv: true);
     String cell(String value) {

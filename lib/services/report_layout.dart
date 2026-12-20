@@ -284,7 +284,7 @@ class _Metrics {
           }
           final part = String.fromCharCodes(runes.take(low));
           if (width(part, size, bold) > available) {
-            throw FormatException(l10n.reportColumnIsTooNarrow);
+            throw LocalizedFormatException(() => l10n.reportColumnIsTooNarrow);
           }
           lines.add(part);
           word = String.fromCharCodes(runes.skip(low));
@@ -375,7 +375,7 @@ class _ReportBuilder {
         padding * 2;
     bodyTop = tableTop + height;
     if (bottom - bodyTop < lineHeight + padding * 2 + 4) {
-      throw FormatException(l10n.theUsableFrameAreaIsTooSmall);
+      throw LocalizedFormatException(() => l10n.theUsableFrameAreaIsTooSmall);
     }
     if (y + height + lineHeight + padding * 2 > bottom) {
       newPage(table: false);
@@ -427,10 +427,10 @@ class _ReportBuilder {
     final sum = weights.reduce((a, b) => a + b);
     columns = weights.map((w) => width * w / sum).toList();
     if (width <= 0 || columns.any((w) => w <= padding * 2)) {
-      throw FormatException(l10n.theUsableFrameAreaIsTooSmall);
+      throw LocalizedFormatException(() => l10n.theUsableFrameAreaIsTooSmall);
     }
     if (content.height < 35 || width < 70) {
-      throw FormatException(l10n.theUsableFrameAreaIsTooSmall);
+      throw LocalizedFormatException(() => l10n.theUsableFrameAreaIsTooSmall);
     }
     newPage(table: false);
     paragraph(

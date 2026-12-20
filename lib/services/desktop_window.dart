@@ -1,4 +1,4 @@
-import '../l10n/language.dart';
+import '../l10n/generated/app_localizations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
@@ -131,6 +131,7 @@ class _DesktopWindowControlsState extends State<DesktopWindowControls>
   @override
   Widget build(BuildContext context) {
     if (!DesktopWindow.enabled) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

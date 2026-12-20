@@ -35,7 +35,6 @@ class _ReportViewState extends State<ReportView> {
   String? sheetId;
   late ReportLayout layout;
   List<DocumentPage> documentPages = const [];
-  String? layoutError;
   int index = 0;
   var transformation = SheetViewportController();
   final _surfaceKey = GlobalKey();
@@ -214,18 +213,17 @@ class _ReportViewState extends State<ReportView> {
       final document = layoutDocument(app.project);
       documentPages =
           document.pages.where((p) => p.sheet.id == app.sheet.id).toList();
-      layoutError = documentPages.first.layoutError;
-      if (layoutError == null) {
+      if (documentPages.first.layoutError == null) {
         layout = document.reports[app.sheet.id]!;
         index = index.clamp(0, layout.pages.length - 1);
       }
     }
-    if (layoutError != null) {
+    if (documentPages.first.layoutError case final layoutError?) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(layoutError!, textAlign: TextAlign.center),
+            Text(layoutError, textAlign: TextAlign.center),
             TextButton(
               onPressed: () => editSheetSettings(context, app),
               child: Text(l10n.reportPropertiesLabel),
