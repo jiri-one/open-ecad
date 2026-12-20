@@ -63,6 +63,9 @@ Future<String?> showContinuationSheetPicker(
   isCurrent: isCurrent,
 );
 
+String continuationNetTitle(ContinuationLink link) =>
+    [link.label, if (link.scope.isNotEmpty) link.scope, link.id].join(' · ');
+
 Future<String?> showContinuationLinkPicker(
   BuildContext context, {
   required EcadProject project,
@@ -92,10 +95,10 @@ Future<String?> showContinuationLinkPicker(
             link.id,
             sheet.id,
           )),
-          title: '${link.label} · ${link.id}',
+          title: continuationNetTitle(link),
           detail: l10n.sheetMarkers(page.title, page.id, entry.value.length),
           search:
-              '${link.label} ${link.id} ${page.search} ${entry.value.join(' ')}',
+              '${link.label} ${link.scope} ${link.id} ${page.search} ${entry.value.join(' ')}',
           page: page,
         ),
       );
@@ -112,9 +115,12 @@ Future<String?> showContinuationLinkPicker(
           link.id,
           null,
         )),
-        title: '${link.label} · ${link.id}',
+        title: continuationNetTitle(link),
         detail: l10n.noOccurrences,
-        search: l10n.noOccurrencesWithDetails(link.label, link.id),
+        search: l10n.noOccurrencesWithDetails(
+          link.label,
+          '${link.scope} ${link.id}',
+        ),
       ),
     );
   }
@@ -127,7 +133,7 @@ Future<String?> showContinuationLinkPicker(
     currentLabel:
         current == null
             ? l10n.newIndependentNet
-            : '${current.label} · ${current.id}',
+            : continuationNetTitle(current),
     isCurrent: isCurrent,
     newChoice: '',
   );

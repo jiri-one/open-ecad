@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:ui';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/report_layout.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
+
+const _marker = ContinuationMarker(
+  id: 'start',
+  linkId: 'line',
+  position: Vec2(540, 370),
+);
+
+EcadProject _drawing(
+  ContinuationMarker marker, {
+  String format = defaultContinuationFormat,
+  int peers = 2,
+}) => EcadProject(
+  id: 'project',
+  name: 'Synthetic drawing',
+  continuationFormat: format,
+  continuationLinks: const [ContinuationLink(id: 'line', label: 'L1_OUT')],
+  pages: [
+    Sheet(id: 'first', name: 'Source', number: '1', continuations: [marker]),
+    for (var i = 1; i <= peers; i++)
+      Sheet(
+        id: 'target$i',
+        name: 'Target',
+        number: '${i + 1}',
+        continuations: [_marker.copyWith(id: 'm$i')],
+      ),
+  ],
+);
+
+ContinuationCrossReference _layout(
+  ContinuationMarker marker, {
+  String format = defaultContinuationFormat,
+  int peers = 2,
+}) {
+  final project = _drawing(marker, format: format, peers: peers);
+  return SchematicLayout(
+    ProjectResolver(project),
+    project.pages.first,
+  ).markerLabels[marker.id]!;
+}
+
+Rect _lead(ContinuationMarker marker) {
+  final end = marker.position + sideDirection(marker.direction) * 180;
+  return Rect.fromPoints(
+    Offset(marker.position.x, marker.position.y),
+    Offset(end.x, end.y),
+  ).inflate(1);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ExportFonts.load);
+
+  for (final port in PortSide.values) {
+    test(
+      'text clears the arrow and its conductor on every side of a ${port.name} port',
+      () {
+        for (final side in ContinuationSide.values) {
+          final marker = _marker.copyWith(direction: port, textSide: side);
+          final body = continuationBounds(marker);
+          final label = _layout(marker);
+          expect(
+            label.nameBounds.overlaps(label.referenceBounds),
+            isFalse,
+            reason: side.name,
+          );
+          for (final rect in [label.nameBounds, label.referenceBounds]) {
+            expect(rect.overlaps(body), isFalse, reason: side.name);
+            expect(rect.overlaps(_lead(marker)), isFalse, reason: side.name);
+          }
+          if (side == ContinuationSide.automatic && !marker.vertical) {
+            expect(label.nameBounds.bottom, lessThan(marker.position.y));
+            expect(label.referenceBounds.top, greaterThan(marker.position.y));
+            for (final rect in [label.nameBounds, label.referenceBounds]) {
+              if (port == PortSide.left) {
+                expect(rect.right, lessThanOrEqualTo(marker.position.x));
+              } else {
+                expect(rect.left, greaterThanOrEqualTo(marker.position.x));
+              }
+            }
+          }
+        }
+      },
+    );
+  }
+
+  test(
+    'parallel conductors, arrow tips and neighbouring labels stay clear',
+    () {
+      for (final port in [PortSide.left, PortSide.right]) {
+        for (final side in ContinuationSide.values) {
+          final base = _drawing(_marker);
+          final sheet = base.pages.first.copyWith(
+            continuations: [
+              for (int i = 0; i < 5; i++)
+                _marker.copyWith(
+                  id: 'source$i',
+                  linkId: 'link$i',
+                  position: Vec2(500, 200 + i * 42),
+                  direction: port,
+                  textSide: side,
+                ),
+            ],
+          );
+          final project = base.copyWith(
+            pages: [sheet],
+            continuationLinks: [
+              for (int i = 0; i < 5; i++)
+                ContinuationLink(id: 'link$i', label: 'L${i + 1}_OUT'),
+            ],
+          );
+          final layout = SchematicLayout(ProjectResolver(project), sheet);
+          final occupied = [
+            for (final m in sheet.continuations) ...[
+              continuationBounds(m),
+              _lead(m),
+            ],
+          ];
+          for (final m in sheet.continuations) {
+            final texts = layout.markerLabels[m.id]!;
+            for (final rect in [texts.nameBounds, texts.referenceBounds]) {
+              expect(
+                occupied.any(rect.overlaps),
+                isFalse,
+                reason: '$port $side ${m.id} $rect',
+              );
+              occupied.add(rect);
+            }
+          }
+        }
+      }
+    },
+  );
+
+  test(
+    'name and references use the drawing font metrics and editable areas',
+    () {
+      final project = _drawing(_marker);
+      final sheet = project.pages.first;
+      final layout = SchematicLayout(ProjectResolver(project), sheet);
+      final label = layout.markerLabels['start']!;
+      for (final run in label.names.followedBy(label.references)) {
+        final painter = reportTextPainter(run.text, 10);
+        expect(run.size, painter.size);
+        painter.dispose();
+        final hit =
+            layout.labels
+                .query(Rect.fromCircle(center: run.center, radius: 1))
+                .single;
+        expect(hit.owner, 'start');
+        expect(
+          hit.part,
+          run.target == null ? LabelPart.name : LabelPart.reference,
+        );
+      }
+    },
+  );
+
+  test('a manual reference stays at its anchor until a side is chosen', () {
+    final manual = _marker.copyWith(referenceAnchor: const Vec2(35, -67));
+    final placed = _layout(manual);
+    final pt = manual.labelTransform.toWorld(manual.referenceAnchor!);
+    expect(placed.referenceBounds.center, Offset(pt.x, pt.y));
+    expect(placed.nameBounds, _layout(_marker).nameBounds);
+    final reset = manual.placeTexts(side: ContinuationSide.below);
+    expect(reset.referenceAnchor, isNull);
+    expect(
+      _layout(reset).referenceBounds.top,
+      greaterThan(continuationBounds(reset).bottom),
+    );
+    final svg = ProjectExportService().svg(_drawing(manual), sheetId: 'first');
+    expect(svg, contains('>L1_OUT</text>'));
+    for (final run in placed.references) {
+      expect(svg, contains('data-continuation="${run.target!.marker.id}"'));
+    }
+  });
+
+  test(
+    'vertical labels read in either direction and preserve each hit area',
+    () {
+      for (final port in [PortSide.top, PortSide.bottom]) {
+        for (final angle in [90, 270]) {
+          final marker = _marker.copyWith(
+            direction: port,
+            nameAngle: angle,
+            referenceAngle: angle,
+          );
+          final label = _layout(marker, peers: 4);
+          expect(
+            label.nameBounds.center.dx,
+            closeTo(label.referenceBounds.center.dx, .001),
+          );
+          expect(label.nameBounds.overlaps(label.referenceBounds), isFalse);
+          expect(label.nameBounds.height, greaterThan(label.nameBounds.width));
+          for (final run in label.references) {
+            expect(run.bounds.width, closeTo(run.size.height, .001));
+            expect(run.bounds.height, closeTo(run.size.width, .001));
+            expect(run.bounds.overlaps(_lead(marker)), isFalse);
+            expect(run.bounds.overlaps(continuationBounds(marker)), isFalse);
+            expect(
+              label.references.where((other) => other.contains(run.center)),
+              [run],
+            );
+          }
+          expect(label.references.map((r) => r.target!.marker.id), [
+            'm1',
+            'm2',
+            'm3',
+            'm4',
+          ]);
+        }
+      }
+    },
+  );
+
+  test(
+    'project and marker formats reach the rendered references independently',
+    () {
+      final names = _layout(_marker, format: '{label} {ref}');
+      expect(names.references.map((r) => r.text), ['L1_OUT 2.C', 'L1_OUT 3.C']);
+      final pages = _layout(
+        _marker.copyWith(referenceFormat: '{page}'),
+        format: '{label} {ref}',
+      );
+      expect(pages.references.map((r) => r.text), ['2', '3']);
+    },
+  );
+}

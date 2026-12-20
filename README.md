@@ -213,7 +213,7 @@ For a structurally valid project, use these additional tools.
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
-| Where does a connection continue? | `list_continuations` accepts a `linkId` or a `fromMarkerId` to find the other markers on that link. |
+| Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
 | Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
 
 Project-wide findings come first, followed by sheets in drawing order.
@@ -386,6 +386,21 @@ renames the net for all its markers.
 Reassigning a marker moves only that marker and its attached wires to another
 net. To place another marker on the same net, choose **Another marker on this net…**
 in the properties panel, then choose a sheet and a position.
+
+Give independent nets with the same designation different **Net scope** values.
+Under **Direction, placement and references**, choose all counterparts, a star
+centred on the first marker, pairs in drawing order or a chain. A chain follows
+sheet order and skips sheets without the net. Incoming markers refer back and
+outgoing markers refer forward. Set the direction explicitly to override the
+arrow. The first sheet always points forward and the last one back.
+
+Drag the name and references separately. Choosing a side clears both manual
+positions. Vertical markers can also display text along the wire. Set the
+reference format for the project or override it on one marker. The default
+`{ref}` shows the full sheet designation and the frame column when available.
+Try `{device}:{pin} {ref}` to include the connected device and pin.
+**Ctrl+click** an individual reference to open its exact marker. In a PDF,
+click the reference directly.
 
 Press **F** over a marker or with one marker selected to jump to its counterpart.
 If there are several, choose by sheet designation, name and X/Y coordinates in

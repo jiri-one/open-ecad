@@ -9,6 +9,7 @@ export 'src/catalog.dart';
 export 'src/l10n/messages.dart';
 export 'src/commands.dart';
 export 'src/continuations.dart';
+export 'src/continuation_text.dart';
 export 'src/demo.dart';
 export 'src/drawing_frames.dart';
 export 'src/edit_history.dart';

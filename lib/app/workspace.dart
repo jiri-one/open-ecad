@@ -1134,9 +1134,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                   onFollowDevice: followDevice,
                                                   onEditContinuation:
                                                       editContinuationMarker,
-                                                  onFollowContinuation: (id) {
+                                                  onFollowContinuation: (
+                                                    id,
+                                                    target,
+                                                  ) {
                                                     if (canvasContextCurrent()) {
-                                                      followContinuation(id);
+                                                      followContinuation(
+                                                        id,
+                                                        target: target,
+                                                      );
                                                     }
                                                   },
                                                   onPlaceContinuation:

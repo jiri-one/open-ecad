@@ -13,7 +13,6 @@ import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -79,25 +78,13 @@ void main() {
       final first = project.pages.first;
       final pair =
           pdf.links.where((l) => l.page == 0 && l.target == 'peer').single;
-      final font = pw.Font.ttf(
-        (await ExportFonts.load()).regular,
-      ).getFont(pw.Context(document: PdfDocument()));
-      final second = project.pages.singleWhere((s) => s.id == 'second');
-      final zone =
-          frameAddress(project, second, second.continuations.single.position)!;
-      final metrics = font.stringMetrics('PAIR -> 2 · ${zone.label}') * 9;
-      _expectRect(
-        pair.rect,
-        _paperRect(
-          first,
-          Rect.fromLTRB(
-            108 + math.min(0, metrics.left) - .5,
-            188 - metrics.bottom - .5,
-            108 + math.max(metrics.advanceWidth, metrics.right) + .5,
-            188 - metrics.top + .5,
-          ),
-        ),
-      );
+      final run =
+          SchematicLayout(
+            ProjectResolver(project),
+            first,
+          ).markerLabels['pair-source']!.references.single;
+      expect(run.target!.marker.id, 'peer');
+      _expectRect(pair.rect, _paperRect(first, run.bounds));
       expect(
         pdf.links.where((l) => l.page == 0).map((l) => l.target),
         containsAll(['same-b', 'same-a', 'peer', 'main', 'terminal-2']),
@@ -147,7 +134,7 @@ void main() {
   );
 
   test(
-    'single-sheet export keeps local links and omits excluded or ambiguous peers',
+    'single-sheet export links every local peer and omits excluded sheets',
     () async {
       final project = _project();
       final pdf = _PdfNavigation(await exporter.pdf(project, sheetId: 'first'));
@@ -179,10 +166,16 @@ void main() {
         await exporter.pdf(ambiguous, sheetId: 'first'),
       );
       expect(ambiguousPdf.links.map((l) => l.target).toSet(), {
+        'same-a',
+        'same-b',
+        'same-c',
         'terminal-2',
         'terminal-local-copy',
       });
-      expect(exporter.svg(ambiguous), contains('LOCAL -&gt; 1'));
+      for (final id in ['same-a', 'same-b', 'same-c']) {
+        expect(ambiguousPdf.links.where((l) => l.target == id), hasLength(2));
+        expect(exporter.svg(ambiguous), contains('data-continuation="$id"'));
+      }
     },
   );
 
@@ -223,14 +216,89 @@ void main() {
     },
   );
 
+  test(
+    'rotated and manually placed references link each printed fragment to its marker',
+    () async {
+      final base = _project();
+      final first = base.pages.first;
+      for (final manual in [false, true]) {
+        final source = first.continuations.first
+            .placeTexts(along: true)
+            .copyWith(
+              referenceAnchor: manual ? const Vec2(100, 50) : null,
+              referenceFormat: '{page}.{column}',
+            );
+        final project = base.copyWith(
+          pages: [
+            first.copyWith(
+              continuations: [source, ...first.continuations.skip(1)],
+            ),
+            ...base.pages.skip(1),
+            for (int i = 3; i <= 5; i++)
+              Sheet(
+                id: 'extra$i',
+                name: 'Extra',
+                number: '$i',
+                continuations: [
+                  ContinuationMarker(
+                    id: 'peer$i',
+                    linkId: 'pair',
+                    position: const Vec2(500, 200),
+                  ),
+                ],
+              ),
+          ],
+        );
+        final pdf = _PdfNavigation(await exporter.pdf(project));
+        final links =
+            SchematicLayout(
+              ProjectResolver(project),
+              project.pages.first,
+            ).markerLabels[source.id]!.references;
+        expect(links.map((r) => r.target!.marker.id), [
+          'peer',
+          'peer3',
+          'peer4',
+          'peer5',
+        ]);
+        final svg = exporter.svg(project, sheetId: first.id);
+        for (final run in links) {
+          final id = run.target!.marker.id;
+          final link = pdf.links.singleWhere(
+            (l) => l.page == 0 && l.target == id,
+          );
+          _expectRect(link.rect, _paperRect(first, run.bounds));
+          expect(link.rect.height, greaterThan(link.rect.width));
+          expect(
+            pdf.destinations[id]!.page,
+            layoutDocument(
+              project,
+            ).pages.indexWhere((p) => p.sheet.id == run.target!.sheet.id),
+          );
+          expect(svg, contains('rotate(-90)"><text data-continuation="$id"'));
+        }
+      }
+    },
+  );
+
   test('PDF clips clickable labels at the page edge', () async {
     final source = _project();
     final first = source.pages.first;
+    final marker = first.continuations.first;
+    final width =
+        SchematicLayout(
+          ProjectResolver(source),
+          first,
+        ).markerLabels[marker.id]!.referenceBounds.width;
     final project = source.copyWith(
       pages: [
         first.copyWith(
           continuations: [
-            first.continuations.first.copyWith(position: const Vec2(1190, 200)),
+            marker.copyWith(
+              referenceAnchor: marker.labelTransform.toLocal(
+                Vec2(1198 + width / 2, 200),
+              ),
+            ),
             ...first.continuations.skip(1),
           ],
         ),

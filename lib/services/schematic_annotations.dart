@@ -9,6 +9,8 @@ import '../editor/spatial_index.dart';
 import 'export_fonts.dart';
 import 'report_layout.dart';
 
+part 'continuation_layout.dart';
+
 class PortAnnotation {
   const PortAnnotation(
     this.port,
@@ -53,11 +55,17 @@ class SchematicLabel {
     if (part == LabelPart.name || part == LabelPart.reference) {
       final m = sheet.continuations.firstWhere((m) => m.id == owner);
       final anchor = local(m.labelTransform);
+      final next =
+          part == LabelPart.name
+              ? m.copyWith(nameAnchor: anchor)
+              : m.copyWith(referenceAnchor: anchor);
       return UpdateContinuationMarker(
         sheet.id,
-        part == LabelPart.name
-            ? m.copyWith(nameAnchor: anchor)
-            : m.copyWith(referenceAnchor: anchor),
+        next.validTextAngles
+            ? next
+            : part == LabelPart.name
+            ? next.copyWith(nameAngle: 0)
+            : next.copyWith(referenceAngle: 0),
       );
     }
     final device = sheet.deviceById(owner)!;
@@ -149,7 +157,6 @@ class SchematicLayout {
   final captionLines = <String, List<(Rect, double)>>{};
   final references = <String, List<DeviceCrossReference>>{};
   final markerLabels = <String, ContinuationCrossReference>{};
-  final markerOffsets = <String, Offset>{};
   final terminals = <String, List<TerminalLabel>>{};
   final labels = SpatialIndex<SchematicLabel>();
 
@@ -179,7 +186,7 @@ class SchematicLayout {
   }
 
   Iterable<Rect> texts(String id) sync* {
-    if (markerLabels[id] case final label? when label.separate) {
+    if (markerLabels[id] case final label?) {
       yield label.nameBounds;
       yield label.referenceBounds;
       return;
@@ -342,77 +349,31 @@ class SchematicLayout {
         }
       }
     }
-    final index = ContinuationIndex(resolver.project);
-    final continuations =
-        <ContinuationMarker, (String, String, List<String>, Rect)>{};
+    final formatter = ContinuationText(resolver);
+    final placements = <_MarkerPlacement>[];
     for (final marker in markers.values) {
-      final pages =
-          continuationDestinations(
-            resolver.project,
-            index.targets(sheetId: sheet.id, markerId: marker.id),
-          ).keys.toList();
-      final name =
-          resolver.project.continuationLinkById(marker.linkId)?.label ?? '';
-      final text =
-          '$name → ${pages.isEmpty ? translations(language).noTargetLabel : pages.join(', ')}';
-      final bounds = _textBounds(
-        text,
-        marker.position.x + 14,
-        marker.position.y - 10,
-        10,
+      final targets = resolver.continuationTargets(marker);
+      final name = resolver.links[marker.linkId]?.label ?? '';
+      placements.add(
+        _MarkerPlacement(
+          marker,
+          _TextBlock([(name, null)], marker.nameAngle),
+          _TextBlock([
+            if (targets.isEmpty) (translations(language).noTargetLabel, null),
+            for (final target in targets)
+              (formatter.reference(sheet, marker, target), target),
+          ], marker.referenceAngle),
+          bodies[marker.id]!.single,
+          paper,
+          occupied,
+        ),
       );
-      continuations[marker] = (name, text, pages, bounds);
-      if (marker.nameAnchor != null || marker.referenceAnchor != null) {
-        final fixed = ContinuationCrossReference(marker, name, text, bounds);
-        if (marker.nameAnchor != null) {
-          occupied.insert(fixed.nameBounds, fixed.nameBounds);
-        }
-        if (marker.referenceAnchor != null) {
-          occupied.insert(fixed.referenceBounds, fixed.referenceBounds);
-        }
-      }
     }
     for (final d in devices.values) {
       ports[d.id] = _placePorts(resolver, d, occupied, paper, pinned: pinned);
     }
-    for (final MapEntry(key: marker, value: (name, text, pages, bounds))
-        in continuations.entries) {
-      final output = _markerExportLines(marker, name, pages, language).toList();
-      final area = output.fold(
-        bounds.inflate(2),
-        (r, line) => r.expandToInclude(line),
-      );
-      final body = bodies[marker.id]!.single;
-      final start = Offset(math.max(0, body.right + 2 - area.left), 0);
-      final offset =
-          start +
-          _placeText(
-            occupied,
-            paper,
-            area.shift(start),
-            area.translate(body.left - 8 - area.right, 0),
-            reserve:
-                marker.nameAnchor == null && marker.referenceAnchor == null,
-          );
-      markerOffsets[marker.id] = offset;
-      final label = ContinuationCrossReference(
-        marker,
-        name,
-        text,
-        bounds.shift(offset),
-      );
-      markerLabels[marker.id] = label;
-      if (label.separate) {
-        occupied.insert(label.nameBounds, label.nameBounds);
-        occupied.insert(label.referenceBounds, label.referenceBounds);
-      } else {
-        captionLines[marker.id] = [
-          (label.nameBounds, 10),
-          (label.referenceBounds, 10),
-          for (final line in output) (line.shift(offset), 9),
-        ];
-      }
-      captionAreas[marker.id] = area.shift(offset);
+    for (final placement in placements) {
+      markerLabels[placement.marker.id] = placement.place(occupied, paper);
     }
     for (final d in devices.values) {
       if (!captions.containsKey(d.id)) placeCaption(d);
@@ -447,9 +408,8 @@ Offset _placeText(
   SpatialIndex<Rect> occupied,
   Rect paper,
   Rect area,
-  Rect other, {
-  bool reserve = true,
-}) {
+  Rect other,
+) {
   Rect place() {
     bool fits(Rect r) =>
         r.left >= paper.left &&
@@ -486,7 +446,7 @@ Offset _placeText(
   }
 
   final result = place();
-  if (reserve) occupied.insert(result, result);
+  occupied.insert(result, result);
   return result.topLeft - area.topLeft;
 }
 
@@ -783,28 +743,6 @@ Iterable<Rect> _exportCaptionBounds(
   }
 }
 
-Iterable<Rect> _markerExportLines(
-  ContinuationMarker marker,
-  String label,
-  List<String> pages,
-  String language,
-) sync* {
-  final lines = wrapSchematicText(
-    '$label -> ${pages.isEmpty ? translations(language).noCounterpart : pages.join(', ')}'
-        .replaceAll(RegExp(r'\s+'), ' '),
-    48,
-  );
-  for (final (i, line) in lines.indexed) {
-    yield _textBounds(
-      line,
-      marker.position.x + 8,
-      marker.position.y - 12 + (i + 1 - lines.length) * 13,
-      9,
-      baseline: true,
-    );
-  }
-}
-
 class DeviceCrossReference {
   const DeviceCrossReference(
     this.sourceId,
@@ -818,61 +756,6 @@ class DeviceCrossReference {
   final String text;
   final Rect bounds;
   final double baseline;
-}
-
-Map<String, List<ContinuationTarget>> continuationDestinations(
-  EcadProject project,
-  Iterable<ContinuationTarget> targets,
-) {
-  final groups = <String, List<ContinuationTarget>>{};
-  for (final target in targets) {
-    (groups[fullPageDesignation(target.sheet)] ??= []).add(target);
-  }
-  final result = <String, List<ContinuationTarget>>{};
-  for (final page in groups.keys.toList()..sort(naturalCompare)) {
-    final group = groups[page]!;
-    final target = group.singleOrNull;
-    final zone =
-        target == null
-            ? null
-            : frameAddress(project, target.sheet, target.marker.position);
-    result[zone == null ? page : '$page · ${zone.label}'] = group;
-  }
-  return result;
-}
-
-class ContinuationCrossReference {
-  ContinuationCrossReference(
-    ContinuationMarker marker,
-    this.name,
-    this.text,
-    Rect automatic,
-  ) : markerId = marker.id,
-      separate = marker.nameAnchor != null || marker.referenceAnchor != null {
-    final nameArea = _textBounds(name, automatic.left, automatic.top, 10);
-    final painter = reportTextPainter(name, 10);
-    baseline = painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-    painter.dispose();
-    reference = text.substring(name.length).trimLeft();
-    final refArea = _textBounds(
-      reference,
-      nameArea.right + 3,
-      automatic.top,
-      10,
-    );
-    Rect placed(Rect area, Vec2? anchor) =>
-        anchor == null
-            ? area
-            : area.shift(_center(marker.labelTransform, anchor) - area.center);
-    nameBounds = placed(nameArea, marker.nameAnchor);
-    referenceBounds = placed(refArea, marker.referenceAnchor);
-    bounds = separate ? referenceBounds : automatic;
-  }
-  final String markerId, name, text;
-  final bool separate;
-  late final double baseline;
-  late final String reference;
-  late final Rect bounds, nameBounds, referenceBounds;
 }
 
 ContinuationCrossReference? layoutContinuationCrossReference(

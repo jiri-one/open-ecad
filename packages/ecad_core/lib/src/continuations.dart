@@ -11,40 +11,171 @@ class ContinuationTarget {
 
 class ContinuationIndex {
   ContinuationIndex(EcadProject project) {
-    final links = {for (final link in project.continuationLinks) link.id};
+    for (final link in project.continuationLinks) {
+      _modes[link.id] = link.mode;
+    }
     for (final sheet in project.pages) {
-      for (final marker in sheet.continuations) {
-        if (!links.contains(marker.linkId)) continue;
+      final sorted = [...sheet.continuations]..sort((a, b) {
+        final x = a.position.x.compareTo(b.position.x);
+        if (x != 0) return x;
+        final y = a.position.y.compareTo(b.position.y);
+        return y != 0 ? y : a.id.compareTo(b.id);
+      });
+      for (final marker in sorted) {
+        if (!_modes.containsKey(marker.linkId)) continue;
         final target = ContinuationTarget(sheet: sheet, marker: marker);
-        _byOccurrence[(sheet.id, marker.id)] = target;
-        (_byLink[marker.linkId] ??= []).add(target);
+        _byId[marker.id] = target;
+        final group = _byLink[marker.linkId] ??= [];
+        _positions[marker.id] = group.length;
+        group.add(target);
       }
     }
-    _byLink.updateAll((_, targets) => List.unmodifiable(targets));
+    _byLink.updateAll((id, targets) {
+      if (_modes[id] == ContinuationMode.chain) _chain(targets);
+      return List.unmodifiable(targets);
+    });
   }
 
-  final _byOccurrence = <(String, String), ContinuationTarget>{};
+  final _byId = <String, ContinuationTarget>{};
   final _byLink = <String, List<ContinuationTarget>>{};
+  final _modes = <String, ContinuationMode>{};
+  final _positions = <String, int>{};
+  final _adjacent = <String, List<ContinuationTarget>>{};
+  final _warnings = <String, CoreText>{};
+
+  void _chain(List<ContinuationTarget> group) {
+    final bySheet = <String, List<ContinuationTarget>>{};
+    for (final t in group) {
+      (bySheet[t.sheet.id] ??= []).add(t);
+    }
+    if (bySheet.length == 1) return;
+    final pages = bySheet.values.toList();
+    for (final (i, page) in pages.indexed) {
+      final first = i == 0, last = i == pages.length - 1;
+      final incoming = <ContinuationTarget>[],
+          outgoing = <ContinuationTarget>[];
+      for (final t in page) {
+        if (first && t.marker.flow == ContinuationFlow.incoming) {
+          _warnings[t.marker.id] = Msg.continuationNoEarlierSheet;
+        } else if (last && t.marker.flow == ContinuationFlow.outgoing) {
+          _warnings[t.marker.id] = Msg.continuationNoLaterSheet;
+        }
+        (first || !last && t.marker.outgoing ? outgoing : incoming).add(t);
+      }
+      void connect(
+        List<ContinuationTarget> sources,
+        int destination,
+        bool forward,
+      ) {
+        if (sources.isEmpty) return;
+        final others = pages[destination];
+        final matches =
+            others
+                .where(
+                  (t) =>
+                      destination == 0 ||
+                      destination == pages.length - 1 ||
+                      t.marker.outgoing != forward,
+                )
+                .toList();
+        final targets = List<ContinuationTarget>.unmodifiable(
+          matches.isEmpty ? others : matches,
+        );
+        for (final source in sources) {
+          _adjacent[source.marker.id] = targets;
+          if (matches.isEmpty) {
+            _warnings[source.marker.id] =
+                forward
+                    ? Msg.continuationMissingIncoming
+                    : Msg.continuationMissingOutgoing;
+          }
+        }
+      }
+
+      connect(outgoing, i + 1, true);
+      connect(incoming, i - 1, false);
+    }
+  }
+
+  CoreText? directionWarning(String markerId) => _warnings[markerId];
 
   ContinuationTarget? occurrence({
     required String sheetId,
     required String markerId,
-  }) => _byOccurrence[(sheetId, markerId)];
+  }) {
+    final target = _byId[markerId];
+    return target?.sheet.id == sheetId ? target : null;
+  }
 
   List<ContinuationTarget> occurrences(String linkId) =>
       _byLink[linkId] ?? const [];
+
+  bool hasCounterpart(ContinuationMarker marker) {
+    final count = occurrences(marker.linkId).length;
+    if (_modes[marker.linkId] == ContinuationMode.pairs) {
+      return ((_positions[marker.id] ?? count) ^ 1) < count;
+    }
+    return count > 1;
+  }
 
   List<ContinuationTarget> targets({
     required String sheetId,
     required String markerId,
   }) {
     final source = occurrence(sheetId: sheetId, markerId: markerId);
-    if (source == null) return const [];
-    return List.unmodifiable([
-      for (final target in occurrences(source.marker.linkId))
-        if (!identical(target, source)) target,
-    ]);
+    return source == null ? const [] : counterparts(source.marker);
   }
+
+  List<ContinuationTarget> counterparts(ContinuationMarker marker) {
+    final source = _byId[marker.id];
+    if (source == null || source.marker.linkId != marker.linkId)
+      return const [];
+    final group = occurrences(marker.linkId);
+    final at = _positions[marker.id]!;
+    switch (_modes[marker.linkId]!) {
+      case ContinuationMode.pairs:
+        final other = at ^ 1;
+        return other < group.length
+            ? List.unmodifiable([group[other]])
+            : const [];
+      case ContinuationMode.star when at > 0:
+        return List.unmodifiable([group.first]);
+      case ContinuationMode.chain when _adjacent.containsKey(marker.id):
+        return _adjacent[marker.id]!;
+      default:
+        return List.unmodifiable(group.where((t) => t != source));
+    }
+  }
+}
+
+List<UpdateContinuationMarker> continuationStyleCommands(
+  Sheet sheet,
+  Iterable<String> ids, {
+  ContinuationFlow? flow,
+  ContinuationSide? side,
+  bool? along,
+}) {
+  final selected = ids.toSet();
+  final commands = <UpdateContinuationMarker>[];
+  for (final m in sheet.continuations) {
+    if (!selected.remove(m.id)) continue;
+    final next = m.placeTexts(side: side, along: along).copyWith(flow: flow);
+    if (next.flow != m.flow ||
+        next.textSide != m.textSide ||
+        next.nameAngle != m.nameAngle ||
+        next.referenceAngle != m.referenceAngle ||
+        next.nameAnchor != m.nameAnchor ||
+        next.referenceAnchor != m.referenceAnchor) {
+      commands.add(UpdateContinuationMarker(sheet.id, next));
+    }
+  }
+  if (selected.isNotEmpty) {
+    throw EcadException(
+      Msg.continuationDoesNotExistOnSheet(selected.first, sheet.id),
+      code: 'missing_reference',
+    );
+  }
+  return commands;
 }
 
 List<EcadCommand> continuationEditCommands(
@@ -53,6 +184,8 @@ List<EcadCommand> continuationEditCommands(
   required ContinuationMarker marker,
   required bool isNewMarker,
   required String label,
+  String? scope,
+  ContinuationMode? mode,
   bool createLink = false,
   bool renameLink = false,
 }) {
@@ -118,10 +251,13 @@ List<EcadCommand> continuationEditCommands(
       }
     }
   }
-  final labelKey = name.toLowerCase();
-  if (!createLink &&
-      !renameLink &&
-      link!.label.trim().toLowerCase() != labelKey) {
+  final edited = ContinuationLink(
+    id: marker.linkId,
+    label: name,
+    scope: scope?.trim() ?? link?.scope ?? '',
+    mode: mode ?? link?.mode ?? ContinuationMode.all,
+  );
+  if (!createLink && !renameLink && link!.key != edited.key) {
     throw const EcadException(
       Msg.changingASharedContinuationLabelRequiresExplicit,
       code: 'rename_required',
@@ -129,8 +265,7 @@ List<EcadCommand> continuationEditCommands(
   }
   if (createLink || renameLink) {
     for (final other in project.continuationLinks) {
-      if (other.id != marker.linkId &&
-          other.label.trim().toLowerCase() == labelKey) {
+      if (other.id != marker.linkId && other.key == edited.key) {
         throw EcadException(
           Msg.continuationLabelAlreadyBelongsToAnotherGroup(name),
           code: 'duplicate_link_label',
@@ -140,9 +275,12 @@ List<EcadCommand> continuationEditCommands(
   }
   return List.unmodifiable([
     if (createLink)
-      AddContinuationLink(ContinuationLink(id: marker.linkId, label: name))
-    else if (renameLink && link!.label != name)
-      UpdateContinuationLink(link.copyWith(label: name)),
+      AddContinuationLink(edited)
+    else if (link!.mode != edited.mode ||
+        (renameLink && (link.label != name || link.scope != edited.scope)))
+      UpdateContinuationLink(
+        renameLink ? edited : link.copyWith(mode: edited.mode),
+      ),
     if (isNewMarker)
       AddContinuationMarker(sheetId, marker)
     else

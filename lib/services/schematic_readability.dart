@@ -151,9 +151,11 @@ List<ReadabilityIssue> checkReadability(
     }
   }
   for (final marker in layout.markerLabels.values) {
-    if (marker.separate) {
-      text(marker.markerId, 'name', marker.nameBounds, 10);
-      text(marker.markerId, 'reference', marker.referenceBounds, 10);
+    for (final run in marker.names) {
+      text(marker.markerId, 'name', run.bounds, 10);
+    }
+    for (final run in marker.references) {
+      text(marker.markerId, 'reference', run.bounds, 10);
     }
   }
   for (final route in layout.routes.entries) {

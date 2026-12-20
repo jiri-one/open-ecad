@@ -325,14 +325,7 @@ class ProjectExportService {
     }
     for (final marker in sheet.continuations) {
       buffer.write(
-        _continuationSvg(
-          resolver,
-          sheet,
-          marker,
-          layout.markerOffsets[marker.id]!,
-          layout.markerLabels[marker.id]!,
-          links: links,
-        ),
+        _continuationSvg(marker, layout.markerLabels[marker.id]!, links: links),
       );
     }
     for (final device in sheet.devices) {
@@ -476,22 +469,11 @@ class ProjectExportService {
   }
 
   String _continuationSvg(
-    ProjectResolver resolver,
-    Sheet sheet,
     ContinuationMarker marker,
-    Offset offset,
     ContinuationCrossReference annotation, {
     _PdfPageLinks? links,
   }) {
     final origin = marker.symbolOrigin;
-    final targets = continuationDestinations(
-      resolver.project,
-      ContinuationIndex(
-        resolver.project,
-      ).targets(sheetId: sheet.id, markerId: marker.id),
-    );
-    final pages = targets.keys.toList();
-    final label = resolver.project.continuationLinkById(marker.linkId)!.label;
     final buffer =
         StringBuffer()
           ..writeln(
@@ -499,109 +481,14 @@ class ProjectExportService {
           )
           ..writeln(symbolSvg(marker.definition.kind))
           ..writeln('</g>');
-    if (annotation.separate) {
-      final name = annotation.nameBounds;
+    for (final run in annotation.names.followedBy(annotation.references)) {
+      final id = run.target?.marker.id;
+      if (id != null) links?.add(id, run.bounds);
+      final attribute = id == null ? '' : ' data-continuation="${_xml(id)}"';
       buffer.writeln(
-        '<text x="${_n(name.left)}" y="${_n(name.top + annotation.baseline)}" font-size="10">${_xml(label)}</text>',
+        '<g transform="translate(${_n(run.center.dx)} ${_n(run.center.dy)}) rotate(${-run.angle})">'
+        '<text$attribute x="${_n(run.origin.dx)}" y="${_n(run.origin.dy + run.baseline)}" font-size="10">${_xml(run.text)}</text></g>',
       );
-    }
-    buffer.write(
-      _referenceTextSvg(
-        [
-          if (pages.isEmpty)
-            (
-              text:
-                  annotation.separate
-                      ? translations(
-                        resolver.project.documentLanguage,
-                      ).noTargetLabel
-                      : translations(
-                        resolver.project.documentLanguage,
-                      ).noCounterpart,
-              destination: null,
-            ),
-          for (final page in pages)
-            (
-              text: page,
-              destination:
-                  targets[page]!.length == 1
-                      ? targets[page]!.single.marker.id
-                      : null,
-            ),
-        ],
-        prefix: annotation.separate ? '→ ' : '$label -> ',
-        wholeDestination:
-            pages.length == 1 && targets[pages.single]!.length == 1
-                ? targets[pages.single]!.single.marker.id
-                : null,
-        x:
-            annotation.separate
-                ? annotation.referenceBounds.left
-                : marker.position.x + 8 + offset.dx,
-        baseline:
-            annotation.separate
-                ? annotation.referenceBounds.top + annotation.baseline
-                : marker.position.y - 12 + offset.dy,
-        size: annotation.separate ? 10 : 9,
-        wrapWidth: annotation.separate ? annotation.reference.length : 48,
-        links: links,
-      ),
-    );
-    return buffer.toString();
-  }
-
-  String _referenceTextSvg(
-    List<({String text, String? destination})> references, {
-    required String prefix,
-    required double x,
-    required double baseline,
-    required int wrapWidth,
-    double size = 9,
-    String? wholeDestination,
-    _PdfPageLinks? links,
-  }) {
-    final text = StringBuffer(prefix.replaceAll(RegExp(r'\s+'), ' '));
-    final spans = <({int start, int end, String? destination})>[];
-    for (final reference in references) {
-      if (spans.isNotEmpty) text.write(', ');
-      final start = text.length;
-      text.write(reference.text.replaceAll(RegExp(r'\s+'), ' '));
-      spans.add((
-        start: start,
-        end: text.length,
-        destination: reference.destination,
-      ));
-    }
-    final source = text.toString();
-    if (wholeDestination != null) {
-      spans
-        ..clear()
-        ..add((start: 0, end: source.length, destination: wholeDestination));
-    }
-    final lines = wrapSchematicText(source, wrapWidth);
-    final buffer = StringBuffer();
-    var offset = 0;
-    for (var i = 0; i < lines.length; i++) {
-      final line = lines[i];
-      final start = source.indexOf(line, offset);
-      offset = start + line.length;
-      final y = baseline + (i + 1 - lines.length) * 13;
-      buffer.writeln(
-        '<text x="${_n(x)}" y="${_n(y)}" font-size="${_n(size)}">${_xml(line)}</text>',
-      );
-      if (links == null) continue;
-      for (final span in spans) {
-        final from = math.max(start, span.start) - start;
-        final to = math.min(offset, span.end) - start;
-        if (from >= to || span.destination == null) continue;
-        links.addText(
-          span.destination!,
-          line.substring(from, to),
-          x + links.textWidth(line.substring(0, from), size),
-          y,
-          size,
-        );
-      }
     }
     return buffer.toString();
   }
@@ -908,9 +795,6 @@ class _PdfPageLinks {
   final PdfFont font;
   final Set<String> targetIds;
   final _links = <({String destination, Rect bounds, bool paperMm})>[];
-
-  double textWidth(String text, double size) =>
-      font.stringMetrics(text).advanceWidth * size;
 
   void addText(
     String destination,

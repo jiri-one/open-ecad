@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+part of 'schematic_annotations.dart';
+
+class ContinuationRun {
+  ContinuationRun(
+    this.text,
+    this.target,
+    this.size,
+    this.baseline,
+    this.center,
+    this.angle,
+  );
+  final String text;
+  final ContinuationTarget? target;
+  final Size size;
+  final double baseline;
+  final Offset center;
+  final int angle;
+  double get radians => -angle * math.pi / 180;
+  Offset get origin => Offset(-size.width / 2, -size.height / 2);
+  Rect get bounds => _turnedBounds(center, size, angle);
+
+  bool contains(Offset point) =>
+      (origin & size).contains(_rotate(point - center, -angle));
+}
+
+Offset _rotate(Offset offset, int angle) {
+  final r = -angle * math.pi / 180;
+  return Offset(
+    offset.dx * math.cos(r) - offset.dy * math.sin(r),
+    offset.dx * math.sin(r) + offset.dy * math.cos(r),
+  );
+}
+
+Rect _turnedBounds(Offset center, Size size, int angle) {
+  final r = angle * math.pi / 180;
+  final x = math.cos(r).abs(), y = math.sin(r).abs();
+  return Rect.fromCenter(
+    center: center,
+    width: size.width * x + size.height * y,
+    height: size.height * x + size.width * y,
+  );
+}
+
+class ContinuationCrossReference {
+  ContinuationCrossReference(
+    this.markerId,
+    this.nameBounds,
+    this.referenceBounds,
+    this.names,
+    this.references,
+  );
+  final String markerId;
+  final Rect nameBounds, referenceBounds;
+  final List<ContinuationRun> names, references;
+  Rect get bounds => referenceBounds;
+}
+
+class _TextBlock {
+  _TextBlock(Iterable<(String, ContinuationTarget?)> entries, this.angle) {
+    double x = 0, y = 0, width = 0, height = 0;
+    for (final (text, target) in entries) {
+      for (final line in wrapSchematicText(text, 48)) {
+        final painter = reportTextPainter(line, 10);
+        final size = painter.size;
+        final baseline = painter.computeDistanceToActualBaseline(
+          TextBaseline.alphabetic,
+        );
+        painter.dispose();
+        if (x > 0 && x + size.width > 280) {
+          x = 0;
+          y = height + 3;
+        }
+        final area = Offset(x, y) & size;
+        _pieces.add((line, target, area, baseline));
+        x = area.right + 8;
+        width = math.max(width, area.right);
+        height = math.max(height, area.bottom);
+      }
+    }
+    _size = Size(width, height);
+    bounds = _turnedBounds(Offset.zero, _size, angle);
+  }
+
+  final _pieces = <(String, ContinuationTarget?, Rect, double)>[];
+  final int angle;
+  late final Size _size;
+  late Rect bounds;
+
+  void move(Offset center) => bounds = bounds.shift(center - bounds.center);
+  List<ContinuationRun> get runs => [
+    for (final (text, target, area, baseline) in _pieces)
+      ContinuationRun(
+        text,
+        target,
+        area.size,
+        baseline,
+        bounds.center + _rotate(area.center - _size.center(Offset.zero), angle),
+        angle,
+      ),
+  ];
+}
+
+class _MarkerPlacement {
+  _MarkerPlacement(
+    this.marker,
+    this.name,
+    this.refs,
+    Rect body,
+    Rect paper,
+    SpatialIndex<Rect> occupied,
+  ) {
+    final pin = Offset(marker.position.x, marker.position.y);
+    final nw = name.bounds.width / 2, nh = name.bounds.height / 2;
+    final rw = refs.bounds.width / 2, rh = refs.bounds.height / 2;
+    const gap = 4.0;
+    switch (marker.textSide) {
+      case ContinuationSide.automatic when !marker.vertical:
+        final sign = marker.direction == PortSide.left ? -1.0 : 1.0;
+        name.move(pin + Offset(sign * (nw + gap), -nh - gap));
+        refs.move(pin + Offset(sign * (rw + gap), rh + gap));
+      case ContinuationSide.automatic
+          when marker.nameAngle != 0 || marker.referenceAngle != 0:
+        final sign = marker.direction == PortSide.top ? -1.0 : 1.0;
+        final x = pin.dx + gap + math.max(nw, rw);
+        name.move(Offset(x, pin.dy + sign * nh));
+        refs.move(Offset(x, pin.dy + sign * (2 * nh + gap + rh)));
+      case ContinuationSide.automatic:
+        final left = body.right + gap + 2 * math.max(nw, rw) > paper.right;
+        final sign = left ? -1.0 : 1.0;
+        final x = left ? body.left - gap : body.right + gap;
+        name.move(Offset(x + sign * nw, body.center.dy));
+        refs.move(Offset(x + sign * rw, body.center.dy + nh + gap + rh));
+      case ContinuationSide.above || ContinuationSide.below:
+        final above = marker.textSide == ContinuationSide.above;
+        final dy = gap + math.max(nh, rh);
+        final y = above ? body.top - dy : body.bottom + dy;
+        name.move(Offset(body.center.dx - gap - nw, y));
+        refs.move(Offset(body.center.dx + gap + rw, y));
+      case ContinuationSide.left || ContinuationSide.right:
+        final left = marker.textSide == ContinuationSide.left;
+        final alongWire =
+            marker.direction == (left ? PortSide.left : PortSide.right);
+        final y = alongWire ? pin.dy - gap - math.max(nh, rh) : body.center.dy;
+        final x = left ? body.left - gap : body.right + gap;
+        final sign = left ? -1.0 : 1.0;
+        name.move(Offset(x + sign * nw, y));
+        refs.move(Offset(x + sign * (2 * nw + gap + rw), y));
+    }
+    void pinText(_TextBlock block, Vec2? anchor) {
+      if (anchor == null) return;
+      block.move(_center(marker.labelTransform, anchor));
+      occupied.insert(block.bounds, block.bounds);
+    }
+
+    pinText(name, marker.nameAnchor);
+    pinText(refs, marker.referenceAnchor);
+  }
+
+  final ContinuationMarker marker;
+  final _TextBlock name, refs;
+
+  ContinuationCrossReference place(SpatialIndex<Rect> occupied, Rect paper) {
+    void reserve(_TextBlock block, Vec2? anchor) {
+      if (anchor != null) return;
+      var area = block.bounds;
+      if (area.width <= paper.width) {
+        area = area.translate(
+          area.left.clamp(paper.left, paper.right - area.width) - area.left,
+          0,
+        );
+      }
+      final offset = _placeText(occupied, paper, area, area);
+      block.bounds = area.shift(offset);
+    }
+
+    reserve(name, marker.nameAnchor);
+    reserve(refs, marker.referenceAnchor);
+    return ContinuationCrossReference(
+      marker.id,
+      name.bounds,
+      refs.bounds,
+      name.runs,
+      refs.runs,
+    );
+  }
+}

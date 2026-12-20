@@ -142,6 +142,7 @@ Object _unrelated(EcadProject project) {
 }
 
 void main() {
+  _referenceTests();
   test('navigation includes local and remote peers in document order', () {
     final project = _project();
     requireValidProject(project);
@@ -851,4 +852,515 @@ void main() {
       expect(engine.canUndo, isFalse);
     },
   );
+}
+
+EcadProject _chain(
+  List<List<ContinuationFlow>> flows, {
+  ContinuationMode mode = ContinuationMode.chain,
+}) => EcadProject(
+  id: 'project',
+  name: 'Synthetic chain',
+  continuationLinks: [ContinuationLink(id: 'bus', label: 'L+', mode: mode)],
+  pages: [
+    for (final (i, items) in flows.indexed)
+      Sheet(
+        id: 's$i',
+        number: '${i + 1}',
+        name: 'Sheet $i',
+        continuations:
+            [
+              for (final (j, flow) in items.indexed)
+                ContinuationMarker(
+                  id: 'm$i$j',
+                  linkId: 'bus',
+                  position: Vec2(200 + j * 100, 300),
+                  flow: flow,
+                  direction: j.isEven ? PortSide.left : PortSide.right,
+                ),
+            ].reversed.toList(),
+      ),
+  ],
+);
+
+List<String> _targets(EcadProject project, String id) =>
+    ContinuationIndex(project)
+        .targets(sheetId: 's${id[1]}', markerId: id)
+        .map((t) => t.marker.id)
+        .toList();
+
+void _referenceTests() {
+  const incoming = ContinuationFlow.incoming,
+      outgoing = ContinuationFlow.outgoing,
+      automatic = ContinuationFlow.automatic;
+  test(
+    'chain skips empty sheets, follows explicit flow and preserves every arrival',
+    () {
+      final project = _chain([
+        [automatic],
+        [],
+        [incoming, outgoing],
+        [incoming, incoming, outgoing],
+        [automatic],
+      ]);
+      requireValidProject(project);
+      expect(_targets(project, 'm00'), ['m20']);
+      expect(_targets(project, 'm20'), ['m00']);
+      expect(_targets(project, 'm21'), ['m30', 'm31']);
+      expect(_targets(project, 'm30'), ['m21']);
+      expect(_targets(project, 'm31'), ['m21']);
+      expect(_targets(project, 'm32'), ['m40']);
+      expect(_targets(project, 'm40'), ['m32']);
+      final query = ProjectQueries(project).continuations(fromMarkerId: 'm21');
+      expect(query.items.map((row) => row.markerId), ['m30', 'm31']);
+      final changed = _chain([
+        [automatic],
+        [automatic, automatic],
+        [automatic],
+      ]);
+      expect(_targets(changed, 'm00'), ['m11']);
+      expect(_targets(changed, 'm10'), ['m20']);
+      expect(_targets(changed, 'm20'), ['m10']);
+    },
+  );
+
+  test(
+    'edge arrows are ignored and only contradictory cross-sheet directions warn',
+    () {
+      List<String?> issues(EcadProject p) =>
+          validateProject(p)
+              .where(
+                (d) =>
+                    d.code == 'continuation_direction' &&
+                    d.severity == DiagnosticSeverity.warning,
+              )
+              .map((d) => d.markerId)
+              .toList();
+      expect(
+        issues(
+          _chain([
+            [incoming],
+            [incoming],
+          ]),
+        ),
+        ['m00'],
+      );
+      expect(
+        issues(
+          _chain([
+            [outgoing],
+            [outgoing],
+          ]),
+        ),
+        ['m10'],
+      );
+      expect(
+        issues(
+          _chain([
+            [outgoing],
+            [outgoing, outgoing],
+            [incoming],
+          ]),
+        ),
+        ['m00'],
+      );
+      expect(
+        issues(
+          _chain([
+            [outgoing],
+            [incoming, incoming],
+            [incoming],
+          ]),
+        ),
+        ['m20'],
+      );
+      expect(
+        issues(
+          _chain([
+            [incoming, incoming],
+          ]),
+        ),
+        isEmpty,
+      );
+      expect(
+        issues(
+          _chain([
+            [incoming],
+            [incoming],
+          ], mode: ContinuationMode.all),
+        ),
+        isEmpty,
+      );
+      final project = _chain([
+        [automatic, automatic],
+        [automatic],
+      ]);
+      expect(_targets(project, 'm01'), ['m10']);
+      expect(_targets(project, 'm10'), ['m00', 'm01']);
+      expect(issues(project), isEmpty);
+      expect(
+        _targets(
+          _chain([
+            [incoming, incoming],
+          ]),
+          'm00',
+        ),
+        ['m01'],
+      );
+    },
+  );
+
+  test(
+    'all, star and pairs use sheet and drawing order and detect an unmatched pair',
+    () {
+      EcadProject group(ContinuationMode mode) => _chain([
+        [automatic, automatic],
+        [automatic, automatic],
+      ], mode: mode);
+      expect(_targets(group(ContinuationMode.all), 'm01'), [
+        'm00',
+        'm10',
+        'm11',
+      ]);
+      expect(_targets(group(ContinuationMode.star), 'm00'), [
+        'm01',
+        'm10',
+        'm11',
+      ]);
+      expect(_targets(group(ContinuationMode.star), 'm11'), ['m00']);
+      final engine = ProjectEngine(group(ContinuationMode.pairs));
+      expect(_targets(engine.project, 'm00'), ['m01']);
+      expect(_targets(engine.project, 'm01'), ['m00']);
+      expect(_targets(engine.project, 'm11'), ['m10']);
+      engine.execute([const DeleteContinuationMarker('s1', 'm10')]);
+      expect(_targets(engine.project, 'm11'), isEmpty);
+      expect(
+        validateProject(
+          engine.project,
+        ).singleWhere((d) => d.code == 'orphan_continuation').markerId,
+        'm11',
+      );
+    },
+  );
+
+  test(
+    'equal names in two scopes survive rename, reorder, deletion and undo',
+    () {
+      final base = _chain([
+        [automatic],
+        [automatic],
+        [automatic],
+      ]);
+      final engine = ProjectEngine(base);
+      for (final (i, page) in base.pages.indexed) {
+        engine.execute(
+          continuationEditCommands(
+            engine.project,
+            sheetId: page.id,
+            marker: ContinuationMarker(
+              id: 'b$i',
+              linkId: 'other',
+              position: const Vec2(400, 200),
+            ),
+            isNewMarker: true,
+            label: 'L+',
+            scope: 'B',
+            createLink: i == 0,
+            mode: ContinuationMode.chain,
+          ),
+        );
+      }
+      expect(
+        () => ProjectResolver(
+          engine.project,
+        ).endpointByDesignation(null, 'L+', forNet: true),
+        throwsA(_error('ambiguous_port')),
+      );
+      expect(
+        ConnectivityIndex.build(engine.project).connected(
+          const ElectricalNode.link('bus'),
+          const ElectricalNode.link('other'),
+        ),
+        isFalse,
+      );
+      engine.execute([
+        const UpdateContinuationLink(
+          ContinuationLink(
+            id: 'other',
+            label: 'L-',
+            scope: 'B',
+            mode: ContinuationMode.chain,
+          ),
+        ),
+        ReorderSheets(['s2', 's0', 's1']),
+      ]);
+      expect(_targets(engine.project, 'm20'), ['m00']);
+      expect(_targets(engine.project, 'b2'), ['b0']);
+      engine.execute([const DeleteContinuationMarker('s0', 'b0')]);
+      expect(_targets(engine.project, 'b2'), ['b1']);
+      expect(_targets(engine.project, 'm20'), ['m00']);
+      engine.undo();
+      expect(_targets(EcadProject.fromJson(engine.project.toJson()), 'b2'), [
+        'b0',
+      ]);
+      expect(
+        () => engine.execute([
+          const UpdateContinuationLink(
+            ContinuationLink(id: 'other', label: 'L+'),
+          ),
+        ]),
+        throwsA(isA<EcadException>()),
+      );
+    },
+  );
+
+  test(
+    'reference patterns resolve the local device and pin, omit missing fields and defaults',
+    () {
+      final engine = ProjectEngine(_project());
+      final first = engine.project.pages.first;
+      final marker = first.continuations.first;
+      String show(ContinuationMarker source, {Vec2? at}) {
+        final resolver = ProjectResolver(engine.project);
+        final target = resolver.continuationTargets(marker).last;
+        return ContinuationText(resolver).reference(
+          first,
+          source,
+          ContinuationTarget(
+            sheet: target.sheet,
+            marker: target.marker.copyWith(position: at),
+          ),
+        );
+      }
+
+      expect(engine.project.toJson(), isNot(contains('continuationFormat')));
+      final ref = show(marker);
+      expect(ref, '=TEST+RIGHT&DOC/01.B');
+      engine.execute([
+        EcadCommand.fromJson(
+          const SetContinuationFormat('{device}:{pin} {ref}').toJson(),
+        ),
+      ]);
+      expect(show(marker), '-right:a1 $ref');
+      expect(
+        show(marker.copyWith(referenceFormat: '{device.short}:{pin}')),
+        '-right:a1',
+      );
+      expect(show(marker.copyWith(referenceFormat: '{page}.{column}')), '01.B');
+      for (final p in [const Vec2(-10, 300), const Vec2(300, 800)]) {
+        expect(
+          show(marker.copyWith(referenceFormat: '{page}.{column}'), at: p),
+          '01',
+        );
+        expect(
+          show(marker.copyWith(referenceFormat: '{ref}'), at: p),
+          '=TEST+RIGHT&DOC/01',
+        );
+      }
+      engine.execute([
+        UpdateContinuationMarker(
+          first.id,
+          marker.copyWith(referenceFormat: engine.project.continuationFormat),
+        ),
+      ]);
+      expect(
+        engine.project.pages.first.continuations.first.toJson(),
+        isNot(contains('referenceFormat')),
+      );
+      expect(
+        EcadProject.fromJson(engine.project.toJson()).continuationFormat,
+        '{device}:{pin} {ref}',
+      );
+      engine.execute([const DeleteWire('a_sheet', 'wire_right')]);
+      expect(show(marker), '-right:a1 $ref');
+      engine.execute([
+        DeleteDevices('a_sheet', {'right'}),
+      ]);
+      expect(show(marker), ref);
+    },
+  );
+
+  test(
+    'a target uses its frame columns and loses the separator when zones are off',
+    () {
+      final base = _project();
+      final template = FrameTemplates.builtin.copyWith(
+        zones: const FrameZones(columns: 10),
+      );
+      final engine = ProjectEngine(base)
+        ..execute([UpdateFrameTemplate(template)]);
+      String text() {
+        final resolver = ProjectResolver(engine.project);
+        final sheet = engine.project.pages.first;
+        final marker = sheet.continuations.first;
+        return ContinuationText(
+          resolver,
+        ).reference(sheet, marker, resolver.continuationTargets(marker).last);
+      }
+
+      expect(text(), '=TEST+RIGHT&DOC/01.C');
+      engine.execute([
+        const SetSheetFrame('a_sheet', FrameChoice.inherit(zones: false)),
+      ]);
+      expect(text(), '=TEST+RIGHT&DOC/01');
+      engine.execute([const SetSheetFrame('a_sheet', FrameChoice.none())]);
+      expect(text(), '=TEST+RIGHT&DOC/01');
+    },
+  );
+
+  test(
+    'a wire section follows a continuation without copying its manual value',
+    () {
+      final p = _project();
+      final engine = ProjectEngine(p);
+      engine.execute([
+        UpdateWire(
+          'z_sheet',
+          p.pages.first.wires.single.copyWith(crossSectionMm2: 1.5),
+        ),
+      ]);
+      final saved = EcadProject.fromJson(engine.project.toJson());
+      final remote = saved.pages.last.wires.single;
+      expect(remote.crossSectionMm2, isNull);
+      expect(ConnectivityIndex.build(saved).crossSectionMm2(remote), 1.5);
+      engine.execute([
+        UpdateContinuationMarker(
+          'a_sheet',
+          saved.pages.last.continuations.single.copyWith(linkId: 'earth'),
+        ),
+      ]);
+      expect(
+        ConnectivityIndex.build(engine.project).crossSectionMm2(remote),
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'a side or turn resets manual anchors and changing a selection takes one undo step',
+    () {
+      final p = _chain([
+        [automatic, automatic],
+      ]);
+      final page = p.pages.first;
+      final markers = [
+        for (final m in page.continuations)
+          m.copyWith(
+            direction: PortSide.top,
+            nameAnchor: const Vec2(4, 5),
+            referenceAnchor: const Vec2(6, 7),
+          ),
+      ];
+      final engine = ProjectEngine(
+        p.copyWith(pages: [page.copyWith(continuations: markers)]),
+      );
+      final ids = markers.map((m) => m.id);
+      Sheet current() => engine.project.pages.single;
+      engine.execute(
+        continuationStyleCommands(current(), ids, side: ContinuationSide.above),
+      );
+      for (final m in current().continuations) {
+        expect(m.nameAnchor, isNull);
+        expect(m.referenceAnchor, isNull);
+        expect(m.textSide, ContinuationSide.above);
+      }
+      engine.execute(continuationStyleCommands(current(), ids, along: true));
+      final turned = current().continuations.first;
+      expect(turned.nameAngle, 90);
+      expect(turned.referenceAngle, 90);
+      expect(turned.textSide, ContinuationSide.automatic);
+      expect(turned.placeTexts(side: ContinuationSide.automatic).nameAngle, 90);
+      expect(turned.placeTexts(side: ContinuationSide.left).nameAngle, 0);
+      expect(
+        turned
+            .copyWith(nameAnchor: const Vec2(1, 2))
+            .placeTexts(along: false)
+            .nameAnchor,
+        const Vec2(1, 2),
+      );
+      final custom = turned.copyWith(
+        nameAngle: 270,
+        referenceAngle: 45,
+        referenceAnchor: const Vec2(5, 5),
+      );
+      engine.execute([
+        EcadCommand.fromJson(
+          UpdateContinuationMarker(page.id, custom).toJson(),
+        ),
+      ]);
+      expect(
+        EcadProject.fromJson(
+          engine.project.toJson(),
+        ).pages.first.continuations.first.toJson(),
+        custom.toJson(),
+      );
+      engine.undo();
+      engine.undo();
+      engine.undo();
+      expect(
+        current().toJson(),
+        page.copyWith(continuations: markers).toJson(),
+      );
+      engine.execute(continuationStyleCommands(current(), ids, flow: incoming));
+      expect(
+        continuationStyleCommands(current(), ids, flow: incoming),
+        isEmpty,
+      );
+      expect(current().continuations.every((m) => m.flow == incoming), isTrue);
+      engine.undo();
+      expect(current().continuations.every((m) => m.flow == automatic), isTrue);
+    },
+  );
+
+  test('mixed placements and unsupported turns fail atomically', () {
+    final p = _chain([
+      [automatic, automatic],
+    ]);
+    final page = p.pages.first;
+    final horizontal = page.continuations.first;
+    final vertical = page.continuations.last.copyWith(
+      direction: PortSide.bottom,
+    );
+    final mixed = page.copyWith(continuations: [vertical, horizontal]);
+    expect(
+      () => continuationStyleCommands(mixed, [
+        vertical.id,
+        horizontal.id,
+      ], along: true),
+      throwsA(_error('invalid_label')),
+    );
+    expect(
+      () => vertical.placeTexts(side: ContinuationSide.left, along: true),
+      throwsA(_error('invalid_label')),
+    );
+    final engine = ProjectEngine(p);
+    for (final m in [
+      horizontal.copyWith(nameAngle: 90),
+      vertical.copyWith(referenceAngle: 45),
+      vertical.copyWith(nameAngle: 90, textSide: ContinuationSide.left),
+    ]) {
+      expect(
+        () => engine.execute([UpdateContinuationMarker(page.id, m)]),
+        throwsA(isA<EcadException>()),
+      );
+      expect(engine.canUndo, isFalse);
+    }
+    expect(
+      () => ContinuationMarker.fromJson({
+        ...vertical.toJson(),
+        'flow': 'sideways',
+      }),
+      throwsA(_error('invalid_schema')),
+    );
+    expect(
+      () => ContinuationMarker.fromJson({
+        ...vertical.toJson(),
+        'referenceAngle': 400,
+      }),
+      throwsA(_error('invalid_schema')),
+    );
+    expect(
+      vertical.toJson().keys,
+      unorderedEquals(['id', 'linkId', 'position', 'direction', 'glyph']),
+    );
+  });
 }

@@ -139,7 +139,13 @@ void main() {
       expect(proposal.canApply, isTrue, reason: proposal.message);
       final preview = proposal.preview(app.project);
       final sheet = preview.pages.single;
-      expect(sheet.devices.single.position, const Vec2(630, 70));
+      expect(sheet.devices.single.position, const Vec2(550, 70));
+      final layout = SchematicLayout(ProjectResolver(preview), sheet);
+      final body = symbolBounds(sheet.devices.single);
+      for (final m in sheet.continuations) {
+        expect(body.overlaps(continuationBounds(m)), isFalse);
+        expect(layout.texts(m.id).any(body.overlaps), isFalse);
+      }
       final after = AutoConnect.automaticWires(sheet).single;
       expect((after.from, after.to), (wire.from, wire.to));
       expect(ProjectResolver(preview).wirePath(sheet, after), path);

@@ -31,6 +31,61 @@ Future<void> selectNetwork(WidgetTester tester, String text) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets(
+    'editing flow, position and both formats preserves anchors and undoes together',
+    (tester) async {
+      final project = continuationProject(sameSheet: 0, otherSheet: 1);
+      final sheet = project.pages.first;
+      final original = sheet.continuations.single.copyWith(
+        nameAnchor: const Vec2(30, 40),
+      );
+      final app = continuationController(
+        project.copyWith(
+          pages: [
+            sheet.copyWith(continuations: [original]),
+            project.pages.last,
+          ],
+        ),
+      );
+      await mountContinuations(tester, app);
+      final before = app.project.toJson();
+      await editSource(tester, app);
+      await continuationClick(tester, 'Přejmenovat společnou síť');
+      await tester.enterText(continuationField('Rozsah sítě'), 'A');
+      await continuationClick(tester, 'Směr, poloha a odkazy');
+      Future<void> choose<T extends Enum>(String text) async {
+        final field = find.byType(DropdownButtonFormField<T>);
+        await tester.ensureVisible(field);
+        await tester.tap(field);
+        await tester.pumpAndSettle();
+        await continuationClick(tester, text);
+      }
+
+      await choose<ContinuationMode>('Řetěz listů');
+      await choose<ContinuationFlow>('Odchozí');
+      await tester.enterText(
+        continuationField('Formát odkazu pro projekt'),
+        '{page}',
+      );
+      await tester.enterText(
+        continuationField('Vlastní formát této značky'),
+        '{label}',
+      );
+      await continuationClick(tester, 'Uložit');
+      expect(app.project.revision, 1);
+      expect(app.project.continuationFormat, '{page}');
+      expect(app.project.continuationLinks.first.scope, 'A');
+      expect(app.project.continuationLinks.first.mode, ContinuationMode.chain);
+      final edited = app.sheet.continuations.single;
+      expect(edited.nameAnchor, original.nameAnchor);
+      expect(edited.flow, ContinuationFlow.outgoing);
+      expect(edited.referenceFormat, '{label}');
+      app.undo();
+      expect(app.project.copyWith(revision: 0).toJson(), before);
+      await unmountContinuations(tester);
+    },
+  );
+
   test(
     'controller requires explicit link identity and never merges by label',
     () {

@@ -58,17 +58,27 @@ Future<void> editContinuation(
   final index = ContinuationIndex(snapshot);
   var linkId = marker?.linkId ?? initialLinkId;
   var glyph = marker?.glyph ?? initialGlyph;
-  var side =
-      marker?.direction ??
-      switch (glyph) {
-        ContinuationGlyph.arrow => PortSide.left,
-        ContinuationGlyph.earth => PortSide.top,
-        ContinuationGlyph.potential => PortSide.bottom,
-      };
-  var renameLink = false;
-  final label = TextEditingController(
-    text: snapshot.continuationLinkById(linkId ?? '')?.label ?? initialLabel,
+  var draft =
+      marker ??
+      ContinuationMarker(
+        id: newId('marker'),
+        linkId: linkId ?? newId('link'),
+        position: position!,
+        direction: switch (glyph) {
+          ContinuationGlyph.arrow => PortSide.left,
+          ContinuationGlyph.earth => PortSide.top,
+          ContinuationGlyph.potential => PortSide.bottom,
+        },
+      );
+  final link = snapshot.continuationLinkById(linkId ?? '');
+  var mode = link?.mode ?? ContinuationMode.all;
+  final scope = TextEditingController(text: link?.scope ?? '');
+  final projectFormat = TextEditingController(
+    text: snapshot.continuationFormat,
   );
+  final markerFormat = TextEditingController(text: draft.referenceFormat);
+  var renameLink = false;
+  final label = TextEditingController(text: link?.label ?? initialLabel);
   final x = TextEditingController(
     text: decimal((marker?.position ?? position!).x),
   );
@@ -82,16 +92,11 @@ Future<void> editContinuation(
         (ctx) => StatefulBuilder(
           builder: (ctx, refresh) {
             final peers =
-                linkId == null
+                marker != null && linkId == marker.linkId
+                    ? index.counterparts(marker)
+                    : linkId == null
                     ? <ContinuationTarget>[]
-                    : index
-                        .occurrences(linkId!)
-                        .where(
-                          (t) =>
-                              t.sheet.id != owner.sheetId ||
-                              t.marker.id != marker?.id,
-                        )
-                        .toList();
+                    : index.occurrences(linkId!);
             return editorDialog(
               ctx,
               title:
@@ -109,7 +114,9 @@ Future<void> editContinuation(
                       l10n.continuationNet(
                         linkId == null
                             ? l10n.newIndependentNet
-                            : '${snapshot.continuationLinkById(linkId!)!.label} · $linkId',
+                            : continuationNetTitle(
+                              snapshot.continuationLinkById(linkId!)!,
+                            ),
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -135,9 +142,12 @@ Future<void> editContinuation(
                     refresh(() {
                       linkId = value.isEmpty ? null : value;
                       renameLink = false;
-                      label.text =
-                          snapshot.continuationLinkById(linkId ?? '')?.label ??
-                          '';
+                      final selected = snapshot.continuationLinkById(
+                        linkId ?? '',
+                      );
+                      label.text = selected?.label ?? '';
+                      scope.text = selected?.scope ?? '';
+                      mode = selected?.mode ?? ContinuationMode.all;
                     });
                   },
                 ),
@@ -157,8 +167,10 @@ Future<void> editContinuation(
                         (value) => refresh(() {
                           renameLink = value!;
                           if (!renameLink) {
-                            label.text =
-                                snapshot.continuationLinkById(linkId!)!.label;
+                            final selected =
+                                snapshot.continuationLinkById(linkId!)!;
+                            label.text = selected.label;
+                            scope.text = selected.scope;
                           }
                         }),
                   ),
@@ -166,6 +178,13 @@ Future<void> editContinuation(
                   controller: label,
                   enabled: linkId == null || renameLink,
                   decoration: InputDecoration(labelText: l10n.netDesignation),
+                ),
+                TextField(
+                  controller: scope,
+                  enabled: linkId == null || renameLink,
+                  decoration: InputDecoration(
+                    labelText: l10n.continuationScope,
+                  ),
                 ),
                 Text(l10n.selectANetExplicitlyEnterAUnique),
                 Row(
@@ -177,13 +196,14 @@ Future<void> editContinuation(
                 ),
                 DropdownButtonFormField<PortSide>(
                   itemHeight: null,
-                  initialValue: side,
+                  initialValue: draft.direction,
                   decoration: InputDecoration(labelText: l10n.portDirection),
                   items: [
                     for (final s in PortSide.values)
                       DropdownMenuItem(value: s, child: Text(sideLabel(s))),
                   ],
-                  onChanged: (value) => side = value!,
+                  onChanged:
+                      (value) => refresh(() => draft = draft.facing(value!)),
                 ),
                 DropdownButtonFormField<ContinuationGlyph>(
                   itemHeight: null,
@@ -204,6 +224,41 @@ Future<void> editContinuation(
                     ),
                   ],
                   onChanged: (value) => glyph = value!,
+                ),
+                ExpansionTile(
+                  key: const ValueKey('continuation-options'),
+                  title: Text(l10n.continuationTextSettings),
+                  children: [
+                    _choice(l10n.continuationMode, mode, {
+                      ContinuationMode.all: l10n.continuationAll,
+                      ContinuationMode.star: l10n.continuationStar,
+                      ContinuationMode.pairs: l10n.continuationPairs,
+                      ContinuationMode.chain: l10n.continuationChain,
+                    }, (value) => refresh(() => mode = value)),
+                    ContinuationStyleFields(
+                      markers: [draft],
+                      onChanged:
+                          ({flow, side, along}) => refresh(() {
+                            draft = draft
+                                .placeTexts(side: side, along: along)
+                                .copyWith(flow: flow);
+                          }),
+                    ),
+                    formField(
+                      l10n.continuationProjectFormat,
+                      projectFormat,
+                      onChanged: (_) => refresh(() {}),
+                    ),
+                    formField(
+                      l10n.continuationMarkerFormat,
+                      markerFormat,
+                      hint: projectFormat.text,
+                    ),
+                    Text(l10n.continuationFormatHint),
+                    const SelectableText(
+                      '{ref} · {page} · {column} · {label} · {device} · {device.short} · {pin}',
+                    ),
+                  ],
                 ),
                 Text(
                   l10n.counterparts(peers.length),
@@ -282,22 +337,28 @@ Future<void> editContinuation(
                   if (!point.x.isFinite || !point.y.isFinite) {
                     throw FormatException(l10n.positionMustBeAFiniteNumber);
                   }
-                  final next = ContinuationMarker(
-                    id: marker?.id ?? newId('marker'),
+                  final next = draft.copyWith(
                     linkId: linkId ?? newId('link'),
                     position: point,
-                    direction: side,
                     glyph: glyph,
+                    referenceFormat: markerFormat.text.trim(),
                   );
-                  final commands = continuationEditCommands(
-                    app.project,
-                    sheetId: owner.sheetId,
-                    marker: next,
-                    isNewMarker: marker == null,
-                    label: label.text.trim(),
-                    createLink: linkId == null,
-                    renameLink: renameLink,
-                  );
+                  final commands = [
+                    if (projectFormat.text.trim() !=
+                        snapshot.continuationFormat)
+                      SetContinuationFormat(projectFormat.text.trim()),
+                    ...continuationEditCommands(
+                      app.project,
+                      sheetId: owner.sheetId,
+                      marker: next,
+                      isNewMarker: marker == null,
+                      label: label.text.trim(),
+                      scope: scope.text,
+                      mode: mode,
+                      createLink: linkId == null,
+                      renameLink: renameLink,
+                    ),
+                  ];
                   if (app.executeEdit(
                     commands,
                     marker == null
@@ -323,7 +384,93 @@ Future<void> editContinuation(
   // Controllers stay alive through the route's closing animation.
   Future<void>.delayed(const Duration(milliseconds: 400), () {
     label.dispose();
+    scope.dispose();
+    projectFormat.dispose();
+    markerFormat.dispose();
     x.dispose();
     y.dispose();
   });
+}
+
+Widget _choice<T extends Enum>(
+  String title,
+  T? current,
+  Map<T, String> values,
+  ValueChanged<T> change,
+) => Padding(
+  padding: const EdgeInsets.only(bottom: 12),
+  child: DropdownButtonFormField<T>(
+    key: ValueKey((title, current)),
+    isExpanded: true,
+    itemHeight: null,
+    initialValue: current,
+    decoration: InputDecoration(labelText: title),
+    items: [
+      for (final e in values.entries)
+        DropdownMenuItem(value: e.key, child: Text(e.value)),
+    ],
+    onChanged: (value) => change(value!),
+  ),
+);
+
+class ContinuationStyleFields extends StatelessWidget {
+  const ContinuationStyleFields({
+    super.key,
+    required this.markers,
+    required this.onChanged,
+  });
+  final List<ContinuationMarker> markers;
+  final void Function({
+    ContinuationFlow? flow,
+    ContinuationSide? side,
+    bool? along,
+  })
+  onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _choice(
+          l10n.continuationFlow,
+          markers.map((m) => m.flow).toSet().singleOrNull,
+          {
+            ContinuationFlow.automatic: l10n.continuationAuto,
+            ContinuationFlow.incoming: l10n.continuationIncoming,
+            ContinuationFlow.outgoing: l10n.continuationOutgoing,
+          },
+          (flow) => onChanged(flow: flow),
+        ),
+        _choice(
+          l10n.continuationTextSide,
+          markers.map((m) => m.textSide).toSet().singleOrNull,
+          {
+            ContinuationSide.automatic: l10n.continuationAuto,
+            ContinuationSide.above: l10n.continuationAbove,
+            ContinuationSide.below: l10n.continuationBelow,
+            ContinuationSide.left: l10n.continuationLeft,
+            ContinuationSide.right: l10n.continuationRight,
+          },
+          (side) => onChanged(side: side),
+        ),
+        if (markers.every((m) => m.vertical))
+          CheckboxListTile(
+            title: Text(l10n.continuationTurn),
+            contentPadding: EdgeInsets.zero,
+            value: markers.every(
+              (m) => m.nameAngle != 0 && m.referenceAngle != 0,
+            ),
+            onChanged: (along) => onChanged(along: along),
+          ),
+        if (markers.any(
+          (m) => m.nameAnchor != null || m.referenceAnchor != null,
+        ))
+          TextButton(
+            onPressed:
+                () => onChanged(side: ContinuationSide.automatic, along: false),
+            child: Text(l10n.continuationReset),
+          ),
+      ],
+    );
+  }
 }

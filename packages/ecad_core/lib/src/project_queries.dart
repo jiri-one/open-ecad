@@ -120,6 +120,7 @@ typedef NetWire =
       String netId,
       String sheetId,
       String wireId,
+      double? effectiveCrossSectionMm2,
       WireEndpoint from,
       WireEndpoint to,
       ElectricalNode fromNode,
@@ -134,6 +135,9 @@ typedef MarkerOccurrence =
       String markerId,
       Vec2 position,
       ContinuationGlyph glyph,
+      String scope,
+      ContinuationMode mode,
+      ContinuationFlow flow,
       bool wired,
       String? netId,
     });
@@ -492,6 +496,7 @@ class ProjectQueries {
           netId: netId,
           sheetId: _ownerSheets[w.from.ownerId]!,
           wireId: w.id,
+          effectiveCrossSectionMm2: _index.crossSectionMm2(w),
           from: w.from,
           to: w.to,
           fromNode: _index.portNodes[w.from]!,
@@ -512,11 +517,12 @@ class ProjectQueries {
       return QueryPage.fromRows(_project, window, const []);
     }
     final ids = [
-      for (final entry in _markers.values)
-        if ((linkId == null || entry.marker.linkId == linkId) &&
-            (source == null || entry.marker.linkId == source.marker.linkId) &&
-            entry.marker.id != fromMarkerId)
-          entry.marker.id,
+      if (source == null) ...[
+        for (final entry in _markers.values)
+          if (linkId == null || entry.marker.linkId == linkId) entry.marker.id,
+      ] else if (linkId == null || linkId == source.marker.linkId)
+        for (final target in _resolver.continuationTargets(source.marker))
+          target.marker.id,
     ]..sort();
     return QueryPage.fromRows(
       _project,
@@ -530,6 +536,9 @@ class ProjectQueries {
           markerId: id,
           position: marker.position,
           glyph: marker.glyph,
+          scope: _resolver.links[marker.linkId]!.scope,
+          mode: _resolver.links[marker.linkId]!.mode,
+          flow: marker.flow,
           wired: _wired.contains(ContinuationRef(markerId: id)),
           netId: _nets.ids[ElectricalNode.link(marker.linkId)],
         );

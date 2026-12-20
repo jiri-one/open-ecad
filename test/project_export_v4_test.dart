@@ -328,7 +328,9 @@ void main() {
       expect(svg, contains('DO1 · Ovládání čerpadla'));
       expect(svg, contains('-K1'));
       expect(svg, contains('Řídicí relé'));
-      expect(svg, contains('SIG-A -&gt; 02'));
+      expect(svg, contains('>SIG-A</text>'));
+      expect(svg, contains('data-continuation="target_marker"'));
+      expect(svg, contains('>02.B</text>'));
       expect(svg, contains('<polyline'));
       final engine = ProjectEngine(project)..execute([
         UpdateSheet(project.sheetById('reference')!.copyWith(number: 'E07')),
@@ -337,8 +339,8 @@ void main() {
         ),
       ]);
       final revised = exporter.svg(engine.project, sheetId: 'electric');
-      expect(revised, contains('SIG-A -&gt; E07'));
-      expect(revised, isNot(contains('SIG-A -&gt; 02')));
+      expect(revised, contains('>E07.B</text>'));
+      expect(revised, isNot(contains('>02.B</text>')));
       expect(revised, contains('-K9'));
       expect(revised, isNot(contains('>-K1</text>')));
     },

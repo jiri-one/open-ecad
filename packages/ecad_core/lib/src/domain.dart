@@ -975,22 +975,62 @@ class PortBlockSpec extends SymbolSpec {
   }
 }
 
+enum ContinuationMode { all, star, pairs, chain }
+
+enum ContinuationFlow { automatic, incoming, outgoing }
+
+enum ContinuationSide { automatic, above, below, left, right }
+
+const defaultContinuationFormat = '{ref}';
+
 class ContinuationLink {
-  const ContinuationLink({required this.id, required this.label});
+  const ContinuationLink({
+    required this.id,
+    required this.label,
+    this.scope = '',
+    this.mode = ContinuationMode.all,
+  });
   final String id;
   final String label;
-  ContinuationLink copyWith({String? id, String? label}) =>
-      ContinuationLink(id: id ?? this.id, label: label ?? this.label);
-  Map<String, Object?> toJson() => {'id': id, 'label': label};
+  final String scope;
+  final ContinuationMode mode;
+
+  (String, String) get key => (
+    scope.trim().toLowerCase(),
+    label.trim().toLowerCase(),
+  );
+
+  ContinuationLink copyWith({
+    String? id,
+    String? label,
+    String? scope,
+    ContinuationMode? mode,
+  }) => ContinuationLink(
+    id: id ?? this.id,
+    label: label ?? this.label,
+    scope: scope ?? this.scope,
+    mode: mode ?? this.mode,
+  );
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    if (scope.isNotEmpty) 'scope': scope,
+    if (mode != ContinuationMode.all) 'mode': mode.name,
+  };
   factory ContinuationLink.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaContinuationLink,
-      allowed: const {'id', 'label'},
+      allowed: const {'id', 'label', 'scope', 'mode'},
     );
     return ContinuationLink(
       id: jsonString(map, 'id', max: 128),
       label: jsonString(map, 'label', max: 200),
+      scope: jsonString(map, 'scope', max: 200, fallback: ''),
+      mode:
+          map.containsKey('mode')
+              ? jsonEnum(map, 'mode', ContinuationMode.values)
+              : ContinuationMode.all,
     );
   }
 }
@@ -1002,6 +1042,11 @@ class ContinuationMarker {
     required this.position,
     this.direction = PortSide.left,
     this.glyph = ContinuationGlyph.arrow,
+    this.flow = ContinuationFlow.automatic,
+    this.textSide = ContinuationSide.automatic,
+    this.referenceFormat = '',
+    this.nameAngle = 0,
+    this.referenceAngle = 0,
     this.nameAnchor,
     this.referenceAnchor,
   });
@@ -1010,14 +1055,80 @@ class ContinuationMarker {
   final Vec2 position;
   final PortSide direction;
   final ContinuationGlyph glyph;
+  final ContinuationFlow flow;
+  final ContinuationSide textSide;
+  final String referenceFormat;
+  final int nameAngle, referenceAngle;
   final Vec2? nameAnchor;
   final Vec2? referenceAnchor;
+  bool get vertical =>
+      direction == PortSide.top || direction == PortSide.bottom;
+
+  bool get outgoing => switch (flow) {
+    ContinuationFlow.outgoing => true,
+    ContinuationFlow.incoming => false,
+    ContinuationFlow.automatic =>
+      direction == PortSide.left || direction == PortSide.top,
+  };
+
+  bool get validTextAngles {
+    bool valid(int angle, Vec2? anchor) =>
+        angle >= 0 &&
+        angle < 360 &&
+        (angle == 0 ||
+            anchor != null ||
+            (vertical &&
+                textSide == ContinuationSide.automatic &&
+                (angle == 90 || angle == 270)));
+    return valid(nameAngle, nameAnchor) &&
+        valid(referenceAngle, referenceAnchor);
+  }
+
+  ContinuationMarker facing(PortSide side) {
+    final changed = copyWith(direction: side);
+    return changed.validTextAngles ? changed : changed.placeTexts(along: false);
+  }
+
+  ContinuationMarker placeTexts({ContinuationSide? side, bool? along}) {
+    if (along == true &&
+        (!vertical || side != null && side != ContinuationSide.automatic)) {
+      throw const EcadException(
+        Msg.invalidContinuationTurn,
+        code: 'invalid_label',
+      );
+    }
+    final reset = side != null || along == true;
+    int angle(int previous) {
+      if (along == true) return 90;
+      if (along == false ||
+          side != null &&
+              (side != ContinuationSide.automatic ||
+                  !vertical ||
+                  (previous != 90 && previous != 270)))
+        return 0;
+      return previous;
+    }
+
+    return copyWith(
+      textSide: along == true ? ContinuationSide.automatic : side,
+      nameAngle: angle(nameAngle),
+      referenceAngle: angle(referenceAngle),
+      nameAnchor: reset ? null : nameAnchor,
+      referenceAnchor: reset ? null : referenceAnchor,
+    );
+  }
+
   ContinuationMarker copyWith({
     String? id,
     String? linkId,
     Vec2? position,
     PortSide? direction,
     ContinuationGlyph? glyph,
+    ContinuationFlow? flow,
+    ContinuationSide? textSide,
+    String? referenceFormat,
+    int? nameAngle,
+    int? referenceAngle,
     Object? nameAnchor = unchanged,
     Object? referenceAnchor = unchanged,
   }) => ContinuationMarker(
@@ -1026,6 +1137,11 @@ class ContinuationMarker {
     position: position ?? this.position,
     direction: direction ?? this.direction,
     glyph: glyph ?? this.glyph,
+    flow: flow ?? this.flow,
+    textSide: textSide ?? this.textSide,
+    referenceFormat: referenceFormat ?? this.referenceFormat,
+    nameAngle: nameAngle ?? this.nameAngle,
+    referenceAngle: referenceAngle ?? this.referenceAngle,
     nameAnchor:
         identical(nameAnchor, unchanged)
             ? this.nameAnchor
@@ -1041,6 +1157,11 @@ class ContinuationMarker {
     'position': position.toJson(),
     'direction': direction.name,
     'glyph': glyph.name,
+    if (flow != ContinuationFlow.automatic) 'flow': flow.name,
+    if (textSide != ContinuationSide.automatic) 'textSide': textSide.name,
+    if (referenceFormat.isNotEmpty) 'referenceFormat': referenceFormat,
+    if (nameAngle != 0) 'nameAngle': nameAngle,
+    if (referenceAngle != 0) 'referenceAngle': referenceAngle,
     if (nameAnchor != null) 'nameAnchor': nameAnchor!.toJson(),
     if (referenceAnchor != null) 'referenceAnchor': referenceAnchor!.toJson(),
   };
@@ -1054,6 +1175,11 @@ class ContinuationMarker {
         'position',
         'direction',
         'glyph',
+        'flow',
+        'textSide',
+        'referenceFormat',
+        'nameAngle',
+        'referenceAngle',
         'nameAnchor',
         'referenceAnchor',
       },
@@ -1064,6 +1190,22 @@ class ContinuationMarker {
       position: Vec2.fromJson(map['position']),
       direction: jsonEnum(map, 'direction', PortSide.values),
       glyph: jsonEnum(map, 'glyph', ContinuationGlyph.values),
+      flow:
+          map.containsKey('flow')
+              ? jsonEnum(map, 'flow', ContinuationFlow.values)
+              : ContinuationFlow.automatic,
+      textSide:
+          map.containsKey('textSide')
+              ? jsonEnum(map, 'textSide', ContinuationSide.values)
+              : ContinuationSide.automatic,
+      referenceFormat: jsonString(
+        map,
+        'referenceFormat',
+        fallback: '',
+        max: 200,
+      ),
+      nameAngle: jsonInteger(map, 'nameAngle', fallback: 0, max: 359),
+      referenceAngle: jsonInteger(map, 'referenceAngle', fallback: 0, max: 359),
       nameAnchor:
           map.containsKey('nameAnchor')
               ? Vec2.fromJson(map['nameAnchor'])

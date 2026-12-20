@@ -337,12 +337,15 @@ class _Validation {
       }
       visited.addAll(path);
     }
-    final linkLabels = <String>{};
+    if (!text(project.continuationFormat, 200, required: true)) {
+      add('invalid_metadata', Msg.invalidContinuationFormat);
+    }
+    final linkLabels = <(String, String)>{};
     for (final link in project.continuationLinks) {
       id(link.id);
-      if (!text(link.label, 200, required: true))
+      if (!text(link.label, 200, required: true) || !text(link.scope, 200))
         add('invalid_metadata', Msg.continuationRequiresABoundedLabel);
-      if (!linkLabels.add(link.label.trim().toLowerCase()))
+      if (!linkLabels.add(link.key))
         add(
           'duplicate_link_label',
           Msg.continuationLabelIsRepeated(link.label),
@@ -867,6 +870,16 @@ class _Validation {
     }
     for (final m in s.continuations) {
       id(m.id);
+      if (!m.validTextAngles) {
+        add('invalid_label', Msg.invalidContinuationTurn, markerId: m.id);
+      }
+      if (!text(
+        m.referenceFormat,
+        200,
+        required: m.referenceFormat.isNotEmpty,
+      )) {
+        add('invalid_metadata', Msg.invalidContinuationFormat, markerId: m.id);
+      }
       if (m.nameAnchor != null && !point(m.nameAnchor!) ||
           m.referenceAnchor != null && !point(m.referenceAnchor!)) {
         add('invalid_label', Msg.invalidLabelAnchor, markerId: m.id);
@@ -889,6 +902,14 @@ class _Validation {
     final connections = <(WireEndpoint, WireEndpoint), String>{};
     for (final w in s.wires) {
       id(w.id);
+      if (w.crossSectionMm2 case final section? when !positive(section)) {
+        add(
+          'invalid_metadata',
+          Msg.invalidWireCrossSection,
+          sheetId: s.id,
+          wireId: w.id,
+        );
+      }
       if (w.waypoints.length > ProjectLimits.maxWaypoints ||
           [
             w.fromLeadLimit,
@@ -1066,7 +1087,7 @@ class _Validation {
 
   Iterable<void> connectivityWarnings() sync* {
     final firstDevice = <String, String>{};
-    final markersByLink = <String, int>{};
+    final continuations = resolver.continuations;
     final wired = <String>{};
     final sheets = <_SheetWiring>[];
     for (final sheet in project.pages) {
@@ -1079,9 +1100,6 @@ class _Validation {
         if (first == null || port.ref.deviceId.compareTo(first) < 0) {
           firstDevice[id] = port.ref.deviceId;
         }
-      }
-      for (final marker in sheet.continuations) {
-        markersByLink.update(marker.linkId, (n) => n + 1, ifAbsent: () => 1);
       }
       yield null;
     }
@@ -1152,8 +1170,17 @@ class _Validation {
             sheetId: sheet.id,
             markerId: marker.id,
           );
+        if (continuations.directionWarning(marker.id) case final warning?) {
+          add(
+            'continuation_direction',
+            warning,
+            warning: true,
+            sheetId: sheet.id,
+            markerId: marker.id,
+          );
+        }
         if (marker.glyph == ContinuationGlyph.arrow &&
-            markersByLink[marker.linkId] == 1)
+            !continuations.hasCounterpart(marker))
           add(
             'orphan_continuation',
             Msg.continuationArrowHasNoCounterpart,

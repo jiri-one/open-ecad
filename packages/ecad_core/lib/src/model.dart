@@ -332,6 +332,7 @@ class Wire {
     required this.from,
     required this.to,
     List<Vec2> waypoints = const [],
+    this.crossSectionMm2,
     this.fromLeadLimit,
     this.toLeadLimit,
   }) : waypoints = List.unmodifiable(waypoints);
@@ -339,6 +340,7 @@ class Wire {
   final WireEndpoint from;
   final WireEndpoint to;
   final List<Vec2> waypoints;
+  final double? crossSectionMm2;
   // A fixed bend can land on the moving lead's axis and look attached after reload.
   final int? fromLeadLimit, toLeadLimit;
   bool get isAutomatic => false;
@@ -354,6 +356,7 @@ class Wire {
     WireEndpoint? from,
     WireEndpoint? to,
     List<Vec2>? waypoints,
+    Object? crossSectionMm2 = unchanged,
     int? fromLeadLimit,
     int? toLeadLimit,
   }) => Wire(
@@ -361,6 +364,10 @@ class Wire {
     from: from ?? this.from,
     to: to ?? this.to,
     waypoints: waypoints ?? this.waypoints,
+    crossSectionMm2:
+        identical(crossSectionMm2, unchanged)
+            ? this.crossSectionMm2
+            : (crossSectionMm2 as num?)?.toDouble(),
     fromLeadLimit:
         fromLeadLimit ?? (waypoints == null ? this.fromLeadLimit : null),
     toLeadLimit: toLeadLimit ?? (waypoints == null ? this.toLeadLimit : null),
@@ -371,6 +378,7 @@ class Wire {
     'from': from.toJson(),
     'to': to.toJson(),
     'waypoints': waypoints.map((p) => p.toJson()).toList(),
+    if (crossSectionMm2 != null) 'crossSectionMm2': crossSectionMm2,
     if (fromLeadLimit != null) 'fromLeadLimit': fromLeadLimit,
     if (toLeadLimit != null) 'toLeadLimit': toLeadLimit,
   };
@@ -383,6 +391,7 @@ class Wire {
         'from',
         'to',
         'waypoints',
+        'crossSectionMm2',
         'fromLeadLimit',
         'toLeadLimit',
       },
@@ -403,6 +412,10 @@ class Wire {
       from: WireEndpoint.fromJson(map['from']),
       to: WireEndpoint.fromJson(map['to']),
       waypoints: points,
+      crossSectionMm2:
+          map.containsKey('crossSectionMm2')
+              ? jsonNumber(map, 'crossSectionMm2')
+              : null,
       fromLeadLimit: limit('fromLeadLimit'),
       toLeadLimit: limit('toLeadLimit'),
     );
@@ -849,6 +862,7 @@ class EcadProject {
     required List<Sheet> pages,
     List<Article> articles = const [],
     List<Component> components = const [],
+    this.continuationFormat = defaultContinuationFormat,
     List<ContinuationLink> continuationLinks = const [],
     List<TerminalStrip> terminalStrips = const [],
     List<MountingLayout> mountingLayouts = const [],
@@ -869,12 +883,32 @@ class EcadProject {
        continuationLinks = List.unmodifiable(continuationLinks),
        mountingLayouts = List.unmodifiable(mountingLayouts),
        pages = List.unmodifiable(
-         _localizedPages(pages, documentLanguage ?? Languages.current),
+         _documentPages(
+           pages,
+           documentLanguage ?? Languages.current,
+           continuationFormat,
+         ),
        );
 
-  static Iterable<Sheet> _localizedPages(List<Sheet> pages, String language) {
-    if (!Languages.supported.contains(language)) return pages;
-    return pages.map((page) => page._localized(language));
+  static Iterable<Sheet> _documentPages(
+    List<Sheet> pages,
+    String language,
+    String format,
+  ) sync* {
+    for (var page in pages) {
+      if (format.isNotEmpty &&
+          page.continuations.any((m) => m.referenceFormat == format)) {
+        page = page.copyWith(
+          continuations: [
+            for (final m in page.continuations)
+              m.referenceFormat == format ? m.copyWith(referenceFormat: '') : m,
+          ],
+        );
+      }
+      yield Languages.supported.contains(language)
+          ? page._localized(language)
+          : page;
+    }
   }
 
   static const format = 'open-ecad';
@@ -894,6 +928,7 @@ class EcadProject {
   final List<Sheet> pages;
   final List<Article> articles;
   final List<Component> components;
+  final String continuationFormat;
   final List<ContinuationLink> continuationLinks;
   final List<TerminalStrip> terminalStrips;
   TerminalStrip? terminalStripById(String id) =>
@@ -925,6 +960,7 @@ class EcadProject {
     List<Sheet>? pages,
     List<Article>? articles,
     List<Component>? components,
+    String? continuationFormat,
     List<ContinuationLink>? continuationLinks,
     List<TerminalStrip>? terminalStrips,
     List<MountingLayout>? mountingLayouts,
@@ -941,6 +977,7 @@ class EcadProject {
     pages: pages ?? this.pages,
     articles: articles ?? this.articles,
     components: components ?? this.components,
+    continuationFormat: continuationFormat ?? this.continuationFormat,
     continuationLinks: continuationLinks ?? this.continuationLinks,
     terminalStrips: terminalStrips ?? this.terminalStrips,
     mountingLayouts: mountingLayouts ?? this.mountingLayouts,
@@ -974,6 +1011,8 @@ class EcadProject {
     'name': name,
     if (automaticName) 'automaticName': true,
     'description': description,
+    if (continuationFormat != defaultContinuationFormat)
+      'continuationFormat': continuationFormat,
     'documentLanguage': documentLanguage,
     'defaultFrame': defaultFrame.toJson(),
     'documentFields': documentFields,
@@ -1012,6 +1051,7 @@ class EcadProject {
         'pages',
         'articles',
         'components',
+        'continuationFormat',
         'continuationLinks',
         'terminalStrips',
         'mountingLayouts',
@@ -1215,6 +1255,12 @@ class EcadProject {
       pages: rawPages.map(Sheet.fromJson).toList(),
       articles: rawArticles.map(Article.fromJson).toList(),
       components: rawComponents.map(Component.fromJson).toList(),
+      continuationFormat: jsonString(
+        map,
+        'continuationFormat',
+        fallback: defaultContinuationFormat,
+        max: 200,
+      ),
       continuationLinks: rawLinks.map(ContinuationLink.fromJson).toList(),
       terminalStrips:
           jsonList(

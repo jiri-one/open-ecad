@@ -191,8 +191,7 @@ class _CommandBuilder {
   final List<Component> _components;
   final Set<String> _reservedDesignations;
   late final _links = {
-    for (final link in _project.continuationLinks)
-      link.label.trim().toLowerCase(): link,
+    for (final link in _project.continuationLinks) link.key: link,
   };
   final List<EcadCommand> commands = [];
   final netChanges = <String Function()>[];
@@ -257,7 +256,7 @@ class _CommandBuilder {
         _reservedDesignations.contains(_designationKey(label))) {
       label = _designation('$label.');
     }
-    final key = label.trim().toLowerCase();
+    final key = ('', label.trim().toLowerCase());
     var link = _links[key];
     if (link != null && !reuseLink) {
       throw EcadException(
