@@ -97,14 +97,23 @@ class _Axis {
   }
 }
 
-FrameAddress? frameAddress(EcadProject project, Sheet sheet, Vec2 point) {
+FrameAddress? frameAddress(
+  EcadProject project,
+  Sheet sheet,
+  Vec2 point, {
+  bool clamp = true,
+}) {
   final frame = resolveSheetFrame(project, sheet);
   if (frame == null || !frame.zones) return null;
   final border = _borderRect(sheet.paperSizeMm, frame.template.marginsMm);
-  return FrameGrid._(
-    border,
-    frame,
-  ).atMm(SheetTransform(sheet).toPaperMm(point));
+  final mm = SheetTransform(sheet).toPaperMm(point);
+  if (!clamp &&
+      (mm.x < border.x ||
+          mm.x > border.right ||
+          mm.y < border.y ||
+          mm.y > border.bottom))
+    return null;
+  return FrameGrid._(border, frame).atMm(mm);
 }
 
 // References can target many sheets. Count prefixes once per immutable project.

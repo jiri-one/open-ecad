@@ -1279,7 +1279,7 @@ void _referenceTests() {
 
       expect(engine.project.toJson(), isNot(contains('continuationFormat')));
       final ref = show(marker);
-      expect(ref, '=TEST+RIGHT&DOC/01.B');
+      expect(ref, '=TEST+RIGHT&DOC/01 · B3');
       engine.execute([
         EcadCommand.fromJson(
           const SetContinuationFormat('{device}:{pin} {ref}').toJson(),
@@ -1290,7 +1290,7 @@ void _referenceTests() {
         show(marker.copyWith(referenceFormat: '{device.short}:{pin}')),
         '-right:a1',
       );
-      expect(show(marker.copyWith(referenceFormat: '{page}.{column}')), '01.B');
+      expect(show(marker.copyWith(referenceFormat: '{page}.{column}')), '01.3');
       for (final p in [const Vec2(-10, 300), const Vec2(300, 800)]) {
         expect(
           show(marker.copyWith(referenceFormat: '{page}.{column}'), at: p),
@@ -1342,7 +1342,18 @@ void _referenceTests() {
         ).reference(sheet, marker, resolver.continuationTargets(marker).last);
       }
 
-      expect(text(), '=TEST+RIGHT&DOC/01.C');
+      expect(text(), '=TEST+RIGHT&DOC/01 · A3');
+      engine.execute([
+        UpdateFrameTemplate(
+          template.copyWith(
+            zones: template.zones.copyWith(numbering: FrameNumbering.project),
+          ),
+        ),
+      ]);
+      expect(text(), '=TEST+RIGHT&DOC/01 · A13');
+      engine.execute([const SetContinuationFormat('{page}.{column}')]);
+      expect(text(), '01.13');
+      engine.execute([const SetContinuationFormat('{ref}')]);
       engine.execute([
         const SetSheetFrame('a_sheet', FrameChoice.inherit(zones: false)),
       ]);

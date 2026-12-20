@@ -347,7 +347,13 @@ void main() {
               .where((l) => l.page == 0 && l.target == 'third-peer')
               .toList();
       expect(fragments.length, greaterThanOrEqualTo(2));
-      expect(fragments.map((l) => l.rect.top).toSet().length, fragments.length);
+      expect(fragments.map((l) => l.rect.top).toSet().length, greaterThan(1));
+      for (final (i, piece) in fragments.indexed) {
+        expect(
+          fragments.skip(i + 1).any((other) => piece.rect.overlaps(other.rect)),
+          isFalse,
+        );
+      }
       expect(
         pdf.links.where((l) => l.page == 0 && l.target == 'peer'),
         hasLength(1),

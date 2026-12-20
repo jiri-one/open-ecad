@@ -10,40 +10,21 @@ class ContinuationText {
   ContinuationText._(this.resolver);
 
   final ProjectResolver resolver;
-  final _frames = <Sheet, FrameGeometry>{};
   final _landings = <Sheet, Map<String, TerminalRef>>{};
 
-  final _columns = Expando<String>();
-  String column(ContinuationTarget target) =>
-      _columns[target] ??= _column(target);
+  final _addresses = <ContinuationTarget, FrameAddress?>{};
+  FrameAddress? _address(ContinuationTarget target) => _addresses.putIfAbsent(
+    target,
+    () => frameAddress(
+      resolver.project,
+      target.sheet,
+      target.marker.position,
+      clamp: false,
+    ),
+  );
 
-  String _column(ContinuationTarget target) {
-    final sheet = target.sheet;
-    final geometry = _frames.putIfAbsent(
-      sheet,
-      () => layoutFrameGeometry(
-        sheet.paperSizeMm,
-        resolveSheetFrame(resolver.project, sheet),
-      ),
-    );
-    final p = SheetTransform(sheet).toPaperMm(target.marker.position);
-    final border = geometry.borderRectMm;
-    if (border == null ||
-        p.x < border.x ||
-        p.x > border.right ||
-        p.y < border.y ||
-        p.y > border.bottom)
-      return '';
-    for (final slot in geometry.zoneLabelSlots) {
-      if (slot.id.startsWith('zone.top.') &&
-          p.x >= slot.rectMm.x &&
-          (p.x < slot.rectMm.right ||
-              p.x == border.right &&
-                  (slot.rectMm.right - border.right).abs() < 1e-8))
-        return slot.text;
-    }
-    return '';
-  }
+  String column(ContinuationTarget target) =>
+      _address(target)?.column.toString() ?? '';
 
   String reference(
     Sheet source,
@@ -55,8 +36,9 @@ class ContinuationText {
             ? resolver.project.continuationFormat
             : marker.referenceFormat;
     final sheet = target.sheet;
-    final zone = column(target);
-    final ref = fullPageDesignation(sheet) + (zone.isEmpty ? '' : '.$zone');
+    final zone = _address(target);
+    final ref =
+        fullPageDesignation(sheet) + (zone == null ? '' : ' · ${zone.label}');
     late final landing =
         _landings.putIfAbsent(sheet, () => _trace(sheet))[target.marker.id];
     late final device =
@@ -68,7 +50,7 @@ class ContinuationText {
               final value = switch (match[2]) {
                 'ref' => ref,
                 'page' => sheet.number,
-                'column' => zone,
+                'column' => column(target),
                 'label' => resolver.links[marker.linkId]?.label ?? '',
                 'device' =>
                   component == null ? '' : resolver.fullDesignation(component),

@@ -265,7 +265,10 @@ void main() {
     'project and marker formats reach the rendered references independently',
     () {
       final names = _layout(_marker, format: '{label} {ref}');
-      expect(names.references.map((r) => r.text), ['L1_OUT 2.C', 'L1_OUT 3.C']);
+      expect(names.references.map((r) => r.text), [
+        'L1_OUT 2 · D5',
+        'L1_OUT 3 · D5',
+      ]);
       final pages = _layout(
         _marker.copyWith(referenceFormat: '{page}'),
         format: '{label} {ref}',

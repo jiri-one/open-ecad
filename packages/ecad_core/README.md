@@ -193,6 +193,9 @@ angles in degrees counterclockwise and a `textSide` of `automatic`, `left`,
 support a turn of 90 or 270 degrees. Use `setContinuationFormat` with `format`
 for the project or `referenceFormat` on a marker. Available fields are `{ref}`,
 `{page}`, `{column}`, `{label}`, `{device}`, `{device.short}` and `{pin}`.
+The default `{ref}` shows the target sheet designation and its grid address.
+Outside the frame or with zones disabled it shows only the sheet designation
+and `{column}` is empty.
 
 A manual wire can specify `crossSectionMm2`. A unique value on a continuous
 run also applies across continuation links. Different ports on a feed-through
