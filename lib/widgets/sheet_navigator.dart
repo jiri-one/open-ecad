@@ -14,6 +14,7 @@ import 'components.dart';
 import 'frame_settings.dart';
 import 'frame_settings_draft.dart';
 import 'sheet_context_menu.dart';
+import 'sheet_organization.dart';
 import 'sheet_filter.dart';
 import 'sheet_types.dart';
 import 'structure_tree.dart';
@@ -192,6 +193,10 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                 if (!(menuGuard?.current ?? false)) return;
                 if (action == 'order') {
                   doc.showDocumentOrder(!doc.documentOrder);
+                } else if (action == 'section') {
+                  editSection(context, doc);
+                } else if (action == 'numbering') {
+                  editSheetNumbering(context, doc);
                 } else if (action == 'frame') {
                   editFrameSettings(context, doc);
                 } else {
@@ -207,6 +212,14 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                             ? l10n.sheetStructureOrder
                             : l10n.sheetOrder,
                       ),
+                    ),
+                    PopupMenuItem(
+                      value: 'section',
+                      child: Text(l10n.newSheetSection),
+                    ),
+                    PopupMenuItem(
+                      value: 'numbering',
+                      child: Text(l10n.sheetNumbers),
                     ),
                     PopupMenuItem(
                       value: 'frame',
@@ -369,14 +382,11 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                               ),
                               sliver:
                                   doc.documentOrder
-                                      ? SliverList.builder(
-                                        itemCount:
-                                            _items(doc, filter).items.length,
-                                        itemBuilder:
-                                            (_, index) => _sheet(
-                                              doc,
-                                              _data[doc]!.items[index],
-                                            ),
+                                      ? DocumentSheets(
+                                        doc: doc,
+                                        pages: _items(doc, filter).items,
+                                        filtered: filter.isActive,
+                                        row: (sheet) => _sheet(doc, sheet),
                                       )
                                       : StructureTree<Sheet>(
                                         key: PageStorageKey(

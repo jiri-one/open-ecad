@@ -149,6 +149,28 @@ sealed class EcadCommand {
       case 'deleteSheet':
         fields({'sheetId'});
         return DeleteSheet(sheetId());
+      case 'arrangeSheets':
+        fields({'separator', 'sections', 'order'});
+        return ArrangeSheets(
+          jsonList(
+            map,
+            'sections',
+            max: ProjectLimits.maxPages,
+          ).map(SheetSection.fromJson),
+          jsonString(map, 'separator', max: 1),
+          jsonList(map, 'order', max: ProjectLimits.maxPages).map((value) {
+            final row = jsonObject(
+              value,
+              Msg.schemaSheetPosition,
+              allowed: const {'id', 'sectionId', 'number'},
+            );
+            return (
+              id: jsonString(row, 'id', max: 128),
+              sectionId: jsonString(row, 'sectionId', max: 128),
+              number: jsonString(row, 'number', max: 32),
+            );
+          }),
+        );
       case 'reorderSheets':
         fields({'ids'});
         return ReorderSheets(
@@ -1146,6 +1168,55 @@ class DeleteSheet extends EcadCommand {
   final String sheetId;
   @override
   Map<String, Object?> toJson() => {'type': 'deleteSheet', 'sheetId': sheetId};
+}
+
+typedef SheetPosition = ({String id, String sectionId, String number});
+
+class ArrangeSheets extends EcadCommand {
+  ArrangeSheets(
+    Iterable<SheetSection> sections,
+    this.separator,
+    Iterable<SheetPosition> order,
+  ) : sections = List.unmodifiable(sections),
+      order = List.unmodifiable(order);
+
+  final List<SheetSection> sections;
+  final String separator;
+  final List<SheetPosition> order;
+
+  bool changes(EcadProject project) {
+    if (separator != project.pageSeparator ||
+        order.length != project.pages.length ||
+        sections.length != project.sections.length)
+      return true;
+    for (final (i, row) in order.indexed) {
+      final page = project.pages[i];
+      if (row.id != page.id ||
+          row.sectionId != page.sectionId ||
+          row.number != page.number)
+        return true;
+    }
+    for (final (i, a) in sections.indexed) {
+      final b = project.sections[i];
+      if (a.id != b.id ||
+          a.number != b.number ||
+          a.name != b.name ||
+          a.parentId != b.parentId)
+        return true;
+    }
+    return false;
+  }
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'arrangeSheets',
+    'sections': [for (final s in sections) s.toJson()],
+    'separator': separator,
+    'order': [
+      for (final row in order)
+        {'id': row.id, 'sectionId': row.sectionId, 'number': row.number},
+    ],
+  };
 }
 
 class ReorderSheets extends EcadCommand {

@@ -208,6 +208,8 @@ class _Draft {
   FrameChoice? _defaultFrame;
   Map<String, String>? _documentFields;
   final List<Sheet> _pages;
+  List<SheetSection>? _sections;
+  String? _pageSeparator;
   final cornerCuts = <CornerCut>[];
   final wireSplits = <WireSplit>[];
   final explicitWires = <String, Wire>{};
@@ -219,6 +221,8 @@ class _Draft {
 
   EcadProject build(int revision) => _project.copyWith(
     name: _name,
+    sections: _sections,
+    pageSeparator: _pageSeparator,
     frameTemplates: _frameTemplates.toList(),
     defaultFrame: _defaultFrame,
     documentLanguage: _documentLanguage,
@@ -343,12 +347,38 @@ class _Draft {
         );
         _edited.remove(_pageIndex[command.sheet.id]);
       case SetSheetLocked():
-        _sheet(command.sheetId).locked = command.locked;
+        final draft = _sheet(command.sheetId);
+        draft.locked = command.locked;
+        final page = draft._sheet;
+        if (!command.locked && page.locked && page.sectionId.isNotEmpty) {
+          final prefix = SectionTree(
+            _project.sections,
+            _project.pageSeparator,
+          ).prefix(page.sectionId);
+          // A locked sheet kept its printed number while its section changed.
+          if (!page.number.startsWith(prefix) ||
+              page.number.length == prefix.length) {
+            draft.number = nextPageNumber(_project, page);
+          }
+        }
       case DeleteSheet():
         _sheet(command.sheetId);
         _flushSheets();
         _pages.removeAt(_pageIndex[command.sheetId]!);
         _reindexSheets();
+      case ArrangeSheets():
+        _sections = command.sections;
+        _pageSeparator = command.separator;
+        apply(ReorderSheets([for (final row in command.order) row.id]));
+        for (final (i, row) in command.order.indexed) {
+          final page = _pages[i];
+          if (page.sectionId != row.sectionId || page.number != row.number) {
+            _pages[i] = page.copyWith(
+              sectionId: row.sectionId,
+              number: row.number,
+            );
+          }
+        }
       case ReorderSheets():
         if (command.ids.length != _pages.length ||
             command.ids.toSet().length != _pages.length ||
@@ -723,9 +753,11 @@ class _SheetDraft {
       _graphics ??= _Items(_sheet.graphics, (graphic) => graphic.id);
 
   bool? locked;
+  String? number;
 
   Sheet build() => _sheet.copyWith(
     locked: locked,
+    number: number,
     name: name,
     type: type,
     frame: frame,

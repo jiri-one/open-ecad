@@ -176,10 +176,10 @@ bool validReferenceSegment(String value) =>
     !RegExp(r'[=+\-:&\r\n\x00-\x1f]').hasMatch(value);
 bool validStructure(StructureContext value) =>
     value.paths.every((p) => p.length <= 16 && p.every(validReferenceSegment));
-String fullPageDesignation(Sheet sheet) =>
+String fullPageDesignation(Sheet sheet, {String? number}) =>
     sheet.structure.isEmpty && sheet.documentCode.isEmpty
-        ? sheet.number
-        : '${sheet.structure.prefix}${sheet.documentCode.isEmpty ? '' : '&${sheet.documentCode}'}/${sheet.number}';
+        ? number ?? sheet.number
+        : '${sheet.structure.prefix}${sheet.documentCode.isEmpty ? '' : '&${sheet.documentCode}'}/${number ?? sheet.number}';
 String pageDesignationKey(Sheet sheet) => jsonEncode([
   sheet.structure.key,
   referenceKey(sheet.documentCode),
@@ -252,18 +252,139 @@ String nextTerminalNumber(EcadProject project, TerminalStrip strip) {
   }
 }
 
+class SheetSection {
+  const SheetSection({
+    required this.id,
+    required this.name,
+    required this.number,
+    this.parentId = '',
+  });
+  final String id, name, number, parentId;
+  SheetSection copyWith({String? name, String? number, String? parentId}) =>
+      SheetSection(
+        id: id,
+        name: name ?? this.name,
+        number: number ?? this.number,
+        parentId: parentId ?? this.parentId,
+      );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'number': number,
+    'name': name,
+    if (parentId.isNotEmpty) 'parentId': parentId,
+  };
+  factory SheetSection.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaSheetSection,
+      allowed: const {'id', 'number', 'name', 'parentId'},
+    );
+    return SheetSection(
+      id: jsonString(map, 'id', max: 128),
+      number: jsonString(map, 'number', max: 16),
+      name: jsonString(map, 'name'),
+      parentId: jsonString(map, 'parentId', max: 128, fallback: ''),
+    );
+  }
+}
+
+class SectionTree {
+  SectionTree(List<SheetSection> sections, this.separator) {
+    if (!const {'.', '-', '_', ''}.contains(separator)) {
+      throw const EcadException(
+        Msg.invalidPageSeparator,
+        code: 'invalid_separator',
+      );
+    }
+    if (sections.length > ProjectLimits.maxPages) throw invalid;
+    final numbers = <(String, String)>{};
+    for (final section in sections) {
+      if (!ProjectLimits.identifier.hasMatch(section.id) ||
+          byId.containsKey(section.id) ||
+          !_number.hasMatch(section.number) ||
+          section.name.length > 200 ||
+          section.name.contains('\u0000') ||
+          !numbers.add((section.parentId, referenceKey(section.number))))
+        throw invalid;
+      byId[section.id] = section;
+      (children[section.parentId] ??= []).add(section);
+    }
+    void visit(String parent, int depth) {
+      for (final section in children[parent] ?? const <SheetSection>[]) {
+        if (depth > 16) throw invalid;
+        _numbers[section.id] =
+            parent.isEmpty
+                ? section.number
+                : '${fullNumber(parent)}.${section.number}';
+        ordered.add(section);
+        visit(section.id, depth + 1);
+      }
+    }
+
+    visit('', 1);
+    // Cycles and missing parents both leave sections unreachable from the root.
+    if (ordered.length != sections.length) throw invalid;
+  }
+
+  static const invalid = EcadException(
+    Msg.invalidSheetSection,
+    code: 'invalid_section',
+  );
+  static final _number = RegExp(r'^[1-9a-zA-Z][a-zA-Z0-9]{0,15}$');
+  final String separator;
+  final byId = <String, SheetSection>{};
+  final children = <String, List<SheetSection>>{};
+  final ordered = <SheetSection>[];
+  final _numbers = <String, String>{'': ''};
+
+  String fullNumber(String id) => _numbers[id] ?? (throw invalid);
+  String prefix(String id) => id.isEmpty ? '' : '${fullNumber(id)}$separator';
+  String localNumber(Sheet sheet) {
+    final head = prefix(sheet.sectionId);
+    return sheet.number.startsWith(head)
+        ? sheet.number.substring(head.length)
+        : sheet.number;
+  }
+
+  String nextSectionNumber(String parent) {
+    final used = {
+      for (final section in children[parent] ?? const <SheetSection>[])
+        section.number,
+    };
+    var i = 1;
+    while (used.contains('$i')) {
+      i++;
+    }
+    return '$i';
+  }
+}
+
 String _parentNumber(String number) =>
     number.replaceFirst(RegExp(r'\.(?:[0-9]+|[a-z]+)$'), '');
 
+bool _sameScope(Sheet page, Sheet template) =>
+    page.sectionId == template.sectionId &&
+    page.structure.key == template.structure.key &&
+    referenceKey(page.documentCode) == referenceKey(template.documentCode);
+
 Sheet lastInSheetFamily(EcadProject project, Sheet template) {
-  final parent = _parentNumber(template.number);
+  final tree = SectionTree(project.sections, project.pageSeparator);
+  final parent = _parentNumber(tree.localNumber(template));
   return project.pages.lastWhere(
-    (page) =>
-        page.structure.key == template.structure.key &&
-        referenceKey(page.documentCode) ==
-            referenceKey(template.documentCode) &&
-        _parentNumber(page.number) == parent,
+    (p) =>
+        _sameScope(p, template) && _parentNumber(tree.localNumber(p)) == parent,
   );
+}
+
+String _letters(int index) {
+  var value = '';
+  while (index > 0) {
+    index--;
+    value = String.fromCharCode(97 + index % 26) + value;
+    index ~/= 26;
+  }
+  return value;
 }
 
 String nextPageNumber(
@@ -271,21 +392,24 @@ String nextPageNumber(
   Sheet template, {
   bool subpage = false,
 }) {
-  final prefix = subpage ? '${_parentNumber(template.number)}.' : '';
-  final keys = project.pages.map(pageDesignationKey).toSet();
-  final fullDesignations = {
-    for (final page in project.pages) referenceKey(fullPageDesignation(page)),
+  final tree = SectionTree(project.sections, project.pageSeparator);
+  final section = tree.prefix(template.sectionId);
+  final prefix =
+      subpage
+          ? '$section${_parentNumber(tree.localNumber(template))}.'
+          : section;
+  final full = {
+    for (final p in project.pages) referenceKey(fullPageDesignation(p)),
   };
-  final start = RegExp(r'^([0-9]+)');
+  final numeric = RegExp(r'^[0-9]+');
   var next = BigInt.one;
-  var width = subpage ? 1 : 2;
+  var width = subpage || section.isNotEmpty ? 1 : 2;
+  final letters = subpage && project.sections.isNotEmpty;
   for (final page in project.pages) {
-    if (page.structure.key != template.structure.key ||
-        referenceKey(page.documentCode) !=
-            referenceKey(template.documentCode) ||
-        !page.number.startsWith(prefix))
+    if (!_sameScope(page, template) || !page.number.startsWith(prefix))
       continue;
-    final digits = start.firstMatch(page.number.substring(prefix.length))?[1];
+    final suffix = page.number.substring(prefix.length);
+    final digits = numeric.stringMatch(suffix);
     if (digits == null) continue;
     final value = BigInt.parse(digits);
     if (value >= next && value < (BigInt.one << 64) - BigInt.one) {
@@ -293,17 +417,14 @@ String nextPageNumber(
       width = digits.length;
     }
   }
-  for (; ; next += BigInt.one) {
-    final number = prefix + next.toString().padLeft(width, '0');
-    if (number.length > 32) {
+  for (var i = 1; ; i++, next += BigInt.one) {
+    final number =
+        prefix + (letters ? _letters(i) : next.toString().padLeft(width, '0'));
+    if (number.length > 32)
       throw const EcadException(Msg.pageNumberTooLong, code: 'limit_exceeded');
-    }
-    final candidate = template.copyWith(number: number);
-    if (!keys.contains(pageDesignationKey(candidate)) &&
-        !fullDesignations.contains(
-          referenceKey(fullPageDesignation(candidate)),
-        )) {
+    if (!full.contains(
+      referenceKey(fullPageDesignation(template, number: number)),
+    ))
       return number;
-    }
   }
 }

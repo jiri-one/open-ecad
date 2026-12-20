@@ -141,6 +141,8 @@ the repository root.
 | Widget `test/project_export_navigation_test.dart`, `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/tests.rs` | Placed and rotated text with matching link rectangles |
 | Widget `test/sheet_commands_test.dart` | `openecraft/src/app/commands_ui/tests.rs`, `openecraft/src/app/tests.rs`, `crates/openecraft-session/src/session/tests.rs` | Named sheet edits, undo and redo, rejected commands, locked sheets and active tabs |
 | Widget `test/sheet_commands_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/engine_object.rs`, `crates/openecraft-analysis/tests/it/design_crate/ops.rs`, `crates/openecraft-canvas/src/editor/tests.rs` | Object IDs, sheet copies, subpage order and clearing the current tool |
+| `test/sheet_sections_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/sections.rs`, `crates/openecraft-core/src/numbering/tests.rs`, `crates/openecraft-api/src/builtin/pages/tests.rs` | Section prefixes, parents, separators, renumbering, imported numbers and command replay |
+| Widget `test/sheet_organization_test.dart` | `openecraft/src/app/page_dnd/tests.rs`, `cli/src/tools/pages/tests.rs` | Moving sheets between sections and creating pages in a numbered hierarchy |
 
 ```text
 MIT License

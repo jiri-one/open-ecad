@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../app/workspace_controller.dart';
 import 'sheet_settings.dart';
+import 'sheet_organization.dart';
 import 'frame_settings.dart';
 import 'frame_settings_draft.dart';
 
@@ -54,6 +55,12 @@ class SheetContextMenu extends StatelessWidget {
         enabled: !sheet.locked && controller.project.pages.length > 1,
         child: Text(l10n.moveSheet),
       ),
+      if (controller.project.sections.isNotEmpty)
+        PopupMenuItem(
+          value: 'section',
+          enabled: !sheet.locked,
+          child: Text(l10n.moveToSection),
+        ),
       PopupMenuItem(
         value: 'lock',
         child: Text(sheet.locked ? l10n.unlockSheet : l10n.sheetLocked),
@@ -89,6 +96,10 @@ class SheetContextMenu extends StatelessWidget {
         controller.project.sheetById(sheet.id) == null ||
         (workspace != null &&
             workspace!.document(controller.documentSessionId) != controller)) {
+      return;
+    }
+    if (action == 'section') {
+      chooseSection(context, controller, sheet: sheet);
       return;
     }
     if (action == 'move') {

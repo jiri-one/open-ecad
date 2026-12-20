@@ -198,6 +198,23 @@ class _Validation {
     id(project.id);
     try {
       yield* validateFrameSteps(project);
+      for (final section in project.sections) {
+        id(section.id);
+      }
+      final tree = SectionTree(project.sections, project.pageSeparator);
+      for (final sheet in project.pages) {
+        if (sheet.sectionId.isEmpty) continue;
+        final prefix = tree.prefix(sheet.sectionId);
+        if (!sheet.locked &&
+            (!sheet.number.startsWith(prefix) ||
+                sheet.number.length == prefix.length)) {
+          add(
+            'invalid_section_number',
+            Msg.invalidSectionNumber,
+            sheetId: sheet.id,
+          );
+        }
+      }
     } on EcadException catch (error) {
       add(error.code, error.text);
     }

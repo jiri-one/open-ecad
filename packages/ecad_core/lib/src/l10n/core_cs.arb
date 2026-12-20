@@ -508,5 +508,11 @@
   "continuationMissingOutgoing": "Na předchozím listu řetězu chybí odchozí značka.",
   "invalidWireCrossSection": "Průřez vodiče musí být kladná konečná hodnota v mezích dokumentu.",
   "lockedSheetEdit": "Před úpravou nebo smazáním list odemkněte.",
-  "pageNumberTooLong": "Další číslo listu je příliš dlouhé. Nejdřív listy přečíslujte."
+  "pageNumberTooLong": "Další číslo listu je příliš dlouhé. Nejdřív listy přečíslujte.",
+  "invalidSheetSection": "Zadejte jedinečné číslo sekce z písmen nebo číslic a platnou nadřazenou sekci.",
+  "invalidPageSeparator": "Jako oddělovač použijte tečku, pomlčku, podtržítko nebo žádný znak.",
+  "invalidSectionNumber": "Číslo listu musí začínat předponou sekce a obsahovat místní číslo.",
+  "invalidNumberingStep": "Počáteční číslo a krok musí být celá kladná čísla do 1 000 000.",
+  "schemaSheetSection": "sekce listů",
+  "schemaSheetPosition": "pořadí listu"
 }

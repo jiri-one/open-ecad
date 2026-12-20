@@ -463,6 +463,7 @@ class Sheet {
     required this.id,
     required this.name,
     this.locked = false,
+    this.sectionId = '',
     this.nameSource = SheetNameSource.custom,
     required this.number,
     this.structure = const StructureContext.empty(),
@@ -496,6 +497,7 @@ class Sheet {
   final String name;
   final SheetNameSource nameSource;
   final bool locked;
+  final String sectionId;
 
   Sheet _localized(String language) {
     if (nameSource == SheetNameSource.custom) return this;
@@ -587,6 +589,7 @@ class Sheet {
     String? name,
     SheetNameSource? nameSource,
     bool? locked,
+    String? sectionId,
     String? number,
     StructureContext? structure,
     String? documentCode,
@@ -611,6 +614,7 @@ class Sheet {
     id: id ?? this.id,
     name: name ?? this.name,
     locked: locked ?? this.locked,
+    sectionId: sectionId ?? this.sectionId,
     nameSource:
         nameSource ?? (name == null ? this.nameSource : SheetNameSource.custom),
     number: number ?? this.number,
@@ -663,6 +667,7 @@ class Sheet {
     'id': id,
     'name': name,
     if (locked) 'locked': true,
+    if (sectionId.isNotEmpty) 'sectionId': sectionId,
     if (nameSource != SheetNameSource.custom) 'nameSource': nameSource.name,
     'number': number,
     if (!structure.isEmpty) 'structure': structure.toJson(),
@@ -699,6 +704,7 @@ class Sheet {
         'name',
         'nameSource',
         'locked',
+        'sectionId',
         'number',
         'structure',
         'documentCode',
@@ -743,6 +749,7 @@ class Sheet {
       id: jsonString(map, 'id', max: 128),
       name: jsonString(map, 'name', max: 200),
       locked: jsonBool(map, 'locked', fallback: false),
+      sectionId: jsonString(map, 'sectionId', fallback: '', max: 128),
       nameSource:
           map.containsKey('nameSource')
               ? jsonEnum(map, 'nameSource', SheetNameSource.values)
@@ -867,6 +874,8 @@ class EcadProject {
     this.defaultFrame = const FrameChoice.template(FrameTemplates.builtinId),
     Map<String, String> documentFields = const {},
     required List<Sheet> pages,
+    List<SheetSection> sections = const [],
+    this.pageSeparator = '.',
     List<Article> articles = const [],
     List<Component> components = const [],
     this.continuationFormat = defaultContinuationFormat,
@@ -889,6 +898,7 @@ class EcadProject {
        components = List.unmodifiable(components),
        continuationLinks = List.unmodifiable(continuationLinks),
        mountingLayouts = List.unmodifiable(mountingLayouts),
+       sections = List.unmodifiable(sections),
        pages = List.unmodifiable(
          _documentPages(
            pages,
@@ -933,6 +943,8 @@ class EcadProject {
   FrameTemplate? frameTemplateById(String id) =>
       findById(frameTemplates, id, (t) => t.id);
   final List<Sheet> pages;
+  final List<SheetSection> sections;
+  final String pageSeparator;
   final List<Article> articles;
   final List<Component> components;
   final String continuationFormat;
@@ -965,6 +977,8 @@ class EcadProject {
     FrameChoice? defaultFrame,
     Map<String, String>? documentFields,
     List<Sheet>? pages,
+    List<SheetSection>? sections,
+    String? pageSeparator,
     List<Article>? articles,
     List<Component>? components,
     String? continuationFormat,
@@ -982,6 +996,8 @@ class EcadProject {
     defaultFrame: defaultFrame ?? this.defaultFrame,
     documentFields: documentFields ?? this.documentFields,
     pages: pages ?? this.pages,
+    sections: sections ?? this.sections,
+    pageSeparator: pageSeparator ?? this.pageSeparator,
     articles: articles ?? this.articles,
     components: components ?? this.components,
     continuationFormat: continuationFormat ?? this.continuationFormat,
@@ -1035,6 +1051,9 @@ class EcadProject {
     if (terminalStrips.isNotEmpty)
       'terminalStrips': terminalStrips.map((v) => v.toJson()).toList(),
     'mountingLayouts': mountingLayouts.map((v) => v.toJson()).toList(),
+    if (sections.isNotEmpty)
+      'sections': sections.map((s) => s.toJson()).toList(),
+    if (pageSeparator != '.') 'pageSeparator': pageSeparator,
     'pages': pages.map((p) => p.toJson()).toList(),
   };
 
@@ -1056,6 +1075,8 @@ class EcadProject {
         'defaultFrame',
         'documentFields',
         'pages',
+        'sections',
+        'pageSeparator',
         'articles',
         'components',
         'continuationFormat',
@@ -1260,6 +1281,14 @@ class EcadProject {
               ? decodeDocumentFields(map['documentFields'])
               : const {},
       pages: rawPages.map(Sheet.fromJson).toList(),
+      sections:
+          jsonList(
+            map,
+            'sections',
+            max: ProjectLimits.maxPages,
+            optional: true,
+          ).map(SheetSection.fromJson).toList(),
+      pageSeparator: jsonString(map, 'pageSeparator', max: 1, fallback: '.'),
       articles: rawArticles.map(Article.fromJson).toList(),
       components: rawComponents.map(Component.fromJson).toList(),
       continuationFormat: jsonString(

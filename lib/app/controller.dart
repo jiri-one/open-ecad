@@ -112,6 +112,7 @@ class EditorController extends ChangeNotifier {
       hasActiveGesture: () => viewport.hasActiveGesture,
     );
     activeSheetId = project.pages.first.id;
+    _documentOrder = project.sections.isNotEmpty;
     showGrid = project.pages.first.sourcePage == null;
     if (!_persistable || readOnly) _saveState = _SaveState.noChanges;
     diagnosticsVisible = readOnly;
@@ -1269,10 +1270,13 @@ class EditorController extends ChangeNotifier {
     String? name,
     bool formStarter = false,
     bool subpage = false,
+    String? sectionId,
   }) {
+    final template =
+        sectionId == null ? sheet : sheet.copyWith(sectionId: sectionId);
     String number;
     try {
-      number = nextPageNumber(project, sheet, subpage: subpage);
+      number = nextPageNumber(project, template, subpage: subpage);
     } on EcadException catch (error) {
       reportLocalized(() => error.message);
       return;
@@ -1289,6 +1293,7 @@ class EditorController extends ChangeNotifier {
               ? SheetNameSource.sheetType
               : SheetNameSource.custom,
       number: number,
+      sectionId: template.sectionId,
       structure: sheet.structure,
       documentCode: sheet.documentCode,
       type: type,
@@ -1610,8 +1615,9 @@ class EditorController extends ChangeNotifier {
           SetSheetLocked(id, !page.locked),
         ], () => l10n.sheetLockChanged) &&
         id == activeSheetId &&
-        !page.locked)
+        !page.locked) {
       cancelTool();
+    }
   }
 
   bool _insertSheet(
@@ -1621,12 +1627,23 @@ class EditorController extends ChangeNotifier {
     String? after,
   }) {
     final ids = project.pages.map((s) => s.id).toList();
-    final index = after == null ? ids.length : ids.indexOf(after) + 1;
+    var index = after == null ? ids.length : ids.indexOf(after) + 1;
+    if (after == null && project.sections.isNotEmpty) {
+      final order = [
+        '',
+        for (final section in SheetOrganizer(project).tree.ordered) section.id,
+      ];
+      final ranks = {for (final (i, id) in order.indexed) id: i};
+      final rank = ranks[page.sectionId]!;
+      final next = project.pages.indexWhere((p) => ranks[p.sectionId]! > rank);
+      if (next >= 0) index = next;
+    }
     if (!executeEdit([
       ...edits,
       if (index < ids.length) ReorderSheets(ids..insert(index, page.id)),
-    ], label))
+    ], label)) {
       return false;
+    }
     if (after != null) _documentOrder = true;
     setSheet(page.id);
     return true;
@@ -1653,18 +1670,35 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  bool moveSheet(String id, {String? before}) {
-    final ids = project.pages.map((s) => s.id).toList();
-    final index = ids.indexOf(id);
-    if (index < 0 || before == id || project.pages[index].locked) return false;
-    ids.removeAt(index);
-    final target = before == null ? ids.length : ids.indexOf(before);
-    if (target < 0 || target == index) return false;
-    ids.insert(target, id);
-    if (!executeEdit([ReorderSheets(ids)], () => l10n.sheetOrderChanged))
+  bool arrangeSheets(
+    ArrangeSheets Function(SheetOrganizer) build,
+    LocalizedText label,
+  ) {
+    try {
+      final command = build(SheetOrganizer(project));
+      if (!command.changes(project)) return false;
+      if (!executeEdit([command], label)) return false;
+      showDocumentOrder(true);
+      return true;
+    } on EcadException catch (error) {
+      reportLocalized(() => error.message);
       return false;
-    showDocumentOrder(true);
-    return true;
+    }
+  }
+
+  bool moveSheet(String id, {String? before, String? sectionId}) {
+    final source = project.sheetById(id);
+    if (source == null || before == id || source.locked) return false;
+    final target =
+        sectionId ??
+        (before == null
+            ? source.sectionId
+            : project.sheetById(before)?.sectionId);
+    if (target == null) return false;
+    return arrangeSheets(
+      (o) => o.movePage(id, target, before: before),
+      () => l10n.sheetOrderChanged,
+    );
   }
 
   void reorderSheet(int delta) {
@@ -2028,7 +2062,7 @@ class EditorController extends ChangeNotifier {
     activeSheetId = project.pages.first.id;
     _terminalStripId = null;
     selectedIds = {};
-    _documentOrder = false;
+    _documentOrder = project.sections.isNotEmpty;
     showGrid = project.pages.first.sourcePage == null;
     mode = CanvasMode.select;
     placingKind = null;

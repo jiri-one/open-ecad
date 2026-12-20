@@ -1054,6 +1054,12 @@ abstract final class Msg {
   static const invalidWireCrossSection = CoreText._('invalidWireCrossSection');
   static const lockedSheetEdit = CoreText._('lockedSheetEdit');
   static const pageNumberTooLong = CoreText._('pageNumberTooLong');
+  static const invalidSheetSection = CoreText._('invalidSheetSection');
+  static const invalidPageSeparator = CoreText._('invalidPageSeparator');
+  static const invalidSectionNumber = CoreText._('invalidSectionNumber');
+  static const invalidNumberingStep = CoreText._('invalidNumberingStep');
+  static const schemaSheetSection = CoreText._('schemaSheetSection');
+  static const schemaSheetPosition = CoreText._('schemaSheetPosition');
 }
 
 const _messages = {
@@ -1762,6 +1768,16 @@ const _messages = {
     'lockedSheetEdit': "Před úpravou nebo smazáním list odemkněte.",
     'pageNumberTooLong':
         "Další číslo listu je příliš dlouhé. Nejdřív listy přečíslujte.",
+    'invalidSheetSection':
+        "Zadejte jedinečné číslo sekce z písmen nebo číslic a platnou nadřazenou sekci.",
+    'invalidPageSeparator':
+        "Jako oddělovač použijte tečku, pomlčku, podtržítko nebo žádný znak.",
+    'invalidSectionNumber':
+        "Číslo listu musí začínat předponou sekce a obsahovat místní číslo.",
+    'invalidNumberingStep':
+        "Počáteční číslo a krok musí být celá kladná čísla do 1 000 000.",
+    'schemaSheetSection': "sekce listů",
+    'schemaSheetPosition': "pořadí listu",
   },
   'en': {
     'lockedDrawingLayer':
@@ -2464,6 +2480,15 @@ const _messages = {
     'lockedSheetEdit': "Unlock the sheet before editing or deleting it.",
     'pageNumberTooLong':
         "The next sheet number is too long. Renumber the sheets first.",
+    'invalidSheetSection':
+        "Provide a unique section number with letters or digits and a valid parent.",
+    'invalidPageSeparator': "Use a dot, dash, underscore or no separator.",
+    'invalidSectionNumber':
+        "The sheet number must start with the section prefix and include a local number.",
+    'invalidNumberingStep':
+        "The starting number and increment must be positive integers up to 1,000,000.",
+    'schemaSheetSection': "sheet section",
+    'schemaSheetPosition': "sheet position",
   },
 };
 const _symbols = {

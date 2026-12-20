@@ -1288,5 +1288,11 @@
   "continuationMissingOutgoing": "The previous sheet in the chain has no outgoing marker.",
   "invalidWireCrossSection": "Wire cross-section must be a positive, finite value within the document limits.",
   "lockedSheetEdit": "Unlock the sheet before editing or deleting it.",
-  "pageNumberTooLong": "The next sheet number is too long. Renumber the sheets first."
+  "pageNumberTooLong": "The next sheet number is too long. Renumber the sheets first.",
+  "invalidSheetSection": "Provide a unique section number with letters or digits and a valid parent.",
+  "invalidPageSeparator": "Use a dot, dash, underscore or no separator.",
+  "invalidSectionNumber": "The sheet number must start with the section prefix and include a local number.",
+  "invalidNumberingStep": "The starting number and increment must be positive integers up to 1,000,000.",
+  "schemaSheetSection": "sheet section",
+  "schemaSheetPosition": "sheet position"
 }
