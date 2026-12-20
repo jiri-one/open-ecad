@@ -48,20 +48,36 @@ class _GridRouter {
   static const _crossing = 60.0;
   static const _directions = [Vec2(0, -1), Vec2(1, 0), Vec2(0, 1), Vec2(-1, 0)];
 
-  List<Vec2>? route(Map<String, RouteBox> bodies) {
+  Iterable<List<Vec2>> routes(Map<String, RouteBox> bodies) sync* {
     final wire = corridor.wire;
-    final start = _lead(corridor.start, bodies[wire.from.ownerId]);
-    final end = _lead(corridor.end, bodies[wire.to.ownerId]);
-    for (final lead in [start, end]) {
-      for (var i = 1; i < lead.length; i++) {
-        final pass =
-            lead == start
-                ? corridor.check(lead[i - 1], lead[i], first: i == 1)
-                : corridor.check(lead[i], lead[i - 1], last: i == 1);
-        if (pass.hit != null) return null;
+    final starts =
+        _leads(corridor.start, bodies[wire.from.ownerId], true).iterator;
+    final ends = _leads(corridor.end, bodies[wire.to.ownerId], false).iterator;
+    final left = <List<Vec2>>[], right = <List<Vec2>>[];
+    while (budget.remaining > 0) {
+      final moreStarts = starts.moveNext(), moreEnds = ends.moveNext();
+      if (!moreStarts && !moreEnds) return;
+      if (moreStarts) left.add(starts.current);
+      if (moreEnds) right.add(ends.current);
+      if (left.isEmpty || right.isEmpty) return;
+      // Try the closest exits on both ends before extending either lead again.
+      for (final (start, end) in [
+        if (moreStarts)
+          for (final end in right) (left.last, end),
+        if (moreEnds)
+          for (final start in left)
+            if (!moreStarts || start != left.last) (start, right.last),
+      ]) {
+        if (budget.remaining <= 0) return;
+        budget.remaining--;
+        final path = _join(start, end);
+        if (path != null) yield path;
       }
     }
-    final via = wire.waypoints;
+  }
+
+  List<Vec2>? _join(List<Vec2> start, List<Vec2> end) {
+    final via = corridor.wire.waypoints;
     final first = _onLead(start, via);
     final last = via.length - _onLead(end, via.reversed);
     final anchors = [if (first < last) ...via.sublist(first, last), end.last];
@@ -105,9 +121,16 @@ class _GridRouter {
     return count;
   }
 
-  static List<Vec2> _lead(WireTerminal terminal, RouteBox? body) {
+  Iterable<List<Vec2>> _leads(
+    WireTerminal terminal,
+    RouteBox? body,
+    bool first,
+  ) sync* {
     final p = terminal.point, dir = terminal.direction;
-    if (dir == Vec2.zero) return [p];
+    if (dir == Vec2.zero) {
+      yield [p];
+      return;
+    }
     final vertical = dir.x == 0;
     final sign = vertical ? dir.y : dir.x;
     final origin = (vertical ? p.y : p.x) * sign;
@@ -124,9 +147,27 @@ class _GridRouter {
         ) *
         _grid *
         sign;
-    final exit = vertical ? Vec2(p.x, line) : Vec2(line, p.y);
-    final snapped = exit.snapped(_grid);
-    return [p, exit, if (snapped.distanceTo(exit) > _eps) snapped];
+    final base = vertical ? Vec2(p.x, line) : Vec2(line, p.y);
+    for (var extra = 0.0; extra <= 640; extra += _grid) {
+      final exit = base + dir * extra;
+      final pass =
+          first
+              ? corridor.check(p, exit, first: true)
+              : corridor.check(exit, p, last: true);
+      if (pass.hit != null) return;
+      final near = exit.snapped(_grid);
+      if (near.distanceTo(exit) <= _eps) {
+        yield [p, exit];
+        return;
+      }
+      final delta = exit - near;
+      final far = near + Vec2(delta.x.sign, delta.y.sign) * _grid;
+      for (final point in [near, far]) {
+        if (budget.remaining <= 0) return;
+        budget.remaining--;
+        if (corridor.check(exit, point).hit == null) yield [p, exit, point];
+      }
+    }
   }
 
   List<Vec2>? _leg(Vec2 from, Vec2 to, Vec2 heading, Vec2 exit) {
@@ -220,7 +261,6 @@ class _GridRouter {
     return null;
   }
 
-  // Off-grid anchors join the lattice within their containing cell.
   static Iterable<Vec2> _neighbours(Vec2 p, Vec2 goal) sync* {
     final d = goal - p;
     if (d.x.abs() < _grid && d.y.abs() < _grid) {

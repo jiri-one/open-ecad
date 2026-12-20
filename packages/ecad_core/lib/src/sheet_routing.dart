@@ -204,8 +204,7 @@ class SheetRouting {
 
   WireRoute _detour(_Corridor corridor, WireRoute simple) {
     final budget = _previewBudget ?? _Budget(16000);
-    final path = _GridRouter(corridor, budget).route(bodies);
-    if (path != null) {
+    for (final path in _GridRouter(corridor, budget).routes(bodies)) {
       final result = _verify(corridor, path);
       if (result.conflict == null) return result;
     }

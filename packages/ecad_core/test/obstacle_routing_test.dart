@@ -227,6 +227,53 @@ void main() {
     expect(path.last, const Vec2(496, 203));
   });
 
+  test('off-grid exits can turn away from a blocked nearest point', () {
+    final s = sheet([
+      ...row(y: 206),
+      barrier('near', const Vec2(125, 218)),
+      barrier('middle', const Vec2(250, 206)),
+    ]);
+    for (final (from, to) in [(a, b), (b, a)]) {
+      final engine = ProjectEngine(project(s))
+        ..execute([Connect(s.id, from: from, to: to)]);
+      final after = engine.project.pages.single;
+      final path = checked(after, after.wires.single);
+      expect(passes(path, const Vec2(120, 200)), isTrue);
+      expect(passes(path, const Vec2(120, 210)), isFalse);
+    }
+  });
+
+  test('a new crossing lets an existing off-grid wire extend its exit', () {
+    for (final old in [horizontal, horizontal.copyWith(from: b, to: a)]) {
+      final s = sheet(
+        [
+          ...row(y: 206),
+          block('c', const Vec2(120, 180), PortSide.bottom),
+          block('d', const Vec2(140, 260), PortSide.top),
+          barrier('middle', const Vec2(250, 206)),
+        ],
+        wires: [old],
+      );
+      expect(checked(s, old), contains(const Vec2(120, 206)));
+      final engine = ProjectEngine(project(s))
+        ..execute([Connect(s.id, from: c, to: d)]);
+      final after = engine.project.pages.single;
+      final path = checked(after, old);
+      final crossing = checked(after, after.wires.last);
+      const point = Vec2(120, 206);
+      expect(passes(crossing, point), isTrue);
+      expect(passes(path, point), isTrue);
+      expect(path, isNot(contains(point)));
+      expect(passes(path, const Vec2(130, 206)), isTrue);
+      expect(
+        validateProject(engine.project).where((d) => d.code == 'no_route'),
+        isEmpty,
+      );
+      final copy = Sheet.fromJson(jsonDecode(jsonEncode(after)));
+      expect(checked(copy, copy.wires.first), path);
+    }
+  });
+
   test(
     'replay preserves ID, ordered bends and the complete computed route',
     () {
