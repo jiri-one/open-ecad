@@ -269,112 +269,57 @@ class AssistantService {
       AssistantAction action = AssistantAction.none;
       final labels = <String>[];
       for (final raw in actions) {
-        if (raw is! Map<String, dynamic>) {
-          throw const FormatException('Operace musí být objekt JSON.');
+        final fields = AssistantActions.decode(raw);
+        final op = fields['op'] as String;
+        if (AssistantActions.standalone.contains(op)) {
+          if (actions.length != 1) {
+            throw const FormatException(
+              'Zpět, znovu a kontrolu zadávejte samostatně.',
+            );
+          }
+          action = AssistantAction.values.byName(op);
+          continue;
         }
-        final op = _string(raw, 'op', maxLength: 40);
         switch (op) {
           case 'connect':
-            _fields(raw, {'op', 'from', 'to', 'via'});
-            final via = raw.containsKey('via') ? raw['via'] : const [];
-            if (via is! List || via.length > ProjectLimits.maxWaypoints) {
-              throw const FormatException(
-                'Lomové body zadejte jako seznam bodů x, y.',
-              );
-            }
             builder.connect(
-              _string(raw, 'from', maxLength: 512),
-              _string(raw, 'to', maxLength: 512),
-              [for (final point in via) _point(point)],
+              fields['from'] as String,
+              fields['to'] as String,
+              fields['via'] as List<Vec2>? ?? const [],
             );
             labels.add('Propojit vývody');
           case 'insert_device':
           case 'insert_into_wire':
             final intoWire = op == 'insert_into_wire';
-            _fields(raw, {
-              if (intoWire) ...{'from', 'to'},
-              'op',
-              'kind',
-              'designation',
-              'x',
-              'y',
-              'rating',
-              'description',
-            });
-            final kindName = _string(raw, 'kind', maxLength: 30);
-            final kind = DeviceKind.values.where(
-              (kind) => kind.name == kindName,
-            );
-            if (kind.isEmpty) {
-              throw const FormatException('Neznámý typ přístroje.');
-            }
             Vec2? position;
-            if (raw.containsKey('x') || raw.containsKey('y')) {
-              position = Vec2(_coordinate(raw['x']), _coordinate(raw['y']));
+            if (fields['x'] case final double x) {
+              position = Vec2(x, fields['y'] as double);
               if (!intoWire) position = position.snapped(10);
             }
             builder.insert(
-              kind.first,
+              fields['kind'] as DeviceKind,
               target:
                   intoWire
-                      ? (
-                        _string(raw, 'from', maxLength: 512),
-                        _string(raw, 'to', maxLength: 512),
-                      )
+                      ? (fields['from'] as String, fields['to'] as String)
                       : null,
-              designation: _optionalString(raw, 'designation', maxLength: 32),
-              rating:
-                  _optionalString(
-                    raw,
-                    'rating',
-                    maxLength: 80,
-                    allowEmpty: true,
-                  ) ??
-                  '',
-              description:
-                  _optionalString(
-                    raw,
-                    'description',
-                    maxLength: 500,
-                    allowEmpty: true,
-                  ) ??
-                  '',
+              designation: fields['designation'] as String?,
+              rating: fields['rating'] as String? ?? '',
+              description: fields['description'] as String? ?? '',
               position: position,
             );
             labels.add(intoWire ? 'Vložit do vodiče' : 'Vložit přístroj');
           case 'motor_branch':
-            _fields(raw, {'op', 'rating'});
-            builder.motorBranch(
-              _optionalString(raw, 'rating', maxLength: 80, allowEmpty: true) ??
-                  '',
-            );
+            builder.motorBranch(fields['rating'] as String? ?? '');
             labels.add('Motorový vývod');
           case 'rename_selected':
-            _fields(raw, {'op', 'designation'});
-            builder.rename(_string(raw, 'designation', maxLength: 32));
+            builder.rename(fields['designation'] as String);
             labels.add('Přejmenovat přístroj');
           case 'duplicate_selected':
-            _fields(raw, {'op', 'count'});
-            final count = raw['count'] ?? 1;
-            if (count is! int || count < 1 || count > 20) {
-              throw const FormatException('Počet kopií musí být 1 až 20.');
-            }
-            builder.duplicate(count);
+            builder.duplicate(fields['count'] as int);
             labels.add('Duplikovat výběr');
           case 'delete_selected':
-            _fields(raw, {'op'});
             builder.delete();
             labels.add('Odstranit výběr');
-          case 'undo':
-          case 'redo':
-          case 'validate':
-            _fields(raw, {'op'});
-            if (actions.length != 1) {
-              throw const FormatException(
-                'Zpět, znovu a kontrolu zadávejte samostatně.',
-              );
-            }
-            action = AssistantAction.values.byName(op);
           default:
             throw FormatException('Nepodporovaná operace: $op.');
         }
@@ -535,55 +480,6 @@ class AssistantService {
       result = result.replaceAll(accented[i], plain[i]);
     }
     return result;
-  }
-
-  static void _fields(Map<String, dynamic> value, Set<String> allowed) {
-    if (value.keys.any((key) => !allowed.contains(key))) {
-      throw const FormatException('Operace obsahuje nepovolené položky.');
-    }
-  }
-
-  static String _string(
-    Map<String, dynamic> value,
-    String key, {
-    required int maxLength,
-  }) {
-    final result = value[key];
-    if (result is! String ||
-        result.trim().isEmpty ||
-        result.length > maxLength ||
-        result.contains(RegExp(r'[\x00-\x1f]'))) {
-      throw FormatException('Neplatná hodnota $key.');
-    }
-    return result.trim();
-  }
-
-  static String? _optionalString(
-    Map<String, dynamic> value,
-    String key, {
-    required int maxLength,
-    bool allowEmpty = false,
-  }) {
-    if (!value.containsKey(key)) return null;
-    if (allowEmpty && value[key] == '') return '';
-    return _string(value, key, maxLength: maxLength);
-  }
-
-  static Vec2 _point(Object? value) {
-    if (value is! Map<String, dynamic>) {
-      throw const FormatException('U každého lomového bodu uveďte x a y.');
-    }
-    _fields(value, {'x', 'y'});
-    return Vec2(_coordinate(value['x']), _coordinate(value['y']));
-  }
-
-  static double _coordinate(Object? value) {
-    if (value is! num || !value.isFinite || value.abs() > 10000) {
-      throw const FormatException(
-        'Souřadnice musí být konečné číslo v rozsahu ±10 000.',
-      );
-    }
-    return value.toDouble();
   }
 }
 

@@ -1,101 +1,166 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'input_fields.dart';
 import 'model.dart';
 
 abstract final class AssistantActions {
   static const maxActions = 20;
   static const maxCommands = 100;
-  static const _coordinate = {
-    'type': 'number',
-    'minimum': -10000,
-    'maximum': 10000,
-  };
-  static const _designation = {
-    'type': 'string',
-    'minLength': 1,
-    'maxLength': 32,
-  };
-  static const _rating = {'type': 'string', 'maxLength': 80};
-  static const _endpoint = {
-    'type': 'string',
-    'minLength': 1,
-    'maxLength': 512,
-    'description':
+  static const standalone = {'undo', 'redo', 'validate'};
+
+  static InputField _withMessage(
+    InputField field,
+    String Function(String) message,
+  ) => InputField(field.schema, (key, value) {
+    try {
+      return field.decode(key, value);
+    } on EcadException {
+      throw FormatException(message(key));
+    }
+  });
+
+  static InputField _text(
+    int max, {
+    bool allowEmpty = false,
+    String? description,
+  }) => _withMessage(
+    InputField.text(
+      max,
+      trim: true,
+      description: description,
+      pattern:
+          allowEmpty
+              ? RegExp(r'^$|[^\s\u0085\ufeff]')
+              : RegExp(r'[^\s\u0085\ufeff]'),
+      forbidden: RegExp(r'[\u0000-\u001f]'),
+    ),
+    (key) => 'Neplatná hodnota $key.',
+  );
+
+  static final _count = _withMessage(
+    InputField.integer(1, 20, fallback: 1),
+    (_) => 'Počet kopií musí být 1 až 20.',
+  );
+  static final _designation = _text(32);
+  static final _rating = _text(80, allowEmpty: true);
+  static final _endpoint = _text(
+    512,
+    description:
         'Port designation on the active sheet, e.g. -Q1:2, or a continuation label.',
-  };
+  );
+  static final _kinds = {for (final kind in DeviceKind.values) kind.name: kind};
+  static final _kind = InputField(
+    {'enum': _kinds.keys.toList()},
+    (_, value) =>
+        _kinds[value] ??
+        (throw const FormatException('Neznámý typ přístroje.')),
+  );
 
-  static Map<String, Object> _operation(
-    String name,
-    Map<String, Object> properties, [
-    List<String> required = const [],
-  ]) => {
-    'type': 'object',
-    'additionalProperties': false,
-    'properties': {
-      'op': {'const': name},
-      ...properties,
+  static const _extent = 10000;
+  static final _coordinate = InputField(
+    {'type': 'number', 'minimum': -_extent, 'maximum': _extent},
+    (_, value) {
+      if (value is! num ||
+          !value.isFinite ||
+          value < -_extent ||
+          value > _extent) {
+        throw const FormatException(
+          'Souřadnice musí být konečné číslo v rozsahu ±10 000.',
+        );
+      }
+      return value.toDouble();
     },
-    'required': ['op', ...required],
-  };
+  );
+  static final _point = InputObject(
+    required: {'x': _coordinate, 'y': _coordinate},
+  );
+  static final _via = InputField(
+    {
+      'type': 'array',
+      'maxItems': ProjectLimits.maxWaypoints,
+      'items': _point.schema,
+    },
+    (_, value) {
+      if (value is! List || value.length > ProjectLimits.maxWaypoints) {
+        throw const FormatException(
+          'Lomové body zadejte jako seznam bodů x, y.',
+        );
+      }
+      return value.map((point) {
+        final xy = _point.decode(point, 'via');
+        return Vec2(xy['x'] as double, xy['y'] as double);
+      }).toList();
+    },
+  );
 
-  static final schemas = {
+  static MapEntry<String, InputObject> _operation(
+    String name, {
+    Map<String, InputField> required = const {},
+    Map<String, InputField> optional = const {},
+    Map<String, List<String>> dependencies = const {},
+  }) => MapEntry(
+    name,
+    InputObject(
+      required: {
+        'op': InputField({'const': name}, (_, _) => name),
+        ...required,
+      },
+      optional: optional,
+      dependencies: dependencies,
+    ),
+  );
+
+  static final _operations = Map.fromEntries([
     for (final name in ['insert_device', 'insert_into_wire'])
-      name: {
-        ..._operation(
-          name,
-          {
-            'kind': {
-              'enum': DeviceKind.values.map((kind) => kind.name).toList(),
-            },
-            'designation': _designation,
-            'x': _coordinate,
-            'y': _coordinate,
-            'rating': _rating,
-            'description': {'type': 'string', 'maxLength': 500},
-            if (name == 'insert_into_wire') ...{
-              'from': _endpoint,
-              'to': _endpoint,
-            },
+      _operation(
+        name,
+        required: {
+          'kind': _kind,
+          if (name == 'insert_into_wire') ...{
+            'from': _endpoint,
+            'to': _endpoint,
           },
-          [
-            'kind',
-            if (name == 'insert_into_wire') ...['from', 'to'],
-          ],
-        ),
-        'dependentRequired': {
+        },
+        optional: {
+          'designation': _designation,
+          'x': _coordinate,
+          'y': _coordinate,
+          'rating': _rating,
+          'description': _text(500, allowEmpty: true),
+        },
+        dependencies: const {
           'x': ['y'],
           'y': ['x'],
         },
-      },
-    'connect': _operation(
+      ),
+    _operation(
       'connect',
-      {
-        'from': _endpoint,
-        'to': _endpoint,
-        'via': {
-          'type': 'array',
-          'maxItems': ProjectLimits.maxWaypoints,
-          'items': {
-            'type': 'object',
-            'properties': {'x': _coordinate, 'y': _coordinate},
-            'required': ['x', 'y'],
-            'additionalProperties': false,
-          },
-        },
-      },
-      ['from', 'to'],
+      required: {'from': _endpoint, 'to': _endpoint},
+      optional: {'via': _via},
     ),
-    'motor_branch': _operation('motor_branch', {'rating': _rating}),
-    'rename_selected': _operation(
-      'rename_selected',
-      {'designation': _designation},
-      ['designation'],
-    ),
-    'duplicate_selected': _operation('duplicate_selected', {
-      'count': {'type': 'integer', 'minimum': 1, 'maximum': 20, 'default': 1},
-    }),
-    for (final name in ['delete_selected', ...standalone])
-      name: _operation(name, {}),
-  };
+    _operation('motor_branch', optional: {'rating': _rating}),
+    _operation('rename_selected', required: {'designation': _designation}),
+    _operation('duplicate_selected', optional: {'count': _count}),
+    for (final name in ['delete_selected', ...standalone]) _operation(name),
+  ]);
 
-  static const standalone = {'undo', 'redo', 'validate'};
+  static final schemas = _operations.map(
+    (name, input) => MapEntry(name, input.schema),
+  );
+
+  static Map<String, Object> decode(Object? raw) {
+    if (raw is! Map<String, Object?>) {
+      throw const FormatException('Operace musí být objekt JSON.');
+    }
+    final name = raw['op'];
+    if (name is! String || !_operations.containsKey(name)) {
+      throw const FormatException('Nepodporovaná operace.');
+    }
+    try {
+      return _operations[name]!.decode(raw, name);
+    } on EcadException {
+      throw const FormatException(
+        'Operace obsahuje chybějící nebo nepovolené položky.',
+      );
+    }
+  }
 }
