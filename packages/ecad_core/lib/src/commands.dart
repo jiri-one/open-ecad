@@ -563,6 +563,25 @@ class WireMoveTarget {
   final List<Vec2> path, waypoints;
   final int segment;
   final String entryPort, exitPort;
+
+  bool matches(WireMoveTarget? other) {
+    bool samePoints(List<Vec2> a, List<Vec2> b) =>
+        a.length == b.length && a.indexed.every((p) => p.$2 == b[p.$1]);
+    return other != null &&
+        projectId == other.projectId &&
+        revision == other.revision &&
+        sheetId == other.sheetId &&
+        deviceId == other.deviceId &&
+        position == other.position &&
+        wireId == other.wireId &&
+        from == other.from &&
+        to == other.to &&
+        entryPort == other.entryPort &&
+        exitPort == other.exitPort &&
+        segment == other.segment &&
+        samePoints(path, other.path) &&
+        samePoints(waypoints, other.waypoints);
+  }
 }
 
 class MoveIntoWire extends EcadCommand {

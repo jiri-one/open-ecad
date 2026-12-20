@@ -104,20 +104,7 @@ class WireInsertion {
       target.deviceId,
       target.position,
     );
-    bool samePoints(List<Vec2> a, List<Vec2> b) =>
-        a.length == b.length && a.indexed.every((p) => p.$2 == b[p.$1]);
-    if (current == null ||
-        current.projectId != target.projectId ||
-        current.revision != target.revision ||
-        current.wireId != target.wireId ||
-        current.from != target.from ||
-        current.to != target.to ||
-        current.entryPort != target.entryPort ||
-        current.exitPort != target.exitPort ||
-        current.segment != target.segment ||
-        !samePoints(current.path, target.path) ||
-        !samePoints(current.waypoints, target.waypoints))
-      throw _stale;
+    if (!target.matches(current)) throw _stale;
     final sheet = project.sheetById(target.sheetId)!;
     final device = sheet
         .deviceById(target.deviceId)!

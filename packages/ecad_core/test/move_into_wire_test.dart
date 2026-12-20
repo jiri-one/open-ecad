@@ -151,6 +151,16 @@ void main() {
     expect(connected(result, _a, _b), isFalse);
   });
 
+  test('moving along the same segment needs fresh consent', () {
+    final base = _run();
+    final target = _move(base).target;
+    final nearby = _move(base, const Vec2(310, 240)).target;
+    expect(nearby.segment, target.segment);
+    expect(target.matches(nearby), isFalse);
+    expect(target.matches(null), isFalse);
+    expect(target.matches(_move(base).target), isTrue);
+  });
+
   test('a changed path, wire, segment or pole invalidates consent', () {
     final base = _run();
     final engine = ProjectEngine(base);
@@ -164,7 +174,7 @@ void main() {
           for (final p in cut.target.path) (p + const Vec2(0, 1)).toJson(),
         ],
       },
-      {'waypoints': []},
+      {'waypoints': <Object?>[]},
       {'segment': cut.target.segment + 1},
       {'entryPort': 'out'},
       {'exitPort': 'in'},
