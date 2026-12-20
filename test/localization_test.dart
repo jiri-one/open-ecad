@@ -4,12 +4,14 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/dialogs.dart';
 import 'package:open_ecad/app/theme.dart';
 import 'package:open_ecad/app/workspace.dart';
+import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/generated/app_localizations.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/assistant_service.dart';
@@ -21,7 +23,11 @@ import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/project_storage.dart'
     show projectStorageToken;
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/widgets/assistant_panel.dart';
 import 'package:open_ecad/widgets/frame_settings.dart';
+import 'package:open_ecad/widgets/project_panel.dart';
+import 'package:open_ecad/widgets/properties_panel.dart';
+import 'package:open_ecad/widgets/workspace_panels.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'tooltip_finder.dart';
@@ -297,6 +303,105 @@ void main() {
       throwsA(isA<EcadException>()),
     );
   });
+
+  testWidgets(
+    'changing language keeps drafts, panels, tabs and the canvas view',
+    (tester) async {
+      Languages.current = 'cs';
+      SharedPreferences.setMockInitialValues({
+        InterfacePreferences.languageKey: 'cs',
+      });
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final project = DemoProject.create(language: 'en');
+      final app = EditorController(
+        initialProject: project,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(OpenEcadApp(controller: app));
+      await tester.pumpAndSettle();
+      final workspace =
+          tester
+              .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+              .workspace!;
+      workspace.openSheet(app, project.pages[1].id);
+      workspace.openSheet(app, project.pages.first.id);
+      final tabs = workspace.tabs;
+      final active = workspace.activeTab;
+      expect(tabs, hasLength(2));
+      final selected = app.sheet.devices.first.id;
+      app.select({selected});
+      app.viewport.reset();
+      app.viewport.zoomIn();
+      await tester.pumpAndSettle();
+      final before = app.viewport.worldViewport!;
+      final drag = await tester.startGesture(
+        tester.getCenter(find.byType(SchematicCanvas)),
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await drag.moveBy(const Offset(63, 45));
+      await drag.up();
+      await tester.pumpAndSettle();
+      final viewport = app.viewport.worldViewport!;
+      final zoom = app.viewport.zoom;
+      expect(viewport.center, isNot(before.center));
+      expect(zoom, closeTo(1.2, 1e-6));
+      await tester.tap(find.text(l10n.symbols));
+      await tester.pumpAndSettle();
+      Finder fields(Type panel) => find.descendant(
+        of: find.byType(panel),
+        matching: find.byType(TextField),
+      );
+      String value(Finder field) =>
+          tester.widget<TextField>(field).controller!.text;
+      final search = fields(ProjectPanel);
+      final prompt = fields(AssistantPanel);
+      const draft = 'Přidej motorový vývod';
+      await tester.enterText(search, 'fuse');
+      await tester.pumpAndSettle();
+      await tester.enterText(prompt, draft);
+      await _changeInterfaceLanguage(tester, 'en');
+      expect(value(prompt), draft);
+      expect(value(search), 'fuse');
+      expect(
+        tester.widget<TextField>(search).decoration!.hintText,
+        l10n.findSymbol,
+      );
+      expect(find.text(l10n.symbols), findsOneWidget);
+      expect(app.sidePanel, SidePanel.assistant);
+      expect(app.viewport.zoom, zoom);
+      expect(app.viewport.worldViewport, viewport);
+      expect(app.selectedIds, {selected});
+      expect(workspace.tabs, tabs);
+      expect(workspace.activeTab, active);
+      await tester.tap(findTooltip(l10n.showProjectAndLibrary));
+      await tester.tap(findTooltip(l10n.showProperties));
+      await tester.pumpAndSettle();
+      final description = fields(PropertiesPanel).at(1);
+      await tester.enterText(description, 'New description');
+      final widerView = app.viewport.worldViewport;
+      await _changeInterfaceLanguage(tester, 'cs');
+      expect(value(description), 'New description');
+      expect(app.sidePanel, SidePanel.properties);
+      expect(
+        tester
+            .widget<WorkspacePanels>(find.byType(WorkspacePanels))
+            .showProject,
+        isFalse,
+      );
+      expect(app.viewport.worldViewport, widerView);
+      expect(app.selectedIds, {selected});
+      expect(app.project, same(project));
+      expect(app.conversation, isEmpty);
+      app.setPanel(SidePanel.assistant);
+      await tester.pumpAndSettle();
+      expect(value(prompt), draft);
+    },
+  );
 
   for (final language in ['cs', 'en']) {
     final english = language == 'en';

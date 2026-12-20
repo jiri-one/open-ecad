@@ -137,7 +137,6 @@ class _OpenEcadAppState extends State<OpenEcadApp> with WindowListener {
                     ),
                   )
                   : EditorWorkspace(
-                    key: ValueKey(appLocale),
                     controller: workspace.active,
                     workspace: workspace,
                   ),
