@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace_controller.dart';
 import 'package:open_ecad/widgets/sheet_context_menu.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device_editing_feedback_test.dart' show MemoryPersistence;
@@ -96,7 +97,7 @@ void main() {
   for (final rightClick in [true, false]) {
     final entry = rightClick ? 'right-click row' : 'three-dot menu';
 
-    testWidgets('$entry has no reorder actions and dismissal changes nothing', (
+    testWidgets('$entry offers sheet commands and dismissal changes nothing', (
       tester,
     ) async {
       final workspace = await _mount(tester);
@@ -149,8 +150,8 @@ void main() {
 
       await _open(tester, rightClick: rightClick);
       expect(find.text('Otevřít list'), findsOneWidget);
-      expect(find.text('Posunout výše'), findsNothing);
-      expect(find.text('Posunout níže'), findsNothing);
+      expect(find.text(l10n.moveSheet), findsOneWidget);
+      expect(find.text(l10n.duplicateSheet), findsOneWidget);
       expectUnchanged();
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
@@ -158,6 +159,51 @@ void main() {
       expectUnchanged();
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('$entry moves and duplicates the requested sheet', (
+      tester,
+    ) async {
+      final workspace = await _mount(tester);
+      final foreground = workspace.active;
+      final doc = workspace.documents.last;
+      await _open(tester, rightClick: rightClick);
+      await tester.tap(find.text(l10n.moveSheet));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.endOfSheets));
+      await tester.pumpAndSettle();
+      expect(doc.project.pages.last.id, 'target');
+      expect(doc.undoHistory.single.label, l10n.sheetOrderChanged);
+      expect(workspace.active, same(foreground));
+      await _open(tester, rightClick: rightClick);
+      await tester.tap(find.text(l10n.duplicateSheet));
+      await tester.pumpAndSettle();
+      expect(workspace.active, same(doc));
+      expect(doc.project.pages.last.name, 'Background target');
+      expect(doc.sheet.number, '11');
+      expect(doc.undoHistory.first.label, l10n.sheetDuplicated);
+      expect(doc.undoHistory, hasLength(2));
+      expect(foreground.canUndo, isFalse);
+    });
+
+    testWidgets(
+      '$entry cannot confirm deletion of a sheet edited in the meantime',
+      (tester) async {
+        final workspace = await _mount(tester);
+        final doc = workspace.documents.last;
+        await _open(tester, rightClick: rightClick);
+        await tester.tap(find.text(l10n.deleteSheet));
+        await tester.pumpAndSettle();
+        doc.renameSheet('Changed');
+        final changed = doc.project;
+        await tester.tap(
+          find.widgetWithText(FilledButton, l10n.deleteSheetLabel),
+        );
+        await tester.pumpAndSettle();
+        expect(doc.project, same(changed));
+        expect(doc.sheet.name, 'Changed');
+        expect(doc.undoHistory, hasLength(1));
+      },
+    );
 
     for (final newTab in [false, true]) {
       testWidgets('$entry opens the clicked sheet (newTab=$newTab)', (

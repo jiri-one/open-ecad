@@ -45,13 +45,13 @@ void main() {
           Sheet(
             id: 'other',
             name: 'Other',
-            number: '01/01',
+            number: '01/04',
             structure: StructureContext(locationPath: ['TEST']),
           ),
         ],
       );
       requireValidProject(project);
-      expect(nextPageNumber(project, project.pages.first), '02');
+      expect(nextPageNumber(project, project.pages.first), '05');
       expect(project.pages.first.structure.locationPath, ['TEST/01']);
     },
   );

@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:test/test.dart';
+
+void main() {
+  const section = SheetSection(id: 's', name: 'Supply', number: '1');
+  const profile = SheetProfile(
+    id: 'draft',
+    name: 'Draft',
+    base: SheetType.multiLine,
+    analysed: false,
+  );
+  final page = Sheet(id: 'p', name: 'Page', number: '1.1');
+  final base = EcadProject(
+    id: 'book',
+    name: 'Book',
+    pages: [page],
+    sections: const [section],
+    sheetProfiles: const [profile],
+  );
+  final attachment = SheetDocument('spec.txt', utf8.encode('A'));
+  final form = page.copyWith(
+    type: SheetType.form,
+    document: attachment,
+    graphics: [attachment.caption('note')],
+  );
+  final template = SheetTemplates.capture(base, page, 'Page template');
+  void check(
+    String field,
+    EcadCommand command,
+    EcadProject expected, {
+    EcadProject? initial,
+  }) {
+    test('changing only $field records one reversible edit', () {
+      final original = initial ?? base;
+      final engine = ProjectEngine(original);
+      expect(original.sameContent(expected), isFalse);
+      engine.execute([command], label: field);
+      expect(engine.undoHistory.single.label, field);
+      expect(engine.project.revision, 1);
+      expect(engine.project.toJson(), expected.copyWith(revision: 1).toJson());
+      final restored = EcadProject.fromJson(
+        jsonDecode(jsonEncode(engine.project)),
+      );
+      expect(restored.sameContent(expected), isTrue);
+      expect(engine.undo(), isTrue);
+      expect(engine.project.sameContent(original), isTrue);
+      expect(engine.redo(), isTrue);
+      expect(engine.project.sameContent(expected), isTrue);
+    });
+  }
+
+  check(
+    'locked',
+    SetSheetLocked(page.id, true),
+    base.copyWith(pages: [page.copyWith(locked: true)]),
+  );
+  check(
+    'sectionId',
+    SheetOrganizer(base).movePage(page.id, 's'),
+    base.copyWith(pages: [page.copyWith(sectionId: 's')]),
+  );
+  check(
+    'profileId',
+    AssignSheetProfile(page.id, profile.id),
+    base.copyWith(pages: [page.copyWith(profileId: profile.id)]),
+  );
+  final changed = form.copyWith(
+    document: SheetDocument('spec.txt', utf8.encode('B')),
+  );
+  check(
+    'document',
+    UpdateSheet(changed),
+    base.copyWith(pages: [changed]),
+    initial: base.copyWith(pages: [form]),
+  );
+  final renamed = section.copyWith(name: 'New name');
+  check(
+    'sections',
+    SheetOrganizer(base).setSection(renamed),
+    base.copyWith(sections: [renamed]),
+  );
+  check(
+    'pageSeparator',
+    SheetOrganizer(base).setSeparator('-'),
+    base.copyWith(pageSeparator: '-'),
+  );
+  check(
+    'sheetProfiles',
+    const DefineSheetProfile(profile),
+    base,
+    initial: base.copyWith(sheetProfiles: []),
+  );
+  check(
+    'sheetTemplates',
+    AddSheetTemplate(template),
+    base.copyWith(sheetTemplates: [template]),
+  );
+}

@@ -100,7 +100,27 @@ class ProjectEngine {
       return;
     }
     _checkRevisionLimit(1);
+    if (_project.pages.any((page) => page.locked)) {
+      final pages = {for (final page in candidate.pages) page.id: page};
+      final layouts = candidate.mountingLayouts.toSet();
+      final changedLayouts = {
+        for (final layout in _project.mountingLayouts)
+          if (!layouts.contains(layout)) layout.id,
+      };
+      for (final page in _project.pages) {
+        if (!page.locked) continue;
+        if (identical(page, pages[page.id]) &&
+            !changedLayouts.contains(page.mountingView?.layoutId))
+          continue;
+        if (commands case [
+          SetSheetLocked(:final sheetId),
+        ] when sheetId == page.id)
+          continue;
+        throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+      }
+    }
     requireValidProject(candidate);
+    requireProjectFileSize(candidate);
     validateCandidate?.call(candidate);
     checkSchematicChanges(
       _project,
@@ -152,6 +172,8 @@ class ProjectEngine {
     final revision = _project.revision + count;
     final boundary = source.length - count;
     final candidate = source[boundary].project.copyWith(revision: revision);
+    // A longer revision can push an otherwise unchanged snapshot over the limit.
+    requireProjectFileSize(candidate);
     final moved = <_HistoryEntry>[];
     var previous = _project;
     for (var index = source.length - 1; index >= boundary; index--) {
@@ -194,12 +216,16 @@ class _Draft {
   late final _links = _Items(_project.continuationLinks, (v) => v.id);
   late final _strips = _Items(_project.terminalStrips, (v) => v.id);
   late final _layouts = _Items(_project.mountingLayouts, (v) => v.id);
+  late final _profiles = _Items(_project.sheetProfiles, (v) => v.id);
+  late final _sheetTemplates = _Items(_project.sheetTemplates, (v) => v.id);
   late final _frameTemplates = _Items(_project.frameTemplates, (v) => v.id);
   String? _documentLanguage;
   String? _continuationFormat;
   FrameChoice? _defaultFrame;
   Map<String, String>? _documentFields;
   final List<Sheet> _pages;
+  List<SheetSection>? _sections;
+  String? _pageSeparator;
   final cornerCuts = <CornerCut>[];
   final wireSplits = <WireSplit>[];
   final explicitWires = <String, Wire>{};
@@ -212,6 +238,10 @@ class _Draft {
 
   EcadProject build(int revision) => _project.copyWith(
     name: _name,
+    sections: _sections,
+    pageSeparator: _pageSeparator,
+    sheetProfiles: _profiles.toList(),
+    sheetTemplates: _sheetTemplates.toList(),
     frameTemplates: _frameTemplates.toList(),
     defaultFrame: _defaultFrame,
     documentLanguage: _documentLanguage,
@@ -240,6 +270,26 @@ class _Draft {
 
   void apply(EcadCommand command) {
     switch (command) {
+      case DefineSheetProfile():
+        final profile = command.profile;
+        if (_profiles.contains(profile.id)) {
+          _replace(_profiles, profile, profile.id);
+        } else {
+          _add(_profiles, profile, profile.id);
+        }
+      case DeleteSheetProfile():
+        _remove(_profiles, command.profileId);
+        _flushSheets();
+        for (final (i, sheet) in _pages.indexed) {
+          if (sheet.profileId == command.profileId)
+            _pages[i] = sheet.copyWith(profileId: '');
+        }
+      case AssignSheetProfile():
+        _sheet(command.sheetId).profileId = command.profileId;
+      case AddSheetTemplate():
+        _add(_sheetTemplates, command.template, command.template.id);
+      case DeleteSheetTemplate():
+        _remove(_sheetTemplates, command.templateId);
       case AddFrameTemplate():
         _add(_frameTemplates, command.template, command.template.id);
       case UpdateFrameTemplate():
@@ -365,11 +415,31 @@ class _Draft {
           deferCrossings: batch,
         );
         _edited.remove(_pageIndex[command.sheet.id]);
+      case SetSheetLocked():
+        final draft = _sheet(command.sheetId);
+        draft.locked = command.locked;
+        final page = draft._sheet;
+        if (!command.locked && page.locked) {
+          draft.number = numberOnUnlock(_project, page);
+        }
       case DeleteSheet():
         _sheet(command.sheetId);
         _flushSheets();
         _pages.removeAt(_pageIndex[command.sheetId]!);
         _reindexSheets();
+      case ArrangeSheets():
+        _sections = command.sections;
+        _pageSeparator = command.separator;
+        apply(ReorderSheets([for (final row in command.order) row.id]));
+        for (final (i, row) in command.order.indexed) {
+          final page = _pages[i];
+          if (page.sectionId != row.sectionId || page.number != row.number) {
+            _pages[i] = page.copyWith(
+              sectionId: row.sectionId,
+              number: row.number,
+            );
+          }
+        }
       case ReorderSheets():
         if (command.ids.length != _pages.length ||
             command.ids.toSet().length != _pages.length ||
@@ -738,6 +808,7 @@ class _SheetDraft {
   final bool _batch;
   String? name;
   SheetType? type;
+  String? profileId;
   FrameChoice? frame;
   Map<String, String>? documentFields;
   _Items<Device>? _devices;
@@ -757,7 +828,13 @@ class _SheetDraft {
   _Items<DrawingElement> get graphics =>
       _graphics ??= _Items(_sheet.graphics, (graphic) => graphic.id);
 
+  bool? locked;
+  String? number;
+
   Sheet build() => _sheet.copyWith(
+    locked: locked,
+    profileId: profileId,
+    number: number,
     name: name,
     type: type,
     frame: frame,

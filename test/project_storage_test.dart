@@ -189,6 +189,25 @@ void main() {
   FileProjectStorage native() =>
       FileProjectStorage(directory: () async => directory);
 
+  test(
+    'a corrupt template header leaves the other local templates usable',
+    () async {
+      final persistence = ProjectPersistence(storage: native());
+      await persistence.saveTemplate(_project('Source'), 'Good');
+      await persistence.saveTemplate(_project('Source'), 'Broken');
+      final broken = (await persistence.listTemplates()).singleWhere(
+        (s) => s.name == 'Broken',
+      );
+      final file = File('${directory.path}/${broken.sessionId}.json');
+      await file.writeAsString('{broken');
+      final damaged = <String>[];
+      final saved = await persistence.listTemplates(onUnreadable: damaged.add);
+      expect(damaged, [broken.sessionId]);
+      expect((await persistence.loadTemplate(saved.single)).name, 'Good');
+      expect(await file.readAsString(), '{broken');
+    },
+  );
+
   for (final backend in ['native', 'preferences']) {
     ProjectStorage store() =>
         backend == 'native' ? native() : PreferencesProjectStorage();

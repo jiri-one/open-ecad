@@ -37,13 +37,21 @@ class ContinuationIndex {
   static final _cache = Expando<ContinuationIndex>();
   static final _order = Expando<List<ContinuationMarker>>();
   factory ContinuationIndex(EcadProject project) =>
-      _cache[project] ??= ContinuationIndex._(project);
+      _cache[project] ??= ContinuationIndex._(project, project.pages);
 
-  ContinuationIndex._(EcadProject project) {
+  // Drafts stay navigable but cannot supply a missing electrical counterpart.
+  factory ContinuationIndex.forAnalysis(EcadProject project) =>
+      project.pages.any(
+            (s) => s.continuations.isNotEmpty && !project.analyses(s),
+          )
+          ? ContinuationIndex._(project, project.pages.where(project.analyses))
+          : ContinuationIndex(project);
+
+  ContinuationIndex._(EcadProject project, Iterable<Sheet> sheets) {
     for (final link in project.continuationLinks) {
       _modes[link.id] = link.mode;
     }
-    for (final sheet in project.pages) {
+    for (final sheet in sheets) {
       final sorted =
           _order[sheet] ??= ([...sheet.continuations]..sort((a, b) {
             final x = a.position.x.compareTo(b.position.x);

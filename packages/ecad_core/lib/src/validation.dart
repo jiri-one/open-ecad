@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'catalog.dart';
+import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'resolver.dart';
@@ -198,6 +199,53 @@ class _Validation {
     id(project.id);
     try {
       yield* validateFrameSteps(project);
+      if (project.sheetTemplates.length > ProjectLimits.maxPages) {
+        add('limit_exceeded', Msg.invalidSheetTemplate);
+      }
+      final profileNames = <(SheetType, String)>{};
+      if (project.sheetProfiles.length > ProjectLimits.maxPages) {
+        add('limit_exceeded', Msg.invalidSheetProfile);
+      }
+      for (final profile in project.sheetProfiles) {
+        id(profile.id);
+        if (!text(profile.name, 200, required: true) ||
+            !profileNames.add((
+              profile.base,
+              profile.name.trim().toLowerCase(),
+            )) ||
+            SheetType.values.any(
+              (t) => t.name == profile.id && t != profile.base,
+            ) ||
+            (profile.analysed &&
+                (!profile.base.electrical || profile.graphicsOnly))) {
+          add('invalid_sheet_profile', Msg.invalidSheetProfile);
+        }
+      }
+      final names = <String>{};
+      for (final template in project.sheetTemplates) {
+        id(template.id);
+        if (!names.add(template.name.trim().toLowerCase())) {
+          add('duplicate_sheet_template', Msg.invalidSheetTemplate);
+        }
+        requireValidProject(template.content);
+      }
+      for (final section in project.sections) {
+        id(section.id);
+      }
+      final tree = SectionTree(project.sections, project.pageSeparator);
+      for (final sheet in project.pages) {
+        if (sheet.sectionId.isEmpty) continue;
+        final prefix = tree.prefix(sheet.sectionId);
+        if (!sheet.locked &&
+            (!sheet.number.startsWith(prefix) ||
+                sheet.number.length == prefix.length)) {
+          add(
+            'invalid_section_number',
+            Msg.invalidSectionNumber,
+            sheetId: sheet.id,
+          );
+        }
+      }
     } on EcadException catch (error) {
       add(error.code, error.text);
     }
@@ -358,7 +406,35 @@ class _Validation {
     var imageChars = 0;
     for (final sheet in project.pages) {
       yield null;
+      final profile = project.profileOf(sheet);
+      if ((sheet.profileId.isNotEmpty && profile == null) ||
+          (profile != null &&
+              (profile.base != sheet.type ||
+                  (profile.graphicsOnly &&
+                      (sheet.devices.isNotEmpty ||
+                          sheet.wires.isNotEmpty ||
+                          sheet.corners.isNotEmpty ||
+                          sheet.continuations.isNotEmpty))))) {
+        add(
+          'invalid_sheet_profile',
+          Msg.invalidSheetProfile,
+          sheetId: sheet.id,
+        );
+      }
       validateSheet(sheet);
+      if (sheet.document case final doc?) {
+        imageChars += doc.encodedLength;
+        if (sheet.type != SheetType.form ||
+            sheet.graphics.length != 1 ||
+            sheet.graphics.single.kind != DrawingKind.text ||
+            sheet.graphics.single.text != doc.name) {
+          add(
+            'invalid_sheet_document',
+            Msg.invalidSheetDocument,
+            sheetId: sheet.id,
+          );
+        }
+      }
       final number = pageDesignationKey(sheet);
       if (!numbers.add(number) ||
           !pageLabels.add(referenceKey(fullPageDesignation(sheet))))
@@ -813,8 +889,7 @@ class _Validation {
         Msg.sheetMetadataExceedsFormatLimits,
         sheetId: s.id,
       );
-    final electrical =
-        s.type == SheetType.multiLine || s.type == SheetType.singleLine;
+    final electrical = s.type.electrical;
     if ((!electrical &&
             (s.corners.isNotEmpty ||
                 s.devices.isNotEmpty ||
@@ -1099,10 +1174,11 @@ class _Validation {
 
   Iterable<void> connectivityWarnings() sync* {
     final firstDevice = <String, String>{};
-    final continuations = resolver.continuations;
+    final continuations = ContinuationIndex.forAnalysis(project);
     final wired = <String>{};
     final sheets = <_SheetWiring>[];
-    for (final sheet in project.pages) {
+    final analysed = project.pages.where(project.analyses);
+    for (final sheet in analysed) {
       final data = _SheetWiring.forSheet(sheet, resolver);
       sheets.add(data);
       wired.addAll(data.wired);
@@ -1115,7 +1191,7 @@ class _Validation {
       }
       yield null;
     }
-    for (final (i, sheet) in project.pages.indexed) {
+    for (final (i, sheet) in analysed.indexed) {
       final data = sheets[i];
       final routing = SheetRouting(sheet);
       for (final wire in sheet.wires) {

@@ -13,6 +13,24 @@ sealed class EcadCommand {
     void fields(Set<String> names) =>
         jsonObject(value, Msg.schemaCommand, allowed: {'type', ...names});
     switch (type) {
+      case 'defineSheetProfile':
+        fields({'profile'});
+        return DefineSheetProfile(SheetProfile.fromJson(map['profile']));
+      case 'deleteSheetProfile':
+        fields({'profileId'});
+        return DeleteSheetProfile(jsonString(map, 'profileId', max: 128));
+      case 'assignSheetProfile':
+        fields({'sheetId', 'profileId'});
+        return AssignSheetProfile(
+          sheetId(),
+          jsonString(map, 'profileId', max: 128),
+        );
+      case 'addSheetTemplate':
+        fields({'template'});
+        return AddSheetTemplate(SheetTemplate.fromJson(map['template']));
+      case 'deleteSheetTemplate':
+        fields({'templateId'});
+        return DeleteSheetTemplate(jsonString(map, 'templateId', max: 128));
       case 'addFrameTemplate':
         fields({'template'});
         return AddFrameTemplate(FrameTemplate.fromJson(map['template']));
@@ -143,9 +161,34 @@ sealed class EcadCommand {
       case 'updateWire':
         fields({'wire', 'sheetId'});
         return UpdateWire(sheetId(), Wire.fromJson(map['wire']));
+      case 'setSheetLocked':
+        fields({'sheetId', 'locked'});
+        return SetSheetLocked(sheetId(), jsonBool(map, 'locked'));
       case 'deleteSheet':
         fields({'sheetId'});
         return DeleteSheet(sheetId());
+      case 'arrangeSheets':
+        fields({'separator', 'sections', 'order'});
+        return ArrangeSheets(
+          jsonList(
+            map,
+            'sections',
+            max: ProjectLimits.maxPages,
+          ).map(SheetSection.fromJson),
+          jsonString(map, 'separator', max: 1),
+          jsonList(map, 'order', max: ProjectLimits.maxPages).map((value) {
+            final row = jsonObject(
+              value,
+              Msg.schemaSheetPosition,
+              allowed: const {'id', 'sectionId', 'number'},
+            );
+            return (
+              id: jsonString(row, 'id', max: 128),
+              sectionId: jsonString(row, 'sectionId', max: 128),
+              number: jsonString(row, 'number', max: 32),
+            );
+          }),
+        );
       case 'reorderSheets':
         fields({'ids'});
         return ReorderSheets(
@@ -1149,11 +1192,72 @@ class UpdateWire extends EcadCommand {
   };
 }
 
+class SetSheetLocked extends EcadCommand {
+  const SetSheetLocked(this.sheetId, this.locked);
+  final String sheetId;
+  final bool locked;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setSheetLocked',
+    'sheetId': sheetId,
+    'locked': locked,
+  };
+}
+
 class DeleteSheet extends EcadCommand {
   const DeleteSheet(this.sheetId);
   final String sheetId;
   @override
   Map<String, Object?> toJson() => {'type': 'deleteSheet', 'sheetId': sheetId};
+}
+
+typedef SheetPosition = ({String id, String sectionId, String number});
+
+class ArrangeSheets extends EcadCommand {
+  ArrangeSheets(
+    Iterable<SheetSection> sections,
+    this.separator,
+    Iterable<SheetPosition> order,
+  ) : sections = List.unmodifiable(sections),
+      order = List.unmodifiable(order);
+
+  final List<SheetSection> sections;
+  final String separator;
+  final List<SheetPosition> order;
+
+  bool changes(EcadProject project) {
+    if (separator != project.pageSeparator ||
+        order.length != project.pages.length ||
+        sections.length != project.sections.length)
+      return true;
+    for (final (i, row) in order.indexed) {
+      final page = project.pages[i];
+      if (row.id != page.id ||
+          row.sectionId != page.sectionId ||
+          row.number != page.number)
+        return true;
+    }
+    for (final (i, a) in sections.indexed) {
+      final b = project.sections[i];
+      if (a.id != b.id ||
+          a.number != b.number ||
+          a.name != b.name ||
+          a.parentId != b.parentId)
+        return true;
+    }
+    return false;
+  }
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'arrangeSheets',
+    'sections': [for (final s in sections) s.toJson()],
+    'separator': separator,
+    'order': [
+      for (final row in order)
+        {'id': row.id, 'sectionId': row.sectionId, 'number': row.number},
+    ],
+  };
 }
 
 class ReorderSheets extends EcadCommand {
@@ -1237,6 +1341,57 @@ class DeleteConnectionCorner extends EcadCommand {
     'type': 'deleteConnectionCorner',
     'sheetId': sheetId,
     'cornerId': cornerId,
+  };
+}
+
+class DefineSheetProfile extends EcadCommand {
+  const DefineSheetProfile(this.profile);
+  final SheetProfile profile;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'defineSheetProfile',
+    'profile': profile.toJson(),
+  };
+}
+
+class DeleteSheetProfile extends EcadCommand {
+  const DeleteSheetProfile(this.profileId);
+  final String profileId;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'deleteSheetProfile',
+    'profileId': profileId,
+  };
+}
+
+class AssignSheetProfile extends EcadCommand {
+  const AssignSheetProfile(this.sheetId, this.profileId);
+  final String sheetId, profileId;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'assignSheetProfile',
+    'profileId': profileId,
+    'sheetId': sheetId,
+  };
+}
+
+class AddSheetTemplate extends EcadCommand {
+  const AddSheetTemplate(this.template);
+  final SheetTemplate template;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'addSheetTemplate',
+    'template': template.toJson(),
+  };
+}
+
+class DeleteSheetTemplate extends EcadCommand {
+  const DeleteSheetTemplate(this.templateId);
+  final String templateId;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'deleteSheetTemplate',
+    'templateId': templateId,
   };
 }
 

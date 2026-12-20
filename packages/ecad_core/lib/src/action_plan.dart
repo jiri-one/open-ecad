@@ -457,7 +457,7 @@ class _CommandBuilder {
     final resolver = ProjectResolver(current);
     final a = resolver.endpointByDesignation(sheet.id, from);
     final b = resolver.endpointByDesignation(sheet.id, to);
-    final index = ConnectivityIndex.build(current);
+    final index = ConnectivityIndex.forEditing(current);
     final first = index.portNodes[a]!, second = index.portNodes[b]!;
     final left = _describeNet(index, resolver, first);
     if (index.connected(first, second)) {

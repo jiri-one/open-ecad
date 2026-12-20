@@ -364,6 +364,37 @@ void main() {
     },
   );
 
+  test('drafts protect their wiring and sheet lock during replacement', () {
+    final base = _pair(manual: true);
+    const draft = SheetProfile(
+      id: 'draft',
+      name: 'Draft',
+      base: SheetType.multiLine,
+      analysed: false,
+    );
+    final sheet = base.pages.single.copyWith(profileId: draft.id);
+    final project = base.copyWith(sheetProfiles: [draft], pages: [sheet]);
+    final engine = ProjectEngine(project);
+    final replace = ReplaceSymbols('s', ['b'], DeviceKind.motor1TwoLeads);
+    expect(
+      () => engine.execute([UpdateSheet(sheet.copyWith(wires: [])), replace]),
+      _fails('net_split'),
+    );
+    expect(engine.project, same(project));
+    engine.execute([replace]);
+    final current = engine.project;
+    expect(ConnectivityIndex.build(current).wires, isEmpty);
+    expect(
+      ConnectivityIndex.forEditing(current).wires.single.to,
+      const TerminalRef(deviceId: 'b', portId: '1'),
+    );
+    engine.undo();
+    engine.execute([const SetSheetLocked('s', true)]);
+    final locked = engine.project;
+    expect(() => engine.execute([replace]), _fails('locked_sheet'));
+    expect(engine.project, same(locked));
+  });
+
   test('a manual lead follows a renamed port on a mirrored symbol', () {
     final base = _pair(manual: true);
     final original = base.pages.single;

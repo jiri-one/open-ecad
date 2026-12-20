@@ -1299,7 +1299,8 @@ FrameLayout bindFrame(
     'sheet.number': sheet.number,
     'sheet.designation': fullPageDesignation(sheet),
     'sheet.documentCode': sheet.documentCode,
-    'sheet.type': sheet.type.title.render(project.documentLanguage),
+    'sheet.type':
+        project.profileOf(sheet)?.name ?? sheet.type.title.render(language),
     'page.number': pageContext.number,
     'page.index': '${pageContext.documentIndex}',
     'page.count': '${pageContext.documentCount}',

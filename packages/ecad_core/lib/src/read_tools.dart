@@ -574,6 +574,7 @@ class ProjectReadTools {
     Set<ElectricalNode>? net,
   }) sync* {
     for (final sheet in sheets) {
+      if (net != null && !project.analyses(sheet)) continue;
       for (final device in sheet.devices) {
         final designation = _designation(device);
         for (final p in _resolver.ports(device)) {

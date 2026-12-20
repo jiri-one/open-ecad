@@ -87,6 +87,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.readOnly, isTrue);
     expect(find.text(l10n.missingSymbolsReadOnly), findsOneWidget);
+    await tester.tap(find.byTooltip(l10n.projectWithDetails(app.project.name)));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.attachSheetDocument), findsNothing);
+    expect(find.text(l10n.sheetTemplates), findsNothing);
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
+    final options = find.byTooltip(l10n.sheetProperties);
+    await tester.ensureVisible(options);
+    await tester.pumpAndSettle();
+    await tester.tap(options);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.openSheet), findsOneWidget);
+    expect(find.text(l10n.duplicateSheet), findsNothing);
+    expect(find.text(l10n.saveSheetTemplate), findsNothing);
+    await tester.tapAt(const Offset(2, 2));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.validateProject));
     await tester.pumpAndSettle();
     final issue = app.diagnostics.singleWhere(

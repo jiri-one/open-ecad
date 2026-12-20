@@ -14,8 +14,11 @@ import 'components.dart';
 import 'frame_settings.dart';
 import 'frame_settings_draft.dart';
 import 'sheet_context_menu.dart';
+import 'sheet_document_files.dart';
+import 'sheet_organization.dart';
 import 'sheet_filter.dart';
 import 'sheet_types.dart';
+import 'templates.dart';
 import 'structure_tree.dart';
 
 String _sheetTitle(Sheet sheet) =>
@@ -44,9 +47,15 @@ class _SheetTreeData {
   _TextMetrics? _metrics;
   Map<(String, double), double> _widths = {};
   double? _width;
+  bool? _documentOrder;
 
-  double width(_TextMetrics metrics) {
-    if (_metrics == metrics && _width != null) return _width!;
+  double width(_TextMetrics metrics, bool documentOrder) {
+    if (_metrics == metrics &&
+        _documentOrder == documentOrder &&
+        _width != null) {
+      return _width!;
+    }
+    _documentOrder = documentOrder;
     final previous =
         _metrics == metrics ? _widths : <(String, double), double>{};
     final measured = <(String, double), double>{};
@@ -68,16 +77,29 @@ class _SheetTreeData {
     }
 
     var width = measure('${_singleLine(project.name)} ●', 14) + 92;
+    final indents = <String, double>{'': structureTreeIndent};
+    if (documentOrder && project.sections.isNotEmpty) {
+      final tree = SectionTree(project.sections, project.pageSeparator);
+      for (final section in tree.ordered) {
+        final indent = indents[section.parentId]! + DocumentSheets.indent;
+        indents[section.id] = indent;
+        width = math.max(
+          width,
+          measure(sectionTitle(tree, section), 14) + indent + 100,
+        );
+      }
+    }
     for (final sheet in items) {
-      final depth = sheet.structure.paths.fold(
-        0,
-        (sum, path) => sum + path.length,
-      );
+      final indent =
+          documentOrder
+              ? indents[sheet.sectionId]! + DocumentSheets.handleWidth
+              : sheet.structure.paths.fold(
+                structureTreeIndent,
+                (sum, path) => sum + path.length * structureTreeIndent,
+              );
       width = math.max(
         width,
-        measure(_singleLine(_sheetTitle(sheet)), 13) +
-            (depth + 1) * structureTreeIndent +
-            100,
+        measure(_singleLine(_sheetTitle(sheet)), 13) + indent + 100,
       );
     }
     painter.dispose();
@@ -190,7 +212,17 @@ class _SheetNavigatorState extends State<SheetNavigator> {
               tooltip: l10n.projectWithDetails(doc.project.name),
               onSelected: (action) {
                 if (!(menuGuard?.current ?? false)) return;
-                if (action == 'frame') {
+                if (action == 'order') {
+                  doc.showDocumentOrder(!doc.documentOrder);
+                } else if (action == 'attach') {
+                  pickSheetDocument(doc, widget.workspace);
+                } else if (action == 'templates') {
+                  sheetTemplatesDialog(context, doc, widget.workspace);
+                } else if (action == 'section') {
+                  editSection(context, doc);
+                } else if (action == 'numbering') {
+                  editSheetNumbering(context, doc);
+                } else if (action == 'frame') {
                   editFrameSettings(context, doc);
                 } else {
                   widget.onCloseProject?.call(doc);
@@ -199,9 +231,35 @@ class _SheetNavigatorState extends State<SheetNavigator> {
               itemBuilder:
                   (_) => [
                     PopupMenuItem(
-                      value: 'frame',
-                      child: Text(l10n.projectFramesAndFieldsLabel),
+                      value: 'order',
+                      child: Text(
+                        doc.documentOrder
+                            ? l10n.sheetStructureOrder
+                            : l10n.sheetOrder,
+                      ),
                     ),
+                    if (!doc.readOnly) ...[
+                      PopupMenuItem(
+                        value: 'attach',
+                        child: Text(l10n.attachSheetDocument),
+                      ),
+                      PopupMenuItem(
+                        value: 'templates',
+                        child: Text(l10n.sheetTemplates),
+                      ),
+                      PopupMenuItem(
+                        value: 'section',
+                        child: Text(l10n.newSheetSection),
+                      ),
+                      PopupMenuItem(
+                        value: 'numbering',
+                        child: Text(l10n.sheetNumbers),
+                      ),
+                      PopupMenuItem(
+                        value: 'frame',
+                        child: Text(l10n.projectFramesAndFieldsLabel),
+                      ),
+                    ],
                     PopupMenuItem(
                       value: 'close',
                       child: Text(l10n.closeProject),
@@ -233,8 +291,11 @@ class _SheetNavigatorState extends State<SheetNavigator> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 12),
       selected: doc == widget.controller && sheet.id == doc.activeSheetId,
       leading: Tooltip(
-        message: sheet.type.label,
-        child: Icon(sheetTypeIcon(sheet.type), size: 16),
+        message: doc.project.typeLabel(sheet),
+        child: Icon(
+          sheet.locked ? Icons.lock_outline : sheetTypeIcon(sheet.type),
+          size: 16,
+        ),
       ),
       title: Tooltip(
         message: _sheetTitle(sheet),
@@ -287,7 +348,10 @@ class _SheetNavigatorState extends State<SheetNavigator> {
       builder: (context, bounds) {
         var width = bounds.maxWidth;
         for (final doc in docs) {
-          width = math.max(width, _items(doc, filter).width(metrics));
+          width = math.max(
+            width,
+            _items(doc, filter).width(metrics, doc.documentOrder),
+          );
         }
         final overflow = width > bounds.maxWidth + .5;
         final footer = overflow ? 12.0 : 0.0;
@@ -330,7 +394,10 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                                 l10n.openProjects,
                                 trailing: IconButton(
                                   tooltip: l10n.addSheetLabel,
-                                  onPressed: widget.onAddSheet,
+                                  onPressed:
+                                      widget.controller.readOnly
+                                          ? null
+                                          : widget.onAddSheet,
                                   icon: const Icon(Icons.add, size: 18),
                                 ),
                               ),
@@ -354,37 +421,47 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                               padding: const EdgeInsets.only(
                                 left: structureTreeIndent,
                               ),
-                              sliver: StructureTree<Sheet>(
-                                key: PageStorageKey(
-                                  'sheet-tree/${doc.documentSessionId}',
-                                ),
-                                sliver: true,
-                                controlsWidth: math.max(
-                                  0,
-                                  bounds.maxWidth - structureTreeIndent,
-                                ),
-                                initialFirst:
-                                    widget.workspace?.sheetNavigationAspect(
-                                      doc,
-                                    ) ??
-                                    StructureAspect.function,
-                                items: _items(doc, filter).items,
-                                contextFor: _sheetStructure,
-                                keyFor: _sheetKey,
-                                compare: compareSheetDesignations,
-                                onFirstChanged:
-                                    (aspect) => widget.workspace
-                                        ?.setSheetNavigationAspect(doc, aspect),
-                                onRename:
-                                    (aspect, path) =>
-                                        renameStructureBranchDialog(
-                                          context,
-                                          doc,
-                                          aspect,
-                                          path,
+                              sliver:
+                                  doc.documentOrder
+                                      ? DocumentSheets(
+                                        doc: doc,
+                                        pages: _items(doc, filter).items,
+                                        filtered: filter.isActive,
+                                        row: (sheet) => _sheet(doc, sheet),
+                                      )
+                                      : StructureTree<Sheet>(
+                                        key: PageStorageKey(
+                                          'sheet-tree/${doc.documentSessionId}',
                                         ),
-                                leaf: (sheet) => _sheet(doc, sheet),
-                              ),
+                                        sliver: true,
+                                        controlsWidth: math.max(
+                                          0,
+                                          bounds.maxWidth - structureTreeIndent,
+                                        ),
+                                        initialFirst:
+                                            widget.workspace
+                                                ?.sheetNavigationAspect(doc) ??
+                                            StructureAspect.function,
+                                        items: _items(doc, filter).items,
+                                        contextFor: _sheetStructure,
+                                        keyFor: _sheetKey,
+                                        compare: compareSheetDesignations,
+                                        onFirstChanged:
+                                            (aspect) => widget.workspace
+                                                ?.setSheetNavigationAspect(
+                                                  doc,
+                                                  aspect,
+                                                ),
+                                        onRename:
+                                            (aspect, path) =>
+                                                renameStructureBranchDialog(
+                                                  context,
+                                                  doc,
+                                                  aspect,
+                                                  path,
+                                                ),
+                                        leaf: (sheet) => _sheet(doc, sheet),
+                                      ),
                             ),
                           if (_isExpanded(doc) &&
                               filter.isActive &&

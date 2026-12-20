@@ -115,10 +115,13 @@ class WorkspaceController extends ChangeNotifier {
 
   Sheet? adjacentSheet(int delta) {
     if (activeTab == null) return null;
-    final sheets = orderedSheets(
-      active.project.pages,
-      first: sheetNavigationAspect(active),
-    );
+    final sheets =
+        active.documentOrder
+            ? active.project.pages
+            : orderedSheets(
+              active.project.pages,
+              first: sheetNavigationAspect(active),
+            );
     final index = sheets.indexWhere((s) => s.id == active.activeSheetId);
     final target = index + delta;
     return index < 0 || target < 0 || target >= sheets.length
@@ -314,10 +317,12 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   EditorController _createDocument({
+    EcadProject? project,
     bool demo = false,
     ProjectImportService? importer,
   }) {
     final doc = EditorController(
+      initialProject: project,
       startEmpty: !demo,
       autosaveEnabled: false,
       persistence: active.persistence,
@@ -327,6 +332,19 @@ class WorkspaceController extends ChangeNotifier {
     doc.aiSettings = active.aiSettings;
     doc.useOllama = active.useOllama;
     return doc;
+  }
+
+  void createFromTemplate(
+    EcadProject template,
+    String name,
+    Map<String, String> values,
+  ) {
+    final project = ProjectTemplates.instantiate(
+      template,
+      name,
+      values: values,
+    );
+    add(_createDocument(project: project));
   }
 
   void create({bool demo = false}) => add(_createDocument(demo: demo));

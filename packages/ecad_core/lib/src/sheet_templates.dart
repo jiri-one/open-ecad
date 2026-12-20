@@ -1,13 +1,227 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:math' as math;
+import 'commands.dart';
+import 'schematic_selection.dart';
 import 'graphics.dart';
 import 'frame_graphics.dart';
 import 'model.dart';
 
-/// Ordinary editable graphics with generic captions; nothing is filled from
-/// or linked to the project data.
 abstract final class SheetTemplates {
-  /// Relative widths sum to 1.
+  static FrameChoice copyFrame(
+    EcadProject project,
+    Sheet sheet,
+    String Function(FrameTemplate) include,
+  ) {
+    final frame = resolveSheetFrame(project, sheet);
+    if (frame == null) return const FrameChoice.none();
+    final id = include(frame.template);
+    final title = frame.titleSource;
+    return FrameChoice.template(
+      id,
+      titles: FrameTitleSources({
+        if (title != null)
+          sheet.type: title.id == frame.template.id ? id : include(title),
+      }),
+      border: frame.border,
+      titleBlock: frame.titleBlock,
+      zones: frame.zones,
+    );
+  }
+
+  static SheetTemplate capture(EcadProject project, Sheet sheet, String name) {
+    final frames = <FrameTemplate>[];
+    final choice = copyFrame(project, sheet, (frame) {
+      frames.add(frame);
+      return frame.id;
+    });
+    final layout =
+        sheet.mountingView == null
+            ? null
+            : project.mountingLayoutById(sheet.mountingView!.layoutId);
+    final parts = {for (final c in project.components) c.id: c};
+    final ids = <String>{};
+    void include(String? id) {
+      while (id != null && ids.add(id)) {
+        id = parts[id]?.procurement.includedInComponentId;
+      }
+    }
+
+    for (final device in sheet.devices) {
+      include(device.componentId);
+    }
+    if (layout != null) {
+      include(layout.surfaceComponentId);
+      for (final item in layout.placements) {
+        include(item.componentId);
+      }
+    }
+    final components =
+        project.components.where((c) => ids.contains(c.id)).toList();
+    final articles = components.map((c) => c.articleId).toSet();
+    final strips = components.map((c) => c.terminal?.stripId).toSet();
+    final links = sheet.continuations.map((m) => m.linkId).toSet();
+    return SheetTemplate(
+      EcadProject(
+        id: newId('template'),
+        name: name.trim(),
+        documentLanguage: project.documentLanguage,
+        continuationFormat: project.continuationFormat,
+        sheetProfiles: [
+          if (project.profileOf(sheet) case final profile?) profile,
+        ],
+        defaultFrame: const FrameChoice.none(),
+        frameTemplates: frames,
+        pages: [
+          sheet.copyWith(
+            locked: false,
+            sectionId: '',
+            number: '1',
+            frame: choice,
+          ),
+        ],
+        components: components,
+        articles:
+            project.articles.where((a) => articles.contains(a.id)).toList(),
+        terminalStrips:
+            project.terminalStrips.where((s) => strips.contains(s.id)).toList(),
+        continuationLinks:
+            project.continuationLinks
+                .where((l) => links.contains(l.id))
+                .toList(),
+        mountingLayouts: [if (layout != null) layout],
+      ),
+    );
+  }
+
+  static String copyProfile(
+    EcadProject project,
+    SheetTemplate template,
+    List<EcadCommand> commands,
+  ) {
+    final source = template.sheet;
+    final saved = template.content.profileOf(source);
+    final current = project.profileOf(source);
+    if (saved == null && current == null) return '';
+    final base = source.type;
+    final analysed = template.content.analyses(source);
+    final graphicsOnly = saved?.graphicsOnly ?? false;
+    bool matches(SheetProfile p) =>
+        p.base == base &&
+        p.analysed == analysed &&
+        p.graphicsOnly == graphicsOnly;
+    final original =
+        saved?.name ?? base.title.render(template.content.documentLanguage);
+    if (current != null && matches(current) && current.name == original) {
+      return source.profileId;
+    }
+    final profiles = {
+      for (final p in project.sheetProfiles)
+        if (p.base == base) referenceKey(p.name): p,
+    };
+    var name = original;
+    for (var n = 2; ; n++) {
+      final existing = profiles[referenceKey(name)];
+      if (existing == null) break;
+      if (matches(existing)) return existing.id;
+      final suffix = ' ($n)';
+      name =
+          original.substring(
+            0,
+            math.min(200 - suffix.length, original.length),
+          ) +
+          suffix;
+    }
+    // Redefining a built-in ID would also change unrelated sheets in the target.
+    final id = newId('profile');
+    commands.add(
+      DefineSheetProfile(
+        SheetProfile(
+          id: id,
+          name: name,
+          base: base,
+          analysed: analysed,
+          graphicsOnly: graphicsOnly,
+        ),
+      ),
+    );
+    return id;
+  }
+
+  static List<EcadCommand> copyContents(
+    EcadProject project,
+    Sheet source,
+    Sheet target, {
+    EcadProject? origin,
+  }) {
+    if ((origin == null || source.mountingView == null) &&
+        source.devices.isEmpty &&
+        source.corners.isEmpty &&
+        source.continuations.isEmpty) {
+      return [
+        AddSheet(
+          target.copyWith(
+            graphics: [
+              for (final item in source.graphics)
+                item.copyWith(id: newId('graphic')),
+            ],
+          ),
+        ),
+      ];
+    }
+    final data = origin ?? capture(project, source, source.name).content;
+    final selection = SchematicSelection(data, Vec2.zero);
+    final copy = selection.prepareCopy(
+      project,
+      target,
+      sameDocument: true,
+      wholeSheet: true,
+    );
+    final drawing = copy.preview.pages.single;
+    return [
+      ...copy.dependencies,
+      AddSheet(
+        target.copyWith(
+          mountingView: drawing.mountingView,
+          devices: drawing.devices,
+          continuations: drawing.continuations,
+          corners: drawing.corners,
+          graphics: drawing.graphics,
+          wires: drawing.wires,
+        ),
+      ),
+    ];
+  }
+
+  static List<SheetTemplate> builtins(String language) => [
+    for (final portrait in [false, true])
+      SheetTemplate(
+        EcadProject(
+          id: portrait ? 'form-a4' : 'diagram-a3',
+          name: (portrait
+                  ? Msg.templateFormPortrait
+                  : Msg.templateDiagramLandscape)
+              .render(language),
+          documentLanguage: language,
+          pages: [
+            Sheet(
+              id: 'page',
+              name: '',
+              nameSource: SheetNameSource.sheetType,
+              number: '1',
+              type: portrait ? SheetType.form : SheetType.multiLine,
+              paperSizeMm:
+                  portrait
+                      ? const SizeMm(width: 210, height: 297)
+                      : SizeMm.a3Landscape,
+              width: portrait ? 780 : 1100,
+              height: portrait ? 1100 : 780,
+              frame: const FrameChoice.template(FrameTemplates.builtinId),
+            ),
+          ],
+        ),
+      ),
+  ];
+
   static List<(String, double)> get formColumns => columns(Languages.current);
   static List<(String, double)> columns(String language) => <(String, double)>[
     (Msg.no.render(language), 0.07),
