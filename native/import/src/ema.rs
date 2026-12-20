@@ -188,9 +188,6 @@ impl Drawing<'_, '_> {
             budget.charge(attr.value().len())?;
         }
         let tag = el.tag_name().name();
-        if el.attribute("A406") == Some("1") {
-            return Ok(());
-        }
         let f = frame.local(el).ok_or(Error::InvalidMacro)?.checked()?;
         match tag {
             "O5" | "ESymLib" | "O76" | "O6" | "O14" | "ExternalFile" | "S40x1201" | "S61x183" => {
@@ -219,6 +216,7 @@ impl Drawing<'_, '_> {
                 return Ok(());
             }
             name if name.starts_with('P') => return Ok(()),
+            _ if el.attribute("A406") == Some("1") => return Ok(()),
             _ => return self.graphic(el, f, budget),
         }
         for g in el.children().filter(Node::is_element) {

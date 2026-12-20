@@ -63,104 +63,106 @@ fn contact(code: &str, primary: &str, alternative: &str, slots: &str, label: &st
 
 #[test]
 fn contact_decision_table() {
-    #[derive(Clone, Copy, PartialEq)]
-    enum Rule {
-        Reject,
-        Zero,
+    const UNNAMED: Expected = Some(&[("", -1., -2.)]);
+    const UNNAMED_ORIGIN: Expected = Some(&[("", -1., 2.)]);
+    const UNNAMED_DUAL: Expected = Some(&[("", -1., -2.), ("", -1., 4.)]);
+    #[derive(Clone, Copy)]
+    enum Outcome {
+        Other,
         One,
-        NamedPair,
-        Pair,
-        Outer,
+        Two,
+        Zero,
     }
-    use Rule::*;
+    use Outcome::*;
 
-    #[rustfmt::skip]
-    let rows = [
-        ("",  "",  [Reject, One,    NamedPair, Pair,   Outer]),
-        ("",  "0", [Reject, One,    Reject,    Reject, Outer]),
-        ("",  "1", [One,    One,    Reject,    Reject, Reject]),
-        ("",  "2", [Reject, Reject, Pair,      Pair,   Outer]),
-        ("",  "3", [Reject, Reject, Reject,    Reject, Reject]),
-        ("0", "",  [Zero,   One,    Reject,    Reject, Outer]),
-        ("0", "0", [Zero,   One,    Reject,    Reject, Outer]),
-        ("0", "1", [One,    One,    Reject,    Reject, Reject]),
-        ("0", "2", [Reject, Reject, Reject,    Reject, Reject]),
-        ("0", "3", [Reject, Reject, Reject,    Reject, Reject]),
-        ("1", "",  [One,    One,    NamedPair, Pair,   Outer]),
-        ("1", "0", [One,    One,    Reject,    Reject, Reject]),
-        ("1", "1", [One,    One,    Reject,    Reject, Reject]),
-        ("1", "2", [Reject, Reject, Reject,    Reject, Reject]),
-        ("1", "3", [Reject, Reject, Reject,    Reject, Reject]),
-        ("2", "",  [Reject, Reject, Pair,      Pair,   Outer]),
-        ("2", "0", [Reject, Reject, Reject,    Reject, Reject]),
-        ("2", "1", [Reject, Reject, Reject,    Reject, Reject]),
-        ("2", "2", [Reject, Reject, Pair,      Pair,   Outer]),
-        ("2", "3", [Reject, Reject, Reject,    Reject, Reject]),
-        ("3", "",  [Reject, Reject, Reject,    Reject, Reject]),
-        ("3", "0", [Reject, Reject, Reject,    Reject, Reject]),
-        ("3", "1", [Reject, Reject, Reject,    Reject, Reject]),
-        ("3", "2", [Reject, Reject, Reject,    Reject, Reject]),
-        ("3", "3", [Reject, Reject, Reject,    Reject, Reject]),
+    // Freeze the independent reference outputs so changes to the decoder cannot change the oracle.
+    const SLOTS: [&str; 12] = [
+        "", "1", "2", "12", "21", "11", "22", "13", "123", "-", "1-", "n",
     ];
-    for (primary, alternative, [single, single_slot, dual, dual_slots, plug]) in rows {
-        let mut cases = Vec::new();
-        for slots in [
-            "", "1", "2", "12", "21", "11", "22", "13", "123", "-", "1-", "n",
-        ] {
-            let one = match slots {
-                "" => single,
-                "1" => single_slot,
-                _ => Reject,
-            };
-            let pair = match slots {
-                "" => dual,
-                "12" | "21" => dual_slots,
-                _ => Reject,
-            };
-            let outer = matches!(slots, "11" | "12" | "21") && plug == Outer;
-            let mut add = |code, label, expected| {
-                cases.push((contact(code, primary, alternative, slots, label), expected));
-            };
-            for code in ["17", "300", "1302"] {
-                let (named, unnamed) = match (code, one) {
-                    ("17", One) => (SINGLE, Some(&[("", -1., -2.)][..])),
-                    (_, One) => (ORIGIN, Some(&[("", -1., 2.)][..])),
-                    ("17", Zero) => (UNKNOWN, EMPTY),
-                    _ => (UNKNOWN, UNKNOWN),
-                };
-                add(code, "K", named);
-                add(code, "", unnamed);
-                add(code, "K;K", UNKNOWN);
-            }
-            for code in ["22", "393"] {
-                let named = if matches!(pair, Pair | NamedPair) {
-                    DUAL
-                } else {
-                    UNKNOWN
-                };
-                for label in ["K;K", "K;", " ; K "] {
-                    add(code, label, named);
+    const OTHER: [Outcome; 12] = [
+        Other, One, Other, Two, Two, Two, Two, Two, Other, Other, Two, Other,
+    ];
+    const ONE: [Outcome; 12] = [One, One, One, Two, Two, Two, Two, Two, Other, One, Two, One];
+    const ZERO: [Outcome; 12] = [
+        Zero, One, Other, Two, Two, Two, Two, Two, Other, Other, Two, Other,
+    ];
+    #[rustfmt::skip]
+    let counts = [
+        ("",  [OTHER, OTHER, ONE, OTHER, OTHER]),
+        ("0", [ZERO, ZERO, ONE, ZERO, ZERO]),
+        ("1", [ONE, ONE, ONE, ONE, ONE]),
+        ("2", [OTHER, OTHER, ONE, OTHER, OTHER]),
+        ("3", [OTHER, OTHER, ONE, OTHER, OTHER]),
+    ];
+    #[rustfmt::skip]
+    let labels = [
+        ("17",   "K",      [UNKNOWN, SINGLE, UNKNOWN, UNKNOWN]),
+        ("17",   "",       [UNKNOWN, UNNAMED, UNKNOWN, EMPTY]),
+        ("17",   "K;K",    [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN]),
+        ("300",  "K",      [UNKNOWN, ORIGIN, UNKNOWN, UNKNOWN]),
+        ("300",  "",       [UNKNOWN, UNNAMED_ORIGIN, UNKNOWN, UNKNOWN]),
+        ("300",  "K;K",    [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN]),
+        ("1302", "K",      [UNKNOWN, ORIGIN, UNKNOWN, UNKNOWN]),
+        ("1302", "",       [UNKNOWN, UNNAMED_ORIGIN, UNKNOWN, UNKNOWN]),
+        ("1302", "K;K",    [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN]),
+        ("22",   "K;K",    [DUAL, DUAL, DUAL, DUAL]),
+        ("22",   "K;",     [DUAL, DUAL, DUAL, DUAL]),
+        ("22",   " ; K ",  [DUAL, DUAL, DUAL, DUAL]),
+        ("22",   ";",      [UNKNOWN, UNKNOWN, UNNAMED_DUAL, UNKNOWN]),
+        ("22",   "",       [UNKNOWN, UNKNOWN, UNKNOWN, EMPTY]),
+        ("22",   "K",      [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN]),
+        ("22",   "K;L",    [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN]),
+        ("22",   "K;K;K",  [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN]),
+        ("393",  "K;K",    [DUAL, DUAL, DUAL, DUAL]),
+        ("393",  "K;",     [DUAL, DUAL, DUAL, DUAL]),
+        ("393",  " ; K ",  [DUAL, DUAL, DUAL, DUAL]),
+        ("393",  ";",      [UNKNOWN, UNKNOWN, UNNAMED_DUAL, UNKNOWN]),
+        ("393",  "",       [UNKNOWN, UNKNOWN, UNKNOWN, EMPTY]),
+        ("393",  "K",      [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN]),
+        ("393",  "K;L",    [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN]),
+        ("393",  "K;K;K",  [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN]),
+        ("1400", "K;Ki",   [UNKNOWN, UNKNOWN, ORIGIN, UNKNOWN]),
+        ("1400", "Ki;K",   [UNKNOWN, UNKNOWN, ORIGIN, UNKNOWN]),
+        ("1400", "K;L",    [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN]),
+    ];
+    let mut total = 0;
+    let mut exceptions = 0;
+    for (primary, columns) in counts {
+        for (alternate, outcomes) in ["", "0", "1", "2", "3"].into_iter().zip(columns) {
+            let mut cases = Vec::new();
+            for (slots, outcome) in SLOTS.into_iter().zip(outcomes) {
+                for (code, label, expected) in labels {
+                    let mut pins = expected[outcome as usize];
+                    if pins == EMPTY && matches!(alternate, "2" | "3") {
+                        // The reference would silently discard a nonzero alternative count.
+                        pins = UNKNOWN;
+                        exceptions += 1;
+                    }
+                    cases.push((contact(code, primary, alternate, slots, label), pins));
                 }
-                add(
-                    code,
-                    ";",
-                    if pair == Pair {
-                        Some(&[("", -1., -2.), ("", -1., 4.)])
-                    } else {
-                        UNKNOWN
-                    },
-                );
-                for label in ["", "K", "K;L", "K;K;K"] {
-                    add(code, label, UNKNOWN);
-                }
             }
-            for label in ["K;Ki", "Ki;K"] {
-                add("1400", label, if outer { ORIGIN } else { UNKNOWN });
-            }
-            add("1400", "K;L", UNKNOWN);
+            total += cases.len();
+            check(1, &cases);
         }
-        check(1, &cases);
     }
+    assert_eq!((total, exceptions), (8400, 6));
+}
+
+#[test]
+fn contact_regressions() {
+    check(
+        1,
+        &[
+            (contact("17", "1", "", "-", "K"), SINGLE),
+            (contact("300", "1", "", "-", "K"), ORIGIN),
+            (contact("393", "", "2", "", ";"), UNKNOWN),
+            (contact("22", "2", "", "", ";"), UNKNOWN),
+            (contact("22", "", "2", "", "K;K"), DUAL),
+            (contact("22", "1", "0", "12", "K;K"), DUAL),
+            (contact("999", "0", "0", "", ""), EMPTY),
+            (contact("17", "0", "2", "", ""), UNKNOWN),
+        ],
+    );
 }
 
 #[test]
@@ -171,18 +173,19 @@ fn contact_codes_labels_and_positions() {
         (r#"<O17 A1261="SPECIAL" A1262="17"><S61x183 A1061="0" A1063="2"/></O17>"#.into(), UNKNOWN),
         (r#"<O17 A1261="SPECIAL" A1262="14"><S61x183 A1061="0"/></O17>"#.into(), EMPTY),
         (r#"<O17 A1261="SPECIAL" A1262="17" A185="K"/>"#.into(), UNKNOWN),
-        (r#"<O17 A1261="SPECIAL" A1262="22" A185="K;K"/>"#.into(), DUAL),
-        (r#"<O17 A1261="SPECIAL" A1262="17" A185="K"><S61x183 A1061="1"/><S61x183 A1061="1"/></O17>"#.into(), UNKNOWN),
+        (r#"<O17 A1261="SPECIAL" A1262="22" A185="K;K"/>"#.into(), UNKNOWN),
+        (r#"<O17 A1261="SPECIAL" A1262="22" A1263="0" A185="K;K"/>"#.into(), DUAL),
+        (r#"<O17 A1261="SPECIAL" A1262="17" A1263="0" A406="1" A185="K"><S61x183 A1061="1"/><S61x183 A1061="2"/></O17>"#.into(), SINGLE),
         (r#"<O17 A1261="IEC_symbol" A1381="200"><S61x183 A1061="0"/></O17>"#.into(), UNKNOWN),
-        (r#"<O17 A185="K"/>"#.into(), ORIGIN),
+        (r#"<O17 A185="K"/>"#.into(), UNKNOWN),
         ("<O17/>".into(), UNKNOWN),
-        (contact("17", "n", "", "1", "K"), UNKNOWN),
+        (contact("17", "n", "", "1", "K"), SINGLE),
         (contact("17", "0", "n", "", ""), UNKNOWN),
-        (contact("22", "2", "n", "12", "K;K"), UNKNOWN),
-        (contact("999", "0", "", "", ""), UNKNOWN),
+        (contact("22", "2", "n", "12", "K;K"), DUAL),
+        (contact("999", "0", "", "", ""), EMPTY),
         (contact("999", "1", "", "", "K"), UNKNOWN),
-        (r#"<O17 A1261="SPECIAL" A1262="391" A194="J" A185="K"><P11 P20406="X"/><S61x183 A1061="1"/></O17>"#.into(), Some(&[("X.K", -1., -2.)][..])),
-        (r#"<O17 A1261="SPECIAL" A1262="392" A194="K" A185="."><S61x183 A1061="1"/></O17>"#.into(), SINGLE),
+        (r#"<O17 A1261="SPECIAL" A1262="391" A1263="0" A194="J" A185="K"><P11 P20406="X"/><S61x183 A1061="1"/></O17>"#.into(), Some(&[("X.K", -1., -2.)][..])),
+        (r#"<O17 A1261="SPECIAL" A1262="392" A1263="0" A194="K" A185="."><S61x183 A1061="1"/></O17>"#.into(), SINGLE),
         (r#"<O17 A1261="SPECIAL" A1262="13" A1263="7" A185="K"><S61x183 A1061="0" A1063="1"><S16x1062 A161="1"/></S61x183></O17>"#.into(), Some(&[("K", -5., 2.)][..])),
         (contact("1400", "0", "", "11", "2:1i;2:1"), Some(&[("2:1", -1., 2.)][..])),
     ];

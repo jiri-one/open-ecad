@@ -3,120 +3,6 @@
 
 use super::{Budget, Drawing, Frame, Node, P, Primitive, Result, child, p};
 
-#[derive(Clone, Copy, PartialEq)]
-enum Count {
-    Omitted,
-    Zero,
-    One,
-    Two,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Slots {
-    Omitted,
-    First,
-    Pair,
-    PlugSides,
-}
-
-struct Logic {
-    primary: Count,
-    alternative: Count,
-    slots: Slots,
-}
-
-impl Logic {
-    fn read(block: Option<Node<'_, '_>>) -> Option<Self> {
-        let count = |key| match block.and_then(|s| s.attribute(key)) {
-            None => Some(Count::Omitted),
-            Some("0") => Some(Count::Zero),
-            Some("1") => Some(Count::One),
-            Some("2") => Some(Count::Two),
-            _ => None,
-        };
-        let mut points = block
-            .into_iter()
-            .flat_map(|node| node.children())
-            .filter(|n| n.tag_name().name() == "S16x1062");
-        let slots = match (points.next(), points.next(), points.next()) {
-            (None, None, None) => Slots::Omitted,
-            (Some(p), None, None) if p.attribute("A161") == Some("1") => Slots::First,
-            (Some(a), Some(b), None) => match (a.attribute("A161")?, b.attribute("A161")?) {
-                ("1", "2") | ("2", "1") => Slots::Pair,
-                ("1", "1") => Slots::PlugSides,
-                _ => return None,
-            },
-            _ => return None,
-        };
-        Some(Self {
-            primary: count("A1061")?,
-            alternative: count("A1063")?,
-            slots,
-        })
-    }
-
-    fn no_point(&self) -> bool {
-        self.primary == Count::Zero
-            && matches!(self.alternative, Count::Omitted | Count::Zero)
-            && self.slots == Slots::Omitted
-    }
-
-    fn single(&self) -> bool {
-        self.primary != Count::Two
-            && self.alternative != Count::Two
-            && match self.slots {
-                Slots::First => true,
-                Slots::Omitted => self.primary == Count::One || self.alternative == Count::One,
-                _ => false,
-            }
-    }
-
-    fn dual_label<'a>(&self, raw: &'a str) -> Option<&'a str> {
-        use Count::*;
-        // A primary count of one can denote the shared name of two independent ends.
-        let explicit_pair = match (self.primary, self.alternative) {
-            (Omitted | One, Omitted) => self.slots == Slots::Pair,
-            (Two, Omitted | Two) | (Omitted, Two) => true,
-            _ => return None,
-        };
-        if !matches!(self.slots, Slots::Omitted | Slots::Pair) {
-            return None;
-        }
-        let (a, b) = labels(raw)?;
-        let name = if a.is_empty() { b } else { a };
-        if (!b.is_empty() && name != b) || (name.is_empty() && !explicit_pair) {
-            return None;
-        }
-        Some(name)
-    }
-
-    fn outer_label<'a>(&self, raw: &'a str) -> Option<&'a str> {
-        use Count::*;
-        // Both sides of an IEC plug can refer to slot 1. Only the outer side is wired.
-        if !matches!(self.slots, Slots::Pair | Slots::PlugSides)
-            || !matches!(
-                (self.primary, self.alternative),
-                (_, Omitted) | (Omitted | Zero, Zero) | (Omitted | Two, Two)
-            )
-        {
-            return None;
-        }
-        let (a, b) = labels(raw)?;
-        if !b.is_empty() && a.strip_suffix('i') == Some(b) {
-            Some(b)
-        } else if !a.is_empty() && b.strip_suffix('i') == Some(a) {
-            Some(a)
-        } else {
-            None
-        }
-    }
-}
-
-fn labels(raw: &str) -> Option<(&str, &str)> {
-    let (a, b) = raw.split_once(';')?;
-    (!b.contains(';')).then_some((a.trim(), b.trim()))
-}
-
 fn axis(orientation: &str) -> Option<P> {
     Some(match orientation {
         "0" | "4" => p(0., 1.),
@@ -127,57 +13,37 @@ fn axis(orientation: &str) -> Option<P> {
     })
 }
 
-enum Pins<'a> {
-    Empty,
-    Single(&'a str, P),
-    Pair(&'a str, P, P),
+fn points<'a, 'input>(el: Node<'a, 'input>) -> impl Iterator<Item = Node<'a, 'input>> {
+    child(el, "S61x183")
+        .into_iter()
+        .flat_map(|s| s.children())
+        .filter(|n| n.tag_name().name() == "S16x1062")
+        .take(3)
 }
 
-fn resolve<'a>(el: Node<'a, '_>, library: &str, function_type: u32, f: Frame) -> Option<Pins<'a>> {
-    let mut blocks = el.children().filter(|n| n.tag_name().name() == "S61x183");
-    let block = blocks.next();
-    if blocks.next().is_some() {
-        return None;
-    }
-    let logic = Logic::read(block)?;
-    let raw = el.attribute("A185").unwrap_or("").trim();
-    let id = el.attribute("A1262").unwrap_or("");
-    let category = el.attribute("A1381").unwrap_or("");
-    let single = !raw.contains(';') && logic.single();
-    let direction = || axis(el.attribute("A1263").unwrap_or("0"));
+fn one_point(el: Node<'_, '_>) -> bool {
+    let mut overrides = points(el);
+    let first = overrides.next();
+    overrides.next().is_none()
+        && child(el, "S61x183").is_some_and(|s| {
+            s.attribute("A1061") == Some("1")
+                || s.attribute("A1063") == Some("1")
+                || first.is_some_and(|p| p.attribute("A161") == Some("1"))
+        })
+}
 
-    match (library, id) {
-        ("SPECIAL", "22" | "393") => {
-            let name = logic.dual_label(raw)?;
-            let axis = direction()?;
-            Some(Pins::Pair(name, f.at(axis * 4.), f.at(axis * -2.)))
-        }
-        ("SPECIAL", "40") if function_type != 4 => None,
-        ("SPECIAL", "13" | "14" | "17" | "20" | "34" | "35" | "37" | "40" | "391" | "392") => {
-            if raw.is_empty() && logic.no_point() {
-                return Some(Pins::Empty);
-            }
-            if !single || id == "14" {
-                return None;
-            }
-            let distance = if id == "40" { 8. } else { 4. };
-            Some(Pins::Single(raw, f.at(direction()? * distance)))
-        }
-        ("IEC_symbol", _) if category == "1400" => {
-            direction()?;
-            Some(Pins::Single(logic.outer_label(raw)?, f.origin))
-        }
-        ("IEC_symbol", _) if matches!(category, "300" | "1302") && single => {
-            Some(Pins::Single(raw, f.origin))
-        }
-        ("", "")
-            if category.is_empty()
-                && (single || (block.is_none() && !raw.is_empty() && !raw.contains(';'))) =>
-        {
-            Some(Pins::Single(raw, f.origin))
-        }
-        _ => None,
-    }
+fn no_point(el: Node<'_, '_>) -> bool {
+    child(el, "S61x183").is_some_and(|s| {
+        s.attribute("A1061") == Some("0")
+            // A nonzero alternative count would otherwise vanish without a warning.
+            && matches!(s.attribute("A1063"), None | Some("" | "0"))
+            && points(el).next().is_none()
+    }) && el.attribute("A185").unwrap_or("").trim().is_empty()
+}
+
+fn open_points(el: Node<'_, '_>) -> bool {
+    let mut points = points(el);
+    matches!((points.next(), points.next()), (Some(point), None) if point.attribute("A161") == Some("n"))
 }
 
 impl Drawing<'_, '_> {
@@ -187,36 +53,148 @@ impl Drawing<'_, '_> {
         f: Frame,
         budget: &mut Budget,
     ) -> Result<()> {
-        let library = el.attribute("A1261").unwrap_or("");
-        let library = self.libraries.get(library).copied().unwrap_or(library);
-        let (label, first, second) = match resolve(el, library, self.variant.function_type, f) {
-            None => {
-                self.variant.unresolved += 1;
-                return Ok(());
-            }
-            Some(Pins::Empty) => return Ok(()),
-            Some(Pins::Single(name, at)) => (name, at, None),
-            Some(Pins::Pair(name, a, b)) => (name, a, Some(b)),
+        let lib = el.attribute("A1261").unwrap_or("");
+        let lib = self.libraries.get(lib).copied().unwrap_or(lib);
+        let id = el.attribute("A1262").unwrap_or("");
+        let variant = el.attribute("A1263").unwrap_or("");
+        let pin = el.attribute("A185").unwrap_or("");
+        if lib == "SPECIAL" && id == "5" && child(el, "S90x5").is_some() {
+            return Ok(());
+        }
+        if lib == "SPECIAL" && id == "4" && child(el, "S31x5").is_some() {
+            return Ok(());
+        }
+        if lib == "SPECIAL"
+            && (id != "40" || self.variant.function_type == 4)
+            && self.decode(el, f, id, variant, budget)?
+        {
+            return Ok(());
+        }
+        if lib == "IEC_symbol" && self.iec_point(el, f, budget)? {
+            return Ok(());
+        }
+        if lib == "SPECIAL" && no_point(el) {
+            return Ok(());
+        }
+        if lib == "SPECIAL"
+            && matches!(id, "0" | "1" | "12")
+            && (pin.is_empty() || open_points(el))
+            && child(el, "S89x5").is_some()
+        {
+            return Ok(());
+        }
+        self.variant.unresolved += 1;
+        Ok(())
+    }
+
+    fn decode(
+        &mut self,
+        el: Node<'_, '_>,
+        f: Frame,
+        id: &str,
+        orientation: &str,
+        budget: &mut Budget,
+    ) -> Result<bool> {
+        let Some(axis) = axis(orientation) else {
+            return Ok(false);
         };
+        let dual = matches!(id, "22" | "393");
+        if !matches!(
+            id,
+            "13" | "17" | "20" | "34" | "35" | "37" | "22" | "40" | "391" | "392" | "393"
+        ) {
+            return Ok(false);
+        }
+        let raw = el.attribute("A185").unwrap_or("");
+        let mut labels: Vec<_> = raw.split(';').take(3).map(str::trim).collect();
+        let has_pins = if dual {
+            let common = labels.iter().copied().find(|s| !s.is_empty()).unwrap_or("");
+            let valid = labels.len() == 2
+                && labels.iter().all(|s| s.is_empty() || *s == common)
+                && (!common.is_empty() || points(el).count() == 2);
+            if valid {
+                labels.fill(common);
+            }
+            valid
+        } else {
+            labels.len() == 1 && one_point(el)
+        };
+        if !has_pins {
+            return Ok(false);
+        }
+        let outer = if id == "40" { 8. } else { 4. };
+        for (i, label) in labels.iter().enumerate() {
+            let along = if i == 0 { outer } else { -2. };
+            self.pin(el, f.at(axis * along), label, id == "40", budget)?;
+        }
+        Ok(true)
+    }
+
+    fn iec_point(&mut self, el: Node<'_, '_>, f: Frame, budget: &mut Budget) -> Result<bool> {
+        if el.attribute("A1381") == Some("1400") {
+            return self.iec_plug(el, f, budget);
+        }
+        if !matches!(el.attribute("A1381"), Some("300" | "1302")) || !one_point(el) {
+            return Ok(false);
+        }
+        let raw = el.attribute("A185").unwrap_or("");
+        if raw.contains(';') {
+            return Ok(false);
+        }
+        self.pin(el, f.origin, raw.trim(), false, budget)?;
+        Ok(true)
+    }
+
+    fn iec_plug(&mut self, el: Node<'_, '_>, f: Frame, budget: &mut Budget) -> Result<bool> {
+        if el.attribute("A1263").and_then(axis).is_none() {
+            return Ok(false);
+        }
+        let labels: Vec<_> = el
+            .attribute("A185")
+            .unwrap_or("")
+            .split(';')
+            .take(3)
+            .map(str::trim)
+            .collect();
+        let [a, b] = labels[..] else { return Ok(false) };
+        let outer = if a.strip_suffix('i') == Some(b) {
+            b
+        } else if b.strip_suffix('i') == Some(a) {
+            a
+        } else {
+            return Ok(false);
+        };
+        if outer.is_empty() || points(el).count() != 2 {
+            return Ok(false);
+        }
+        self.pin(el, f.origin, outer, false, budget)?;
+        Ok(true)
+    }
+
+    fn pin(
+        &mut self,
+        el: Node<'_, '_>,
+        at: P,
+        label: &str,
+        own_plug: bool,
+        budget: &mut Budget,
+    ) -> Result<()> {
         let plug = child(el, "P11")
             .and_then(|p| p.attribute("P20406"))
             .filter(|p| !p.trim().is_empty())
             .or_else(|| el.attribute("A194"))
             .unwrap_or("");
-        let own_plug = library == "SPECIAL" && el.attribute("A1262") == Some("40");
-        for at in [Some(first), second].into_iter().flatten() {
-            budget.charge(96 + plug.len() + label.len())?;
-            let name = if label == "." || (label.is_empty() && own_plug) {
-                plug.to_owned()
-            } else if plug.is_empty() || label.is_empty() {
-                label.to_owned()
-            } else {
-                format!("{plug}.{label}")
-            };
-            self.variant
-                .primitives
-                .push(Primitive::Connection { at, name });
-        }
+        budget.charge(96 + plug.len() + label.len())?;
+        let name = if label == "." || (label.is_empty() && own_plug) {
+            plug.to_owned()
+        } else if plug.is_empty() || label.is_empty() {
+            label.to_owned()
+        } else {
+            format!("{plug}.{label}")
+        };
+        self.variant
+            .primitives
+            .push(Primitive::Connection { at, name });
         Ok(())
     }
 }

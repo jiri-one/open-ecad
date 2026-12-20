@@ -73,6 +73,8 @@ void main() {
                 '<TestPxfRoot Type="WindowMacro" Name="Test">'
                 '<MacroVariant MacroFuncType="1" VariantId="2" ReferencePoint="1/2">'
                 '<O31 A532="2/3"/><O32 A556="1/0"/><O30 A511="text"/>'
+                '<O17 A1261="SPECIAL" A1262="17" A1263="0" A185="7">'
+                '<S61x183 A1061="1"><S16x1062/></S61x183></O17>'
                 '<O17 A185="7"/></MacroVariant></TestPxfRoot>',
           }),
         );
@@ -85,7 +87,10 @@ void main() {
         expect(part.pictures.single, package.pictures.single.path);
         expect(package.pictures.single.bytes, utf8.encode('abc'));
         expect(part.macros.single, package.macros.single.path);
-        final objects = package.macros.single.variants.single.primitives;
+        final variant = package.macros.single.variants.single;
+        expect(variant.unresolved, 1);
+        final objects = variant.primitives;
+        expect(objects, hasLength(4));
         expect((objects[0] as EdzLine).to, (x: 1.0, y: -1.0));
         expect((objects[1] as EdzArc).axisY, (x: 0.0, y: -1.0));
         expect((objects[2] as EdzText).text, 'text');
