@@ -28,24 +28,64 @@ enum FrameTextAlign { left, center, right }
 
 enum FrameTextOverflow { wrap, shrink }
 
+class FrameTitleSources {
+  const FrameTitleSources.empty() : byType = const {};
+  FrameTitleSources(Map<SheetType, String?> ids)
+    : byType = Map.unmodifiable(ids) {
+    for (final id in byType.values) {
+      if (id != null && !_identifier.hasMatch(id)) {
+        _fail(
+          Msg.aTemplateChoiceRequiresAValidTemplate,
+          'invalid_frame_choice',
+        );
+      }
+    }
+  }
+
+  // An explicit null suppresses the title block. Missing types use the frame's own block.
+  final Map<SheetType, String?> byType;
+
+  Map<String, Object?> toJson() => {
+    for (final entry in byType.entries) entry.key.name: entry.value,
+  };
+
+  factory FrameTitleSources.fromJson(Object? value) {
+    final m = jsonObject(
+      value,
+      Msg.schemaFrameChoice,
+      allowed: {for (final t in SheetType.values) t.name},
+    );
+    return FrameTitleSources({
+      for (final type in SheetType.values)
+        if (m.containsKey(type.name))
+          type:
+              m[type.name] == null ? null : jsonString(m, type.name, max: 128),
+    });
+  }
+}
+
 class FrameChoice {
   const FrameChoice.inherit({this.border, this.titleBlock, this.zones})
-    : mode = FrameMode.inherit,
+    : titles = const FrameTitleSources.empty(),
+      mode = FrameMode.inherit,
       templateId = null;
   const FrameChoice.template(
     this.templateId, {
+    this.titles = const FrameTitleSources.empty(),
     this.border,
     this.titleBlock,
     this.zones,
   }) : mode = FrameMode.template;
   const FrameChoice.none()
-    : mode = FrameMode.none,
+    : titles = const FrameTitleSources.empty(),
+      mode = FrameMode.none,
       templateId = null,
       border = null,
       titleBlock = null,
       zones = null;
 
   final FrameMode mode;
+  final FrameTitleSources titles;
   final String? templateId;
   final bool? border;
   final bool? titleBlock;
@@ -53,6 +93,7 @@ class FrameChoice {
 
   FrameChoice copyWith({
     FrameMode? mode,
+    FrameTitleSources? titles,
     Object? templateId = unchanged,
     Object? border = unchanged,
     Object? titleBlock = unchanged,
@@ -78,6 +119,7 @@ class FrameChoice {
       ),
       FrameMode.template => FrameChoice.template(
         id,
+        titles: titles ?? this.titles,
         border: b,
         titleBlock: t,
         zones: z,
@@ -97,6 +139,7 @@ class FrameChoice {
   Map<String, Object?> toJson() => {
     'mode': mode.name,
     if (templateId != null) 'templateId': templateId,
+    if (titles.byType.isNotEmpty) 'titleBlocks': titles.toJson(),
     if (border != null) 'border': border,
     if (titleBlock != null) 'titleBlock': titleBlock,
     if (zones != null) 'zones': zones,
@@ -106,10 +149,18 @@ class FrameChoice {
     final m = jsonObject(
       value,
       Msg.schemaFrameChoice,
-      allowed: const {'mode', 'templateId', 'border', 'titleBlock', 'zones'},
+      allowed: const {
+        'mode',
+        'templateId',
+        'titleBlocks',
+        'border',
+        'titleBlock',
+        'zones',
+      },
     );
     final mode = _enum(m, 'mode', FrameMode.values);
-    if ((mode != FrameMode.template && m.containsKey('templateId')) ||
+    if ((mode != FrameMode.template &&
+            (m.containsKey('templateId') || m.containsKey('titleBlocks'))) ||
         (mode == FrameMode.none && m.keys.any((k) => k != 'mode'))) {
       _fail(
         Msg.frameChoiceContainsPropertiesIncompatibleWithIts,
@@ -129,6 +180,10 @@ class FrameChoice {
       ),
       FrameMode.template => FrameChoice.template(
         jsonString(m, 'templateId', max: 128),
+        titles:
+            m.containsKey('titleBlocks')
+                ? FrameTitleSources.fromJson(m['titleBlocks'])
+                : const FrameTitleSources.empty(),
         border: part('border'),
         titleBlock: part('titleBlock'),
         zones: part('zones'),
@@ -733,10 +788,12 @@ class ResolvedFrame {
     this.titleBlock = true,
     this.zones = true,
     this.columnOffset = 0,
+    this.titleSource,
   });
   final FrameTemplate template;
   final bool border, titleBlock, zones;
   final int columnOffset;
+  final FrameTemplate? titleSource;
 }
 
 ResolvedFrame? resolveSheetFrame(EcadProject project, Sheet sheet) {
@@ -751,6 +808,7 @@ ResolvedFrame? resolveSheetFrame(EcadProject project, Sheet sheet) {
     border: frame.border,
     titleBlock: frame.titleBlock,
     columnOffset: offsets[sheet.id] ?? 0,
+    titleSource: frame.titleSource,
   );
 }
 
@@ -774,10 +832,19 @@ ResolvedFrame? _resolveFrame(EcadProject project, Sheet sheet) {
     _fail(Msg.duplicateFrameTemplate(choice.templateId!), 'duplicate_id');
   final overrides =
       sheet.frame.mode == FrameMode.inherit ? sheet.frame : choice;
+  final titles = choice.titles.byType;
+  final sourceId = titles[sheet.type];
+  final source = sourceId == null ? null : project.frameTemplateById(sourceId);
+  if (sourceId != null && source == null) {
+    _fail(Msg.unknownFrameTemplate(sourceId), 'missing_frame_template');
+  }
+  final suppressed = titles.containsKey(sheet.type) && sourceId == null;
   return ResolvedFrame(
     matches.single,
+    titleSource: source,
     border: overrides.border ?? choice.border ?? true,
-    titleBlock: overrides.titleBlock ?? choice.titleBlock ?? true,
+    titleBlock:
+        sheet.frame.titleBlock ?? (!suppressed && (choice.titleBlock ?? true)),
     zones: overrides.zones ?? choice.zones ?? true,
   );
 }
@@ -833,13 +900,15 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
       border.height <= 0) {
     _fail(Msg.frameDoesNotFitThePaperMargins(t.id));
   }
+  final block = (frame.titleSource ?? t).titleBlock;
+  if (frame.titleBlock) frame.titleSource?.validate();
   final title =
       frame.titleBlock
           ? RectMm(
-            x: border.right - t.titleBlock.widthMm,
-            y: border.bottom - t.titleBlock.heightMm,
-            width: t.titleBlock.widthMm,
-            height: t.titleBlock.heightMm,
+            x: border.right - block.widthMm,
+            y: border.bottom - block.heightMm,
+            width: block.widthMm,
+            height: block.heightMm,
           )
           : null;
   if (title != null &&
@@ -872,7 +941,7 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
   if (frame.border) outline(border);
   if (title != null) {
     outline(title);
-    for (final l in t.titleBlock.lines) {
+    for (final l in block.lines) {
       line(l.from + title.topLeft, l.to + title.topLeft);
     }
   }
@@ -947,7 +1016,7 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
     titleFieldSlots:
         title == null
             ? const []
-            : t.titleBlock.fields
+            : block.fields
                 .map(
                   (f) => f.copyWith(rectMm: f.rectMm.translated(title.topLeft)),
                 )
@@ -1126,6 +1195,11 @@ void validateProjectFrames(EcadProject project) {
   }
   void choice(FrameChoice value, {bool projectDefault = false}) {
     value.validate(projectDefault: projectDefault);
+    for (final id in value.titles.byType.values) {
+      if (id != null && !ids.contains(id)) {
+        _fail(Msg.unknownFrameTemplate(id), 'missing_frame_template');
+      }
+    }
     if (value.mode == FrameMode.template && !ids.contains(value.templateId))
       _fail(
         Msg.unknownFrameTemplate(value.templateId!),

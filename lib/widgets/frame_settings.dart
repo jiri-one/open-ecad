@@ -70,8 +70,9 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
       mounted && guard.current && (ModalRoute.of(context)?.isCurrent ?? false);
   FrameTemplate? get managed =>
       draft.templates.where((t) => t.id == managedId).firstOrNull;
+  String? previewId;
   Sheet get previewSheet =>
-      draft.project.sheetById(widget.sheetId ?? '') ??
+      draft.project.sheetById(widget.sheetId ?? previewId ?? '') ??
       draft.project.pages.first;
 
   @override
@@ -170,6 +171,57 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Widget _titleSource(SheetType type) {
+    final ids = draft.choice.titles.byType;
+    final id = ids[type];
+    final selected =
+        id != null
+            ? 'template:$id'
+            : ids.containsKey(type)
+            ? 'none'
+            : 'own';
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: DropdownButtonFormField<String>(
+        key: ValueKey((type, selected)),
+        isExpanded: true,
+        initialValue: selected,
+        decoration: InputDecoration(labelText: type.label),
+        items: [
+          DropdownMenuItem(value: 'own', child: Text(l10n.frameOwnTitle)),
+          DropdownMenuItem(value: 'none', child: Text(l10n.frameNoTitle)),
+          for (final template in draft.templates)
+            DropdownMenuItem(
+              value: 'template:${template.id}',
+              child: Text(
+                frameTemplateName(template),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: (v) {
+          if (v == null) return;
+          setState(() {
+            final next = Map.of(ids);
+            if (v == 'own') {
+              next.remove(type);
+            } else {
+              next[type] = v == 'none' ? null : v.substring(9);
+            }
+            draft.choice = draft.choice.copyWith(
+              titles: FrameTitleSources(next),
+            );
+            previewId =
+                draft.project.pages
+                    .where((s) => s.type == type)
+                    .firstOrNull
+                    ?.id;
+          });
+        },
+      ),
+    );
   }
 
   Widget _selection() {
@@ -288,7 +340,10 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
                         ? const FrameChoice.inherit()
                         : v == 'none'
                         ? const FrameChoice.none()
-                        : FrameChoice.template(v!.substring(9));
+                        : FrameChoice.template(
+                          v!.substring(9),
+                          titles: draft.choice.titles,
+                        );
               }),
         ),
         const SizedBox(height: 14),
@@ -319,6 +374,14 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
             base?.zones ?? (draft.choice.mode != FrameMode.inherit),
             (v) => draft.choice = draft.choice.copyWith(zones: v),
           ),
+          if (widget.sheetId == null)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(l10n.frameTitlesByType),
+              children: [
+                for (final type in SheetType.values) _titleSource(type),
+              ],
+            ),
         ],
         const SizedBox(height: 12),
         if (draft.selectedTemplate case final template?) ...[

@@ -67,6 +67,89 @@ String _bound(EcadProject project, int index) {
 }
 
 void main() {
+  test(
+    'changing a sheet type replaces only the title and survives undo and the codec',
+    () {
+      final base = _project('Base');
+      final source = _template('Panel {{page.number}}').copyWith(
+        id: 'panel',
+        name: 'Panel',
+        marginsMm: const FrameMargins(left: 23),
+        titleBlock: _template(
+          'Panel {{page.number}}',
+        ).titleBlock.copyWith(heightMm: 32),
+      );
+      final engine = ProjectEngine(
+        base.copyWith(frameTemplates: [...base.frameTemplates, source]),
+      );
+      final choice = FrameChoice.template(
+        FrameTemplates.builtinId,
+        titles: FrameTitleSources({
+          SheetType.singleLine: 'panel',
+          SheetType.form: null,
+        }),
+      );
+      engine.execute([
+        SetProjectFrame(choice),
+        const SetSheetType('s1', SheetType.singleLine),
+      ]);
+      final project = EcadProject.fromJson(engine.project.toJson());
+      final first = project.pages.first;
+      final frame = resolveSheetFrame(project, first);
+      final geometry = layoutFrameGeometry(first.paperSizeMm, frame);
+      expect(geometry.titleBlockRectMm!.height, 32);
+      expect(geometry.borderRectMm!.x, 10);
+      expect(_bound(project, 0), 'Panel S1');
+      expect(_bound(project, 1), 'Base');
+      final custom = first.copyWith(
+        frame: const FrameChoice.template(FrameTemplates.builtinId),
+      );
+      expect(resolveSheetFrame(project, custom)!.titleSource, isNull);
+      final form = first.copyWith(type: SheetType.form);
+      expect(resolveSheetFrame(project, form)!.titleBlock, isFalse);
+      expect(
+        resolveSheetFrame(
+          project,
+          form.copyWith(frame: const FrameChoice.inherit(titleBlock: true)),
+        )!.titleBlock,
+        isTrue,
+      );
+      expect(
+        () => engine.execute([const DeleteFrameTemplate('panel')]),
+        throwsA(isA<EcadException>()),
+      );
+      engine.undo();
+      expect(_bound(engine.project, 0), 'Base');
+      engine.redo();
+      expect(_bound(engine.project, 0), 'Panel S1');
+    },
+  );
+  test(
+    'even dormant title choices reject missing and unrecognised references',
+    () {
+      final project = _project('Current');
+      expect(
+        () => validateProjectFrames(
+          project.copyWith(
+            defaultFrame: FrameChoice.template(
+              FrameTemplates.builtinId,
+              titles: FrameTitleSources({SheetType.form: 'missing'}),
+            ),
+          ),
+        ),
+        throwsA(isA<EcadException>()),
+      );
+      expect(
+        () => FrameChoice.fromJson({
+          'mode': 'template',
+          'templateId': 'base',
+          'titleBlocks': {'unknown': 'panel'},
+        }),
+        throwsA(isA<EcadException>()),
+      );
+    },
+  );
+
   test('each available binding resolves, missing custom fields are blank', () {
     final all = [...frameBuiltinBindings, 'document.unset'];
     final project = _project(all.map((k) => '{{$k}}').join('|'));

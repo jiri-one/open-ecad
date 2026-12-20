@@ -9,11 +9,62 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/widgets/frame_settings_draft.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'frame_settings_test.dart' show mount, click, select, sample;
 import 'localization_test.dart' show pdfText;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets(
+    'a project chooses a title by sheet type, copies it independently and undoes the choice',
+    (tester) async {
+      final base = sample();
+      final block = FrameTitleBlock(
+        widthMm: 125,
+        heightMm: 19,
+        fields: const [
+          FrameField(
+            id: 'caption',
+            text: 'Cut sheet',
+            rectMm: RectMm(x: 1, y: 1, width: 100, height: 10),
+          ),
+        ],
+      );
+      final source = FrameTemplates.builtin.copyWith(
+        id: 'type-title',
+        name: 'Alternate',
+        titleBlock: block,
+      );
+      final app = EditorController(
+        initialProject: base.copyWith(
+          frameTemplates: [...base.frameTemplates, source],
+        ),
+      );
+      addTearDown(app.dispose);
+      await mount(tester, app);
+      await click(tester, l10n.frameTitlesByType);
+      await select(tester, SheetType.multiLine.label, 'Alternate');
+      await click(tester, l10n.save);
+      expect(app.undoHistory, hasLength(1));
+      expect(ProjectExportService().svg(app.project), contains('Cut sheet'));
+      final draft = FrameSettingsDraft(app.project, sheetId: 's1');
+      expect(draft.uses(source.id), 2);
+      expect(() => draft.delete(source.id), throwsFormatException);
+      final local = draft.copyForSelection(draft.selectedTemplate!);
+      expect(local.titleBlock.heightMm, 19);
+      expect(draft.uses(source.id), 1);
+      app.undo();
+      expect(
+        ProjectExportService().svg(app.project),
+        isNot(contains('Cut sheet')),
+      );
+    },
+  );
 
   test('fit keeps a long value intact and honours explicit lines', () async {
     const code = 'PN-7896012345678';
