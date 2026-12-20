@@ -203,9 +203,10 @@ The gap must be clear of other connections. When the wire lights up and
 keeps its bends. An automatic connection becomes two automatic connections.
 One undo removes the device and restores the original wire.
 
-To break a manual wire, place or drag the centre of a connection corner
-directly onto a straight section of the wire. If more than one wire passes
-through that point when you release the pointer, the editor rejects the move.
+To break a manual wire, place a single connection corner or drag it by itself.
+Drop its centre directly on a straight section of the stationary wire.
+Moving a corner with other objects never cuts a wire. If more than one wire
+passes through the drop point, the editor rejects the move, even for a group.
 A cut keeps only the connections in the directions of the two arms. You can
 undo the corner and the wiring change together.
 

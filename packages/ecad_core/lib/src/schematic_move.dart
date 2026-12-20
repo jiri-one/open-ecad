@@ -12,18 +12,32 @@ Sheet moveSchematicSelection(Sheet sheet, Map<String, Vec2> positions) {
   final movedDevices = {...devices};
   final movedMarkers = {...markers};
   final movedCorners = {...corners};
+  var moveGraphics = false;
   for (final MapEntry(key: id, value: position) in positions.entries) {
-    if (devices[id] case final d?)
+    if (devices[id] case final d?) {
       movedDevices[id] = d.copyWith(position: position);
-    if (markers[id] case final m?)
+    } else if (markers[id] case final m?) {
       movedMarkers[id] = m.copyWith(position: position);
-    if (corners[id] case final c?)
+    } else if (corners[id] case final c?) {
       movedCorners[id] = c.copyWith(position: position);
+    } else {
+      moveGraphics = true;
+    }
   }
   return sheet.copyWith(
     devices: movedDevices.values.toList(),
     continuations: movedMarkers.values.toList(),
     corners: movedCorners.values.toList(),
+    graphics:
+        moveGraphics
+            ? [
+              for (final g in sheet.graphics)
+                if (positions[g.id] case final position?)
+                  g.copyWith(position: position)
+                else
+                  g,
+            ]
+            : null,
     wires: [
       for (final wire in sheet.wires)
         if (positions.containsKey(wire.from.ownerId) ||

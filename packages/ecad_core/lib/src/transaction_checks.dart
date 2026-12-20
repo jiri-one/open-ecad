@@ -16,21 +16,29 @@ void checkSchematicChanges(
   List<CornerCut> cuts,
   List<WireSplit> splits,
 ) {
+  // Two explicit corner commands can hide a crossing from each other.
+  if (cuts.length > 1) throw _split;
+  final cut = cuts.firstOrNull;
   final original = {for (final sheet in before.pages) sheet.id: sheet};
   var changed = false;
   for (final sheet in after.pages) {
     final previous = original[sheet.id];
     if (identical(previous, sheet)) continue;
+    if (cut != null &&
+        previous != null &&
+        changedCorners(previous, sheet).any((c) => c.id != cut.cornerId)) {
+      throw _split;
+    }
     changed = true;
     if (sheet.wires.length > 1) _checkConnections(previous, sheet);
     if (sheet.devices.length > 1) _checkBodies(previous, sheet);
     if (sheet.corners.length > 1) _checkCorners(previous, sheet);
-    _checkRoutes(previous, sheet, cuts);
+    _checkRoutes(previous, sheet, cut);
   }
-  if (changed) _checkNets(before, after, commands, cuts, splits);
+  if (changed) _checkNets(before, after, commands, cut, splits);
 }
 
-void _checkRoutes(Sheet? previous, Sheet sheet, List<CornerCut> cuts) {
+void _checkRoutes(Sheet? previous, Sheet sheet, CornerCut? cut) {
   if (sheet.wires.isEmpty) return;
   final old = {
     for (final wire in previous?.wires ?? const <Wire>[]) wire.id: wire,
@@ -40,9 +48,9 @@ void _checkRoutes(Sheet? previous, Sheet sheet, List<CornerCut> cuts) {
     final original = old[wire.id];
     if (original != null && _sameEnds(original, wire)) continue;
     // A cut arm can end exactly on the port it retains.
-    final cut = cuts.any((c) => c.branches.contains(wire));
-    if (routing.ambiguous(wire.from, except: cut ? wire.to : null) ||
-        routing.ambiguous(wire.to, except: cut ? wire.from : null)) {
+    final branch = cut?.branches.contains(wire) ?? false;
+    if (routing.ambiguous(wire.from, except: branch ? wire.to : null) ||
+        routing.ambiguous(wire.to, except: branch ? wire.from : null)) {
       throw const EcadException(
         'V tomto bodě je více vývodů. Zvolte jiný vývod.',
         code: 'ambiguous_port',
@@ -58,7 +66,7 @@ void _checkNets(
   EcadProject before,
   EcadProject after,
   List<EcadCommand> commands,
-  List<CornerCut> cuts,
+  CornerCut? cut,
   List<WireSplit> splits,
 ) {
   final old = ConnectivityIndex.build(before);
@@ -123,11 +131,9 @@ void _checkNets(
         break;
     }
   }
-  final cutWires = <String, CornerCut>{};
-  for (final cut in cuts) {
+  if (cut != null) {
     // The free arm of a cut can reach an unrelated net.
     corners.remove(cut.cornerId);
-    cutWires.putIfAbsent(cut.original.id, () => cut);
     for (final branch in cut.branches) {
       connections[branch.id] = branch;
     }
@@ -178,8 +184,8 @@ void _checkNets(
         deleted.contains(wire.to.ownerId) ||
         disconnected.contains(wire.id))
       continue;
-    final cut = cutWires[wire.id];
     if (cut != null &&
+        cut.original.id == wire.id &&
         cutsOriginalWire(
           old.resolver.sheets[cut.sheetId],
           current.resolver.sheets[cut.sheetId],

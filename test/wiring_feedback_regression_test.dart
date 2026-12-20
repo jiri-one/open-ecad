@@ -184,59 +184,115 @@ void main() {
     }
   });
 
-  testWidgets(
-    'a newly formed crossing refuses a corner during drag and on release',
-    (tester) async {
-      const start = Vec2(400, 250);
-      final sheet = Sheet(
-        id: 's',
-        name: 'Crossing',
-        number: '1',
-        showFrame: false,
-        devices: [
-          _block('a', const Vec2(120, 200), PortSide.right),
-          _block('b', const Vec2(600, 200), PortSide.left),
-          _block('c', const Vec2(400, 210), PortSide.bottom),
-          _block('d', const Vec2(340, 450), PortSide.top),
-        ],
-        corners: const [
-          ConnectionCorner(
-            id: 'corner',
-            position: start,
-            orientation: CornerOrientation.topRight,
-          ),
-        ],
-        wires: [
-          Wire(
-            id: 'ab',
-            from: const TerminalRef(deviceId: 'a', portId: 'p'),
-            to: const TerminalRef(deviceId: 'b', portId: 'p'),
-          ),
-          Wire(
-            id: 'cd',
-            from: const TerminalRef(deviceId: 'c', portId: 'p'),
-            to: const TerminalRef(deviceId: 'd', portId: 'p'),
-          ),
-        ],
-      );
-      final app = await _mount(tester, sheet, {'c', 'corner'});
-      final before = app.project;
-      final drag = await tester.startGesture(const Offset(400, 250));
-      await drag.moveTo(const Offset(340, 200));
-      await tester.pump();
-      expect(
-        find.textContaining('V tomto bodě je více vodičů'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Roh by přerušil'), findsNothing);
-      expect(app.project, same(before));
-      await drag.up();
-      await tester.pump();
-      expect(app.status, contains('V tomto bodě je více vodičů'));
-      expect(app.project, same(before));
-      expect(app.canUndo, isFalse);
-    },
-  );
+  for (final second in [false, true]) {
+    testWidgets(
+      'a new crossing rejects the drop with a second corner selected: $second',
+      (tester) async {
+        final start = Vec2(400, second ? 340 : 250);
+        final sheet = Sheet(
+          id: 's',
+          name: 'Crossing',
+          number: '1',
+          showFrame: false,
+          devices: [
+            _block('a', const Vec2(120, 200), PortSide.right),
+            _block('b', const Vec2(600, 200), PortSide.left),
+            _block('c', Vec2(400, second ? 270 : 210), PortSide.bottom),
+            _block('d', Vec2(340, second ? 500 : 450), PortSide.top),
+          ],
+          corners: [
+            if (second)
+              const ConnectionCorner(id: 'other', position: Vec2(400, 490)),
+            ConnectionCorner(
+              id: 'corner',
+              position: start,
+              orientation: CornerOrientation.topRight,
+            ),
+          ],
+          wires: [
+            Wire(
+              id: 'ab',
+              from: const TerminalRef(deviceId: 'a', portId: 'p'),
+              to: const TerminalRef(deviceId: 'b', portId: 'p'),
+            ),
+            Wire(
+              id: 'cd',
+              from: const TerminalRef(deviceId: 'c', portId: 'p'),
+              to: const TerminalRef(deviceId: 'd', portId: 'p'),
+            ),
+          ],
+        );
+        final app = await _mount(tester, sheet, {
+          'c',
+          'corner',
+          if (second) 'other',
+        });
+        final before = app.project;
+        final drag = await tester.startGesture(
+          app.viewport.worldToLocal(start)!,
+        );
+        await drag.moveTo(const Offset(340, 200));
+        await tester.pump();
+        expect(
+          find.textContaining('V tomto bodě je více vodičů'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Roh by přerušil'), findsNothing);
+        expect(app.project, same(before));
+        await drag.up();
+        await tester.pump();
+        expect(app.status, contains('V tomto bodě je více vodičů'));
+        expect(app.project, same(before));
+        expect(app.canUndo, isFalse);
+      },
+    );
+  }
+
+  testWidgets('a graphic and a corner move together without cutting a wire', (
+    tester,
+  ) async {
+    final sheet = Sheet(
+      id: 's',
+      name: 'Group',
+      number: '1',
+      showFrame: false,
+      devices: [
+        _block('a', const Vec2(120, 200), PortSide.right),
+        _block('b', const Vec2(600, 200), PortSide.left),
+      ],
+      wires: [
+        Wire(
+          id: 'ab',
+          from: const TerminalRef(deviceId: 'a', portId: 'p'),
+          to: const TerminalRef(deviceId: 'b', portId: 'p'),
+        ),
+      ],
+      corners: const [ConnectionCorner(id: 'corner', position: Vec2(340, 250))],
+      graphics: [
+        DrawingElement(
+          id: 'text',
+          kind: DrawingKind.text,
+          position: const Vec2(120, 450),
+          width: 80,
+          height: 20,
+          text: 'Popis',
+        ),
+      ],
+    );
+    final app = await _mount(tester, sheet, {'corner', 'text'});
+    final drag = await tester.startGesture(const Offset(340, 250));
+    await drag.moveTo(const Offset(340, 200));
+    await tester.pump();
+    expect(find.textContaining('Roh by přerušil'), findsNothing);
+    expect(find.textContaining('Zanikající spoje'), findsNothing);
+    await drag.up();
+    await tester.pump();
+    expect(app.sheet.wires.single, same(sheet.wires.single));
+    expect(app.sheet.corners.single.position, const Vec2(340, 200));
+    expect(app.sheet.graphics.single.position, const Vec2(120, 400));
+    app.undo();
+    expect(app.sheet, same(sheet));
+  });
 
   testWidgets('group drag commits the same manual route as its preview', (
     tester,

@@ -215,16 +215,17 @@ listu. Přebírá ověřené trasy mimo oblasti změn. Do těchto oblastí patř
 původní i nové překážky a úseky změněných vodičů. U obchvatů se sleduje
 celé prohledané okolí, protože odstranění překážky může zkrátit trasu.
 
-Náhled i konečný přesun ověřují, že po přesunu prochází místem řezu
-jediný vodič a že tudy vedl už před přesunem. Při této kontrole zůstává
-roh na původním místě, aby jeho odstranění nezměnilo obchvat. Při společném
-posunu rohu a obou konců vodiče se spoj zachová. Náhled přebírá nedotčené
-trasy i při ověřování řezu, které má vždy plný rozpočet. Při vyčerpání
-rozpočtu pro vykreslení snímku označí neověřenou trasu.
+Ruční vodič může přerušit jen samostatně vložený nebo přesunutý roh.
+Při společném přesunu s jiným objektem včetně grafiky se vodiče neřežou.
+Náhled i konečný přesun posuzují všechna místa puštění na jednom listu
+s původními polohami tažených rohů. Žádný roh tak nemůže skrýt křížení
+pod jiným rohem. Puštění na křížení se odmítne i při přesunu skupiny.
 
 Puštění provede jedinou transakci s kontrolou sítí v celém projektu.
-Před povolením rozdělení sítě jádro znovu prověří nerozříznutý vodič
-mezi překážkami v konečném stavu transakce.
+Při více samostatných příkazech v jedné transakci jádro odmítne kombinaci
+řezu a přesunu dalšího rohu. Před povolením rozdělení sítě znovu prověří
+obě polohy vývodů a nerozříznutý vodič mezi překážkami v konečném stavu
+transakce.
 
 Omezena je velikost cache rozvržených textů.
 Při velmi malém zoomu se vypustí nečitelné popisky a drobné tečky, geometrie

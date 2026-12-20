@@ -571,6 +571,13 @@ class EditorController extends ChangeNotifier {
       execute([MoveDevices(original.id, devices)], 'Přesunutí výběru');
       return;
     }
+    if (graphics.isNotEmpty) {
+      final known = original.graphics.map((g) => g.id).toSet();
+      if (graphics.keys.any((id) => !known.contains(id))) {
+        execute([MoveGraphics(original.id, graphics)], 'Přesunutí výběru');
+        return;
+      }
+    }
     final commands = <EcadCommand>[
       if (devices.isNotEmpty || markers.isNotEmpty || corners.isNotEmpty)
         UpdateSheet(
@@ -578,9 +585,11 @@ class EditorController extends ChangeNotifier {
             ...devices,
             ...markers,
             ...corners,
+            ...graphics,
           }),
-        ),
-      if (graphics.isNotEmpty) MoveGraphics(original.id, graphics),
+        )
+      else if (graphics.isNotEmpty)
+        MoveGraphics(original.id, graphics),
     ];
     if (commands.isNotEmpty) execute(commands, 'Přesunutí výběru');
   }

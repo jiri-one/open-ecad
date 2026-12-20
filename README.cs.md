@@ -208,11 +208,12 @@ rozdělíte. Ručnímu vodiči zůstanou lomové body na příslušných straná
 U automatického spoje vzniknou dva nové automatické spoje. Jeden krok zpět
 odstraní přístroj a obnoví původní spoj.
 
-Chcete-li přerušit ruční vodič, umístěte nebo přetáhněte střed spojovacího
-rohu přímo na rovný úsek vodiče. Pokud tímto místem při puštění vede více
-vodičů, editor přesun odmítne. Po přerušení zůstanou jen návaznosti ve
-směrech obou ramen rohu. Změnu polohy rohu i přepojení vrátíte společně
-jedním krokem zpět.
+Chcete-li přerušit ruční vodič, vložte jeden spojovací roh nebo ho přetáhněte
+samostatně. Střed rohu umístěte přímo na rovný úsek stojícího vodiče.
+Při přesunu s dalšími objekty roh vodič nikdy nepřeruší. Pokud místem puštění
+vede více vodičů, editor odmítne i přesun skupiny. Po přerušení zůstanou jen
+návaznosti ve směrech obou ramen rohu. Změnu polohy rohu i přepojení vrátíte
+společně jedním krokem zpět.
 
 ## Odkazy u přístrojů
 
