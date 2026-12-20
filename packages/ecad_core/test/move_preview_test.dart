@@ -323,6 +323,7 @@ void main() {
     final onWire = MovePreview(s, cut);
     expect(onWire.removed.single, horizontal);
     expect(onWire.added.single.to.ownerId, 'turn');
+    expect(PreviewNets(base).accepts(onWire), isTrue);
     final engine = ProjectEngine(base)
       ..execute([UpdateSheet(moveSchematicSelection(s, cut))]);
     expect(

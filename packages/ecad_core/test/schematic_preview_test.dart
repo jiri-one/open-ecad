@@ -38,6 +38,35 @@ void _sameRoutes(SchematicPreview preview, Sheet committed) {
 
 void main() {
   test(
+    'local placement reaches a distant free pin and preserves an unrelated route',
+    () {
+      final run = Wire(id: 'remote', from: c, to: d);
+      final source = sheet(
+        [
+          block('a', const Vec2(100, 203.5), PortSide.right),
+          block('c', const Vec2(100, 2000), PortSide.right),
+          block('d', const Vec2(500, 2000), PortSide.left),
+        ],
+        wires: [run],
+      ).copyWith(width: 22000, height: 3000);
+      final part = block('b', const Vec2(20000, 203.5), PortSide.left);
+      final local = MovePreview.place(source, part);
+      final full = SchematicPreview(project(source), 'sheet', _place(part));
+      expect(local.problem, isNull);
+      expect(local.unverified, isFalse);
+      expect(local.isReused(run.id), isTrue);
+      expect(local.added.single.joins(a, b), isTrue);
+      expect(local.added.single.id, full.added.single.id);
+      expect(local.removed, isEmpty);
+      expect(local.routes.length, full.routes.length);
+      for (final entry in local.routes.entries) {
+        final match = full.routes.keys.singleWhere((w) => w.id == entry.key.id);
+        expect(entry.value.points, full.routes[match]!.points);
+      }
+    },
+  );
+
+  test(
     'an off-grid placement across a framed sheet keeps a crossing separate',
     () {
       final source = sheet(
@@ -147,6 +176,7 @@ void main() {
         'c': Vec2(200, 400),
         'd': Vec2(200, 500),
       });
+      expect(PreviewNets(base).accepts(drag), isFalse);
       final preview =
           SchematicPreview.nudge(base, page.id, {
             'c',

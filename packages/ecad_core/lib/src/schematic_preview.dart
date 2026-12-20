@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'autoconnect.dart';
+import 'catalog.dart';
 import 'commands.dart';
 import 'engine.dart';
 import 'model.dart';
+import 'resolver.dart';
 import 'sheet_routing.dart';
 
 enum PreviewState { proposed, rejected, unverified }
@@ -42,8 +44,8 @@ class SchematicPreview {
     if (next case final sheet?) {
       final old = {for (final w in AutoConnect.wires(_before)) w.id: w};
       final current = {for (final w in AutoConnect.wires(sheet)) w.id: w};
-      added = _difference(current, old);
-      removed = _difference(old, current);
+      added = AutoConnect.difference(current, old);
+      removed = AutoConnect.difference(old, current);
       Map<Wire, WireRoute> paths(SheetRouting routing) => {
         for (final wire in current.values) wire: routing.route(wire),
       };
@@ -105,11 +107,6 @@ class SchematicPreview {
     );
   }
 
-  static Set<Wire> _difference(Map<String, Wire> a, Map<String, Wire> b) =>
-      Set.unmodifiable(
-        a.values.where((w) => b[w.id]?.joins(w.from, w.to) != true),
-      );
-
   EcadException? _routeProblem(Map<Wire, WireRoute> paths) {
     late final previous = {for (final w in _before.wires) w.id: w};
     for (final entry in paths.entries) {
@@ -146,5 +143,85 @@ class SchematicPreview {
         if (error != null) throw error;
       },
     );
+  }
+}
+
+class PreviewNets {
+  static final _cache = Expando<PreviewNets>();
+  factory PreviewNets(EcadProject project) =>
+      _cache[project] ??= PreviewNets._(ConnectivityIndex.build(project));
+
+  PreviewNets._(this._index) {
+    final owners = <ElectricalNode, String>{};
+    for (final entry in _index.portNodes.entries) {
+      final id = entry.key.ownerId;
+      final previous = owners.putIfAbsent(entry.value, () => id);
+      if (previous != id) _sharedOwners.addAll([previous, id]);
+    }
+    for (final wire in _index.wires) {
+      final a = _index.portNodes[wire.from], b = _index.portNodes[wire.to];
+      if (a == null || b == null) continue;
+      (_edges[a] ??= []).add((wire.id, b));
+      (_edges[b] ??= []).add((wire.id, a));
+    }
+  }
+
+  final ConnectivityIndex _index;
+  final _sharedOwners = <String>{};
+  final _edges = <ElectricalNode, List<(String, ElectricalNode)>>{};
+
+  bool accepts(MovePreview move, {Device? placement}) {
+    if (move.insertion case final split?) {
+      final pin =
+          split.first.from == split.original.from
+              ? split.first.to
+              : split.first.from;
+      return !_sharedOwners.contains(pin.ownerId);
+    }
+    if (move.removed.isEmpty && move.added.isEmpty) return true;
+    final nodes = _index.portNodes;
+    final lost = {for (final w in move.removed) w.id};
+    final added = <ElectricalNode, List<ElectricalNode>>{};
+    final through = <String, ElectricalNode>{};
+    for (final wire in move.added) {
+      final a = nodes[wire.from], b = nodes[wire.to];
+      if (a != null && b != null) {
+        // The only new manual arms in an ordinary move belong to a corner cut.
+        if (wire.isAutomatic && !_index.connected(a, b)) return false;
+        (added[a] ??= []).add(b);
+        (added[b] ??= []).add(a);
+      } else if (placement != null && (a ?? b) != null) {
+        final pin = a == null ? wire.from : wire.to;
+        if (pin is! TerminalRef || pin.deviceId != placement.id) continue;
+        final terminal = terminalIdFor(placement, pin.portId);
+        if (terminal == null) continue;
+        final other = (a ?? b)!;
+        final first = through.putIfAbsent(terminal, () => other);
+        if (!_index.connected(first, other)) return false;
+      }
+    }
+
+    // Only the affected net can provide a second path around a lost edge.
+    final representatives = <ElectricalNode, ElectricalNode>{};
+    for (final wire in move.removed) {
+      if (!wire.isAutomatic) continue;
+      final a = nodes[wire.from], b = nodes[wire.to];
+      if (a == null || b == null) continue;
+      if (!representatives.containsKey(a)) {
+        final pending = [a];
+        while (pending.isNotEmpty) {
+          final current = pending.removeLast();
+          if (representatives.containsKey(current)) continue;
+          representatives[current] = a;
+          for (final (id, other)
+              in _edges[current] ?? const <(String, ElectricalNode)>[]) {
+            if (!lost.contains(id)) pending.add(other);
+          }
+          pending.addAll(added[current] ?? const []);
+        }
+      }
+      if (representatives[a] != representatives[b]) return false;
+    }
+    return true;
   }
 }

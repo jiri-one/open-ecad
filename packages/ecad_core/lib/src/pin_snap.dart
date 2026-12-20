@@ -10,18 +10,23 @@ class PinSnap {
     Sheet sheet, {
     required this.grid,
     Set<String> movingIds = const {},
+    Map<String, Wire>? wireIndex,
     Set<String> hiddenIds = const {},
   }) {
     final xs = <double>{};
     final ys = <double>{};
-    final movingEnds = {
-      if (movingIds.isNotEmpty)
-        for (final wire in sheet.wires)
-          if (movingIds.contains(wire.id) && !hiddenIds.contains(wire.id)) ...[
-            wire.from,
-            wire.to,
-          ],
-    };
+    final movingEnds = <WireEndpoint>{};
+    if (movingIds.isNotEmpty) {
+      final wires =
+          wireIndex == null
+              ? sheet.wires.where((w) => movingIds.contains(w.id))
+              : movingIds.map((id) => wireIndex[id]).nonNulls;
+      for (final wire in wires) {
+        if (hiddenIds.contains(wire.id)) continue;
+        movingEnds.add(wire.from);
+        movingEnds.add(wire.to);
+      }
+    }
     // Wire ends already belong to ports, so snapping need not route the sheet.
     for (final entry in SheetRouting(sheet).ports.entries) {
       final ref = entry.key;

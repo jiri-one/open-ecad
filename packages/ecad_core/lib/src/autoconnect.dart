@@ -10,6 +10,12 @@ abstract final class AutoConnect {
   static List<Wire> wires(Sheet sheet) =>
       List.unmodifiable([...sheet.wires, ...automaticWires(sheet)]);
 
+  // Corner cuts may reuse a wire ID for a different pair of ends.
+  static Set<Wire> difference(Map<String, Wire> a, Map<String, Wire> b) =>
+      Set.unmodifiable(
+        a.values.where((w) => b[w.id]?.joins(w.from, w.to) != true),
+      );
+
   static final _cache = Expando<List<Wire>>();
 
   static List<Wire> automaticWires(

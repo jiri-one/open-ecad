@@ -71,6 +71,59 @@ MoveIntoWire _move(EcadProject project, [Vec2 position = _position]) =>
     MoveIntoWire(WireInsertion.moveTarget(project, 's', 'f', position)!);
 
 void main() {
+  for (final existing in [false, true]) {
+    for (final automatic in [false, true]) {
+      test(
+        'local split matches both saved routes, existing $existing, automatic $automatic',
+        () {
+          final before = _run(
+            existing: existing,
+            automatic: automatic,
+            extra: [
+              block('remote1', const Vec2(1300, 670), PortSide.right),
+              block('remote2', const Vec2(1600, 670), PortSide.left),
+            ],
+          );
+          final sheet = before.pages.single;
+          final device = syntheticDevice(
+            id: 'f',
+            kind: DeviceKind.fuse,
+            position: _position,
+            rotation: 270,
+          );
+          final local =
+              existing
+                  ? MovePreview(sheet, const {
+                    'f': _position,
+                  }, offerInsertion: true)
+                  : MovePreview.place(sheet, device);
+          expect(local.problem, isNull);
+          expect(local.insertion, isNotNull);
+          expect(local.added, hasLength(2));
+          expect(local.removed.single.joins(_a, _b), isTrue);
+          expect(local.changedRoutes.length, 2);
+          final after =
+              replay(before, [
+                if (existing)
+                  _move(before)
+                else ...[
+                  AddComponent(syntheticComponent(device)),
+                  InsertIntoWire('s', from: _a, to: _b, device: device),
+                ],
+              ]).pages.single;
+          final wires = AutoConnect.wires(after);
+          expect(local.routes, hasLength(wires.length));
+          for (final entry in local.routes.entries) {
+            final wire = wires.singleWhere(
+              (w) => w.joins(entry.key.from, entry.key.to),
+            );
+            expect(entry.key.waypoints, wire.waypoints);
+            expect(entry.value.points, SheetRouting(after).route(wire).points);
+          }
+        },
+      );
+    }
+  }
   for (final vertical in [false, true]) {
     for (final automatic in [false, true]) {
       for (final reverse in [false, true]) {

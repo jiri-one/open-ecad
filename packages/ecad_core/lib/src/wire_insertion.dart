@@ -30,9 +30,11 @@ const _ambiguous = EcadException(
 const _stale = EcadException(Msg.wireCutChanged, code: 'stale_wire_cut');
 
 class WireInsertion {
-  WireInsertion(this.sheet);
+  WireInsertion(this.sheet) : _preview = null;
+  WireInsertion._local(this.sheet, this._preview);
+  final RoutingPreview? _preview;
   final Sheet sheet;
-  late final _wires = AutoConnect.wires(sheet);
+  late final _wires = _preview?.wires(sheet) ?? AutoConnect.wires(sheet);
   late final _routing = SheetRouting(sheet);
 
   Wire between(WireEndpoint from, WireEndpoint to) {
@@ -60,6 +62,28 @@ class WireInsertion {
       hit = (wire: wire, route: route, cut: cut);
     }
     return hit;
+  }
+
+  static ({Sheet sheet, WireSplit split})? previewSplit(
+    Sheet sheet,
+    RoutingPreview preview,
+    Device device, {
+    required bool moving,
+  }) {
+    final insertion = WireInsertion._local(sheet, preview);
+    final hit = insertion._hit(device);
+    if (hit == null ||
+        hit.wire.from.ownerId == device.id ||
+        hit.wire.to.ownerId == device.id)
+      return null;
+    return insertion._split(
+      device,
+      hit.wire.from,
+      hit.wire.to,
+      '@preview:first',
+      '@preview:second',
+      moving: moving,
+    );
   }
 
   static WireMoveTarget? moveTarget(
@@ -314,13 +338,16 @@ class WireInsertion {
             if (identical(wire, original)) ...[first, second] else wire,
         ],
       );
-      for (final branch in [first, second]) {
-        final next = SheetRouting(result).route(branch);
-        if (next.conflict case final point?) throw noRouteAt(point);
+      // Live branches share the move's routing budget and corridor checks.
+      if (_preview == null) {
+        for (final branch in [first, second]) {
+          final next = SheetRouting(result).route(branch);
+          if (next.conflict case final point?) throw noRouteAt(point);
+        }
       }
     }
 
-    if (moving) {
+    if (moving && _preview == null) {
       final routing = SheetRouting(result);
       final prior = {for (final wire in sheet.wires) wire.id: wire};
       for (final wire in result.wires) {
@@ -337,7 +364,9 @@ class WireInsertion {
 
     // Occupying a ray can also hide a neighbour's automatic connection.
     final auto = {
-      for (final wire in AutoConnect.automaticWires(result)) wire.id: wire,
+      for (final wire
+          in _preview?.wires(result) ?? AutoConnect.automaticWires(result))
+        if (wire.isAutomatic) wire.id: wire,
     };
     for (final wire in _wires) {
       if (wire.isAutomatic &&

@@ -54,32 +54,79 @@ Sheet moveSchematicSelection(Sheet sheet, Map<String, Vec2> positions) {
 }
 
 class MovePreview {
-  factory MovePreview(Sheet sheet, Map<String, Vec2> positions) {
+  factory MovePreview(
+    Sheet sheet,
+    Map<String, Vec2> positions, {
+    bool offerInsertion = false,
+  }) => MovePreview._plan(sheet, positions, null, offerInsertion);
+
+  factory MovePreview.place(Sheet sheet, Device device) =>
+      MovePreview._plan(sheet, const {}, device, true);
+
+  factory MovePreview._plan(
+    Sheet sheet,
+    Map<String, Vec2> positions,
+    Device? placement,
+    bool offerInsertion,
+  ) {
     final plan = SheetRouting(sheet)..prepareMovePreview();
     final preview = RoutingPreview();
     if (plan._moveIndex case final index?) {
       final region = _MoveRegion(index);
       preview._region = region;
-      var local = region.select(positions);
+      var local = region.select(positions, placement);
       while (local != null) {
-        final result = MovePreview._(local, positions, preview);
+        final result = MovePreview._(
+          local,
+          positions,
+          preview,
+          placement,
+          offerInsertion,
+        );
         if (region.complete) return result;
         local = region.collect();
       }
       preview._region = null;
     }
-    return MovePreview._(sheet, positions, preview);
+    return MovePreview._(sheet, positions, preview, placement, offerInsertion);
   }
 
   MovePreview._(
     Sheet sheet,
     Map<String, Vec2> positions,
     RoutingPreview preview,
+    Device? placement,
+    bool offerInsertion,
   ) : _index = preview._region?.index {
-    var candidate = moveSchematicSelection(sheet, positions);
-    final moved = positions.keys.toSet();
+    var candidate =
+        placement == null
+            ? moveSchematicSelection(sheet, positions)
+            : sheet.copyWith(devices: [...sheet.devices, placement]);
+    final moved = placement == null ? positions.keys.toSet() : {placement.id};
     EcadException? error;
-    if (sheet.corners.isNotEmpty) {
+    WireSplit? split;
+    if (offerInsertion && moved.length == 1) {
+      final device = placement ?? candidate.deviceById(moved.single);
+      if (device != null &&
+          device.position != sheet.deviceById(device.id)?.position) {
+        try {
+          final result = WireInsertion.previewSplit(
+            sheet,
+            preview,
+            device,
+            moving: placement == null,
+          );
+          if (result != null) {
+            candidate = result.sheet;
+            split = result.split;
+          }
+        } on EcadException catch (e) {
+          error = e;
+        }
+      }
+    }
+    insertion = split;
+    if (sheet.corners.isNotEmpty && placement == null && split == null) {
       try {
         candidate = applyCornerChanges(
           sheet,
@@ -92,25 +139,32 @@ class MovePreview {
         error = e;
       }
     }
-    problem = error;
     final before = {
       for (final w in preview.wires(sheet)) w.id: _index?.all[w.id] ?? w,
     };
     _local = before.keys.toSet();
     final after = {for (final w in preview.wires(candidate)) w.id: w};
-    // A cut may reuse the ID of the old wire for a different pair of ends.
-    Set<Wire> difference(Map<String, Wire> a, Map<String, Wire> b) => {
-      for (final w in a.values)
-        if (b[w.id]?.joins(w.from, w.to) != true) w,
-    };
-    removed = difference(before, after);
-    added = difference(after, before);
+    removed = AutoConnect.difference(before, after);
+    added = AutoConnect.difference(after, before);
     final routing = preview.forMove(SheetRouting(sheet), candidate, moved);
     _routes = {for (final wire in after.values) wire: routing.route(wire)};
     _reused = routing.reused;
     unverified = preview.unverified;
+    if (!unverified && error == null) {
+      for (final entry in changedRoutes) {
+        final conflict = entry.value.conflict;
+        final old = before[entry.key.id];
+        if (conflict != null &&
+            (old == null || SheetRouting(sheet).route(old).conflict == null)) {
+          error = noRouteAt(conflict);
+          break;
+        }
+      }
+    }
+    problem = error;
   }
 
+  late final WireSplit? insertion;
   late final Set<Wire> removed, added;
   final _MoveIndex? _index;
   late final Set<String> _local, _reused;
@@ -138,6 +192,13 @@ class MovePreview {
     final automatic = <Wire>[];
     for (final w in index.all.values) {
       if (_local.contains(w.id)) {
+        if (insertion case final cut?
+            when !w.isAutomatic && w.id == cut.original.id) {
+          for (final arm in [cut.first, cut.second]) {
+            result[arm] = _routes[arm]!;
+          }
+          continue;
+        }
         final replacement = changed[w.id];
         if (replacement == null || w.isAutomatic) continue;
         result[replacement] = _routes[replacement]!;
@@ -151,8 +212,13 @@ class MovePreview {
     }
     WireRoute route(Wire w) => _routes[w] ?? index.plan._routes[w]!;
     int compare(Wire a, Wire b) {
-      final horizontal = index.plan.ports[a.from]!.direction.x != 0;
-      final other = index.plan.ports[b.from]!.direction.x != 0;
+      bool isHorizontal(Wire w) {
+        final pin = index.plan.ports[w.from] ?? index.plan.ports[w.to]!;
+        return pin.direction.x != 0;
+      }
+
+      final horizontal = isHorizontal(a);
+      final other = isHorizontal(b);
       if (horizontal != other) return horizontal ? -1 : 1;
       final p = route(a).points.first, q = route(b).points.first;
       final across = horizontal ? p.y.compareTo(q.y) : p.x.compareTo(q.x);
