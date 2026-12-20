@@ -277,6 +277,7 @@ class ProjectExportService {
           sheet,
           marker,
           layout.markerOffsets[marker.id]!,
+          layout.markerLabels[marker.id]!,
           links: links,
         ),
       );
@@ -360,12 +361,14 @@ class ProjectExportService {
     final caption = layout.captions[device.id]!;
     final labelX = caption.left;
     final labelY = caption.top + 17;
-    for (final label in labels) {
-      final p = label.port.geometry.point;
-      final r = label.bounds;
+    for (final p
+        in resolver.ports(device).map((port) => port.geometry.point).toSet()) {
       buffer.writeln(
         '<circle cx="${_n(p.x)}" cy="${_n(p.y)}" r="2.4" fill="#ffffff" stroke="#26374d" stroke-width="1"/>',
       );
+    }
+    for (final label in labels) {
+      final r = label.bounds;
       final lines = label.text.split('\n');
       for (var i = 0; i < lines.length; i++) {
         buffer.writeln(
@@ -417,7 +420,8 @@ class ProjectExportService {
     ProjectResolver resolver,
     Sheet sheet,
     ContinuationMarker marker,
-    Offset offset, {
+    Offset offset,
+    ContinuationCrossReference annotation, {
     _PdfPageLinks? links,
   }) {
     final origin = marker.symbolOrigin;
@@ -436,13 +440,25 @@ class ProjectExportService {
           )
           ..writeln(symbolSvg(marker.definition.kind))
           ..writeln('</g>');
+    if (annotation.separate) {
+      final name = annotation.nameBounds;
+      buffer.writeln(
+        '<text x="${_n(name.left)}" y="${_n(name.top + annotation.baseline)}" font-size="10">${_xml(label)}</text>',
+      );
+    }
     buffer.write(
       _referenceTextSvg(
         [
           if (pages.isEmpty)
             (
               text:
-                  translations(resolver.project.documentLanguage).noCounterpart,
+                  annotation.separate
+                      ? translations(
+                        resolver.project.documentLanguage,
+                      ).noTargetLabel
+                      : translations(
+                        resolver.project.documentLanguage,
+                      ).noCounterpart,
               destination: null,
             ),
           for (final page in pages)
@@ -454,14 +470,21 @@ class ProjectExportService {
                       : null,
             ),
         ],
-        prefix: '$label -> ',
+        prefix: annotation.separate ? '→ ' : '$label -> ',
         wholeDestination:
             pages.length == 1 && targets[pages.single]!.length == 1
                 ? targets[pages.single]!.single.marker.id
                 : null,
-        x: marker.position.x + 8 + offset.dx,
-        baseline: marker.position.y - 12 + offset.dy,
-        wrapWidth: 48,
+        x:
+            annotation.separate
+                ? annotation.referenceBounds.left
+                : marker.position.x + 8 + offset.dx,
+        baseline:
+            annotation.separate
+                ? annotation.referenceBounds.top + annotation.baseline
+                : marker.position.y - 12 + offset.dy,
+        size: annotation.separate ? 10 : 9,
+        wrapWidth: annotation.separate ? annotation.reference.length : 48,
         links: links,
       ),
     );
@@ -474,6 +497,7 @@ class ProjectExportService {
     required double x,
     required double baseline,
     required int wrapWidth,
+    double size = 9,
     String? wholeDestination,
     _PdfPageLinks? links,
   }) {
@@ -504,7 +528,7 @@ class ProjectExportService {
       offset = start + line.length;
       final y = baseline + (i + 1 - lines.length) * 13;
       buffer.writeln(
-        '<text x="${_n(x)}" y="${_n(y)}" font-size="9">${_xml(line)}</text>',
+        '<text x="${_n(x)}" y="${_n(y)}" font-size="${_n(size)}">${_xml(line)}</text>',
       );
       if (links == null) continue;
       for (final span in spans) {
@@ -514,9 +538,9 @@ class ProjectExportService {
         links.addText(
           span.destination!,
           line.substring(from, to),
-          x + links.textWidth(line.substring(0, from), 9),
+          x + links.textWidth(line.substring(0, from), size),
           y,
-          9,
+          size,
         );
       }
     }

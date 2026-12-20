@@ -17,11 +17,18 @@ class DrawingVisual {
             element.evenOdd ? PathFillType.evenOdd : PathFillType.nonZero;
       _strokeSegments = _flatten(element.path);
     }
-    bounds = _worldBounds(element, path?.getBounds());
+    final geometry = _worldBounds(element, path?.getBounds());
+    final halfStroke = element.strokeWidth / 2;
+    bounds = geometry.inflate(math.max(.5, halfStroke));
+    inkBounds =
+        element.kind == DrawingKind.path && element.stroke != null
+            ? geometry.inflate(halfStroke)
+            : geometry;
   }
 
   final DrawingElement element;
   late final Rect bounds;
+  late final Rect inkBounds;
   Path? path;
   List<(Offset, Offset)> _strokeSegments = const [];
   TextPainter? _textPainter;
@@ -270,7 +277,7 @@ class DrawingVisual {
     for (final corner in corners) {
       result = result.expandToInclude(Rect.fromPoints(corner, corner));
     }
-    return result.inflate(math.max(.5, element.strokeWidth / 2));
+    return result;
   }
 
   static List<(Offset, Offset)> _flatten(List<PathSegment> segments) {

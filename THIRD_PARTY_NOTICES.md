@@ -86,6 +86,10 @@ the repository root.
 | `test/mirror_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs`, `crates/openecraft-api/src/builtin/drawing/tests.rs` | Stationary and moving pins, repeated reflection, three connected poles at each orientation |
 | `test/mirror_test.dart` | `crates/openecraft-design/src/netlist/contacts/tests.rs` | Restored pin directions after rotation and reflection |
 | Widget `test/mirror_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs`, `crates/openecraft-analysis/tests/it/model_crate/graphics.rs` | Clipboard symbols, wire attachments and a reflected curved sector in vector output |
+| `test/label_anchors_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs`, `crates/openecraft-core/src/render/pin_labels/tests.rs` | Shared and saved pin placement, invalid sides, reset and omission of automatic anchors |
+| Widget `test/label_placement_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-api/src/builtin/drawing/tests.rs` | Independent caption, pin and continuation drags, grouped pin designations and reset |
+| Widget `test/label_placement_test.dart` | `crates/openecraft-core/src/render/pin_labels/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Clearances around built-in graphics, shared points, hidden labels, aligned poles, transformed sides, manual positions and fallback when blocked |
+| Widget `test/schematic_readability_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/text.rs`, `crates/openecraft-core/src/render/readability/tests.rs` | Font metrics and scale, pairwise collisions, clearance, sheet edges, title blocks and smallest text per item |
 
 ```text
 MIT License

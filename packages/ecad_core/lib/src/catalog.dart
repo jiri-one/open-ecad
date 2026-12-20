@@ -106,6 +106,9 @@ class SymbolDefinition extends SymbolGeometry {
 }
 
 extension ContinuationSymbol on ContinuationMarker {
+  SymbolTransform get labelTransform =>
+      SymbolTransform(origin: position, rotation: rotation);
+
   SymbolDefinition get definition => definitionFor(switch (glyph) {
     ContinuationGlyph.arrow => DeviceKind.intr,
     ContinuationGlyph.potential => DeviceKind.pot,
@@ -259,6 +262,31 @@ SymbolGeometry geometryFor(Device device) {
             ),
         ],
       );
+  }
+}
+
+extension DevicePinLabels on Device {
+  // Coincident poles share a designation but keep distinct electrical IDs.
+  String pinLabelId(String portId) {
+    if (symbol case PortBlockSpec(:final ports)) {
+      final pin = findById(ports, portId, (p) => p.id);
+      if (pin != null) {
+        return ports
+            .firstWhere((p) => p.side == pin.side && p.fraction == pin.fraction)
+            .id;
+      }
+    }
+    return portId;
+  }
+
+  Device editPinLabel(String portId, PinLabel Function(PinLabel) change) {
+    final id = pinLabelId(portId);
+    final pins = labels.pins;
+    return copyWith(
+      labels: labels.copyWith(
+        pins: {...pins, id: change(pins[id] ?? const PinLabel())},
+      ),
+    );
   }
 }
 

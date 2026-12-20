@@ -4,11 +4,14 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/painting.dart';
 
 import '../editor/drawing_graphics.dart';
+import '../editor/spatial_index.dart';
 import 'export_fonts.dart';
 import 'frame_layout.dart';
 import 'mounting_annotations.dart';
 import 'report_layout.dart';
 import 'schematic_annotations.dart';
+
+part 'schematic_readability.dart';
 
 class DocumentPage {
   DocumentPage._({
@@ -17,16 +20,20 @@ class DocumentPage {
     required ({PreparedFrameLayout frame, LocalizedText? error}) Function()
     prepareFrame,
     this.report,
-    required int Function() countOutside,
+    required List<ReadabilityIssue> Function() inspect,
   }) : _prepareFrame = prepareFrame,
-       _countOutside = countOutside;
+       _inspect = inspect;
   final Sheet sheet;
   final int index;
   final ReportPage? report;
   final ({PreparedFrameLayout frame, LocalizedText? error}) Function()
   _prepareFrame;
-  final int Function() _countOutside;
-  late final _outside = _countOutside();
+  final List<ReadabilityIssue> Function() _inspect;
+  late final readability = _inspect();
+  late final _outside =
+      readability
+          .where((issue) => issue.kind == ReadabilityKind.outside)
+          .length;
   late final _prepared = _prepareFrame();
   PreparedFrameLayout get frame => _prepared.frame;
   String? get layoutError => _prepared.error?.call();
@@ -38,6 +45,8 @@ class DocumentPage {
       if (frame.overflowFieldIds.isNotEmpty)
         l10n.textExceedsTheFrameField(frame.overflowFieldIds.join(', ')),
       if (_outside > 0) l10n.objectsOutsideTheUsableFrameAreaCheck(_outside),
+      for (final issue in readability)
+        if (issue.kind != ReadabilityKind.outside) issue.message,
     ]),
   );
   String get number => report?.number ?? fullPageDesignation(sheet);
@@ -126,7 +135,7 @@ DocumentLayout _layoutDocument(
     }
   }
   final resolver = ProjectResolver(project);
-  final outsideCounts = <String, int>{};
+  final checks = <String, List<ReadabilityIssue>>{};
   final pages = <DocumentPage>[];
   for (final (index, draft) in drafts.indexed) {
     final sheet = draft.sheet, report = draft.report;
@@ -165,10 +174,10 @@ DocumentLayout _layoutDocument(
             );
           }
         },
-        countOutside:
-            () => outsideCounts.putIfAbsent(
+        inspect:
+            () => checks.putIfAbsent(
               sheet.id,
-              () => _countOutsideFrame(resolver, sheet, geometry),
+              () => checkReadability(resolver, sheet, geometry),
             ),
       ),
     );
@@ -180,38 +189,11 @@ DocumentLayout _layoutDocument(
   return result;
 }
 
-int _countOutsideFrame(
+void _checkMountingBounds(
   ProjectResolver resolver,
   Sheet sheet,
-  FrameGeometry frame,
+  void Function(String, Rect) check,
 ) {
-  if (frame.borderRectMm == null) return 0;
-  final area = frameContentUnits(sheet, frame);
-  final content = Rect.fromLTWH(area.x, area.y, area.width, area.height);
-  final outside = <String>{};
-  void check(String id, Rect bounds) {
-    if (!content.contains(bounds.topLeft) ||
-        !content.contains(bounds.bottomRight)) {
-      outside.add(id);
-    }
-  }
-
-  for (final graphic in sheet.graphics) {
-    final visual = DrawingVisual(graphic);
-    check(graphic.id, visual.bounds);
-    visual.dispose();
-  }
-  final layout = SchematicLayout(resolver, sheet);
-  for (final entry in layout.bodies.entries) {
-    for (final area in [...entry.value, ...layout.texts(entry.key)]) {
-      check(entry.key, area);
-    }
-  }
-  for (final route in layout.routes.entries) {
-    for (final p in route.value) {
-      check(route.key.id, Rect.fromLTWH(p.x, p.y, 0, 0));
-    }
-  }
   if (sheet.mountingView case final view?) {
     final t = MountingTransform(sheet, view);
     final layout = resolver.project.mountingLayoutById(view.layoutId);
@@ -240,5 +222,4 @@ int _countOutsideFrame(
       }
     }
   }
-  return outside.length;
 }

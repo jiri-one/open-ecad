@@ -638,7 +638,7 @@ class _Validation {
             Msg.blockDimensionsMustBePositive,
             deviceId: d.id,
           );
-        final positions = <(PortSide, double)>{};
+        final positions = <(PortSide, double, String)>{};
         for (final p in ports) {
           if (!ProjectLimits.identifier.hasMatch(p.id) ||
               bindings.containsKey(p.id))
@@ -650,7 +650,7 @@ class _Validation {
           if (!p.fraction.isFinite ||
               p.fraction <= 0 ||
               p.fraction >= 1 ||
-              !positions.add((p.side, p.fraction)))
+              !positions.add((p.side, p.fraction, p.terminalId)))
             add(
               'invalid_port_geometry',
               Msg.blockPortsRequireDistinctPositionsStrictlyInside,
@@ -658,6 +658,19 @@ class _Validation {
             );
           bindings[p.id] = p.terminalId;
         }
+    }
+    final labels = d.labels;
+    if (labels.caption != null && !point(labels.caption!) ||
+        labels.number != null &&
+            (d.symbol is! TerminalSymbolSpec || !point(labels.number!)) ||
+        labels.pins.entries.any(
+          (e) =>
+              !bindings.containsKey(e.key) ||
+              d.symbol is TerminalSymbolSpec ||
+              d.pinLabelId(e.key) != e.key ||
+              e.value.anchor != null && !point(e.value.anchor!),
+        )) {
+      add('invalid_label', Msg.invalidLabelAnchor, deviceId: d.id);
     }
     if (function != null &&
         bindings.values.any((t) => !function.terminalIds.contains(t)))
@@ -761,6 +774,10 @@ class _Validation {
     }
     for (final m in s.continuations) {
       id(m.id);
+      if (m.nameAnchor != null && !point(m.nameAnchor!) ||
+          m.referenceAnchor != null && !point(m.referenceAnchor!)) {
+        add('invalid_label', Msg.invalidLabelAnchor, markerId: m.id);
+      }
       if (!point(m.position))
         add(
           'invalid_geometry',

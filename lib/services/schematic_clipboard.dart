@@ -686,6 +686,23 @@ class ClipboardPlacement {
       mirrored: change.mirrored,
     );
     final sheet = preview.pages.single;
+    ContinuationMarker marker(ContinuationMarker m) {
+      final next = m.copyWith(
+        position: transform.toWorld(m.position),
+        direction: transform.side(m.direction),
+      );
+      Vec2? anchor(Vec2? point) =>
+          point == null
+              ? null
+              : next.labelTransform.inverseVector(
+                transform.vector(m.labelTransform.vector(point)),
+              );
+      return next.copyWith(
+        nameAnchor: anchor(m.nameAnchor),
+        referenceAnchor: anchor(m.referenceAnchor),
+      );
+    }
+
     WireEndpoint endpoint(WireEndpoint ref) {
       // Reflection reverses the clockwise numbering of the two arms.
       if (ref is CornerRef && transform.mirrored) {
@@ -725,13 +742,7 @@ class ClipboardPlacement {
 
     final changed = sheet.copyWith(
       devices: sheet.devices.map(transform.transformDevice).toList(),
-      continuations: [
-        for (final m in sheet.continuations)
-          m.copyWith(
-            position: transform.toWorld(m.position),
-            direction: transform.side(m.direction),
-          ),
-      ],
+      continuations: sheet.continuations.map(marker).toList(),
       corners: [
         for (final c in sheet.corners)
           c.copyWith(

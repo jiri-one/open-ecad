@@ -1035,6 +1035,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                   onMoveIntoWire:
                                                       app.confirmWireMove,
                                                   onMirror: app.mirrorSelection,
+                                                  onEditLabel:
+                                                      (
+                                                        command,
+                                                      ) => app.executeEdit(
+                                                        [command],
+                                                        () => l10n.labelChanged,
+                                                      ),
                                                   onConnect: app.connect,
                                                   onDeleteWire: app.deleteWire,
                                                   onEditDevice:

@@ -582,6 +582,8 @@ abstract final class Msg {
   static const blockPortsRequireDistinctPositionsStrictlyInside = CoreText._(
     'blockPortsRequireDistinctPositionsStrictlyInside',
   );
+  static const schemaLabels = CoreText._('schemaLabels');
+  static const invalidLabelAnchor = CoreText._('invalidLabelAnchor');
   static const portsMustReferenceTerminalsOfTheSelected = CoreText._(
     'portsMustReferenceTerminalsOfTheSelected',
   );
@@ -1249,7 +1251,9 @@ const _messages = {
     'blockPortIdsMustBeDistinctValid':
         "ID portů bloku musí být různá platná místní ID.",
     'blockPortsRequireDistinctPositionsStrictlyInside':
-        "Porty bloku musí mít různé polohy uvnitř hrany.",
+        "Vývody téže svorky musí mít různé polohy uvnitř hrany.",
+    'schemaLabels': "popisy značky",
+    'invalidLabelAnchor': "Zkontrolujte polohu popisu a vybraný vývod.",
     'portsMustReferenceTerminalsOfTheSelected':
         "Porty musí odkazovat na vývody vybrané funkce.",
     'sheetStructureOrDocumentCodeIsInvalid':
@@ -1833,7 +1837,9 @@ const _messages = {
     'blockPortIdsMustBeDistinctValid':
         "Block port IDs must be distinct valid local identifiers.",
     'blockPortsRequireDistinctPositionsStrictlyInside':
-        "Block ports require distinct positions strictly inside an edge.",
+        "Ports of the same terminal need distinct positions inside an edge.",
+    'schemaLabels': "symbol labels",
+    'invalidLabelAnchor': "Check the label position and the selected pin.",
     'portsMustReferenceTerminalsOfTheSelected':
         "Ports must reference terminals of the selected function.",
     'sheetStructureOrDocumentCodeIsInvalid':

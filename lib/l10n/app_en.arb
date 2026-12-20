@@ -572,6 +572,86 @@
   "rotateSelection": "Rotate selection",
   "mirrorSymbols": "Mirror symbols",
   "symbolsMirrored": "Symbols mirrored",
+  "labelOverlap": "Labels overlap ({item}, {other}).",
+  "@labelOverlap": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "labelOnLine": "Label {item} touches line {other}.",
+  "@labelOnLine": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "labelOnSymbol": "Label {item} overlaps symbol {other}.",
+  "@labelOnSymbol": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "labelTooClose": "Insufficient clearance around label {item} near {other}.",
+  "@labelTooClose": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "labelInTitleBlock": "Label {item} overlaps the title block.",
+  "@labelInTitleBlock": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
+  "labelTooSmall": "Small text on {item} ({size} drawing units).",
+  "@labelTooSmall": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "labelBelowFloor": "Error. Text on {item} is too small to read ({size} drawing units).",
+  "@labelBelowFloor": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "resetLabel": "Restore automatic label position",
+  "hidePinLabel": "Hide pin label",
+  "showPinLabels": "Show hidden pin labels",
+  "pinLabelSide": "Preferred pin label side",
+  "autoLabelSide": "Automatic",
+  "labelChanged": "Label updated",
   "duplicateSelection": "Duplicate selection",
   "deleteSelection": "Delete selection",
   "editSelectedObject": "Edit selected object",
