@@ -62,6 +62,17 @@ The desktop converter uses MIT-licensed crates and the Apache-2.0 libraries
 requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
+The pin snapping algorithm and test scenarios in `packages/ecad_core/` are
+adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
+under the MIT license. The Dart tests use synthetic geometry.
+
+| File | Source in OpenECraft | Adaptation |
+| --- | --- | --- |
+| `lib/src/pin_snap.dart` | `crates/openecraft-model/src/snap_lines.rs` | Off-grid axes and nearest shifts for points, symbol pins and selections |
+| `test/pin_snap_test.dart` | `crates/openecraft-model/src/snap_lines/tests.rs` | Pin and wire end axes, grid spacing, nearest axis, pin offsets, moving selections and grid-only sheets |
+| `test/pin_snap_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Placing and moving a rotated symbol, refreshing axes after edits and ignoring wire midpoints during placement |
+| `test/pin_snap_test.dart` | `crates/openecraft-core/src/spatial/tests.rs` | Excluding hidden targets |
+
 ```text
 MIT License
 

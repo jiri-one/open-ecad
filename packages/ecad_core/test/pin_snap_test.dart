@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
-// Scenarios adapted from OpenECraft snap_lines, editor and spatial tests
-// at 7161e099a33c281091e9a100e5ff5dd0612219a3. See THIRD_PARTY_NOTICES.md.
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), under crates/.
+// openecraft-model/src/snap_lines/tests.rs: grid, pin offsets and selection.
+// openecraft-canvas/src/editor/tests.rs: rotation, edits and wire midpoints.
+// openecraft-core/src/spatial/tests.rs: hidden targets. See THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
 import 'package:ecad_core/src/pin_snap.dart';
 import 'package:test/test.dart';
