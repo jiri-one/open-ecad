@@ -851,6 +851,92 @@ void main() {
   });
 
   test(
+    'random valid histories preserve terminal groups across moves, deletion and undo',
+    () {
+      final random = Random(2719);
+      final base = terminalProject(const {
+        'a': Vec2(100, 100),
+        'b': Vec2(300, 300),
+      });
+      final source = base.pages.single;
+      final initial = base.copyWith(
+        pages: [
+          for (var i = 0; i < 8; i++)
+            source.copyWith(
+              id: 's$i',
+              number: '$i',
+              devices: [source.devices[i % 2].copyWith(id: 'd$i')],
+            ),
+        ],
+      );
+
+      List<(String, String)> scan(EcadProject project) {
+        final counts = <String, int>{};
+        for (final page in project.pages) {
+          for (final device in page.devices) {
+            final id = (device.symbol as TerminalSymbolSpec).terminalId;
+            counts[id] = (counts[id] ?? 0) + 1;
+          }
+        }
+        return [
+          for (final c in project.components) ('unassigned_article', c.id),
+          for (final entry in counts.entries) ...[
+            ('unconnected_port', entry.key),
+            for (var i = 1; i < entry.value; i++)
+              ('repeated_wiring_terminal', entry.key),
+          ],
+        ];
+      }
+
+      Iterable<(String, String)> keys(List<ProjectFinding> findings) => findings
+          .map((f) => (f.key.code, f.key.terminalId ?? f.key.componentId!));
+      ProjectFindings findings(EcadProject project) => ProjectFindings(
+        project,
+        diagnostics: validateProject(project)..shuffle(random),
+      );
+      for (var trial = 0; trial < 30; trial++) {
+        final engine = ProjectEngine(initial);
+        var previous = initial;
+        void verify() {
+          final current = engine.project;
+          final delta = findings(current).changesSince(findings(previous));
+          expect(delta.comparable, isTrue);
+          expect(delta.uncompared, isEmpty);
+          final removed = scan(previous);
+          final added = <(String, String)>[], common = <(String, String)>[];
+          for (final issue in scan(current)) {
+            (removed.remove(issue) ? common : added).add(issue);
+          }
+          expect(keys(delta.introduced), unorderedEquals(added));
+          expect(keys(delta.resolved), unorderedEquals(removed));
+          expect(keys(delta.persisting), unorderedEquals(common));
+          previous = current;
+        }
+
+        final pages = initial.pages.toList()..shuffle(random);
+        engine.execute([ReorderSheets(pages.map((s) => s.id).toList())]);
+        verify();
+        final page = pages[random.nextInt(pages.length)];
+        engine.execute([
+          MoveDevices(page.id, {
+            page.devices.single.id: Vec2(50 + random.nextDouble() * 600, 200),
+          }),
+        ]);
+        verify();
+        engine.execute([
+          for (final sheet in pages.take(1 + random.nextInt(pages.length)))
+            DeleteDevices(sheet.id, {sheet.devices.single.id}),
+        ]);
+        verify();
+        expect(engine.undo(), isTrue);
+        verify();
+        expect(engine.redo(), isTrue);
+        verify();
+      }
+    },
+  );
+
+  test(
     'random broken references, absent sheets and reused IDs are incomparable',
     () {
       final random = Random(541);
@@ -890,6 +976,7 @@ void main() {
         ]..shuffle(random),
       );
 
+      final valid = _repeated().copyWith(id: 'p');
       var before = snapshot();
       for (var i = 0; i < 80; i++) {
         final after = snapshot();
@@ -898,6 +985,18 @@ void main() {
           after,
           beforeSelection: validateProject(before)..shuffle(random),
           afterSelection: validateProject(after)..shuffle(random),
+        );
+        _expectIncomparable(
+          valid,
+          after,
+          reason: FindingComparisonFailure.invalidAfter,
+          afterSelection: const [],
+        );
+        _expectIncomparable(
+          after,
+          valid,
+          reason: FindingComparisonFailure.invalidBefore,
+          beforeSelection: const [],
         );
         before = after;
       }
