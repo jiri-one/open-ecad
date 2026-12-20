@@ -426,6 +426,7 @@ String nextPageNumber(
   EcadProject project,
   Sheet template, {
   bool subpage = false,
+  String? preferred,
 }) {
   final tree = SectionTree(project.sections, project.pageSeparator);
   final section = tree.prefix(template.sectionId);
@@ -433,6 +434,15 @@ String nextPageNumber(
   final full = {
     for (final p in project.pages) referenceKey(fullPageDesignation(p)),
   };
+  if (preferred != null && preferred.isNotEmpty) {
+    final number = prefix + preferred;
+    if (number.length <= 32 &&
+        !full.contains(
+          referenceKey(fullPageDesignation(template, number: number)),
+        )) {
+      return number;
+    }
+  }
   final numeric = RegExp(r'^[0-9]+');
   var next = BigInt.one;
   var width = subpage || section.isNotEmpty ? 1 : 2;

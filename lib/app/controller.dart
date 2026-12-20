@@ -1906,7 +1906,34 @@ class EditorController extends ChangeNotifier {
   bool deleteSheetTemplate(String id) =>
       executeEdit([DeleteSheetTemplate(id)], () => l10n.sheetTemplateDeleted);
 
-  bool insertSheetTemplate(SheetTemplate template) {
+  bool get canReceiveSheet =>
+      !readOnly &&
+      !ioBusy &&
+      !showingProposal &&
+      !viewport.hasActiveGesture &&
+      pastePreview == null;
+
+  bool copySheetFrom(EcadProject origin, String sheetId) {
+    final source = origin.sheetById(sheetId);
+    if (source == null ||
+        source.type == SheetType.cabinetLayout ||
+        !canReceiveSheet) {
+      return false;
+    }
+    try {
+      return _insertTemplate(
+        SheetTemplates.capture(origin, source, source.name),
+        sourceNumber: SheetOrganizer(origin).tree.localNumber(source),
+      );
+    } on Exception catch (error) {
+      reportLocalized(() => errorText(error));
+      return false;
+    }
+  }
+
+  bool insertSheetTemplate(SheetTemplate template) => _insertTemplate(template);
+
+  bool _insertTemplate(SheetTemplate template, {String? sourceNumber}) {
     try {
       requireValidProject(template.content);
       final source = template.sheet;
@@ -1929,15 +1956,12 @@ class EditorController extends ChangeNotifier {
         return resolved.id;
       }
 
-      final target = source.copyWith(
+      final scoped = source.copyWith(sectionId: sheet.sectionId);
+      final target = scoped.copyWith(
         id: newId('sheet'),
         profileId: SheetTemplates.copyProfile(project, template, commands),
         frame: SheetTemplates.copyFrame(template.content, source, includeFrame),
-        sectionId: sheet.sectionId,
-        number: nextPageNumber(
-          project,
-          source.copyWith(sectionId: sheet.sectionId),
-        ),
+        number: nextPageNumber(project, scoped, preferred: sourceNumber),
       );
       commands.addAll(
         SheetTemplates.copyContents(
@@ -1945,17 +1969,44 @@ class EditorController extends ChangeNotifier {
           source,
           target,
           origin: template.content,
+          sameDocument: sourceNumber == null,
         ),
       );
-      return _insertSheet(
+      final inserted = _insertSheet(
         commands,
         target,
-        () => l10n.sheetTemplateInserted,
+        () =>
+            sourceNumber == null
+                ? l10n.sheetTemplateInserted
+                : l10n.sheetCopiedToProject,
         after: sheet.id,
       );
+      if (inserted && sourceNumber != null) {
+        _reportCopiedDesignations(template.content);
+      }
+      return inserted;
     } on Exception catch (error) {
       reportLocalized(() => errorText(error));
       return false;
+    }
+  }
+
+  void _reportCopiedDesignations(EcadProject original) {
+    final previous = ProjectResolver(original), current = resolver;
+    final changes = <String>{};
+    for (final (i, device) in original.pages.single.devices.indexed) {
+      final from = previous.fullDesignation(
+        previous.components[device.componentId]!,
+      );
+      final to = current.fullDesignation(
+        current.components[sheet.devices[i].componentId]!,
+      );
+      if (from != to) changes.add('$from → $to');
+      if (changes.length > 3) break;
+    }
+    if (changes.isNotEmpty) {
+      final text = [...changes.take(3), if (changes.length > 3) '…'].join(', ');
+      reportLocalized(() => l10n.copiedSheetDesignations(text));
     }
   }
 

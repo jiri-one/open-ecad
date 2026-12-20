@@ -503,6 +503,12 @@ společný odkaz. Zkopírovaný obvod zůstane oddělený od původního. Každo
 listu vrátíte jedním krokem. Před změnou kresby, čísla nebo sdíleného montážního
 rozložení list odemkněte.
 
+Máte-li otevřené dva projekty, zvolte v nabídce zdrojového listu
+**Kopírovat list do projektu…**. Vyberte cílový projekt. Kopie se otevře
+za jeho aktivním listem a převezme jeho sekci. Volné číslo listu si ponechá.
+Zpět v cílovém projektu vrátí celý přenos. Zdroj zůstane beze změny.
+Montážní listy zůstávají v původním projektu.
+
 V nabídce složky projektu zvolte **Pořadí dokumentu**. Listy a sekce můžete
 přetahovat. Přetažením na sekci přesunete položku dovnitř, přetažením na
 položku stejné úrovně ji zařadíte před ni. V dialogu **Přesunout sekci…** lze

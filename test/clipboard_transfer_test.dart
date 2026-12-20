@@ -628,6 +628,122 @@ void main() {
   );
 
   test(
+    'a whole sheet keeps its draft, frame and layers with fresh identities',
+    () {
+      final demo = DemoProject.create();
+      final frame = demo.frameTemplates.single.copyWith(name: 'Custom');
+      const profile = SheetProfile(
+        id: 'draft',
+        name: 'Draft',
+        base: SheetType.multiLine,
+        analysed: false,
+      );
+      final original = demo.pages.first.copyWith(
+        number: '08',
+        locked: true,
+        profileId: profile.id,
+        drawingLayers: const [
+          DrawingLayer(id: 'notes', name: 'Notes', locked: true),
+        ],
+        graphics: [
+          DrawingElement(
+            id: 'caption',
+            layerId: 'notes',
+            kind: DrawingKind.text,
+            position: const Vec2(480, 480),
+            text: 'A',
+            width: 40,
+            height: 25,
+          ),
+        ],
+      );
+      final source = demo.copyWith(
+        frameTemplates: [frame],
+        sheetProfiles: [profile],
+        pages: [original, ...demo.pages.skip(1)],
+      );
+      final snapshot = jsonEncode(source);
+      final target = open(
+        demo.copyWith(
+          sheetProfiles: const [
+            SheetProfile(
+              id: 'draft',
+              name: 'Draft',
+              base: SheetType.multiLine,
+              analysed: true,
+            ),
+          ],
+          sections: const [SheetSection(id: 's', name: 'Section', number: '9')],
+          pages: [
+            demo.pages.first.copyWith(sectionId: 's', number: '9.01'),
+            ...demo.pages.skip(1),
+          ],
+        ),
+      );
+      final before = target.project;
+      expect(
+        target.copySheetFrom(source, original.id),
+        isTrue,
+        reason: target.status,
+      );
+      final after = target.project;
+      final page = target.sheet;
+      expect(page, same(after.pages[1]));
+      expect(page.number, '9.08');
+      expect(page.name, original.name);
+      expect(page.locked, isFalse);
+      expect(page.id, isNot(original.id));
+      expect(page.devices.single.id, isNot('dev_coil'));
+      expect(page.wires.single.to.ownerId, page.devices.single.id);
+      expect(page.wires.single.from.ownerId, page.continuations.first.id);
+      expect(page.continuations.first.linkId, isNot('link_signal'));
+      expect(page.graphics.single.id, isNot('caption'));
+      expect(page.drawingLayer(page.graphics.single.layerId)!.locked, isTrue);
+      expect(after.analyses(page), isFalse);
+      expect(page.profileId, isNot(profile.id));
+      expect(resolveSheetFrame(after, page)!.template.name, frame.name);
+      expect(after.frameTemplates.first.name, isNot(frame.name));
+      expect(target.componentFor(page.devices.single).designation, '-K2');
+      expect(after.articles, hasLength(demo.articles.length));
+      expect(target.status, contains('-K1 → -K2'));
+      expect(target.undoHistory.single.label, l10n.sheetCopiedToProject);
+      target.undo();
+      expect(target.project.sameContent(before), isTrue);
+      target.redo();
+      expect(target.project.sameContent(after), isTrue);
+      expect(jsonEncode(source), snapshot);
+    },
+  );
+
+  test(
+    'copying a contact sheet carries no articles and refuses cabinet layouts',
+    () {
+      final source = DemoProject.create();
+      final target = open(
+        EcadProject(
+          id: 'p',
+          name: 'Project',
+          pages: [Sheet(id: 'first', name: 'First', number: '01')],
+        ),
+      );
+      expect(target.copySheetFrom(source, 'sheet_mounting'), isFalse);
+      expect(target.copySheetFrom(source, 'absent'), isFalse);
+      expect(target.canUndo, isFalse);
+      expect(
+        target.copySheetFrom(source, 'sheet_contact'),
+        isTrue,
+        reason: target.status,
+      );
+      expect(target.project.components.single.auxiliaryOnly, isTrue);
+      expect(target.sheet.devices.map((d) => d.componentId).toSet(), {
+        target.project.components.single.id,
+      });
+      expect(target.project.articles, isEmpty);
+      expect(target.bom.articles, isEmpty);
+    },
+  );
+
+  test(
     'a detached contact carries no catalogue or purchasing demand',
     () async {
       final app =

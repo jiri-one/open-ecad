@@ -495,6 +495,12 @@ share a new one. The copied circuit stays separate from the original.
 Each sheet edit takes one undo step. Unlock a sheet before changing its
 drawing, number or shared mounting layout.
 
+With two projects open, choose **Copy sheet to project…** in the source
+sheet menu. Select the destination project. The copy opens after its active
+sheet in the same section and keeps its local number if available. Undo in
+the destination reverses the entire transfer. The source stays unchanged.
+Cabinet layout sheets stay in their original project.
+
 Open the project folder menu and choose **Document order** to drag sheets
 and sections. Drop an item on a section to move it inside, or on a sibling
 to place it before that sibling. **Move section…** lets you choose the parent

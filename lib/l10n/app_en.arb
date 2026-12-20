@@ -2965,6 +2965,18 @@
   "sheetTemplates": "Sheet templates…",
   "sheetTemplateSaved": "Sheet template saved",
   "sheetTemplateDeleted": "Sheet template deleted",
+  "copySheetToProject": "Copy sheet to project…",
+  "copiedSheetDesignations": "Sheet copied with updated designations ({changes}).",
+  "@copiedSheetDesignations": {"placeholders": {"changes": {"type": "String"}}},
+  "sheetCopiedToProject": "Sheet copied from another project",
+  "insertAfterSheet": "Insert after sheet {number}",
+  "@insertAfterSheet": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
   "sheetTemplateInserted": "Sheet inserted from template",
   "deleteSavedTemplate": "Delete template",
   "projectTemplates": "New project from template…",

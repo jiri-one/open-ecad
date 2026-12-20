@@ -38,7 +38,14 @@ abstract final class SheetTemplates {
         sheet.mountingView == null
             ? null
             : project.mountingLayoutById(sheet.mountingView!.layoutId);
-    final parts = {for (final c in project.components) c.id: c};
+    final parts = {
+      for (final c in project.components) c.id: c,
+      for (final c in SchematicSelection.selectedComponents(
+        project,
+        sheet.devices,
+      ))
+        c.id: c,
+    };
     final ids = <String>{};
     void include(String? id) {
       while (id != null && ids.add(id)) {
@@ -55,8 +62,10 @@ abstract final class SheetTemplates {
         include(item.componentId);
       }
     }
-    final components =
-        project.components.where((c) => ids.contains(c.id)).toList();
+    final components = [
+      for (final c in parts.values)
+        if (ids.contains(c.id)) c,
+    ];
     final articles = components.map((c) => c.articleId).toSet();
     final strips = components.map((c) => c.terminal?.stripId).toSet();
     final links = sheet.continuations.map((m) => m.linkId).toSet();
@@ -152,6 +161,7 @@ abstract final class SheetTemplates {
     Sheet source,
     Sheet target, {
     EcadProject? origin,
+    bool sameDocument = true,
   }) {
     if ((origin == null || source.mountingView == null) &&
         source.devices.isEmpty &&
@@ -173,7 +183,7 @@ abstract final class SheetTemplates {
     final copy = selection.prepareCopy(
       project,
       target,
-      sameDocument: true,
+      sameDocument: sameDocument,
       wholeSheet: true,
     );
     final drawing = copy.preview.pages.single;
