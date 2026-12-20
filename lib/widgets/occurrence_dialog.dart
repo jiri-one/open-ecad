@@ -497,10 +497,10 @@ class _PortsDialogState extends State<_PortsDialog> {
                 ports: ports,
               )
               : widget.device.symbol;
-      final ok = widget.app.execute([
+      final ok = widget.app.executeEdit([
         UpdateComponent(updated),
         UpdateDevice(widget.sheetId, widget.device.copyWith(symbol: symbol)),
-      ], l10n.terminalsAndFunctionsUpdated);
+      ], () => l10n.terminalsAndFunctionsUpdated);
       if (ok) {
         Navigator.pop(context);
       } else {

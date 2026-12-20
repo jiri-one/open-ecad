@@ -72,6 +72,30 @@ void _expectRejected(
 }
 
 void main() {
+  test(
+    'localized labels follow both history stacks without changing edits',
+    () {
+      final engine = _engine();
+      var label = 'Rename';
+      engine.execute([const RenameProject('A')], renderLabel: () => label);
+      engine.execute([const RenameProject('B')], label: 'Custom');
+      _expectHistory(engine, undo: ['Custom', 'Rename'], redo: []);
+      label = 'Přejmenovat';
+      engine.undoSteps(2);
+      _expectHistory(engine, undo: [], redo: ['Přejmenovat', 'Custom']);
+      engine.redoSteps(2);
+      _expectHistory(engine, undo: ['Custom', 'Přejmenovat'], redo: []);
+      expect(engine.project.name, 'B');
+      _expectRejected(
+        engine,
+        () => engine.execute([
+          const RenameProject('C'),
+        ], renderLabel: () => 'x' * 201),
+        'invalid_command',
+      );
+    },
+  );
+
   test('empty history has no imaginary origin or actions', () {
     final engine = _engine(revision: 37);
     final original = engine.project;

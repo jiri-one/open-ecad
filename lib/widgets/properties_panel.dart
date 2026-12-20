@@ -380,7 +380,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
         },
         position: Vec2(parseDecimal(x.text), parseDecimal(y.text)),
       );
-      final ok = widget.controller.execute([
+      final ok = widget.controller.executeEdit([
         UpdateComponent(
           component.copyWith(
             designation:
@@ -401,7 +401,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
           ),
         ),
         UpdateDevice(widget.sheetId, next),
-      ], l10n.propertiesUpdated);
+      ], () => l10n.propertiesUpdated);
       if (!ok) setState(() => error = widget.controller.status);
     } catch (e) {
       setState(() => error = errorText(e));
@@ -573,20 +573,20 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
           ),
         OutlinedButton.icon(
           onPressed:
-              () => app.execute([
+              () => app.executeEdit([
                 UpdateDevice(
                   widget.sheetId,
                   device.copyWith(rotation: (device.rotation + 90) % 360),
                 ),
-              ], l10n.occurrenceRotated),
+              ], () => l10n.occurrenceRotated),
           icon: const Icon(Icons.rotate_right),
           label: Text(l10n.rotate90),
         ),
         OutlinedButton.icon(
           onPressed:
-              () => app.execute([
+              () => app.executeEdit([
                 DeleteDevices(widget.sheetId, {device.id}),
-              ], l10n.occurrenceRemoved),
+              ], () => l10n.occurrenceRemoved),
           icon: const Icon(Icons.delete_outline),
           label: Text(l10n.removeOccurrenceOnly),
         ),

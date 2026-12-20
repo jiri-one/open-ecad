@@ -204,14 +204,14 @@ Future<void> editSheetSettings(
                     refresh(() => error = FrameEditGuard.staleMessage);
                     return;
                   }
-                  if (app.execute(
+                  if (app.executeEdit(
                     [
                       UpdateSheet(
                         proposedSheet(app.project.sheetById(sheet.id)!),
                       ),
                       ...frames.commands(),
                     ],
-                    l10n.sheetPropertiesSaved,
+                    () => l10n.sheetPropertiesSaved,
                     expectedRevision: guard.project.revision,
                   )) {
                     Navigator.pop(ctx);
@@ -373,6 +373,8 @@ Future<void> confirmDeleteSheet(
   if (yes == true &&
       app.isDocumentCurrent(generation) &&
       app.project.sheetById(sheet.id) != null) {
-    app.execute([DeleteSheet(sheet.id)], l10n.sheetRemovedComponentsRetained);
+    app.executeEdit([
+      DeleteSheet(sheet.id),
+    ], () => l10n.sheetRemovedComponentsRetained);
   }
 }

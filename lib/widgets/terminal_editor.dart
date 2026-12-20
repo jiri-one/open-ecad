@@ -146,11 +146,11 @@ Future<String?> editTerminalStrip(
                       localDesignation: local.text,
                     ),
                   );
-                  if (owner.execute([
+                  if (owner.executeEdit([
                     strip == null
                         ? AddTerminalStrip(next)
                         : UpdateTerminalStrip(next),
-                  ], l10n.terminalStripSaved)) {
+                  ], () => l10n.terminalStripSaved)) {
                     Navigator.pop(context, id);
                   } else {
                     refresh(() => error = owner.status);

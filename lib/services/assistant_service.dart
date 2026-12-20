@@ -24,8 +24,7 @@ class AssistantProposal {
     this.source = AssistantSource.localParser,
     this.supported = true,
     this.code,
-  }) : _label = label,
-       _labels = List.unmodifiable(labels),
+  }) : renderLabel = _labelFor(label, List.unmodifiable(labels), supported),
        reply = AssistantReply._(
          message,
          action,
@@ -33,14 +32,23 @@ class AssistantProposal {
          List.unmodifiable(netChanges),
        );
 
-  final String? _label;
-  final List<String Function()> _labels;
+  // History can outlive the proposal and its commands.
+  static LocalizedText _labelFor(
+    String? label,
+    List<LocalizedText> labels,
+    bool supported,
+  ) {
+    if (label != null) return () => label;
+    if (!supported) return () => l10n.noProposalAvailable;
+    return () =>
+        labels.isEmpty
+            ? l10n.assistantCommand
+            : labels.map((render) => render()).toSet().join(' + ');
+  }
+
+  final LocalizedText renderLabel;
   final AssistantReply reply;
-  String get label =>
-      _label ??
-      (_labels.isEmpty
-          ? l10n.assistantCommand
-          : _labels.map((render) => render()).toSet().join(' + '));
+  String get label => renderLabel();
   String get message => reply.text;
   final List<EcadCommand> commands;
   final int baseRevision;
@@ -402,7 +410,6 @@ class AssistantService {
     String? code,
   }) => AssistantProposal(
     code: code,
-    label: l10n.noProposalAvailable,
     message: message,
     commands: const [],
     baseRevision: project.revision,

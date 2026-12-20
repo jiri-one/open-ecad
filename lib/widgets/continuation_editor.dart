@@ -298,11 +298,11 @@ Future<void> editContinuation(
                     createLink: linkId == null,
                     renameLink: renameLink,
                   );
-                  if (app.execute(
+                  if (app.executeEdit(
                     commands,
                     marker == null
-                        ? l10n.continuationInserted
-                        : l10n.continuationUpdated,
+                        ? () => l10n.continuationInserted
+                        : () => l10n.continuationUpdated,
                     expectedRevision: owner.revision,
                   )) {
                     app.select({next.id});

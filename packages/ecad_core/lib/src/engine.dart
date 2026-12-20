@@ -21,9 +21,10 @@ void requireRevision(EcadProject project, int? expectedRevision) {
 }
 
 class _HistoryEntry {
-  const _HistoryEntry(this.project, this.label);
+  const _HistoryEntry(this.project, this.renderLabel);
   final EcadProject project;
-  final String label;
+  final String Function() renderLabel;
+  String get label => renderLabel();
 }
 
 /// An all-or-nothing, UI-independent document editor.
@@ -61,6 +62,7 @@ class ProjectEngine {
   void execute(
     List<EcadCommand> commands, {
     String label = '',
+    String Function()? renderLabel,
     int? expectedRevision,
     void Function(EcadProject)? validateCandidate,
   }) {
@@ -71,7 +73,8 @@ class ProjectEngine {
         code: 'invalid_command',
       );
     }
-    if (label.length > 200 || label.contains('\u0000')) {
+    final currentLabel = renderLabel?.call() ?? label;
+    if (currentLabel.length > 200 || currentLabel.contains('\u0000')) {
       throw const EcadException(
         Msg.transactionLabelExceedsTheFormatLimits,
         code: 'invalid_command',
@@ -93,7 +96,7 @@ class ProjectEngine {
       draft.wireSplits,
     );
     // Nothing observable changes until every command and the final graph pass.
-    _undo.add(_HistoryEntry(_project, label));
+    _undo.add(_HistoryEntry(_project, renderLabel ?? () => label));
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
     _project = candidate;
@@ -135,7 +138,7 @@ class ProjectEngine {
     var previous = _project;
     for (var index = source.length - 1; index >= boundary; index--) {
       final entry = source[index];
-      moved.add(_HistoryEntry(previous, entry.label));
+      moved.add(_HistoryEntry(previous, entry.renderLabel));
       previous = entry.project;
     }
     // A rejected jump must leave both stacks intact.

@@ -356,9 +356,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       return;
     }
     if (edited.orientation != corner.orientation) {
-      owner.execute(
+      owner.executeEdit(
         [UpdateConnectionCorner(guard.sheetId, edited)],
-        l10n.connectionCornerUpdated,
+        () => l10n.connectionCornerUpdated,
         expectedRevision: guard.revision,
       );
     }

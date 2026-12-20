@@ -93,9 +93,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                 );
                                 return;
                               }
-                              app.execute([
+                              app.executeEdit([
                                 DeleteArticle(article.id),
-                              ], l10n.articleRemoved);
+                              ], () => l10n.articleRemoved);
                             }
                           },
                           itemBuilder:
@@ -225,9 +225,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                       );
                                       return;
                                     }
-                                    app.execute([
+                                    app.executeEdit([
                                       DeleteComponent(row.component.id),
-                                    ], l10n.componentRemoved);
+                                    ], () => l10n.componentRemoved);
                                   }
                                   if (v.startsWith('goto:')) {
                                     final id = v.substring(5);

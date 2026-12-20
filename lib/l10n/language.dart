@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart' show compute, kIsWeb;
 import 'package:ecad_core/ecad_core.dart';
 import 'generated/app_localizations.dart';
 
+typedef LocalizedText = String Function();
+
 final _translations = {
   for (final locale in AppLocalizations.supportedLocales)
     locale.languageCode: lookupAppLocalizations(locale),

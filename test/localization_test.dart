@@ -500,6 +500,86 @@ void main() {
       }
     });
     testWidgets(
+      'wire insertion from $language keeps labels live through undo and redo',
+      (tester) async {
+        Languages.current = language;
+        SharedPreferences.setMockInitialValues({
+          InterfacePreferences.languageKey: language,
+        });
+        tester.view.physicalSize = const Size(1440, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final devices = [
+          for (final (id, y) in [('1', 150.0), ('2', 500.0)])
+            createBuiltinComponent(
+              componentId: 'c$id',
+              deviceId: 'q$id',
+              kind: DeviceKind.breaker,
+              designation: '-Q$id',
+              position: Vec2(300, y),
+            ),
+        ];
+        final project = EcadProject(
+          id: 'p',
+          name: 'Routing',
+          components: [for (final item in devices) item.component],
+          pages: [
+            Sheet(
+              id: 's',
+              name: 'Sheet',
+              number: '1',
+              showFrame: false,
+              devices: [for (final item in devices) item.device],
+              wires: [
+                Wire(
+                  id: 'W1',
+                  from: const TerminalRef(deviceId: 'q1', portId: 'out'),
+                  to: const TerminalRef(deviceId: 'q2', portId: 'in'),
+                ),
+              ],
+            ),
+          ],
+        );
+        final app = EditorController(
+          initialProject: project,
+          autosaveEnabled: false,
+        )..setTerminalTool({PortSide.top, PortSide.bottom}, strip: null);
+        addTearDown(app.dispose);
+        await tester.pumpWidget(OpenEcadApp(controller: app));
+        await tester.pumpAndSettle();
+        const point = Vec2(300, 300);
+        expect(app.previewWireInsertion(DeviceKind.terminal, point)?.id, 'W1');
+        await _changeInterfaceLanguage(tester, other);
+        app.placeTerminal(point);
+        await tester.pumpAndSettle();
+        expect(app.sheet.wires, hasLength(2));
+        final inserted = app.project;
+        const cs = 'Vložena svorka -X1:1 do vodiče';
+        const en = 'Terminal -X1:1 inserted into wire';
+        expect(app.status, english ? cs : en);
+        expect(app.undoHistory.single.label, app.status);
+        expect(app.undoLabel, app.status);
+        await _changeInterfaceLanguage(tester, language);
+        expect(app.project, same(inserted));
+        expect(app.status, english ? en : cs);
+        expect(app.undoHistory.single.label, app.status);
+        app.undo();
+        await tester.pumpAndSettle();
+        expect(app.redoLabel, english ? en : cs);
+        await _changeInterfaceLanguage(tester, other);
+        expect(app.status, l10n.changeUndone);
+        expect(app.redoHistory.single.label, english ? cs : en);
+        expect(app.redoLabel, english ? cs : en);
+        app.redo();
+        expect(app.sheet.wires, hasLength(2));
+        expect(app.undoLabel, english ? cs : en);
+        expect(app.status, l10n.changeRedone);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(milliseconds: 500));
+      },
+    );
+    testWidgets(
       'active proposal switches from $language without rebuilding commands',
       (tester) async {
         SharedPreferences.setMockInitialValues({

@@ -92,11 +92,11 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
       }
       final commands = draft.commands();
       if (commands.isEmpty ||
-          widget.app.execute(
+          widget.app.executeEdit(
             commands,
             widget.sheetId == null
-                ? l10n.projectFramesAndFieldsSaved
-                : l10n.sheetFrameAndFieldsSaved,
+                ? () => l10n.projectFramesAndFieldsSaved
+                : () => l10n.sheetFrameAndFieldsSaved,
             expectedRevision: guard.project.revision,
           )) {
         Navigator.pop(context, draft);

@@ -82,7 +82,7 @@ typedef _DevicePlacement =
       Device device,
       Wire? target,
       TerminalStrip? strip,
-      String label,
+      LocalizedText label,
       List<EcadCommand> commands,
     });
 
@@ -463,6 +463,12 @@ class EditorController extends ChangeNotifier {
     List<EcadCommand> commands,
     String label, {
     int? expectedRevision,
+  }) => executeEdit(commands, () => label, expectedRevision: expectedRevision);
+
+  bool executeEdit(
+    List<EcadCommand> commands,
+    LocalizedText label, {
+    int? expectedRevision,
   }) {
     if (_disposed) return false;
     if (showingProposal && !_applyingProposal) {
@@ -473,13 +479,13 @@ class EditorController extends ChangeNotifier {
     try {
       _engine.execute(
         commands,
-        label: label,
+        renderLabel: label,
         expectedRevision: expectedRevision,
         validateCandidate:
             (candidate) =>
                 checkSchematicPlacement(project, candidate, commands),
       );
-      status = label;
+      _setStatus(label);
       _changed();
       return true;
     } catch (error) {
@@ -599,7 +605,7 @@ class EditorController extends ChangeNotifier {
     cancelClipboardPreview(notify: true);
     if (showingProposal) return;
     if (_engine.undo()) {
-      status = l10n.changeUndone;
+      _setStatus(() => l10n.changeUndone);
       _changed();
     }
   }
@@ -608,7 +614,7 @@ class EditorController extends ChangeNotifier {
     cancelClipboardPreview(notify: true);
     if (showingProposal) return;
     if (_engine.redo()) {
-      status = l10n.changeRedone;
+      _setStatus(() => l10n.changeRedone);
       _changed();
     }
   }
@@ -632,7 +638,9 @@ class EditorController extends ChangeNotifier {
       } else {
         _engine.undoSteps(count, expectedRevision: expectedRevision);
       }
-      status = l10n.historyStepCount(redo ? l10n.redone : l10n.undone, count);
+      _setStatus(
+        () => l10n.historyStepCount(redo ? l10n.redone : l10n.undone, count),
+      );
       _changed();
       return true;
     } on EcadException catch (error) {
@@ -645,8 +653,9 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  void moveDevices(Map<String, Vec2> positions) =>
-      execute([MoveDevices(activeSheetId, positions)], l10n.moveDevices);
+  void moveDevices(Map<String, Vec2> positions) => executeEdit([
+    MoveDevices(activeSheetId, positions),
+  ], () => l10n.moveDevices);
 
   void moveSelection({
     required Map<String, Vec2> devices,
@@ -657,13 +666,17 @@ class EditorController extends ChangeNotifier {
     final original = sheet;
     final ids = original.devices.map((d) => d.id).toSet();
     if (devices.keys.any((id) => !ids.contains(id))) {
-      execute([MoveDevices(original.id, devices)], l10n.moveSelection);
+      executeEdit([
+        MoveDevices(original.id, devices),
+      ], () => l10n.moveSelection);
       return;
     }
     if (graphics.isNotEmpty) {
       final known = original.graphics.map((g) => g.id).toSet();
       if (graphics.keys.any((id) => !known.contains(id))) {
-        execute([MoveGraphics(original.id, graphics)], l10n.moveSelection);
+        executeEdit([
+          MoveGraphics(original.id, graphics),
+        ], () => l10n.moveSelection);
         return;
       }
     }
@@ -680,22 +693,22 @@ class EditorController extends ChangeNotifier {
       else if (graphics.isNotEmpty)
         MoveGraphics(original.id, graphics),
     ];
-    if (commands.isNotEmpty) execute(commands, l10n.moveSelection);
+    if (commands.isNotEmpty) executeEdit(commands, () => l10n.moveSelection);
   }
 
   void createGraphic(DrawingElement graphic) {
-    if (execute([
+    if (executeEdit([
       AddGraphics(activeSheetId, [graphic]),
-    ], l10n.graphicsInserted)) {
+    ], () => l10n.graphicsInserted)) {
       selectedIds = {graphic.id};
       sidePanel = SidePanel.properties;
       setMode(CanvasMode.select);
     }
   }
 
-  bool updateGraphic(DrawingElement graphic) => execute([
+  bool updateGraphic(DrawingElement graphic) => executeEdit([
     UpdateGraphic(activeSheetId, graphic),
-  ], l10n.graphicPropertiesUpdated);
+  ], () => l10n.graphicPropertiesUpdated);
 
   (Object, _DevicePlacement)? _placementPreview;
 
@@ -740,18 +753,22 @@ class EditorController extends ChangeNotifier {
           device: seed.device,
         ),
     ];
-    final label =
-        strip == null
-            ? l10n.insertedSymbol(definition.label.toLowerCase())
-            : l10n.terminalInserted(
-              strip.reference.full,
-              seed.component.terminal!.number,
-            );
+    final stripReference = strip?.reference.full;
+    final number = seed.component.terminal?.number;
+    final intoWire = target != null;
+    String label() {
+      final inserted =
+          stripReference == null
+              ? l10n.insertedSymbol(definition.label.toLowerCase())
+              : l10n.terminalInserted(stripReference, number!);
+      return intoWire ? l10n.insertOnWire(inserted) : inserted;
+    }
+
     final placement = (
       device: seed.device,
       target: target,
       strip: strip,
-      label: target == null ? label : l10n.insertOnWire(label),
+      label: label,
       commands: commands,
     );
     _placementPreview = (key, placement);
@@ -785,7 +802,7 @@ class EditorController extends ChangeNotifier {
         kind,
         position.snapped(SchematicCanvas.gridSpacing),
       );
-      if (execute(placement.commands, placement.label)) {
+      if (executeEdit(placement.commands, placement.label)) {
         if (placement.strip case final strip?) _terminalStripId = strip.id;
         selectedIds = {placement.device.id};
         sidePanel = SidePanel.properties;
@@ -836,9 +853,9 @@ class EditorController extends ChangeNotifier {
       position: position.snapped(SchematicCanvas.gridSpacing),
       orientation: cornerOrientation,
     );
-    if (execute([
+    if (executeEdit([
       AddConnectionCorner(sheet.id, corner),
-    ], l10n.connectionCornerInserted)) {
+    ], () => l10n.connectionCornerInserted)) {
       selectedIds = {corner.id};
       notifyListeners();
     }
@@ -849,9 +866,9 @@ class EditorController extends ChangeNotifier {
     WireEndpoint to, [
     List<Vec2> via = const [],
   ]) {
-    execute([
+    executeEdit([
       Connect(activeSheetId, from: from, to: to, via: via),
-    ], l10n.wireConnected);
+    ], () => l10n.wireConnected);
   }
 
   void deleteWire(String id) {
@@ -860,7 +877,7 @@ class EditorController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    execute([DeleteWire(activeSheetId, id)], l10n.wireRemoved);
+    executeEdit([DeleteWire(activeSheetId, id)], () => l10n.wireRemoved);
   }
 
   void deleteSelection() {
@@ -883,7 +900,7 @@ class EditorController extends ChangeNotifier {
       if (devices.isNotEmpty) DeleteDevices(activeSheetId, devices),
       if (graphics.isNotEmpty) DeleteGraphics(activeSheetId, graphics),
     ];
-    if (commands.isNotEmpty) execute(commands, l10n.selectionRemoved);
+    if (commands.isNotEmpty) executeEdit(commands, () => l10n.selectionRemoved);
   }
 
   void rotateSelection() {
@@ -930,16 +947,18 @@ class EditorController extends ChangeNotifier {
               .toList(),
         ),
     ];
-    if (commands.isNotEmpty) execute(commands, l10n.selectionRotated90);
+    if (commands.isNotEmpty) {
+      executeEdit(commands, () => l10n.selectionRotated90);
+    }
   }
 
-  bool updateDevice(Device device, {String? sheetId}) => execute([
+  bool updateDevice(Device device, {String? sheetId}) => executeEdit([
     UpdateDevice(sheetId ?? activeSheetId, device),
-  ], l10n.devicePropertiesUpdated);
+  ], () => l10n.devicePropertiesUpdated);
 
-  bool setMainFunction(String sheetId, String deviceId) => execute([
+  bool setMainFunction(String sheetId, String deviceId) => executeEdit([
     SetMainFunction(sheetId, deviceId),
-  ], l10n.mainDeviceFunctionChanged);
+  ], () => l10n.mainDeviceFunctionChanged);
 
   void navigateToDevice(String sheetId, String deviceId) {
     if (showingProposal || viewport.hasActiveGesture) return;
@@ -979,21 +998,21 @@ class EditorController extends ChangeNotifier {
 
   void renameProject(String name) {
     if (name.trim().isNotEmpty) {
-      execute([RenameProject(name.trim())], l10n.projectRenamed);
+      executeEdit([RenameProject(name.trim())], () => l10n.projectRenamed);
     }
   }
 
   void renameSheet(String name, {String? sheetId}) {
     if (name.trim().isNotEmpty) {
-      execute([
+      executeEdit([
         RenameSheet(sheetId ?? activeSheetId, name.trim()),
-      ], l10n.sheetRenamed);
+      ], () => l10n.sheetRenamed);
     }
   }
 
   void setSheetType(SheetType type) {
     if (sheet.type == type) return;
-    execute([
+    executeEdit([
       UpdateSheet(
         sheet.copyWith(
           type: type,
@@ -1003,7 +1022,7 @@ class EditorController extends ChangeNotifier {
                   : null,
         ),
       ),
-    ], l10n.sheetType(type.label));
+    ], () => l10n.sheetType(type.label));
   }
 
   void addSheet({
@@ -1066,7 +1085,7 @@ class EditorController extends ChangeNotifier {
         ),
       );
     }
-    if (execute([AddSheet(page)], l10n.newSheetAdded(type.label))) {
+    if (executeEdit([AddSheet(page)], () => l10n.newSheetAdded(type.label))) {
       setSheet(page.id);
     }
   }
@@ -1171,9 +1190,9 @@ class EditorController extends ChangeNotifier {
     final revision = project.revision;
     try {
       final commands = placement.commandsAt(position);
-      if (execute(
+      if (executeEdit(
         commands,
-        l10n.pasteFromClipboard,
+        () => l10n.pasteFromClipboard,
         expectedRevision: revision,
       )) {
         select(placement.selectedIds);
@@ -1199,9 +1218,9 @@ class EditorController extends ChangeNotifier {
       return;
     }
     try {
-      execute(
+      executeEdit(
         duplicateSchematicSelection(project, sheet, selectedIds),
-        l10n.selectionDuplicated,
+        () => l10n.selectionDuplicated,
       );
     } on FormatException catch (error) {
       reportStatus(error.message);
@@ -1237,18 +1256,18 @@ class EditorController extends ChangeNotifier {
 
   String nextSheetNumber() => nextPageNumber(project, sheet);
 
-  bool saveArticle(Article article) => execute([
+  bool saveArticle(Article article) => executeEdit([
     if (project.articleById(article.id) == null)
       AddArticle(article)
     else
       UpdateArticle(article),
-  ], l10n.articleSaved);
-  bool saveComponent(Component component) => execute([
+  ], () => l10n.articleSaved);
+  bool saveComponent(Component component) => executeEdit([
     if (project.componentById(component.id) == null)
       AddComponent(component)
     else
       UpdateComponent(component),
-  ], l10n.componentSaved);
+  ], () => l10n.componentSaved);
 
   Component? duplicateInventoryComponent(Component source) {
     final terminals = {
@@ -1312,22 +1331,25 @@ class EditorController extends ChangeNotifier {
               ),
     );
     commands.add(AddComponent(copy));
-    return execute(commands, l10n.newPhysicalComponentCreated) ? copy : null;
+    return executeEdit(commands, () => l10n.newPhysicalComponentCreated)
+        ? copy
+        : null;
   }
 
   bool updateSheet(Sheet value) =>
-      execute([UpdateSheet(value)], l10n.sheetPropertiesSaved);
+      executeEdit([UpdateSheet(value)], () => l10n.sheetPropertiesSaved);
 
   bool renameStructureBranch(
     StructureAspect aspect,
     List<String> prefix,
     List<String> replacement,
-  ) => execute([
+  ) => executeEdit([
     RenameStructureBranch(aspect, prefix, replacement),
-  ], l10n.structureBranchRenamed);
+  ], () => l10n.structureBranchRenamed);
 
-  void deleteSheet() =>
-      execute([DeleteSheet(sheet.id)], l10n.sheetRemovedComponentsRetained);
+  void deleteSheet() => executeEdit([
+    DeleteSheet(sheet.id),
+  ], () => l10n.sheetRemovedComponentsRetained);
   void reorderSheet(int delta) {
     final ids = project.pages.map((s) => s.id).toList();
     final index = ids.indexOf(sheet.id);
@@ -1335,7 +1357,7 @@ class EditorController extends ChangeNotifier {
     if (next < 0 || next >= ids.length) return;
     ids.removeAt(index);
     ids.insert(next, sheet.id);
-    execute([ReorderSheets(ids)], l10n.sheetOrderChanged);
+    executeEdit([ReorderSheets(ids)], () => l10n.sheetOrderChanged);
   }
 
   bool addOccurrence(
@@ -1523,10 +1545,10 @@ class EditorController extends ChangeNotifier {
       }
       device = device.copyWith(position: free);
     }
-    if (!execute([
+    if (!executeEdit([
       ...commands,
       AddDevice(sheet.id, device),
-    ], l10n.anotherComponentViewInserted)) {
+    ], () => l10n.anotherComponentViewInserted)) {
       return false;
     }
     if (sheet.id == activeSheetId) {
@@ -1551,7 +1573,7 @@ class EditorController extends ChangeNotifier {
       direction: direction,
     );
     try {
-      if (!execute(
+      if (!executeEdit(
         continuationEditCommands(
           project,
           sheetId: sheet.id,
@@ -1560,7 +1582,7 @@ class EditorController extends ChangeNotifier {
           label: label,
           createLink: linkId == null,
         ),
-        l10n.continuationInserted,
+        () => l10n.continuationInserted,
       )) {
         return false;
       }
@@ -1590,7 +1612,7 @@ class EditorController extends ChangeNotifier {
           widthMm: width,
           heightMm: height,
         );
-    return execute([
+    return executeEdit([
       if (layout == null)
         AddMountingLayout(next)
       else
@@ -1614,7 +1636,7 @@ class EditorController extends ChangeNotifier {
           ),
         ),
       ),
-    ], l10n.mountingViewSaved);
+    ], () => l10n.mountingViewSaved);
   }
 
   bool placeComponent(String componentId, Vec2 centerMm) {
@@ -1625,11 +1647,11 @@ class EditorController extends ChangeNotifier {
       componentId: componentId,
       centerMm: centerMm,
     );
-    if (!execute([
+    if (!executeEdit([
       UpdateMountingLayout(
         layout.copyWith(placements: [...layout.placements, placement]),
       ),
-    ], l10n.componentPlacedInMm)) {
+    ], () => l10n.componentPlacedInMm)) {
       return false;
     }
     select({placement.id});
@@ -1640,7 +1662,7 @@ class EditorController extends ChangeNotifier {
   bool updatePlacement(MountingPlacement placement) {
     final layout = activeLayout;
     if (layout == null) return false;
-    return execute([
+    return executeEdit([
       UpdateMountingLayout(
         layout.copyWith(
           placements: [
@@ -1649,7 +1671,7 @@ class EditorController extends ChangeNotifier {
           ],
         ),
       ),
-    ], l10n.mountingPositionUpdated);
+    ], () => l10n.mountingPositionUpdated);
   }
 
   bool _showLoadedProject(DocumentIoResult result) {
@@ -2022,9 +2044,9 @@ class EditorController extends ChangeNotifier {
     final pending = proposal;
     if (pending == null) return;
     _applyingProposal = true;
-    final applied = execute(
+    final applied = executeEdit(
       pending.commands,
-      pending.label,
+      pending.renderLabel,
       expectedRevision: pending.baseRevision,
     );
     _applyingProposal = false;
