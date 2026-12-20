@@ -53,21 +53,58 @@ class ContinuationIndex {
     }
     for (final sheet in sheets) {
       final sorted =
-          _order[sheet] ??= ([...sheet.continuations]..sort((a, b) {
-            final x = a.position.x.compareTo(b.position.x);
-            if (x != 0) return x;
-            final y = a.position.y.compareTo(b.position.y);
-            return y != 0 ? y : a.id.compareTo(b.id);
-          }));
+          _order[sheet] ??= ([...sheet.continuations]..sort(_compare));
       for (final marker in sorted) {
         if (!_modes.containsKey(marker.linkId)) continue;
-        final target = ContinuationTarget(sheet: sheet, marker: marker);
-        _byId[marker.id] = target;
-        final group = _byLink[marker.linkId] ??= [];
-        _positions[marker.id] = group.length;
-        group.add(target);
+        _add(ContinuationTarget(sheet: sheet, marker: marker));
       }
     }
+    _resolve();
+  }
+
+  static int _compare(ContinuationMarker a, ContinuationMarker b) {
+    final x = a.position.x.compareTo(b.position.x);
+    if (x != 0) return x;
+    final y = a.position.y.compareTo(b.position.y);
+    return y != 0 ? y : a.id.compareTo(b.id);
+  }
+
+  // Moving past a stationary marker can change its partners on other sheets.
+  ContinuationIndex.movedLinks(
+    ContinuationIndex original,
+    Map<String, ContinuationMarker> moved,
+  ) {
+    for (final id in moved.values.map((m) => m.linkId).toSet()) {
+      final mode = original._modes[id];
+      if (mode == null) continue;
+      _modes[id] = mode;
+      for (final page in _sheets(original.occurrences(id))) {
+        if (!page.any((t) => moved.containsKey(t.marker.id))) {
+          page.forEach(_add);
+          continue;
+        }
+        final targets = [
+          for (final target in page)
+            if (moved[target.marker.id] case final marker?)
+              ContinuationTarget(sheet: target.sheet, marker: marker)
+            else
+              target,
+        ]..sort((a, b) => _compare(a.marker, b.marker));
+        targets.forEach(_add);
+      }
+    }
+    _resolve();
+  }
+
+  void _add(ContinuationTarget target) {
+    final marker = target.marker;
+    _byId[marker.id] = target;
+    final group = _byLink[marker.linkId] ??= [];
+    _positions[marker.id] = group.length;
+    group.add(target);
+  }
+
+  void _resolve() {
     _byLink.updateAll((id, targets) {
       if (_modes[id] == ContinuationMode.chain) _chain(targets);
       if (_modes[id] == ContinuationMode.all &&
@@ -237,6 +274,8 @@ List<UpdateContinuationMarker> continuationStyleCommands(
         next.textSide != m.textSide ||
         next.nameAngle != m.nameAngle ||
         next.referenceAngle != m.referenceAngle ||
+        next.verticalNameAngle != m.verticalNameAngle ||
+        next.verticalReferenceAngle != m.verticalReferenceAngle ||
         next.nameAnchor != m.nameAnchor ||
         next.referenceAnchor != m.referenceAnchor) {
       commands.add(UpdateContinuationMarker(sheet.id, next));

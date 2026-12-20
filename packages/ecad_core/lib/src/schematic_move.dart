@@ -123,7 +123,7 @@ class MovePreview {
     if (motion.leads.isNotEmpty) offerInsertion = false;
     final plan = SheetRouting(sheet)..prepareMovePreview();
     final preview = RoutingPreview();
-    if (plan._moveIndex case final index? when motion.leads.isEmpty) {
+    if (plan._moveIndex case final index?) {
       final region = _MoveRegion(index);
       preview._region = region;
       var local = region.select(motion, placement);
@@ -289,6 +289,10 @@ class MovePreview {
       } else {
         result[w] = index.plan._routes[w]!;
       }
+    }
+    // A promoted tee branch follows the existing manual wires in sheet order.
+    for (final wire in added) {
+      if (!wire.isAutomatic) result[wire] = _routes[wire]!;
     }
     WireRoute route(Wire w) => _routes[w] ?? index.plan._routes[w]!;
     int compare(Wire a, Wire b) {

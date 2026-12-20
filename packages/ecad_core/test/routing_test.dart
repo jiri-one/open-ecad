@@ -159,6 +159,105 @@ EcadProject _staircase({required bool pinned}) => terminalProject(
 );
 
 void main() {
+  test('turning a neighbouring body onto an anchor fails atomically', () {
+    final s =
+        junction
+            .scene(crossing: false, via: const [Vec2(170, 240)])
+            .pages
+            .single;
+    final device = block('wide', const Vec2(170, 200), PortSide.right);
+    final wide = device.copyWith(
+      symbol: (device.symbol as PortBlockSpec).copyWith(width: 100),
+    );
+    final page = s.copyWith(devices: [...s.devices, wide]);
+    final source = syntheticProject(
+      id: 'turn',
+      name: 'Rotation',
+      pages: [page],
+    );
+    final engine = ProjectEngine(source);
+    expect(SheetRouting(page).route(page.wires.single).problem, isNull);
+    final preview = MovePreview(page, {
+      'wide': wide.position,
+    }, quarterTurns: -1);
+    expect(preview.problem?.code, 'no_route');
+    expect(
+      () => engine.execute([
+        UpdateDevices(page.id, [wide.copyWith(rotation: 270)]),
+      ]),
+      failsWith('no_route'),
+    );
+    expect(engine.project, same(source));
+    expect(engine.canUndo, isFalse);
+  });
+
+  test('four separate turns keep every manual anchor on the sheet', () {
+    const via = [
+      Vec2(170, 240),
+      Vec2(170, 285),
+      Vec2(430, 285),
+      Vec2(430, 240),
+    ];
+    final source = junction.scene(crossing: false, via: via);
+    for (final step in [90, -90]) {
+      final engine = ProjectEngine(source);
+      for (var i = 1; i <= 4; i++) {
+        final page = engine.project.pages.single;
+        final device = page.deviceById('west')!;
+        final preview = MovePreview(page, {
+          'west': device.position,
+        }, quarterTurns: step ~/ 90);
+        engine.execute([
+          UpdateDevices(page.id, [
+            device.copyWith(rotation: (step * i % 360).toDouble()),
+          ]),
+        ]);
+        final sheet = engine.project.pages.single;
+        final wire = sheet.wires.single;
+        expect(wire.waypoints, via);
+        final route = SheetRouting(sheet).route(wire);
+        expect(route.problem, isNull);
+        expect(route.points, preview.routes.values.single.points);
+      }
+      expect(engine.undoHistory, hasLength(4));
+      expect(engine.project.sameContent(source), isTrue);
+    }
+  });
+
+  test('a change of lead cannot push an anchor into another body', () {
+    final s =
+        junction
+            .scene(crossing: false, via: const [Vec2(170, 240), Vec2(430, 240)])
+            .pages
+            .single;
+    final page = s.copyWith(
+      devices: [
+        ...s.devices,
+        block('obstacle', const Vec2(170, 215), PortSide.right),
+      ],
+    );
+    final source = syntheticProject(id: 'p', name: 'Rotation', pages: [page]);
+    final engine = ProjectEngine(source);
+    expect(SheetRouting(page).route(page.wires.single).problem, isNull);
+    final device = page
+        .deviceById('west')!
+        .copyWith(position: const Vec2(100, 220));
+    for (final command in [
+      UpdateDevices(page.id, [device]),
+      UpdateSheet(moveSchematicSelection(page, {'west': device.position})),
+      UpdateWire(
+        page.id,
+        page.wires.single.copyWith(
+          waypoints: const [Vec2(170, 220), Vec2(430, 220)],
+        ),
+      ),
+    ]) {
+      expect(() => engine.execute([command]), failsWith('no_route'));
+      expect(engine.project, same(source));
+      expect(engine.canUndo, isFalse);
+    }
+  });
+
   test('turns keep the origin, the two poles and a neighbouring route', () {
     final original = syntheticProject(
       id: 'turns',
@@ -818,12 +917,29 @@ void main() {
           continue;
         }
         trials++;
-        engine.execute([
+        final commands = [
           if (edit == 2 || edit == 3)
             UpdateDevice('s', edit == 2 ? movedA : movedB)
           else
             MoveDevices('s', {'a': movedA.position, 'b': movedB.position}),
-        ]);
+        ];
+        final candidate = original.copyWith(
+          devices: [movedA, movedB],
+          wires: [followed],
+        );
+        final changed =
+            edit == 2 ||
+            edit == 3 ||
+            wire.waypoints.indexed.any((e) => followed.waypoints[e.$1] != e.$2);
+        if (changed &&
+            SheetRouting(candidate).route(followed).problem != null &&
+            SheetRouting(original).route(wire).problem == null) {
+          expect(() => engine.execute(commands), failsWith('no_route'));
+          expect(engine.project.pages.single, same(original));
+          expect(engine.canUndo, isFalse);
+          continue;
+        }
+        engine.execute(commands);
         expect(
           engine.project.pages.single.wires.single.waypoints,
           followed.waypoints,

@@ -363,6 +363,67 @@ void main() {
       },
     );
 
+    test('a reversed exit retains its branch even on the same axis', () {
+      final original = fixture(manual: true);
+      final page = original.pages.single;
+      final drop = AutoConnect.automaticWires(page).single;
+      const move = {'north': Vec2(300, 110)};
+      final preview = MovePreview(page, move, quarterTurns: 2);
+      final candidate = moveSchematicSelection(page, move, quarterTurns: 2);
+      expect(preview.problem, isNull);
+      final next = replay(original, [UpdateSheet(candidate)]).pages.single;
+      final wire = next.wires.singleWhere((w) => w.joins(drop.from, drop.to));
+      final route = SheetRouting(next).route(wire);
+      expect(route.points.length, greaterThan(2));
+      expect(route.problem, isNull);
+      expect(
+        preview.routes.entries
+            .singleWhere((e) => e.key.id == wire.id)
+            .value
+            .points,
+        route.points,
+      );
+      expect(next.corners.single.position, junction.center);
+    });
+
+    test(
+      'turning the branch with its tee stays local and keeps its new lead',
+      () {
+        final local = fixture(manual: true).pages.single;
+        final (large, counted) = anchoredSheet(distant: 240);
+        final remote = counted.where((w) => w.id.startsWith('remote')).toList();
+        final wide = large.copyWith(
+          devices: [...local.devices, ...large.devices],
+          corners: local.corners,
+          wires: [...local.wires, ...remote],
+        );
+        SheetRouting(wide).prepareMovePreview();
+        MovePreview(wide, const {'north': Vec2(300, 100)});
+        for (final w in remote) {
+          w.reads = w.endpointReads = 0;
+        }
+        for (var i = 0; i < 10; i++) {
+          final x = 320 + i * 10.0;
+          final positions = {'north': Vec2(x, 130), 'junction': Vec2(x, 270)};
+          final preview = MovePreview(wide, positions, quarterTurns: 1);
+          expect(preview.problem, isNull);
+          expect(preview.unverified, isFalse);
+          final newLead = preview.added.singleWhere((w) => !w.isAutomatic);
+          expect(preview.changedRoutes.map((e) => e.key), contains(newLead));
+          if (i == 9) {
+            expect(preview.routes.keys, contains(newLead));
+            expect(
+              preview.routes.keys.where((w) => !w.isAutomatic).map((w) => w.id),
+              [...wide.wires.map((w) => w.id), newLead.id],
+            );
+          }
+        }
+        for (final w in remote) {
+          expect((w.reads, w.endpointReads), (0, 0), reason: w.id);
+        }
+      },
+    );
+
     test('a branch cannot drag the tee through a fixed waypoint', () {
       const via = [Vec2(340, 240)];
       final sheet = drag(

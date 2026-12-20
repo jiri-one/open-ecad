@@ -2696,7 +2696,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       return false;
     }
     if (_drag == _DragKind.move || _nudgeKey != null && _nudgeKey != key) {
-      return true;
+      return widget.shortcuts.commandFor(event) != EditorCommand.rotate &&
+          !widget.shortcuts.reverseRotation(event);
     }
     final delta = direction * _coordinates.increment;
     final keys = HardwareKeyboard.instance;
@@ -3364,6 +3365,39 @@ class _Scene {
   late final PreviewNets? nets;
   late final snap = PinSnap(sheet, grid: SchematicCanvas.gridSpacing);
   final Map<String, ContinuationMarker> markers = {};
+  final _movementLabels = Expando<Map<String, ContinuationCrossReference>>();
+
+  Map<String, ContinuationCrossReference> movedLabels(
+    MovePreview? move,
+    _Scene? turned,
+  ) {
+    if (move == null || markers.isEmpty || resolver == null) return const {};
+    if (_movementLabels[move] case final labels?) return labels;
+    final changed = {
+      for (final MapEntry(key: id, value: position) in move.positions.entries)
+        if ((turned?.markers[id] ?? markers[id]) case final marker?)
+          id: marker.copyWith(position: position),
+    };
+    if (changed.isEmpty) return const {};
+    final links = ContinuationIndex.movedLinks(
+      resolver!.continuations,
+      changed,
+    );
+    final affected = sheet.copyWith(
+      devices: const [],
+      corners: const [],
+      wires: const [],
+      graphics: const [],
+      continuations: [
+        for (final marker in markers.values)
+          if (links.occurrences(marker.linkId).isNotEmpty)
+            changed[marker.id] ?? marker,
+      ],
+    );
+    return _movementLabels[move] =
+        SchematicLayout.symbols(resolver!, affected, links: links).markerLabels;
+  }
+
   final Map<String, ConnectionCorner> corners = {};
   late final ProjectResolver? resolver =
       baseline?.resolver ??
@@ -3564,6 +3598,7 @@ class _SchematicPainter extends CustomPainter {
       _drawDevice(canvas, source.devices[id]!, source);
     }
 
+    final movedLabels = scene.movedLabels(move, turned);
     for (final id in scene.markers.keys) {
       final marker = turned?.markers[id] ?? scene.markers[id]!;
       final pos = _offset(previewPositions[marker.id] ?? marker.position);
@@ -3587,9 +3622,13 @@ class _SchematicPainter extends CustomPainter {
         );
       }
       final label =
+          movedLabels[id] ??
           turned?.layout?.markerLabels[id] ??
           scene.layout?.markerLabels[marker.id];
-      final delta = pos - _offset(marker.position);
+      final delta =
+          movedLabels.containsKey(id)
+              ? Offset.zero
+              : pos - _offset(marker.position);
       if (label != null) {
         for (final (runs, part) in [
           (label.names, LabelPart.name),

@@ -200,12 +200,16 @@ class SchematicLayout {
     }
   }
 
-  SchematicLayout.symbols(ProjectResolver resolver, Sheet sheet)
-    : this._(resolver, sheet, symbolsOnly: true);
+  SchematicLayout.symbols(
+    ProjectResolver resolver,
+    Sheet sheet, {
+    ContinuationIndex? links,
+  }) : this._(resolver, sheet, symbolsOnly: true, links: links);
   SchematicLayout._(
     ProjectResolver resolver,
     Sheet sheet, {
     bool symbolsOnly = false,
+    ContinuationIndex? links,
   }) {
     final language = resolver.project.documentLanguage;
     final devices = {for (final d in sheet.devices) d.id: d};
@@ -360,7 +364,7 @@ class SchematicLayout {
     final formatter = ContinuationText(resolver);
     final placements = <_MarkerPlacement>[];
     for (final marker in markers.values) {
-      final targets = resolver.continuations.drawingTargets(marker);
+      final targets = (links ?? resolver.continuations).drawingTargets(marker);
       final name = resolver.links[marker.linkId]?.label ?? '';
       placements.add(
         _MarkerPlacement(

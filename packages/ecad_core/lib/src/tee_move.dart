@@ -85,7 +85,9 @@ class _TeeMove {
     for (final track in tracks) {
       final tee = track.tee;
       var delta = shift(track.owner);
-      if (turn.rotation != 0 && positions.containsKey(track.owner)) {
+      final turnPin = turn.rotation != 0 && positions.containsKey(track.owner);
+      final turnTee = turn.rotation != 0 && positions.containsKey(tee.id);
+      if (turnPin) {
         final pin =
             track.drop.from.ownerId == tee.id ? track.drop.to : track.drop.from;
         final origin = positions[track.owner]! - delta;
@@ -112,10 +114,12 @@ class _TeeMove {
         if (next != null) result[tee.id] = next;
       }
       if (!track.drop.isAutomatic) continue;
-      // Beyond the end of the rail the former straight ray needs a bend.
+      // Turning either end can break the straight ray even on the same axis.
       final offset = (next ?? tee.position) - tee.position;
-      if ((horizontal ? offset.x : offset.y) !=
-          (horizontal ? along.x : along.y)) {
+      if (turnPin ||
+          turnTee ||
+          (horizontal ? offset.x : offset.y) !=
+              (horizontal ? along.x : along.y)) {
         final id = sha256.convert(utf8.encode(track.drop.id));
         leads.add(track.drop.copyWith(id: 'lead_$id'));
       }

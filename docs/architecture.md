@@ -458,6 +458,13 @@ vstupuje i natočení přístroje. Přesun a otočení se uloží jedním krokem
 při puštění, u řezu až po potvrzení. Zarovnání a rovnoměrné rozmístění
 počátků využívá tutéž úpravu tras a kontrolu výsledné dávky.
 
+Při otočení na místě zůstávají ruční body ve svých souřadnicích. Otočení
+ani posun kotev nesmí zablokovat dosud průchozí trasu. Pokud se vývod
+odvrátí od automatického ramene T, spoj se stejnými konci dostane vlastní
+trasu. Při pohybu pokračovací značky náhled znovu určí cíle dotčených
+odkazů podle nového pořadí a směru značek. Vodorovná značka uchová úhly
+svislých popisů v polích `verticalNameAngle` a `verticalReferenceAngle`.
+
 Počty zanikajících a nových spojů, upozornění na neověřenou trasu i chybu
 přesunu zobrazuje plátno v jazyce rozhraní. Vykřičník je součástí výběru
 vodiče i při prázdné trase. Nejednoznačný zásah ponechá vodiče bez výběru.
