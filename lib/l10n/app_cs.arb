@@ -1,5 +1,7 @@
 {
   "@@locale": "cs",
+  "drawingPlacement": "Poloha a velikost",
+  "drawingAppearance": "Vrstva a vzhled",
   "arrowStart": "Šipka na začátku",
   "arrowEnd": "Šipka na konci",
   "arrowNone": "Bez šipky",

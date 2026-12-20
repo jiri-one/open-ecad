@@ -11,6 +11,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'drawing_graphics.dart';
+import 'drawing_scene.dart';
 import 'layout_diagnostics.dart';
 import '../services/document_layout.dart';
 import '../services/frame_layout.dart';
@@ -632,8 +633,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     if (!identical(oldWidget.sheet, widget.sheet) ||
         !identical(oldWidget.project, widget.project)) {
       _cancelGesture();
-      _scene.dispose();
-      _scene = _Scene(widget.sheet, widget.project);
+      _scene = _Scene(widget.sheet, widget.project, drawings: _scene.drawings);
       _images.update(widget.sheet.graphics);
       if (oldWidget.sheet.width != widget.sheet.width ||
           oldWidget.sheet.height != widget.sheet.height ||
@@ -859,6 +859,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   void _imagesChanged() {
+    _scene.drawings.invalidatePicture();
+    _pasteScene?.drawings.invalidatePicture();
     if (mounted) setState(() {});
   }
 
@@ -879,9 +881,15 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _statsScheduled = false;
       if (!mounted) return;
-      final visible = _scene.index.query(_worldViewport.inflate(60)).length;
+      final area = _worldViewport.inflate(60);
+      final visible =
+          _scene.index.query(area).length + _scene.drawings.query(area).length;
       widget.controller._transform.value = (_pan, _zoom);
-      widget.controller._update(_zoom, visible, _scene.index.length);
+      widget.controller._update(
+        _zoom,
+        visible,
+        _scene.index.length + _scene.graphics.length,
+      );
     });
   }
 
@@ -1985,7 +1993,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return Stack(
       fit: StackFit.expand,
       children: [
-        canvas,
+        // Keep hover and marquee announcements from rebuilding every object node.
+        Semantics(container: true, explicitChildNodes: true, child: canvas),
         if (diagnostics != null && diagnostics.isNotEmpty)
           Positioned(
             right: 8,
@@ -2504,6 +2513,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                             zoom: _zoom,
                             showGrid: widget.showGrid,
                             selectedIds: selected,
+                            committedSelection: widget.selectedIds,
                             previewPositions: _previewPositions,
                             dragLabel: _dragLabel,
                             labelDelta:
@@ -2629,7 +2639,9 @@ Offset _portPosition(
 }
 
 class _Scene {
-  _Scene(this.sheet, this.project) {
+  _Scene(this.sheet, this.project, {DrawingScene? drawings})
+    : drawings = drawings ?? DrawingScene() {
+    this.drawings.update(sheet);
     corners.addAll({for (final c in sheet.corners) c.id: c});
     for (final c in corners.values) {
       selection.addCorner(c);
@@ -2651,13 +2663,6 @@ class _Scene {
           continuationReferences[marker.id] = layout!.markerLabels[marker.id]!;
         }
       }
-    }
-    for (final (order, graphic) in sheet.visibleGraphics().indexed) {
-      final visual = DrawingVisual(graphic);
-      graphics[graphic.id] = visual;
-      if (sheet.canEditLayer(graphic.layerId)) selection.addGraphic(visual);
-      graphicOrder[graphic.id] = order;
-      index.insert('g:${graphic.id}', visual.bounds);
     }
     for (final (order, device) in sheet.devices.indexed) {
       devices[device.id] = device;
@@ -2759,11 +2764,11 @@ class _Scene {
   String portLabel(Device d, String id) =>
       project == null ? id : (resolver!.port(d, id)?.label ?? id);
   final Map<String, Device> devices = {};
-  final selection = SelectionIndex();
+  late final selection = SelectionIndex(graphics: drawings.selection);
   final Map<String, List<DeviceCrossReference>> references = {};
   final Map<String, ContinuationCrossReference> continuationReferences = {};
-  final Map<String, DrawingVisual> graphics = {};
-  final Map<String, int> graphicOrder = {};
+  final DrawingScene drawings;
+  Map<String, DrawingVisual> get graphics => drawings.graphics;
   final Map<String, int> deviceOrder = {};
   final Map<String, Wire> wires = {};
   final Map<String, Rect> deviceBounds = {};
@@ -2772,11 +2777,7 @@ class _Scene {
   final Set<String> unverified = {};
   final SpatialIndex<String> index = SpatialIndex();
 
-  void dispose() {
-    for (final visual in graphics.values) {
-      visual.dispose();
-    }
-  }
+  void dispose() => drawings.dispose();
 }
 
 enum _PreviewStroke { added, removed, unverified }
@@ -2789,6 +2790,7 @@ class _SchematicPainter extends CustomPainter {
     required this.zoom,
     required this.showGrid,
     required this.selectedIds,
+    this.committedSelection,
     required this.previewPositions,
     this.dragLabel,
     this.labelDelta = Offset.zero,
@@ -2819,6 +2821,9 @@ class _SchematicPainter extends CustomPainter {
   final double zoom;
   final bool showGrid;
   final Set<String> selectedIds;
+  final Set<String>? committedSelection;
+  Set<String> get semanticSelection => committedSelection ?? selectedIds;
+  final String language = Languages.current;
   final Map<String, Vec2> previewPositions;
   final SchematicLabel? dragLabel;
   final Offset labelDelta;
@@ -2870,39 +2875,22 @@ class _SchematicPainter extends CustomPainter {
     );
     if (!overlay) _drawPage(canvas, visibleRect);
 
-    final visible = scene.index.query(visibleRect.inflate(50));
-    if (previewPositions.isNotEmpty) {
-      visible.addAll(
-        previewPositions.keys
-            .where(
-              (id) =>
-                  !scene.markers.containsKey(id) &&
-                  !scene.corners.containsKey(id),
-            )
-            .map((id) => '${scene.graphics.containsKey(id) ? 'g' : 'd'}:$id'),
-      );
+    final area = visibleRect.inflate(50);
+    final visible = scene.index.query(area);
+    for (final id in previewPositions.keys.where(scene.devices.containsKey)) {
+      visible.add('d:$id');
     }
-    final visibleGraphics =
-        visible
-            .where((key) => key.startsWith('g:'))
-            .map((key) => key.substring(2))
-            .toList()
-          ..sort(
-            (a, b) => scene.graphicOrder[a]!.compareTo(scene.graphicOrder[b]!),
-          );
-    for (final id in visibleGraphics) {
-      if (drawingPreview?.id == id) continue;
-      final visual = scene.graphics[id]!;
-      visual.paint(
-        canvas,
-        ink: palette.ink,
-        paper: palette.paper,
-        highContrast: palette.highContrast,
-        displayScale: zoom,
-        position: previewPositions[id],
-        image: images.imageFor(visual.element),
-      );
-    }
+    scene.drawings.paint(
+      canvas,
+      area,
+      ink: palette.ink,
+      paper: palette.paper,
+      highContrast: palette.highContrast,
+      scale: zoom,
+      images: images,
+      positions: previewPositions,
+      previewId: drawingPreview?.id,
+    );
     final visibleDevices =
         visible
             .where((key) => key.startsWith('d:') || key.startsWith('r:'))
@@ -3005,9 +2993,13 @@ class _SchematicPainter extends CustomPainter {
     }
     // Selection affordances stay above the document without recoloring the
     // imported content, which would obscure the source line and fill styles.
-    for (final id in visibleGraphics.where(selectedIds.contains)) {
+    for (final id in selectedIds) {
       if (drawingPreview?.id == id) continue;
-      final visual = scene.graphics[id]!;
+      final visual = scene.graphics[id];
+      if (visual == null ||
+          !previewPositions.containsKey(id) &&
+              !area.overlaps(visual.searchBounds))
+        continue;
       final preview = previewPositions[id] ?? visual.element.position;
       final delta = _offset(preview) - _offset(visual.element.position);
       final box = visual.inkBounds.shift(delta).inflate(3 / zoom);
@@ -3696,6 +3688,15 @@ class _SchematicPainter extends CustomPainter {
   bool shouldRepaint(covariant _SchematicPainter oldDelegate) => true;
 
   @override
+  bool shouldRebuildSemantics(covariant _SchematicPainter oldDelegate) =>
+      scene != oldDelegate.scene ||
+      language != oldDelegate.language ||
+      pan != oldDelegate.pan ||
+      zoom != oldDelegate.zoom ||
+      showGrips != oldDelegate.showGrips ||
+      !setEquals(semanticSelection, oldDelegate.semanticSelection);
+
+  @override
   SemanticsBuilderCallback get semanticsBuilder => (size) {
     final worldRect = Rect.fromLTWH(
       -pan.dx / zoom,
@@ -3707,16 +3708,15 @@ class _SchematicPainter extends CustomPainter {
     return [
       for (final key in keys)
         if (key.startsWith('d:'))
-          _deviceSemantics(scene.devices[key.substring(2)]!)
-        else if (key.startsWith('g:') &&
-            scene.selection[key.substring(2)] != null)
-          _graphicSemantics(scene.graphics[key.substring(2)]!),
+          _deviceSemantics(scene.devices[key.substring(2)]!),
+      for (final id in scene.drawings.query(worldRect))
+        if (scene.selection[id] != null) _graphicSemantics(scene.graphics[id]!),
     ];
   };
 
   CustomPainterSemantics _graphicSemantics(DrawingVisual visual) {
     final graphic = visual.element;
-    final bounds = visual.bounds;
+    final bounds = visual.searchBounds;
     return CustomPainterSemantics(
       key: ValueKey(graphic.id),
       rect: Rect.fromLTRB(
@@ -3733,7 +3733,7 @@ class _SchematicPainter extends CustomPainter {
         },
         hint: l10n.selectGraphicElement,
         button: true,
-        selected: selectedIds.contains(graphic.id),
+        selected: semanticSelection.contains(graphic.id),
         textDirection: TextDirection.ltr,
         onTap: () => onSelectDevice(graphic.id),
       ),
@@ -3758,20 +3758,12 @@ class _SchematicPainter extends CustomPainter {
             '${scene.subtitle(device).isEmpty ? '' : ', ${scene.subtitle(device)}'}',
         hint: l10n.selectDevice,
         button: true,
-        selected: selectedIds.contains(device.id),
+        selected: semanticSelection.contains(device.id),
         textDirection: TextDirection.ltr,
         onTap: () => onSelectDevice(device.id),
       ),
     );
   }
-
-  @override
-  bool shouldRebuildSemantics(covariant _SchematicPainter oldDelegate) =>
-      !identical(oldDelegate.scene, scene) ||
-      oldDelegate.pan != pan ||
-      oldDelegate.zoom != zoom ||
-      oldDelegate.selectedIds.length != selectedIds.length ||
-      !oldDelegate.selectedIds.containsAll(selectedIds);
 }
 
 Path _pathFromPoints(List<Offset> points) {

@@ -1,5 +1,7 @@
 {
   "@@locale": "en",
+  "drawingPlacement": "Position and size",
+  "drawingAppearance": "Layer and style",
   "arrowStart": "Start arrow",
   "arrowEnd": "End arrow",
   "arrowNone": "None",

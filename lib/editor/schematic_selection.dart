@@ -18,9 +18,10 @@ class SelectionTarget {
   SelectionTarget(
     this.id,
     this.kind,
-    this.bounds,
+    this.searchBounds,
     this.hit,
     this.crosses, {
+    this.visual,
     this.origin,
     this.route,
     this.warning,
@@ -28,7 +29,9 @@ class SelectionTarget {
 
   final String id;
   final SelectionKind kind;
-  final Rect bounds;
+  final Rect searchBounds;
+  final DrawingVisual? visual;
+  Rect get bounds => visual?.inkBounds ?? searchBounds;
   final bool Function(Offset, double) hit;
   final bool Function(Rect) crosses;
   final Vec2? origin;
@@ -53,7 +56,9 @@ class SelectionIndex {
   final _targets = <String, SelectionTarget>{};
   final _order = <String, int>{};
 
-  SelectionIndex() : _base = null, _hidden = const {};
+  SelectionIndex({SelectionIndex? graphics})
+    : _base = graphics,
+      _hidden = const {};
   SelectionIndex._preview(this._base, this._hidden);
 
   final SelectionIndex? _base;
@@ -62,12 +67,23 @@ class SelectionIndex {
   SelectionTarget? operator [](String id) =>
       _targets[id] ?? (_hidden.contains(id) ? null : _base?[id]);
 
-  int order(String id) => _base?._order[id] ?? _order[id]!;
+  int? _findOrder(String id) => _base?._findOrder(id) ?? _order[id];
+  int order(String id) => _findOrder(id)!;
+
+  void removeGraphic(String id) {
+    final old = _targets.remove(id);
+    if (old != null) _grid.remove(old);
+    _order.remove(id);
+  }
+
+  void reorderGraphic(String id, int order) {
+    if (_targets.containsKey(id)) _order[id] = order;
+  }
 
   void _add(SelectionTarget target) {
     _order[target.id] = (_base?._targets.length ?? 0) + _targets.length;
     _targets[target.id] = target;
-    _grid.insert(target, target.bounds);
+    _grid.insert(target, target.searchBounds);
   }
 
   SelectionIndex preview(
@@ -82,7 +98,7 @@ class SelectionIndex {
     });
     if (graphic != null) overlay.addGraphic(graphic);
     for (final MapEntry(key: id, value: position) in positions.entries) {
-      final target = _targets[id];
+      final target = this[id];
       if (target?.origin != null) overlay._add(target!.moved(position));
     }
     if (move != null) {
@@ -100,7 +116,7 @@ class SelectionIndex {
 
   Iterable<SelectionTarget> nearby(Rect area) sync* {
     if (_base case final base?) {
-      for (final target in base._grid.query(area, inclusive: true)) {
+      for (final target in base.nearby(area)) {
         if (!_hidden.contains(target.id)) yield target;
       }
     }
@@ -140,7 +156,8 @@ class SelectionIndex {
     return {
       for (final target in nearby(area))
         if (end.dx < start.dx
-            ? target.crosses(area)
+            ? target.visual != null && encloses(area, target.searchBounds) ||
+                target.crosses(area)
             : encloses(area, target.bounds))
           target.id,
     };
@@ -167,9 +184,10 @@ class SelectionIndex {
       SelectionTarget(
         graphic.id,
         SelectionKind.graphic,
-        visual.inkBounds,
+        visual.searchBounds,
         visual.hitTest,
         visual.intersects,
+        visual: visual,
         origin: graphic.position,
       ),
     );

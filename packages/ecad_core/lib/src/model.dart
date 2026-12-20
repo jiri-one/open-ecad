@@ -532,7 +532,10 @@ class Sheet {
       if (!canEditLayer(g.layerId)) g.id,
   });
 
-  Iterable<DrawingElement> visibleGraphics({bool printing = false}) sync* {
+  Iterable<DrawingElement> visibleGraphics({
+    bool printing = false,
+    bool resolveStyles = true,
+  }) sync* {
     if (drawingLayers.isEmpty) {
       yield* graphics;
       return;
@@ -545,7 +548,7 @@ class Sheet {
     for (final layer in drawingLayers) {
       if (!layer.visible || printing && !layer.printable) continue;
       for (final g in grouped[layer.id] ?? const <DrawingElement>[]) {
-        yield layer.resolve(g);
+        yield resolveStyles ? layer.resolve(g) : g;
       }
     }
   }

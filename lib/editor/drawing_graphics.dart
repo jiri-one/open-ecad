@@ -28,9 +28,23 @@ class DrawingVisual {
 
   List<DrawingVisual> _decorations = const [];
   final DrawingElement element;
+  late final Rect searchBounds = _searchBounds();
   late final _extents = _measure();
   Rect get bounds => _extents.bounds;
   Rect get inkBounds => _extents.ink;
+
+  Rect _searchBounds() {
+    if (path == null) return bounds;
+    // The control hull plus the maximum miter covers the stroke before flattening.
+    var box = _worldBounds(
+      element,
+      path!.getBounds(),
+    ).inflate(element.strokeWidth * 2 + .5);
+    for (final part in _decorations) {
+      box = box.expandToInclude(part.searchBounds);
+    }
+    return box;
+  }
 
   ({Rect bounds, Rect ink}) _measure() {
     final Rect worldBounds;
@@ -66,7 +80,10 @@ class DrawingVisual {
   late final _DashedStroke _dashed = _DashedStroke(path!, element);
 
   bool get hasInk =>
-      _decorations.isNotEmpty || _ink == null || _ink!.bounds != null;
+      _decorations.isNotEmpty ||
+      _ink == null ||
+      _ink!.hasLength ||
+      _ink!.bounds != null;
 
   bool hitTest(Offset point, double tolerance) {
     if (element.opacity == 0) return false;
@@ -285,7 +302,7 @@ class DrawingVisual {
     return result;
   }
 
-  static Rect _worldBounds(DrawingElement element) {
+  static Rect _worldBounds(DrawingElement element, [Rect? hull]) {
     final angle = element.rotation * math.pi / 180;
     final cosine = math.cos(angle);
     final sine = math.sin(angle);
@@ -293,7 +310,7 @@ class DrawingVisual {
       element.position.x + x * cosine - y * sine,
       element.position.y + x * sine + y * cosine,
     );
-    final local = Rect.fromLTWH(0, 0, element.width, element.height);
+    final local = hull ?? Rect.fromLTWH(0, 0, element.width, element.height);
     final corners = [
       transform(local.left, local.top),
       transform(local.right, local.top),

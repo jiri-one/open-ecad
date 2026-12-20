@@ -264,6 +264,21 @@ class _GraphicInspectorState extends State<GraphicInspector> {
     ),
   );
 
+  Iterable<Widget> section(String title, String value, List<Widget> children) {
+    if (widget.graphic.kind != DrawingKind.path || isDimension) return children;
+    return [
+      ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        title: Text(title),
+        subtitle: Text(value, overflow: TextOverflow.ellipsis),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        childrenPadding: const EdgeInsets.only(top: 10),
+        children: children,
+      ),
+      const SizedBox(height: 12),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.all(18),
@@ -280,12 +295,6 @@ class _GraphicInspectorState extends State<GraphicInspector> {
           style: TextStyle(fontSize: 13),
         ),
         const SizedBox(height: 18),
-        layerPicker(
-          widget.controller.sheet.drawingLayers,
-          layerId,
-          (id) => setState(() => layerId = id),
-        ),
-        const SizedBox(height: 14),
         if (widget.graphic.kind == DrawingKind.text) ...[
           field(_Field.textTool, lines: 4),
         ],
@@ -306,58 +315,84 @@ class _GraphicInspectorState extends State<GraphicInspector> {
             onChanged: (value) => setState(() => bold = value ?? false),
           ),
         ],
-        Row(
-          children: [
-            Expanded(child: field(_Field.x)),
-            const SizedBox(width: 12),
-            Expanded(child: field(_Field.y)),
+        ...section(
+          l10n.drawingPlacement,
+          localDecimal(
+            '${widget.graphic.position.x.toStringAsFixed(1)} · ${widget.graphic.position.y.toStringAsFixed(1)}  ·  ${widget.graphic.width.toStringAsFixed(1)} × ${widget.graphic.height.toStringAsFixed(1)}',
+          ),
+          [
+            Row(
+              children: [
+                Expanded(child: field(_Field.x)),
+                const SizedBox(width: 12),
+                Expanded(child: field(_Field.y)),
+              ],
+            ),
+            if (hasRadius)
+              field(_Field.radius)
+            else
+              Row(
+                children: [
+                  Expanded(child: field(_Field.width)),
+                  const SizedBox(width: 12),
+                  Expanded(child: field(_Field.height)),
+                ],
+              ),
+            field(_Field.rotation),
           ],
         ),
-        if (hasRadius)
-          field(_Field.radius)
-        else
-          Row(
-            children: [
-              Expanded(child: field(_Field.width)),
-              const SizedBox(width: 12),
-              Expanded(child: field(_Field.height)),
-            ],
-          ),
-        field(_Field.rotation),
-        if (widget.graphic.kind == DrawingKind.path) ...[
-          if (geometry?.shape.isChain == true)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(l10n.smoothCurve),
-              value: smooth,
-              onChanged: (v) => setState(() => smooth = v ?? false),
+        ...section(
+          l10n.drawingAppearance,
+          widget.controller.sheet.drawingLayer(layerId)?.name ??
+              l10n.baseDrawingLayer,
+          [
+            layerPicker(
+              widget.controller.sheet.drawingLayers,
+              layerId,
+              (id) => setState(() => layerId = id),
             ),
-          patternPicker(
-            pattern,
-            (p) => setState(() => pattern = p),
-            allowInherit: false,
-          ),
-          const SizedBox(height: 14),
-          field(_Field.lineWidth),
-          field(_Field.strokeColour, hint: '#000000'),
-          if (geometry?.shape.acceptsArrows == true) ...[
-            choice(l10n.arrowStart, startArrow, arrows, (v) => startArrow = v),
-            choice(l10n.arrowEnd, endArrow, arrows, (v) => endArrow = v),
+            const SizedBox(height: 14),
+            if (widget.graphic.kind == DrawingKind.path) ...[
+              if (geometry?.shape.isChain == true)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.smoothCurve),
+                  value: smooth,
+                  onChanged: (v) => setState(() => smooth = v ?? false),
+                ),
+              patternPicker(
+                pattern,
+                (p) => setState(() => pattern = p),
+                allowInherit: false,
+              ),
+              const SizedBox(height: 14),
+              field(_Field.lineWidth),
+              field(_Field.strokeColour, hint: '#000000'),
+              if (geometry?.shape.acceptsArrows == true) ...[
+                choice(
+                  l10n.arrowStart,
+                  startArrow,
+                  arrows,
+                  (v) => startArrow = v,
+                ),
+                choice(l10n.arrowEnd, endArrow, arrows, (v) => endArrow = v),
+              ],
+              choice(l10n.lineCapStyle, cap, [
+                l10n.capButt,
+                l10n.styleRound,
+                l10n.capSquare,
+              ], (v) => cap = v),
+              choice(l10n.lineJoinStyle, join, [
+                l10n.joinMiter,
+                l10n.styleRound,
+                l10n.joinBevel,
+              ], (v) => join = v),
+            ],
+            field(_Field.opacity),
+            if (widget.graphic.kind != DrawingKind.image && !isDimension)
+              field(_Field.fillColour, hint: '#000000'),
           ],
-          choice(l10n.lineCapStyle, cap, [
-            l10n.capButt,
-            l10n.styleRound,
-            l10n.capSquare,
-          ], (v) => cap = v),
-          choice(l10n.lineJoinStyle, join, [
-            l10n.joinMiter,
-            l10n.styleRound,
-            l10n.joinBevel,
-          ], (v) => join = v),
-        ],
-        field(_Field.opacity),
-        if (widget.graphic.kind != DrawingKind.image && !isDimension)
-          field(_Field.fillColour, hint: '#000000'),
+        ),
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
