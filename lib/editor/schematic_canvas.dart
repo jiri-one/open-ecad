@@ -1169,7 +1169,15 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _drawingPreview = null;
     } else {
       _drawingPreview = _shape(
-        points.length < shape.minimumPoints ? DrawingShape.polyline : shape,
+        points.length < shape.minimumPoints ||
+                shape.isArc &&
+                    !DrawingGeometry.validArc(
+                      points.first,
+                      points[1],
+                      points.last,
+                    )
+            ? DrawingShape.polyline
+            : shape,
         points,
       );
     }
@@ -1206,8 +1214,13 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       }
     }
     if (shape.isArc &&
-        _drawingPoints.isNotEmpty &&
-        point == _drawingPoints.first) {
+        (_drawingPoints.isNotEmpty && point == _drawingPoints.first ||
+            _drawingPoints.length == 2 &&
+                !DrawingGeometry.validArc(
+                  _drawingPoints.first,
+                  _drawingPoints.last,
+                  point,
+                ))) {
       return;
     }
     if (shape.isClosed &&

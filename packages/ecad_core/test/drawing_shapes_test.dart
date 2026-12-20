@@ -8,6 +8,27 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('an arc needs two distinct rays even after moving a handle', () {
+    const center = Vec2(12, 19), start = Vec2(16, 23);
+    for (final shape in [DrawingShape.arc, DrawingShape.sector]) {
+      expect(
+        () => DrawingGeometry(shape, [center, start, const Vec2(20, 27)]),
+        throwsA(isA<EcadException>()),
+      );
+      final half = drawingFromPoints(
+        'arc',
+        DrawingGeometry(shape, [center, start, const Vec2(8, 15)]),
+      ).turned(53);
+      final end = half.grips().last;
+      final ray = half.geometry!.points;
+      expect(
+        half.pullGrip(end, half.toSheet(ray[1] * 2 - ray.first)),
+        same(half),
+      );
+      expect(half.turned(413), same(half));
+    }
+  });
+
   const a = Vec2(12, 35), b = Vec2(52, 65), c = Vec2(70, 80);
   DrawingElement make(DrawingShape shape, [List<Vec2> points = const [a, b]]) =>
       drawingFromPoints('sample', DrawingGeometry(shape, points));

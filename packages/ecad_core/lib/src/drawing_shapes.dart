@@ -121,6 +121,7 @@ class DrawingGeometry {
             (startArrow != DrawingArrow.none ||
                 endArrow != DrawingArrow.none)) ||
         points.length < shape.minimumPoints ||
+        shape.isArc && !validArc(points.first, points[1], points[2]) ||
         !shape.isChain && points.length != shape.minimumPoints ||
         points.length >
             ProjectLimits.maxPathSegments - (shape.isClosed ? 2 : 0) ||
@@ -142,6 +143,14 @@ class DrawingGeometry {
         code: 'invalid_geometry',
       );
     }
+  }
+
+  static bool validArc(Vec2 center, Vec2 start, Vec2 end) {
+    final a = start - center, b = end - center;
+    if (a == Vec2.zero || b == Vec2.zero) return false;
+    // Rotation and translation can introduce roundoff on the same ray.
+    return a.x * b.x + a.y * b.y < 0 ||
+        (a.x * b.y - a.y * b.x).abs() > 1e-12 * a.length * b.length;
   }
 
   final DrawingShape shape;

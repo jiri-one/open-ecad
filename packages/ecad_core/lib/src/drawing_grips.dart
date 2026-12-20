@@ -74,6 +74,7 @@ extension DrawingHandles on DrawingElement {
   }
 
   DrawingElement turned(double degrees) {
+    if ((degrees - rotation) % 360 == 0) return this;
     final box = localBounds;
     final center = (box.min + box.max) / 2;
     return copyWith(
@@ -134,6 +135,9 @@ extension DrawingHandles on DrawingElement {
             points.first == p)
           return this;
         points[i] = p;
+        if (g.shape.isArc &&
+            !DrawingGeometry.validArc(points[0], points[1], points[2]))
+          return this;
         if (g.shape.isDimension) {
           final line = g.dimensionLine;
           if (i != 2) points[2] = (line.start + line.end) / 2;

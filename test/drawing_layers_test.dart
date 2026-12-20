@@ -4,6 +4,9 @@
 // crates/openecraft-canvas/src/editor/tests.rs. See THIRD_PARTY_NOTICES.md.
 // openecraft/src/app/drawing_ui/steps/tests.rs.
 import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:open_ecad/app/theme.dart';
+import 'mounting_report_integration_test.dart' show denseTerminals;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,6 +67,73 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets(
+    'cabinet graphics use layer visibility and pens on screen and in print',
+    (tester) async {
+      final base = denseTerminals(1);
+      const hidden = '#B94587', pen = '#2BDE54', raw = '#55A9BD';
+      final box = drawingFromPoints(
+        'box',
+        DrawingGeometry(DrawingShape.rectangle, const [
+          Vec2(60, 115),
+          Vec2(125, 190),
+        ]),
+      );
+      final project = base.copyWith(
+        pages: [
+          base.pages.single.copyWith(
+            drawingLayers: const [
+              DrawingLayer(id: 'off', name: 'Off', visible: false),
+              DrawingLayer(id: 'on', name: 'Pen', colour: pen, lineWidth: 12),
+            ],
+            graphics: [
+              box.copyWith(layerId: 'off', fill: hidden),
+              box.copyWith(
+                id: 'visible',
+                layerId: 'on',
+                stroke: raw,
+                position: const Vec2(146, 115),
+              ),
+            ],
+          ),
+        ],
+      );
+      final app = await mountEditor(tester, project);
+      await app.setAppearance(EcadAppearance.studio);
+      await tester.pumpAndSettle();
+      final view = find.byKey(const ValueKey('mounting-surface'));
+      final size = tester.getSize(view);
+      final painter = tester.widget<CustomPaint>(view).painter!;
+      final colors = await tester.runAsync(() async {
+        final recorder = ui.PictureRecorder();
+        painter.paint(Canvas(recorder), size);
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(
+          size.width.ceil(),
+          size.height.ceil(),
+        );
+        final bytes = (await image.toByteData())!;
+        final values = {
+          for (var i = 0; i < bytes.lengthInBytes; i += 4)
+            bytes.getUint32(i) >> 8,
+        };
+        image.dispose();
+        picture.dispose();
+        return values;
+      });
+      final svg = ProjectExportService().svg(project);
+      expect(svg, contains(pen));
+      for (final absent in [hidden, raw]) {
+        expect(svg, isNot(contains(absent)));
+        expect(
+          colors!.contains(int.parse(absent.substring(1), radix: 16)),
+          isFalse,
+        );
+      }
+      expect(colors!.contains(0x2bde54), isTrue);
+    },
+  );
+
   testWidgets(
     'locked and hidden graphics have no hit, bounding selection or clipboard access',
     (tester) async {

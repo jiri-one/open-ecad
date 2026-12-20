@@ -40,6 +40,47 @@ void main() {
       c = Vec2(650, 520),
       d = Vec2(490, 510);
 
+  testWidgets('a turn grip stays in the same angle step across a full turn', (
+    tester,
+  ) async {
+    final original = drawingFromPoints(
+      'box',
+      DrawingGeometry(DrawingShape.rectangle, [a, c]),
+    ).turned(270);
+    final app = await mountEditor(tester, _source([original]));
+    app.select({original.id});
+    await tester.pumpAndSettle();
+    final center =
+        original.grips(turnDistance: 24 / app.viewport.zoom).first.position;
+    final gesture = await tester.startGesture(screenPoint(tester, app, center));
+    await gesture.moveBy(const Offset(-2, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(app.sheet.graphics.single, same(original));
+    expect(app.undoHistory, isEmpty);
+  });
+
+  for (final mode in [CanvasMode.drawArc, CanvasMode.drawSector]) {
+    testWidgets('a coincident direction leaves $mode waiting for its end', (
+      tester,
+    ) async {
+      final app = await mountEditor(tester, _source());
+      app.setMode(mode);
+      await tester.pumpAndSettle();
+      for (final point in [a, b, const Vec2(750, 300)]) {
+        await tester.tapAt(screenPoint(tester, app, point));
+        await tester.pump();
+      }
+      expect(app.sheet.graphics, isEmpty);
+      expect(app.undoHistory, isEmpty);
+      await tester.tapAt(screenPoint(tester, app, c));
+      await tester.pumpAndSettle();
+      expect(app.sheet.graphics.single.geometry!.shape, mode.shape);
+      expect(app.undoHistory, hasLength(1));
+    });
+  }
+
   testWidgets('the shape menu and properties keep a dimension editable', (
     tester,
   ) async {
