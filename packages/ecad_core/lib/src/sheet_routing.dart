@@ -4,11 +4,14 @@ import 'dart:math' as math;
 
 import 'autoconnect.dart';
 import 'catalog.dart';
+import 'corner_wiring.dart';
 import 'model.dart';
 import 'routing.dart';
 
 part 'grid_routing.dart';
+part 'move_region.dart';
 part 'route_obstacles.dart';
+part 'schematic_move.dart';
 
 class WireRoute {
   const WireRoute._(
@@ -45,6 +48,10 @@ class WireRoute {
 class RoutingPreview {
   RoutingPreview({int limit = 1200}) : _budget = _Budget(limit);
   final _Budget _budget;
+  _MoveRegion? _region;
+  List<Wire> wires(Sheet sheet) =>
+      _region?.wires(sheet) ?? AutoConnect.wires(sheet);
+  int get outsideWires => _region?.outsideWires ?? 0;
   bool get unverified => _budget.truncated;
   SheetRouting forSheet(Sheet sheet) => SheetRouting._(sheet, budget: _budget);
   SheetRouting forMove(
@@ -54,7 +61,7 @@ class RoutingPreview {
   ) => SheetRouting._(
     candidate,
     budget: _budget,
-    changes: _Changes(source, moved),
+    changes: _Changes(source, moved, _region),
   );
 }
 
@@ -62,13 +69,14 @@ typedef _Trial = ({_Corridor corridor, WireRoute simple});
 
 class _Changes {
   // Retaining the source plan would keep every earlier corner check alive.
-  _Changes(SheetRouting source, this.moved)
+  _Changes(SheetRouting source, this.moved, this.region)
     : routes = source._routes,
       trials = source._trials {
     _include(source);
   }
 
   final Map<Wire, WireRoute> routes;
+  final _MoveRegion? region;
   final Map<Wire, _Trial> trials;
   final Set<String> moved;
   final _areas = _Index<Null>();
@@ -99,8 +107,7 @@ class _Changes {
   void prepare(SheetRouting target) {
     _include(target);
     final manual = target._sheet.wires.toSet();
-    final auto =
-        AutoConnect.automaticWires(target._sheet).map((w) => w.id).toSet();
+    final auto = target._automatic.map((w) => w.id).toSet();
     for (final MapEntry(key: wire, value: route) in routes.entries) {
       final retained =
           wire.isAutomatic ? auto.contains(wire.id) : manual.contains(wire);
@@ -169,6 +176,18 @@ class SheetRouting {
       marker.id: WireRouter.markerBody(marker),
   });
   late final _obstacles = _index();
+  List<Wire> get _automatic =>
+      _changes?.region?.automatic(_sheet) ?? AutoConnect.automaticWires(_sheet);
+  _MoveIndex? _moveIndex;
+
+  void prepareMovePreview() {
+    if (_moveIndex == null &&
+        _trials.length == _sheet.wires.length &&
+        _routes.length == _sheet.wires.length + _automatic.length) {
+      _moveIndex = _MoveIndex(this);
+    }
+  }
+
   final _routes = <Wire, WireRoute>{};
   final _trials = <Wire, _Trial>{};
   late final _steps = _plan().iterator;
@@ -215,7 +234,7 @@ class SheetRouting {
       return (wire, route);
     }
 
-    for (final wire in AutoConnect.automaticWires(_sheet)) {
+    for (final wire in _automatic) {
       yield reserve(
         wire,
         changes?.automatic[wire.id] ??
@@ -250,6 +269,8 @@ class SheetRouting {
         );
       }
       _trials[wire] = (corridor: corridor, simple: simple);
+      if (!identical(trial?.simple, simple))
+        changes?.region?.check(corridor.tested);
       if (simple.conflict == null) {
         yield reserve(wire, simple);
       } else {
@@ -338,7 +359,18 @@ class SheetRouting {
 
   WireRoute _detour(_Corridor corridor, WireRoute simple) {
     final budget = _previewBudget ?? _Budget(16000);
-    for (final path in _GridRouter(corridor, budget).routes(bodies)) {
+    final grid = _GridRouter(corridor, budget);
+    final region = _changes?.region;
+    if (region != null) {
+      return region.detour(grid, bodies, simple, () => _search(grid, simple));
+    }
+    return _search(grid, simple);
+  }
+
+  WireRoute _search(_GridRouter grid, WireRoute simple) {
+    final corridor = grid.corridor;
+    final budget = grid.budget;
+    for (final path in grid.routes(bodies)) {
       final result = _verify(corridor, path);
       if (result.conflict == null) return result;
     }

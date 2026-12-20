@@ -44,9 +44,39 @@ class _GridRouter {
   final _Corridor corridor;
   final _Budget budget;
   static const _grid = 10.0;
+  static const _margins = [40.0, 120.0, 320.0, 640.0];
+  static const _maxLead = 640.0;
   static const _bend = 30.0;
   static const _crossing = 60.0;
   static const _directions = [Vec2(0, -1), Vec2(1, 0), Vec2(0, 1), Vec2(-1, 0)];
+
+  RouteBox searchBounds(Map<String, RouteBox> bodies, WireRoute simple) {
+    final wire = corridor.wire;
+    var box = _bounds(corridor.start.point, corridor.end.point);
+    final anchors =
+        simple.missedWaypoint == null ? simple.points : wire.waypoints;
+    for (final p in anchors) {
+      box = _union(box, _bounds(p, p));
+    }
+    for (final owner in [wire.from.ownerId, wire.to.ownerId]) {
+      if (bodies[owner] case final body?) box = _union(box, body);
+    }
+    // Only off-grid leads can extend past the first grid line.
+    bool offGrid(WireTerminal pin) {
+      final across = pin.direction.x != 0 ? pin.point.y : pin.point.x;
+      return (across - (across / _grid).round() * _grid).abs() > _eps;
+    }
+
+    final extra =
+        offGrid(corridor.start) || offGrid(corridor.end) ? _maxLead : 0;
+    final pad = _grid + _margins.last + WireRouter.tolerance + extra;
+    return RouteBox(
+      box.left - pad,
+      box.top - pad,
+      box.right + pad,
+      box.bottom + pad,
+    );
+  }
 
   Iterable<List<Vec2>> routes(Map<String, RouteBox> bodies) sync* {
     final wire = corridor.wire;
@@ -148,7 +178,7 @@ class _GridRouter {
         _grid *
         sign;
     final base = vertical ? Vec2(p.x, line) : Vec2(line, p.y);
-    for (var extra = 0.0; extra <= 640; extra += _grid) {
+    for (var extra = 0.0; extra <= _maxLead; extra += _grid) {
       final exit = base + dir * extra;
       final pass =
           first
@@ -172,7 +202,7 @@ class _GridRouter {
 
   List<Vec2>? _leg(Vec2 from, Vec2 to, Vec2 heading, Vec2 exit) {
     final span = _bounds(from, to);
-    for (final margin in [40.0, 120.0, 320.0, 640.0]) {
+    for (final margin in _margins) {
       final window = RouteBox(
         span.left - margin,
         span.top - margin,

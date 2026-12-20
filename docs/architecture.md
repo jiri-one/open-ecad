@@ -304,9 +304,14 @@ limitu server ukončí pracovní izolát i spojení.
 Plátno používá vektorový `CustomPainter`. Prostorový index vybírá viditelné
 přístroje a vodiče. Výběr pracuje v souřadnicích dokumentu. Při tažení
 `MovePreview` porovnává konce ručních i automatických spojů na dotčeném
-listu. Přebírá ověřené trasy mimo oblasti změn. Do těchto oblastí patří
-původní i nové překážky a úseky změněných vodičů. U obchvatů se sleduje
-celé prohledané okolí, protože odstranění překážky může zkrátit trasu.
+listu. Při sestavení plátna se do prostorového indexu uloží prohledané
+oblasti ručních tras a osy možných automatických spojů. Náhled vybírá
+vodiče podle původních i nových poloh objektů a návazných změn tras.
+Zahrne i spoj dvou stojících vývodů, který může přesun překážky odkrýt.
+Před hledáním obchvatu rozšíří výběr na celé možné okolí hledání.
+Hotové obchvaty se při rozšíření použijí znovu. Mimo vybranou oblast
+zůstávají v platnosti původní trasy a obsazení vývodů.
+
 Počty zanikajících a nových spojů, upozornění na neověřenou trasu i chybu
 přesunu zobrazuje plátno v jazyce rozhraní. Vykřičník je součástí výběru
 vodiče i při prázdné trase. Nejednoznačný zásah ponechá vodiče bez výběru.

@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'autoconnect.dart';
-import 'corner_wiring.dart';
-import 'model.dart';
-import 'routing.dart';
-import 'sheet_routing.dart';
+part of 'sheet_routing.dart';
 
 Sheet moveSchematicSelection(Sheet sheet, Map<String, Vec2> positions) {
   final devices = {for (final d in sheet.devices) d.id: d};
@@ -58,9 +54,29 @@ Sheet moveSchematicSelection(Sheet sheet, Map<String, Vec2> positions) {
 }
 
 class MovePreview {
-  MovePreview(Sheet sheet, Map<String, Vec2> positions) {
-    var candidate = moveSchematicSelection(sheet, positions);
+  factory MovePreview(Sheet sheet, Map<String, Vec2> positions) {
+    final plan = SheetRouting(sheet)..prepareMovePreview();
     final preview = RoutingPreview();
+    if (plan._moveIndex case final index?) {
+      final region = _MoveRegion(index);
+      preview._region = region;
+      var local = region.select(positions);
+      while (local != null) {
+        final result = MovePreview._(local, positions, preview);
+        if (region.complete) return result;
+        local = region.collect();
+      }
+      preview._region = null;
+    }
+    return MovePreview._(sheet, positions, preview);
+  }
+
+  MovePreview._(
+    Sheet sheet,
+    Map<String, Vec2> positions,
+    RoutingPreview preview,
+  ) : _index = preview._region?.index {
+    var candidate = moveSchematicSelection(sheet, positions);
     final moved = positions.keys.toSet();
     EcadException? error;
     if (sheet.corners.isNotEmpty) {
@@ -77,8 +93,11 @@ class MovePreview {
       }
     }
     problem = error;
-    final before = {for (final w in AutoConnect.wires(sheet)) w.id: w};
-    final after = {for (final w in AutoConnect.wires(candidate)) w.id: w};
+    final before = {
+      for (final w in preview.wires(sheet)) w.id: _index?.all[w.id] ?? w,
+    };
+    _local = before.keys.toSet();
+    final after = {for (final w in preview.wires(candidate)) w.id: w};
     // A cut may reuse the ID of the old wire for a different pair of ends.
     Set<Wire> difference(Map<String, Wire> a, Map<String, Wire> b) => {
       for (final w in a.values)
@@ -87,14 +106,75 @@ class MovePreview {
     removed = difference(before, after);
     added = difference(after, before);
     final routing = preview.forMove(SheetRouting(sheet), candidate, moved);
-    routes = {for (final wire in after.values) wire: routing.route(wire)};
-    reused = routing.reused;
+    _routes = {for (final wire in after.values) wire: routing.route(wire)};
+    _reused = routing.reused;
     unverified = preview.unverified;
   }
 
   late final Set<Wire> removed, added;
-  late final Set<String> reused;
-  late final Map<Wire, WireRoute> routes;
+  final _MoveIndex? _index;
+  late final Set<String> _local, _reused;
+  late final Map<Wire, WireRoute> _routes;
+
+  bool isReused(String id) =>
+      _reused.contains(id) ||
+      !_local.contains(id) && _index?.all.containsKey(id) == true;
+
+  Iterable<MapEntry<Wire, WireRoute>> get changedRoutes =>
+      _routes.entries.where((e) => !_reused.contains(e.key.id));
+
+  late final Set<String> reused =
+      _index == null ? _reused : _index.all.keys.where(isReused).toSet();
+  late final Map<Wire, WireRoute> routes =
+      _index == null ? _routes : _expand(_index);
+
+  Map<Wire, WireRoute> _expand(_MoveIndex index) {
+    final result = <Wire, WireRoute>{};
+    final changed = {for (final w in _routes.keys) w.id: w};
+    final branch =
+        added
+            .where((w) => !w.isAutomatic && !index.all.containsKey(w.id))
+            .firstOrNull;
+    final automatic = <Wire>[];
+    for (final w in index.all.values) {
+      if (_local.contains(w.id)) {
+        final replacement = changed[w.id];
+        if (replacement == null || w.isAutomatic) continue;
+        result[replacement] = _routes[replacement]!;
+        if (branch != null && added.contains(replacement))
+          result[branch] = _routes[branch]!;
+      } else if (w.isAutomatic) {
+        automatic.add(w);
+      } else {
+        result[w] = index.plan._routes[w]!;
+      }
+    }
+    WireRoute route(Wire w) => _routes[w] ?? index.plan._routes[w]!;
+    int compare(Wire a, Wire b) {
+      final horizontal = index.plan.ports[a.from]!.direction.x != 0;
+      final other = index.plan.ports[b.from]!.direction.x != 0;
+      if (horizontal != other) return horizontal ? -1 : 1;
+      final p = route(a).points.first, q = route(b).points.first;
+      final across = horizontal ? p.y.compareTo(q.y) : p.x.compareTo(q.x);
+      if (across != 0) return across;
+      return horizontal ? p.x.compareTo(q.x) : p.y.compareTo(q.y);
+    }
+
+    // Keep the original order within each nearly coincident row.
+    var next = 0;
+    for (final w in _routes.keys.where((w) => w.isAutomatic)) {
+      while (next < automatic.length && compare(automatic[next], w) < 0) {
+        final other = automatic[next++];
+        result[other] = route(other);
+      }
+      result[w] = route(w);
+    }
+    for (final w in automatic.skip(next)) {
+      result[w] = route(w);
+    }
+    return result;
+  }
+
   late final bool unverified;
   late final EcadException? problem;
 }
