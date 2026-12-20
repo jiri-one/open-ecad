@@ -159,9 +159,7 @@ class ProjectEngine {
 /// The working copy of one transaction. Commands edit it in place, so a batch
 /// of small edits copies each touched collection once rather than per command.
 class _Draft {
-  _Draft(this._project, {required this.batch})
-    : _name = _project.name,
-      _pages = [..._project.pages] {
+  _Draft(this._project, {required this.batch}) : _pages = [..._project.pages] {
     for (final (index, sheet) in _pages.indexed) {
       _pageIndex.putIfAbsent(sheet.id, () => index);
     }
@@ -169,7 +167,7 @@ class _Draft {
 
   final EcadProject _project;
   final bool batch;
-  String _name;
+  String? _name;
   String? _description;
   late final _articles = _Items(_project.articles, (v) => v.id);
   late final _components = _Items(_project.components, (v) => v.id);

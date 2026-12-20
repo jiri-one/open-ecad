@@ -374,5 +374,12 @@
   "schemaBindings": "vazby",
   "schemaTransaction": "transakce",
   "schemaPositions": "polohy",
-  "schemaKey": "{key}"
+  "schemaKey": "{key}",
+  "newSchematic": "Nové schéma",
+  "newSingleLineSchematic": "Nové jednopólové schéma",
+  "newCabinetLayout": "Nová výstavba rozvaděče",
+  "newForm": "Nový formulář",
+  "firstSchematic": "První schéma",
+  "newProject": "Nový projekt",
+  "pdfPageName": "Strana {number}"
 }

@@ -64,12 +64,13 @@ Future<void> editSheetSettings(
         }.entries)
       e.key: TextEditingController(text: e.value),
   };
+  var nameEdited = false;
   var reportKind = sheet.report?.kind ?? BomReportKind.articles;
   var paper = sheet.paperSizeMm;
   Sheet proposedSheet(Sheet current) => current.copyWith(
     structure: structure.value,
     documentCode: fields[_Field.documentCode]!.text.trim(),
-    name: fields[_Field.sheetName]!.text.trim(),
+    name: nameEdited ? fields[_Field.sheetName]!.text.trim() : null,
     number: fields[_Field.sheetNumber]!.text.trim(),
     paperSizeMm: paper,
     report:
@@ -92,7 +93,11 @@ Future<void> editSheetSettings(
                 title: l10n.sheetProperties,
                 error: error,
                 children: [
-                  formField(l10n.sheetName, fields[_Field.sheetName]!),
+                  formField(
+                    l10n.sheetName,
+                    fields[_Field.sheetName]!,
+                    onChanged: (_) => nameEdited = true,
+                  ),
                   formField(l10n.sheetNumber, fields[_Field.sheetNumber]!),
                   StructureFields(controller: structure),
                   formField(l10n.documentCode, fields[_Field.documentCode]!),

@@ -124,7 +124,7 @@ Future<String?> editNameDialog(
 class NewSheetRequest {
   const NewSheetRequest(this.type, this.name, {this.formStarter = false});
   final SheetType type;
-  final String name;
+  final String? name;
   final bool formStarter;
 }
 
@@ -155,6 +155,7 @@ class _NewSheetDialogState extends State<_NewSheetDialog> {
       extentOffset: defaultSheetName(type, widget.documentLanguage).length,
     );
   bool formStarter = true;
+  bool customName = false;
 
   @override
   void dispose() {
@@ -164,9 +165,8 @@ class _NewSheetDialogState extends State<_NewSheetDialog> {
 
   void selectType(SheetType value) {
     setState(() {
-      // A name the user typed is kept; only the suggested name follows type.
-      if (name.text.trim().isEmpty ||
-          name.text == defaultSheetName(type, widget.documentLanguage)) {
+      if (!customName || name.text.trim().isEmpty) {
+        customName = false;
         name.value = TextEditingValue(
           text: defaultSheetName(value, widget.documentLanguage),
           selection: TextSelection(
@@ -186,7 +186,7 @@ class _NewSheetDialogState extends State<_NewSheetDialog> {
       context,
       NewSheetRequest(
         type,
-        name.text.trim(),
+        customName ? name.text.trim() : null,
         formStarter: type == SheetType.form && formStarter,
       ),
     );
@@ -215,6 +215,7 @@ class _NewSheetDialogState extends State<_NewSheetDialog> {
             const SizedBox(height: 14),
             TextField(
               controller: name,
+              onChanged: (_) => customName = true,
               autofocus: true,
               cursorOpacityAnimates: false,
               decoration: InputDecoration(labelText: l10n.sheetName),

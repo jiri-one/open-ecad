@@ -5,14 +5,9 @@
   "systemLanguage": "Use system language",
   "documentLanguage": "Document language",
   "languageSaveFailed": "Could not save language.",
-  "newSchematic": "New schematic",
-  "newSingleLineSchematic": "New single-line schematic",
-  "newCabinetLayout": "New cabinet layout",
-  "newForm": "New form",
   "billOfMaterials": "Bill of materials",
   "noChanges": "No changes",
   "newProject": "New project",
-  "firstSchematic": "First schematic",
   "ready": "Ready",
   "saving": "Saving…",
   "localCommands": "Local commands",
@@ -2629,13 +2624,5 @@
   },
   "singlePoleFilter": "1P",
   "threePoleFilter": "3P",
-  "pdfPageName": "Page {number}",
-  "pdfProjectDescription": "Graphics imported from PDF without electrical connectivity",
-  "@pdfPageName": {
-    "placeholders": {
-      "number": {
-        "type": "int"
-      }
-    }
-  }
+  "pdfProjectDescription": "Graphics imported from PDF without electrical connectivity"
 }

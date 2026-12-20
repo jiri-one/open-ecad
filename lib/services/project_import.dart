@@ -19,7 +19,7 @@ EcadProject decodeImportedPdf(PdfConversion converted) {
     pages: [
       for (final page in project.pages)
         if (converted.generatedPageNames.contains(page.sourcePage))
-          page.copyWith(name: l10n.pdfPageName(page.sourcePage!))
+          page.copyWith(nameSource: SheetNameSource.pdfPage)
         else
           page,
     ],

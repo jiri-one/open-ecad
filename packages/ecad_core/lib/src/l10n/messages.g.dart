@@ -836,6 +836,14 @@ abstract final class Msg {
   static const schemaPositions = CoreText._('schemaPositions');
   static CoreText schemaKey(String key) =>
       CoreText._('schemaKey', {'key': key});
+  static const newSchematic = CoreText._('newSchematic');
+  static const newSingleLineSchematic = CoreText._('newSingleLineSchematic');
+  static const newCabinetLayout = CoreText._('newCabinetLayout');
+  static const newForm = CoreText._('newForm');
+  static const firstSchematic = CoreText._('firstSchematic');
+  static const newProject = CoreText._('newProject');
+  static CoreText pdfPageName(int number) =>
+      CoreText._('pdfPageName', {'number': number});
 }
 
 const _messages = {
@@ -1380,6 +1388,13 @@ const _messages = {
     'schemaTransaction': "transakce",
     'schemaPositions': "polohy",
     'schemaKey': "{key}",
+    'newSchematic': "Nové schéma",
+    'newSingleLineSchematic': "Nové jednopólové schéma",
+    'newCabinetLayout': "Nová výstavba rozvaděče",
+    'newForm': "Nový formulář",
+    'firstSchematic': "První schéma",
+    'newProject': "Nový projekt",
+    'pdfPageName': "Strana {number}",
   },
   'en': {
     'invalidLanguage': "Unsupported language.",
@@ -1916,6 +1931,13 @@ const _messages = {
     'schemaTransaction': "transaction",
     'schemaPositions': "positions",
     'schemaKey': "{key}",
+    'newSchematic': "New schematic",
+    'newSingleLineSchematic': "New single-line schematic",
+    'newCabinetLayout': "New cabinet layout",
+    'newForm': "New form",
+    'firstSchematic': "First schematic",
+    'newProject': "New project",
+    'pdfPageName': "Page {number}",
   },
 };
 const _symbols = {

@@ -977,5 +977,19 @@
         "type": "String"
       }
     }
+  },
+  "newSchematic": "New schematic",
+  "newSingleLineSchematic": "New single-line schematic",
+  "newCabinetLayout": "New cabinet layout",
+  "newForm": "New form",
+  "firstSchematic": "First schematic",
+  "newProject": "New project",
+  "pdfPageName": "Page {number}",
+  "@pdfPageName": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
   }
 }

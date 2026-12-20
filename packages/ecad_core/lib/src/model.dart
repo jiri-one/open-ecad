@@ -396,10 +396,21 @@ SheetType jsonSheetType(
   throw EcadException(Msg.unknownSheetType(name), code: 'invalid_schema');
 }
 
+enum SheetNameSource { custom, firstSchematic, sheetType, pdfPage }
+
+String defaultSheetName(SheetType type, [String? language]) => switch (type) {
+  SheetType.multiLine => Msg.newSchematic,
+  SheetType.singleLine => Msg.newSingleLineSchematic,
+  SheetType.cabinetLayout => Msg.newCabinetLayout,
+  SheetType.form => Msg.newForm,
+  SheetType.billOfMaterials => Msg.billOfMaterials,
+}.render(language);
+
 class Sheet {
   Sheet({
     required this.id,
     required this.name,
+    this.nameSource = SheetNameSource.custom,
     required this.number,
     this.structure = const StructureContext.empty(),
     this.documentCode = '',
@@ -427,6 +438,22 @@ class Sheet {
        graphics = List.unmodifiable(graphics);
   final String id;
   final String name;
+  final SheetNameSource nameSource;
+
+  Sheet _localized(String language) {
+    if (nameSource == SheetNameSource.custom) return this;
+    final label = switch (nameSource) {
+      SheetNameSource.firstSchematic when type == SheetType.multiLine => Msg
+          .firstSchematic
+          .render(language),
+      SheetNameSource.pdfPage when sourcePage != null => Msg.pdfPageName(
+        sourcePage!,
+      ).render(language),
+      _ => defaultSheetName(type, language),
+    };
+    return name == label ? this : copyWith(name: label, nameSource: nameSource);
+  }
+
   final String number;
   final StructureContext structure;
   final String documentCode;
@@ -466,6 +493,7 @@ class Sheet {
   Sheet copyWith({
     String? id,
     String? name,
+    SheetNameSource? nameSource,
     String? number,
     StructureContext? structure,
     String? documentCode,
@@ -487,6 +515,8 @@ class Sheet {
   }) => Sheet(
     id: id ?? this.id,
     name: name ?? this.name,
+    nameSource:
+        nameSource ?? (name == null ? this.nameSource : SheetNameSource.custom),
     number: number ?? this.number,
     structure: structure ?? this.structure,
     documentCode: documentCode ?? this.documentCode,
@@ -521,6 +551,7 @@ class Sheet {
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
+    if (nameSource != SheetNameSource.custom) 'nameSource': nameSource.name,
     'number': number,
     if (!structure.isEmpty) 'structure': structure.toJson(),
     if (documentCode.isNotEmpty) 'documentCode': documentCode,
@@ -547,6 +578,7 @@ class Sheet {
       allowed: const {
         'id',
         'name',
+        'nameSource',
         'number',
         'structure',
         'documentCode',
@@ -588,6 +620,10 @@ class Sheet {
     return Sheet(
       id: jsonString(map, 'id', max: 128),
       name: jsonString(map, 'name', max: 200),
+      nameSource:
+          map.containsKey('nameSource')
+              ? jsonEnum(map, 'nameSource', SheetNameSource.values)
+              : SheetNameSource.custom,
       number: jsonString(map, 'number', max: 32),
       structure: StructureContext.fromJson(map['structure']),
       documentCode: jsonString(map, 'documentCode', max: 64, fallback: ''),
@@ -666,7 +702,8 @@ const _unchangedSourcePage = Object();
 class EcadProject {
   EcadProject({
     required this.id,
-    required this.name,
+    required String name,
+    this.automaticName = false,
     this.description = '',
     this.revision = 0,
     String? documentLanguage,
@@ -680,6 +717,12 @@ class EcadProject {
     List<TerminalStrip> terminalStrips = const [],
     List<MountingLayout> mountingLayouts = const [],
   }) : documentLanguage = documentLanguage ?? Languages.current,
+       name =
+           automaticName
+               ? Msg.newProject.render(
+                 Languages.resolve(documentLanguage ?? Languages.current),
+               )
+               : name,
        frameTemplates = List.unmodifiable(
          frameTemplates ?? [FrameTemplates.builtin],
        ),
@@ -689,12 +732,21 @@ class EcadProject {
        components = List.unmodifiable(components),
        continuationLinks = List.unmodifiable(continuationLinks),
        mountingLayouts = List.unmodifiable(mountingLayouts),
-       pages = List.unmodifiable(pages);
+       pages = List.unmodifiable(
+         _localizedPages(pages, documentLanguage ?? Languages.current),
+       );
+
+  static Iterable<Sheet> _localizedPages(List<Sheet> pages, String language) {
+    if (!Languages.supported.contains(language)) return pages;
+    return pages.map((page) => page._localized(language));
+  }
+
   static const format = 'open-ecad';
 
   static const formatVersion = 6;
   final String id;
   final String name;
+  final bool automaticName;
   final String description;
   final int revision;
   final String documentLanguage;
@@ -743,6 +795,7 @@ class EcadProject {
   }) => EcadProject(
     id: id ?? this.id,
     name: name ?? this.name,
+    automaticName: name == null && automaticName,
     description: description ?? this.description,
     revision: revision ?? this.revision,
     documentLanguage: documentLanguage ?? this.documentLanguage,
@@ -762,6 +815,7 @@ class EcadProject {
     'formatVersion': formatVersion,
     'id': id,
     'name': name,
+    if (automaticName) 'automaticName': true,
     'description': description,
     'revision': revision,
     'documentLanguage': documentLanguage,
@@ -787,6 +841,7 @@ class EcadProject {
         'formatVersion',
         'id',
         'name',
+        'automaticName',
         'description',
         'revision',
         'documentLanguage',
@@ -971,6 +1026,7 @@ class EcadProject {
     return EcadProject(
       id: jsonString(map, 'id', max: 128),
       name: jsonString(map, 'name', max: 200),
+      automaticName: jsonBool(map, 'automaticName', fallback: false),
       description: jsonString(map, 'description', fallback: '', max: 8192),
       revision: revision,
       documentLanguage: jsonString(

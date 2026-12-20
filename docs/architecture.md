@@ -149,7 +149,9 @@ přístrojů se nepřekládají. Výchozí název funkce ukládá `ComponentFunc
 jako `symbolName` s klíčem značky nebo hodnotou `portBlock`. Ručně zadaný
 `name` zůstane stejný i při shodě s názvem značky. Převodník PDF předává
 v `generatedPageNames` čísla stránek bez názvu, aby aplikace mohla přeložit
-pouze vygenerované názvy a zachovat text záložek.
+pouze vygenerované názvy a zachovat text záložek. Pole `nameSource` na listu
+a `automaticName` v projektu odlišují návrhy názvů od ručně zadaných textů.
+Potvrzení upraveného názvu vypne překlad i při shodě s návrhem.
 
 Jádro používá soubory `core_*.arb` a `symbols_*.arb` v
 `packages/ecad_core/lib/src/l10n/`. Generátor vytváří čistý Dart bez Flutteru.

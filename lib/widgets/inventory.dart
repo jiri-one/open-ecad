@@ -900,7 +900,9 @@ Widget formField(
   String label,
   TextEditingController controller, {
   String? hint,
+  ValueChanged<String>? onChanged,
 }) => TextField(
+  onChanged: onChanged,
   controller: controller,
   cursorOpacityAnimates: false,
   decoration: InputDecoration(labelText: label, hintText: hint),

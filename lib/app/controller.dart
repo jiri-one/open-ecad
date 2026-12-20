@@ -28,17 +28,6 @@ enum _SaveState {
 
 enum SidePanel { assistant, properties }
 
-String defaultSheetName(SheetType type, [String? language]) {
-  final labels = translations(language ?? Languages.current);
-  return switch (type) {
-    SheetType.multiLine => labels.newSchematic,
-    SheetType.singleLine => labels.newSingleLineSchematic,
-    SheetType.cabinetLayout => labels.newCabinetLayout,
-    SheetType.form => labels.newForm,
-    SheetType.billOfMaterials => labels.billOfMaterials,
-  };
-}
-
 class ConversationEntry {
   const ConversationEntry(this.text, {this.isUser = false, this.detail});
   final String text;
@@ -80,11 +69,13 @@ class EditorController extends ChangeNotifier {
 
   static EcadProject _emptyProject() => EcadProject(
     id: newId('project'),
-    name: l10n.newProject,
+    name: Msg.newProject.render(),
+    automaticName: true,
     pages: [
       Sheet(
         id: newId('sheet'),
-        name: l10n.firstSchematic,
+        name: Msg.firstSchematic.render(),
+        nameSource: SheetNameSource.firstSchematic,
         number: '01',
         paperSizeMm: SizeMm.a4Landscape,
       ),
@@ -940,12 +931,17 @@ class EditorController extends ChangeNotifier {
     String? name,
     bool formStarter = false,
   }) {
+    final customName = name?.trim() ?? '';
     var page = Sheet(
       id: newId('sheet'),
       name:
-          name == null || name.trim().isEmpty
+          customName.isEmpty
               ? defaultSheetName(type, project.documentLanguage)
-              : name.trim(),
+              : customName,
+      nameSource:
+          customName.isEmpty
+              ? SheetNameSource.sheetType
+              : SheetNameSource.custom,
       number: nextSheetNumber(),
       structure: sheet.structure,
       documentCode: sheet.documentCode,

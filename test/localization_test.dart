@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/dialogs.dart';
+import 'package:open_ecad/app/theme.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/l10n/generated/app_localizations.dart';
 import 'package:open_ecad/l10n/language.dart';
@@ -126,8 +127,67 @@ void main() {
       );
       expect(result.pages.map((s) => s.name), ['Page 1', 'Strana 2']);
       expect(result.description, contains('Grafika z PDF'));
+      expect(
+        EcadProject.fromJson(
+          result.toJson(),
+        ).copyWith(documentLanguage: 'en').pages.map((s) => s.name),
+        ['Page 1', 'Page 2'],
+      );
     },
   );
+
+  testWidgets('suggested names follow the document language until edited', (
+    tester,
+  ) async {
+    Languages.current = 'en';
+    final app = EditorController(startEmpty: true, autosaveEnabled: false);
+    addTearDown(app.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildEcadTheme(EcadAppearance.paper),
+        home: const Scaffold(body: SizedBox()),
+      ),
+    );
+    for (final custom in [false, true]) {
+      final result = showNewSheetDialog(
+        tester.element(find.byType(Scaffold)),
+        documentLanguage: 'en',
+        initialType: SheetType.billOfMaterials,
+      );
+      await tester.pumpAndSettle();
+      if (custom) {
+        await tester.enterText(find.byType(TextField), 'Example');
+        await tester.enterText(find.byType(TextField), 'Bill of materials');
+      }
+      await tester.tap(find.text(l10n.createSheet));
+      await tester.pumpAndSettle();
+      final request = (await result)!;
+      app.addSheet(type: request.type, name: request.name);
+    }
+    final engine = ProjectEngine(EcadProject.fromJson(app.project.toJson()));
+    engine.execute([const SetDocumentLanguage('cs')]);
+    expect(engine.project.name, 'Nový projekt');
+    expect(engine.project.pages.map((p) => p.name), [
+      'První schéma',
+      'Kusovník',
+      'Bill of materials',
+    ]);
+    final svg = ProjectExportService().svg(
+      engine.project,
+      sheetId: engine.project.pages.first.id,
+    );
+    expect(svg, contains('První schéma'));
+    expect(svg, isNot(contains('First schematic')));
+    engine.undo();
+    expect(engine.project.pages.first.name, 'First schematic');
+    engine.execute([
+      const RenameProject('New project'),
+      RenameSheet(engine.project.pages.first.id, 'First schematic'),
+      const SetDocumentLanguage('cs'),
+    ]);
+    expect(engine.project.name, 'New project');
+    expect(engine.project.pages.first.name, 'First schematic');
+  });
 
   test('symbol captions follow the document until explicitly renamed', () {
     Languages.current = 'cs';
@@ -241,7 +301,7 @@ void main() {
         find.text(english ? 'Create sheet' : 'Vytvořit list'),
         findsOneWidget,
       );
-      expect(find.text(translations(other).newSchematic), findsOneWidget);
+      expect(find.text(Msg.newSchematic.render(other)), findsOneWidget);
       expect(find.text(english ? 'Nový list' : 'New sheet'), findsNothing);
       await tester.tap(find.text(l10n.cancel));
       await tester.pumpAndSettle();
