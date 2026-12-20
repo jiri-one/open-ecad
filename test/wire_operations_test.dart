@@ -653,6 +653,64 @@ void main() {
     expect(find.byKey(const ValueKey('move-preview')), findsNothing);
   });
 
+  testWidgets('cursor and nudge keep rotation in the active gesture', (
+    tester,
+  ) async {
+    final original = _project();
+    final app = _editor(original)..select({'q'});
+    await _mountWorkspace(tester, app);
+    app.viewport.focus();
+    await tester.pumpAndSettle();
+    Future<void> reverse() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+    }
+
+    const right = LogicalKeyboardKey.arrowRight;
+    await tester.sendKeyDownEvent(right);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(app.project, same(original));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyUpEvent(right);
+    await tester.pumpAndSettle();
+    expect(app.project, same(original));
+    expect(app.undoHistory, isEmpty);
+    app.select({'q'});
+    app.viewport.focus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(right);
+    await reverse();
+    await tester.sendKeyRepeatEvent(right);
+    await tester.pump();
+    final rotated = app.viewport.selectionBounds('q');
+    expect(app.viewport.keyboardPoint, isNull);
+    expect(app.project, same(original));
+    await tester.sendKeyUpEvent(right);
+    await tester.pumpAndSettle();
+    expect(app.sheet.deviceById('q')!.rotation, 270);
+    expect(app.sheet.deviceById('q')!.position, const Vec2(320, 150));
+    expect(app.viewport.selectionBounds('q'), rotated);
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    await tester.pumpAndSettle();
+    expect(app.sheet, same(original.pages.single));
+    app.select({'q'});
+    app.viewport.focus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f2);
+    await tester.pump();
+    final cursor = app.viewport.keyboardPoint!;
+    await tester.sendKeyEvent(right);
+    await reverse();
+    expect(app.viewport.keyboardPoint, cursor + const Vec2(10, 0));
+    expect(app.sheet.deviceById('q')!.position, const Vec2(300, 150));
+    expect(app.sheet.deviceById('q')!.rotation, 270);
+    expect(app.undoHistory, hasLength(1));
+  });
+
   testWidgets('a held arrow commits one edit and Escape cancels it', (
     tester,
   ) async {

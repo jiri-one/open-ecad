@@ -45,8 +45,7 @@ class _SelectionMove {
           position: position,
           orientation:
               rotated.contains(id)
-                  ? CornerOrientation
-                      .values[(c.orientation.index + turn.rotation ~/ 90) % 4]
+                  ? c.orientation.turned(turn.rotation ~/ 90)
                   : null,
         );
       } else {

@@ -813,7 +813,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final command = keyboardShortcuts.value.commandFor(event);
+    final shortcuts = keyboardShortcuts.value;
+    final binding = shortcuts.commandFor(event);
+    final reverse = binding == null && shortcuts.reverseRotation(event);
+    final command = reverse ? EditorCommand.rotate : binding;
     if (command != EditorCommand.followContinuation) {
       _continuationNavigationRequest++;
     }
@@ -893,7 +896,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           case EditorCommand.fitSheet:
             app.viewport.fit();
           case EditorCommand.rotate:
-            app.rotateSelection();
+            app.rotateSelection(reverse: reverse);
           case EditorCommand.mirror:
             app.mirrorSelection();
           case EditorCommand.deleteSelection:

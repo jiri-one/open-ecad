@@ -1276,21 +1276,23 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  void rotateSelection() {
-    if (viewport.rotateDrag() || viewport.hasActiveGesture) return;
+  void rotateSelection({bool reverse = false}) {
+    final steps = reverse ? -1 : 1;
+    if (viewport.rotateDrag(steps) || viewport.hasActiveGesture) return;
+    final turn = SymbolTransform(rotation: steps * 90.0);
     if (pastePreview case final paste?) {
-      _pastePreview = paste.transformed(const SymbolTransform(rotation: 90));
+      _pastePreview = paste.transformed(turn);
       notifyListeners();
       return;
     }
     if (mode == CanvasMode.place) {
-      _placementRotation = (_placementRotation + 90) % 360;
+      _placementRotation = turn.angle(_placementRotation);
       notifyListeners();
       return;
     }
     if (mode == CanvasMode.corner) {
-      cornerOrientation =
-          (viewport.junctionOrientation ?? cornerOrientation).rotated;
+      cornerOrientation = (viewport.junctionOrientation ?? cornerOrientation)
+          .turned(steps);
       _alignJunction = false;
       setMode(CanvasMode.corner);
       return;
@@ -1299,12 +1301,12 @@ class EditorController extends ChangeNotifier {
       for (final marker in selectedMarkers)
         UpdateContinuationMarker(
           sheet.id,
-          marker.facing(TerminalSymbolGeometry.rotateSide(marker.direction, 1)),
+          marker.facing(turn.side(marker.direction)),
         ),
       for (final c in selectedCorners)
         UpdateConnectionCorner(
           sheet.id,
-          c.copyWith(orientation: c.orientation.rotated),
+          c.copyWith(orientation: c.orientation.turned(steps)),
         ),
       if (selectedPlacements.isNotEmpty)
         UpdateMountingLayout(
@@ -1312,7 +1314,7 @@ class EditorController extends ChangeNotifier {
             placements: [
               for (final p in activeLayout!.placements)
                 selectedIds.contains(p.id)
-                    ? p.copyWith(rotation: (p.rotation + 90) % 360)
+                    ? p.copyWith(rotation: turn.angle(p.rotation))
                     : p,
             ],
           ),
@@ -1321,14 +1323,14 @@ class EditorController extends ChangeNotifier {
         UpdateDevices(
           activeSheetId,
           selectedDevices
-              .map((d) => d.copyWith(rotation: (d.rotation + 90) % 360))
+              .map((d) => d.copyWith(rotation: turn.angle(d.rotation)))
               .toList(),
         ),
       if (selectedGraphics.isNotEmpty)
         UpdateGraphics(
           activeSheetId,
           selectedGraphics
-              .map((g) => g.turned((g.rotation + 90) % 360))
+              .map((g) => g.turned(turn.angle(g.rotation)))
               .toList(),
         ),
     ];

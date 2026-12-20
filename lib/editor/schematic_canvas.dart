@@ -202,7 +202,7 @@ class SchematicViewportController extends ChangeNotifier {
   void focus() => _canvas?._focus.requestFocus();
   void chooseOverlap() => _canvas?._chooseOverlap();
   void cancelGesture() => _canvas?._cancelActiveGesture();
-  bool rotateDrag() => _canvas?._rotateDrag(1) ?? false;
+  bool rotateDrag(int steps) => _canvas?._rotateDrag(steps) ?? false;
   Offset workingPoint(Offset local) => _canvas?._workingPoint(local) ?? local;
   List<String> hitIds(Vec2 point) =>
       _canvas?._hits(_offset(point)).map((item) => item.id).toList() ??
@@ -1922,7 +1922,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   bool _rotateDrag(int steps) {
-    if (_drag != _DragKind.move ||
+    if (_drag != _DragKind.move && _nudgeKey == null ||
         _moveOrigin.isEmpty ||
         widget.onMoveSelection == null ||
         widget.readOnly) {
@@ -1963,7 +1963,12 @@ class _SchematicCanvasState extends State<SchematicCanvas>
           baseline: _scene,
         );
       }
-      _updateDrag(_pointerWorld ?? _downWorld!, turned: true);
+      if (_nudgeKey == null) {
+        _updateDrag(_pointerWorld ?? _downWorld!, turned: true);
+      } else {
+        _movePreview = null;
+        _previewIndex = null;
+      }
     });
     return true;
   }
@@ -2574,16 +2579,18 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   bool _nudge(KeyEvent event) {
     final key = event.logicalKey;
     if (event is KeyUpEvent && key == _nudgeKey) {
-      final positions = _previewPositions;
-      setState(_cancelGesture);
       if (!event.synthesized && ModalRoute.isCurrentOf(context) != false) {
-        _moveSelection(positions);
+        _moveSelection(_previewPositions);
       }
+      setState(_cancelGesture);
       return true;
     }
     final direction = _arrow(key);
     if (direction == null || _keyboardPoint != null || _pickingBase) {
       return false;
+    }
+    if (_drag == _DragKind.move || _nudgeKey != null && _nudgeKey != key) {
+      return true;
     }
     final delta = direction * _coordinates.increment;
     final keys = HardwareKeyboard.instance;
@@ -2602,6 +2609,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         widget.selectedIds.isNotEmpty) {
       final origins = _origins(widget.selectedIds);
       if (origins.isEmpty) return false;
+      _moveOrigin = origins;
       _previewPositions = origins;
       _nudgeKey = key;
       _clearHover();
@@ -2672,7 +2680,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       }
     }
     final command = widget.shortcuts.commandFor(event);
-    if (_drag == _DragKind.move && !event.synthesized) {
+    if ((_drag == _DragKind.move || _nudgeKey != null) && !event.synthesized) {
       final reverse =
           command == null && widget.shortcuts.reverseRotation(event);
       if ((command == EditorCommand.rotate || reverse) &&
