@@ -15,16 +15,23 @@ TOKEN = re.compile(
     r'''//[^\n]*|/\*.*?\*/|(?P<raw>\br)?(?P<quote>'{3}|"{3}|'|")'''
     r'''(?P<value>(?:\\.|''' + SLOT + r'''|(?!(?P=quote)).)*?)(?P=quote)''', re.S)
 VISIBLE = re.compile(
-    r'(?:\b(?:Text(?:\.rich)?|TextSpan|\w*(?:Error|Exception)|reportStatus|showMessage|'
+    r'(?:\b(?:Text(?:\.rich)?|TextSpan|(?!rpcError)\w*(?:Error|Exception)|reportStatus|showMessage|'
     r'print|debugPrint|(?:stdout|stderr)\.write(?:ln)?)\s*\(|'
     r'\b(?:tooltip|hintText|labelText|helperText|errorText|semanticLabel|title|message|'
-    r'label|status|name|text|caption|description|subtitle)\s*[:=])'
-    r'\s*(?:[\w.]+\s*\(\s*)*$')
+    r'label|status|name|text|caption|description|subtitle)\s*(?::|=(?![=>])))')
+BINDING = re.compile(
+    r'\b(?:const|final|var|String\??)(?:\s+\w+(?:<[\w<>?, ]+>)?\??)?\s+(\w+)\s*=(?![=>])|[{}]')
+EXPRESSION = re.compile(
+    r'\b(?:json(?:Bool|Enum|Integer|List|Number|Object|SheetType|String|StringMap)|'
+    r'newId|_terminalJson|Process\.run|File)\s*(?P<call>\()|'
+    r'(?<=\w)(?P<index>\[)|(?P<argument>(?<=[(,])\s*\w+:)|'
+    r'(?P<string>#)|(?P<ref>(?<![\w.])\w+\b)')
 PHRASE = re.compile(r'\b[A-Za-z]{2,}[ \t]+[A-Za-z]{2,}\b')
 WORD = re.compile(r'[A-Za-z]{2,}')
 SINGLE = re.compile(r'^[A-Z][a-z]+[ .!?:…]*$')
 CORE = 'packages/ecad_core/lib/src/'
 TECHNICAL = {
+    'lib/app/controller.dart': (r"exportComplete\(pdf \? (?:'PDF' : )?", {'PDF', 'SVG'}),
     'lib/app/workspace.dart': (r'title:', {'Open ECAD'}),
     'lib/services/desktop_window.dart': (r'title:', {'Open ECAD'}),
     'lib/app/typography.dart': (r'TextSpan\(\s*text:', {'Ágj'}),
@@ -48,7 +55,7 @@ TECHNICAL = {
 }
 
 
-def technical(path, value, prefix, suffix, raw):
+def technical(path, value, prefix, suffix, raw, visible):
     context, allowed = TECHNICAL.get(path, ('', ()))
     if value in allowed and re.search(context + r'\s*$', prefix):
         return True
@@ -68,7 +75,7 @@ def technical(path, value, prefix, suffix, raw):
     if path == 'lib/widgets/drawing_cursor_dialog.dart':
         return prefix.rstrip().endswith('label:') and re.fullmatch(r'\$\{[^{}]+\} px', value)
     if path in ('lib/services/project_export.dart', 'lib/services/frame_layout.dart'):
-        return (not VISIBLE.search(prefix) and not ACCENT.search(value)
+        return (not visible and not ACCENT.search(value)
                 and value.startswith(('<', 'font-family="Noto Sans"'))
                 and not re.search(r'>[A-Za-z]{2}', value))
     if path == 'lib/services/export_fonts.dart':
@@ -76,7 +83,77 @@ def technical(path, value, prefix, suffix, raw):
     return False
 
 
+def expression_end(code, start, *, group=False):
+    depth = 0
+    for i in range(start, len(code)):
+        char = code[i]
+        if not depth and char in ',;)]}':
+            return i
+        if char in '([{':
+            depth += 1
+        elif char in ')]}':
+            depth -= 1
+            if group and not depth:
+                return i + 1
+    return len(code)
+
+
+def visible_strings(source):
+    # Hide punctuation in comments and strings without moving source offsets.
+    code = TOKEN.sub(lambda m: ('#' if m['quote'] else ' ').ljust(len(m[0])), source)
+    scopes = [{}]
+    bindings = iter(BINDING.finditer(code))
+    binding = next(bindings, None)
+    visible = set()
+    visited = set()
+
+    def reference(name, position):
+        for scope in reversed(scopes):
+            if name in scope and scope[name] <= position:
+                follow(scope[name])
+                break
+
+    def follow(start):
+        if start in visited:
+            return
+        visited.add(start)
+        end = expression_end(code, start)
+        skip = start
+        for match in EXPRESSION.finditer(code, start, end):
+            if match.start() < skip:
+                continue
+            if match['call'] or match['index']:
+                skip = expression_end(code, match.end() - 1, group=True)
+            elif match['argument']:
+                skip = expression_end(code, match.end())
+            elif match['string']:
+                if (not code[start:match.start()].rstrip().endswith(('==', '!='))
+                        and not code[match.end():end].lstrip().startswith(('=>', '==', '!='))):
+                    visible.add(match.start())
+                    literal = TOKEN.match(source, match.start())
+                    if literal and not literal['raw']:
+                        for name in re.findall(r'\$\{?(\w+)', literal['value']):
+                            reference(name, match.start())
+            else:
+                reference(match[0], match.start())
+
+    for sink in VISIBLE.finditer(code):
+        if sink[0].endswith(':') and sink.start() and code[sink.start() - 1] == '.':
+            continue
+        while binding and binding.start() < sink.start():
+            if binding[0] == '{':
+                scopes.append({})
+            elif binding[0] == '}':
+                scopes.pop()
+            else:
+                scopes[-1][binding[1]] = binding.end()
+            binding = next(bindings, None)
+        follow(sink.end())
+    return visible
+
+
 def literals(path, source):
+    visible = visible_strings(source)
     for match in TOKEN.finditer(source):
         value = match['value']
         if not value:
@@ -85,14 +162,15 @@ def literals(path, source):
         if re.search(r'\b(?:import|export|part)\s*$', prefix):
             continue
         text = value if match['raw'] else re.sub(SLOT, ' ', value)
-        if VISIBLE.search(prefix) and not match['raw']:
+        if match.start() in visible and not match['raw']:
             for slot in re.finditer(SLOT, value):
                 for nested in TOKEN.finditer(slot[0]):
                     if nested['value'] and WORD.search(re.sub(SLOT, ' ', nested['value'])):
                         yield source.count('\n', 0, match.start()) + 1, nested['value']
-        if (ACCENT.search(value) or (VISIBLE.search(prefix) and WORD.search(text))
+        if (ACCENT.search(value) or (match.start() in visible and WORD.search(text))
                 or SINGLE.fullmatch(text.strip()) or PHRASE.search(text)):
-            if not technical(path, value, prefix, source[match.end():match.end() + 24], match['raw']):
+            if not technical(path, value, prefix, source[match.end():match.end() + 24],
+                             match['raw'], match.start() in visible):
                 yield source.count('\n', 0, match.start()) + 1, value
 
 
@@ -128,6 +206,26 @@ class LocalizationTest(unittest.TestCase):
         ):
             with self.subTest(source=source):
                 self.assertTrue(list(literals('lib/app/workspace.dart', source)))
+
+    def test_expressions_and_local_bindings(self):
+        for source, expected in (
+            ("Text(labels['id'] ?? 'fallback')", ['fallback']),
+            ("Text(ok ? left : 'right')", ['right']),
+            ("final left = 'left'; Text(ok ? left:'right')", ['left', 'right']),
+            ("Text(ok ? 'retry' : 'close')", ['retry', 'close']),
+            ("TextSpan(text: ok ? 'ready' : 'failed')", ['ready', 'failed']),
+            ("const copy = 'hotovo'; Text(copy)", ['hotovo']),
+            ("Text(['save', 'discard'].first)", ['save', 'discard']),
+            ("final labels = ['save', 'discard']; Text(labels.first)", ['save', 'discard']),
+            ("const choices = ['retry', 'close']; Text(choices[0])", ['retry', 'close']),
+            ("final copy = 'hotovo'; Text('$copy')", ['hotovo']),
+            ("String x = 'ready'; final y = x; Text(y)", ['ready']),
+            ("void a() { const x = 'db'; } void b() { var x = 'copy'; Text(x); }", ['copy']),
+            ("Text('save-now', key: ValueKey('widget'))", ['save-now']),
+        ):
+            with self.subTest(source=source):
+                found = list(literals('lib/app/workspace.dart', source))
+                self.assertEqual([value for _, value in found], expected)
 
     def test_literal_text(self):
         paths = list((ROOT / 'packages/ecad_core/bin').glob('open_ecad.dart'))

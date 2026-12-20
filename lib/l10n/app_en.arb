@@ -2622,5 +2622,16 @@
   "openedAfterRecoveryError": "The local copy could not be read. It was preserved and the file on disk was opened.",
   "singlePoleSearch": "1P single-pole",
   "threePoleSearch": "3P three-pole",
-  "preferencesDisposed": "These settings are no longer available."
+  "preferencesDisposed": "These settings are no longer available.",
+  "mountingScaleCaption": "{name} · mm · 1:{scale}",
+  "@mountingScaleCaption": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "scale": {
+        "type": "String"
+      }
+    }
+  }
 }

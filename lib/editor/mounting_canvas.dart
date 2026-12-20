@@ -438,7 +438,10 @@ class _MountingCanvasState extends State<MountingCanvas> {
                 Text(
                   layout == null
                       ? l10n.mountingViewNotConfigured
-                      : '${layout.name} · mm · 1:${decimal(view.scaleDenominator)}',
+                      : l10n.mountingScaleCaption(
+                        layout.name,
+                        decimal(view.scaleDenominator),
+                      ),
                 ),
                 TextButton(
                   onPressed: () => editMountingView(context, app),
