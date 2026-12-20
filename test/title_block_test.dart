@@ -10,6 +10,7 @@ import 'dart:ui' as ui;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as raster;
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_layout.dart';
@@ -17,6 +18,7 @@ import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/frame_layout.dart';
 import 'package:open_ecad/services/frame_template_files.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/widgets/frame_settings_draft.dart';
 import 'package:open_ecad/widgets/frame_template_preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -32,7 +34,7 @@ void main() {
   const png =
       'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGPYLdkCRwzIHACNkgrBjeAHkQAAAABJRU5ErkJggg==';
   const box = RectMm(x: 146, y: 2, width: 32, height: 8);
-  EcadProject withLogo() {
+  EcadProject withLogo([String pixels = png]) {
     final source = FrameTemplates.builtin;
     return EcadProject(
       id: 'test',
@@ -40,13 +42,111 @@ void main() {
       frameTemplates: [
         source.copyWith(
           titleBlock: source.titleBlock.copyWith(
-            logo: FrameLogo(rectMm: box, imageData: png),
+            logo: FrameLogo(rectMm: box, imageData: pixels),
           ),
         ),
       ],
       pages: [Sheet(id: 'first', number: '1', name: 'First')],
     );
   }
+
+  test('damaged compressed pixels are rejected when loading a project', () {
+    final project = withLogo().toJson();
+    final block =
+        ((project['frameTemplates'] as List).single as Map)['titleBlock']
+            as Map;
+    (block['logo'] as Map)['imageData'] =
+        'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAFElEQVRubyBjb21wcmVzc2VkIHBpeGVsc8HHtssAAAAASUVORK5CYII=';
+    expect(
+      () => ProjectPersistence().decode(jsonEncode(project)),
+      throwsA(isA<EcadException>()),
+    );
+  });
+
+  test(
+    'a shared logo is a single PDF image even with different positions',
+    () async {
+      final p = withLogo();
+      final source = p.frameTemplates.single;
+      final second = source.copyWith(
+        id: 'lower',
+        titleBlock: source.titleBlock.copyWith(
+          logo: source.titleBlock.logo!.withRect(
+            box.copyWith(y: 13, width: 20),
+          ),
+        ),
+      );
+      final project = p.copyWith(
+        frameTemplates: [source, second],
+        pages: [
+          p.pages.first,
+          Sheet(
+            id: 'detail',
+            number: '2',
+            name: 'Detail',
+            frame: const FrameChoice.template('lower'),
+          ),
+          Sheet(id: 'last', number: '3', name: 'Last'),
+        ],
+      );
+      final data = await ProjectExportService().pdf(project);
+      expect('/Subtype/Image'.allMatches(latin1.decode(data)), hasLength(1));
+    },
+  );
+
+  test('a transparent logo shares both its pixels and its PDF mask', () async {
+    final image = raster.Image(width: 4, height: 2, numChannels: 4);
+    image.setPixelRgba(0, 0, 20, 85, 188, 150);
+    final project = withLogo(base64Encode(raster.encodePng(image)));
+    final bytes = await ProjectExportService().pdf(
+      project.copyWith(
+        pages: [...project.pages, Sheet(id: 'copy', number: '2', name: 'Copy')],
+      ),
+    );
+    final pdf = latin1.decode(bytes);
+    expect('/Subtype/Image'.allMatches(pdf), hasLength(2));
+    expect('/SMask'.allMatches(pdf), hasLength(1));
+  });
+
+  test('frame text preserves repeated spaces in SVG', () {
+    final project = withLogo().copyWith(name: 'Pump     A & B');
+    final svg = ProjectExportService().svg(project);
+    expect(svg, contains('xml:space="preserve"'));
+    expect(svg, contains('Pump     A &amp; B'));
+  });
+
+  testWidgets('a hidden example title remains editable in its template', (
+    tester,
+  ) async {
+    final p = withLogo();
+    final app = EditorController(
+      initialProject: p.copyWith(
+        defaultFrame: FrameChoice.template(
+          p.frameTemplates.single.id,
+          titles: FrameTitleSources({SheetType.multiLine: null}),
+        ),
+      ),
+    );
+    addTearDown(app.dispose);
+    await mount(tester, app);
+    await click(tester, l10n.editSharedTemplate);
+    final preview = tester.widget<FrameTemplatePreview>(
+      find.byType(FrameTemplatePreview).last,
+    );
+    expect(preview.frame.source.geometry.logo, isNotNull);
+    await tester.dragFrom(fieldPoint(tester, null), const ui.Offset(-77, 42));
+    await tester.pumpAndSettle();
+    await click(tester, l10n.applyToDraft);
+    await click(tester, l10n.save);
+    expect(
+      app.project.frameTemplates.single.titleBlock.logo!.rectMm.x,
+      lessThan(box.x),
+    );
+    expect(
+      layoutDocument(app.project).pages.single.frame.source.geometry.logo,
+      isNull,
+    );
+  });
 
   test(
     'a sheet copy keeps the resolved logo after its project source changes',

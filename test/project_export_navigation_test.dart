@@ -82,7 +82,10 @@ void main() {
       final font = pw.Font.ttf(
         (await ExportFonts.load()).regular,
       ).getFont(pw.Context(document: PdfDocument()));
-      final metrics = font.stringMetrics('PAIR -> 2') * 9;
+      final second = project.pages.singleWhere((s) => s.id == 'second');
+      final zone =
+          frameAddress(project, second, second.continuations.single.position)!;
+      final metrics = font.stringMetrics('PAIR -> 2 · ${zone.label}') * 9;
       _expectRect(
         pair.rect,
         _paperRect(

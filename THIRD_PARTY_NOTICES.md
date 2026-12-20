@@ -17,7 +17,7 @@ are recorded in `pubspec.lock`, `packages/ecad_core/pubspec.lock` and
 | `window_manager`, `screen_retriever` and platform implementations | MIT, LeanFlutter contributors; desktop window controls |
 | `crypto`, `http`, `web` and Dart package dependencies | Their package licenses, included in Flutter license assets |
 | `pdf` | Apache-2.0, David PHAM-VAN and contributors |
-| `image` | MIT, Brendan Duncan and contributors; PNG normalization for PDF export |
+| `image` | MIT, Brendan Duncan and contributors; PNG validation in the core and normalization for PDF export |
 | Noto Sans Regular and SemiBold | SIL Open Font License 1.1, The Noto Project Authors; complete notice in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt) |
 | Optional standalone PDF converter: PyMuPDF / MuPDF | GNU AGPL-3.0 or a commercial license from Artifex; pinned separately in `scripts/import_pdf_requirements.txt`. Not linked into the Flutter app. See [PyMuPDF licensing](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright). |
 

@@ -86,7 +86,8 @@ class _Axis {
     var low = 0, high = count;
     while (low + 1 < high) {
       final mid = (low + high) ~/ 2;
-      if (position < edge(mid)) {
+      // Converting an exact division from sheet units can round down by a few ulps.
+      if (position < edge(mid) - length * 1e-14) {
         high = mid;
       } else {
         low = mid;

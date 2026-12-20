@@ -100,7 +100,7 @@ Future<void> number(WidgetTester tester, String key, String value) async {
 
 Offset fieldPoint(WidgetTester tester, String? id) {
   final widget = tester.widget<FrameTemplatePreview>(
-    find.byType(FrameTemplatePreview),
+    find.byType(FrameTemplatePreview).last,
   );
   final rect = widget.frame.source.geometry.titleBlockRectMm!;
   final bounds = Rect.fromLTWH(
@@ -110,7 +110,7 @@ Offset fieldPoint(WidgetTester tester, String? id) {
     rect.height,
   ).inflate(4);
   final box = tester.getRect(
-    find.byKey(const ValueKey('frame-preview-canvas')),
+    find.byKey(const ValueKey('frame-preview-canvas')).last,
   );
   final scale = math.min(
     (box.width - 16) / bounds.width,

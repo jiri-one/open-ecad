@@ -10,6 +10,60 @@ FrameGeometry _layout(EcadProject project, Sheet sheet) =>
     layoutFrameGeometry(sheet.paperSizeMm, resolveSheetFrame(project, sheet));
 
 void main() {
+  test(
+    'a printed division survives the sheet conversion without moving nearby devices',
+    () {
+      final sheet = Sheet(
+        id: 'edge',
+        number: '13',
+        name: 'Edge',
+        width: 1200,
+        height: 900,
+        paperSizeMm: const SizeMm(width: 210, height: 297),
+        frame: const FrameChoice.inherit(titleBlock: false),
+      );
+      final template = FrameTemplates.builtin.copyWith(
+        marginsMm: const FrameMargins(left: 10, top: 10, right: 22, bottom: 10),
+        zones: const FrameZones(columns: 5, rows: 4),
+      );
+      final project = EcadProject(
+        id: 'p',
+        name: 'Boundary',
+        pages: [sheet],
+        frameTemplates: [template],
+      );
+      final layout = _layout(project, sheet);
+      expect(
+        layout.zoneLabelSlots.firstWhere((s) => s.id == 'zone.top.2').rectMm.x,
+        81.2,
+      );
+      String label(double x) =>
+          frameAddress(project, sheet, Vec2(x, 200))!.label;
+      expect(label(464), 'B3');
+      expect(label(464 - 1e-6), 'B2');
+      expect(label(464 + 1e-6), 'B3');
+    },
+  );
+
+  test('reject a printed column too narrow even for the minimum font', () {
+    final frame = FrameTemplates.builtin.copyWith(
+      zones: const FrameZones(columns: 100, rows: 4),
+    );
+    expect(
+      () => layoutFrameGeometry(
+        SizeMm.a3Landscape,
+        ResolvedFrame(frame, columnOffset: 999),
+      ),
+      throwsA(
+        isA<EcadException>().having(
+          (e) => e.code,
+          'code',
+          'invalid_frame_layout',
+        ),
+      ),
+    );
+  });
+
   test('printed strips and addresses share the same divisions and corners', () {
     final s = Sheet(id: 's', name: 'Supply', number: '21');
     final p = EcadProject(id: 'drawing', name: 'Frame', pages: [s]);

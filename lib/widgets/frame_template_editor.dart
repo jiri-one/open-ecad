@@ -795,18 +795,12 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
 
   PreparedFrameLayout _prepare() {
     draft.validate();
-    final effective = resolveSheetFrame(widget.project, widget.sheet);
     final candidate = _candidate().copyWith(
       pages: [
         for (final sheet in widget.project.pages)
           if (sheet.id == widget.sheet.id)
             sheet.copyWith(
-              frame: FrameChoice.template(
-                draft.id,
-                border: effective?.border,
-                titleBlock: effective?.titleBlock,
-                zones: effective?.zones,
-              ),
+              frame: FrameChoice.template(draft.id),
               paperSizeMm: paper ?? sheet.paperSizeMm,
             )
           else

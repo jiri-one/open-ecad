@@ -347,13 +347,10 @@ class SchematicLayout {
         <ContinuationMarker, (String, String, List<String>, Rect)>{};
     for (final marker in markers.values) {
       final pages =
-          index
-              .occurrences(marker.linkId)
-              .where((t) => t.marker.id != marker.id)
-              .map((t) => fullPageDesignation(t.sheet))
-              .toSet()
-              .toList()
-            ..sort(naturalCompare);
+          continuationDestinations(
+            resolver.project,
+            index.targets(sheetId: sheet.id, markerId: marker.id),
+          ).keys.toList();
       final name =
           resolver.project.continuationLinkById(marker.linkId)?.label ?? '';
       final text =
@@ -821,6 +818,27 @@ class DeviceCrossReference {
   final String text;
   final Rect bounds;
   final double baseline;
+}
+
+Map<String, List<ContinuationTarget>> continuationDestinations(
+  EcadProject project,
+  Iterable<ContinuationTarget> targets,
+) {
+  final groups = <String, List<ContinuationTarget>>{};
+  for (final target in targets) {
+    (groups[fullPageDesignation(target.sheet)] ??= []).add(target);
+  }
+  final result = <String, List<ContinuationTarget>>{};
+  for (final page in groups.keys.toList()..sort(naturalCompare)) {
+    final group = groups[page]!;
+    final target = group.singleOrNull;
+    final zone =
+        target == null
+            ? null
+            : frameAddress(project, target.sheet, target.marker.position);
+    result[zone == null ? page : '$page · ${zone.label}'] = group;
+  }
+  return result;
 }
 
 class ContinuationCrossReference {

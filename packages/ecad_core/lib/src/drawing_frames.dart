@@ -2,6 +2,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:image/image.dart' as raster;
+
 import 'graphics.dart' show validatedPngBytes;
 
 import 'model.dart';
@@ -23,6 +25,7 @@ abstract final class FrameLimits {
   static const documentText = 32768;
   static const projectText = 1024 * 1024;
   static const zones = 100;
+  static const minZoneFontMm = 2.0;
   static const dimensionMm = 10000.0;
   static const fontSizeMm = 50.0;
   static const strokeWidthMm = 10.0;
@@ -468,8 +471,18 @@ class FrameLogo {
       if (length > bytes.length - i - 12) break;
       final type = String.fromCharCodes(bytes, i + 4, i + 8);
       i += length + 12;
+      if (type == 'IHDR') break;
       if (type == 'IDAT' && length > 0) pixels = true;
       if (type == 'IEND' && length == 0 && pixels && i == bytes.length) {
+        raster.Image? image;
+        try {
+          image = raster.decodePng(bytes, frame: 0);
+        } on Object {
+          _fail(Msg.invalidFrameLogo, 'invalid_image');
+        }
+        if (image == null || image.width != width || image.height != height) {
+          _fail(Msg.invalidFrameLogo, 'invalid_image');
+        }
         return FrameLogo._(
           rectMm,
           imageData,
@@ -692,6 +705,7 @@ class FrameTemplate {
         !_positive(z.tickMm) ||
         z.tickMm > z.bandMm ||
         !_positive(z.fontSizeMm, FrameLimits.fontSizeMm) ||
+        z.fontSizeMm < FrameLimits.minZoneFontMm ||
         z.fontSizeMm > z.bandMm) {
       _fail(Msg.invalidZonesInFrameTemplate(id));
     }
@@ -1079,16 +1093,26 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
   final grid = frame.zones ? FrameGrid._(border, frame) : null;
   if (grid != null) {
     final z = t.zones;
-    void label(String id, String text, RectMm box) => labels.add(
-      FrameField(
-        id: id,
-        rectMm: box,
-        text: text,
-        fontSizeMm: z.fontSizeMm,
-        minFontSizeMm: z.fontSizeMm,
-        align: FrameTextAlign.center,
-      ),
-    );
+    void label(String id, String text, RectMm box) {
+      // Noto Sans advances digits by 572 units per em and capitals by at most 930.
+      final advance = int.tryParse(text) == null ? .93 : .572;
+      const minimum = FrameLimits.minZoneFontMm;
+      if (text.length * advance * minimum > box.width + 1e-9 ||
+          1.2 * minimum > box.height + 1e-9) {
+        _fail(Msg.frameCoordinateZonesAreTooSmall);
+      }
+      labels.add(
+        FrameField(
+          id: id,
+          rectMm: box,
+          text: text,
+          fontSizeMm: z.fontSizeMm,
+          minFontSizeMm: minimum,
+          align: FrameTextAlign.center,
+        ),
+      );
+    }
+
     for (var i = 0; i < grid.columns; i++) {
       final x = grid._x.edge(i);
       final cw = grid._x.edge(i + 1) - x;

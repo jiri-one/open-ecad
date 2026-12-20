@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
-import 'package:image/image.dart' as raster;
 
 import 'file_download.dart';
 
@@ -52,18 +51,6 @@ class FrameTemplateFiles {
     return file.readAsBytes();
   }
 
-  static void _checkLogo(FrameLogo? logo) {
-    if (logo == null) return;
-    try {
-      if (raster.decodePng(logo.bytes, frame: 0) != null) {
-        return;
-      }
-    } on Object {
-      throw FormatException(l10n.frameLogoInvalid);
-    }
-    throw FormatException(l10n.frameLogoInvalid);
-  }
-
   Future<FrameLogo?> importLogo(
     RectMm box, {
     required bool Function() canCommit,
@@ -75,9 +62,7 @@ class FrameTemplateFiles {
       throw FormatException(l10n.frameLogoInvalid);
     }
     try {
-      final logo = FrameLogo(rectMm: box, imageData: base64Encode(data));
-      _checkLogo(logo);
-      return logo;
+      return FrameLogo(rectMm: box, imageData: base64Encode(data));
     } on EcadException {
       throw FormatException(l10n.frameLogoInvalid);
     }
@@ -93,7 +78,6 @@ class FrameTemplateFiles {
       throw FormatException(l10n.templateExceeds1Mib);
     }
     final template = FrameTemplateCodec.decode(source);
-    _checkLogo(template.titleBlock.logo);
     return template.copyWith(id: newId('frame'));
   }
 

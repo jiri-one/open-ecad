@@ -6,6 +6,7 @@ abstract final class Msg {
   static const lockedDrawingLayer = CoreText._('lockedDrawingLayer');
   static const invalidDrawingLayer = CoreText._('invalidDrawingLayer');
   static const invalidDrawingShape = CoreText._('invalidDrawingShape');
+  static const invalidFrameLogo = CoreText._('invalidFrameLogo');
   static const invalidLanguage = CoreText._('invalidLanguage');
   static const unspecified = CoreText._('unspecified');
   static CoreText partiallySpecified(String known) =>
@@ -1042,6 +1043,7 @@ const _messages = {
     'invalidDrawingLayer':
         "Vrstvy musí mít jedinečné názvy, platné styly a existující odkazy.",
     'invalidDrawingShape': "Zkontrolujte počet bodů, délky, úhly a měřítko.",
+    'invalidFrameLogo': "Logo razítka musí být platný obrázek PNG.",
     'invalidLanguage': "Nepodporovaný jazyk.",
     'unspecified': "neurčeno",
     'partiallySpecified': "{known} + neurčeno",
@@ -1732,6 +1734,7 @@ const _messages = {
         "Layers require unique names, valid styles and existing references.",
     'invalidDrawingShape':
         "Check the number of points, lengths, angles and scale.",
+    'invalidFrameLogo': "The title block logo must be a valid PNG image.",
     'invalidLanguage': "Unsupported language.",
     'unspecified': "unspecified",
     'partiallySpecified': "{known} + unspecified",
