@@ -3,7 +3,12 @@ import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 
 class PdfConversion {
-  const PdfConversion(this.projectJson, {this.warnings = const []});
+  const PdfConversion(
+    this.projectJson, {
+    this.warnings = const [],
+    this.generatedPageNames = const {},
+  });
+  final Set<int> generatedPageNames;
   final String projectJson;
   final List<String> warnings;
 }

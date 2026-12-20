@@ -6,12 +6,25 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 
+import 'pdf_conversion.dart';
 import 'pdf_import.dart';
 import 'pdf_frame_import.dart';
 import 'project_persistence.dart';
 
-EcadProject _decodeImportedProject(String source) =>
-    ProjectPersistence().decode(source);
+EcadProject decodeImportedPdf(PdfConversion converted) {
+  final project = ProjectPersistence().decode(converted.projectJson);
+  return project.copyWith(
+    documentLanguage: Languages.current,
+    description: l10n.pdfProjectDescription,
+    pages: [
+      for (final page in project.pages)
+        if (converted.generatedPageNames.contains(page.sourcePage))
+          page.copyWith(name: l10n.pdfPageName(page.sourcePage!))
+        else
+          page,
+    ],
+  );
+}
 
 typedef _ImportedPdf = ({EcadProject? project, List<String> warnings});
 
@@ -65,10 +78,7 @@ class ProjectImportService {
     if (kIsWeb) {
       final converted = await convertPdfToProject('');
       warnings = converted.warnings;
-      return (await computeLocalized(
-        _decodeImportedProject,
-        converted.projectJson,
-      )).copyWith(documentLanguage: Languages.current);
+      return computeLocalized(decodeImportedPdf, converted);
     }
     final file = await openFile(
       acceptedTypeGroups: const [
@@ -85,10 +95,7 @@ class ProjectImportService {
     }
     final converted = await convertPdfToProject(file.path);
     warnings = converted.warnings;
-    return (await computeLocalized(
-      _decodeImportedProject,
-      converted.projectJson,
-    )).copyWith(documentLanguage: Languages.current);
+    return computeLocalized(decodeImportedPdf, converted);
   }
 }
 

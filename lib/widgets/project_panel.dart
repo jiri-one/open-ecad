@@ -334,12 +334,12 @@ class _ProjectPanelState extends State<ProjectPanel> {
               ),
               ButtonSegment(
                 value: 1,
-                label: Text('1f'),
+                label: Text(l10n.singlePoleFilter),
                 tooltip: l10n.singlePoleSymbols,
               ),
               ButtonSegment(
                 value: 3,
-                label: Text('3f'),
+                label: Text(l10n.threePoleFilter),
                 tooltip: l10n.threePoleSymbols,
               ),
             ],
@@ -434,11 +434,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
                         ),
                       ),
                       Text(
-                        '${definition.isLogical ? '' : '${definition.prefix} · '}${definition.ports.length} ${switch (definition.ports.length) {
-                          1 => l10n.connectionPoint,
-                          < 5 => l10n.connectionPoints,
-                          _ => l10n.connectionPointsLabel,
-                        }}',
+                        '${definition.isLogical ? '' : '${definition.prefix} · '}${l10n.connectionPointCount(definition.ports.length)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: c.muted),

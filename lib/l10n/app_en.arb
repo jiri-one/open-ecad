@@ -1628,36 +1628,6 @@
   "nothingToRedo": "Nothing to redo.",
   "actionsToUndo": "Actions to undo",
   "actionsToRedo": "Actions to redo",
-  "thisStep": "{verb} this step",
-  "@thisStep": {
-    "placeholders": {
-      "verb": {
-        "type": "Object"
-      }
-    }
-  },
-  "theseSteps": "{verb} these {steps} steps",
-  "@theseSteps": {
-    "placeholders": {
-      "verb": {
-        "type": "Object"
-      },
-      "steps": {
-        "type": "Object"
-      }
-    }
-  },
-  "theseStepsWithDetails": "{verb} these {steps} steps",
-  "@theseStepsWithDetails": {
-    "placeholders": {
-      "verb": {
-        "type": "Object"
-      },
-      "steps": {
-        "type": "Object"
-      }
-    }
-  },
   "untitledEdit": "Untitled edit",
   "projectFramesAndFieldsSaved": "Project frames and fields saved",
   "sheetFrameAndFieldsSaved": "Sheet frame and fields saved",
@@ -2233,8 +2203,8 @@
   "fitPage": "Fit page",
   "zoomPreviewIn": "Zoom preview in",
   "scrollToZoomDragToPan": "Scroll to zoom · drag to pan",
-  "label1phSinglePole": "1ph single-pole",
-  "label3phThreePole": "3ph three-pole",
+  "label1phSinglePole": "1P single-pole",
+  "label3phThreePole": "3P three-pole",
   "sheets": "Sheets",
   "symbols": "Symbols",
   "devices": "Devices",
@@ -2258,9 +2228,6 @@
       }
     }
   },
-  "connectionPoint": "connection point",
-  "connectionPoints": "connection points",
-  "connectionPointsLabel": "connection points",
   "aSymbolCreatesANewPhysicalComponent": "A symbol creates a new physical component. Add more views of an existing component under Devices. PE is a continuation without a component. {cancelTool} ends insertion.",
   "@aSymbolCreatesANewPhysicalComponent": {
     "placeholders": {
@@ -2654,5 +2621,35 @@
   "pdfMupdfWarnings": "MuPDF reported warnings while reading the page.",
   "pdfUnsupportedOperations": "Some paint operations are not supported and were skipped.",
   "projectCaption": "Project caption",
-  "sheetCaption": "Sheet caption"
+  "sheetCaption": "Sheet caption",
+  "historyAction": "{verb} {steps, plural, one{this step} other{these {steps} steps}}",
+  "connectionPointCount": "{count, plural, one{1 connection point} other{{count} connection points}}",
+  "@historyAction": {
+    "placeholders": {
+      "verb": {
+        "type": "String"
+      },
+      "steps": {
+        "type": "int"
+      }
+    }
+  },
+  "@connectionPointCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "singlePoleFilter": "1P",
+  "threePoleFilter": "3P",
+  "pdfPageName": "Page {number}",
+  "pdfProjectDescription": "Graphics imported from PDF without electrical connectivity",
+  "@pdfPageName": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  }
 }

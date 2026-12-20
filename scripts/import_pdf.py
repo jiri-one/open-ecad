@@ -60,8 +60,8 @@ def _builtin_frame_template():
                 {'from': {'x': 110, 'y': 12}, 'to': {'x': 110, 'y': 36}},
             ],
             'fields': [
-                field('project', 2, 2, 176, '{{project.name}}', font=4, bold=True),
-                field('sheet', 2, 14, 106, '{{sheet.name}}'),
+                field('project', 2, 2, 176, '{{caption.project}}: {{project.name}}', font=4, bold=True),
+                field('sheet', 2, 14, 106, '{{caption.sheet}}: {{sheet.name}}'),
                 field('page', 112, 14, 66,
                       '{{page.number}} · {{page.index}} / {{page.count}}'),
                 field('author', 2, 26, 106,
@@ -1645,6 +1645,10 @@ def _build_report(mu, source, digest, source_size, page_count, selected, doc,
             'followed. Bookmark titles supplied page names.',
             'Sheet types were inferred only from generic words in bookmark '
             'page titles; untyped pages use the editor default.',
+        ],
+        'generatedPageNames': [
+            s.source_page for s in page_stats
+            if not _clean_label(names.get(s.source_page, ''), limits.max_sheet_name)
         ],
         'sheetTypes': {
             'source': 'bookmarkTitle',

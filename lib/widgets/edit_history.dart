@@ -232,11 +232,7 @@ class _HistorySectionState extends State<_HistorySection> {
                 itemBuilder: (context, index) {
                   final entry = entries[index];
                   final steps = entry.steps;
-                  final action = switch (steps) {
-                    1 => l10n.thisStep(verb),
-                    >= 2 && <= 4 => l10n.theseSteps(verb, steps),
-                    _ => l10n.theseStepsWithDetails(verb, steps),
-                  };
+                  final action = l10n.historyAction(verb,steps);
                   return ListTile(
                     enabled: onSteps != null,
                     title: Text(_label(entry)),

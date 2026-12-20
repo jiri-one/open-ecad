@@ -590,9 +590,6 @@
   "nothingToRedo": "Není co obnovit.",
   "actionsToUndo": "Akce k vrácení",
   "actionsToRedo": "Akce k obnovení",
-  "thisStep": "{verb} tento krok",
-  "theseSteps": "{verb} tyto {steps} kroky",
-  "theseStepsWithDetails": "{verb} těchto {steps} kroků",
   "untitledEdit": "Úprava bez názvu",
   "projectFramesAndFieldsSaved": "Rámečky a údaje projektu uloženy",
   "sheetFrameAndFieldsSaved": "Rámeček a údaje listu uloženy",
@@ -948,9 +945,6 @@
   "threePoleSymbols": "Třípólové značky",
   "noMatchingSymbol": "Žádný odpovídající symbol.",
   "insertWithDetails": "Vložit: {label}",
-  "connectionPoint": "připojovací bod",
-  "connectionPoints": "připojovací body",
-  "connectionPointsLabel": "připojovacích bodů",
   "aSymbolCreatesANewPhysicalComponent": "Značka vytvoří nový fyzický kus. Další zobrazení existujícího kusu přidejte přes Přístroje. PE je pokračování bez kusu. {cancelTool} ukončí vkládání.",
   "deviceProperties": "Vlastnosti přístroje",
   "originalDeviceIsNoLongerOpen": "Původní přístroj již není otevřen.",
@@ -1169,5 +1163,11 @@
   "pdfMupdfWarnings": "MuPDF při čtení stránky ohlásil varování.",
   "pdfUnsupportedOperations": "Nepodporované operace vykreslování byly vynechány.",
   "projectCaption": "Popisek projektu",
-  "sheetCaption": "Popisek listu"
+  "sheetCaption": "Popisek listu",
+  "historyAction": "{verb} {steps, plural, one{tento krok} few{tyto {steps} kroky} other{těchto {steps} kroků}}",
+  "connectionPointCount": "{count, plural, one{1 připojovací bod} few{{count} připojovací body} other{{count} připojovacích bodů}}",
+  "singlePoleFilter": "1f",
+  "threePoleFilter": "3f",
+  "pdfPageName": "Strana {number}",
+  "pdfProjectDescription": "Grafika z PDF bez rekonstrukce elektrických spojů"
 }

@@ -116,6 +116,11 @@ Future<PdfConversion> convertPdfToProject(
     final typeNote = sheetTypeImportNote(metadata['sheetTypes']);
     return PdfConversion(
       await output.readAsString(),
+      generatedPageNames:
+          (metadata['generatedPageNames'] as List<dynamic>?)
+              ?.whereType<int>()
+              .toSet() ??
+          const {},
       warnings: [...warnings, if (typeNote != null) typeNote],
     );
   } on ProcessException {
