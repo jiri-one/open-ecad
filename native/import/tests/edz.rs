@@ -225,6 +225,45 @@ fn contact_logic_distinguishes_unnamed_pins_from_absent_pins() {
 }
 
 #[test]
+fn contradictory_dual_contacts_are_unresolved_without_pins() {
+    let drawing = contacts(
+        r#"
+        <O17 A1261="s" A1262="22" A185="K;K"><S61x183 A1061="1"><S16x1062 A161="1"/></S61x183></O17>
+        <O17 A1261="s" A1262="393" A185="K;K"><S61x183 A1061="0"/></O17>
+        <O17 A1261="s" A1262="393" A185="K;K"><S61x183 A1061="2">
+          <S16x1062 A161="1"/><S16x1062 A161="1"/></S61x183></O17>
+        <O17 A1261="s" A1262="22" A185="K;K"><S61x183 A1061="2" A1063="1"/></O17>
+        <O17 A1261="s" A1262="22" A185="K;K"><S61x183 A1061="2"><S16x1062 A161="1"/></S61x183></O17>
+        <O17 A1261="s" A1262="22" A185="K;K"><S61x183>
+          <S16x1062 A161="1"/><S16x1062 A161="3"/></S61x183></O17>
+        <O17 A1261="s" A1262="393" A185=";"><S61x183>
+          <S16x1062 A161="2"/><S16x1062/></S61x183></O17>
+        <O17 A1261="s" A1262="22" A185="K;K"><S61x183 A1061="2"/><S61x183 A1061="1"/></O17>
+        <O17 A1261="s" A1262="393"><S61x183 A1061="0"/></O17>"#,
+    );
+    assert_eq!(drawing["primitives"], json!([]));
+    assert_eq!(drawing["unresolved"], 9);
+}
+
+#[test]
+fn dual_contacts_accept_reversed_slots_and_explicit_counts() {
+    let drawing = contacts(
+        r#"
+        <O17 A1261="s" A1262="22" A185="K;K"><S61x183 A1061="2">
+          <S16x1062 A161="2"/><S16x1062 A161="1"/></S61x183></O17>
+        <O17 A1261="s" A1262="393" A185=";"><S61x183 A1063="2"/></O17>"#,
+    );
+    let names: Vec<_> = drawing["primitives"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["K", "K", "", ""]);
+    assert_eq!(drawing["unresolved"], 0);
+}
+
+#[test]
 fn dual_contacts_keep_both_ends_of_a_shared_designation() {
     let drawing = contacts(
         r#"

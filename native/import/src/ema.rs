@@ -177,12 +177,23 @@ fn dual_label<'a>(raw: &'a str, logic: Option<Node<'_, '_>>) -> Option<&'a str> 
         return None;
     }
     let label = if a.is_empty() { b } else { a };
-    let points = logic
+    let counts = ["A1061", "A1063"].map(|key| logic.and_then(|s| s.attribute(key)));
+    if counts.iter().flatten().any(|&count| count != "2") {
+        return None;
+    }
+    let mut points = logic
         .into_iter()
         .flat_map(|s| s.children())
-        .filter(|n| n.tag_name().name() == "S16x1062")
-        .count();
-    (points <= 2 && (!label.is_empty() || points == 2)).then_some(label)
+        .filter(|n| n.tag_name().name() == "S16x1062");
+    if let Some(first) = points.next() {
+        let slots = (first.attribute("A161")?, points.next()?.attribute("A161")?);
+        if !matches!(slots, ("1", "2") | ("2", "1")) || points.next().is_some() {
+            return None;
+        }
+    } else if label.is_empty() && !counts.contains(&Some("2")) {
+        return None;
+    }
+    Some(label)
 }
 
 impl Frame {
@@ -268,8 +279,15 @@ impl Drawing<'_, '_> {
         let library = self.libraries.get(library).copied().unwrap_or(library);
         let id = el.attribute("A1262").unwrap_or("");
         let raw = el.attribute("A185").unwrap_or("").trim();
-        let logic = child(el, "S61x183");
-        if raw.is_empty()
+        let mut blocks = el.children().filter(|n| n.tag_name().name() == "S61x183");
+        let logic = blocks.next();
+        if blocks.next().is_some() {
+            self.variant.unresolved += 1;
+            return Ok(());
+        }
+        let dual = library == "SPECIAL" && matches!(id, "22" | "393");
+        if !dual
+            && raw.is_empty()
             && logic.map_or(library.is_empty(), |s| {
                 s.attribute("A1061") == Some("0")
                     && s.attribute("A1063") != Some("1")
@@ -300,12 +318,12 @@ impl Drawing<'_, '_> {
             Ok(())
         };
         if library == "SPECIAL"
-            && matches!(
-                id,
-                "13" | "17" | "20" | "22" | "34" | "35" | "37" | "40" | "391" | "392" | "393"
-            )
+            && (dual
+                || matches!(
+                    id,
+                    "13" | "17" | "20" | "34" | "35" | "37" | "40" | "391" | "392"
+                ))
         {
-            let dual = matches!(id, "22" | "393");
             let label = if dual {
                 dual_label(raw, logic)
             } else {
