@@ -88,6 +88,10 @@ nejednoznačném vývodu vrací kontrola trasy `ambiguous_port`. Souřadnice
 `x` a `y` zůstávají v parametrech JSON čísly. Desetinný oddělovač se mění
 až při překladu zprávy. U stávajícího vodiče uvádí varování `no_route` také
 `wireId`. Změna jazyka ani posun překážky nemění identitu závady.
+Pokud A* vyčerpá limit před nalezením průchozí trasy, nese výsledek
+příznak `unverified`. Náhled může ukázat provizorní průběh. Pokud nestačí
+ani limit konečného výpočtu, jádro vrátí prázdnou trasu s konfliktem
+a původní elektrický spoj zachová.
 
 Listy mají typ schématu, montáže, formuláře nebo živého reportu. Montážní plocha
 ukládá skutečné mm, další listy ji mohou zobrazit v jiném měřítku a výřezu. Společné

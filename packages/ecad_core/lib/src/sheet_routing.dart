@@ -405,7 +405,7 @@ class SheetRouting {
       if (_previewBudget == null) {
         return fallback.conflict == null
             ? fallback
-            : WireRoute._(const [], fallback.conflict);
+            : WireRoute._(const [], fallback.conflict, unverified: true);
       }
       budget.truncated = true;
       return WireRoute._(

@@ -669,19 +669,30 @@ void main() {
       barrier('block', const Vec2(260, 200)),
     ]);
     final stored = s.copyWith(wires: [horizontal]);
+    final preview = RoutingPreview().forSheet(stored).route(horizontal);
+    expect(preview.unverified, isTrue);
+    expect(preview.conflict, isNotNull);
     final route = SheetRouting(stored).route(horizontal);
+    expect(route.unverified, isTrue);
     expect(route.points, isEmpty);
-    expect(route.conflict, isNotNull);
+    expect(route.conflict, preview.conflict);
+    final existing = project(stored);
+    final issue = validateProject(
+      existing,
+    ).singleWhere((d) => d.code == 'no_route');
     expect(
-      validateProject(project(stored)).where((d) => d.code == 'no_route'),
-      hasLength(1),
+      (issue.sheetId, issue.wireId, issue.position),
+      (s.id, horizontal.id, route.conflict),
     );
+    final nets = ConnectivityIndex.build(existing);
+    expect(nets.connected(nets.portNodes[a]!, nets.portNodes[b]!), isTrue);
     final engine = ProjectEngine(project(s));
     expect(
       () => engine.execute([Connect('sheet', from: a, to: b)]),
       throwsA(isA<EcadException>().having((e) => e.code, 'code', 'no_route')),
     );
     expect(engine.canUndo, isFalse);
+    expect(engine.project.revision, 0);
     expect(engine.project.pages.single.wires, isEmpty);
   });
 }
