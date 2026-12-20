@@ -4,13 +4,20 @@ import 'model.dart';
 import 'resolver.dart';
 
 class ContinuationText {
-  ContinuationText(this.resolver);
+  static final _cache = Expando<ContinuationText>();
+  factory ContinuationText(ProjectResolver resolver) =>
+      _cache[resolver.project] ??= ContinuationText._(resolver);
+  ContinuationText._(this.resolver);
 
   final ProjectResolver resolver;
   final _frames = <Sheet, FrameGeometry>{};
   final _landings = <Sheet, Map<String, TerminalRef>>{};
 
-  String column(ContinuationTarget target) {
+  final _columns = Expando<String>();
+  String column(ContinuationTarget target) =>
+      _columns[target] ??= _column(target);
+
+  String _column(ContinuationTarget target) {
     final sheet = target.sheet;
     final geometry = _frames.putIfAbsent(
       sheet,

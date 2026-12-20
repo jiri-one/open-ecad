@@ -101,7 +101,12 @@ class ProjectExportService {
       );
     }
 
+    final slice = Stopwatch()..start();
     for (final page in pages) {
+      if (slice.elapsedMilliseconds >= 12) {
+        await Future<void>.delayed(Duration.zero);
+        slice.reset();
+      }
       final format = PdfPageFormat(
         page.sizeMm.width * PdfPageFormat.mm,
         page.sizeMm.height * PdfPageFormat.mm,
@@ -120,65 +125,66 @@ class ProjectExportService {
       final sheetSvg =
           '<svg xmlns="http://www.w3.org/2000/svg" width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" viewBox="0 0 ${_n(page.sizeMm.width)} ${_n(page.sizeMm.height)}">'
           '${_pageContent(resolver, page, layout.pages.length, measureText: measure, pdfImages: pdfImages, pdf: true, links: links)}</svg>';
-      document.addPage(
-        pw.Page(
-          pageFormat: format,
-          margin: pw.EdgeInsets.zero,
-          build: (context) {
-            links.attach(context, destinations[page.sheet.id] ?? const {});
-            final content = pw.SvgImage(
-              svg: sheetSvg,
-              width: format.width,
-              height: format.height,
-              fit: pw.BoxFit.fill,
-              customFontLookup:
-                  (family, style, weight) =>
-                      weight == '600' || weight == '700' || weight == 'bold'
-                          ? bold
-                          : regular,
-            );
-            final geometry = page.frame.source.geometry;
-            final logo = geometry.logo;
-            if (logo == null) return content;
-            final image = logos.putIfAbsent(
-              logo.imageData,
-              () => _pdfLogo(context.document, logo),
-            );
-            return pw.CustomPaint(
-              child: content,
-              painter: (canvas, size) {
-                const mm = PdfPageFormat.mm;
+      // Document.save would render every deferred page in a single event.
+      final output = pw.Page(
+        pageFormat: format,
+        margin: pw.EdgeInsets.zero,
+        build: (context) {
+          links.attach(context, destinations[page.sheet.id] ?? const {});
+          final content = pw.SvgImage(
+            svg: sheetSvg,
+            width: format.width,
+            height: format.height,
+            fit: pw.BoxFit.fill,
+            customFontLookup:
+                (family, style, weight) =>
+                    weight == '600' || weight == '700' || weight == 'bold'
+                        ? bold
+                        : regular,
+          );
+          final geometry = page.frame.source.geometry;
+          final logo = geometry.logo;
+          if (logo == null) return content;
+          final image = logos.putIfAbsent(
+            logo.imageData,
+            () => _pdfLogo(context.document, logo),
+          );
+          return pw.CustomPaint(
+            child: content,
+            painter: (canvas, size) {
+              const mm = PdfPageFormat.mm;
+              canvas
+                ..saveContext()
+                ..setStrokeColor(PdfColor.fromInt(0xff1e293b));
+              for (final line in geometry.strokesMm) {
                 canvas
-                  ..saveContext()
-                  ..setStrokeColor(PdfColor.fromInt(0xff1e293b));
-                for (final line in geometry.strokesMm) {
-                  canvas
-                    ..setLineWidth(line.widthMm * mm)
-                    ..drawLine(
-                      line.fromMm.x * mm,
-                      size.y - line.fromMm.y * mm,
-                      line.toMm.x * mm,
-                      size.y - line.toMm.y * mm,
-                    )
-                    ..strokePath();
-                }
-                final r = logo.rectMm;
-                canvas
-                  ..drawImage(
-                    image,
-                    r.x * mm,
-                    size.y - r.bottom * mm,
-                    r.width * mm,
-                    r.height * mm,
+                  ..setLineWidth(line.widthMm * mm)
+                  ..drawLine(
+                    line.fromMm.x * mm,
+                    size.y - line.fromMm.y * mm,
+                    line.toMm.x * mm,
+                    size.y - line.toMm.y * mm,
                   )
-                  ..restoreContext();
-              },
-            );
-          },
-        ),
+                  ..strokePath();
+              }
+              final r = logo.rectMm;
+              canvas
+                ..drawImage(
+                  image,
+                  r.x * mm,
+                  size.y - r.bottom * mm,
+                  r.width * mm,
+                  r.height * mm,
+                )
+                ..restoreContext();
+            },
+          );
+        },
       );
+      output.generate(document);
+      output.postProcess(document);
     }
-    return document.save();
+    return document.document.save();
   }
 
   List<DocumentPage> _pages(DocumentLayout document, String? sheetId) {
@@ -483,7 +489,7 @@ class ProjectExportService {
           ..writeln('</g>');
     for (final run in annotation.names.followedBy(annotation.references)) {
       final id = run.target?.marker.id;
-      if (id != null) links?.add(id, run.bounds);
+      if (id != null) links?.addReference(id, run);
       final attribute = id == null ? '' : ' data-continuation="${_xml(id)}"';
       buffer.writeln(
         '<g transform="translate(${_n(run.center.dx)} ${_n(run.center.dy)}) rotate(${-run.angle})">'
@@ -795,6 +801,37 @@ class _PdfPageLinks {
   final PdfFont font;
   final Set<String> targetIds;
   final _links = <({String destination, Rect bounds, bool paperMm})>[];
+
+  void addReference(String id, ContinuationRun run) {
+    if (!targetIds.contains(id)) return;
+    if (run.angle % 90 == 0) {
+      add(id, run.bounds);
+      return;
+    }
+    // Many PDF viewers use only Rect. Inscribed strips keep neighbouring lines disjoint.
+    final c = math.cos(run.radians), s = math.sin(run.radians);
+    final vertical = s.abs() > c.abs();
+    final a = vertical ? s : c, b = vertical ? c : s;
+    final length = vertical ? run.bounds.height : run.bounds.width;
+    final count = (length / 2).ceil() | 1;
+    final step = length / count;
+    final halfWidth = run.size.width / 2;
+    final halfHeight = run.size.height / 2;
+    for (var i = 0; i < count; i++) {
+      final u = -length / 2 + i * step;
+      final mid = u + step / 2;
+      final first = (halfWidth - a.abs() * step / 2) / b.abs();
+      final second = (halfHeight - b.abs() * step / 2) / a.abs();
+      final low = math.max(-a * mid / b - first, b * mid / a - second);
+      final high = math.min(-a * mid / b + first, b * mid / a + second);
+      if (high - low < .001) continue;
+      final strip =
+          vertical
+              ? Rect.fromLTRB(low, u, high, u + step)
+              : Rect.fromLTRB(u, low, u + step, high);
+      add(id, strip.shift(run.center));
+    }
+  }
 
   void addText(
     String destination,

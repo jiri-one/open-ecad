@@ -410,6 +410,12 @@ a dostupný sloupec rámečku. Pomocí `{device}:{pin} {ref}` přidáte i připo
 přístroj a vývod. **Ctrl + kliknutí** na jednotlivý odkaz otevře příslušnou
 značku. V PDF na odkaz stačí kliknout.
 
+V režimu **Všechny protějšky** se u jedné značky vypíše nejvýše 12 přímých
+odkazů. U větších sítí výkres i PDF propojí sousední značky na listu a značky
+se stejným pořadím na předchozím a následujícím listu dané sítě. Odkazy jsou
+obousměrné. Tak se dostanete ke každé značce i při různém počtu výskytů na
+listech. Klávesa **F** i panel vlastností stále nabídnou všechny protějšky.
+
 Klávesou **F** přejdete z odkazu pod myší nebo z jednoho vybraného odkazu
 na protějšek. Pokud jich je víc, vyberte podle plného označení listu, názvu
 a souřadnic X/Y ve výkresových jednotkách. Na cíl můžete kliknout i v panelu

@@ -31,6 +31,34 @@ Future<void> selectNetwork(WidgetTester tester, String text) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('a mixed selection never offers marker-only deletion', (
+    tester,
+  ) async {
+    final app = continuationController();
+    await mountContinuations(tester, app, panel: true);
+    app.setPanel(SidePanel.properties);
+    for (final ids in [
+      {'source', 'symbol'},
+      {'source', 'same-0', 'symbol'},
+    ]) {
+      app.select(ids);
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(OutlinedButton, 'Odstranit pokračovací odkaz'),
+        findsNothing,
+      );
+      expect(app.sheet.devices.single.id, 'symbol');
+    }
+    app.select({'source', 'same-0'});
+    await tester.pumpAndSettle();
+    await continuationClick(tester, 'Odstranit pokračovací odkaz');
+    expect(app.sheet.continuations, isEmpty);
+    expect(app.sheet.devices.single.id, 'symbol');
+    app.undo();
+    expect(app.sheet.continuations, hasLength(2));
+    await unmountContinuations(tester);
+  });
+
   testWidgets(
     'editing flow, position and both formats preserves anchors and undoes together',
     (tester) async {

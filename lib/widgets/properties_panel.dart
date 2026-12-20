@@ -88,7 +88,7 @@ class PropertiesPanel extends StatelessWidget {
         markers.length +
         corners.length;
     final c = EcadColors.of(context);
-    if (markers.length > 1) {
+    if (selectionCount == markers.length && markers.length > 1) {
       return ListView(
         padding: const EdgeInsets.all(18),
         children: [

@@ -56,46 +56,75 @@ class ContinuationCrossReference {
   Rect get bounds => referenceBounds;
 }
 
-class _TextBlock {
-  _TextBlock(Iterable<(String, ContinuationTarget?)> entries, this.angle) {
+class _BlockGeometry {
+  static final _blocks = <(ExportFonts?, String), _BlockGeometry>{};
+  static final _metrics = <(ExportFonts?, String), (Size, double)>{};
+
+  factory _BlockGeometry(List<String> labels) {
+    final key = (ExportFonts.loaded, labels.join('\u0000'));
+    if (key.$2.length > 4096) return _BlockGeometry._(labels);
+    if (_blocks[key] case final known?) return known;
+    if (_blocks.length >= 1024) _blocks.remove(_blocks.keys.first);
+    return _blocks[key] = _BlockGeometry._(labels);
+  }
+
+  static (Size, double) _measure(String line) {
+    final key = (ExportFonts.loaded, line);
+    if (_metrics[key] case final known?) return known;
+    final painter = reportTextPainter(line, 10);
+    final metrics = (
+      painter.size,
+      painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+    );
+    painter.dispose();
+    if (_metrics.length >= 2048) _metrics.remove(_metrics.keys.first);
+    return _metrics[key] = metrics;
+  }
+
+  _BlockGeometry._(List<String> labels) {
     double x = 0, y = 0, width = 0, height = 0;
-    for (final (text, target) in entries) {
+    for (final (index, text) in labels.indexed) {
       for (final line in wrapSchematicText(text, 48)) {
-        final painter = reportTextPainter(line, 10);
-        final size = painter.size;
-        final baseline = painter.computeDistanceToActualBaseline(
-          TextBaseline.alphabetic,
-        );
-        painter.dispose();
+        final (size, baseline) = _measure(line);
         if (x > 0 && x + size.width > 280) {
           x = 0;
           y = height + 3;
         }
         final area = Offset(x, y) & size;
-        _pieces.add((line, target, area, baseline));
+        pieces.add((line, index, area, baseline));
         x = area.right + 8;
         width = math.max(width, area.right);
         height = math.max(height, area.bottom);
       }
     }
-    _size = Size(width, height);
-    bounds = _turnedBounds(Offset.zero, _size, angle);
+    size = Size(width, height);
   }
 
-  final _pieces = <(String, ContinuationTarget?, Rect, double)>[];
+  final pieces = <(String, int, Rect, double)>[];
+  late final Size size;
+}
+
+class _TextBlock {
+  _TextBlock(this.entries, this.angle) {
+    geometry = _BlockGeometry([for (final e in entries) e.$1]);
+    bounds = _turnedBounds(Offset.zero, geometry.size, angle);
+  }
+
+  final List<(String, ContinuationTarget?)> entries;
   final int angle;
-  late final Size _size;
+  late final _BlockGeometry geometry;
   late Rect bounds;
 
   void move(Offset center) => bounds = bounds.shift(center - bounds.center);
   List<ContinuationRun> get runs => [
-    for (final (text, target, area, baseline) in _pieces)
+    for (final (text, index, area, baseline) in geometry.pieces)
       ContinuationRun(
         text,
-        target,
+        entries[index].$2,
         area.size,
         baseline,
-        bounds.center + _rotate(area.center - _size.center(Offset.zero), angle),
+        bounds.center +
+            _rotate(area.center - geometry.size.center(Offset.zero), angle),
         angle,
       ),
   ];
@@ -168,6 +197,12 @@ class _MarkerPlacement {
         area = area.translate(
           area.left.clamp(paper.left, paper.right - area.width) - area.left,
           0,
+        );
+      }
+      if (area.height <= paper.height) {
+        area = area.translate(
+          0,
+          area.top.clamp(paper.top, paper.bottom - area.height) - area.top,
         );
       }
       final offset = _placeText(occupied, paper, area, area);

@@ -19,6 +19,146 @@ void main() {
   setUpAll(ExportFonts.load);
   final exporter = ProjectExportService();
 
+  EcadProject group(int pages, int count, {ContinuationMarker? source}) =>
+      EcadProject(
+        id: 'drawing',
+        name: 'Drawing',
+        continuationLinks: const [ContinuationLink(id: 'line', label: 'L1')],
+        pages: [
+          for (int i = 0; i < pages; i++)
+            Sheet(
+              id: 's$i',
+              number: 'S-$i',
+              name: 'Sheet $i',
+              continuations: [
+                for (int j = 0; j < count; j++)
+                  if (i == 0 && j == 0 && source != null)
+                    source
+                  else
+                    ContinuationMarker(
+                      id: 'm$i-$j',
+                      linkId: 'line',
+                      position: Vec2(175 + j % 5 * 180.0, 170 + j ~/ 5 * 240.0),
+                    ),
+              ],
+            ),
+        ],
+      );
+  test(
+    'diagonal references on adjacent lines have disjoint PDF targets',
+    () async {
+      for (final angle in [45, 135, 225, 315, 20, 78]) {
+        final project = group(
+          3,
+          1,
+          source: ContinuationMarker(
+            id: 'source',
+            linkId: 'line',
+            position: const Vec2(530, 360),
+            referenceAnchor: const Vec2(0, 100),
+            referenceAngle: angle,
+            referenceFormat: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ01234567-{page}',
+          ),
+        );
+        final sheet = project.pages.first;
+        final layout = SchematicLayout(ProjectResolver(project), sheet);
+        final runs = layout.markerLabels['source']!.references;
+        expect(runs, hasLength(2));
+        final links = _PdfNavigation(
+          await exporter.pdf(project),
+        ).links.where((link) => link.page == 0);
+        for (final run in runs) {
+          for (final fraction in [-.42, -.2, 0, .2, .42]) {
+            final p =
+                run.center +
+                Offset.fromDirection(run.radians, run.size.width * fraction);
+            final pt = _paperPoint(sheet, Vec2(p.dx, p.dy));
+            expect(
+              links
+                  .where((l) => l.rect.contains(Offset(pt.x, pt.y)))
+                  .map((l) => l.target)
+                  .toSet(),
+              {run.target!.marker.id},
+              reason: '$angle $fraction',
+            );
+          }
+        }
+        for (final a in links) {
+          expect(
+            links.where((b) => b.target != a.target && a.rect.overlaps(b.rect)),
+            isEmpty,
+          );
+        }
+      }
+    },
+  );
+  test(
+    'a requested side outside the page falls back to visible text and PDF links',
+    () async {
+      final project = group(
+        3,
+        1,
+        source: const ContinuationMarker(
+          id: 'source',
+          linkId: 'line',
+          position: Vec2(530, 8),
+          textSide: ContinuationSide.above,
+        ),
+      );
+      final sheet = project.pages.first;
+      final label =
+          SchematicLayout(
+            ProjectResolver(project),
+            sheet,
+          ).markerLabels['source']!;
+      final paper = schematicContent(project, sheet);
+      expect(label.referenceBounds.top, greaterThanOrEqualTo(paper.top));
+      expect(label.nameBounds.top, greaterThanOrEqualTo(paper.top));
+      expect(label.nameBounds.overlaps(label.referenceBounds), isFalse);
+      final pdf = _PdfNavigation(await exporter.pdf(project));
+      expect(
+        pdf.links.where((l) => l.page == 0).map((l) => l.target),
+        unorderedEquals(['m1-0', 'm2-0']),
+      );
+    },
+  );
+  test(
+    'dense references stay on paper and every marker is reachable in both directions',
+    () async {
+      final project = group(20, 5);
+      final resolver = ProjectResolver(project);
+      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final graph = <String, Set<String>>{};
+      for (final (index, sheet) in project.pages.indexed) {
+        final paper = schematicContent(project, sheet);
+        final layout = SchematicLayout(resolver, sheet);
+        final links = pdf.links.where((l) => l.page == index);
+        for (final m in sheet.continuations) {
+          final runs = layout.markerLabels[m.id]!.references;
+          final targets = graph[m.id] = <String>{};
+          for (final run in runs) {
+            expect(run.bounds.intersect(paper), run.bounds);
+            final p = _paperPoint(sheet, Vec2(run.center.dx, run.center.dy));
+            final hit = links.singleWhere(
+              (l) => l.rect.contains(Offset(p.x, p.y)),
+            );
+            expect(hit.target, run.target!.marker.id);
+            targets.add(hit.target);
+          }
+        }
+      }
+      for (final from in graph.keys) {
+        final seen = <String>{};
+        final queue = [from];
+        while (queue.isNotEmpty) {
+          final id = queue.removeLast();
+          if (seen.add(id)) queue.addAll(graph[id]!);
+        }
+        expect(seen, hasLength(100));
+      }
+    },
+  );
+
   test('drawing, SVG and PDF agree on the order of auxiliary links', () async {
     final demo = DemoProject.create();
     final first = demo.pages.first;

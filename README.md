@@ -402,6 +402,13 @@ Try `{device}:{pin} {ref}` to include the connected device and pin.
 **Ctrl+click** an individual reference to open its exact marker. In a PDF,
 click the reference directly.
 
+In **All counterparts** mode a marker lists up to 12 direct references.
+For larger nets the drawing and PDF link adjacent markers on the same sheet
+and markers in matching positions in the sequence on the previous and next
+sheets of that net. Each link works in both directions. All markers remain
+reachable even when sheets have different numbers of markers. **F** and the
+properties panel still offer the full list.
+
 Press **F** over a marker or with one marker selected to jump to its counterpart.
 If there are several, choose by sheet designation, name and X/Y coordinates in
 drawing units. You can also click a target in the properties panel. The editor

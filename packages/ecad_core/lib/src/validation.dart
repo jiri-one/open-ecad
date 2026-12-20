@@ -1170,7 +1170,7 @@ class _Validation {
             sheetId: sheet.id,
             markerId: marker.id,
           );
-        if (continuations.directionWarning(marker.id) case final warning?) {
+        for (final warning in continuations.directionWarnings(marker.id)) {
           add(
             'continuation_direction',
             warning,

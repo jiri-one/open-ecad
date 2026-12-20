@@ -1618,7 +1618,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         _scene.corners[id]!.orientation.glyph,
       ),
       SelectionKind.continuation => l10n.continuation(
-        _scene.layout?.markerLabels[id]?.name ?? '',
+        _scene.resolver?.links[_scene.markers[id]?.linkId]?.label ?? '',
       ),
       SelectionKind.wire =>
         _scene.resolver == null

@@ -924,6 +924,78 @@ void _referenceTests() {
   );
 
   test(
+    'compact drawing links are reciprocal across uneven sheets and leave the full list intact',
+    () {
+      final project = _chain([
+        List.filled(5, automatic),
+        [],
+        [automatic],
+        List.filled(8, automatic),
+      ], mode: ContinuationMode.all);
+      final index = ContinuationIndex(project);
+      expect(ContinuationIndex(project), same(index));
+      final group = index.occurrences('bus');
+      expect(group, hasLength(14));
+      final seen = <String>{};
+      final stack = [group.first];
+      while (stack.isNotEmpty) {
+        final marker = stack.removeLast().marker;
+        if (!seen.add(marker.id)) continue;
+        expect(index.counterparts(marker), hasLength(13));
+        final targets = index.drawingTargets(marker);
+        expect(targets.length, inInclusiveRange(1, 4));
+        for (final target in targets) {
+          expect(
+            index.drawingTargets(target.marker).map((t) => t.marker.id),
+            contains(marker.id),
+          );
+        }
+        stack.addAll(targets);
+      }
+      expect(seen, hasLength(14));
+      final engine = ProjectEngine(project);
+      engine.execute([const DeleteContinuationMarker('s3', 'm37')]);
+      expect(
+        ContinuationIndex(engine.project).drawingTargets(group.first.marker),
+        hasLength(12),
+      );
+      engine.undo();
+      expect(
+        ContinuationIndex(engine.project).drawingTargets(group.first.marker),
+        hasLength(2),
+      );
+    },
+  );
+
+  test('direction warnings retain both the end and adjacent sheet problem', () {
+    for (final (pages, id, expected) in [
+      (
+        [
+          [incoming],
+          [outgoing],
+          [incoming],
+        ],
+        'm00',
+        [Msg.continuationNoEarlierSheet, Msg.continuationMissingIncoming],
+      ),
+      (
+        [
+          [outgoing],
+          [incoming],
+          [outgoing],
+        ],
+        'm20',
+        [Msg.continuationNoLaterSheet, Msg.continuationMissingOutgoing],
+      ),
+    ]) {
+      final problems = validateProject(
+        _chain(pages),
+      ).where((d) => d.code == 'continuation_direction' && d.markerId == id);
+      expect(problems.map((d) => d.text), unorderedEquals(expected));
+    }
+  });
+
+  test(
     'edge arrows are ignored and only contradictory cross-sheet directions warn',
     () {
       List<String?> issues(EcadProject p) =>

@@ -352,7 +352,7 @@ class SchematicLayout {
     final formatter = ContinuationText(resolver);
     final placements = <_MarkerPlacement>[];
     for (final marker in markers.values) {
-      final targets = resolver.continuationTargets(marker);
+      final targets = resolver.continuations.drawingTargets(marker);
       final name = resolver.links[marker.linkId]?.label ?? '';
       placements.add(
         _MarkerPlacement(
