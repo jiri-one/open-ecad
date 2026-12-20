@@ -45,7 +45,9 @@ class _FileSize {
       for (final item in values) {
         total +=
             _bytes[item] ??= switch (item) {
-              Sheet page => _measure(page._json),
+              Sheet page => _measure(
+                (items) => page._json(items, expand: _exact),
+              ),
               SheetTemplate template => project(template.content),
               DrawingElement graphic when graphic.imageData.isNotEmpty =>
                 graphic.imageData.length +
@@ -72,6 +74,16 @@ class _FileSize {
     return switch (value) {
       // One UTF-16 code unit needs at most six bytes as a JSON escape.
       String text => 2 + 6 * text.length,
+      // Reserve fixed keys and numeric fields without encoding sheet metadata.
+      SizeMm _ => 96,
+      StructureContext s => 64 + _size(s.paths),
+      FrameChoice f =>
+        256 +
+            _size(f.templateId) +
+            f.titles.byType.values.fold<int>(0, (n, id) => n + 32 + _size(id)),
+      SheetDocument d => 32 + _size(d.name) + d.encodedLength,
+      MountingView m => 512 + _size(m.layoutId),
+      BomTableSpec r => 96 + _size(r.title) + _size(r.note),
       Map<Object?, Object?> map => map.entries.fold<int>(
         2,
         (n, e) => n + _size(e.key) + 2 + _size(e.value),

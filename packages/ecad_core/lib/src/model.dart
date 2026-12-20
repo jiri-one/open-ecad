@@ -718,7 +718,7 @@ class Sheet {
       _sameItems(wires, other.wires, (w) => w.toJson()) &&
       _sameItems(graphics, other.graphics, (g) => g.toJson());
 
-  Map<String, Object?> _metadata() => {
+  Map<String, Object?> _metadata({bool expand = true}) => {
     'id': id,
     'name': name,
     if (locked) 'locked': true,
@@ -726,24 +726,26 @@ class Sheet {
     if (sectionId.isNotEmpty) 'sectionId': sectionId,
     if (nameSource != SheetNameSource.custom) 'nameSource': nameSource.name,
     'number': number,
-    if (!structure.isEmpty) 'structure': structure.toJson(),
+    if (!structure.isEmpty)
+      'structure': expand ? structure.toJson() : structure,
     if (documentCode.isNotEmpty) 'documentCode': documentCode,
     'type': type.name,
     'width': width,
     'height': height,
-    'frame': frame.toJson(),
+    'frame': expand ? frame.toJson() : frame,
     'documentFields': documentFields,
-    if (document != null) 'document': document!.toJson(),
+    if (document != null) 'document': expand ? document!.toJson() : document,
     if (sourcePage != null) 'sourcePage': sourcePage,
-    'paperSizeMm': paperSizeMm.toJson(),
-    if (mountingView != null) 'mountingView': mountingView!.toJson(),
-    if (report != null) 'report': report!.toJson(),
+    'paperSizeMm': expand ? paperSizeMm.toJson() : paperSizeMm,
+    if (mountingView != null)
+      'mountingView': expand ? mountingView!.toJson() : mountingView,
+    if (report != null) 'report': expand ? report!.toJson() : report,
   };
 
   Map<String, Object?> toJson() => _json(_encodeItems);
 
-  Map<String, Object?> _json(_JsonItems items) => {
-    ..._metadata(),
+  Map<String, Object?> _json(_JsonItems items, {bool expand = true}) => {
+    ..._metadata(expand: expand),
     if (corners.isNotEmpty) 'corners': items(corners, (v) => v.toJson()),
     'continuations': items(continuations, (v) => v.toJson()),
     'devices': items(devices, (d) => d.toJson()),
