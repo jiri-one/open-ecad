@@ -244,7 +244,7 @@ void main() {
         '{broken',
       );
       await file(l10n.projectTemplates);
-      expect(find.text(l10n.invalidLocalProjectHeader), findsOneWidget);
+      expect(find.text(l10n.unreadableTemplate), findsOneWidget);
       expect(find.text(broken.sessionId), findsOneWidget);
       await tap(tester, find.text('Saved prototype'));
       await tap(tester, find.text(l10n.createFromTemplate));

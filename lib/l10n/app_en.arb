@@ -2853,6 +2853,7 @@
   "moveSheet": "Move sheet…",
   "moveSheetBefore": "Move before",
   "endOfSections": "End of section list",
+  "unreadableTemplate": "This project template could not be read.",
   "endOfSheets": "End of document",
   "sheetOrder": "Document order",
   "sheetStructureOrder": "Group by structure",

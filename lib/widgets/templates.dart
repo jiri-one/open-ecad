@@ -276,7 +276,7 @@ Future<void> projectTemplatesDialog(
                     for (final id in unreadable)
                       ListTile(
                         leading: const Icon(Icons.warning_amber),
-                        title: Text(l10n.invalidLocalProjectHeader),
+                        title: Text(l10n.unreadableTemplate),
                         subtitle: SelectableText(id),
                       ),
                   ],

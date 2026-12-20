@@ -614,9 +614,7 @@ class ProjectPersistence {
       try {
         final summary = await loadProjectSummary(id);
         if (summary != null) entries.add(summary);
-      } on FormatException {
-        onUnreadable?.call(id);
-      } on EcadException {
+      } on Exception {
         onUnreadable?.call(id);
       }
     }

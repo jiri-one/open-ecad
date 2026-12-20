@@ -1332,6 +1332,7 @@
   "moveSheet": "Přesunout list…",
   "moveSheetBefore": "Přesunout před",
   "endOfSections": "Na konec seznamu sekcí",
+  "unreadableTemplate": "Tuto šablonu projektu se nepodařilo načíst.",
   "endOfSheets": "Konec dokumentu",
   "sheetOrder": "Pořadí dokumentu",
   "sheetStructureOrder": "Seskupit podle struktury",
