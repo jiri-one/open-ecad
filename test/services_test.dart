@@ -30,7 +30,7 @@ void main() {
       );
       expect(proposal.supported, isTrue, reason: proposal.message);
       expect(proposal.source, AssistantSource.localParser);
-      expect(proposal.commands, hasLength(14));
+      expect(proposal.commands, hasLength(20));
       expect(proposal.baseRevision, project.revision);
       final preview = proposal.preview(project);
       expect(
@@ -39,7 +39,7 @@ void main() {
       );
       expect(
         preview.pages.first.wires.length,
-        project.pages.first.wires.length + 4,
+        project.pages.first.wires.length + 10,
       );
       expect(
         preview
@@ -57,6 +57,35 @@ void main() {
         ),
         isEmpty,
       );
+      final added =
+          preview.pages.first.devices
+              .skip(project.pages.first.devices.length)
+              .toList();
+      expect(added.map((d) => d.kind), [
+        DeviceKind.trafo3,
+        DeviceKind.threePoleBreaker,
+        DeviceKind.main3,
+        DeviceKind.motor,
+      ]);
+      final branch = preview.pages.first.wires.skip(
+        project.pages.first.wires.length,
+      );
+      for (final wire in branch.take(9)) {
+        final a = wire.from as TerminalRef;
+        final b = wire.to as TerminalRef;
+        final start = worldPortPosition(
+          preview.pages.first.deviceById(a.deviceId)!,
+          a.portId,
+        );
+        final end = worldPortPosition(
+          preview.pages.first.deviceById(b.deviceId)!,
+          b.portId,
+        );
+        expect(start.x, end.x);
+        expect(start.y, lessThan(end.y));
+      }
+      expect((branch.last.from as TerminalRef).portId, 'pe');
+      expect(branch.last.to, isA<ContinuationRef>());
       expect(jsonEncode(project.toJson()), original);
       final engine = ProjectEngine(project);
       engine.execute(
@@ -678,7 +707,7 @@ void main() {
               Wire(
                 id: 'broken_wire',
                 from: const TerminalRef(deviceId: 'missing', portId: 'out'),
-                to: const TerminalRef(deviceId: 'dev_motor', portId: 'in'),
+                to: const TerminalRef(deviceId: 'dev_motor', portId: 'u1'),
               ),
             ],
           ),

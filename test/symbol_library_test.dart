@@ -380,6 +380,14 @@ void main() {
     final assistant = AssistantService();
     for (final (prompt, kind, designation) in [
       ('Přidej pojistku F3', DeviceKind.fuse, 'F3'),
+      ('Přidej čtyřpólový jistič', DeviceKind.cb4, null),
+      ('Vlož přepínací kontakt', DeviceKind.contactChangeover, null),
+      ('Vlož proudový chránič', DeviceKind.rcd2, null),
+      ('Vlož motorový spouštěč', DeviceKind.mps3, null),
+      ('Přidej cívku relé', DeviceKind.coil, null),
+      ('Přidej rozpínací tlačítko', DeviceKind.pushbuttonNc, null),
+      ('Vlož RCBO 3P+N', DeviceKind.rcbo3n, null),
+      ('Vlož rezistor R3', DeviceKind.res, 'R3'),
       ('Vlož rozpínací kontakt', DeviceKind.contactNc, null),
       ('Přidej spínací kontakt', DeviceKind.contactNo, null),
       ('Přidej tlačítko S5', DeviceKind.pushbuttonNo, 'S5'),
@@ -419,10 +427,93 @@ void main() {
     }
   });
 
+  test(
+    'a renamed PLC address stays inside the same symbol in both renderers',
+    () {
+      final seed = createBuiltinComponent(
+        componentId: 'c',
+        deviceId: 'd',
+        kind: DeviceKind.plcIn,
+        designation: '-A1',
+        position: const Vec2(200, 200),
+      );
+      final electrical = seed.component.electrical!;
+      final project = EcadProject(
+        id: 'p',
+        name: 'PLC',
+        components: [
+          seed.component.copyWith(
+            electrical: electrical.copyWith(
+              terminals: [
+                electrical.terminals.single.copyWith(designation: 'I11.2'),
+              ],
+            ),
+          ),
+        ],
+        pages: [
+          Sheet(id: 's', name: 'PLC', number: '1', devices: [seed.device]),
+        ],
+      );
+      final text =
+          ProjectResolver(
+            project,
+          ).builtinGraphics(seed.device).whereType<SymbolText>().single;
+      expect(text.text, 'I11.2');
+      expect(
+        text.size * text.text.length,
+        lessThanOrEqualTo(geometryFor(seed.device).width),
+      );
+      final svg = ProjectExportService().svg(project);
+      expect(svg, isNot(contains('>I0.0</text>')));
+      expect(svg, contains('>I11.2</text></g>'));
+    },
+  );
+
+  test('every Czech name selects its physical or logical symbol', () {
+    final assistant = AssistantService();
+    final project = EcadProject(
+      id: 'p',
+      name: 'IEC',
+      pages: [Sheet(id: 's', name: 'IEC', number: '1')],
+    );
+    for (final d in SymbolCatalog.definitions) {
+      final proposal = assistant.propose(
+        'Vlož ${d.label}',
+        project: project,
+        sheetId: 's',
+        insertionPoint: const Vec2(213, 302),
+      );
+      expect(
+        proposal.supported,
+        isTrue,
+        reason: '${d.kind.key} ${proposal.message}',
+      );
+      final preview = proposal.preview(project);
+      if (d.isLogical) {
+        expect(preview.components, isEmpty);
+        final marker = preview.pages.single.continuations.single;
+        expect(marker.glyph, d.glyph);
+        expect(preview.continuationLinks.single.label, d.defaultLabel);
+        expect(marker.position, const Vec2(210, 300));
+      } else {
+        final device = preview.pages.single.devices.single;
+        expect(device.kind, d.kind, reason: d.kind.key);
+        expect(device.position, const Vec2(210, 300), reason: d.kind.key);
+        expect(preview.components.single.terminal != null, d.isTerminal);
+      }
+    }
+  });
+
   test('model proposals may use every kind from the request schema', () async {
     List<Object?>? offered;
     final client = MockClient((request) async {
       final dynamic body = jsonDecode(request.body);
+      final dynamic context = jsonDecode(
+        body['messages'][1]['content'] as String,
+      );
+      expect(context['symbols'], {
+        for (final d in SymbolCatalog.definitions) d.kind.name: d.label,
+      });
       offered =
           body['format']['properties']['actions']['items']['anyOf'][0]['properties']['kind']['enum']
               as List<Object?>;
