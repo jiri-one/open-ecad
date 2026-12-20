@@ -40,6 +40,68 @@ EcadProject _project() {
 }
 
 void main() {
+  test('main occurrence follows priority, function order and device ID', () {
+    final demo = DemoProject.create();
+    final coil = demo.pages.first.devices.single;
+    final second = demo.pages[1];
+    final earlier = coil.copyWith(
+      id: 'another_coil',
+      position: const Vec2(700, 500),
+    );
+
+    void check(EcadProject project, String expected) {
+      final resolver = ProjectResolver(project);
+      final queries = ProjectQueries(project);
+      expect(resolver.mainOccurrence(coil.componentId)!.device.id, expected);
+      expect(
+        queries
+            .occurrences(coil.componentId)
+            .items
+            .singleWhere((o) => o.isMain)
+            .deviceId,
+        expected,
+      );
+      expect(
+        queries
+            .crossReferences('dev_contact')
+            .items
+            .singleWhere((o) => o.isMain)
+            .deviceId,
+        expected,
+      );
+    }
+
+    check(demo, coil.id);
+    check(demo.copyWith(pages: demo.pages.reversed.toList()), coil.id);
+    for (final reverse in [true, false]) {
+      EcadProject withCopy({bool explicit = false}) {
+        final devices = [
+          for (final d in second.devices)
+            d.copyWith(
+              isMainFunction: explicit && d.mode == OccurrenceMode.reference,
+            ),
+          second.devices.first.copyWith(
+            id: 'a_contact',
+            position: const Vec2(500, 300),
+          ),
+          earlier,
+        ];
+        return demo.copyWith(
+          pages: [
+            second.copyWith(
+              devices: reverse ? devices.reversed.toList() : devices,
+            ),
+            demo.pages.first,
+            ...demo.pages.skip(2),
+          ],
+        );
+      }
+
+      check(withCopy(), earlier.id);
+      check(withCopy(explicit: true), 'dev_reference');
+    }
+  });
+
   test(
     'main function is unique, serializable and changed in one undo step',
     () {

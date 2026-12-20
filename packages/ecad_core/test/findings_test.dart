@@ -81,6 +81,105 @@ EcadProject _repeated() {
 }
 
 void main() {
+  test('findings follow sheet order and stable keys within each sheet', () {
+    final demo = DemoProject.create();
+    final sheet = demo.pages.first;
+    final wire = sheet.wires.single;
+    final coil = sheet.devices.single;
+    final copies = sheet.copyWith(
+      wires: [
+        wire,
+        wire.copyWith(id: 'copy_b', from: wire.to, to: wire.from),
+        wire.copyWith(id: 'copy_a'),
+      ],
+      devices: [
+        coil,
+        coil.copyWith(id: 'second', position: const Vec2(400, 310)),
+        coil.copyWith(id: 'another', position: const Vec2(600, 310)),
+      ],
+      continuations: [
+        ...sheet.continuations,
+        for (final id in ['z', 'a'])
+          ContinuationMarker(
+            id: id,
+            linkId: 'link_signal',
+            position: const Vec2(930, 560),
+          ),
+      ],
+    );
+    final original = demo.copyWith(pages: [copies, ...demo.pages.skip(1)]);
+    final shuffled = original.copyWith(
+      pages: [
+        copies.copyWith(
+          devices: copies.devices.reversed.toList(),
+          continuations: copies.continuations.reversed.toList(),
+          wires: copies.wires.reversed.toList(),
+        ),
+        ...demo.pages.skip(1),
+      ],
+    );
+    final before = ProjectFindings(original), after = ProjectFindings(shuffled);
+    expect(before.isValid, isTrue);
+    expect(
+      after.diagnostics.map((d) => d.toJson()),
+      before.diagnostics.map((d) => d.toJson()),
+    );
+    expect(after.items.map((f) => f.key), before.items.map((f) => f.key));
+    expect(after.changesSince(before).persisting, after.items);
+    final diagnostics = after.diagnostics.where((d) => d.sheetId == sheet.id);
+    final findings = after.items.where((f) => f.sheetId == sheet.id);
+    expect(diagnostics.map((d) => d.code), findings.map((f) => f.key.code));
+    final codes = findings.map((f) => f.key.code).toList();
+    expect(codes, [...codes]..sort());
+    final queries = ProjectQueries(shuffled);
+    final duplicates = queries.findings(code: 'duplicate_connection').items;
+    expect(duplicates.map((f) => f.wireId), ['copy_b', 'wire_coil']);
+    expect(duplicates.first.key, duplicates.last.key);
+    expect(
+      queries
+          .findings(
+            code: 'duplicate_connection',
+            window: const QueryWindow(offset: 1, limit: 1),
+          )
+          .items
+          .single,
+      duplicates.last,
+    );
+    expect(
+      queries
+          .findings(code: 'repeated_wiring_terminal')
+          .items
+          .map((f) => f.deviceId),
+      ['dev_coil', 'second', 'dev_coil', 'second'],
+    );
+    expect(
+      queries
+          .findings(code: 'unconnected_port', sheetId: sheet.id)
+          .items
+          .single
+          .deviceId,
+      'another',
+    );
+    expect(
+      queries
+          .findings(code: 'unconnected_continuation')
+          .items
+          .map((f) => f.key.markerId),
+      ['a', 'marker_pe', 'z'],
+    );
+    for (final p in [
+      original,
+      original.copyWith(pages: original.pages.reversed.toList()),
+    ]) {
+      expect(
+        ProjectFindings(
+          p,
+        ).items.map((f) => f.sheetId).nonNulls.toSet().toList(),
+        p.pages.where((s) => s.devices.isNotEmpty).map((s) => s.id),
+      );
+    }
+  });
+
   test('renamed and moved terminals survive a change of diagnostic order', () {
     final device = syntheticDevice(
       id: 'relay',

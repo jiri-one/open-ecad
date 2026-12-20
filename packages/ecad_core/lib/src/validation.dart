@@ -81,6 +81,7 @@ class _Validation {
   final ProjectResolver resolver;
   final diagnostics = <Diagnostic>[];
   final ids = <String>{};
+  final _warningKeys = <Diagnostic, String>{};
 
   void add(
     String code,
@@ -96,6 +97,7 @@ class _Validation {
     String? graphicId,
     String? markerId,
     String? layoutId,
+    String? orderKey,
   }) {
     diagnostics.add(
       Diagnostic(
@@ -115,6 +117,27 @@ class _Validation {
         layoutId: layoutId,
       ),
     );
+    if (orderKey != null) _warningKeys[diagnostics.last] = orderKey;
+  }
+
+  void _orderWarnings() {
+    final sheets = {for (final (i, s) in project.pages.indexed) s.id: i};
+    String key(Diagnostic d) =>
+        _warningKeys[d] ??
+        d.wireId ??
+        d.markerId ??
+        d.componentId ??
+        d.articleId ??
+        d.layoutId ??
+        '';
+    diagnostics.sort((a, b) {
+      final sheet = (sheets[a.sheetId] ?? -1).compareTo(
+        sheets[b.sheetId] ?? -1,
+      );
+      if (sheet != 0) return sheet;
+      final code = a.code.compareTo(b.code);
+      return code != 0 ? code : key(a).compareTo(key(b));
+    });
   }
 
   void id(String value) {
@@ -339,8 +362,10 @@ class _Validation {
       }
     }
     if (includeConnectivityWarnings &&
-        !diagnostics.any((d) => d.severity == DiagnosticSeverity.error))
+        !diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
       connectivityWarnings();
+      _orderWarnings();
+    }
     return List.unmodifiable(diagnostics);
   }
 
@@ -776,7 +801,7 @@ class _Validation {
     }
     final deviceMap = {for (final d in s.devices) d.id: d};
     final markerMap = {for (final m in s.continuations) m.id: m};
-    final connections = <(WireEndpoint, WireEndpoint)>{};
+    final connections = <(WireEndpoint, WireEndpoint), String>{};
     for (final w in s.wires) {
       id(w.id);
       if (w.waypoints.length > ProjectLimits.maxWaypoints ||
@@ -832,15 +857,26 @@ class _Validation {
               );
         }
       }
-      if (connections.contains((w.from, w.to)) ||
-          connections.contains((w.to, w.from)))
-        add(
-          'duplicate_connection',
-          Msg.twoWiresConnectTheSameEndpoints,
-          warning: true,
-          wireId: w.id,
-        );
-      connections.add((w.from, w.to));
+      final ends = w.orderedEnds;
+      final retained = connections[ends];
+      if (retained == null) {
+        connections[ends] = w.id;
+        continue;
+      }
+      var duplicate = w.id;
+      if (w.id.compareTo(retained) < 0) {
+        connections[ends] = w.id;
+        duplicate = retained;
+      }
+      add(
+        'duplicate_connection',
+        Msg.twoWiresConnectTheSameEndpoints,
+        warning: true,
+        sheetId: s.id,
+        wireId: duplicate,
+        orderKey:
+            '${ends.$1.orderKey}\u0000${ends.$2.orderKey}\u0000$duplicate',
+      );
     }
   }
 
@@ -941,7 +977,14 @@ class _Validation {
     final used = {
       for (final wire in index.wires) ...[wire.from, wire.to],
     };
-    final seen = <ElectricalNode>{};
+    final firstDevice = <ElectricalNode, String>{};
+    for (final MapEntry(key: ref, value: node) in index.portNodes.entries) {
+      if (ref is! TerminalRef) continue;
+      final first = firstDevice[node];
+      if (first == null || ref.deviceId.compareTo(first) < 0) {
+        firstDevice[node] = ref.deviceId;
+      }
+    }
     final markersByLink = <String, int>{};
     for (final sheet in project.pages) {
       for (final marker in sheet.continuations) {
@@ -980,27 +1023,25 @@ class _Validation {
         (d) => d.mode == OccurrenceMode.wiring,
       )) {
         final deviceNodes = <ElectricalNode>{};
-        for (final port in resolver.ports(device)) {
+        final ports =
+            resolver.ports(device).toList()
+              ..sort((a, b) => a.ref.portId.compareTo(b.ref.portId));
+        for (final port in ports) {
           if (!deviceNodes.add(port.node)) continue;
-          if (!seen.add(port.node)) {
-            add(
-              'repeated_wiring_terminal',
-              Msg.aTerminalHasMultipleWiringOccurrences,
-              warning: true,
-              sheetId: sheet.id,
-              deviceId: device.id,
-              portLabel: port.label,
-            );
-          } else if (!index.wiredNodes.contains(port.node)) {
-            add(
-              'unconnected_port',
-              Msg.terminalIsUnconnected(port.label),
-              warning: true,
-              sheetId: sheet.id,
-              deviceId: device.id,
-              portLabel: port.label,
-            );
-          }
+          final repeated = firstDevice[port.node] != device.id;
+          if (!repeated && index.wiredNodes.contains(port.node)) continue;
+          add(
+            repeated ? 'repeated_wiring_terminal' : 'unconnected_port',
+            repeated
+                ? Msg.aTerminalHasMultipleWiringOccurrences
+                : Msg.terminalIsUnconnected(port.label),
+            warning: true,
+            sheetId: sheet.id,
+            deviceId: device.id,
+            portLabel: port.label,
+            orderKey:
+                '${device.componentId}\u0000${port.node.terminalId}\u0000${device.id}',
+          );
         }
       }
       for (final marker in sheet.continuations) {

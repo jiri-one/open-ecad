@@ -264,15 +264,29 @@ class ProjectResolver {
     return result;
   }();
 
-  late final Map<String, DeviceOccurrence> _mainOccurrences = {
-    for (final entry in _occurrences.entries)
-      entry.key:
-          entry.value.where((o) => o.device.isMainFunction).firstOrNull ??
-          entry.value
-              .where((o) => o.device.mode == OccurrenceMode.wiring)
-              .firstOrNull ??
-          entry.value.first,
-  };
+  late final _mainOccurrences = _occurrences.map((id, occurrences) {
+    if (occurrences.length == 1) return MapEntry(id, occurrences.single);
+    final functions = components[id]?.electrical?.functions ?? const [];
+    final order = {for (final (i, f) in functions.indexed) f.id: i};
+    int rank(Device device) {
+      if (device.isMainFunction) return 0;
+      return device.mode == OccurrenceMode.wiring ? 1 : 2;
+    }
+
+    int compare(Device a, Device b) {
+      final priority = rank(a).compareTo(rank(b));
+      if (priority != 0) return priority;
+      final function = (order[a.functionId] ?? functions.length).compareTo(
+        order[b.functionId] ?? functions.length,
+      );
+      return function != 0 ? function : a.id.compareTo(b.id);
+    }
+
+    final main = occurrences.reduce(
+      (a, b) => compare(a.device, b.device) <= 0 ? a : b,
+    );
+    return MapEntry(id, main);
+  });
 
   DeviceOccurrence? mainOccurrence(String componentId) =>
       _mainOccurrences[componentId];
