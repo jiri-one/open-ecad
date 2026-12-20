@@ -58,6 +58,101 @@ Matcher _fails(String code) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
 
 void main() {
+  test('reserved neutral pairs must coincide in both directions', () {
+    for (final (source, target) in [
+      (DeviceKind.rcbo3n, DeviceKind.rcbo4),
+      (DeviceKind.rcbo4, DeviceKind.rcbo3n),
+      (DeviceKind.rcbo1n, DeviceKind.rcbo2),
+    ]) {
+      final p = _pair(kind: source);
+      final choices = symbolReplacements(p.pages.single, ['a', 'b']);
+      expect(choices.map((d) => d.kind), isNot(contains(target)));
+      final list = ProjectReadTools(p).call('list_symbol_replacements', {
+        'sheetId': 's',
+        'deviceIds': ['a', 'b'],
+        'limit': 50,
+      });
+      expect(jsonEncode(list), isNot(contains('"kind":"${target.name}"')));
+      final engine = ProjectEngine(p);
+      expect(
+        () => engine.execute([
+          ReplaceSymbols('s', ['a', 'b'], target),
+        ]),
+        _fails('incompatible_symbol'),
+      );
+      expect(engine.project, same(p));
+    }
+  });
+
+  for (final corner in [false, true]) {
+    test(
+      'new collision with a ${corner ? "corner" : "marker"} rolls back the batch',
+      () {
+        final p = _pair();
+        final project = p.copyWith(
+          continuationLinks: const [
+            ContinuationLink(id: 'link', label: 'SIGNAL'),
+          ],
+          pages: [
+            p.pages.single.copyWith(
+              devices: [p.pages.single.devices.first],
+              continuations: [
+                if (!corner)
+                  const ContinuationMarker(
+                    id: 'm',
+                    linkId: 'link',
+                    position: Vec2(210, 130),
+                    direction: PortSide.top,
+                  ),
+              ],
+              corners: [
+                if (corner)
+                  const ConnectionCorner(
+                    id: 'k',
+                    position: Vec2(220, 130),
+                    orientation: CornerOrientation.bottomRight,
+                  ),
+              ],
+            ),
+          ],
+        );
+        final engine =
+            ProjectEngine(project)
+              ..execute([const RenameProject('Saved')])
+              ..undo();
+        final before = engine.project;
+        expect(
+          () => engine.execute([
+            const RenameProject('Uncommitted'),
+            ReplaceSymbols('s', ['a'], DeviceKind.motor1TwoLeads),
+          ]),
+          _fails(corner ? 'ambiguous_port' : 'symbol_overlap'),
+        );
+        expect(engine.project, same(before));
+        expect(engine.canUndo, isFalse);
+        expect(engine.canRedo, isTrue);
+      },
+    );
+  }
+
+  test(
+    'a wire connected before replacement keeps its explicit endpoints through a batch',
+    () {
+      final p = _pair(manual: true);
+      final project = p.copyWith(pages: [p.pages.single.copyWith(wires: [])]);
+      final engine = ProjectEngine(project)..execute([
+        AddWire('s', p.pages.single.wires.single),
+        ReplaceSymbols('s', ['b'], DeviceKind.lamp),
+      ]);
+      final wire = engine.project.pages.single.wires.single;
+      expect(wire.to, const TerminalRef(deviceId: 'b', portId: 'in'));
+      expect(wire.waypoints, p.pages.single.wires.single.waypoints);
+      expect(engine.undo(), isTrue);
+      expect(engine.project.pages.single.wires, isEmpty);
+      expect(engine.canUndo, isFalse);
+    },
+  );
+
   test(
     'compatible choices use the full selection and exclude unsupported targets',
     () {
@@ -429,8 +524,31 @@ void main() {
           project,
         ).where((e) => e.code == 'missing_symbol').single;
     expect(error.componentId, 'ca');
+    expect(
+      error.functionId,
+      json['components'][0]['electrical']['functions'][0]['id'],
+    );
+    expect(error.toJson()['functionId'], error.functionId);
     expect(error.parameters['key'], 'unlisted');
     expect(() => ProjectEngine(project), _fails('missing_symbol'));
+    final functions = json['components'][0]['electrical']['functions'] as List;
+    functions.add({...functions.first as Map, 'id': 'another'});
+    final damaged = EcadProject.fromJson(json);
+    final diagnostics = validateProject(
+      damaged,
+    ).where((d) => d.code == 'missing_symbol');
+    expect(diagnostics.map((d) => d.functionId), [error.functionId, 'another']);
+    final inspection = ProjectEngine(damaged, allowMissingSymbols: true);
+    expect(inspection.readOnly, isTrue);
+    expect(
+      () => inspection.execute([const RenameProject('Rejected')]),
+      _fails('missing_symbol'),
+    );
+    expect(
+      () =>
+          ProjectEngine(damaged.copyWith(name: ''), allowMissingSymbols: true),
+      throwsA(isA<EcadException>()),
+    );
   });
   test(
     'command input accepts a compatible target but rejects arbitrary scale',
@@ -441,7 +559,19 @@ void main() {
         'ids': ['a'],
         'kind': 'lamp',
       };
+      expect(() => decodeCommands([input]), throwsA(isA<EcadException>()));
+      input['wirePrefix'] = 'routed';
       final command = decodeCommands([input]).single;
+      final batch = [
+        {...input, 'kind': 'motor1TwoLeads'},
+      ];
+      final first = replay(_pair(), decodeCommands(batch));
+      expect(first.pages.single.wires.single.id, startsWith('routed-'));
+      final base = _pair();
+      expect(
+        replay(base, decodeCommands(batch)).toJson(),
+        replay(base, decodeCommands(batch)).toJson(),
+      );
       expect(
         replay(_pair(), [command]).pages.single.devices.first.kind,
         DeviceKind.lamp,

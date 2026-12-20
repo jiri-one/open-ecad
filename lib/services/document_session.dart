@@ -18,7 +18,7 @@ enum DocumentIoResult {
 
 class DocumentSession {
   DocumentSession(EcadProject project, {required this.persistence})
-    : _engine = ProjectEngine(project),
+    : _engine = ProjectEngine(project, allowMissingSymbols: true),
       _savedRevision = project.revision;
 
   final ProjectPersistence persistence;

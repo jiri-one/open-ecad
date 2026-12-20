@@ -5,12 +5,21 @@ import 'commands.dart';
 import 'model.dart';
 import 'routing.dart';
 
+String? _reservedPoint(PortDefinition port) => switch (port.label) {
+  'N' || "N'" || 'PE' || 'PEN' => port.label,
+  _ => null,
+};
+
 bool _compatible(SymbolDefinition old, SymbolDefinition next) =>
     !old.isLogical &&
     !next.isLogical &&
     old.kind != DeviceKind.terminal &&
     next.kind != DeviceKind.terminal &&
     old.ports.length == next.ports.length &&
+    old.ports.indexed.every(
+      (entry) =>
+          _reservedPoint(entry.$2) == _reservedPoint(next.ports[entry.$1]),
+    ) &&
     old.isTerminal == next.isTerminal &&
     old.isFeedthrough == next.isFeedthrough;
 
@@ -51,6 +60,7 @@ Sheet replaceSymbols(
   Sheet sheet,
   ReplaceSymbols command,
   Map<String, Map<String, String>> history,
+  Map<String, Wire> explicitWires,
 ) {
   final ids = command.ids.toSet();
   final target = definitionFor(command.kind);
@@ -123,6 +133,11 @@ Sheet replaceSymbols(
   }
 
   final wires = sheet.wires.map(reconnect).toList();
+  for (final (i, wire) in sheet.wires.indexed) {
+    if (explicitWires[wire.id]?.joins(wire.from, wire.to) == true) {
+      explicitWires[wire.id] = wires[i];
+    }
+  }
   var result = sheet.copyWith(devices: devices, wires: wires);
   final expected = AutoConnect.automaticWires(sheet).map(reconnect).toList();
   final derived =

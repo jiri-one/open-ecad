@@ -113,7 +113,8 @@ class EditorController extends ChangeNotifier {
     );
     activeSheetId = project.pages.first.id;
     showGrid = project.pages.first.sourcePage == null;
-    if (!_persistable) _saveState = _SaveState.noChanges;
+    if (!_persistable || readOnly) _saveState = _SaveState.noChanges;
+    diagnosticsVisible = readOnly;
   }
 
   static EcadProject _emptyProject() => EcadProject(
@@ -138,7 +139,8 @@ class EditorController extends ChangeNotifier {
   bool _initializing = false;
   bool _startupFailed = false;
   Object? lastOpenError;
-  bool get canRememberStartup => !_startupFailed;
+  bool get canRememberStartup => !_startupFailed && !readOnly;
+  bool get readOnly => _engine.readOnly;
   bool get initializing => _initializing;
   _SaveIssue? _autosaveFailure;
   _SaveIssue? _checkpointFailure;
@@ -275,6 +277,7 @@ class EditorController extends ChangeNotifier {
   bool get canRedo => _engine.canRedo;
   bool get dirty => _session.dirty;
   bool get changesSaved =>
+      readOnly ||
       !_persistable ||
       (identical(_autosavedProject, project) && autosaveError == null);
   bool get proposalIsCurrent =>
@@ -1937,7 +1940,7 @@ class EditorController extends ChangeNotifier {
     cancelClipboardPreview();
     _autosaving = null;
     _autosavedProject = null;
-    _saveState = _SaveState.saving;
+    _saveState = readOnly ? _SaveState.noChanges : _SaveState.saving;
     _requestId++;
     activeSheetId = project.pages.first.id;
     _terminalStripId = null;
@@ -1953,7 +1956,7 @@ class EditorController extends ChangeNotifier {
     showingProposal = false;
     conversation.clear();
     findings.update(project, reset: true);
-    diagnosticsVisible = false;
+    diagnosticsVisible = readOnly;
     busy = false;
   }
 

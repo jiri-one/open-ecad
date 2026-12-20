@@ -19,6 +19,7 @@ class Diagnostic {
     this.position,
     this.graphicId,
     this.componentId,
+    this.functionId,
     this.articleId,
     this.markerId,
     this.layoutId,
@@ -44,6 +45,7 @@ class Diagnostic {
   final Vec2? position;
   final String? graphicId;
   final String? componentId;
+  final String? functionId;
   final String? articleId;
   final String? markerId;
   final String? layoutId;
@@ -61,6 +63,7 @@ class Diagnostic {
     if (position != null) 'position': position!.toJson(),
     if (graphicId != null) 'graphicId': graphicId,
     if (componentId != null) 'componentId': componentId,
+    if (functionId != null) 'functionId': functionId,
     if (articleId != null) 'articleId': articleId,
     if (markerId != null) 'markerId': markerId,
     if (layoutId != null) 'layoutId': layoutId,
@@ -117,6 +120,7 @@ class _Validation {
     String? deviceId,
     String? portLabel,
     String? componentId,
+    String? functionId,
     String? articleId,
     String? wireId,
     Vec2? position,
@@ -135,6 +139,7 @@ class _Validation {
         deviceId: deviceId,
         portLabel: portLabel,
         componentId: componentId,
+        functionId: functionId,
         articleId: articleId,
         wireId: wireId,
         position: position,
@@ -604,6 +609,7 @@ class _Validation {
         add(
           'missing_symbol',
           Msg.missingCatalogSymbol(missing),
+          functionId: function.id,
           componentId: c.id,
         );
       }
@@ -1201,8 +1207,23 @@ class _SheetWiring {
   final used = <WireEndpoint>{};
 }
 
-/// Throws only for structural errors; editorial/connectivity warnings remain
-/// valid work-in-progress documents.
+bool requiresSymbolRepair(EcadProject project) {
+  try {
+    requireValidProject(project);
+    return false;
+  } on EcadException catch (error) {
+    if (error.code != 'missing_symbol' ||
+        validateProject(project).any(
+          (d) =>
+              d.severity == DiagnosticSeverity.error &&
+              d.code != 'missing_symbol',
+        )) {
+      rethrow;
+    }
+    return true;
+  }
+}
+
 void requireValidProject(EcadProject project) {
   if (_validated[project] != null) return;
   var diagnostics = _projectDiagnostics[project];

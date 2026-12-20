@@ -191,6 +191,7 @@ final _diagnostic = _object(
     'position': _point,
     'graphicId': _string,
     'componentId': _string,
+    'functionId': _string,
     'articleId': _string,
     'markerId': _string,
     'layoutId': _string,

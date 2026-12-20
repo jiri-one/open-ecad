@@ -21,7 +21,7 @@ LocalizedText diagnosticLabel(EcadProject project, Diagnostic diagnostic) {
     diagnostic.text,
     [if (subject != null && subject.isNotEmpty) subject],
     page,
-    diagnostic.deviceId,
+    diagnostic.deviceId ?? diagnostic.functionId,
     diagnostic.portLabel,
   );
 }
@@ -42,7 +42,11 @@ LocalizedText findingLabel(ProjectResolver resolver, ProjectFinding finding) {
   ];
   final sheet = resolver.sheets[finding.sheetId];
   final page = sheet == null ? null : fullPageDesignation(sheet);
-  final id = finding.deviceId ?? finding.wireId ?? key.markerId;
+  final id =
+      finding.deviceId ??
+      finding.wireId ??
+      key.markerId ??
+      (key.code == 'missing_symbol' ? key.relatedId : null);
   final terminal =
       component?.electrical?.terminalById(key.terminalId ?? '')?.designation;
   return _label(finding.text, subjects, page, id, terminal);

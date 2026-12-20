@@ -820,6 +820,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     if (command == null || ModalRoute.isCurrentOf(context) == false) {
       return KeyEventResult.ignored;
     }
+    if (app.readOnly && command != EditorCommand.openProject) {
+      return KeyEventResult.ignored;
+    }
     if (_editingText) {
       final keyboard = HardwareKeyboard.instance;
       // Native text editing keeps its standard chords even after remapping.
@@ -964,7 +967,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                             if (mounted) _resizingPanels.value = active;
                           },
                           showProject: showProject,
-                          showInspector: showAssistant,
+                          showInspector: showAssistant && !app.readOnly,
                           project: ProjectPanel(
                             controller: app,
                             workspace: workspace,
@@ -980,7 +983,25 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                   children: [
                                     Positioned.fill(
                                       child:
-                                          workspace.activeTab == null
+                                          app.readOnly
+                                              ? Center(
+                                                child: Column(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Text(
+                                                      l10n.missingSymbolsReadOnly,
+                                                    ),
+                                                    TextButton(
+                                                      onPressed: app.validate,
+                                                      child: Text(
+                                                        l10n.validateProject,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              )
+                                              : workspace.activeTab == null
                                               ? Center(
                                                 child: Text(
                                                   l10n.openASheetFromTheProjectTree,
@@ -1355,6 +1376,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         }
       });
     }
+    if (app.readOnly) {
+      return SizedBox(
+        height: interfaceRowHeight(context),
+        child: Row(
+          children: [
+            _fileMenu(),
+            Expanded(child: _sheetTabs(c)),
+            _settingsMenu(),
+            const DesktopWindowControls(),
+          ],
+        ),
+      );
+    }
     return Container(
       key: const ValueKey('workspace-command-bar'),
       height: interfaceRowHeight(context),
@@ -1531,7 +1565,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           ),
           PopupMenuItem(
             value: 'copyProject',
-            enabled: !app.ioBusy,
+            enabled: !app.ioBusy && !app.readOnly,
             child: Text(
               actionLabel(
                 l10n.createProjectCopy,
@@ -1544,27 +1578,29 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               value: 'useLocal',
               child: Text(l10n.continueWithLocalProject),
             ),
-          PopupMenuItem(value: 'rename', child: Text(l10n.renameProject)),
+          if (!app.readOnly)
+            PopupMenuItem(value: 'rename', child: Text(l10n.renameProject)),
           PopupMenuItem(value: 'close', child: Text(l10n.closeActiveProject)),
           const PopupMenuDivider(),
           PopupMenuItem(
             value: 'pdf',
-            enabled: !app.ioBusy,
+            enabled: !app.ioBusy && !app.readOnly,
             child: Text(l10n.exportAllSheetsToPdf),
           ),
           PopupMenuItem(
             value: 'svg',
-            enabled: !app.ioBusy,
+            enabled: !app.ioBusy && !app.readOnly,
             child: Text(l10n.exportCurrentSheetToSvgLabel),
           ),
           const PopupMenuDivider(),
           PopupMenuItem(value: 'validate', child: Text(l10n.validateProject)),
-          PopupMenuItem(
-            value: 'commands',
-            child: Text(
-              actionLabel(l10n.commandsLabel, EditorCommand.commandPalette),
+          if (!app.readOnly)
+            PopupMenuItem(
+              value: 'commands',
+              child: Text(
+                actionLabel(l10n.commandsLabel, EditorCommand.commandPalette),
+              ),
             ),
-          ),
           PopupMenuItem(value: 'demo', child: Text(l10n.openExampleProject)),
         ],
     child: const SizedBox(
@@ -2225,7 +2261,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             style: const TextStyle(fontSize: 12),
           ),
         ),
-        if (!compact) ...[
+        if (!compact && !app.readOnly) ...[
           const SizedBox(width: 12),
           Text(
             app.sheet.graphics.isEmpty

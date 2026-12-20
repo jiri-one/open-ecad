@@ -190,10 +190,7 @@ sealed class EcadCommand {
             max: ProjectLimits.maxDevices,
           ).map((id) => jsonString({'id': id}, 'id', max: 128)),
           jsonEnum(map, 'kind', DeviceKind.values),
-          wirePrefix:
-              map.containsKey('wirePrefix')
-                  ? jsonString(map, 'wirePrefix', max: 100)
-                  : null,
+          wirePrefix: jsonString(map, 'wirePrefix', max: 100),
         );
       case 'mirrorDevices':
         fields({'sheetId', 'ids'});

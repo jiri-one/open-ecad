@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+import 'dart:convert';
+
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/project_persistence.dart';
+import 'package:open_ecad/widgets/project_panel.dart';
 import 'package:open_ecad/widgets/properties_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -60,8 +64,71 @@ Future<void> _pick(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+class _MissingSymbolFile extends ContinuationMemoryPersistence {
+  @override
+  Future<LoadedProject> loadPath(String path) async {
+    final json = jsonDecode(jsonEncode(continuationProject().toJson()));
+    json['pages'][0]['devices'][0]['symbol']['kind'] = 'unlisted';
+    return LoadedProject(decode(jsonEncode(json)));
+  }
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('a file with an unknown symbol opens for validation only', (
+    tester,
+  ) async {
+    final app = EditorController(
+      startEmpty: true,
+      persistence: _MissingSymbolFile(),
+    );
+    await mountContinuations(tester, app, panel: true);
+    expect(await app.openProject(path: 'synthetic'), isTrue);
+    await tester.pumpAndSettle();
+    expect(app.readOnly, isTrue);
+    expect(find.text(l10n.missingSymbolsReadOnly), findsOneWidget);
+    await tester.tap(find.text(l10n.validateProject));
+    await tester.pumpAndSettle();
+    final issue = app.diagnostics.singleWhere(
+      (f) => f.key.code == 'missing_symbol',
+    );
+    expect(issue.deviceId, 'symbol');
+    expect(find.textContaining('unlisted'), findsWidgets);
+    final opened = app.project;
+    expect(app.execute([const RenameProject('Changed')], 'Edit'), isFalse);
+    expect(app.project, same(opened));
+    expect(app.canUndo, isFalse);
+    expect(app.changesSaved, isTrue);
+    app.newProject();
+    await tester.pumpAndSettle();
+    expect(app.readOnly, isFalse);
+    expect(app.execute([const RenameProject('Changed')], 'Edit'), isTrue);
+    await unmountContinuations(tester);
+  });
+
+  testWidgets('the one-pole filter retains basic pushbuttons', (tester) async {
+    await mountContinuations(tester, continuationController(), panel: true);
+    await tester.tap(find.widgetWithText(Tab, l10n.symbols));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(l10n.singlePoleSymbols));
+    for (final kind in [
+      DeviceKind.pushbuttonNo,
+      DeviceKind.pushbuttonNc,
+      DeviceKind.estop,
+    ]) {
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(ProjectPanel),
+          matching: find.byType(TextField),
+        ),
+        kind.key,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(definitionFor(kind).label), findsOneWidget);
+    }
+    await unmountContinuations(tester);
+  });
+
   for (final ids in [
     {'a'},
     {'a', 'b'},

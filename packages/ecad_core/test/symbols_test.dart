@@ -168,6 +168,24 @@ void main() {
     }
   });
 
+  test(
+    'single contacts expose their original pair for the one-pole filter',
+    () {
+      for (final (kind, a, b) in [
+        (DeviceKind.pushbuttonNo, '13', '14'),
+        (DeviceKind.pushbuttonNc, '11', '12'),
+        (DeviceKind.estop, '11', '12'),
+        (DeviceKind.contactNc, '21', '22'),
+        (DeviceKind.pullNo, '13', '14'),
+      ]) {
+        final d = definitionFor(kind);
+        expect(d.poles, 1);
+        expect(d.polePairs.single, (d.ports.first, d.ports.last));
+        expect(d.ports.map((p) => p.label), [a, b]);
+      }
+      expect(definitionFor(DeviceKind.transmitter).poles, isNull);
+    },
+  );
   test('pole pairs number both sides and distinguish switched neutrals', () {
     for (final d in SymbolCatalog.definitions) {
       final n = d.poles;
@@ -180,11 +198,29 @@ void main() {
       expect(d.polePairs, hasLength(n), reason: d.kind.key);
       for (final (i, (a, b)) in d.polePairs.indexed) {
         final neutral = i == n - 1 && d.switchedNeutral;
-        expect(
-          (a.label, b.label),
-          neutral ? ('N', "N'") : ('${2 * i + 1}', '${2 * i + 2}'),
-          reason: d.kind.key,
-        );
+        if (n == 1 &&
+            (d.category == SymbolCategory.contacts ||
+                d.category == SymbolCategory.switches)) {
+          expect(
+            (a.label, b.label),
+            isIn([
+              ('1', '2'),
+              ('11', '12'),
+              ('13', '14'),
+              ('15', '16'),
+              ('17', '18'),
+              ('21', '22'),
+              ('95', '96'),
+            ]),
+            reason: d.kind.key,
+          );
+        } else {
+          expect(
+            (a.label, b.label),
+            neutral ? ('N', "N'") : ('${2 * i + 1}', '${2 * i + 2}'),
+            reason: d.kind.key,
+          );
+        }
         expect(a.position.x, b.position.x, reason: d.kind.key);
         expect(a.position.y, lessThan(b.position.y), reason: d.kind.key);
       }

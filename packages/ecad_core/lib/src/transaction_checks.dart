@@ -19,6 +19,7 @@ void checkSchematicChanges(
   List<CornerCut> cuts,
   List<WireSplit> splits,
   Map<String, Map<String, String>> renamedPorts,
+  Map<String, Wire> connections,
 ) {
   // Two explicit corner commands can hide a crossing from each other.
   if (cuts.length > 1) throw _split;
@@ -46,11 +47,17 @@ void checkSchematicChanges(
     }
     changed = true;
     if (sheet.wires.length > 1) _checkConnections(previous, sheet);
-    if (sheet.devices.length > 1) _checkBodies(previous, sheet);
+    final replaced =
+        renamedPorts.isNotEmpty &&
+        sheet.devices.any((d) => renamedPorts.containsKey(d.id));
+    if (sheet.devices.length > 1 || replaced)
+      _checkBodies(previous, sheet, replaced);
+    if (replaced) _checkReplacementPorts(previous, sheet, renamedPorts);
     if (sheet.corners.length > 1) _checkCorners(previous, sheet);
-    _checkRoutes(previous, sheet, cut, renamedPorts);
+    _checkRoutes(previous, sheet, cut, renamedPorts, replaced);
   }
-  if (changed) _checkNets(before, after, commands, cut, splits, renamedPorts);
+  if (changed)
+    _checkNets(before, after, commands, cut, splits, renamedPorts, connections);
 }
 
 void _checkDrawingLocks(Sheet before, Sheet after) {
@@ -89,15 +96,13 @@ void _checkRoutes(
   Sheet sheet,
   CornerCut? cut,
   Map<String, Map<String, String>> renamedPorts,
+  bool replaced,
 ) {
   if (sheet.wires.isEmpty) return;
   final old = {
     for (final wire in previous?.wires ?? const <Wire>[]) wire.id: wire,
   };
   final routing = SheetRouting(sheet);
-  final replaced =
-      renamedPorts.isNotEmpty &&
-      sheet.devices.any((d) => renamedPorts.containsKey(d.id));
   for (final wire in sheet.wires) {
     final original = old[wire.id];
     if (original != null &&
@@ -138,6 +143,7 @@ void _checkNets(
   CornerCut? cut,
   List<WireSplit> splits,
   Map<String, Map<String, String>> renamedPorts,
+  Map<String, Wire> connections,
 ) {
   final original = ConnectivityIndex.build(before);
   // A symbol can give the same physical terminal a different port name.
@@ -168,7 +174,6 @@ void _checkNets(
   final deleted = <String>{};
   final disconnected = <String>{};
   final updates = <String, Wire>{};
-  final connections = <String, Wire>{};
   final corners = <String>{};
   final bindings = <WireEndpoint, ElectricalNode>{};
   void rebind(Device device) {
@@ -204,9 +209,8 @@ void _checkNets(
         deleted.addAll(sheet.devices.map((d) => d.id));
         deleted.addAll(sheet.corners.map((c) => c.id));
         deleted.addAll(sheet.continuations.map((m) => m.id));
-      case AddWire(:final wire) || UpdateWire(:final wire):
-        connections[wire.id] = wire;
-        if (command is UpdateWire) updates[wire.id] = wire;
+      case UpdateWire(:final wire):
+        updates[wire.id] = connections[wire.id]!;
       case AddConnectionCorner():
         corners.add(command.corner.id);
       case UpdateDevice():
@@ -381,13 +385,67 @@ bool _overlap(RouteBox a, RouteBox b) =>
     a.top < b.bottom - AutoConnect.tolerance &&
     a.bottom > b.top + AutoConnect.tolerance;
 
-void _checkBodies(Sheet? previous, Sheet sheet) {
+void _checkReplacementPorts(
+  Sheet? previous,
+  Sheet sheet,
+  Map<String, Map<String, String>> renamedPorts,
+) {
+  final routing = SheetRouting(sheet);
   late final old = {
-    for (final device in previous?.devices ?? const <Device>[])
-      device.id: WireRouter.body(device),
+    if (previous != null)
+      for (final e in SheetRouting(previous).ports.entries)
+        remapPort(e.key, renamedPorts): e.value.point,
   };
+  final seen = <Vec2, WireEndpoint>{};
+  for (final MapEntry(key: ref, value: terminal) in routing.ports.entries) {
+    final point = terminal.point;
+    final other = seen[point];
+    if (other != null &&
+        (renamedPorts.containsKey(ref.ownerId) ||
+            renamedPorts.containsKey(other.ownerId)) &&
+        (old[ref] == null || old[ref] != old[other])) {
+      throw EcadException(
+        Msg.severalTerminalsShareThisPointChooseAnother(point.x, point.y),
+        code: 'ambiguous_port',
+      );
+    }
+    seen[point] = ref;
+  }
+  if (sheet.corners.isEmpty) return;
+  late final oldCorners = {
+    for (final corner in previous?.corners ?? const <ConnectionCorner>[])
+      corner.id: corner,
+  };
+  bool overlaps(RouteBox body, ConnectionCorner corner) => ConnectionCorner
+      .portIds
+      .any((id) => body.crosses(corner.position, corner.portPosition(id)!));
+  for (final id in renamedPorts.keys) {
+    final body = routing.bodies[id];
+    if (body == null) continue;
+    for (final corner in sheet.corners) {
+      if (!overlaps(body, corner)) continue;
+      final before =
+          previous == null ? null : SheetRouting(previous).bodies[id];
+      final prior = oldCorners[corner.id];
+      if (before != null && prior != null && overlaps(before, prior)) continue;
+      throw EcadException(
+        Msg.symbolsAndOverlapOnSheet(id, corner.id, sheet.number),
+        code: 'symbol_overlap',
+      );
+    }
+  }
+}
+
+void _checkBodies(Sheet? previous, Sheet sheet, bool replaced) {
+  late final old =
+      previous == null
+          ? const <String, RouteBox>{}
+          : SheetRouting(previous).bodies;
   final bodies = [
     for (final device in sheet.devices) (device.id, WireRouter.body(device)),
+    if (replaced)
+      for (final marker in sheet.continuations)
+        (marker.id, WireRouter.markerBody(marker)),
   ]..sort((a, b) => a.$2.left.compareTo(b.$2.left));
   for (final (i, (id, body)) in bodies.indexed) {
     for (var j = i + 1; j < bodies.length; j++) {

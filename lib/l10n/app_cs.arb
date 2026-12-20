@@ -92,6 +92,7 @@
   "ready": "Připraveno",
   "saving": "Ukládání…",
   "localCommands": "Místní příkazy",
+  "missingSymbolsReadOnly": "V projektu chybějí značky. Úpravy jsou zablokované.",
   "projectOpened": "Projekt otevřen",
   "localProjectOpened": "Otevřen místně uložený projekt",
   "couldNotOpenAtStartup": "Otevření při startu selhalo{startupProjectPath}: {error}",

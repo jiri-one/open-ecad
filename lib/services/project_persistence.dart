@@ -125,7 +125,7 @@ EcadProject _decodeProjectBytes(Uint8List bytes) {
   } on FormatException {
     throw LocalizedFormatException(() => Msg.invalidJson.render());
   }
-  requireValidProject(project);
+  requiresSymbolRepair(project);
   return project;
 }
 
@@ -265,7 +265,8 @@ WorkingCopy _decodeWorkingCopy((String, String) input) {
   );
 }
 
-ProjectEngine _createEngine(EcadProject project) => ProjectEngine(project);
+ProjectEngine _createEngine(EcadProject project) =>
+    ProjectEngine(project, allowMissingSymbols: true);
 
 bool _projectsMatch((EcadProject, EcadProject) input) =>
     _projectSource(input.$1) == _projectSource(input.$2);
