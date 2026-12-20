@@ -36,7 +36,7 @@ celá struktura a místní název. Nový kus jednou převezme kontext listu; dal
 výskyt ani pozdější změna struktury listu jeho označení nemění. Resolver poskytuje
 plná a relativní označení pro stromy, popisky, mezilistové odkazy, hover a reporty.
 
-`SymbolCatalog` poskytuje pro každý `DeviceKind` český název, kategorii,
+`SymbolCatalog` poskytuje pro každý `DeviceKind` lokalizovaný název, kategorii,
 písmeno pro číslování, rozměry, připojovací body a kresbu IEC 60617.
 `iec_builder.dart` převádí zdrojový rastr 4 mm na 10 jednotek schématu.
 Posun počátku zaokrouhluje na celý krok rastru, takže i nesymetrické značky
@@ -127,6 +127,46 @@ Všechna trvalá editace jde přes `ProjectEngine.execute`. Dávka se provede na
 pracovní kopii, zkontroluje a zveřejní jako jedna nová revize. Chyba odmítne celou
 dávku. Undo i redo zvětšují revizi, aby návrh asistenta nemohl omylem platit po
 návratu ke zdánlivě stejným datům. Historie je paměťová a neukládá se do souboru.
+
+## Jazyky rozhraní a dokumentace
+
+V nabídce **Nastavení programu → Jazyk a písmo rozhraní…** ukládá
+`InterfacePreferences` volbu do `open_ecad.language`. Bez volby použije při
+startu podporovaný jazyk systému, jinak angličtinu. Flutter generuje
+`AppLocalizations` z `lib/l10n/app_*.arb` pomocí `gen_l10n`. Šablonou je
+`app_en.arb`. Výpočty v samostatných izolátech dostanou jazyk volajícího
+přes `computeLocalized`.
+
+Nový projekt převezme aktuální jazyk. **Rámečky a údaje projektu… → Jazyk
+dokumentace** mění uložené pole `documentLanguage` příkazem
+`SetDocumentLanguage`. Změna patří do historie. Rámečky používají vazby
+`{{caption.project}}`, `{{caption.sheet}}` a `{{sheet.type}}`. Datum vydání
+`{{document.issueDate}}` ve tvaru `YYYY-MM-DD` se formátuje až při zobrazení.
+Popisky křížových odkazů, záhlaví výkazů i formáty čísel se řídí projektem
+při měření, vykreslení a exportu. Ruční texty, čísla listů a označení
+přístrojů se nepřekládají. Výchozí název funkce ukládá `ComponentFunction`
+jako `symbolName` s klíčem značky nebo hodnotou `portBlock`. Ručně zadaný
+`name` zůstane stejný i při shodě s názvem značky. Převodník PDF předává
+v `generatedPageNames` čísla stránek bez názvu, aby aplikace mohla přeložit
+pouze vygenerované názvy a zachovat text záložek.
+
+Jádro používá soubory `core_*.arb` a `symbols_*.arb` v
+`packages/ecad_core/lib/src/l10n/`. Generátor vytváří čistý Dart bez Flutteru.
+`Msg` vytváří `CoreText` s typovanými parametry. `EcadException` a
+`Diagnostic` odkládají překlad na okamžik zobrazení. V JSON jsou `code`,
+`messageKey`, `parameters` i lokalizovaná `message`. CLI vybírá jazyk podle
+`--lang cs|en`, jinak podle první neprázdné hodnoty z `LC_ALL`,
+`LC_MESSAGES`, `LANG` a systémového nastavení. Klíčem značky je
+`DeviceKind.name`, klíčem kategorie `category_` s názvem hodnoty výčtu.
+Místní asistent rozpozná příkazy a názvy značek v obou jazycích.
+
+Pro další jazyk zkopírujte anglické soubory `app_en.arb`, `core_en.arb` a
+`symbols_en.arb` s novým dvoupísmenným kódem v názvu a v `@@locale`.
+Přeložte hodnoty, zachovejte klíče i typy a názvy parametrů. Spusťte
+`python3 -I scripts/generate_messages.py`, `flutter gen-l10n` a
+`scripts/verify.sh`. Ověření kontroluje shodu katalogů včetně typů, aktuálnost
+vygenerovaného `messages.g.dart`, pokrytí všech značek a výskyt textů mimo
+katalogy. Seznam jazyků vzniká přímo z překladů.
 
 ## Asistent
 

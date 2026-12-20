@@ -11,7 +11,7 @@ to prepare a change. Preview the proposal in the drawing and decide whether
 to apply it. You can undo the whole change in one step. The assistant can
 handle several edits in one request. This helps keep the editor simple.
 
-The interface is in Czech. A full English translation is in progress. More
+The interface and project documents are available in English and Czech. More
 languages and access for AI assistants through the Model Context Protocol (MCP)
 are planned.
 
@@ -47,11 +47,11 @@ installed separately.
   needed.
 - Set a drawing frame and title block for the project or for individual sheets.
   Export all sheets to PDF or the current sheet to SVG.
-- **Soubor → Zkontrolovat projekt** checks the project structure, designations
+- **File → Validate project** checks the project structure, designations
   and connections. It flags unconnected pins. It does not assess conductor
   sizing, protection or compliance with electrical standards.
 
-To try the editor, choose **Soubor → Otevřít ukázkový projekt**. The first
+To try the editor, choose **File → Open example project**. The first
 sheet shows a relay coil. The second shows a contact and a reference view of
 the coil. The other three sheets show the cabinet layout and two live reports.
 The example deliberately leaves some pins unconnected and some material
@@ -60,10 +60,30 @@ unspecified.
 The [cabinet layout guide](docs/cabinet-layout.md) covers cable entry points,
 heat dissipation, clearances, terminal grouping and how to check the BOM.
 
+## Interface and document languages
+
+The editor starts in your system language if supported, otherwise in English.
+Choose **Application settings → Interface language and font…** to save a
+preference for all projects. **Use system language** follows the system again.
+Local commands work in both languages and the assistant replies in the
+interface language.
+
+New projects start in the interface language. To change one project, click
+the folder beside its name and choose **Project frames and fields… → Document
+language**. This changes title block captions, cross-references, sheet types,
+report headings, numbers and dates in the drawing and in PDF, SVG and CSV
+exports. You can undo the change. Device designations, sheet numbers, names
+and text you entered stay as written.
+
+The command-line tool follows the environment. Pass `--lang en` or `--lang cs`
+to override it, for example `dart run ecad_core:open_ecad --lang cs validate
+example.ecad.json --json`. Diagnostics keep their codes and parameters in
+both languages.
+
 ## Drawing with the assistant
 
 Press **Ctrl+L** and describe a change. Compare the proposal with the original
-drawing, then choose **Použít změny** to apply it or **Odložit návrh** to discard
+drawing, then choose **Apply changes** to apply it or **Defer proposal** to discard
 it. **Esc** hides the preview and keeps the proposal available. If the project
 changes, request a fresh proposal. The editor will reject the old one.
 
@@ -73,7 +93,7 @@ project run immediately.
 
 ### Local commands
 
-The default **Místní příkazy** mode recognises a limited set of Czech and
+The default **Local commands** mode recognises a limited set of Czech and
 English commands. It works without a language model or a network connection.
 Try one command at a time.
 
@@ -100,7 +120,8 @@ Check project
 Undo
 ```
 
-`Insert` also accepts a symbol key or a Czech catalogue name without accents.
+`Insert` also accepts a symbol key or a catalogue name in either language,
+with or without accents.
 To rename a device, select just that device. A connection proposal shows which
 nets will join. When inserting a device into a wire, the assistant finds a
 clear straight section and turns the device to match.
@@ -111,14 +132,13 @@ PE. Motor circuits created this way share these four nets across the project.
 
 ### Optional AI model (experimental)
 
-For free-form requests, open **Nastavení AI připojení** in the assistant panel.
-Enter the Ollama URL and the name of an installed model, then enable **Používat
-model Ollama**. The default URL is `http://localhost:11434`. The app does not
+For free-form requests, open **AI connection settings** in the assistant panel.
+Enter the Ollama URL and the name of an installed model, then enable **Use an Ollama model**. The default URL is `http://localhost:11434`. The app does not
 include a model.
 
 Open ECAD contacts Ollama only when you submit a request in this mode. It sends
 your prompt, the sheet name and ID, the selected device IDs and the list of
-symbol types with their Czech names. It includes up to 200 device views on the
+symbol types with their catalogue names. It includes up to 200 device views on the
 current sheet with their component and pin data. It omits component notes.
 
 The [Ollama Chat API](https://docs.ollama.com/api/chat) returns structured JSON.
@@ -159,13 +179,13 @@ and the [2025-11-25 handshake](https://modelcontextprotocol.io/specification/202
 
 ## Symbols and terminals
 
-In **Značky**, choose a category or search by name or key. Czech searches
-ignore accents. Try `proudovy chranic` or `jistic 3f`. The **1f** and **3f**
+In **Symbols**, choose a category or search by name or key. Czech searches
+ignore accents. Try `RCD` or `circuit breaker 3P`. The **1P** and **3P**
 filters show single-pole and three-pole variants.
 
 Symbols snap to a 10-unit grid. Zooming out hides some grid points. The editor
 reserves space for symbols, pin numbers, labels and wires. Labels can move when
-a description grows or a cross-reference appears. **OBSAZENO** means the spot
+a description grows or a cross-reference appears. **OCCUPIED** means the spot
 is occupied. Choose a free spot when placing, moving or pasting objects.
 
 When placing a device automatically, the assistant looks for a free spot that
@@ -173,7 +193,7 @@ preserves existing connections and avoids connecting the device to unrelated
 pins. Explicit `x` and `y` coordinates in an action can create an automatic
 connection.
 
-Choose **Svorka** to select a terminal strip and one to four connection
+Choose **Terminal** to select a terminal strip and one to four connection
 directions. The first terminal creates a new strip if needed. Each click adds
 a separately numbered terminal. Space terminals 20 units apart to line them
 up with a three-pole circuit breaker. Press **Esc** to finish.
@@ -185,14 +205,13 @@ to a new or existing net and add nothing to the BOM.
 
 For adjustable feed-through terminals, the strip designation appears once at
 the start of each continuous row, including in PDF and SVG. To hide it,
-double-click the first terminal, select **Skrýt označení svorkovnice** and
-choose **Použít vlastnosti**. The setting stays with that terminal if another
-becomes first. Numbering, wiring and quantities stay the same. Use **Vybrat
-svorkovnici na listu** to move all the strip's symbols on that sheet together.
+double-click the first terminal, select **Hide terminal strip designation** and
+choose **Apply properties**. The setting stays with that terminal if another
+becomes first. Numbering, wiring and quantities stay the same. Use **Select terminal strip on sheet** to move all the strip's symbols on that sheet together.
 
 ## Wires
 
-Press **W** for **Vodič**. Click the first pin, any bends and the destination
+Press **W** for **Wire**. Click the first pin, any bends and the destination
 pin. The preview follows the pointer. **Esc** cancels the unfinished wire.
 One undo removes the completed wire and all its bends.
 
@@ -206,13 +225,13 @@ whole route, including both ends. Wires can cross without connecting.
 
 Drag a device, continuation marker or connection corner to preview the change.
 A **−** marks connections you would lose. A **+** marks new connections.
-The preview includes automatic connections. **Neověřená trasa** means the editor
+The preview includes automatic connections. **Unverified route** means the editor
 needs more time to check a route. When you release the pointer, it finishes
 the check and rejects moves that would unintentionally split or merge nets.
 
 The search covers a limited area and stops after a set number of steps.
 If the editor cannot route a new wire, the status message starts with
-“Pro vodič nelze najít volnou trasu.” The command-line tool reports `no_route`.
+“No clear route for the wire.” The command-line tool reports `no_route`.
 Move a device or choose different bends.
 
 If a move blocks an existing manual wire, it stays connected. A red exclamation
@@ -225,7 +244,7 @@ selects no wire. Try clicking a clear part of the mark.
 
 Align both opposing pins of a two-pin device with one straight section of wire.
 The gap must be clear of other connections. When the wire lights up and
-**Klik vloží do vodiče** appears, click to split it. Each half of a manual wire
+**Click to insert into wire** appears, click to split it. Each half of a manual wire
 keeps its bends. An automatic connection becomes two automatic connections.
 One undo removes the device and restores the original wire.
 
@@ -243,14 +262,14 @@ description and available catalogue data. The tooltip hides while you draw
 or drag. To edit a device, double-click it or select it and press **F4**.
 
 One schematic view of a component is its main function. The others are auxiliary
-functions. Choose **Nastavit jako hlavní funkci** in the properties panel to
+functions. Choose **Set as main function** in the properties panel to
 set the main function. By default, or if you delete the main view, the editor
 uses the first view in wiring mode in sheet order. If there are only reference
 views, it uses the first one. This choice leaves the view mode and the BOM
 quantity unchanged.
 
 Links beside a symbol point to other schematic views of the same physical
-device. Each link gives the full sheet designation and X/Y coordinates. **(H)**
+device. Each link gives the full sheet designation and X/Y coordinates. **(M)**
 marks the main function. Hold **Ctrl** to underline a link and **Ctrl+click**
 to open the sheet, centre the view and select the target at the current zoom.
 You can also jump from the properties panel. Identical designations on separate
@@ -258,7 +277,7 @@ devices and graphics imported from PDF do not create links.
 
 ## Continuation links
 
-Choose **Vložit pokračovací odkaz** and click in the schematic. Name a new net
+Choose **Insert continuation** and click in the schematic. Name a new net
 or explicitly select an existing one. Markers on the same net connect the wires
 attached to them, even across sheets. Matching text alone has no electrical
 effect.
@@ -268,10 +287,10 @@ tree or search by name, full designation, structure or ID. Use the arrow keys
 to select a result, **Enter** to confirm and **Esc** to cancel.
 
 To edit a marker, double-click it or select it and press **F4**. This works
-even when the properties panel is hidden. **Přejmenovat společnou síť**
+even when the properties panel is hidden. **Rename shared net**
 renames the net for all its markers.
 Reassigning a marker moves only that marker and its attached wires to another
-net. To place another marker on the same net, choose **Další marker této sítě…**
+net. To place another marker on the same net, choose **Another marker on this net…**
 in the properties panel, then choose a sheet and a position.
 
 Press **F** over a marker or with one marker selected to jump to its counterpart.
@@ -316,14 +335,14 @@ neighbouring grid rows. You can undo the duplicate in one step.
 - The clipboard holds up to 500 objects including internal wires, 2 MiB of data
   and 10,000 path segments. Images can total up to 16,777,216 pixels.
 
-Open **Historie úprav** on the toolbar or in the command palette. The nearest
+Open **Edit history** on the toolbar or in the command palette. The nearest
 undo and redo steps appear first. Select a step to undo or redo everything up
 to and including that step. The arrow tooltips name the next action. Each open
 project keeps up to 100 steps. A new edit clears redo history.
 
 ## Sheets and frames
 
-Clicking an open sheet in **Listy** always selects its tab. For other sheets,
+Clicking an open sheet in **Sheets** always selects its tab. For other sheets,
 click to reuse the current tab or hold **Ctrl** or **Cmd** as you click to open
 a new tab. Right-click a sheet or tab, or use the three dots beside a sheet,
 to open it, rename it or edit its properties. Choose the sheet type when you
@@ -337,31 +356,31 @@ They stop at either end and do not switch sheets while you type or drag.
 
 ### Finding a sheet
 
-Search by name or type, or open **Filtr listů** next to the search field.
+Search by name or type, or open **Sheet filter** next to the search field.
 Filter by name, number, type, function (`=`), location (`+`), product (`-`),
 document code (`&`), paper size and orientation. Partial text matches ignore
 accents. A sheet must meet all the criteria and match any one of the selected
-types. Check the match count, then choose **Použít filtr** to apply or
-**Zrušit** to keep the previous filter. The clear button also clears quick
+types. Check the match count, then choose **Apply filter** to apply or
+**Cancel** to keep the previous filter. The clear button also clears quick
 search.
 
 ### Frames and title blocks
 
-Click the folder beside the project and choose **Rámečky a údaje projektu…**.
-For one sheet, choose **Rámeček a údaje listu…** in its menu or properties.
+Click the folder beside the project and choose **Project frames and fields…**.
+For one sheet, choose **Sheet frame and fields…** in its menu or properties.
 A sheet can inherit the project frame, use a different template or have no
 frame. Switch the border, title block and coordinate zones independently.
 
-Use **Šablony** to create, copy and edit templates. Set margins and lines,
+Use **Templates** to create, copy and edit templates. Set margins and lines,
 drag title block fields into position or enter exact dimensions. Set the font,
 text and links to project or page data. Edits to a shared template affect every
-sheet that uses it. Choose **Vytvořit a použít samostatnou kopii** for a single
+sheet that uses it. Choose **Create and use an independent copy** for a single
 sheet. Transfer templates between projects as `.oecadframe` files.
 
-Enter the drafter, issue date and drawing revision under **Údaje**. A sheet
+Enter the drafter, issue date and drawing revision under **Fields**. A sheet
 can inherit a project value, override it or suppress it with an empty value.
-Choose **Uložit** in the project or sheet frame dialog. If you opened it from
-**Vlastnosti listu**, choose **Použít v návrhu**, then **Uložit** back in the
+Choose **Save** in the project or sheet frame dialog. If you opened it from
+**Sheet properties**, choose **Apply to draft**, then **Save** back in the
 sheet properties dialog. You can undo all the edits in one step.
 
 The editor flags long text and content outside the drawing area. Changing the
@@ -377,8 +396,8 @@ writes local projects atomically to separate files in the application data
 directory. New and imported projects start as local projects. The web app
 saves changes in browser storage.
 
-Under **Soubor → Místní projekty…** you can reopen or delete closed projects.
-The editor keeps them until you remove them. **Vytvořit kopii projektu…**
+Under **File → Local projects…** you can reopen or delete closed projects.
+The editor keeps them until you remove them. **Create project copy…**
 writes a separate `.oecad` file and leaves the autosave destination unchanged.
 The file contains the current project. Edit history and assistant conversations
 last only for the open session.
@@ -399,18 +418,18 @@ After a local write error, the editor still tries to update the source file.
 It warns you if the local copy remains out of date. If another window has
 changed the local copy, autosave stops before writing your edits to the source
 file. If you see this conflict or the source file is unavailable, choose
-**Soubor → Pokračovat v místním projektu** to keep your edits in a separate
+**File → Continue with local project** to keep your edits in a separate
 local project.
 
 ### PDF, SVG and CSV
 
-In **Soubor**, export the project as a vector PDF or the active sheet as SVG.
+In **File**, export the project as a vector PDF or the active sheet as SVG.
 Both formats preserve Czech text, paper sizes and the cabinet layout scale.
 The Dart class `ProjectExportService` can also export a BOM report to CSV.
 The app has no CSV menu item yet.
 
 For [PDF import](docs/pdf-import.md), install the optional local Python
-converter and choose **Soubor → Importovat PDF jako grafiku…** on the desktop.
+converter and choose **File → Import PDF as graphics…** on the desktop.
 Each page becomes a sheet with its original dimensions and editable paths,
 text and images. Keep the original frame or select objects to remove and apply
 a template. Imported graphics carry no device or wiring information. On the
@@ -418,25 +437,25 @@ web, open the converted `.oecad` file.
 
 ## Interface
 
-The left panel has four tabs. Use **Listy** for sheets, **Značky** for symbols,
-**Přístroje** for devices and **Artikly** for catalogue items. You can hide
+The left panel has four tabs. Use **Sheets** for sheets, **Symbols** for symbols,
+**Devices** for devices and **Articles** for catalogue items. You can hide
 either side panel. Drag a divider or focus it with **Tab** and use the arrow
 keys. Double-click to restore the default width. The app remembers your widths
 and temporarily narrows the panels in a small window.
 
-In **Nastavení programu**, choose a high-contrast white or black theme or a
-colour theme. White is the default. **Kreslicí kurzor…** sets the crosshair
+In **Application settings**, choose a high-contrast white or black theme or a
+colour theme. White is the default. **Drawing cursor…** sets the crosshair
 size, thickness and colour.
 
 On Linux, the interface follows changes to the GTK font and system text size.
-On all platforms, **Písmo rozhraní…** scales interface text from 100% to 200%.
-**Uložit** saves the setting for all projects, **Zrušit** cancels the change
-and **Podle systému** resets it to 100%. Drawing and export text sizes stay
+On all platforms, **Interface language and font…** scales interface text from 100% to 200%.
+**Save** saves the setting for all projects, **Cancel** cancels the change
+and **System default** resets it to 100%. Drawing and export text sizes stay
 the same.
 
 ### Keyboard and mouse
 
-Change shortcuts in **Nastavení programu → Klávesové zkratky…**. You can assign
+Change shortcuts in **Application settings → Keyboard shortcuts…**. You can assign
 several shortcuts to a command, remove all of them or restore defaults. Resolve
 conflicts before saving. Tooltips, the command palette and help show your
 current shortcuts. The defaults below also accept **Cmd** in place of **Ctrl**
@@ -560,6 +579,20 @@ under Xvfb with software rendering.
 The publication check examines paths in the Git index. Review the content as
 well. To check the history before each push, enable the hook with
 `git config core.hooksPath .githooks`.
+
+### Adding a language
+
+Copy the three English ARB files to `lib/l10n/app_xx.arb`,
+`packages/ecad_core/lib/src/l10n/core_xx.arb` and
+`packages/ecad_core/lib/src/l10n/symbols_xx.arb`. Replace `xx` and `@@locale`
+with the two-letter language code. Translate the values, including the native
+language name, and keep the keys and placeholder names and types. Use ICU
+plural forms for interface messages that depend on a count.
+
+Run `python3 -I scripts/generate_messages.py`, `flutter gen-l10n` and
+`scripts/verify.sh`. Commit the three files and the regenerated
+`messages.g.dart`. The app and CLI discover the languages from these
+catalogues without a manual registry.
 
 ## Limitations
 

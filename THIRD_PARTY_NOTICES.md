@@ -42,7 +42,10 @@ statement](https://apache.org/licenses/GPL-compatibility.html).
 ## OpenECraft
 
 The IEC 60617 symbol library was ported to Dart from OpenECraft v0.1.7,
-commit `7161e099a`. Open ECAD uses this code under the MIT license.
+commit `7161e099a`. The English symbol names also use
+`crates/openecraft-model/src/symbols.rs` and
+`crates/openecraft-model/src/symbols/iec.rs` from that commit.
+Open ECAD uses this material under the MIT license.
 
 ```text
 MIT License

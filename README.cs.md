@@ -12,8 +12,8 @@ Asistent připraví návrh změn. Než ho potvrdíte, prohlédnete si náhled p�
 ve výkresu. Celý návrh vrátíte jediným krokem zpět. Asistent zvládne několik
 úprav na jedno zadání. Editor tak může zůstat jednoduchý.
 
-Rozhraní je v češtině. Na plné anglické verzi se pracuje. V plánu jsou další
-jazyky a přístup pro AI asistenty přes Model Context Protocol (MCP).
+Rozhraní i dokumentaci projektu můžete mít česky nebo anglicky. V plánu jsou
+další jazyky a přístup pro AI asistenty přes Model Context Protocol (MCP).
 
 **[Stáhnout nejnovější testovací verzi pro Windows x64 (ZIP)](https://github.com/jiri-one/open-ecad/releases/latest/download/open-ecad-windows-x64-portable.zip)**
 
@@ -59,6 +59,26 @@ jsou záměrně nezapojené a část materiálu neurčená.
 směr přívodů kabelů, ztrátové teplo a potřebné odstupy, jak seskupit svorky
 a zkontrolovat počty dílů.
 
+## Jazyk rozhraní a dokumentace
+
+Editor při spuštění použije jazyk systému, pokud ho podporuje. Jinak se spustí
+anglicky. Volbu pro všechny projekty uložíte v nabídce **Nastavení programu →
+Jazyk a písmo rozhraní…**. Volbou **Jazyk systému** se vrátíte k výchozímu
+nastavení. Místní příkazy fungují v obou jazycích a asistent odpovídá v jazyce
+rozhraní.
+
+Nový projekt převezme jazyk rozhraní. Pro změnu v jednom projektu klikněte na
+složku vedle jeho názvu a zvolte **Rámečky a údaje projektu… → Jazyk
+dokumentace**. Změní se popisky razítka, křížové odkazy, typy listů, hlavičky
+výkazů a formát čísel a dat ve výkresu i v exportech PDF, SVG a CSV. Změnu
+můžete vrátit zpět. Označení přístrojů, čísla listů, názvy a zadané texty
+zůstanou beze změny.
+
+Příkazový nástroj se řídí prostředím. Jazyk lze zvolit pomocí `--lang en` nebo
+`--lang cs`, například `dart run ecad_core:open_ecad --lang cs validate
+example.ecad.json --json`. Kódy a parametry diagnostiky jsou v obou jazycích
+stejné.
+
 ## Kreslení s asistentem
 
 Stiskněte **Ctrl+L** a popište změnu. Návrh můžete porovnat s původním výkresem.
@@ -99,7 +119,8 @@ Zkontroluj projekt
 Vrať poslední změnu
 ```
 
-Příkaz `Vlož` přijímá i klíč značky nebo český název z knihovny bez diakritiky.
+Příkaz `Vlož` přijímá i klíč značky nebo název z knihovny v obou jazycích,
+s diakritikou i bez ní.
 Pro přejmenování vyberte právě jeden přístroj. Při propojování návrh ukáže,
 které sítě se spojí. Při vkládání přístroje do vodiče asistent vyhledá volný
 přímý úsek a přístroj podle něj natočí.
@@ -117,7 +138,7 @@ není součástí aplikace.
 
 Aplikace se ke službě Ollama připojí až při odeslání zadání v tomto režimu.
 Odešle zadání, název a ID listu, ID vybraných přístrojů a seznam druhů značek
-s českými názvy. Přidá nejvýše 200 zobrazení přístrojů z aktuálního listu
+s názvy z knihovny. Přidá nejvýše 200 zobrazení přístrojů z aktuálního listu
 s údaji o komponentách a vývodech. Poznámky komponent vynechá.
 
 [Ollama Chat API](https://docs.ollama.com/api/chat) vrací strukturovanou odpověď
@@ -435,7 +456,7 @@ nebo barevný motiv. Výchozí je bílý. Přes **Kreslicí kurzor…** nastaví
 velikost, tloušťku a barvu křížku.
 
 Na Linuxu rozhraní reaguje na změny písma GTK a systémového zvětšení textu.
-Na všech platformách můžete přes **Písmo rozhraní…** zvětšit text ze 100 %
+Na všech platformách můžete přes **Jazyk a písmo rozhraní…** zvětšit text ze 100 %
 až na 200 %. **Uložit** uchová nastavení pro všechny projekty, **Zrušit**
 změnu odvolá a **Podle systému** vrátí zvětšení na 100 %. Velikost textu
 ve výkresu a exportech se nemění.
@@ -565,6 +586,20 @@ Používá Xvfb a softwarové vykreslování.
 Kontrola před zveřejněním ověřuje cesty v indexu Gitu. Zkontrolujte i obsah
 změn. Kontrolu historie před každým pushem zapnete příkazem
 `git config core.hooksPath .githooks`.
+
+### Přidání jazyka
+
+Zkopírujte tři anglické soubory ARB do `lib/l10n/app_xx.arb`,
+`packages/ecad_core/lib/src/l10n/core_xx.arb` a
+`packages/ecad_core/lib/src/l10n/symbols_xx.arb`. Místo `xx` a do `@@locale`
+uveďte dvoupísmenný kód jazyka. Přeložte hodnoty včetně názvu jazyka v jeho
+vlastní podobě. Zachovejte klíče, názvy a typy parametrů. Pro texty rozhraní,
+jejichž tvar závisí na počtu, použijte množné tvary ICU.
+
+Spusťte `python3 -I scripts/generate_messages.py`, `flutter gen-l10n` a
+`scripts/verify.sh`. Do Gitu přidejte tři soubory a nově vygenerovaný
+`messages.g.dart`. Aplikace i příkazový nástroj převezmou seznam jazyků
+z katalogů automaticky.
 
 ## Omezení
 
