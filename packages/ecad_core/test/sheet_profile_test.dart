@@ -69,6 +69,18 @@ void main() {
       ).continuations().items.firstWhere((m) => m.sheetId == sheet.id);
       expect(marker.wired, isFalse);
       expect(marker.netId, isNull);
+      expect(
+        validateProject(
+          current,
+        ).where((d) => d.code == 'orphan_continuation').map((d) => d.markerId),
+        ['marker_b'],
+      );
+      expect(
+        ProjectQueries(
+          current,
+        ).continuations(fromMarkerId: 'marker_b').items.single.markerId,
+        'marker_a',
+      );
       final read = ProjectReadTools(current);
       expect(
         read.call('get_net', {'endpoint': wire.from.toJson()})['items'],

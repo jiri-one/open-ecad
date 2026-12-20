@@ -65,6 +65,7 @@ abstract final class SheetTemplates {
         id: newId('template'),
         name: name.trim(),
         documentLanguage: project.documentLanguage,
+        continuationFormat: project.continuationFormat,
         sheetProfiles: [
           if (project.profileOf(sheet) case final profile?) profile,
         ],

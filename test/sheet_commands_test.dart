@@ -167,6 +167,7 @@ void main() {
     () {
       final demo = DemoProject.create();
       final original = demo.pages.first.copyWith(
+        wires: [demo.pages.first.wires.single.copyWith(crossSectionMm2: 1.5)],
         drawingLayers: const [
           DrawingLayer(id: 'notes', name: 'Notes', locked: true),
         ],
@@ -175,6 +176,7 @@ void main() {
           demo.pages.first.continuations.first.copyWith(
             id: 'local_signal',
             position: const Vec2(540, 130),
+            referenceFormat: defaultContinuationFormat,
           ),
         ],
         graphics: [
@@ -189,7 +191,19 @@ void main() {
           ),
         ],
       );
-      final app = open(demo.copyWith(pages: [original, ...demo.pages.skip(1)]));
+      final app = open(
+        demo.copyWith(
+          continuationFormat: 'To {ref}',
+          continuationLinks: [
+            demo.continuationLinks.first.copyWith(
+              scope: 'Control',
+              mode: ContinuationMode.pairs,
+            ),
+            ...demo.continuationLinks.skip(1),
+          ],
+          pages: [original, ...demo.pages.skip(1)],
+        ),
+      );
       checkStep(app, () => app.duplicateSheet());
       final page = app.project.pages[1];
       final part = page.devices.single;
@@ -205,6 +219,15 @@ void main() {
       expect(link, isNot(original.continuations.first.linkId));
       expect(page.continuations.last.linkId, link);
       expect(page.continuations[1].linkId, isNot(link));
+      expect(
+        page.continuations.last.referenceFormat,
+        defaultContinuationFormat,
+      );
+      expect(page.wires.single.crossSectionMm2, 1.5);
+      final copiedLink = app.project.continuationLinkById(link)!;
+      expect(copiedLink.scope, 'Control');
+      expect(copiedLink.mode, ContinuationMode.pairs);
+      expect(copiedLink.label, 'SIGNAL-A (2)');
       final index = ConnectivityIndex.build(app.project);
       final remote =
           index.portNodes[const TerminalRef(

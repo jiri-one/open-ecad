@@ -2,6 +2,7 @@
 import 'dart:convert';
 
 import 'catalog.dart';
+import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'resolver.dart';
@@ -1163,7 +1164,7 @@ class _Validation {
 
   Iterable<void> connectivityWarnings() sync* {
     final firstDevice = <String, String>{};
-    final continuations = resolver.continuations;
+    final continuations = ContinuationIndex.forAnalysis(project);
     final wired = <String>{};
     final sheets = <_SheetWiring>[];
     final analysed = project.pages.where(project.analyses);
