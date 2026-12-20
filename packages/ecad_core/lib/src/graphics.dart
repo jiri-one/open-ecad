@@ -390,12 +390,21 @@ class _PngCheck {
 }
 
 EcadException? _pngValidationError(String data) {
+  try {
+    validatedPngBytes(data);
+    return null;
+  } on EcadException catch (error) {
+    return error;
+  }
+}
+
+Uint8List validatedPngBytes(String data) {
   const invalid = EcadException(
     Msg.imageDataMustBeRawBase64Containing,
     code: 'invalid_image',
   );
   if (data.length > ProjectLimits.maxImageBase64Chars) {
-    return const EcadException(
+    throw const EcadException(
       Msg.embeddedImageExceedsTheByteLimit,
       code: 'limit_exceeded',
     );
@@ -405,24 +414,24 @@ EcadException? _pngValidationError(String data) {
   if (data.isEmpty ||
       data.length % 4 != 0 ||
       !RegExp(r'^[A-Za-z0-9+/]*={0,2}$').hasMatch(data)) {
-    return invalid;
+    throw invalid;
   }
   Uint8List bytes;
   try {
     bytes = base64Decode(data);
   } on FormatException {
-    return invalid;
+    throw invalid;
   }
   if (bytes.length > ProjectLimits.maxImageBytes) {
-    return const EcadException(
+    throw const EcadException(
       Msg.embeddedImageExceedsTheByteLimit,
       code: 'limit_exceeded',
     );
   }
   const signature = [137, 80, 78, 71, 13, 10, 26, 10];
-  if (bytes.length < 33) return invalid;
+  if (bytes.length < 33) throw invalid;
   for (var i = 0; i < signature.length; i++) {
-    if (bytes[i] != signature[i]) return invalid;
+    if (bytes[i] != signature[i]) throw invalid;
   }
   final header = ByteData.sublistView(bytes);
   if (header.getUint32(8) != 13 ||
@@ -430,7 +439,7 @@ EcadException? _pngValidationError(String data) {
       bytes[13] != 72 ||
       bytes[14] != 68 ||
       bytes[15] != 82) {
-    return invalid;
+    throw invalid;
   }
   final width = header.getUint32(16);
   final height = header.getUint32(20);
@@ -439,9 +448,9 @@ EcadException? _pngValidationError(String data) {
       width > ProjectLimits.maxImageDimension ||
       height > ProjectLimits.maxImageDimension ||
       width * height > ProjectLimits.maxImagePixels) {
-    return invalid;
+    throw invalid;
   }
-  return null;
+  return bytes;
 }
 
 class DrawingLayer {

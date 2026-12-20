@@ -17,7 +17,7 @@ are recorded in `pubspec.lock`, `packages/ecad_core/pubspec.lock` and
 | `window_manager`, `screen_retriever` and platform implementations | MIT, LeanFlutter contributors; desktop window controls |
 | `crypto`, `http`, `web` and Dart package dependencies | Their package licenses, included in Flutter license assets |
 | `pdf` | Apache-2.0, David PHAM-VAN and contributors |
-| `image` | MIT, Brendan Duncan and contributors; PNG normalization for PDF export |
+| `image` | MIT, Brendan Duncan and contributors; PNG validation in the core and normalization for PDF export |
 | Noto Sans Regular and SemiBold | SIL Open Font License 1.1, The Noto Project Authors; complete notice in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt) |
 | Optional standalone PDF converter: PyMuPDF / MuPDF | GNU AGPL-3.0 or a commercial license from Artifex; pinned separately in `scripts/import_pdf_requirements.txt`. Not linked into the Flutter app. See [PyMuPDF licensing](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright). |
 
@@ -118,6 +118,8 @@ the repository root.
 | Dart `packages/ecad_core/test/drawing_layers_test.dart`, widget `test/drawing_layers_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/graphics.rs`, `crates/openecraft-canvas/src/editor/tests.rs`, `openecraft/src/app/drawing_ui/steps/tests.rs` | Layer names and order, screen and print visibility, stroke and text styles, safe layer selection, locks and one-step edits |
 | Dart `packages/ecad_core/test/drawing_shapes_test.dart`, widget `test/drawing_shapes_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/graphics.rs`, `crates/openecraft-core/src/grips/tests.rs`, `crates/openecraft-canvas/src/editor/tests.rs` | Circle and arc bounds, sector closure, spline anchors, smooth closure, round trips, rotated resize, image proportions, polygon completion, three-point dimensions and labels, open line and curve arrowheads, short shafts and dashed strokes |
 | Widget `test/drawing_text_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-canvas/src/editor/text_frame/tests.rs` | Repeated text placement, confirmation, cancellation, editing without a redundant undo step |
+| Dart `packages/ecad_core/test/frame_grid_test.dart`, widget `test/frame_grid_test.dart` | `crates/openecraft-model/src/frame/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Reference strips, paper margins and orientation, target columns, project and structure numbering, and mixed frames |
+| Dart `packages/ecad_core/test/title_block_test.dart`, widget `test/title_block_test.dart` | `crates/openecraft-core/src/forms/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Live project, page and grid fields, neighbouring sheets, property overrides, line breaks, width fitting, per-type title blocks, shared references, centred PNG logos, moving images in previews, default image slots and embedded exports |
 
 ```text
 MIT License

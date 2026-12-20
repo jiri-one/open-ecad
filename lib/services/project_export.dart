@@ -61,6 +61,7 @@ class ProjectExportService {
     final resolver = ProjectResolver(project);
     final pages = _pages(layout, sheetId);
     final pdfImages = <String, String>{};
+    final logos = <String, PdfImage>{};
     for (final page in pages) {
       for (final graphic in page.sheet.visibleGraphics(printing: true)) {
         if (graphic.kind == DrawingKind.image) {
@@ -125,7 +126,7 @@ class ProjectExportService {
           margin: pw.EdgeInsets.zero,
           build: (context) {
             links.attach(context, destinations[page.sheet.id] ?? const {});
-            return pw.SvgImage(
+            final content = pw.SvgImage(
               svg: sheetSvg,
               width: format.width,
               height: format.height,
@@ -135,6 +136,43 @@ class ProjectExportService {
                       weight == '600' || weight == '700' || weight == 'bold'
                           ? bold
                           : regular,
+            );
+            final geometry = page.frame.source.geometry;
+            final logo = geometry.logo;
+            if (logo == null) return content;
+            final image = logos.putIfAbsent(
+              logo.imageData,
+              () => _pdfLogo(context.document, logo),
+            );
+            return pw.CustomPaint(
+              child: content,
+              painter: (canvas, size) {
+                const mm = PdfPageFormat.mm;
+                canvas
+                  ..saveContext()
+                  ..setStrokeColor(PdfColor.fromInt(0xff1e293b));
+                for (final line in geometry.strokesMm) {
+                  canvas
+                    ..setLineWidth(line.widthMm * mm)
+                    ..drawLine(
+                      line.fromMm.x * mm,
+                      size.y - line.fromMm.y * mm,
+                      line.toMm.x * mm,
+                      size.y - line.toMm.y * mm,
+                    )
+                    ..strokePath();
+                }
+                final r = logo.rectMm;
+                canvas
+                  ..drawImage(
+                    image,
+                    r.x * mm,
+                    size.y - r.bottom * mm,
+                    r.width * mm,
+                    r.height * mm,
+                  )
+                  ..restoreContext();
+              },
             );
           },
         ),
@@ -163,28 +201,22 @@ class ProjectExportService {
     bool pdf = false,
     _PdfPageLinks? links,
   }) {
-    if (page.report case final report?) {
-      return _reportSvg(
-        report,
-        frame: page.frame,
-        idPrefix: 'page-${page.index}',
-      );
-    }
+    // A PDF logo must be a document resource shared across page streams.
+    final separateLogo = pdf && page.frame.source.geometry.logo != null;
+    final background =
+        separateLogo
+            ? ''
+            : '<rect width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" fill="#ffffff"/>';
+    final frame =
+        '$background${frameLayoutSvg(page.frame, idPrefix: 'page-${page.index}', textOnly: separateLogo)}';
+    if (page.report case final report?) return _reportSvg(report, frame);
     final transform = SheetTransform(page.sheet);
-    return '<rect width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" fill="#ffffff"/>'
-        '${frameLayoutSvg(page.frame, idPrefix: 'page-${page.index}')}<g transform="translate(${_n(transform.offsetMm.x)} ${_n(transform.offsetMm.y)}) scale(${_n(transform.mmPerUnit)})">'
+    return '$frame<g transform="translate(${_n(transform.offsetMm.x)} ${_n(transform.offsetMm.y)}) scale(${_n(transform.mmPerUnit)})">'
         '${_sheetContent(resolver, page.sheet, page.index + 1, pageCount, measureText: measureText, pdfImages: pdfImages, pdf: pdf, links: links)}</g>';
   }
 
-  String _reportSvg(
-    ReportPage page, {
-    required PreparedFrameLayout frame,
-    required String idPrefix,
-  }) {
-    final buffer = StringBuffer(
-      '<rect width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" fill="#ffffff"/>',
-    );
-    buffer.write(frameLayoutSvg(frame, idPrefix: idPrefix));
+  String _reportSvg(ReportPage page, String frame) {
+    final buffer = StringBuffer(frame);
     for (final box in page.boxes) {
       buffer.writeln(
         '<rect x="${_n(box.rect.left)}" y="${_n(box.rect.top)}" width="${_n(box.rect.width)}" height="${_n(box.rect.height)}" fill="${box.fill == null ? 'none' : _color(box.fill!)}" stroke="${_color(reportGrid)}" stroke-width="0.18"/>',
@@ -200,6 +232,27 @@ class ProjectExportService {
 
   static String _color(Color color) =>
       '#${color.toARGB32().toRadixString(16).substring(2)}';
+
+  static PdfImage _pdfLogo(PdfDocument document, FrameLogo logo) {
+    final rgba = raster
+        .decodePng(logo.bytes, frame: 0)!
+        .convert(
+          format: raster.Format.uint8,
+          numChannels: 4,
+          noAnimation: true,
+        );
+    final alpha = rgba.any((pixel) => pixel.a != 255);
+    return PdfImage(
+      document,
+      image:
+          alpha
+              ? rgba.toUint8List()
+              : rgba.getBytes(order: raster.ChannelOrder.rgb),
+      width: rgba.width,
+      height: rgba.height,
+      alpha: alpha,
+    );
+  }
 
   static String _pdfPng(String data) {
     final bytes = base64Decode(data);
@@ -431,13 +484,13 @@ class ProjectExportService {
     _PdfPageLinks? links,
   }) {
     final origin = marker.symbolOrigin;
-    final targets = <String, List<ContinuationTarget>>{};
-    for (final target in ContinuationIndex(
+    final targets = continuationDestinations(
       resolver.project,
-    ).targets(sheetId: sheet.id, markerId: marker.id)) {
-      (targets[fullPageDesignation(target.sheet)] ??= []).add(target);
-    }
-    final pages = targets.keys.toList()..sort(naturalCompare);
+      ContinuationIndex(
+        resolver.project,
+      ).targets(sheetId: sheet.id, markerId: marker.id),
+    );
+    final pages = targets.keys.toList();
     final label = resolver.project.continuationLinkById(marker.linkId)!.label;
     final buffer =
         StringBuffer()

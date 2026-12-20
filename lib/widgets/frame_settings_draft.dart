@@ -72,16 +72,11 @@ class FrameSettingsDraft {
 
   int uses(String id) {
     final candidate = project;
-    return candidate.pages
-        .where(
-          (s) =>
-              (s.frame.mode == FrameMode.inherit
-                      ? candidate.defaultFrame
-                      : s.frame)
-                  .templateId ==
-              id,
-        )
-        .length;
+    return candidate.pages.where((s) {
+      final resolved = resolveSheetFrame(candidate, s);
+      return resolved?.template.id == id ||
+          resolved?.titleBlock == true && resolved?.titleSource?.id == id;
+    }).length;
   }
 
   void replace(FrameTemplate template) {
@@ -91,16 +86,34 @@ class FrameSettingsDraft {
   FrameTemplate copyForSelection(FrameTemplate source) {
     final inherited = choice.mode == FrameMode.inherit;
     final defaults = original.defaultFrame;
+    final candidate = project;
+    final effective =
+        sheetId == null
+            ? null
+            : resolveSheetFrame(candidate, candidate.sheetById(sheetId!)!);
+    final block = effective?.titleSource?.titleBlock ?? source.titleBlock;
+    final rect = block.projectLogoRectMm;
     final copy = source.copyWith(
+      titleBlock:
+          sheetId != null && rect != null
+              ? block.copyWith(
+                logo: effective?.projectLogo?.withRect(rect),
+                projectLogoRectMm: null,
+              )
+              : block,
       id: newId('frame'),
       name: l10n.templateCopy(frameTemplateName(source)),
     );
     templates.add(copy);
     choice = FrameChoice.template(
       copy.id,
+      titles: sheetId == null ? choice.titles : const FrameTitleSources.empty(),
       border: choice.border ?? (inherited ? defaults.border : null) ?? true,
       titleBlock:
-          choice.titleBlock ?? (inherited ? defaults.titleBlock : null) ?? true,
+          effective?.titleBlock ??
+          choice.titleBlock ??
+          (inherited ? defaults.titleBlock : null) ??
+          true,
       zones: choice.zones ?? (inherited ? defaults.zones : null) ?? true,
     );
     return copy;
@@ -108,8 +121,10 @@ class FrameSettingsDraft {
 
   void delete(String id) {
     final candidate = project;
-    if (candidate.defaultFrame.templateId == id ||
-        candidate.pages.any((s) => s.frame.templateId == id)) {
+    bool references(FrameChoice choice) =>
+        choice.templateId == id || choice.titles.byType.containsValue(id);
+    if (references(candidate.defaultFrame) ||
+        candidate.pages.any((s) => references(s.frame))) {
       throw FormatException(l10n.templateInUseChangeTheProjectDefault);
     }
     templates.removeWhere((t) => t.id == id);

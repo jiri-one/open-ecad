@@ -724,7 +724,7 @@ class _PdfImportPainter extends CustomPainter {
     required this.selectedIds,
     required this.highlightedId,
     required this.frame,
-  });
+  }) : super(repaint: frame?.repaint);
   final Sheet sheet;
   final List<DrawingVisual> visuals;
   final DrawingImageCache images;

@@ -336,10 +336,13 @@ class ProjectResolver {
   }
 
   String crossReferences(Device device) => otherOccurrences(device)
-      .map(
-        (o) =>
-            '${fullPageDesignation(o.sheet)}${isMainFunction(o.device) ? ' (H)' : ''} · ${o.device.position.x}/${o.device.position.y}',
-      )
+      .map((o) {
+        final point = o.device.position;
+        final address =
+            frameAddress(project, o.sheet, point)?.label ??
+            '${point.x}/${point.y}';
+        return '${fullPageDesignation(o.sheet)}${isMainFunction(o.device) ? ' (H)' : ''} · $address';
+      })
       .join(', ');
 
   List<Vec2> wirePath(Sheet sheet, Wire wire) =>

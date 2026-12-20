@@ -17,7 +17,13 @@ typedef FrameFileWriter =
     );
 
 class FrameTemplateFiles {
-  const FrameTemplateFiles({this.read = _read, this.write = _write});
+  const FrameTemplateFiles({
+    this.read = _read,
+    this.write = _write,
+    this.readLogo = _readLogo,
+  });
+
+  final Future<Uint8List?> Function() readLogo;
 
   final FrameFileReader read;
   final FrameFileWriter write;
@@ -28,6 +34,40 @@ class FrameTemplateFiles {
     mimeTypes: ['application/json'],
   );
 
+  static Future<Uint8List?> _readLogo() async {
+    final file = await openFile(
+      acceptedTypeGroups: [
+        XTypeGroup(
+          label: l10n.frameLogoType,
+          extensions: ['png'],
+          mimeTypes: ['image/png'],
+        ),
+      ],
+    );
+    if (file == null) return null;
+    if (await file.length() > FrameLimits.logoBytes) {
+      throw FormatException(l10n.frameLogoInvalid);
+    }
+    return file.readAsBytes();
+  }
+
+  Future<FrameLogo?> importLogo(
+    RectMm box, {
+    required bool Function() canCommit,
+  }) async {
+    final data = await readLogo();
+    _check(canCommit);
+    if (data == null) return null;
+    if (data.length > FrameLimits.logoBytes) {
+      throw FormatException(l10n.frameLogoInvalid);
+    }
+    try {
+      return FrameLogo(rectMm: box, imageData: base64Encode(data));
+    } on EcadException {
+      throw FormatException(l10n.frameLogoInvalid);
+    }
+  }
+
   Future<FrameTemplate?> importTemplate({
     required bool Function() canCommit,
   }) async {
@@ -37,7 +77,8 @@ class FrameTemplateFiles {
     if (utf8.encode(source).length > maxBytes) {
       throw FormatException(l10n.templateExceeds1Mib);
     }
-    return FrameTemplateCodec.decode(source).copyWith(id: newId('frame'));
+    final template = FrameTemplateCodec.decode(source);
+    return template.copyWith(id: newId('frame'));
   }
 
   Future<String?> exportTemplate(

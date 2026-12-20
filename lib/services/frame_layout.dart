@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter/painting.dart';
 
@@ -14,8 +16,62 @@ class PreparedFrameLayout {
        lines = List.unmodifiable(lines);
 
   final FrameLayout source;
+  late final _FrameImage? _image = switch (source.geometry.logo) {
+    final logo? => _FrameImage(logo),
+    null => null,
+  };
+  Listenable? get repaint => _image;
   final Set<String> overflowFieldIds;
   final List<PreparedFrameLine> lines;
+}
+
+class _FrameImage extends ChangeNotifier {
+  _FrameImage(this.logo);
+  final FrameLogo logo;
+  DecorationImagePainter? _painter;
+  bool _failed = false;
+  late final _image = DecorationImage(
+    image: MemoryImage(logo.bytes),
+    fit: BoxFit.contain,
+    onError: (error, stack) {
+      _failed = true;
+      notifyListeners();
+    },
+  );
+
+  void paint(Canvas canvas) {
+    final r = logo.rectMm;
+    if (_failed) {
+      final box = Rect.fromLTWH(r.x, r.y, r.width, r.height);
+      canvas.drawLine(box.topLeft, box.bottomRight, Paint()..strokeWidth = .3);
+      canvas.drawLine(box.bottomLeft, box.topRight, Paint()..strokeWidth = .3);
+      return;
+    }
+    final painter = _painter ??= _image.createPainter(notifyListeners);
+    painter.paint(
+      canvas,
+      Rect.fromLTWH(r.x, r.y, r.width, r.height),
+      null,
+      ImageConfiguration.empty,
+    );
+    if (!hasListeners) _release();
+  }
+
+  void _release() {
+    _painter?.dispose();
+    _painter = null;
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    // Flutter detaches the old painter before attaching the new one in the same frame.
+    if (!hasListeners) {
+      scheduleMicrotask(() {
+        if (!hasListeners) _release();
+      });
+    }
+  }
 }
 
 class PreparedFrameLine {
@@ -64,6 +120,8 @@ TextPainter _painterFor(String text, double size, bool bold, Color color) =>
       textScaler: TextScaler.noScaling,
     )..layout();
 
+final _lineBreak = RegExp(r'\r\n|[\r\n\u2028\u2029]');
+
 class _TextMetrics {
   _TextMetrics(this.size, this.bold);
   final double size;
@@ -102,7 +160,7 @@ class _TextMetrics {
   List<String> wrap(String text, double available, double availableHeight) {
     final limit = math.max(1, (availableHeight / height).floor()) + 1;
     final result = <String>[];
-    for (final paragraph in text.split(RegExp(r'\r\n|[\r\n\u2028\u2029]'))) {
+    for (final paragraph in text.split(_lineBreak)) {
       var line = '';
       for (var word in paragraph
           .split(RegExp(r'\s+'))
@@ -148,16 +206,20 @@ PreparedFrameLayout prepareFrameLayout(FrameLayout frame) {
     if (text.isEmpty) continue;
     var fontSize = field.fontSizeMm;
     var metrics = _TextMetrics(fontSize, field.bold);
-    var wrapped = metrics.wrap(text, box.width, box.height);
+    // Shrink identifiers as a whole before allowing breaks at minimum size.
+    var wrapped =
+        field.overflow == FrameTextOverflow.shrink
+            ? text.split(_lineBreak)
+            : metrics.wrap(text, box.width, box.height);
     bool fits(_TextMetrics m, List<String> l) =>
         l.length * m.height <= box.height + 1e-6 &&
         l.every((s) => m.width(s) <= box.width + 1e-6);
     if (field.overflow == FrameTextOverflow.shrink && !fits(metrics, wrapped)) {
       var low = field.minFontSizeMm, high = fontSize;
-      for (var i = 0; i < 12; i++) {
+      for (var i = 0; i < 12 && low < high; i++) {
         final mid = (low + high) / 2;
         final candidate = _TextMetrics(mid, field.bold);
-        if (fits(candidate, candidate.wrap(text, box.width, box.height))) {
+        if (fits(candidate, wrapped)) {
           low = mid;
         } else {
           high = mid;
@@ -165,7 +227,15 @@ PreparedFrameLayout prepareFrameLayout(FrameLayout frame) {
       }
       fontSize = low;
       metrics = _TextMetrics(fontSize, field.bold);
-      wrapped = metrics.wrap(text, box.width, box.height);
+      if (!fits(metrics, wrapped)) {
+        if (index < frame.geometry.zoneLabelSlots.length) {
+          throw const EcadException(
+            Msg.frameCoordinateZonesAreTooSmall,
+            code: 'invalid_frame_layout',
+          );
+        }
+        wrapped = metrics.wrap(text, box.width, box.height);
+      }
     }
     if (!fits(metrics, wrapped)) {
       overflow.add(field.id);
@@ -215,6 +285,7 @@ void paintFrameLayout(
         ..strokeWidth = stroke.widthMm,
     );
   }
+  frame._image?.paint(canvas);
   for (final line in frame.lines) {
     canvas.save();
     canvas.clipRect(line.clip);
@@ -223,14 +294,28 @@ void paintFrameLayout(
   }
 }
 
-String frameLayoutSvg(PreparedFrameLayout frame, {String idPrefix = 'frame'}) {
+String frameLayoutSvg(
+  PreparedFrameLayout frame, {
+  String idPrefix = 'frame',
+  bool textOnly = false,
+}) {
   // Encoding every code point keeps arbitrary prefixes distinct and XML-safe.
   final prefix = 'f${idPrefix.runes.map((r) => r.toRadixString(16)).join('_')}';
-  final buffer = StringBuffer('<g data-frame="true" fill="#1e293b">');
-  for (final stroke in frame.source.geometry.strokesMm) {
-    buffer.write(
-      '<path d="M${_n(stroke.fromMm.x)} ${_n(stroke.fromMm.y)} L${_n(stroke.toMm.x)} ${_n(stroke.toMm.y)}" fill="none" stroke="#1e293b" stroke-width="${_n(stroke.widthMm)}"/>',
-    );
+  final buffer = StringBuffer(
+    '<g data-frame="true" fill="#1e293b" xml:space="preserve">',
+  );
+  if (!textOnly) {
+    for (final stroke in frame.source.geometry.strokesMm) {
+      buffer.write(
+        '<path d="M${_n(stroke.fromMm.x)} ${_n(stroke.fromMm.y)} L${_n(stroke.toMm.x)} ${_n(stroke.toMm.y)}" fill="none" stroke="#1e293b" stroke-width="${_n(stroke.widthMm)}"/>',
+      );
+    }
+    if (frame.source.geometry.logo case final logo?) {
+      final r = logo.rectMm;
+      buffer.write(
+        '<image x="${_n(r.x)}" y="${_n(r.y)}" width="${_n(r.width)}" height="${_n(r.height)}" preserveAspectRatio="none" href="data:image/png;base64,${logo.imageData}"/>',
+      );
+    }
   }
   final slots = <int>{};
   for (final line in frame.lines) {

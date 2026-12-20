@@ -401,7 +401,8 @@ class _ReportViewState extends State<ReportView> {
 }
 
 class _ReportPainter extends CustomPainter {
-  const _ReportPainter(this.documentPage, this.activeLink, this.appearance);
+  _ReportPainter(this.documentPage, this.activeLink, this.appearance)
+    : super(repaint: documentPage.frame.repaint);
   final DocumentPage documentPage;
   final EcadAppearance appearance;
   final Rect? activeLink;
