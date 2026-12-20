@@ -107,8 +107,7 @@ class _Changes {
     }
     for (final entry in plan.ports.entries) {
       if (!moved.contains(entry.key.ownerId)) continue;
-      final p = entry.value.point;
-      _areas.add(_bounds(p, p), null);
+      _areas.add(entry.value.lead, null);
     }
     for (final c in plan._sheet.corners) {
       if (!moved.contains(c.id)) continue;
@@ -224,6 +223,7 @@ class SheetRouting {
     for (final entry in ports.entries) {
       final point = entry.value.point;
       index.pins.add(_bounds(point, point), entry.key);
+      index.exits.add(entry.value.leadEnd);
     }
     for (final corner in _sheet.corners) {
       for (final id in ConnectionCorner.portIds) {

@@ -42,6 +42,33 @@ Sheet _enclosed() {
 }
 
 void main() {
+  test('a detour between rows leaves the next terminal lead free', () {
+    final devices = [
+      for (var i = 0; i < 6; i++)
+        createTerminalComponent(
+          componentId: 'component$i',
+          deviceId: 'terminal$i',
+          stripId: 'strip',
+          number: '${i + 1}',
+          position: Vec2(40.0 + i % 3 * 130, 150.0 + i ~/ 3 * 80),
+        ).device,
+    ];
+    final wires = [
+      for (var i = 0; i < 5; i++)
+        Wire(
+          id: 'link$i',
+          from: TerminalRef(deviceId: 'terminal$i', portId: 'bottom'),
+          to: TerminalRef(deviceId: 'terminal${i + 1}', portId: 'top'),
+          waypoints: i == 0 ? const [Vec2(40, 200)] : const [],
+        ),
+    ];
+    final plan = SheetRouting(sheet(devices, wires: wires));
+    for (final wire in wires) {
+      expect(plan.route(wire).problem, isNull, reason: wire.id);
+    }
+    expect(plan.route(wires[2]).points, isNot(contains(const Vec2(300, 210))));
+  });
+
   test(
     'a longer detour continues from the first window without spending its steps twice',
     () {

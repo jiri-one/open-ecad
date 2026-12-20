@@ -440,6 +440,14 @@ class _GridRouter {
             length +
             (bend ? _bend : 0) +
             (turnAtEnd ? _bend : 0);
+        // A bend here can trap a later wire at the end of its short lead.
+        if (bend &&
+            leg.anchorLine == null &&
+            corridor.obstacles.exits.contains(p) &&
+            p != corridor.start.leadEnd &&
+            p != corridor.end.leadEnd) {
+          cost += 3 * _bend;
+        }
         final key = (next, direction);
         final known = best[key];
         if (known != null && known.noWorseThan(cost, offAxis)) continue;

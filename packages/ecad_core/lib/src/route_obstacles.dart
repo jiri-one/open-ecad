@@ -10,6 +10,11 @@ RouteBox _bounds(Vec2 a, Vec2 b) => RouteBox(
   math.max(a.y, b.y),
 );
 
+extension on WireTerminal {
+  Vec2 get leadEnd => point + direction * WireRouter.clearance;
+  RouteBox get lead => _bounds(point, leadEnd);
+}
+
 extension on RouteBox {
   Vec2 get first => Vec2(left, top);
   Vec2 get last => Vec2(right, bottom);
@@ -110,6 +115,7 @@ class _Obstacles {
   late final regions = _BodyRegions(bodies);
   final pins = _Index<WireEndpoint>();
   final runs = _Index<Wire>();
+  final exits = <Vec2>{};
 
   void reserve(Wire wire, List<Vec2> path) {
     for (var i = 1; i < path.length; i++) {
@@ -220,7 +226,7 @@ class _Corridor {
   bool _sharedExit(Wire other, Vec2 p, Vec2 q) {
     bool onLead(WireTerminal terminal) {
       final a = terminal.point;
-      final b = a + terminal.direction * WireRouter.clearance;
+      final b = terminal.leadEnd;
       return WireRouter.onSegment(a, b, p) && WireRouter.onSegment(a, b, q);
     }
 

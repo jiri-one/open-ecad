@@ -70,7 +70,10 @@ cestu po úsecích mezi zadanými body. Stav tvoří
 poloha a směr příjezdu. Při stejné ceně za délku, ohyby a křížení má
 přednost příjezd ke kotvě bez otočky proti směru dalšího úseku. Mezi
 kotvami na jedné vodorovné nebo svislé ose pak rozhoduje kratší část
-trasy mimo jejich přímou spojnici.
+trasy mimo jejich přímou spojnici. Mimo takové úseky má ohyb v místě,
+kde by měl končit krátký výjezd jiného vývodu, přirážku ve výši tří ohybů. Zůstane
+tak víc místa pro další vodiče například mezi dvěma řadami svorek.
+
 Překrývající se tělesa mohou prostor uzavřít. Pro jeden snímek listu
 se volné intervaly na svislých hranách a v pásech mezi nimi propojí do
 souvislých oblastí. Společný obrys zůstane průchozí. Konce úseku v různých

@@ -233,7 +233,7 @@ class _MoveRegion {
       xs.add(p.x, p);
       ys.add(p.y, p);
       if (!index.busy.contains(entry.key)) _extend(pin);
-      _pending.add(_bounds(p, p));
+      _pending.add(pin.lead);
     }
     for (final (_, area) in xs.adjacent.followedBy(ys.adjacent)) {
       _pending.add(area);
@@ -260,8 +260,7 @@ class _MoveRegion {
       _owner(id);
       if (index.plan.bodies[id] case final box?) _pending.add(box);
       for (final ref in index.pins[id] ?? const <WireEndpoint>[]) {
-        final p = index.plan.ports[ref]!.point;
-        _pending.add(_bounds(p, p));
+        _pending.add(index.plan.ports[ref]!.lead);
       }
       for (final w in index.attached[id] ?? const <Wire>[]) {
         _wire(w);
