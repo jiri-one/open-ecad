@@ -878,7 +878,6 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _previewPositions,
       quarterTurns: _dragTurns,
       offerInsertion:
-          _nudgeKey == null &&
           widget.selectedIds.length <= 1 &&
           widget.onMoveIntoWire != null &&
           widget.project != null,
@@ -2148,14 +2147,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
           changed[entry.key] = entry.value;
         }
       }
-      if (changed.isNotEmpty) {
-        final cut = _selectionPreview?.insertion;
-        if (cut != null) {
-          _offerSplit(changed.entries.single, cut.original);
-        } else {
-          _moveSelection(changed);
-        }
-      }
+      if (changed.isNotEmpty) _finishMove(changed);
     } else if (_drag == _DragKind.marquee) {
       if ((event.localPosition - _downLocal!).distance >= 3) {
         widget.onSelectionChanged({
@@ -2234,7 +2226,12 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
   }
 
-  void _moveSelection(Map<String, Vec2> changed) {
+  void _finishMove(Map<String, Vec2> changed) {
+    final cut = _selectionPreview?.insertion;
+    if (cut != null) {
+      _offerSplit(changed.entries.single, cut.original);
+      return;
+    }
     final devices = <String, Vec2>{
       for (final entry in changed.entries)
         if (_scene.devices.containsKey(entry.key)) entry.key: entry.value,
@@ -2334,8 +2331,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         child: drawing,
       ),
     );
-    final preview =
-        _choosingJunction ? _junctionChoices[_junctionChoice] : _pendingSplit;
+    final preview = _pendingConfirmation;
     final diagnostics = _scene.documentPage?.diagnostics;
     return Stack(
       fit: StackFit.expand,
@@ -2379,27 +2375,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                       ),
                       FilledButton(
                         onPressed:
-                            _choosingJunction
-                                ? preview.problem != null
-                                    ? null
-                                    : () {
-                                      if (!_choosingJunction ||
-                                          !identical(
-                                            preview,
-                                            _junctionChoices[_junctionChoice],
-                                          )) {
-                                        return;
-                                      }
-                                      setState(_cancelGesture);
-                                      widget.onPlaceJunction?.call(preview);
-                                    }
-                                : () {
-                                  if (!identical(_pendingSplit, preview)) {
-                                    return;
-                                  }
-                                  setState(_cancelGesture);
-                                  widget.onMoveIntoWire?.call(preview);
-                                },
+                            preview.problem != null
+                                ? null
+                                : () => _confirmPending(preview),
                         child: Text(
                           _choosingJunction
                               ? l10n.insertJunction
@@ -2580,9 +2558,13 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     final key = event.logicalKey;
     if (event is KeyUpEvent && key == _nudgeKey) {
       if (!event.synthesized && ModalRoute.isCurrentOf(context) != false) {
-        _moveSelection(_previewPositions);
+        _finishMove(_previewPositions);
       }
-      setState(_cancelGesture);
+      setState(() {
+        _nudgeKey = null;
+        _moveOrigin = {};
+        if (_pendingSplit == null) _cancelGesture();
+      });
       return true;
     }
     final direction = _arrow(key);
@@ -2627,19 +2609,35 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return true;
   }
 
+  SchematicPreview? get _pendingConfirmation =>
+      _choosingJunction ? _junctionChoices[_junctionChoice] : _pendingSplit;
+
+  void _confirmPending(SchematicPreview preview) {
+    if (!identical(_pendingConfirmation, preview) || preview.problem != null) {
+      return;
+    }
+    final confirm =
+        _choosingJunction ? widget.onPlaceJunction : widget.onMoveIntoWire;
+    setState(_cancelGesture);
+    confirm?.call(preview);
+  }
+
   // Moving focus to the choice bar would cancel the pending choice.
-  bool _junctionKey(KeyEvent event) {
-    if (!_choosingJunction || event is KeyUpEvent) return false;
+  bool _confirmationKey(KeyEvent event) {
+    final preview = _pendingConfirmation;
+    if (preview == null ||
+        event is KeyUpEvent ||
+        event.synthesized ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return false;
+    }
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
-      final preview = _junctionChoices[_junctionChoice];
-      if (event is KeyDownEvent && preview.problem == null) {
-        setState(_cancelGesture);
-        widget.onPlaceJunction?.call(preview);
-      }
+      if (event is KeyDownEvent) _confirmPending(preview);
       return true;
     }
+    if (!_choosingJunction) return _arrow(key) != null;
     final direction = _arrow(key);
     if (direction == null) return false;
     setState(() {
@@ -2651,7 +2649,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (_junctionKey(event) || _handleCursor(event) || _nudge(event)) {
+    if (_confirmationKey(event) || _handleCursor(event) || _nudge(event)) {
       return KeyEventResult.handled;
     }
     if (event is KeyUpEvent && event.logicalKey == _temporaryPanKey) {

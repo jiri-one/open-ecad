@@ -319,7 +319,9 @@ While dragging or holding an arrow key to move the selection, **R** turns
 each symbol about its origin and each graphic about its centre.
 Use **Shift+R** for the opposite direction. With a custom rotation shortcut,
 add **Shift** if that combination is free. Right-drag still pans the view.
-Release to apply the move and rotation together, or press **Esc** to cancel.
+Release the mouse or arrow key to apply the move and rotation together.
+If the editor offers to split a wire, press **Enter** to confirm the split.
+Press **Esc** to cancel.
 The editing menu can also align origins or space three or more objects
 evenly between the outermost two.
 

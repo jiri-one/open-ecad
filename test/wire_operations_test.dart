@@ -711,6 +711,67 @@ void main() {
     expect(app.undoHistory, hasLength(1));
   });
 
+  _routingTest('a keyboard split needs Enter and Escape leaves no edit', (
+    tester,
+    english,
+  ) async {
+    final original = _project(blocked: true, x: 300);
+    final app = _editor(original);
+    await _mountWorkspace(tester, app);
+    final confirm = find.text(english ? 'Split wire' : 'Rozdělit vodič');
+    Future<void> offer() async {
+      app.select({'f'});
+      app.viewport.focus();
+      await tester.pumpAndSettle();
+      const left = LogicalKeyboardKey.arrowLeft;
+      await tester.sendKeyDownEvent(left);
+      for (var i = 1; i < 10; i++) {
+        await tester.sendKeyRepeatEvent(left);
+      }
+      await tester.pump();
+      expect(find.text(l10n.moveIntoWire), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.pump();
+      expect(find.text(l10n.moveIntoWire), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.sendKeyUpEvent(left);
+      await tester.pumpAndSettle();
+      expect(confirm, findsOneWidget, reason: app.status);
+      expect(app.project, same(original));
+      expect(app.undoHistory, isEmpty);
+    }
+
+    await offer();
+    final stale =
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, l10n.splitWire),
+            )
+            .onPressed!;
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(confirm, findsNothing);
+    expect(app.project, same(original));
+    expect(app.canUndo, isFalse);
+    await offer();
+    stale();
+    await tester.pumpAndSettle();
+    expect(app.project, same(original));
+    expect(confirm, findsOneWidget);
+    await tester.sendKeyEvent(
+      english ? LogicalKeyboardKey.numpadEnter : LogicalKeyboardKey.enter,
+    );
+    await tester.pumpAndSettle();
+    expect(confirm, findsNothing);
+    expect(app.undoHistory, hasLength(1), reason: app.status);
+    expect(app.project.revision, original.revision + 1);
+    expect(app.sheet.deviceById('f')!.position, const Vec2(300, 300));
+    expect(app.sheet.deviceById('f')!.rotation, 180);
+    expect(AutoConnect.wires(app.sheet), hasLength(2));
+    app.undo();
+    expect(app.sheet, same(original.pages.single));
+  });
+
   testWidgets('a held arrow commits one edit and Escape cancels it', (
     tester,
   ) async {
