@@ -33,6 +33,15 @@ class ConversationEntry {
   final String? detail;
 }
 
+typedef _DevicePlacement =
+    ({
+      Device device,
+      Wire? target,
+      TerminalStrip? strip,
+      String label,
+      List<EcadCommand> commands,
+    });
+
 class EditorController extends ChangeNotifier {
   EditorController({
     EcadProject? initialProject,
@@ -288,7 +297,7 @@ class EditorController extends ChangeNotifier {
       CanvasMode.select => 'Výběr · Shift přidá do výběru',
       CanvasMode.corner =>
         'Spojovací roh ${cornerOrientation.glyph} · klikněte do mřížky; orientaci změníte nástrojem Otočit',
-      CanvasMode.wire => 'Vodič · klikněte na dva připojovací body',
+      CanvasMode.wire => 'Vodič · zvolte vývody, mezikliky přidají lomové body',
       CanvasMode.continuation =>
         'Pokračovací odkaz · klikněte na místo ve výkrese',
       CanvasMode.pan => 'Posun · táhněte výkresem',
@@ -372,7 +381,8 @@ class EditorController extends ChangeNotifier {
         label: label,
         expectedRevision: expectedRevision,
         validateCandidate:
-            (candidate) => checkSchematicPlacement(project, candidate),
+            (candidate) =>
+                checkSchematicPlacement(project, candidate, commands),
       );
       status = label;
       _changed();
@@ -618,29 +628,99 @@ class EditorController extends ChangeNotifier {
     UpdateGraphic(activeSheetId, graphic),
   ], 'Vlastnosti grafiky upraveny');
 
-  void placeDevice(DeviceKind kind, Vec2 position) {
-    final definition = SymbolCatalog.definitionFor(kind);
-    if (definition.isLogical) {
-      setMode(CanvasMode.place, kind: kind);
-      return;
-    }
-    if (definition.isTerminal) {
-      placeTerminal(position, kind: kind);
-      return;
-    }
-    final seed = nextSchematicDevice(
+  (Object, _DevicePlacement)? _placementPreview;
+
+  _DevicePlacement _prepareDevice(DeviceKind kind, Vec2 position) {
+    final key = (
       project,
       sheet,
       kind,
-      position.snapped(SchematicCanvas.gridSpacing),
+      position,
+      terminalSides,
+      _terminalStripId,
     );
-    if (execute([
+    final cached = _placementPreview;
+    if (cached != null && cached.$1 == key) return cached.$2;
+    final definition = definitionFor(kind);
+    final existing = insertionStrip;
+    final strip =
+        definition.isTerminal ? existing ?? _newStrip(_terminalStripId) : null;
+    final seed =
+        strip == null
+            ? nextSchematicDevice(project, sheet, kind, position)
+            : createTerminalComponent(
+              kind: kind,
+              componentId: newId('component'),
+              deviceId: newId('device'),
+              stripId: strip.id,
+              number: nextTerminalNumber(project, strip),
+              position: position,
+              sides: terminalSides,
+            );
+    final target = WireInsertion(sheet).at(seed.device);
+    final commands = [
+      if (strip != null && existing == null) AddTerminalStrip(strip),
       AddComponent(seed.component),
-      AddDevice(activeSheetId, seed.device),
-    ], 'Vložen ${definition.label.toLowerCase()}')) {
-      selectedIds = {seed.device.id};
-      sidePanel = SidePanel.properties;
-      notifyListeners();
+      if (target == null)
+        AddDevice(sheet.id, seed.device)
+      else
+        InsertIntoWire(
+          sheet.id,
+          from: target.from,
+          to: target.to,
+          device: seed.device,
+        ),
+    ];
+    final label =
+        strip == null
+            ? 'Vložen ${definition.label.toLowerCase()}'
+            : 'Vložena svorka ${strip.reference.full}:${seed.component.terminal!.number}';
+    final placement = (
+      device: seed.device,
+      target: target,
+      strip: strip,
+      label: target == null ? label : '$label do vodiče',
+      commands: commands,
+    );
+    _placementPreview = (key, placement);
+    return placement;
+  }
+
+  Wire? previewWireInsertion(DeviceKind kind, Vec2 position) {
+    try {
+      final placement = _prepareDevice(kind, position);
+      if (placement.target == null) return null;
+      final commands = placement.commands;
+      ProjectEngine(project).execute(
+        commands,
+        validateCandidate:
+            (candidate) =>
+                checkSchematicPlacement(project, candidate, commands),
+      );
+      return placement.target;
+    } on EcadException {
+      return null;
+    }
+  }
+
+  void placeDevice(DeviceKind kind, Vec2 position) {
+    if (definitionFor(kind).isLogical) {
+      setMode(CanvasMode.place, kind: kind);
+      return;
+    }
+    try {
+      final placement = _prepareDevice(
+        kind,
+        position.snapped(SchematicCanvas.gridSpacing),
+      );
+      if (execute(placement.commands, placement.label)) {
+        if (placement.strip case final strip?) _terminalStripId = strip.id;
+        selectedIds = {placement.device.id};
+        sidePanel = SidePanel.properties;
+        notifyListeners();
+      }
+    } on EcadException catch (error) {
+      reportStatus(error.message);
     }
   }
 
@@ -675,31 +755,8 @@ class EditorController extends ChangeNotifier {
     setMode(CanvasMode.place, kind: DeviceKind.terminal);
   }
 
-  void placeTerminal(Vec2 position, {DeviceKind kind = DeviceKind.terminal}) {
-    final existing = insertionStrip;
-    final strip = existing ?? _newStrip(_terminalStripId);
-    final seed = createTerminalComponent(
-      kind: kind,
-      componentId: newId('component'),
-      deviceId: newId('device'),
-      stripId: strip.id,
-      number: nextTerminalNumber(project, strip),
-      position: position.snapped(SchematicCanvas.gridSpacing),
-      sides: terminalSides,
-    );
-    if (execute([
-      if (existing == null) AddTerminalStrip(strip),
-      AddComponent(seed.component),
-      AddDevice(sheet.id, seed.device),
-    ], 'Svorka vložena')) {
-      _terminalStripId = strip.id;
-      status =
-          'Vložena svorka ${strip.reference.full}:${seed.component.terminal!.number}';
-      selectedIds = {seed.device.id};
-      sidePanel = SidePanel.properties;
-      notifyListeners();
-    }
-  }
+  void placeTerminal(Vec2 position, {DeviceKind kind = DeviceKind.terminal}) =>
+      placeDevice(kind, position);
 
   void placeCorner(Vec2 position) {
     final corner = ConnectionCorner(

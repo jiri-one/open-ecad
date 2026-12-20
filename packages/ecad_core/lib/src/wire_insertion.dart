@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:math' as math;
+
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'commands.dart';
@@ -46,6 +48,78 @@ class WireInsertion {
     return _wires
         .where((w) => _cut(_routing.route(w).points, pins) != null)
         .singleOrNull;
+  }
+
+  Iterable<Device> placements(
+    Wire wire,
+    Device device, {
+    Vec2? at,
+    required RouteBox bounds,
+  }) sync* {
+    final route = _routing.route(wire);
+    if (route.conflict != null || !route.visits(wire.waypoints)) throw noRoute;
+    final path = route.points;
+    final runs = [for (var i = 1; i < path.length; i++) (path[i - 1], path[i])]
+      ..sort((a, b) => b.$1.distanceTo(b.$2).compareTo(a.$1.distanceTo(a.$2)));
+    for (final (a, b) in runs) {
+      final horizontal = a.y == b.y;
+      final template = device.copyWith(position: Vec2.zero);
+      final pins = _pins(template);
+      if (pins == null) throw _invalidCut;
+      final aligned = (pins.$1.direction.y == 0) == horizontal;
+      final oriented =
+          aligned
+              ? template
+              : template.copyWith(rotation: (template.rotation + 270) % 360);
+      final (entry, exit) = _pins(oriented)!;
+      final center = (a + b - entry.point - exit.point) / 2;
+      if (at != null) {
+        final candidate = oriented.copyWith(position: at);
+        if (_cut([a, b], _pins(candidate)!) != null) yield candidate;
+        continue;
+      }
+      final low =
+          horizontal
+              ? math.max(math.min(a.x, b.x), bounds.left)
+              : math.max(math.min(a.y, b.y), bounds.top);
+      final high =
+          horizontal
+              ? math.min(math.max(a.x, b.x), bounds.right)
+              : math.min(math.max(a.y, b.y), bounds.bottom);
+      if (low >= high) continue;
+      for (final coordinate in _nearMiddle(
+        low,
+        high,
+        horizontal ? center.x : center.y,
+      )) {
+        final candidate = oriented.copyWith(
+          position:
+              horizontal
+                  ? Vec2(coordinate, center.y)
+                  : Vec2(center.x, coordinate),
+        );
+        if (_cut([a, b], _pins(candidate)!) != null) yield candidate;
+      }
+    }
+  }
+
+  static Iterable<double> _nearMiddle(
+    double low,
+    double high,
+    double center,
+  ) sync* {
+    final middle = center.clamp(low, high);
+    final snapped = (middle / 10).round() * 10.0;
+    if (snapped >= low && snapped <= high) yield snapped;
+    if (snapped != middle) yield middle;
+    for (
+      var delta = 10.0;
+      snapped - delta >= low || snapped + delta <= high;
+      delta += 10
+    ) {
+      if (snapped - delta >= low) yield snapped - delta;
+      if (snapped + delta <= high) yield snapped + delta;
+    }
   }
 
   static (_Pin, _Pin)? _pins(Device device) {

@@ -44,7 +44,7 @@ class AssistantProposal {
       label: label,
       expectedRevision: baseRevision,
       validateCandidate:
-          (candidate) => checkSchematicPlacement(project, candidate),
+          (candidate) => checkSchematicPlacement(project, candidate, commands),
     );
     return engine.project;
   }
@@ -76,7 +76,19 @@ class AssistantService {
     final connection = RegExp(
       r'^(?:propoj|spoj|connect)\s+(\S+:\S+)\s+(?:(?:a|s|to|->)\s+)?(\S+:\S+)$',
     ).firstMatch(normalized);
-    if (connection != null) {
+    final insertion = RegExp(
+      r'^(vloz|pridej|insert)\s+(.+?)\s+(?:do vodice|into wire)\s+(?:mezi\s+)?(\S+:\S+)\s+(?:(?:a|s|to|->)\s+)?(\S+:\S+)$',
+    ).firstMatch(normalized);
+    if (insertion != null) {
+      final kind = _kindFromText('${insertion[1]} ${insertion[2]}');
+      if (kind == null) return _unsupported(project, _help);
+      actions.add({
+        'op': 'insert_into_wire',
+        'kind': kind.name,
+        'from': insertion[3],
+        'to': insertion[4],
+      });
+    } else if (connection != null) {
       actions.add({
         'op': 'connect',
         'from': connection[1],
@@ -136,6 +148,13 @@ class AssistantService {
     } else if (RegExp(
       r'^(?:add|insert|create|build|draw|pridej|vloz|vytvor|navrhni|nakresli)\b',
     ).hasMatch(normalized)) {
+      if (normalized.contains('do vodice') ||
+          normalized.contains('into wire')) {
+        return _unsupported(
+          project,
+          'Zadejte oba konce vodiče, například „Vlož pojistku do vodiče mezi -Q1:2 a -K1:1“.',
+        );
+      }
       final isMotorBranch =
           normalized.contains('motor') &&
           (RegExp(
@@ -263,7 +282,10 @@ class AssistantService {
             );
             labels.add('Propojit vývody');
           case 'insert_device':
+          case 'insert_into_wire':
+            final intoWire = op == 'insert_into_wire';
             _fields(raw, {
+              if (intoWire) ...{'from', 'to'},
               'op',
               'kind',
               'designation',
@@ -281,13 +303,18 @@ class AssistantService {
             }
             Vec2? position;
             if (raw.containsKey('x') || raw.containsKey('y')) {
-              position = Vec2(
-                _coordinate(raw['x']),
-                _coordinate(raw['y']),
-              ).snapped(10);
+              position = Vec2(_coordinate(raw['x']), _coordinate(raw['y']));
+              if (!intoWire) position = position.snapped(10);
             }
             builder.insert(
               kind.first,
+              target:
+                  intoWire
+                      ? (
+                        _string(raw, 'from', maxLength: 512),
+                        _string(raw, 'to', maxLength: 512),
+                      )
+                      : null,
               designation: _optionalString(raw, 'designation', maxLength: 32),
               rating:
                   _optionalString(
@@ -307,7 +334,7 @@ class AssistantService {
                   '',
               position: position,
             );
-            labels.add('Vložit přístroj');
+            labels.add(intoWire ? 'Vložit do vodiče' : 'Vložit přístroj');
           case 'motor_branch':
             _fields(raw, {'op', 'rating'});
             builder.motorBranch(
@@ -722,27 +749,50 @@ class _CommandBuilder {
     String rating = '',
     String description = '',
     Vec2? position,
+    (String, String)? target,
   }) {
     final definition = definitionFor(kind);
     if (definition.isLogical) {
+      if (target != null) {
+        throw const EcadException(
+          'Do vodiče lze vložit jen přístroj se dvěma protilehlými vývody.',
+          code: 'invalid_wire_insertion',
+        );
+      }
       _place(
         markers: [_marker(definition, Vec2.zero, designation: designation)],
         position: position,
       );
-    } else {
-      _place(
-        symbols: [
-          _device(
-            kind,
-            Vec2.zero,
-            designation: designation,
-            rating: rating,
-            description: description,
-          ),
-        ],
-        position: position,
-      );
+      return;
     }
+    final device = _device(
+      kind,
+      Vec2.zero,
+      designation: designation,
+      rating: rating,
+      description: description,
+    );
+    if (target == null) {
+      _place(symbols: [device], position: position);
+      return;
+    }
+    final resolver = ProjectResolver(_snapshot);
+    final current = resolver.sheets[sheet.id]!;
+    final from = _endpoint(resolver, target.$1),
+        to = _endpoint(resolver, target.$2);
+    final placement = SchematicOccupancy(
+      current,
+      resolver,
+    ).insertIntoWire(device, from, to, position: position);
+    commands.add(placement.command);
+    devices.add(placement.command.device);
+    wires
+      ..clear()
+      ..addAll(placement.sheet.wires);
+    final point = placement.command.device.position;
+    netChanges.add(
+      'Do vodiče ${target.$1} – ${target.$2} se vloží ${resolver.fullDesignation(resolver.components[device.componentId]!)} v bodě (${point.x}, ${point.y}).',
+    );
   }
 
   Device _device(

@@ -136,7 +136,12 @@ class SchematicOccupancy {
   Set<_Area> _hits(Rect area) =>
       _index.query(area.deflate(AutoConnect.tolerance));
 
-  bool _blocksBody(Rect body, {Set<String> moving = const {}, String? corner}) {
+  bool _blocksBody(
+    Rect body, {
+    Set<String> moving = const {},
+    String? corner,
+    (WireEndpoint, WireEndpoint)? insertion,
+  }) {
     for (final hit in _hits(body)) {
       if (moving.contains(hit.id)) continue;
       if (hit.part == _Part.flexibleLabel || hit.part == _Part.spacing) {
@@ -148,6 +153,9 @@ class SchematicOccupancy {
       }
       if (hit.part == _Part.route) {
         final wire = _wires[hit.id]!;
+        if (insertion != null && wire.joins(insertion.$1, insertion.$2)) {
+          continue;
+        }
         if (moving.contains(wire.from.ownerId) ||
             moving.contains(wire.to.ownerId)) {
           continue;
@@ -158,7 +166,57 @@ class SchematicOccupancy {
     return false;
   }
 
-  bool blocksInsertion(Rect body) => _blocksBody(body);
+  bool blocksInsertion(Rect body, {Wire? into}) =>
+      _blocksBody(body, insertion: into == null ? null : (into.from, into.to));
+
+  ({InsertIntoWire command, Sheet sheet}) insertIntoWire(
+    Device device,
+    WireEndpoint from,
+    WireEndpoint to, {
+    Vec2? position,
+  }) {
+    final insertion = WireInsertion(sheet);
+    final wire = insertion.between(from, to);
+    final area = schematicContent(resolver.project, sheet);
+    final bounds = RouteBox(area.left, area.top, area.right, area.bottom);
+    for (final candidate in insertion.placements(
+      wire,
+      device,
+      at: position,
+      bounds: bounds,
+    )) {
+      final rect = symbolBounds(candidate);
+      if (!area.contains(rect.topLeft) ||
+          !area.contains(rect.bottomRight) ||
+          blocksInsertion(rect, into: wire)) {
+        if (position != null) {
+          throw const EcadException(
+            occupiedMessage,
+            code: 'wire_insertion_occupied',
+          );
+        }
+        continue;
+      }
+      final cut = InsertIntoWire(
+        sheet.id,
+        from: from,
+        to: to,
+        device: candidate,
+      );
+      try {
+        return (command: cut, sheet: insertion.apply(cut).sheet);
+      } on EcadException catch (error) {
+        if (position != null ||
+            !{'wire_insertion_occupied', 'no_route'}.contains(error.code)) {
+          rethrow;
+        }
+      }
+    }
+    throw const EcadException(
+      'Na vodiči není vhodný volný přímý úsek. Posuňte přístroj nebo upravte trasu.',
+      code: 'invalid_wire_insertion',
+    );
+  }
 
   bool blocksPaste(SchematicOccupancy source, Offset offset) {
     for (final entry in source.layout.bodies.entries) {
@@ -332,7 +390,19 @@ class SchematicOccupancy {
   }
 }
 
-void checkSchematicPlacement(EcadProject before, EcadProject after) {
+void checkSchematicPlacement(
+  EcadProject before,
+  EcadProject after, [
+  List<EcadCommand> commands = const [],
+]) {
+  final insertions = <String, (WireEndpoint, WireEndpoint)>{};
+  for (final cut in commands.whereType<InsertIntoWire>()) {
+    // A later cut may target one half of a wire split earlier in this batch.
+    insertions[cut.device.id] =
+        insertions[cut.from.ownerId] ??
+        insertions[cut.to.ownerId] ??
+        (cut.from, cut.to);
+  }
   final original = ProjectResolver(before);
   late final current = ProjectResolver(after);
   for (final sheet in after.pages) {
@@ -354,7 +424,12 @@ void checkSchematicPlacement(EcadProject before, EcadProject after) {
       final corner = next._corners.contains(id);
       for (final rect in next.layout.bodies[id]!) {
         if (old != null &&
-            old._blocksBody(rect, moving: moving, corner: corner ? id : null)) {
+            old._blocksBody(
+              rect,
+              moving: moving,
+              corner: corner ? id : null,
+              insertion: insertions[id],
+            )) {
           throw const EcadException(occupiedMessage, code: 'symbol_overlap');
         }
         for (final other in next._hits(rect)) {

@@ -269,6 +269,7 @@ void main() {
         ],
       );
       final app = editor(sheet);
+      app.setTerminalTool({PortSide.left, PortSide.bottom}, strip: null);
       final before = app.project;
       for (final point in const [
         Vec2(700, 300),

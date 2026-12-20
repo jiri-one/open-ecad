@@ -279,6 +279,7 @@ class SchematicCanvas extends StatefulWidget {
     required this.onSelectionChanged,
     required this.onMoveDevices,
     required this.onPlaceDevice,
+    this.previewWireInsertion,
     this.onPlacementError,
     required this.onConnect,
     required this.onDeleteWire,
@@ -330,6 +331,7 @@ class SchematicCanvas extends StatefulWidget {
   final void Function(String sourceId, DeviceOccurrence target)? onFollowDevice;
   final ValueChanged<Vec2>? onPlaceContinuation;
   final void Function(DeviceKind kind, Vec2 position) onPlaceDevice;
+  final Wire? Function(DeviceKind kind, Vec2 position)? previewWireInsertion;
   final ValueChanged<String>? onPlacementError;
   final void Function(WireEndpoint from, WireEndpoint to, List<Vec2> via)
   onConnect;
@@ -542,6 +544,19 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     return anchor + _drawingPoint(world - _offset(anchor));
   }
 
+  (Object, Wire?)? _wireInsertion;
+
+  Wire? _targetWire(DeviceKind kind, Vec2 point) {
+    final preview = widget.previewWireInsertion;
+    if (preview == null ||
+        !_scene.occupancy.blocksInsertion(placementBounds(kind, point))) {
+      return null;
+    }
+    final key = (_scene, kind, point, widget.terminalSides, preview);
+    if (_wireInsertion?.$1 != key) _wireInsertion = (key, preview(kind, point));
+    return _wireInsertion?.$2;
+  }
+
   bool get _blockedPreview {
     final preview = widget.pastePreview,
         source = _pasteScene,
@@ -556,7 +571,11 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
         _scene.occupancy.blocksMove(_previewPositions);
   }
 
-  Widget _placementHint(BuildContext context, bool blocked) {
+  Widget _placementHint(
+    BuildContext context,
+    bool blocked, {
+    bool inserting = false,
+  }) {
     final colors = Theme.of(context).colorScheme;
     return Positioned(
       left: 12,
@@ -567,7 +586,9 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: Text(
-              blocked
+              inserting
+                  ? 'Klik vloží do vodiče'
+                  : blocked
                   ? 'OBSAZENO · Zvolte volné místo'
                   : 'Kliknutím vložit · ${widget.shortcuts.labelFor(EditorCommand.cancelTool)} zrušit',
               style: blocked ? TextStyle(color: colors.onErrorContainer) : null,
@@ -1001,7 +1022,8 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
         widget.placingKind != null) {
       final kind = widget.placingKind!;
       final position = _snap(world);
-      if (_scene.occupancy.blocksInsertion(placementBounds(kind, position))) {
+      if (_scene.occupancy.blocksInsertion(placementBounds(kind, position)) &&
+          _targetWire(kind, position) == null) {
         widget.onPlacementError?.call(occupiedMessage);
       } else {
         _pointerWorld = null;
@@ -1540,6 +1562,13 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
         final selected =
             _drag == _DragKind.marquee ? _marqueeSelection : widget.selectedIds;
         final blocked = _blockedPreview;
+        final target =
+            !widget.readOnly &&
+                    widget.mode == CanvasMode.place &&
+                    widget.placingKind != null &&
+                    _pointerWorld != null
+                ? _targetWire(widget.placingKind!, _snap(_pointerWorld!))
+                : null;
         return CanvasHoverOverlay(
           contextIdentity: widget.documentIdentity ?? widget.controller,
           info:
@@ -1680,6 +1709,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
                                       widget.mode == CanvasMode.corner
                                   ? widget.cornerOrientation
                                   : null,
+                          insertionWire: target?.id,
                           wireStart: _wireStart,
                           via: _via,
                           hoverPort: _hoverPort,
@@ -1712,8 +1742,14 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
                                   _scene.documentPage!.diagnostics,
                                 ),
                               ),
-                            if (widget.pastePreview != null || blocked)
-                              _placementHint(context, blocked),
+                            if (widget.pastePreview != null ||
+                                blocked ||
+                                target != null)
+                              _placementHint(
+                                context,
+                                blocked,
+                                inserting: target != null,
+                              ),
                             if (_continuationFocus != null)
                               Positioned(
                                 left:
@@ -2004,6 +2040,7 @@ class _SchematicPainter extends CustomPainter {
     required this.marquee,
     required this.wireStart,
     this.via = const [],
+    this.insertionWire,
     required this.hoverPort,
     required this.pointerWorld,
     required this.placingKind,
@@ -2029,6 +2066,7 @@ class _SchematicPainter extends CustomPainter {
   final Rect? marquee;
   final WireEndpoint? wireStart;
   final List<Vec2> via;
+  final String? insertionWire;
   final WireEndpoint? hoverPort;
   final Offset? pointerWorld;
   final DeviceKind? placingKind;
@@ -2176,7 +2214,12 @@ class _SchematicPainter extends CustomPainter {
           moved ? scene.route(wire, previewPositions) : scene.wirePoints[id]!;
       final conflict =
           moved ? null : SheetRouting(scene.sheet).route(wire).conflict;
-      _drawWire(canvas, points, id == selectedWire, conflict: conflict);
+      _drawWire(
+        canvas,
+        points,
+        id == selectedWire || id == insertionWire,
+        conflict: conflict,
+      );
     }
     if (previewPositions.isNotEmpty) {
       final previewSheet = scene.sheet.copyWith(
@@ -2288,7 +2331,8 @@ class _SchematicPainter extends CustomPainter {
         pointerWorld!.dy,
       ).snapped(SchematicCanvas.gridSpacing);
       final body = placementBounds(placingKind!, snapped);
-      final blocked = scene.occupancy.blocksInsertion(body);
+      final blocked =
+          insertionWire == null && scene.occupancy.blocksInsertion(body);
       final box = body.inflate(2);
       final color = blocked ? const Color(0xffcf3939) : palette.selection;
       _drawDashedPath(
@@ -2315,7 +2359,11 @@ class _SchematicPainter extends CustomPainter {
       }
       _label(
         canvas,
-        blocked ? 'OBSAZENO' : 'KLIKNUTÍM VLOŽIT',
+        blocked
+            ? 'OBSAZENO'
+            : insertionWire == null
+            ? 'KLIKNUTÍM VLOŽIT'
+            : 'VLOŽIT DO VODIČE',
         Offset(box.left, box.top - 15),
         color: color,
         size: 9,
