@@ -30,7 +30,8 @@ final _sheet = Sheet(
       id: 'm',
       kind: DeviceKind.motor,
       designation: '-M7',
-      position: Vec2(300, 400),
+      position: Vec2(300, 370),
+      rotation: 90,
     ),
     testBuiltin(
       id: 'x',
@@ -43,7 +44,7 @@ final _sheet = Sheet(
     Wire(
       id: 'w',
       from: const TerminalRef(deviceId: 'm', portId: 'pe'),
-      to: const TerminalRef(deviceId: 'x', portId: 'in'),
+      to: const TerminalRef(deviceId: 'x', portId: 'top'),
       waypoints: const [Vec2(450, 400), Vec2(450, 260), Vec2(520, 260)],
     ),
   ],
@@ -303,9 +304,9 @@ void main() {
     );
 
     // Drag the motor to the right, past the first bend of its manual route.
-    final pointer = await tester.startGesture(const Offset(300, 400));
+    final pointer = await tester.startGesture(const Offset(300, 370));
     await tester.pump();
-    await pointer.moveTo(const Offset(600, 400));
+    await pointer.moveTo(const Offset(600, 370));
     await tester.pump();
     final preview = _paintedWires(tester).single;
     expect(engine.project.revision, 0);
@@ -314,14 +315,14 @@ void main() {
     await pointer.up();
     await tester.pump();
     final sheet = engine.project.pages.single;
-    expect(sheet.deviceById('m')!.position, const Vec2(600, 400));
+    expect(sheet.deviceById('m')!.position, const Vec2(600, 370));
     final committed = WireRouter.path(sheet.wires.single, _devices(sheet));
     expect(committed, const [
-      Vec2(633, 400),
-      Vec2(650, 400),
-      Vec2(650, 260),
+      Vec2(620, 400),
+      Vec2(630, 400),
+      Vec2(630, 260),
       Vec2(520, 260),
-      Vec2(520, 284),
+      Vec2(520, 290),
     ]);
     _expectPainted(preview, committed);
     _expectPainted(_paintedWires(tester).single, committed);
@@ -331,12 +332,12 @@ void main() {
   test('SVG export draws the committed route of a moved device', () {
     final engine = ProjectEngine(_project());
     engine.execute([
-      MoveDevices('sheet', {'m': const Vec2(600, 400)}),
+      MoveDevices('sheet', {'m': const Vec2(600, 370)}),
     ]);
     final svg = ProjectExportService().svg(engine.project);
     expect(
       svg,
-      contains('<polyline points="633,400 650,400 650,260 520,260 520,284" '),
+      contains('<polyline points="620,400 630,400 630,260 520,260 520,290" '),
     );
     expect(svg, isNot(contains('450,400')));
   });
@@ -352,7 +353,7 @@ void main() {
       final original = app.sheet.wires.single.toJson();
       final motor = app.sheet.deviceById('m')!;
       app.select({'m'});
-      app.updateDevice(motor.copyWith(position: const Vec2(600, 400)));
+      app.updateDevice(motor.copyWith(position: const Vec2(600, 370)));
       final moved = app.sheet.wires.single;
       _expectClearOfBodies(
         WireRouter.path(moved, _devices(app.sheet)),

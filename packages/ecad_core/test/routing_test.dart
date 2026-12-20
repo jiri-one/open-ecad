@@ -103,7 +103,7 @@ void main() {
       ]);
       const waypoints = [Vec2(220, 300), Vec2(220, 120), Vec2(300, 120)];
       expect(
-        WireRouter.path(_wire('w', 'm', 'pe', 'x', 'in', waypoints), devices),
+        WireRouter.path(_wire('w', 'm', 'pe', 'x', 'top', waypoints), devices),
         const [Vec2(140, 300), ...waypoints, Vec2(300, 150)],
       );
     });
@@ -111,7 +111,7 @@ void main() {
     test('every rotation and placement leaves both symbols cleanly', () {
       final pairs = [
         (DeviceKind.breaker, 'out', DeviceKind.lamp, 'in'),
-        (DeviceKind.motor, 'pe', DeviceKind.terminal, 'in'),
+        (DeviceKind.motor, 'pe', DeviceKind.terminal, 'top'),
         (DeviceKind.coil, 'a2', DeviceKind.contactNo, 'out'),
       ];
       for (final (fromKind, fromPort, toKind, toPort) in pairs) {
@@ -144,7 +144,7 @@ void main() {
         _device('x', DeviceKind.terminal, 200, 100),
         _device('e', DeviceKind.earth, 200, 119, rotation: 90),
       ]);
-      final wire = _wire('w', 'x', 'out', 'e', 'in');
+      final wire = _wire('w', 'x', 'bottom', 'e', 'in');
       final route = WireRouter.path(wire, devices);
       _expectSound(route, wire, devices);
       expect(route[1].y, inExclusiveRange(110, 119));
@@ -156,7 +156,7 @@ void main() {
         _device('x', DeviceKind.terminal, 300, 160),
       ]);
       // The first waypoint lies on the far side of the motor.
-      final wire = _wire('w', 'm', 'pe', 'x', 'in', const [
+      final wire = _wire('w', 'm', 'pe', 'x', 'top', const [
         Vec2(250, 300),
         Vec2(250, 120),
         Vec2(300, 120),
@@ -171,7 +171,7 @@ void main() {
         _device('m', DeviceKind.motor, 300, 400),
         _device('x', DeviceKind.terminal, 520, 300),
       ]);
-      final wire = _wire('w', 'm', 'pe', 'x', 'in', const [
+      final wire = _wire('w', 'm', 'pe', 'x', 'top', const [
         Vec2(300, 400),
         Vec2(520, 260),
       ]);
@@ -187,7 +187,7 @@ void main() {
         _device('x', DeviceKind.terminal, 320, 560, rotation: 270),
         _device('s', DeviceKind.contactNo, 380, 270, rotation: 90),
       ]);
-      final wire = _wire('w', 'x', 'out', 's', 'out', const [
+      final wire = _wire('w', 'x', 'bottom', 's', 'out', const [
         Vec2(350, 560),
         Vec2(290, 270),
       ]);
@@ -215,7 +215,7 @@ void main() {
   group('manual bends follow moved terminals', () {
     final motor = _device('m', DeviceKind.motor, 200, 270, rotation: 90);
     final terminal = _device('x', DeviceKind.terminal, 420, 200);
-    final wire = _wire('w', 'm', 'pe', 'x', 'in', const [
+    final wire = _wire('w', 'm', 'pe', 'x', 'top', const [
       Vec2(330, 300),
       Vec2(330, 160),
       Vec2(420, 160),
@@ -282,7 +282,7 @@ void main() {
     test('unchanged terminals and automatic routes are kept as is', () {
       final renamed = _byId([motor.copyWith(), terminal]);
       expect(identical(WireRouter.follow(wire, before, renamed), wire), isTrue);
-      final automatic = _wire('a', 'm', 'u1', 'x', 'out');
+      final automatic = _wire('a', 'm', 'u1', 'x', 'bottom');
       final moved = _byId([
         motor.copyWith(position: const Vec2(0, 0)),
         terminal,
@@ -310,7 +310,7 @@ void main() {
             _device('a', DeviceKind.terminal, 210, 590, rotation: 270),
             _device('b', DeviceKind.contactNo, 380, 270, rotation: 90),
           ],
-          _wire('w', 'a', 'out', 'b', 'out', const [
+          _wire('w', 'a', 'bottom', 'b', 'out', const [
             Vec2(290, 590),
             Vec2(290, 270),
           ]),

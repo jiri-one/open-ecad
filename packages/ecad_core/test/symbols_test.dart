@@ -141,6 +141,7 @@ void main() {
       for (final angle in [0.0, 90.0, 180.0, 270.0]) {
         final device = seed.device.copyWith(rotation: angle);
         for (final (i, p) in geometryFor(device).ports.indexed) {
+          expect(p.id, d.ports[i].id, reason: key);
           final t = WireRouter.terminal(device, p.id)!;
           expect(t.point, t.point.snapped(10), reason: key);
           expect(

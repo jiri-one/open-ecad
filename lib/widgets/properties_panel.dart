@@ -440,15 +440,16 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
           component.terminal == null ? 'Označení' : 'Číslo svorky',
           designation,
         ),
-        if (device.symbol is TerminalSymbolSpec) ...[
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            title: const Text('Skrýt označení svorkovnice'),
-            subtitle: const Text('U této svorky na začátku řady'),
-            value: hideStripLabel,
-            onChanged: (value) => setState(() => hideStripLabel = value!),
-          ),
+        if (component.terminal != null) ...[
+          if (device.symbol is TerminalSymbolSpec)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('Skrýt označení svorkovnice'),
+              subtitle: const Text('U této svorky na začátku řady'),
+              value: hideStripLabel,
+              onChanged: (value) => setState(() => hideStripLabel = value!),
+            ),
           if (app.activeSheetId == widget.sheetId)
             OutlinedButton(
               onPressed: () {
@@ -456,8 +457,10 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
                     description.text != component.description ||
                     x.text != decimal(device.position.x) ||
                     y.text != decimal(device.position.y) ||
-                    hideStripLabel !=
-                        (device.symbol as TerminalSymbolSpec).hideStripLabel) {
+                    (device.symbol is TerminalSymbolSpec &&
+                        hideStripLabel !=
+                            (device.symbol as TerminalSymbolSpec)
+                                .hideStripLabel)) {
                   setState(
                     () =>
                         error =

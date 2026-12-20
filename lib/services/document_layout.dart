@@ -215,20 +215,7 @@ List<String> _overlapDiagnostics(
   }
   final continuationIndex = ContinuationIndex(resolver.project);
   for (final marker in sheet.continuations) {
-    final rotation = switch (marker.direction) {
-      PortSide.right => 0.0,
-      PortSide.bottom => 90.0,
-      PortSide.left => 180.0,
-      PortSide.top => 270.0,
-    };
-    final extent = marker.glyph == ContinuationGlyph.earth ? 25.0 : 21.0;
-    final halfHeight = marker.glyph == ContinuationGlyph.earth ? 11.0 : 7.0;
-    for (final x in [-3.0, extent]) {
-      for (final y in [-halfHeight, halfHeight]) {
-        final p = marker.position + Vec2(x, y).rotated(rotation);
-        check(marker.id, Rect.fromLTWH(p.x, p.y, 0, 0));
-      }
-    }
+    check(marker.id, continuationBounds(marker));
     for (final bounds in continuationAnnotationBounds(
       resolver.project,
       sheet,

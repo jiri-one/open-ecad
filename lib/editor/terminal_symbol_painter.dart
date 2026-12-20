@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:math' as math;
 
-import 'package:ecad_core/terminal_symbol_geometry.dart';
+import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 void paintTerminalSymbol(
@@ -9,7 +9,7 @@ void paintTerminalSymbol(
   TerminalSymbolGeometry geometry, {
   required Color ink,
   Color? paper,
-  double strokeWidth = 1.6,
+  double strokeWidth = SymbolDefinition.strokeWidth,
 }) {
   assert(strokeWidth.isFinite && strokeWidth >= 0);
   final stroke =
@@ -37,7 +37,7 @@ class TerminalSymbolPreviewPainter extends CustomPainter {
     required this.geometry,
     required this.ink,
     this.paper,
-    this.strokeWidth = 1.6,
+    this.strokeWidth = SymbolDefinition.strokeWidth,
     this.padding = 6,
   }) : assert(strokeWidth >= 0),
        assert(padding >= 0);
@@ -84,7 +84,7 @@ class TerminalSymbolPreview extends StatelessWidget {
     this.size = const Size(72, 72),
     this.ink,
     this.paper,
-    this.strokeWidth = 1.6,
+    this.strokeWidth = SymbolDefinition.strokeWidth,
     this.padding = 6,
     this.semanticLabel,
   });

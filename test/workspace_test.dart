@@ -390,9 +390,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.drag(
-      find.byKey(const ValueKey('diagnostics-list')),
-      const Offset(0, -50),
+    await tester.ensureVisible(
+      find.text(diagnosticText(app.project, diagnostic)),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text(diagnosticText(app.project, diagnostic)));

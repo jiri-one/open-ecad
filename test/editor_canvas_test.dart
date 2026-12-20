@@ -144,11 +144,11 @@ void main() {
       mode: CanvasMode.wire,
       connected: (a, b) => pairs.add((a, b)),
     );
-    await tester.tapAt(const Offset(400, 332));
+    await tester.tapAt(const Offset(400, 310));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.tapAt(const Offset(400, 418));
+    await tester.tapAt(const Offset(400, 440));
     expect(pairs, isEmpty);
-    await tester.tapAt(const Offset(400, 332));
+    await tester.tapAt(const Offset(400, 310));
     expect(pairs, [
       (
         const TerminalRef(deviceId: 'k1', portId: 'in'),
@@ -515,9 +515,9 @@ void main() {
         connected: (_, _) => mutations.add('connect'),
         deleted: (_) => mutations.add('delete'),
       );
-      await tester.tapAt(const Offset(400, 332));
+      await tester.tapAt(const Offset(400, 310));
       await tester.pump();
-      await tester.tapAt(const Offset(400, 418));
+      await tester.tapAt(const Offset(400, 440));
       await tester.pump();
       await tester.tapAt(const Offset(400, 375));
       await tester.sendKeyEvent(LogicalKeyboardKey.delete);

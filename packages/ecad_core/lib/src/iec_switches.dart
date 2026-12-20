@@ -159,7 +159,7 @@ extension _SwitchDrawing on _Builder {
         );
       case _Operator.level:
         circle(x - 1.5, 0, 1.5);
-        line(x - 4, 1.5, x + .5, 1.5);
+        line(x - 4, 1.5, x + (blade == _no ? 1 : .5), 1.5);
       case _Operator.thermal:
         bimetal(x);
       case _Operator.clock:

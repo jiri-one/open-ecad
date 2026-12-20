@@ -164,6 +164,7 @@ void main() {
       symbolBounds(device),
       device,
       app.resolver,
+      layoutPortAnnotations(app.resolver, device),
     );
     expect(caption.overlaps(body), isFalse);
     final occupancy = SchematicOccupancy(app.sheet, app.resolver);

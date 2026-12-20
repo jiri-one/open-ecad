@@ -304,7 +304,10 @@ EcadProject _busyProject() {
             to:
                 kind == DeviceKind.earth
                     ? ContinuationRef(markerId: id)
-                    : TerminalRef(deviceId: id, portId: 'in'),
+                    : TerminalRef(
+                      deviceId: id,
+                      portId: item == 3 ? 'u1' : 'in',
+                    ),
           ),
         );
       }

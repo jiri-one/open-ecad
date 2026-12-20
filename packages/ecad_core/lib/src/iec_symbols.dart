@@ -263,23 +263,27 @@ void _terminals(_Builder b) {
         ..line(0, -4, 0, 4)
         ..rect(-1, -2.6, 1, 2.6);
     } else {
-      b
-        ..line(0, -4, 0, -1)
-        ..circle(0, 0, 1)
-        ..line(0, 1, 0, 4);
+      final terminal = TerminalSymbolGeometry(
+        sides: const {PortSide.top, PortSide.bottom},
+      );
+      for (final arm in terminal.arms) {
+        b.line(
+          arm.start.x / _scale,
+          arm.start.y / _scale,
+          arm.end.x / _scale,
+          arm.end.y / _scale,
+        );
+      }
+      b.circle(0, 0, terminal.radius / _scale);
       if (kind == DeviceKind.termPe)
         b
           ..line(-1.6, -1.6, -.7, -.7)
           ..line(-1.6, 1.6, -.7, .7);
       if (kind == DeviceKind.termN) b.line(-.7, 0, .7, 0);
     }
-    if (kind == DeviceKind.terminal) {
-      b.pair('1', '2');
-    } else {
-      b
-        ..pin(0, -4, '1', 'top')
-        ..pin(0, 4, '2', 'bottom');
-    }
+    b
+      ..pin(0, -4, '1', 'top')
+      ..pin(0, 4, '2', 'bottom');
     b.add(kind, name, SymbolCategory.terminals, 'X');
   }
   b
@@ -327,8 +331,8 @@ void _terminals(_Builder b) {
     ..add(DeviceKind.plugF, 'Dutinka konektoru', SymbolCategory.plugs, 'X');
 
   for (final (kind, name, address, input, analog) in [
-    (DeviceKind.plcIn, 'Digitální vstup PLC', 'I0', true, false),
-    (DeviceKind.plcOut, 'Digitální výstup PLC', 'Q0', false, false),
+    (DeviceKind.plcIn, 'Digitální vstup PLC', 'I0.0', true, false),
+    (DeviceKind.plcOut, 'Digitální výstup PLC', 'Q0.0', false, false),
     (DeviceKind.plcAi, 'Analogový vstup PLC', 'IW64', true, true),
     (DeviceKind.plcAo, 'Analogový výstup PLC', 'QW64', false, true),
   ]) {
@@ -345,7 +349,7 @@ void _terminals(_Builder b) {
     }
     b
       ..text(0, input ? 3.2 : -2.8, address, 2)
-      ..pin(0, input ? -4 : 4, address)
+      ..pin(0, input ? -4 : 4, address, 'io')
       ..add(kind, name, SymbolCategory.plc, 'A');
   }
 

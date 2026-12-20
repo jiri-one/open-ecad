@@ -14,6 +14,17 @@ class PortAnnotation {
   final Rect bounds;
 }
 
+Rect continuationBounds(ContinuationMarker marker) {
+  final definition = marker.definition;
+  final r = rotatedBounds(
+    marker.symbolOrigin,
+    definition.width,
+    definition.height,
+    marker.rotation,
+  );
+  return Rect.fromLTWH(r.x, r.y, r.width, r.height);
+}
+
 Rect symbolBounds(Device device) {
   final geometry = geometryFor(device);
   final r = rotatedBounds(
@@ -35,8 +46,8 @@ class SchematicCaptions {
     return size;
   });
 
-  static Offset origin(Rect body) =>
-      Offset(body.right + 18, body.center.dy - 17);
+  static Offset origin(Rect body, [List<PortAnnotation> ports = const []]) =>
+      Offset(captionX(body, ports), body.center.dy - 17);
   static const detailOffset = Offset(0, 18);
 
   static String subtitle(DeviceKind? kind, String description) {
@@ -44,20 +55,32 @@ class SchematicCaptions {
     return kind == null ? 'Obecný blok' : schematicKindName(kind);
   }
 
-  Rect bounds(Rect body, DeviceKind? kind, String description, String label) {
-    final start = origin(body);
+  Rect bounds(
+    Rect body,
+    DeviceKind? kind,
+    String description,
+    String label, [
+    List<PortAnnotation> ports = const [],
+  ]) {
+    final start = origin(body, ports);
     final name = _measure(label, true);
     final detail = _measure(subtitle(kind, description), false);
     return (start & name).expandToInclude((start + detailOffset) & detail);
   }
 
-  Rect forDevice(Rect body, Device device, ProjectResolver? resolver) {
+  Rect forDevice(
+    Rect body,
+    Device device,
+    ProjectResolver? resolver,
+    List<PortAnnotation> ports,
+  ) {
     final component = resolver?.components[device.componentId];
     return bounds(
       body,
       device.kind,
       component?.description ?? '',
       component == null ? '' : resolver!.fullDesignation(component),
+      ports,
     );
   }
 }
@@ -185,8 +208,10 @@ TerminalLabel _placeTerminalLabel(
   );
 }
 
-double exportCaptionX(Rect body, List<PortAnnotation> ports) => ports
-    .fold<double>(body.right + 16, (x, p) => math.max(x, p.bounds.right + 12));
+double captionX(Rect body, List<PortAnnotation> ports) => ports.fold<double>(
+  body.right + 16,
+  (x, p) => math.max(x, p.bounds.right + 12),
+);
 
 List<String> exportCaptionLines(
   Device device,
@@ -243,7 +268,7 @@ Iterable<Rect> deviceAnnotationBounds(
     return;
   }
   final body = symbolBounds(device);
-  yield captions.forDevice(body, device, resolver).inflate(2);
+  yield captions.forDevice(body, device, resolver, ports).inflate(2);
 
   yield* exportCaptionBounds(resolver, device, body, ports);
 }
@@ -256,7 +281,7 @@ Iterable<Rect> exportCaptionBounds(
 ) sync* {
   final component = resolver.components[device.componentId]!;
   final designation = resolver.fullDesignation(component);
-  final x = exportCaptionX(body, ports);
+  final x = captionX(body, ports);
   yield _textBounds(
     designation,
     x,
@@ -379,14 +404,9 @@ List<DeviceCrossReference> layoutDeviceCrossReferences(
             quarterTurns: device.rotation ~/ 90,
           ).labelLayout()
           : null;
-  var x =
+  final x =
       terminal?.designationOrigin.x ??
-      SchematicCaptions.origin(symbolBounds(device)).dx;
-  if (terminal == null) {
-    for (final port in layoutPortAnnotations(resolver, device)) {
-      if (port.bounds.right + 12 > x) x = port.bounds.right + 12;
-    }
-  }
+      captionX(symbolBounds(device), layoutPortAnnotations(resolver, device));
   var y = (terminal?.numberOrigin.y ?? device.position.y + 1) + 14;
   final result = <DeviceCrossReference>[];
   for (final target in targets) {
@@ -454,27 +474,7 @@ List<PortAnnotation> layoutPortAnnotations(
   return List.unmodifiable(result);
 }
 
-String schematicKindName(DeviceKind kind) => switch (kind) {
-  DeviceKind.supply => 'Napájení',
-  DeviceKind.breaker => 'Jistič',
-  DeviceKind.threePoleBreaker => 'Třípólový jistič',
-  DeviceKind.fuse => 'Pojistka',
-  DeviceKind.disconnector => 'Odpojovač',
-  DeviceKind.threePoleDisconnector => 'Třípólový odpojovač',
-  DeviceKind.contactor => 'Stykač',
-  DeviceKind.motor => 'Motor',
-  DeviceKind.transformer => 'Transformátor',
-  DeviceKind.currentTransformer => 'Transformátor proudu',
-  DeviceKind.terminal => 'Svorka',
-  DeviceKind.earth => 'Ochranné uzemnění',
-  DeviceKind.contactNo => 'Spínací kontakt',
-  DeviceKind.contactNc => 'Rozpínací kontakt',
-  DeviceKind.pushbuttonNo => 'Spínací tlačítko',
-  DeviceKind.coil => 'Cívka relé',
-  DeviceKind.lamp => 'Kontrolka',
-  DeviceKind.ammeter => 'Ampérmetr',
-  DeviceKind.voltmeter => 'Voltmetr',
-};
+String schematicKindName(DeviceKind kind) => definitionFor(kind).label;
 
 List<String> wrapSchematicText(String text, int width) {
   if (text.isEmpty) return const [];

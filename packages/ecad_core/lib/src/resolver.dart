@@ -116,6 +116,29 @@ class ProjectResolver {
     );
   }
 
+  List<SymbolPrimitive> builtinGraphics(Device device) {
+    final definition = definitionFor(device.kind!);
+    if (definition.category != SymbolCategory.plc ||
+        definition.ports.length != 1) {
+      return definition.graphics;
+    }
+    final pin = definition.ports.single;
+    final address = port(device, pin.id)?.label ?? pin.label;
+    if (address == pin.label) return definition.graphics;
+    return [
+      for (final shape in definition.graphics)
+        if (shape is SymbolText)
+          SymbolText(
+            shape.position,
+            address,
+            math.min(shape.size, 20 / math.max(address.length, 1)),
+            shape.centered,
+          )
+        else
+          shape,
+    ];
+  }
+
   ResolvedPort? port(Device device, String portId) {
     final terminalId = terminalIdFor(device, portId);
     final component = components[device.componentId];
