@@ -79,6 +79,15 @@ class CanvasPalette {
 /// View state remains local to the canvas and is excluded from document history.
 class SchematicViewportController extends ChangeNotifier {
   _SchematicCanvasState? _canvas;
+  final _transform = ValueNotifier<(Offset, double)>((Offset.zero, 1));
+  Listenable get transformChanges => _transform;
+
+  @override
+  void dispose() {
+    _transform.dispose();
+    super.dispose();
+  }
+
   double _zoom = 1;
   int _visiblePrimitiveCount = 0;
   int _totalPrimitiveCount = 0;
@@ -796,6 +805,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _statsScheduled = false;
       if (!mounted) return;
       final visible = _scene.index.query(_worldViewport.inflate(60)).length;
+      widget.controller._transform.value = (_pan, _zoom);
       widget.controller._update(_zoom, visible, _scene.index.length);
     });
   }
@@ -1469,8 +1479,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }) async {
     final scene = _scene;
     final mode = widget.mode;
-    final selection = extend ? {...widget.selectedIds} : <String>{};
-    if (!extend) widget.onSelectionChanged({});
+    final original = {...widget.selectedIds};
     if (at != null && choices.where((t) => t.route != null).length > 1) {
       final warning = choices.any((item) => _warningAt(item, at));
       widget.onPlacementError?.call(
@@ -1504,9 +1513,10 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         id == null ||
         scene != _scene ||
         mode != widget.mode ||
-        !setEquals(selection, widget.selectedIds)) {
+        !setEquals(original, widget.selectedIds)) {
       return;
     }
+    final selection = extend ? original : <String>{};
     if (!selection.remove(id)) selection.add(id);
     widget.onSelectionChanged(selection);
   }

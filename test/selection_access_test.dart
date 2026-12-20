@@ -73,11 +73,19 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pumpAndSettle();
         expect(app.selectedIds, {'above'});
+        app.viewport.chooseOverlap();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('select-under')), findsOneWidget);
+        expect(app.selectedIds, {'above'});
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('select-above')), findsNothing);
+        expect(app.selectedIds, {'above'});
       },
     );
   }
 
-  testWidgets('zoom moves a full crosshair at a stationary mouse', (
+  testWidgets('zoom and pan move a full crosshair at a stationary mouse', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({
@@ -97,16 +105,35 @@ void main() {
     final initial = app.viewport.workingPoint(local);
     app.viewport.zoomIn();
     await tester.pumpAndSettle();
-    final point = app.viewport.workingPoint(local);
-    expect(point, isNot(initial));
-    final size = tester.getSize(cursor);
-    final painter = tester.widget<CustomPaint>(cursor).painter!;
-    expect(
-      (Canvas c) => painter.paint(c, size),
-      paints
-        ..line(p1: Offset(0, point.dy), p2: Offset(size.width, point.dy))
-        ..line(p1: Offset(point.dx, 0), p2: Offset(point.dx, size.height)),
+    Offset check(Offset previous) {
+      final point = app.viewport.workingPoint(local);
+      expect(point, isNot(previous));
+      final size = tester.getSize(cursor);
+      final painter = tester.widget<CustomPaint>(cursor).painter!;
+      expect(
+        (Canvas c) => painter.paint(c, size),
+        paints
+          ..line(p1: Offset(0, point.dy), p2: Offset(size.width, point.dy))
+          ..line(p1: Offset(point.dx, 0), p2: Offset(point.dx, size.height)),
+      );
+      return point;
+    }
+
+    check(initial);
+    app.viewport.reset();
+    await tester.pumpAndSettle();
+    final trackpad = await tester.createGesture(
+      kind: PointerDeviceKind.trackpad,
     );
+    await trackpad.panZoomStart(global);
+    await trackpad.panZoomUpdate(global, pan: const Offset(3, 4));
+    await trackpad.panZoomEnd();
+    await tester.pumpAndSettle();
+    expect(app.viewport.zoom, 1);
+    final panned = check(initial);
+    app.viewport.reset();
+    await tester.pumpAndSettle();
+    expect(check(panned), initial);
     await mouse.removePointer();
   });
 }

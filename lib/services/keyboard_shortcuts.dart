@@ -361,6 +361,21 @@ class KeyboardShortcuts {
       }
       settings = settings.withBindings(command, bindings);
     }
+    // Defaults added after the profile was saved must yield to explicit bindings.
+    final used = {
+      for (final command in EditorCommand.values)
+        if (decoded.containsKey(command.name)) ...settings.bindings(command),
+    };
+    for (final command in EditorCommand.values) {
+      if (decoded.containsKey(command.name)) continue;
+      final bindings = defaults.bindings(command);
+      if (bindings.any(used.contains)) {
+        settings = settings.withBindings(
+          command,
+          bindings.where((b) => !used.contains(b)).toList(),
+        );
+      }
+    }
     return settings.hasConflicts ? defaults : settings;
   }
 

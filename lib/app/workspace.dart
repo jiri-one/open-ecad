@@ -983,7 +983,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                     drawingCursor.value,
                                               )
                                               : DrawingCursorRegion(
-                                                viewport: app.viewport,
+                                                viewport:
+                                                    app
+                                                        .viewport
+                                                        .transformChanges,
                                                 workingPoint:
                                                     app.viewport.workingPoint,
                                                 settings: drawingCursor.value,
