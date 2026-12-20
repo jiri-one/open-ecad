@@ -80,27 +80,37 @@ final class ProjectFindings {
   // A single surface warning can otherwise expand to hundreds of millions of pairs.
   static const maxOverlapPairs = 100000;
 
-  ProjectFindings(this._project, {Iterable<Diagnostic>? diagnostics})
-    : diagnostics = List.unmodifiable(validateProject(_project)),
+  ProjectFindings(EcadProject project, {Iterable<Diagnostic>? diagnostics})
+    : _project = project,
+      projectId = project.id,
+      revision = project.revision,
+      diagnostics = List.unmodifiable(validateProject(project)),
       _selection = diagnostics == null ? null : List.unmodifiable(diagnostics);
 
-  final EcadProject _project;
+  EcadProject? _project;
   final List<Diagnostic>? _selection;
   final List<Diagnostic> diagnostics;
-  String get projectId => _project.id;
-  int get revision => _project.revision;
+  final String projectId;
+  final int revision;
   late final List<Diagnostic> structuralErrors = List.unmodifiable(
     diagnostics.where((d) => d.severity == DiagnosticSeverity.error),
   );
   bool get isValid => structuralErrors.isEmpty;
 
   // An incomparable pair must never hit the overlap limit on its valid side.
-  late final List<ProjectFinding> items =
-      isValid
-          ? List.unmodifiable(
-            (_selection ?? diagnostics).expand(_Keys(_project).resolve),
-          )
-          : const [];
+  late final List<ProjectFinding> items = _resolve();
+
+  List<ProjectFinding> _resolve() {
+    final result =
+        isValid
+            ? List<ProjectFinding>.unmodifiable(
+              (_selection ?? diagnostics).expand(_Keys(_project!).resolve),
+            )
+            : const <ProjectFinding>[];
+    // A materialized comparison baseline need not copy the whole drawing between isolates.
+    _project = null;
+    return result;
+  }
 
   /// Only structurally valid snapshots are comparable because validation may
   /// skip checks or encounter ambiguous object IDs in a damaged project.

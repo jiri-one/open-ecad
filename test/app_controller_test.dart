@@ -498,13 +498,13 @@ void main() {
       },
     );
 
-    test('validation opens its panel and edits hide outdated results', () {
+    test('edits keep validation open and invalidate outdated results', () {
       final app = EditorController(persistence: _ControlledPersistence());
       addTearDown(app.dispose);
       app.validate();
       expect(app.diagnosticsVisible, isTrue);
       app.renameProject('Updated');
-      expect(app.diagnosticsVisible, isFalse);
+      expect(app.diagnosticsVisible, isTrue);
       expect(app.diagnostics, isEmpty);
     });
 

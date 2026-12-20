@@ -22,7 +22,7 @@ import '../widgets/report_view.dart';
 import '../widgets/recovery_dialog.dart';
 import '../widgets/pdf_frame_import_dialog.dart';
 import '../widgets/inventory.dart';
-import '../widgets/diagnostic_text.dart';
+import '../widgets/findings_panel.dart';
 import '../widgets/terminal_editor.dart';
 import '../widgets/continuation_editor.dart';
 import '../widgets/continuation_picker.dart';
@@ -1158,7 +1158,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                   ],
                                 ),
                               ),
-                              if (app.diagnosticsVisible) _diagnosticsPanel(c),
+                              if (app.diagnosticsVisible)
+                                FindingsPanel(
+                                  key: ValueKey(app.documentSessionId),
+                                  app: app,
+                                ),
                             ],
                           ),
                           inspector: Material(
@@ -2078,6 +2082,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             ),
           ),
         ),
+        FindingsStatus(app: app),
         if (app.sheet.sourcePage != null) ...[
           const SizedBox(width: 8),
           Tooltip(
@@ -2157,97 +2162,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         const SizedBox(width: 8),
         _zoomControls(c),
       ],
-    ),
-  );
-
-  Widget _diagnosticsPanel(EcadColors c) => SizedBox(
-    height: 166,
-    child: Material(
-      color: c.panel,
-      shape: Border(top: BorderSide(color: c.border)),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 5, 8, 5),
-            child: Row(
-              children: [
-                const Icon(Icons.fact_check_outlined, size: 15),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    l10n.projectValidationWithDetails(app.diagnostics.length),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                EcadIconButton(
-                  icon: Icons.close,
-                  label: l10n.closeValidation,
-                  onPressed: app.hideDiagnostics,
-                  size: 25,
-                  iconSize: 16,
-                ),
-              ],
-            ),
-          ),
-          const Divider(),
-          Expanded(
-            child:
-                app.diagnostics.isEmpty
-                    ? Center(
-                      child: Text(
-                        l10n.projectStructureIsValidValidationDoesNot,
-                        style: TextStyle(fontSize: 13),
-                      ),
-                    )
-                    : ListView.builder(
-                      key: const ValueKey('diagnostics-list'),
-                      itemCount: app.diagnostics.length,
-                      itemBuilder: (context, index) {
-                        final issue = app.diagnostics[index];
-                        return ListTile(
-                          dense: true,
-                          minLeadingWidth: 18,
-                          leading: Icon(
-                            issue.severity == DiagnosticSeverity.error
-                                ? Icons.error_outline
-                                : Icons.info_outline,
-                            size: 15,
-                          ),
-                          title: Text(
-                            diagnosticText(app.project, issue),
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                          onTap: () {
-                            if (issue.sheetId != null) {
-                              app.setSheet(issue.sheetId!);
-                            }
-                            if (issue.deviceId != null) {
-                              app.select({issue.deviceId!});
-                            }
-                            if (issue.componentId case final id?) {
-                              editComponent(
-                                context,
-                                app,
-                                component: app.project.componentById(id),
-                              );
-                            } else if (issue.articleId case final id?) {
-                              editArticle(
-                                context,
-                                app,
-                                article: app.project.articleById(id),
-                              );
-                            }
-                            app.setPanel(SidePanel.properties);
-                          },
-                        );
-                      },
-                    ),
-          ),
-        ],
-      ),
     ),
   );
 }

@@ -101,12 +101,12 @@ class SchematicViewportController extends ChangeNotifier {
   Offset? worldToLocal(Vec2 point) =>
       _canvas == null ? null : _offset(point) * _canvas!._zoom + _canvas!._pan;
 
-  bool revealDevice({
-    required Object documentIdentity,
-    required String sheetId,
-    required String deviceId,
-    required double zoom,
-  }) {
+  String? get selectedWireId => _canvas?._selectedWire;
+
+  _SchematicCanvasState? _revealTarget(
+    Object documentIdentity,
+    String sheetId,
+  ) {
     final canvas = _canvas;
     if (canvas == null ||
         canvas.widget.documentIdentity != documentIdentity ||
@@ -116,11 +116,50 @@ class SchematicViewportController extends ChangeNotifier {
         FocusManager.instance.primaryFocus?.context
                 ?.findAncestorWidgetOfExactType<EditableText>() !=
             null) {
-      return false;
+      return null;
     }
+    return canvas;
+  }
+
+  bool revealDevice({
+    required Object documentIdentity,
+    required String sheetId,
+    required String deviceId,
+    required double zoom,
+  }) {
+    final canvas = _revealTarget(documentIdentity, sheetId);
+    if (canvas == null) return false;
     final device = canvas._scene.devices[deviceId];
     if (device == null) return false;
-    canvas._revealDevice(device, zoom);
+    canvas._revealPoint(device.position, zoom);
+    return true;
+  }
+
+  bool revealWire({
+    required Object documentIdentity,
+    required String sheetId,
+    required String wireId,
+    required double zoom,
+  }) {
+    final canvas = _revealTarget(documentIdentity, sheetId);
+    if (canvas == null) return false;
+    var target = canvas._scene.conflicts[wireId];
+    if (target == null) {
+      final points = canvas._scene.wirePoints[wireId];
+      if (points == null || points.isEmpty) return false;
+      // A bounding box centre can be far from a bent wire.
+      var centre = points.first;
+      var longest = 0.0;
+      for (var i = 1; i < points.length; i++) {
+        final length = (points[i] - points[i - 1]).distanceSquared;
+        if (length > longest) {
+          longest = length;
+          centre = (points[i] + points[i - 1]) / 2;
+        }
+      }
+      target = Vec2(centre.dx, centre.dy);
+    }
+    canvas._revealPoint(target, zoom, wireId: wireId);
     return true;
   }
 
@@ -130,20 +169,10 @@ class SchematicViewportController extends ChangeNotifier {
     required String markerId,
     double? zoom,
   }) {
-    final canvas = _canvas;
-    if (canvas == null ||
-        canvas.widget.documentIdentity != documentIdentity ||
-        canvas.widget.sheet.id != sheetId ||
-        !canvas._canInteract) {
-      return false;
-    }
+    final canvas = _revealTarget(documentIdentity, sheetId);
+    if (canvas == null) return false;
     final marker = canvas._scene.markers[markerId];
     if (marker == null) return false;
-    final focusContext = FocusManager.instance.primaryFocus?.context;
-    if (ModalRoute.of(canvas.context)?.isCurrent != true ||
-        focusContext?.findAncestorWidgetOfExactType<EditableText>() != null) {
-      return false;
-    }
     canvas._revealContinuation(marker, zoom: zoom);
     return true;
   }
@@ -814,14 +843,14 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _scheduleStats();
   }
 
-  void _revealDevice(Device device, double zoom) {
+  void _revealPoint(Vec2 point, double zoom, {String? wireId}) {
     setState(() {
       _cancelGesture();
-      _selectedWire = null;
+      _selectedWire = wireId;
       _fitted = false;
       _zoom = _clampZoom(zoom);
-      _pan = _viewport.center(Offset.zero) - _offset(device.position) * _zoom;
-      _deviceFocus = device.position;
+      _pan = _viewport.center(Offset.zero) - _offset(point) * _zoom;
+      if (wireId == null) _deviceFocus = point;
     });
     _focus.requestFocus();
     _scheduleStats();

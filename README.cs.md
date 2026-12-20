@@ -47,9 +47,14 @@ se instaluje zvlášť.
   a podle potřeby rozdělí na více stránek.
 - Nastavte rámeček a razítko pro projekt nebo pro jednotlivé listy. Všechny
   listy můžete exportovat do PDF a aktuální list do SVG.
-- Volba **Soubor → Zkontrolovat projekt** ověří strukturu projektu, označení
-  a spoje. Upozorní na nepřipojené vývody. Kontrola neposuzuje dimenzování
-  vodičů, jištění ani soulad elektroinstalace s normami.
+- Kliknutím na počty chyb a upozornění ve stavovém řádku otevřete panel závad.
+  Závady můžete filtrovat podle závažnosti nebo aktuálního listu. Kliknutím na
+  závadu najdete příslušný objekt nebo otevřete jeho editor. Panel označí nové
+  závady a spočítá, kolik jich poslední úprava vyřešila. Platí to i pro kroky
+  zpět a znovu. Volba **Soubor → Zkontrolovat projekt** spustí kontrolu ihned.
+  Ověří strukturu projektu, označení a spoje včetně nepřipojených vývodů.
+  Kontrola neposuzuje dimenzování vodičů, jištění ani soulad elektroinstalace
+  s normami.
 
 Editor si můžete vyzkoušet přes **Soubor → Otevřít ukázkový projekt**. Na prvním
 listu najdete cívku relé, na druhém kontakt a referenční zobrazení cívky.

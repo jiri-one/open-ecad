@@ -212,8 +212,11 @@ class _SplitExpectation {
   void verifyDerivedData(EditorController app, {required bool split}) {
     final project = app.project;
     final sheet = app.sheet;
-    expect(app.diagnostics, isEmpty);
-    expect(app.diagnosticsVisible, isFalse);
+    expect(app.diagnosticsVisible, previousFindings != null);
+    if (app.findings.current case final result?) {
+      expect(result.findings.revision, project.revision);
+      expect(result.findings.items, hasLength(split ? 3 : 2));
+    }
 
     final priorQueries = queries;
     queries = queries.updated(project);

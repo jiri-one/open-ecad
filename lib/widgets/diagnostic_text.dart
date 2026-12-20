@@ -17,15 +17,53 @@ LocalizedText diagnosticLabel(EcadProject project, Diagnostic diagnostic) {
       article?.name;
   final sheet = project.sheetById(diagnostic.sheetId ?? '');
   final page = sheet == null ? diagnostic.sheetId : fullPageDesignation(sheet);
+  return _label(
+    diagnostic.text,
+    [if (subject != null && subject.isNotEmpty) subject],
+    page,
+    diagnostic.deviceId,
+    diagnostic.portLabel,
+  );
+}
+
+LocalizedText findingLabel(ProjectResolver resolver, ProjectFinding finding) {
+  String subject(Component component) {
+    final name = resolver.fullDesignation(component);
+    if (name.isNotEmpty) return name;
+    return component.description.isEmpty ? component.id : component.description;
+  }
+
+  final key = finding.key;
+  final component = resolver.components[finding.componentId];
+  final subjects = [
+    if (component != null) subject(component),
+    if (resolver.components[key.relatedId] case final other?) subject(other),
+    if (resolver.articles[key.articleId] case final article?) article.name,
+  ];
+  final sheet = resolver.sheets[finding.sheetId];
+  final page = sheet == null ? null : fullPageDesignation(sheet);
+  final id = finding.deviceId ?? finding.wireId ?? key.markerId;
+  final terminal =
+      component?.electrical?.terminalById(key.terminalId ?? '')?.designation;
+  return _label(finding.text, subjects, page, id, terminal);
+}
+
+LocalizedText _label(
+  CoreText text,
+  List<String> subjects,
+  String? page,
+  String? id,
+  String? terminal,
+) {
   return () {
     final address = [
-      if (subject != null && subject.isNotEmpty) subject,
+      ...subjects,
       if (page != null) l10n.sheetAddress(page),
-      if (diagnostic.deviceId case final id?) id,
-      if (diagnostic.portLabel case final label?) l10n.terminalAddress(label),
+      if (id != null) id,
+      if (terminal != null) l10n.terminalAddress(terminal),
     ];
     return address.isEmpty
-        ? diagnostic.message
-        : '${address.join(' · ')}: ${diagnostic.message}';
+        ? text.render()
+        : '${address.join(' · ')}: ${text.render()}';
   };
 }
