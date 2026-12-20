@@ -24,6 +24,20 @@ double parseDecimal(String text) {
   return value;
 }
 
+class LocalizedFormatException extends FormatException {
+  LocalizedFormatException(this._render);
+  final String Function() _render;
+  @override
+  String get message => _render();
+}
+
+class LocalizedStateError extends StateError {
+  LocalizedStateError(this._render) : super('');
+  final String Function() _render;
+  @override
+  String get message => _render();
+}
+
 String errorText(Object error) => switch (error) {
   EcadException e => e.message,
   FileSystemException(:final path) =>

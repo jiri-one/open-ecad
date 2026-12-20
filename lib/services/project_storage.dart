@@ -32,7 +32,7 @@ class ProjectStorageConflict implements Exception {
 
 void validateProjectStorageId(String id) {
   if (!RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(id) || id == 'index') {
-    throw FormatException(l10n.invalidProjectIdentifier);
+    throw LocalizedFormatException(() => l10n.invalidProjectIdentifier);
   }
 }
 
@@ -55,7 +55,7 @@ Map<String, dynamic> projectStorageMetadata(String source) {
   }
   final record = jsonDecode(header);
   if (record is! Map<String, dynamic>) {
-    throw FormatException(l10n.localProjectIsDamaged);
+    throw LocalizedFormatException(() => l10n.localProjectIsDamaged);
   }
   return record;
 }
@@ -64,7 +64,7 @@ String? projectStorageToken(String? source) {
   if (source == null) return null;
   final token = projectStorageMetadata(source)['storageToken'];
   if (token != null && (token is! String || token.isEmpty)) {
-    throw FormatException(l10n.invalidLocalProjectVersion);
+    throw LocalizedFormatException(() => l10n.invalidLocalProjectVersion);
   }
   return token as String?;
 }

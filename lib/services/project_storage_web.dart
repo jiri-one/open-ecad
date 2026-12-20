@@ -66,7 +66,7 @@ class PreferencesProjectStorage implements ProjectStorage {
       throw ProjectStorageConflict(id);
     }
     if (!await preferences.setString('$prefix$id', source)) {
-      throw StateError(l10n.couldNotSaveProjectLabel);
+      throw LocalizedStateError(() => l10n.couldNotSaveProjectLabel);
     }
     await _rememberOrder(
       preferences,
@@ -99,7 +99,7 @@ class PreferencesProjectStorage implements ProjectStorage {
           throw ProjectStorageConflict(id);
         }
         if (!await preferences.remove('$prefix$id')) {
-          throw StateError(l10n.couldNotDeleteProject);
+          throw LocalizedStateError(() => l10n.couldNotDeleteProject);
         }
         await _rememberOrder(preferences, _ids(preferences));
       });

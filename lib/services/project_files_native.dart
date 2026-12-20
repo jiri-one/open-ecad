@@ -80,7 +80,7 @@ class PlatformProjectFiles implements ProjectFiles {
                 ? p.toLowerCase() == path.toLowerCase()
                 : p == path,
       )) {
-        throw StateError(l10n.thisFileBelongsToAnOpenProject);
+        throw LocalizedStateError(() => l10n.thisFileBelongsToAnOpenProject);
       }
     }
 
@@ -161,7 +161,7 @@ Future<(Uint8List, String)> _read(File file) =>
   final file = File(path);
   final before = file.statSync();
   if (before.size > ProjectLimits.maxFileBytes) {
-    throw FormatException(l10n.projectExceedsThe128MibLimit);
+    throw LocalizedFormatException(() => l10n.projectExceedsThe128MibLimit);
   }
   final bytes = file.readAsBytesSync();
   final after = file.statSync();

@@ -26,6 +26,35 @@ enum _SaveState {
   savedLocally,
 }
 
+enum _SaveFeedback {
+  opened,
+  restored,
+  error,
+  saved,
+  restoredWithConflict,
+  openedAfterRecoveryError,
+}
+
+class _SaveIssue {
+  _SaveIssue(this.cause, {this.local = false});
+  final Object cause;
+  final bool local;
+  final _language = Languages.current;
+
+  String get detail {
+    if (_language != Languages.current &&
+        (cause is FormatException || cause is StateError) &&
+        cause is! LocalizedFormatException &&
+        cause is! LocalizedStateError) {
+      return Msg.fileError.render();
+    }
+    return errorText(cause);
+  }
+
+  String get message =>
+      local ? l10n.couldNotSaveLocalCopy(detail) : l10n.autosaveFailed(detail);
+}
+
 enum SidePanel { assistant, properties }
 
 class ConversationEntry {
@@ -91,7 +120,9 @@ class EditorController extends ChangeNotifier {
   Object? lastOpenError;
   bool get canRememberStartup => !_startupFailed;
   bool get initializing => _initializing;
-  Object? _autosaveFailure;
+  _SaveIssue? _autosaveFailure;
+  _SaveIssue? _checkpointFailure;
+  bool _recoveredConflict = false;
   ProjectEngine get _engine => _session.engine;
   final ProjectPersistence persistence;
   final AssistantService assistant;
@@ -122,10 +153,24 @@ class EditorController extends ChangeNotifier {
   String _status = l10n.ready;
   int _statusGeneration = 0;
   String _statusLanguage = Languages.current;
-  String get status =>
-      _statusLanguage == Languages.current ? _status : l10n.ready;
+  _SaveFeedback? _saveFeedback;
+  String get status => switch (_saveFeedback) {
+    _SaveFeedback.opened => l10n.projectOpened,
+    _SaveFeedback.restored => l10n.localProjectOpened,
+    _SaveFeedback.error => autosaveError ?? autosaveStatus,
+    _SaveFeedback.saved => l10n.autosaved,
+    _SaveFeedback.restoredWithConflict => l10n.restoredWithConflict,
+    _SaveFeedback.openedAfterRecoveryError => l10n.openedAfterRecoveryError,
+    null => _statusLanguage == Languages.current ? _status : l10n.ready,
+  };
+  void _reportSave(_SaveFeedback feedback) {
+    _saveFeedback = feedback;
+    _statusGeneration++;
+  }
+
   int get statusGeneration => _statusGeneration;
   set status(String value) {
+    _saveFeedback = null;
     _statusLanguage = Languages.current;
     _status = value;
     _statusGeneration++;
@@ -146,12 +191,26 @@ class EditorController extends ChangeNotifier {
     _SaveState.savedToFile => l10n.savedToFile,
     _SaveState.savedLocally => l10n.savedLocally,
   };
-  String? autosaveError;
-  String? autosaveWarning;
+  String? get autosaveError => _autosaveFailure?.message;
+  String? get autosaveWarning {
+    if (_recoveredConflict) return l10n.restoredWithConflict;
+    final failure = _checkpointFailure;
+    return failure == null
+        ? null
+        : l10n.savedToFileLocalCopyFailed(failure.detail);
+  }
+
+  void _clearSaveIssues() {
+    _checkpointFailure = null;
+    _recoveredConflict = false;
+    _autosaveFailure = null;
+  }
+
   bool get canContinueLocally =>
       (currentFile != null && dirty && autosaveWarning != null) ||
       (autosaveError != null &&
-          (currentFile != null || _autosaveFailure is ProjectStorageConflict));
+          (currentFile != null ||
+              _autosaveFailure?.cause is ProjectStorageConflict));
   AiProviderSettings aiSettings = const AiProviderSettings();
   AssistantProposal? proposal;
   EcadProject? _proposalPreview;
@@ -437,10 +496,8 @@ class EditorController extends ChangeNotifier {
 
   void _scheduleAutosave() {
     if (!_persistable || _initializing || changesSaved) return;
-    autosaveWarning = null;
-    _autosaveFailure = null;
+    _clearSaveIssues();
     _saveState = _SaveState.saving;
-    autosaveError = null;
     if (_autosaveEnabled) unawaited(flushWorkingCopy());
   }
 
@@ -471,9 +528,7 @@ class EditorController extends ChangeNotifier {
   Future<bool> retryAutosave() {
     if (_disposed) return Future.value(false);
     _autosavedProject = null;
-    autosaveError = null;
-    autosaveWarning = null;
-    _autosaveFailure = null;
+    _clearSaveIssues();
     final saving = flushWorkingCopy();
     notifyListeners();
     return saving;
@@ -482,7 +537,7 @@ class EditorController extends ChangeNotifier {
   Future<bool> _autosave(int generation) async {
     if (!_isCurrentDocument(generation)) return false;
     _saveState = _SaveState.saving;
-    autosaveError = null;
+    _autosaveFailure = null;
     while (_isCurrentDocument(generation)) {
       final revision = project.revision;
       try {
@@ -495,26 +550,22 @@ class EditorController extends ChangeNotifier {
         if (!_isCurrentDocument(generation)) return false;
         if (revision != project.revision) continue;
         _saveState = _SaveState.saveError;
-        _autosaveFailure = error;
-        autosaveError = l10n.autosaveFailed(errorText(error));
-        status = autosaveError!;
+        _autosaveFailure = _SaveIssue(error);
+        _reportSave(_SaveFeedback.error);
         return false;
       }
       if (revision != project.revision || dirty) continue;
       _autosavedProject = project;
       final warning = _session.checkpointWarning;
-      autosaveWarning =
-          warning == null
-              ? null
-              : l10n.savedToFileLocalCopyFailed(errorText(warning));
+      _checkpointFailure = warning == null ? null : _SaveIssue(warning);
       _saveState =
           warning != null
               ? _SaveState.savedToFile
               : currentFile == null
               ? _SaveState.savedLocally
               : _SaveState.saved;
-      if (status.startsWith(l10n.autosaveFailedLabel)) {
-        status = l10n.autosaved;
+      if (_saveFeedback == _SaveFeedback.error) {
+        _reportSave(_SaveFeedback.saved);
       }
       return true;
     }
@@ -1579,22 +1630,22 @@ class EditorController extends ChangeNotifier {
   }
 
   bool _showLoadedProject(DocumentIoResult result) {
-    final message = switch (result) {
-      DocumentIoResult.opened => l10n.projectOpened,
-      DocumentIoResult.restored => l10n.localProjectOpened,
+    final feedback = switch (result) {
+      DocumentIoResult.opened => _SaveFeedback.opened,
+      DocumentIoResult.restored => _SaveFeedback.restored,
       DocumentIoResult.restoredWithConflict =>
-        'Soubor se změnil. Otevřena místní kopie. Pro další úpravy zvolte Soubor → Pokračovat v místním projektu.',
+        _SaveFeedback.restoredWithConflict,
       DocumentIoResult.openedAfterRecoveryError =>
-        'Místní kopii nelze načíst. Zůstala zachovaná. Otevřen soubor z disku.',
+        _SaveFeedback.openedAfterRecoveryError,
       _ => null,
     };
-    if (message == null) return false;
+    if (feedback == null) return false;
     _resetDocumentView();
-    status = message;
+    _reportSave(feedback);
     if (result == DocumentIoResult.restoredWithConflict) {
       _autosavedProject = project;
       _saveState = _SaveState.savedLocally;
-      autosaveWarning = message;
+      _recoveredConflict = true;
     }
     _scheduleAutosave();
     return true;
@@ -1604,12 +1655,10 @@ class EditorController extends ChangeNotifier {
     _startupFailed = false;
     lastOpenError = null;
     _persistable = true;
-    autosaveWarning = null;
-    _autosaveFailure = null;
+    _clearSaveIssues();
     cancelClipboardPreview();
     _autosaving = null;
     _autosavedProject = null;
-    autosaveError = null;
     _saveState = _SaveState.saving;
     _requestId++;
     activeSheetId = project.pages.first.id;
@@ -1724,22 +1773,19 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
     try {
       if (!await _session.continueLocally(
-        storageConflict: _autosaveFailure is ProjectStorageConflict,
+        storageConflict: _autosaveFailure?.cause is ProjectStorageConflict,
       )) {
         return false;
       }
       _autosavedProject = project;
-      autosaveError = null;
-      autosaveWarning = null;
-      _autosaveFailure = null;
+      _clearSaveIssues();
       _saveState = _SaveState.savedLocally;
       status = l10n.projectSavedOnThisDevice;
       return true;
     } catch (error) {
       if (_isCurrentDocument(generation)) {
-        _autosaveFailure = error;
-        autosaveError = l10n.couldNotSaveLocalCopy(errorText(error));
-        status = autosaveError!;
+        _autosaveFailure = _SaveIssue(error, local: true);
+        _reportSave(_SaveFeedback.error);
       }
       return false;
     } finally {

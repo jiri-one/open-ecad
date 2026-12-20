@@ -78,7 +78,6 @@
   "savedToFile": "Saved to file",
   "savedLocally": "Saved locally",
   "saved": "Saved",
-  "autosaveFailedLabel": "Autosave failed:",
   "autosaved": "Autosaved",
   "changeUndone": "Change undone",
   "changeRedone": "Change redone",
@@ -2620,5 +2619,7 @@
   "pdfProjectDescription": "Graphics imported from PDF without electrical connectivity",
   "invalidPdf": "The file is not a valid PDF.",
   "encryptedPdf": "The PDF is encrypted. Decrypt it before importing.",
-  "emptyPdf": "The file is empty or has no pages."
+  "emptyPdf": "The file is empty or has no pages.",
+  "restoredWithConflict": "The file has changed. The local copy is open. To keep editing, choose File → Continue in local project.",
+  "openedAfterRecoveryError": "The local copy could not be read. It was preserved and the file on disk was opened."
 }

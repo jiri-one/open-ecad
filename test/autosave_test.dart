@@ -216,6 +216,10 @@ void main() {
     final reopened = workspace.active;
     expect(reopened.autosaveError, isNull);
     expect(reopened.autosaveWarning, contains('Soubor se změnil'));
+    Languages.current = 'en';
+    expect(reopened.autosaveWarning, contains('The file has changed'));
+    expect(reopened.status, reopened.autosaveWarning);
+    Languages.current = 'cs';
     expect(reopened.canContinueLocally, isTrue);
     expect(await reopened.retryAutosave(), isFalse);
     expect(reopened.autosaveError, contains('Soubor se změnil'));
@@ -284,6 +288,9 @@ void main() {
       expect(app.currentFile?.path, path);
       expect(app.project.name, 'source');
       expect(app.status, contains('Místní kopii'));
+      Languages.current = 'en';
+      expect(app.status, contains('The local copy could not be read'));
+      Languages.current = 'cs';
       expect(app.documentSessionId, isNot(id));
       expect(await app.flushWorkingCopy(), isTrue);
       expect(prefs.getString(key), damaged);

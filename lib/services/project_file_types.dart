@@ -16,7 +16,9 @@ class DocumentFileHandle {
         (json['path'] as String).isEmpty ||
         json['version'] is! String ||
         (json['version'] as String).isEmpty) {
-      throw FormatException(l10n.invalidWorkingCopyFileReference);
+      throw LocalizedFormatException(
+        () => l10n.invalidWorkingCopyFileReference,
+      );
     }
     return DocumentFileHandle(path: json['path'], version: json['version']);
   }

@@ -22,7 +22,7 @@ class PlatformProjectFiles implements ProjectFiles {
     );
     if (file == null) return null;
     if (await file.length() > ProjectLimits.maxFileBytes) {
-      throw FormatException(l10n.projectExceedsThe128MibLimit);
+      throw LocalizedFormatException(() => l10n.projectExceedsThe128MibLimit);
     }
     return ProjectFileData(await file.readAsBytes(), name: file.name);
   }

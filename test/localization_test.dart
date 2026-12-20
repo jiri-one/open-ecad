@@ -17,6 +17,9 @@ import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/interface_preferences.dart';
 import 'package:open_ecad/services/pdf_conversion.dart';
 import 'package:open_ecad/services/project_import.dart';
+import 'package:open_ecad/services/project_persistence.dart';
+import 'package:open_ecad/services/project_storage.dart'
+    show projectStorageToken;
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/widgets/frame_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -47,6 +50,18 @@ sys.stdout.buffer.write("\\n".join(page.get_text() for page in doc).encode())
   await process.stdin.close();
   expect(await process.exitCode, 0, reason: await error);
   return text;
+}
+
+class _FailingPersistence extends ProjectPersistence {
+  bool fail = true;
+  @override
+  Future<String> saveWorkingCopy(
+    WorkingCopy copy, {
+    EncodedProject? encoded,
+  }) async {
+    if (fail) projectStorageToken('{"storageToken":42}');
+    return 'saved';
+  }
 }
 
 void main() {
@@ -283,7 +298,8 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final app = EditorController(autosaveEnabled: false);
+      final store = _FailingPersistence();
+      final app = EditorController(autosaveEnabled: false, persistence: store);
       addTearDown(app.dispose);
       await tester.pumpWidget(OpenEcadApp(controller: app));
       await tester.pumpAndSettle();
@@ -320,6 +336,14 @@ void main() {
       await tester.tap(find.text(l10n.gotIt));
       await tester.pumpAndSettle();
       await help;
+      await tester.runAsync(() async {
+        expect(await app.retryAutosave(), isFalse);
+      });
+      await tester.pumpAndSettle();
+      final previousError = l10n.autosaveFailed(
+        l10n.invalidLocalProjectVersion,
+      );
+      expect(findTooltip(previousError), findsWidgets);
       await tester.tap(
         findTooltip(english ? 'Application settings' : 'Nastavení programu'),
       );
@@ -335,6 +359,18 @@ void main() {
       await tester.tap(find.text(l10n.save));
       await tester.pumpAndSettle();
       expect(Languages.current, other);
+      expect(findTooltip(previousError), findsNothing);
+      expect(
+        findTooltip(l10n.autosaveFailed(l10n.invalidLocalProjectVersion)),
+        findsWidgets,
+      );
+      expect(app.status, app.autosaveError);
+      store.fail = false;
+      await tester.runAsync(() async {
+        expect(await app.retryAutosave(), isTrue);
+      });
+      await tester.pumpAndSettle();
+      expect(app.status, l10n.autosaved);
       expect(
         findTooltip(english ? 'Nastavení programu' : 'Application settings'),
         findsOneWidget,

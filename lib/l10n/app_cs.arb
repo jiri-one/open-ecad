@@ -33,7 +33,6 @@
   "savedToFile": "Uloženo do souboru",
   "savedLocally": "Uloženo místně",
   "saved": "Uloženo",
-  "autosaveFailedLabel": "Automatické uložení selhalo:",
   "autosaved": "Automaticky uloženo",
   "changeUndone": "Změna vrácena",
   "changeRedone": "Změna obnovena",
@@ -1159,5 +1158,7 @@
   "pdfProjectDescription": "Grafika z PDF bez rekonstrukce elektrických spojů",
   "invalidPdf": "Soubor není platný dokument PDF.",
   "encryptedPdf": "PDF je zašifrované. Před importem je dešifrujte.",
-  "emptyPdf": "Soubor je prázdný nebo nemá žádné stránky."
+  "emptyPdf": "Soubor je prázdný nebo nemá žádné stránky.",
+  "restoredWithConflict": "Soubor se změnil. Otevřena místní kopie. Pro další úpravy zvolte Soubor → Pokračovat v místním projektu.",
+  "openedAfterRecoveryError": "Místní kopii nelze načíst. Zůstala zachovaná. Otevřen soubor z disku."
 }

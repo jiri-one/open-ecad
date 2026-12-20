@@ -83,8 +83,8 @@ class SavedProjectSummary {
 
 const _backgroundThreshold = 64 * 1024;
 
-class _PayloadTooLarge extends FormatException {
-  _PayloadTooLarge() : super(l10n.projectExceedsThe128MibLimit);
+class _PayloadTooLarge extends LocalizedFormatException {
+  _PayloadTooLarge() : super(() => l10n.projectExceedsThe128MibLimit);
 }
 
 Object? _canonicalJson(Object? value) {
@@ -123,7 +123,7 @@ EcadProject _decodeProjectBytes(Uint8List bytes) {
   try {
     project = EcadProject.fromJson(jsonDecode(utf8.decode(bytes)));
   } on FormatException {
-    throw FormatException(Msg.invalidJson.render());
+    throw LocalizedFormatException(() => Msg.invalidJson.render());
   }
   requireValidProject(project);
   return project;
@@ -168,7 +168,9 @@ _EncodedWorkingCopy _encodeWorkingCopy(
 void _checkRecord(Map<String, dynamic> record, String id) {
   if ((record['version'] != 1 && record['version'] != 2) ||
       record['sessionId'] != id) {
-    throw FormatException(l10n.workingCopyIsDamagedOrUnsupported);
+    throw LocalizedFormatException(
+      () => l10n.workingCopyIsDamagedOrUnsupported,
+    );
   }
 }
 
@@ -203,7 +205,7 @@ SavedProjectSummary _decodeSummary((String, String) input) {
       hash is! String ||
       !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash) ||
       token == null) {
-    throw FormatException(l10n.invalidLocalProjectHeader);
+    throw LocalizedFormatException(() => l10n.invalidLocalProjectHeader);
   }
   return SavedProjectSummary(
     sessionId: id,
@@ -225,7 +227,9 @@ WorkingCopy _decodeWorkingCopy((String, String) input) {
   final (id, source) = input;
   final record = jsonDecode(source);
   if (record is! Map<String, dynamic>) {
-    throw FormatException(l10n.workingCopyIsDamagedOrUnsupported);
+    throw LocalizedFormatException(
+      () => l10n.workingCopyIsDamagedOrUnsupported,
+    );
   }
   _checkRecord(record, id);
   final header = projectStorageHeader(source);
@@ -242,7 +246,9 @@ WorkingCopy _decodeWorkingCopy((String, String) input) {
   if (record['version'] == 2) {
     final summary = _decodeSummary((id, header));
     if (summary.name != project.name || summary.revision != project.revision) {
-      throw FormatException(l10n.headerDoesNotMatchTheLocalProject);
+      throw LocalizedFormatException(
+        () => l10n.headerDoesNotMatchTheLocalProject,
+      );
     }
   }
   return WorkingCopy(
@@ -501,7 +507,7 @@ class ProjectPersistence {
   }) async {
     final bytes = (encoded ?? await prepareProject(project)).bytes;
     if (bytes.length > maxFileBytes) {
-      throw FormatException(l10n.projectExceedsThe128MibLimit);
+      throw LocalizedFormatException(() => l10n.projectExceedsThe128MibLimit);
     }
     if (!canCommit()) throw const DocumentOperationSuperseded();
     return files.save(
@@ -585,14 +591,15 @@ class ProjectPersistence {
       final preferences = await SharedPreferences.getInstance();
       await preferences.reload();
       if (preferences.containsKey(autosaveKey)) {
-        throw FormatException(
-          l10n.olderWorkingCopyUnsupportedItRemainsUnchanged,
+        throw LocalizedFormatException(
+          () => l10n.olderWorkingCopyUnsupportedItRemainsUnchanged,
         );
       }
       return null;
     }
     final source = await storage.read(id);
-    if (source == null) throw FormatException(l10n.workingCopyMissing);
+    if (source == null)
+      throw LocalizedFormatException(() => l10n.workingCopyMissing);
     return source.length > _backgroundThreshold
         ? computeLocalized(_decodeWorkingCopy, (id, source))
         : _decodeWorkingCopy((id, source));
