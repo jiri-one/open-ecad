@@ -239,15 +239,20 @@ void main() {
     final (app, search) = await _openLibrary(tester);
     expect(find.text('Cívky a relé'), findsWidgets);
     for (final (filter, breaker, disconnector, poles) in [
-      ('1f', DeviceKind.breaker, DeviceKind.disconnector, '1P'),
+      ('1P', DeviceKind.breaker, DeviceKind.disconnector, '1P'),
       (
-        '3f',
+        '3P',
         DeviceKind.threePoleBreaker,
         DeviceKind.threePoleDisconnector,
         '3P',
       ),
     ]) {
-      await tester.tap(find.text(filter));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SegmentedButton<int?>),
+          matching: find.text(filter),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Cívka relé'), findsNothing);
       for (final kind in [breaker, disconnector]) {
@@ -271,7 +276,7 @@ void main() {
     await tester.tap(find.text('Vše'));
     await tester.pumpAndSettle();
     expect(find.text('Jistič'), findsOneWidget);
-    await tester.enterText(search, 'odpojovac 3F');
+    await tester.enterText(search, 'odpojovac 3P');
     await tester.pumpAndSettle();
     expect(find.text('Třípólový odpojovač'), findsOneWidget);
     expect(find.text('Odpojovač'), findsNothing);

@@ -162,7 +162,7 @@ class AssistantService {
           normalized.contains('motor') &&
           _catalogueKind(normalized) == null &&
           (RegExp(
-                r'branch|circuit|\bvyvod\b|vetev|zapojeni|single.line',
+                r'branch|circuit|feeder|\bvyvod\b|vetev|zapojeni|single.line',
               ).hasMatch(normalized) ||
               (RegExp(r'breaker|jistic').hasMatch(normalized) &&
                   RegExp(r'contactor|stykac').hasMatch(normalized)));
@@ -272,9 +272,7 @@ class AssistantService {
         final op = fields['op'] as String;
         if (AssistantActions.standalone.contains(op)) {
           if (actions.length != 1) {
-            throw FormatException(
-              l10n.enterUndoRedoAndValidationSeparately,
-            );
+            throw FormatException(l10n.enterUndoRedoAndValidationSeparately);
           }
           action = AssistantAction.values.byName(op);
           continue;
@@ -422,7 +420,9 @@ class AssistantService {
   static DeviceKind? _kindFromText(String text) {
     final exact = _catalogueKind(text);
     if (exact != null) return exact;
-    if (RegExp(r'rcbo|chranic s jisticem').hasMatch(text)) {
+    if (RegExp(
+      r'rcbo|chranic s (?:jisticem|nadproudovou ochranou)',
+    ).hasMatch(text)) {
       if (text.contains('3p+n')) return DeviceKind.rcbo3n;
       if (text.contains('4p')) return DeviceKind.rcbo4;
       if (text.contains('2p')) return DeviceKind.rcbo2;

@@ -61,6 +61,42 @@ void main() {
     },
   );
 
+  test(
+    'RCBO names distinguish overcurrent protection and state the pole count',
+    () {
+      for (final (kind, poles, neutral) in [
+        (DeviceKind.rcbo1n, 1, true),
+        (DeviceKind.rcbo2, 2, false),
+        (DeviceKind.rcbo3n, 3, true),
+        (DeviceKind.rcbo4, 4, false),
+      ]) {
+        final symbol = definitionFor(kind);
+        expect(symbol.poles, poles + (neutral ? 1 : 0));
+        expect(
+          symbol.labelFor('en'),
+          'RCBO, $poles-pole${neutral ? ' + N' : ''} (with integral overcurrent protection)',
+        );
+        expect(
+          symbol.labelFor('cs'),
+          'Proudový chránič s nadproudovou ochranou (RCBO) ${poles}P${neutral ? '+N' : ''}',
+        );
+      }
+    },
+  );
+
+  test('potential and overload relay use standard unit and pole notation', () {
+    for (final language in ['cs', 'en']) {
+      expect(
+        definitionFor(DeviceKind.pot0v).labelFor(language),
+        endsWith('0 V'),
+      );
+    }
+    expect(
+      definitionFor(DeviceKind.ol3).labelFor('cs'),
+      'Třípólové tepelné nadproudové relé',
+    );
+  });
+
   test('diagnostics retain typed values and do not cache translated text', () {
     final project = DemoProject.create();
     final duplicate = project.copyWith(

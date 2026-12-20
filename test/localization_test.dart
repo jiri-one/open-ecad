@@ -204,6 +204,34 @@ void main() {
     expect(engine.project.pages.first.name, 'First schematic');
   });
 
+  test(
+    'Czech insertion and continuation labels use consistent terminology',
+    () {
+      final labels = translations('cs');
+      expect(
+        labels.insertIntoWireAt('A', 'B', 'Pojistka', 1, 2),
+        'Vložení do vodiče A – B: Pojistka, bod (1, 2).',
+      );
+      for (final text in [
+        labels.noMatchingContinuationAddAnotherMarkerTo,
+        labels.noCounterpartAddAnotherMarkerToThis,
+        labels.reconnectingChangesTheElectricalNetOfThis,
+        labels.noCounterpartYetInsertAMarkerElsewhere,
+        labels.sheetMarkers('A', '01', 2),
+        labels.anotherMarkerOnThisNet,
+        labels.removeMarker,
+        Msg.continuationHasNoLocalWire.render('cs'),
+      ]) {
+        expect(text.toLowerCase(), contains('pokračovací'));
+        expect(text.toLowerCase(), isNot(contains('marker')));
+      }
+      expect(
+        Msg.continuationHasNoLocalWire.render('cs'),
+        contains('není připojen vodičem'),
+      );
+    },
+  );
+
   test('symbol captions follow the document until explicitly renamed', () {
     Languages.current = 'cs';
     final seed = createBuiltinComponent(
@@ -254,6 +282,33 @@ void main() {
   for (final language in ['cs', 'en']) {
     final english = language == 'en';
     final other = english ? 'cs' : 'en';
+    test('motor feeder, circuit and Czech equivalents agree in $language', () {
+      Languages.current = language;
+      final project = EcadProject(
+        id: 'p',
+        name: 'A',
+        pages: [Sheet(id: 's', name: 'A', number: '1')],
+      );
+      for (final prompt in [
+        'Add a motor feeder',
+        'Add a motor circuit',
+        'Přidej motorový vývod',
+      ]) {
+        final result = AssistantService().propose(
+          prompt,
+          project: project,
+          sheetId: 's',
+        );
+        expect(result.canApply, isTrue, reason: result.message);
+        final sheet = result.preview(project).pages.single;
+        expect(sheet.devices.map((d) => d.kind), [
+          DeviceKind.threePoleBreaker,
+          DeviceKind.main3,
+          DeviceKind.motor,
+        ]);
+        expect(sheet.wires, hasLength(10));
+      }
+    });
     test('local commands in both languages use $language replies', () {
       Languages.current = language;
       final project = DemoProject.create(language: other);

@@ -186,8 +186,8 @@ i [inicializaci podle verze 2025-11-25](https://modelcontextprotocol.io/specific
 ## Značky a svorky
 
 V panelu **Značky** vyberte kategorii nebo hledejte podle názvu či klíče.
-Hledání funguje i bez diakritiky. Zkuste `proudovy chranic` nebo `jistic 3f`.
-Filtry **1f** a **3f** zobrazí jednopólové a třípólové varianty.
+Hledání funguje i bez diakritiky. Zkuste `proudovy chranic` nebo `jistic 3P`.
+Filtry **1P** a **3P** zobrazí jednopólové a třípólové varianty.
 
 Značky se přichytávají k mřížce po 10 jednotkách. Při oddálení se část bodů
 mřížky skryje. Editor hlídá místo pro značky, čísla vývodů, popisky i vodiče.
@@ -290,21 +290,21 @@ importovaná z PDF odkazy nevytvoří.
 ## Pokračovací odkazy
 
 Zvolte **Vložit pokračovací odkaz** a klikněte do schématu. Založte pojmenovanou
-síť nebo výslovně vyberte existující síť. Markery téže sítě propojí připojené
+síť nebo výslovně vyberte existující síť. Pokračovací odkazy téže sítě propojí připojené
 vodiče i mezi listy. Samotná shoda textu elektrický spoj nevytvoří.
 
 Při výběru sítě, protějšku nebo cílového listu můžete procházet strom struktur
 nebo hledat podle názvu, plného označení, struktury či ID. Šipkami vyberete
 výsledek, klávesou **Enter** ho potvrdíte a klávesou **Esc** výběr zrušíte.
 
-Vlastnosti markeru otevřete dvojklikem nebo klávesou **F4** po výběru markeru.
+Vlastnosti pokračovacího odkazu otevřete dvojklikem nebo po výběru klávesou **F4**.
 Oba postupy fungují i při skrytém panelu vlastností.
-Volba **Přejmenovat společnou síť** změní označení sítě u všech jejích markerů.
-Přepojení na jinou síť se týká jen upravovaného markeru a připojených vodičů.
-Další marker vložíte přes **Další marker této sítě…** v panelu vlastností.
+Volba **Přejmenovat společnou síť** změní označení sítě u všech jejích odkazů.
+Přepojení na jinou síť se týká jen upravovaného odkazu a připojených vodičů.
+Další odkaz vložíte přes **Další pokračovací odkaz této sítě…** v panelu vlastností.
 Pak vyberte list a místo vložení.
 
-Klávesou **F** přejdete z markeru pod myší nebo z jednoho vybraného markeru
+Klávesou **F** přejdete z odkazu pod myší nebo z jednoho vybraného odkazu
 na protějšek. Pokud jich je víc, vyberte podle plného označení listu, názvu
 a souřadnic X/Y ve výkresových jednotkách. Na cíl můžete kliknout i v panelu
 vlastností. Chybějící protějšek editor ohlásí. Skok vybere cíl a zachová
@@ -322,7 +322,7 @@ otevřete dialog před uložením či skokem znovu.
 
 ## Kopírování a historie úprav
 
-**Ctrl+C** zkopíruje vybrané značky, pokračovací markery, grafiku, spojovací
+**Ctrl+C** zkopíruje vybrané značky, pokračovací odkazy, grafiku, spojovací
 rohy a vodiče mezi vybranými konci. **Ctrl+V** zobrazí výběr u kurzoru nebo
 uprostřed pohledu, pokud je kurzor mimo výkres. Kliknutím výběr vložíte. Po
 kliknutí na obsazené místo zůstane náhled aktivní. Nové objekty zůstanou vybrané.
@@ -336,10 +336,10 @@ Celou kopii vrátíte jediným krokem zpět.
 - Kopírováním zobrazení přístrojů vzniknou nové fyzické kusy. Více zobrazení
   jednoho kusu zůstane jedním novým kusem. Pokud se komponenta dodává jako
   součást jiného kusu, vyberte i nadřazený kus.
-- Vložený marker si ponechá původní síť, pokud ji do té doby nesmažete
+- Vložený odkaz si ponechá původní síť, pokud ji do té doby nesmažete
   a projekt zůstane otevřený ve stejné relaci. Po smazání sítě, opětovném
   otevření projektu nebo při vložení do jiného projektu vytvoří editor novou
-  síť s jedinečným názvem. Každý vložený marker má vlastní ID.
+  síť s jedinečným názvem. Každý vložený odkaz má vlastní ID.
 - Grafika zůstane grafikou. Schránka kresby nepřenáší montážní zobrazení,
   sestavy kusovníku, cesty k projektům ani poznámky.
 - Schránka pojme nejvýše 500 objektů včetně vnitřních vodičů, 2 MiB dat
@@ -488,7 +488,7 @@ V klávesových zkratkách můžete místo **Ctrl** použít **Cmd**.
 | L / B / T | Nakreslit čáru / obdélník / text |
 | R | Otočit výběr |
 | Delete nebo Backspace | Odstranit výběr |
-| Dvojklik nebo výběr a F4 | Upravit přístroj, pokračovací marker, grafiku nebo spojovací roh |
+| Dvojklik nebo výběr a F4 | Upravit přístroj, pokračovací odkaz, grafiku nebo spojovací roh |
 | F | Přejít na protějšek pokračovacího odkazu |
 | Home nebo dvojklik kolečkem | Vycentrovat celý list a přizpůsobit ho oknu |
 | PgUp / PgDown | Předchozí / následující list |

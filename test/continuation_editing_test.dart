@@ -215,7 +215,7 @@ void main() {
       await mountContinuations(tester, app, panel: true);
       await selectContinuation(tester, app);
       await tester.pumpAndSettle();
-      await continuationClick(tester, 'Další marker této sítě…');
+      await continuationClick(tester, 'Další pokračovací odkaz této sítě…');
       await tester.enterText(
         find.byKey(const ValueKey('continuation-picker-search')),
         'target-sheet',

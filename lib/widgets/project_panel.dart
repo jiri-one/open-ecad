@@ -27,10 +27,10 @@ String _searchText(SymbolDefinition symbol) {
       if (poles != null) '${poles}P',
       if (poles == 1)
         for (final language in Languages.supported)
-          translations(language).label1phSinglePole,
+          translations(language).singlePoleSearch,
       if (poles == 3)
         for (final language in Languages.supported)
-          translations(language).label3phThreePole,
+          translations(language).threePoleSearch,
     ].join(' '),
   );
 }

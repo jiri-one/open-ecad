@@ -2176,8 +2176,6 @@
   "fitPage": "Fit page",
   "zoomPreviewIn": "Zoom preview in",
   "scrollToZoomDragToPan": "Scroll to zoom · drag to pan",
-  "label1phSinglePole": "1P single-pole",
-  "label3phThreePole": "3P three-pole",
   "sheets": "Sheets",
   "symbols": "Symbols",
   "devices": "Devices",
@@ -2621,5 +2619,7 @@
   "encryptedPdf": "The PDF is encrypted. Decrypt it before importing.",
   "emptyPdf": "The file is empty or has no pages.",
   "restoredWithConflict": "The file has changed. The local copy is open. To keep editing, choose File → Continue in local project.",
-  "openedAfterRecoveryError": "The local copy could not be read. It was preserved and the file on disk was opened."
+  "openedAfterRecoveryError": "The local copy could not be read. It was preserved and the file on disk was opened.",
+  "singlePoleSearch": "1P single-pole",
+  "threePoleSearch": "3P three-pole"
 }
