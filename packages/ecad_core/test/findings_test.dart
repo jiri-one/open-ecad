@@ -10,6 +10,34 @@ const _a = TerminalRef(deviceId: 'a', portId: 'bottom');
 const _b = TerminalRef(deviceId: 'b', portId: 'top');
 const _c = TerminalRef(deviceId: 'c', portId: 'top');
 
+(int, int, int) _counts(EcadProject before, EcadProject after, String code) {
+  final delta = ProjectFindings(after).changesSince(ProjectFindings(before));
+  int count(List<ProjectFinding> items) =>
+      items.where((f) => f.key.code == code).length;
+  return (
+    count(delta.introduced),
+    count(delta.resolved),
+    count(delta.persisting),
+  );
+}
+
+EcadProject _repeated() {
+  final base = terminalProject(const {'a': Vec2(100, 100)});
+  final first = base.pages.single.devices.single;
+  return base.copyWith(
+    pages: [
+      base.pages.single,
+      for (final id in ['b', 'c'])
+        Sheet(
+          id: 'sheet_$id',
+          name: id,
+          number: id,
+          devices: [first.copyWith(id: id)],
+        ),
+    ],
+  );
+}
+
 void main() {
   test('renamed and moved terminals survive a change of diagnostic order', () {
     final device = syntheticDevice(
@@ -93,7 +121,7 @@ void main() {
     expect(delta.resolved, isEmpty);
     final issue = delta.persisting.singleWhere((f) => f.key.code == 'no_route');
     expect((issue.key.wireId, issue.position), ('route', const Vec2(220, 200)));
-    expect(issue.key.relatedId, 'block');
+    expect(issue.key.relatedId, isNull);
     final replacement = ProjectEngine(engine.project)..execute([
       MoveDevices('sheet', const {
         'block': Vec2(200, 400),
@@ -101,8 +129,12 @@ void main() {
       }),
     ]);
     final replaced = ProjectFindings(replacement.project).changesSince(moved);
-    expect(replaced.introduced.single.key.relatedId, 'c');
-    expect(replaced.resolved.single.key.relatedId, 'block');
+    expect(replaced.introduced, isEmpty);
+    expect(replaced.resolved, isEmpty);
+    expect(
+      replaced.persisting.singleWhere((f) => f.key.code == 'no_route').key,
+      issue.key,
+    );
     final page = engine.project.pages.single;
     final rewired = engine.project.copyWith(
       pages: [
@@ -170,6 +202,272 @@ void main() {
         'repeated_wiring_terminal',
       ]),
     );
+  });
+
+  test(
+    'deleting the first of three wiring occurrences preserves one duplicate',
+    () {
+      const code = 'repeated_wiring_terminal';
+      final initial = _repeated();
+      final engine = ProjectEngine(initial)..execute([
+        DeleteDevices('sheet', {'a'}),
+      ]);
+      final deleted = engine.project;
+      expect(_counts(initial, deleted, code), (0, 1, 1));
+      expect(engine.undo(), isTrue);
+      final restored = engine.project;
+      expect(_counts(deleted, restored, code), (1, 0, 1));
+      expect(engine.redo(), isTrue);
+      expect(_counts(restored, engine.project, code), (0, 1, 1));
+    },
+  );
+
+  test(
+    'deleting the first of three parallel wires preserves one duplicate',
+    () {
+      const code = 'duplicate_connection';
+      final initial = terminalProject(
+        const {'a': Vec2(100, 100), 'b': Vec2(300, 300)},
+        wires: [
+          Wire(id: 'w1', from: _a, to: _b),
+          Wire(id: 'w2', from: _b, to: _a),
+          Wire(id: 'w3', from: _a, to: _b),
+        ],
+      );
+      final engine = ProjectEngine(initial)
+        ..execute([const DeleteWire('sheet', 'w1')]);
+      final deleted = engine.project;
+      expect(_counts(initial, deleted, code), (0, 1, 1));
+      expect(engine.undo(), isTrue);
+      expect(_counts(deleted, engine.project, code), (1, 0, 1));
+    },
+  );
+
+  test(
+    'obstacle order changes the reported point but keeps the route issue',
+    () {
+      final initial = terminalProject(
+        const {
+          'a': Vec2(100, 100),
+          'b': Vec2(300, 300),
+          'left': Vec2(150, 200),
+          'right': Vec2(220, 200),
+        },
+        wires: [
+          Wire(
+            id: 'w',
+            from: _a,
+            to: _b,
+            waypoints: const [Vec2(100, 200), Vec2(300, 200)],
+          ),
+        ],
+      );
+      final sheet = initial.pages.single;
+      final reversed = initial.copyWith(
+        pages: [sheet.copyWith(devices: sheet.devices.reversed.toList())],
+      );
+      expect(_counts(initial, reversed, 'no_route'), (0, 0, 1));
+      final change = ProjectFindings(
+        reversed,
+      ).changesSince(ProjectFindings(initial));
+      expect(
+        change.persisting.singleWhere((f) => f.key.code == 'no_route').position,
+        const Vec2(220, 200),
+      );
+    },
+  );
+
+  test('invalid corners on one sheet have independent identities', () {
+    EcadProject snapshot(Set<String> invalid) => EcadProject(
+      id: 'p',
+      name: 'Corners',
+      pages: [
+        Sheet(
+          id: 's',
+          name: 'S',
+          number: '1',
+          corners: [
+            for (final id in ['a', 'b', 'c'])
+              ConnectionCorner(
+                id: id,
+                position:
+                    invalid.contains(id)
+                        ? const Vec2(0, ProjectLimits.maxCoordinate + 1)
+                        : const Vec2(100, 100),
+              ),
+          ],
+        ),
+      ],
+    );
+    final both = snapshot({'a', 'b'});
+    final remaining = snapshot({'b'});
+    final exchanged = snapshot({'b', 'c'});
+    final delta = ProjectFindings(
+      remaining,
+    ).changesSince(ProjectFindings(both));
+    expect(delta.resolved.single.key.relatedId, 'a');
+    expect(delta.persisting.single.key.relatedId, 'b');
+    expect(_counts(both, exchanged, 'invalid_geometry'), (1, 1, 1));
+  });
+
+  test(
+    'every endpoint error follows the faulty reference across repairs and reversal',
+    () {
+      final random = Random(257);
+      final base = terminalProject(const {'a': Vec2(100, 100)});
+      final sheet = base.pages.single;
+      final device = sheet.devices.single;
+      ProjectFindings snapshot(WireEndpoint a, WireEndpoint b) {
+        final project = base.copyWith(
+          pages: [
+            sheet.copyWith(
+              devices: [
+                device,
+                for (final id in ['ref1', 'ref2'])
+                  device.copyWith(id: id, mode: OccurrenceMode.reference),
+              ],
+              wires: [Wire(id: 'wire', from: a, to: b)],
+            ),
+          ],
+        );
+        return ProjectFindings(
+          project,
+          diagnostics: validateProject(project)..shuffle(random),
+        );
+      }
+
+      const cases = <String, (WireEndpoint, WireEndpoint)>{
+        'missing_device': (_b, _c),
+        'invalid_port': (
+          TerminalRef(deviceId: 'a', portId: 'bad1'),
+          TerminalRef(deviceId: 'a', portId: 'bad2'),
+        ),
+        'reference_endpoint': (
+          TerminalRef(deviceId: 'ref1', portId: 'top'),
+          TerminalRef(deviceId: 'ref2', portId: 'top'),
+        ),
+        'invalid_corner_endpoint': (
+          CornerRef(cornerId: 'corner', portId: 'a'),
+          CornerRef(cornerId: 'corner', portId: 'b'),
+        ),
+        'missing_marker': (
+          ContinuationRef(markerId: 'm1'),
+          ContinuationRef(markerId: 'm2'),
+        ),
+      };
+      for (final MapEntry(key: code, value: (a, b)) in cases.entries) {
+        final both = snapshot(a, b);
+        expect(snapshot(b, a).changesSince(both).introduced, isEmpty);
+        for (final (fixed, left) in [(a, b), (b, a)]) {
+          final next =
+              random.nextBool() ? snapshot(_a, left) : snapshot(left, _a);
+          final delta = next.changesSince(both);
+          expect(delta.introduced, isEmpty);
+          expect(delta.resolved.single.key.endpoint, fixed);
+          final pending = delta.persisting.singleWhere(
+            (f) => f.key.code == code,
+          );
+          expect(
+            (pending.key.wireId, pending.key.endpoint, pending.key.ends),
+            ('wire', left, null),
+          );
+        }
+      }
+    },
+  );
+
+  test(
+    'random deletions leave the excess count independent of sheet and wire order',
+    () {
+      final random = Random(683);
+      final source = _repeated();
+      final wires = terminalProject(const {
+        'a': Vec2(100, 100),
+        'b': Vec2(300, 300),
+      });
+      for (var trial = 0; trial < 30; trial++) {
+        final pages = source.pages.toList()..shuffle(random);
+        final engine = ProjectEngine(source)
+          ..execute([ReorderSheets(pages.map((s) => s.id).toList())]);
+        const repeated = 'repeated_wiring_terminal';
+        expect(_counts(source, engine.project, repeated), (0, 0, 2));
+        final page = pages[random.nextInt(pages.length)];
+        engine.execute([
+          DeleteDevices(page.id, {page.devices.single.id}),
+        ]);
+        expect(_counts(source, engine.project, repeated), (0, 1, 1));
+
+        final size = 2 + random.nextInt(8);
+        final parallel = [
+          for (var i = 0; i < size; i++)
+            if (random.nextBool())
+              Wire(id: 'w$i', from: _a, to: _b)
+            else
+              Wire(id: 'w$i', from: _b, to: _a),
+        ]..shuffle(random);
+        final before = wires.copyWith(
+          pages: [wires.pages.single.copyWith(wires: parallel)],
+        );
+        final batch = ProjectEngine(before);
+        final removed = 1 + random.nextInt(size - 1);
+        batch.execute([
+          for (final w in parallel.take(removed)) DeleteWire('sheet', w.id),
+        ]);
+        expect(_counts(before, batch.project, 'duplicate_connection'), (
+          0,
+          removed,
+          size - removed - 1,
+        ));
+      }
+    },
+  );
+
+  test('shuffled corner repairs agree with a scan of out-of-range points', () {
+    final random = Random(912);
+    final base = terminalProject(const {});
+    final ids = ['a', 'b', 'c', 'd'];
+    ProjectFindings snapshot(Set<String> bad) {
+      final project = base.copyWith(
+        pages: [
+          base.pages.single.copyWith(
+            width: 0,
+            corners: [
+              for (final id in ids)
+                ConnectionCorner(
+                  id: id,
+                  position: Vec2(
+                    random.nextDouble(),
+                    bad.contains(id) ? -ProjectLimits.maxCoordinate - 1 : 100,
+                  ),
+                ),
+            ]..shuffle(random),
+          ),
+        ],
+      );
+      return ProjectFindings(
+        project,
+        diagnostics: validateProject(project)..shuffle(random),
+      );
+    }
+
+    for (var i = 0; i < 40; i++) {
+      ids.shuffle(random);
+      final before = {ids.first, ids.last};
+      final after = {ids.first, if (random.nextBool()) ids[1]};
+      final change = snapshot(after).changesSince(snapshot(before));
+      expect(
+        change.introduced.map((f) => f.key.relatedId),
+        unorderedEquals(after.difference(before)),
+      );
+      expect(
+        change.resolved.map((f) => f.key.relatedId),
+        unorderedEquals(before.difference(after)),
+      );
+      expect(
+        change.persisting.map((f) => f.key.relatedId),
+        unorderedEquals([null, ids.first]),
+      );
+    }
   });
 
   test('a second collision on the same mounting surface is new', () {

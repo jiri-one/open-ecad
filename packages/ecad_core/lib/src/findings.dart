@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'catalog.dart';
 import 'model.dart';
 import 'resolver.dart';
-import 'sheet_routing.dart';
 import 'validation.dart';
 
 typedef FindingEndpoint = ({WireEndpoint ref, ElectricalNode? node});
@@ -16,6 +16,7 @@ typedef FindingKey =
       String? deviceId,
       String? wireId,
       (FindingEndpoint, FindingEndpoint)? ends,
+      WireEndpoint? endpoint,
       String? markerId,
       String? linkId,
       String? articleId,
@@ -67,9 +68,7 @@ final class ProjectFindings {
     : projectId = project.id,
       revision = project.revision,
       items = List.unmodifiable(
-        (diagnostics ?? validateProject(project)).expand(
-          _Keys(project).resolve,
-        ),
+        _Keys(project).resolveAll(diagnostics ?? validateProject(project)),
       );
 
   final String projectId;
@@ -126,15 +125,57 @@ class _Keys {
       for (final wire in sheet.wires) wire.id: (sheet: sheet, wire: wire),
   };
   final _terminals = <String, Map<String, ElectricalNode>>{};
-  late final _occurrences = _groupIds([
-    for (final entry in ConnectivityIndex.build(project).portNodes.entries)
-      if (entry.key is TerminalRef) (entry.value, entry.key.ownerId),
-  ]);
-  late final _parallel = _groupIds([
-    for (final entry in wires.values) (_ordered(entry.wire), entry.wire.id),
-  ]);
 
-  Iterable<ProjectFinding> resolve(Diagnostic d) sync* {
+  Iterable<ProjectFinding> resolveAll(Iterable<Diagnostic> diagnostics) sync* {
+    // The validator omits the offending corner or wire end. Identical
+    // diagnostics can arrive in any order, including after localization.
+    final ambiguous =
+        <(String, String?, String?, DiagnosticSeverity), List<Diagnostic>>{};
+    for (final d in diagnostics) {
+      if (_sheetGeometry(d) ||
+          d.wireId != null && _endpointCodes.contains(d.code)) {
+        final key = (d.code, d.sheetId, d.wireId, d.severity);
+        (ambiguous[key] ??= []).add(d);
+      } else {
+        yield* _resolve(d);
+      }
+    }
+    for (final group in ambiguous.values) {
+      final d = group.first;
+      final inferred = _locations(d).toList();
+      // A filtered subset may be too small to identify any one location.
+      if (inferred.length <= group.length) {
+        yield* inferred;
+        yield* group.skip(inferred.length).map(_finding);
+      } else {
+        yield* group.map(_finding);
+      }
+    }
+  }
+
+  Iterable<ProjectFinding> _locations(Diagnostic d) sync* {
+    if (d.wireId == null) {
+      final sheet = resolver.sheets[d.sheetId];
+      if (sheet == null) return;
+      for (final corner in sheet.corners) {
+        final p = corner.position;
+        if (!(p.x.abs() <= ProjectLimits.maxCoordinate &&
+            p.y.abs() <= ProjectLimits.maxCoordinate)) {
+          yield _finding(d, relatedId: corner.id);
+        }
+      }
+    } else {
+      final entry = wires[d.wireId];
+      if (entry == null) return;
+      for (final ref in [entry.wire.from, entry.wire.to]) {
+        if (_endpointError(entry.sheet, ref) == d.code) {
+          yield _finding(d, endpoint: ref);
+        }
+      }
+    }
+  }
+
+  Iterable<ProjectFinding> _resolve(Diagnostic d) sync* {
     if (d.code == 'mounting_overlap' && d.layoutId != null) {
       final layout = resolver.layouts[d.layoutId];
       if (layout != null) {
@@ -156,11 +197,12 @@ class _Keys {
     Diagnostic d, {
     String? componentId,
     String? relatedId,
+    WireEndpoint? endpoint,
   }) {
     final device = d.deviceId == null ? null : devices[d.deviceId];
     final wire = d.wireId == null ? null : wires[d.wireId];
     var deviceId = d.deviceId;
-    var wireId = d.wireId;
+    final duplicate = d.code == 'duplicate_connection';
     ElectricalNode? terminal;
     if (device != null && d.portLabel != null) {
       final ports =
@@ -168,38 +210,29 @@ class _Keys {
             for (final port in resolver.ports(device)) port.label: port.node,
           };
       terminal = ports[d.portLabel];
-      if (terminal != null && d.code == 'unconnected_port') {
-        // The validator reports only the first occurrence of a physical terminal.
+      // Multiplicity belongs to the physical terminal, regardless of which
+      // occurrence validation happens to visit first.
+      if (terminal != null &&
+          (d.code == 'unconnected_port' ||
+              d.code == 'repeated_wiring_terminal')) {
         deviceId = null;
-      } else if (terminal != null && d.code == 'repeated_wiring_terminal') {
-        if (_occurrences[terminal] case final group?) {
-          (deviceId, relatedId) = group.pair(device.id);
-        }
       }
     }
     (FindingEndpoint, FindingEndpoint)? ends;
-    if (wire != null) {
+    if (wire != null && !_endpointCodes.contains(d.code)) {
       final pair = _ordered(wire.wire);
       FindingEndpoint end(WireEndpoint ref) => (
         ref: ref,
         node: resolver.nodeFor(wire.sheet, ref),
       );
       ends = (end(pair.$1), end(pair.$2));
-      if (d.code == 'duplicate_connection') {
-        (wireId, relatedId) = _parallel[pair]!.pair(wire.wire.id);
-      } else if (d.code == noRoute.code && d.position != null) {
-        final bodies = SheetRouting(wire.sheet).bodies;
-        relatedId =
-            bodies.keys
-                .where((id) => bodies[id]!.contains(d.position!))
-                .firstOrNull;
-      }
     }
     componentId ??= d.componentId ?? device?.componentId;
     final anchored =
         componentId != null ||
         deviceId != null ||
-        wireId != null ||
+        d.wireId != null ||
+        relatedId != null ||
         d.graphicId != null ||
         d.markerId != null ||
         d.articleId != null;
@@ -209,7 +242,8 @@ class _Keys {
         componentId: componentId,
         terminalId: terminal?.terminalId,
         deviceId: deviceId,
-        wireId: wireId,
+        wireId: duplicate && ends != null ? null : d.wireId,
+        endpoint: endpoint,
         ends: ends,
         markerId: d.markerId,
         linkId: d.markerId == null ? null : links[d.markerId],
@@ -262,20 +296,40 @@ class _Keys {
       : (b, a);
 }
 
-Map<T, _Group> _groupIds<T>(Iterable<(T, String)> items) {
-  final groups = <T, _Group>{};
-  for (final (key, id) in items) {
-    final group = groups[key] ??= _Group(id);
-    if (id.compareTo(group.smallest) < 0) group.smallest = id;
+bool _sheetGeometry(Diagnostic d) =>
+    d.code == 'invalid_geometry' &&
+    d.sheetId != null &&
+    d.position == null &&
+    d.wireId == null &&
+    d.deviceId == null &&
+    d.markerId == null &&
+    d.graphicId == null &&
+    d.layoutId == null &&
+    d.componentId == null &&
+    d.articleId == null;
+
+const _endpointCodes = {
+  'invalid_corner_endpoint',
+  'missing_device',
+  'reference_endpoint',
+  'invalid_port',
+  'missing_marker',
+};
+
+String? _endpointError(Sheet sheet, WireEndpoint ref) {
+  switch (ref) {
+    case CornerRef(:final cornerId, :final portId):
+      return sheet.cornerById(cornerId)?.direction(portId) == null
+          ? 'invalid_corner_endpoint'
+          : null;
+    case ContinuationRef(:final markerId):
+      return sheet.continuationById(markerId) == null ? 'missing_marker' : null;
+    case TerminalRef(:final deviceId, :final portId):
+      final device = sheet.deviceById(deviceId);
+      if (device == null) return 'missing_device';
+      if (device.mode != OccurrenceMode.wiring) return 'reference_endpoint';
+      return geometryFor(device).portById(portId) == null
+          ? 'invalid_port'
+          : null;
   }
-  return groups;
-}
-
-class _Group {
-  _Group(this.first) : smallest = first;
-  final String first;
-  String smallest;
-
-  // Validation skips the first ID in document order. Skip the smallest instead.
-  (String, String) pair(String id) => (id == smallest ? first : id, smallest);
 }
