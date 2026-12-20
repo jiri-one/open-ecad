@@ -5,6 +5,7 @@
 
 import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
+import 'package:image/image.dart' as raster;
 import 'package:test/test.dart';
 
 FrameTemplate _template(String text) => FrameTemplates.builtin.copyWith(
@@ -71,6 +72,71 @@ void main() {
   const logoData =
       'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGPYLdkCRwzIHACNkgrBjeAHkQAAAABJRU5ErkJggg==';
   const box = RectMm(x: 146, y: 2, width: 32, height: 8);
+  final base = FrameTemplates.builtin;
+  final logo = FrameLogo(rectMm: box, imageData: logoData);
+  final template = base.copyWith(
+    titleBlock: base.titleBlock.copyWith(logo: logo),
+  );
+  final project = EcadProject(
+    id: 'frames',
+    name: 'Sheets',
+    frameTemplates: [template],
+    pages: [Sheet(id: 's', name: 'Drawing', number: '1')],
+  );
+  final replacement = FrameLogo(
+    rectMm: box,
+    imageData: base64Encode(
+      raster.encodePng(raster.Image(width: 4, height: 2)),
+    ),
+  );
+  for (final change
+      in <String, EcadCommand>{
+        'title source by sheet type': SetProjectFrame(
+          project.defaultFrame.copyWith(
+            titles: FrameTitleSources({SheetType.multiLine: null}),
+          ),
+        ),
+        'sheet title visibility': const SetSheetFrame(
+          's',
+          FrameChoice.inherit(titleBlock: false),
+        ),
+        'column numbering': UpdateFrameTemplate(
+          template.copyWith(
+            zones: template.zones.copyWith(numbering: FrameNumbering.project),
+          ),
+        ),
+        'grid pitch': UpdateFrameTemplate(
+          template.copyWith(
+            zones: template.zones.copyWith(pitch: FramePitch.mm50),
+          ),
+        ),
+        'logo pixels': UpdateFrameTemplate(
+          template.copyWith(
+            titleBlock: template.titleBlock.copyWith(logo: replacement),
+          ),
+        ),
+        'logo position': UpdateFrameTemplate(
+          template.copyWith(
+            titleBlock: template.titleBlock.copyWith(
+              logo: logo.withRect(box.copyWith(x: 140)),
+            ),
+          ),
+        ),
+      }.entries) {
+    test('changing only ${change.key} makes one undoable edit', () {
+      final engine = ProjectEngine(project);
+      engine.execute([change.value]);
+      final changed = engine.project;
+      expect(changed.sameContent(project), isFalse);
+      engine.execute([change.value]);
+      expect(engine.undoHistory, hasLength(1));
+      engine.undo();
+      expect(engine.project.sameContent(project), isTrue);
+      engine.redo();
+      expect(engine.project.sameContent(changed), isTrue);
+    });
+  }
+
   test(
     'a template carries its PNG, preserves its aspect ratio and supplies shared logo slots',
     () {
