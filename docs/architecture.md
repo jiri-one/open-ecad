@@ -55,9 +55,12 @@ Geometrie kruhu a ramen je společná pro canvas a export. Připojený směr nel
 odstranit bez odpojení. Pevné varianty svorek sdílejí jeden uzel a používají
 kresbu z katalogu. Stejný uzel mají obě strany spojeného kolíku a dutinky.
 
-Vodič odkazuje na výskyt a stabilní ID jeho portu, případně na pokračovací značku.
-Přejmenování vývodu ani posun značky spoj neodpojí. `WireRouter` sdílí geometrii
-tras mezi editorem a exportem. Pokračovací značky spojuje explicitní vazba;
+Vodič odkazuje na výskyt a stabilní ID jeho portu, na pokračovací značku
+nebo na rameno rohu. Přejmenování vývodu ani posun značky spoj neodpojí.
+`WireRouter` navrhne ortogonální trasu. `SheetRouting` ověří oba výjezdy,
+průchod všemi zadanými body v pořadí a kolize s tělesy na listu. Editor,
+diagnostika a export sdílejí výslednou geometrii i souřadnice kolize.
+Pokračovací značky spojuje explicitní vazba;
 shodný text sám o sobě elektrické spojení nevytváří.
 
 Listy mají typ schématu, montáže, formuláře nebo živého reportu. Montážní plocha
@@ -159,6 +162,35 @@ CLI umí tentýž příkazový protokol bez GUI. Příklad obálky:
   "commands": [{"type": "renameProject", "name": "Rozvaděč dílny"}]
 }
 ```
+
+Příkaz `connect` uloží jeden vodič. Pole `via` lze vynechat.
+
+```json
+{
+  "type": "connect", "sheetId": "s", "wireId": "w",
+  "from": {"kind": "symbol", "deviceId": "q", "portId": "out"},
+  "to": {"kind": "symbol", "deviceId": "k", "portId": "in"},
+  "via": [{"x": 300, "y": 300}, {"x": 500, "y": 300}]
+}
+```
+
+Koncový bod může mít také tvar `{"kind":"continuation","markerId":"m"}`
+nebo `{"kind":"corner","cornerId":"c","portId":"a"}`. Příkaz `insertIntoWire`
+vybírá jediný spoj pomocí `sheetId`, `from` a `to`. Nese nový výskyt
+`device` a rezervovaná ID `firstWireId` a `secondWireId`. Případnou novou
+komponentu přidejte ve stejné dávce před vložením. U odvozeného spoje se
+ověří vznik obou náhradních automatických spojů bez zápisu ručních vodičů.
+
+Nová ID patří do příkazu už při sestavení. Při přidání či změně rohu nese
+`splitWireId` ID druhé části případného řezu. Příkaz `updateSheet` používá
+mapu `splitWireIds` s položkou pro každé ID rohu na výsledném listu.
+Náhled i opakované provedení stejné dávky tak vytvoří stejné objekty.
+
+Asistent na aktivním listu rozliší konce podle označení a vývodu.
+Akce `{"op":"connect","from":"-Q1:2","to":"-K1:1"}` přijímá stejné
+volitelné pole `via`. Akce
+`{"op":"insert_into_wire","kind":"fuse","from":"-Q1:2","to":"-K1:1"}`
+vyhledá místo automaticky. Dvojice `x` a `y` určí přesnou polohu.
 
 ## Vykreslování a e-ink
 

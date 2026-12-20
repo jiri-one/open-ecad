@@ -430,7 +430,7 @@ void main() {
       );
       const corner = ConnectionCorner(id: 'corner', position: Vec2(250, 200));
       for (final command in [
-        const AddConnectionCorner('sheet', corner),
+        AddConnectionCorner('sheet', corner),
         UpdateConnectionCorner(
           'sheet',
           corner.copyWith(orientation: CornerOrientation.bottomLeft),

@@ -120,8 +120,20 @@ sealed class EcadCommand {
           jsonString(map, 'markerId', max: 128),
         );
       case 'updateSheet':
-        fields({'sheet'});
-        return UpdateSheet(Sheet.fromJson(map['sheet']));
+        fields({'sheet', 'splitWireIds'});
+        final sheet = Sheet.fromJson(map['sheet']);
+        final ids = jsonObject(
+          map['splitWireIds'] ?? const <String, Object?>{},
+          'splitWireIds',
+          allowed: sheet.corners.map((c) => c.id).toSet(),
+        );
+        return UpdateSheet(
+          sheet,
+          splitWireIds: {
+            for (final corner in sheet.corners)
+              corner.id: jsonString(ids, corner.id, max: 128),
+          },
+        );
       case 'updateWire':
         fields({'wire', 'sheetId'});
         return UpdateWire(sheetId(), Wire.fromJson(map['wire']));
@@ -271,22 +283,56 @@ sealed class EcadCommand {
         }
         return DeleteGraphics(sheetId(), ids);
       case 'addConnectionCorner':
-        fields({'sheetId', 'corner'});
+        fields({'sheetId', 'corner', 'splitWireId'});
         return AddConnectionCorner(
           sheetId(),
           ConnectionCorner.fromJson(map['corner']),
+          splitWireId: jsonString(map, 'splitWireId', max: 128),
         );
       case 'updateConnectionCorner':
-        fields({'sheetId', 'corner'});
+        fields({'sheetId', 'corner', 'splitWireId'});
         return UpdateConnectionCorner(
           sheetId(),
           ConnectionCorner.fromJson(map['corner']),
+          splitWireId: jsonString(map, 'splitWireId', max: 128),
         );
       case 'deleteConnectionCorner':
         fields({'sheetId', 'cornerId'});
         return DeleteConnectionCorner(
           sheetId(),
           jsonString(map, 'cornerId', max: 128),
+        );
+      case 'insertIntoWire':
+        fields({
+          'sheetId',
+          'from',
+          'to',
+          'device',
+          'firstWireId',
+          'secondWireId',
+        });
+        return InsertIntoWire(
+          sheetId(),
+          from: WireEndpoint.fromJson(map['from']),
+          to: WireEndpoint.fromJson(map['to']),
+          device: Device.fromJson(map['device']),
+          firstWireId: jsonString(map, 'firstWireId', max: 128),
+          secondWireId: jsonString(map, 'secondWireId', max: 128),
+        );
+      case 'connect':
+        fields({'sheetId', 'wireId', 'from', 'to', 'via'});
+        return Connect(
+          sheetId(),
+          wireId: jsonString(map, 'wireId', max: 128),
+          from: WireEndpoint.fromJson(map['from']),
+          to: WireEndpoint.fromJson(map['to']),
+          via:
+              jsonList(
+                map,
+                'via',
+                max: ProjectLimits.maxWaypoints,
+                optional: true,
+              ).map(Vec2.fromJson).toList(),
         );
       case 'addWire':
         fields({'sheetId', 'wire'});
@@ -437,6 +483,57 @@ class AddWire extends EcadCommand {
     'type': 'addWire',
     'sheetId': sheetId,
     'wire': wire.toJson(),
+  };
+}
+
+class InsertIntoWire extends EcadCommand {
+  InsertIntoWire(
+    this.sheetId, {
+    required this.from,
+    required this.to,
+    required this.device,
+    String? firstWireId,
+    String? secondWireId,
+  }) : firstWireId = firstWireId ?? newId('wire'),
+       secondWireId = secondWireId ?? newId('wire');
+  final String sheetId;
+  final WireEndpoint from, to;
+  final Device device;
+  final String firstWireId, secondWireId;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'insertIntoWire',
+    'sheetId': sheetId,
+    'from': from.toJson(),
+    'to': to.toJson(),
+    'device': device.toJson(),
+    'firstWireId': firstWireId,
+    'secondWireId': secondWireId,
+  };
+}
+
+class Connect extends AddWire {
+  Connect(
+    String sheetId, {
+    required WireEndpoint from,
+    required WireEndpoint to,
+    List<Vec2> via = const [],
+    String? wireId,
+  }) : super(
+         sheetId,
+         Wire(id: wireId ?? newId('wire'), from: from, to: to, waypoints: via),
+       );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'connect',
+    'sheetId': sheetId,
+    'wireId': wire.id,
+    'from': wire.from.toJson(),
+    'to': wire.to.toJson(),
+    if (wire.waypoints.isNotEmpty)
+      'via': wire.waypoints.map((p) => p.toJson()).toList(),
   };
 }
 
@@ -726,11 +823,17 @@ class DeleteContinuationMarker extends EcadCommand {
 }
 
 class UpdateSheet extends EcadCommand {
-  const UpdateSheet(this.sheet);
+  UpdateSheet(this.sheet, {Map<String, String>? splitWireIds})
+    : splitWireIds = Map.unmodifiable({
+        for (final corner in sheet.corners)
+          corner.id: splitWireIds?[corner.id] ?? newId('wire'),
+      });
   final Sheet sheet;
+  final Map<String, String> splitWireIds;
   @override
   Map<String, Object?> toJson() => {
     'type': 'updateSheet',
+    if (splitWireIds.isNotEmpty) 'splitWireIds': splitWireIds,
     'sheet': sheet.toJson(),
   };
 }
@@ -772,7 +875,9 @@ class SetProjectDescription extends EcadCommand {
 }
 
 class AddConnectionCorner extends EcadCommand {
-  const AddConnectionCorner(this.sheetId, this.corner);
+  AddConnectionCorner(this.sheetId, this.corner, {String? splitWireId})
+    : splitWireId = splitWireId ?? newId('wire');
+  final String splitWireId;
   final String sheetId;
   final ConnectionCorner corner;
   @override
@@ -780,11 +885,14 @@ class AddConnectionCorner extends EcadCommand {
     'type': 'addConnectionCorner',
     'sheetId': sheetId,
     'corner': corner.toJson(),
+    'splitWireId': splitWireId,
   };
 }
 
 class UpdateConnectionCorner extends EcadCommand {
-  const UpdateConnectionCorner(this.sheetId, this.corner);
+  UpdateConnectionCorner(this.sheetId, this.corner, {String? splitWireId})
+    : splitWireId = splitWireId ?? newId('wire');
+  final String splitWireId;
   final String sheetId;
   final ConnectionCorner corner;
   @override
@@ -792,6 +900,7 @@ class UpdateConnectionCorner extends EcadCommand {
     'type': 'updateConnectionCorner',
     'sheetId': sheetId,
     'corner': corner.toJson(),
+    'splitWireId': splitWireId,
   };
 }
 

@@ -1023,6 +1023,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                       app.placeDevice,
                                                   onPlacementError:
                                                       app.reportStatus,
+                                                  previewWireInsertion:
+                                                      app.previewWireInsertion,
                                                   onConnect: app.connect,
                                                   onDeleteWire: app.deleteWire,
                                                   onEditDevice:

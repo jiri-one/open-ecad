@@ -18,7 +18,10 @@ void main() {
             ),
         ];
         final markers = [
-          for (final (id, x) in [('ma', 100.0), ('mc', 500.0)])
+          for (final (id, x) in [
+            ('ma', 100.0),
+            ('mc', newMarker ? 500.0 : 600.0),
+          ])
             ContinuationMarker(
               id: id,
               linkId: 'link_$id',

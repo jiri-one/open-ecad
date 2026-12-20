@@ -240,8 +240,18 @@ void main() {
             // Only edits that are valid on their own form the batch.
           }
         }
-        final batch = ProjectEngine(start)
-          ..execute(commands, label: 'Dávka', expectedRevision: 0);
+        final batch = ProjectEngine(start);
+        // Later moves can obstruct a wire created earlier in this same batch.
+        final oldIds = start.pages.single.wires.map((w) => w.id).toSet();
+        final blocked = validateProject(
+          stepwise.project,
+        ).where((d) => d.code == 'no_route' && !oldIds.contains(d.wireId));
+        if (blocked.isNotEmpty) {
+          expect(() => batch.execute(commands), throwsA(_error('no_route')));
+          expect(batch.project, same(start));
+          continue;
+        }
+        batch.execute(commands, label: 'Dávka', expectedRevision: 0);
         expect(
           _withoutRevision(batch.project),
           _withoutRevision(stepwise.project),

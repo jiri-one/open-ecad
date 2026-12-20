@@ -89,7 +89,7 @@ Future<void> _mount(WidgetTester tester, EcadProject p) async {
         onSelectionChanged: (_) {},
         onMoveDevices: (_) {},
         onPlaceDevice: (_, _) {},
-        onConnect: (_, _) {},
+        onConnect: (_, _, _) {},
         onDeleteWire: (_) {},
       ),
     ),
@@ -137,8 +137,67 @@ EcadProject _earthScene() {
   );
 }
 
+EcadProject _blocked() {
+  final p = _earthScene();
+  final sheet = p.pages.single;
+  final wire = AutoConnect.wires(sheet).single.copyWith(id: 'run');
+  final other = createBuiltinComponent(
+    componentId: 'other',
+    deviceId: 'f',
+    kind: DeviceKind.fuse,
+    designation: '-F1',
+    position: const Vec2(300, 300),
+  );
+  return (ProjectEngine(
+    p.copyWith(
+      pages: [
+        sheet.copyWith(wires: [wire]),
+      ],
+    ),
+  )..execute([
+    AddComponent(other.component),
+    AddDevice(sheet.id, other.device),
+  ])).project;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('an obstructed wire is marked on the canvas', (tester) async {
+    await _mount(tester, _blocked());
+    final marks = <Offset>[];
+    expect(
+      find
+          .descendant(
+            of: find.byType(SchematicCanvas),
+            matching: find.byType(CustomPaint),
+          )
+          .first,
+      paints..everything((method, args) {
+        if (method == #drawCircle &&
+            args[1] == 7 &&
+            (args.last as Paint).color.toARGB32() == 0xffc62828) {
+          marks.add(args.first as Offset);
+        }
+        return true;
+      }),
+    );
+    expect(marks, [const Offset(300, 300)]);
+  });
+
+  test('SVG and PDF flag the same blocked section', () async {
+    final export = ProjectExportService();
+    final project = _blocked();
+    final svg = export.svg(project);
+    expect(svg, contains('data-no-route="run" transform="translate(300 300)"'));
+    expect(
+      svg,
+      contains('points="300,210 300,400" fill="none" stroke="#c62828"'),
+    );
+    final page = _pdfPage(await export.pdf(project));
+    expect(page, contains('300 300 cm'));
+    expect(page, contains(RegExp(r'0 -4 m\s+0 1 l')));
+  });
+
   testWidgets('the automatic wire stops at the earth lead above the bars', (
     tester,
   ) async {

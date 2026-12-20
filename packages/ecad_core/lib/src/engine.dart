@@ -9,6 +9,7 @@ import 'model.dart';
 import 'routing.dart';
 import 'transaction_checks.dart';
 import 'validation.dart';
+import 'wire_insertion.dart';
 
 class _HistoryEntry {
   const _HistoryEntry(this.project, this.label);
@@ -75,7 +76,13 @@ class ProjectEngine {
     final candidate = draft.build(revision);
     requireValidProject(candidate);
     validateCandidate?.call(candidate);
-    checkSchematicChanges(_project, candidate, commands, draft.cornerCuts);
+    checkSchematicChanges(
+      _project,
+      candidate,
+      commands,
+      draft.cornerCuts,
+      draft.wireSplits,
+    );
     // Nothing observable changes until every command and the final graph pass.
     _undo.add(_HistoryEntry(_project, label));
     if (_undo.length > historyLimit) _undo.removeAt(0);
@@ -171,6 +178,7 @@ class _Draft {
   Map<String, String>? _documentFields;
   final List<Sheet> _pages;
   final cornerCuts = <CornerCut>[];
+  final wireSplits = <WireSplit>[];
 
   // A repeated sheet ID addresses its first sheet until validation rejects it.
   final _pageIndex = <String, int>{};
@@ -263,9 +271,13 @@ class _Draft {
           command.corner,
           command.corner.id,
         );
-        _sheet(command.sheetId).insertCorner(command.corner);
+        _sheet(
+          command.sheetId,
+        ).insertCorner(command.corner, command.splitWireId);
       case UpdateConnectionCorner():
-        _sheet(command.sheetId).changeCorner(command.corner);
+        _sheet(
+          command.sheetId,
+        ).changeCorner(command.corner, command.splitWireId);
       case DeleteConnectionCorner():
         _remove(_sheet(command.sheetId).corners, command.cornerId);
         _sheet(command.sheetId).deleteAttached(command.cornerId);
@@ -296,7 +308,12 @@ class _Draft {
               previous.position != corner.position ||
               previous.orientation != corner.orientation) {
             replacement = replacement.copyWith(
-              wires: insertCornerIntoWires(replacement, corner, cornerCuts),
+              wires: insertCornerIntoWires(
+                replacement,
+                corner,
+                command.splitWireIds[corner.id]!,
+                cornerCuts,
+              ),
             );
           }
         }
@@ -333,6 +350,18 @@ class _Draft {
         }
         _pageIndex.putIfAbsent(command.sheet.id, () => _pages.length);
         _pages.add(command.sheet);
+      case InsertIntoWire():
+        final draft = _sheet(command.sheetId);
+        if (draft.devices.contains(command.device.id)) {
+          throw const EcadException(
+            'Přístroj už na listu existuje.',
+            code: 'duplicate_id',
+          );
+        }
+        final insertion = WireInsertion(draft.build()).apply(command);
+        wireSplits.add(insertion.split);
+        _pages[_pageIndex[command.sheetId]!] = insertion.sheet;
+        _edited.remove(_pageIndex[command.sheetId]);
       case AddDevice():
         final devices = _sheet(command.sheetId).devices;
         if (devices.contains(command.device.id)) {
@@ -749,7 +778,7 @@ class _SheetDraft {
     }
   }
 
-  void changeCorner(ConnectionCorner corner) {
+  void changeCorner(ConnectionCorner corner, String splitWireId) {
     final before = {for (final c in corners.toList()) c.id: c};
     _Draft._replace(corners, corner, corner.id);
     final after = {...before, corner.id: corner};
@@ -771,12 +800,17 @@ class _SheetDraft {
         ),
       );
     }
-    insertCorner(corner);
+    insertCorner(corner, splitWireId);
   }
 
-  void insertCorner(ConnectionCorner corner) {
+  void insertCorner(ConnectionCorner corner, String splitWireId) {
     final previous = wires.toList();
-    final next = insertCornerIntoWires(build(), corner, _cornerCuts);
+    final next = insertCornerIntoWires(
+      build(),
+      corner,
+      splitWireId,
+      _cornerCuts,
+    );
     if (previous.length == next.length &&
         previous.indexed.every(
           (entry) => identical(entry.$2, next[entry.$1]),

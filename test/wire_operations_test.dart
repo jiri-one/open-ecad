@@ -1,0 +1,485 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/editor/schematic_canvas.dart';
+import 'package:open_ecad/services/assistant_service.dart';
+import 'package:open_ecad/services/export_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'connection_corner_ui_test.dart' as ui;
+import 'model_fixtures.dart';
+
+EcadProject _project({bool blocked = false, double x = 500}) => testProject(
+  id: 'p',
+  name: 'Wiring',
+  pages: [
+    Sheet(
+      id: 's',
+      name: 'Sheet',
+      number: '1',
+      showFrame: false,
+      devices: [
+        testBuiltin(
+          id: 'q',
+          kind: DeviceKind.breaker,
+          designation: '-Q1',
+          position: const Vec2(300, 150),
+        ),
+        testBuiltin(
+          id: 'k',
+          kind: DeviceKind.breaker,
+          designation: '-K1',
+          position: Vec2(x, 500),
+        ),
+        if (blocked)
+          testBuiltin(
+            id: 'f',
+            kind: DeviceKind.fuse,
+            designation: '-F1',
+            position: const Vec2(400, 300),
+          ),
+      ],
+    ),
+  ],
+);
+
+EditorController _editor(EcadProject project) {
+  final app = EditorController(
+    initialProject: project,
+    persistence: ui.MemoryPersistence(),
+    autosaveEnabled: false,
+  );
+  addTearDown(app.dispose);
+  return app;
+}
+
+Future<void> _mount(WidgetTester tester, EditorController app) async {
+  tester.view.physicalSize = const Size(1100, 780);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: ListenableBuilder(
+        listenable: app,
+        builder:
+            (context, _) => SchematicCanvas(
+              sheet: app.sheet,
+              project: app.project,
+              selectedIds: app.selectedIds,
+              mode: app.mode,
+              placingKind: app.placingKind,
+              terminalSides: app.terminalSides,
+              showGrid: false,
+              palette: const CanvasPalette(
+                background: Colors.white,
+                paper: Colors.white,
+                ink: Colors.black,
+                muted: Colors.black,
+                grid: Colors.grey,
+                selection: Colors.blue,
+                wire: Colors.black,
+                sheetBorder: Colors.black,
+              ),
+              controller: app.viewport,
+              onSelectionChanged: app.select,
+              onMoveDevices: app.moveDevices,
+              onPlaceDevice: app.placeDevice,
+              previewWireInsertion: app.previewWireInsertion,
+              onConnect: app.connect,
+              onDeleteWire: app.deleteWire,
+              onPlacementError: app.reportStatus,
+            ),
+      ),
+    ),
+  );
+  app.viewport.reset();
+  await tester.pump();
+}
+
+const _connect = {
+  'op': 'connect',
+  'from': '-Q1:2',
+  'to': '-K1:1',
+  'via': [
+    {'x': 300, 'y': 300},
+    {'x': 500, 'y': 300},
+  ],
+};
+const _a = TerminalRef(deviceId: 'q', portId: 'out');
+const _b = TerminalRef(deviceId: 'k', portId: 'in');
+const _via = [Vec2(300, 300), Vec2(500, 300)];
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ExportFonts.load);
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('assistant resolves terminal names and reports the nets in preview', () {
+    final project = _project();
+    final assistant = AssistantService();
+    final proposal = assistant.fromActions(
+      [_connect],
+      project: project,
+      sheetId: 's',
+    );
+    expect(proposal.canApply, isTrue, reason: proposal.message);
+    expect(proposal.message, contains('Spojí se sítě [-Q1:2] a [-K1:1]'));
+    final preview = proposal.preview(project);
+    final wire = preview.pages.single.wires.single;
+    expect((wire.from, wire.to), (_a, _b));
+    expect(wire.waypoints, _via);
+    final engine = ProjectEngine(project)..execute(proposal.commands);
+    expect(engine.project.toJson(), preview.toJson());
+    final again = assistant.propose(
+      'Propoj -K1:1 a -Q1:2',
+      project: preview,
+      sheetId: 's',
+    );
+    expect(again.code, 'duplicate_connection');
+    expect(again.canApply, isFalse);
+  });
+
+  test('local commands preserve distinct accented designations', () {
+    final base = _project(x: 300);
+    final project = base.copyWith(
+      components: [
+        base.components.first.copyWith(designation: '-Ž1'),
+        base.components.last.copyWith(designation: '-Z1'),
+      ],
+    );
+    final assistant = AssistantService();
+    for (final prompt in [
+      'Prosím propoj -Ž1:2 a -Z1:1',
+      'Přidej pojistku do vodiče mezi -Ž1:2 a -Z1:1',
+    ]) {
+      final result = assistant.propose(prompt, project: project, sheetId: 's');
+      expect(result.canApply, isTrue, reason: result.message);
+      final command = result.commands.last;
+      final ends = switch (command) {
+        Connect(:final wire) => (wire.from, wire.to),
+        InsertIntoWire(:final from, :final to) => (from, to),
+        _ => fail('Missing connection or insertion'),
+      };
+      expect(ends, (_a, _b));
+    }
+  });
+
+  test('assistant and editor reject the same blocked route', () {
+    final project = _project(blocked: true);
+    final proposal = AssistantService().fromActions(
+      [_connect],
+      project: project,
+      sheetId: 's',
+    );
+    expect(proposal.code, 'no_route');
+    expect(proposal.message, contains('Posuňte přístroj'));
+    expect(proposal.preview(project), same(project));
+    final app = _editor(project)..connect(_a, _b, _via);
+    expect(app.status, proposal.message);
+    expect(app.project, same(project));
+    expect(app.canUndo, isFalse);
+  });
+
+  testWidgets(
+    'intermediate clicks preview one wire and Escape discards every point',
+    (tester) async {
+      final app = _editor(_project())..setMode(CanvasMode.wire);
+      await _mount(tester, app);
+      final before = app.project;
+      Future<void> start() async {
+        for (final point in const [
+          Offset(300, 160),
+          Offset(302, 298),
+          Offset(501, 301),
+        ]) {
+          await tester.tapAt(point);
+          await tester.pump();
+        }
+      }
+
+      await start();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(500, 460));
+      await mouse.moveTo(const Offset(500, 480));
+      await tester.pump();
+      final bounds = <Rect>[];
+      expect(
+        find
+            .descendant(
+              of: find.byType(SchematicCanvas),
+              matching: find.byType(CustomPaint),
+            )
+            .first,
+        paints..everything((method, args) {
+          if (method == #drawPath &&
+              ((args.last as Paint).strokeWidth - 1.6).abs() < .001) {
+            bounds.add((args.first as Path).getBounds());
+          }
+          return true;
+        }),
+      );
+      final preview = bounds.reduce((a, b) => a.expandToInclude(b));
+      expect(preview.top, 160);
+      expect(preview.bottom, greaterThan(474));
+      expect(preview.left, 300);
+      expect(preview.right, 500);
+      await mouse.removePointer();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      expect(app.project, same(before));
+      await start();
+      await tester.tapAt(const Offset(500, 490));
+      await tester.pump();
+      expect(app.sheet.wires.single.waypoints, _via);
+      expect(app.undoHistory, hasLength(1));
+      app.undo();
+      expect(app.sheet.wires, isEmpty);
+      await tester.pump();
+    },
+  );
+  const insert = {
+    'op': 'insert_into_wire',
+    'kind': 'fuse',
+    'from': '-Q1:2',
+    'to': '-K1:1',
+  };
+  for (final manual in [true, false]) {
+    testWidgets(
+      'a highlighted ${manual ? 'manual' : 'automatic'} run accepts one click and one undo',
+      (tester) async {
+        final app = _editor(_project(x: 300));
+        if (manual) {
+          app.connect(_a, _b);
+          app.connect(_b, _a);
+          expect(app.sheet.wires, hasLength(1));
+        }
+        final original = app.sheet;
+        final history = app.undoHistory.length;
+        app.setTerminalTool({PortSide.top, PortSide.bottom}, strip: null);
+        await _mount(tester, app);
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: const Offset(298, 290));
+        await mouse.moveTo(const Offset(300, 300));
+        await tester.pump();
+        expect(find.text('Klik vloží do vodiče'), findsOneWidget);
+        final highlights = <Path>[];
+        expect(
+          find
+              .descendant(
+                of: find.byType(SchematicCanvas),
+                matching: find.byType(CustomPaint),
+              )
+              .first,
+          paints..everything((method, args) {
+            if (method == #drawPath && (args.last as Paint).strokeWidth == 2) {
+              highlights.add(args.first as Path);
+            }
+            return true;
+          }),
+        );
+        expect(
+          highlights.any(
+            (p) => p.getBounds() == const Rect.fromLTRB(300, 160, 300, 490),
+          ),
+          isTrue,
+        );
+        expect(app.sheet, same(original));
+        await mouse.down(const Offset(300, 300));
+        await mouse.up();
+        await tester.pump();
+        expect(app.sheet.devices, hasLength(3), reason: app.status);
+        final terminal = app.sheet.devices.last;
+        final top = TerminalRef(deviceId: terminal.id, portId: 'top'),
+            bottom = TerminalRef(deviceId: terminal.id, portId: 'bottom');
+        final wires = app.resolver.wires(app.sheet);
+        expect(wires, hasLength(2));
+        expect(wires.any((w) => w.joins(_a, top)), isTrue);
+        expect(wires.any((w) => w.joins(_b, bottom)), isTrue);
+        expect(app.sheet.wires, hasLength(manual ? 2 : 0));
+        expect(app.undoHistory, hasLength(history + 1));
+        final svg = app.exporter.svg(app.project);
+        expect(svg, contains('points="300,160 300,290"'));
+        expect(svg, contains('points="300,310 300,490"'));
+        expect(svg, isNot(contains('points="300,160 300,490"')));
+        app.undo();
+        await mouse.removePointer();
+        await tester.pump();
+        expect(app.sheet, same(original));
+        expect(app.project.terminalStrips, isEmpty);
+      },
+    );
+
+    test(
+      'assistant inserts a fuse into a ${manual ? 'manual' : 'derived'} run',
+      () {
+        final app = _editor(_project(x: 300));
+        if (manual) app.connect(_a, _b);
+        final before = app.project;
+        for (final proposal in [
+          app.assistant.fromActions([insert], project: before, sheetId: 's'),
+          app.assistant.propose(
+            'Vlož pojistku do vodiče mezi -Q1:2 a -K1:1',
+            project: before,
+            sheetId: 's',
+          ),
+          app.assistant.fromActions(
+            [
+              {...insert, 'x': 300, 'y': 250, 'from': '-K1:1', 'to': '-Q1:2'},
+            ],
+            project: before,
+            sheetId: 's',
+          ),
+        ]) {
+          expect(proposal.canApply, isTrue, reason: proposal.message);
+          final candidate = proposal.preview(before);
+          expect(candidate.toJson(), proposal.preview(before).toJson());
+          final sheet = candidate.pages.single;
+          expect(sheet.wires, hasLength(manual ? 2 : 0));
+          expect(AutoConnect.wires(sheet), hasLength(2));
+          final device = sheet.devices.last;
+          expect(device.kind, DeviceKind.fuse);
+          expect(device.position.x, 300);
+          expect(device.position.y, inInclusiveRange(250, 340));
+          final index = ConnectivityIndex.build(candidate);
+          expect(
+            index.connected(index.portNodes[_a]!, index.portNodes[_b]!),
+            isFalse,
+          );
+          expect(app.project, same(before));
+        }
+      },
+    );
+  }
+
+  test('assistant can cut the middle run of its own new connection', () {
+    final project = _project();
+    final proposal = AssistantService().fromActions(
+      [
+        _connect,
+        {...insert, 'x': 400, 'y': 300},
+      ],
+      project: project,
+      sheetId: 's',
+    );
+    expect(proposal.canApply, isTrue, reason: proposal.message);
+    final sheet = proposal.preview(project).pages.single;
+    final f = sheet.devices.last;
+    expect(f.position, const Vec2(400, 300));
+    expect(f.rotation, 270);
+    expect(sheet.wires.first.waypoints, const [Vec2(300, 300)]);
+    expect(sheet.wires.last.waypoints, const [Vec2(500, 300)]);
+    expect(
+      sheet.wires.first.id,
+      (proposal.commands.last as InsertIntoWire).firstWireId,
+    );
+    expect(
+      sheet.wires.last.id,
+      (proposal.commands.last as InsertIntoWire).secondWireId,
+    );
+  });
+
+  test(
+    'a wrong coordinate never falls back to another point or ordinary placement',
+    () {
+      final project = _project(x: 300);
+      final assistant = AssistantService();
+      for (final action in [
+        {...insert, 'x': 330, 'y': 250},
+        {...insert, 'x': 300},
+        {...insert, 'kind': 'threePoleBreaker'},
+        {...insert, 'to': '-K1:2'},
+        {...insert, 'from': '-Q100:2'},
+        {...insert, 'unexpected': true},
+      ]) {
+        final proposal = assistant.fromActions(
+          [action],
+          project: project,
+          sheetId: 's',
+        );
+        expect(proposal.canApply, isFalse, reason: action.toString());
+        expect(proposal.preview(project), same(project));
+      }
+    },
+  );
+
+  test(
+    'automatic placement skips an occupied crossing and explicit placement rejects it',
+    () {
+      final base = _project(x: 300);
+      final s = base.pages.single;
+      final project = base.copyWith(
+        continuationLinks: const [
+          ContinuationLink(id: 'l', label: 'L'),
+          ContinuationLink(id: 'r', label: 'R'),
+        ],
+        pages: [
+          s.copyWith(
+            continuations: const [
+              ContinuationMarker(
+                id: 'left',
+                linkId: 'l',
+                position: Vec2(100, 330),
+                direction: PortSide.right,
+              ),
+              ContinuationMarker(
+                id: 'right',
+                linkId: 'r',
+                position: Vec2(700, 330),
+                direction: PortSide.left,
+              ),
+            ],
+          ),
+        ],
+      );
+      expect(AutoConnect.wires(project.pages.single), hasLength(2));
+      final assistant = AssistantService();
+      final explicit = assistant.fromActions(
+        [
+          {...insert, 'x': 300, 'y': 330},
+        ],
+        project: project,
+        sheetId: 's',
+      );
+      expect(explicit.canApply, isFalse);
+      final proposal = assistant.fromActions(
+        [insert],
+        project: project,
+        sheetId: 's',
+      );
+      expect(proposal.canApply, isTrue, reason: proposal.message);
+      final sheet = proposal.preview(project).pages.single;
+      expect((sheet.devices.last.position.y - 330).abs(), greaterThan(10));
+      final after = AutoConnect.wires(sheet);
+      expect(after, hasLength(3));
+      expect(
+        after.any(
+          (w) => w.joins(
+            const ContinuationRef(markerId: 'left'),
+            const ContinuationRef(markerId: 'right'),
+          ),
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets('an unsuitable device on a run stays blocked', (tester) async {
+    final app = _editor(_project(x: 300))
+      ..setMode(CanvasMode.place, kind: DeviceKind.threePoleBreaker);
+    final before = app.project;
+    await _mount(tester, app);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(300, 280));
+    await mouse.moveTo(const Offset(300, 300));
+    await tester.pump();
+    expect(find.text('Klik vloží do vodiče'), findsNothing);
+    await tester.tapAt(const Offset(300, 300));
+    expect(app.project, same(before));
+    expect(app.status, contains('obsazené'));
+    await mouse.removePointer();
+  });
+}

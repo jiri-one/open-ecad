@@ -85,7 +85,7 @@ Future<void> _show(
                               onSelectionChanged: app.select,
                               onMoveDevices: (_) {},
                               onPlaceDevice: (_, _) {},
-                              onConnect: (_, _) {},
+                              onConnect: (_, _, _) {},
                               onDeleteWire: (_) {},
                             ),
               ),

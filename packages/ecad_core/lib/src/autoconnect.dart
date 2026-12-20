@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'catalog.dart';
+import 'sheet_routing.dart';
 import 'model.dart';
 import 'routing.dart';
 
@@ -10,46 +10,27 @@ abstract final class AutoConnect {
   static List<Wire> wires(Sheet sheet) =>
       List.unmodifiable([...sheet.wires, ...automaticWires(sheet)]);
 
-  static List<Wire> automaticWires(Sheet sheet) {
+  static final _cache = Expando<List<Wire>>();
+
+  static List<Wire> automaticWires(Sheet sheet) =>
+      _cache[sheet] ??= _derive(sheet);
+
+  static List<Wire> _derive(Sheet sheet) {
     if (sheet.type != SheetType.multiLine &&
         sheet.type != SheetType.singleLine) {
       return const [];
     }
-    final ports = <({WireEndpoint ref, WireTerminal terminal})>[
-      for (final device in sheet.devices)
-        if (device.mode == OccurrenceMode.wiring)
-          for (final port in geometryFor(device).ports)
-            (
-              ref: TerminalRef(deviceId: device.id, portId: port.id),
-              terminal: WireRouter.terminal(device, port.id)!,
-            ),
-      for (final marker in sheet.continuations)
-        (
-          ref: ContinuationRef(markerId: marker.id),
-          terminal: WireTerminal(
-            marker.position,
-            direction: sideDirection(marker.direction),
-          ),
-        ),
-      for (final corner in sheet.corners)
-        for (final port in ConnectionCorner.portIds)
-          (
-            ref: CornerRef(cornerId: corner.id, portId: port),
-            terminal: WireTerminal(
-              corner.portPosition(port)!,
-              direction: corner.direction(port)!,
-            ),
-          ),
+    final routing = SheetRouting(sheet);
+    final ports = [
+      for (final entry in routing.ports.entries)
+        (ref: entry.key, terminal: entry.value),
     ];
     final occupied = {
       for (final w in sheet.wires) ...[w.from, w.to],
     };
-    final bodies = {
-      for (final device in sheet.devices) device.id: WireRouter.body(device),
-    };
     for (final corner in sheet.corners) {
       final path = corner.path;
-      if (bodies.values.any(
+      if (routing.bodies.values.any(
         (body) =>
             body.crosses(path[0], path[1]) || body.crosses(path[1], path[2]),
       )) {
@@ -100,15 +81,13 @@ abstract final class AutoConnect {
           if (a.terminal.direction.distanceTo(direction) > tolerance ||
               b.terminal.direction.distanceTo(-direction) > tolerance)
             continue;
-          if (bodies.entries.any((entry) {
-            final body =
-                entry.key == a.ref.ownerId
-                    ? a.terminal.body
-                    : entry.key == b.ref.ownerId
-                    ? b.terminal.body
-                    : entry.value;
-            return body?.crosses(a.terminal.point, b.terminal.point) ?? false;
-          }))
+          if (routing.obstruction(
+                a.terminal.point,
+                b.terminal.point,
+                from: a.ref,
+                to: b.ref,
+              ) !=
+              null)
             continue;
           result.add(_AutomaticWire(a.ref, b.ref));
         }

@@ -12,6 +12,7 @@ export 'src/graphics.dart';
 export 'src/frame_graphics.dart';
 export 'src/model.dart';
 export 'src/routing.dart';
+export 'src/sheet_routing.dart';
 export 'src/sheet_templates.dart';
 export 'src/validation.dart';
 
@@ -20,3 +21,4 @@ export 'src/resolver.dart';
 
 export 'src/autoconnect.dart';
 export 'src/terminal_symbol_geometry.dart';
+export 'src/wire_insertion.dart';

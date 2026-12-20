@@ -98,8 +98,10 @@ tohoto prototypu; pracovní plocha se ověřuje od šířky 1024 px.
   Obsahuje například cívky relé, spínací, rozpínací a přepínací kontakty,
   snímače, jističe, proudové chrániče, motorové spouštěče, transformátory,
   svorky, vstupy a výstupy PLC i elektronické součástky.
-- Spoje mezi skutečnými vývody; při přesunu nebo otočení sledují přístroj.
-  Vodič vzniká kliknutím na první a druhý připojovací bod v režimu **Propojit**.
+- Spoje mezi skutečnými vývody sledují přístroj při přesunu i otočení.
+  V režimu **Propojit** klikněte na první vývod, případné lomové body
+  a cílový vývod. Náhled vede až ke kurzoru. **Esc** rozpracovaný spoj
+  zruší. Hotový vodič včetně všech lomů vrátíte jediným krokem zpět.
 - Undo/redo, pojmenování listů a projektu, kontrola struktury a nepřipojených bodů.
 - Typy listů **vícepólové schéma**, **jednopólové schéma (1P)**, **výstavba
   rozvaděče**, **formulář** a **kusovník**. Typ se volí při vytvoření listu, mění se ve
@@ -182,6 +184,8 @@ Vlož svorku
 Přidej jistič QF2
 Přidej třípólový jistič
 Přidej pojistku F3
+Propoj -Q1:2 a -K1:1
+Vlož pojistku do vodiče mezi -Q1:2 a -K1:1
 Vlož přepínací kontakt
 Vlož čtyřpólový proudový chránič
 Vlož potenciál L1
@@ -193,6 +197,9 @@ Vrať poslední změnu
 ```
 
 Příkaz `Vlož` přijímá český název z knihovny i bez diakritiky.
+Při propojování zadejte označení přístroje a vývodu na aktuálním listu.
+Náhled ukáže, které sítě se spojí. Pro vložení do vodiče zadejte jeho
+dva konce. Asistent vyhledá volný přímý úsek a přístroj podle něj natočí.
 Motorový vývod vede fáze L1, L2 a L3 přes třípólový jistič a stykač
 k motoru. Ochranný vývod motoru připojí k PE. Všechny motorové vývody
 v projektu sdílejí tyto čtyři sítě.
@@ -298,6 +305,13 @@ a nepřipojí nový přístroj k cizímu vývodu. Zadáte-li v akci souřadnice
 Pokud by se kopie vpravo napojila na původní přístroj, editor vyzkouší
 i sousední řádky mřížky. Obsah systémové schránky zůstane zachovaný.
 Celou kopii vrátíte jediným krokem zpět.
+
+Přístroj se dvěma protilehlými vývody můžete vložit do přímého úseku
+vodiče. Oba vývody musí ležet podél úseku a mezi nimi nesmí být další
+přípoj. Když se vodič zvýrazní a objeví se **Klik vloží do vodiče**,
+kliknutím jej rozdělíte. Ručnímu vodiči zůstanou lomové body na příslušných
+stranách. U automatického spoje vzniknou dva nové automatické spoje.
+Jeden krok zpět odstraní přístroj a obnoví původní spoj.
 
 Vložení spojovacího rohu do existujícího ručního vodiče
 přeruší původní průchozí spoj a zachová pouze návaznosti ve směrech ramen
@@ -440,11 +454,13 @@ místně, macOS zatím nemá potvrzené sestavení.
 Chybí například editor knihovny vlastních značek, rozsáhlý katalog výrobců,
 číslování vodičů, kabelové přehledy, DXF a sémantický import QElectroTech/EPLAN.
 Vlastní přístroje lze zobrazit blokem s editovatelnými porty. Grafický import
-z PDF je popsaný výše. Vodiče mají ortogonální trasu, která vychází
-z vývodu směrem ven a obchází obě připojené značky; jiným přístrojům se
-automaticky nevyhýbá. Při překrytí připojených značek nemusí jít průchodu
-značkou zabránit. Trasování počítá s otáčením po 90°; jiné úhly v externě
-vytvořeném souboru nemusí dodržet směr napojení nebo obejít připojenou značku.
+z PDF je popsaný výše. Vodiče mají ortogonální trasu a vycházejí z vývodů
+směrem ven. Editor kontroluje celou trasu včetně výjezdů. Obchvat kolem
+dalších přístrojů automaticky nehledá. Když nový spoj odmítne s kódem
+`no_route`, posuňte přístroj nebo veďte vodič přes jiné lomové body.
+Zablokovaný ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF
+ho poznáte podle červené čáry a vykřičníku v místě problému.
+Trasování počítá s otáčením po 90°.
 Schéma používá výkresové jednotky; fyzické rozměry a montážní polohy jsou v mm
 a montážní pohled i export respektují nastavené měřítko.
 

@@ -346,7 +346,7 @@ void main() {
             onSelectionChanged: (ids) => selection = ids,
             onMoveDevices: (_) {},
             onPlaceDevice: (_, _) {},
-            onConnect: (from, to) => pairs.add((from, to)),
+            onConnect: (from, to, _) => pairs.add((from, to)),
             onDeleteWire: (_) {},
           ),
         ),
