@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use flate2::{Compression, write::DeflateEncoder};
+use rawzip::{CompressionMethod, ZipArchiveWriter};
+use serde_json::{Value, json};
+use sevenz_rust2::{ArchiveEntry, ArchiveWriter, encoder_options::Lzma2Options};
+use std::{
+    fs,
+    io::{self, Cursor, Read},
+    path::Path,
+    process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+const MANIFEST: &str = r#"<manifest><packages><package type="part" key="Demo">
+<items><item type="partxml" locator="part.xml"/>
+<item type="macro" locator="a\Sketch.ema"/>
+<item type="picture" locator="a.png"/>
+<item type="picture" locator="missing.jpg"/></items></package></packages></manifest>"#;
+const PART: &str = r#"<partsmanagement><part P_ARTICLE_PARTNR="Demo" P_ARTICLE_MANUFACTURER="Test"
+P_ARTICLE_TYPENR="t" P_ARTICLE_ORDERNR="o" P_ARTICLE_DESCR1="cs_CZ@Žlutý; popis;en_US@{{Yellow}};"
+P_ARTICLE_HEIGHT="50" P_ARTICLE_WIDTH="20,5" P_ARTICLE_DEPTH="3" P_ARTICLE_REF_TERMINAL_NAME="Pins">
+<variant P_ARTICLE_VARIANT="A"><functiontemplate terminalNr="X" connectionDesignation="1 2"/></variant>
+<variant P_ARTICLE_VARIANT="B" P_ARTICLE_PARTNR="Demo-B" P_ARTICLE_WIDTH="15"/>
+</part></partsmanagement>"#;
+const POINTS: &str = r#"<partsmanagement><terminal P_PART_TERMINAL_NAME="Pins">
+<terminalPosition devicetag="X" name="1" xpos="2" ypos="10" zpos="4" ydir="1"/></terminal></partsmanagement>"#;
+const MACRO: &str = r#"<TestPxfRoot Type="WindowMacro" Name="Sketch">
+<MacroVariant MacroFuncType="1" VariantId="0" ReferencePoint="3/4">
+<ESymLib ID="7" Name="SPECIAL"/>
+<O5 A1="d"><S31x5 A532="2/0"/><S32x5 A555="1/2" A556="3/0" A557="0.5"/></O5>
+<O144 R9="d"><S40x1201 A762="4/5"><S39x761 A751="0" A752="1" A753="-1" A754="0"/></S40x1201></O144>
+<O30 A501="3/4" A511="??_??@Label;"/><O31 A406="1" A532="1/1"/>
+<O17 A1261="7" A1262="17" A1263="0" A185="1" A194="X"><S40x1201 A762="3/4"/></O17>
+</MacroVariant></TestPxfRoot>"#;
+
+fn seven_zip(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut archive = ArchiveWriter::new(Cursor::new(Vec::new())).unwrap();
+    archive.set_content_methods(vec![Lzma2Options::from_level(0).into()]);
+    for (name, data) in files {
+        archive
+            .push_archive_entry(ArchiveEntry::new_file(name), Some(*data))
+            .unwrap();
+    }
+    archive.finish().unwrap().into_inner()
+}
+
+fn zip(name: &str, mut input: impl Read) -> Vec<u8> {
+    let mut archive = ZipArchiveWriter::new(Vec::new());
+    let (mut entry, config) = archive
+        .new_file(name)
+        .compression_method(CompressionMethod::DEFLATE)
+        .start()
+        .unwrap();
+    let mut writer = config.wrap(DeflateEncoder::new(&mut entry, Compression::fast()));
+    io::copy(&mut input, &mut writer).unwrap();
+    let (encoder, descriptor) = writer.finish().unwrap();
+    encoder.finish().unwrap();
+    entry.finish(descriptor).unwrap();
+    archive.finish().unwrap()
+}
+
+fn run(bytes: &[u8], status: i32) -> Value {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "synthetic {}.edz",
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::write(&path, bytes).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_oecad-import"))
+        .arg("edz")
+        .arg(&path)
+        .output()
+        .unwrap();
+    fs::remove_file(path).unwrap();
+    assert_eq!(output.status.code(), Some(status), "{output:?}");
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["version"], 1);
+    result
+}
+
+fn rejects(bytes: &[u8], status: i32, code: &str) {
+    assert_eq!(run(bytes, status), json!({"version":1,"code":code}));
+}
+
+#[test]
+fn part_variants_share_assets_and_resolve_external_terminals() {
+    let utf16: Vec<_> = "\u{feff}"
+        .encode_utf16()
+        .chain(PART.encode_utf16())
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let bytes = seven_zip(&[
+        ("manifest.xml", MANIFEST.as_bytes()),
+        ("items/partxml/part.xml", &utf16),
+        ("items/partxml/terminals.xml", POINTS.as_bytes()),
+        ("items/picture/a.png", b"abc"),
+        ("items/macro/A/sketch.ema", MACRO.as_bytes()),
+    ]);
+    let result = run(&bytes, 0);
+    let first = &result["parts"][0];
+    assert_eq!(first["manufacturer"], "Test");
+    assert_eq!(first["orderNumber"], "o");
+    assert_eq!(first["typeNumber"], "t");
+    assert_eq!(
+        first["descriptions"],
+        json!({"cs-CZ":"Žlutý; popis","en-US":"Yellow"})
+    );
+    assert_eq!(first["widthMm"], 20.5);
+    assert_eq!(result["parts"][1]["widthMm"], 15.0);
+    assert_eq!(
+        first["connections"],
+        json!([
+            {"name":"X.1","position":[2.0,40.0,4.0],"direction":[0.0,-1.0,0.0]},
+            {"name":"X.2","position":null,"direction":null}
+        ])
+    );
+    assert_eq!(
+        result["pictures"],
+        json!([{"path":"items/picture/a.png","dataBase64":"YWJj"}])
+    );
+    assert_eq!(
+        result["missingAssets"],
+        json!(["items/picture/missing.jpg"])
+    );
+    assert_eq!(result["parts"][1]["macros"][0], result["macros"][0]["path"]);
+    assert_eq!(result["macros"].as_array().unwrap().len(), 1);
+    let prims = &result["macros"][0]["variants"][0]["primitives"];
+    assert_eq!(prims.as_array().unwrap().len(), 4);
+    assert_eq!(
+        prims[0],
+        json!({"kind":"line","from":{"x":1.0,"y":-1.0},"to":{"x":1.0,"y":-3.0}})
+    );
+    assert_eq!(prims[1]["axisY"], json!({"x":-1.5,"y":0.0}));
+    assert_eq!(prims[1]["sweep"], std::f64::consts::TAU);
+    assert_eq!(prims[2]["text"], "Label");
+    assert_eq!(
+        prims[3],
+        json!({"kind":"connection","name":"X.1","at":{"x":0.0,"y":-4.0}})
+    );
+}
+
+#[test]
+fn rejects_broken_archives_and_missing_manifest() {
+    rejects(b"7z\xbc\xaf\x27\x1c", 4, "invalid_archive");
+    rejects(b"PK\x03\x04", 4, "invalid_archive");
+    rejects(&zip("part.xml", PART.as_bytes()), 5, "missing_manifest");
+}
+
+#[test]
+fn rejects_invalid_xml_and_external_entities() {
+    for s in [
+        "<manifest>",
+        r#"<!DOCTYPE manifest [<!ENTITY x SYSTEM "file:///missing">]><manifest>&x;</manifest>"#,
+    ] {
+        rejects(&zip("manifest.xml", s.as_bytes()), 5, "invalid_xml");
+    }
+    rejects(
+        &seven_zip(&[
+            ("manifest.xml", b"<manifest/>"),
+            ("items/partxml/p.xml", b"<part></bad>"),
+        ]),
+        5,
+        "invalid_xml",
+    );
+}
+
+#[test]
+fn rejects_compressed_bomb() {
+    let bytes = zip("large", io::repeat(0).take((32 << 20) + 1));
+    assert!(bytes.len() < 1 << 20);
+    rejects(&bytes, 6, "limit_exceeded");
+}
+
+#[test]
+fn rejects_untrusted_names_and_locators() {
+    for name in [
+        "../escape",
+        "a\\..\\b",
+        "/abs",
+        "C:\\file",
+        "\\\\server\\share",
+    ] {
+        rejects(&seven_zip(&[(name, b"x")]), 4, "unsafe_path");
+    }
+    rejects(
+        &zip(
+            "manifest.xml",
+            MANIFEST.replace("a.png", "..\\outside").as_bytes(),
+        ),
+        4,
+        "unsafe_path",
+    );
+}
+
+#[test]
+fn limits_nested_xml_and_cyclic_drawings() {
+    let deep = format!("{}{}", "<n>".repeat(65), "</n>".repeat(65));
+    rejects(&zip("manifest.xml", deep.as_bytes()), 6, "limit_exceeded");
+    let cycle = MACRO.replace(r#"<S31x5 A532="2/0"/>"#, r#"<O144 R9="d"/>"#);
+    rejects(
+        &seven_zip(&[
+            ("manifest.xml", MANIFEST.as_bytes()),
+            ("items/partxml/part.xml", PART.as_bytes()),
+            ("items/macro/a/sketch.ema", cycle.as_bytes()),
+        ]),
+        6,
+        "limit_exceeded",
+    );
+}
+
+#[test]
+fn rejects_duplicate_paths_excessive_depth_and_entry_count() {
+    rejects(
+        &seven_zip(&[("a/b", b"one"), ("A\\B", b"two")]),
+        4,
+        "invalid_archive",
+    );
+    rejects(
+        &zip(&("a/".repeat(16) + "x"), &b"x"[..]),
+        6,
+        "limit_exceeded",
+    );
+    let mut archive = ZipArchiveWriter::new(Vec::new());
+    for i in 0..4097 {
+        let (mut entry, config) = archive.new_file(format!("f{i}")).start().unwrap();
+        let (_, descriptor) = config.wrap(&mut entry).finish().unwrap();
+        entry.finish(descriptor).unwrap();
+    }
+    rejects(&archive.finish().unwrap(), 6, "limit_exceeded");
+}
+
+#[test]
+fn rejects_inconsistent_zip_sizes() {
+    let mut data = zip("manifest.xml", MANIFEST.as_bytes());
+    let central = data.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+    data[central + 24..central + 28].copy_from_slice(&1u32.to_le_bytes());
+    rejects(&data, 4, "invalid_archive");
+}
+
+#[test]
+fn reports_missing_parts_and_invalid_macro_structure() {
+    rejects(&zip("manifest.xml", &b"<manifest/>"[..]), 5, "no_parts");
+    rejects(
+        &seven_zip(&[
+            ("manifest.xml", MANIFEST.as_bytes()),
+            ("items/partxml/part.xml", PART.as_bytes()),
+            ("items/macro/a/sketch.ema", b"<wrong/>"),
+        ]),
+        5,
+        "invalid_macro",
+    );
+}

@@ -5,7 +5,8 @@ Original Open ECAD code and the application mark are licensed under
 symbol collection is included in this prototype.
 
 Third-party software retains its own license. Exact resolved package versions
-are recorded in `pubspec.lock` and `packages/ecad_core/pubspec.lock`.
+are recorded in `pubspec.lock`, `packages/ecad_core/pubspec.lock` and
+`native/import/Cargo.lock`.
 
 | Component | License / attribution |
 | --- | --- |
@@ -41,8 +42,21 @@ statement](https://apache.org/licenses/GPL-compatibility.html).
 
 ## OpenECraft
 
-The IEC 60617 symbol library was ported to Dart from OpenECraft v0.1.7,
-commit `7161e099a`. Open ECAD uses this code under the MIT license.
+The IEC 60617 symbol library and parts of the EDZ converter are adapted from
+OpenECraft v0.1.7, commit `7161e099a`, under the MIT license. The converter
+uses the following files under `native/import/src/`.
+
+| File | Source in OpenECraft |
+| --- | --- |
+| `archive.rs`, `edz.rs` | `crates/openecraft-edz/src/archive.rs` |
+| `xml.rs` | `crates/openecraft-edz/src/archive.rs` and `crates/openecraft-base/src/charset.rs` |
+| `parts_xml.rs` | Parts XML reader in `crates/openecraft-parts/src/` |
+| `ema.rs` | `crates/openecraft-model/src/symlib/ema.rs` and `ema/contact.rs` |
+
+The desktop converter uses MIT-licensed crates and the Apache-2.0 libraries
+`sevenz-rust2` and `lzma-rust2`. The Unicode data in `unicode-ident` also
+requires the Unicode-3.0 notice. Distribute the [crate names, copyright
+notices and license texts](native/import/LICENSE.txt) with the converter.
 
 ```text
 MIT License
