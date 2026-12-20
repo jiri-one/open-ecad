@@ -65,7 +65,10 @@ ortogonální trasy z `WireRouter`. Pro ostatní vodiče v pořadí na listu
 hledá A* na rastru 10 cestu mezi jednotlivými zadanými body. K poloze
 patří směr příjezdu, protože každý ohyb i křížení zvyšuje cenu cesty.
 Hledání postupně rozšiřuje okolí úseku a má omezený počet kroků.
-Vývody mimo rastr mají krátký výjezd ve směru vývodu a napojení na rastr.
+Výjezd mimo rastr míří po ose vývodu k nejbližší čáře rastru. Při kolizi
+se zkusí opačná strana a postupně i vzdálenější čáry na obou koncích.
+Neověřená ani kolizní trasa neblokuje ostatní vodiče. Výpočet postupuje
+v pořadí rezervací jen po požadovaný vodič.
 
 Po zjednodušení trasy se znovu ověří oba výjezdy, pořadí bodů a každý
 úsek vůči tělesům, vývodům, ramenům rohů a ostatním vodičům. Odbočky
@@ -208,8 +211,13 @@ vyhledá místo automaticky. Dvojice `x` a `y` určí přesnou polohu.
 Plátno používá vektorový `CustomPainter`. Prostorový index vybírá viditelné
 přístroje a vodiče. Výběr pracuje v souřadnicích dokumentu. Při tažení
 `MovePreview` porovnává konce ručních i automatických spojů na dotčeném
-listu. Náhled sdílí s konečným přesunem posun lomových bodů i řez
-v místě rohu. Po vyčerpání rozpočtu pro snímek označí neověřenou trasu.
+listu. Přebírá ověřené trasy mimo oblasti změn. Do těchto oblastí patří
+původní i nové překážky a úseky změněných vodičů. U obchvatů se sleduje
+celé prohledané okolí, protože odstranění překážky může zkrátit trasu.
+
+Náhled i konečný přesun ověřují řez rohem na úplné trase původního
+vodiče se stejnými konci. Při vyčerpání rozpočtu pro snímek náhled
+označí neověřenou trasu.
 Puštění provede jedinou transakci s plným rozpočtem trasování a kontrolou
 sítí v celém projektu. Omezena je velikost cache rozvržených textů.
 Při velmi malém zoomu se vypustí nečitelné popisky a drobné tečky, geometrie

@@ -171,18 +171,27 @@ pin. The preview follows the pointer. **Esc** cancels the unfinished wire.
 One undo removes the completed wire and all its bends.
 
 Facing pins on a clear horizontal or vertical line can connect automatically.
-Manual wires stay attached when you move or rotate a device. During a drag
-the preview adjusts the bends as the move would.
+Manual wires stay attached when you move or rotate a device. Wires leave pins
+along their outward axes and turn at right angles. Routing assumes 90° rotations.
 
-Wires leave pins along their outward axes and turn at right angles. Routing
-assumes 90° rotations. The editor checks the whole route, including both ends.
-It does not find a detour around other devices.
+The editor keeps the simple route if it is clear. If an obstacle blocks it,
+the editor looks for a detour through your bends in order. It checks the
+whole route, including both ends. Wires can cross without connecting.
 
+Drag a device, continuation marker or connection corner to preview the change.
+A **−** marks connections you would lose. A **+** marks new connections.
+The preview includes automatic connections. **Neověřená trasa** means the editor
+needs more time to check a route. When you release the pointer, it finishes
+the check and rejects moves that would unintentionally split or merge nets.
+
+The search covers a limited area and stops after a set number of steps.
 If the editor cannot route a new wire, the status message starts with
 “Pro vodič nelze najít volnou trasu.” The command-line tool reports `no_route`.
-Move a device or choose different bends. If a move blocks an existing manual
-wire, it stays connected. A red line and an exclamation mark show the conflict
-in the schematic, SVG and PDF.
+Move a device or choose different bends.
+
+If a move blocks an existing manual wire, it stays connected. A red exclamation
+mark shows the conflict in the schematic, SVG and PDF. Click the mark in the
+editor to select the wire even if no line is visible.
 
 ### Inserting a device into a wire
 
@@ -192,9 +201,10 @@ The gap must be clear of other connections. When the wire lights up and
 keeps its bends. An automatic connection becomes two automatic connections.
 One undo removes the device and restores the original wire.
 
-Inserting a connection corner into a manual wire breaks the through connection.
-Only connections in the directions of the two arms remain. You can undo the
-corner and the wiring change together.
+To break a manual wire, place or drag the centre of a connection corner
+directly onto a straight section of the wire. Only connections in the
+directions of the two arms remain. You can undo the corner and the wiring
+change together.
 
 ## Device references
 
