@@ -192,6 +192,15 @@ projektu zneplatní rozpracovaný požadavek; opožděná síťová odpověď se
 promítnout do nového kontextu. Po změně listu zůstane v konverzaci krátká zpráva
 o zrušení požadavku.
 
+Místní parser vyřizuje čtení před překladem akcí. Příkaz `Čti` nebo
+`Read` přijme název nástroje a volitelný objekt JSON. Používá stejné
+`ProjectReadTools` jako server MCP nad aktuálním stavem editoru. Příkaz má
+limit 64 KiB. Stránka JSON má nejvýše 16 KiB včetně metadat a `nextOffset`
+ukazuje na první nevrácenou položku. Zkratky `Závady`, `Spoje -K1:A1`
+a `Odkazy` vrátí nejvýše šest položek do 4 KiB včetně příkazu pro pokračování
+s výchozí revizí. `Spoje` v něm určí síť pomocí ID připojovacího bodu.
+Čtení nevytváří náhled a nevstupuje do historie úprav.
+
 Parser funguje bez internetu. Ollama adaptér žádá omezené JSON operace; nevyhodnocuje
 modelový text jako kód. Oba poskytovatelé převádějí záměr na stejné doménové příkazy.
 Skutečně obecné AI kreslení vyžaduje další operace, kontext spojů a vyhodnocování
@@ -281,6 +290,9 @@ Každý nástroj vrací `documentId`, `sessionId` a `revision`. Volitelná
 `project_info` shrne uložené objekty. Ostatní nástroje vracejí `items`
 od `offset` (výchozí 0), nejvýše `limit` položek (výchozí 20, maximum 50).
 Pokud odpověď obsahuje `nextOffset`, použijte ho jako další `offset`.
+`ProjectReadTools` vrátí pro neznámé ID chybu podle typu objektu, například
+`missing_sheet` nebo `missing_device`. Kombinace platných ID bez shody vrátí
+prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výběru.
 
 - `list_sheets` vrátí pořadí a rozměry listů. `get_sheet` pro `sheetId`
   vypíše přístroje, pokračovací značky, rohy a vodiče včetně automatických.
@@ -288,8 +300,25 @@ Pokud odpověď obsahuje `nextOffset`, použijte ho jako další `offset`.
 - `list_ports` lze omezit na `sheetId`. Do `get_net` předejte buď `endpoint`
   z připojitelného vývodu, nebo `designation`, například `-Q1:2`. Volitelný
   `sheetId` zpřesní výběr. Členy sítě určuje `ConnectivityIndex` přes celý projekt.
+  Výsledek se řadí podle úplného označení a ID bodu, rohy bez označení jsou poslední.
 - `validate` vrací diagnostiku jádra včetně kódů i u strukturálně chybného
   dokumentu. Kontrola sazby pro tisk zůstává v editoru.
+- `list_findings` stránkuje `ProjectFindings.items` po filtrování podle
+  `sheetId`, `code` a `severity`. Objekt `key` zachovává pole `FindingKey`
+  včetně uspořádaných konců vodiče a jejich elektrických uzlů. Chybějící
+  hodnoty se vynechávají. Aktuální poloha a ID zobrazení jsou vedle klíče.
+  Nejdřív se zobrazí závady projektu a potom listy v pořadí výkresu. V každé
+  skupině rozhoduje kód, ID v klíči a nakonec aktuální ID. U duplicit zůstane
+  nejmenší ID a každé další má vlastní položku se stejným klíčem.
+  Překročení limitu dvojic překrývajících se komponent vrací `limit_exceeded`.
+- `ProjectQueries` nad strukturálně platným projektem poskytuje vazby
+  kusovníku (`list_articles`, `list_bom_items`, `list_components`), výskyty
+  kusu (`list_occurrences`, `list_cross_references`, `list_mounting`) a
+  zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
+  `list_net_wires`, `list_continuations`). Hodnota `netId` platí pro daný
+  stav projektu. Nezapojený fyzický vývod ji nemá. Hlavní výskyt určuje
+  `ProjectResolver` podle výslovné volby, pak upřednostní zapojovací režim.
+  V každé skupině rozhoduje pořadí funkcí v definici komponenty a ID přístroje.
 - `describe_actions` popisuje akce asistenta včetně `connect` a
   `insert_into_wire`. Návrhy změn a jejich schvalování zatím MCP nenabízí.
 

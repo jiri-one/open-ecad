@@ -121,6 +121,17 @@ class Vec2 {
 sealed class WireEndpoint {
   const WireEndpoint();
   String get ownerId;
+
+  // NUL cannot occur in an ID, even when the owner or port contains colons.
+  String get orderKey {
+    final port = switch (this) {
+      TerminalRef(:final portId) => 't$portId',
+      CornerRef(:final portId) => 'c$portId',
+      ContinuationRef() => '',
+    };
+    return '$ownerId\u0000$port';
+  }
+
   Map<String, Object?> toJson();
   factory WireEndpoint.fromJson(Object? value) {
     final map = jsonObject(value, Msg.schemaEndpoint);
@@ -327,6 +338,9 @@ class Wire {
   final WireEndpoint to;
   final List<Vec2> waypoints;
   bool get isAutomatic => false;
+
+  (WireEndpoint, WireEndpoint) get orderedEnds =>
+      from.orderKey.compareTo(to.orderKey) <= 0 ? (from, to) : (to, from);
 
   bool joins(WireEndpoint a, WireEndpoint b) =>
       (from == a && to == b) || (from == b && to == a);

@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/assistant_service.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final project = DemoProject.create().copyWith(revision: 7);
+  final assistant = AssistantService();
+  final path = List.filled(16, '"' * 64);
+  final structure = StructureContext(
+    functionPath: path,
+    locationPath: path,
+    productPath: path,
+  );
+  AssistantProposal read(
+    String prompt, {
+    EcadProject? snapshot,
+    Set<String> selected = const {},
+  }) {
+    final current = snapshot ?? project;
+    final result = assistant.propose(
+      prompt,
+      project: current,
+      sheetId: current.pages.first.id,
+      selectedDeviceIds: selected,
+    );
+    expect(result.commands, isEmpty);
+    expect(result.action, AssistantAction.none);
+    expect(result.baseRevision, current.revision);
+    expect(result.canApply, isFalse);
+    expect(result.preview(current), same(current));
+    return result;
+  }
+
+  test('read commands accept escaped filters up to the MCP byte limit', () {
+    final ref = ComponentReference(context: structure, localDesignation: 'K1');
+    final wide = project.copyWith(
+      components: [
+        project.components.first.copyWith(reference: ref),
+        ...project.components.skip(1),
+      ],
+    );
+    final args = jsonEncode({'designation': ref.full});
+    expect(args.length, greaterThan(4000));
+    for (final verb in ['Read', 'Čti']) {
+      final prefix = '$verb list_components ';
+      final padding = 65536 - utf8.encode(prefix + args).length;
+      final exact = prefix + ' ' * padding + args;
+      final response = read(exact, snapshot: wide);
+      expect(response.supported, isTrue, reason: response.message);
+      expect(
+        jsonDecode(response.message)['items'].single['componentId'],
+        'component_relay',
+      );
+      expect(
+        read(prefix + ' ' * (padding + 1) + args, snapshot: wide).code,
+        'limit_exceeded',
+      );
+    }
+    expect(read('Insert ${'a' * 4000}').message, l10n.enterACommandOf1To4);
+  });
+
+  test(
+    'connections offer a pasteable endpoint continuation from the first hidden row',
+    () {
+      final ref = ComponentReference(
+        context: structure,
+        localDesignation: 'K1',
+      );
+      final first = project.pages.first;
+      final wide = project.copyWith(
+        components: [
+          project.components.first.copyWith(reference: ref),
+          ...project.components.skip(1),
+        ],
+        pages: [
+          first.copyWith(
+            continuations: [
+              ...first.continuations,
+              for (var i = 0; i < 5; i++)
+                ContinuationMarker(
+                  id: 'extra$i',
+                  linkId: 'link_signal',
+                  position: Vec2(500.0 + i * 50, 500),
+                ),
+            ],
+          ),
+          ...project.pages.skip(1),
+        ],
+      );
+      final summary = read('Spoje ${ref.full}:A1', snapshot: wide).message;
+      final command = summary.split('\n').last;
+      expect(command, startsWith('read get_net '));
+      expect(command.length, lessThan(512));
+      expect(command, contains('"endpoint"'));
+      expect(utf8.encode(summary).length, lessThanOrEqualTo(4096));
+      final shown = summary.split('\n').length - 2;
+      expect(shown, inInclusiveRange(1, 5));
+      final page = jsonDecode(read(command, snapshot: wide).message);
+      expect(page['offset'], shown);
+      expect(page['items'], hasLength(9 - shown));
+      expect(
+        read(command, snapshot: wide.copyWith(revision: 8)).code,
+        'stale_revision',
+      );
+    },
+  );
+
+  test('an oversized first summary row can be read from offset zero', () {
+    final locale = Languages.current;
+    addTearDown(() => Languages.current = locale);
+    final path = List.filled(16, 'ě' * 64);
+    final ref = ComponentReference(
+      context: StructureContext(
+        functionPath: path,
+        locationPath: path,
+        productPath: path,
+      ),
+      localDesignation: 'K1',
+    );
+    final wide = project.copyWith(
+      components: [
+        project.components.first.copyWith(reference: ref),
+        ...project.components.skip(1),
+      ],
+    );
+    final result = read('Spoje ${ref.full}:A1', snapshot: wide);
+    for (final lang in ['cs', 'en']) {
+      Languages.current = lang;
+      final summary = result.message.split('\n');
+      expect(summary.first, l10n.readFirstPageAsJson);
+      final page = jsonDecode(read(summary.last, snapshot: wide).message);
+      expect(page['offset'], 0);
+      expect(page['items'].first['designation'], '${ref.full}:13');
+    }
+  });
+
+  test('large local JSON pages resume without dropping or cutting a row', () {
+    final wide = project.copyWith(
+      components: [
+        ...project.components,
+        for (var i = 0; i < 50; i++)
+          Component(
+            id: 'long$i',
+            reference: ComponentReference(
+              context: structure,
+              localDesignation: 'Q$i',
+            ),
+          ),
+      ],
+    );
+    final received = <String>[];
+    int? offset = 0;
+    while (offset != null) {
+      final args = {'represented': false, 'limit': 50, 'offset': offset};
+      final response = read(
+        'Read list_components ${jsonEncode(args)}',
+        snapshot: wide,
+      );
+      expect(
+        utf8.encode(response.message).length,
+        lessThanOrEqualTo(16 * 1024),
+      );
+      final page = jsonDecode(response.message);
+      expect(page['offset'], received.length);
+      expect(page['items'], isNotEmpty);
+      for (final item in page['items']) {
+        received.add(item['componentId'] as String);
+      }
+      offset = page['nextOffset'] as int?;
+      if (offset != null) expect(offset, received.length);
+    }
+    expect(
+      received,
+      ProjectQueries(wide)
+          .components(represented: false, window: const QueryWindow(limit: 100))
+          .items
+          .map((c) => c.componentId),
+    );
+  });
+
+  test(
+    'the local assistant checks identifiers and follows stable net order',
+    () {
+      final reversed = project.copyWith(pages: project.pages.reversed.toList());
+      expect(
+        read('Spoje -K1:A1', snapshot: reversed).message,
+        read('Spoje -K1:A1').message,
+      );
+      expect(
+        read('Read list_net_wires {"netId":"missing"}').code,
+        'missing_net',
+      );
+      expect(read('Odkazy', selected: {'missing'}).code, 'missing_device');
+      expect(
+        read('Čti list_components {"articleId":"missing"}').code,
+        'missing_article',
+      );
+    },
+  );
+
+  test('local reads keep stable pages and put the main reference first', () {
+    final sheet = project.pages[1];
+    final devices = [
+      sheet.devices.first.copyWith(isMainFunction: true),
+      sheet.devices.last,
+      sheet.devices.first.copyWith(
+        id: 'z_contact',
+        position: const Vec2(700, 500),
+      ),
+    ];
+    for (final order in [devices, devices.reversed.toList()]) {
+      final snapshot = project.copyWith(
+        pages: [
+          project.pages.first,
+          sheet.copyWith(devices: order),
+          ...project.pages.skip(2),
+        ],
+      );
+      List<Map<String, dynamic>> items(String command) {
+        final page = jsonDecode(read(command, snapshot: snapshot).message);
+        return (page['items'] as List<Object?>).cast<Map<String, dynamic>>();
+      }
+
+      const filter = '{"sheetId":"sheet_contact","limit":1}';
+      expect(items('Čti get_sheet $filter').single['id'], 'dev_contact');
+      expect(
+        items('Read list_ports $filter').single['endpoint']['deviceId'],
+        'dev_contact',
+      );
+      final refs = items(
+        'Read list_cross_references {"deviceId":"dev_reference"}',
+      );
+      const expected = ['dev_contact', 'dev_coil', 'z_contact'];
+      expect(refs.map((row) => row['deviceId']), expected);
+      final summary = read(
+        'Odkazy',
+        snapshot: snapshot,
+        selected: {'dev_reference'},
+      );
+      expect(
+        summary.message.split('\n').map((line) => line.split(' · ').last),
+        expected,
+      );
+    }
+  });
+
+  test('local queries use the same filtered pages as the read tools', () {
+    const component = {'componentId': 'component_relay'};
+    const net = {'netId': 'link_signal'};
+    final tools = ProjectReadTools(project);
+    for (final (name, args) in [
+      ('list_findings', {'code': 'unconnected_port', 'offset': 1, 'limit': 1}),
+      ('list_components', {'designation': '-K1'}),
+      ('list_articles', {'assigned': true}),
+      ('list_bom_items', {'represented': false}),
+      ('list_occurrences', component),
+      ('list_cross_references', {'deviceId': 'dev_coil'}),
+      ('list_mounting', component),
+      ('list_terminals', component),
+      ('list_wiring_ports', component),
+      ('list_net_terminals', net),
+      ('list_net_wires', net),
+      ('list_continuations', {'fromMarkerId': 'marker_a'}),
+    ]) {
+      final result = read('Čti $name ${jsonEncode(args)}');
+      expect(result.supported, isTrue, reason: result.message);
+      final data = jsonDecode(result.message) as Map<String, dynamic>;
+      expect(
+        data..remove('sessionId'),
+        tools.call(name, args)..remove('sessionId'),
+      );
+    }
+  });
+
+  test(
+    'shortcuts resolve the current selection, sheets and physical terminals',
+    () {
+      final locale = Languages.current;
+      addTearDown(() => Languages.current = locale);
+      Languages.current = 'cs';
+      final issues = read('Prosím závady');
+      expect(issues.message, read('Findings').message);
+      expect(issues.message, contains('unconnected_port'));
+      expect(
+        issues.message,
+        contains(Msg.terminalIsUnconnected('A2').render()),
+      );
+      final net = read('Spoje -K1:A1');
+      expect(net.message, read('Connections -K1:A1').message);
+      expect(net.message, contains('list 02 · -K1:13'));
+      final refs = read('Odkazy', selected: {'dev_coil'});
+      expect(refs.message, contains('dev_reference'));
+      expect(refs.message, contains('dev_contact'));
+      expect(refs.message, isNot(contains('dev_coil')));
+      expect(read('References').message, l10n.selectOneForReferences);
+      final invalid = read('Connections missing');
+      Languages.current = 'en';
+      expect(invalid.message, Msg.portNotOnSheet('missing').render());
+      expect(
+        issues.message,
+        contains(Msg.terminalIsUnconnected('A2').render()),
+      );
+      expect(net.message, contains('sheet 02 · -K1:13'));
+    },
+  );
+
+  test('a short answer offers a continuation for the same revision only', () {
+    final many = project.copyWith(
+      components: [
+        ...project.components,
+        for (var i = 0; i < 10; i++)
+          Component(id: 'extra$i', designation: '-Q$i'),
+      ],
+    );
+    final summary = read('Findings', snapshot: many).message;
+    final command = summary.substring(summary.indexOf('read list_findings'));
+    final next = jsonDecode(read(command, snapshot: many).message);
+    expect(next['offset'], 6);
+    expect(next['items'], hasLength(ProjectFindings(many).items.length - 6));
+    expect(
+      read(command, snapshot: many.copyWith(revision: 8)).code,
+      'stale_revision',
+    );
+    expect(read('Read list_findings').message, isNot(contains('extra0')));
+  });
+
+  test('reads cannot run actions and never enter an edit batch', () {
+    for (final (prompt, code) in [
+      ('Read undo', 'unknown_tool'),
+      ('Čti insert_device {"kind":"fuse"}', 'unknown_tool'),
+      ('Read list_findings {', 'invalid_json'),
+      ('Read list_findings null', 'invalid_schema'),
+      ('Read list_findings {"limit":51}', 'invalid_schema'),
+      ('Read list_components {"op":"delete_selected"}', 'invalid_schema'),
+      ('Read list_net_wires {}', 'invalid_schema'),
+      ('Read list_bom_items {"baseRevision":6}', 'stale_revision'),
+      ('Connections missing', 'invalid_port'),
+    ]) {
+      final result = read(prompt);
+      expect(result.supported, isFalse);
+      expect(result.code, code, reason: prompt);
+    }
+    final mixed = assistant.fromActions(
+      [
+        {'op': 'rename_selected', 'designation': '-K2'},
+        {'op': 'list_findings'},
+      ],
+      project: project,
+      sheetId: project.pages.first.id,
+      selectedDeviceIds: {'dev_coil'},
+    );
+    expect(mixed.supported, isFalse);
+    expect(mixed.commands, isEmpty);
+  });
+
+  test(
+    'the editor reads unsaved edits without preview or history changes',
+    () async {
+      final app = EditorController(
+        initialProject: project,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      app.renameProject('Unsaved');
+      final before = app.project;
+      await app.sendPrompt('Read project_info');
+      expect(jsonDecode(app.conversation.last.text)['name'], 'Unsaved');
+      await app.sendPrompt(
+        'Read list_occurrences {"componentId":"component_relay"}',
+      );
+      expect(jsonDecode(app.conversation.last.text)['items'], hasLength(3));
+      expect(app.project, same(before));
+      expect(app.proposal, isNull);
+      expect(app.showingProposal, isFalse);
+      expect(app.undoHistory, hasLength(1));
+      expect(app.redoHistory, isEmpty);
+    },
+  );
+}

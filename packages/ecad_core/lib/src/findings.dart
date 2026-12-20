@@ -27,6 +27,7 @@ typedef ProjectFinding =
     ({
       FindingKey key,
       DiagnosticSeverity severity,
+      CoreText text,
       String? sheetId,
       String? componentId,
       String? deviceId,
@@ -178,15 +179,21 @@ class _Keys {
     if (d.code == 'mounting_overlap' && d.layoutId != null) {
       final layout = resolver.layouts[d.layoutId];
       if (layout != null) {
-        var found = false;
+        final pairs = <(String, String)>[];
         for (final (a, b) in _overlaps(layout)) {
           if (++_pairCount > ProjectFindings.maxOverlapPairs) {
             throw OverlapLimitExceeded(layout.id);
           }
-          found = true;
+          pairs.add((a, b));
+        }
+        pairs.sort((a, b) {
+          final first = a.$1.compareTo(b.$1);
+          return first != 0 ? first : a.$2.compareTo(b.$2);
+        });
+        for (final (a, b) in pairs) {
           yield _finding(d, componentId: a, relatedId: b);
         }
-        if (found) return;
+        if (pairs.isNotEmpty) return;
       }
     }
     yield _finding(d);
@@ -218,7 +225,7 @@ class _Keys {
     }
     (FindingEndpoint, FindingEndpoint)? ends;
     if (wire != null) {
-      final pair = _ordered(wire.wire);
+      final pair = wire.wire.orderedEnds;
       FindingEndpoint end(WireEndpoint ref) => (
         ref: ref,
         node: resolver.nodeFor(wire.sheet, ref),
@@ -253,6 +260,7 @@ class _Keys {
         position: anchored ? null : d.position,
       ),
       severity: d.severity,
+      text: d.text,
       sheetId: sheetId,
       componentId: componentId,
       deviceId: d.deviceId,
@@ -281,17 +289,4 @@ class _Keys {
       }
     }
   }
-}
-
-(WireEndpoint, WireEndpoint) _ordered(Wire wire) {
-  String port(WireEndpoint ref) => switch (ref) {
-    TerminalRef(:final portId) => 't$portId',
-    CornerRef(:final portId) => 'c$portId',
-    ContinuationRef() => '',
-  };
-  final a = wire.from, b = wire.to;
-  final order = a.ownerId.compareTo(b.ownerId);
-  return (order < 0 || order == 0 && port(a).compareTo(port(b)) <= 0)
-      ? (a, b)
-      : (b, a);
 }

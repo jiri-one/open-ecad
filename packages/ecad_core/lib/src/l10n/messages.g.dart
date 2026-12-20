@@ -780,7 +780,8 @@ abstract final class Msg {
       CoreText._('missingField', {'context': context, 'key': key});
   static CoreText fieldIntegerRange(String key, int min, int max) =>
       CoreText._('fieldIntegerRange', {'key': key, 'min': min, 'max': max});
-  static const invalidWiringEndpoint = CoreText._('invalidWiringEndpoint');
+  static CoreText tooManyOverlaps(String layoutId) =>
+      CoreText._('tooManyOverlaps', {'layoutId': layoutId});
   static const resultSizeLimit = CoreText._('resultSizeLimit');
   static const responseSizeLimit = CoreText._('responseSizeLimit');
   static const invalidMcpMetadata = CoreText._('invalidMcpMetadata');
@@ -1384,8 +1385,8 @@ const _messages = {
     'missingField': "V objektu „{context}“ chybí pole {key}.",
     'fieldIntegerRange':
         "Pole {key} musí obsahovat celé číslo od {min} do {max}.",
-    'invalidWiringEndpoint':
-        "Neznámý koncový bod nebo bod, ke kterému nelze připojit vodič.",
+    'tooManyOverlaps':
+        "Na montážní ploše {layoutId} se překrývá příliš mnoho dvojic komponent.",
     'resultSizeLimit': "Položka výsledku překračuje povolenou velikost.",
     'responseSizeLimit': "Odpověď překračuje 1 MiB.",
     'invalidMcpMetadata': "Neplatná metadata požadavku MCP.",
@@ -1963,7 +1964,8 @@ const _messages = {
     'oneFieldRequired': "Supply exactly one of {fields}.",
     'missingField': "Missing field in “{context}”: {key}.",
     'fieldIntegerRange': "{key} must be an integer between {min} and {max}.",
-    'invalidWiringEndpoint': "Unknown or non-wiring endpoint.",
+    'tooManyOverlaps':
+        "Too many overlapping component pairs on mounting layout {layoutId}.",
     'resultSizeLimit': "Result item exceeds the size limit.",
     'responseSizeLimit': "Response exceeds 1 MiB.",
     'invalidMcpMetadata': "Invalid MCP request metadata.",

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'bom.dart';
+import 'findings.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'validation.dart';
@@ -12,7 +13,7 @@ final class QueryWindow {
 }
 
 final class QueryPage<T> {
-  QueryPage._(EcadProject project, QueryWindow window, Iterable<T> rows)
+  QueryPage.fromRows(EcadProject project, QueryWindow window, Iterable<T> rows)
     : projectId = project.id,
       revision = project.revision,
       offset = window.offset {
@@ -137,6 +138,7 @@ typedef MarkerOccurrence =
       String? netId,
     });
 
+/// Unknown IDs are tolerated because editor selections can outlive an edit.
 class ProjectQueries {
   ProjectQueries(this._project) {
     requireValidProject(_project);
@@ -150,6 +152,33 @@ class ProjectQueries {
     if (next.id != projectId) throw ArgumentError.value(next.id, 'next.id');
     // Two proposals may share a revision number but have different contents.
     return identical(next, _project) ? this : ProjectQueries(next);
+  }
+
+  late final _findings = ProjectFindings(_project);
+
+  QueryPage<ProjectFinding> findings({
+    String? sheetId,
+    String? code,
+    DiagnosticSeverity? severity,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    try {
+      return QueryPage.fromRows(
+        _project,
+        window,
+        _findings.items.where(
+          (f) =>
+              (sheetId == null || f.sheetId == sheetId) &&
+              (code == null || f.key.code == code) &&
+              (severity == null || f.severity == severity),
+        ),
+      );
+    } on OverlapLimitExceeded catch (error) {
+      throw EcadException(
+        Msg.tooManyOverlaps(error.layoutId),
+        code: 'limit_exceeded',
+      );
+    }
   }
 
   late final _index = ConnectivityIndex.build(_project);
@@ -175,6 +204,12 @@ class ProjectQueries {
       if (row.articleId != null) row.articleId!: row,
   };
 
+  bool hasBomRow(String rowKey) =>
+      _bom.articles.any((row) => row.rowKey == rowKey);
+  bool hasNet(String netId) => _nets.wires.containsKey(netId);
+  bool hasMarker(String markerId) => _markers.containsKey(markerId);
+  Device? deviceById(String deviceId) => _devices[deviceId]?.device;
+
   QueryPage<ComponentUse> components({
     String? componentId,
     String? designation,
@@ -197,7 +232,7 @@ class ProjectQueries {
           (rowKey == null || _byComponent[c.id]!.rowKey == rowKey) &&
           (represented == null || row.hasRepresentation == represented);
     });
-    return QueryPage._(
+    return QueryPage.fromRows(
       _project,
       window,
       rows.map((row) {
@@ -239,7 +274,7 @@ class ProjectQueries {
                 .length,
       ),
     );
-    return QueryPage._(
+    return QueryPage.fromRows(
       _project,
       window,
       items.where(
@@ -253,7 +288,7 @@ class ProjectQueries {
     QueryWindow window = const QueryWindow(),
   }) {
     final ids = _resolver.articles.keys.toList()..sort();
-    return QueryPage._(
+    return QueryPage.fromRows(
       _project,
       window,
       ids
@@ -270,34 +305,31 @@ class ProjectQueries {
     );
   }
 
+  SchematicOccurrence _occurrence(DeviceOccurrence item) {
+    final device = item.device;
+    return (
+      sheetId: item.sheet.id,
+      componentId: device.componentId,
+      deviceId: device.id,
+      functionId: device.functionId,
+      position: device.position,
+      mode: device.mode,
+      isMain: _resolver.isMainFunction(device),
+    );
+  }
+
   QueryPage<SchematicOccurrence> occurrences(
     String componentId, {
     String? exceptDeviceId,
     QueryWindow window = const QueryWindow(),
   }) {
-    final ids = [
+    final matches = [
       for (final entry in _devices.values)
         if (entry.device.componentId == componentId &&
             entry.device.id != exceptDeviceId)
-          entry.device.id,
-    ]..sort();
-    return QueryPage._(
-      _project,
-      window,
-      ids.map((id) {
-        final item = _devices[id]!;
-        final device = item.device;
-        return (
-          sheetId: item.sheet.id,
-          componentId: componentId,
-          deviceId: id,
-          functionId: device.functionId,
-          position: device.position,
-          mode: device.mode,
-          isMain: _resolver.isMainFunction(device),
-        );
-      }),
-    );
+          entry,
+    ]..sort((a, b) => a.device.id.compareTo(b.device.id));
+    return QueryPage.fromRows(_project, window, matches.map(_occurrence));
   }
 
   QueryPage<SchematicOccurrence> crossReferences(
@@ -305,11 +337,11 @@ class ProjectQueries {
     QueryWindow window = const QueryWindow(),
   }) {
     final source = _devices[deviceId];
-    if (source == null) return QueryPage._(_project, window, const []);
-    return occurrences(
-      source.device.componentId,
-      exceptDeviceId: deviceId,
-      window: window,
+    if (source == null) return QueryPage.fromRows(_project, window, const []);
+    return QueryPage.fromRows(
+      _project,
+      window,
+      _resolver.otherOccurrences(source.device).map(_occurrence),
     );
   }
 
@@ -318,7 +350,7 @@ class ProjectQueries {
     QueryWindow window = const QueryWindow(),
   }) {
     final row = _components[componentId];
-    if (row == null) return QueryPage._(_project, window, const []);
+    if (row == null) return QueryPage.fromRows(_project, window, const []);
     final views = <String, List<String>>{};
     for (final id in row.mountingSheetIds) {
       final layoutId = _resolver.sheets[id]!.mountingView!.layoutId;
@@ -332,7 +364,7 @@ class ProjectQueries {
             )
             .toList()
           ..sort((a, b) => a.id.compareTo(b.id));
-    return QueryPage._(
+    return QueryPage.fromRows(
       _project,
       window,
       layouts.expand((layout) {
@@ -376,7 +408,7 @@ class ProjectQueries {
     final terminals = [
       ...?_resolver.components[componentId]?.electrical?.terminals,
     ]..sort((a, b) => a.id.compareTo(b.id));
-    return QueryPage._(
+    return QueryPage.fromRows(
       _project,
       window,
       terminals.map((t) => _terminal(componentId, t)),
@@ -398,7 +430,7 @@ class ProjectQueries {
       final order = a.deviceId.compareTo(b.deviceId);
       return order != 0 ? order : a.portId.compareTo(b.portId);
     });
-    return QueryPage._(
+    return QueryPage.fromRows(
       _project,
       window,
       refs.map((ref) {
@@ -421,7 +453,7 @@ class ProjectQueries {
     QueryWindow window = const QueryWindow(),
   }) {
     final pins = _nets.terminals[netId] ?? const <ElectricalNode>[];
-    return QueryPage._(
+    return QueryPage.fromRows(
       _project,
       window,
       pins.where((node) => node.terminalId != exceptTerminalId).map((node) {
@@ -452,7 +484,7 @@ class ProjectQueries {
           _index.portNodes[w.from]!.terminalId == terminalId ||
           _index.portNodes[w.to]!.terminalId == terminalId,
     );
-    return QueryPage._(
+    return QueryPage.fromRows(
       _project,
       window,
       wires.map(
@@ -477,7 +509,7 @@ class ProjectQueries {
   }) {
     final source = _markers[fromMarkerId];
     if (fromMarkerId != null && source == null) {
-      return QueryPage._(_project, window, const []);
+      return QueryPage.fromRows(_project, window, const []);
     }
     final ids = [
       for (final entry in _markers.values)
@@ -486,7 +518,7 @@ class ProjectQueries {
             entry.marker.id != fromMarkerId)
           entry.marker.id,
     ]..sort();
-    return QueryPage._(
+    return QueryPage.fromRows(
       _project,
       window,
       ids.map((id) {

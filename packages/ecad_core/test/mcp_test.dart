@@ -7,6 +7,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
 import 'cli_support.dart';
+import 'support.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -15,6 +16,23 @@ const _meta = {
   'io.modelcontextprotocol/protocolVersion': '2026-07-28',
   'io.modelcontextprotocol/clientCapabilities': <String, Object>{},
   'io.modelcontextprotocol/clientInfo': _client,
+};
+
+const _component = {'componentId': 'component_relay'};
+const _net = {'netId': 'link_signal'};
+const _reads = <String, Json>{
+  'list_findings': {},
+  'list_components': {},
+  'list_bom_items': {},
+  'list_articles': {},
+  'list_occurrences': _component,
+  'list_cross_references': {'deviceId': 'dev_coil'},
+  'list_mounting': _component,
+  'list_terminals': _component,
+  'list_wiring_ports': _component,
+  'list_net_terminals': _net,
+  'list_net_wires': _net,
+  'list_continuations': {},
 };
 
 class _Client {
@@ -174,6 +192,35 @@ void main() {
           result['message'],
           Msg.sheetDoesNotExist('missing').render(language ?? 'cs'),
         );
+        final missing = await client.call('list_occurrences', {
+          'componentId': 'missing',
+        }, 'missing_component');
+        expect(
+          missing['message'],
+          Msg.missingId('missing').render(language ?? 'cs'),
+        );
+        final findings = await client.pages('list_findings', {
+          'sheetId': 'sheet_control',
+          'code': 'unconnected_port',
+        });
+        expect(
+          findings.single['message'],
+          Msg.terminalIsUnconnected('A2').render(language ?? 'cs'),
+        );
+        final severity = await client.call('list_findings', {
+          'severity': 'urgent',
+        }, 'invalid_schema');
+        expect(
+          severity['message'],
+          Msg.invalidValueFor('severity').render(language ?? 'cs'),
+        );
+        final flag = await client.call('list_articles', {
+          'assigned': 1,
+        }, 'invalid_schema');
+        expect(
+          flag['message'],
+          Msg.booleanExpected('assigned').render(language ?? 'cs'),
+        );
         final method = await client.send('invalid', {}, -32601);
         expect(method['message'], Msg.methodNotFound.render(language ?? 'cs'));
         await client.close();
@@ -244,6 +291,7 @@ void main() {
         'get_sheet',
         'list_ports',
         'get_net',
+        ..._reads.keys,
         'validate',
         'describe_actions',
       ]);
@@ -252,6 +300,40 @@ void main() {
         expect(tool['inputSchema']['additionalProperties'], isFalse);
         expect(tool['outputSchema']['type'], 'object');
       }
+      for (final tool in descriptors.where(
+        (t) => _reads.containsKey(t['name']),
+      )) {
+        final name = tool['name'] as String;
+        final input = tool['inputSchema'];
+        final output = tool['outputSchema']['oneOf'][0];
+        final batch = output['properties']['items'];
+        expect(input['required'], _reads[name]!.keys);
+        expect(input['properties']['limit']['maximum'], 50);
+        expect(batch['maxItems'], 50);
+        final item = batch['items'];
+        expect(item['additionalProperties'], isFalse);
+        final rows = await client.pages(name, _reads[name]!);
+        expect(rows, isNotEmpty, reason: name);
+        for (final row in rows) {
+          expect(row.keys, containsAll(item['required'] as List), reason: name);
+          expect(
+            (item['properties'] as Json).keys,
+            containsAll(row.keys),
+            reason: name,
+          );
+        }
+      }
+      final findings = descriptors.singleWhere(
+        (t) => t['name'] == 'list_findings',
+      );
+      expect(
+        findings['inputSchema']['properties']['severity']['enum'],
+        DiagnosticSeverity.values.map((s) => s.name),
+      );
+      final key =
+          findings['outputSchema']['oneOf'][0]['properties']['items']['items']['properties']['key'];
+      expect(key['additionalProperties'], isFalse);
+      expect(key['properties']['ends']['maxItems'], 2);
       final info = await client.call('project_info', {'baseRevision': 7});
       expect(info['name'], project.name);
       expect(info['counts']['sheets'], 5);
@@ -290,15 +372,15 @@ void main() {
         'sheetId': sheet.id,
       });
       expect(net.map((p) => p['designation']), [
+        '-K1:13',
         '-K1:A1',
         'SIGNAL-A',
-        '-K1:13',
         'SIGNAL-A',
       ]);
       expect(await client.pages('get_net', {'designation': 'K1:a1'}), net);
       expect(await client.pages('get_net', {'designation': 'SIGNAL-A'}), net);
       final corner = await client.pages('get_net', {
-        'endpoint': items.last['from'],
+        'endpoint': items.singleWhere((r) => r['automatic'] == true)['from'],
       });
       expect(corner, hasLength(3));
       expect(corner.first['designation'], 'PE');
@@ -321,6 +403,522 @@ void main() {
       expect(await file.readAsBytes(), before);
       expect(await file.lastModified(), modified);
       expect(directory.listSync(), hasLength(1));
+    },
+  );
+
+  test('sheet and port pages ignore storage order within the sheet', () async {
+    final other = createBuiltinComponent(
+      componentId: 'earlier',
+      deviceId: 'z_device',
+      kind: DeviceKind.coil,
+      designation: '-A1',
+      position: const Vec2(700, 500),
+    );
+    final sheet = project.pages[1];
+    final devices = [...sheet.devices, other.device];
+    final markers = [
+      ...sheet.continuations,
+      const ContinuationMarker(
+        id: 'z_marker',
+        linkId: 'link_earth',
+        position: Vec2(900, 130),
+        direction: PortSide.bottom,
+      ),
+    ];
+    const corners = [
+      ConnectionCorner(
+        id: 'z_corner',
+        position: Vec2(900, 300),
+        orientation: CornerOrientation.bottomLeft,
+      ),
+      ConnectionCorner(id: 'a_corner', position: Vec2(1050, 400)),
+    ];
+    final wires = [
+      ...sheet.wires,
+      Wire(
+        id: 'a_wire',
+        from: const ContinuationRef(markerId: 'z_marker'),
+        to: const CornerRef(cornerId: 'z_corner', portId: 'a'),
+      ),
+    ];
+    Future<(List<Json>, List<Json>, List<Json>)> read(bool reverse) async {
+      List<T> ordered<T>(List<T> rows) =>
+          reverse ? rows.reversed.toList() : rows;
+      final variant = project.copyWith(
+        components: [...project.components, other.component],
+        pages: [
+          project.pages.first,
+          sheet.copyWith(
+            devices: ordered(devices),
+            continuations: ordered(markers),
+            corners: ordered(corners),
+            wires: ordered(wires),
+          ),
+          ...project.pages.skip(2),
+        ],
+      );
+      await file.writeAsString(jsonEncode(variant));
+      final client = await start();
+      final args = {'sheetId': sheet.id};
+      final items = await client.pages('get_sheet', args);
+      final ports = await client.pages('list_ports', args);
+      final allPorts = await client.pages('list_ports');
+      await client.close();
+      return (items, ports, allPorts);
+    }
+
+    final (items, ports, allPorts) = await read(false);
+    final reversed = await read(true);
+    expect(reversed.$1, items);
+    expect(reversed.$2, ports);
+    expect(reversed.$3, allPorts);
+    expect(items.map((r) => r['id']), [
+      'z_device',
+      'dev_contact',
+      'dev_reference',
+      'z_marker',
+      'marker_b',
+      'a_corner',
+      'z_corner',
+      'a_wire',
+      'wire_contact',
+    ]);
+    expect(ports.first['endpoint']['deviceId'], 'z_device');
+    expect(ports.last['endpoint'], {
+      'kind': 'corner',
+      'cornerId': 'z_corner',
+      'portId': 'b',
+    });
+  });
+
+  test('findings keep key identity separate from current location', () async {
+    final sheet = project.pages.first;
+    final wire = sheet.wires.single;
+    final withCopies = project.copyWith(
+      pages: [
+        sheet.copyWith(
+          wires: [
+            wire,
+            for (final id in ['reverse', 'copy'])
+              Wire(id: id, from: wire.to, to: wire.from),
+          ],
+        ),
+        ...project.pages.skip(1),
+      ],
+    );
+    await file.writeAsString(jsonEncode(withCopies));
+    final client = await start();
+    final rows = await client.pages('list_findings');
+    final expected = ProjectFindings(withCopies).items;
+    expect(rows.map((r) => r['code']), expected.map((f) => f.key.code));
+    const filter = {'sheetId': 'sheet_control', 'code': 'unconnected_port'};
+    final result = await client.pages('list_findings', {
+      ...filter,
+      'severity': 'warning',
+    });
+    expect(result.single, {
+      'key': {
+        'code': 'unconnected_port',
+        'componentId': 'component_relay',
+        'terminalId': 'terminal_a2',
+      },
+      'code': 'unconnected_port',
+      'severity': 'warning',
+      'message': Msg.terminalIsUnconnected('A2').render('en'),
+      'sheetId': sheet.id,
+      'position': sheet.devices.single.position.toJson(),
+      'componentId': 'component_relay',
+      'deviceId': 'dev_coil',
+    });
+    expect(
+      await client.pages('list_findings', {...filter, 'severity': 'error'}),
+      isEmpty,
+    );
+    final duplicates = await client.pages('list_findings', {
+      'code': 'duplicate_connection',
+    });
+    expect(duplicates.map((r) => r['wireId']), ['reverse', 'wire_coil']);
+    expect(duplicates.first['key'], duplicates.last['key']);
+    expect(duplicates.first['key'], {
+      'code': 'duplicate_connection',
+      'sheetId': sheet.id,
+      'ends': [
+        {
+          'ref': wire.to.toJson(),
+          'node': {..._component, 'terminalId': 'terminal_a1'},
+        },
+        {
+          'ref': wire.from.toJson(),
+          'node': {'linkId': 'link_signal'},
+        },
+      ],
+    });
+    await client.close();
+  });
+
+  test(
+    'through terminals expose two wiring ports and automatic wires',
+    () async {
+      final strip = terminalProject(const {
+        'above': Vec2(400, 150),
+        'middle': Vec2(400, 300),
+        'below': Vec2(400, 500),
+      }).copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(strip));
+      final client = await start();
+      final part =
+          (await client.pages('list_components', {
+            'stripId': 'strip',
+            'terminalNumber': '2',
+          })).single;
+      final args = {'componentId': part['componentId']};
+      final terminal = (await client.pages('list_terminals', args)).single;
+      final ports = await client.pages('list_wiring_ports', args);
+      expect(ports, hasLength(2));
+      expect(ports.map((p) => p['wired']), everyElement(true));
+      expect(
+        ports.map((p) => p['terminalId']),
+        everyElement(terminal['terminalId']),
+      );
+      final net = {'netId': terminal['netId']};
+      expect(await client.pages('list_net_terminals', net), hasLength(3));
+      final wires = await client.pages('list_net_wires', net);
+      expect(
+        wires.map((w) => w['wireId']),
+        unorderedEquals(
+          AutoConnect.automaticWires(strip.pages.single).map((w) => w.id),
+        ),
+      );
+      expect(wires.map((w) => w['automatic']), everyElement(true));
+      await client.close();
+    },
+  );
+
+  test(
+    'follow a BOM row to views, ports and net members across sheets',
+    () async {
+      final client = await start();
+      final articles = await client.pages('list_articles', {'assigned': true});
+      expect(await client.pages('list_articles', {'assigned': false}), isEmpty);
+      final row =
+          (await client.pages('list_bom_items', {'represented': true})).single;
+      expect(
+        row['rowKey'],
+        articles.singleWhere(
+          (a) => a['articleId'] == 'article_relay',
+        )['rowKey'],
+      );
+      final part =
+          (await client.pages('list_components', {
+            'rowKey': row['rowKey'],
+            'represented': true,
+            'designation': '-k1',
+          })).single;
+      expect(part['componentId'], 'component_relay');
+      expect(part['occurrences'], 3);
+      expect(part['quantity'], {'unit': 'piece', 'amount': '1'});
+      final mounting = (await client.pages('list_mounting', _component)).single;
+      expect(mounting['placementId'], part['placementId']);
+      expect(mounting['centerMm'], {'x': 65, 'y': 55});
+      final refs = await client.pages('list_cross_references', {
+        'deviceId': 'dev_coil',
+      });
+      expect(
+        refs,
+        await client.pages('list_occurrences', {
+          ..._component,
+          'exceptDeviceId': 'dev_coil',
+        }),
+      );
+      expect(refs.map((r) => r['mode']), ['wiring', 'reference']);
+      final ports = await client.pages('list_wiring_ports', {
+        ..._component,
+        'terminalId': 'terminal_a1',
+      });
+      expect(ports.single['wired'], isTrue);
+      expect(ports.single['endpoint']['deviceId'], 'dev_coil');
+      final terminals = await client.pages('list_terminals', _component);
+      expect(terminals, hasLength(4));
+      expect(
+        terminals.singleWhere((t) => t['designation'] == 'A2'),
+        isNot(contains('netId')),
+      );
+      final pin = terminals.singleWhere(
+        (t) => t['terminalId'] == ports.single['terminalId'],
+      );
+      final net = {'netId': pin['netId']};
+      final others = await client.pages('list_net_terminals', {
+        ...net,
+        'exceptTerminalId': pin['terminalId'],
+      });
+      expect(others.single['terminalId'], 'terminal_13');
+      final wires = await client.pages('list_net_wires', {
+        ...net,
+        'terminalId': pin['terminalId'],
+      });
+      expect(wires.single['to'], ports.single['endpoint']);
+      expect(wires.single['toNode'], {
+        ..._component,
+        'terminalId': pin['terminalId'],
+      });
+      expect(wires.single['automatic'], isFalse);
+      final target =
+          (await client.pages('list_continuations', {
+            'linkId': 'link_signal',
+            'fromMarkerId': 'marker_a',
+          })).single;
+      expect(target['sheetId'], 'sheet_contact');
+      expect(target['netId'], pin['netId']);
+      await client.close();
+    },
+  );
+
+  test(
+    'unknown identifiers fail while incompatible existing IDs give an empty page',
+    () async {
+      final client = await start();
+      for (final (tool, args, code) in <(String, Json, String)>[
+        ('list_components', {'componentId': 'missing'}, 'missing_component'),
+        ('list_components', {'stripId': 'missing'}, 'missing_strip'),
+        ('list_components', {'articleId': 'missing'}, 'missing_article'),
+        ('list_components', {'rowKey': 'missing'}, 'missing_bom_row'),
+        (
+          'list_occurrences',
+          {..._component, 'exceptDeviceId': 'missing'},
+          'missing_device',
+        ),
+        ('list_cross_references', {'deviceId': 'missing'}, 'missing_device'),
+        ('list_mounting', {'componentId': 'missing'}, 'missing_component'),
+        ('list_terminals', {'componentId': 'missing'}, 'missing_component'),
+        (
+          'list_wiring_ports',
+          {..._component, 'terminalId': 'missing'},
+          'missing_terminal',
+        ),
+        (
+          'list_net_terminals',
+          {..._net, 'exceptTerminalId': 'missing'},
+          'missing_terminal',
+        ),
+        (
+          'list_net_wires',
+          {..._net, 'terminalId': 'missing'},
+          'missing_terminal',
+        ),
+        ('list_net_terminals', {'netId': 'terminal_a1'}, 'missing_net'),
+        ('list_net_wires', {'netId': 'missing'}, 'missing_net'),
+        ('list_continuations', {'linkId': 'missing'}, 'missing_link'),
+        ('list_continuations', {'fromMarkerId': 'missing'}, 'missing_marker'),
+        (
+          'get_net',
+          {
+            'endpoint': {
+              'kind': 'corner',
+              'cornerId': 'missing',
+              'portId': 'a',
+            },
+          },
+          'missing_corner',
+        ),
+        (
+          'get_net',
+          {
+            'endpoint': {
+              'kind': 'symbol',
+              'deviceId': 'missing',
+              'portId': 'a1',
+            },
+          },
+          'missing_device',
+        ),
+        (
+          'get_net',
+          {
+            'endpoint': {
+              'kind': 'symbol',
+              'deviceId': 'dev_coil',
+              'portId': 'missing',
+            },
+          },
+          'missing_port',
+        ),
+        (
+          'get_net',
+          {
+            'endpoint': {'kind': 'continuation', 'markerId': 'missing'},
+          },
+          'missing_marker',
+        ),
+      ]) {
+        await client.call(tool, args, code);
+      }
+      for (final (tool, args) in <(String, Json)>[
+        ('list_components', {..._component, 'articleId': 'article_material'}),
+        ('list_occurrences', {'componentId': 'material_run'}),
+        (
+          'list_wiring_ports',
+          {'componentId': 'material_spare', 'terminalId': 'terminal_a1'},
+        ),
+        ('list_net_wires', {..._net, 'terminalId': 'terminal_a2'}),
+        (
+          'list_continuations',
+          {'linkId': 'link_earth', 'fromMarkerId': 'marker_a'},
+        ),
+        (
+          'get_net',
+          {
+            'sheetId': 'sheet_contact',
+            'endpoint': {
+              'kind': 'symbol',
+              'deviceId': 'dev_coil',
+              'portId': 'a1',
+            },
+          },
+        ),
+      ]) {
+        expect(await client.pages(tool, args), isEmpty, reason: tool);
+      }
+      await client.close();
+    },
+  );
+
+  test(
+    'net pages use full designation and endpoint IDs across reordered sheets',
+    () async {
+      final client = await start();
+      final expected = await client.pages('get_net', {
+        'designation': 'SIGNAL-A',
+      });
+      await client.close();
+      await file.writeAsString(
+        jsonEncode(project.copyWith(pages: project.pages.reversed.toList())),
+      );
+      final reordered = await start();
+      expect(
+        await reordered.pages('get_net', {'designation': '-K1:A1'}),
+        expected,
+      );
+      expect(expected.map((p) => p['designation']), [
+        '-K1:13',
+        '-K1:A1',
+        'SIGNAL-A',
+        'SIGNAL-A',
+      ]);
+      expect(expected.skip(2).map((p) => p['endpoint']['markerId']), [
+        'marker_a',
+        'marker_b',
+      ]);
+      await reordered.close();
+    },
+  );
+
+  test(
+    'all query tools reject unadvertised fields and stale or invalid arguments',
+    () async {
+      final client = await start();
+      for (final MapEntry(key: name, value: args) in _reads.entries) {
+        await client.call(name, {...args, 'op': 'undo'}, 'invalid_schema');
+        await client.call(name, {...args, 'baseRevision': 8}, 'stale_revision');
+        await client.call(name, {...args, 'limit': 51}, 'invalid_schema');
+        if (args.isNotEmpty) {
+          await client.call(name, {}, 'invalid_schema');
+          await client.call(name, {
+            args.keys.single: 'bad id',
+          }, 'invalid_schema');
+        }
+      }
+      for (final args in [
+        {'severity': null},
+        {'severity': 'ERROR'},
+        {'code': 'a' * 129},
+        {'sheetId': ''},
+        {'severity': 0},
+        {'offset': 0.1},
+      ]) {
+        await client.call('list_findings', args, 'invalid_schema');
+      }
+      await client.call('list_findings', {
+        'sheetId': 'unknown',
+      }, 'missing_sheet');
+      for (final args in [
+        {'represented': 'true'},
+        {'rowKey': 'x\u0000'},
+        {'stripId': null},
+        {'designation': 'x' * 4097},
+        {'terminalNumber': '1' * 65},
+      ]) {
+        await client.call('list_components', args, 'invalid_schema');
+      }
+      await client.close();
+    },
+  );
+
+  test(
+    'the overlap cap yields a localized tool error and leaves validation available',
+    () async {
+      final dense = denseMountingProject().copyWith(
+        id: project.id,
+        revision: 7,
+      );
+      await file.writeAsString(jsonEncode(dense));
+      for (final language in ['cs', 'en']) {
+        final client = await start(language: language);
+        final error = await client.call('list_findings', {
+          'limit': 1,
+        }, 'limit_exceeded');
+        expect(error['message'], Msg.tooManyOverlaps('plate').render(language));
+        expect((await client.call('validate'))['valid'], isTrue);
+        await client.close();
+      }
+    },
+  );
+
+  test(
+    'byte-limited component pages resume at the first unsent item',
+    () async {
+      final path = List.filled(16, '界' * 64);
+      final structure = StructureContext(
+        functionPath: path,
+        locationPath: path,
+        productPath: path,
+      );
+      final large = project.copyWith(
+        components: [
+          ...project.components,
+          for (var i = 0; i < 50; i++)
+            Component(
+              id: 'id$i',
+              reference: ComponentReference(
+                context: structure,
+                localDesignation: 'Q$i',
+              ),
+            ),
+        ],
+      );
+      await file.writeAsString(jsonEncode(large));
+      final client = await start();
+      final args = {'limit': 50, 'represented': false};
+      final first = await client.call('list_components', args);
+      final offset = first['nextOffset'] as int;
+      expect(offset, inInclusiveRange(1, 49));
+      expect(first['items'], hasLength(offset));
+      final next = await client.call('list_components', {
+        ...args,
+        'offset': offset,
+      });
+      final rows = [...first['items'] as List, ...next['items'] as List];
+      expect(
+        rows.map((r) => r['componentId']),
+        ProjectQueries(large)
+            .components(
+              represented: false,
+              window: const QueryWindow(limit: 100),
+            )
+            .items
+            .map((r) => r.componentId),
+      );
+      expect(next, isNot(contains('nextOffset')));
+      await client.close();
     },
   );
 
@@ -424,10 +1022,12 @@ void main() {
       'get_sheet',
       'list_ports',
       'get_net',
+      ..._reads.keys,
       'validate',
       'describe_actions',
     ]) {
       final page = await client.call(name, {
+        ...?_reads[name],
         'offset': ProjectLimits.maxRevision.toDouble(),
         if (name == 'get_sheet') 'sheetId': project.pages.first.id,
         if (name == 'get_net') 'designation': 'PE',
@@ -463,7 +1063,10 @@ void main() {
     final discover = await client.send('server/discover');
     expect(discover['supportedVersions'], contains('2026-07-28'));
     expect(discover['capabilities'], {'tools': <String, Object>{}});
-    expect((await client.send('tools/list'))['tools'], hasLength(7));
+    expect(
+      (await client.send('tools/list'))['tools'],
+      hasLength(7 + _reads.length),
+    );
     final error = await client.send('tools/list', {
       '_meta': {..._meta, 'io.modelcontextprotocol/protocolVersion': 'unknown'},
     }, -32022);
@@ -543,6 +1146,9 @@ void main() {
       );
       await file.writeAsString(jsonEncode(invalid));
       final client = await start();
+      final code = ProjectFindings(invalid).structuralErrors.first.code;
+      await client.call('list_findings', {}, code);
+      await client.call('list_components', {}, code);
       final result = await client.call('validate');
       expect(result['valid'], isFalse);
       expect(

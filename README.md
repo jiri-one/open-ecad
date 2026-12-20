@@ -122,8 +122,24 @@ Duplicate selection 3 times
 Rename selection to KM2
 Delete selection
 Check project
+Findings
+Connections -K1:A1
+References
 Undo
 ```
+
+Read commands use the open project, including unsaved edits. Try
+`Connections -K1:A1` in the built-in example, or select a symbol and
+enter `References` to find its other occurrences. `Findings` summarises
+current issues. Each summary fits up to six items in 4 KiB. Paste the
+suggested command to continue from the first omitted item in the same revision.
+
+For a JSON page, type `Read` followed by a tool name from the
+[MCP section](#read-only-mcp-server) and an optional JSON object. For example,
+`Read list_findings {"code":"unconnected_port","limit":5}` lists up to five
+unconnected pins. A `Read` command accepts up to 64 KiB. Replies fit whole
+items in 16 KiB. To continue, pass `nextOffset` as `offset` and `revision`
+as `baseRevision`. Reads run locally without creating a change proposal.
 
 `Insert` also accepts a symbol key or a catalogue name in either language,
 with or without accents.
@@ -177,9 +193,40 @@ language setting (environment or `--lang cs|en`). Error codes stay the same.
 
 Start with `project_info` and `list_sheets`. Use `get_sheet` for symbols and
 wire routes, `list_ports` for endpoints and `get_net` to trace a net across
-sheets. `validate` reports diagnostics. `describe_actions` lists the editor
-assistant’s action schemas. The server cannot execute actions, write files
-or connect to the editor. Restart it to read a newer revision.
+sheets. `validate` reports diagnostics even for structurally invalid projects.
+For a structurally valid project, use these additional tools.
+
+| Question | Tools and arguments |
+|---|---|
+| What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
+| Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
+| What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
+| Where does a connection continue? | `list_continuations` accepts a `linkId` or a `fromMarkerId` to find the other markers on that link. |
+| Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
+
+Project-wide findings come first, followed by sheets in drawing order.
+Within each group, findings sort by code, key IDs and then current object IDs.
+When wires compete for the only available route, `list_findings` reports
+`no_route` on the later wire in document order.
+
+`list_cross_references` puts the main occurrence first, then follows sheet
+order, Y, X and device ID. `list_ports` and `get_net` sort by full designation
+and then endpoint ID, with unnamed corners last. `get_sheet` groups devices,
+continuation markers, corners and wires in that order. Devices sort by full
+designation and markers by label, with ID breaking ties. Corners and wires
+sort by ID.
+
+Unknown IDs return an error such as `missing_sheet`. Valid IDs with no
+matches return an empty page.
+
+Lists start at `offset` 0 and default to 20 items. Set `limit` to 1–50.
+Pages can be shorter to stay within 256 KiB of items. Repeat the same query
+with `nextOffset` as `offset` until `nextOffset` is absent. An optional
+`baseRevision` guards against reading a different revision.
+
+`describe_actions` lists the editor assistant’s action schemas. The server
+cannot execute actions, write files or connect to the editor. Restart it to
+read a newer revision.
 
 The server supports [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)
 and the [2025-11-25 handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle).
@@ -273,10 +320,10 @@ or drag. To edit a device, double-click it or select it and press **F4**.
 
 One schematic view of a component is its main function. The others are auxiliary
 functions. Choose **Set as main function** in the properties panel to
-set the main function. By default, or if you delete the main view, the editor
-uses the first view in wiring mode in sheet order. If there are only reference
-views, it uses the first one. This choice leaves the view mode and the BOM
-quantity unchanged.
+set the main function. Without an explicit choice, the editor prefers wiring
+views to reference views. Within each group, it follows the function order
+in the component definition (coil first for a relay), then the device ID.
+This choice leaves the view mode and the BOM quantity unchanged.
 
 Links beside a symbol point to other schematic views of the same physical
 device. Each link gives the full sheet designation and X/Y coordinates. **(M)**

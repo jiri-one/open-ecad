@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../model.dart';
-import 'queries.dart';
+import '../read_tools.dart';
 import 'schemas.dart';
 
 const _version = '2026-07-28';
@@ -43,7 +43,7 @@ bool _clientInfo(Object? value) =>
 class McpProtocol {
   McpProtocol(this.queries);
 
-  final ProjectQueries queries;
+  final ProjectReadTools queries;
   bool _initialized = false;
 
   Json handle(Json request) {
@@ -126,15 +126,14 @@ class McpProtocol {
         case 'tools/call':
           fields({'name', 'arguments'});
           final name = jsonString(params, 'name', max: 128);
-          final tool = tools[name];
-          if (tool == null) {
+          if (!tools.containsKey(name)) {
             return rpcError(id, -32602, 'unknown_tool', Msg.unknownTool(name));
           }
           final arguments =
               params.containsKey('arguments')
                   ? jsonObject(params['arguments'], Msg.schemaArguments)
                   : <String, Object?>{};
-          result = _call(tool, arguments);
+          result = _call(name, arguments);
         default:
           return rpcError(id, -32601, 'unknown_method', Msg.methodNotFound);
       }
@@ -158,11 +157,11 @@ class McpProtocol {
     }
   }
 
-  Json _call(Tool tool, Json arguments) {
+  Json _call(String name, Json arguments) {
     Json data;
     var failed = false;
     try {
-      data = queries.call(tool, arguments);
+      data = queries.call(name, arguments);
     } on EcadException catch (error) {
       failed = true;
       data = {
