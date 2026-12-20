@@ -415,6 +415,45 @@ fn empty_zip64() -> Vec<u8> {
 }
 
 #[test]
+fn zip_comments_can_contain_directory_end_signatures() {
+    let empty = ZipArchiveWriter::new(Vec::new()).finish().unwrap();
+    let mut archive = ZipArchiveWriter::new(Vec::new());
+    for (name, mut body) in [
+        ("manifest.xml", b"<manifest/>".as_slice()),
+        ("items/partxml/part.xml", PART.as_bytes()),
+    ] {
+        let (mut entry, config) = archive.new_file(name).start().unwrap();
+        let mut writer = config.wrap(&mut entry);
+        io::copy(&mut body, &mut writer).unwrap();
+        let (_, descriptor) = writer.finish().unwrap();
+        entry.finish(descriptor).unwrap();
+    }
+    let full = archive.finish().unwrap();
+    for original in [&empty, &empty_zip64(), &full] {
+        for comment in [
+            b"note PK\x05\x06 tail".to_vec(),
+            empty.clone(),
+            full[full.len() - 22..].to_vec(),
+            [empty.as_slice(), b"PK\x05\x06"].concat(),
+            [b"PK\x05\x06".repeat(16383), vec![0; 3]].concat(),
+        ] {
+            let mut bytes = original.clone();
+            bytes.truncate(bytes.len() - 2);
+            bytes.extend((comment.len() as u16).to_le_bytes());
+            bytes.extend(comment);
+            if original == &full {
+                assert_eq!(run(&bytes, 0)["parts"][0]["number"], "Demo");
+            } else {
+                rejects(&bytes, 5, "missing_manifest");
+            }
+        }
+        let mut too_long = original.clone();
+        too_long.push(0);
+        rejects(&too_long, 4, "invalid_archive");
+    }
+}
+
+#[test]
 fn empty_zip64_has_its_directory_end_at_offset_zero() {
     let mut bytes = empty_zip64();
     rejects(&bytes, 5, "missing_manifest");

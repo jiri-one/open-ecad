@@ -3,7 +3,7 @@
 
 use crate::{Error, Result};
 use flate2::bufread::DeflateDecoder;
-use rawzip::{CompressionMethod, ZipArchive};
+use rawzip::{CompressionMethod, ZipLocator, ZipSliceArchive};
 use sevenz_rust2::{ArchiveReader, EntryDecision, Password};
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
@@ -86,20 +86,45 @@ impl Archive {
     }
 
     fn zip(&mut self, bytes: &[u8]) -> Result<()> {
-        let zip = ZipArchive::from_slice(bytes).map_err(|_| Error::InvalidArchive)?;
-        if !bytes.starts_with(b"PK\x03\x04") {
-            let (prefix, classic) = bytes.split_at(zip.eocd_offset() as usize);
-            let empty = if prefix.is_empty() {
-                classic[4..20] == [0; 16]
-            } else {
-                empty_zip64(prefix, classic)
+        const END_SIZE: usize = 22;
+        // A comment can contain another signature, even a complete empty end record.
+        let start = bytes.len().saturating_sub(END_SIZE + u16::MAX as usize);
+        for (i, end) in bytes[start..].windows(END_SIZE).enumerate().rev() {
+            let offset = start + i;
+            if !end.starts_with(b"PK\x05\x06")
+                || offset + END_SIZE + u16::from_le_bytes([end[20], end[21]]) as usize
+                    != bytes.len()
+            {
+                continue;
+            }
+            let Ok(zip) = ZipLocator::new().locate_in_slice_with_end(bytes, (offset + 4) as u64)
+            else {
+                continue;
             };
-            return if !empty || zip.entries_hint() != 0 || zip.directory_offset() != 0 {
-                Err(Error::InvalidArchive)
-            } else {
-                Ok(())
-            };
+            let prefix = &bytes[..offset];
+            if bytes.starts_with(b"PK\x03\x04") {
+                let size = u32::from_le_bytes([end[12], end[13], end[14], end[15]]);
+                let has_locator = prefix
+                    .last_chunk::<20>()
+                    .is_some_and(|s| s.starts_with(b"PK\x06\x07"));
+                if (has_locator || zip.directory_offset() + u64::from(size) == offset as u64)
+                    && prefix
+                        .get(zip.directory_offset() as usize..)
+                        .is_some_and(|s| s.starts_with(b"PK\x01\x02"))
+                {
+                    return self.zip_entries(zip);
+                }
+            } else if zip.entries_hint() == 0
+                && zip.directory_offset() == 0
+                && ((offset == 0 && end[4..20] == [0; 16]) || empty_zip64(prefix, end))
+            {
+                return Ok(());
+            }
         }
+        Err(Error::InvalidArchive)
+    }
+
+    fn zip_entries(&mut self, zip: ZipSliceArchive<&[u8]>) -> Result<()> {
         let mut entries = zip.entries();
         while let Some(entry) = entries.next_entry().map_err(|_| Error::InvalidArchive)? {
             let local = zip
