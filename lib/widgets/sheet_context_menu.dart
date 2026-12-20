@@ -32,7 +32,7 @@ class SheetContextMenu extends StatelessWidget {
   final String? tooltip;
 
   List<PopupMenuEntry<String>> _items() {
-    return [
+    final navigation = <PopupMenuEntry<String>>[
       PopupMenuItem(value: 'open', child: Text(l10n.openSheet)),
       if (workspace != null)
         PopupMenuItem(value: 'newTab', child: Text(l10n.openInNewTab)),
@@ -41,6 +41,10 @@ class SheetContextMenu extends StatelessWidget {
           ) ==
           true)
         PopupMenuItem(value: 'closeTab', child: Text(l10n.closeTabLabel)),
+    ];
+    if (controller.readOnly) return navigation;
+    return [
+      ...navigation,
       const PopupMenuDivider(),
       PopupMenuItem(
         value: 'rename',

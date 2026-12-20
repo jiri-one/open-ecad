@@ -290,6 +290,7 @@ class DocumentSheets extends StatelessWidget {
   final List<Sheet> pages;
   final Widget Function(Sheet) row;
   final bool filtered;
+  bool get _canReorder => !filtered && !doc.readOnly;
 
   Widget _drop({
     required Widget child,
@@ -297,7 +298,7 @@ class DocumentSheets extends StatelessWidget {
     String? before,
     bool sectionsOnly = false,
   }) {
-    if (filtered) return child;
+    if (!_canReorder) return child;
     return DragTarget<_Drag>(
       onWillAcceptWithDetails: (event) {
         final data = event.data;
@@ -360,7 +361,7 @@ class DocumentSheets extends StatelessWidget {
       parent: id,
       child: Row(
         children: [
-          if (!filtered && section != null) _handle(id, title, section: true),
+          if (_canReorder && section != null) _handle(id, title, section: true),
           const Icon(Icons.folder_outlined, size: 16),
           const SizedBox(width: 8),
           Expanded(
@@ -372,6 +373,7 @@ class DocumentSheets extends StatelessWidget {
             ),
           ),
           PopupMenuButton<String>(
+            enabled: !doc.readOnly,
             tooltip: title,
             icon: const Icon(Icons.more_vert, size: 16),
             onOpened: () => guard = FrameEditGuard(doc),
@@ -461,7 +463,7 @@ class DocumentSheets extends StatelessWidget {
               sheet == null
                   ? Column(
                     children: [
-                      if (section != null && !filtered)
+                      if (section != null && _canReorder)
                         _drop(
                           parent: section.parentId,
                           before: section.id,
@@ -479,7 +481,7 @@ class DocumentSheets extends StatelessWidget {
                     before: sheet.id,
                     child: Row(
                       children: [
-                        if (!filtered && !sheet.locked)
+                        if (_canReorder && !sheet.locked)
                           _handle(sheet.id, fullPageDesignation(sheet)),
                         Expanded(child: row(sheet)),
                       ],

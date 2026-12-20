@@ -238,26 +238,28 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                             : l10n.sheetOrder,
                       ),
                     ),
-                    PopupMenuItem(
-                      value: 'attach',
-                      child: Text(l10n.attachSheetDocument),
-                    ),
-                    PopupMenuItem(
-                      value: 'templates',
-                      child: Text(l10n.sheetTemplates),
-                    ),
-                    PopupMenuItem(
-                      value: 'section',
-                      child: Text(l10n.newSheetSection),
-                    ),
-                    PopupMenuItem(
-                      value: 'numbering',
-                      child: Text(l10n.sheetNumbers),
-                    ),
-                    PopupMenuItem(
-                      value: 'frame',
-                      child: Text(l10n.projectFramesAndFieldsLabel),
-                    ),
+                    if (!doc.readOnly) ...[
+                      PopupMenuItem(
+                        value: 'attach',
+                        child: Text(l10n.attachSheetDocument),
+                      ),
+                      PopupMenuItem(
+                        value: 'templates',
+                        child: Text(l10n.sheetTemplates),
+                      ),
+                      PopupMenuItem(
+                        value: 'section',
+                        child: Text(l10n.newSheetSection),
+                      ),
+                      PopupMenuItem(
+                        value: 'numbering',
+                        child: Text(l10n.sheetNumbers),
+                      ),
+                      PopupMenuItem(
+                        value: 'frame',
+                        child: Text(l10n.projectFramesAndFieldsLabel),
+                      ),
+                    ],
                     PopupMenuItem(
                       value: 'close',
                       child: Text(l10n.closeProject),
@@ -392,7 +394,10 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                                 l10n.openProjects,
                                 trailing: IconButton(
                                   tooltip: l10n.addSheetLabel,
-                                  onPressed: widget.onAddSheet,
+                                  onPressed:
+                                      widget.controller.readOnly
+                                          ? null
+                                          : widget.onAddSheet,
                                   icon: const Icon(Icons.add, size: 18),
                                 ),
                               ),
