@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:math' as math;
+
 import 'model.dart';
 import 'terminal_symbol_geometry.dart';
+
+part 'iec_builder.dart';
+part 'iec_symbols.dart';
+part 'iec_switches.dart';
+part 'iec_power.dart';
 
 class PortDefinition {
   const PortDefinition({
@@ -17,251 +24,110 @@ class PortDefinition {
   final Vec2? direction;
 }
 
-class SymbolDefinition {
-  const SymbolDefinition({
+enum SymbolCategory {
+  coils('Cívky a relé'),
+  contacts('Kontakty'),
+  switches('Spínače a ovladače'),
+  sensors('Snímače'),
+  protection('Jištění a ochrany'),
+  loads('Spotřebiče a pohony'),
+  measuring('Měřicí přístroje'),
+  power('Zdroje a transformátory'),
+  terminals('Svorky'),
+  plugs('Konektory'),
+  plc('Vstupy a výstupy PLC'),
+  potentials('Potenciály a pokračování'),
+  passive('Pasivní součástky'),
+  semiconductors('Polovodiče');
+
+  const SymbolCategory(this.label);
+  final String label;
+}
+
+sealed class SymbolPrimitive {
+  const SymbolPrimitive();
+}
+
+class SymbolPath extends SymbolPrimitive {
+  SymbolPath(Iterable<Vec2> points, {this.closed = false, this.filled = false})
+    : points = List.unmodifiable(points);
+  final List<Vec2> points;
+  final bool closed;
+  final bool filled;
+}
+
+class SymbolCircle extends SymbolPrimitive {
+  const SymbolCircle(this.center, this.radius, this.filled);
+  final Vec2 center;
+  final double radius;
+  final bool filled;
+}
+
+class SymbolText extends SymbolPrimitive {
+  const SymbolText(this.position, this.text, this.size, this.centered);
+  final Vec2 position;
+  final String text;
+  final double size;
+  final bool centered;
+  double get baseline => position.y + size * .35;
+}
+
+class SymbolDefinition extends SymbolGeometry {
+  SymbolDefinition({
     required this.kind,
     required this.label,
     required this.prefix,
-    required this.width,
-    required this.height,
-    required this.ports,
-  });
+    required this.category,
+    required super.width,
+    required super.height,
+    required super.ports,
+    required List<SymbolPrimitive> graphics,
+    this.poles,
+    this.defaultLabel = '',
+  }) : graphics = List.unmodifiable(graphics);
+
+  static const strokeWidth = .9;
   final DeviceKind kind;
   final String label;
   final String prefix;
-  final double width;
-  final double height;
-  final List<PortDefinition> ports;
-
-  PortDefinition? portById(String id) {
-    for (final port in ports) {
-      if (port.id == id) return port;
-    }
-    return null;
-  }
+  final SymbolCategory category;
+  final int? poles;
+  final String defaultLabel;
+  final List<SymbolPrimitive> graphics;
+  bool get isLogical => category == SymbolCategory.potentials;
+  bool get isTerminal => category == SymbolCategory.terminals;
+  bool get isFeedthrough => isTerminal || kind == DeviceKind.plugPair;
+  ContinuationGlyph get glyph => switch (kind) {
+    DeviceKind.earth => ContinuationGlyph.earth,
+    DeviceKind.intr => ContinuationGlyph.arrow,
+    _ => ContinuationGlyph.potential,
+  };
 }
 
-/// Original, deliberately small symbol vocabulary for an illustrative editor.
-/// These are generic symbols, without a claim of standards certification.
+extension ContinuationSymbol on ContinuationMarker {
+  SymbolDefinition get definition => definitionFor(switch (glyph) {
+    ContinuationGlyph.arrow => DeviceKind.intr,
+    ContinuationGlyph.potential => DeviceKind.pot,
+    ContinuationGlyph.earth => DeviceKind.earth,
+  });
+
+  double get rotation {
+    final from = definition.ports.single.direction!;
+    final to = sideDirection(direction);
+    return (math.atan2(to.y, to.x) - math.atan2(from.y, from.x)) *
+        180 /
+        math.pi;
+  }
+
+  Vec2 get symbolOrigin =>
+      position - definition.ports.single.position.rotated(rotation);
+}
+
 abstract final class SymbolCatalog {
-  // Independent pole pairs on the 10-unit grid, so each pole can be wired
-  // straight to single-pole symbols placed beside it.
-  static const _threePolePorts = <PortDefinition>[
-    PortDefinition(id: '1', label: '1', position: Vec2(-20, -32)),
-    PortDefinition(id: '2', label: '2', position: Vec2(-20, 32)),
-    PortDefinition(id: '3', label: '3', position: Vec2(0, -32)),
-    PortDefinition(id: '4', label: '4', position: Vec2(0, 32)),
-    PortDefinition(id: '5', label: '5', position: Vec2(20, -32)),
-    PortDefinition(id: '6', label: '6', position: Vec2(20, 32)),
-  ];
+  static final definitions = _iecSymbols();
+  static final _byKind = {for (final d in definitions) d.kind: d};
 
-  static const definitions = <SymbolDefinition>[
-    SymbolDefinition(
-      kind: DeviceKind.supply,
-      label: 'Napájecí zdroj',
-      prefix: 'G',
-      width: 64,
-      height: 52,
-      ports: [PortDefinition(id: 'out', label: 'L / +', position: Vec2(0, 26))],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.breaker,
-      label: 'Jistič',
-      prefix: 'Q',
-      width: 46,
-      height: 64,
-      ports: [
-        PortDefinition(id: 'in', label: '1', position: Vec2(0, -32)),
-        PortDefinition(id: 'out', label: '2', position: Vec2(0, 32)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.threePoleBreaker,
-      label: 'Třípólový jistič',
-      prefix: 'Q',
-      width: 72,
-      height: 64,
-      ports: _threePolePorts,
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.fuse,
-      label: 'Pojistka',
-      prefix: 'F',
-      width: 28,
-      height: 60,
-      ports: [
-        PortDefinition(id: 'in', label: '1', position: Vec2(0, -30)),
-        PortDefinition(id: 'out', label: '2', position: Vec2(0, 30)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.disconnector,
-      label: 'Odpojovač',
-      prefix: 'Q',
-      width: 40,
-      height: 64,
-      ports: [
-        PortDefinition(id: 'in', label: '1', position: Vec2(0, -32)),
-        PortDefinition(id: 'out', label: '2', position: Vec2(0, 32)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.threePoleDisconnector,
-      label: 'Třípólový odpojovač',
-      prefix: 'Q',
-      width: 72,
-      height: 64,
-      ports: _threePolePorts,
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.contactor,
-      label: 'Stykač',
-      prefix: 'K',
-      width: 46,
-      height: 64,
-      ports: [
-        PortDefinition(id: 'in', label: '1', position: Vec2(0, -32)),
-        PortDefinition(id: 'out', label: '2', position: Vec2(0, 32)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.motor,
-      label: 'Motor',
-      prefix: 'M',
-      width: 66,
-      height: 66,
-      ports: [
-        PortDefinition(id: 'in', label: 'U / V / W', position: Vec2(0, -33)),
-        PortDefinition(id: 'pe', label: 'PE', position: Vec2(33, 0)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.transformer,
-      label: 'Transformátor',
-      prefix: 'T',
-      width: 40,
-      height: 80,
-      ports: [
-        PortDefinition(id: '1u1', label: '1U1', position: Vec2(-10, -40)),
-        PortDefinition(id: '1u2', label: '1U2', position: Vec2(10, -40)),
-        PortDefinition(id: '2u1', label: '2U1', position: Vec2(-10, 40)),
-        PortDefinition(id: '2u2', label: '2U2', position: Vec2(10, 40)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.currentTransformer,
-      label: 'Transformátor proudu',
-      prefix: 'T',
-      width: 40,
-      height: 60,
-      ports: [
-        PortDefinition(id: 'p1', label: 'P1', position: Vec2(0, -30)),
-        PortDefinition(id: 'p2', label: 'P2', position: Vec2(0, 30)),
-        // Secondary leads face left, away from the designation text.
-        PortDefinition(id: 's1', label: 'S1', position: Vec2(-20, -10)),
-        PortDefinition(id: 's2', label: 'S2', position: Vec2(-20, 10)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.terminal,
-      label: 'Svorka',
-      prefix: 'X',
-      width: 28,
-      height: 32,
-      ports: [
-        PortDefinition(id: 'in', label: '1', position: Vec2(0, -16)),
-        PortDefinition(id: 'out', label: '2', position: Vec2(0, 16)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.earth,
-      label: 'Ochranné uzemnění',
-      prefix: 'PE',
-      width: 42,
-      height: 36,
-      ports: [PortDefinition(id: 'in', label: 'PE', position: Vec2(0, -18))],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.contactNo,
-      label: 'Spínací kontakt',
-      prefix: 'S',
-      width: 42,
-      height: 60,
-      ports: [
-        PortDefinition(id: 'in', label: '13', position: Vec2(0, -30)),
-        PortDefinition(id: 'out', label: '14', position: Vec2(0, 30)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.contactNc,
-      label: 'Rozpínací kontakt',
-      prefix: 'S',
-      width: 42,
-      height: 60,
-      ports: [
-        PortDefinition(id: 'in', label: '11', position: Vec2(0, -30)),
-        PortDefinition(id: 'out', label: '12', position: Vec2(0, 30)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.pushbuttonNo,
-      label: 'Spínací tlačítko',
-      prefix: 'S',
-      width: 42,
-      height: 60,
-      ports: [
-        PortDefinition(id: 'in', label: '13', position: Vec2(0, -30)),
-        PortDefinition(id: 'out', label: '14', position: Vec2(0, 30)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.coil,
-      label: 'Cívka relé',
-      prefix: 'K',
-      width: 54,
-      height: 54,
-      ports: [
-        PortDefinition(id: 'a1', label: 'A1', position: Vec2(0, -27)),
-        PortDefinition(id: 'a2', label: 'A2', position: Vec2(0, 27)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.lamp,
-      label: 'Signálka',
-      prefix: 'H',
-      width: 48,
-      height: 56,
-      ports: [
-        PortDefinition(id: 'in', label: 'X1', position: Vec2(0, -28)),
-        PortDefinition(id: 'out', label: 'X2', position: Vec2(0, 28)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.ammeter,
-      label: 'Ampérmetr',
-      prefix: 'P',
-      width: 40,
-      height: 60,
-      ports: [
-        PortDefinition(id: 'in', label: '1', position: Vec2(0, -30)),
-        PortDefinition(id: 'out', label: '2', position: Vec2(0, 30)),
-      ],
-    ),
-    SymbolDefinition(
-      kind: DeviceKind.voltmeter,
-      label: 'Voltmetr',
-      prefix: 'P',
-      width: 40,
-      height: 60,
-      ports: [
-        PortDefinition(id: 'in', label: '1', position: Vec2(0, -30)),
-        PortDefinition(id: 'out', label: '2', position: Vec2(0, 30)),
-      ],
-    ),
-  ];
-
-  static SymbolDefinition definitionFor(DeviceKind kind) =>
-      definitions.firstWhere((definition) => definition.kind == kind);
+  static SymbolDefinition definitionFor(DeviceKind kind) => _byKind[kind]!;
 
   /// Bare and dash-prefixed labels reserve the same generated number.
   static String nextDesignation(
@@ -335,12 +201,7 @@ SymbolGeometry geometryFor(Device device) {
         ],
       );
     case BuiltinSymbolSpec(:final kind):
-      final definition = definitionFor(kind);
-      return SymbolGeometry(
-        width: definition.width,
-        height: definition.height,
-        ports: definition.ports,
-      );
+      return definitionFor(kind);
     case PortBlockSpec(:final width, :final height, :final ports):
       return SymbolGeometry(
         width: width,
@@ -386,18 +247,21 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
   required String stripId,
   required Vec2 position,
   String number = '1',
+  DeviceKind kind = DeviceKind.terminal,
   Set<PortSide> sides = const {PortSide.top, PortSide.bottom},
   String? articleId,
   String description = '',
   OccurrenceMode mode = OccurrenceMode.wiring,
 }) {
+  final definition = definitionFor(kind);
+  if (!definition.isTerminal) throw ArgumentError.value(kind, 'kind');
   final terminal = ComponentTerminal(
     id: newId('terminal'),
     designation: 'through',
   );
   final function = ComponentFunction(
     id: newId('function'),
-    name: 'Průchozí svorka',
+    name: kind == DeviceKind.terminal ? 'Průchozí svorka' : definition.label,
     terminalIds: [terminal.id],
   );
   return (
@@ -414,7 +278,13 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
       functionId: function.id,
       position: position,
       mode: mode,
-      symbol: TerminalSymbolSpec(terminalId: terminal.id, sides: sides),
+      symbol:
+          kind == DeviceKind.terminal
+              ? TerminalSymbolSpec(terminalId: terminal.id, sides: sides)
+              : BuiltinSymbolSpec(
+                kind: kind,
+                bindings: {for (final p in definition.ports) p.id: terminal.id},
+              ),
     ),
   );
 }
@@ -429,14 +299,16 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
   String description = '',
   OccurrenceMode mode = OccurrenceMode.wiring,
 }) {
-  if (kind == DeviceKind.earth)
+  final definition = definitionFor(kind);
+  if (definition.isLogical)
     throw const EcadException(
-      'Use a continuation marker for a logical earth.',
+      'Use a continuation marker for a logical symbol.',
       code: 'logical_symbol',
     );
-  final definition = definitionFor(kind);
   final terminals = [
-    for (final port in definition.ports)
+    for (final port in definition.ports.take(
+      definition.isFeedthrough ? 1 : definition.ports.length,
+    ))
       ComponentTerminal(id: newId('terminal'), designation: port.label),
   ];
   final function = ComponentFunction(
@@ -461,8 +333,9 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
       symbol: BuiltinSymbolSpec(
         kind: kind,
         bindings: {
-          for (var i = 0; i < terminals.length; i++)
-            definition.ports[i].id: terminals[i].id,
+          for (var i = 0; i < definition.ports.length; i++)
+            definition.ports[i].id:
+                terminals[definition.isFeedthrough ? 0 : i].id,
         },
       ),
     ),

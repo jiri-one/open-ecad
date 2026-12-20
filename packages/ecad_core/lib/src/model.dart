@@ -5,6 +5,7 @@ import 'graphics.dart';
 import 'drawing_frames.dart';
 import 'domain.dart';
 import 'structure.dart';
+export 'device_kind.dart';
 export 'domain.dart';
 export 'drawing_frames.dart';
 export 'structure.dart';
@@ -72,6 +73,16 @@ class Vec2 {
   }
 
   Vec2 rotated(double degrees) {
+    switch (degrees % 360) {
+      case 0:
+        return this;
+      case 90:
+        return Vec2(-y, x);
+      case 180:
+        return -this;
+      case 270:
+        return Vec2(y, -x);
+    }
     final radians = degrees * math.pi / 180;
     final c = math.cos(radians);
     final s = math.sin(radians);
@@ -91,29 +102,6 @@ class Vec2 {
   int get hashCode => Object.hash(x, y);
   @override
   String toString() => 'Vec2($x, $y)';
-}
-
-/// Serialized by name; the declaration order is only the library order.
-enum DeviceKind {
-  supply,
-  breaker,
-  threePoleBreaker,
-  fuse,
-  disconnector,
-  threePoleDisconnector,
-  contactor,
-  motor,
-  transformer,
-  currentTransformer,
-  terminal,
-  earth,
-  contactNo,
-  contactNc,
-  pushbuttonNo,
-  coil,
-  lamp,
-  ammeter,
-  voltmeter,
 }
 
 sealed class WireEndpoint {

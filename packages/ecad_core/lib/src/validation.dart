@@ -586,14 +586,17 @@ class _Validation {
           );
         }
       case BuiltinSymbolSpec(:final kind, bindings: final map):
-        if (kind == DeviceKind.earth)
+        final definition = definitionFor(kind);
+        if (definition.isLogical)
           add(
             'logical_symbol',
-            'Use a continuation marker for logical earth.',
+            'Use a continuation marker for logical symbols.',
             deviceId: d.id,
           );
-        final expected = definitionFor(kind).ports.map((p) => p.id).toSet();
-        if (map.length != expected.length || !expected.containsAll(map.keys))
+        final expected = definition.ports.map((p) => p.id).toSet();
+        if (map.length != expected.length ||
+            !expected.containsAll(map.keys) ||
+            (definition.isFeedthrough && map.values.toSet().length != 1))
           add(
             'invalid_port_binding',
             'Every catalogue port requires exactly one binding.',

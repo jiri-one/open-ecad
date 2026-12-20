@@ -107,7 +107,7 @@ class TerminalSymbolGeometry {
     required this.arms,
   });
 
-  static const defaultRadius = 4.0;
+  static const defaultRadius = 2.5;
   // A snapped center keeps every default port on the editor's 10-unit grid.
   static const defaultPortDistance = 10.0;
   static const sideOrder = [

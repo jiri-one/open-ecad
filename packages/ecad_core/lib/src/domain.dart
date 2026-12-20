@@ -15,7 +15,7 @@ enum OccurrenceMode { wiring, reference }
 
 enum PortSide { left, right, top, bottom }
 
-enum ContinuationGlyph { arrow, earth }
+enum ContinuationGlyph { arrow, earth, potential }
 
 enum BomReportKind { articles, components }
 

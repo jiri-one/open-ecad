@@ -129,10 +129,7 @@ class ProjectResolver {
       ref: TerminalRef(deviceId: device.id, portId: portId),
       node: ElectricalNode.terminal(device.componentId, terminal.id),
       label:
-          device.symbol is TerminalSymbolSpec
-              ? component!.terminal?.connectionPoints[portId] ??
-                  terminal.designation
-              : terminal.designation,
+          component!.terminal?.connectionPoints[portId] ?? terminal.designation,
       signal: terminal.signal,
       geometry: geometry,
       connectable: device.mode == OccurrenceMode.wiring,
