@@ -71,6 +71,24 @@ MoveIntoWire _move(EcadProject project, [Vec2 position = _position]) =>
     MoveIntoWire(WireInsertion.moveTarget(project, 's', 'f', position)!);
 
 void main() {
+  test('a split cannot keep a blocked route to the moved device', () {
+    final engine = ProjectEngine(blockedAttachmentProject());
+    final before = engine.project;
+    final sheet = before.pages.single;
+    expect(SheetRouting(sheet).route(sheet.wires.last).conflict, isNotNull);
+    final local = MovePreview(sheet, const {
+      'f': _position,
+    }, offerInsertion: true);
+    final full = SchematicPreview(before, 's', [_move(before)]);
+    expect(local.insertion, isNotNull);
+    expect(local.unverified, isFalse);
+    expect(full.problem?.code, 'no_route');
+    expect(local.problem?.code, full.problem?.code);
+    expect(() => full.commit(engine), failsWith('no_route'));
+    expect(engine.project, same(before));
+    expect(engine.canUndo, isFalse);
+  });
+
   for (final existing in [false, true]) {
     for (final automatic in [false, true]) {
       test(

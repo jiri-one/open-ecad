@@ -53,6 +53,16 @@ Sheet moveSchematicSelection(Sheet sheet, Map<String, Vec2> positions) {
   );
 }
 
+bool canKeepRouteConflict(
+  SheetRouting before,
+  Wire? original, {
+  String? movedIntoWire,
+}) =>
+    original != null &&
+    original.from.ownerId != movedIntoWire &&
+    original.to.ownerId != movedIntoWire &&
+    before.route(original).conflict != null;
+
 class MovePreview {
   factory MovePreview(
     Sheet sheet,
@@ -153,9 +163,13 @@ class MovePreview {
     if (!unverified && error == null) {
       for (final entry in changedRoutes) {
         final conflict = entry.value.conflict;
-        final old = before[entry.key.id];
         if (conflict != null &&
-            (old == null || SheetRouting(sheet).route(old).conflict == null)) {
+            !canKeepRouteConflict(
+              SheetRouting(sheet),
+              before[entry.key.id],
+              movedIntoWire:
+                  split != null && placement == null ? moved.single : null,
+            )) {
           error = noRouteAt(conflict);
           break;
         }

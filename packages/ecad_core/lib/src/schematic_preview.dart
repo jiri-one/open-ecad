@@ -113,7 +113,7 @@ class SchematicPreview {
       final conflict = entry.value.conflict;
       if (conflict == null) continue;
       final old = previous[entry.key.id];
-      if (old == null || SheetRouting(_before).route(old).conflict == null) {
+      if (!canKeepRouteConflict(SheetRouting(_before), old)) {
         return noRouteAt(conflict);
       }
     }
@@ -182,14 +182,19 @@ class PreviewNets {
     final nodes = _index.portNodes;
     final lost = {for (final w in move.removed) w.id};
     final added = <ElectricalNode, List<ElectricalNode>>{};
+    void connect(ElectricalNode a, ElectricalNode b) {
+      if (a == b) return;
+      (added[a] ??= []).add(b);
+      (added[b] ??= []).add(a);
+    }
+
     final through = <String, ElectricalNode>{};
     for (final wire in move.added) {
       final a = nodes[wire.from], b = nodes[wire.to];
       if (a != null && b != null) {
         // The only new manual arms in an ordinary move belong to a corner cut.
         if (wire.isAutomatic && !_index.connected(a, b)) return false;
-        (added[a] ??= []).add(b);
-        (added[b] ??= []).add(a);
+        connect(a, b);
       } else if (placement != null && (a ?? b) != null) {
         final pin = a == null ? wire.from : wire.to;
         if (pin is! TerminalRef || pin.deviceId != placement.id) continue;
@@ -198,6 +203,7 @@ class PreviewNets {
         final other = (a ?? b)!;
         final first = through.putIfAbsent(terminal, () => other);
         if (!_index.connected(first, other)) return false;
+        connect(first, other);
       }
     }
 

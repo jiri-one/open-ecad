@@ -119,6 +119,44 @@ Device block(
   ),
 );
 
+EcadProject blockedAttachmentProject() => syntheticProject(
+  id: 'p',
+  name: 'Wiring',
+  pages: [
+    Sheet(
+      id: 's',
+      name: 'Wiring',
+      number: '1',
+      showFrame: false,
+      devices: [
+        block('a', const Vec2(120, 240), PortSide.right),
+        block('b', const Vec2(480, 240), PortSide.left),
+        syntheticDevice(
+          id: 'f',
+          kind: DeviceKind.fuse,
+          position: const Vec2(300, 450),
+          rotation: 270,
+        ),
+        block('d', const Vec2(850, 600), PortSide.left),
+        block('wall', const Vec2(700, 600), PortSide.top),
+      ],
+      wires: [
+        Wire(
+          id: 'run',
+          from: const TerminalRef(deviceId: 'a', portId: 'port'),
+          to: const TerminalRef(deviceId: 'b', portId: 'port'),
+        ),
+        Wire(
+          id: 'attached',
+          from: const TerminalRef(deviceId: 'f', portId: 'out'),
+          to: const TerminalRef(deviceId: 'd', portId: 'port'),
+          waypoints: const [Vec2(600, 450), Vec2(700, 600)],
+        ),
+      ],
+    ),
+  ],
+);
+
 ({Sheet sheet, Map<String, Vec2> positions}) movingCornerCrossing({
   required bool created,
 }) {

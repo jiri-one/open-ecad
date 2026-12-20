@@ -354,10 +354,9 @@ class WireInsertion {
         final old = prior[wire.id];
         if (old == null) continue;
         if (routing.route(wire).conflict case final point?) {
-          if (wire.from.ownerId == device.id ||
-              wire.to.ownerId == device.id ||
-              _routing.route(old).conflict == null)
+          if (!canKeepRouteConflict(_routing, old, movedIntoWire: device.id)) {
             throw noRouteAt(point);
+          }
         }
       }
     }

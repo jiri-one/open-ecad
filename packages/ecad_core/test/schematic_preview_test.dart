@@ -37,6 +37,48 @@ void _sameRoutes(SchematicPreview preview, Sheet committed) {
 }
 
 void main() {
+  for (final shared in [true, false]) {
+    test('a replacement path needs a common terminal, shared $shared', () {
+      final before = project(sheet(row(y: 240, end: 480)));
+      final device = block('tap', const Vec2(300, 240), PortSide.left).copyWith(
+        symbol: PortBlockSpec(
+          width: 20,
+          height: 20,
+          ports: [
+            for (final side in [PortSide.left, PortSide.right, PortSide.top])
+              BlockPort(
+                id: side.name,
+                side: side,
+                fraction: .5,
+                terminalId: shared ? 'through' : side.name,
+              ),
+          ],
+        ),
+      );
+      final local = MovePreview.place(before.pages.single, device);
+      final full = SchematicPreview(before, 'sheet', _place(device));
+      expect(local.removed.single.joins(a, b), isTrue);
+      expect(local.added, hasLength(2));
+      expect(local.problem, isNull);
+      expect(local.unverified, isFalse);
+      expect(full.problem?.code, shared ? null : 'net_split');
+      expect(
+        PreviewNets(before).accepts(local, placement: device),
+        full.state == PreviewState.proposed,
+      );
+      final engine = ProjectEngine(before);
+      if (shared) {
+        full.commit(engine);
+        expect(engine.project.revision, before.revision + 1);
+        expect(AutoConnect.wires(engine.project.pages.single), hasLength(2));
+        expect(connected(engine.project, a, b), isTrue);
+      } else {
+        expect(() => full.commit(engine), failsWith('net_split'));
+        expect(engine.canUndo, isFalse);
+      }
+    });
+  }
+
   test(
     'local placement reaches a distant free pin and preserves an unrelated route',
     () {
