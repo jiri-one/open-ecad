@@ -27,6 +27,7 @@ typedef ProjectFinding =
     ({
       FindingKey key,
       DiagnosticSeverity severity,
+      CoreText text,
       String? sheetId,
       String? componentId,
       String? deviceId,
@@ -253,6 +254,7 @@ class _Keys {
         position: anchored ? null : d.position,
       ),
       severity: d.severity,
+      text: d.text,
       sheetId: sheetId,
       componentId: componentId,
       deviceId: d.deviceId,

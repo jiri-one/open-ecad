@@ -1,0 +1,450 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
+import 'assistant_actions.dart';
+import 'engine.dart';
+import 'findings.dart';
+import 'mcp/schemas.dart';
+import 'model.dart';
+import 'project_queries.dart';
+import 'resolver.dart';
+import 'routing.dart';
+import 'sheet_routing.dart';
+import 'validation.dart';
+
+class ProjectReadTools {
+  ProjectReadTools(this.project);
+
+  final EcadProject project;
+  late final Json identity = Map.unmodifiable({
+    'documentId': project.id,
+    'sessionId': newId('session'),
+    'revision': project.revision,
+  });
+
+  // A structurally invalid file must still be inspectable with validate.
+  late final _resolver = ProjectResolver(ProjectEngine(project).project);
+  late final _queries = ProjectQueries(project);
+  late final _diagnostics = validateProject(project);
+
+  Json call(String name, [Object? arguments = const <String, Object>{}]) {
+    final tool = tools[name];
+    if (tool == null) {
+      throw EcadException(Msg.unknownTool(name), code: 'unknown_tool');
+    }
+    final args = tool.input.decode(arguments, Msg.schemaToolInput(tool.name));
+    requireRevision(project, args['baseRevision'] as int?);
+    int sum(int Function(Sheet) count) =>
+        project.pages.fold(0, (total, sheet) => total + count(sheet));
+    if (tool.name == 'project_info') {
+      return {
+        ...identity,
+        'name': project.name,
+        'counts': {
+          'sheets': project.pages.length,
+          'components': project.components.length,
+          'devices': sum((s) => s.devices.length),
+          'continuations': sum((s) => s.continuations.length),
+          'corners': sum((s) => s.corners.length),
+          'manualWires': sum((s) => s.wires.length),
+        },
+      };
+    }
+
+    final offset = args['offset'] as int;
+    final limit = args['limit'] as int;
+    final result = <String, Object?>{
+      ...identity,
+      'offset': offset,
+      'limit': limit,
+    };
+    final sheetId = args['sheetId'] as String?;
+    final sheet = sheetId == null ? null : _resolver.requireSheet(sheetId);
+    final window = QueryWindow(offset: offset, limit: limit);
+    Json page<T>(QueryPage<T> source, Json Function(T) encode) {
+      final items = <Json>[];
+      // MCP also sends an escaped text copy of the structured result.
+      var remaining = 256 * 1024;
+      var next = source.nextOffset;
+      for (final item in source.items) {
+        final row = encode(item);
+        if ((remaining -= utf8.encode(jsonEncode(row)).length) < 0) {
+          if (items.isEmpty) {
+            throw const EcadException(
+              Msg.resultSizeLimit,
+              code: 'limit_exceeded',
+            );
+          }
+          next = offset + items.length;
+          break;
+        }
+        items.add(row);
+      }
+      return {...result, 'items': items, if (next != null) 'nextOffset': next};
+    }
+
+    final componentId = args['componentId'] as String?;
+    final terminalId = args['terminalId'] as String?;
+    final netId = args['netId'] as String?;
+    final represented = args['represented'] as bool?;
+    final Iterable<Json> rows;
+    switch (tool.name) {
+      case 'list_sheets':
+        rows = project.pages.map(
+          (s) => {
+            'id': s.id,
+            'name': s.name,
+            'number': s.number,
+            'designation': fullPageDesignation(s),
+            'type': s.type.name,
+            'width': s.width,
+            'height': s.height,
+            'devices': s.devices.length,
+            'continuations': s.continuations.length,
+            'corners': s.corners.length,
+            'manualWires': s.wires.length,
+          },
+        );
+      case 'get_sheet':
+        result['sheetId'] = sheet!.id;
+        rows = _items(sheet);
+      case 'list_ports':
+        rows = _ports(sheet == null ? project.pages : [sheet]);
+      case 'get_net':
+        final endpoint =
+            args['endpoint'] as WireEndpoint? ??
+            _resolver.endpointByDesignation(
+              sheet?.id,
+              args['designation'] as String,
+              forNet: true,
+            );
+        final index = ConnectivityIndex.build(_resolver.project);
+        final node = index.portNodes[endpoint];
+        if (node == null ||
+            (sheet != null &&
+                !SheetRouting(sheet).ports.containsKey(endpoint))) {
+          throw const EcadException(
+            Msg.invalidWiringEndpoint,
+            code: 'invalid_port',
+          );
+        }
+        rows = _ports(project.pages, net: index.net(node));
+      case 'list_findings':
+        return page(
+          _queries.findings(
+            sheetId: sheetId,
+            code: args['code'] as String?,
+            severity: args['severity'] as DiagnosticSeverity?,
+            window: window,
+          ),
+          _finding,
+        );
+      case 'list_components':
+        return page(
+          _queries.components(
+            componentId: componentId,
+            designation: args['designation'] as String?,
+            stripId: args['stripId'] as String?,
+            terminalNumber: args['terminalNumber'] as String?,
+            articleId: args['articleId'] as String?,
+            rowKey: args['rowKey'] as String?,
+            represented: represented,
+            window: window,
+          ),
+          (r) => {
+            'componentId': r.componentId,
+            'designation': r.designation,
+            if (r.stripId != null) 'stripId': r.stripId,
+            if (r.terminalNumber != null) 'terminalNumber': r.terminalNumber,
+            if (r.articleId != null) 'articleId': r.articleId,
+            'rowKey': r.rowKey,
+            'kind': r.kind.name,
+            'usage': r.usage.name,
+            'quantity': r.quantity.toJson(),
+            'procurement': r.procurement.toJson(),
+            'occurrences': r.occurrences,
+            'mountingViews': r.mountingViews,
+            if (r.placementId != null) 'placementId': r.placementId,
+          },
+        );
+      case 'list_bom_items':
+        return page(
+          _queries.bomItems(represented: represented, window: window),
+          (r) => {
+            'rowKey': r.rowKey,
+            if (r.articleId != null) 'articleId': r.articleId,
+            'unit': r.unit.name,
+            'knownBaseUnits': r.knownBaseUnits,
+            'unknownQuantities': r.unknownQuantities,
+            'components': r.components,
+            'represented': r.represented,
+          },
+        );
+      case 'list_articles':
+        return page(
+          _queries.articles(
+            assigned: args['assigned'] as bool?,
+            window: window,
+          ),
+          (r) => {
+            'articleId': r.articleId,
+            if (r.rowKey != null) 'rowKey': r.rowKey,
+            'components': r.components,
+          },
+        );
+      case 'list_occurrences':
+        return page(
+          _queries.occurrences(
+            componentId!,
+            exceptDeviceId: args['exceptDeviceId'] as String?,
+            window: window,
+          ),
+          _occurrence,
+        );
+      case 'list_cross_references':
+        return page(
+          _queries.crossReferences(args['deviceId'] as String, window: window),
+          _occurrence,
+        );
+      case 'list_mounting':
+        return page(
+          _queries.mounting(componentId!, window: window),
+          (r) => {
+            'componentId': r.componentId,
+            'layoutId': r.layoutId,
+            if (r.placementId != null) 'placementId': r.placementId,
+            if (r.centerMm != null) 'centerMm': r.centerMm!.toJson(),
+            if (r.rotation != null) 'rotation': r.rotation,
+            if (r.sheetId != null) 'sheetId': r.sheetId,
+          },
+        );
+      case 'list_terminals':
+        return page(
+          _queries.terminals(componentId!, window: window),
+          _terminal,
+        );
+      case 'list_wiring_ports':
+        return page(
+          _queries.ports(componentId!, terminalId: terminalId, window: window),
+          (r) => {
+            'componentId': r.componentId,
+            'terminalId': r.terminalId,
+            'sheetId': r.sheetId,
+            'endpoint': r.ref.toJson(),
+            'label': r.label,
+            'wired': r.wired,
+          },
+        );
+      case 'list_net_terminals':
+        return page(
+          _queries.netTerminals(
+            netId!,
+            exceptTerminalId: args['exceptTerminalId'] as String?,
+            window: window,
+          ),
+          _terminal,
+        );
+      case 'list_net_wires':
+        return page(
+          _queries.netWires(netId!, terminalId: terminalId, window: window),
+          (r) => {
+            'netId': r.netId,
+            'sheetId': r.sheetId,
+            'wireId': r.wireId,
+            'from': r.from.toJson(),
+            'to': r.to.toJson(),
+            'fromNode': _node(r.fromNode),
+            'toNode': _node(r.toNode),
+            'automatic': r.automatic,
+          },
+        );
+      case 'list_continuations':
+        return page(
+          _queries.continuations(
+            linkId: args['linkId'] as String?,
+            fromMarkerId: args['fromMarkerId'] as String?,
+            window: window,
+          ),
+          (r) => {
+            'linkId': r.linkId,
+            'sheetId': r.sheetId,
+            'markerId': r.markerId,
+            'position': r.position.toJson(),
+            'glyph': r.glyph.name,
+            'wired': r.wired,
+            if (r.netId != null) 'netId': r.netId,
+          },
+        );
+      case 'validate':
+        result['valid'] =
+            !_diagnostics.any((d) => d.severity == DiagnosticSeverity.error);
+        rows = _diagnostics.map((d) => d.toJson());
+      case 'describe_actions':
+        result['maxActions'] = AssistantActions.maxActions;
+        result['maxCommands'] = AssistantActions.maxCommands;
+        rows = AssistantActions.schemas.entries.map(
+          (entry) => {
+            'op': entry.key,
+            'standalone': AssistantActions.standalone.contains(entry.key),
+            'schema': entry.value,
+          },
+        );
+      default:
+        throw EcadException(Msg.unknownTool(tool.name), code: 'unknown_tool');
+    }
+    return page(QueryPage.fromRows(project, window, rows), (row) => row);
+  }
+
+  Iterable<Json> _items(Sheet sheet) sync* {
+    for (final d in sheet.devices) {
+      yield {
+        'type': 'device',
+        'id': d.id,
+        'componentId': d.componentId,
+        'functionId': d.functionId,
+        'designation': _resolver.fullDesignation(
+          _resolver.components[d.componentId]!,
+        ),
+        'kind': d.kind?.name ?? 'portBlock',
+        'mode': d.mode.name,
+        'position': d.position.toJson(),
+        'rotation': d.rotation,
+      };
+    }
+    for (final m in sheet.continuations) {
+      yield {
+        'type': 'continuation',
+        ...m.toJson(),
+        'label': _resolver.links[m.linkId]!.label,
+      };
+    }
+    for (final c in sheet.corners) {
+      yield {'type': 'corner', ...c.toJson()};
+    }
+    final routing = SheetRouting(sheet);
+    for (final w in _resolver.wires(sheet)) {
+      final route = routing.route(w);
+      yield {
+        'type': 'wire',
+        ...w.toJson(),
+        'automatic': w.isAutomatic,
+        'route': [for (final p in route.points) p.toJson()],
+        if (route.conflict case final conflict?) 'conflict': conflict.toJson(),
+      };
+    }
+  }
+
+  Iterable<Json> _ports(
+    Iterable<Sheet> sheets, {
+    Set<ElectricalNode>? net,
+  }) sync* {
+    for (final sheet in sheets) {
+      Json port(
+        WireEndpoint ref,
+        WireTerminal geometry, {
+        bool connectable = true,
+      }) => {
+        'sheetId': sheet.id,
+        'endpoint': ref.toJson(),
+        'position': geometry.point.toJson(),
+        'direction': geometry.direction.toJson(),
+        'connectable': connectable,
+      };
+      for (final device in sheet.devices) {
+        final designation = _resolver.fullDesignation(
+          _resolver.components[device.componentId]!,
+        );
+        for (final p in _resolver.ports(device)) {
+          if (net != null && (!p.connectable || !net.contains(p.node)))
+            continue;
+          yield {
+            ...port(p.ref, p.geometry, connectable: p.connectable),
+            'componentId': device.componentId,
+            'terminalId': p.node.terminalId,
+            'label': p.label,
+            'designation': '$designation:${p.label}',
+            'signal': p.signal,
+          };
+        }
+      }
+      final routing = SheetRouting(sheet);
+      for (final marker in sheet.continuations) {
+        if (net != null && !net.contains(ElectricalNode.link(marker.linkId)))
+          continue;
+        final ref = ContinuationRef(markerId: marker.id);
+        yield {
+          ...port(ref, routing.ports[ref]!),
+          'linkId': marker.linkId,
+          'designation': _resolver.links[marker.linkId]!.label,
+        };
+      }
+      for (final corner in sheet.corners) {
+        if (net != null && !net.contains(ElectricalNode.corner(corner.id)))
+          continue;
+        for (final id in ConnectionCorner.portIds) {
+          final ref = CornerRef(cornerId: corner.id, portId: id);
+          yield port(ref, routing.ports[ref]!);
+        }
+      }
+    }
+  }
+}
+
+Json _occurrence(SchematicOccurrence r) => {
+  'sheetId': r.sheetId,
+  'componentId': r.componentId,
+  'deviceId': r.deviceId,
+  'functionId': r.functionId,
+  'position': r.position.toJson(),
+  'mode': r.mode.name,
+  'isMain': r.isMain,
+};
+
+Json _terminal(TerminalConnection r) => {
+  'componentId': r.componentId,
+  'terminalId': r.terminalId,
+  'designation': r.designation,
+  if (r.netId != null) 'netId': r.netId,
+};
+
+Json _node(ElectricalNode n) => {
+  if (n.componentId != null) 'componentId': n.componentId,
+  if (n.terminalId != null) 'terminalId': n.terminalId,
+  if (n.linkId != null) 'linkId': n.linkId,
+  if (n.cornerId != null) 'cornerId': n.cornerId,
+};
+
+Json _end(FindingEndpoint e) => {
+  'ref': e.ref.toJson(),
+  if (e.node != null) 'node': _node(e.node!),
+};
+
+Json _finding(ProjectFinding f) {
+  final k = f.key;
+  return {
+    'key': {
+      'code': k.code,
+      if (k.sheetId != null) 'sheetId': k.sheetId,
+      if (k.position != null) 'position': k.position!.toJson(),
+      if (k.componentId != null) 'componentId': k.componentId,
+      if (k.terminalId != null) 'terminalId': k.terminalId,
+      if (k.deviceId != null) 'deviceId': k.deviceId,
+      if (k.wireId != null) 'wireId': k.wireId,
+      if (k.ends case final ends?) 'ends': [_end(ends.$1), _end(ends.$2)],
+      if (k.markerId != null) 'markerId': k.markerId,
+      if (k.linkId != null) 'linkId': k.linkId,
+      if (k.articleId != null) 'articleId': k.articleId,
+      if (k.graphicId != null) 'graphicId': k.graphicId,
+      if (k.layoutId != null) 'layoutId': k.layoutId,
+      if (k.relatedId != null) 'relatedId': k.relatedId,
+    },
+    'code': k.code,
+    'severity': f.severity.name,
+    'message': f.text.render(),
+    if (f.sheetId != null) 'sheetId': f.sheetId,
+    if (f.position != null) 'position': f.position!.toJson(),
+    if (f.componentId != null) 'componentId': f.componentId,
+    if (f.deviceId != null) 'deviceId': f.deviceId,
+    if (f.wireId != null) 'wireId': f.wireId,
+  };
+}

@@ -762,36 +762,7 @@ void main() {
   });
 
   test('dense surfaces fail explicitly before exhausting memory', () {
-    final count = sqrt(2 * ProjectFindings.maxOverlapPairs).ceil() + 1;
-    final project = EcadProject(
-      id: 'p',
-      name: 'Plate',
-      pages: [Sheet(id: 's', name: 'Sheet', number: '1')],
-      components: [
-        for (var i = 0; i < count; i++)
-          Component(
-            id: 'c$i',
-            designation: '-Q$i',
-            mountingSizeOverrideMm: const DimensionsMm(width: 8, height: 8),
-          ),
-      ],
-      mountingLayouts: [
-        MountingLayout(
-          id: 'plate',
-          name: 'Plate',
-          widthMm: 20,
-          heightMm: 20,
-          placements: [
-            for (var i = 0; i < count; i++)
-              MountingPlacement(
-                id: 'b$i',
-                componentId: 'c$i',
-                centerMm: const Vec2(10, 10),
-              ),
-          ],
-        ),
-      ],
-    );
+    final project = denseMountingProject();
     final invalid = project.copyWith(name: '');
     _expectIncomparable(
       project,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import '../input_fields.dart';
 import '../model.dart';
+import '../validation.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -18,6 +19,22 @@ const _integer = {
   'maximum': ProjectLimits.maxRevision,
 };
 const _bool = {'type': 'boolean'};
+final _flag = InputField(_bool, (key, value) {
+  if (value is bool) return value;
+  throw EcadException(Msg.booleanExpected(key), code: 'invalid_schema');
+});
+final _designation = InputField.text(4096, forbidden: RegExp(r'\u0000'));
+
+Json _enum(List<Enum> values) => {
+  'enum': [for (final v in values) v.name],
+};
+
+final _severity = InputField(_enum(DiagnosticSeverity.values), (key, value) {
+  for (final severity in DiagnosticSeverity.values) {
+    if (severity.name == value) return severity;
+  }
+  throw EcadException(Msg.invalidValueFor(key), code: 'invalid_schema');
+});
 
 Json _object(Json required, [Json optional = const {}]) => {
   'type': 'object',
@@ -118,10 +135,10 @@ final _port = _object(
 
 final _diagnostic = _object(
   {
-    'severity': {
-      'enum': ['info', 'warning', 'error'],
-    },
+    'severity': _severity.schema,
     'code': _string,
+    'messageKey': _string,
+    'parameters': {'type': 'object'},
     'message': _string,
   },
   {
@@ -135,6 +152,80 @@ final _diagnostic = _object(
     'articleId': _string,
     'markerId': _string,
     'layoutId': _string,
+  },
+);
+
+final _node = {
+  'oneOf': [
+    _object({'componentId': _id, 'terminalId': _id}),
+    _object({'linkId': _id}),
+    _object({'cornerId': _id}),
+  ],
+};
+final _location = {
+  'sheetId': _id,
+  'position': _point,
+  'componentId': _id,
+  'deviceId': _id,
+  'wireId': _string,
+};
+final _findingKey = _object(
+  {'code': _string},
+  {
+    ..._location,
+    'terminalId': _id,
+    'ends': {
+      'type': 'array',
+      'minItems': 2,
+      'maxItems': 2,
+      'items': _object({'ref': _endpoint}, {'node': _node}),
+    },
+    'markerId': _id,
+    'linkId': _id,
+    'articleId': _id,
+    'graphicId': _id,
+    'layoutId': _id,
+    'relatedId': _id,
+  },
+);
+final _occurrence = _object({
+  'sheetId': _id,
+  'componentId': _id,
+  'deviceId': _id,
+  'functionId': _id,
+  'position': _point,
+  'mode': _enum(OccurrenceMode.values),
+  'isMain': _bool,
+});
+final _terminal = _object(
+  {'componentId': _id, 'terminalId': _id, 'designation': _string},
+  {'netId': _id},
+);
+final _component = _object(
+  {
+    'componentId': _id,
+    'designation': _string,
+    'rowKey': _string,
+    'kind': _enum(ComponentKind.values),
+    'usage': _enum(ComponentUsage.values),
+    'quantity': _object({
+      'unit': _enum(QuantityUnit.values),
+      'amount': {
+        'type': ['string', 'null'],
+      },
+    }),
+    'procurement': _object(
+      {'source': _enum(ProcurementSource.values)},
+      {'includedInComponentId': _id},
+    ),
+    'occurrences': _integer,
+    'mountingViews': _integer,
+  },
+  {
+    'articleId': _id,
+    'stripId': _id,
+    'terminalNumber': _string,
+    'placementId': _id,
   },
 );
 
@@ -248,10 +339,150 @@ final tools = {
       optional: {
         'sheetId': _lookupId,
         'endpoint': _endpointInput,
-        'designation': InputField.text(4096, forbidden: RegExp(r'\u0000')),
+        'designation': _designation,
       },
       alternatives: ['endpoint', 'designation'],
       item: _port,
+    ),
+    Tool(
+      'list_findings',
+      'List current findings on a structurally valid project. Filters combine. Compare the structured key across revisions, preserving duplicates. Location fields may change independently. Use validate for structural errors.',
+      optional: {
+        'sheetId': _lookupId,
+        'code': _lookupId,
+        'severity': _severity,
+      },
+      item: _object({
+        'key': _findingKey,
+        'code': _string,
+        'severity': _severity.schema,
+        'message': _string,
+      }, _location),
+    ),
+    Tool(
+      'list_components',
+      'Find components by full designation, strip and terminal number, article or BOM row. represented selects components with or without a drawing or mounting view. Use componentId for further lookups.',
+      optional: {
+        'componentId': _lookupId,
+        'designation': _designation,
+        'stripId': _lookupId,
+        'terminalNumber': InputField.text(64, forbidden: RegExp(r'\u0000')),
+        'articleId': _lookupId,
+        'rowKey': InputField.text(160, forbidden: RegExp(r'\u0000')),
+        'represented': _flag,
+      },
+      item: _component,
+    ),
+    Tool(
+      'list_bom_items',
+      'List bill of materials rows. knownBaseUnits counts pieces or millimetres. Filter on whether any component is represented. Pass rowKey to list_components.',
+      optional: {'represented': _flag},
+      item: _object(
+        {
+          'rowKey': _string,
+          'unit': _enum(QuantityUnit.values),
+          'knownBaseUnits': _integer,
+          'unknownQuantities': _integer,
+          'components': _integer,
+          'represented': _integer,
+        },
+        {'articleId': _id},
+      ),
+    ),
+    Tool(
+      'list_articles',
+      'List catalogue articles and component counts. Set assigned to false to find unused articles.',
+      optional: {'assigned': _flag},
+      item: _object(
+        {'articleId': _id, 'components': _integer},
+        {'rowKey': _string},
+      ),
+    ),
+    Tool(
+      'list_occurrences',
+      'List schematic occurrences of a component, including reference symbols. Optionally omit one device.',
+      required: {'componentId': _lookupId},
+      optional: {'exceptDeviceId': _lookupId},
+      item: _occurrence,
+    ),
+    Tool(
+      'list_cross_references',
+      'List the other schematic occurrences of the same component as this device.',
+      required: {'deviceId': _lookupId},
+      item: _occurrence,
+    ),
+    Tool(
+      'list_mounting',
+      'List mounting layouts and views for a component. A placement may have no visible sheet. Centers are in millimetres and rotations in degrees.',
+      required: {'componentId': _lookupId},
+      item: _object(
+        {'componentId': _id, 'layoutId': _id},
+        {
+          'placementId': _id,
+          'centerMm': _point,
+          'rotation': _number,
+          'sheetId': _id,
+        },
+      ),
+    ),
+    Tool(
+      'list_terminals',
+      'List physical terminals of a component. Wired terminals have a netId for list_net_terminals and list_net_wires in this snapshot.',
+      required: {'componentId': _lookupId},
+      item: _terminal,
+    ),
+    Tool(
+      'list_wiring_ports',
+      'List connectable symbol ports for a component or one of its terminals. wired describes the individual port. Pass endpoint to get_net.',
+      required: {'componentId': _lookupId},
+      optional: {'terminalId': _lookupId},
+      item: _object({
+        'componentId': _id,
+        'terminalId': _id,
+        'sheetId': _id,
+        'endpoint': _endpoint,
+        'label': _string,
+        'wired': _bool,
+      }),
+    ),
+    Tool(
+      'list_net_terminals',
+      'List physical terminals on a net across sheets. Use exceptTerminalId to omit the starting terminal.',
+      required: {'netId': _lookupId},
+      optional: {'exceptTerminalId': _lookupId},
+      item: _terminal,
+    ),
+    Tool(
+      'list_net_wires',
+      'List manual and automatic wires on a net with endpoints and electrical nodes. terminalId restricts the result to wires directly touching that terminal.',
+      required: {'netId': _lookupId},
+      optional: {'terminalId': _lookupId},
+      item: _object({
+        'netId': _id,
+        'sheetId': _id,
+        'wireId': _string,
+        'from': _endpoint,
+        'to': _endpoint,
+        'fromNode': _node,
+        'toNode': _node,
+        'automatic': _bool,
+      }),
+    ),
+    Tool(
+      'list_continuations',
+      'List continuation markers, optionally for one link. fromMarkerId finds other markers on the same link. wired is local to the marker.',
+      optional: {'linkId': _lookupId, 'fromMarkerId': _lookupId},
+      item: _object(
+        {
+          'linkId': _id,
+          'sheetId': _id,
+          'markerId': _id,
+          'position': _point,
+          'glyph': _enum(ContinuationGlyph.values),
+          'wired': _bool,
+        },
+        {'netId': _id},
+      ),
     ),
     Tool(
       'validate',

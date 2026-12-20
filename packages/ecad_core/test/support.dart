@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:math';
+
 import 'package:ecad_core/ecad_core.dart';
 
 EcadProject terminalProject(
@@ -216,5 +218,38 @@ EcadProject blockedAttachmentProject() => syntheticProject(
       ],
     ),
     positions: {for (final c in corners) c.id: c.position + delta},
+  );
+}
+
+EcadProject denseMountingProject() {
+  final count = sqrt(2 * ProjectFindings.maxOverlapPairs).ceil() + 1;
+  return EcadProject(
+    id: 'p',
+    name: 'Plate',
+    pages: [Sheet(id: 's', name: 'Sheet', number: '1')],
+    components: [
+      for (var i = 0; i < count; i++)
+        Component(
+          id: 'c$i',
+          designation: '-Q$i',
+          mountingSizeOverrideMm: const DimensionsMm(width: 8, height: 8),
+        ),
+    ],
+    mountingLayouts: [
+      MountingLayout(
+        id: 'plate',
+        name: 'Plate',
+        widthMm: 20,
+        heightMm: 20,
+        placements: [
+          for (var i = 0; i < count; i++)
+            MountingPlacement(
+              id: 'b$i',
+              componentId: 'c$i',
+              centerMm: const Vec2(10, 10),
+            ),
+        ],
+      ),
+    ],
   );
 }

@@ -8,7 +8,7 @@ import 'dart:typed_data';
 
 import '../model.dart';
 import 'protocol.dart';
-import 'queries.dart';
+import '../read_tools.dart';
 import 'schemas.dart';
 
 const _maxRequest = 64 * 1024;
@@ -41,7 +41,7 @@ Future<void> _worker((SendPort, _Loader, String) start) async {
   Languages.current = language;
   final McpProtocol protocol;
   try {
-    protocol = McpProtocol(ProjectQueries(await load()));
+    protocol = McpProtocol(ProjectReadTools(await load()));
   } on Object catch (error) {
     ready.send(error);
     return;

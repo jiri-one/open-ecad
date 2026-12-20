@@ -969,6 +969,14 @@
     }
   },
   "invalidWiringEndpoint": "Unknown or non-wiring endpoint.",
+  "tooManyOverlaps": "Too many overlapping component pairs on mounting layout {layoutId}.",
+  "@tooManyOverlaps": {
+    "placeholders": {
+      "layoutId": {
+        "type": "String"
+      }
+    }
+  },
   "resultSizeLimit": "Result item exceeds the size limit.",
   "responseSizeLimit": "Response exceeds 1 MiB.",
   "invalidMcpMetadata": "Invalid MCP request metadata.",
