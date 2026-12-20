@@ -120,40 +120,49 @@ class SheetOrganizer {
         if (p.locked) referenceKey(fullPageDesignation(p)),
     };
     final counters = <(String, String, String), int>{};
-    final stems = <(String, String, String, String), String>{};
+    final numbers = <String, String>{};
     final suffix = RegExp(r'^([0-9]+)(\.[a-zA-Z0-9]+)$');
+    final families =
+        <(String, String, String, String), List<(Sheet, String)>>{};
+    for (final page in project.pages) {
+      if (page.locked) continue;
+      final local = tree.localNumber(page);
+      final match = subpages ? suffix.firstMatch(local) : null;
+      final key = (
+        page.sectionId,
+        page.structure.key,
+        referenceKey(page.documentCode),
+        match?[1] ?? local,
+      );
+      (families[key] ??= []).add((page, match?[2] ?? ''));
+    }
+    // A subpage can appear first, and a locked label can block any family member.
+    for (final entry in families.entries) {
+      final (section, structure, code, _) = entry.key;
+      final group = (
+        section,
+        perStructure ? structure : '',
+        perStructure ? code : '',
+      );
+      final prefix = target.prefix(section);
+      int next;
+      do {
+        next = counters.update(group, (v) => v + step, ifAbsent: () => start);
+      } while (entry.value.any(
+        (member) => locked.contains(
+          referenceKey(
+            fullPageDesignation(member.$1, number: '$prefix$next${member.$2}'),
+          ),
+        ),
+      ));
+      for (final (page, suffix) in entry.value) {
+        numbers[page.id] = '$next$suffix';
+      }
+    }
     return _plan(
       result,
       separator: separator,
-      number: (page, local) {
-        final group = (
-          page.sectionId,
-          perStructure ? page.structure.key : '',
-          perStructure ? referenceKey(page.documentCode) : '',
-        );
-        final match = subpages ? suffix.firstMatch(local) : null;
-        final stem = match?[1] ?? local;
-        final key = (group.$1, group.$2, group.$3, stem);
-        final previous = stems[key];
-        if (previous != null && match != null) return '$previous${match[2]}';
-        String next, localNumber;
-        do {
-          next =
-              counters
-                  .update(group, (v) => v + step, ifAbsent: () => start)
-                  .toString();
-          localNumber = match == null ? next : '$next${match[2]}';
-        } while (locked.contains(
-          referenceKey(
-            fullPageDesignation(
-              page,
-              number: target.prefix(page.sectionId) + localNumber,
-            ),
-          ),
-        ));
-        stems[key] = next;
-        return localNumber;
-      },
+      number: (page, _) => numbers[page.id]!,
     );
   }
 

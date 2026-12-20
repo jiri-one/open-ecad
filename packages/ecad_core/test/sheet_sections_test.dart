@@ -262,4 +262,54 @@ void main() {
     apply(organizer().renumber());
     expect(numbers(engine.project), ['2', '1', '3']);
   });
+
+  test('a subpage before its parent reserves one number for the family', () {
+    engine = ProjectEngine(
+      book().copyWith(
+        pages: [
+          page('child', '5.a'),
+          page('other', '8'),
+          page('parent', '5'),
+          page('numeric', '5.1'),
+          page(
+            'different',
+            '5',
+          ).copyWith(structure: StructureContext(functionPath: ['A2'])),
+        ],
+      ),
+    );
+    apply(organizer().renumber(start: 10, step: 10));
+    expect(numbers(engine.project), ['10.a', '20', '10', '10.1', '30']);
+    engine.execute([SetSheetLocked('other', true)]);
+    apply(organizer().renumber(start: 20, step: 10));
+    expect(numbers(engine.project), ['30.a', '20', '30', '30.1', '40']);
+  });
+
+  test('project templates unlock changed section labels like the editor', () {
+    engine = ProjectEngine(
+      book().copyWith(
+        pages: [
+          page('first', '1.1', 's').copyWith(locked: true),
+          page('second', '1.2', 's').copyWith(locked: true),
+          page('third', '1.3', 's'),
+          page('reserved', '3.4'),
+        ],
+      ),
+    );
+    apply(
+      organizer().setSection(
+        const SheetSection(id: 's', name: 'Supply', number: '3'),
+      ),
+    );
+    final original = engine.project;
+    final template = ProjectTemplates.capture(original, 'Book');
+    engine.execute([SetSheetLocked('first', false)]);
+    engine.execute([SetSheetLocked('second', false)]);
+    expect(numbers(template), numbers(engine.project));
+    expect(numbers(template), ['3.4', '3.5', '3.6', '3.3']);
+    expect(template.pages.any((page) => page.locked), isFalse);
+    expect(numbers(original), ['3.4', '1.1', '1.2', '3.3']);
+    expect(original.sheetById('first')!.locked, isTrue);
+    requireValidProject(ProjectTemplates.instantiate(template, 'New'));
+  });
 }

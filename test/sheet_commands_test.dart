@@ -234,6 +234,32 @@ void main() {
   );
 
   test(
+    'a locked view protects its shared mounting layout and both history stacks',
+    () {
+      final app = open(DemoProject.create())..setSheet('sheet_mounting');
+      final id = app.activeSheetId;
+      expect(app.duplicateSheet(), isTrue);
+      final copy = app.activeSheetId;
+      app.toggleSheetLock(id);
+      app.renameSheet('Spare');
+      app.undo();
+      app.setSheet(copy);
+      final original = app.project;
+      final undo = app.undoHistory.length, redo = app.redoHistory.length;
+      expect(redo, greaterThan(0));
+      final placement = app.activeLayout!.placements.single.copyWith(
+        centerMm: const Vec2(90, 75),
+      );
+      expect(app.updatePlacement(placement), isFalse);
+      expect(app.project, same(original));
+      expect(app.undoHistory, hasLength(undo));
+      expect(app.redoHistory, hasLength(redo));
+      app.toggleSheetLock(id);
+      expect(app.updatePlacement(placement), isTrue);
+      expect(app.activeLayout!.placements.single.centerMm, placement.centerMm);
+    },
+  );
+  test(
     'locked sheets keep their content and can only be unlocked separately',
     () {
       final app = open(DemoProject.create());

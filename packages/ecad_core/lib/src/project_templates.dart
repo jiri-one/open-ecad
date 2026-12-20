@@ -21,14 +21,25 @@ abstract final class ProjectTemplates {
     code: 'invalid_project_template',
   );
 
+  static List<Sheet> _unlocked(EcadProject project) {
+    if (!project.pages.any((page) => page.locked)) return project.pages;
+    final tree = SectionTree(project.sections, project.pageSeparator);
+    final pages = project.pages.toList();
+    for (final (i, page) in project.pages.indexed) {
+      if (!page.locked) continue;
+      final number = numberOnUnlock(project, page, tree: tree);
+      pages[i] = page.copyWith(locked: false, number: number);
+      if (number != page.number) project = project.copyWith(pages: pages);
+    }
+    return pages;
+  }
+
   static EcadProject capture(EcadProject project, String name) {
     final template = project.copyWith(
       id: newId('prototype'),
       name: name.trim(),
       revision: 0,
-      pages: [
-        for (final p in project.pages) p.locked ? p.copyWith(locked: false) : p,
-      ],
+      pages: _unlocked(project),
     );
     requireValidProject(template);
     parameters(template);
@@ -117,9 +128,8 @@ abstract final class ProjectTemplates {
             (date ?? DateTime.now()).toIso8601String().split('T').first,
       },
       pages: [
-        for (final p in template.pages)
+        for (final p in _unlocked(template))
           p.copyWith(
-            locked: false,
             name: fill(p.name),
             nameSource: p.nameSource,
             documentFields: fields(p.documentFields),

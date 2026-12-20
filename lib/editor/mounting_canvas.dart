@@ -613,7 +613,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
                                       }
                                       final point = mm(e.localPosition);
                                       final hit = hitTest(point);
-                                      if (hit != null) {
+                                      if (hit != null && !sheet.locked) {
                                         setState(() {
                                           moving = hit;
                                           start = point;

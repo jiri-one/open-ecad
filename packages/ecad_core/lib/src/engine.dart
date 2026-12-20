@@ -100,8 +100,16 @@ class ProjectEngine {
     _checkRevisionLimit(1);
     if (_project.pages.any((page) => page.locked)) {
       final pages = {for (final page in candidate.pages) page.id: page};
+      final layouts = candidate.mountingLayouts.toSet();
+      final changedLayouts = {
+        for (final layout in _project.mountingLayouts)
+          if (!layouts.contains(layout)) layout.id,
+      };
       for (final page in _project.pages) {
-        if (!page.locked || identical(page, pages[page.id])) continue;
+        if (!page.locked) continue;
+        if (identical(page, pages[page.id]) &&
+            !changedLayouts.contains(page.mountingView?.layoutId))
+          continue;
         if (commands case [
           SetSheetLocked(:final sheetId),
         ] when sheetId == page.id)
@@ -374,16 +382,8 @@ class _Draft {
         final draft = _sheet(command.sheetId);
         draft.locked = command.locked;
         final page = draft._sheet;
-        if (!command.locked && page.locked && page.sectionId.isNotEmpty) {
-          final prefix = SectionTree(
-            _project.sections,
-            _project.pageSeparator,
-          ).prefix(page.sectionId);
-          // A locked sheet kept its printed number while its section changed.
-          if (!page.number.startsWith(prefix) ||
-              page.number.length == prefix.length) {
-            draft.number = nextPageNumber(_project, page);
-          }
+        if (!command.locked && page.locked) {
+          draft.number = numberOnUnlock(_project, page);
         }
       case DeleteSheet():
         _sheet(command.sheetId);

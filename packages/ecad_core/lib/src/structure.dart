@@ -387,6 +387,17 @@ String _letters(int index) {
   return value;
 }
 
+String numberOnUnlock(EcadProject project, Sheet page, {SectionTree? tree}) {
+  if (page.sectionId.isEmpty) return page.number;
+  tree ??= SectionTree(project.sections, project.pageSeparator);
+  final prefix = tree.prefix(page.sectionId);
+  // A locked sheet keeps its printed number even if its section changes.
+  if (page.number.startsWith(prefix) && page.number.length > prefix.length) {
+    return page.number;
+  }
+  return nextPageNumber(project, page);
+}
+
 String nextPageNumber(
   EcadProject project,
   Sheet template, {
