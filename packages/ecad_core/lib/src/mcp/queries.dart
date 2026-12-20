@@ -25,7 +25,7 @@ class ProjectQueries {
   late final diagnostics = validateProject(project);
 
   Json call(Tool tool, Object? arguments) {
-    final args = tool.input.decode(arguments, tool.name);
+    final args = tool.input.decode(arguments, Msg.schemaToolInput(tool.name));
     requireRevision(project, args['baseRevision'] as int?);
     int sum(int Function(Sheet) count) =>
         project.pages.fold(0, (total, sheet) => total + count(sheet));

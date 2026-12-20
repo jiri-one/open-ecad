@@ -109,7 +109,7 @@ class Quantity {
   factory Quantity.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'quantity',
+      Msg.schemaQuantity,
       allowed: const {'unit', 'amount'},
     );
     if (!map.containsKey('amount') ||
@@ -130,7 +130,7 @@ sealed class SymbolSpec {
   const SymbolSpec();
   Map<String, Object?> toJson();
   factory SymbolSpec.fromJson(Object? value) {
-    final map = jsonObject(value, 'symbol');
+    final map = jsonObject(value, Msg.schemaSymbol);
     return switch (jsonString(map, 'type')) {
       'builtin' => BuiltinSymbolSpec.fromJson(value),
       'block' => PortBlockSpec.fromJson(value),
@@ -166,7 +166,7 @@ class DimensionsMm {
   factory DimensionsMm.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'DimensionsMm',
+      Msg.schemaDimensionsMm,
       allowed: const {'width', 'height', 'depth'},
     );
     return DimensionsMm(
@@ -185,7 +185,11 @@ class SizeMm {
       SizeMm(width: width ?? this.width, height: height ?? this.height);
   Map<String, Object?> toJson() => {'width': width, 'height': height};
   factory SizeMm.fromJson(Object? value) {
-    final map = jsonObject(value, 'SizeMm', allowed: const {'width', 'height'});
+    final map = jsonObject(
+      value,
+      Msg.schemaSizeMm,
+      allowed: const {'width', 'height'},
+    );
     return SizeMm(
       width: jsonNumber(map, 'width'),
       height: jsonNumber(map, 'height'),
@@ -222,7 +226,7 @@ class RectUnits {
   factory RectUnits.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'RectUnits',
+      Msg.schemaRectUnits,
       allowed: const {'x', 'y', 'width', 'height'},
     );
     return RectUnits(
@@ -301,7 +305,7 @@ class Article {
   factory Article.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'Article',
+      Msg.schemaArticle,
       allowed: const {
         'id',
         'name',
@@ -365,7 +369,7 @@ class Procurement {
   factory Procurement.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'Procurement',
+      Msg.schemaProcurement,
       allowed: const {'source', 'includedInComponentId'},
     );
     return Procurement(
@@ -404,7 +408,7 @@ class ComponentTerminal {
   factory ComponentTerminal.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'ComponentTerminal',
+      Msg.schemaComponentTerminal,
       allowed: const {'id', 'designation', 'signal'},
     );
     return ComponentTerminal(
@@ -476,7 +480,7 @@ class ComponentFunction {
   factory ComponentFunction.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'ComponentFunction',
+      Msg.schemaComponentFunction,
       allowed: const {'id', 'name', 'symbolName', 'terminalIds'},
     );
     final id = jsonString(map, 'id', max: 128);
@@ -532,7 +536,7 @@ class ElectricalModel {
   factory ElectricalModel.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'ElectricalModel',
+      Msg.schemaElectrical,
       allowed: const {'terminals', 'functions'},
     );
     return ElectricalModel(
@@ -656,7 +660,7 @@ class Component {
   factory Component.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'Component',
+      Msg.schemaComponent,
       allowed: const {
         'id',
         'kind',
@@ -734,7 +738,7 @@ class BuiltinSymbolSpec extends SymbolSpec {
   factory BuiltinSymbolSpec.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'BuiltinSymbolSpec',
+      Msg.schemaBuiltinSymbolSpec,
       allowed: const {'kind', 'bindings', 'type'},
     );
     if (map['type'] != 'builtin')
@@ -787,7 +791,7 @@ class TerminalSymbolSpec extends SymbolSpec {
   factory TerminalSymbolSpec.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'TerminalSymbolSpec',
+      Msg.schemaTerminalSymbolSpec,
       allowed: const {'type', 'terminalId', 'sides', 'hideStripLabel'},
     );
     if (map['type'] != 'terminal') {
@@ -846,7 +850,7 @@ class BlockPort {
   factory BlockPort.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'BlockPort',
+      Msg.schemaBlockPort,
       allowed: const {'id', 'terminalId', 'side', 'fraction'},
     );
     return BlockPort(
@@ -886,7 +890,7 @@ class PortBlockSpec extends SymbolSpec {
   factory PortBlockSpec.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'PortBlockSpec',
+      Msg.schemaPortBlockSpec,
       allowed: const {'width', 'height', 'ports', 'type'},
     );
     if (map['type'] != 'block')
@@ -912,7 +916,7 @@ class ContinuationLink {
   factory ContinuationLink.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'ContinuationLink',
+      Msg.schemaContinuationLink,
       allowed: const {'id', 'label'},
     );
     return ContinuationLink(
@@ -958,7 +962,7 @@ class ContinuationMarker {
   factory ContinuationMarker.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'ContinuationMarker',
+      Msg.schemaContinuationMarker,
       allowed: const {'id', 'linkId', 'position', 'direction', 'glyph'},
     );
     return ContinuationMarker(
@@ -1002,7 +1006,7 @@ class MountingPlacement {
   factory MountingPlacement.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'MountingPlacement',
+      Msg.schemaMountingPlacement,
       allowed: const {'id', 'componentId', 'centerMm', 'rotation'},
     );
     return MountingPlacement(
@@ -1058,7 +1062,7 @@ class MountingLayout {
   factory MountingLayout.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'MountingLayout',
+      Msg.schemaMountingLayout,
       allowed: const {
         'id',
         'name',
@@ -1129,7 +1133,7 @@ class MountingView {
   factory MountingView.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'MountingView',
+      Msg.schemaMountingView,
       allowed: const {
         'layoutId',
         'originMm',
@@ -1177,7 +1181,7 @@ class BomTableSpec {
   factory BomTableSpec.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'BomTableSpec',
+      Msg.schemaBomTableSpec,
       allowed: const {'kind', 'title', 'note'},
     );
     return BomTableSpec(
@@ -1239,7 +1243,7 @@ class Device {
   factory Device.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'Device',
+      Msg.schemaDevice,
       allowed: const {
         'id',
         'componentId',
@@ -1270,7 +1274,7 @@ class Device {
 }
 
 Map<String, String> jsonStringMap(Object? value, int max) {
-  final map = jsonObject(value, 'bindings');
+  final map = jsonObject(value, Msg.schemaBindings);
   if (map.length > max)
     throw const EcadException(Msg.tooManyBindings, code: 'limit_exceeded');
   return map.map(

@@ -40,7 +40,6 @@ TECHNICAL = {
     'lib/services/project_export.dart': (r'creator:', {'Open ECAD'}),
     CORE + 'demo.dart': (r'(?:manufacturer|label):', {'Demo Works', 'PE', 'SIGNAL-A'}),
     CORE + 'sheet_templates.dart': (r'\|\|', {'í', 'ř', 'ť'}),
-    CORE + 'domain.dart': (r'jsonObject\(\s*value,', {'Article', 'Component', 'Device', 'Procurement'}),
     CORE + 'iec_power.dart': (r'(?:DeviceKind.freqmeter,|unit[: =]+|\.text\([\d., ]+,)',
                               {'Hz', 'Wh', 'Ah', 'Pmax'}),
     CORE + 'assistant_actions.dart': (r'description:', {

@@ -105,7 +105,7 @@ class Vec2 {
 
   Map<String, Object?> toJson() => {'x': x, 'y': y};
   factory Vec2.fromJson(Object? value) {
-    final map = jsonObject(value, 'point', allowed: const {'x', 'y'});
+    final map = jsonObject(value, Msg.schemaPoint, allowed: const {'x', 'y'});
     return Vec2(jsonNumber(map, 'x'), jsonNumber(map, 'y'));
   }
 
@@ -123,7 +123,7 @@ sealed class WireEndpoint {
   String get ownerId;
   Map<String, Object?> toJson();
   factory WireEndpoint.fromJson(Object? value) {
-    final map = jsonObject(value, 'endpoint');
+    final map = jsonObject(value, Msg.schemaEndpoint);
     return switch (jsonString(map, 'kind')) {
       'symbol' => TerminalRef.fromJson(value),
       'continuation' => ContinuationRef.fromJson(value),
@@ -187,7 +187,7 @@ class ConnectionCorner {
   factory ConnectionCorner.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'connectionCorner',
+      Msg.schemaConnectionCorner,
       allowed: const {'id', 'position', 'orientation'},
     );
     final name = jsonString(map, 'orientation');
@@ -222,7 +222,7 @@ class CornerRef extends WireEndpoint {
   factory CornerRef.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'cornerEndpoint',
+      Msg.schemaCornerEndpoint,
       allowed: const {'kind', 'cornerId', 'portId'},
     );
     if (map['kind'] != 'corner') {
@@ -258,7 +258,7 @@ class ContinuationRef extends WireEndpoint {
   factory ContinuationRef.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'continuationEndpoint',
+      Msg.schemaContinuationEndpoint,
       allowed: const {'kind', 'markerId'},
     );
     if (map['kind'] != 'continuation')
@@ -290,7 +290,7 @@ class TerminalRef extends WireEndpoint {
   factory TerminalRef.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'terminal',
+      Msg.schemaTerminal,
       allowed: const {'kind', 'deviceId', 'portId'},
     );
     if (map['kind'] != 'symbol')
@@ -352,7 +352,7 @@ class Wire {
   factory Wire.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'wire',
+      Msg.schemaWire,
       allowed: const {'id', 'from', 'to', 'waypoints'},
     );
     return Wire(
@@ -574,7 +574,7 @@ class Sheet {
   factory Sheet.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'sheet',
+      Msg.schemaSheet,
       allowed: const {
         'id',
         'name',
@@ -835,7 +835,7 @@ class EcadProject {
   factory EcadProject.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'project',
+      Msg.schemaProject,
       allowed: const {
         'format',
         'formatVersion',
@@ -895,14 +895,14 @@ class EcadProject {
     var terminalRefs = 0;
     var placements = 0;
     for (final raw in rawComponents) {
-      final component = jsonObject(raw, 'component');
+      final component = jsonObject(raw, Msg.schemaComponent);
       if (component['electrical'] case final value?) {
-        final electrical = jsonObject(value, 'electrical');
+        final electrical = jsonObject(value, Msg.schemaElectrical);
         terminals += jsonList(electrical, 'terminals', max: 256).length;
         for (final rawFunction in jsonList(electrical, 'functions', max: 64)) {
           terminalRefs +=
               jsonList(
-                jsonObject(rawFunction, 'function'),
+                jsonObject(rawFunction, Msg.schemaFunction),
                 'terminalIds',
                 max: 256,
               ).length;
@@ -919,7 +919,7 @@ class EcadProject {
     for (final raw in rawLayouts) {
       placements +=
           jsonList(
-            jsonObject(raw, 'mountingLayout'),
+            jsonObject(raw, Msg.schemaMountingLayout),
             'placements',
             max: ProjectLimits.maxDevices,
           ).length;
@@ -940,7 +940,7 @@ class EcadProject {
     var imageChars = 0;
     // Enforce whole-project limits before allocating domain object collections.
     for (final raw in rawPages) {
-      final page = jsonObject(raw, 'sheet');
+      final page = jsonObject(raw, Msg.schemaSheet);
       cornerCount +=
           jsonList(
             page,
@@ -956,15 +956,15 @@ class EcadProject {
         max: ProjectLimits.maxDevices,
       )) {
         final symbol = jsonObject(
-          jsonObject(rawDevice, 'device')['symbol'],
-          'symbol',
+          jsonObject(rawDevice, Msg.schemaDevice)['symbol'],
+          Msg.schemaSymbol,
         );
         if (symbol['type'] == 'block') {
           portCount += jsonList(symbol, 'ports', max: 256).length;
         } else if (symbol['type'] == 'terminal') {
           portCount += jsonList(symbol, 'sides', max: 4).length;
         } else {
-          final bindings = jsonObject(symbol['bindings'], 'bindings');
+          final bindings = jsonObject(symbol['bindings'], Msg.schemaBindings);
           if (bindings.length > 256)
             throw const EcadException(
               Msg.tooManySymbolBindings,
@@ -999,7 +999,7 @@ class EcadProject {
         );
       }
       for (final rawGraphic in graphics) {
-        final graphic = jsonObject(rawGraphic, 'drawingElement');
+        final graphic = jsonObject(rawGraphic, Msg.schemaDrawingElement);
         segmentCount +=
             jsonList(
               graphic,
@@ -1085,58 +1085,20 @@ String newId(String prefix) {
   return '${prefix}_${time}_${counter}_$entropy';
 }
 
-CoreText _schemaContext(String key) => switch (key) {
-  'frameChoice' => Msg.schemaFrameChoice,
-  'frameMargins' => Msg.schemaFrameMargins,
-  'frameLine' => Msg.schemaFrameLine,
-  'frameZones' => Msg.schemaFrameZones,
-  'frameField' => Msg.schemaFrameField,
-  'titleBlock' => Msg.schemaTitleBlock,
-  'frameTemplate' => Msg.schemaFrameTemplate,
-  'frameTemplateEnvelope' => Msg.schemaFrameTemplateEnvelope,
-  'documentFields' => Msg.schemaDocumentFields,
-  'drawingElement' => Msg.schemaDrawingElement,
-  'pathSegment' => Msg.schemaPathSegment,
-  'connectionCorner' => Msg.schemaConnectionCorner,
-  'cornerEndpoint' => Msg.schemaCornerEndpoint,
-  'continuationEndpoint' => Msg.schemaContinuationEndpoint,
-  'mountingLayout' => Msg.schemaMountingLayout,
-  'sheet' => Msg.schemaSheet,
-  'command' => Msg.schemaCommand,
-  'project' => Msg.schemaProject,
-  'symbol' => Msg.schemaSymbol,
-  'point' => Msg.schemaPoint,
-  'terminal' => Msg.schemaTerminal,
-  'quantity' => Msg.schemaQuantity,
-  'wire' => Msg.schemaWire,
-  'device' => Msg.schemaDevice,
-  'component' => Msg.schemaComponent,
-  'electrical' => Msg.schemaElectrical,
-  'function' => Msg.schemaFunction,
-  'endpoint' => Msg.schemaEndpoint,
-  'bindings' => Msg.schemaBindings,
-  'transaction' => Msg.schemaTransaction,
-  'positions' => Msg.schemaPositions,
-  _ => Msg.schemaKey(key),
-};
-
 Map<String, Object?> jsonObject(
   Object? value,
-  String context, {
+  CoreText context, {
   Set<String>? allowed,
 }) {
   if (value is! Map || value.keys.any((Object? key) => key is! String)) {
-    throw EcadException(
-      Msg.objectExpected(_schemaContext(context)),
-      code: 'invalid_schema',
-    );
+    throw EcadException(Msg.objectExpected(context), code: 'invalid_schema');
   }
   final map = Map<String, Object?>.from(value);
   if (allowed != null) {
     final unknown = map.keys.where((key) => !allowed.contains(key)).toList();
     if (unknown.isNotEmpty) {
       throw EcadException(
-        Msg.unknownFields(_schemaContext(context), unknown.join(', ')),
+        Msg.unknownFields(context, unknown.join(', ')),
         code: 'invalid_schema',
       );
     }

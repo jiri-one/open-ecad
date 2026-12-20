@@ -7,11 +7,11 @@ sealed class EcadCommand {
   Map<String, Object?> toJson();
 
   static EcadCommand fromJson(Object? value) {
-    final map = jsonObject(value, 'command');
+    final map = jsonObject(value, Msg.schemaCommand);
     final type = jsonString(map, 'type', max: 40);
     String sheetId() => jsonString(map, 'sheetId', max: 128);
     void fields(Set<String> names) =>
-        jsonObject(value, 'command', allowed: {'type', ...names});
+        jsonObject(value, Msg.schemaCommand, allowed: {'type', ...names});
     switch (type) {
       case 'addFrameTemplate':
         fields({'template'});
@@ -127,7 +127,7 @@ sealed class EcadCommand {
         final sheet = Sheet.fromJson(map['sheet']);
         final ids = jsonObject(
           map['splitWireIds'] ?? const <String, Object?>{},
-          'splitWireIds',
+          Msg.schemaSplitWireIds,
           allowed: sheet.corners.map((c) => c.id).toSet(),
         );
         return UpdateSheet(
@@ -161,7 +161,7 @@ sealed class EcadCommand {
         return AddDevice(sheetId(), Device.fromJson(map['device']));
       case 'moveDevices':
         fields({'sheetId', 'positions'});
-        final positions = jsonObject(map['positions'], 'positions');
+        final positions = jsonObject(map['positions'], Msg.schemaPositions);
         if (positions.isEmpty || positions.length > ProjectLimits.maxDevices) {
           throw const EcadException(
             Msg.moveRequires120000DevicePositions,
@@ -257,7 +257,7 @@ sealed class EcadCommand {
         return UpdateGraphics(sheetId(), graphics);
       case 'moveGraphics':
         fields({'sheetId', 'positions'});
-        final positions = jsonObject(map['positions'], 'positions');
+        final positions = jsonObject(map['positions'], Msg.schemaPositions);
         if (positions.isEmpty || positions.length > ProjectLimits.maxGraphics) {
           throw const EcadException(
             Msg.moveRequiresABoundedNonemptySetOf,

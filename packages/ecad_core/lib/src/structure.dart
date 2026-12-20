@@ -52,7 +52,7 @@ class StructureContext {
     if (value == null) return const StructureContext.empty();
     final map = jsonObject(
       value,
-      'StructureContext',
+      Msg.schemaStructureContext,
       allowed: const {'functionPath', 'locationPath', 'productPath'},
     );
     List<String> path(String name) =>
@@ -97,7 +97,7 @@ class ComponentReference {
   factory ComponentReference.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'ComponentReference',
+      Msg.schemaComponentReference,
       allowed: const {'context', 'localDesignation'},
     );
     return ComponentReference(
@@ -117,7 +117,7 @@ class TerminalStrip {
   factory TerminalStrip.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'TerminalStrip',
+      Msg.schemaTerminalStrip,
       allowed: const {'id', 'reference'},
     );
     return TerminalStrip(
@@ -157,7 +157,7 @@ class TerminalAssignment {
   factory TerminalAssignment.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'TerminalAssignment',
+      Msg.schemaTerminalAssignment,
       allowed: const {'stripId', 'number', 'connectionPoints'},
     );
     return TerminalAssignment(

@@ -54,11 +54,11 @@ class McpProtocol {
         request.containsKey('params')
             ? request['params']
             : const <String, Object>{},
-        'params',
+        Msg.schemaParams,
       );
       final meta =
           params.containsKey('_meta')
-              ? jsonObject(params['_meta'], '_meta')
+              ? jsonObject(params['_meta'], Msg.schemaMetadata)
               : const <String, Object>{};
       final version = meta['${_ns}protocolVersion'];
       final modern =
@@ -91,7 +91,7 @@ class McpProtocol {
         );
       }
       void fields(Set<String> names) =>
-          jsonObject(params, 'params', allowed: {'_meta', ...names});
+          jsonObject(params, Msg.schemaParams, allowed: {'_meta', ...names});
       final Json result;
       switch (method) {
         case 'initialize' when !modern:
@@ -132,7 +132,7 @@ class McpProtocol {
           }
           final arguments =
               params.containsKey('arguments')
-                  ? jsonObject(params['arguments'], 'arguments')
+                  ? jsonObject(params['arguments'], Msg.schemaArguments)
                   : <String, Object?>{};
           result = _call(tool, arguments);
         default:

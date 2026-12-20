@@ -762,7 +762,7 @@ abstract final class Msg {
       CoreText._('invalidFieldText', {'key': key});
   static CoreText oneFieldRequired(String fields) =>
       CoreText._('oneFieldRequired', {'fields': fields});
-  static CoreText missingField(String context, String key) =>
+  static CoreText missingField(CoreText context, String key) =>
       CoreText._('missingField', {'context': context, 'key': key});
   static CoreText fieldIntegerRange(String key, int min, int max) =>
       CoreText._('fieldIntegerRange', {'key': key, 'min': min, 'max': max});
@@ -834,8 +834,6 @@ abstract final class Msg {
   static const schemaBindings = CoreText._('schemaBindings');
   static const schemaTransaction = CoreText._('schemaTransaction');
   static const schemaPositions = CoreText._('schemaPositions');
-  static CoreText schemaKey(String key) =>
-      CoreText._('schemaKey', {'key': key});
   static const newSchematic = CoreText._('newSchematic');
   static const newSingleLineSchematic = CoreText._('newSingleLineSchematic');
   static const newCabinetLayout = CoreText._('newCabinetLayout');
@@ -846,6 +844,43 @@ abstract final class Msg {
       CoreText._('pdfPageName', {'number': number});
   static CoreText missingSymbolLead(double x, double y) =>
       CoreText._('missingSymbolLead', {'x': x, 'y': y});
+  static const schemaArticle = CoreText._('schemaArticle');
+  static const schemaProcurement = CoreText._('schemaProcurement');
+  static const schemaDimensionsMm = CoreText._('schemaDimensionsMm');
+  static const schemaSizeMm = CoreText._('schemaSizeMm');
+  static const schemaRectUnits = CoreText._('schemaRectUnits');
+  static const schemaComponentTerminal = CoreText._('schemaComponentTerminal');
+  static const schemaComponentFunction = CoreText._('schemaComponentFunction');
+  static const schemaBuiltinSymbolSpec = CoreText._('schemaBuiltinSymbolSpec');
+  static const schemaTerminalSymbolSpec = CoreText._(
+    'schemaTerminalSymbolSpec',
+  );
+  static const schemaBlockPort = CoreText._('schemaBlockPort');
+  static const schemaPortBlockSpec = CoreText._('schemaPortBlockSpec');
+  static const schemaContinuationLink = CoreText._('schemaContinuationLink');
+  static const schemaContinuationMarker = CoreText._(
+    'schemaContinuationMarker',
+  );
+  static const schemaMountingPlacement = CoreText._('schemaMountingPlacement');
+  static const schemaMountingView = CoreText._('schemaMountingView');
+  static const schemaBomTableSpec = CoreText._('schemaBomTableSpec');
+  static const schemaStructureContext = CoreText._('schemaStructureContext');
+  static const schemaComponentReference = CoreText._(
+    'schemaComponentReference',
+  );
+  static const schemaTerminalStrip = CoreText._('schemaTerminalStrip');
+  static const schemaTerminalAssignment = CoreText._(
+    'schemaTerminalAssignment',
+  );
+  static const schemaClipboard = CoreText._('schemaClipboard');
+  static const schemaSplitWireIds = CoreText._('schemaSplitWireIds');
+  static const schemaParams = CoreText._('schemaParams');
+  static const schemaMetadata = CoreText._('schemaMetadata');
+  static const schemaArguments = CoreText._('schemaArguments');
+  static CoreText schemaToolInput(String tool) =>
+      CoreText._('schemaToolInput', {'tool': tool});
+  static const schemaAction = CoreText._('schemaAction');
+  static const schemaWaypoint = CoreText._('schemaWaypoint');
 }
 
 const _messages = {
@@ -1328,7 +1363,7 @@ const _messages = {
         "Vývod „{text}“ není jednoznačný. Upřesněte označení a vývod.",
     'invalidFieldText': "Neplatný text v poli {key}.",
     'oneFieldRequired': "Zadejte právě jedno z polí {fields}.",
-    'missingField': "V objektu {context} chybí pole {key}.",
+    'missingField': "V objektu „{context}“ chybí pole {key}.",
     'fieldIntegerRange':
         "Pole {key} musí obsahovat celé číslo od {min} do {max}.",
     'invalidWiringEndpoint':
@@ -1390,7 +1425,6 @@ const _messages = {
     'schemaBindings': "vazby",
     'schemaTransaction': "transakce",
     'schemaPositions': "polohy",
-    'schemaKey': "{key}",
     'newSchematic': "Nové schéma",
     'newSingleLineSchematic': "Nové jednopólové schéma",
     'newCabinetLayout': "Nová výstavba rozvaděče",
@@ -1399,6 +1433,34 @@ const _messages = {
     'newProject': "Nový projekt",
     'pdfPageName': "Strana {number}",
     'missingSymbolLead': "V bodě ({x}, {y}) chybí vývod značky.",
+    'schemaArticle': "artikl",
+    'schemaProcurement': "způsob pořízení",
+    'schemaDimensionsMm': "fyzické rozměry v mm",
+    'schemaSizeMm': "velikost v mm",
+    'schemaRectUnits': "obdélník ve výkresových jednotkách",
+    'schemaComponentTerminal': "svorka komponenty",
+    'schemaComponentFunction': "funkce komponenty",
+    'schemaBuiltinSymbolSpec': "definice vestavěné značky",
+    'schemaTerminalSymbolSpec': "definice značky svorky",
+    'schemaBlockPort': "vývod bloku",
+    'schemaPortBlockSpec': "blok s vývody",
+    'schemaContinuationLink': "síť pokračovacích odkazů",
+    'schemaContinuationMarker': "pokračovací odkaz",
+    'schemaMountingPlacement': "montážní poloha",
+    'schemaMountingView': "montážní zobrazení",
+    'schemaBomTableSpec': "tabulka kusovníku",
+    'schemaStructureContext': "struktura označení",
+    'schemaComponentReference': "odkaz na komponentu",
+    'schemaTerminalStrip': "svorkovnice",
+    'schemaTerminalAssignment': "přiřazení svorky",
+    'schemaClipboard': "obsah schránky",
+    'schemaSplitWireIds': "identifikátory rozdělených vodičů",
+    'schemaParams': "parametry požadavku",
+    'schemaMetadata': "metadata požadavku",
+    'schemaArguments': "argumenty nástroje",
+    'schemaToolInput': "vstup nástroje {tool}",
+    'schemaAction': "operace asistenta",
+    'schemaWaypoint': "lomový bod vodiče",
   },
   'en': {
     'invalidLanguage': "Unsupported language.",
@@ -1877,7 +1939,7 @@ const _messages = {
         "Port “{text}” is ambiguous. Specify the designation and port.",
     'invalidFieldText': "Invalid text for {key}.",
     'oneFieldRequired': "Supply exactly one of {fields}.",
-    'missingField': "Missing {context} field: {key}.",
+    'missingField': "Missing field in “{context}”: {key}.",
     'fieldIntegerRange': "{key} must be an integer between {min} and {max}.",
     'invalidWiringEndpoint': "Unknown or non-wiring endpoint.",
     'resultSizeLimit': "Result item exceeds the size limit.",
@@ -1928,13 +1990,12 @@ const _messages = {
     'schemaWire': "wire",
     'schemaDevice': "device",
     'schemaComponent': "component",
-    'schemaElectrical': "electrical",
+    'schemaElectrical': "electrical model",
     'schemaFunction': "function",
     'schemaEndpoint': "endpoint",
     'schemaBindings': "bindings",
     'schemaTransaction': "transaction",
     'schemaPositions': "positions",
-    'schemaKey': "{key}",
     'newSchematic': "New schematic",
     'newSingleLineSchematic': "New single-line schematic",
     'newCabinetLayout': "New cabinet layout",
@@ -1943,6 +2004,34 @@ const _messages = {
     'newProject': "New project",
     'pdfPageName': "Page {number}",
     'missingSymbolLead': "Missing symbol lead at ({x}, {y}).",
+    'schemaArticle': "article",
+    'schemaProcurement': "procurement",
+    'schemaDimensionsMm': "physical dimensions in mm",
+    'schemaSizeMm': "size in mm",
+    'schemaRectUnits': "rectangle in drawing units",
+    'schemaComponentTerminal': "component terminal",
+    'schemaComponentFunction': "component function",
+    'schemaBuiltinSymbolSpec': "built-in symbol definition",
+    'schemaTerminalSymbolSpec': "terminal symbol definition",
+    'schemaBlockPort': "block port",
+    'schemaPortBlockSpec': "block with ports",
+    'schemaContinuationLink': "continuation net",
+    'schemaContinuationMarker': "continuation marker",
+    'schemaMountingPlacement': "mounting position",
+    'schemaMountingView': "mounting view",
+    'schemaBomTableSpec': "bill of materials table",
+    'schemaStructureContext': "designation structure",
+    'schemaComponentReference': "component reference",
+    'schemaTerminalStrip': "terminal strip",
+    'schemaTerminalAssignment': "terminal assignment",
+    'schemaClipboard': "clipboard contents",
+    'schemaSplitWireIds': "split wire identifiers",
+    'schemaParams': "request parameters",
+    'schemaMetadata': "request metadata",
+    'schemaArguments': "tool arguments",
+    'schemaToolInput': "input for tool {tool}",
+    'schemaAction': "assistant operation",
+    'schemaWaypoint': "wire waypoint",
   },
 };
 const _symbols = {

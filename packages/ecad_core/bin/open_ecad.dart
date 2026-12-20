@@ -172,7 +172,7 @@ Future<int> _run(List<String> arguments) async {
       if (payload is Map) {
         final envelope = jsonObject(
           payload,
-          'transaction',
+          Msg.schemaTransaction,
           allowed: const {'commands', 'expectedRevision', 'label'},
         );
         commandData = envelope['commands'];

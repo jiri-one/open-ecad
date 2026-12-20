@@ -86,7 +86,7 @@ class InputObject {
     if (dependencies.isNotEmpty) 'dependentRequired': dependencies,
   };
 
-  Map<String, Object> decode(Object? value, String context) {
+  Map<String, Object> decode(Object? value, CoreText context) {
     final raw = jsonObject(value, context, allowed: fields.keys.toSet());
     if (alternatives.isNotEmpty &&
         alternatives.where(raw.containsKey).length != 1) {

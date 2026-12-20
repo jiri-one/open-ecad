@@ -104,7 +104,7 @@ class SchematicFragment extends _Selection {
     }
     final map = jsonObject(
       jsonDecode(json),
-      'clipboard',
+      Msg.schemaClipboard,
       allowed: const {
         'instance',
         'session',

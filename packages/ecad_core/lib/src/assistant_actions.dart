@@ -91,7 +91,7 @@ abstract final class AssistantActions {
         );
       }
       return value.map((point) {
-        final xy = _point.decode(point, 'via');
+        final xy = _point.decode(point, Msg.schemaWaypoint);
         return Vec2(xy['x'] as double, xy['y'] as double);
       }).toList();
     },
@@ -164,7 +164,7 @@ abstract final class AssistantActions {
       throw const EcadException(Msg.unsupportedAction, code: 'invalid_schema');
     }
     try {
-      return _operations[name]!.decode(raw, name);
+      return _operations[name]!.decode(raw, Msg.schemaAction);
     } on EcadException catch (error) {
       if (error.code != 'invalid_schema') rethrow;
       throw const EcadException(

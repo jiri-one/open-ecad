@@ -877,11 +877,11 @@
       }
     }
   },
-  "missingField": "Missing {context} field: {key}.",
+  "missingField": "Missing field in “{context}”: {key}.",
   "@missingField": {
     "placeholders": {
       "context": {
-        "type": "String"
+        "type": "CoreText"
       },
       "key": {
         "type": "String"
@@ -964,20 +964,12 @@
   "schemaWire": "wire",
   "schemaDevice": "device",
   "schemaComponent": "component",
-  "schemaElectrical": "electrical",
+  "schemaElectrical": "electrical model",
   "schemaFunction": "function",
   "schemaEndpoint": "endpoint",
   "schemaBindings": "bindings",
   "schemaTransaction": "transaction",
   "schemaPositions": "positions",
-  "schemaKey": "{key}",
-  "@schemaKey": {
-    "placeholders": {
-      "key": {
-        "type": "String"
-      }
-    }
-  },
   "newSchematic": "New schematic",
   "newSingleLineSchematic": "New single-line schematic",
   "newCabinetLayout": "New cabinet layout",
@@ -1002,5 +994,40 @@
         "type": "double"
       }
     }
-  }
+  },
+  "schemaArticle": "article",
+  "schemaProcurement": "procurement",
+  "schemaDimensionsMm": "physical dimensions in mm",
+  "schemaSizeMm": "size in mm",
+  "schemaRectUnits": "rectangle in drawing units",
+  "schemaComponentTerminal": "component terminal",
+  "schemaComponentFunction": "component function",
+  "schemaBuiltinSymbolSpec": "built-in symbol definition",
+  "schemaTerminalSymbolSpec": "terminal symbol definition",
+  "schemaBlockPort": "block port",
+  "schemaPortBlockSpec": "block with ports",
+  "schemaContinuationLink": "continuation net",
+  "schemaContinuationMarker": "continuation marker",
+  "schemaMountingPlacement": "mounting position",
+  "schemaMountingView": "mounting view",
+  "schemaBomTableSpec": "bill of materials table",
+  "schemaStructureContext": "designation structure",
+  "schemaComponentReference": "component reference",
+  "schemaTerminalStrip": "terminal strip",
+  "schemaTerminalAssignment": "terminal assignment",
+  "schemaClipboard": "clipboard contents",
+  "schemaSplitWireIds": "split wire identifiers",
+  "schemaParams": "request parameters",
+  "schemaMetadata": "request metadata",
+  "schemaArguments": "tool arguments",
+  "schemaToolInput": "input for tool {tool}",
+  "@schemaToolInput": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
+  "schemaAction": "assistant operation",
+  "schemaWaypoint": "wire waypoint"
 }

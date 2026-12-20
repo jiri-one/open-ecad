@@ -62,6 +62,50 @@ void main() {
   );
 
   test(
+    'project object errors use translated labels instead of class names',
+    () {
+      for (final (collection, field, key, cs, en) in [
+        ('articles', null, 'schemaArticle', 'artikl', 'article'),
+        (
+          'components',
+          'procurement',
+          'schemaProcurement',
+          'způsob pořízení',
+          'procurement',
+        ),
+        ('pages', 'paperSizeMm', 'schemaSizeMm', 'velikost v mm', 'size in mm'),
+      ]) {
+        for (final invalid in <Object>[
+          'malformed',
+          {'unexpected': 0},
+        ]) {
+          final json = jsonDecode(jsonEncode(DemoProject.create()));
+          final items = json[collection] as List;
+          if (field == null) {
+            items[0] = invalid;
+          } else {
+            items[0][field] = invalid;
+          }
+          expect(
+            () => EcadProject.fromJson(json),
+            throwsA(
+              isA<EcadException>()
+                  .having((e) => e.code, 'code', 'invalid_schema')
+                  .having(
+                    (e) => e.parameters['context'],
+                    'context',
+                    containsPair('key', key),
+                  )
+                  .having((e) => e.text.render('cs'), 'cs', contains('„$cs“'))
+                  .having((e) => e.text.render('en'), 'en', contains('“$en”')),
+            ),
+          );
+        }
+      }
+    },
+  );
+
+  test(
     'RCBO names distinguish overcurrent protection and state the pole count',
     () {
       for (final (kind, poles, neutral) in [

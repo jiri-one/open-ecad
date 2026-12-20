@@ -103,7 +103,7 @@ class FrameChoice {
   factory FrameChoice.fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'frameChoice',
+      Msg.schemaFrameChoice,
       allowed: const {'mode', 'templateId', 'border', 'titleBlock', 'zones'},
     );
     final mode = _enum(m, 'mode', FrameMode.values);
@@ -165,7 +165,7 @@ class FrameMargins {
   factory FrameMargins.fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'frameMargins',
+      Msg.schemaFrameMargins,
       allowed: const {'left', 'top', 'right', 'bottom'},
     );
     return FrameMargins(
@@ -216,7 +216,11 @@ class FrameLine {
       FrameLine(from ?? this.from, to ?? this.to);
   Map<String, Object?> toJson() => {'from': from.toJson(), 'to': to.toJson()};
   factory FrameLine.fromJson(Object? value) {
-    final m = jsonObject(value, 'frameLine', allowed: const {'from', 'to'});
+    final m = jsonObject(
+      value,
+      Msg.schemaFrameLine,
+      allowed: const {'from', 'to'},
+    );
     return FrameLine(Vec2.fromJson(m['from']), Vec2.fromJson(m['to']));
   }
 }
@@ -254,7 +258,7 @@ class FrameZones {
   factory FrameZones.fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'frameZones',
+      Msg.schemaFrameZones,
       allowed: const {'columns', 'rows', 'bandMm', 'tickMm', 'fontSizeMm'},
     );
     return FrameZones(
@@ -317,7 +321,7 @@ class FrameField {
   factory FrameField.fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'frameField',
+      Msg.schemaFrameField,
       allowed: const {
         'id',
         'rectMm',
@@ -373,7 +377,7 @@ class FrameTitleBlock {
   factory FrameTitleBlock.fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'titleBlock',
+      Msg.schemaTitleBlock,
       allowed: const {'widthMm', 'heightMm', 'lines', 'fields'},
     );
     return FrameTitleBlock(
@@ -439,7 +443,7 @@ class FrameTemplate {
   factory FrameTemplate.fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'frameTemplate',
+      Msg.schemaFrameTemplate,
       allowed: const {
         'id',
         'name',
@@ -589,7 +593,7 @@ abstract final class FrameTemplateCodec {
   static FrameTemplate fromJson(Object? value) {
     final m = jsonObject(
       value,
-      'frameTemplateEnvelope',
+      Msg.schemaFrameTemplateEnvelope,
       allowed: const {'format', 'formatVersion', 'template'},
     );
     if (m['format'] != format ||
@@ -661,7 +665,7 @@ void validateDocumentFields(Map<String, String> fields) {
 }
 
 Map<String, String> decodeDocumentFields(Object? value) {
-  final m = jsonObject(value, 'documentFields');
+  final m = jsonObject(value, Msg.schemaDocumentFields);
   if (m.length > FrameLimits.documentFields)
     _fail(Msg.tooManyDocumentFields, 'limit_exceeded');
   final fields = m.map(
