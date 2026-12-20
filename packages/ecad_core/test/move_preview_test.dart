@@ -20,6 +20,11 @@ void rejected(EcadProject base, Map<String, Vec2> positions, String code) {
   expect(engine.project.revision, base.revision);
 }
 
+bool _joined(EcadProject project) {
+  final nets = ConnectivityIndex.build(project);
+  return nets.connected(nets.portNodes[a]!, nets.portNodes[b]!);
+}
+
 void main() {
   test(
     'a drag shows the automatic connection it loses and the one it gains',
@@ -125,6 +130,159 @@ void main() {
       engine.project.pages.single.wires.single.toJson(),
       onWire.added.single.toJson(),
     );
+  });
+
+  test('a corner follows the whole selection past the old wire', () {
+    const corner = ConnectionCorner(id: 'turn', position: Vec2(330, 250));
+    final s = sheet(row(), corners: const [corner], wires: [horizontal]);
+    const drop = Vec2(330, 200);
+    const move = {'a': Vec2(100, 150), 'b': Vec2(500, 150), 'turn': drop};
+    final moved = moveSchematicSelection(s, move);
+    final original = SheetRouting(s).route(horizontal);
+    final translated = SheetRouting(moved).route(moved.wires.single);
+    expect(original.conflict, isNull);
+    expect(passes(original.points, drop), isTrue);
+    expect(translated.conflict, isNull);
+    expect(translated.points, const [Vec2(110, 150), Vec2(490, 150)]);
+    expect(passes(translated.points, drop), isFalse);
+
+    final preview = MovePreview(s, move);
+    expect(preview.problem, isNull);
+    expect(preview.removed, isEmpty);
+    expect(preview.added, isEmpty);
+    expect(preview.routes.values.single.points, translated.points);
+    final engine = ProjectEngine(project(s))..execute([UpdateSheet(moved)]);
+    final after = engine.project.pages.single;
+    expect(after.corners.single.position, drop);
+    expect(after.wires.single.toJson(), horizontal.toJson());
+    expect(
+      SheetRouting(after).route(after.wires.single).points,
+      translated.points,
+    );
+    expect(_joined(engine.project), isTrue);
+    expect(engine.undo(), isTrue);
+    expect(engine.project.pages.single, same(s));
+    expect(engine.redo(), isTrue);
+    expect(_joined(engine.project), isTrue);
+  });
+
+  test('a corner can cut only the run left under it when one end moves', () {
+    for (final (x, cut) in [(200.0, false), (400.0, true)]) {
+      final corner = ConnectionCorner(
+        id: 'turn',
+        position: Vec2(x, 250),
+        orientation: CornerOrientation.topRight,
+      );
+      final s = sheet(row(), corners: [corner], wires: [horizontal]);
+      final move = {'a': const Vec2(100, 150), 'turn': Vec2(x, 200)};
+      final preview = MovePreview(s, move);
+      expect(preview.problem, isNull);
+      expect(preview.removed, hasLength(cut ? 1 : 0));
+      expect(preview.added, hasLength(cut ? 1 : 0));
+      final engine = ProjectEngine(project(s))
+        ..execute([UpdateSheet(moveSchematicSelection(s, move))]);
+      expect(_joined(engine.project), !cut);
+      final after = engine.project.pages.single;
+      expect(after.wires.single.toJson(), preview.routes.keys.single.toJson());
+      expect(SheetRouting(after).route(after.wires.single).conflict, isNull);
+      if (cut) {
+        expect(after.wires.single.from, a);
+        expect(after.wires.single.waypoints, const [
+          Vec2(300, 150),
+          Vec2(300, 200),
+        ]);
+      }
+    }
+  });
+
+  test('a cut before moving the wire cannot waive the final net check', () {
+    const corner = ConnectionCorner(id: 'turn', position: Vec2(330, 250));
+    final s = sheet(row(), corners: const [corner], wires: [horizontal]);
+    final base = project(s);
+    final engine = ProjectEngine(base);
+    expect(
+      () => engine.execute([
+        UpdateConnectionCorner(
+          s.id,
+          corner.copyWith(position: const Vec2(330, 200)),
+        ),
+        UpdateDevices(s.id, row(y: 150)),
+      ]),
+      throwsA(isA<EcadException>().having((e) => e.code, 'code', 'net_split')),
+    );
+    expect(engine.project, same(base));
+    expect(engine.canUndo, isFalse);
+  });
+
+  test('a corner cuts the lower detour only where the wire is visible', () {
+    const corner = ConnectionCorner(id: 'turn', position: Vec2(500, 240));
+    final s = sheet(
+      [
+        ...row(y: 240, end: 800),
+        barrier('wall', const Vec2(320, 180), width: 100, height: 240),
+      ],
+      corners: const [corner],
+      wires: [horizontal],
+    ).copyWith(width: 1000, height: 600);
+    const offWire = Vec2(510, 240);
+    const onWire = Vec2(600, 240);
+    const onDetour = Vec2(450, 300);
+    final original = SheetRouting(s).route(horizontal);
+    final without = SheetRouting(s.copyWith(corners: [])).route(horizontal);
+    expect(original.conflict, isNull);
+    expect(without.conflict, isNull);
+    expect(passes(without.points, offWire), isTrue);
+    expect(passes(without.points, onDetour), isFalse);
+    const along = {'a': Vec2(200, 240), 'b': Vec2(900, 240), 'turn': onWire};
+    final group = MovePreview(s, along);
+    expect(group.removed, isEmpty);
+    expect(group.added, isEmpty);
+    final shifted = moveSchematicSelection(s, along);
+    final moved = ProjectEngine(project(s))..execute([UpdateSheet(shifted)]);
+    expect(_joined(moved.project), isTrue);
+    final batch = ProjectEngine(project(s));
+    expect(
+      () => batch.execute([
+        UpdateDevices(s.id, shifted.devices.take(2).toList()),
+        UpdateConnectionCorner(s.id, shifted.corners.single),
+      ]),
+      throwsA(isA<EcadException>().having((e) => e.code, 'code', 'net_split')),
+    );
+    expect(_joined(batch.project), isTrue);
+
+    for (final (drop, cut) in [
+      (offWire, false),
+      (onWire, true),
+      (onDetour, true),
+    ]) {
+      expect(passes(original.points, drop), cut);
+      final move = {'turn': drop};
+      final preview = MovePreview(s, move);
+      expect(preview.problem, isNull);
+      expect(preview.removed, hasLength(cut ? 1 : 0));
+      expect(preview.added, hasLength(cut ? 1 : 0));
+      for (final command in [
+        UpdateSheet(moveSchematicSelection(s, move)),
+        UpdateConnectionCorner(s.id, corner.copyWith(position: drop)),
+      ]) {
+        final engine = ProjectEngine(project(s))..execute([command]);
+        final after = engine.project.pages.single;
+        final wire = after.wires.single;
+        expect(_joined(engine.project), !cut);
+        expect(SheetRouting(after).route(wire).conflict, isNull);
+        if (cut) {
+          expect(wire.from, b);
+          expect(wire.to, const CornerRef(cornerId: 'turn', portId: 'a'));
+          expect(wire.toJson(), preview.added.single.toJson());
+        } else {
+          expect(wire.joins(a, b), isTrue);
+        }
+        expect(engine.undo(), isTrue);
+        expect(_joined(engine.project), isTrue);
+        expect(engine.redo(), isTrue);
+        expect(_joined(engine.project), !cut);
+      }
+    }
   });
 
   test('a different route in a batch cannot authorize a split', () {

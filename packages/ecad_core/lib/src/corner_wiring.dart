@@ -12,13 +12,23 @@ typedef CornerCut =
       String cornerId,
       Vec2 position,
       Wire original,
+      List<Vec2> path,
       List<Wire> branches,
     });
 
-bool cutsOriginalWire(Sheet? sheet, Wire wire, CornerCut cut) {
+bool cutsOriginalWire(Sheet? sheet, Sheet? current, Wire wire, CornerCut cut) {
   if (sheet == null ||
+      current == null ||
+      current.cornerById(cut.cornerId)?.position != cut.position ||
       !sheet.wires.contains(wire) ||
       !wire.joins(cut.original.from, cut.original.to)) {
+    return false;
+  }
+  // A later command in the same transaction may move the wire away.
+  final ports = SheetRouting(current).ports;
+  if (ports[cut.original.from]?.point != cut.path.first ||
+      ports[cut.original.to]?.point != cut.path.last ||
+      _movesWithCorner(sheet, current, wire, cut.cornerId, cut.position)) {
     return false;
   }
   final route = SheetRouting(sheet).route(wire);
@@ -47,10 +57,60 @@ Sheet applyCornerChanges(
         corner,
         splitId(corner.id),
         cuts,
+        moved: sheet,
       ),
     );
   }
   return sheet;
+}
+
+Sheet _beforeDrop(
+  Sheet original,
+  Sheet moved,
+  String id,
+  Map<String, Wire> old,
+) {
+  // Removing the old corner can reroute a different wire under the drop.
+  final previous = original.cornerById(id);
+  final corners = [
+    for (final c in moved.corners)
+      if (c.id != id) c else if (previous != null) previous,
+  ];
+  final wires = [
+    for (final w in moved.wires)
+      if (w.from.ownerId == id || w.to.ownerId == id) old[w.id] ?? w else w,
+  ];
+  bool unchanged(List<Object> a, List<Object> b) =>
+      a.length == b.length && a.indexed.every((e) => identical(e.$2, b[e.$1]));
+  if (unchanged(original.corners, corners) &&
+      unchanged(original.devices, moved.devices) &&
+      unchanged(original.continuations, moved.continuations) &&
+      unchanged(original.wires, wires)) {
+    return original;
+  }
+  return moved.copyWith(corners: corners, wires: wires);
+}
+
+bool _movesWithCorner(
+  Sheet original,
+  Sheet moved,
+  Wire wire,
+  String id,
+  Vec2 position,
+) {
+  final previous = original.cornerById(id);
+  if (previous == null) return false;
+  final delta = position - previous.position;
+  bool follows(WireEndpoint ref) {
+    final start = SheetRouting(original).ports[ref]?.point;
+    final finish = SheetRouting(moved).ports[ref]?.point;
+    return start != null &&
+        finish != null &&
+        (finish - start).distanceTo(delta) <= _tolerance;
+  }
+
+  // A detour may slide along the old run when the entire selection moves.
+  return delta.length > _tolerance && follows(wire.from) && follows(wire.to);
 }
 
 bool _atEnd(List<Vec2> path, Vec2 point) =>
@@ -63,8 +123,9 @@ List<Wire> insertCornerIntoWires(
   List<Wire> wires,
   ConnectionCorner corner,
   String splitWireId,
-  List<CornerCut> cuts,
-) {
+  List<CornerCut> cuts, {
+  Sheet? moved,
+}) {
   final result = <Wire>[];
   final pairs = <(WireEndpoint, WireEndpoint)>{
     for (final wire in wires)
@@ -73,11 +134,15 @@ List<Wire> insertCornerIntoWires(
       else if (wire.to.ownerId == corner.id)
         (wire.from, wire.to),
   };
-  // Removing the old corner first can reroute a different wire under the drop.
   final routing = SheetRouting(original);
   final previous = {for (final w in original.wires) w.id: w};
+  final target =
+      moved == null
+          ? original
+          : _beforeDrop(original, moved, corner.id, previous);
+  final atDrop = SheetRouting(target);
   var hit = false;
-  for (final wire in [...wires, ...AutoConnect.automaticWires(original)]) {
+  for (final wire in [...wires, ...AutoConnect.automaticWires(target)]) {
     final old = wire.isAutomatic ? wire : previous[wire.id];
     if (old == null ||
         !old.joins(wire.from, wire.to) ||
@@ -86,11 +151,26 @@ List<Wire> insertCornerIntoWires(
       if (!wire.isAutomatic) result.add(wire);
       continue;
     }
-    final route = routing.route(old);
-    final path =
-        old.from == wire.from ? route.points : route.points.reversed.toList();
-    final atEnd = _atEnd(path, corner.position);
-    var branches = atEnd ? null : _branches(path, corner.position);
+    var originallyCuttable = true;
+    if (!wire.isAutomatic && target != original) {
+      final visible = routing.route(old);
+      final wasEnd = _atEnd(visible.points, corner.position);
+      if ((!wasEnd && _branches(visible.points, corner.position) == null) ||
+          _movesWithCorner(
+            original,
+            target,
+            wire,
+            corner.id,
+            corner.position,
+          )) {
+        result.add(wire);
+        continue;
+      }
+      originallyCuttable = !wasEnd && visible.conflict == null;
+    }
+    final route = atDrop.route(wire);
+    final atEnd = _atEnd(route.points, corner.position);
+    var branches = atEnd ? null : _branches(route.points, corner.position);
     if (atEnd || branches != null) {
       if (hit) {
         throw const EcadException(
@@ -101,15 +181,15 @@ List<Wire> insertCornerIntoWires(
       hit = true;
     }
     if (wire.isAutomatic) continue;
-    if (branches == null || route.conflict != null) {
+    if (!originallyCuttable || branches == null || route.conflict != null) {
       result.add(wire);
       continue;
     }
-    if (old.waypoints.isNotEmpty) {
+    final path = route.points;
+    if (wire.waypoints.isNotEmpty) {
       // A simplified straight run may hide a required bend under the new arm.
-      final anchors =
-          old.from == wire.from ? old.waypoints : old.waypoints.reversed;
-      branches = _branches(_withAnchors(path, anchors), corner.position)!;
+      branches =
+          _branches(_withAnchors(path, wire.waypoints), corner.position)!;
     }
     final retained = <Wire>[];
     for (final (endpoint, branch) in [
@@ -153,6 +233,7 @@ List<Wire> insertCornerIntoWires(
       cornerId: corner.id,
       position: corner.position,
       original: wire,
+      path: path,
       branches: retained,
     ));
     result.addAll(retained);

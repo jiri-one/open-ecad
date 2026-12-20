@@ -180,7 +180,12 @@ void _checkNets(
       continue;
     final cut = cutWires[wire.id];
     if (cut != null &&
-        cutsOriginalWire(old.resolver.sheets[cut.sheetId], wire, cut))
+        cutsOriginalWire(
+          old.resolver.sheets[cut.sheetId],
+          current.resolver.sheets[cut.sheetId],
+          wire,
+          cut,
+        ))
       continue;
     if (updates[wire.id] case final update? when !_sameEnds(update, wire))
       continue;

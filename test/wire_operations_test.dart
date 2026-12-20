@@ -216,6 +216,55 @@ void main() {
     );
   }
 
+  testWidgets(
+    'a group drag keeps the gap between the corner and the moved wire',
+    (tester) async {
+      final source = _project().pages.single;
+      final sheet = source.copyWith(
+        devices: [
+          source.devices.first.copyWith(
+            position: const Vec2(100, 200),
+            rotation: 270,
+          ),
+          source.devices.last.copyWith(
+            position: const Vec2(500, 200),
+            rotation: 270,
+          ),
+        ],
+        corners: const [ConnectionCorner(id: 'turn', position: Vec2(330, 250))],
+        wires: [Wire(id: 'manual', from: _a, to: _b)],
+      );
+      final project = testProject(id: 'p', name: 'Group move', pages: [sheet]);
+      final app = _editor(project)..select({'q', 'k', 'turn'});
+      await _mount(tester, app);
+      final drag = await tester.startGesture(const Offset(100, 200));
+      await drag.moveTo(const Offset(100, 150));
+      await tester.pump();
+      expect(
+        find.textContaining('Roh by přerušil původní vodič'),
+        findsNothing,
+      );
+      expect(find.textContaining('Zanikající spoje'), findsNothing);
+      expect(find.textContaining('Nové spoje'), findsNothing);
+      expect(app.project, same(project));
+      await drag.up();
+      await tester.pump();
+      expect(app.project.revision, 1, reason: app.status);
+      expect(app.sheet.devices.map((d) => d.position), const [
+        Vec2(100, 150),
+        Vec2(500, 150),
+      ]);
+      expect(app.sheet.corners.single.position, const Vec2(330, 200));
+      expect(app.sheet.wires.single.joins(_a, _b), isTrue);
+      final nets = ConnectivityIndex.build(app.project);
+      expect(nets.connected(nets.portNodes[_a]!, nets.portNodes[_b]!), isTrue);
+      expect(
+        SheetRouting(app.sheet).route(app.sheet.wires.single).points,
+        const [Vec2(110, 150), Vec2(490, 150)],
+      );
+    },
+  );
+
   for (final ambiguous in [false, true]) {
     testWidgets(
       'no_route warnings select an empty path only on a unique hit, ambiguous $ambiguous',
