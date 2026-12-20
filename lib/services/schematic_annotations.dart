@@ -220,7 +220,7 @@ class SchematicLayout {
       ];
     }
     for (final corner in corners.values) {
-      bodies[corner.id] = strokeAreas(corner.path).toList();
+      bodies[corner.id] = corner.paths.expand(strokeAreas).toList();
     }
     for (final area in bodies.values.expand((areas) => areas)) {
       occupied.insert(area, area);

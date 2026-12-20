@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'commands.dart';
 import 'corner_wiring.dart';
+import 'junctions.dart';
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'routing.dart';
+import 'sheet_routing.dart';
 import 'symbol_replacement.dart';
 import 'transaction_checks.dart';
 import 'validation.dart';
@@ -108,6 +110,7 @@ class ProjectEngine {
       draft.wireSplits,
       draft.renamedPorts,
       draft.explicitWires,
+      draft.junction,
     );
     // Nothing observable changes until every command and the final graph pass.
     _undo.add(_HistoryEntry(_project, renderLabel ?? () => label));
@@ -201,6 +204,7 @@ class _Draft {
   final wireSplits = <WireSplit>[];
   final explicitWires = <String, Wire>{};
   final renamedPorts = <String, Map<String, String>>{};
+  JunctionResult? junction;
 
   // A repeated sheet ID addresses its first sheet until validation rejects it.
   final _pageIndex = <String, int>{};
@@ -293,9 +297,39 @@ class _Draft {
         _replace(_layouts, command.layout, command.layout.id);
       case DeleteMountingLayout():
         _remove(_layouts, command.layoutId);
+      case InsertJunction():
+        if (junction != null) {
+          throw const EcadException(
+            Msg.invalidJunction,
+            code: 'invalid_junction',
+          );
+        }
+        final sheet = _sheet(command.sheetId).build();
+        final placement = JunctionPlacement(
+          _project,
+          command.sheetId,
+          command.corner,
+        );
+        final result = placement.apply(sheet, command);
+        junction = result;
+        wireSplits.addAll(result.splits);
+        _pages[_pageIndex[command.sheetId]!] = result.sheet;
+        _edited.remove(_pageIndex[command.sheetId]);
       case AddConnectionCorner():
         final draft = _sheet(command.sheetId);
         final original = draft.build();
+        if (command.corner.kind != JunctionKind.corner &&
+            _project.sheetById(command.sheetId) != null &&
+            JunctionPlacement(
+              _project,
+              command.sheetId,
+              command.corner,
+            ).intersects) {
+          throw const EcadException(
+            Msg.invalidJunction,
+            code: 'invalid_junction',
+          );
+        }
         _add(draft.corners, command.corner, command.corner.id);
         draft.insertCorner(original, command.corner, command.splitWireId);
       case UpdateConnectionCorner():
@@ -399,10 +433,24 @@ class _Draft {
         final sheet = _sheet(command.sheetId);
         final positions = command.positions;
         _requireDevices(sheet.devices, positions.keys);
-        sheet.changeDevices(
-          positions.keys,
-          (device) => device.copyWith(position: positions[device.id]),
-        );
+        if (sheet.corners.toList().any((c) => c.kind == JunctionKind.tee)) {
+          final original = sheet.build();
+          final moved = moveSchematicSelection(original, positions);
+          if (!batch)
+            checkCornerCrossings(
+              original,
+              moved,
+              changedCorners(original, moved),
+            );
+          final index = _pageIndex[command.sheetId]!;
+          _pages[index] = moved;
+          _edited.remove(index);
+        } else {
+          sheet.changeDevices(
+            positions.keys,
+            (device) => device.copyWith(position: positions[device.id]),
+          );
+        }
       case ReplaceSymbols():
         final sheet = _sheet(command.sheetId);
         _requireDevices(sheet.devices, command.ids);

@@ -89,6 +89,7 @@ Sheet replaceSymbols(
       history[d.id] = map;
     }
     return d.copyWith(
+      manualPorts: ManualPorts(d.manualPorts.ids.map((id) => map[id] ?? id)),
       symbol: BuiltinSymbolSpec(
         kind: command.kind,
         bindings: {

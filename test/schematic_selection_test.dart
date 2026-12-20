@@ -164,6 +164,47 @@ void main() {
     );
   });
 
+  test(
+    'selection follows all arms, filled dots and separated wire strokes',
+    () {
+      const tee = ConnectionCorner(
+        id: 'tee',
+        position: Vec2(50, 50),
+        kind: JunctionKind.tee,
+      );
+      const cross = ConnectionCorner(
+        id: 'cross',
+        position: Vec2(100, 50),
+        kind: JunctionKind.cross,
+      );
+      final index =
+          SelectionIndex()
+            ..addCorner(tee, dot: TeeDot.large)
+            ..addCorner(cross)
+            ..addWire(
+              'gap',
+              const [Offset(10, 80), Offset(80, 80)],
+              null,
+              strokes: const [
+                [Vec2(10, 80), Vec2(46, 80)],
+                [Vec2(54, 80), Vec2(80, 80)],
+              ],
+            );
+      for (final node in [tee, cross]) {
+        for (final arm in node.arms) {
+          final pin = node.portPosition(arm)!;
+          expect(index.hits(Offset(pin.x, pin.y), 0).single.id, node.id);
+        }
+      }
+      expect(index.window(const Offset(54, 46), const Offset(52, 47)), {'tee'});
+      expect(index.hits(const Offset(53, 47), 0).single.id, 'tee');
+      expect(index.hits(const Offset(50, 41), 0), isEmpty);
+      expect(index.hits(const Offset(50, 80), 0), isEmpty);
+      expect(index.window(const Offset(52, 79), const Offset(48, 81)), isEmpty);
+      expect(index.hits(const Offset(54, 80), 0).single.id, 'gap');
+    },
+  );
+
   test('a corner and its wires remain reachable through overlapping fills', () {
     final sheet = wiringScene(withCorner: true).pages.single;
     final corner = sheet.corners.single;

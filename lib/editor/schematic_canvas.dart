@@ -26,6 +26,7 @@ import 'canvas_hover_overlay.dart';
 import '../services/device_hover_info.dart';
 import '../services/wire_route_description.dart';
 import '../services/wire_hover_info.dart';
+import '../services/wire_strokes.dart';
 import '../services/keyboard_shortcuts.dart';
 import '../services/schematic_annotations.dart';
 import '../services/schematic_placement.dart';
@@ -192,6 +193,7 @@ class SchematicViewportController extends ChangeNotifier {
     return _canvas?._hoveredContinuationId;
   }
 
+  CornerOrientation? get junctionOrientation => _canvas?._junctionOrientation;
   Vec2? get continuationFocus => _canvas?._continuationFocus;
   Vec2? get deviceFocus => _canvas?._deviceFocus;
   Vec2? get pastePosition => _canvas?._pastePosition;
@@ -437,6 +439,11 @@ class SchematicCanvas extends StatefulWidget {
     this.onPlacePaste,
     this.cornerOrientation = CornerOrientation.topLeft,
     this.onPlaceCorner,
+    this.junctionKind = JunctionKind.corner,
+    this.junctionId,
+    this.alignJunction = true,
+    this.onPreviewJunction,
+    this.onPlaceJunction,
     this.documentIdentity,
     this.readOnly = false,
     this.shortcuts = const KeyboardShortcuts.defaults(),
@@ -450,6 +457,11 @@ class SchematicCanvas extends StatefulWidget {
   final CanvasMode mode;
   final CornerOrientation cornerOrientation;
   final ValueChanged<Vec2>? onPlaceCorner;
+  final JunctionKind junctionKind;
+  final String? junctionId;
+  final bool alignJunction;
+  final List<SchematicPreview> Function(Vec2)? onPreviewJunction;
+  final ValueChanged<SchematicPreview>? onPlaceJunction;
   final Object? documentIdentity;
   final bool readOnly;
   final KeyboardShortcuts shortcuts;
@@ -543,6 +555,38 @@ class _SchematicCanvasState extends State<SchematicCanvas>
 
   SchematicPreview? _pendingSplit;
   SchematicLabel? _dragLabel;
+  Vec2? _junctionPosition;
+  List<SchematicPreview> _junctionChoices = const [];
+  int _junctionChoice = 0;
+  bool _choosingJunction = false;
+
+  CornerOrientation? get _junctionOrientation {
+    if (_junctionChoices.isEmpty ||
+        !_choosingJunction && _pointerWorld == null) {
+      return null;
+    }
+    final command = _junctionChoices[_junctionChoice].commands.single;
+    return (command as InsertJunction).corner.orientation;
+  }
+
+  SchematicPreview? _junctionAt(Offset? world) {
+    if (_choosingJunction) return _junctionChoices[_junctionChoice];
+    if (world == null ||
+        widget.readOnly ||
+        widget.mode != CanvasMode.corner ||
+        widget.junctionKind == JunctionKind.corner ||
+        widget.pastePreview != null) {
+      return null;
+    }
+    final at = _snap(world);
+    if (_junctionPosition != at) {
+      _junctionChoices = widget.onPreviewJunction?.call(at) ?? const [];
+      _junctionChoice = 0;
+      _junctionPosition = at;
+    }
+    return _junctionChoices.firstOrNull;
+  }
+
   Device? _placement;
   MovePreview? _placementPreview;
   WireEndpoint? _wireStart;
@@ -556,7 +600,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _previewPositions.isEmpty && _gripVisual == null
           ? _scene.selection
           : _previewIndex ??= _scene.selection.preview(
-            _previewPositions,
+            _selectionPreview?.positions ?? _previewPositions,
             _selectionPreview,
             graphic: _gripVisual,
           );
@@ -593,6 +637,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _dragLabel != null ||
       _nudgeKey != null ||
       _pendingSplit != null ||
+      _choosingJunction ||
+      widget.mode == CanvasMode.corner && _activePointer != null ||
       _drag == _DragKind.move ||
       widget.mode == CanvasMode.place && _activePointer != null;
   bool get _hasActiveGesture =>
@@ -738,8 +784,18 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         _pendingSplit != null &&
             !setEquals(_previewPositions.keys.toSet(), widget.selectedIds) ||
         oldWidget.cornerOrientation != widget.cornerOrientation ||
+        oldWidget.junctionKind != widget.junctionKind ||
+        oldWidget.junctionId != widget.junctionId ||
+        oldWidget.alignJunction != widget.alignJunction ||
         oldWidget.shortcuts != widget.shortcuts) {
+      final pointer =
+          oldWidget.mode == CanvasMode.corner &&
+                  widget.mode == CanvasMode.corner &&
+                  !_choosingJunction
+              ? _pointerWorld
+              : null;
       _cancelGesture();
+      _pointerWorld = pointer;
     }
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller._canvas = null;
@@ -823,7 +879,10 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       );
     }
     return _previewPositions.isNotEmpty &&
-        _scene.occupancy.blocksMove(_previewPositions, into: target);
+        _scene.occupancy.blocksMove(
+          _selectionPreview?.positions ?? _previewPositions,
+          into: target,
+        );
   }
 
   String _connectionHint(MovePreview? move) {
@@ -1104,6 +1163,10 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _placementPreview = null;
     _dragSnap = null;
     _pendingSplit = null;
+    _junctionPosition = null;
+    _junctionChoices = const [];
+    _choosingJunction = false;
+    _junctionChoice = 0;
     _nudgeKey = null;
     _pressedReference = null;
     _pressedContinuationLink = null;
@@ -1160,7 +1223,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         );
       } else if (_scene.corners[id] case final corner?) {
         final moved = corner.copyWith(position: target.origin);
-        for (final portId in ConnectionCorner.portIds) {
+        for (final portId in moved.arms) {
           hits.add(
             CornerRef(cornerId: id, portId: portId),
             (_offset(moved.portPosition(portId)!) - point).distance,
@@ -1171,14 +1234,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return hits.items;
   }
 
-  List<SelectionTarget> _hits(Offset point) {
-    final hits = _selection.hits(point, 5 / _zoom, wireTolerance: 7 / _zoom);
-    if (hits.any((item) => _warningAt(item, point))) {
-      // Only a line under the warning itself competes with the icon.
-      hits.removeWhere((item) => item.route != null && !item.hit(point, 0));
-    }
-    return hits;
-  }
+  List<SelectionTarget> _hits(Offset point) =>
+      _selection.hits(point, 5 / _zoom, wireTolerance: 7 / _zoom);
 
   String? _deviceAt(Offset point) =>
       _hits(point)
@@ -1552,7 +1609,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _middleDoubleClick.reset();
       return;
     }
-    if (_pendingSplit != null || _nudgeKey != null) _cancelGesture();
+    if (_pendingSplit != null || _nudgeKey != null || _choosingJunction) {
+      _cancelGesture();
+    }
     if (_keyboardPoint != null) setState(_hideCursor);
     final world = _toWorld(event.localPosition);
     if (_pickingBase && event.buttons == kPrimaryMouseButton) {
@@ -1618,10 +1677,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
 
     if (!widget.readOnly && widget.mode == CanvasMode.place) return;
 
-    if (!widget.readOnly && widget.mode == CanvasMode.corner) {
-      _placePoint(_snap(world), widget.onPlaceCorner);
-      return;
-    }
+    if (!widget.readOnly && widget.mode == CanvasMode.corner) return;
 
     if (!widget.readOnly && widget.mode == CanvasMode.continuation) return;
 
@@ -1725,9 +1781,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     final id = item.id;
     final name = switch (item.kind) {
       SelectionKind.device => l10n.device(_scene.label(_scene.devices[id]!)),
-      SelectionKind.corner => l10n.connectionCorner(
-        _scene.corners[id]!.orientation.glyph,
-      ),
+      SelectionKind.corner => junctionLabel(_scene.corners[id]),
       SelectionKind.continuation => l10n.continuation(
         _scene.resolver?.links[_scene.markers[id]?.linkId]?.label ?? '',
       ),
@@ -2051,6 +2105,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       final world = _toWorld(event.localPosition);
       if (widget.pastePreview != null) {
         _placePoint(_pastePoint(world), widget.onPlacePaste);
+      } else if (widget.mode == CanvasMode.corner) {
+        _placeJunction(_snap(world));
       } else if (widget.mode == CanvasMode.continuation) {
         _placePoint(_drawingPoint(world), widget.onPlaceContinuation);
       } else if (widget.mode == CanvasMode.place &&
@@ -2065,6 +2121,21 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     if (place == null) return;
     _lastPoint = point;
     place(point);
+  }
+
+  void _placeJunction(Vec2 point) {
+    if (widget.junctionKind == JunctionKind.corner) {
+      _placePoint(point, widget.onPlaceCorner);
+      return;
+    }
+    final preview = _junctionAt(_offset(point));
+    if (preview == null) return;
+    _lastPoint = (preview.commands.single as InsertJunction).corner.position;
+    if (_junctionChoices.length > 1) {
+      setState(() => _choosingJunction = true);
+    } else {
+      widget.onPlaceJunction?.call(preview);
+    }
   }
 
   void _placeAt(Offset world) {
@@ -2150,6 +2221,19 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     );
   }
 
+  String _targetLabel(SchematicPreview preview) {
+    final command = preview.commands.single as InsertJunction;
+    final path = _scene.wirePoints[command.targets.keys.single]!;
+    final point = command.corner.position;
+    for (var i = 1; i < path.length; i++) {
+      final a = path[i - 1], b = path[i];
+      if (WireRouter.onSegment(Vec2(a.dx, a.dy), Vec2(b.dx, b.dy), point)) {
+        return a.dy == b.dy ? l10n.horizontalWire : l10n.verticalWire;
+      }
+    }
+    return command.targets.keys.single;
+  }
+
   Widget _withCanvasControls(Widget drawing) {
     final canvas = GestureDetector(
       onSecondaryTapUp: _canvasMenu,
@@ -2162,7 +2246,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         child: drawing,
       ),
     );
-    final preview = _pendingSplit;
+    final preview =
+        _choosingJunction ? _junctionChoices[_junctionChoice] : _pendingSplit;
     final diagnostics = _scene.documentPage?.diagnostics;
     return Stack(
       fit: StackFit.expand,
@@ -2189,18 +2274,49 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                     crossAxisAlignment: WrapCrossAlignment.center,
                     spacing: 8,
                     children: [
-                      Text(l10n.confirmWireSplit),
+                      if (_choosingJunction) ...[
+                        Text(l10n.chooseJunctionTarget),
+                        for (final (index, choice) in _junctionChoices.indexed)
+                          ChoiceChip(
+                            label: Text(_targetLabel(choice)),
+                            selected: _junctionChoice == index,
+                            onSelected:
+                                (_) => setState(() => _junctionChoice = index),
+                          ),
+                      ] else
+                        Text(l10n.confirmWireSplit),
                       TextButton(
                         onPressed: () => setState(_cancelGesture),
                         child: Text(l10n.cancel),
                       ),
                       FilledButton(
-                        onPressed: () {
-                          if (!identical(_pendingSplit, preview)) return;
-                          setState(_cancelGesture);
-                          widget.onMoveIntoWire?.call(preview);
-                        },
-                        child: Text(l10n.splitWire),
+                        onPressed:
+                            _choosingJunction
+                                ? preview.problem != null
+                                    ? null
+                                    : () {
+                                      if (!_choosingJunction ||
+                                          !identical(
+                                            preview,
+                                            _junctionChoices[_junctionChoice],
+                                          )) {
+                                        return;
+                                      }
+                                      setState(_cancelGesture);
+                                      widget.onPlaceJunction?.call(preview);
+                                    }
+                                : () {
+                                  if (!identical(_pendingSplit, preview)) {
+                                    return;
+                                  }
+                                  setState(_cancelGesture);
+                                  widget.onMoveIntoWire?.call(preview);
+                                },
+                        child: Text(
+                          _choosingJunction
+                              ? l10n.insertJunction
+                              : l10n.splitWire,
+                        ),
                       ),
                     ],
                   ),
@@ -2420,8 +2536,33 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return true;
   }
 
+  // Moving focus to the choice bar would cancel the pending choice.
+  bool _junctionKey(KeyEvent event) {
+    if (!_choosingJunction || event is KeyUpEvent) return false;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      final preview = _junctionChoices[_junctionChoice];
+      if (event is KeyDownEvent && preview.problem == null) {
+        setState(_cancelGesture);
+        widget.onPlaceJunction?.call(preview);
+      }
+      return true;
+    }
+    final direction = _arrow(key);
+    if (direction == null) return false;
+    setState(() {
+      _junctionChoice =
+          (_junctionChoice + (direction.x + direction.y).sign.toInt()) %
+          _junctionChoices.length;
+    });
+    return true;
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (_handleCursor(event) || _nudge(event)) return KeyEventResult.handled;
+    if (_junctionKey(event) || _handleCursor(event) || _nudge(event)) {
+      return KeyEventResult.handled;
+    }
     if (event is KeyUpEvent && event.logicalKey == _temporaryPanKey) {
       setState(() {
         _temporaryPanPressed = false;
@@ -2557,9 +2698,22 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         final move = placement != null ? _placementPreview : _selectionPreview;
         final target = move?.insertion?.original;
         final blocked = _blockedPreview(placement, target);
-        final connections = _connectionHint(move);
+        final junction = _pickingBase ? null : _junctionAt(_pointerWorld);
+        final connections =
+            junction == null
+                ? _connectionHint(move)
+                : [
+                  if (junction.problem case final problem?)
+                    problem.message
+                  else if (junction.state == PreviewState.unverified)
+                    l10n.routeCheckPending
+                  else if (junction.added.isNotEmpty)
+                    l10n.moveNewConnections(junction.added.length),
+                ].join('   ');
         final state =
-            move == null || connections.isEmpty && !blocked
+            junction != null
+                ? junction.state
+                : move == null || connections.isEmpty && !blocked
                 ? null
                 : blocked ||
                     move.problem != null ||
@@ -2730,7 +2884,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                             selectedIds: selected,
                             committedSelection: widget.selectedIds,
                             onEditGrip: _editGrip,
-                            previewPositions: _previewPositions,
+                            previewPositions:
+                                move?.positions ?? _previewPositions,
                             dragLabel: _dragLabel,
                             labelDelta:
                                 _dragLabel != null && _pointerWorld != null
@@ -2738,9 +2893,12 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                                     : Offset.zero,
                             move: move,
                             marquee: _marquee,
+                            junction: junction,
                             placingCorner:
                                 !_pickingBase &&
                                         !widget.readOnly &&
+                                        widget.junctionKind ==
+                                            JunctionKind.corner &&
                                         widget.mode == CanvasMode.corner
                                     ? widget.cornerOrientation
                                     : null,
@@ -2898,7 +3056,7 @@ class _Scene {
     this.drawings.update(sheet);
     corners.addAll({for (final c in sheet.corners) c.id: c});
     for (final c in corners.values) {
-      selection.addCorner(c);
+      selection.addCorner(c, dot: sheet.teeDot);
       index.insert(
         'c:${c.id}',
         Rect.fromCenter(center: _offset(c.position), width: 24, height: 24),
@@ -2941,12 +3099,18 @@ class _Scene {
         }
       }
     }
+    final jumps = WireJumps.forSheet(sheet);
     for (final wire in layout?.routes.keys ?? AutoConnect.wires(sheet)) {
       wires[wire.id] = wire;
       final route = SheetRouting(sheet).route(wire);
       final points = route.points.map(_offset).toList();
       wirePoints[wire.id] = points;
-      selection.addWire(wire.id, points, route.conflict);
+      selection.addWire(
+        wire.id,
+        points,
+        route.conflict,
+        strokes: jumps[wire.id],
+      );
       if (selection[wire.id] == null) continue;
       var bounds = points.fold<Rect>(
         Rect.fromCircle(
@@ -3061,6 +3225,7 @@ class _SchematicPainter extends CustomPainter {
     this.drawingPoints = const [],
     this.showGrips = false,
     required this.placingCorner,
+    this.junction,
     this.overlay = false,
     this.activeReference,
     this.activeContinuationLink,
@@ -3102,6 +3267,7 @@ class _SchematicPainter extends CustomPainter {
   final List<Vec2> drawingPoints;
   final bool showGrips;
   final CornerOrientation? placingCorner;
+  final SchematicPreview? junction;
   final bool overlay;
   final DeviceCrossReference? activeReference;
   final String? activeContinuationLink;
@@ -3234,27 +3400,53 @@ class _SchematicPainter extends CustomPainter {
       final corner = c.copyWith(position: previewPositions[c.id]);
       _drawCorner(canvas, corner, selectedIds.contains(c.id));
     }
-    final orderedWires =
-        visible
-            .where((key) => key.startsWith('w:'))
-            .map((key) => key.substring(2))
-            .toList()
-          ..sort(
-            (a, b) =>
-                scene.selection.order(a).compareTo(scene.selection.order(b)),
+    final draft = junction;
+    if (draft != null && draft.routes.isNotEmpty) {
+      final jumps = WireJumps.forRoutes(scene.sheet, draft.routes);
+      for (final MapEntry(key: wire, value: route) in draft.routes.entries) {
+        final points = route.points.map(_offset).toList();
+        if (route.unverified) {
+          _drawPreviewStroke(
+            canvas,
+            points,
+            visibleRect,
+            _PreviewStroke.unverified,
           );
-    for (final id in orderedWires) {
-      if (id != insertionWire && move?.isReused(id) == false) continue;
-      _drawWire(
-        canvas,
-        scene.wirePoints[id]!,
-        selectedIds.contains(id) || id == insertionWire,
-        conflict: scene.conflicts[id],
-        unverified: scene.unverified.contains(id),
-      );
-    }
-    if (move case final preview?) {
-      _drawMoveWires(canvas, preview, visibleRect.inflate(12 / zoom));
+        } else {
+          _drawWire(
+            canvas,
+            points,
+            draft.added.contains(wire),
+            strokes: jumps[wire.id],
+            conflict: route.conflict,
+          );
+        }
+      }
+    } else {
+      final jumps = WireJumps.forMove(scene.sheet, move);
+      final orderedWires =
+          visible
+              .where((key) => key.startsWith('w:'))
+              .map((key) => key.substring(2))
+              .toList()
+            ..sort(
+              (a, b) =>
+                  scene.selection.order(a).compareTo(scene.selection.order(b)),
+            );
+      for (final id in orderedWires) {
+        if (id != insertionWire && move?.isReused(id) == false) continue;
+        _drawWire(
+          canvas,
+          scene.wirePoints[id]!,
+          selectedIds.contains(id) || id == insertionWire,
+          strokes: jumps[id],
+          conflict: scene.conflicts[id],
+          unverified: scene.unverified.contains(id),
+        );
+      }
+      if (move case final preview?) {
+        _drawMoveWires(canvas, preview, visibleRect.inflate(12 / zoom), jumps);
+      }
     }
     // Selection affordances stay above the document without recoloring the
     // imported content, which would obscure the source line and fill styles.
@@ -3343,7 +3535,14 @@ class _SchematicPainter extends CustomPainter {
       }
     }
 
-    if (placingCorner != null && pointerWorld != null) {
+    if (draft != null) {
+      _drawCorner(
+        canvas,
+        (draft.commands.single as InsertJunction).corner,
+        true,
+        rejected: draft.problem != null,
+      );
+    } else if (placingCorner != null && pointerWorld != null) {
       _drawCorner(
         canvas,
         ConnectionCorner(
@@ -3429,15 +3628,35 @@ class _SchematicPainter extends CustomPainter {
     if (overlay) canvas.restore();
   }
 
-  void _drawCorner(Canvas canvas, ConnectionCorner corner, bool selected) {
-    final color = selected ? palette.selection : palette.wire;
-    canvas.drawPath(
-      _pathFromPoints(corner.path.map(_offset).toList()),
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8,
-    );
+  void _drawCorner(
+    Canvas canvas,
+    ConnectionCorner corner,
+    bool selected, {
+    bool rejected = false,
+  }) {
+    final color =
+        rejected
+            ? const Color(0xffc62828)
+            : selected
+            ? palette.selection
+            : palette.wire;
+    for (final path in corner.paths) {
+      canvas.drawPath(
+        _pathFromPoints(path.map(_offset).toList()),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8,
+      );
+    }
+    final radius = corner.dotRadius(scene.sheet.teeDot);
+    if (radius > 0) {
+      canvas.drawCircle(
+        _offset(corner.position),
+        radius,
+        Paint()..color = color,
+      );
+    }
     if (selected) {
       canvas.drawRect(
         Rect.fromCenter(
@@ -3452,7 +3671,7 @@ class _SchematicPainter extends CustomPainter {
       );
     }
     if (wireMode) {
-      for (final port in ConnectionCorner.portIds) {
+      for (final port in corner.arms) {
         canvas.drawCircle(
           _offset(corner.portPosition(port)!),
           3.5,
@@ -3562,18 +3781,31 @@ class _SchematicPainter extends CustomPainter {
     }
   }
 
-  void _drawMoveWires(Canvas canvas, MovePreview preview, Rect visible) {
+  void _drawMoveWires(
+    Canvas canvas,
+    MovePreview preview,
+    Rect visible,
+    JumpPreview jumps,
+  ) {
     for (final MapEntry(key: wire, value: route) in preview.changedRoutes) {
       final points = route.points.map(_offset).toList();
       if (route.unverified) {
         _drawPreviewStroke(canvas, points, visible, _PreviewStroke.unverified);
       } else if (preview.added.contains(wire)) {
-        _drawPreviewStroke(canvas, points, visible, _PreviewStroke.added);
+        for (final stroke in jumps[wire.id] ?? [route.points]) {
+          _drawPreviewStroke(
+            canvas,
+            stroke.map(_offset).toList(),
+            visible,
+            _PreviewStroke.added,
+          );
+        }
       } else {
         _drawWire(
           canvas,
           points,
           selectedIds.contains(wire.id),
+          strokes: jumps[wire.id],
           conflict: route.conflict,
         );
       }
@@ -3652,17 +3884,30 @@ class _SchematicPainter extends CustomPainter {
     }
   }
 
+  static final _strokePaths = Expando<Path>();
+  static Path _jumpPath(List<List<Vec2>> strokes) {
+    final path = Path();
+    for (final stroke in strokes) {
+      path.addPolygon(stroke.map(_offset).toList(), false);
+    }
+    return path;
+  }
+
   void _drawWire(
     Canvas canvas,
     List<Offset> points,
     bool selected, {
     Vec2? conflict,
+    List<List<Vec2>>? strokes,
     bool unverified = false,
   }) {
     final warning =
         unverified ? const Color(0xffbf6500) : const Color(0xffc62828);
     if (points.length < 2 && conflict == null) return;
-    final path = _pathFromPoints(points);
+    final path =
+        strokes == null
+            ? _pathFromPoints(points)
+            : _strokePaths[strokes] ??= _jumpPath(strokes);
     if (selected && !palette.highContrast) {
       canvas.drawPath(
         path,

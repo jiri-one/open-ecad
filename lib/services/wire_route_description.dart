@@ -100,10 +100,9 @@ class _WireRouteDescriptions {
       }
       if (terminals.isEmpty) {
         if (endpoint is CornerRef) {
+          final node = sheet.cornerById(endpoint.cornerId);
           return WireHoverEndpointInfo(
-            label: l10n.connectionCorner(
-              sheet.cornerById(endpoint.cornerId)?.orientation.glyph ?? '',
-            ),
+            label: junctionLabel(node),
             detail: l10n.routeWithoutAConnectedDeviceTerminal,
           );
         }

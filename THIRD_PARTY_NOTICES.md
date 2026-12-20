@@ -142,6 +142,14 @@ the repository root.
 | Widget `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/interruption/tests.rs` | Text metrics, clearances, manual anchors, turns and individual target areas |
 | Widget `test/continuation_navigation_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Direct navigation from each part of a multiple reference |
 | Widget `test/project_export_navigation_test.dart`, `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/tests.rs` | Placed and rotated text with matching link rectangles |
+| `test/project_queries_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/netlist.rs` (37), `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (272) | Actual connected terminals and retained branch points |
+| `test/project_queries_test.dart` | `crates/openecraft-design/src/netlist/junctions/tests.rs` (336, 493) | Named arms after a round trip, net queries after insertion, removal and undo |
+| `test/autoconnect_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (866, 950), `crates/openecraft-design/src/netlist/contacts/tests.rs` (100) | Splitting a selected rail and attaching through free arms |
+| `test/corner_insertion_test.dart` | `crates/openecraft-design/src/netlist/junctions/tests.rs` (200, 223, 414) | Rejecting unsuitable arms and distinguishing separate wires from a connected crossing |
+| `test/move_preview_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (364, 382, 904) | Sliding a tee along a wire and bending a branch past its end |
+| Widget `test/connection_corner_ui_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` (1129, 1162, 1216, 1240), `crates/openecraft-core/src/render/tests.rs` (1956) | Aligning a tee to a wire and a free pin, rotating the placement tool and matching preview arms to endpoints |
+| Widget `test/connection_corner_ui_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` (996), `crates/openecraft-design/src/netlist/junctions/tests.rs` (513) | Invalid arm choices and cycling through distinct orientations with stable identity |
+| Widget `test/connection_rendering_test.dart` | `crates/openecraft-core/src/render/jumps/tests.rs` (19, 34, 42, 70, 77), `crates/openecraft-core/src/render/tests.rs` (1892) | Wire selection, graphic crossing styles, adjacent gaps and junction dots on straight arms |
 
 ```text
 MIT License

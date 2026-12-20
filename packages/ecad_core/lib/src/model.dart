@@ -161,59 +161,111 @@ enum CornerOrientation {
   CornerOrientation get rotated => values[(index + 1) % values.length];
 }
 
+enum JunctionKind {
+  corner(['a', 'b']),
+  tee(['inlet', 'outlet', 'branch']),
+  cross(['inlet', 'outlet', 'branch', 'opposite']);
+
+  const JunctionKind(this.arms);
+  final List<String> arms;
+
+  String glyph(CornerOrientation orientation) => switch (this) {
+    corner => orientation.glyph,
+    tee => const ['┬', '┤', '┴', '├'][orientation.index],
+    cross => const ['┼ ↓', '┼ ←', '┼ ↑', '┼ →'][orientation.index],
+  };
+}
+
+enum JumpStyle { none, gap, arc, bridge }
+
+enum JumpWire { vertical, horizontal }
+
+enum TeeDot { normal, large, none }
+
 class ConnectionCorner {
   const ConnectionCorner({
     required this.id,
     required this.position,
+    this.kind = JunctionKind.corner,
+    this.manualPorts = const ManualPorts.none(),
     this.orientation = CornerOrientation.topLeft,
   });
   static const armLength = 10.0;
-  static const portIds = ['a', 'b'];
   final String id;
   final Vec2 position;
+  final JunctionKind kind;
+  final ManualPorts manualPorts;
   final CornerOrientation orientation;
 
-  Vec2? direction(String portId) => switch (portId) {
-    'a' => orientation.a,
-    'b' => orientation.b,
+  List<String> get arms => kind.arms;
+  String get glyph => kind.glyph(orientation);
+
+  Vec2? direction(String portId) => switch ((kind, portId)) {
+    (JunctionKind.corner, 'a') => orientation.a,
+    (JunctionKind.corner, 'b') => orientation.b,
+    (JunctionKind.corner, _) => null,
+    (_, 'inlet') => -orientation.a,
+    (_, 'outlet') => orientation.a,
+    (_, 'branch') => orientation.b,
+    (JunctionKind.cross, 'opposite') => -orientation.b,
     _ => null,
   };
   Vec2? portPosition(String portId) =>
       direction(portId) == null
           ? null
           : position + direction(portId)! * armLength;
-  List<Vec2> get path => [portPosition('a')!, position, portPosition('b')!];
 
-  ConnectionCorner copyWith({Vec2? position, CornerOrientation? orientation}) =>
-      ConnectionCorner(
-        id: id,
-        position: position ?? this.position,
-        orientation: orientation ?? this.orientation,
-      );
+  List<List<Vec2>> get paths => [
+    [portPosition(arms[0])!, position, portPosition(arms[1])!],
+    if (kind != JunctionKind.corner)
+      [
+        if (kind == JunctionKind.cross) portPosition('opposite')!,
+        position,
+        portPosition('branch')!,
+      ],
+  ];
+
+  double dotRadius(TeeDot style) => switch (kind) {
+    JunctionKind.corner => 0,
+    JunctionKind.cross => 3.5,
+    JunctionKind.tee => switch (style) {
+      TeeDot.none => 0,
+      TeeDot.normal => 3.5,
+      TeeDot.large => 5,
+    },
+  };
+
+  ConnectionCorner copyWith({
+    String? id,
+    Vec2? position,
+    CornerOrientation? orientation,
+    ManualPorts? manualPorts,
+  }) => ConnectionCorner(
+    manualPorts: manualPorts ?? this.manualPorts,
+    id: id ?? this.id,
+    kind: kind,
+    position: position ?? this.position,
+    orientation: orientation ?? this.orientation,
+  );
   Map<String, Object?> toJson() => {
     'id': id,
     'position': position.toJson(),
+    'kind': kind.name,
     'orientation': orientation.name,
+    if (manualPorts.ids.isNotEmpty) 'manualPorts': manualPorts.ids.toList(),
   };
   factory ConnectionCorner.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaConnectionCorner,
-      allowed: const {'id', 'position', 'orientation'},
+      allowed: const {'id', 'position', 'orientation', 'kind', 'manualPorts'},
     );
-    final name = jsonString(map, 'orientation');
-    final orientation =
-        CornerOrientation.values.where((v) => v.name == name).firstOrNull;
-    if (orientation == null) {
-      throw const EcadException(
-        Msg.unknownCornerOrientation,
-        code: 'invalid_schema',
-      );
-    }
     return ConnectionCorner(
       id: jsonString(map, 'id', max: 128),
       position: Vec2.fromJson(map['position']),
-      orientation: orientation,
+      kind: jsonEnum(map, 'kind', JunctionKind.values),
+      manualPorts: ManualPorts.read(map),
+      orientation: jsonEnum(map, 'orientation', CornerOrientation.values),
     );
   }
 }
@@ -476,6 +528,9 @@ class Sheet {
     this.paperSizeMm = SizeMm.a3Landscape,
     this.mountingView,
     this.report,
+    this.jumpStyle = JumpStyle.none,
+    this.jumpWire = JumpWire.vertical,
+    this.teeDot = TeeDot.normal,
     List<ConnectionCorner> corners = const [],
     List<ContinuationMarker> continuations = const [],
     List<Device> devices = const [],
@@ -522,6 +577,9 @@ class Sheet {
   final SizeMm paperSizeMm;
   final MountingView? mountingView;
   final BomTableSpec? report;
+  final JumpStyle jumpStyle;
+  final JumpWire jumpWire;
+  final TeeDot teeDot;
   final List<ConnectionCorner> corners;
   ConnectionCorner? cornerById(String id) => findById(corners, id, (v) => v.id);
   final List<ContinuationMarker> continuations;
@@ -597,6 +655,9 @@ class Sheet {
     SizeMm? paperSizeMm,
     Object? mountingView = unchanged,
     Object? report = unchanged,
+    JumpStyle? jumpStyle,
+    JumpWire? jumpWire,
+    TeeDot? teeDot,
     List<ConnectionCorner>? corners,
     List<ContinuationMarker>? continuations,
     List<Device>? devices,
@@ -633,6 +694,9 @@ class Sheet {
             : mountingView as MountingView?,
     report:
         identical(report, unchanged) ? this.report : report as BomTableSpec?,
+    jumpStyle: jumpStyle ?? this.jumpStyle,
+    jumpWire: jumpWire ?? this.jumpWire,
+    teeDot: teeDot ?? this.teeDot,
     corners: corners ?? this.corners,
     continuations: continuations ?? this.continuations,
     devices: devices ?? this.devices,
@@ -671,6 +735,9 @@ class Sheet {
     'paperSizeMm': paperSizeMm.toJson(),
     if (mountingView != null) 'mountingView': mountingView!.toJson(),
     if (report != null) 'report': report!.toJson(),
+    if (jumpStyle != JumpStyle.none) 'jumpStyle': jumpStyle.name,
+    if (jumpWire != JumpWire.vertical) 'jumpWire': jumpWire.name,
+    if (teeDot != TeeDot.normal) 'teeDot': teeDot.name,
   };
 
   Map<String, Object?> toJson() => {
@@ -706,6 +773,9 @@ class Sheet {
         'paperSizeMm',
         'mountingView',
         'report',
+        'jumpStyle',
+        'jumpWire',
+        'teeDot',
         'corners',
         'continuations',
         'devices',
@@ -751,6 +821,18 @@ class Sheet {
               : MountingView.fromJson(map['mountingView']),
       report:
           map['report'] == null ? null : BomTableSpec.fromJson(map['report']),
+      jumpStyle:
+          map.containsKey('jumpStyle')
+              ? jsonEnum(map, 'jumpStyle', JumpStyle.values)
+              : JumpStyle.none,
+      jumpWire:
+          map.containsKey('jumpWire')
+              ? jsonEnum(map, 'jumpWire', JumpWire.values)
+              : JumpWire.vertical,
+      teeDot:
+          map.containsKey('teeDot')
+              ? jsonEnum(map, 'teeDot', TeeDot.values)
+              : TeeDot.normal,
       corners:
           jsonList(
             map,

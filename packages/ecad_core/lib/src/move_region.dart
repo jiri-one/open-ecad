@@ -66,6 +66,7 @@ class _Rows {
 class _MoveIndex {
   _MoveIndex(this.plan) {
     all = {for (final w in AutoConnect.wires(sheet)) w.id: w};
+    busy.addAll(AutoConnect.manualPorts(sheet));
     automaticEnds = {
       for (final w in plan._automatic) ...[w.from, w.to],
     };
@@ -173,7 +174,7 @@ class _MoveRegion {
   }
 
   Iterable<RouteBox> _arms(ConnectionCorner c) sync* {
-    for (final port in ConnectionCorner.portIds) {
+    for (final port in c.arms) {
       yield _bounds(c.position, c.portPosition(port)!);
     }
   }
@@ -223,7 +224,7 @@ class _MoveRegion {
     final original = _sheet(ids);
     final moved = SheetRouting(
       placement == null
-          ? moveSchematicSelection(original, positions)
+          ? _translateSelection(original, positions)
           : original.copyWith(devices: [placement]),
     );
     final xs = _Rows(index.xs), ys = _Rows(index.ys);

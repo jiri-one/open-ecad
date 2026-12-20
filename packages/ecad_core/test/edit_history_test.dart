@@ -140,6 +140,26 @@ void main() {
     },
   );
 
+  test('each sheet crossing preference is a real edit until repeated', () {
+    final engine = _engine();
+    final initial = engine.project.pages.single;
+    for (final change in [
+      initial.copyWith(jumpStyle: JumpStyle.arc),
+      initial.copyWith(jumpWire: JumpWire.horizontal),
+      initial.copyWith(teeDot: TeeDot.large),
+    ]) {
+      final revision = engine.project.revision;
+      engine.execute([UpdateSheet(change)]);
+      expect(engine.project.revision, revision + 1);
+      expect(engine.project.pages.single.toJson(), change.toJson());
+      engine.execute([UpdateSheet(Sheet.fromJson(change.toJson()))]);
+      expect(engine.project.revision, revision + 1);
+      expect(engine.undoHistory, hasLength(1));
+      expect(engine.undo(), isTrue);
+      expect(engine.project.pages.single.toJson(), initial.toJson());
+    }
+  });
+
   test('equivalent nested objects are a no-op even at the last revision', () {
     final project = DemoProject.create().copyWith(
       revision: ProjectLimits.maxRevision,

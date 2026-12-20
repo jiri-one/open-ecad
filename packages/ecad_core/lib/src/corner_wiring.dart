@@ -5,6 +5,10 @@ import 'routing.dart';
 import 'sheet_routing.dart';
 
 const _tolerance = 1e-6;
+const _requiresCrossing = EcadException(
+  Msg.crossingNeedsTwoWires,
+  code: 'invalid_crossing',
+);
 
 typedef CornerCut =
     ({
@@ -70,6 +74,7 @@ List<ConnectionCorner> changedCorners(Sheet original, Sheet sheet) {
   return [
     for (final c in sheet.corners)
       if (before[c.id]?.position != c.position ||
+          before[c.id]?.kind != c.kind ||
           before[c.id]?.orientation != c.orientation)
         c,
   ];
@@ -137,6 +142,8 @@ void checkCornerCrossings(
 }) {
   SheetRouting? source;
   String? held;
+  late final previous = SheetRouting(original).ports;
+  late final placed = AutoConnect.wires(sheet);
   if (preview != null && changed.length > 1) {
     // Spend the shared budget on likely crossings before remote drops.
     final ports = SheetRouting(sheet).ports;
@@ -157,7 +164,33 @@ void checkCornerCrossings(
   for (final corner in changed) {
     // Only the corner being checked must not divert wires from its own drop.
     final target = _beforeDrop(original, sheet, corner.id);
-    final wires = preview?.routing.wires(target) ?? AutoConnect.wires(target);
+    var wires = preview?.routing.wires(target) ?? AutoConnect.wires(target);
+    if (corner.kind == JunctionKind.cross &&
+        original.cornerById(corner.id)?.kind != JunctionKind.cross) {
+      if (original.cornerById(corner.id) != null) throw _requiresCrossing;
+      // Removing a pasted junction can invent two automatic wires between its new pins.
+      final arms = <WireEndpoint, Vec2>{};
+      for (final w in placed) {
+        if (!_attached(w, corner.id)) continue;
+        final forward = w.from.ownerId == corner.id;
+        final other = forward ? w.to : w.from;
+        if (previous.containsKey(other)) throw _requiresCrossing;
+        final arm = forward ? w.from : w.to;
+        if (arm is! CornerRef) continue;
+        if (corner.direction(arm.portId) case final direction?) {
+          arms[other] = direction;
+        }
+      }
+      if (arms.values.toSet().length != corner.arms.length)
+        throw _requiresCrossing;
+      wires = [
+        for (final wire in wires)
+          if (!wire.isAutomatic ||
+              !arms.containsKey(wire.from) ||
+              -arms[wire.from]! != arms[wire.to])
+            wire,
+      ];
+    }
     final outside = preview?.routing.outsideWires ?? 0;
     if (outside + wires.where((w) => !_attached(w, corner.id)).take(2).length <
         2) {
@@ -263,7 +296,13 @@ List<Wire> insertCornerIntoWires(
   RoutingPreview? preview,
   bool deferCrossings = false,
 }) {
-  if (original.cornerById(corner.id)?.position == corner.position) return wires;
+  final before = original.cornerById(corner.id);
+  if (before?.kind != JunctionKind.cross &&
+      corner.kind == JunctionKind.cross &&
+      !deferCrossings) {
+    throw _requiresCrossing;
+  }
+  if (before?.position == corner.position) return wires;
   final routing =
       preview?.forMove(SheetRouting(original), original, const {}) ??
       SheetRouting(original);
@@ -275,6 +314,9 @@ List<Wire> insertCornerIntoWires(
     deferCrossings: deferCrossings,
   );
   if (wire == null) return wires;
+  if (corner.kind != JunctionKind.corner) {
+    throw const EcadException(Msg.invalidJunction, code: 'invalid_junction');
+  }
   final index = wires.indexWhere((w) => w.id == wire.id);
   if (index < 0) return wires;
   final candidate = wires[index];
@@ -289,6 +331,26 @@ List<Wire> insertCornerIntoWires(
     }
   }
   final path = routing.route(wire).points;
+  final retained = splitCornerBranches(wires, wire, path, corner, splitWireId);
+  cuts.add((
+    sheetId: original.id,
+    cornerId: corner.id,
+    position: corner.position,
+    original: wire,
+    index: index,
+    path: path,
+    branches: retained,
+  ));
+  return wires.toList()..replaceRange(index, index + 1, retained);
+}
+
+List<Wire> splitCornerBranches(
+  List<Wire> wires,
+  Wire wire,
+  List<Vec2> path,
+  ConnectionCorner corner,
+  String splitWireId,
+) {
   // A simplified straight run may hide a required bend under the new arm.
   final branches =
       _branches(
@@ -314,7 +376,7 @@ List<Wire> insertCornerIntoWires(
       delta.y.abs() <= _tolerance ? 0 : delta.y.sign,
     );
     final port =
-        ConnectionCorner.portIds
+        corner.arms
             .where((id) => corner.direction(id) == direction)
             .firstOrNull;
     if (port == null) continue;
@@ -340,16 +402,7 @@ List<Wire> insertCornerIntoWires(
       ),
     );
   }
-  cuts.add((
-    sheetId: original.id,
-    cornerId: corner.id,
-    position: corner.position,
-    original: wire,
-    index: index,
-    path: path,
-    branches: retained,
-  ));
-  return wires.toList()..replaceRange(index, index + 1, retained);
+  return retained;
 }
 
 List<Vec2> _withAnchors(List<Vec2> path, Iterable<Vec2> via) {

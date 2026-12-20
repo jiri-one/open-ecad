@@ -5,6 +5,7 @@ import 'autoconnect.dart';
 import 'catalog.dart';
 import 'commands.dart';
 import 'corner_wiring.dart';
+import 'junctions.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'routing.dart';
@@ -20,7 +21,12 @@ void checkSchematicChanges(
   List<WireSplit> splits,
   Map<String, Map<String, String>> renamedPorts,
   Map<String, Wire> connections,
+  JunctionResult? junction,
 ) {
+  if (junction != null) {
+    if (cuts.isNotEmpty) throw _split;
+    junction.check(after.sheetById(junction.sheet.id));
+  }
   // Two explicit corner commands can hide a crossing from each other.
   if (cuts.length > 1) throw _split;
   final cut = cuts.firstOrNull;
@@ -36,7 +42,8 @@ void checkSchematicChanges(
     if (commands.length > 1 && sheet.corners.isNotEmpty) {
       final start = previous ?? added[sheet.id];
       if (start != null) {
-        final corners = changedCorners(start, sheet);
+        final corners = changedCorners(start, sheet)
+          ..removeWhere((c) => c.id == junction?.corner.id);
         if (cut == null) {
           // A later command can create or clear a crossing under an earlier drop.
           checkCornerCrossings(start, sheet, corners);
@@ -54,10 +61,19 @@ void checkSchematicChanges(
       _checkBodies(previous, sheet, replaced);
     if (replaced) _checkReplacementPorts(previous, sheet, renamedPorts);
     if (sheet.corners.length > 1) _checkCorners(previous, sheet);
-    _checkRoutes(previous, sheet, cut, renamedPorts, replaced);
+    _checkRoutes(previous, sheet, cut, renamedPorts, replaced, junction);
   }
   if (changed)
-    _checkNets(before, after, commands, cut, splits, renamedPorts, connections);
+    _checkNets(
+      before,
+      after,
+      commands,
+      cut,
+      splits,
+      renamedPorts,
+      connections,
+      junction?.freeLead,
+    );
 }
 
 void _checkDrawingLocks(Sheet before, Sheet after) {
@@ -97,6 +113,7 @@ void _checkRoutes(
   CornerCut? cut,
   Map<String, Map<String, String>> renamedPorts,
   bool replaced,
+  JunctionResult? junction,
 ) {
   if (sheet.wires.isEmpty) return;
   final old = {
@@ -120,7 +137,12 @@ void _checkRoutes(
       continue;
     }
     // A cut arm can end exactly on the port it retains.
-    final branch = cut?.branches.contains(wire) ?? false;
+    final branch =
+        cut?.branches.contains(wire) == true ||
+        junction?.splits.any(
+              (s) => s.first.id == wire.id || s.second.id == wire.id,
+            ) ==
+            true;
     for (final (end, other) in [(wire.from, wire.to), (wire.to, wire.from)]) {
       if (routing.ambiguous(end, except: branch ? other : null)) {
         final point = routing.ports[end]!.point;
@@ -144,6 +166,7 @@ void _checkNets(
   List<WireSplit> splits,
   Map<String, Map<String, String>> renamedPorts,
   Map<String, Wire> connections,
+  Wire? freeLead,
 ) {
   final original = ConnectivityIndex.build(before);
   // A symbol can give the same physical terminal a different port name.
@@ -211,8 +234,9 @@ void _checkNets(
         deleted.addAll(sheet.continuations.map((m) => m.id));
       case UpdateWire(:final wire):
         updates[wire.id] = connections[wire.id]!;
-      case AddConnectionCorner():
-        corners.add(command.corner.id);
+      case AddConnectionCorner(:final corner)
+          when corner.kind == JunctionKind.corner:
+        corners.add(corner.id);
       case UpdateDevice():
         rebind(command.device);
       case UpdateDevices():
@@ -317,6 +341,7 @@ void _checkNets(
   final allowed = ConnectivityIndex.fromWiring(old.resolver, nodes, [
     ...uncut,
     ...branches.values,
+    if (freeLead != null) freeLead,
     ...current.wires.where(explicitConnection),
   ]);
   if (current.disconnectedBy(allowed, ports).isNotEmpty) {
@@ -416,9 +441,9 @@ void _checkReplacementPorts(
     for (final corner in previous?.corners ?? const <ConnectionCorner>[])
       corner.id: corner,
   };
-  bool overlaps(RouteBox body, ConnectionCorner corner) => ConnectionCorner
-      .portIds
-      .any((id) => body.crosses(corner.position, corner.portPosition(id)!));
+  bool overlaps(RouteBox body, ConnectionCorner corner) => corner.arms.any(
+    (id) => body.crosses(corner.position, corner.portPosition(id)!),
+  );
   for (final id in renamedPorts.keys) {
     final body = routing.bodies[id];
     if (body == null) continue;

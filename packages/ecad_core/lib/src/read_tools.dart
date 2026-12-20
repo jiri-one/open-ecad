@@ -606,7 +606,7 @@ class ProjectReadTools {
       for (final corner in sheet.corners) {
         if (net != null && !net.contains(ElectricalNode.corner(corner.id)))
           continue;
-        for (final id in ConnectionCorner.portIds) {
+        for (final id in corner.arms) {
           final ref = CornerRef(cornerId: corner.id, portId: id);
           yield (
             sheetId: sheet.id,

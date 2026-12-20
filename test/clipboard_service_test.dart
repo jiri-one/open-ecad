@@ -5,7 +5,10 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
 
+import '../packages/ecad_core/test/junction_scene.dart' as junction;
+import '../packages/ecad_core/test/support.dart' show block, syntheticProject;
 import 'continuation_fixtures.dart';
+import 'wiring_fixtures.dart';
 
 SchematicFragment capture(EcadProject p, Set<String> ids) =>
     SchematicFragment.capture(
@@ -30,6 +33,164 @@ ClipboardPlacement prepare(
 );
 
 void main() {
+  test('a partial tee copy leaves the end of an external wire isolated', () {
+    final s = junction.scene(crossing: false).pages.single;
+    final original = syntheticProject(
+      id: 'fragment',
+      name: 'Wiring',
+      pages: [
+        s.copyWith(
+          width: 2000,
+          height: 1500,
+          devices: [
+            ...s.devices,
+            block('other', const Vec2(470, 140), PortSide.left),
+          ],
+          wires: [
+            ...s.wires,
+            Wire(
+              id: 'outside',
+              from: junction.top,
+              to: const TerminalRef(deviceId: 'other', portId: 'port'),
+            ),
+          ],
+        ),
+      ],
+    );
+    final tee = junction.tee.copyWith(
+      orientation: CornerOrientation.bottomRight,
+    );
+    final source =
+        (ProjectEngine(original)..execute(
+          JunctionPlacement(original, 'diagram', tee).choices(align: false),
+        )).project;
+    final fragment = capture(source, {'west', 'east', 'north', 'junction'});
+    final copy = prepare(fragment, source);
+    final draft = copy.preview.pages.single;
+    final north = draft.devices.singleWhere(
+      (d) => d.position == const Vec2(300, 100),
+    );
+    final pin = TerminalRef(deviceId: north.id, portId: 'port');
+    expect(north.manualPorts.ids, {'port'});
+    expect(draft.corners.single.manualPorts.ids, isEmpty);
+    final arm = CornerRef(cornerId: draft.corners.single.id, portId: 'branch');
+    void separate(EcadProject project) {
+      final nets = ConnectivityIndex.build(project);
+      expect(
+        nets.connected(nets.portNodes[arm]!, nets.portNodes[pin]!),
+        isFalse,
+      );
+      expect(nets.wires.where((w) => w.from == pin || w.to == pin), isEmpty);
+    }
+
+    for (final mirrored in [true, false]) {
+      final turned = copy.transformed(
+        SymbolTransform(rotation: 90, mirrored: mirrored),
+      );
+      separate(turned.preview);
+      final e = ProjectEngine(source);
+      final commands = turned.commandsAt(copy.anchor + const Vec2(1050, 600));
+      final preview = SchematicPreview(source, 'diagram', commands);
+      expect(preview.problem, isNull);
+      preview.commit(e);
+      separate(e.project);
+      expect(e.undo(), isTrue);
+      expect(e.project.pages.single, same(source.pages.single));
+      expect(e.redo(), isTrue);
+      separate(EcadProject.fromJson(jsonDecode(jsonEncode(e.project))));
+      e.execute([Connect('diagram', from: pin, to: arm)]);
+      final wired = ConnectivityIndex.build(e.project);
+      expect(
+        wired.connected(wired.portNodes[arm]!, wired.portNodes[pin]!),
+        isTrue,
+      );
+      e.undo();
+      separate(e.project);
+    }
+  });
+
+  test('a reflected copy keeps tee and cross arms on their own terminals', () {
+    for (final kind in [JunctionKind.tee, JunctionKind.cross]) {
+      final source = wiringScene(
+        rail: true,
+        crossing: kind == JunctionKind.cross,
+      );
+      final node = ConnectionCorner(
+        id: 'join',
+        kind: kind,
+        position: const Vec2(400, 300),
+      );
+      final engine = ProjectEngine(source)
+        ..execute([JunctionPlacement(source, 's', node).choices().single]);
+      final project = engine.project;
+      final fragment = capture(project, {
+        for (final d in project.pages.single.devices) d.id,
+        node.id,
+      });
+      final copy = prepare(fragment, project);
+      final original = copy.preview.pages.single;
+      for (final angle in [0.0, 90.0, 180.0, 270.0]) {
+        final change = SymbolTransform(rotation: angle, mirrored: true);
+        final transformed = copy.transformed(change);
+        final page = transformed.preview.pages.single;
+        final before = SheetRouting(original), after = SheetRouting(page);
+        for (final (i, wire) in original.wires.indexed) {
+          final mapped = page.wires[i];
+          final port = before.ports[wire.to]!;
+          final expected =
+              copy.anchor + change.vector(port.point - copy.anchor);
+          expect(after.ports[mapped.to]?.point, expected);
+          expect(
+            after.ports[mapped.to]?.direction,
+            change.vector(port.direction),
+          );
+          expect(after.route(mapped).problem, isNull);
+        }
+        expect(
+          transformed.transformed(change).preview.pages.single.toJson(),
+          original.toJson(),
+        );
+        engine.execute(
+          transformed.commandsAt(copy.anchor + const Vec2(600, 500)),
+        );
+        expect(engine.undo(), isTrue);
+      }
+    }
+  });
+
+  test('pasted crossing keeps its named arms on an independent net', () {
+    final source = wiringScene(rail: true, crossing: true);
+    const node = ConnectionCorner(
+      id: 'join',
+      kind: JunctionKind.cross,
+      position: Vec2(400, 300),
+      orientation: CornerOrientation.bottomRight,
+    );
+    final engine = ProjectEngine(source)
+      ..execute([JunctionPlacement(source, 's', node).choices().single]);
+    final project = engine.project;
+    final fragment = capture(project, {'a', 'b', 'c', 'd', 'join'});
+    final copy = prepare(fragment, project);
+    engine.execute(copy.commandsAt(fragment.anchor + const Vec2(500, 0)));
+    final page = engine.project.pages.single;
+    final pasted = page.corners.singleWhere((c) => c.id != node.id);
+    expect(pasted.kind, node.kind);
+    expect(pasted.orientation, node.orientation);
+    expect(page.wires, hasLength(8));
+    final index = ConnectivityIndex.build(engine.project);
+    for (final arm in node.arms) {
+      final a = CornerRef(cornerId: node.id, portId: arm);
+      final b = CornerRef(cornerId: pasted.id, portId: arm);
+      expect(page.wires.where((w) => w.to == b || w.from == b), hasLength(1));
+      expect(
+        index.connected(index.portNodes[a]!, index.portNodes[b]!),
+        isFalse,
+      );
+    }
+    engine.undo();
+    expect(engine.project.pages.single.toJson(), project.pages.single.toJson());
+  });
+
   test(
     'copied continuation scope and source and target formats remain distinct',
     () {
@@ -79,6 +240,7 @@ void main() {
       final copy = changed.project.pages.first.continuations.last;
       expect(copy.id, isNot('source'));
       expect(copy.linkId, 'network');
+      expect(copy.manualOnly, isTrue);
       expect(copy.position, const Vec2(600, 400));
       expect(changed.project.pages.first.wires.length, 1);
       expect(

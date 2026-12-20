@@ -308,6 +308,29 @@ sealed class EcadCommand {
           );
         }
         return DeleteGraphics(sheetId(), ids);
+      case 'insertJunction':
+        fields({'sheetId', 'corner', 'targets', 'confirmation'});
+        final targets = <String, String>{};
+        for (final item in jsonList(map, 'targets', max: 2)) {
+          final target = jsonObject(
+            item,
+            Msg.schemaWire,
+            allowed: const {'wireId', 'splitWireId'},
+          );
+          final id = jsonString(target, 'wireId', max: 1024);
+          if (targets.containsKey(id))
+            throw const EcadException(
+              Msg.invalidJunction,
+              code: 'invalid_junction',
+            );
+          targets[id] = jsonString(target, 'splitWireId', max: 128);
+        }
+        return InsertJunction(
+          sheetId(),
+          ConnectionCorner.fromJson(map['corner']),
+          targets: targets,
+          confirmation: jsonString(map, 'confirmation', max: 64),
+        );
       case 'addConnectionCorner':
         fields({'sheetId', 'corner', 'splitWireId'});
         return AddConnectionCorner(
@@ -1147,6 +1170,31 @@ class SetProjectDescription extends EcadCommand {
   Map<String, Object?> toJson() => {
     'type': 'setProjectDescription',
     'description': description,
+  };
+}
+
+class InsertJunction extends EcadCommand {
+  InsertJunction(
+    this.sheetId,
+    this.corner, {
+    required Map<String, String> targets,
+    required this.confirmation,
+  }) : targets = Map.unmodifiable(targets);
+
+  final String sheetId, confirmation;
+  final ConnectionCorner corner;
+  final Map<String, String> targets;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'insertJunction',
+    'sheetId': sheetId,
+    'corner': corner.toJson(),
+    'targets': [
+      for (final entry in targets.entries)
+        {'wireId': entry.key, 'splitWireId': entry.value},
+    ],
+    'confirmation': confirmation,
   };
 }
 

@@ -706,6 +706,8 @@ abstract final class Msg {
     'anotherConnectionOrWireOccupiesThisPoint',
   );
   static const schematicPreviewChanged = CoreText._('schematicPreviewChanged');
+  static const invalidJunction = CoreText._('invalidJunction');
+  static const crossingNeedsTwoWires = CoreText._('crossingNeedsTwoWires');
   static const wireCutChanged = CoreText._('wireCutChanged');
   static const wireCutSeparate = CoreText._('wireCutSeparate');
   static const cannotIdentifyASingleWireToSplit = CoreText._(
@@ -1491,6 +1493,9 @@ const _messages = {
         "V místě vložení je další přípoj nebo vodič. Zvolte volný úsek.",
     'schematicPreviewChanged':
         "Výkres se změnil. Zobrazte náhled úpravy znovu.",
+    'invalidJunction': "Ramena uzlu neodpovídají vybraným vodičům.",
+    'crossingNeedsTwoWires':
+        "Vodivé křížení vyžaduje dvě ověřené kolmé trasy vodičů.",
     'wireCutChanged': "Vodič nebo jeho trasa se změnily. Vyberte úsek znovu.",
     'wireCutSeparate': "Rozdělení vodiče potvrďte odděleně od ostatních změn.",
     'cannotIdentifyASingleWireToSplit':
@@ -2193,6 +2198,9 @@ const _messages = {
     'anotherConnectionOrWireOccupiesThisPoint':
         "Another connection or wire occupies this point. Choose a clear segment.",
     'schematicPreviewChanged': "The drawing changed. Preview the edit again.",
+    'invalidJunction': "The junction arms do not match the selected wires.",
+    'crossingNeedsTwoWires':
+        "A conducting crossing needs two verified perpendicular wires.",
     'wireCutChanged':
         "The wire or its route changed. Select the segment again.",
     'wireCutSeparate': "Confirm the wire split separately from other edits.",

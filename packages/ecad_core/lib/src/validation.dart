@@ -755,6 +755,14 @@ class _Validation {
           bindings[p.id] = p.terminalId;
         }
     }
+    if (d.manualPorts.ids.any((id) => !bindings.containsKey(id))) {
+      add(
+        'invalid_port',
+        Msg.blockPortIdsMustBeDistinctValid,
+        sheetId: sheet.id,
+        deviceId: d.id,
+      );
+    }
     final labels = d.labels;
     if (labels.caption != null && !point(labels.caption!) ||
         labels.number != null &&
@@ -860,7 +868,11 @@ class _Validation {
     }
     for (final corner in s.corners) {
       id(corner.id);
-      if (!point(corner.position)) {
+      if (corner.manualPorts.ids.any((id) => !corner.arms.contains(id))) {
+        add('invalid_corner_endpoint', Msg.invalidJunction, sheetId: s.id);
+      }
+      if (!point(corner.position) ||
+          corner.arms.any((arm) => !point(corner.portPosition(arm)!))) {
         add(
           'invalid_geometry',
           Msg.connectionCornerRequiresAFinitePosition,

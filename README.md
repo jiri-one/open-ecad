@@ -442,6 +442,8 @@ neighbouring grid rows. You can undo the duplicate in one step.
 - Copies of device views create new physical components. Several views of one
   device still count as one new component. When a component is supplied as part
   of another, select its parent too.
+- When you copy only one end of a wire, that end stays open in the copy.
+  Draw a wire to reconnect it. This also applies to automatic connections.
 - A pasted marker keeps its original net if the project is still open in the
   same session and the net still exists. If you delete the net, reopen the
   project or paste into another project, the editor creates a new net with a

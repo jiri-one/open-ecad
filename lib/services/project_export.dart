@@ -16,6 +16,7 @@ import 'frame_layout.dart';
 import 'project_persistence.dart';
 import 'report_layout.dart';
 import 'schematic_annotations.dart';
+import 'wire_strokes.dart';
 import 'mounting_annotations.dart';
 
 class ProjectExportService {
@@ -375,12 +376,20 @@ class ProjectExportService {
       buffer.write(_deviceSvg(resolver, device, layout, links: links));
     }
     for (final corner in sheet.corners) {
-      buffer.writeln(
-        '<polyline data-corner="${_xml(corner.id)}" points="${corner.path.map((p) => '${_n(p.x)},${_n(p.y)}').join(' ')}" fill="none" stroke="#26374d" stroke-width="1.8" stroke-linejoin="round"/>',
-      );
+      for (final path in corner.paths) {
+        buffer.writeln(
+          '<polyline data-corner="${_xml(corner.id)}" points="${path.map((p) => '${_n(p.x)},${_n(p.y)}').join(' ')}" fill="none" stroke="#26374d" stroke-width="1.8" stroke-linejoin="round"/>',
+        );
+      }
+      final radius = corner.dotRadius(sheet.teeDot);
+      if (radius > 0) {
+        buffer.writeln(
+          '<circle data-junction="${_xml(corner.id)}" cx="${_n(corner.position.x)}" cy="${_n(corner.position.y)}" r="${_n(radius)}" fill="#26374d"/>',
+        );
+      }
     }
+    final jumps = WireJumps.forSheet(sheet);
     for (final entry in layout.routes.entries) {
-      final points = entry.value;
       final route = SheetRouting(sheet).route(entry.key);
       final conflict = route.conflict;
       final stroke =
@@ -389,7 +398,8 @@ class ProjectExportService {
               : conflict == null
               ? '#26374d'
               : '#c62828';
-      if (points.length >= 2) {
+      for (final points in jumps[entry.key.id] ?? [entry.value]) {
+        if (points.length < 2) continue;
         buffer.writeln(
           '<polyline points="${points.map((point) => '${_n(point.x)},${_n(point.y)}').join(' ')}" '
           'fill="none" stroke="$stroke" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>',

@@ -1,8 +1,10 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
+import 'junction_scene.dart' as junction;
 import 'support.dart';
 
 export 'support.dart' show block;
@@ -25,6 +27,63 @@ EcadProject project(Sheet s) =>
     syntheticProject(id: 'project', name: 'Synthetic', pages: [s]);
 
 void main() {
+  for (final manual in [true, false]) {
+    test('tee on a continuous rail uses only free arms, manual $manual', () {
+      final original = junction.scene(crossing: false, manualRail: manual);
+      final command =
+          JunctionPlacement(original, 'diagram', junction.tee).choices().single;
+      expect(command.corner.direction('branch'), const Vec2(0, -1));
+      expect(
+        command.targets.keys.single,
+        AutoConnect.wires(original.pages.single).single.id,
+      );
+      final preview = SchematicPreview(original, 'diagram', [command]);
+      expect(preview.problem, isNull);
+      expect(
+        preview.removed.single.joins(junction.left, junction.right),
+        isTrue,
+      );
+      expect(preview.added, hasLength(3));
+      final engine = ProjectEngine(original);
+      preview.commit(engine);
+      final sheet = engine.project.pages.single;
+      final wires = AutoConnect.wires(sheet);
+      expect(wires, hasLength(3));
+      expect(
+        sheet.wires.map((w) => w.id),
+        manual ? ['rail', command.targets['rail']] : isEmpty,
+      );
+      expect(
+        wires
+            .singleWhere(
+              (w) => w.joins(
+                junction.top,
+                const CornerRef(cornerId: 'junction', portId: 'branch'),
+              ),
+            )
+            .isAutomatic,
+        isTrue,
+      );
+      expect(
+        wires
+            .expand((w) => [w.from, w.to])
+            .whereType<CornerRef>()
+            .map((p) => p.portId),
+        unorderedEquals(junction.tee.arms),
+      );
+      final routing = SheetRouting(sheet);
+      for (final wire in wires) {
+        expect(
+          routing.route(wire).points,
+          preview.routes.entries
+              .singleWhere((e) => e.key.id == wire.id)
+              .value
+              .points,
+        );
+      }
+    });
+  }
+
   test('opposing horizontal and vertical terminals form real nets', () {
     for (final vertical in [false, true]) {
       final s = sheet([

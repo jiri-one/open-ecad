@@ -100,6 +100,7 @@ extension _CursorInput on _SchematicCanvasState {
       _activePointer == null &&
       _drag == _DragKind.none &&
       _pendingSplit == null &&
+      !_choosingJunction &&
       _nudgeKey == null &&
       !_temporaryPanPressed &&
       !_panZoomActive &&
@@ -374,7 +375,7 @@ extension _CursorInput on _SchematicCanvasState {
     } else if (widget.mode == CanvasMode.wire) {
       _wirePoint(world, point);
     } else if (widget.mode == CanvasMode.corner) {
-      _placePoint(point, widget.onPlaceCorner);
+      _placeJunction(point);
     } else if (widget.mode == CanvasMode.continuation) {
       _placePoint(point, widget.onPlaceContinuation);
     } else if (widget.mode == CanvasMode.place &&

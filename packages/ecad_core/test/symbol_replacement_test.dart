@@ -58,6 +58,32 @@ Matcher _fails(String code) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
 
 void main() {
+  test(
+    'a copied open terminal stays manual when its symbol renames the port',
+    () {
+      final pair = _pair();
+      final page = pair.pages.single;
+      final selected = SchematicSelection.capture(pair, page, {'b'});
+      final open = selected.sheet.devices.single;
+      expect(open.manualPorts.ids, {'a1'});
+      final project = pair.copyWith(
+        pages: [
+          page.copyWith(devices: [page.devices.first, open]),
+        ],
+      );
+      expect(AutoConnect.wires(project.pages.single), isEmpty);
+      final command = ReplaceSymbols('s', ['b'], DeviceKind.lamp);
+      final replaced = replay(project, [command]).pages.single;
+      expect(replaced.deviceById('b')!.manualPorts.ids, {'in'});
+      expect(AutoConnect.wires(replaced), isEmpty);
+      final engine = ProjectEngine(project)..execute([command]);
+      expect(engine.undo(), isTrue);
+      expect(engine.project.pages.single.deviceById('b')!.manualPorts.ids, {
+        'a1',
+      });
+    },
+  );
+
   test('reserved neutral pairs must coincide in both directions', () {
     for (final (source, target) in [
       (DeviceKind.rcbo3n, DeviceKind.rcbo4),
@@ -316,6 +342,7 @@ void main() {
     () {
       final json = jsonDecode(jsonEncode(_pair(manual: true).toJson()));
       json['pages'][0]['devices'][0]['symbol']['kind'] = 'unlisted';
+      json['pages'][0]['devices'][0]['manualPorts'] = ['a1'];
       final project = EcadProject.fromJson(json);
       final error =
           validateProject(

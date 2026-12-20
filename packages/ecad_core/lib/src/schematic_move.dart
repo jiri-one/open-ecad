@@ -2,6 +2,15 @@
 part of 'sheet_routing.dart';
 
 Sheet moveSchematicSelection(Sheet sheet, Map<String, Vec2> positions) {
+  final motion = _TeeMove.follow(sheet, positions);
+  return _translateSelection(sheet, motion.positions, motion.leads);
+}
+
+Sheet _translateSelection(
+  Sheet sheet,
+  Map<String, Vec2> positions, [
+  List<Wire> leads = const [],
+]) {
   final devices = {for (final d in sheet.devices) d.id: d};
   final markers = {for (final m in sheet.continuations) m.id: m};
   final corners = {for (final c in sheet.corners) c.id: c};
@@ -49,6 +58,7 @@ Sheet moveSchematicSelection(Sheet sheet, Map<String, Vec2> positions) {
           )
         else
           wire,
+      ...leads,
     ],
   );
 }
@@ -79,9 +89,12 @@ class MovePreview {
     Device? placement,
     bool offerInsertion,
   ) {
+    final motion = _TeeMove.follow(sheet, positions);
+    positions = motion.positions;
+    if (motion.leads.isNotEmpty) offerInsertion = false;
     final plan = SheetRouting(sheet)..prepareMovePreview();
     final preview = RoutingPreview();
-    if (plan._moveIndex case final index?) {
+    if (plan._moveIndex case final index? when motion.leads.isEmpty) {
       final region = _MoveRegion(index);
       preview._region = region;
       var local = region.select(positions, placement);
@@ -98,19 +111,27 @@ class MovePreview {
       }
       preview._region = null;
     }
-    return MovePreview._(sheet, positions, preview, placement, offerInsertion);
+    return MovePreview._(
+      sheet,
+      positions,
+      preview,
+      placement,
+      offerInsertion,
+      motion.leads,
+    );
   }
 
   MovePreview._(
     Sheet sheet,
-    Map<String, Vec2> positions,
+    this.positions,
     RoutingPreview preview,
     Device? placement,
-    bool offerInsertion,
-  ) : _index = preview._region?.index {
+    bool offerInsertion, [
+    List<Wire> leads = const [],
+  ]) : _index = preview._region?.index {
     var candidate =
         placement == null
-            ? moveSchematicSelection(sheet, positions)
+            ? _translateSelection(sheet, positions, leads)
             : sheet.copyWith(devices: [...sheet.devices, placement]);
     final moved = placement == null ? positions.keys.toSet() : {placement.id};
     EcadException? error;
@@ -156,6 +177,25 @@ class MovePreview {
     final after = {for (final w in preview.wires(candidate)) w.id: w};
     removed = AutoConnect.difference(before, after);
     added = AutoConnect.difference(after, before);
+    if (split == null && sheet.corners.isNotEmpty && removed.isNotEmpty) {
+      bool branch(WireEndpoint ref) =>
+          ref is CornerRef &&
+          ref.portId == 'branch' &&
+          sheet.cornerById(ref.ownerId)?.kind == JunctionKind.tee;
+      // A bend beyond the rail can promote the same branch to a manual wire.
+      final retained = {for (final wire in added) wire.orderedEnds};
+      if (removed.any(
+        (wire) =>
+            wire.isAutomatic &&
+            (branch(wire.from) || branch(wire.to)) &&
+            !retained.contains(wire.orderedEnds),
+      )) {
+        error ??= const EcadException(
+          Msg.thisEditWouldBreakAnExistingConnection,
+          code: 'net_split',
+        );
+      }
+    }
     final routing = preview.forMove(SheetRouting(sheet), candidate, moved);
     _routes = {for (final wire in after.values) wire: routing.route(wire)};
     _reused = routing.reused;
@@ -178,6 +218,7 @@ class MovePreview {
     problem = error;
   }
 
+  final Map<String, Vec2> positions;
   late final WireSplit? insertion;
   late final Set<Wire> removed, added;
   final _MoveIndex? _index;

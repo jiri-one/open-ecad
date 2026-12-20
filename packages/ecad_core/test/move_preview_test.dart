@@ -1,8 +1,11 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
 import 'package:ecad_core/src/corner_wiring.dart' show applyCornerChanges;
 import 'package:test/test.dart';
 
+import 'junction_scene.dart' as junction;
+import 'replay_test.dart' show replay;
 import 'autoconnect_test.dart' show a, b, block, sheet, project;
 import 'corner_insertion_test.dart' show fixture;
 import 'drag_fixture.dart';
@@ -81,6 +84,165 @@ void _checkFullPlan(
 }
 
 void main() {
+  group('sliding a tee', () {
+    EcadProject fixture({required bool manual, List<Vec2> via = const []}) {
+      final original = junction.scene(
+        crossing: false,
+        manualRail: manual,
+        via: via,
+      );
+      final insert =
+          JunctionPlacement(original, 'diagram', junction.tee).choices().single;
+      return replay(original, [insert]);
+    }
+
+    Sheet drag(EcadProject project, String id, Vec2 point) {
+      final original = project.pages.single;
+      final positions = {id: point};
+      final preview = MovePreview(original, positions, offerInsertion: true);
+      expect(preview.problem, isNull);
+      expect(preview.unverified, isFalse);
+      final edit = UpdateSheet(moveSchematicSelection(original, positions));
+      final result = replay(project, [edit]);
+      final sheet = result.pages.single;
+      final actual = AutoConnect.wires(sheet);
+      expect(
+        actual.map((w) => w.toJson()),
+        preview.routes.keys.map((w) => w.toJson()),
+      );
+      for (final wire in actual) {
+        final route = SheetRouting(sheet).route(wire);
+        expect(route.problem, isNull);
+        expect(
+          route.points,
+          preview.routes.entries
+              .singleWhere((e) => e.key.id == wire.id)
+              .value
+              .points,
+        );
+      }
+      final nets = ConnectivityIndex.build(result);
+      for (final pin in [junction.right, junction.top]) {
+        expect(
+          nets.connected(nets.portNodes[junction.left]!, nets.portNodes[pin]!),
+          isTrue,
+        );
+      }
+      if (id == 'north') {
+        expect(
+          replay(project, [
+            MoveDevices('diagram', positions),
+          ]).pages.single.toJson(),
+          sheet.toJson(),
+        );
+      }
+      return sheet;
+    }
+
+    for (final manual in [true, false]) {
+      test('both ends carry the tee across the sheet (manual $manual)', () {
+        final project = fixture(manual: manual);
+        final page = project.pages.single;
+        const positions = {'west': Vec2(100, 300), 'east': Vec2(500, 300)};
+        final preview = MovePreview(page, positions);
+        expect(preview.problem, isNull);
+        expect(preview.unverified, isFalse);
+        final moved =
+            replay(project, [MoveDevices('diagram', positions)]).pages.single;
+        expect(moved.corners.single.position, const Vec2(300, 300));
+        final routes = SheetRouting(moved);
+        for (final wire in AutoConnect.wires(moved)) {
+          final expected = preview.routes.entries.singleWhere(
+            (entry) => entry.key.id == wire.id,
+          );
+          expect(expected.key.toJson(), wire.toJson());
+          expect(expected.value.points, routes.route(wire).points);
+          expect(routes.route(wire).points, hasLength(2));
+        }
+      });
+
+      test('a moving branch follows the split rail (manual $manual)', () {
+        final base = fixture(manual: manual);
+        final sheet = drag(base, 'north', const Vec2(340, 100));
+        expect(sheet.corners.single.position, const Vec2(340, 240));
+        expect(AutoConnect.wires(sheet), hasLength(3));
+        for (final wire in AutoConnect.wires(sheet)) {
+          expect(SheetRouting(sheet).route(wire).points, hasLength(2));
+        }
+      });
+      test(
+        'outside the rail the branch bends and keeps the tee (manual $manual)',
+        () {
+          final sheet = drag(
+            fixture(manual: manual),
+            'north',
+            const Vec2(60, 100),
+          );
+          expect(sheet.corners.single.position, junction.center);
+          final drop = sheet.wires.singleWhere(
+            (w) => w.from == junction.top || w.to == junction.top,
+          );
+          final path = SheetRouting(sheet).route(drop).points;
+          expect(path.length, greaterThan(2));
+          for (var i = 1; i < path.length; i++) {
+            expect(
+              path[i].x == path[i - 1].x || path[i].y == path[i - 1].y,
+              isTrue,
+            );
+          }
+        },
+      );
+      test(
+        'dragging the tee itself keeps both sides and bends the branch (manual $manual)',
+        () {
+          const to = Vec2(200, 240);
+          final sheet = drag(fixture(manual: manual), 'junction', to);
+          expect(sheet.corners.single.position, to);
+          expect(AutoConnect.wires(sheet), hasLength(3));
+        },
+      );
+    }
+    test(
+      'a blocked automatic branch reports the split without a replacement',
+      () {
+        final original = junction.obstructedBranch();
+        const positions = {'north': Vec2(340, 100)};
+        final preview = MovePreview(original.pages.single, positions);
+        expect(preview.positions['junction'], const Vec2(340, 240));
+        expect(preview.removed.single.isAutomatic, isTrue);
+        expect(preview.added, isEmpty);
+        rejected(original, positions, 'net_split');
+        expect(preview.problem?.code, 'net_split');
+      },
+    );
+    test('a nearer free pin cannot take over a sliding automatic branch', () {
+      final s = fixture(manual: true).pages.single;
+      final original = s.copyWith(
+        devices: [
+          ...s.devices,
+          block('other', const Vec2(340, 170), PortSide.bottom),
+        ],
+      );
+      final before = project(original);
+      const positions = {'north': Vec2(340, 100)};
+      final preview = MovePreview(original, positions);
+      expect(preview.problem?.code, 'net_split');
+      expect(preview.added.single.to.ownerId, 'junction');
+      expect(preview.removed.single.from.ownerId, 'north');
+      rejected(before, positions, 'net_split');
+    });
+    test('a branch cannot drag the tee through a fixed waypoint', () {
+      const via = [Vec2(340, 240)];
+      final sheet = drag(
+        fixture(manual: true, via: via),
+        'north',
+        const Vec2(400, 100),
+      );
+      expect(sheet.corners.single.position, junction.center);
+      expect(sheet.wires.expand((w) => w.waypoints), via);
+    });
+  });
+
   test('a lone wire between two devices needs no move index', () {
     final wire = CountedWire(id: 'only', from: a, to: b, waypoints: []);
     final s = sheet(row(), wires: [wire]);

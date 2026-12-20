@@ -144,6 +144,9 @@ class SelectionIndex {
         ))
           target,
     ];
+    if (result.any((item) => item.hit(point, 0))) {
+      result.removeWhere((item) => item.route != null && !item.hit(point, 0));
+    }
     result.sort((a, b) {
       final kind = a.kind.index.compareTo(b.kind.index);
       return kind != 0 ? kind : order(b.id).compareTo(order(a.id));
@@ -193,14 +196,29 @@ class SelectionIndex {
     );
   }
 
-  void addWire(String id, List<Offset> points, Vec2? conflict) {
+  void addWire(
+    String id,
+    List<Offset> points,
+    Vec2? conflict, {
+    List<List<Vec2>>? strokes,
+  }) {
     if (points.length < 2 && conflict == null) return;
     final warning = conflict == null ? null : _offset(conflict);
     final icon =
         warning == null
             ? null
             : Rect.fromCircle(center: warning, radius: wireWarningRadius);
-    final line = points.length < 2 ? null : _extent(points).inflate(.675);
+    final ink =
+        strokes == null
+            ? [points]
+            : [for (final path in strokes) path.map(_offset).toList()];
+    final line =
+        points.length < 2
+            ? null
+            : ink
+                .map(_extent)
+                .reduce((a, b) => a.expandToInclude(b))
+                .inflate(.675);
     _add(
       SelectionTarget(
         id,
@@ -209,25 +227,39 @@ class SelectionIndex {
         (point, radius) =>
             warning != null &&
                 (point - warning).distance <= wireWarningRadius ||
-            _onLine(points, point, radius + .675),
+            ink.any((path) => _onLine(path, point, radius + .675)),
         (area) =>
             warning != null && _diskTouches(area, warning, wireWarningRadius) ||
-            _crosses(points, area.inflate(.675)),
+            ink.any((path) => _crosses(path, area.inflate(.675))),
         route: points,
         warning: warning,
       ),
     );
   }
 
-  void addCorner(ConnectionCorner corner) {
-    final points = corner.path.map(_offset).toList();
+  void addCorner(ConnectionCorner corner, {TeeDot dot = TeeDot.normal}) {
+    final paths = [for (final path in corner.paths) path.map(_offset).toList()];
+    final center = _offset(corner.position);
+    final r = corner.dotRadius(dot);
+    final extent = paths
+        .map(_extent)
+        .reduce((a, b) => a.expandToInclude(b))
+        .inflate(.9);
     _add(
       SelectionTarget(
         corner.id,
         SelectionKind.corner,
-        _extent(points).inflate(.9),
-        (point, radius) => _onLine(points, point, radius + .9),
-        (area) => _crosses(points, area.inflate(.9)),
+        r == 0
+            ? extent
+            : extent.expandToInclude(
+              Rect.fromCircle(center: center, radius: r),
+            ),
+        (point, radius) =>
+            r > 0 && (point - center).distance <= r + radius ||
+            paths.any((path) => _onLine(path, point, radius + .9)),
+        (area) =>
+            r > 0 && _diskTouches(area, center, r) ||
+            paths.any((path) => _crosses(path, area.inflate(.9))),
         origin: corner.position,
       ),
     );

@@ -1,8 +1,11 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
+import 'junction_scene.dart' as junction;
 
 import 'support.dart';
 
@@ -249,6 +252,61 @@ void main() {
         )['effectiveCrossSectionMm2'],
         2.5,
       );
+    },
+  );
+
+  test(
+    'crossing joins real terminals and retains every arm through history and storage',
+    () {
+      final original = junction.scene(manualRail: false, manualDrop: false);
+      final engine = ProjectEngine(original);
+      var queries = ProjectQueries(original);
+      void check(EcadProject project, int count) {
+        queries = queries.updated(project);
+        final net = queries.terminals('component_west').items.single.netId!;
+        expect(queries.netTerminals(net).items, hasLength(count));
+        expect(queries.netWires(net).items, hasLength(count == 4 ? 4 : 1));
+        expect(queries.components().items, hasLength(4));
+      }
+
+      check(original, 2);
+      engine.execute(
+        JunctionPlacement(original, 'diagram', junction.cross).choices(),
+      );
+      check(engine.project, 4);
+      final saved = EcadProject.fromJson(
+        jsonDecode(jsonEncode(engine.project)),
+      );
+      check(saved, 4);
+      final node = saved.pages.single.corners.single;
+      expect(node.arms, ['inlet', 'outlet', 'branch', 'opposite']);
+      expect(node.orientation, junction.cross.orientation);
+      final read = ProjectReadTools(saved);
+      List<Map<String, dynamic>> rows(String tool) =>
+          (read.call(tool, const {'sheetId': 'diagram'})['items'] as List)
+              .cast<Map<String, dynamic>>();
+      expect(
+        rows('get_sheet').singleWhere((r) => r['type'] == 'corner')['kind'],
+        'cross',
+      );
+      expect([
+        for (final row in rows('list_ports'))
+          if (row['endpoint']['kind'] == 'corner') row['endpoint']['portId'],
+      ], unorderedEquals(node.arms));
+      expect(
+        ProjectFindings(
+          saved,
+        ).changesSince(ProjectFindings(original)).introduced,
+        isEmpty,
+      );
+      engine.execute([const DeleteConnectionCorner('diagram', 'junction')]);
+      check(engine.project, 2);
+      expect(engine.undo(), isTrue);
+      check(engine.project, 4);
+      expect(engine.undo(), isTrue);
+      check(engine.project, 2);
+      expect(engine.redo(), isTrue);
+      check(engine.project, 4);
     },
   );
 
