@@ -128,6 +128,89 @@ void main() {
     }
   }
 
+  test('a second wire ending at the cut also makes it ambiguous', () {
+    final base = fixture();
+    const position = Vec2(200, 200);
+    final project = base.copyWith(
+      continuationLinks: const [
+        ContinuationLink(id: 'l1', label: 'L1'),
+        ContinuationLink(id: 'l2', label: 'L2'),
+      ],
+      pages: [
+        base.pages.single.copyWith(
+          continuations: const [
+            ContinuationMarker(
+              id: 'm1',
+              linkId: 'l1',
+              position: position,
+              direction: PortSide.top,
+            ),
+            ContinuationMarker(
+              id: 'm2',
+              linkId: 'l2',
+              position: Vec2(200, 100),
+              direction: PortSide.bottom,
+            ),
+          ],
+        ),
+      ],
+    );
+    final engine = ProjectEngine(project);
+    expect(AutoConnect.wires(project.pages.single), hasLength(2));
+    expect(
+      () => engine.execute([
+        const AddConnectionCorner(
+          'sheet',
+          ConnectionCorner(id: 'corner', position: position),
+        ),
+      ]),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'ambiguous_corner'),
+      ),
+    );
+    expect(engine.project, same(project));
+  });
+
+  test('a cut cannot pull an unrelated net onto the free arm', () {
+    final base = fixture();
+    const marker = ContinuationMarker(
+      id: 'other',
+      linkId: 'link',
+      direction: PortSide.top,
+      position: Vec2(200, 300),
+    );
+    final project = base.copyWith(
+      continuationLinks: const [ContinuationLink(id: 'link', label: 'L1')],
+      pages: [
+        base.pages.single.copyWith(continuations: [marker]),
+      ],
+    );
+    final engine = ProjectEngine(project);
+    const corner = ConnectionCorner(id: 'corner', position: Vec2(200, 200));
+    const insert = AddConnectionCorner('sheet', corner);
+    expect(
+      () => engine.execute([insert]),
+      throwsA(isA<EcadException>().having((e) => e.code, 'code', 'net_merge')),
+    );
+    expect(engine.project, same(project));
+    const other = ContinuationRef(markerId: 'other');
+    engine.execute([
+      insert,
+      AddWire(
+        'sheet',
+        Wire(
+          id: 'explicit',
+          from: const CornerRef(cornerId: 'corner', portId: 'b'),
+          to: other,
+        ),
+      ),
+    ]);
+    expect(connected(engine.project, b, other), isTrue);
+    expect(connected(engine.project, a, b), isFalse);
+    engine.undo();
+    expect(engine.project.pages.single, same(project.pages.single));
+  });
+
   test('a matching elbow splits into two connections through the corner', () {
     final engine = ProjectEngine(fixture(bent: true));
     engine.execute([

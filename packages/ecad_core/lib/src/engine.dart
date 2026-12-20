@@ -75,7 +75,7 @@ class ProjectEngine {
     final candidate = draft.build(revision);
     requireValidProject(candidate);
     validateCandidate?.call(candidate);
-    checkSchematicChanges(_project, candidate);
+    checkSchematicChanges(_project, candidate, commands, draft.cornerCuts);
     // Nothing observable changes until every command and the final graph pass.
     _undo.add(_HistoryEntry(_project, label));
     if (_undo.length > historyLimit) _undo.removeAt(0);
@@ -170,6 +170,7 @@ class _Draft {
   FrameChoice? _defaultFrame;
   Map<String, String>? _documentFields;
   final List<Sheet> _pages;
+  final cornerCuts = <CornerCut>[];
 
   // A repeated sheet ID addresses its first sheet until validation rejects it.
   final _pageIndex = <String, int>{};
@@ -198,7 +199,7 @@ class _Draft {
     if (index == null) {
       throw EcadException('Sheet $id does not exist.', code: 'missing_sheet');
     }
-    return _edited[index] ??= _SheetDraft(_pages[index]);
+    return _edited[index] ??= _SheetDraft(_pages[index], cornerCuts);
   }
 
   void apply(EcadCommand command) {
@@ -295,7 +296,7 @@ class _Draft {
               previous.position != corner.position ||
               previous.orientation != corner.orientation) {
             replacement = replacement.copyWith(
-              wires: insertCornerIntoWires(replacement, corner),
+              wires: insertCornerIntoWires(replacement, corner, cornerCuts),
             );
           }
         }
@@ -603,9 +604,10 @@ class _Draft {
 
 /// A sheet whose collections are copied on first use and then edited in place.
 class _SheetDraft {
-  _SheetDraft(this._sheet);
+  _SheetDraft(this._sheet, this._cornerCuts);
 
   final Sheet _sheet;
+  final List<CornerCut> _cornerCuts;
   String? name;
   SheetType? type;
   FrameChoice? frame;
@@ -774,7 +776,7 @@ class _SheetDraft {
 
   void insertCorner(ConnectionCorner corner) {
     final previous = wires.toList();
-    final next = insertCornerIntoWires(build(), corner);
+    final next = insertCornerIntoWires(build(), corner, _cornerCuts);
     if (previous.length == next.length &&
         previous.indexed.every(
           (entry) => identical(entry.$2, next[entry.$1]),

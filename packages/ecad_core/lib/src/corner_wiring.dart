@@ -5,7 +5,13 @@ import 'routing.dart';
 
 const _tolerance = 1e-6;
 
-List<Wire> insertCornerIntoWires(Sheet sheet, ConnectionCorner corner) {
+typedef CornerCut = ({String cornerId, Wire original, List<Wire> branches});
+
+List<Wire> insertCornerIntoWires(
+  Sheet sheet,
+  ConnectionCorner corner,
+  List<CornerCut> cuts,
+) {
   final devices = {for (final d in sheet.devices) d.id: d};
   final markers = {for (final m in sheet.continuations) m.id: m};
   final corners = {for (final c in sheet.corners) c.id: c};
@@ -21,27 +27,33 @@ List<Wire> insertCornerIntoWires(Sheet sheet, ConnectionCorner corner) {
   final withoutCorner = sheet.copyWith(
     corners: sheet.corners.where((c) => c.id != corner.id).toList(),
   );
-  Wire? hit;
+  var hit = false;
   for (final wire in AutoConnect.wires(withoutCorner)) {
     if (wire.from.ownerId == corner.id || wire.to.ownerId == corner.id) {
       result.add(wire);
       continue;
     }
     final path = WireRouter.path(wire, devices, markers, corners);
-    final branches = _branches(path, corner.position);
+    final atEnd =
+        path.isNotEmpty &&
+        (corner.position.distanceTo(path.first) <= _tolerance ||
+            corner.position.distanceTo(path.last) <= _tolerance);
+    final branches = atEnd ? null : _branches(path, corner.position);
+    if (atEnd || branches != null) {
+      if (hit) {
+        throw const EcadException(
+          'V tomto bodě je více vodičů. Vložte roh na jediný vodič.',
+          code: 'ambiguous_corner',
+        );
+      }
+      hit = true;
+    }
+    if (wire.isAutomatic) continue;
     if (branches == null) {
-      if (!wire.isAutomatic) result.add(wire);
+      result.add(wire);
       continue;
     }
-    if (hit != null) {
-      throw const EcadException(
-        'V tomto bodě je více vodičů. Vložte roh na jediný vodič.',
-        code: 'ambiguous_corner',
-      );
-    }
-    hit = wire;
-    if (wire.isAutomatic) continue;
-    var retained = 0;
+    final retained = <Wire>[];
     for (final (endpoint, branch) in [
       (wire.from, branches.$1),
       (wire.to, branches.$2),
@@ -69,15 +81,17 @@ List<Wire> insertCornerIntoWires(Sheet sheet, ConnectionCorner corner) {
       final target = CornerRef(cornerId: corner.id, portId: port);
       if (!pairs.add((endpoint, target))) continue;
       // Only the arms drawn by the symbol may carry the previous connection.
-      result.add(
+      retained.add(
         Wire(
-          id: retained++ == 0 ? wire.id : newId('wire'),
+          id: retained.isEmpty ? wire.id : newId('wire'),
           from: endpoint,
           to: target,
           waypoints: branch.reversed.skip(1).toList(),
         ),
       );
     }
+    cuts.add((cornerId: corner.id, original: wire, branches: retained));
+    result.addAll(retained);
   }
   return result;
 }
@@ -96,10 +110,6 @@ List<Wire> insertCornerIntoWires(Sheet sheet, ConnectionCorner corner) {
         along < -_tolerance ||
         along > distance + _tolerance) {
       continue;
-    }
-    if (at.distanceTo(path.first) <= _tolerance ||
-        at.distanceTo(path.last) <= _tolerance) {
-      return null;
     }
     first ??= i;
     last = i;

@@ -730,8 +730,7 @@ class EditorController extends ChangeNotifier {
 
   void deleteWire(String id) {
     if (!sheet.wires.any((w) => w.id == id)) {
-      status =
-          'Automatický spoj zanikne přesunutím nebo otočením připojeného prvku';
+      status = 'Automatický spoj nelze smazat jako ruční vodič.';
       notifyListeners();
       return;
     }

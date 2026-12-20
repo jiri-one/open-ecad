@@ -414,7 +414,6 @@ void main() {
           _ => b,
         };
         if (!apart(movedA, movedB)) continue;
-        trials++;
         final after = _byId([movedA, movedB]);
         final followed = WireRouter.follow(wire, before, after);
         final followedRoute = WireRouter.path(followed, after);
@@ -435,6 +434,14 @@ void main() {
             ],
           ),
         );
+        final original = engine.project.pages.single;
+        if (AutoConnect.automaticWires(original).isNotEmpty ||
+            AutoConnect.automaticWires(
+              original.copyWith(devices: [movedA, movedB]),
+            ).isNotEmpty) {
+          continue;
+        }
+        trials++;
         engine.execute([
           if (edit == 2 || edit == 3)
             UpdateDevice('s', edit == 2 ? movedA : movedB)

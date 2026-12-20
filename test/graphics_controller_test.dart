@@ -108,7 +108,10 @@ void main() {
           id: 'terminal$i',
           kind: DeviceKind.terminal,
           designation: '-X${i + 1}',
-          position: Vec2(40.0 + (i % 40) * 130, 60.0 + (i ~/ 40) * 50),
+          position: Vec2(
+            40.0 + (i % 40) * 130 + i ~/ 40,
+            60.0 + (i ~/ 40) * 50 + i % 40,
+          ),
         ),
     ];
     final project = _project().copyWith(

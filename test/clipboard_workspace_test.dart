@@ -641,7 +641,7 @@ void main() {
         await shortcut(tester, LogicalKeyboardKey.keyV);
         await tester.pumpAndSettle();
         await tester.tapAt(
-          continuationPoint(tester, app, const Vec2(1300, 950)),
+          continuationPoint(tester, app, const Vec2(1300, 980)),
         );
         await tester.pumpAndSettle();
         final id = app.selectedIds.single;

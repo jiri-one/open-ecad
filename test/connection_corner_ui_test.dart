@@ -222,6 +222,15 @@ void main() {
         await tester.pump();
         expect(app.mode, CanvasMode.select);
         await tester.tapAt(at(tester, const Vec2(400, 300)));
+        final before = app.project;
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+        await tester.pump();
+        expect(app.status, contains('přerušila stávající spojení'));
+        expect(app.project, same(before));
+        for (final wire in AutoConnect.automaticWires(app.sheet)) {
+          app.connect(wire.from, wire.to);
+        }
+        await tester.pump();
         await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
         await tester.pump();
         expect(app.sheet.corners.single.orientation, orientation.rotated);
@@ -235,11 +244,12 @@ void main() {
         await drag.up();
         await tester.pump();
         expect(app.sheet.corners.single.position, const Vec2(430, 320));
-        expect(AutoConnect.wires(app.sheet), isEmpty);
+        expect(app.sheet.wires, hasLength(2));
         await shortcut(tester, LogicalKeyboardKey.keyZ);
-        expect(AutoConnect.wires(app.sheet), hasLength(2));
+        expect(app.sheet.corners.single.position, corner.position);
         await shortcut(tester, LogicalKeyboardKey.keyY);
-        expect(AutoConnect.wires(app.sheet), isEmpty);
+        expect(app.sheet.corners.single.position, const Vec2(430, 320));
+        expect(app.sheet.wires, hasLength(2));
         await tester.sendKeyEvent(LogicalKeyboardKey.delete);
         await tester.pump();
         expect(app.sheet.corners, isEmpty);

@@ -12,7 +12,10 @@ Matcher _error(String code) =>
 Device _breaker(int index) => syntheticDevice(
   id: 'q$index',
   kind: DeviceKind.breaker,
-  position: Vec2(100.0 + index % 20 * 80, 100.0 + index ~/ 20 * 120),
+  position: Vec2(
+    100.0 + index % 20 * 80,
+    100.0 + index ~/ 20 * 120 + index % 20,
+  ),
 );
 
 /// Pairs of breakers joined by a wire with a manual bend beside the pair.
