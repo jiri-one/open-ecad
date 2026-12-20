@@ -1,9 +1,8 @@
 # Third-party notices
 
-Original Open ECAD code and the application mark
-are licensed under **GPL-3.0-or-later**; see [LICENSE](LICENSE). The project is
-not affiliated with EPLAN, Autodesk or QElectroTech. No QElectroTech source code
-or symbol collection is included in this prototype.
+Original Open ECAD code and the application mark are licensed under
+**GPL-3.0-or-later**. See [LICENSE](LICENSE). No QElectroTech source code or
+symbol collection is included in this prototype.
 
 Third-party software retains its own license. Exact resolved package versions
 are recorded in `pubspec.lock` and `packages/ecad_core/pubspec.lock`.

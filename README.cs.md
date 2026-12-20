@@ -1,0 +1,539 @@
+# Open ECAD
+
+[English](README.md) · **Čeština**
+
+Open ECAD je editor s otevřeným zdrojovým kódem pro elektroprojektanty, kteří
+kreslí elektrická schémata a navrhují výstavbu rozvaděčů podle norem IEC a EN.
+Projekt se zaměřuje na evropský trh, nejdřív na Česko, Německo, Polsko,
+Slovensko a Rakousko.
+
+Kreslit můžete ručně s knihovnou 372 značek IEC 60617 nebo s pomocí AI.
+Asistent připraví návrh změn. Než ho potvrdíte, prohlédnete si náhled přímo
+ve výkresu. Celý návrh vrátíte jediným krokem zpět. Asistent zvládne několik
+úprav na jedno zadání. Editor tak může zůstat jednoduchý.
+
+Rozhraní je v češtině. Na plné anglické verzi se pracuje. V plánu jsou další
+jazyky a přístup pro AI asistenty přes Model Context Protocol (MCP).
+
+**[Stáhnout nejnovější testovací verzi pro Windows x64 (ZIP)](https://github.com/jiri-one/open-ecad/releases/latest/download/open-ecad-windows-x64-portable.zip)**
+
+[Informace o vydání](https://github.com/jiri-one/open-ecad/releases/latest)
+· [Kontrolní součet SHA-256](https://github.com/jiri-one/open-ecad/releases/latest/download/open-ecad-windows-x64-portable.zip.sha256)
+· [Starší sestavení](https://github.com/jiri-one/open-ecad/releases)
+
+Celý ZIP rozbalte do nové složky a spusťte `open_ecad.exe`. Ke spuštění
+nepotřebujete Flutter ani Visual Studio. Volitelný převodník pro import PDF
+se instaluje zvlášť.
+
+## Funkce
+
+- Otevřete více projektů a listů v záložkách. Přístroje můžete členit podle
+  funkce, umístění a produktu ve tvaru `=funkce+umístění-produkt`.
+- Kreslete vícepólová a jednopólová schémata. Knihovna má 14 kategorií značek.
+  Najdete v ní například cívky a kontakty relé, snímače, jističe, proudové
+  chrániče, motorové spouštěče, transformátory, svorky, vstupy a výstupy PLC
+  i elektronické součástky.
+- Propojte vývody, přidejte lomové body a pokračujte se sítí na jiném listu.
+  Přístroje můžete přesouvat a otáčet i s vodiči. Do schématu můžete dokreslit
+  čáry, obdélníky a texty.
+- Ve výstavbě rozvaděče rozmístěte přístroje ručně na společnou montážní plochu.
+  Rozměry a polohy jsou v milimetrech. Stejnou výstavbu můžete zobrazit na více
+  listech v různém měřítku.
+- Přiřaďte komponentám artikly. Relé může mít na jednom listu cívku, na dalším
+  kontakty a ve výstavbě montážní zobrazení. Kusovník ho započítá jen jednou.
+- Založte formulář s prázdnou tabulkou nebo přidejte list kusovníku. Materiálový
+  přehled nebo seznam komponent se při úpravách projektu průběžně aktualizuje
+  a podle potřeby rozdělí na více stránek.
+- Nastavte rámeček a razítko pro projekt nebo pro jednotlivé listy. Všechny
+  listy můžete exportovat do PDF a aktuální list do SVG.
+- Volba **Soubor → Zkontrolovat projekt** ověří strukturu projektu, označení
+  a spoje. Upozorní na nepřipojené vývody. Kontrola neposuzuje dimenzování
+  vodičů, jištění ani soulad elektroinstalace s normami.
+
+Editor si můžete vyzkoušet přes **Soubor → Otevřít ukázkový projekt**. Na prvním
+listu najdete cívku relé, na druhém kontakt a referenční zobrazení cívky.
+Na dalších třech listech je výstavba a dva živé přehledy. Některé vývody
+jsou záměrně nezapojené a část materiálu neurčená.
+
+[Zásady výstavby rozvaděče](docs/cabinet-layout.md) popisují, jak zohlednit
+směr přívodů kabelů, ztrátové teplo a potřebné odstupy, jak seskupit svorky
+a zkontrolovat počty dílů.
+
+## Kreslení s asistentem
+
+Stiskněte **Ctrl+L** a popište změnu. Návrh můžete porovnat s původním výkresem.
+Potvrďte ho tlačítkem **Použít změny** nebo ho zahoďte tlačítkem **Odložit návrh**.
+**Esc** skryje náhled a návrh ponechá k použití. Pokud se projekt mezitím změní,
+zadejte požadavek znovu. Editor starý návrh odmítne.
+
+Ruční úpravy i návrhy asistenta používají stejné příkazy. Každý přijatý návrh
+tvoří v historii úprav jeden krok. Příkazy Zpět, Znovu a kontrola projektu se
+provedou hned.
+
+### Místní příkazy
+
+Výchozí režim **Místní příkazy** rozumí omezené sadě českých a anglických
+příkazů. Funguje bez jazykového modelu i bez připojení k síti. Příkazy
+zkoušejte jednotlivě.
+
+Ve dvou příkladech zapojení nahraďte `-Q1:2` a `-K1:1` označením přístrojů
+a vývodů z aktuálního listu. Ve vestavěné ukázce tyto vývody nejsou. Pro
+vložení pojistky použijte existující vodič nebo vývody nejdřív propojte.
+Oba vývody musí spojovat jeden vodič s volným přímým úsekem pro pojistku.
+
+```text
+Přidej motorový vývod
+Vlož svorku
+Přidej jistič QF2
+Přidej třípólový jistič
+Přidej pojistku F3
+Propoj -Q1:2 a -K1:1
+Vlož pojistku do vodiče mezi -Q1:2 a -K1:1
+Vlož přepínací kontakt
+Vlož čtyřpólový proudový chránič
+Vlož potenciál L1
+Duplikuj výběr 3×
+Přejmenuj výběr na KM2
+Smaž výběr
+Zkontroluj projekt
+Vrať poslední změnu
+```
+
+Příkaz `Vlož` přijímá i klíč značky nebo český název z knihovny bez diakritiky.
+Pro přejmenování vyberte právě jeden přístroj. Při propojování návrh ukáže,
+které sítě se spojí. Při vkládání přístroje do vodiče asistent vyhledá volný
+přímý úsek a přístroj podle něj natočí.
+
+Motorový vývod vede fáze L1, L2 a L3 přes třípólový jistič a stykač k motoru.
+Ochranný vývod motoru připojí k PE. Takto vytvořené motorové vývody sdílejí
+tyto čtyři sítě v celém projektu.
+
+### Volitelný model AI
+
+Pro volné zadání otevřete v panelu asistenta **Nastavení AI připojení**.
+Zadejte adresu služby Ollama a název nainstalovaného modelu. Zapněte volbu
+**Používat model Ollama**. Výchozí adresa je `http://localhost:11434`. Model
+není součástí aplikace.
+
+Aplikace se ke službě Ollama připojí až při odeslání zadání v tomto režimu.
+Odešle zadání, název a ID listu, ID vybraných přístrojů a seznam druhů značek
+s českými názvy. Přidá nejvýše 200 zobrazení přístrojů z aktuálního listu
+s údaji o komponentách a vývodech. Poznámky komponent vynechá.
+
+[Ollama Chat API](https://docs.ollama.com/api/chat) vrací strukturovanou odpověď
+v JSON. Model může navrhnout vložení přístrojů či motorových vývodů a úpravy
+vybraných přístrojů. Umí také vyžádat krok zpět, jeho obnovení a kontrolu
+projektu. K propojení vývodů a vložení přístroje do vodiče použijte místní
+příkazy. Asistent nemá příkazy pro práci se shellem ani se soubory a neumí
+navrhnout libovolné zapojení.
+
+Testy HTTP používají simulované odpovědi. Ve webové aplikaci musí připojení
+splňovat i pravidla prohlížeče pro přístup z jiného původu a HTTPS. Viz
+`OLLAMA_ORIGINS` v [Ollama FAQ](https://docs.ollama.com/faq).
+
+## Značky a svorky
+
+V panelu **Značky** vyberte kategorii nebo hledejte podle názvu či klíče.
+Hledání funguje i bez diakritiky. Zkuste `proudovy chranic` nebo `jistic 3f`.
+Filtry **1f** a **3f** zobrazí jednopólové a třípólové varianty.
+
+Značky se přichytávají k mřížce po 10 jednotkách. Při oddálení se část bodů
+mřížky skryje. Editor hlídá místo pro značky, čísla vývodů, popisky i vodiče.
+Když se prodlouží popis nebo přibude odkaz, popisky se mohou přesunout.
+Pokud se při umísťování značky, přesunu nebo vkládání ze schránky zobrazí
+**OBSAZENO**, zvolte volné místo.
+
+Při automatickém vkládání hledá asistent volné místo, kde zachová stávající
+spoje a nepřipojí nový přístroj k cizímu vývodu. Zadáte-li v akci souřadnice
+`x` a `y`, může na nich vzniknout automatický spoj.
+
+U značky **Svorka** zvolte svorkovnici a jeden až čtyři směry vývodů. Nová
+svorkovnice vznikne s první vloženou svorkou. Každým dalším kliknutím vložíte
+další samostatně číslovanou svorku. Pro přímé napojení na třípólový jistič
+použijte rozteč 20 jednotek. Vkládání ukončíte klávesou **Esc**.
+
+Svorky PE, N, rozpojovací, pojistkové a čtyřvodičové použijí vybranou
+svorkovnici nebo výchozí svorkovnici v dané struktuře. Samotné zařazení do
+svorkovnice svorky elektricky nepropojí. U potenciálů, přerušovacího bodu
+a uzemnění vyberte společnou síť nebo založte novou. Tyto značky nepřidávají
+položku do kusovníku.
+
+U průchozích svorek s volitelnými směry se označení svorkovnice zobrazí jednou
+na začátku souvislé řady, a to i v PDF a SVG. Chcete-li ho skrýt, dvojklikem
+otevřete první svorku, zvolte **Skrýt označení svorkovnice** a potvrďte tlačítkem
+**Použít vlastnosti**. Nastavení zůstane u dané svorky, i když se první svorkou
+stane jiná. Čísla, zapojení a množství v kusovníku se nezmění. Tlačítkem
+**Vybrat svorkovnici na listu** vyberete všechny její značky pro společný přesun.
+
+## Vodiče
+
+Klávesou **W** zapněte nástroj **Vodič**. Klikněte na první vývod, případné
+lomové body a cílový vývod. Náhled vede až ke kurzoru. **Esc** rozpracovaný
+spoj zruší. Hotový vodič včetně všech lomů vrátíte jediným krokem zpět.
+
+Protilehlé vývody se mohou propojit automaticky, pokud je mezi nimi volná
+vodorovná nebo svislá cesta. Ruční vodiče zůstanou připojené i při přesunu
+nebo otočení přístroje. Při tažení náhled upravuje lomové body stejně jako
+při dokončení přesunu.
+
+Vodiče vycházejí z vývodů směrem ven a lomí se v pravém úhlu. Trasování počítá
+s otáčením po 90°. Editor kontroluje celou trasu včetně obou výjezdů.
+Obchvat kolem dalších přístrojů automaticky nehledá.
+
+Když editor nenajde trasu pro nový vodič, hlášení ve stavovém řádku začíná
+větou „Pro vodič nelze najít volnou trasu.“ Na příkazové řádce se zobrazí kód
+`no_route`. Posuňte přístroj nebo veďte vodič přes jiné lomové body. Zablokovaný
+ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF ho poznáte
+podle červené čáry a vykřičníku v místě problému.
+
+### Vložení přístroje do vodiče
+
+Přístroj se dvěma protilehlými vývody umístěte tak, aby oba vývody ležely
+podél jednoho přímého úseku vodiče. Mezi nimi nesmí být další přípoj.
+Když se vodič zvýrazní a objeví se **Klik vloží do vodiče**, kliknutím ho
+rozdělíte. Ručnímu vodiči zůstanou lomové body na příslušných stranách.
+U automatického spoje vzniknou dva nové automatické spoje. Jeden krok zpět
+odstraní přístroj a obnoví původní spoj.
+
+Vložení spojovacího rohu do ručního vodiče přeruší původní průchozí spoj.
+Zůstanou jen návaznosti ve směrech obou ramen rohu. Vložení rohu i přepojení
+vrátíte společně jedním krokem zpět.
+
+## Odkazy u přístrojů
+
+Najetím na přístroj ve schématu nebo výstavbě zobrazíte jeho označení, popis
+a dostupné údaje artiklu. Při kreslení a tažení se bublina skryje. Vlastnosti
+přístroje otevřete dvojklikem nebo klávesou **F4** po výběru přístroje.
+
+Jedno zobrazení komponenty ve schématu je její hlavní funkcí, ostatní jsou
+vedlejší funkce. V panelu vlastností můžete zvolit **Nastavit jako hlavní
+funkci**. Bez výslovné volby nebo po smazání hlavního zobrazení se hlavní
+funkcí stane první zapojovací zobrazení v pořadí listů. Jsou-li všechna
+referenční, použije se první z nich. Volba nemění režim zobrazení ani počet
+kusů v kusovníku.
+
+U značky jsou odkazy na další elektrická zobrazení téhož fyzického přístroje.
+Každý uvádí plné označení listu a souřadnice X/Y. **(H)** označuje hlavní funkci.
+Podržením **Ctrl** odkaz podtrhnete. **Ctrl + kliknutí** otevře cílový list,
+vycentruje konkrétní zobrazení a vybere ho při zachovaném přiblížení. Přejít
+na něj můžete i z panelu vlastností. Shodné označení různých kusů ani grafika
+importovaná z PDF odkazy nevytvoří.
+
+## Pokračovací odkazy
+
+Zvolte **Vložit pokračovací odkaz** a klikněte do schématu. Založte pojmenovanou
+síť nebo výslovně vyberte existující síť. Markery téže sítě propojí připojené
+vodiče i mezi listy. Samotná shoda textu elektrický spoj nevytvoří.
+
+Při výběru sítě, protějšku nebo cílového listu můžete procházet strom struktur
+nebo hledat podle názvu, plného označení, struktury či ID. Šipkami vyberete
+výsledek, klávesou **Enter** ho potvrdíte a klávesou **Esc** výběr zrušíte.
+
+Vlastnosti markeru otevřete dvojklikem nebo klávesou **F4** po výběru markeru.
+Oba postupy fungují i při skrytém panelu vlastností.
+Volba **Přejmenovat společnou síť** změní označení sítě u všech jejích markerů.
+Přepojení na jinou síť se týká jen upravovaného markeru a připojených vodičů.
+Další marker vložíte přes **Další marker této sítě…** v panelu vlastností.
+Pak vyberte list a místo vložení.
+
+Klávesou **F** přejdete z markeru pod myší nebo z jednoho vybraného markeru
+na protějšek. Pokud jich je víc, vyberte podle plného označení listu, názvu
+a souřadnic X/Y ve výkresových jednotkách. Na cíl můžete kliknout i v panelu
+vlastností. Chybějící protějšek editor ohlásí. Skok vybere cíl a zachová
+přiblížení. Pokud už cíl vidíte, pohled se neposune. Navigace nemění historii
+úprav.
+
+Na Linuxu s X11 může editor přesunout na cíl i ukazatel myši, pokud je okno
+aktivní a ukazatel je uvnitř. Výsledek přesunu ukáže stavový řádek. Na Waylandu,
+na ostatních platformách nebo při neověřeném přesunu zůstane cíl zvýrazněný
+a má fokus klávesnice. Další pohyb myši zvýraznění zruší.
+
+Při psaní a kreslení klávesy **F** a **F4** nespustí přechod na protějšek
+ani úpravu vlastností. Pokud se během práce v dialogu změní projekt nebo list,
+otevřete dialog před uložením či skokem znovu.
+
+## Kopírování a historie úprav
+
+**Ctrl+C** zkopíruje vybrané značky, pokračovací markery, grafiku, spojovací
+rohy a vodiče mezi vybranými konci. **Ctrl+V** zobrazí výběr u kurzoru nebo
+uprostřed pohledu, pokud je kurzor mimo výkres. Kliknutím výběr vložíte. Po
+kliknutí na obsazené místo zůstane náhled aktivní. Nové objekty zůstanou vybrané.
+Vložení můžete opakovat nebo ho celé vrátit jedním krokem zpět. V textových
+polích fungují běžné textové zkratky.
+
+**Ctrl+D** duplikuje výběr a ponechá obsah schránky. Kdyby se kopie vpravo
+napojila na původní přístroj, editor vyzkouší i sousední řádky mřížky.
+Celou kopii vrátíte jediným krokem zpět.
+
+- Kopírováním zobrazení přístrojů vzniknou nové fyzické kusy. Více zobrazení
+  jednoho kusu zůstane jedním novým kusem. Pokud se komponenta dodává jako
+  součást jiného kusu, vyberte i nadřazený kus.
+- Vložený marker si ponechá původní síť, pokud ji do té doby nesmažete
+  a projekt zůstane otevřený ve stejné relaci. Po smazání sítě, opětovném
+  otevření projektu nebo při vložení do jiného projektu vytvoří editor novou
+  síť s jedinečným názvem. Každý vložený marker má vlastní ID.
+- Grafika zůstane grafikou. Schránka kresby nepřenáší montážní zobrazení,
+  sestavy kusovníku, cesty k projektům ani poznámky.
+- Schránka pojme nejvýše 500 objektů včetně vnitřních vodičů, 2 MiB dat
+  a 10 000 segmentů cest. Obrázky mohou mít dohromady až 16 777 216 pixelů.
+
+Na liště nebo v paletě příkazů zvolte **Historie úprav**. Nejbližší krok Zpět
+a Znovu je vždy nahoře. Vrátíte nebo obnovíte vybraný krok i všechny kroky
+nad ním. Popisky šipek ukazují následující akci. Každý otevřený projekt si
+pamatuje až 100 kroků. Nová úprava zruší možnost obnovit vrácené kroky.
+
+## Listy a rámečky
+
+Kliknutím na otevřený list v panelu **Listy** vždy přejdete na jeho záložku.
+Ostatní listy otevřete kliknutím v aktuální záložce. Pokud při kliknutí
+přidržíte **Ctrl** nebo **Cmd**, otevřete je v nové záložce.
+Pravým tlačítkem na listu či záložce nebo přes tři tečky u listu otevřete
+nabídku pro otevření, přejmenování a úpravu vlastností. Typ listu vyberete
+při jeho vytvoření a změníte v panelu vlastností nebo v nabídce listu.
+
+Názvy listů zůstávají na jednom řádku. Celé označení a název zobrazíte
+najetím myší nebo vodorovným posunutím stromu. **PgUp** a **PgDown** procházejí
+v pořadí stromu všechny listy aktivního projektu včetně těch, které skryl
+filtr. Pokud je cílový list otevřený, přepnou na jeho záložku. Jinak použijí
+aktuální záložku. Na obou koncích se zastaví. Při psaní a tažení listy
+nepřepínají.
+
+### Hledání listů
+
+Hledejte podle názvu či typu nebo vedle vyhledávacího pole otevřete **Filtr
+listů**. Filtrovat můžete podle názvu, čísla, typu, funkce (`=`), umístění (`+`),
+produktu (`-`), kódu dokumentu (`&`), formátu papíru a orientace. Stačí část
+textu i bez diakritiky. List musí splnit všechna kritéria a odpovídat alespoň
+jednomu z vybraných typů. Zkontrolujte počet nalezených listů. **Použít filtr**
+přenese výsledek do stromu, **Zrušit** ponechá předchozí filtr. Křížek zruší
+i rychlé hledání.
+
+### Rámečky a razítka
+
+Pod ikonou složky u projektu otevřete **Rámečky a údaje projektu…**. Pro jeden
+list zvolte **Rámeček a údaje listu…** v jeho nabídce nebo vlastnostech.
+List může dědit rámeček projektu, použít jinou šablonu nebo zůstat bez rámečku.
+Okraj rámečku, razítko a souřadnicové zóny můžete zapínat samostatně.
+
+Na kartě **Šablony** můžete šablony vytvářet, kopírovat a upravovat. Nastavte
+okraje a čáry, přetáhněte pole razítka myší nebo zadejte přesné rozměry.
+Upravte písmo, text a vazby na údaje projektu či stránky. Změna sdílené šablony
+ovlivní všechny listy, které ji používají. Pro jediný list zvolte **Vytvořit
+a použít samostatnou kopii**. Mezi projekty přenesete šablonu jako soubor
+`.oecadframe`.
+
+Na kartě **Údaje** zadejte autora výkresu, datum vydání a revizi výkresu.
+List může dědit hodnotu projektu, přepsat ji nebo potlačit prázdným textem.
+V dialogu rámečku projektu nebo listu zvolte **Uložit**. Pokud jste rámeček
+otevřeli přes **Vlastnosti listu**, zvolte **Použít v návrhu** a po návratu
+do vlastností listu stiskněte **Uložit**. Všechny změny vrátíte jedním krokem
+zpět.
+
+Editor upozorní na dlouhý text a obsah mimo pracovní oblast. Změna rámečku
+nepřesune existující kresbu. V editoru, PDF i SVG je rozvržení rámečku stejné,
+a to i na stránkách přehledů.
+
+## Ukládání a přenos projektů
+
+Po každé úpravě včetně kroků Zpět a Znovu spustí Open ECAD automatické ukládání.
+V desktopové aplikaci upravujete otevřený soubor `.oecad` přímo. Open ECAD si
+uchovává i místní kopii. Při dalším otevření stejného souboru znovu použije
+jeho synchronizovanou kopii. Místní projekty zapisuje atomicky do samostatných
+souborů v datovém adresáři aplikace. Nové a importované projekty se nejdřív
+ukládají místně. Webová aplikace ukládá změny do úložiště prohlížeče.
+
+Přes **Soubor → Místní projekty…** můžete zavřené projekty znovu otevřít
+nebo odstranit. Editor je sám nepromazává. Volba **Vytvořit kopii projektu…**
+zapíše samostatný soubor `.oecad` a ponechá cíl automatického ukládání.
+Soubor zachycuje aktuální stav projektu. Historie úprav a konverzace s asistentem
+zůstanou jen v otevřené relaci.
+
+Stavový řádek ukazuje průběh ukládání a při chybě umožní zápis zopakovat.
+Když zavřete projekt v editoru nebo okno desktopové aplikace, editor počká
+na dokončení zápisů. Při chybě můžete pokračovat v úpravách, vytvořit kopii
+nebo projekt zavřít se ztrátou neuložených změn. **Před zavřením karty
+prohlížeče** počkejte, až stavový řádek potvrdí uložení každého upraveného
+projektu. Zavření karty může zápis přerušit.
+
+Při běžné chybě zápisu místní kopie se editor přesto pokusí uložit změny do
+zdrojového souboru. Pokud místní kopie zůstane neaktuální, upozorní vás.
+Jestliže se místní kopie změnila v jiném okně, automatické ukládání se zastaví
+ještě před zápisem vašich změn do zdrojového souboru. Při konfliktu nebo
+nedostupném zdrojovém souboru zvolte **Soubor → Pokračovat v místním projektu**.
+Vaše úpravy se uloží do samostatného místního projektu.
+
+### PDF, SVG a CSV
+
+V nabídce **Soubor** můžete exportovat celý projekt do vektorového PDF
+nebo aktuální list do SVG. Oba formáty zachovávají české texty, rozměry
+papíru i měřítko výstavby. Třída `ProjectExportService` v Dartu umí také
+exportovat sestavu kusovníku do CSV. V nabídce aplikace zatím export CSV chybí.
+
+Pro [import PDF](docs/pdf-import.md) nainstalujte volitelný místní převodník
+v Pythonu a v desktopové aplikaci zvolte **Soubor → Importovat PDF jako grafiku…**.
+Z každé stránky vznikne list s původními rozměry a editovatelnými vektorovými
+cestami, texty a obrázky. Můžete ponechat původní rámeček nebo označit objekty
+k odstranění a použít šablonu. Z grafiky se přístroje ani zapojení neobnovují.
+Na webu otevřete převedený soubor `.oecad`.
+
+## Rozhraní
+
+Levý panel má čtyři záložky **Listy**, **Značky**, **Přístroje** a **Artikly**.
+Oba boční panely můžete skrýt. Šířku změníte tažením úchytu nebo ho vyberete
+klávesou **Tab** a posunete šipkami. Dvojklik obnoví výchozí šířku.
+Aplikace si šířky pamatuje a v malém okně panely dočasně zúží.
+
+V nabídce **Nastavení programu** vyberte kontrastní bílý, kontrastní černý
+nebo barevný motiv. Výchozí je bílý. Přes **Kreslicí kurzor…** nastavíte
+velikost, tloušťku a barvu křížku.
+
+Na Linuxu rozhraní reaguje na změny písma GTK a systémového zvětšení textu.
+Na všech platformách můžete přes **Písmo rozhraní…** zvětšit text ze 100 %
+až na 200 %. **Uložit** uchová nastavení pro všechny projekty, **Zrušit**
+změnu odvolá a **Podle systému** vrátí zvětšení na 100 %. Velikost textu
+ve výkresu a exportech se nemění.
+
+### Klávesnice a myš
+
+Zkratky upravíte přes **Nastavení programu → Klávesové zkratky…**. Příkazu
+můžete přiřadit více zkratek, všechny odebrat nebo obnovit výchozí nastavení.
+Před uložením vyřešte případné kolize. Popisky nástrojů, paleta příkazů
+a nápověda ukazují aktuální zkratky. Tabulka uvádí výchozí nastavení.
+V klávesových zkratkách můžete místo **Ctrl** použít **Cmd**.
+
+| Zkratka nebo gesto | Akce |
+| --- | --- |
+| Ctrl+K | Otevřít paletu příkazů |
+| Ctrl+L | Psát asistentovi |
+| Ctrl+O | Otevřít projekt |
+| Ctrl+Shift+S | Vytvořit kopii projektu |
+| Ctrl+Z | Vrátit změnu |
+| Ctrl+Shift+Z nebo Ctrl+Y | Obnovit změnu |
+| Ctrl+C / Ctrl+V | Kopírovat / zobrazit náhled vložení |
+| Ctrl+A / Ctrl+D | Vybrat vše / duplikovat výběr |
+| V / W / H | Výběr / vodič / posun plochy |
+| L / B / T | Nakreslit čáru / obdélník / text |
+| R | Otočit výběr |
+| Delete nebo Backspace | Odstranit výběr |
+| Dvojklik nebo výběr a F4 | Upravit přístroj, pokračovací marker, grafiku nebo spojovací roh |
+| F | Přejít na protějšek pokračovacího odkazu |
+| Home nebo dvojklik kolečkem | Vycentrovat celý list a přizpůsobit ho oknu |
+| PgUp / PgDown | Předchozí / následující list |
+| Esc | Zrušit vkládání či propojování nebo skrýt náhled asistenta |
+| Kolečko | Přiblížit nebo oddálit kolem ukazatele |
+| Ctrl + kliknutí na odkaz u přístroje | Přejít na uvedené zobrazení |
+| Tažení prostředním či pravým tlačítkem nebo mezerník + tažení | Posunout schéma |
+| Enter / Shift+Enter v asistentovi | Odeslat / vložit nový řádek |
+
+Dvojklik kolečkem přizpůsobí list oknu i při kliknutí mimo papír. Funguje
+ve schématech, výstavbě i přehledech a zachová výběr.
+
+## Sestavení a spuštění ze zdrojů
+
+Projekt používá Flutter 3.50.3 s Dartem 3.14.3. Spouštěcí skripty hledají
+Flutter v `PATH` a v obvyklých umístěních SDK. Vlastní cestu ke spustitelnému
+souboru zadejte v proměnné `ECAD_FLUTTER_BIN`.
+
+Na Linuxu nebo macOS spusťte z kořene repozitáře následující skript. Sestavení
+pro macOS se v CI neověřuje.
+
+```bash
+./scripts/run.sh
+```
+
+Na Windows nainstalujte Visual Studio se sadou **Desktop development with C++**
+a spusťte skript v PowerShellu.
+
+```powershell
+.\scripts\run.ps1
+```
+
+Viz [sestavení přenosné verze pro Windows](docs/windows-native-build.md)
+a [postup ručního ověření](docs/testing.md). Po pushi do `main` provedou
+[GitHub Actions](https://github.com/jiri-one/open-ecad/actions) kontroly
+zdrojů, sestaví ZIP a spustí rozbalenou aplikaci na Windows. Po úspěšném běhu
+vznikne očíslované testovací vydání. Odkazy ke stažení v úvodu vedou na
+nejnovější vydání. Průběžné balíčky uchovávají Actions sedm dní.
+
+### Spouštěč pro Linux
+
+Nainstalujte Python 3.10 nebo novější, Git, Flutter, Clang, CMake, Ninja,
+pkg-config a vývojové balíčky GTK 3 a libstdc++. Pro zapojení do desktopového
+prostředí nainstalujte `desktop-file-utils`, `shared-mime-info` a `libnotify`.
+
+```bash
+./scripts/linux_desktop.py --install
+```
+
+Instalátor sestaví aplikaci a přidá aktuálnímu uživateli položku do nabídky
+aplikací, ikonu a podporu souborů `.oecad`. Pro spouštění z terminálu přidejte
+`~/.local/bin` do `PATH`.
+
+```bash
+open-ecad
+open-ecad project.oecad
+open-ecad --status
+open-ecad --build-only
+```
+
+Bez zadaného souboru se aplikace pokusí obnovit poslední aktivní projekt.
+Spouštěč při každém spuštění kontroluje místní zdroje včetně necommitnutých
+změn a Flutter SDK. Aplikaci sestaví jen v případě potřeby. Z Gitu nic nestahuje
+a historii nemění. Otevřená okna zůstanou na své verzi. Volba `--status` ověří
+aktuálnost sestavení a `--build-only` sestaví aplikaci bez otevření okna.
+
+Spouštěč vyžaduje verze závislostí z `pubspec.lock`. Po změně závislostí spusťte
+`flutter pub get`. Při chybě sestavení se spouštění zastaví a zobrazí cestu
+k protokolu. Po zavření všech oken můžete sestavení a protokoly v `.ai/desktop/`
+smazat. Další spuštění je obnoví.
+
+### Web
+
+Sestavte aplikaci s místními webovými prostředky a v prohlížeči na počítači
+otevřete [localhost:4173](http://localhost:4173).
+
+```bash
+flutter pub get
+flutter build web --release --no-web-resources-cdn
+python3 -m http.server 4173 --bind 127.0.0.1 --directory build/web
+```
+
+## Architektura a testy
+
+Editor a nástroje příkazové řádky sdílejí jádro v čistém Dartu v balíčku
+`packages/ecad_core`. Viz [architektura](docs/architecture.md) a
+[příklady úprav projektů z příkazové řádky](packages/ecad_core/README.md).
+
+```bash
+./scripts/verify.sh
+python3 -I scripts/check_publication.py
+```
+
+Ověřovací skript spouští statickou analýzu a testy aplikace, jádra a linuxového
+spouštěče. Pro testy převodníku PDF nainstalujte prostředí Pythonu do
+`.venv-pdf` nebo v `ECAD_PDF_PYTHON` nastavte cestu k jeho Pythonu. Výkon
+kreslení na Linuxu změříte zvlášť příkazem `./scripts/run_canvas_benchmark.sh`.
+Používá Xvfb a softwarové vykreslování.
+
+Kontrola před zveřejněním ověřuje cesty v indexu Gitu. Zkontrolujte i obsah
+změn. Kontrolu historie před každým pushem zapnete příkazem
+`git config core.hooksPath .githooks`.
+
+## Omezení
+
+Open ECAD je raný prototyp. Rozhraní se testuje v oknech o velikosti
+1024 × 768 a větších. Mobilní rozhraní zatím chybí.
+
+Vlastní přístroje můžete zobrazit blokem s upravitelnými vývody. Chybí editor
+knihovny vlastních značek, rozsáhlý katalog výrobců, číslování vodičů,
+kabelové přehledy, podpora DXF a sémantický import z jiných aplikací ECAD.
+
+Otevřený formát `.oecad` používá verzovaný JSON. Editor zapisuje verzi 6
+a čte verze 4, 5 a 6. Formát se může měnit bez zachování zpětné kompatibility.
+Limit velikosti souboru je 128 MiB. Editor drží projekt v paměti a kontroluje
+ho jako celek, takže rozsáhlé importy mohou dočasně zablokovat rozhraní.
+
+## Licence
+
+Vlastní kód Open ECAD má licenci [GPL-3.0-or-later](LICENSE).
+Další licence a údaje o autorech najdete v [přehledu licencí](THIRD_PARTY_NOTICES.md).
