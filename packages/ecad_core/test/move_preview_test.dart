@@ -26,6 +26,75 @@ bool _joined(EcadProject project) {
   return nets.connected(nets.portNodes[a]!, nets.portNodes[b]!);
 }
 
+class _CountedWire extends Wire {
+  _CountedWire({
+    required super.id,
+    required super.from,
+    required super.to,
+    required super.waypoints,
+  });
+
+  int reads = 0;
+
+  @override
+  List<Vec2> get waypoints {
+    reads++;
+    return super.waypoints;
+  }
+}
+
+(Sheet, List<_CountedWire>) _anchoredSheet() {
+  final devices = <Device>[];
+  final wires = <_CountedWire>[];
+  for (var row = 0; row < 5; row++) {
+    final y = 160.0 + 140 * row;
+    for (var col = 0; col < 17; col++) {
+      final x = 150.0 + 600 * col;
+      final id = 'q_${row}_$col';
+      final seed = createBuiltinComponent(
+        componentId: 'owner_$id',
+        deviceId: id,
+        designation: '-Q${devices.length + 1}',
+        kind: DeviceKind.breaker,
+        position: Vec2(x, y),
+      );
+      devices.add(seed.device.copyWith(rotation: 270));
+      if (col == 0) continue;
+      wires.add(
+        _CountedWire(
+          id: 'w_$id',
+          from: TerminalRef(deviceId: 'q_${row}_${col - 1}', portId: 'out'),
+          to: TerminalRef(deviceId: id, portId: 'in'),
+          waypoints: [
+            for (var i = 1; i <= 220; i++) Vec2(x - 580 + i * 2.0, y),
+          ],
+        ),
+      );
+    }
+  }
+  for (var i = 0; i < 15; i++) {
+    devices.add(barrier('spare$i', Vec2(160.0 + i * 570, 950)));
+  }
+  final original = sheet(
+    devices,
+    wires: wires,
+    corners: const [
+      ConnectionCorner(
+        id: 'turn',
+        position: Vec2(9650, 770),
+        orientation: CornerOrientation.topRight,
+      ),
+    ],
+  ).copyWith(width: 10000, height: 1100);
+  expect(original.devices, hasLength(100));
+  final routing = SheetRouting(original);
+  for (final wire in wires) {
+    expect(routing.route(wire).conflict, isNull);
+    wire.reads = 0;
+  }
+  return (original, wires);
+}
+
 void main() {
   test(
     'a drag shows the automatic connection it loses and the one it gains',
@@ -121,16 +190,26 @@ void main() {
       final nets = ConnectivityIndex.build(engine.project);
       expect(nets.connected(nets.portNodes[a]!, nets.portNodes[b]!), isTrue);
     }
-    const cut = {'turn': Vec2(600, 200)};
-    final onWire = MovePreview(s, cut);
-    expect(onWire.removed.single, horizontal);
-    expect(onWire.added.single.to.ownerId, 'turn');
-    final engine = ProjectEngine(base)
-      ..execute([UpdateSheet(moveSchematicSelection(s, cut))]);
+    const shift = {'wall': Vec2(430, 200)};
+    final shifted = moveSchematicSelection(s, shift);
     expect(
-      engine.project.pages.single.wires.single.toJson(),
-      onWire.added.single.toJson(),
+      RoutingPreview().forSheet(shifted).route(horizontal).unverified,
+      isTrue,
     );
+    for (final cut in const [
+      {'turn': Vec2(600, 200)},
+      {...shift, 'turn': Vec2(600, 200)},
+    ]) {
+      final onWire = MovePreview(s, cut);
+      expect(onWire.removed.single, horizontal);
+      expect(onWire.added.single.to.ownerId, 'turn');
+      final engine = ProjectEngine(base)
+        ..execute([UpdateSheet(moveSchematicSelection(s, cut))]);
+      expect(
+        engine.project.pages.single.wires.single.toJson(),
+        onWire.added.single.toJson(),
+      );
+    }
   });
 
   test('a corner follows the whole selection past the old wire', () {
@@ -474,46 +553,8 @@ void main() {
   });
 
   test('an isolated drag reuses 80 routes with 220 anchors each', () {
-    final devices = <Device>[];
-    final wires = <Wire>[];
-    for (var row = 0; row < 5; row++) {
-      final y = 160.0 + 140 * row;
-      for (var col = 0; col < 17; col++) {
-        final x = 150.0 + 600 * col;
-        final id = 'q_${row}_$col';
-        final seed = createBuiltinComponent(
-          componentId: 'owner_$id',
-          deviceId: id,
-          designation: '-Q${devices.length + 1}',
-          kind: DeviceKind.breaker,
-          position: Vec2(x, y),
-        );
-        devices.add(seed.device.copyWith(rotation: 270));
-        if (col == 0) continue;
-        wires.add(
-          Wire(
-            id: 'w_$id',
-            from: TerminalRef(deviceId: 'q_${row}_${col - 1}', portId: 'out'),
-            to: TerminalRef(deviceId: id, portId: 'in'),
-            waypoints: [
-              for (var i = 1; i <= 220; i++) Vec2(x - 580 + i * 2.5, y),
-            ],
-          ),
-        );
-      }
-    }
-    for (var i = 0; i < 15; i++) {
-      devices.add(barrier('spare$i', Vec2(160.0 + i * 300, 960)));
-    }
-    final original = sheet(
-      devices,
-      wires: wires,
-    ).copyWith(width: 10000, height: 1100);
-    expect(original.devices, hasLength(100));
+    final (original, wires) = _anchoredSheet();
     final routing = SheetRouting(original);
-    for (final wire in wires) {
-      expect(routing.route(wire).conflict, isNull);
-    }
     for (final x in [200.0, 210.0, 220.0]) {
       final preview = MovePreview(original, {'spare0': Vec2(x, 960)});
       expect(preview.reused, hasLength(80));
@@ -521,6 +562,23 @@ void main() {
         expect(preview.routes[wire], same(routing.route(wire)));
       }
       expect(preview.unverified, isFalse);
+    }
+  });
+
+  test('checking the last wire for a group cut reuses the other 79 routes', () {
+    final (s, wires) = _anchoredSheet();
+    for (var i = 1; i <= 7; i++) {
+      final dx = i * 10.0;
+      final preview = MovePreview(s, {
+        'spare0': Vec2(160 + dx, 900),
+        'turn': Vec2(9650 + dx, 720),
+      });
+      expect(preview.problem, isNull);
+      expect(preview.unverified, isFalse);
+      expect(preview.removed.single, same(wires.last));
+      expect(preview.added.single.to.ownerId, 'turn');
+      expect(preview.reused, hasLength(79));
+      expect(wires.take(79).map((w) => w.reads), everyElement(0));
     }
   });
 

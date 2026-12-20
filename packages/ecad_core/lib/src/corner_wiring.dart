@@ -64,8 +64,9 @@ Sheet applyCornerChanges(
   Sheet original,
   Sheet sheet,
   String Function(String) splitId,
-  List<CornerCut> cuts,
-) {
+  List<CornerCut> cuts, {
+  Set<String>? previewMoves,
+}) {
   final before = {for (final c in original.corners) c.id: c};
   for (final corner in sheet.corners) {
     final previous = before[corner.id];
@@ -81,6 +82,7 @@ Sheet applyCornerChanges(
         splitId(corner.id),
         cuts,
         moved: sheet,
+        previewMoves: previewMoves,
       ),
     );
   }
@@ -178,13 +180,22 @@ List<Wire> insertCornerIntoWires(
   String splitWireId,
   List<CornerCut> cuts, {
   Sheet? moved,
+  Set<String>? previewMoves,
 }) {
   final previous = {for (final w in original.wires) w.id: w};
   final target =
       moved == null
           ? original
           : _beforeDrop(original, moved, corner.id, previous);
-  final atDrop = SheetRouting(target);
+  // The cut must be independent of the drawing budget for this frame.
+  final atDrop =
+      previewMoves == null || target == original
+          ? SheetRouting(target)
+          : SheetRouting.forMove(
+            original,
+            target,
+            previewMoves.difference({corner.id}),
+          );
   final wire = _cutTarget(target, atDrop, corner.id, corner.position);
   if (wire == null) return wires;
   final old = previous[wire.id];

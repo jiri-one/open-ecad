@@ -47,6 +47,7 @@ class MovePreview {
   MovePreview(Sheet sheet, Map<String, Vec2> positions) {
     var candidate = moveSchematicSelection(sheet, positions);
     final preview = RoutingPreview();
+    final moved = positions.keys.toSet();
     EcadException? error;
     if (sheet.corners.isNotEmpty) {
       try {
@@ -55,6 +56,7 @@ class MovePreview {
           candidate,
           (id) => '@preview:$id',
           [],
+          previewMoves: moved,
         );
       } on EcadException catch (e) {
         error = e;
@@ -70,7 +72,12 @@ class MovePreview {
     };
     removed = difference(before, after);
     added = difference(after, before);
-    final routing = preview.forMove(sheet, candidate, positions.keys.toSet());
+    final routing = SheetRouting.forMove(
+      sheet,
+      candidate,
+      moved,
+      preview: preview,
+    );
     routes = {for (final wire in after.values) wire: routing.route(wire)};
     reused = routing.reused;
     unverified = preview.unverified;
