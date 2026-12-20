@@ -1331,6 +1331,7 @@
   "sheetDuplicated": "List duplikován",
   "moveSheet": "Přesunout list…",
   "moveSheetBefore": "Přesunout před",
+  "endOfSections": "Na konec seznamu sekcí",
   "endOfSheets": "Konec dokumentu",
   "sheetOrder": "Pořadí dokumentu",
   "sheetStructureOrder": "Seskupit podle struktury",

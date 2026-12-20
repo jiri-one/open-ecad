@@ -184,7 +184,18 @@ void main() {
       await file(l10n.saveProjectTemplate);
       await tester.enterText(find.byType(TextFormField), 'Saved prototype');
       await tap(tester, find.text(l10n.save));
+      await doc.persistence.saveTemplate(doc.project, 'Broken');
+      final broken = (await doc.persistence.listTemplates()).singleWhere(
+        (s) => s.name == 'Broken',
+      );
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        '${PreferencesProjectStorage.prefix}${broken.sessionId}',
+        '{broken',
+      );
       await file(l10n.projectTemplates);
+      expect(find.text(l10n.invalidLocalProjectHeader), findsOneWidget);
+      expect(find.text(broken.sessionId), findsOneWidget);
       await tap(tester, find.text('Saved prototype'));
       await tap(tester, find.text(l10n.createFromTemplate));
       expect(workspace.documents, hasLength(1));

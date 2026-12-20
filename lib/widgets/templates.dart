@@ -168,9 +168,10 @@ Future<void> projectTemplatesDialog(
   final store = doc.persistence;
   final builtins = ProjectTemplates.builtins(doc.project.documentLanguage);
   var saved = <SavedProjectSummary>[];
+  final unreadable = <String>[];
   String? error;
   try {
-    saved = await store.listTemplates();
+    saved = await store.listTemplates(onUnreadable: unreadable.add);
   } on Exception catch (e) {
     error = errorText(e);
   }
@@ -257,7 +258,8 @@ Future<void> projectTemplatesDialog(
                         title: Text(template.name),
                         onTap: () => _startProject(ctx, workspace, template),
                       ),
-                    if (saved.isNotEmpty) Text(l10n.savedTemplates),
+                    if (saved.isNotEmpty || unreadable.isNotEmpty)
+                      Text(l10n.savedTemplates),
                     for (final summary in saved)
                       ListTile(
                         enabled: !busy,
@@ -270,6 +272,12 @@ Future<void> projectTemplatesDialog(
                           onPressed:
                               busy ? null : () => act(summary, delete: true),
                         ),
+                      ),
+                    for (final id in unreadable)
+                      ListTile(
+                        leading: const Icon(Icons.warning_amber),
+                        title: Text(l10n.invalidLocalProjectHeader),
+                        subtitle: SelectableText(id),
                       ),
                   ],
                 ),

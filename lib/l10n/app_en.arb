@@ -2852,6 +2852,7 @@
   "sheetDuplicated": "Sheet duplicated",
   "moveSheet": "Move sheet…",
   "moveSheetBefore": "Move before",
+  "endOfSections": "End of section list",
   "endOfSheets": "End of document",
   "sheetOrder": "Document order",
   "sheetStructureOrder": "Group by structure",

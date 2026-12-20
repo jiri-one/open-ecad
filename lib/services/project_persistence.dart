@@ -605,12 +605,20 @@ class ProjectPersistence {
     }
   }
 
-  Future<List<SavedProjectSummary>> listTemplates() async {
+  Future<List<SavedProjectSummary>> listTemplates({
+    void Function(String sessionId)? onUnreadable,
+  }) async {
     await _autosaveQueue;
     final entries = <SavedProjectSummary>[];
     for (final id in (await storage.list()).where(_isTemplate)) {
-      final summary = await loadProjectSummary(id);
-      if (summary != null) entries.add(summary);
+      try {
+        final summary = await loadProjectSummary(id);
+        if (summary != null) entries.add(summary);
+      } on FormatException {
+        onUnreadable?.call(id);
+      } on EcadException {
+        onUnreadable?.call(id);
+      }
     }
     entries.sort(
       (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),

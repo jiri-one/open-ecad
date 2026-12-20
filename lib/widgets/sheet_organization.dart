@@ -169,24 +169,81 @@ Future<void> editSheetNumbering(
 String sectionTitle(SectionTree tree, SheetSection section) =>
     '${tree.fullNumber(section.id)}  ${section.name}'.trim();
 
+Future<void> moveSectionDialog(
+  BuildContext context,
+  EditorController doc,
+  SheetSection section,
+) {
+  final tree = SheetOrganizer(doc.project).tree;
+  final excluded = {section.id};
+  for (final item in tree.ordered) {
+    if (excluded.contains(item.parentId)) excluded.add(item.id);
+  }
+  var parent = section.parentId;
+  final siblings = tree.children[parent]!;
+  final index = siblings.indexWhere((s) => s.id == section.id);
+  var before = index + 1 < siblings.length ? siblings[index + 1].id : '';
+  DropdownMenuItem<String> option(SheetSection item) => DropdownMenuItem(
+    value: item.id,
+    child: Text(sectionTitle(tree, item), overflow: TextOverflow.ellipsis),
+  );
+  return _arrangementDialog(
+    context,
+    doc,
+    title: l10n.moveSection,
+    fields:
+        (refresh) => [
+          DropdownButtonFormField<String>(
+            initialValue: parent,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: l10n.sectionParent),
+            items: [
+              DropdownMenuItem(value: '', child: Text(l10n.rootSheets)),
+              for (final s in tree.ordered)
+                if (!excluded.contains(s.id)) option(s),
+            ],
+            onChanged:
+                (id) => refresh(() {
+                  if (id != parent) before = '';
+                  parent = id!;
+                }),
+          ),
+          DropdownButtonFormField<String>(
+            key: ValueKey(parent),
+            initialValue: before,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: l10n.moveSheetBefore),
+            items: [
+              for (final s in tree.children[parent] ?? const <SheetSection>[])
+                if (s.id != section.id) option(s),
+              DropdownMenuItem(value: '', child: Text(l10n.endOfSections)),
+            ],
+            onChanged: (id) => before = id!,
+          ),
+        ],
+    build:
+        (o) => o.moveSection(
+          section.id,
+          parent,
+          before: before.isEmpty ? null : before,
+        ),
+    label: () => l10n.sheetSectionMoved,
+  );
+}
+
 Future<void> chooseSection(
   BuildContext context,
   EditorController doc, {
-  Sheet? sheet,
-  SheetSection? section,
+  required Sheet sheet,
 }) async {
   final guard = FrameEditGuard(doc);
   final tree = SheetOrganizer(doc.project).tree;
-  final choices = [
-    '',
-    for (final s in tree.ordered)
-      if (s.id != section?.id) s.id,
-  ];
+  final choices = ['', for (final s in tree.ordered) s.id];
   final target = await showDialog<String>(
     context: context,
     builder:
         (ctx) => AlertDialog(
-          title: Text(sheet == null ? l10n.sectionParent : l10n.moveToSection),
+          title: Text(l10n.moveToSection),
           content: SizedBox(
             width: 420,
             height: 340,
@@ -214,14 +271,7 @@ Future<void> chooseSection(
         ),
   );
   if (target == null || !guard.current) return;
-  if (sheet != null) {
-    doc.moveSheet(sheet.id, sectionId: target);
-  } else {
-    doc.arrangeSheets(
-      (o) => o.moveSection(section!.id, target),
-      () => l10n.sheetSectionMoved,
-    );
-  }
+  doc.moveSheet(sheet.id, sectionId: target);
 }
 
 typedef _Drag = ({EcadProject project, String id, bool section});
@@ -354,7 +404,7 @@ class DocumentSheets extends StatelessWidget {
                 case 'edit':
                   editSection(context, doc, section: section);
                 case 'move':
-                  chooseSection(context, doc, section: section);
+                  moveSectionDialog(context, doc, section!);
                 case 'remove':
                   _arrangementDialog(
                     context,

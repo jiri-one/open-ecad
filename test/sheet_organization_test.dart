@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -59,6 +60,49 @@ void main() {
     expect(app.project, same(previous));
     app.addSheet(sectionId: '');
     expect(app.project.pages[1].number, '2');
+  });
+
+  testWidgets('the keyboard moves a section before a sibling in one step', (
+    tester,
+  ) async {
+    final app = open();
+    const section = SheetSection(id: 'last', name: 'Last', number: '3');
+    app.arrangeSheets((o) => o.setSection(section), () => 'Add');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildEcadTheme(EcadAppearance.paper),
+        home: Scaffold(
+          body: Builder(
+            builder:
+                (ctx) => TextButton(
+                  autofocus: true,
+                  onPressed: () => moveSectionDialog(ctx, app, section),
+                  child: Text(l10n.moveSection),
+                ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final key in [
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.tab,
+      LogicalKeyboardKey.tab,
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.tab,
+      LogicalKeyboardKey.tab,
+      LogicalKeyboardKey.enter,
+    ]) {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(app.project.sections.map((s) => s.id), ['s', 'last', 'c']);
+    expect(app.undoHistory, hasLength(2));
+    app.undo();
+    expect(app.project.sections.map((s) => s.id), ['s', 'c', 'last']);
   });
 
   testWidgets('a page drops onto another section and before a sibling', (
