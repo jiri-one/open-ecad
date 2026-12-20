@@ -10,10 +10,50 @@ const _a = TerminalRef(deviceId: 'a', portId: 'bottom');
 const _b = TerminalRef(deviceId: 'b', portId: 'top');
 const _c = TerminalRef(deviceId: 'c', portId: 'top');
 
-typedef _Issue = (String, String?, Object?);
+FindingDelta _expectIncomparable(
+  EcadProject before,
+  EcadProject after, {
+  FindingComparisonFailure reason = FindingComparisonFailure.invalidBoth,
+  Iterable<Diagnostic>? beforeSelection,
+  Iterable<Diagnostic>? afterSelection,
+}) {
+  final old = ProjectFindings(before, diagnostics: beforeSelection);
+  final current = ProjectFindings(after, diagnostics: afterSelection);
+  final delta = current.changesSince(old);
+  expect(delta.comparable, isFalse);
+  expect(delta.reason, reason);
+  expect(
+    (delta.projectId, delta.beforeRevision, delta.afterRevision),
+    (after.id, before.revision, after.revision),
+  );
+  expect(delta.introduced, isEmpty);
+  expect(delta.resolved, isEmpty);
+  expect(delta.persisting, isEmpty);
+  final validation = validateProject(after);
+  expect(
+    delta.structuralErrors,
+    orderedEquals(
+      validation.where((d) => d.severity == DiagnosticSeverity.error),
+    ),
+  );
+  for (final (side, expected) in [
+    (FindingSide.before, validateProject(before)),
+    (
+      FindingSide.after,
+      validation.where((d) => d.severity != DiagnosticSeverity.error),
+    ),
+  ]) {
+    expect(
+      delta.uncompared.where((f) => f.side == side).map((f) => f.diagnostic),
+      orderedEquals(expected),
+    );
+  }
+  return delta;
+}
 
 (int, int, int) _counts(EcadProject before, EcadProject after, String code) {
   final delta = ProjectFindings(after).changesSince(ProjectFindings(before));
+  expect(delta.comparable, isTrue);
   int count(List<ProjectFinding> items) =>
       items.where((f) => f.key.code == code).length;
   return (
@@ -79,6 +119,10 @@ void main() {
       (delta.projectId, delta.beforeRevision, delta.afterRevision),
       ('p', 0, 1),
     );
+    expect(delta.comparable, isTrue);
+    expect(delta.reason, isNull);
+    expect(delta.structuralErrors, isEmpty);
+    expect(delta.uncompared, isEmpty);
     expect(delta.introduced, isEmpty);
     expect(delta.resolved, isEmpty);
     final ports = delta.persisting.where(
@@ -206,31 +250,36 @@ void main() {
     );
   });
 
-  test('parallel connections with missing ends are local to a sheet', () {
-    Sheet sheet(String id, int count) => Sheet(
-      id: id,
-      name: id,
-      number: id,
-      wires: [
-        for (var i = 0; i < count; i++) Wire(id: '$id-$i', from: _a, to: _b),
-      ],
-    );
-    final before = EcadProject(
-      id: 'p',
-      name: 'Parallel',
-      pages: [sheet('left', 2), sheet('right', 1)],
-    );
-    final after = before.copyWith(pages: [sheet('left', 1), sheet('right', 2)]);
-    const code = 'duplicate_connection';
-    expect(_counts(before, after, code), (1, 1, 0));
-    final delta = ProjectFindings(after).changesSince(ProjectFindings(before));
-    ProjectFinding duplicate(List<ProjectFinding> findings) =>
-        findings.singleWhere((f) => f.key.code == code);
-    expect(duplicate(delta.introduced).key.sheetId, 'right');
-    expect(duplicate(delta.resolved).key.sheetId, 'left');
-  });
+  test(
+    'parallel connections with missing ends on two sheets are incomparable',
+    () {
+      Sheet sheet(String id, int count) => Sheet(
+        id: id,
+        name: id,
+        number: id,
+        wires: [
+          for (var i = 0; i < count; i++) Wire(id: '$id-$i', from: _a, to: _b),
+        ],
+      );
+      final before = EcadProject(
+        id: 'p',
+        name: 'Parallel',
+        pages: [sheet('left', 2), sheet('right', 1)],
+      );
+      final after = before.copyWith(
+        pages: [sheet('left', 1), sheet('right', 2)],
+      );
+      final delta = _expectIncomparable(before, after);
+      expect(
+        delta.uncompared.where(
+          (f) => f.diagnostic.code == 'duplicate_connection',
+        ),
+        hasLength(2),
+      );
+    },
+  );
 
-  test('main function conflicts belong to the component', () {
+  test('duplicate main functions prevent comparison across sheet orders', () {
     final base = _repeated();
     final pages = [
       for (final page in base.pages)
@@ -240,21 +289,11 @@ void main() {
     ];
     final before = base.copyWith(pages: pages);
     final after = base.copyWith(pages: pages.reversed.toList());
-    const code = 'duplicate_main_function';
-    expect(_counts(before, after, code), (0, 0, 2));
-    expect(_counts(before, base.copyWith(pages: pages.sublist(1)), code), (
-      0,
-      1,
-      1,
-    ));
-    final delta = ProjectFindings(after).changesSince(ProjectFindings(before));
-    expect(
-      delta.persisting.where((f) => f.key.code == code).map((f) => f.deviceId),
-      unorderedEquals(['a', 'b']),
-    );
+    _expectIncomparable(before, after);
+    _expectIncomparable(before, base.copyWith(pages: pages.sublist(1)));
   });
 
-  test('designation and page conflicts follow groups through reordering', () {
+  test('duplicate designations and sheet numbers prevent comparison', () {
     EcadProject snapshot(List<String> labels) => EcadProject(
       id: 'p',
       name: 'Groups',
@@ -273,13 +312,11 @@ void main() {
       pages: before.pages.reversed.toList(),
     );
     final exchanged = snapshot(['A', 'a', 'D', 'B', 'b', 'd']);
-    for (final code in ['duplicate_designation', 'duplicate_sheet_number']) {
-      expect(_counts(before, reversed, code), (0, 0, 3));
-      expect(_counts(before, exchanged, code), (1, 1, 2));
-    }
+    _expectIncomparable(before, reversed);
+    _expectIncomparable(before, exchanged);
   });
 
-  test('repairing an endpoint leaves invalid wire geometry unchanged', () {
+  test('a repaired end with an invalid waypoint still prevents comparison', () {
     final wire = Wire(
       id: 'wire',
       from: _a,
@@ -295,44 +332,212 @@ void main() {
         before.pages.single.copyWith(wires: [wire.copyWith(to: _b)]),
       ],
     );
-    expect(_counts(before, after, 'missing_device'), (0, 1, 0));
-    expect(_counts(before, after, 'invalid_geometry'), (0, 0, 1));
+    final delta = _expectIncomparable(before, after);
+    expect(delta.structuralErrors.single.code, 'invalid_geometry');
+    expect(delta.structuralErrors.single.wireId, 'wire');
   });
 
   test(
-    'a skipped wiring check neither removes nor introduces port warnings',
+    'swapping broken wires with a shared ID across sheets is incomparable',
     () {
-      final valid = terminalProject(const {'a': Vec2(100, 100)});
-      final invalid = valid.copyWith(
-        pages: [valid.pages.single.copyWith(width: -1)],
+      final self = Wire(
+        id: 'shared',
+        from: _a,
+        to: _a,
+        waypoints: const [Vec2(0, ProjectLimits.maxCoordinate + 1)],
       );
-      expect(_counts(valid, invalid, 'unconnected_port'), (0, 0, 0));
-      expect(_counts(invalid, valid, 'unconnected_port'), (0, 0, 0));
-      expect(_counts(valid, invalid, 'invalid_geometry'), (1, 0, 0));
-      expect(_counts(invalid, valid, 'invalid_geometry'), (0, 1, 0));
-      expect(_counts(valid, invalid, 'unassigned_article'), (0, 0, 1));
-      final checked = ProjectFindings(valid);
-      final skipped = ProjectFindings(invalid);
-      final filtered = ProjectFindings(
-        invalid,
-        diagnostics: validateProject(
-          invalid,
-        ).where((d) => d.severity == DiagnosticSeverity.warning),
+      final other = Wire(id: self.id, from: _b, to: _a);
+      Sheet page(String id, Wire wire) =>
+          Sheet(id: id, name: id, number: id, wires: [wire]);
+      final before = EcadProject(
+        id: 'p',
+        name: 'Wires',
+        pages: [page('left', self), page('right', other)],
       );
-      expect(filtered.connectivity, ConnectivityCheck.skipped);
-      expect(checked.connectivity, ConnectivityCheck.completed);
-      expect(skipped.connectivity, ConnectivityCheck.skipped);
-      expect(filtered.changesSince(checked).resolved, isEmpty);
-      final bothSkipped = skipped.changesSince(skipped);
-      expect(bothSkipped.beforeConnectivity, ConnectivityCheck.skipped);
-      expect(bothSkipped.afterConnectivity, ConnectivityCheck.skipped);
-      expect(bothSkipped.uncompared, isEmpty);
-      expect(checked.changesSince(checked).uncompared, isEmpty);
+      final after = before.copyWith(
+        pages: [page('right', self), page('left', other)],
+      );
+      for (final (old, next) in [(before, after), (after, before)]) {
+        final delta = _expectIncomparable(old, next);
+        expect(
+          delta.structuralErrors
+              .singleWhere((d) => d.code == 'invalid_geometry')
+              .sheetId,
+          next.pages.first.id,
+        );
+        expect(
+          delta.structuralErrors.where((d) => d.code == 'missing_device'),
+          hasLength(4),
+        );
+      }
     },
   );
 
+  test('adding a missing corner leaves the remaining errors unclassified', () {
+    const corner = CornerRef(cornerId: 'corner', portId: 'a');
+    const marker = ContinuationRef(markerId: 'absent');
+    final page = Sheet(
+      id: 's',
+      name: 'S',
+      number: '1',
+      wires: [
+        Wire(id: 'w1', from: corner, to: marker),
+        Wire(id: 'w2', from: marker, to: corner),
+        Wire(id: 'w3', from: corner, to: corner),
+      ],
+    );
+    final before = EcadProject(id: 'p', name: 'References', pages: [page]);
+    final after = before.copyWith(
+      pages: [
+        page.copyWith(
+          corners: const [
+            ConnectionCorner(id: 'corner', position: Vec2(20, 20)),
+          ],
+        ),
+      ],
+    );
+    final delta = _expectIncomparable(before, after);
+    expect(delta.structuralErrors.map((d) => d.code), [
+      'missing_marker',
+      'missing_marker',
+      'same_endpoint',
+    ]);
+    expect(
+      delta.uncompared.where(
+        (f) => f.diagnostic.code == 'duplicate_connection',
+      ),
+      hasLength(2),
+    );
+  });
+
+  test('reordering a procurement cycle preserves the raw error', () {
+    Component included(String id, String parent) => Component(
+      id: id,
+      designation: '-$id',
+      procurement: Procurement(
+        source: ProcurementSource.included,
+        includedInComponentId: parent,
+      ),
+    );
+    final before = terminalProject(
+      const {},
+    ).copyWith(components: [included('a', 'b'), included('b', 'a')]);
+    final after = before.copyWith(
+      components: before.components.reversed.toList(),
+    );
+    final delta = _expectIncomparable(before, after);
+    expect(delta.structuralErrors.single.code, 'procurement_cycle');
+    expect(delta.structuralErrors.single.componentId, 'b');
+  });
+
   test(
-    'only warnings from the skipped pass are set aside in either direction',
+    'frame validation can stop before checking for duplicate template IDs',
+    () {
+      final page = Sheet(id: 's', name: 'S', number: '1');
+      final before = EcadProject(
+        id: 'p',
+        name: 'Frames',
+        pages: [page, page.copyWith(number: '2')],
+      );
+      final frame = FrameTemplates.builtin;
+      final after = before.copyWith(
+        frameTemplates: [frame.copyWith(name: ''), frame, frame],
+      );
+      final delta = _expectIncomparable(before, after);
+      expect(
+        delta.structuralErrors.where((d) => d.code == 'duplicate_id'),
+        hasLength(1),
+      );
+    },
+  );
+
+  test('early validation exit leaves all old warnings uncompared', () {
+    final valid = terminalProject(const {'a': Vec2(100, 100)});
+    final part = valid.components.single;
+    final model = part.electrical!;
+    final invalid = valid.copyWith(
+      revision: 1,
+      components: [
+        part.copyWith(
+          electrical: model.copyWith(
+            terminals: List.filled(257, model.terminals.single),
+          ),
+        ),
+      ],
+    );
+    final delta = _expectIncomparable(
+      valid,
+      invalid,
+      reason: FindingComparisonFailure.invalidAfter,
+    );
+    expect(delta.structuralErrors.single.code, 'limit_exceeded');
+    expect(
+      delta.uncompared.map((f) => f.diagnostic.code),
+      unorderedEquals(['unassigned_article', 'unconnected_port']),
+    );
+  });
+
+  test('validation errors survive filtering and are separated by snapshot', () {
+    final valid = terminalProject(const {'a': Vec2(100, 100)});
+    final invalid = valid.copyWith(
+      pages: [valid.pages.single.copyWith(width: -1)],
+    );
+    final filtered = validateProject(
+      invalid,
+    ).where((d) => d.severity == DiagnosticSeverity.warning);
+    final broken = _expectIncomparable(
+      valid,
+      invalid,
+      reason: FindingComparisonFailure.invalidAfter,
+      afterSelection: filtered,
+    );
+    expect(broken.structuralErrors.single.code, 'invalid_geometry');
+    expect(broken.structuralErrors.clear, throwsUnsupportedError);
+    expect(broken.uncompared.clear, throwsUnsupportedError);
+    final repaired = _expectIncomparable(
+      invalid,
+      valid,
+      reason: FindingComparisonFailure.invalidBefore,
+      beforeSelection: filtered,
+    );
+    expect(repaired.structuralErrors, isEmpty);
+    expect(
+      repaired.uncompared
+          .where((f) => f.diagnostic.severity == DiagnosticSeverity.error)
+          .single
+          .side,
+      FindingSide.before,
+    );
+    _expectIncomparable(invalid, invalid, afterSelection: const []);
+    expect(_counts(valid, valid.copyWith(revision: 1), 'unconnected_port'), (
+      0,
+      0,
+      1,
+    ));
+  });
+
+  test('a damaged project ID does not prevent returning structural errors', () {
+    final valid = terminalProject(const {});
+    final invalid = valid.copyWith(id: '');
+    final snapshot = ProjectFindings(invalid);
+    expect(snapshot.isValid, isFalse);
+    expect(snapshot.items, isEmpty);
+    expect(snapshot.diagnostics.clear, throwsUnsupportedError);
+    final delta = _expectIncomparable(
+      valid,
+      invalid,
+      reason: FindingComparisonFailure.invalidAfter,
+    );
+    expect(delta.structuralErrors.single.code, 'invalid_id');
+    _expectIncomparable(
+      invalid,
+      valid,
+      reason: FindingComparisonFailure.invalidBefore,
+    );
+  });
+
+  test(
+    'all warning types remain uncompared when either snapshot is invalid',
     () {
       final base = terminalProject(
         const {'a': Vec2(100, 100), 'b': Vec2(300, 300), 'c': Vec2(500, 300)},
@@ -358,35 +563,32 @@ void main() {
         pages: [...base.pages, other],
         continuationLinks: const [ContinuationLink(id: 'link', label: 'L')],
       );
-      final checked = ProjectFindings(project);
-      final skipped = ProjectFindings(
-        project.copyWith(pages: [...base.pages, other.copyWith(width: -1)]),
+      final broken = project.copyWith(
+        pages: [...base.pages, other.copyWith(width: -1)],
       );
-      for (final (before, after) in [(checked, skipped), (skipped, checked)]) {
-        final delta = after.changesSince(before);
-        expect(delta.beforeConnectivity, before.connectivity);
-        expect(delta.afterConnectivity, after.connectivity);
-        expect(
-          delta.uncompared.map((f) => f.key.code),
-          unorderedEquals([
-            'no_route',
-            'wire_waypoints_bypassed',
-            'repeated_wiring_terminal',
-            'unconnected_port',
-            'unconnected_continuation',
-            'orphan_continuation',
-          ]),
-        );
-        expect(delta.uncompared.clear, throwsUnsupportedError);
-        expect(
-          delta.persisting.map((f) => f.key.code),
-          contains('duplicate_connection'),
-        );
-        expect(
-          [...delta.introduced, ...delta.resolved].map((f) => f.key.code),
-          ['invalid_geometry'],
-        );
-      }
+      final delta = _expectIncomparable(
+        project,
+        broken,
+        reason: FindingComparisonFailure.invalidAfter,
+      );
+      expect(
+        delta.uncompared.map((f) => f.diagnostic.code),
+        containsAll([
+          'no_route',
+          'wire_waypoints_bypassed',
+          'repeated_wiring_terminal',
+          'unconnected_port',
+          'unconnected_continuation',
+          'orphan_continuation',
+          'unassigned_article',
+          'duplicate_connection',
+        ]),
+      );
+      _expectIncomparable(
+        broken,
+        project,
+        reason: FindingComparisonFailure.invalidBefore,
+      );
     },
   );
 
@@ -463,105 +665,6 @@ void main() {
     },
   );
 
-  test('invalid corners on one sheet have independent identities', () {
-    EcadProject snapshot(Set<String> invalid) => EcadProject(
-      id: 'p',
-      name: 'Corners',
-      pages: [
-        Sheet(
-          id: 's',
-          name: 'S',
-          number: '1',
-          corners: [
-            for (final id in ['a', 'b', 'c'])
-              ConnectionCorner(
-                id: id,
-                position:
-                    invalid.contains(id)
-                        ? const Vec2(0, ProjectLimits.maxCoordinate + 1)
-                        : const Vec2(100, 100),
-              ),
-          ],
-        ),
-      ],
-    );
-    final both = snapshot({'a', 'b'});
-    final remaining = snapshot({'b'});
-    final exchanged = snapshot({'b', 'c'});
-    final delta = ProjectFindings(
-      remaining,
-    ).changesSince(ProjectFindings(both));
-    expect(delta.resolved.single.key.relatedId, 'a');
-    expect(delta.persisting.single.key.relatedId, 'b');
-    expect(_counts(both, exchanged, 'invalid_geometry'), (1, 1, 1));
-  });
-
-  test(
-    'every endpoint error follows the faulty reference across repairs and reversal',
-    () {
-      final random = Random(257);
-      final base = terminalProject(const {'a': Vec2(100, 100)});
-      final sheet = base.pages.single;
-      final device = sheet.devices.single;
-      ProjectFindings snapshot(WireEndpoint a, WireEndpoint b) {
-        final project = base.copyWith(
-          pages: [
-            sheet.copyWith(
-              devices: [
-                device,
-                for (final id in ['ref1', 'ref2'])
-                  device.copyWith(id: id, mode: OccurrenceMode.reference),
-              ],
-              wires: [Wire(id: 'wire', from: a, to: b)],
-            ),
-          ],
-        );
-        return ProjectFindings(
-          project,
-          diagnostics: validateProject(project)..shuffle(random),
-        );
-      }
-
-      const cases = <String, (WireEndpoint, WireEndpoint)>{
-        'missing_device': (_b, _c),
-        'invalid_port': (
-          TerminalRef(deviceId: 'a', portId: 'bad1'),
-          TerminalRef(deviceId: 'a', portId: 'bad2'),
-        ),
-        'reference_endpoint': (
-          TerminalRef(deviceId: 'ref1', portId: 'top'),
-          TerminalRef(deviceId: 'ref2', portId: 'top'),
-        ),
-        'invalid_corner_endpoint': (
-          CornerRef(cornerId: 'corner', portId: 'a'),
-          CornerRef(cornerId: 'corner', portId: 'b'),
-        ),
-        'missing_marker': (
-          ContinuationRef(markerId: 'm1'),
-          ContinuationRef(markerId: 'm2'),
-        ),
-      };
-      for (final MapEntry(key: code, value: (a, b)) in cases.entries) {
-        final both = snapshot(a, b);
-        expect(snapshot(b, a).changesSince(both).introduced, isEmpty);
-        for (final (fixed, left) in [(a, b), (b, a)]) {
-          final next =
-              random.nextBool() ? snapshot(_a, left) : snapshot(left, _a);
-          final delta = next.changesSince(both);
-          expect(delta.introduced, isEmpty);
-          expect(delta.resolved.single.key.endpoint, fixed);
-          final pending = delta.persisting.singleWhere(
-            (f) => f.key.code == code,
-          );
-          expect(
-            (pending.key.wireId, pending.key.endpoint, pending.key.ends),
-            ('wire', left, null),
-          );
-        }
-      }
-    },
-  );
-
   test(
     'random deletions leave the excess count independent of sheet and wire order',
     () {
@@ -607,54 +710,6 @@ void main() {
       }
     },
   );
-
-  test('shuffled corner repairs agree with a scan of out-of-range points', () {
-    final random = Random(912);
-    final base = terminalProject(const {});
-    final ids = ['a', 'b', 'c', 'd'];
-    ProjectFindings snapshot(Set<String> bad) {
-      final project = base.copyWith(
-        pages: [
-          base.pages.single.copyWith(
-            width: 0,
-            corners: [
-              for (final id in ids)
-                ConnectionCorner(
-                  id: id,
-                  position: Vec2(
-                    random.nextDouble(),
-                    bad.contains(id) ? -ProjectLimits.maxCoordinate - 1 : 100,
-                  ),
-                ),
-            ]..shuffle(random),
-          ),
-        ],
-      );
-      return ProjectFindings(
-        project,
-        diagnostics: validateProject(project)..shuffle(random),
-      );
-    }
-
-    for (var i = 0; i < 40; i++) {
-      ids.shuffle(random);
-      final before = {ids.first, ids.last};
-      final after = {ids.first, if (random.nextBool()) ids[1]};
-      final change = snapshot(after).changesSince(snapshot(before));
-      expect(
-        change.introduced.map((f) => f.key.relatedId),
-        unorderedEquals(after.difference(before)),
-      );
-      expect(
-        change.resolved.map((f) => f.key.relatedId),
-        unorderedEquals(before.difference(after)),
-      );
-      expect(
-        change.persisting.map((f) => f.key.relatedId),
-        unorderedEquals([null, ids.first]),
-      );
-    }
-  });
 
   test('a second collision on the same mounting surface is new', () {
     final layout = MountingLayout(
@@ -741,8 +796,19 @@ void main() {
         ),
       ],
     );
+    final invalid = project.copyWith(name: '');
+    _expectIncomparable(
+      project,
+      invalid,
+      reason: FindingComparisonFailure.invalidAfter,
+    );
+    _expectIncomparable(
+      invalid,
+      project,
+      reason: FindingComparisonFailure.invalidBefore,
+    );
     expect(
-      () => ProjectFindings(project),
+      () => ProjectFindings(project).changesSince(ProjectFindings(project)),
       throwsA(isA<OverlapLimitExceeded>()),
     );
   });
@@ -784,158 +850,8 @@ void main() {
     expect(delta.resolved.map((f) => f.key.linkId), ['l', 'l']);
   });
 
-  test('indistinguishable integrity errors retain their count', () {
-    final project = terminalProject(const {'a': Vec2(100, 100)});
-    final invalid = project.copyWith(id: 'sheet');
-    final issue = validateProject(
-      invalid,
-    ).singleWhere((d) => d.code == 'duplicate_id');
-    final single = ProjectFindings(invalid, diagnostics: [issue]);
-    final twice = ProjectFindings(invalid, diagnostics: [issue, issue]);
-    expect(twice.changesSince(single).introduced, single.items);
-    expect(single.changesSince(twice).resolved, single.items);
-    expect(single.changesSince(twice).persisting, single.items);
-  });
-
-  test('duplicate sheet and component IDs retain all local conflicts', () {
-    final before = EcadProject(
-      id: 'p',
-      name: 'Conflicts',
-      frameTemplates: [FrameTemplates.builtin, FrameTemplates.builtin],
-      pages: [
-        for (final name in ['a', 'b'])
-          Sheet(
-            id: 's',
-            name: name,
-            number: name,
-            corners: [
-              ConnectionCorner(
-                id: 'corner-$name',
-                position: const Vec2(0, ProjectLimits.maxCoordinate + 1),
-              ),
-            ],
-          ),
-      ],
-      components: [
-        for (final label in ['a', 'b'])
-          Component(
-            id: 'component',
-            designation: '-$label',
-            electrical: ElectricalModel(
-              terminals: [
-                for (var i = 0; i < 2; i++)
-                  ComponentTerminal(id: '$label$i', designation: label),
-              ],
-            ),
-          ),
-      ],
-    );
-    final after = before.copyWith(
-      pages: before.pages.reversed.toList(),
-      components: before.components.reversed.toList(),
-    );
-    final delta = ProjectFindings(after).changesSince(ProjectFindings(before));
-    expect(delta.introduced, isEmpty);
-    expect(delta.resolved, isEmpty);
-    Iterable<FindingKey> keys(String code) =>
-        delta.persisting.map((f) => f.key).where((k) => k.code == code);
-    expect(
-      keys('duplicate_id').map((k) => k.duplicateValue ?? k.relatedId),
-      unorderedEquals(['s', 'component', FrameTemplates.builtinId]),
-    );
-    expect(
-      keys('duplicate_terminal_designation').map((k) => k.duplicateValue),
-      unorderedEquals(['a', 'b']),
-    );
-    expect(
-      keys('invalid_geometry').map((k) => k.relatedId),
-      unorderedEquals(['corner-a', 'corner-b']),
-    );
-  });
-
-  test('changing a repeated value replaces only its own conflict', () {
-    EcadProject snapshot(String repeated) {
-      final labels = ['A', 'B', 'C', 'a', repeated];
-      return EcadProject(
-        id: 'p',
-        name: 'Conflicts',
-        pages: [
-          Sheet(
-            id: 's',
-            name: 'S',
-            number: '1',
-            corners: [
-              for (final label in labels)
-                ConnectionCorner(id: label.toLowerCase(), position: Vec2.zero),
-            ],
-          ),
-        ],
-        continuationLinks: [
-          for (final (i, label) in labels.indexed)
-            ContinuationLink(id: 'l$i', label: label),
-        ],
-        terminalStrips: [
-          for (final (i, label) in labels.indexed)
-            TerminalStrip(
-              id: 'strip$i',
-              reference: ComponentReference(localDesignation: label),
-            ),
-        ],
-        components: [
-          Component(
-            id: 'component',
-            designation: '-K1',
-            electrical: ElectricalModel(
-              terminals: [
-                for (final (i, label) in labels.indexed)
-                  ComponentTerminal(id: 't$i', designation: label),
-              ],
-            ),
-          ),
-        ],
-      );
-    }
-
-    final before = snapshot('b');
-    final after = snapshot('c');
-    for (final code in [
-      'duplicate_id',
-      'duplicate_link_label',
-      'duplicate_designation',
-      'duplicate_terminal_designation',
-    ]) {
-      expect(_counts(before, after, code), (1, 1, 1), reason: code);
-    }
-  });
-
   test(
-    'wire errors use the same local occurrence as validation when IDs collide',
-    () {
-      final base = terminalProject(const {'a': Vec2(100, 100)});
-      final page = base.pages.single;
-      final device = page.devices.single;
-      final invalid = base.copyWith(
-        pages: [
-          page.copyWith(
-            devices: [device, device.copyWith(mode: OccurrenceMode.reference)],
-            wires: [
-              Wire(id: 'wire', from: _a, to: _b),
-              Wire(id: 'wire', from: _c, to: _c),
-            ],
-          ),
-        ],
-      );
-      final items = ProjectFindings(invalid).items;
-      FindingKey key(String code) =>
-          items.singleWhere((f) => f.key.code == code).key;
-      expect(key('reference_endpoint').endpoint, _a);
-      final ends = key('same_endpoint').ends!;
-      expect((ends.$1.ref, ends.$2.ref), (_c, _c));
-    },
-  );
-
-  test(
-    'random broken references, absent sheets and reused IDs agree with a raw scan',
+    'random broken references, absent sheets and reused IDs are incomparable',
     () {
       final random = Random(541);
       const peers = <WireEndpoint>[
@@ -974,62 +890,15 @@ void main() {
         ]..shuffle(random),
       );
 
-      List<_Issue> scan(EcadProject project) {
-        final issues = <_Issue>[];
-        if (project.pages.isEmpty) {
-          issues.add(('invalid_page_count', null, null));
-        }
-        final seen = <String>{};
-        for (final page in project.pages) {
-          final peers = <WireEndpoint>{};
-          for (final w in page.wires) {
-            if (!seen.add(w.id)) issues.add(('duplicate_id', null, w.id));
-            if (w.waypoints.isNotEmpty) {
-              issues.add(('invalid_geometry', w.id, null));
-            }
-            final peer = w.from == _a ? w.to : w.from;
-            if (!peers.add(peer)) {
-              issues.add(('duplicate_connection', page.id, peer));
-            }
-            for (final ref in [w.from, w.to]) {
-              final code = switch (ref) {
-                TerminalRef() => 'missing_device',
-                ContinuationRef() => 'missing_marker',
-                CornerRef() => 'invalid_corner_endpoint',
-              };
-              issues.add((code, w.id, ref));
-            }
-          }
-        }
-        return issues;
-      }
-
-      _Issue key(ProjectFinding f) {
-        final k = f.key;
-        if (k.code == 'duplicate_connection') {
-          final (a, b) = k.ends!;
-          return (k.code, k.sheetId, a.ref == _a ? b.ref : a.ref);
-        }
-        return (k.code, k.wireId, k.endpoint ?? k.duplicateValue);
-      }
-
-      ProjectFindings findings(EcadProject p) =>
-          ProjectFindings(p, diagnostics: validateProject(p)..shuffle(random));
       var before = snapshot();
       for (var i = 0; i < 80; i++) {
         final after = snapshot();
-        final remaining = scan(before);
-        final common = <_Issue>[], added = <_Issue>[];
-        for (final issue in scan(after)) {
-          (remaining.remove(issue) ? common : added).add(issue);
-        }
-        final delta = findings(after).changesSince(findings(before));
-        expect(delta.introduced.map(key), unorderedEquals(added));
-        expect(delta.resolved.map(key), unorderedEquals(remaining));
-        expect(delta.persisting.map(key), unorderedEquals(common));
-        expect(delta.beforeConnectivity, ConnectivityCheck.skipped);
-        expect(delta.afterConnectivity, ConnectivityCheck.skipped);
-        expect(delta.uncompared, isEmpty);
+        _expectIncomparable(
+          before,
+          after,
+          beforeSelection: validateProject(before)..shuffle(random),
+          afterSelection: validateProject(after)..shuffle(random),
+        );
         before = after;
       }
     },
