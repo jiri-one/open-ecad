@@ -77,6 +77,20 @@ void main() {
       }
       expect(app.viewport.hitIds(const Vec2(245, 375)), ['c']);
       expect(app.viewport.selectionBounds('a'), isNull);
+      final left = screenPoint(tester, app, const Vec2(140, 110));
+      final right = screenPoint(tester, app, const Vec2(460, 470));
+      for (final (start, end) in [(left, right), (right, left)]) {
+        app.select({});
+        await tester.pumpAndSettle();
+        await tester.dragFrom(start, end - start);
+        await tester.pumpAndSettle();
+        expect(app.selectedIds, {'c'});
+      }
+      final locked = app.sheet.graphics.first;
+      expect(app.updateGraphic(locked.copyWith(text: 'Changed')), isFalse);
+      expect(app.sheet.graphics.first, same(locked));
+      expect(app.undoHistory, isEmpty);
+
       app.select({'a', 'b'});
       expect(app.selectedIds, isEmpty);
       app.selectAll();
