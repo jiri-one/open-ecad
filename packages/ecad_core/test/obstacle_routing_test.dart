@@ -109,6 +109,35 @@ void main() {
     expect(checked(s, vertical), const [Vec2(60, 190), Vec2(540, 190)]);
   });
 
+  test('a failed wire does not reserve its diagnostic path', () {
+    final failed = horizontal.copyWith(waypoints: const [Vec2(230, 200)]);
+    final s = sheet(
+      [
+        ...row(end: 600),
+        block('c', const Vec2(310, 200), PortSide.right),
+        block('d', const Vec2(470, 200), PortSide.left),
+        barrier('blocked', const Vec2(230, 200)),
+        barrier('middle', const Vec2(380, 200)),
+      ],
+      wires: [failed],
+    );
+    final engine = ProjectEngine(project(s))
+      ..execute([Connect(s.id, wireId: vertical.id, from: c, to: d)]);
+    final after = engine.project.pages.single;
+    final conflict = SheetRouting(after).route(failed);
+    expect(conflict.conflict, isNotNull);
+    expect(passes(conflict.points, const Vec2(320, 200)), isTrue);
+    final path = checked(after, after.wires.last);
+    expect(path, checked(s.copyWith(wires: [vertical]), vertical));
+    expect(path.length, greaterThan(2));
+    expect(
+      validateProject(
+        engine.project,
+      ).where((d) => d.code == 'no_route').map((d) => d.wireId),
+      [failed.id],
+    );
+  });
+
   test('a foreign pin and even the middle of a corner arm block the track', () {
     final pin = block('other', const Vec2(240, 190), PortSide.bottom);
     const corner = ConnectionCorner(id: 'tap', position: Vec2(333, 195));

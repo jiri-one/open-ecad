@@ -105,7 +105,9 @@ class SheetRouting {
     final routes = <Wire, WireRoute>{};
     void reserve(Wire wire, WireRoute route) {
       routes[wire] = route;
-      _obstacles.reserve(wire, route.points);
+      if (route.conflict == null && !route.unverified) {
+        _obstacles.reserve(wire, route.points);
+      }
     }
 
     for (final wire in AutoConnect.automaticWires(_sheet)) {
