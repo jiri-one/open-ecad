@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'cli_support.dart';
 import 'support.dart';
 
 final _terminalControls = RegExp(r'[\x00-\x09\x0b-\x1f\x7f-\x9f]');
@@ -13,6 +14,10 @@ const _linkSkip =
     'Creating symbolic links on Windows requires developer mode or elevation.';
 
 void main() {
+  final cli = CompiledCli();
+  setUpAll(cli.compile);
+  tearDownAll(cli.dispose);
+
   late Directory directory;
   late File projectFile;
   setUp(() async {
@@ -23,13 +28,7 @@ void main() {
   tearDown(() => directory.delete(recursive: true));
 
   Future<ProcessResult> run(List<String> args, {String language = 'en'}) =>
-      Process.run(Platform.resolvedExecutable, [
-        'run',
-        'bin/open_ecad.dart',
-        '--lang',
-        language,
-        ...args,
-      ], workingDirectory: Directory.current.path);
+      cli.run(['--lang', language, ...args]);
 
   test(
     'sample and validate produce machine-readable portable projects',
@@ -358,13 +357,7 @@ void main() {
         List<String> args,
         Stream<List<int>> input,
       ) async {
-        final process = await Process.start(Platform.resolvedExecutable, [
-          'run',
-          'bin/open_ecad.dart',
-          '--lang',
-          'en',
-          ...args,
-        ], workingDirectory: Directory.current.path);
+        final process = await cli.start(['--lang', 'en', ...args]);
         final output = process.stdout.transform(utf8.decoder).join();
         final errors = process.stderr.transform(utf8.decoder).join();
         process.stdin.done.ignore();
