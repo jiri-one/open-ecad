@@ -1144,9 +1144,7 @@ class EditorController extends ChangeNotifier {
       for (final marker in selectedMarkers)
         UpdateContinuationMarker(
           sheet.id,
-          marker.copyWith(
-            direction: TerminalSymbolGeometry.rotateSide(marker.direction, 1),
-          ),
+          marker.facing(TerminalSymbolGeometry.rotateSide(marker.direction, 1)),
         ),
       for (final c in selectedCorners)
         UpdateConnectionCorner(

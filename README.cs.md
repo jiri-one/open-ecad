@@ -216,7 +216,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
-| Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` nebo pomocí `fromMarkerId` vyhledejte ostatní značky téhož odkazu. |
+| Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` pro celou síť nebo `fromMarkerId` pro protějšky konkrétní značky. |
 | Které kusy tvoří řádek kusovníku? | Nástroji `list_components` předejte `rowKey` z `list_bom_items` nebo `articleId` z `list_articles`. |
 
 Nejprve se vypíšou závady celého projektu, pak závady jednotlivých listů
@@ -395,6 +395,26 @@ Volba **Přejmenovat společnou síť** změní označení sítě u všech její
 Přepojení na jinou síť se týká jen upravovaného odkazu a připojených vodičů.
 Další odkaz vložíte přes **Další pokračovací odkaz této sítě…** v panelu vlastností.
 Pak vyberte list a místo vložení.
+
+Nezávislým sítím se stejným označením nastavte různý **Rozsah sítě**.
+V části **Směr, poloha a odkazy** vyberte všechny protějšky, hvězdu se středem
+v první značce, dvojice v pořadí kresby nebo řetěz podle pořadí listů.
+Řetěz přeskakuje listy bez dané sítě. Příchozí značka odkazuje zpět, odchozí
+vpřed. Směr lze zvolit nezávisle na šipce. První list vždy odkazuje vpřed
+a poslední zpět.
+
+Název a odkazy můžete přetáhnout zvlášť. Volba strany zruší obě ruční polohy.
+U svislé značky lze otočit texty podél vodiče. Formát odkazu nastavte pro celý
+projekt nebo pro jednotlivou značku. Výchozí `{ref}` zobrazí plné označení listu
+a dostupný sloupec rámečku. Pomocí `{device}:{pin} {ref}` přidáte i připojený
+přístroj a vývod. **Ctrl + kliknutí** na jednotlivý odkaz otevře příslušnou
+značku. V PDF na odkaz stačí kliknout.
+
+V režimu **Všechny protějšky** se u jedné značky vypíše nejvýše 12 přímých
+odkazů. U větších sítí výkres i PDF propojí sousední značky na listu a značky
+se stejným pořadím na předchozím a následujícím listu dané sítě. Odkazy jsou
+obousměrné. Tak se dostanete ke každé značce i při různém počtu výskytů na
+listech. Klávesa **F** i panel vlastností stále nabídnou všechny protějšky.
 
 Klávesou **F** přejdete z odkazu pod myší nebo z jednoho vybraného odkazu
 na protějšek. Pokud jich je víc, vyberte podle plného označení listu, názvu

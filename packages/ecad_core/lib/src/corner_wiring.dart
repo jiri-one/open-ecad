@@ -333,6 +333,7 @@ List<Wire> insertCornerIntoWires(
     retained.add(
       Wire(
         id: retained.isEmpty ? wire.id : splitWireId,
+        crossSectionMm2: wire.crossSectionMm2,
         from: endpoint,
         to: target,
         waypoints: branch.reversed.skip(1).toList(),

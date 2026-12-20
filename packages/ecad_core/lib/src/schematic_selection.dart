@@ -97,6 +97,7 @@ class SchematicSelection {
             project.terminalStrips
                 .where((s) => stripIds.contains(s.id))
                 .toList(),
+        continuationFormat: project.continuationFormat,
         continuationLinks:
             project.continuationLinks
                 .where((l) => linkIds.contains(l.id))
@@ -278,20 +279,17 @@ class SchematicSelection {
     }
     final links = <ContinuationLink>[];
     final linkIds = <String, String>{};
-    final labels =
-        project.continuationLinks
-            .map((l) => l.label.trim().toLowerCase())
-            .toSet();
+    final labels = project.continuationLinks.map((l) => l.key).toSet();
     for (final link in data.continuationLinks) {
       if (sameDocument && project.continuationLinkById(link.id) != null) {
         linkIds[link.id] = link.id;
       } else {
         var label = link.label;
-        for (var n = 2; labels.contains(label.trim().toLowerCase()); n++) {
+        for (var n = 2; labels.contains(link.copyWith(label: label).key); n++) {
           label =
               '${link.label.substring(0, math.min(link.label.length, 180))} ($n)';
         }
-        labels.add(label.trim().toLowerCase());
+        labels.add(link.copyWith(label: label).key);
         final copy = link.copyWith(id: newId('link'), label: label);
         links.add(copy);
         commands.add(AddContinuationLink(copy));
@@ -381,6 +379,7 @@ class SchematicSelection {
           project.articleById(id) ?? articles.firstWhere((a) => a.id == id),
       ],
       terminalStrips: targetStrips.values.toList(),
+      continuationFormat: project.continuationFormat,
       continuationLinks: [
         for (final id in linkIds.values.toSet())
           project.continuationLinkById(id) ??

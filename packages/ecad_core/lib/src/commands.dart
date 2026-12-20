@@ -86,6 +86,9 @@ sealed class EcadCommand {
       case 'deleteComponent':
         fields({'componentId'});
         return DeleteComponent(jsonString(map, 'componentId', max: 128));
+      case 'setContinuationFormat':
+        fields({'format'});
+        return SetContinuationFormat(jsonString(map, 'format', max: 200));
       case 'addContinuationLink':
         fields({'link'});
         return AddContinuationLink(ContinuationLink.fromJson(map['link']));
@@ -986,6 +989,16 @@ class DeleteComponent extends EcadCommand {
   Map<String, Object?> toJson() => {
     'type': 'deleteComponent',
     'componentId': componentId,
+  };
+}
+
+class SetContinuationFormat extends EcadCommand {
+  const SetContinuationFormat(this.format);
+  final String format;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setContinuationFormat',
+    'format': format,
   };
 }
 

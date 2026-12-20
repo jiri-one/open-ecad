@@ -130,31 +130,51 @@ void main() {
             ResolvedFrame(FrameTemplates.builtin),
           ),
         );
-        EcadProject at(double x) => EcadProject(
-          id: 'markers',
-          name: 'Markers',
-          continuationLinks: const [
-            ContinuationLink(id: 'link', label: 'Continuation'),
-          ],
-          pages: [
-            blank.copyWith(
-              continuations: [
-                ContinuationMarker(
-                  id: 'marker',
-                  linkId: 'link',
-                  position: Vec2(x, 200),
-                  direction: direction,
-                  glyph: ContinuationGlyph.earth,
-                ),
-              ],
-            ),
-          ],
-        );
+        EcadProject at(double x, {bool manual = false}) {
+          final marker = ContinuationMarker(
+            id: 'marker',
+            linkId: 'link',
+            position: Vec2(x, 200),
+            direction: direction,
+            glyph: ContinuationGlyph.earth,
+          );
+          return EcadProject(
+            id: 'markers',
+            name: 'Markers',
+            continuationLinks: const [
+              ContinuationLink(id: 'link', label: 'Continuation'),
+            ],
+            pages: [
+              blank.copyWith(
+                continuations: [
+                  if (manual)
+                    marker.copyWith(
+                      nameAnchor: marker.labelTransform.toLocal(
+                        Vec2(x + 75, 180),
+                      ),
+                    )
+                  else
+                    marker,
+                ],
+              ),
+            ],
+          );
+        }
+
+        final edge = area.x + area.width;
+        expect(layoutDocument(at(edge - 35)).pages.single.diagnostics, isEmpty);
         expect(
-          layoutDocument(at(area.x + area.width - 35)).pages.single.diagnostics,
+          layoutDocument(at(edge - 35, manual: true)).pages.single.diagnostics,
           isNotEmpty,
         );
-        expect(layoutDocument(at(200)).pages.single.diagnostics, isEmpty);
+        expect(
+          layoutDocument(at(edge + 1)).pages.single.diagnostics,
+          isNotEmpty,
+        );
+        expect(
+          layoutDocument(at(200, manual: true)).pages.single.diagnostics,
+          isEmpty,
+        );
       }
     },
   );

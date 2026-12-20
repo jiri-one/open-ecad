@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/workspace_controller.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'continuation_fixtures.dart';
@@ -11,6 +12,64 @@ import 'tooltip_finder.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final id in ['other-0', 'other-1', 'third']) {
+    testWidgets(
+      'Ctrl click on an individual reference opens $id without a picker',
+      (tester) async {
+        final base = continuationProject(sameSheet: 0, otherSheet: 2);
+        final source = base.pages.first.continuations.single;
+        final turned = id != 'other-0';
+        final project = base.copyWith(
+          pages: [
+            base.pages.first.copyWith(
+              wires: [],
+              continuations: [
+                source
+                    .copyWith(
+                      direction: turned ? PortSide.top : PortSide.left,
+                      referenceFormat: '{label}',
+                    )
+                    .placeTexts(along: turned),
+              ],
+            ),
+            base.pages.last,
+            Sheet(
+              id: 'another',
+              number: '03',
+              name: 'Another',
+              continuations: [
+                source.copyWith(id: 'third', position: const Vec2(450, 300)),
+              ],
+            ),
+          ],
+        );
+        final app = continuationController(project);
+        await mountContinuations(tester, app);
+        final links =
+            SchematicLayout(
+              app.resolver,
+              app.sheet,
+            ).markerLabels['source']!.references;
+        expect(links.map((r) => r.text), everyElement('SIGNAL'));
+        final run = links.singleWhere((r) => r.target!.marker.id == id);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.tapAt(
+          continuationPoint(tester, app, Vec2(run.center.dx, run.center.dy)),
+        );
+        await tester.pumpAndSettle();
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        expect(app.sheet.id, id == 'third' ? 'another' : 'target-sheet');
+        expect(app.selectedIds, {id});
+        expect(
+          find.byKey(const ValueKey('continuation-picker-search')),
+          findsNothing,
+        );
+        expect(app.canUndo, isFalse);
+        await unmountContinuations(tester);
+      },
+    );
+  }
 
   testWidgets('a visible target near the viewport edge does not pan', (
     tester,
@@ -127,10 +186,7 @@ void main() {
       );
       expect(a.selectedIds, {'other-0'});
       expect(a.viewport.zoom, 1);
-      expect(
-        FocusManager.instance.primaryFocus?.debugLabel,
-        'Plocha schématu',
-      );
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Plocha schématu');
       expect(a.viewport.continuationFocus, const Vec2(950, 650));
       expect(
         a.viewport.worldViewport!.contains(const Offset(950, 650)),

@@ -1035,6 +1035,23 @@ abstract final class Msg {
   static const replacementChangesWiring = CoreText._(
     'replacementChangesWiring',
   );
+  static const invalidContinuationTurn = CoreText._('invalidContinuationTurn');
+  static const invalidContinuationFormat = CoreText._(
+    'invalidContinuationFormat',
+  );
+  static const continuationNoEarlierSheet = CoreText._(
+    'continuationNoEarlierSheet',
+  );
+  static const continuationNoLaterSheet = CoreText._(
+    'continuationNoLaterSheet',
+  );
+  static const continuationMissingIncoming = CoreText._(
+    'continuationMissingIncoming',
+  );
+  static const continuationMissingOutgoing = CoreText._(
+    'continuationMissingOutgoing',
+  );
+  static const invalidWireCrossSection = CoreText._('invalidWireCrossSection');
 }
 
 const _messages = {
@@ -1726,6 +1743,20 @@ const _messages = {
     'unchangedReplacement': "Vyberte jinou značku.",
     'replacementChangesWiring':
         "Výměnou těchto značek by vznikl nechtěný spoj.",
+    'invalidContinuationTurn':
+        "Automatické otočení vyžaduje svislou značku, automatickou polohu a otočení o čtvrt otáčky.",
+    'invalidContinuationFormat':
+        "Zadejte formát odkazu o délce 1 až 200 znaků.",
+    'continuationNoEarlierSheet':
+        "Na předchozích listech chybí protějšek příchozí značky.",
+    'continuationNoLaterSheet':
+        "Na dalších listech chybí protějšek odchozí značky.",
+    'continuationMissingIncoming':
+        "Na následujícím listu řetězu chybí příchozí značka.",
+    'continuationMissingOutgoing':
+        "Na předchozím listu řetězu chybí odchozí značka.",
+    'invalidWireCrossSection':
+        "Průřez vodiče musí být kladná konečná hodnota v mezích dokumentu.",
   },
   'en': {
     'lockedDrawingLayer':
@@ -2411,6 +2442,20 @@ const _messages = {
     'unchangedReplacement': "Choose a different symbol.",
     'replacementChangesWiring':
         "Replacing these symbols would create an unintended connection.",
+    'invalidContinuationTurn':
+        "Automatic rotation requires a vertical continuation, automatic placement and a quarter turn.",
+    'invalidContinuationFormat':
+        "Enter a reference format of 1–200 characters.",
+    'continuationNoEarlierSheet':
+        "No earlier sheet has a counterpart for this incoming marker.",
+    'continuationNoLaterSheet':
+        "No later sheet has a counterpart for this outgoing marker.",
+    'continuationMissingIncoming':
+        "The next sheet in the chain has no incoming marker.",
+    'continuationMissingOutgoing':
+        "The previous sheet in the chain has no outgoing marker.",
+    'invalidWireCrossSection':
+        "Wire cross-section must be a positive, finite value within the document limits.",
   },
 };
 const _symbols = {

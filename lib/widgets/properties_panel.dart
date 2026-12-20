@@ -88,6 +88,35 @@ class PropertiesPanel extends StatelessWidget {
         markers.length +
         corners.length;
     final c = EcadColors.of(context);
+    if (selectionCount == markers.length && markers.length > 1) {
+      return ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          ContinuationStyleFields(
+            markers: markers,
+            onChanged: ({flow, side, along}) {
+              final commands = continuationStyleCommands(
+                controller.sheet,
+                markers.map((m) => m.id),
+                flow: flow,
+                side: side,
+                along: along,
+              );
+              if (commands.isNotEmpty) {
+                controller.executeEdit(
+                  commands,
+                  () => l10n.continuationUpdated,
+                );
+              }
+            },
+          ),
+          OutlinedButton(
+            onPressed: controller.deleteSelection,
+            child: Text(l10n.removeMarker),
+          ),
+        ],
+      );
+    }
     if (selectionCount == 1 && markers.isNotEmpty) {
       final marker = markers.single;
       final targets = ContinuationIndex(

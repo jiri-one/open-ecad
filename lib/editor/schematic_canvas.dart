@@ -442,7 +442,7 @@ class SchematicCanvas extends StatefulWidget {
   final ValueChanged<String>? onEditDevice;
   final void Function(String id, {required bool editText})? onEditDrawingObject;
   final ValueChanged<String>? onEditContinuation;
-  final ValueChanged<String>? onFollowContinuation;
+  final void Function(String, ContinuationTarget?)? onFollowContinuation;
   final void Function(String sourceId, DeviceOccurrence target)? onFollowDevice;
   final ValueChanged<Vec2>? onPlaceContinuation;
   final void Function(DeviceKind kind, Vec2 position) onPlaceDevice;
@@ -533,7 +533,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   Vec2? _deviceFocus;
   DeviceCrossReference? _hoverReference;
   DeviceCrossReference? _pressedReference;
-  String? _hoverContinuationLink, _pressedContinuationLink;
+  _ContinuationHit? _hoverContinuationLink, _pressedContinuationLink;
   ValueChanged<bool>? _overrideDrawingCursor;
   final _middleDoubleClick = MiddleButtonDoubleClick();
   bool _panZoomActive = false;
@@ -882,7 +882,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     if (pointer == null || box is! RenderBox || !box.hasSize) return null;
     final local = box.globalToLocal(pointer);
     if (!box.size.contains(local)) return null;
-    final id = _deviceAt(_toWorld(local));
+    final id =
+        _continuationLinkAt(_toWorld(local))?.source ??
+        _deviceAt(_toWorld(local));
     return _scene.markers.containsKey(id) ? id : null;
   }
 
@@ -1616,7 +1618,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         _scene.corners[id]!.orientation.glyph,
       ),
       SelectionKind.continuation => l10n.continuation(
-        _scene.layout?.markerLabels[id]?.name ?? '',
+        _scene.resolver?.links[_scene.markers[id]?.linkId]?.label ?? '',
       ),
       SelectionKind.wire =>
         _scene.resolver == null
@@ -1825,7 +1827,10 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         } else if (continuationLink != null &&
             _continuationLinkAt(_toWorld(event.localPosition)) ==
                 continuationLink) {
-          widget.onFollowContinuation?.call(continuationLink);
+          widget.onFollowContinuation?.call(
+            continuationLink.source,
+            continuationLink.target,
+          );
         }
       }
       return;
@@ -2188,17 +2193,21 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return null;
   }
 
-  String? _continuationLinkAt(Offset world) {
+  _ContinuationHit? _continuationLinkAt(Offset world) {
     if (widget.onFollowContinuation == null) return null;
     for (final link in _scene.continuationReferences.values) {
+      if (!link.referenceBounds.contains(world)) continue;
+      for (final run in link.references) {
+        if (run.contains(world)) {
+          return (source: link.markerId, target: run.target);
+        }
+      }
+    }
+    for (final link in _scene.continuationReferences.values) {
       final marker = _scene.markers[link.markerId]!;
-      if (link.bounds.contains(world) ||
-          Rect.fromCenter(
-            center: _offset(marker.position),
-            width: 32,
-            height: 32,
-          ).contains(world)) {
-        return link.markerId;
+      if (continuationBounds(marker).inflate(4).contains(world) ||
+          (_offset(marker.position) - world).distance <= 5) {
+        return (source: link.markerId, target: null);
       }
     }
     return null;
@@ -2316,7 +2325,14 @@ class _SchematicCanvasState extends State<SchematicCanvas>
             widget.selectedIds.where(_scene.markers.containsKey).toList();
         final hovered = _hoveredContinuationId;
         final id = hovered ?? (selected.length == 1 ? selected.single : null);
-        if (id != null) widget.onFollowContinuation?.call(id);
+        if (id != null) {
+          widget.onFollowContinuation?.call(
+            id,
+            _hoverContinuationLink?.source == id
+                ? _hoverContinuationLink?.target
+                : null,
+          );
+        }
       }
       return KeyEventResult.handled;
     }
@@ -2588,7 +2604,10 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                             onSelectDevice:
                                 (id) => widget.onSelectionChanged({id}),
                             activeReference: _hoverReference,
-                            activeContinuationLink: _hoverContinuationLink,
+                            activeContinuationLink:
+                                _hoverContinuationLink?.source,
+                            activeContinuationTarget:
+                                _hoverContinuationLink?.target,
                           ),
                           child: Stack(
                             clipBehavior: Clip.hardEdge,
@@ -2686,6 +2705,8 @@ Offset _portPosition(
   return _offset(preview == null ? actual : actual + preview - device.position);
 }
 
+typedef _ContinuationHit = ({String source, ContinuationTarget? target});
+
 class _Scene {
   _Scene(this.sheet, this.project, {DrawingScene? drawings})
     : drawings = drawings ?? DrawingScene() {
@@ -2705,9 +2726,7 @@ class _Scene {
     }
     if (project != null) {
       for (final marker in sheet.continuations) {
-        if (continuations!
-            .targets(sheetId: sheet.id, markerId: marker.id)
-            .isNotEmpty) {
+        if (resolver!.continuations.hasCounterpart(marker)) {
           continuationReferences[marker.id] = layout!.markerLabels[marker.id]!;
         }
       }
@@ -2779,8 +2798,6 @@ class _Scene {
       resolver == null ? null : SchematicLayout(resolver!, sheet);
   late final terminalLabels =
       layout?.terminals ?? const <String, List<TerminalLabel>>{};
-  late final ContinuationIndex? continuations =
-      project == null ? null : ContinuationIndex(project!);
   late final DocumentPage? documentPage =
       project == null ? null : layoutDocument(project!).firstPageFor(sheet.id);
   late final PreparedFrameLayout frame =
@@ -2862,6 +2879,7 @@ class _SchematicPainter extends CustomPainter {
     this.overlay = false,
     this.activeReference,
     this.activeContinuationLink,
+    this.activeContinuationTarget,
   }) : super(repaint: overlay ? null : scene.frame.repaint);
 
   final _Scene scene;
@@ -2902,6 +2920,7 @@ class _SchematicPainter extends CustomPainter {
   final bool overlay;
   final DeviceCrossReference? activeReference;
   final String? activeContinuationLink;
+  final ContinuationTarget? activeContinuationTarget;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2984,17 +3003,38 @@ class _SchematicPainter extends CustomPainter {
       final label = scene.layout?.markerLabels[marker.id];
       final delta = pos - _offset(marker.position);
       if (label != null) {
-        for (final (text, area, part) in [
-          (label.name, label.nameBounds, LabelPart.name),
-          (label.reference, label.referenceBounds, LabelPart.reference),
+        for (final (runs, part) in [
+          (label.names, LabelPart.name),
+          (label.references, LabelPart.reference),
         ]) {
-          _label(
-            canvas,
-            text,
-            area.topLeft + delta + _labelShift(marker.id, part),
-            color: color,
-            background: palette.paper,
-          );
+          final shift = delta + _labelShift(marker.id, part);
+          for (final run in runs) {
+            final center = run.center + shift;
+            canvas.save();
+            canvas.translate(center.dx, center.dy);
+            canvas.rotate(run.radians);
+            _label(
+              canvas,
+              run.text,
+              run.origin,
+              color: color,
+              background: palette.paper,
+            );
+            if (marker.id == activeContinuationLink &&
+                run.target != null &&
+                (activeContinuationTarget == null ||
+                    run.target == activeContinuationTarget)) {
+              final area = run.origin & run.size;
+              canvas.drawLine(
+                area.bottomLeft,
+                area.bottomRight,
+                Paint()
+                  ..color = palette.selection
+                  ..strokeWidth = 1 / zoom,
+              );
+            }
+            canvas.restore();
+          }
         }
       } else {
         _label(
@@ -3002,16 +3042,6 @@ class _SchematicPainter extends CustomPainter {
           l10n.noTarget,
           pos + const Offset(14, -10),
           color: color,
-        );
-      }
-      if (marker.id == activeContinuationLink) {
-        final bounds = scene.continuationReferences[marker.id]!.bounds;
-        canvas.drawLine(
-          bounds.bottomLeft,
-          bounds.bottomRight,
-          Paint()
-            ..color = palette.selection
-            ..strokeWidth = 1 / zoom,
         );
       }
     }

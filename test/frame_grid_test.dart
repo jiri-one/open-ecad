@@ -109,10 +109,10 @@ void main() {
               ProjectResolver(project),
               source,
             ).markerLabels['a']!;
-        expect(ref.reference, '→ $text');
+        expect(ref.references.single.text, text);
         expect(
           export.svg(project, sheetId: source.id),
-          contains('Line -&gt; $text'),
+          contains('>$text</text>'),
         );
         if (Platform.environment['ECAD_PDF_PYTHON'] case final python?) {
           final printed = await pdfText(

@@ -350,6 +350,8 @@ class ProjectReadTools {
             'netId': r.netId,
             'sheetId': r.sheetId,
             'wireId': r.wireId,
+            if (r.effectiveCrossSectionMm2 != null)
+              'effectiveCrossSectionMm2': r.effectiveCrossSectionMm2,
             'from': r.from.toJson(),
             'to': r.to.toJson(),
             'fromNode': _node(r.fromNode),
@@ -370,6 +372,9 @@ class ProjectReadTools {
             'markerId': r.markerId,
             'position': r.position.toJson(),
             'glyph': r.glyph.name,
+            'scope': r.scope,
+            'mode': r.mode.name,
+            'flow': r.flow.name,
             'wired': r.wired,
             if (r.netId != null) 'netId': r.netId,
           },
@@ -536,6 +541,8 @@ class ProjectReadTools {
         'type': 'continuation',
         ...m.toJson(),
         'label': _resolver.links[m.linkId]!.label,
+        'scope': _resolver.links[m.linkId]!.scope,
+        'mode': _resolver.links[m.linkId]!.mode.name,
       };
     }
     final corners = [...sheet.corners]..sort((a, b) => a.id.compareTo(b.id));
@@ -551,6 +558,9 @@ class ProjectReadTools {
       yield {
         'type': 'wire',
         ...w.toJson(),
+        if (ConnectivityIndex.build(_resolver.project).crossSectionMm2(w)
+            case final section?)
+          'effectiveCrossSectionMm2': section,
         'automatic': w.isAutomatic,
         'route': [for (final p in route.points) p.toJson()],
         if (route.conflict case final conflict?) 'conflict': conflict.toJson(),

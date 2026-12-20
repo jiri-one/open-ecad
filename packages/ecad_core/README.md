@@ -184,6 +184,24 @@ many small commands cost about as much as one bulk command.
 replacements with distinct existing IDs, such as a rotated selection.
 Deleting devices removes their attached wires in the same transaction.
 
+Continuation links have an optional `scope` and a reference `mode` of `all`,
+`star`, `pairs` or `chain`. Markers retain their link ID and use `flow`
+(`automatic`, `incoming`, `outgoing`) independently of port direction.
+`updateContinuationMarker` accepts local `nameAnchor` and `referenceAnchor`,
+angles in degrees counterclockwise and a `textSide` of `automatic`, `left`,
+`right`, `above` or `below`. For automatic placement, only vertical markers
+support a turn of 90 or 270 degrees. Use `setContinuationFormat` with `format`
+for the project or `referenceFormat` on a marker. Available fields are `{ref}`,
+`{page}`, `{column}`, `{label}`, `{device}`, `{device.short}` and `{pin}`.
+The default `{ref}` shows the target sheet designation and its grid address.
+Outside the frame or with zones disabled it shows only the sheet designation
+and `{column}` is empty.
+
+A manual wire can specify `crossSectionMm2`. A unique value on a continuous
+run also applies across continuation links. Different ports on a feed-through
+terminal start separate runs. `list_net_wires` reports a resolved value as
+`effectiveCrossSectionMm2` when available.
+
 `moveDevices`, `updateDevice` and `updateDevices` adjust manual waypoints near
 a moved or rotated terminal in the same revision. Each command adjusts a wire
 only once, even if it moves both ends. If both ends move by the same offset

@@ -62,7 +62,7 @@ The desktop converter uses MIT-licensed crates and the Apache-2.0 libraries
 requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
-The pin snapping algorithm, IEC library operations and drawing test scenarios are
+Pin snapping, IEC library operations, continuation references and drawing test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -120,6 +120,25 @@ the repository root.
 | Widget `test/drawing_text_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-canvas/src/editor/text_frame/tests.rs` | Repeated text placement, confirmation, cancellation, editing without a redundant undo step |
 | Dart `packages/ecad_core/test/frame_grid_test.dart`, widget `test/frame_grid_test.dart` | `crates/openecraft-model/src/frame/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Reference strips, paper margins and orientation, target columns, project and structure numbering, and mixed frames |
 | Dart `packages/ecad_core/test/title_block_test.dart`, widget `test/title_block_test.dart` | `crates/openecraft-core/src/forms/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Live project, page and grid fields, neighbouring sheets, property overrides, line breaks, width fitting, per-type title blocks, shared references, centred PNG logos, moving images in previews, default image slots and embedded exports |
+| `lib/src/domain.dart`, `lib/src/model.dart` | `crates/openecraft-model/src/model.rs` | Scoped link keys and placement rules from `interruption_key`, `set_text_side` and `set_text_along` |
+| `lib/src/continuations.dart`, `lib/src/project_queries.dart` | `crates/openecraft-design/src/index.rs` | Drawing order, stars, pairs and adjacent sheets from `interruption_targets`, `chain_targets` and `outgoing` |
+| `lib/src/validation.dart`, `lib/src/continuations.dart` | `crates/openecraft-analysis/src/checks.rs` | Chain warnings from `check_interruption_directions` |
+| `lib/src/continuation_text.dart` | `crates/openecraft-design/src/references.rs` | Project and marker formats from `interruption_pattern` and `interruption_text` |
+| `lib/src/continuation_text.dart` | `crates/openecraft-design/src/netlist/landing.rs` | Local wire destinations from `landings` |
+| `lib/src/continuation_text.dart` | `crates/openecraft-model/src/frame.rs` | Frame columns and outside positions from `column_at` |
+| `lib/src/resolver.dart`, `lib/src/model.dart` | `crates/openecraft-design/src/potentials.rs` | Wire section inheritance through markers from `runs` and `net_values` |
+| `lib/src/continuations.dart`, app `lib/widgets/continuation_editor.dart` | `crates/openecraft-api/src/builtin/drawing.rs` | Selection edits and placement validation from `place_interruption_texts` |
+| App `lib/services/continuation_layout.dart`, `lib/services/schematic_annotations.dart` | `crates/openecraft-core/src/render/interruption.rs` | Side and vertical placement from `side_places`, `turned_places` and `interruption_places` |
+| App `lib/editor/schematic_canvas.dart`, `lib/services/project_export.dart` | `crates/openecraft-core/src/render/interruption.rs` | Per-target links, rotated text and hit areas from `draw_xref`, `put_text` and `interruption_text_bounds` |
+| `test/continuations_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs`, `crates/openecraft-analysis/tests/it/design_crate/index.rs` | Chain ends, direction overrides, missing and multiple arrivals |
+| `test/continuations_test.dart` | `crates/openecraft-analysis/tests/it/index.rs`, `crates/openecraft-analysis/tests/it/design_crate/netlist.rs` | Drawing order, unmatched pairs and equal labels in different scopes |
+| `test/continuations_test.dart` | `crates/openecraft-design/src/references/tests.rs` | Landing pins, format defaults and frame columns |
+| `test/continuations_test.dart`, `test/project_queries_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/potentials.rs` | Continued wire sections |
+| `test/continuations_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs`, `crates/openecraft-core/src/render/interruption/tests.rs` | Side changes, manual offsets, angle checks and serialization |
+| `test/continuations_test.dart`, widget `test/continuation_editing_test.dart` | `openecraft/src/app/drawing_ui/steps/tests.rs` | Undoing placement and flow changes in one step |
+| Widget `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/interruption/tests.rs` | Text metrics, clearances, manual anchors, turns and individual target areas |
+| Widget `test/continuation_navigation_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Direct navigation from each part of a multiple reference |
+| Widget `test/project_export_navigation_test.dart`, `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/tests.rs` | Placed and rotated text with matching link rectangles |
 
 ```text
 MIT License

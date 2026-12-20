@@ -1514,7 +1514,7 @@
     }
   },
   "netDesignation": "Net designation",
-  "selectANetExplicitlyEnterAUnique": "Select a net explicitly. Enter a unique designation for a new net. Text alone does not create connections.",
+  "selectANetExplicitlyEnterAUnique": "Choose a net explicitly. Its designation must be unique within its scope.",
   "xPosition": "X position",
   "yPosition": "Y position",
   "portDirection": "Port direction",
@@ -2826,5 +2826,26 @@
         "type": "int"
       }
     }
-  }
+  },
+  "continuationScope": "Net scope",
+  "continuationMode": "References for this net",
+  "continuationAll": "All counterparts",
+  "continuationStar": "Star",
+  "continuationPairs": "Pairs",
+  "continuationChain": "Chain of sheets",
+  "continuationFlow": "Direction in chain",
+  "continuationAuto": "Automatic",
+  "continuationIncoming": "Incoming",
+  "continuationOutgoing": "Outgoing",
+  "continuationTextSide": "Text placement",
+  "continuationAbove": "Above",
+  "continuationBelow": "Below",
+  "continuationLeft": "Left",
+  "continuationRight": "Right",
+  "continuationTurn": "Along the vertical wire",
+  "continuationTextSettings": "Direction, placement and references",
+  "continuationProjectFormat": "Reference format for the project",
+  "continuationMarkerFormat": "Override for this marker",
+  "continuationFormatHint": "Available fields",
+  "continuationReset": "Reset both text positions"
 }

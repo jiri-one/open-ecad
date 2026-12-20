@@ -68,11 +68,16 @@ class DocumentLayout {
       pages.firstWhere((p) => p.sheet.id == sheetId);
 
   void requireExportable() {
+    for (final _ in _prepareFrames()) {}
+  }
+
+  Iterable<void> _prepareFrames() sync* {
     for (final page in pages) {
       if (page._prepared.error case final error?) {
         final number = page.number;
         throw LocalizedFormatException(() => l10n.sheet(number, error()));
       }
+      yield null;
     }
   }
 }
@@ -81,7 +86,7 @@ final _cache = Expando<({ExportFonts? fonts, DocumentLayout layout})>();
 
 DocumentLayout layoutDocument(EcadProject project) {
   requireValidProject(project);
-  return _layoutDocument(project);
+  return _layoutDocument(project).last!;
 }
 
 // Frame dialogs change only frame definitions, choices and document fields.
@@ -90,16 +95,27 @@ DocumentLayout previewDocumentFrames(
   required EcadProject source,
 }) {
   validateProjectFrames(project);
-  return _layoutDocument(project, reportSource: source);
+  return _layoutDocument(project, reportSource: source).last!;
 }
 
-DocumentLayout _layoutDocument(
+Iterable<DocumentLayout?> prepareExportLayout(EcadProject project) sync* {
+  yield* validateProjectStructure(project).map((_) => null);
+  for (final layout in _layoutDocument(project)) {
+    if (layout != null) {
+      yield* layout._prepareFrames().map((_) => null);
+    }
+    yield layout;
+  }
+}
+
+Iterable<DocumentLayout?> _layoutDocument(
   EcadProject project, {
   EcadProject? reportSource,
-}) {
+}) sync* {
   final cached = reportSource == null ? _cache[project] : null;
   if (cached != null && identical(cached.fonts, ExportFonts.loaded)) {
-    return cached.layout;
+    yield cached.layout;
+    return;
   }
   final reports = <String, ReportLayout>{};
   final geometries = <String, FrameGeometry>{};
@@ -133,6 +149,7 @@ DocumentLayout _layoutDocument(
     } else {
       drafts.add((sheet: sheet, report: null, error: null));
     }
+    yield null;
   }
   final resolver = ProjectResolver(project);
   final checks = <String, List<ReadabilityIssue>>{};
@@ -181,12 +198,13 @@ DocumentLayout _layoutDocument(
             ),
       ),
     );
+    yield null;
   }
   final result = DocumentLayout(project.revision, pages, reports);
   if (reportSource == null) {
     _cache[project] = (fonts: ExportFonts.loaded, layout: result);
   }
-  return result;
+  yield result;
 }
 
 void _checkMountingBounds(

@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'continuations.dart';
+import 'model.dart';
+import 'resolver.dart';
+
+class ContinuationText {
+  static final _cache = Expando<ContinuationText>();
+  factory ContinuationText(ProjectResolver resolver) =>
+      _cache[resolver.project] ??= ContinuationText._(resolver);
+  ContinuationText._(this.resolver);
+
+  final ProjectResolver resolver;
+  final _landings = <Sheet, Map<String, TerminalRef>>{};
+
+  final _addresses = <ContinuationTarget, FrameAddress?>{};
+  FrameAddress? _address(ContinuationTarget target) => _addresses.putIfAbsent(
+    target,
+    () => frameAddress(
+      resolver.project,
+      target.sheet,
+      target.marker.position,
+      clamp: false,
+    ),
+  );
+
+  String column(ContinuationTarget target) =>
+      _address(target)?.column.toString() ?? '';
+
+  String reference(
+    Sheet source,
+    ContinuationMarker marker,
+    ContinuationTarget target,
+  ) {
+    final format =
+        marker.referenceFormat.isEmpty
+            ? resolver.project.continuationFormat
+            : marker.referenceFormat;
+    final sheet = target.sheet;
+    final zone = _address(target);
+    final ref =
+        fullPageDesignation(sheet) + (zone == null ? '' : ' · ${zone.label}');
+    late final landing =
+        _landings.putIfAbsent(sheet, () => _trace(sheet))[target.marker.id];
+    late final device =
+        landing == null ? null : sheet.deviceById(landing.deviceId);
+    late final component = resolver.components[device?.componentId];
+    final text =
+        format
+            .replaceAllMapped(_field, (match) {
+              final value = switch (match[2]) {
+                'ref' => ref,
+                'page' => sheet.number,
+                'column' => column(target),
+                'label' => resolver.links[marker.linkId]?.label ?? '',
+                'device' =>
+                  component == null ? '' : resolver.fullDesignation(component),
+                'device.short' =>
+                  component == null
+                      ? ''
+                      : resolver.relativeDesignation(
+                        component,
+                        source.structure,
+                      ),
+                'pin' =>
+                  device == null
+                      ? ''
+                      : resolver.port(device, landing!.portId)?.label ?? '',
+                _ => null,
+              };
+              if (value == null) return match[0]!;
+              return value.isEmpty ? '' : '${match[1]}$value';
+            })
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+    return text.isEmpty ? ref : text;
+  }
+
+  static final _field = RegExp(r'([.:/]?)\{([a-z.]+)\}');
+
+  // Trace only local conductors. A logical net may have a different landing on each sheet.
+  Map<String, TerminalRef> _trace(Sheet sheet) {
+    final neighbours = <String, List<WireEndpoint>>{};
+    final queue = <(WireEndpoint, TerminalRef)>[];
+    for (final w in resolver.wires(sheet)) {
+      for (final (a, b) in [(w.from, w.to), (w.to, w.from)]) {
+        if (a is TerminalRef) {
+          queue.add((b, a));
+        } else {
+          (neighbours[a.ownerId] ??= []).add(b);
+        }
+      }
+    }
+    final result = <String, TerminalRef>{};
+    for (var i = 0; i < queue.length; i++) {
+      final (end, pin) = queue[i];
+      if (end is TerminalRef || result.containsKey(end.ownerId)) continue;
+      result[end.ownerId] = pin;
+      if (end is CornerRef) {
+        for (final next in neighbours[end.ownerId]!) {
+          queue.add((next, pin));
+        }
+      }
+    }
+    return result;
+  }
+}

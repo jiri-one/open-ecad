@@ -1354,6 +1354,10 @@ RectUnits frameContentUnits(Sheet sheet, FrameGeometry geometry) {
 }
 
 void validateProjectFrames(EcadProject project) {
+  for (final _ in validateFrameSteps(project)) {}
+}
+
+Iterable<void> validateFrameSteps(EcadProject project) sync* {
   if (project.frameTemplates.length > FrameLimits.templates)
     _fail(Msg.tooManyFrameTemplates, 'limit_exceeded');
   final ids = <String>{};
@@ -1370,6 +1374,7 @@ void validateProjectFrames(EcadProject project) {
     size +=
         template.name.length +
         template.titleBlock.fields.fold<int>(0, (n, f) => n + f.text.length);
+    yield null;
   }
   void choice(FrameChoice value, {bool projectDefault = false}) {
     value.validate(projectDefault: projectDefault);
@@ -1408,6 +1413,7 @@ void validateProjectFrames(EcadProject project) {
         code: error.code,
       );
     }
+    yield null;
   }
 }
 

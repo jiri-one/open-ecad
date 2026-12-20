@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 
 import 'catalog.dart';
+import 'continuations.dart';
 import 'autoconnect.dart';
 import 'model.dart';
 import 'routing.dart';
@@ -240,14 +241,10 @@ class ProjectResolver {
     }
   }
 
-  List<({Sheet sheet, ContinuationMarker marker})> continuationTargets(
-    ContinuationMarker marker,
-  ) => List.unmodifiable([
-    for (final sheet in project.pages)
-      for (final other in sheet.continuations)
-        if (other.id != marker.id && other.linkId == marker.linkId)
-          (sheet: sheet, marker: other),
-  ]);
+  late final continuations = ContinuationIndex(project);
+
+  List<ContinuationTarget> continuationTargets(ContinuationMarker marker) =>
+      continuations.counterparts(marker);
 
   List<Wire> wires(Sheet sheet) => AutoConnect.wires(sheet);
 
@@ -433,6 +430,35 @@ class ConnectivityIndex {
   final List<Wire> wires;
   final Map<ElectricalNode, ElectricalNode> _roots;
   final Set<ElectricalNode> wiredNodes;
+
+  late final _sections = () {
+    if (!wires.any((w) => w.crossSectionMm2 != null))
+      return const <String, double>{};
+    // A feed-through terminal connects two runs electrically but their wire sizes can differ.
+    final runs = ConnectivityIndex.fromWiring(resolver, {
+      for (final entry in portNodes.entries)
+        entry.key: switch (entry.key) {
+          TerminalRef(:final deviceId, :final portId) =>
+            ElectricalNode.terminal(deviceId, portId),
+          _ => entry.value,
+        },
+    }, wires);
+    final sections = <ElectricalNode?, Set<double>>{};
+    ElectricalNode? run(Wire w) => runs._roots[runs.portNodes[w.from]];
+    for (final wire in wires) {
+      if (wire.crossSectionMm2 case final section?) {
+        (sections[run(wire)] ??= {}).add(section);
+      }
+    }
+    return {
+      for (final wire in wires)
+        if (sections[run(wire)]?.singleOrNull case final section?)
+          wire.id: section,
+    };
+  }();
+
+  double? crossSectionMm2(Wire wire) =>
+      wire.crossSectionMm2 ?? _sections[wire.id];
 
   bool connected(ElectricalNode a, ElectricalNode b) =>
       _roots.containsKey(a) && _roots[a] == _roots[b];

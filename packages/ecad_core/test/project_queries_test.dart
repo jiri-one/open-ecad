@@ -218,6 +218,40 @@ class _ProbeWire extends Wire {
 }
 
 void main() {
+  test(
+    'a continuation carries the wire section across sheets but a terminal separates runs',
+    () {
+      final base = _project();
+      final engine = ProjectEngine(
+        base,
+      )..execute([UpdateWire('first', _lead().copyWith(crossSectionMm2: 2.5))]);
+      final wires = ProjectQueries(engine.project).netWires('corner').items;
+      expect(
+        wires
+            .singleWhere((w) => w.sheetId == 'second')
+            .effectiveCrossSectionMm2,
+        2.5,
+      );
+      expect(
+        wires
+            .where((w) => w.automatic && w.sheetId == 'first')
+            .map((w) => w.effectiveCrossSectionMm2),
+        [null, null],
+      );
+      final rows =
+          ProjectReadTools(
+                engine.project,
+              ).call('list_net_wires', {'netId': 'corner'})['items']
+              as List;
+      expect(
+        rows.singleWhere(
+          (r) => r['sheetId'] == 'second',
+        )['effectiveCrossSectionMm2'],
+        2.5,
+      );
+    },
+  );
+
   test('a through terminal reaches both sheets via a corner and a link', () {
     final q = ProjectQueries(_project());
     final relay = q.components(designation: ' -k1 ').items.single;

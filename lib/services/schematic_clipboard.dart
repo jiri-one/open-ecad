@@ -72,6 +72,9 @@ class SchematicFragment extends SchematicSelection {
       'components': data.components.map((v) => v.toJson()).toList(),
       'articles': data.articles.map((v) => v.toJson()).toList(),
       'strips': data.terminalStrips.map((v) => v.toJson()).toList(),
+      if (sheet.continuations.isNotEmpty &&
+          data.continuationFormat != defaultContinuationFormat)
+        'continuationFormat': data.continuationFormat,
       'links': data.continuationLinks.map((v) => v.toJson()).toList(),
     };
     return '$begin${jsonEncode(payload)}$end';
@@ -127,6 +130,7 @@ class SchematicFragment extends SchematicSelection {
         'components',
         'articles',
         'strips',
+        'continuationFormat',
         'links',
       },
     );
@@ -146,6 +150,11 @@ class SchematicFragment extends SchematicSelection {
       articles: read('articles', Article.fromJson),
       components: read('components', Component.fromJson),
       terminalStrips: read('strips', TerminalStrip.fromJson),
+      continuationFormat: jsonString(
+        map,
+        'continuationFormat',
+        fallback: defaultContinuationFormat,
+      ),
       continuationLinks: read('links', ContinuationLink.fromJson),
       pages: [
         Sheet(
@@ -360,10 +369,9 @@ class ClipboardPlacement {
     );
     final sheet = preview.pages.single;
     ContinuationMarker marker(ContinuationMarker m) {
-      final next = m.copyWith(
-        position: transform.toWorld(m.position),
-        direction: transform.side(m.direction),
-      );
+      final next = m
+          .facing(transform.side(m.direction))
+          .copyWith(position: transform.toWorld(m.position));
       Vec2? anchor(Vec2? point) =>
           point == null
               ? null

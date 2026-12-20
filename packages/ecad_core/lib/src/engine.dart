@@ -193,6 +193,7 @@ class _Draft {
   late final _layouts = _Items(_project.mountingLayouts, (v) => v.id);
   late final _frameTemplates = _Items(_project.frameTemplates, (v) => v.id);
   String? _documentLanguage;
+  String? _continuationFormat;
   FrameChoice? _defaultFrame;
   Map<String, String>? _documentFields;
   final List<Sheet> _pages;
@@ -210,6 +211,7 @@ class _Draft {
     frameTemplates: _frameTemplates.toList(),
     defaultFrame: _defaultFrame,
     documentLanguage: _documentLanguage,
+    continuationFormat: _continuationFormat,
     documentFields: _documentFields,
     description: _description,
     articles: _articles.toList(),
@@ -277,6 +279,8 @@ class _Draft {
         _replace(_components, command.component, command.component.id);
       case DeleteComponent():
         _remove(_components, command.componentId);
+      case SetContinuationFormat():
+        _continuationFormat = command.format;
       case AddContinuationLink():
         _add(_links, command.link, command.link.id);
       case UpdateContinuationLink():
@@ -803,6 +807,10 @@ class _SheetDraft {
         Msg.unknownContinuationMarker,
         code: 'missing_reference',
       );
+    if (marker.position == old.position && marker.direction == old.direction) {
+      markers.update([marker.id], (_) => marker);
+      return;
+    }
     final before = {for (final m in markers.toList()) m.id: m};
     markers.update([marker.id], (_) => marker);
     final after = {...before, marker.id: marker};
