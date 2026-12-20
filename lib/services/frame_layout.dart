@@ -64,6 +64,8 @@ TextPainter _painterFor(String text, double size, bool bold, Color color) =>
       textScaler: TextScaler.noScaling,
     )..layout();
 
+final _lineBreak = RegExp(r'\r\n|[\r\n\u2028\u2029]');
+
 class _TextMetrics {
   _TextMetrics(this.size, this.bold);
   final double size;
@@ -102,7 +104,7 @@ class _TextMetrics {
   List<String> wrap(String text, double available, double availableHeight) {
     final limit = math.max(1, (availableHeight / height).floor()) + 1;
     final result = <String>[];
-    for (final paragraph in text.split(RegExp(r'\r\n|[\r\n\u2028\u2029]'))) {
+    for (final paragraph in text.split(_lineBreak)) {
       var line = '';
       for (var word in paragraph
           .split(RegExp(r'\s+'))
@@ -148,16 +150,20 @@ PreparedFrameLayout prepareFrameLayout(FrameLayout frame) {
     if (text.isEmpty) continue;
     var fontSize = field.fontSizeMm;
     var metrics = _TextMetrics(fontSize, field.bold);
-    var wrapped = metrics.wrap(text, box.width, box.height);
+    // Shrink identifiers as a whole before allowing breaks at minimum size.
+    var wrapped =
+        field.overflow == FrameTextOverflow.shrink
+            ? text.split(_lineBreak)
+            : metrics.wrap(text, box.width, box.height);
     bool fits(_TextMetrics m, List<String> l) =>
         l.length * m.height <= box.height + 1e-6 &&
         l.every((s) => m.width(s) <= box.width + 1e-6);
     if (field.overflow == FrameTextOverflow.shrink && !fits(metrics, wrapped)) {
       var low = field.minFontSizeMm, high = fontSize;
-      for (var i = 0; i < 12; i++) {
+      for (var i = 0; i < 12 && low < high; i++) {
         final mid = (low + high) / 2;
         final candidate = _TextMetrics(mid, field.bold);
-        if (fits(candidate, candidate.wrap(text, box.width, box.height))) {
+        if (fits(candidate, wrapped)) {
           low = mid;
         } else {
           high = mid;
@@ -165,7 +171,9 @@ PreparedFrameLayout prepareFrameLayout(FrameLayout frame) {
       }
       fontSize = low;
       metrics = _TextMetrics(fontSize, field.bold);
-      wrapped = metrics.wrap(text, box.width, box.height);
+      if (!fits(metrics, wrapped)) {
+        wrapped = metrics.wrap(text, box.width, box.height);
+      }
     }
     if (!fits(metrics, wrapped)) {
       overflow.add(field.id);

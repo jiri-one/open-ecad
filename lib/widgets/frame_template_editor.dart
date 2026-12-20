@@ -231,7 +231,7 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
               child: Text(
                 pitch == FramePitch.custom
                     ? l10n.frameGridCustom
-                    : '${pitch.mm} mm',
+                    : l10n.framePitchMm(pitch.mm),
               ),
             ),
         ],
@@ -862,6 +862,14 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
 Map<String, String> get _bindingLabels => <String, String>{
   'project.name': l10n.projectName,
   'project.description': l10n.projectDescription,
+  'project.sheetCount': l10n.frameSheetCount,
+  'sheet.previous': l10n.previousSheet,
+  'sheet.next': l10n.nextSheet,
+  'sheet.structure': l10n.frameSheetStructure,
+  'frame.firstColumn': l10n.frameFirstColumn,
+  'frame.lastColumn': l10n.frameLastColumn,
+  'frame.columnCount': l10n.columnCount,
+  'frame.rowCount': l10n.rowCount,
   'sheet.name': l10n.sheetName,
   'sheet.number': l10n.sheetNumber,
   'sheet.designation': l10n.fullSheetDesignation,

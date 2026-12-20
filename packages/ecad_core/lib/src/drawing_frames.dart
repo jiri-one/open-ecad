@@ -660,6 +660,14 @@ const frameBuiltinBindings = <String>{
   'caption.sheet',
   'project.name',
   'project.description',
+  'project.sheetCount',
+  'sheet.previous',
+  'sheet.next',
+  'sheet.structure',
+  'frame.firstColumn',
+  'frame.lastColumn',
+  'frame.columnCount',
+  'frame.rowCount',
   'sheet.name',
   'sheet.number',
   'sheet.designation',
@@ -990,6 +998,8 @@ class FrameLayout {
   final List<FrameTextSpec> texts;
 }
 
+final _sheetOrder = Expando<Map<String, int>>();
+
 FrameLayout bindFrame(
   FrameGeometry geometry,
   EcadProject project,
@@ -1016,11 +1026,33 @@ FrameLayout bindFrame(
       ).render(language);
     }
   }
+  final grid = geometry.grid;
+  final order =
+      _sheetOrder[project] ??= {
+        for (final (i, s) in project.pages.indexed) s.id: i,
+      };
+  final index = order[sheet.id];
+  String neighbour(int delta) {
+    if (index == null ||
+        index + delta < 0 ||
+        index + delta >= project.pages.length)
+      return '';
+    return fullPageDesignation(project.pages[index + delta]);
+  }
+
   final bindings = <String, String>{
     'caption.project': Msg.projectCaption.render(language),
     'caption.sheet': Msg.sheetCaption.render(language),
     'project.name': project.name,
     'project.description': project.description,
+    'project.sheetCount': '${project.pages.length}',
+    'sheet.previous': neighbour(-1),
+    'sheet.next': neighbour(1),
+    'sheet.structure': sheet.structure.prefix,
+    'frame.firstColumn': grid?.column(0) ?? '',
+    'frame.lastColumn': grid == null ? '' : grid.column(grid.columns - 1),
+    'frame.columnCount': grid?.columns.toString() ?? '',
+    'frame.rowCount': grid?.rows.toString() ?? '',
     'sheet.name': sheet.name,
     'sheet.number': sheet.number,
     'sheet.designation': fullPageDesignation(sheet),
