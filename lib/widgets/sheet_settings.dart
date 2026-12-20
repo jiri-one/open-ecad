@@ -10,6 +10,40 @@ import 'frame_settings_draft.dart';
 
 export 'continuation_editor.dart' show editContinuation;
 
+enum _Field {
+  sheetName,
+  sheetNumber,
+  documentCode,
+  reportTitle,
+  reportNote,
+  surfaceWidthMm,
+  surfaceHeightMm,
+  scale1,
+  originXMm,
+  originYMm,
+  viewportX,
+  viewportY,
+  viewportWidth,
+  viewportHeight;
+
+  String get label => switch (this) {
+    _Field.sheetName => l10n.sheetName,
+    _Field.sheetNumber => l10n.sheetNumber,
+    _Field.documentCode => l10n.documentCode,
+    _Field.reportTitle => l10n.reportTitle,
+    _Field.reportNote => l10n.reportNote,
+    _Field.surfaceWidthMm => l10n.surfaceWidthMm,
+    _Field.surfaceHeightMm => l10n.surfaceHeightMm,
+    _Field.scale1 => l10n.scale1,
+    _Field.originXMm => l10n.originXMm,
+    _Field.originYMm => l10n.originYMm,
+    _Field.viewportX => l10n.viewportX,
+    _Field.viewportY => l10n.viewportY,
+    _Field.viewportWidth => l10n.viewportWidth,
+    _Field.viewportHeight => l10n.viewportHeight,
+  };
+}
+
 Future<void> editSheetSettings(
   BuildContext context,
   EditorController app,
@@ -22,11 +56,11 @@ Future<void> editSheetSettings(
   final fields = {
     for (final e
         in {
-          l10n.sheetName: sheet.name,
-          l10n.sheetNumber: sheet.number,
-          l10n.documentCode: sheet.documentCode,
-          l10n.reportTitle: sheet.report?.title ?? '',
-          l10n.reportNote: sheet.report?.note ?? '',
+          _Field.sheetName: sheet.name,
+          _Field.sheetNumber: sheet.number,
+          _Field.documentCode: sheet.documentCode,
+          _Field.reportTitle: sheet.report?.title ?? '',
+          _Field.reportNote: sheet.report?.note ?? '',
         }.entries)
       e.key: TextEditingController(text: e.value),
   };
@@ -34,16 +68,16 @@ Future<void> editSheetSettings(
   var paper = sheet.paperSizeMm;
   Sheet proposedSheet(Sheet current) => current.copyWith(
     structure: structure.value,
-    documentCode: fields[l10n.documentCode]!.text.trim(),
-    name: fields[l10n.sheetName]!.text.trim(),
-    number: fields[l10n.sheetNumber]!.text.trim(),
+    documentCode: fields[_Field.documentCode]!.text.trim(),
+    name: fields[_Field.sheetName]!.text.trim(),
+    number: fields[_Field.sheetNumber]!.text.trim(),
     paperSizeMm: paper,
     report:
         sheet.type == SheetType.billOfMaterials
             ? BomTableSpec(
               kind: reportKind,
-              title: fields[l10n.reportTitle]!.text.trim(),
-              note: fields[l10n.reportNote]!.text.trim(),
+              title: fields[_Field.reportTitle]!.text.trim(),
+              note: fields[_Field.reportNote]!.text.trim(),
             )
             : null,
   );
@@ -58,10 +92,10 @@ Future<void> editSheetSettings(
                 title: l10n.sheetProperties,
                 error: error,
                 children: [
-                  formField(l10n.sheetName, fields[l10n.sheetName]!),
-                  formField(l10n.sheetNumber, fields[l10n.sheetNumber]!),
+                  formField(l10n.sheetName, fields[_Field.sheetName]!),
+                  formField(l10n.sheetNumber, fields[_Field.sheetNumber]!),
                   StructureFields(controller: structure),
-                  formField(l10n.documentCode, fields[l10n.documentCode]!),
+                  formField(l10n.documentCode, fields[_Field.documentCode]!),
                   ListenableBuilder(
                     listenable: Listenable.merge([structure, ...fields.values]),
                     builder:
@@ -70,8 +104,8 @@ Future<void> editSheetSettings(
                             sheet.copyWith(
                               structure: structure.value,
                               documentCode:
-                                  fields[l10n.documentCode]!.text.trim(),
-                              number: fields[l10n.sheetNumber]!.text.trim(),
+                                  fields[_Field.documentCode]!.text.trim(),
+                              number: fields[_Field.sheetNumber]!.text.trim(),
                             ),
                           ),
                         ),
@@ -154,8 +188,8 @@ Future<void> editSheetSettings(
                       ],
                       onChanged: (v) => reportKind = v!,
                     ),
-                    formField(l10n.reportTitle, fields[l10n.reportTitle]!),
-                    formField(l10n.reportNote, fields[l10n.reportNote]!),
+                    formField(l10n.reportTitle, fields[_Field.reportTitle]!),
+                    formField(l10n.reportNote, fields[_Field.reportNote]!),
                   ],
                 ],
                 save: () {
@@ -203,21 +237,23 @@ Future<void> editMountingView(
   final fields = {
     for (final e
         in {
-          l10n.surfaceWidthMm: decimal(app.activeLayout?.widthMm),
-          l10n.surfaceHeightMm: decimal(app.activeLayout?.heightMm),
-          l10n.scale1: decimal(view?.scaleDenominator ?? 5),
-          l10n.originXMm: decimal(view?.originMm.x ?? 0),
-          l10n.originYMm: decimal(view?.originMm.y ?? 0),
-          l10n.viewportX: decimal(view?.viewport.x ?? content.x),
-          l10n.viewportY: decimal(view?.viewport.y ?? content.y),
-          l10n.viewportWidth: decimal(view?.viewport.width ?? content.width),
-          l10n.viewportHeight: decimal(view?.viewport.height ?? content.height),
+          _Field.surfaceWidthMm: decimal(app.activeLayout?.widthMm),
+          _Field.surfaceHeightMm: decimal(app.activeLayout?.heightMm),
+          _Field.scale1: decimal(view?.scaleDenominator ?? 5),
+          _Field.originXMm: decimal(view?.originMm.x ?? 0),
+          _Field.originYMm: decimal(view?.originMm.y ?? 0),
+          _Field.viewportX: decimal(view?.viewport.x ?? content.x),
+          _Field.viewportY: decimal(view?.viewport.y ?? content.y),
+          _Field.viewportWidth: decimal(view?.viewport.width ?? content.width),
+          _Field.viewportHeight: decimal(
+            view?.viewport.height ?? content.height,
+          ),
         }.entries)
       e.key: TextEditingController(text: e.value),
   };
   bool surfaceDimensions = view?.showSurfaceDimensions ?? true,
       componentDimensions = view?.showComponentDimensions ?? false;
-  double n(String key) => double.parse(fields[key]!.text.replaceAll(',', '.'));
+  double n(_Field key) => parseDecimal(fields[key]!.text);
   String? error;
   await showDialog<void>(
     context: context,
@@ -245,15 +281,16 @@ Future<void> editMountingView(
                         (v) => refresh(() {
                           layoutId = optionalText(v!);
                           final l = app.project.mountingLayoutById(v);
-                          fields[l10n.surfaceWidthMm]!.text = decimal(
+                          fields[_Field.surfaceWidthMm]!.text = decimal(
                             l?.widthMm,
                           );
-                          fields[l10n.surfaceHeightMm]!.text = decimal(
+                          fields[_Field.surfaceHeightMm]!.text = decimal(
                             l?.heightMm,
                           );
                         }),
                   ),
-                  for (final f in fields.entries) formField(f.key, f.value),
+                  for (final f in fields.entries)
+                    formField(f.key.label, f.value),
                   CheckboxListTile(
                     value: surfaceDimensions,
                     onChanged: (v) => refresh(() => surfaceDimensions = v!),
@@ -273,15 +310,15 @@ Future<void> editMountingView(
                     }
                     if (app.configureMounting(
                       layout: app.project.mountingLayoutById(layoutId ?? ''),
-                      width: n(l10n.surfaceWidthMm),
-                      height: n(l10n.surfaceHeightMm),
-                      scale: n(l10n.scale1),
-                      origin: Vec2(n(l10n.originXMm), n(l10n.originYMm)),
+                      width: n(_Field.surfaceWidthMm),
+                      height: n(_Field.surfaceHeightMm),
+                      scale: n(_Field.scale1),
+                      origin: Vec2(n(_Field.originXMm), n(_Field.originYMm)),
                       viewport: RectUnits(
-                        x: n(l10n.viewportX),
-                        y: n(l10n.viewportY),
-                        width: n(l10n.viewportWidth),
-                        height: n(l10n.viewportHeight),
+                        x: n(_Field.viewportX),
+                        y: n(_Field.viewportY),
+                        width: n(_Field.viewportWidth),
+                        height: n(_Field.viewportHeight),
                       ),
                       surfaceDimensions: surfaceDimensions,
                       componentDimensions: componentDimensions,
@@ -291,7 +328,7 @@ Future<void> editMountingView(
                       refresh(() => error = app.status);
                     }
                   } catch (e) {
-                    refresh(() => error = '$e');
+                    refresh(() => error = errorText(e));
                   }
                 },
               ),

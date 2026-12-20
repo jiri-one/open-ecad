@@ -378,10 +378,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
           TerminalSymbolSpec s => s.copyWith(hideStripLabel: hideStripLabel),
           _ => null,
         },
-        position: Vec2(
-          double.parse(x.text.replaceAll(',', '.')),
-          double.parse(y.text.replaceAll(',', '.')),
-        ),
+        position: Vec2(parseDecimal(x.text), parseDecimal(y.text)),
       );
       final ok = widget.controller.execute([
         UpdateComponent(
@@ -407,7 +404,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
       ], l10n.propertiesUpdated);
       if (!ok) setState(() => error = widget.controller.status);
     } catch (e) {
-      setState(() => error = '$e');
+      setState(() => error = errorText(e));
     }
   }
 
@@ -654,16 +651,13 @@ class _MountingInspectorState extends State<_MountingInspector> {
             try {
               if (!app.updatePlacement(
                 p.copyWith(
-                  centerMm: Vec2(
-                    double.parse(x.text.replaceAll(',', '.')),
-                    double.parse(y.text.replaceAll(',', '.')),
-                  ),
+                  centerMm: Vec2(parseDecimal(x.text), parseDecimal(y.text)),
                 ),
               )) {
                 setState(() => error = app.status);
               }
             } catch (e) {
-              setState(() => error = '$e');
+              setState(() => error = errorText(e));
             }
           },
           child: Text(l10n.applyPosition),

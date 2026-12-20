@@ -252,9 +252,9 @@ class EditorController extends ChangeNotifier {
             startupProjectPath != null || startupError != null
                 ? l10n.couldNotOpenAtStartup(
                   startupProjectPath == null ? '' : ': $startupProjectPath',
-                  error,
+                  errorText(error),
                 )
-                : l10n.couldNotRecoverTheWorkingCopy(error);
+                : l10n.couldNotRecoverTheWorkingCopy(errorText(error));
       }
     } finally {
       _initializing = false;
@@ -409,7 +409,7 @@ class EditorController extends ChangeNotifier {
       _changed();
       return true;
     } catch (error) {
-      status = error is EcadException ? error.message : error.toString();
+      status = errorText(error);
       notifyListeners();
       return false;
     }
@@ -499,7 +499,7 @@ class EditorController extends ChangeNotifier {
         if (revision != project.revision) continue;
         _saveState = _SaveState.saveError;
         _autosaveFailure = error;
-        autosaveError = l10n.autosaveFailed(error);
+        autosaveError = l10n.autosaveFailed(errorText(error));
         status = autosaveError!;
         return false;
       }
@@ -507,7 +507,9 @@ class EditorController extends ChangeNotifier {
       _autosavedProject = project;
       final warning = _session.checkpointWarning;
       autosaveWarning =
-          warning == null ? null : l10n.savedToFileLocalCopyFailed(warning);
+          warning == null
+              ? null
+              : l10n.savedToFileLocalCopyFailed(errorText(warning));
       _saveState =
           warning != null
               ? _SaveState.savedToFile
@@ -1673,7 +1675,9 @@ class EditorController extends ChangeNotifier {
       viewport.fit();
       return true;
     } catch (error) {
-      if (_isCurrentDocument(generation)) status = l10n.openFailed(error);
+      if (_isCurrentDocument(generation)) {
+        status = l10n.openFailed(errorText(error));
+      }
       return false;
     } finally {
       ioBusy = false;
@@ -1694,7 +1698,9 @@ class EditorController extends ChangeNotifier {
       viewport.fit();
       return true;
     } catch (error) {
-      if (_isCurrentDocument(generation)) status = l10n.recoveryFailed(error);
+      if (_isCurrentDocument(generation)) {
+        status = l10n.recoveryFailed(errorText(error));
+      }
       return false;
     } finally {
       ioBusy = false;
@@ -1728,7 +1734,7 @@ class EditorController extends ChangeNotifier {
     } catch (error) {
       if (_isCurrentDocument(generation)) {
         _autosaveFailure = error;
-        autosaveError = l10n.couldNotSaveLocalCopy(error);
+        autosaveError = l10n.couldNotSaveLocalCopy(errorText(error));
         status = autosaveError!;
       }
       return false;
@@ -1755,7 +1761,7 @@ class EditorController extends ChangeNotifier {
       return result == DocumentIoResult.saved;
     } catch (error) {
       if (_isCurrentDocument(generation)) {
-        status = l10n.couldNotCreateCopy(error);
+        status = l10n.couldNotCreateCopy(errorText(error));
       }
       return false;
     } finally {
@@ -1783,7 +1789,7 @@ class EditorController extends ChangeNotifier {
       }
     } catch (error) {
       if (_isCurrentDocument(generation)) {
-        status = l10n.exportFailed(error);
+        status = l10n.exportFailed(errorText(error));
       }
     } finally {
       ioBusy = false;
@@ -1928,7 +1934,7 @@ class EditorController extends ChangeNotifier {
       if (!_disposed && request == _requestId) {
         conversation.add(
           ConversationEntry(
-            l10n.couldNotProcessCommand(error),
+            l10n.couldNotProcessCommand(errorText(error)),
             detail: assistantLabel,
           ),
         );

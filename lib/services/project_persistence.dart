@@ -119,7 +119,12 @@ EcadProject _decodeProjectBytes(Uint8List bytes) {
   if (bytes.length > ProjectPersistence.maxFileBytes) {
     throw _PayloadTooLarge();
   }
-  final project = EcadProject.fromJson(jsonDecode(utf8.decode(bytes)));
+  final EcadProject project;
+  try {
+    project = EcadProject.fromJson(jsonDecode(utf8.decode(bytes)));
+  } on FormatException {
+    throw FormatException(Msg.invalidJson.render());
+  }
   requireValidProject(project);
   return project;
 }

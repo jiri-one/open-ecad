@@ -178,5 +178,5 @@ String frameError(Object error) {
       _ => l10n.couldNotApplySettingsCheckTheValues(error.code),
     };
   }
-  return l10n.operationFailed(error);
+  return l10n.operationFailed(errorText(error));
 }

@@ -111,7 +111,10 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
       });
     } catch (failure) {
       setState(
-        () => error = l10n.couldNotPreparePreviewCheckTheTemplate(failure),
+        () =>
+            error = l10n.couldNotPreparePreviewCheckTheTemplate(
+              errorText(failure),
+            ),
       );
     }
   }

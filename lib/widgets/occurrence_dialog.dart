@@ -464,7 +464,7 @@ class _PortsDialogState extends State<_PortsDialog> {
             id: row.portId,
             terminalId: row.terminalId,
             side: row.side,
-            fraction: double.parse(row.fraction.text.replaceAll(',', '.')),
+            fraction: parseDecimal(row.fraction.text),
           ),
         );
       }
@@ -507,7 +507,7 @@ class _PortsDialogState extends State<_PortsDialog> {
         setState(() => error = widget.app.status);
       }
     } catch (e) {
-      setState(() => error = '$e');
+      setState(() => error = errorText(e));
     }
   }
 
@@ -712,15 +712,14 @@ Future<void> showMountPlacementDialog(
                     if (id == null) {
                       throw FormatException(l10n.chooseAComponent);
                     }
-                    final px = double.parse(x.text.replaceAll(',', '.')),
-                        py = double.parse(y.text.replaceAll(',', '.'));
+                    final px = parseDecimal(x.text), py = parseDecimal(y.text);
                     if (app.placeComponent(id!, Vec2(px, py))) {
                       Navigator.pop(ctx);
                     } else {
                       refresh(() => error = app.status);
                     }
                   } catch (e) {
-                    refresh(() => error = '$e');
+                    refresh(() => error = errorText(e));
                   }
                 },
               ),

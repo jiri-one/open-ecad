@@ -24,29 +24,55 @@ class GraphicInspector extends StatefulWidget {
   State<GraphicInspector> createState() => _GraphicInspectorState();
 }
 
+enum _Field {
+  x,
+  y,
+  width,
+  height,
+  rotation,
+  lineWidth,
+  strokeColour,
+  fillColour,
+  textTool;
+
+  String get label => switch (this) {
+    _Field.x => 'X',
+    _Field.y => 'Y',
+    _Field.width => l10n.width,
+    _Field.height => l10n.height,
+    _Field.rotation => l10n.rotation,
+    _Field.lineWidth => l10n.lineWidth,
+    _Field.strokeColour => l10n.strokeColour,
+    _Field.fillColour => l10n.fillColour,
+    _Field.textTool => l10n.textTool,
+  };
+}
+
 class _GraphicInspectorState extends State<GraphicInspector> {
-  late final fields = <String, TextEditingController>{
-    'X': TextEditingController(
+  late final fields = <_Field, TextEditingController>{
+    _Field.x: TextEditingController(
       text: localDecimal('${widget.graphic.position.x}'),
     ),
-    'Y': TextEditingController(
+    _Field.y: TextEditingController(
       text: localDecimal('${widget.graphic.position.y}'),
     ),
-    l10n.width: TextEditingController(
+    _Field.width: TextEditingController(
       text: localDecimal('${widget.graphic.width}'),
     ),
-    l10n.height: TextEditingController(
+    _Field.height: TextEditingController(
       text: localDecimal('${widget.graphic.height}'),
     ),
-    l10n.rotation: TextEditingController(
+    _Field.rotation: TextEditingController(
       text: localDecimal('${widget.graphic.rotation}'),
     ),
-    l10n.lineWidth: TextEditingController(
+    _Field.lineWidth: TextEditingController(
       text: localDecimal('${widget.graphic.strokeWidth}'),
     ),
-    l10n.strokeColour: TextEditingController(text: widget.graphic.stroke ?? ''),
-    l10n.fillColour: TextEditingController(text: widget.graphic.fill ?? ''),
-    l10n.textTool: TextEditingController(text: widget.graphic.text),
+    _Field.strokeColour: TextEditingController(
+      text: widget.graphic.stroke ?? '',
+    ),
+    _Field.fillColour: TextEditingController(text: widget.graphic.fill ?? ''),
+    _Field.textTool: TextEditingController(text: widget.graphic.text),
   };
   late bool bold = widget.graphic.bold;
   String? error;
@@ -61,15 +87,9 @@ class _GraphicInspectorState extends State<GraphicInspector> {
 
   void save() {
     try {
-      double number(String key) {
-        final value = double.tryParse(fields[key]!.text.replaceAll(',', '.'));
-        if (value == null || !value.isFinite) {
-          throw FormatException(l10n.enterValidNumbers);
-        }
-        return value;
-      }
+      double number(_Field key) => parseDecimal(fields[key]!.text);
 
-      String? color(String key) {
+      String? color(_Field key) {
         final value = fields[key]!.text.trim();
         if (value.isEmpty) return null;
         if (!RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(value)) {
@@ -79,15 +99,15 @@ class _GraphicInspectorState extends State<GraphicInspector> {
       }
 
       final old = widget.graphic;
-      final width = number(l10n.width);
-      final height = number(l10n.height);
+      final width = number(_Field.width);
+      final height = number(_Field.height);
       final sx = old.width == 0 ? 1.0 : width / old.width;
       final sy = old.height == 0 ? 1.0 : height / old.height;
       final changed = old.copyWith(
-        position: Vec2(number('X'), number('Y')),
+        position: Vec2(number(_Field.x), number(_Field.y)),
         width: width,
         height: height,
-        rotation: number(l10n.rotation),
+        rotation: number(_Field.rotation),
         path:
             old.path
                 .map(
@@ -100,10 +120,10 @@ class _GraphicInspectorState extends State<GraphicInspector> {
                   ),
                 )
                 .toList(),
-        strokeWidth: number(l10n.lineWidth),
-        stroke: color(l10n.strokeColour),
-        fill: color(l10n.fillColour),
-        text: fields[l10n.textTool]!.text,
+        strokeWidth: number(_Field.lineWidth),
+        stroke: color(_Field.strokeColour),
+        fill: color(_Field.fillColour),
+        text: fields[_Field.textTool]!.text,
         bold: bold,
       );
       requireValidDrawingElement(changed);
@@ -117,19 +137,19 @@ class _GraphicInspectorState extends State<GraphicInspector> {
     }
   }
 
-  Widget field(String label, {int lines = 1, String? hint}) => Padding(
+  Widget field(_Field key, {int lines = 1, String? hint}) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: TextField(
-      controller: fields[label],
+      controller: fields[key],
       enabled:
           !(widget.graphic.kind == DrawingKind.path &&
-              ((label == l10n.width && widget.graphic.width == 0) ||
-                  (label == l10n.height && widget.graphic.height == 0))),
+              ((key == _Field.width && widget.graphic.width == 0) ||
+                  (key == _Field.height && widget.graphic.height == 0))),
       minLines: lines,
       maxLines: lines,
       cursorOpacityAnimates: false,
       style: const TextStyle(fontSize: 14),
-      decoration: InputDecoration(labelText: label, hintText: hint),
+      decoration: InputDecoration(labelText: key.label, hintText: hint),
       onSubmitted: lines == 1 ? (_) => save() : null,
     ),
   );
@@ -149,7 +169,7 @@ class _GraphicInspectorState extends State<GraphicInspector> {
       ),
       const SizedBox(height: 24),
       if (widget.graphic.kind == DrawingKind.text) ...[
-        field(l10n.textTool, lines: 4),
+        field(_Field.textTool, lines: 4),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.bold),
@@ -159,25 +179,25 @@ class _GraphicInspectorState extends State<GraphicInspector> {
       ],
       Row(
         children: [
-          Expanded(child: field('X')),
+          Expanded(child: field(_Field.x)),
           const SizedBox(width: 12),
-          Expanded(child: field('Y')),
+          Expanded(child: field(_Field.y)),
         ],
       ),
       Row(
         children: [
-          Expanded(child: field(l10n.width)),
+          Expanded(child: field(_Field.width)),
           const SizedBox(width: 12),
-          Expanded(child: field(l10n.height)),
+          Expanded(child: field(_Field.height)),
         ],
       ),
-      field(l10n.rotation),
+      field(_Field.rotation),
       if (widget.graphic.kind == DrawingKind.path) ...[
-        field(l10n.lineWidth),
-        field(l10n.strokeColour, hint: '#000000'),
+        field(_Field.lineWidth),
+        field(_Field.strokeColour, hint: '#000000'),
       ],
       if (widget.graphic.kind != DrawingKind.image)
-        field(l10n.fillColour, hint: '#000000'),
+        field(_Field.fillColour, hint: '#000000'),
       if (error != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),

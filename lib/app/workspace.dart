@@ -277,7 +277,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       if (!ready()) return;
       await windowManager.destroy();
     } catch (error) {
-      if (mounted) app.reportStatus(l10n.couldNotCloseTheWindow(error));
+      if (mounted) {
+        app.reportStatus(l10n.couldNotCloseTheWindow(errorText(error)));
+      }
     } finally {
       _closingWindow = false;
     }

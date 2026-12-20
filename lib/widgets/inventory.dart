@@ -382,6 +382,44 @@ Future<void> showDocumentEditorDialog(
   );
 }
 
+enum _Field {
+  articleName,
+  manufacturerLabel,
+  partNumber,
+  specification,
+  widthMm,
+  heightMm,
+  depthMm,
+  note,
+  sourceUrl,
+  designation,
+  descriptionLabel,
+  quantity,
+  location,
+  widthMmOverride,
+  heightMmOverride,
+  depthMmOverride;
+
+  String get label => switch (this) {
+    _Field.articleName => l10n.articleName,
+    _Field.manufacturerLabel => l10n.manufacturerLabel,
+    _Field.partNumber => l10n.partNumber,
+    _Field.specification => l10n.specification,
+    _Field.widthMm => l10n.widthMm,
+    _Field.heightMm => l10n.heightMm,
+    _Field.depthMm => l10n.depthMm,
+    _Field.note => l10n.note,
+    _Field.sourceUrl => l10n.sourceUrl,
+    _Field.designation => l10n.designation,
+    _Field.descriptionLabel => l10n.descriptionLabel,
+    _Field.quantity => l10n.quantity,
+    _Field.location => l10n.location,
+    _Field.widthMmOverride => l10n.widthMmOverride,
+    _Field.heightMmOverride => l10n.heightMmOverride,
+    _Field.depthMmOverride => l10n.depthMmOverride,
+  };
+}
+
 class _ArticleDialog extends StatefulWidget {
   const _ArticleDialog(
     this.app,
@@ -400,22 +438,22 @@ class _ArticleDialog extends StatefulWidget {
 class _ArticleDialogState extends State<_ArticleDialog> {
   late final fields = {
     for (final e
-        in <String, String>{
-          l10n.articleName: widget.article?.name ?? '',
-          l10n.manufacturerLabel: widget.article?.manufacturer ?? '',
-          l10n.partNumber: widget.article?.partNumber ?? '',
-          l10n.specification: widget.article?.specification ?? '',
-          l10n.widthMm: decimal(widget.article?.dimensionsMm?.width),
-          l10n.heightMm: decimal(widget.article?.dimensionsMm?.height),
-          l10n.depthMm: decimal(widget.article?.dimensionsMm?.depth),
-          l10n.note: widget.article?.note ?? '',
-          l10n.sourceUrl: widget.article?.sourceUrl ?? '',
+        in <_Field, String>{
+          _Field.articleName: widget.article?.name ?? '',
+          _Field.manufacturerLabel: widget.article?.manufacturer ?? '',
+          _Field.partNumber: widget.article?.partNumber ?? '',
+          _Field.specification: widget.article?.specification ?? '',
+          _Field.widthMm: decimal(widget.article?.dimensionsMm?.width),
+          _Field.heightMm: decimal(widget.article?.dimensionsMm?.height),
+          _Field.depthMm: decimal(widget.article?.dimensionsMm?.depth),
+          _Field.note: widget.article?.note ?? '',
+          _Field.sourceUrl: widget.article?.sourceUrl ?? '',
         }.entries)
       e.key: TextEditingController(text: e.value),
   };
   late QuantityUnit unit = widget.article?.unit ?? QuantityUnit.piece;
   String? error;
-  String value(String key) => fields[key]!.text.trim();
+  String value(_Field key) => fields[key]!.text.trim();
   @override
   void dispose() {
     for (final f in fields.values) {
@@ -426,7 +464,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
 
   void save() {
     try {
-      if (value(l10n.articleName).isEmpty) {
+      if (value(_Field.articleName).isEmpty) {
         throw FormatException(l10n.enterArticleName);
       }
       if (!widget.app.isDocumentCurrent(widget.generation)) {
@@ -438,18 +476,18 @@ class _ArticleDialogState extends State<_ArticleDialog> {
       }
       final article = Article(
         id: widget.article?.id ?? newId('article'),
-        name: value(l10n.articleName),
+        name: value(_Field.articleName),
         unit: unit,
-        manufacturer: optionalText(value(l10n.manufacturerLabel)),
-        partNumber: optionalText(value(l10n.partNumber)),
-        specification: value(l10n.specification),
+        manufacturer: optionalText(value(_Field.manufacturerLabel)),
+        partNumber: optionalText(value(_Field.partNumber)),
+        specification: value(_Field.specification),
         dimensionsMm: DimensionsMm(
-          width: dimension(value(l10n.widthMm)),
-          height: dimension(value(l10n.heightMm)),
-          depth: dimension(value(l10n.depthMm)),
+          width: dimension(value(_Field.widthMm)),
+          height: dimension(value(_Field.heightMm)),
+          depth: dimension(value(_Field.depthMm)),
         ),
-        note: value(l10n.note),
-        sourceUrl: optionalText(value(l10n.sourceUrl)),
+        note: value(_Field.note),
+        sourceUrl: optionalText(value(_Field.sourceUrl)),
       );
       if (widget.app.saveArticle(article)) {
         Navigator.pop(context);
@@ -457,7 +495,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         setState(() => error = widget.app.status);
       }
     } catch (e) {
-      setState(() => error = '$e');
+      setState(() => error = errorText(e));
     }
   }
 
@@ -468,7 +506,8 @@ class _ArticleDialogState extends State<_ArticleDialog> {
     error: error,
     save: save,
     children: [
-      for (final entry in fields.entries) formField(entry.key, entry.value),
+      for (final entry in fields.entries)
+        formField(entry.key.label, entry.value),
       DropdownButtonFormField<QuantityUnit>(
         itemHeight: null,
         initialValue: unit,
@@ -532,26 +571,26 @@ class _ComponentDialogState extends State<_ComponentDialog> {
   late String? stripId = widget.component?.terminal?.stripId;
   late final fields = {
     for (final e
-        in <String, String>{
-          l10n.designation:
+        in <_Field, String>{
+          _Field.designation:
               widget.component?.reference?.localDesignation ??
               widget.component?.terminal?.number ??
               widget.component?.designation ??
               '',
-          l10n.descriptionLabel: widget.component?.description ?? '',
-          l10n.quantity: decimal(
+          _Field.descriptionLabel: widget.component?.description ?? '',
+          _Field.quantity: decimal(
             widget.component?.quantity.amount ??
                 (widget.component == null ? '1' : ''),
           ),
-          l10n.location: widget.component?.location ?? '',
-          l10n.note: widget.component?.note ?? '',
-          l10n.widthMmOverride: decimal(
+          _Field.location: widget.component?.location ?? '',
+          _Field.note: widget.component?.note ?? '',
+          _Field.widthMmOverride: decimal(
             widget.component?.mountingSizeOverrideMm?.width,
           ),
-          l10n.heightMmOverride: decimal(
+          _Field.heightMmOverride: decimal(
             widget.component?.mountingSizeOverrideMm?.height,
           ),
-          l10n.depthMmOverride: decimal(
+          _Field.depthMmOverride: decimal(
             widget.component?.mountingSizeOverrideMm?.depth,
           ),
         }.entries)
@@ -567,7 +606,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
   late String? included = widget.component?.procurement.includedInComponentId;
   late String? articleId = widget.component?.articleId;
   String? error;
-  String value(String key) => fields[key]!.text.trim();
+  String value(_Field key) => fields[key]!.text.trim();
   @override
   void dispose() {
     structure.dispose();
@@ -589,7 +628,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       if (widget.wasExisting && current == null) {
         throw FormatException(l10n.originalComponentNoLongerExists);
       }
-      if (kind == ComponentKind.physical && value(l10n.designation).isEmpty) {
+      if (kind == ComponentKind.physical && value(_Field.designation).isEmpty) {
         throw FormatException(l10n.enterAPhysicalDeviceDesignation);
       }
       final component = Component(
@@ -598,26 +637,28 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         designation:
             structured || stripId != null
                 ? widget.component?.legacyDesignation
-                : optionalText(value(l10n.designation)),
+                : optionalText(value(_Field.designation)),
         reference:
-            structured && stripId == null && value(l10n.designation).isNotEmpty
+            structured &&
+                    stripId == null &&
+                    value(_Field.designation).isNotEmpty
                 ? ComponentReference(
                   context: structure.value,
-                  localDesignation: value(l10n.designation),
+                  localDesignation: value(_Field.designation),
                 )
                 : null,
         terminal: (current?.terminal ?? widget.component?.terminal)?.copyWith(
           stripId: stripId,
-          number: value(l10n.designation),
+          number: value(_Field.designation),
         ),
-        description: value(l10n.descriptionLabel),
+        description: value(_Field.descriptionLabel),
         articleId: articleId,
         quantity:
             kind == ComponentKind.physical
                 ? const Quantity.pieces(1)
                 : Quantity.parse(
                   unit,
-                  optionalText(value(l10n.quantity).replaceAll(',', '.')),
+                  optionalText(value(_Field.quantity).replaceAll(',', '.')),
                 ),
         usage: usage,
         procurement: Procurement(
@@ -625,15 +666,15 @@ class _ComponentDialogState extends State<_ComponentDialog> {
           includedInComponentId:
               source == ProcurementSource.included ? included : null,
         ),
-        location: kind == ComponentKind.physical ? value(l10n.location) : '',
-        note: value(l10n.note),
+        location: kind == ComponentKind.physical ? value(_Field.location) : '',
+        note: value(_Field.note),
         electrical: current?.electrical,
         mountingSizeOverrideMm:
             kind == ComponentKind.physical
                 ? DimensionsMm(
-                  width: dimension(value(l10n.widthMmOverride)),
-                  height: dimension(value(l10n.heightMmOverride)),
-                  depth: dimension(value(l10n.depthMmOverride)),
+                  width: dimension(value(_Field.widthMmOverride)),
+                  height: dimension(value(_Field.heightMmOverride)),
+                  depth: dimension(value(_Field.depthMmOverride)),
                 )
                 : null,
       );
@@ -643,7 +684,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         setState(() => error = widget.app.status);
       }
     } catch (e) {
-      setState(() => error = '$e');
+      setState(() => error = errorText(e));
     }
   }
 
@@ -719,24 +760,24 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         ),
       formField(
         stripId == null ? l10n.designation : l10n.terminalNumber,
-        fields[l10n.designation]!,
+        fields[_Field.designation]!,
       ),
       ListenableBuilder(
-        listenable: Listenable.merge([structure, fields[l10n.designation]!]),
+        listenable: Listenable.merge([structure, fields[_Field.designation]!]),
         builder:
             (_, _) => Text(
               stripId != null
-                  ? '${widget.app.project.terminalStripById(stripId!)?.reference.full}:${value(l10n.designation)}'
+                  ? '${widget.app.project.terminalStripById(stripId!)?.reference.full}:${value(_Field.designation)}'
                   : structured
                   ? ComponentReference(
                     context: structure.value,
-                    localDesignation: value(l10n.designation),
+                    localDesignation: value(_Field.designation),
                   ).full
-                  : value(l10n.designation),
+                  : value(_Field.designation),
               key: const ValueKey('full-designation-preview'),
             ),
       ),
-      formField(l10n.descriptionLabel, fields[l10n.descriptionLabel]!),
+      formField(l10n.descriptionLabel, fields[_Field.descriptionLabel]!),
       DropdownButtonFormField<String>(
         itemHeight: null,
         key: ValueKey('article-$articleId-$kind'),
@@ -768,7 +809,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       if (kind == ComponentKind.material) ...[
         formField(
           l10n.quantity,
-          fields[l10n.quantity]!,
+          fields[_Field.quantity]!,
           hint: l10n.emptyQuantityHint,
         ),
         DropdownButtonFormField<QuantityUnit>(
@@ -843,13 +884,13 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         ),
       if (kind == ComponentKind.physical)
         for (final name in [
-          l10n.location,
-          l10n.widthMmOverride,
-          l10n.heightMmOverride,
-          l10n.depthMmOverride,
+          _Field.location,
+          _Field.widthMmOverride,
+          _Field.heightMmOverride,
+          _Field.depthMmOverride,
         ])
-          formField(name, fields[name]!),
-      formField(l10n.note, fields[l10n.note]!),
+          formField(name.label, fields[name]!),
+      formField(l10n.note, fields[_Field.note]!),
       Text(l10n.allOccurrencesShareTheDesignationAndArticle),
     ],
   );

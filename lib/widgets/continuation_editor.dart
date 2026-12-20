@@ -276,8 +276,8 @@ Future<void> editContinuation(
                 }
                 try {
                   final point = Vec2(
-                    double.parse(x.text.replaceAll(',', '.')),
-                    double.parse(y.text.replaceAll(',', '.')),
+                    parseDecimal(x.text),
+                    parseDecimal(y.text),
                   );
                   if (!point.x.isFinite || !point.y.isFinite) {
                     throw FormatException(l10n.positionMustBeAFiniteNumber);
@@ -312,7 +312,7 @@ Future<void> editContinuation(
                     refresh(() => error = app.status);
                   }
                 } catch (e) {
-                  refresh(() => error = '$e');
+                  refresh(() => error = errorText(e));
                 }
               },
             );

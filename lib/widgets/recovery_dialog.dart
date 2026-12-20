@@ -38,7 +38,7 @@ class _RecoveryDialogState extends State<_RecoveryDialog> {
           error: null,
         ));
       } catch (error) {
-        result.add((id: id, summary: null, error: '$error'));
+        result.add((id: id, summary: null, error: errorText(error)));
       }
     }
     return result;
@@ -91,7 +91,9 @@ class _RecoveryDialogState extends State<_RecoveryDialog> {
               error =
                   failure is ProjectStorageConflict
                       ? l10n.projectChangedRefreshTheListAndTry
-                      : l10n.couldNotDeleteProjectWithDetails(failure),
+                      : l10n.couldNotDeleteProjectWithDetails(
+                        errorText(failure),
+                      ),
         );
       }
     }
@@ -125,7 +127,7 @@ class _RecoveryDialogState extends State<_RecoveryDialog> {
             child: FutureBuilder(
               future: copies,
               builder: (context, snapshot) {
-                if (snapshot.hasError) return Text('${snapshot.error}');
+                if (snapshot.hasError) return Text(errorText(snapshot.error!));
                 if (!snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }

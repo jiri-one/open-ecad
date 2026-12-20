@@ -15,6 +15,21 @@ Locale get appLocale => Locale(Languages.current);
 String localDecimal(String value, [String? language]) =>
     Languages.decimal(value, language ?? Languages.current);
 
+double parseDecimal(String text) {
+  final value = double.tryParse(text.replaceAll(',', '.'));
+  if (value == null || !value.isFinite) {
+    throw FormatException(l10n.enterValidNumbers);
+  }
+  return value;
+}
+
+String errorText(Object error) => switch (error) {
+  EcadException e => e.message,
+  FormatException e => e.message,
+  StateError e => e.message,
+  _ => error.toString(),
+};
+
 Future<R> computeLocalized<Q, R>(R Function(Q) callback, Q input) {
   final language = Languages.current;
   return compute((Q value) {
