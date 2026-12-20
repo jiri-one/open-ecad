@@ -14,10 +14,12 @@ abstract final class Languages {
 
   static String current = 'en';
 
-  static String decimal(String number, String language) => number.replaceAll(
-    '.',
-    NumberFormat.decimalPattern(language).symbols.DECIMAL_SEP,
-  );
+  static final _decimalSeparators = {
+    for (final language in supported)
+      language: NumberFormat.decimalPattern(language).symbols.DECIMAL_SEP,
+  };
+  static String decimal(String number, String language) =>
+      number.replaceAll('.', _decimalSeparators[language]!);
 }
 
 class CoreText {

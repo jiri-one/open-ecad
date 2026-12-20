@@ -418,41 +418,94 @@ class ComponentTerminal {
 class ComponentFunction {
   ComponentFunction({
     required this.id,
-    required this.name,
+    required String name,
     List<String> terminalIds = const [],
-  }) : terminalIds = List.unmodifiable(terminalIds);
+  }) : _name = name,
+       _symbol = null,
+       terminalIds = List.unmodifiable(terminalIds);
+
+  ComponentFunction.fromSymbol({
+    required this.id,
+    required DeviceKind? kind,
+    List<String> terminalIds = const [],
+  }) : _name = null,
+       _symbol = kind,
+       terminalIds = List.unmodifiable(terminalIds);
+
   final String id;
-  final String name;
+  final String? _name;
+  final DeviceKind? _symbol;
   final List<String> terminalIds;
+
+  String get name => nameFor(Languages.current);
+  String nameFor(String language) =>
+      _name ??
+      switch (_symbol) {
+        null => Msg.genericBlock.render(language),
+        DeviceKind.terminal => Msg.feedThroughTerminal.render(language),
+        final kind => symbolLabel(kind.name, language),
+      };
+
   ComponentFunction copyWith({
     String? id,
     String? name,
     List<String>? terminalIds,
-  }) => ComponentFunction(
-    id: id ?? this.id,
-    name: name ?? this.name,
-    terminalIds: terminalIds ?? this.terminalIds,
-  );
+  }) {
+    final literal = name ?? _name;
+    return literal == null
+        ? ComponentFunction.fromSymbol(
+          id: id ?? this.id,
+          kind: _symbol,
+          terminalIds: terminalIds ?? this.terminalIds,
+        )
+        : ComponentFunction(
+          id: id ?? this.id,
+          name: literal,
+          terminalIds: terminalIds ?? this.terminalIds,
+        );
+  }
+
   Map<String, Object?> toJson() => {
     'id': id,
-    'name': name,
+    if (_name != null)
+      'name': _name
+    else
+      'symbolName': _symbol?.name ?? 'portBlock',
     'terminalIds': terminalIds,
   };
   factory ComponentFunction.fromJson(Object? value) {
     final map = jsonObject(
       value,
       'ComponentFunction',
-      allowed: const {'id', 'name', 'terminalIds'},
+      allowed: const {'id', 'name', 'symbolName', 'terminalIds'},
     );
+    final id = jsonString(map, 'id', max: 128);
+    final terminalIds =
+        jsonList(
+          map,
+          'terminalIds',
+          max: 256,
+        ).map((v) => jsonString({'value': v}, 'value', max: 128)).toList();
+    if (map.containsKey('symbolName')) {
+      if (map.containsKey('name')) {
+        throw const EcadException(
+          Msg.functionNameConflict,
+          code: 'invalid_schema',
+        );
+      }
+      return ComponentFunction.fromSymbol(
+        id: id,
+        kind:
+            map['symbolName'] == 'portBlock'
+                ? null
+                : jsonEnum(map, 'symbolName', DeviceKind.values),
+        terminalIds: terminalIds,
+      );
+    }
     return ComponentFunction(
-      id: jsonString(map, 'id', max: 128),
+      id: id,
       name: jsonString(map, 'name', max: 200),
-      terminalIds:
-          jsonList(
-            map,
-            'terminalIds',
-            max: 256,
-          ).map((v) => jsonString({'value': v}, 'value', max: 128)).toList(),
+      terminalIds: terminalIds,
     );
   }
 }

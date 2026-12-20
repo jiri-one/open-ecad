@@ -260,12 +260,9 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
     id: newId('terminal'),
     designation: 'through',
   );
-  final function = ComponentFunction(
+  final function = ComponentFunction.fromSymbol(
     id: newId('function'),
-    name:
-        kind == DeviceKind.terminal
-            ? Msg.feedThroughTerminal.render()
-            : definition.label,
+    kind: kind,
     terminalIds: [terminal.id],
   );
   return (
@@ -315,9 +312,9 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
     ))
       ComponentTerminal(id: newId('terminal'), designation: port.label),
   ];
-  final function = ComponentFunction(
+  final function = ComponentFunction.fromSymbol(
     id: newId('function'),
-    name: definition.label,
+    kind: kind,
     terminalIds: terminals.map((t) => t.id).toList(),
   );
   return (

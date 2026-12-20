@@ -46,12 +46,13 @@ Future<void> main(List<String> arguments) async {
   } on FormatException {
     fail(const EcadException(Msg.invalidJson, code: 'invalid_json'));
   } on FileSystemException catch (error) {
-    stderr.writeln(
-      _plain(
-        'file_error: ${Msg.fileError.render()}${error.path == null ? '' : ' (${error.path})'}',
+    final path = error.path;
+    fail(
+      EcadException(
+        path == null ? Msg.fileError : Msg.fileErrorAt(path),
+        code: 'file_error',
       ),
     );
-    exitCode = 2;
   } on ProcessException {
     fail(const EcadException(Msg.fileError, code: 'file_error'));
   }

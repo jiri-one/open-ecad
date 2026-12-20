@@ -469,7 +469,10 @@ class _PortsDialogState extends State<_PortsDialog> {
         );
       }
       final nextFunction = function.copyWith(
-        name: functionName.text.trim(),
+        name:
+            functionName.text.trim() == function.name
+                ? null
+                : functionName.text.trim(),
         terminalIds:
             {
               ...function.terminalIds,

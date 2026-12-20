@@ -1310,9 +1310,9 @@ class EditorController extends ChangeNotifier {
     SymbolSpec symbol;
     if (functionId == null) {
       if (kind == null) {
-        final function = ComponentFunction(
+        final function = ComponentFunction.fromSymbol(
           id: newId('function'),
-          name: l10n.genericBlock,
+          kind: null,
         );
         functionId = function.id;
         commands.add(

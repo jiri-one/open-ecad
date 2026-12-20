@@ -187,7 +187,7 @@
   "thisEditWouldMergeSeparateNetsConnect": "Úprava by propojila oddělené sítě. Propojte vývody výslovně vodičem.",
   "thisEditWouldBreakAnExistingConnection": "Úprava by přerušila stávající spojení. Zachovejte je vodičem nebo nejprve odpojte vývody.",
   "aConnectionCornerAlreadyOccupiesThisPoint": "V tomto bodě už je spojovací roh.",
-  "aWireAlreadyConnectsTheseTerminalsOn": "Tyto vývody na listu {number} už spojuje vodič.",
+  "aWireAlreadyConnectsTheseTerminalsOn": "Tyto vývody na listu {number} již spojuje vodič.",
   "symbolsAndOverlapOnSheet": "Značky {firstId} a {secondId} se na listu {sheet} překrývají.",
   "repeatedIdentifier": "Identifikátor „{value}“ je použit vícekrát.",
   "projectRequiresABoundedNameAndDescription": "Zadejte název a dodržte délku názvu a popisu projektu.",
@@ -209,7 +209,7 @@
   "articleLacksManufacturerOrPartNumber": "Artiklu „{name}“ chybí výrobce nebo objednací označení.",
   "componentQuantityMustBePositiveOrUnspecified": "Množství komponenty musí být kladné nebo neurčené.",
   "aPhysicalComponentIsExactlyOnePiece": "Fyzická komponenta představuje právě jeden kus.",
-  "componentTextIsInvalidOrItsDesignation": "Chybí označení komponenty nebo je její text neplatný.",
+  "componentTextIsInvalidOrItsDesignation": "Vyplňte povinné označení komponenty a dodržte délku textových polí.",
   "componentReferenceContainsAnInvalidSegment": "Odkaz na komponentu obsahuje neplatný úsek.",
   "aSingleLevelThroughTerminalRequiresOne": "Jednopatrová průchozí svorka vyžaduje jeden vodivý uzel, jednu funkci, známou svorkovnici, číslo a různá označení přípojných bodů.",
   "componentReferencesAnUnknownArticle": "Komponenta odkazuje na neznámý artikl.",
@@ -240,7 +240,7 @@
   "sheetStructureOrDocumentCodeIsInvalid": "Neplatná struktura listu nebo kód dokumentu.",
   "sheetAndPaperSizesMustBePositive": "Rozměry listu a papíru musí být kladné.",
   "sheetMetadataExceedsFormatLimits": "Údaje listu překračují limity formátu.",
-  "sheetTypeIsIncompatibleWithItsContent": "Typ listu neodpovídá jeho obsahu.",
+  "sheetTypeIsIncompatibleWithItsContent": "Obsah listu neodpovídá zvolenému typu. Nejprve obsah přesuňte nebo odeberte.",
   "reportTextExceedsFormatLimits": "Text výkazu překračuje limity formátu.",
   "viewReferencesAnUnknownMountingLayout": "Pohled odkazuje na neznámou montážní plochu.",
   "mountingViewHasInvalidOriginViewportOr": "Neplatný počátek, výřez nebo měřítko montážního pohledu.",
@@ -309,5 +309,8 @@
   "generic": "Obecný",
   "projectCaption": "Projekt",
   "sheetCaption": "List",
-  "calendarDate": "{day}. {month}. {year}"
+  "calendarDate": "{day}. {month}. {year}",
+  "fileErrorAt": "Operace se souborem selhala ({path}).",
+  "genericBlock": "Obecný blok",
+  "functionNameConflict": "Zadejte vlastní název funkce, nebo použijte název značky."
 }

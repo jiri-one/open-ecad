@@ -749,6 +749,10 @@ abstract final class Msg {
   static const sheetCaption = CoreText._('sheetCaption');
   static CoreText calendarDate(int year, int month, int day) =>
       CoreText._('calendarDate', {'year': year, 'month': month, 'day': day});
+  static CoreText fileErrorAt(String path) =>
+      CoreText._('fileErrorAt', {'path': path});
+  static const genericBlock = CoreText._('genericBlock');
+  static const functionNameConflict = CoreText._('functionNameConflict');
 }
 
 const _messages = {
@@ -1020,7 +1024,7 @@ const _messages = {
     'aConnectionCornerAlreadyOccupiesThisPoint':
         "V tomto bodě už je spojovací roh.",
     'aWireAlreadyConnectsTheseTerminalsOn':
-        "Tyto vývody na listu {number} už spojuje vodič.",
+        "Tyto vývody na listu {number} již spojuje vodič.",
     'symbolsAndOverlapOnSheet':
         "Značky {firstId} a {secondId} se na listu {sheet} překrývají.",
     'repeatedIdentifier': "Identifikátor „{value}“ je použit vícekrát.",
@@ -1056,7 +1060,7 @@ const _messages = {
     'aPhysicalComponentIsExactlyOnePiece':
         "Fyzická komponenta představuje právě jeden kus.",
     'componentTextIsInvalidOrItsDesignation':
-        "Chybí označení komponenty nebo je její text neplatný.",
+        "Vyplňte povinné označení komponenty a dodržte délku textových polí.",
     'componentReferenceContainsAnInvalidSegment':
         "Odkaz na komponentu obsahuje neplatný úsek.",
     'aSingleLevelThroughTerminalRequiresOne':
@@ -1113,7 +1117,7 @@ const _messages = {
     'sheetMetadataExceedsFormatLimits':
         "Údaje listu překračují limity formátu.",
     'sheetTypeIsIncompatibleWithItsContent':
-        "Typ listu neodpovídá jeho obsahu.",
+        "Obsah listu neodpovídá zvolenému typu. Nejprve obsah přesuňte nebo odeberte.",
     'reportTextExceedsFormatLimits': "Text výkazu překračuje limity formátu.",
     'viewReferencesAnUnknownMountingLayout':
         "Pohled odkazuje na neznámou montážní plochu.",
@@ -1219,6 +1223,10 @@ const _messages = {
     'projectCaption': "Projekt",
     'sheetCaption': "List",
     'calendarDate': "{day}. {month}. {year}",
+    'fileErrorAt': "Operace se souborem selhala ({path}).",
+    'genericBlock': "Obecný blok",
+    'functionNameConflict':
+        "Zadejte vlastní název funkce, nebo použijte název značky.",
   },
   'en': {
     'invalidLanguage': "Unsupported language.",
@@ -1526,7 +1534,7 @@ const _messages = {
     'aPhysicalComponentIsExactlyOnePiece':
         "A physical component is exactly one piece.",
     'componentTextIsInvalidOrItsDesignation':
-        "Component text is invalid or its designation is missing.",
+        "Enter the required component designation and keep text fields within the length limits.",
     'componentReferenceContainsAnInvalidSegment':
         "Component reference contains an invalid segment.",
     'aSingleLevelThroughTerminalRequiresOne':
@@ -1582,7 +1590,7 @@ const _messages = {
         "Sheet and paper sizes must be positive.",
     'sheetMetadataExceedsFormatLimits': "Sheet metadata exceeds format limits.",
     'sheetTypeIsIncompatibleWithItsContent':
-        "Sheet type is incompatible with its content.",
+        "The sheet contents do not match the selected type. Move or remove the contents first.",
     'reportTextExceedsFormatLimits': "Report text exceeds format limits.",
     'viewReferencesAnUnknownMountingLayout':
         "View references an unknown mounting layout.",
@@ -1687,6 +1695,10 @@ const _messages = {
     'projectCaption': "Project",
     'sheetCaption': "Sheet",
     'calendarDate': "{day}/{month}/{year}",
+    'fileErrorAt': "File operation failed ({path}).",
+    'genericBlock': "Generic block",
+    'functionNameConflict':
+        "Choose either a custom function name or the symbol name.",
   },
 };
 const _symbols = {

@@ -639,7 +639,7 @@
   },
   "componentQuantityMustBePositiveOrUnspecified": "Component quantity must be positive or unspecified.",
   "aPhysicalComponentIsExactlyOnePiece": "A physical component is exactly one piece.",
-  "componentTextIsInvalidOrItsDesignation": "Component text is invalid or its designation is missing.",
+  "componentTextIsInvalidOrItsDesignation": "Enter the required component designation and keep text fields within the length limits.",
   "componentReferenceContainsAnInvalidSegment": "Component reference contains an invalid segment.",
   "aSingleLevelThroughTerminalRequiresOne": "A single-level through terminal requires one conductive node, one function, a known strip, a number and distinct connection point labels.",
   "componentReferencesAnUnknownArticle": "Component references an unknown article.",
@@ -670,7 +670,7 @@
   "sheetStructureOrDocumentCodeIsInvalid": "Sheet structure or document code is invalid.",
   "sheetAndPaperSizesMustBePositive": "Sheet and paper sizes must be positive.",
   "sheetMetadataExceedsFormatLimits": "Sheet metadata exceeds format limits.",
-  "sheetTypeIsIncompatibleWithItsContent": "Sheet type is incompatible with its content.",
+  "sheetTypeIsIncompatibleWithItsContent": "The sheet contents do not match the selected type. Move or remove the contents first.",
   "reportTextExceedsFormatLimits": "Report text exceeds format limits.",
   "viewReferencesAnUnknownMountingLayout": "View references an unknown mounting layout.",
   "mountingViewHasInvalidOriginViewportOr": "Mounting view has invalid origin, viewport or scale.",
@@ -833,5 +833,15 @@
         "type": "int"
       }
     }
-  }
+  },
+  "fileErrorAt": "File operation failed ({path}).",
+  "@fileErrorAt": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "genericBlock": "Generic block",
+  "functionNameConflict": "Choose either a custom function name or the symbol name."
 }

@@ -485,7 +485,7 @@ List<String> exportCaptionLines(
     if (article?.specification.isNotEmpty ?? false)
       article!.specification
     else if (function != null)
-      function.name
+      function.nameFor(language)
     else if (device.kind != null)
       definitionFor(device.kind!).labelFor(language),
   ].join(' · ');
