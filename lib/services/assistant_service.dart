@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'dart:ui' show Offset, Rect;
-
 import 'package:ecad_core/ecad_core.dart';
 import 'package:http/http.dart' as http;
 
 import 'ollama_provider.dart';
 import 'provider_settings.dart';
-import 'schematic_annotations.dart';
 import 'schematic_clipboard.dart';
 import 'schematic_placement.dart';
 
@@ -570,7 +567,7 @@ class _CommandBuilder {
             .firstOrNull;
     if (existing != null) return existing;
     final strip = TerminalStrip(
-      id: _id('strip'),
+      id: newId('strip'),
       reference: ComponentReference(
         context: sheet.structure,
         localDesignation:
@@ -597,16 +594,11 @@ class _CommandBuilder {
       link.label.trim().toLowerCase(): link,
   };
   final List<EcadCommand> commands = [];
-  static int _idCounter = 0;
-
-  String _id(String kind) =>
-      '${kind}_${DateTime.now().microsecondsSinceEpoch}_${_idCounter++}';
 
   static String _designationKey(String label) =>
       label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
 
-  // Reservations only grow, so a prefix can resume after its last result
-  // instead of rescanning every taken number for each copy.
+  // Reservations only grow within a proposal.
   final Map<String, int> _nextNumbers = {};
 
   String _designation(String prefix) {
@@ -621,111 +613,33 @@ class _CommandBuilder {
     throw const FormatException('Nelze vygenerovat jedinečné označení.');
   }
 
-  late final _paper = _placementArea();
-
-  Rect _placementArea() {
-    final area = frameContentUnits(
-      sheet,
-      layoutFrameGeometry(
-        sheet.paperSizeMm,
-        resolveSheetFrame(_project, sheet),
-      ),
+  void _place({
+    List<Device> symbols = const [],
+    List<ContinuationMarker> markers = const [],
+    List<Wire> connections = const [],
+    Vec2? position,
+  }) {
+    final source = Sheet(
+      id: sheet.id,
+      number: sheet.number,
+      name: sheet.name,
+      devices: symbols,
+      continuations: markers,
+      wires: connections,
     );
-    return Rect.fromLTRB(
-      area.x,
-      area.y,
-      area.x + area.width,
-      area.y + area.height,
-    );
+    late final current = _snapshot;
+    final delta =
+        position ??
+        SchematicOccupancy(
+          current.sheetById(sheet.id)!,
+          ProjectResolver(current),
+        ).freePosition(source, cursor: insertionPoint);
+    if (delta == null) throw const FormatException(noSpaceMessage);
+    final added = insertSchematicObjects(source, delta);
+    commands.addAll(added);
+    devices.addAll(added.whereType<AddDevice>().map((c) => c.device));
+    wires.addAll(added.whereType<AddWire>().map((c) => c.wire));
   }
-
-  Vec2 _freePosition(Rect footprint) {
-    final occupied = _occupiedFootprints();
-    bool fits(Vec2 position) {
-      final candidate = footprint.translate(position.x, position.y);
-      return _paper.expandToInclude(candidate) == _paper &&
-          !occupied.any((existing) => existing.overlaps(candidate));
-    }
-
-    final cursor = insertionPoint?.snapped(10);
-    if (cursor != null && fits(cursor)) {
-      return cursor;
-    }
-    final firstX = ((_paper.left - footprint.left) / 10).ceil() * 10.0;
-    final firstY = ((_paper.top - footprint.top) / 10).ceil() * 10.0;
-    for (var y = firstY; y + footprint.bottom <= _paper.bottom; y += 10) {
-      for (var x = firstX; x + footprint.right <= _paper.right; x += 10) {
-        final position = Vec2(x, y);
-        if (fits(position)) return position;
-      }
-    }
-    throw const FormatException(
-      'Na listu není dost volného místa. Přidejte nový list nebo přesuňte stávající přístroje.',
-    );
-  }
-
-  // Keep the entire connected branch free, including wire bends.
-  List<Rect> _occupiedFootprints() {
-    final resolver = ProjectResolver(_snapshot);
-    final areas = {
-      for (final device in devices)
-        device.id: _deviceFootprint(device, resolver),
-      for (final marker in [
-        ...sheet.continuations,
-        ...commands.whereType<AddContinuationMarker>().map((c) => c.marker),
-      ])
-        marker.id: _markerArea.translate(marker.position.x, marker.position.y),
-    };
-    final links = <String, List<Wire>>{};
-    for (final wire in wires) {
-      (links[wire.from.ownerId] ??= []).add(wire);
-      (links[wire.to.ownerId] ??= []).add(wire);
-    }
-    final visited = <String>{};
-    final result = <Rect>[];
-    for (final entry in areas.entries) {
-      if (!visited.add(entry.key)) continue;
-      var bounds = entry.value;
-      final queue = [entry.key];
-      for (var index = 0; index < queue.length; index++) {
-        final id = queue[index];
-        if (index > 0) bounds = bounds.expandToInclude(areas[id]!);
-        for (final wire in links[id] ?? const <Wire>[]) {
-          for (final point in wire.waypoints) {
-            bounds = bounds.expandToInclude(
-              Rect.fromCircle(center: Offset(point.x, point.y), radius: 8),
-            );
-          }
-          final other =
-              wire.from.ownerId == id ? wire.to.ownerId : wire.from.ownerId;
-          if (areas.containsKey(other) && visited.add(other)) queue.add(other);
-        }
-      }
-      result.add(bounds);
-    }
-    return result;
-  }
-
-  final _captions = SchematicCaptions();
-
-  Rect _deviceFootprint(Device device, ProjectResolver resolver) {
-    if (device.symbol is TerminalSymbolSpec) {
-      // Leave space for the strip designation and the terminal number.
-      return const Rect.fromLTRB(
-        -16,
-        -25,
-        64,
-        22,
-      ).translate(device.position.x, device.position.y);
-    }
-    return placementAreas(
-      device,
-      resolver,
-      _captions,
-    ).reduce((a, b) => a.expandToInclude(b)).inflate(6);
-  }
-
-  static const _markerArea = Rect.fromLTRB(-25, -25, 125, 25);
 
   ContinuationMarker _marker(
     SymbolDefinition definition,
@@ -742,13 +656,13 @@ class _CommandBuilder {
     final key = label.trim().toLowerCase();
     var link = reuseLink ? _links[key] : null;
     if (link == null) {
-      link = ContinuationLink(id: _id('link'), label: label);
+      link = ContinuationLink(id: newId('link'), label: label);
       _links[key] = link;
       commands.add(AddContinuationLink(link));
       _reservedDesignations.add(_designationKey(label));
     }
-    final marker = ContinuationMarker(
-      id: _id('marker'),
+    return ContinuationMarker(
+      id: newId('marker'),
       linkId: link.id,
       position: position,
       glyph: definition.glyph,
@@ -757,11 +671,9 @@ class _CommandBuilder {
               ? PortSide.bottom
               : PortSide.top,
     );
-    commands.add(AddContinuationMarker(sheet.id, marker));
-    return marker;
   }
 
-  Device? insert(
+  void insert(
     DeviceKind kind, {
     String? designation,
     String rating = '',
@@ -770,13 +682,34 @@ class _CommandBuilder {
   }) {
     final definition = definitionFor(kind);
     if (definition.isLogical) {
-      _marker(
-        definition,
-        position ?? _freePosition(_markerArea),
-        designation: designation,
+      _place(
+        markers: [_marker(definition, Vec2.zero, designation: designation)],
+        position: position,
       );
-      return null;
+    } else {
+      _place(
+        symbols: [
+          _device(
+            kind,
+            Vec2.zero,
+            designation: designation,
+            rating: rating,
+            description: description,
+          ),
+        ],
+        position: position,
+      );
     }
+  }
+
+  Device _device(
+    DeviceKind kind,
+    Vec2 position, {
+    String? designation,
+    String rating = '',
+    String description = '',
+  }) {
+    final definition = definitionFor(kind);
     TerminalStrip? strip;
     String? terminalNumber;
     if (definition.isTerminal) {
@@ -798,8 +731,8 @@ class _CommandBuilder {
     final seed =
         strip == null
             ? createBuiltinComponent(
-              componentId: _id('component'),
-              deviceId: _id('device'),
+              componentId: newId('component'),
+              deviceId: newId('device'),
               kind: kind,
               designation:
                   designation ??
@@ -808,7 +741,7 @@ class _CommandBuilder {
                     sheet.structure,
                     SymbolCatalog.definitionFor(kind).prefix,
                   ),
-              position: position ?? const Vec2(0, 0),
+              position: position,
               description: [
                 description,
                 rating,
@@ -816,14 +749,13 @@ class _CommandBuilder {
             )
             : createTerminalComponent(
               kind: kind,
-              componentId: _id('component'),
-              deviceId: _id('device'),
+              componentId: newId('component'),
+              deviceId: newId('device'),
               stripId: strip.id,
               number: terminalNumber ?? _terminalNumber(strip),
-              position: position ?? Vec2.zero,
+              position: position,
               description: description,
             );
-    var device = seed.device;
     final component =
         strip != null
             ? seed.component
@@ -836,36 +768,30 @@ class _CommandBuilder {
             );
     _components.add(component);
     commands.add(AddComponent(component));
-    if (position == null) {
-      device = device.copyWith(
-        position: _freePosition(
-          _deviceFootprint(device, ProjectResolver(_snapshot)),
-        ),
-      );
-    }
-    commands.add(AddDevice(sheet.id, device));
-    devices.add(device);
-
-    _reservedDesignations.add(_designationKey((component.designation ?? '')));
-    return device;
+    _reservedDesignations.add(_designationKey(component.designation ?? ''));
+    return seed.device;
   }
 
   void motorBranch(String rating) {
-    const footprint = Rect.fromLTRB(-50, -65, 185, 460);
-    final origin = _freePosition(footprint);
-    final breaker =
-        insert(
-          DeviceKind.threePoleBreaker,
-          position: Vec2(origin.x, origin.y + 120),
-        )!;
-    final contactor =
-        insert(DeviceKind.main3, position: Vec2(origin.x, origin.y + 250))!;
-    final motor =
-        insert(
-          DeviceKind.motor,
-          position: Vec2(origin.x + 10, origin.y + 390),
-          rating: rating,
-        )!;
+    final breaker = _device(DeviceKind.threePoleBreaker, const Vec2(0, 120));
+    final contactor = _device(DeviceKind.main3, const Vec2(0, 250));
+    final motor = _device(
+      DeviceKind.motor,
+      const Vec2(10, 390),
+      rating: rating,
+    );
+    final markers = <ContinuationMarker>[];
+    final connections = <Wire>[];
+    void connect(
+      WireEndpoint from,
+      WireEndpoint to, {
+      List<Vec2> waypoints = const [],
+    }) {
+      connections.add(
+        Wire(id: newId('wire'), from: from, to: to, waypoints: waypoints),
+      );
+    }
+
     TerminalRef pin(Device device, String port) =>
         TerminalRef(deviceId: device.id, portId: port);
 
@@ -877,42 +803,30 @@ class _CommandBuilder {
     ]) {
       final supply = _marker(
         definitionFor(kind),
-        Vec2(worldPortPosition(breaker, input).x, origin.y + y),
+        Vec2(worldPortPosition(breaker, input).x, y.toDouble()),
         reuseLink: true,
       );
-      _connect(ContinuationRef(markerId: supply.id), pin(breaker, input));
-      _connect(pin(breaker, output), pin(contactor, input));
-      _connect(pin(contactor, output), pin(motor, phase));
+      markers.add(supply);
+      connect(ContinuationRef(markerId: supply.id), pin(breaker, input));
+      connect(pin(breaker, output), pin(contactor, input));
+      connect(pin(contactor, output), pin(motor, phase));
     }
     final earth = _marker(
       definitionFor(DeviceKind.earth),
-      Vec2(origin.x + 60, origin.y + 340),
+      const Vec2(60, 340),
       reuseLink: true,
     );
     final motorPe = worldPortPosition(motor, 'pe');
-    _connect(
+    connect(
       pin(motor, 'pe'),
       ContinuationRef(markerId: earth.id),
-      waypoints: [
-        Vec2(motorPe.x, origin.y + 320),
-        Vec2(earth.position.x, origin.y + 320),
-      ],
+      waypoints: [Vec2(motorPe.x, 320), Vec2(earth.position.x, 320)],
     );
-  }
-
-  void _connect(
-    WireEndpoint from,
-    WireEndpoint to, {
-    List<Vec2> waypoints = const [],
-  }) {
-    final wire = Wire(
-      id: _id('wire'),
-      from: from,
-      to: to,
-      waypoints: waypoints,
+    _place(
+      symbols: [breaker, contactor, motor],
+      markers: [...markers, earth],
+      connections: connections,
     );
-    commands.add(AddWire(sheet.id, wire));
-    wires.add(wire);
   }
 
   List<Device> get _selection {

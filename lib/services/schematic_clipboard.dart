@@ -281,14 +281,17 @@ List<EcadCommand> duplicateSchematicSelection(
     for (final c in source.corners) c.position.x,
   ];
   if (xs.isEmpty) return copy.commandsAt(copy.anchor + const Vec2(20, 20));
+  List<EcadCommand> commands(Vec2 delta) =>
+      copy.commandsAt(copy.anchor + delta);
   final offset = SchematicOccupancy(
     sheet,
     ProjectResolver(project),
   ).freeOffsetToRight(
-    copy.preview.pages.single.devices,
+    copy.preview,
     xs.reduce(math.max) - xs.reduce(math.min) + 160,
+    commands,
   );
-  return copy.commandsAt(copy.anchor + Vec2(offset, 0));
+  return commands(offset);
 }
 
 class _Selection {
@@ -679,25 +682,7 @@ class ClipboardPlacement {
     final delta = position - anchor;
     final commands = <EcadCommand>[
       ...dependencies,
-      for (final d in sheet.devices)
-        AddDevice(sheet.id, d.copyWith(position: d.position + delta)),
-      for (final m in sheet.continuations)
-        AddContinuationMarker(
-          sheet.id,
-          m.copyWith(position: m.position + delta),
-        ),
-      for (final c in sheet.corners)
-        AddConnectionCorner(sheet.id, c.copyWith(position: c.position + delta)),
-      if (sheet.graphics.isNotEmpty)
-        AddGraphics(sheet.id, [
-          for (final g in sheet.graphics)
-            g.copyWith(position: g.position + delta),
-        ]),
-      for (final w in sheet.wires)
-        AddWire(
-          sheet.id,
-          w.copyWith(waypoints: w.waypoints.map((p) => p + delta).toList()),
-        ),
+      ...insertSchematicObjects(sheet, delta),
     ];
     if (commands.length > ProjectLimits.maxCommands) {
       throw const FormatException(

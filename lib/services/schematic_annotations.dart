@@ -9,10 +9,11 @@ import 'export_fonts.dart';
 import 'report_layout.dart';
 
 class PortAnnotation {
-  const PortAnnotation(this.port, this.text, this.bounds);
+  const PortAnnotation(this.port, this.text, this.bounds, this.baselines);
   final ResolvedPort port;
   final String text;
   final Rect bounds;
+  final List<double> baselines;
 }
 
 Rect continuationBounds(ContinuationMarker marker) {
@@ -118,7 +119,10 @@ class SchematicLayout {
         occupied.insert(area, area);
       }
     }
-    final paper = schematicContent(resolver.project, sheet);
+    final paper =
+        identical(resolver.sheets[sheet.id], sheet)
+            ? schematicContent(resolver.project, sheet)
+            : Rect.largest;
     for (final device in devices.values) {
       ports[device.id] = _placePorts(resolver, device, occupied, paper);
     }
@@ -126,7 +130,8 @@ class SchematicLayout {
     for (final marker in markers.values) {
       final pages =
           index
-              .targets(sheetId: sheet.id, markerId: marker.id)
+              .occurrences(marker.linkId)
+              .where((t) => t.marker.id != marker.id)
               .map((t) => fullPageDesignation(t.sheet))
               .toSet()
               .toList()
@@ -178,7 +183,7 @@ class SchematicLayout {
         if (!terminal) ...[
           caption,
           if (component != null)
-            ...exportCaptionBounds(resolver, d, body, labels),
+            ..._exportCaptionBounds(resolver, d, body, labels),
         ],
         for (final r in refs) r.bounds,
       ].reduce((a, b) => a.expandToInclude(b));
@@ -233,11 +238,14 @@ Offset _placeText(
   Rect other,
 ) {
   Rect place() {
+    bool fits(Rect r) =>
+        r.left >= paper.left &&
+        r.right <= paper.right &&
+        r.top >= paper.top &&
+        r.bottom <= paper.bottom;
     final hits = occupied.query(area.inflate(1));
     if (hits.isEmpty) return area;
-    if (other.left >= paper.left &&
-        other.right <= paper.right &&
-        occupied.query(other.inflate(1)).isEmpty) {
+    if (fits(other) && occupied.query(other.inflate(1)).isEmpty) {
       return other;
     }
     Rect clear(bool up) {
@@ -490,7 +498,7 @@ Rect _textBounds(
   return bounds;
 }
 
-Iterable<Rect> exportCaptionBounds(
+Iterable<Rect> _exportCaptionBounds(
   ProjectResolver resolver,
   Device device,
   Rect body,
@@ -664,8 +672,9 @@ List<PortAnnotation> _placePorts(
       port.signal,
     ].where((s) => s.isNotEmpty).join(' · ');
     final painter = reportTextPainter(label, 9)..layout(maxWidth: 180);
+    final metrics = painter.computeLineMetrics();
     final lines = [
-      for (final line in painter.computeLineMetrics())
+      for (final line in metrics)
         painter.getLineBoundary(
           painter.getPositionForOffset(
             Offset(0, line.baseline - line.ascent / 2),
@@ -675,7 +684,7 @@ List<PortAnnotation> _placePorts(
     final wrapped = lines
         .map((line) => label.substring(line.start, line.end).trim())
         .join('\n');
-    final width = painter.width + 4;
+    final width = painter.width;
     final height = painter.height + 2;
     painter.dispose();
     final p = port.geometry.point;
@@ -699,7 +708,12 @@ List<PortAnnotation> _placePorts(
             ? rect.translate(-width - 8, 0)
             : rect.translate(0, height + 6);
     final offset = _placeText(occupied, paper, rect, other);
-    result.add(PortAnnotation(port, wrapped, rect.shift(offset)));
+    final bounds = rect.shift(offset);
+    result.add(
+      PortAnnotation(port, wrapped, bounds, [
+        for (final line in metrics) bounds.top + 1 + line.baseline,
+      ]),
+    );
   }
   return List.unmodifiable(result);
 }

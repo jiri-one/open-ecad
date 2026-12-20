@@ -113,9 +113,9 @@ void main() {
         ).allMatches(svg);
         expect(
           match.any(
-            (m) => pin.bounds.contains(
-              Offset(double.parse(m[1]!), double.parse(m[2]!)),
-            ),
+            (m) =>
+                (double.parse(m[1]!) - pin.bounds.left).abs() < .000001 &&
+                (double.parse(m[2]!) - pin.baselines.single).abs() < .000001,
           ),
           isTrue,
         );
@@ -266,7 +266,7 @@ void main() {
     );
     expect(caption.overlaps(body), isFalse);
     final occupancy = SchematicOccupancy(app.sheet, app.resolver);
-    expect(occupancy.blocksInsertion(DeviceKind.terminal, body), isTrue);
+    expect(occupancy.blocksInsertion(body), isTrue);
     app.placeTerminal(position);
     expect(app.project, same(original));
     expect(app.status, occupiedMessage);

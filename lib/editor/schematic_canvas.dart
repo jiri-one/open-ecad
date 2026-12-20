@@ -1004,10 +1004,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
         widget.placingKind != null) {
       final kind = widget.placingKind!;
       final position = _snap(world);
-      if (_scene.occupancy.blocksInsertion(
-        kind,
-        placementBounds(kind, position),
-      )) {
+      if (_scene.occupancy.blocksInsertion(placementBounds(kind, position))) {
         widget.onPlacementError?.call(occupiedMessage);
       } else {
         _pointerWorld = null;
@@ -2264,7 +2261,7 @@ class _SchematicPainter extends CustomPainter {
         pointerWorld!.dy,
       ).snapped(SchematicCanvas.gridSpacing);
       final body = placementBounds(placingKind!, snapped);
-      final blocked = scene.occupancy.blocksInsertion(placingKind!, body);
+      final blocked = scene.occupancy.blocksInsertion(body);
       final box = body.inflate(2);
       final color = blocked ? const Color(0xffcf3939) : palette.selection;
       _drawDashedPath(
@@ -2618,7 +2615,7 @@ class _SchematicPainter extends CustomPainter {
         canvas,
         annotation.text,
         annotation.bounds.topLeft +
-            const Offset(2, 1) +
+            const Offset(0, 1) +
             position -
             _offset(device.position),
         color: palette.ink,

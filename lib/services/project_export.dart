@@ -352,7 +352,7 @@ class ProjectExportService {
       final lines = label.text.split('\n');
       for (var i = 0; i < lines.length; i++) {
         buffer.writeln(
-          '<text x="${_n(r.left + 2)}" y="${_n(r.top + 9.5 + i * 11.25)}" font-size="9" fill="#26374d">${_xml(lines[i])}</text>',
+          '<text x="${_n(r.left)}" y="${_n(label.baselines[i])}" font-size="9" fill="#26374d">${_xml(lines[i])}</text>',
         );
       }
     }

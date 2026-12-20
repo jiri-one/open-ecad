@@ -1372,14 +1372,18 @@ class EditorController extends ChangeNotifier {
                   ],
                 ),
               );
-      final free = SchematicOccupancy(
-        sheet,
-        current,
-      ).freeOccurrencePosition(device);
+      Vec2? free;
+      try {
+        free = SchematicOccupancy(
+          sheet,
+          current,
+        ).freeOccurrencePosition(device);
+      } on EcadException catch (error) {
+        reportStatus(diagnosticCodeText(error.code, error.message));
+        return false;
+      }
       if (free == null) {
-        status =
-            'Na listu není dost volného místa. Přesuňte zobrazení nebo přidejte list.';
-        notifyListeners();
+        reportStatus(noSpaceMessage);
         return false;
       }
       device = device.copyWith(position: free);

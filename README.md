@@ -287,7 +287,16 @@ rozpracovaném tažení se listy klávesnicí nepřepínají.
 
 Najetí na přístroj ve schématu nebo výstavbě zobrazí informační bublinu
 s označením, popisem a dostupnými údaji artiklu. Při kreslení a tažení se
-bublina skryje. Vložení spojovacího rohu do existujícího ručního vodiče
+bublina skryje. Editor hlídá místo pro značky, čísla vývodů, popisky i vodiče.
+Když se prodlouží popis nebo přibude odkaz na jiný list, popisky se přemístí
+tak, aby nezakrývaly sousední značky. Asistent při automatickém vkládání
+hledá volné místo, kde zůstanou zachované i automatické spoje.
+
+**Ctrl/Cmd + D** duplikuje výběr včetně spojovacích rohů a vnitřních spojů.
+Obsah systémové schránky zůstane zachovaný. Celou kopii vrátíte jediným
+krokem zpět.
+
+Vložení spojovacího rohu do existujícího ručního vodiče
 přeruší původní průchozí spoj a zachová pouze návaznosti ve směrech ramen
 rohu. Vložení i přepojení se vrací společně jedním krokem undo.
 
