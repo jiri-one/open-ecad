@@ -176,10 +176,13 @@ the preview adjusts the bends as the move would.
 
 Wires leave pins along their outward axes and turn at right angles. Routing
 assumes 90° rotations. The editor checks the whole route, including both ends.
-It does not find a detour around other devices. If a new wire fails with
-`no_route`, move a device or choose different bends. If a move blocks an
-existing manual wire, it stays connected. A red line and an exclamation mark
-show the conflict in the schematic, SVG and PDF.
+It does not find a detour around other devices.
+
+If the editor cannot route a new wire, the status message starts with
+“Pro vodič nelze najít volnou trasu.” The command-line tool reports `no_route`.
+Move a device or choose different bends. If a move blocks an existing manual
+wire, it stays connected. A red line and an exclamation mark show the conflict
+in the schematic, SVG and PDF.
 
 ### Inserting a device into a wire
 

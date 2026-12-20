@@ -178,10 +178,13 @@ při dokončení přesunu.
 
 Vodiče vycházejí z vývodů směrem ven a lomí se v pravém úhlu. Trasování počítá
 s otáčením po 90°. Editor kontroluje celou trasu včetně obou výjezdů.
-Obchvat kolem dalších přístrojů automaticky nehledá. Když nový spoj odmítne
-s kódem `no_route`, posuňte přístroj nebo veďte vodič přes jiné lomové body.
-Zablokovaný ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF
-ho poznáte podle červené čáry a vykřičníku v místě problému.
+Obchvat kolem dalších přístrojů automaticky nehledá.
+
+Když editor nenajde trasu pro nový vodič, hlášení ve stavovém řádku začíná
+větou „Pro vodič nelze najít volnou trasu.“ Na příkazové řádce se zobrazí kód
+`no_route`. Posuňte přístroj nebo veďte vodič přes jiné lomové body. Zablokovaný
+ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF ho poznáte
+podle červené čáry a vykřičníku v místě problému.
 
 ### Vložení přístroje do vodiče
 
