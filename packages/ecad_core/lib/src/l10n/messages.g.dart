@@ -88,12 +88,10 @@ abstract final class Msg {
       CoreText._('continuationLabelAlreadyBelongsToAnotherGroup', {
         'name': name,
       });
-  static const severalWiresMeetHerePlaceTheCorner = CoreText._(
-    'severalWiresMeetHerePlaceTheCorner',
-  );
-  static const theCornerArmDoesNotFitBefore = CoreText._(
-    'theCornerArmDoesNotFitBefore',
-  );
+  static CoreText severalWiresMeetHerePlaceTheCorner(double x, double y) =>
+      CoreText._('severalWiresMeetHerePlaceTheCorner', {'x': x, 'y': y});
+  static CoreText theCornerArmDoesNotFitBefore(double x, double y) =>
+      CoreText._('theCornerArmDoesNotFitBefore', {'x': x, 'y': y});
   static const exampleOneComponentMultipleViews = CoreText._(
     'exampleOneComponentMultipleViews',
   );
@@ -401,7 +399,8 @@ abstract final class Msg {
       CoreText._('integerExpected', {'key': key, 'max': max});
   static CoreText listExpected(String key, int max) =>
       CoreText._('listExpected', {'key': key, 'max': max});
-  static const noRoute = CoreText._('noRoute');
+  static CoreText noRoute(double x, double y) =>
+      CoreText._('noRoute', {'x': x, 'y': y});
   static const no = CoreText._('no');
   static const designation = CoreText._('designation');
   static const formContentBoundsMustBePositiveAnd = CoreText._(
@@ -418,18 +417,24 @@ abstract final class Msg {
     'mustBeNonnegativeAndFinite',
   );
   static const mustBePositiveAndFinite = CoreText._('mustBePositiveAndFinite');
-  static const severalTerminalsShareThisPointChooseAnother = CoreText._(
-    'severalTerminalsShareThisPointChooseAnother',
-  );
+  static CoreText severalTerminalsShareThisPointChooseAnother(
+    double x,
+    double y,
+  ) => CoreText._('severalTerminalsShareThisPointChooseAnother', {
+    'x': x,
+    'y': y,
+  });
   static const thisEditWouldMergeSeparateNetsConnect = CoreText._(
     'thisEditWouldMergeSeparateNetsConnect',
   );
   static const thisEditWouldBreakAnExistingConnection = CoreText._(
     'thisEditWouldBreakAnExistingConnection',
   );
-  static const aConnectionCornerAlreadyOccupiesThisPoint = CoreText._(
-    'aConnectionCornerAlreadyOccupiesThisPoint',
-  );
+  static CoreText aConnectionCornerAlreadyOccupiesThisPoint(
+    double x,
+    double y,
+  ) =>
+      CoreText._('aConnectionCornerAlreadyOccupiesThisPoint', {'x': x, 'y': y});
   static CoreText aWireAlreadyConnectsTheseTerminalsOn(String number) =>
       CoreText._('aWireAlreadyConnectsTheseTerminalsOn', {'number': number});
   static CoreText symbolsAndOverlapOnSheet(
@@ -662,9 +667,15 @@ abstract final class Msg {
   );
   static CoreText blockedWire(String wireId, double x, double y) =>
       CoreText._('blockedWire', {'wireId': wireId, 'x': x, 'y': y});
-  static const theCurrentRouteBypassesRetainedManualAnchors = CoreText._(
-    'theCurrentRouteBypassesRetainedManualAnchors',
-  );
+  static CoreText theCurrentRouteBypassesRetainedManualAnchors(
+    String wireId,
+    double x,
+    double y,
+  ) => CoreText._('theCurrentRouteBypassesRetainedManualAnchors', {
+    'wireId': wireId,
+    'x': x,
+    'y': y,
+  });
   static const aTerminalHasMultipleWiringOccurrences = CoreText._(
     'aTerminalHasMultipleWiringOccurrences',
   );
@@ -944,9 +955,9 @@ const _messages = {
     'continuationLabelAlreadyBelongsToAnotherGroup':
         "Název pokračování „{name}“ už patří jiné skupině.",
     'severalWiresMeetHerePlaceTheCorner':
-        "V tomto bodě je více vodičů. Vložte roh na jediný vodič.",
+        "V tomto bodě je více vodičů (x = {x}, y = {y}). Vložte roh na jediný vodič.",
     'theCornerArmDoesNotFitBefore':
-        "Rameno rohu se nevejde před další konec nebo zalomení vodiče.",
+        "V bodě (x = {x}, y = {y}) se rameno rohu nevejde před další konec nebo zalomení vodiče.",
     'exampleOneComponentMultipleViews': "Ukázka · jeden kus, více zobrazení",
     'fictionalEditingExampleUnsuitableForConstruction':
         "Syntetická ukázka editace; nejde o realizační dokumentaci.",
@@ -1133,7 +1144,7 @@ const _messages = {
     'integerExpected': "Položka {key} musí být celé číslo od 0 do {max}.",
     'listExpected': "Položka {key} musí být seznam s nejvýše {max} položkami.",
     'noRoute':
-        "Pro vodič nelze najít volnou trasu. Posuňte přístroj nebo upravte lomové body.",
+        "Pro vodič nelze najít volnou trasu. Posuňte přístroj nebo upravte lomové body v okolí bodu (x = {x}, y = {y}).",
     'no': "Č.",
     'designation': "Označení",
     'formContentBoundsMustBePositiveAnd':
@@ -1144,13 +1155,13 @@ const _messages = {
     'mustBeNonnegativeAndFinite': "Hodnota musí být nezáporná a konečná.",
     'mustBePositiveAndFinite': "Hodnota musí být kladná a konečná.",
     'severalTerminalsShareThisPointChooseAnother':
-        "V tomto bodě je více vývodů. Zvolte jiný vývod.",
+        "V bodě (x = {x}, y = {y}) je více vývodů. Zvolte jiný vývod.",
     'thisEditWouldMergeSeparateNetsConnect':
         "Úprava by propojila oddělené sítě. Propojte vývody výslovně vodičem.",
     'thisEditWouldBreakAnExistingConnection':
         "Úprava by přerušila stávající spojení. Zachovejte je vodičem nebo nejprve odpojte vývody.",
     'aConnectionCornerAlreadyOccupiesThisPoint':
-        "V tomto bodě už je spojovací roh.",
+        "V bodě (x = {x}, y = {y}) už je spojovací roh.",
     'aWireAlreadyConnectsTheseTerminalsOn':
         "Tyto vývody na listu {number} již spojuje vodič.",
     'symbolsAndOverlapOnSheet':
@@ -1290,9 +1301,9 @@ const _messages = {
     'componentOutlinesOverlapOnThisSurface':
         "Obrysy komponent se na této ploše překrývají.",
     'blockedWire':
-        "Vodič {wireId} v bodě ({x}, {y}) nemá volnou trasu. Posuňte přístroj nebo upravte lomové body.",
+        "Vodič {wireId} v bodě (x = {x}, y = {y}) nemá volnou trasu. Posuňte přístroj nebo upravte lomové body.",
     'theCurrentRouteBypassesRetainedManualAnchors':
-        "Současná trasa obchází uložené ruční lomové body.",
+        "Trasa vodiče {wireId} obchází uložený lomový bod (x = {x}, y = {y}).",
     'aTerminalHasMultipleWiringOccurrences':
         "Vývod má více zapojovacích zobrazení.",
     'terminalIsUnconnected': "Vývod {label} není připojen vodičem.",
@@ -1520,9 +1531,9 @@ const _messages = {
     'continuationLabelAlreadyBelongsToAnotherGroup':
         "Continuation label \"{name}\" already belongs to another group.",
     'severalWiresMeetHerePlaceTheCorner':
-        "Several wires meet here. Place the corner on a single wire.",
+        "Several wires meet here (x = {x}, y = {y}). Place the corner on a single wire.",
     'theCornerArmDoesNotFitBefore':
-        "The corner arm does not fit before the next endpoint or bend.",
+        "There is not enough room for the corner arm at (x = {x}, y = {y}) before the next endpoint or bend.",
     'exampleOneComponentMultipleViews':
         "Example · one component, multiple views",
     'fictionalEditingExampleUnsuitableForConstruction':
@@ -1712,7 +1723,7 @@ const _messages = {
     'integerExpected': "{key} must be an integer between 0 and {max}.",
     'listExpected': "{key} must be a list of at most {max} items.",
     'noRoute':
-        "No clear route for the wire. Move the device or adjust the waypoints.",
+        "No clear route for the wire. Move the device or adjust the waypoints near (x = {x}, y = {y}).",
     'no': "No.",
     'designation': "Designation",
     'formContentBoundsMustBePositiveAnd':
@@ -1723,13 +1734,13 @@ const _messages = {
     'mustBeNonnegativeAndFinite': "Must be nonnegative and finite.",
     'mustBePositiveAndFinite': "Must be positive and finite.",
     'severalTerminalsShareThisPointChooseAnother':
-        "Several terminals share this point. Choose another terminal.",
+        "Several terminals share the point (x = {x}, y = {y}). Choose another terminal.",
     'thisEditWouldMergeSeparateNetsConnect':
         "This edit would merge separate nets. Connect the terminals explicitly with a wire.",
     'thisEditWouldBreakAnExistingConnection':
         "This edit would break an existing connection. Keep it wired or disconnect the terminals first.",
     'aConnectionCornerAlreadyOccupiesThisPoint':
-        "A connection corner already occupies this point.",
+        "A connection corner already occupies the point (x = {x}, y = {y}).",
     'aWireAlreadyConnectsTheseTerminalsOn':
         "A wire already connects these terminals on sheet {number}.",
     'symbolsAndOverlapOnSheet':
@@ -1866,9 +1877,9 @@ const _messages = {
     'componentOutlinesOverlapOnThisSurface':
         "Component outlines overlap on this surface.",
     'blockedWire':
-        "Wire {wireId} has no clear route at ({x}, {y}). Move the device or adjust the waypoints.",
+        "Wire {wireId} has no clear route at (x = {x}, y = {y}). Move the device or adjust the waypoints.",
     'theCurrentRouteBypassesRetainedManualAnchors':
-        "The current route bypasses retained manual anchors.",
+        "Wire {wireId} bypasses the saved waypoint at (x = {x}, y = {y}).",
     'aTerminalHasMultipleWiringOccurrences':
         "A terminal has multiple wiring occurrences.",
     'terminalIsUnconnected': "Terminal {label} is unconnected.",

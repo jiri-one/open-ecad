@@ -240,8 +240,8 @@ Wire? _cutTarget(
     if (!_atEnd(path, position) && _branches(path, position) == null) continue;
     if (hit != null) {
       if (deferCrossings) return null;
-      throw const EcadException(
-        Msg.severalWiresMeetHerePlaceTheCorner,
+      throw EcadException(
+        Msg.severalWiresMeetHerePlaceTheCorner(position.x, position.y),
         code: 'ambiguous_corner',
       );
     }
@@ -320,8 +320,8 @@ List<Wire> insertCornerIntoWires(
     if (distance + _tolerance < ConnectionCorner.armLength ||
         (branch.length > 1 &&
             distance <= ConnectionCorner.armLength + WireRouter.tolerance)) {
-      throw const EcadException(
-        Msg.theCornerArmDoesNotFitBefore,
+      throw EcadException(
+        Msg.theCornerArmDoesNotFitBefore(corner.position.x, corner.position.y),
         code: 'corner_clearance',
       );
     }

@@ -381,4 +381,7 @@ class SheetRouting {
       _obstacles.obstruction(a, b, _bounds(a, b), from, to);
 }
 
-const noRoute = EcadException(Msg.noRoute, code: 'no_route');
+const noRouteCode = 'no_route';
+
+EcadException noRouteAt(Vec2 point) =>
+    EcadException(Msg.noRoute(point.x, point.y), code: noRouteCode);

@@ -110,8 +110,28 @@
       }
     }
   },
-  "severalWiresMeetHerePlaceTheCorner": "Several wires meet here. Place the corner on a single wire.",
-  "theCornerArmDoesNotFitBefore": "The corner arm does not fit before the next endpoint or bend.",
+  "severalWiresMeetHerePlaceTheCorner": "Several wires meet here (x = {x}, y = {y}). Place the corner on a single wire.",
+  "@severalWiresMeetHerePlaceTheCorner": {
+    "placeholders": {
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      }
+    }
+  },
+  "theCornerArmDoesNotFitBefore": "There is not enough room for the corner arm at (x = {x}, y = {y}) before the next endpoint or bend.",
+  "@theCornerArmDoesNotFitBefore": {
+    "placeholders": {
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      }
+    }
+  },
   "exampleOneComponentMultipleViews": "Example · one component, multiple views",
   "fictionalEditingExampleUnsuitableForConstruction": "Fictional editing example. Unsuitable for construction.",
   "sampleRelay": "Sample relay",
@@ -535,7 +555,17 @@
       }
     }
   },
-  "noRoute": "No clear route for the wire. Move the device or adjust the waypoints.",
+  "noRoute": "No clear route for the wire. Move the device or adjust the waypoints near (x = {x}, y = {y}).",
+  "@noRoute": {
+    "placeholders": {
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      }
+    }
+  },
   "no": "No.",
   "designation": "Designation",
   "formContentBoundsMustBePositiveAnd": "Form content bounds must be positive and finite.",
@@ -544,10 +574,30 @@
   "mustExceedTheCircleRadius": "Must exceed the circle radius.",
   "mustBeNonnegativeAndFinite": "Must be nonnegative and finite.",
   "mustBePositiveAndFinite": "Must be positive and finite.",
-  "severalTerminalsShareThisPointChooseAnother": "Several terminals share this point. Choose another terminal.",
+  "severalTerminalsShareThisPointChooseAnother": "Several terminals share the point (x = {x}, y = {y}). Choose another terminal.",
+  "@severalTerminalsShareThisPointChooseAnother": {
+    "placeholders": {
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      }
+    }
+  },
   "thisEditWouldMergeSeparateNetsConnect": "This edit would merge separate nets. Connect the terminals explicitly with a wire.",
   "thisEditWouldBreakAnExistingConnection": "This edit would break an existing connection. Keep it wired or disconnect the terminals first.",
-  "aConnectionCornerAlreadyOccupiesThisPoint": "A connection corner already occupies this point.",
+  "aConnectionCornerAlreadyOccupiesThisPoint": "A connection corner already occupies the point (x = {x}, y = {y}).",
+  "@aConnectionCornerAlreadyOccupiesThisPoint": {
+    "placeholders": {
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      }
+    }
+  },
   "aWireAlreadyConnectsTheseTerminalsOn": "A wire already connects these terminals on sheet {number}.",
   "@aWireAlreadyConnectsTheseTerminalsOn": {
     "placeholders": {
@@ -704,7 +754,7 @@
   "aPlacedComponentRequiresWidthAndHeight": "A placed component requires width and height in mm.",
   "componentOutlineExceedsTheMountingSurface": "Component outline exceeds the mounting surface.",
   "componentOutlinesOverlapOnThisSurface": "Component outlines overlap on this surface.",
-  "blockedWire": "Wire {wireId} has no clear route at ({x}, {y}). Move the device or adjust the waypoints.",
+  "blockedWire": "Wire {wireId} has no clear route at (x = {x}, y = {y}). Move the device or adjust the waypoints.",
   "@blockedWire": {
     "placeholders": {
       "wireId": {
@@ -718,7 +768,20 @@
       }
     }
   },
-  "theCurrentRouteBypassesRetainedManualAnchors": "The current route bypasses retained manual anchors.",
+  "theCurrentRouteBypassesRetainedManualAnchors": "Wire {wireId} bypasses the saved waypoint at (x = {x}, y = {y}).",
+  "@theCurrentRouteBypassesRetainedManualAnchors": {
+    "placeholders": {
+      "wireId": {
+        "type": "String"
+      },
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      }
+    }
+  },
   "aTerminalHasMultipleWiringOccurrences": "A terminal has multiple wiring occurrences.",
   "terminalIsUnconnected": "Terminal {label} is unconnected.",
   "@terminalIsUnconnected": {

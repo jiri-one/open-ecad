@@ -59,14 +59,16 @@ void _checkRoutes(Sheet? previous, Sheet sheet, CornerCut? cut) {
     if (original != null && _sameEnds(original, wire)) continue;
     // A cut arm can end exactly on the port it retains.
     final branch = cut?.branches.contains(wire) ?? false;
-    if (routing.ambiguous(wire.from, except: branch ? wire.to : null) ||
-        routing.ambiguous(wire.to, except: branch ? wire.from : null)) {
-      throw const EcadException(
-        Msg.severalTerminalsShareThisPointChooseAnother,
-        code: 'ambiguous_port',
-      );
+    for (final (end, other) in [(wire.from, wire.to), (wire.to, wire.from)]) {
+      if (routing.ambiguous(end, except: branch ? other : null)) {
+        final point = routing.ports[end]!.point;
+        throw EcadException(
+          Msg.severalTerminalsShareThisPointChooseAnother(point.x, point.y),
+          code: 'ambiguous_port',
+        );
+      }
     }
-    if (routing.route(wire).conflict != null) throw noRoute;
+    if (routing.route(wire).conflict case final point?) throw noRouteAt(point);
   }
 }
 
@@ -257,8 +259,11 @@ void _checkCorners(Sheet? previous, Sheet sheet) {
   for (final corner in sheet.corners) {
     final other = positions[corner.position];
     if (other != null && (old[other] == null || old[other] != old[corner.id])) {
-      throw const EcadException(
-        Msg.aConnectionCornerAlreadyOccupiesThisPoint,
+      throw EcadException(
+        Msg.aConnectionCornerAlreadyOccupiesThisPoint(
+          corner.position.x,
+          corner.position.y,
+        ),
         code: 'corner_overlap',
       );
     }

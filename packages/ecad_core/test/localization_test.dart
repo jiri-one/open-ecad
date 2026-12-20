@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'support.dart' show terminalProject;
+
 void main() {
   test('each device and category has its own entry in every catalogue', () {
     for (final language in Languages.supported) {
@@ -139,6 +141,77 @@ void main() {
       definitionFor(DeviceKind.ol3).labelFor('cs'),
       'Třípólové tepelné nadproudové relé',
     );
+  });
+
+  test('routing failures keep numeric coordinates in both languages', () {
+    final language = Languages.current;
+    addTearDown(() => Languages.current = language);
+    const a = TerminalRef(deviceId: 'a', portId: 'bottom');
+    const b = TerminalRef(deviceId: 'b', portId: 'top');
+    const via = [Vec2(100, 200), Vec2(200.5, 200), Vec2(300, 200)];
+    const positions = {
+      'a': Vec2(100, 100),
+      'b': Vec2(300, 300),
+      'block': Vec2(200.5, 200),
+    };
+    final command = Connect('sheet', from: a, to: b, via: via, wireId: 'W1');
+    final stored = terminalProject(positions, wires: [command.wire]);
+    final warning = validateProject(
+      stored,
+    ).singleWhere((d) => d.code == 'no_route');
+    expect(warning.parameters, {'wireId': 'W1', 'x': 200.5, 'y': 200.0});
+    final shared = terminalProject(const {
+      'a': Vec2(100, 100),
+      'other': Vec2(100, 120),
+      'b': Vec2(300, 300),
+    });
+    for (final (language, noRoute, ambiguous, x) in [
+      ('cs', 'Pro vodič nelze najít volnou trasu.', 'více vývodů', 'x = 200,5'),
+      ('en', 'No clear route for the wire.', 'Several terminals', 'x = 200.5'),
+    ]) {
+      Languages.current = language;
+      final data = warning.toJson();
+      expect(data['message'], contains(x));
+      expect(
+        data['message'],
+        contains(language == 'cs' ? 'Vodič W1' : 'Wire W1'),
+      );
+      expect(data['parameters'], warning.parameters);
+      expect(data['position'], via[1].toJson());
+      expect(
+        () => ProjectEngine(terminalProject(positions)).execute([command]),
+        throwsA(
+          isA<EcadException>()
+              .having((e) => e.code, 'code', 'no_route')
+              .having((e) => e.parameters, 'coordinates', {
+                'x': 200.5,
+                'y': 200.0,
+              })
+              .having((e) => e.message, 'message', startsWith(noRoute))
+              .having(
+                (e) => e.toJson()['message'],
+                'localized point',
+                contains(x),
+              ),
+        ),
+      );
+      for (final (from, to) in [(a, b), (b, a)]) {
+        expect(
+          () => ProjectEngine(
+            shared,
+          ).execute([Connect('sheet', from: from, to: to)]),
+          throwsA(
+            isA<EcadException>()
+                .having((e) => e.code, 'code', 'ambiguous_port')
+                .having((e) => e.parameters, 'coordinates', {
+                  'x': 100.0,
+                  'y': 110.0,
+                })
+                .having((e) => e.message, 'message', contains(ambiguous)),
+          ),
+        );
+      }
+    }
   });
 
   test('diagnostics retain typed values and do not cache translated text', () {

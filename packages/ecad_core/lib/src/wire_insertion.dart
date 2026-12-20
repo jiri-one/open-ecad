@@ -57,7 +57,7 @@ class WireInsertion {
     required RouteBox bounds,
   }) sync* {
     final route = _routing.route(wire);
-    if (route.conflict != null) throw noRoute;
+    if (route.conflict case final point?) throw noRouteAt(point);
     final path = route.points;
     final runs = [for (var i = 1; i < path.length; i++) (path[i - 1], path[i])]
       ..sort((a, b) => b.$1.distanceTo(b.$2).compareTo(a.$1.distanceTo(a.$2)));
@@ -177,7 +177,7 @@ class WireInsertion {
           (c) => WireRouter.onSegment(a.point, b.point, c.position),
         ))
       throw _occupied;
-    if (route.conflict != null) throw noRoute;
+    if (route.conflict case final point?) throw noRouteAt(point);
     final body = WireRouter.body(device);
     for (final wire in _wires) {
       final path = _routing.route(wire).points;
@@ -220,7 +220,7 @@ class WireInsertion {
       );
       for (final branch in [first, second]) {
         final next = SheetRouting(result).route(branch);
-        if (next.conflict != null) throw noRoute;
+        if (next.conflict case final point?) throw noRouteAt(point);
       }
     }
 
@@ -274,6 +274,6 @@ class WireInsertion {
     final side = i < cut.segment ? before : after;
     if (i < path.length - 1 && side.lastOrNull != end) side.add(end);
   }
-  if (next != via.length) throw noRoute;
+  if (next != via.length) throw noRouteAt(via[next]);
   return (before, after);
 }

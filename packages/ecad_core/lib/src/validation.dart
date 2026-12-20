@@ -954,7 +954,7 @@ class _Validation {
         final route = routing.route(wire);
         if (route.conflict case final point?) {
           add(
-            noRoute.code,
+            noRouteCode,
             Msg.blockedWire(wire.id, point.x, point.y),
             warning: true,
             sheetId: sheet.id,
@@ -962,10 +962,14 @@ class _Validation {
             position: point,
           );
         }
-        if (route.missedWaypoint != null) {
+        if (route.missedWaypoint case final missed?) {
           add(
             'wire_waypoints_bypassed',
-            Msg.theCurrentRouteBypassesRetainedManualAnchors,
+            Msg.theCurrentRouteBypassesRetainedManualAnchors(
+              wire.id,
+              missed.x,
+              missed.y,
+            ),
             warning: true,
             sheetId: sheet.id,
             wireId: wire.id,

@@ -22,11 +22,14 @@ void main() {
   });
   tearDown(() => directory.delete(recursive: true));
 
-  Future<ProcessResult> run(List<String> args) => Process.run(
-    Platform.resolvedExecutable,
-    ['run', 'bin/open_ecad.dart', '--lang', 'en', ...args],
-    workingDirectory: Directory.current.path,
-  );
+  Future<ProcessResult> run(List<String> args, {String language = 'en'}) =>
+      Process.run(Platform.resolvedExecutable, [
+        'run',
+        'bin/open_ecad.dart',
+        '--lang',
+        language,
+        ...args,
+      ], workingDirectory: Directory.current.path);
 
   test(
     'sample and validate produce machine-readable portable projects',
@@ -125,6 +128,47 @@ void main() {
         expect(result.exitCode, 2);
         expect(result.stderr, startsWith('$code: '));
         expect(await projectFile.readAsString(), original);
+      }
+    },
+  );
+
+  test(
+    'CLI localizes a blocked route without rewriting its coordinates',
+    () async {
+      final project = terminalProject(
+        const {
+          'a': Vec2(100, 100),
+          'b': Vec2(300, 300),
+          'block': Vec2(200.5, 200),
+        },
+        wires: [
+          Wire(
+            id: 'W1',
+            from: const TerminalRef(deviceId: 'a', portId: 'bottom'),
+            to: const TerminalRef(deviceId: 'b', portId: 'top'),
+            waypoints: const [Vec2(100, 200), Vec2(200.5, 200), Vec2(300, 200)],
+          ),
+        ],
+      );
+      await projectFile.writeAsString(jsonEncode(project));
+      for (final (language, text) in [
+        ('cs', 'Vodič W1 v bodě (x = 200,5, y = 200,0) nemá volnou trasu.'),
+        ('en', 'Wire W1 has no clear route at (x = 200.5, y = 200.0).'),
+      ]) {
+        final result = await run([
+          'validate',
+          projectFile.path,
+          '--json',
+        ], language: language);
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+        final data =
+            jsonDecode(result.stdout as String) as Map<String, dynamic>;
+        final issue = (data['diagnostics'] as List)
+            .cast<Map<String, dynamic>>()
+            .singleWhere((d) => d['code'] == 'no_route');
+        expect(issue['message'], startsWith(text));
+        expect(issue['messageKey'], 'blockedWire');
+        expect(issue['parameters'], {'wireId': 'W1', 'x': 200.5, 'y': 200});
       }
     },
   );
