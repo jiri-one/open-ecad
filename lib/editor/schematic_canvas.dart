@@ -917,21 +917,28 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     return result;
   }
 
-  Set<String> _wiresAt(Offset point) {
+  ({Set<String> ids, bool warning}) _wiresAt(Offset point) {
     final tolerance = 7 / _zoom;
     final hits = _Nearest<String>(tolerance);
+    var warning = false;
     final candidates = _scene.index.query(
       Rect.fromCircle(center: point, radius: tolerance),
     );
     for (final key in candidates) {
       if (!key.startsWith('w:')) continue;
       final id = key.substring(2);
+      if (_scene.conflicts[id] case final conflict?) {
+        if ((_offset(conflict) - point).distance <= _warningRadius) {
+          hits.add(id, 0);
+          warning = true;
+        }
+      }
       final points = _scene.wirePoints[id]!;
       for (var i = 1; i < points.length; i++) {
         hits.add(id, distanceToSegment(point, points[i - 1], points[i]));
       }
     }
-    return hits.items;
+    return (ids: hits.items, warning: warning);
   }
 
   String? _graphicAt(Offset point) {
@@ -1072,7 +1079,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
 
     if (!widget.readOnly && widget.mode == CanvasMode.wire) {
       final hits = _portsAt(world);
-      if (hits.length > 1 || (hits.isEmpty && _wiresAt(world).length > 1)) {
+      if (hits.length > 1 || (hits.isEmpty && _wiresAt(world).ids.length > 1)) {
         setState(_cancelGesture);
         widget.onPlacementError?.call(
           hits.isEmpty
@@ -1124,9 +1131,12 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       return;
     }
 
-    final wires = _wiresAt(world);
+    final hits = _wiresAt(world);
+    final wires = hits.ids;
     final deviceId =
-        _deviceAt(world) ?? (wires.isEmpty ? _graphicAt(world) : null);
+        hits.warning
+            ? null
+            : _deviceAt(world) ?? (wires.isEmpty ? _graphicAt(world) : null);
     if (deviceId != null) {
       if (!widget.readOnly &&
           widget.mode == CanvasMode.select &&
@@ -1406,15 +1416,14 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
             ? _referenceAt(world)
             : null;
     final continuationLink = _canInteract ? _continuationLinkAt(world) : null;
-    final device = _deviceAt(world) ?? _graphicAt(world);
+    final hits = reference == null && hoverAllowed ? _wiresAt(world) : null;
+    final device =
+        hits?.warning == true ? null : _deviceAt(world) ?? _graphicAt(world);
     final infoDevice =
         reference == null && hoverAllowed && _scene.devices.containsKey(device)
             ? device
             : null;
-    final wire =
-        reference == null && hoverAllowed && infoDevice == null
-            ? _wiresAt(world).singleOrNull
-            : null;
+    final wire = infoDevice == null ? hits?.ids.singleOrNull : null;
     final hoverLocal =
         wire != null || infoDevice != null ? event.localPosition : null;
     final port =
@@ -1845,6 +1854,8 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
   }
 }
 
+const _warningRadius = 7.0;
+
 class _Nearest<T> {
   _Nearest(this.distance);
 
@@ -1939,6 +1950,7 @@ class _Scene {
             rect.expandToInclude(Rect.fromCircle(center: point, radius: 1)),
       );
       if (route.conflict case final point?) {
+        conflicts[wire.id] = point;
         bounds = bounds.expandToInclude(
           Rect.fromCircle(center: _offset(point), radius: 1),
         );
@@ -2000,6 +2012,7 @@ class _Scene {
   final Map<String, Wire> wires = {};
   final Map<String, Rect> deviceBounds = {};
   final Map<String, List<Offset>> wirePoints = {};
+  final Map<String, Vec2> conflicts = {};
   final SpatialIndex<String> index = SpatialIndex();
 
   void dispose() {
@@ -2189,7 +2202,7 @@ class _SchematicPainter extends CustomPainter {
         canvas,
         scene.wirePoints[id]!,
         id == selectedWire || id == insertionWire,
-        conflict: SheetRouting(scene.sheet).route(scene.wires[id]!).conflict,
+        conflict: scene.conflicts[id],
       );
     }
     if (move case final preview?) {
@@ -2587,8 +2600,22 @@ class _SchematicPainter extends CustomPainter {
             ..color = warning
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2;
-      canvas.drawCircle(center, 7, Paint()..color = const Color(0xffffffff));
-      canvas.drawCircle(center, 7, outline);
+      if (selected) {
+        canvas.drawCircle(
+          center,
+          _warningRadius + 3 / zoom,
+          Paint()
+            ..color = palette.selection
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2 / zoom,
+        );
+      }
+      canvas.drawCircle(
+        center,
+        _warningRadius,
+        Paint()..color = const Color(0xffffffff),
+      );
+      canvas.drawCircle(center, _warningRadius, outline);
       canvas.drawLine(
         center + const Offset(0, -4),
         center + const Offset(0, 1),

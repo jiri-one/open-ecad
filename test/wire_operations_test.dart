@@ -216,6 +216,79 @@ void main() {
     );
   }
 
+  for (final ambiguous in [false, true]) {
+    testWidgets(
+      'no_route warnings select an empty path only on a unique hit, ambiguous $ambiguous',
+      (tester) async {
+        final source = _project(x: 300, blocked: true).pages.single;
+        final sheet = source.copyWith(
+          devices: [
+            source.devices.first,
+            source.devices[1].copyWith(position: const Vec2(300, 200000)),
+            source.devices.last.copyWith(
+              position: const Vec2(300, 300),
+              mode: OccurrenceMode.reference,
+            ),
+            if (ambiguous) ...[
+              testBuiltin(
+                id: 'left',
+                kind: DeviceKind.breaker,
+                designation: '-Q2',
+                position: const Vec2(100, 300),
+                rotation: 270,
+              ),
+              testBuiltin(
+                id: 'right',
+                kind: DeviceKind.breaker,
+                designation: '-Q3',
+                position: const Vec2(200000, 300),
+                rotation: 270,
+              ),
+            ],
+          ],
+          wires: [
+            Wire(id: 'long', from: _a, to: _b),
+            if (ambiguous)
+              Wire(
+                id: 'cross',
+                from: const TerminalRef(deviceId: 'left', portId: 'out'),
+                to: const TerminalRef(deviceId: 'right', portId: 'in'),
+              ),
+          ],
+        );
+        final project = testProject(id: 'p', name: 'Warning', pages: [sheet]);
+        final app = _editor(project);
+        await _mount(tester, app);
+        for (final wire in sheet.wires) {
+          final route = SheetRouting(sheet).route(wire);
+          expect(route.points, isEmpty);
+          expect(route.conflict, const Vec2(300, 300));
+        }
+        await tester.tapAt(const Offset(300, 230));
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+        await tester.pump();
+        expect(app.project, same(project));
+        await tester.tapAt(const Offset(306, 300));
+        await tester.pump();
+        expect(app.selectedIds, isEmpty);
+        if (ambiguous) {
+          expect(app.status, contains('více vodičů'));
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+        await tester.pump();
+        if (ambiguous) {
+          expect(app.project, same(project));
+        } else {
+          expect(app.sheet.wires, isEmpty);
+          expect(app.sheet.devices, hasLength(3));
+          app.undo();
+          expect(app.sheet.wires.single.id, 'long');
+        }
+      },
+    );
+  }
+
   testWidgets('a long detour is marked as unverified only during the drag', (
     tester,
   ) async {
