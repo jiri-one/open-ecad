@@ -9,6 +9,7 @@
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/editor/layout_diagnostics.dart';
@@ -179,6 +180,39 @@ void main() {
       }
     }
   });
+
+  for (final name in [true, false]) {
+    test(
+      'a fixed continuation ${name ? "name" : "reference"} takes priority over a pin',
+      () {
+        final base = DemoProject.create(language: 'en');
+        final sheet = base.pages.first;
+        final device = sheet.devices.single;
+        final pin = _layout(base).ports[device.id]!.first;
+        final marker = sheet.continuations.first;
+        final center = pin.bounds.center + const Offset(10, 0);
+        final anchor = marker.labelTransform.toLocal(_point(center));
+        final changed = marker.copyWith(
+          nameAnchor: name ? anchor : null,
+          referenceAnchor: name ? null : anchor,
+        );
+        final project = base.copyWith(
+          pages: [
+            sheet.copyWith(
+              continuations: [changed, ...sheet.continuations.skip(1)],
+            ),
+            ...base.pages.skip(1),
+          ],
+        );
+        final layout = _layout(project);
+        final label = layout.markerLabels[marker.id]!;
+        final fixed = name ? label.nameBounds : label.referenceBounds;
+        expect(fixed.center, center);
+        expect(fixed.overlaps(pin.bounds), isTrue);
+        expect(fixed.overlaps(layout.ports[device.id]!.first.bounds), isFalse);
+      },
+    );
+  }
 
   test('four preferred sides align a row without moving its pins', () {
     final d = block('d', const Vec2(400, 300), PortSide.top).copyWith(
@@ -356,6 +390,21 @@ void main() {
     final app = await mountEditor(tester, _project(d));
     app.select({d.id});
     await tester.pumpAndSettle();
+    final before = screenPoint(tester, app, d.position);
+    final warning = tester.getCenter(find.byType(LayoutDiagnostics));
+    const delta = Offset(-80, -70);
+    final pan = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: kMiddleMouseButton,
+    );
+    await pan.addPointer(location: warning);
+    await pan.down(warning);
+    await pan.moveTo(warning + delta);
+    await pan.up();
+    await pan.removePointer();
+    await tester.pumpAndSettle();
+    expect(screenPoint(tester, app, d.position) - before, delta);
+    expect(find.text(l10n.layoutWarnings), findsNothing);
     await tester.tap(find.byType(LayoutDiagnostics));
     await tester.pumpAndSettle();
     expect(find.text(l10n.layoutWarnings), findsOneWidget);

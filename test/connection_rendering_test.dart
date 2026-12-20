@@ -5,7 +5,10 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
+import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/report_layout.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
 import 'wiring_fixtures.dart';
 
 EcadProject maskedScene() {
@@ -165,6 +168,89 @@ EcadProject _blocked({bool pinned = true}) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('manual captions share a center on canvas, in SVG and in PDF', () async {
+    await ExportFonts.load();
+    final export = ProjectExportService();
+    for (final description in [
+      'Sample function',
+      'One longer description with enough words to wrap across several lines in the exported drawing',
+    ]) {
+      final seed = createBuiltinComponent(
+        componentId: 'component',
+        deviceId: 'device',
+        kind: DeviceKind.coil,
+        designation: '-K1',
+        position: const Vec2(300, 250),
+        description: description,
+      );
+      final d = seed.device.copyWith(
+        rotation: 180,
+        mirrored: true,
+        labels: DeviceLabels(caption: const Vec2(340, -80)),
+      );
+      final sheet = Sheet(
+        id: 's',
+        name: 'S',
+        number: '1',
+        showFrame: false,
+        devices: [d],
+      );
+      final project = EcadProject(
+        id: 'p',
+        name: 'Anchors',
+        documentLanguage: 'en',
+        components: [seed.component],
+        pages: [sheet],
+      );
+      final layout = SchematicLayout(ProjectResolver(project), sheet);
+      final center = layout.captions[d.id]!.center;
+      expect(center, const Offset(640, 330));
+      final lines = [
+        '-K1',
+        ...exportCaptionLines(d, seed.component, null, 'en'),
+      ];
+      final svg = export.svg(project);
+      final pdf = _pdfPage(await export.pdf(project));
+      final texts =
+          RegExp(
+            r'<text x="([^"]+)" y="([^"]+)" font-size="(12|9)"[^>]*>([^<]*)</text>',
+          ).allMatches(svg).toList();
+      final matrices =
+          RegExp(
+            r'1 0 -?0 -1 ([\d.]+) ([\d.]+) cm [\d. ]+rg BT /F\d+ (12|9) Tf',
+          ).allMatches(pdf).toList();
+      Rect block(List<RegExpMatch> entries) {
+        final start = entries.indexWhere((m) => m[3] == '12');
+        expect(start, isNonNegative);
+        final bounds = <Rect>[];
+        for (final (i, line) in lines.indexed) {
+          final match = entries[start + i];
+          if (match.groupCount == 4) expect(match[4], line);
+          final painter = reportTextPainter(
+            line,
+            double.parse(match[3]!),
+            bold: i == 0,
+          );
+          final baseline = painter.computeDistanceToActualBaseline(
+            TextBaseline.alphabetic,
+          );
+          bounds.add(
+            Offset(
+                  double.parse(match[1]!),
+                  double.parse(match[2]!) - baseline,
+                ) &
+                painter.size,
+          );
+          painter.dispose();
+        }
+        return bounds.reduce((a, b) => a.expandToInclude(b));
+      }
+
+      expect((block(texts).center - center).distance, lessThan(.001));
+      expect((block(matrices).center - center).distance, lessThan(.001));
+    }
+  });
+
   testWidgets('an obstructed wire is marked on the canvas', (tester) async {
     await _mount(tester, _blocked());
     final marks = <Offset>[];

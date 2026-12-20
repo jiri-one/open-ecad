@@ -1673,7 +1673,14 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   Widget _withCanvasControls(Widget drawing) {
     final canvas = GestureDetector(
       onSecondaryTapUp: _canvasMenu,
-      child: drawing,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (event) {
+          if (event.buttons != kMiddleMouseButton) _pointerDown(event);
+        },
+        onPointerHover: _pointerHover,
+        child: drawing,
+      ),
     );
     final preview = _pendingSplit;
     final diagnostics = _scene.documentPage?.diagnostics;
@@ -2095,55 +2102,58 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                         _hoverDevice = null;
                         _hoverPort = null;
                       }),
-                  child: _withCanvasControls(
-                    Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerDown: _pointerDown,
-                      onPointerMove: _pointerMove,
-                      onPointerUp: _pointerUp,
-                      onPointerCancel: (_) {
-                        if (mounted) setState(_cancelGesture);
-                      },
-                      onPointerHover: _pointerHover,
-                      onPointerSignal: (event) {
-                        _middleDoubleClick.reset();
-                        if (event is PointerScrollEvent) {
-                          GestureBinding.instance.pointerSignalResolver
-                              .register(event, (resolved) {
-                                final scroll = resolved as PointerScrollEvent;
-                                _zoomAt(
-                                  scroll.localPosition,
-                                  math.exp(-scroll.scrollDelta.dy * 0.0015),
-                                );
-                              });
-                        }
-                      },
-                      onPointerPanZoomStart: (_) {
-                        _middleDoubleClick.reset();
-                        setState(() {
-                          _clearHover();
-                          _panZoomActive = true;
-                        });
-                        _panZoomStartScale = _zoom;
-                      },
-                      onPointerPanZoomEnd:
-                          (_) => setState(() => _panZoomActive = false),
-                      onPointerPanZoomUpdate: (event) {
-                        if (!mounted) return;
-                        final factor =
-                            _clampZoom(_panZoomStartScale * event.scale) /
-                            _zoom;
-                        final anchor = event.localPosition;
-                        final world = _toWorld(anchor);
-                        setState(() {
-                          _clearHover();
-                          _fitted = false;
-                          _zoom *= factor;
-                          _pan = anchor - world * _zoom + event.panDelta;
-                        });
-                        _scheduleStats();
-                      },
-                      child: RepaintBoundary(
+                  child: Listener(
+                    onPointerDown: (event) {
+                      if (event.buttons == kMiddleMouseButton) {
+                        _pointerDown(event);
+                      }
+                    },
+                    onPointerMove: _pointerMove,
+                    onPointerUp: _pointerUp,
+                    onPointerCancel: (_) {
+                      if (mounted) setState(_cancelGesture);
+                    },
+                    onPointerSignal: (event) {
+                      _middleDoubleClick.reset();
+                      if (event is PointerScrollEvent) {
+                        GestureBinding.instance.pointerSignalResolver.register(
+                          event,
+                          (resolved) {
+                            final scroll = resolved as PointerScrollEvent;
+                            _zoomAt(
+                              scroll.localPosition,
+                              math.exp(-scroll.scrollDelta.dy * 0.0015),
+                            );
+                          },
+                        );
+                      }
+                    },
+                    onPointerPanZoomStart: (_) {
+                      _middleDoubleClick.reset();
+                      setState(() {
+                        _clearHover();
+                        _panZoomActive = true;
+                      });
+                      _panZoomStartScale = _zoom;
+                    },
+                    onPointerPanZoomEnd:
+                        (_) => setState(() => _panZoomActive = false),
+                    onPointerPanZoomUpdate: (event) {
+                      if (!mounted) return;
+                      final factor =
+                          _clampZoom(_panZoomStartScale * event.scale) / _zoom;
+                      final anchor = event.localPosition;
+                      final world = _toWorld(anchor);
+                      setState(() {
+                        _clearHover();
+                        _fitted = false;
+                        _zoom *= factor;
+                        _pan = anchor - world * _zoom + event.panDelta;
+                      });
+                      _scheduleStats();
+                    },
+                    child: _withCanvasControls(
+                      RepaintBoundary(
                         child: CustomPaint(
                           foregroundPainter: _pastePainter,
                           painter: _SchematicPainter(

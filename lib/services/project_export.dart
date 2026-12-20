@@ -358,9 +358,9 @@ class ProjectExportService {
     }
     buffer.writeln('</g>');
     final labels = layout.ports[device.id]!;
-    final caption = layout.captions[device.id]!;
-    final labelX = caption.left;
-    final labelY = caption.top + 17;
+    final caption = layout.exportCaptionOrigins[device.id]!;
+    final labelX = caption.dx;
+    final labelY = caption.dy;
     for (final p
         in resolver.ports(device).map((port) => port.geometry.point).toSet()) {
       buffer.writeln(

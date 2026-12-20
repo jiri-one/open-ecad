@@ -144,6 +144,7 @@ class SchematicLayout {
   final routes = <Wire, List<Vec2>>{};
   final ports = <String, List<PortAnnotation>>{};
   final captions = <String, Rect>{};
+  final exportCaptionOrigins = <String, Offset>{};
   final captionAreas = <String, Rect>{};
   final captionLines = <String, List<(Rect, double)>>{};
   final references = <String, List<DeviceCrossReference>>{};
@@ -245,14 +246,22 @@ class SchematicLayout {
         language,
       );
       final caption = lines.reduce((a, b) => a.expandToInclude(b));
+      final output =
+          !terminal && component != null
+              ? _exportCaptionBounds(resolver, d, body, labels).toList()
+              : const <Rect>[];
+      // Export wraps a different set of lines around the same manual center.
+      final exportShift =
+          d.labels.caption == null || output.isEmpty
+              ? Offset.zero
+              : caption.center -
+                  output.reduce((a, b) => a.expandToInclude(b)).center;
       final ink = <(Rect, double)>[
         if (!terminal) ...[
           (lines.first, 11),
           (lines.last, 8.5),
-          if (component != null)
-            for (final (i, r)
-                in _exportCaptionBounds(resolver, d, body, labels).indexed)
-              (r, i == 0 ? 12.0 : 9.0),
+          for (final (i, r) in output.indexed)
+            (r.shift(exportShift), i == 0 ? 12.0 : 9.0),
         ],
         for (final r in refs) (r.bounds, 8.5),
       ];
@@ -274,7 +283,11 @@ class SchematicLayout {
       if (anchor != null && !terminal) {
         occupied.insert(area.shift(offset), area.shift(offset));
       }
-      if (!terminal) captions[d.id] = caption.shift(offset);
+      if (!terminal) {
+        captions[d.id] = caption.shift(offset);
+        exportCaptionOrigins[d.id] =
+            Offset(caption.left, d.position.y) + offset + exportShift;
+      }
       captionLines[d.id] = [
         for (final (line, size) in ink) (line.shift(offset), size),
       ];
@@ -294,7 +307,27 @@ class SchematicLayout {
     // A later device's fixed text must also constrain earlier automatic labels.
     final pinned = <TerminalRef, PortAnnotation>{};
     for (final d in devices.values) {
-      if (d.labels.caption != null && d.symbol is! TerminalSymbolSpec) {
+      if (d.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
+        final component = resolver.components[d.componentId];
+        if (component == null) continue;
+        if (!hideStripLabel && d.labels.caption != null) {
+          _placeTerminalLabel(
+            occupied,
+            d.position,
+            resolver.terminalStripLabel(component),
+            designation: true,
+            manual: _center(d.transform, d.labels.caption!),
+          );
+        }
+        if (d.labels.number != null) {
+          _placeTerminalLabel(
+            occupied,
+            d.position,
+            component.terminal!.number,
+            manual: _center(d.transform, d.labels.number!),
+          );
+        }
+      } else if (d.labels.caption != null) {
         placeCaption(d);
       }
       if (d.labels.pins.values.any((p) => p.anchor != null)) {
@@ -309,10 +342,9 @@ class SchematicLayout {
         }
       }
     }
-    for (final d in devices.values) {
-      ports[d.id] = _placePorts(resolver, d, occupied, paper, pinned: pinned);
-    }
     final index = ContinuationIndex(resolver.project);
+    final continuations =
+        <ContinuationMarker, (String, String, List<String>, Rect)>{};
     for (final marker in markers.values) {
       final pages =
           index
@@ -332,6 +364,22 @@ class SchematicLayout {
         marker.position.y - 10,
         10,
       );
+      continuations[marker] = (name, text, pages, bounds);
+      if (marker.nameAnchor != null || marker.referenceAnchor != null) {
+        final fixed = ContinuationCrossReference(marker, name, text, bounds);
+        if (marker.nameAnchor != null) {
+          occupied.insert(fixed.nameBounds, fixed.nameBounds);
+        }
+        if (marker.referenceAnchor != null) {
+          occupied.insert(fixed.referenceBounds, fixed.referenceBounds);
+        }
+      }
+    }
+    for (final d in devices.values) {
+      ports[d.id] = _placePorts(resolver, d, occupied, paper, pinned: pinned);
+    }
+    for (final MapEntry(key: marker, value: (name, text, pages, bounds))
+        in continuations.entries) {
       final output = _markerExportLines(marker, name, pages, language).toList();
       final area = output.fold(
         bounds.inflate(2),
