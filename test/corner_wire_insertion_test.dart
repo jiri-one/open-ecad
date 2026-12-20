@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
+import 'package:open_ecad/services/interface_preferences.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,11 +12,16 @@ import 'connection_corner_ui_test.dart' as ui;
 import 'wiring_fixtures.dart';
 
 void main() {
-  for (final drag in [false, true]) {
+  for (final (drag, language) in [(false, 'cs'), (true, 'cs'), (true, 'en')]) {
     testWidgets(
-      '${drag ? 'dragging' : 'placing'} a corner cuts a manual through-wire in the canvas, model and export',
+      '${drag ? 'dragging' : 'placing'} a corner cuts a manual through-wire in the canvas, model and export ($language)',
       (tester) async {
-        SharedPreferences.setMockInitialValues({});
+        final original = Languages.current;
+        addTearDown(() => Languages.current = original);
+        Languages.current = language;
+        SharedPreferences.setMockInitialValues({
+          InterfacePreferences.languageKey: language,
+        });
         ui.screen(tester);
         final base = wiringScene();
         final sheet = base.pages.single;
@@ -71,12 +77,27 @@ void main() {
           );
           await pointer.moveTo(ui.at(tester, const Vec2(400, 300)));
           await tester.pump();
+          final english = language == 'en';
           expect(
-            find.textContaining('Roh by přerušil původní vodič'),
+            find.textContaining(
+              english
+                  ? 'The corner would cut the original wire'
+                  : 'Roh by přerušil původní vodič',
+            ),
             findsOneWidget,
           );
-          expect(find.textContaining('− Zanikající spoje (1)'), findsOneWidget);
-          expect(find.textContaining('+ Nové spoje (1)'), findsOneWidget);
+          expect(
+            find.textContaining(
+              english ? '− Lost connections (1)' : '− Zanikající spoje (1)',
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.textContaining(
+              english ? '+ New connections (1)' : '+ Nové spoje (1)',
+            ),
+            findsOneWidget,
+          );
           expect(app.project, same(project));
           await pointer.up();
         } else {

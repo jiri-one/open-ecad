@@ -578,13 +578,12 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     if (move == null) return '';
     return [
       if (move.removed.isNotEmpty)
-        '− Zanikající spoje (${move.removed.length})',
-      if (move.added.isNotEmpty) '+ Nové spoje (${move.added.length})',
+        l10n.moveLostConnections(move.removed.length),
+      if (move.added.isNotEmpty) l10n.moveNewConnections(move.added.length),
       if (move.removed.any((wire) => !wire.isAutomatic))
-        'Roh by přerušil původní vodič',
-      if (move.unverified) 'Neověřená trasa · Ověří se po puštění',
-      if (move.problem case final problem?)
-        problem.message,
+        l10n.cornerWouldCutWire,
+      if (move.unverified) l10n.moveUnverifiedRoute,
+      if (move.problem case final problem?) problem.message,
     ].join('   ');
   }
 
@@ -601,7 +600,9 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       else if (blocked)
         l10n.occupiedChooseAClearPosition
       else if (widget.pastePreview != null)
-        l10n.clickToInsertToCancel(widget.shortcuts.labelFor(EditorCommand.cancelTool)),
+        l10n.clickToInsertToCancel(
+          widget.shortcuts.labelFor(EditorCommand.cancelTool),
+        ),
       if (connections.isNotEmpty) connections,
     ].join('\n');
     return Positioned(
@@ -1184,7 +1185,11 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       setState(() => _selectedWire = wires.singleOrNull);
       widget.onSelectionChanged({});
       if (wires.length > 1) {
-        widget.onPlacementError?.call(l10n.severalWiresMeetHereSelectTheWire);
+        widget.onPlacementError?.call(
+          hits.warning
+              ? l10n.ambiguousWireWarning
+              : l10n.severalWiresMeetHereSelectTheWire,
+        );
       }
       return;
     }

@@ -1162,5 +1162,10 @@
   "singlePoleSearch": "1P jednopólový",
   "threePoleSearch": "3P třípólový",
   "preferencesDisposed": "Toto nastavení už není dostupné.",
-  "mountingScaleCaption": "{name} · mm · 1:{scale}"
+  "mountingScaleCaption": "{name} · mm · 1:{scale}",
+  "moveLostConnections": "− Zanikající spoje ({count})",
+  "moveNewConnections": "+ Nové spoje ({count})",
+  "cornerWouldCutWire": "Roh by přerušil původní vodič",
+  "moveUnverifiedRoute": "Neověřená trasa · Ověří se po puštění",
+  "ambiguousWireWarning": "V tomto bodě je více vodičů. Klikněte na volnou část vykřičníku nebo vodiče."
 }

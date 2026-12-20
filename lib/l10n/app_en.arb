@@ -2643,5 +2643,24 @@
         "type": "String"
       }
     }
-  }
+  },
+  "moveLostConnections": "− Lost connections ({count})",
+  "@moveLostConnections": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "moveNewConnections": "+ New connections ({count})",
+  "@moveNewConnections": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cornerWouldCutWire": "The corner would cut the original wire",
+  "moveUnverifiedRoute": "Unverified route · Release to finish checking",
+  "ambiguousWireWarning": "Several wires meet here. Click a clear part of the exclamation mark or wire."
 }

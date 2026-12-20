@@ -483,7 +483,11 @@ class EditorController extends ChangeNotifier {
       _changed();
       return true;
     } catch (error) {
-      status = errorText(error);
+      if (error is EcadException) {
+        _setStatus(error.text.render);
+      } else {
+        status = errorText(error);
+      }
       notifyListeners();
       return false;
     }
