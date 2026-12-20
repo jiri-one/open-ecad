@@ -665,22 +665,27 @@ class _Validation {
         componentId: c.id,
       );
     final terminals = electrical.terminals.map((t) => t.id).toSet();
-    final names = <String>{};
+    final names = <String, String>{};
     for (final terminal in electrical.terminals) {
       id(terminal.id);
       if (!text(terminal.designation, 64, required: true) ||
           !text(terminal.signal, 200))
         add(
           'invalid_metadata',
-          Msg.terminalRequiresABoundedDesignationAndSignal,
+          Msg.invalidTerminalData(terminal.id),
           componentId: c.id,
         );
-      if (!names.add(terminal.designation.trim().toLowerCase()))
+      final name = terminal.designation.trim();
+      final key = name.toLowerCase();
+      if (names[key] case final first?) {
         add(
           'duplicate_terminal_designation',
-          Msg.terminalDesignationsMustBeUniqueWithinA,
+          Msg.duplicateTerminalDesignation(name, first, terminal.id),
           componentId: c.id,
         );
+      } else {
+        names[key] = terminal.id;
+      }
     }
     for (final function in electrical.functions) {
       id(function.id);
@@ -826,29 +831,28 @@ class _Validation {
       case PortBlockSpec(:final width, :final height, :final ports):
         if (!positive(width) || !positive(height))
           issue('invalid_geometry', Msg.blockDimensionsMustBePositive);
-        final positions = <(PortSide, double, String)>{};
+        final positions = <(PortSide, double, String), String>{};
         for (final p in ports) {
           if (!ProjectLimits.identifier.hasMatch(p.id) ||
               boundPorts.contains(p.id))
-            issue('invalid_port', Msg.blockPortIdsMustBeDistinctValid);
-          if (!p.fraction.isFinite ||
-              p.fraction <= 0 ||
-              p.fraction >= 1 ||
-              !positions.add((p.side, p.fraction, p.terminalId)))
+            issue('invalid_port', Msg.invalidBlockPortId(p.id));
+          final key = (p.side, p.fraction, p.terminalId);
+          if (!p.fraction.isFinite || p.fraction <= 0 || p.fraction >= 1) {
+            issue('invalid_port_geometry', Msg.invalidBlockPortPosition(p.id));
+          } else if (positions[key] case final first?) {
             issue(
               'invalid_port_geometry',
-              Msg.blockPortsRequireDistinctPositionsStrictlyInside,
+              Msg.overlappingTerminalPorts(first, p.id, p.terminalId),
             );
+          } else {
+            positions[key] = p.id;
+          }
           bind(p.id, p.terminalId);
         }
     }
-    if (d.manualPorts.ids.any((id) => !boundPorts.contains(id))) {
-      add(
-        'invalid_port',
-        Msg.blockPortIdsMustBeDistinctValid,
-        sheetId: sheet.id,
-        deviceId: d.id,
-      );
+    for (final portId in d.manualPorts.ids) {
+      if (!boundPorts.contains(portId))
+        issue('invalid_port', Msg.missingManualPort(portId));
     }
     final labels = d.labels;
     if (labels.caption != null && !point(labels.caption!) ||

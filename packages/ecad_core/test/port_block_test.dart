@@ -1,0 +1,320 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:convert';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:test/test.dart';
+
+import 'support.dart';
+
+EcadProject _blocks({bool automatic = false}) {
+  Device device(String id, double x, PortSide side) => block(
+    id,
+    Vec2(x, 300),
+    side,
+  ).copyWith(
+    symbol: PortBlockSpec(
+      width: 100,
+      height: 160,
+      ports: [
+        for (var i = 1; i <= 3; i++)
+          BlockPort(
+            id: 'p$i',
+            terminalId: '${id}_$i',
+            fraction: i / 4,
+            side: side,
+            labelSide: PortSide.top,
+          ),
+      ],
+    ),
+    labels: DeviceLabels(pins: const {'p3': PinLabel(anchor: Vec2(25, 30))}),
+    manualPorts: ManualPorts(['p2']),
+  );
+  return syntheticProject(
+    id: 'project',
+    name: 'Blocks',
+    pages: [
+      Sheet(
+        id: 'sheet',
+        name: 'Circuit',
+        number: '1',
+        devices: [
+          device('A1', 200, PortSide.right),
+          device('A2', 600, PortSide.left),
+        ],
+        wires: [
+          if (!automatic)
+            for (final id in ['p1', 'p3'])
+              Wire(
+                id: 'w$id',
+                from: TerminalRef(deviceId: 'A1', portId: id),
+                to: TerminalRef(deviceId: 'A2', portId: id),
+              ),
+        ],
+      ),
+    ],
+  );
+}
+
+EcadProject _reopen(EcadProject project) =>
+    EcadProject.fromJson(jsonDecode(jsonEncode(project)));
+
+Matcher _fails(String code) =>
+    throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
+
+void main() {
+  for (final automatic in [false, true]) {
+    test(
+      'terminal, function and port order do not change wiring (automatic $automatic)',
+      () {
+        final original = _blocks(automatic: automatic);
+        final engine = ProjectEngine(original);
+        final device = original.pages.single.devices.first;
+        final piece = original.components.first;
+        final model = piece.electrical!;
+        final function = model.functions.single;
+        final spec = device.symbol as PortBlockSpec;
+        final originalIndex = ConnectivityIndex.build(original);
+        final reads = ProjectQueries(original);
+        final nets =
+            reads
+                .terminals(piece.id)
+                .items
+                .map((t) => t.netId)
+                .nonNulls
+                .toSet();
+        expect(nets, hasLength(2));
+        engine.execute([
+          UpdateComponent(
+            piece.copyWith(
+              electrical: model.copyWith(
+                terminals: [
+                  for (final t in model.terminals.reversed)
+                    t.id == 'A1_3' ? t.copyWith(signal: 'IN') : t,
+                ],
+                functions: [
+                  function.copyWith(
+                    terminalIds: function.terminalIds.reversed.toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          UpdateDevice(
+            'sheet',
+            device.copyWith(
+              symbol: spec.copyWith(ports: spec.ports.reversed.toList()),
+            ),
+          ),
+        ]);
+        void check(EcadProject project) {
+          final index = ConnectivityIndex.build(project);
+          expect(index.portNodes, originalIndex.portNodes);
+          final q = ProjectQueries(project);
+          for (final net in nets) {
+            expect(q.netTerminals(net).items, reads.netTerminals(net).items);
+            expect(q.netWires(net).items, reads.netWires(net).items);
+          }
+          final current = project.pages.single.devices.first;
+          expect(current.manualPorts.ids, {'p2'});
+          expect(current.labels.pins['p3']!.anchor, const Vec2(25, 30));
+          final port = ProjectResolver(project).port(current, 'p3')!;
+          expect(port.node.terminalId, 'A1_3');
+          expect(port.signal, 'IN');
+          expect(port.geometry.point, const Vec2(250, 340));
+        }
+
+        check(_reopen(engine.project));
+        expect(engine.undo(), isTrue);
+        expect(engine.project.sameContent(original), isTrue);
+        expect(engine.redo(), isTrue);
+        check(engine.project);
+      },
+    );
+  }
+
+  test('a second view can expose a subset without changing the piece', () {
+    final project = _blocks();
+    final device = project.pages.single.devices.first;
+    final block = device.symbol as PortBlockSpec;
+    final view = device.copyWith(
+      id: 'view',
+      mode: OccurrenceMode.reference,
+      manualPorts: const ManualPorts.none(),
+      symbol: block.copyWith(ports: [block.ports.last]),
+    );
+    final engine = ProjectEngine(project);
+    engine.execute([
+      AddSheet(Sheet(id: 'other', name: 'View', number: '2', devices: [view])),
+    ]);
+    final saved = _reopen(engine.project);
+    expect(buildBom(saved).components.length, 2);
+    final q = ProjectQueries(saved);
+    expect(q.occurrences(device.componentId).items.length, 2);
+    expect(q.terminals(device.componentId).items.length, 3);
+    expect(
+      q.ports(device.componentId).items.map((r) => r.ref.deviceId).toSet(),
+      {device.id},
+    );
+    final port =
+        ProjectResolver(saved).ports(saved.pages.last.devices.single).single;
+    expect(port.connectable, isFalse);
+    expect(port.label, 'p3');
+    expect(port.node, const ElectricalNode.terminal('component_A1', 'A1_3'));
+    final unknown = view.copyWith(
+      symbol: block.copyWith(
+        ports: [block.ports.last.copyWith(terminalId: 'A2_3')],
+      ),
+    );
+    expect(
+      () => engine.execute([UpdateDevice('other', unknown)]),
+      _fails('invalid_port_binding'),
+    );
+    engine.undo();
+    expect(engine.project.sameContent(project), isTrue);
+  });
+
+  test(
+    'resizing follows the edge and refuses an overlap as one transaction',
+    () {
+      final project = _blocks();
+      final device = project.pages.single.devices.first;
+      final block = device.symbol as PortBlockSpec;
+      final engine = ProjectEngine(project);
+      UpdateDevice resize(double width) => UpdateDevice(
+        'sheet',
+        device.copyWith(symbol: block.copyWith(width: width)),
+      );
+      engine.execute([resize(160)]);
+      final sheet = engine.project.pages.single;
+      for (final wire in sheet.wires) {
+        final port = wire.from as TerminalRef;
+        expect(SheetRouting(sheet).ports[port]!.point.x, 280);
+        expect(wire.to, TerminalRef(deviceId: 'A2', portId: port.portId));
+      }
+      engine.undo();
+      final before = engine.project;
+      expect(
+        () => engine.execute([const RenameProject('Discard'), resize(800)]),
+        _fails('symbol_overlap'),
+      );
+      expect(engine.project, same(before));
+      expect(engine.redo(), isTrue);
+      expect(engine.project.pages.single.toJson(), sheet.toJson());
+    },
+  );
+
+  test('copies have their own terminals and keep the original port IDs', () {
+    final project = _blocks();
+    final sheet = project.pages.single;
+    final selection = SchematicSelection.capture(project, sheet, {'A1', 'A2'});
+    final copy =
+        selection.prepareCopy(project, sheet, sameDocument: true).preview;
+    requireValidProject(copy);
+    final resolver = ProjectResolver(copy);
+    for (final d in copy.pages.single.devices) {
+      final piece = copy.componentById(d.componentId)!;
+      expect(project.componentById(piece.id), isNull);
+      final function = piece.electrical!.functionById(d.functionId)!;
+      expect(
+        resolver.ports(d).map((p) => p.node.terminalId),
+        function.terminalIds,
+      );
+      expect(
+        function.terminalIds.toSet().intersection({
+          'A1_1',
+          'A2_1',
+          'A1_2',
+          'A2_2',
+          'A1_3',
+          'A2_3',
+        }),
+        isEmpty,
+      );
+      expect(resolver.ports(d).map((p) => p.ref.portId), ['p1', 'p2', 'p3']);
+    }
+    final index = ConnectivityIndex.build(copy);
+    expect(index.wires, hasLength(2));
+    for (final wire in index.wires) {
+      expect(
+        index.portNodes[wire.from]!.componentId,
+        copy.pages.single.devices.first.componentId,
+      );
+      expect(
+        index.portNodes[wire.to]!.componentId,
+        copy.pages.single.devices.last.componentId,
+      );
+    }
+  });
+
+  test(
+    'port diagnostics distinguish an invalid ID, an edge and a repeated terminal',
+    () {
+      final project = _blocks();
+      final sheet = project.pages.single;
+      final device = sheet.devices.first;
+      final block = device.symbol as PortBlockSpec;
+      final pin = block.ports.first;
+      final piece = project.components.first;
+      final model = piece.electrical!;
+      final bad = project.copyWith(
+        components: [
+          piece.copyWith(
+            electrical: model.copyWith(
+              terminals: [
+                ...model.terminals,
+                const ComponentTerminal(id: 'same', designation: ' P1 '),
+              ],
+            ),
+          ),
+          project.components.last,
+        ],
+        pages: [
+          sheet.copyWith(
+            devices: [
+              device.copyWith(
+                manualPorts: ManualPorts(['absent']),
+                symbol: block.copyWith(
+                  ports: [
+                    ...block.ports,
+                    pin.copyWith(id: 'repeated'),
+                    pin.copyWith(id: 'edge', fraction: 0),
+                    pin.copyWith(id: 'bad id', fraction: .9),
+                  ],
+                ),
+              ),
+              sheet.devices.last,
+            ],
+          ),
+        ],
+      );
+      final issues =
+          validateProject(
+            bad,
+          ).where((d) => d.severity == DiagnosticSeverity.error).toList();
+      expect(issues.map((d) => d.parameters), [
+        {'designation': 'P1', 'firstTerminalId': 'A1_1', 'terminalId': 'same'},
+        {'terminalId': 'A1_1', 'firstPortId': 'p1', 'portId': 'repeated'},
+        {'portId': 'edge'},
+        {'portId': 'bad id'},
+        {'portId': 'absent'},
+      ]);
+      for (final d in issues) {
+        expect(d.componentId, piece.id);
+        if (d.deviceId != null) expect(d.functionId, device.functionId);
+        for (final lang in ['cs', 'en']) {
+          for (final v in d.parameters.values) {
+            expect(d.text.render(lang), contains(v.toString()));
+          }
+        }
+      }
+      final output = ProjectReadTools(bad).call('validate')['items'] as List;
+      expect(
+        output
+            .where((d) => d['severity'] == 'error')
+            .map((d) => d['parameters']),
+        issues.map((d) => d.parameters),
+      );
+    },
+  );
+}

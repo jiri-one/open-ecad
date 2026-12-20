@@ -71,6 +71,10 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `test/port_block_test.dart` | `crates/openecraft-model/src/points/tests.rs` · `a_point_keeps_its_id_and_attributes_through_a_library_change_and_a_reopen`, `designations_of_its_own_in_another_order_stay_at_their_places` | Stable port and terminal references through reordering, undo and reopening |
+| `test/port_block_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/device_boxes.rs` · `the_points_of_a_box_are_separate_connections`, `resizing_moves_the_points_on_moving_edges_with_their_wires`, `copies_of_a_box_keep_their_points_on_the_copied_device` | Separate nets, attached wires during resizing and distinct component copies |
+| `test/port_block_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` · `a_further_placement_given_another_symbol_drops_no_points_of_its_function`, `crates/openecraft-analysis/tests/it/device_boxes.rs` · `views_only_show_points_the_device_has` | Reference views of a terminal subset and invalid bindings |
+| `test/port_block_test.dart` | `crates/openecraft-analysis/tests/it/device_boxes.rs` · `repeated_designations_of_a_device_are_reported` | Identify both terminals with a repeated designation |
 | `lib/src/engine.dart` | `crates/openecraft-design/src/placement_ops.rs` · `set_main` | Change only the affected main occurrence flags |
 | `test/component_occurrences_test.dart` | `crates/openecraft-analysis/tests/it/placements.rs` · `a_device_with_a_chosen_main_function_has_no_finding_of_two`, `both_indexes_file_an_auxiliary_function_alike` | Unique main occurrence across sheets and lookups |
 | `test/component_occurrences_test.dart` | `crates/openecraft-analysis/tests/it/placements.rs` · `nets_stay_the_same_after_the_main_role_moved` | Preserve wiring and terminal warnings during role changes |
