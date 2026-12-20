@@ -159,6 +159,7 @@ void main() {
       EditorCommand.mirror: 'M',
       EditorCommand.deleteSelection: 'Delete / Backspace',
       EditorCommand.editProperties: 'F4',
+      EditorCommand.chooseOverlap: 'Shift F10',
       EditorCommand.previousSheet: 'PgUp',
       EditorCommand.nextSheet: 'PgDown',
       EditorCommand.temporaryPan: 'Space',

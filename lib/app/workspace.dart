@@ -800,6 +800,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         focusAssistant();
       case EditorCommand.editProperties:
         editSelectedDevice();
+      case EditorCommand.chooseOverlap:
+        app.viewport.chooseOverlap();
       case EditorCommand.copy:
       case EditorCommand.paste:
         if (app.mode != CanvasMode.select ||
@@ -981,6 +983,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                     drawingCursor.value,
                                               )
                                               : DrawingCursorRegion(
+                                                viewport: app.viewport,
                                                 workingPoint:
                                                     app.viewport.workingPoint,
                                                 settings: drawingCursor.value,

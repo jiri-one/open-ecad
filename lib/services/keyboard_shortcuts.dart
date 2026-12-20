@@ -30,6 +30,7 @@ enum EditorCommand {
   mirror,
   deleteSelection,
   editProperties,
+  chooseOverlap,
   previousSheet,
   nextSheet,
   temporaryPan;
@@ -60,6 +61,7 @@ enum EditorCommand {
     EditorCommand.mirror => l10n.mirrorSymbols,
     EditorCommand.deleteSelection => l10n.deleteSelection,
     EditorCommand.editProperties => l10n.selectionProperties,
+    EditorCommand.chooseOverlap => l10n.chooseOverlappingObjects,
     EditorCommand.previousSheet => l10n.previousSheet,
     EditorCommand.nextSheet => l10n.nextSheet,
     EditorCommand.temporaryPan => l10n.panWhileKeyIsHeld,
@@ -78,7 +80,8 @@ enum EditorCommand {
     EditorCommand.rotate ||
     EditorCommand.mirror ||
     EditorCommand.deleteSelection ||
-    EditorCommand.editProperties => l10n.editing,
+    EditorCommand.editProperties ||
+    EditorCommand.chooseOverlap => l10n.editing,
     EditorCommand.cancelTool ||
     EditorCommand.selectTool ||
     EditorCommand.lineTool ||
@@ -249,6 +252,9 @@ class KeyboardShortcuts {
       ShortcutBinding(key: LogicalKeyboardKey.backspace),
     ],
     EditorCommand.editProperties: [ShortcutBinding(key: LogicalKeyboardKey.f4)],
+    EditorCommand.chooseOverlap: [
+      ShortcutBinding(key: LogicalKeyboardKey.f10, shift: true),
+    ],
     EditorCommand.previousSheet: [
       ShortcutBinding(key: LogicalKeyboardKey.pageUp),
     ],

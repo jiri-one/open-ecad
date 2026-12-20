@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "chooseOverlappingObjects": "Choose an overlapping object",
   "bringToFront": "Bring to front",
   "sendToBack": "Send to back",
   "drawingOrderChanged": "Drawing order changed",

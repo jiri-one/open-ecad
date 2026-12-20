@@ -98,6 +98,7 @@ class SchematicViewportController extends ChangeNotifier {
   Vec2? get deviceFocus => _canvas?._deviceFocus;
   Vec2? get pastePosition => _canvas?._pastePosition;
   void focus() => _canvas?._focus.requestFocus();
+  void chooseOverlap() => _canvas?._chooseOverlap();
   void cancelGesture() => _canvas?._cancelActiveGesture();
   Offset workingPoint(Offset local) => _canvas?._workingPoint(local) ?? local;
   List<String> hitIds(Vec2 point) =>
@@ -1423,17 +1424,55 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return '$name · $id';
   }
 
+  void _chooseOverlap() {
+    if (!_canInteract || _viewport.isEmpty) return;
+    final view = _worldViewport;
+    final box = context.findRenderObject() as RenderBox;
+    void show(
+      List<SelectionTarget> choices,
+      Offset point, {
+      bool exact = true,
+    }) {
+      _chooseTarget(
+        choices,
+        box.localToGlobal(point * _zoom + _pan),
+        false,
+        at: exact ? point : null,
+      );
+    }
+
+    for (final point in [
+      if (_lastPointerGlobal case final pointer?)
+        _toWorld(box.globalToLocal(pointer)),
+      if (widget.selectedIds.singleOrNull case final id?)
+        if (_selection[id] case final item?) item.bounds.center,
+      view.center,
+    ]) {
+      if (!view.contains(point)) continue;
+      final hits = _hits(point);
+      if (hits.length > 1) return show(hits, point);
+    }
+    // A keyboard-only session may have neither a pointer nor a selection.
+    final visible =
+        _selection.nearby(view).where((item) => item.crosses(view)).toList()
+          ..sort(
+            (a, b) => _selection.order(b.id).compareTo(_selection.order(a.id)),
+          );
+    if (visible.isNotEmpty) show(visible, view.center, exact: false);
+  }
+
   Future<void> _chooseTarget(
     List<SelectionTarget> choices,
     Offset global,
-    bool extend,
-  ) async {
+    bool extend, {
+    required Offset? at,
+  }) async {
     final scene = _scene;
     final mode = widget.mode;
     final selection = extend ? {...widget.selectedIds} : <String>{};
     if (!extend) widget.onSelectionChanged({});
-    if (choices.where((t) => t.route != null).length > 1) {
-      final warning = choices.any((item) => _warningAt(item, _downWorld!));
+    if (at != null && choices.where((t) => t.route != null).length > 1) {
+      final warning = choices.any((item) => _warningAt(item, at));
       widget.onPlacementError?.call(
         () =>
             warning
@@ -1595,7 +1634,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         event is PointerUpEvent &&
         _previewPositions.isEmpty &&
         (event.localPosition - _downLocal!).distance < 3) {
-      _chooseTarget(choices, event.position, _extendChoice);
+      _chooseTarget(choices, event.position, _extendChoice, at: _downWorld);
     } else if (_dragLabel case final label?) {
       if ((event.localPosition - _downLocal!).distance >= 3) {
         final delta = _toWorld(event.localPosition) - _downWorld!;
@@ -1986,6 +2025,10 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       });
       return KeyEventResult.handled;
     }
+    if (command == EditorCommand.chooseOverlap) {
+      _chooseOverlap();
+      return KeyEventResult.handled;
+    }
     if (command == EditorCommand.editProperties) {
       if (_canInteract && widget.selectedIds.length == 1) {
         _editObject(widget.selectedIds.single);
@@ -2121,6 +2164,15 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                 _hasActiveGesture,
             child: Semantics(
               label: '${widget.sheet.type.label}, ${widget.sheet.name}',
+              customSemanticsActions:
+                  _canInteract
+                      ? {
+                        CustomSemanticsAction(
+                              label: l10n.chooseOverlappingObjects,
+                            ):
+                            _chooseOverlap,
+                      }
+                      : null,
               hint:
                   widget.readOnly
                       ? l10n.readOnlyPreviewClickToSelectA(

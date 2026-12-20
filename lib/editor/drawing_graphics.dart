@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'spatial_index.dart';
 
+part 'drawing_ink.dart';
+
 /// Retained geometry for one editable drawing object. PDF page frames are
 /// tested against their strokes rather than their large, mostly empty bounds.
 class DrawingVisual {
@@ -15,30 +17,18 @@ class DrawingVisual {
       path = _makePath(element.path)
         ..fillType =
             element.evenOdd ? PathFillType.evenOdd : PathFillType.nonZero;
-      _strokeSegments = _flatten(element.path);
+      _ink = _PathInk(element);
     }
     final worldBounds = _worldBounds(element, path?.getBounds());
-    final geometry =
-        _strokeSegments.isEmpty
-            ? worldBounds
-            : _strokeSegments
-                .map(
-                  (line) => Rect.fromPoints(_world(line.$1), _world(line.$2)),
-                )
-                .reduce((a, b) => a.expandToInclude(b));
-    final halfStroke = element.strokeWidth / 2;
-    bounds = worldBounds.inflate(math.max(.5, halfStroke));
-    inkBounds =
-        element.kind == DrawingKind.path && element.stroke != null
-            ? geometry.inflate(halfStroke)
-            : geometry;
+    inkBounds = _ink?.bounds ?? worldBounds;
+    bounds = worldBounds.expandToInclude(inkBounds).inflate(.5);
   }
 
   final DrawingElement element;
   late final Rect bounds;
   late final Rect inkBounds;
   Path? path;
-  List<(Offset, Offset)> _strokeSegments = const [];
+  _PathInk? _ink;
   TextPainter? _textPainter;
   Color? _textColor;
   // Built on the first paint and reused while panning and zooming.
@@ -62,10 +52,9 @@ class DrawingVisual {
     }
     if (element.fill != null && path!.contains(local)) return true;
     if (element.stroke == null) return false;
-    final radius = tolerance + element.strokeWidth / 2;
-    return _strokeSegments.any(
-      (line) => distanceToSegment(local, line.$1, line.$2) <= radius,
-    );
+    if (_ink!.crosses(point & Size.zero)) return true;
+    return tolerance > 0 &&
+        _ink!.near(point, tolerance + element.strokeWidth / 2);
   }
 
   bool intersects(Rect area) {
@@ -87,12 +76,7 @@ class DrawingVisual {
       return false;
     }
     if (element.fill != null && hitTest(area.center, 0)) return true;
-    if (element.stroke == null && element.fill == null) return false;
-    final expanded =
-        element.stroke == null ? area : area.inflate(element.strokeWidth / 2);
-    return _strokeSegments.any(
-      (line) => segmentIntersects(_world(line.$1), _world(line.$2), expanded),
-    );
+    return _ink!.crosses(area);
   }
 
   Offset _world(Offset point) {
@@ -269,54 +253,6 @@ class DrawingVisual {
     var result = Rect.fromPoints(corners.first, corners.last);
     for (final corner in corners) {
       result = result.expandToInclude(Rect.fromPoints(corner, corner));
-    }
-    return result;
-  }
-
-  static List<(Offset, Offset)> _flatten(List<PathSegment> segments) {
-    final result = <(Offset, Offset)>[];
-    var current = Offset.zero;
-    var start = Offset.zero;
-    Offset offset(Vec2 point) => Offset(point.x, point.y);
-    void cubic(Offset a, Offset b, Offset c, Offset d, int depth) {
-      if (depth >= 10 ||
-          (distanceToSegment(b, a, d) <= .4 &&
-              distanceToSegment(c, a, d) <= .4)) {
-        result.add((a, d));
-        return;
-      }
-      final ab = (a + b) / 2;
-      final bc = (b + c) / 2;
-      final cd = (c + d) / 2;
-      final abc = (ab + bc) / 2;
-      final bcd = (bc + cd) / 2;
-      final midpoint = (abc + bcd) / 2;
-      cubic(a, ab, abc, midpoint, depth + 1);
-      cubic(midpoint, bcd, cd, d, depth + 1);
-    }
-
-    for (final segment in segments) {
-      switch (segment.verb) {
-        case PathVerb.moveTo:
-          current = start = offset(segment.points[0]);
-        case PathVerb.lineTo:
-          final next = offset(segment.points[0]);
-          result.add((current, next));
-          current = next;
-        case PathVerb.cubicTo:
-          final next = offset(segment.points[2]);
-          cubic(
-            current,
-            offset(segment.points[0]),
-            offset(segment.points[1]),
-            next,
-            0,
-          );
-          current = next;
-        case PathVerb.close:
-          result.add((current, start));
-          current = start;
-      }
     }
     return result;
   }

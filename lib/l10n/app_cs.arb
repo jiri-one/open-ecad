@@ -1,5 +1,6 @@
 {
   "@@locale": "cs",
+  "chooseOverlappingObjects": "Vybrat objekt v překryvu",
   "bringToFront": "Přenést dopředu",
   "sendToBack": "Přenést dozadu",
   "drawingOrderChanged": "Pořadí kresby změněno",
