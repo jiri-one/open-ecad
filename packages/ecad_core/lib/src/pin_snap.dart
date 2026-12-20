@@ -87,6 +87,8 @@ class PinSnap {
       for (var i = low - 1; i <= low; i++) {
         if (i < 0 || i >= lines.length) continue;
         final candidate = lines[i] - offset;
+        // Subtracting decimal coordinates can put the midpoint one bit closer to a pin.
+        if (value == (candidate + rounded) / 2) continue;
         final gap = (candidate - value).abs();
         if (gap == 0) return candidate;
         // Equal pin shifts must not depend on selection order.

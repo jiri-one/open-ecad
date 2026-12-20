@@ -219,6 +219,21 @@ void main() {
     expect(snap.snapPoint(raw), const Vec2(33.5, 40));
   });
 
+  test('decimal midpoints favor the grid without widening the tie', () {
+    final page = sheet.copyWith(
+      devices: [block('target', const Vec2(20.2, 110), PortSide.top)],
+      wires: [],
+    );
+    final axes = PinSnap(page, grid: 10);
+    for (final (x, expected) in [
+      (20.1 - 1e-10, 20.0),
+      (20.1, 20.0),
+      (20.1 + 1e-10, 20.2),
+    ]) {
+      expect(axes.snapPoint(Vec2(x, 100)), Vec2(expected, 100));
+    }
+  });
+
   test('the grid wins an exact tie on either axis and only on its side', () {
     final target = sheet.copyWith(
       devices: [block('target', const Vec2(86, -76), PortSide.top)],

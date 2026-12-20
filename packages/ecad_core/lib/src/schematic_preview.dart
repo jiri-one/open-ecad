@@ -44,10 +44,14 @@ class SchematicPreview {
       final current = {for (final w in AutoConnect.wires(sheet)) w.id: w};
       added = _difference(current, old);
       removed = _difference(old, current);
-      final routing = preview.forSheet(sheet);
-      routes = Map.unmodifiable({
+      Map<Wire, WireRoute> paths(SheetRouting routing) => {
         for (final wire in current.values) wire: routing.route(wire),
-      });
+      };
+      final trial = paths(preview.forSheet(sheet));
+      // A caller's budget can exceed the normal per-wire search limit.
+      routes = Map.unmodifiable(
+        preview.unverified ? trial : paths(SheetRouting(sheet)),
+      );
       if (error == null && !preview.unverified) error = _routeProblem(routes);
     } else {
       added = removed = const {};
@@ -134,14 +138,12 @@ class SchematicPreview {
       renderLabel: renderLabel,
       validateCandidate: (candidate) {
         _checkPlacement?.call(_source, candidate, commands);
-        if (state == PreviewState.unverified) {
-          final sheet = candidate.sheetById(_before.id)!;
-          final routing = SheetRouting(sheet);
-          final error = _routeProblem({
-            for (final wire in sheet.wires) wire: routing.route(wire),
-          });
-          if (error != null) throw error;
-        }
+        final sheet = candidate.sheetById(_before.id)!;
+        final routing = SheetRouting(sheet);
+        final error = _routeProblem({
+          for (final wire in sheet.wires) wire: routing.route(wire),
+        });
+        if (error != null) throw error;
       },
     );
   }

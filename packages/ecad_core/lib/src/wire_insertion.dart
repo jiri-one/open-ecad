@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
 import 'dart:math' as math;
+
+import 'package:crypto/crypto.dart';
 
 import 'autoconnect.dart';
 import 'catalog.dart';
@@ -69,13 +72,21 @@ class WireInsertion {
     final device = sheet?.deviceById(deviceId);
     if (sheet == null || device == null || device.position == position)
       return null;
-    final hit = WireInsertion(sheet)._hit(device.copyWith(position: position));
+    final insertion = WireInsertion(sheet);
+    final moved = device.copyWith(position: position);
+    final hit = insertion._hit(moved);
     if (hit == null ||
         hit.route.conflict != null ||
         hit.wire.from.ownerId == deviceId ||
-        hit.wire.to.ownerId == deviceId)
+        hit.wire.to.ownerId == deviceId ||
+        insertion._occupiedAt(moved, hit.wire, hit.cut))
       return null;
+    // Separate edits can produce the same revision number in two open documents.
+    final confirmation = sha256.convert(
+      utf8.encode(jsonEncode([project, sheetId, deviceId, position])),
+    );
     return WireMoveTarget(
+      confirmation: confirmation.toString(),
       projectId: project.id,
       revision: project.revision,
       sheetId: sheetId,
@@ -238,6 +249,26 @@ class WireInsertion {
     moving: false,
   );
 
+  bool _occupiedAt(Device device, Wire original, _Cut cut) {
+    final a = cut.entry, b = cut.exit;
+    if (_routing.ports.values.any(
+          (p) => WireRouter.onSegment(a.point, b.point, p.point),
+        ) ||
+        sheet.corners.any(
+          (c) => WireRouter.onSegment(a.point, b.point, c.position),
+        ))
+      return true;
+    final body = WireRouter.body(device);
+    for (final wire in _wires) {
+      final path = _routing.route(wire).points;
+      for (var i = 1; i < path.length; i++) {
+        if (identical(wire, original) && i == cut.segment) continue;
+        if (body.crosses(path[i - 1], path[i])) return true;
+      }
+    }
+    return false;
+  }
+
   ({Sheet sheet, WireSplit split}) _split(
     Device device,
     WireEndpoint from,
@@ -253,22 +284,8 @@ class WireInsertion {
     final cut = _cut(route.points, pins);
     if (cut == null) throw _invalidCut;
     final a = cut.entry, b = cut.exit;
-    if (_routing.ports.values.any(
-          (p) => WireRouter.onSegment(a.point, b.point, p.point),
-        ) ||
-        sheet.corners.any(
-          (c) => WireRouter.onSegment(a.point, b.point, c.position),
-        ))
-      throw _occupied;
+    if (_occupiedAt(device, original, cut)) throw _occupied;
     if (route.conflict case final point?) throw noRouteAt(point);
-    final body = WireRouter.body(device);
-    for (final wire in _wires) {
-      final path = _routing.route(wire).points;
-      for (var i = 1; i < path.length; i++) {
-        if (identical(wire, original) && i == cut.segment) continue;
-        if (body.crosses(path[i - 1], path[i])) throw _occupied;
-      }
-    }
 
     // The consent refers to the original path, before the move reroutes it.
     final placed =

@@ -245,6 +245,37 @@ void main() {
     expect(connected(engine.project, a, b), isFalse);
   });
 
+  test('an enlarged search budget cannot approve an unsavable detour', () {
+    final base = project(
+      sheet(
+        [...row(end: 200000), barrier('wall', const Vec2(260, 350))],
+        wires: [horizontal],
+      ),
+    );
+    final engine = ProjectEngine(base);
+    for (final limit in [1200, 100000]) {
+      final preview =
+          SchematicPreview.nudge(
+            base,
+            'sheet',
+            {'wall'},
+            const Vec2(0, -150),
+            routeLimit: limit,
+          )!;
+      expect(
+        preview.state,
+        limit == 1200 ? PreviewState.unverified : PreviewState.rejected,
+      );
+      if (limit == 100000) {
+        expect(preview.problem!.code, 'no_route');
+        expect(preview.routes.values.single.points, isEmpty);
+      }
+      expect(() => preview.commit(engine), failsWith('no_route'));
+      expect(engine.project, same(base));
+      expect(engine.canUndo, isFalse);
+    }
+  });
+
   test('a truncated preview retries the route before committing', () {
     final source = sheet(
       [...row(), barrier('wall', const Vec2(300, 350))],

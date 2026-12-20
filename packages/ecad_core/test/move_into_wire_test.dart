@@ -144,7 +144,13 @@ void main() {
       AddComponent(syntheticComponent(seed)),
       InsertIntoWire('s', from: _a, to: _b, device: seed),
     ]);
+    final existing = _run();
+    final moved = replay(existing, [_move(existing)]);
     final halves = result.pages.single.wires;
+    expect(
+      moved.pages.single.wires.map((w) => (w.from, w.to)),
+      halves.map((w) => (w.from, w.to)),
+    );
     expect(halves, hasLength(2));
     expect(halves.first.joins(_a, _input), isTrue);
     expect(halves.last.joins(_output, _b), isTrue);
@@ -159,6 +165,38 @@ void main() {
     expect(target.matches(nearby), isFalse);
     expect(target.matches(null), isFalse);
     expect(target.matches(_move(base).target), isTrue);
+  });
+
+  test('consent survives serialization only for the confirmed snapshot', () {
+    final source = _run();
+    final first = ProjectEngine(source)..execute([const RenameProject('A')]);
+    final other = ProjectEngine(source)..execute([
+      MoveDevices('s', const {'f': Vec2(310, 450)}),
+    ]);
+    final cut = _move(first.project);
+    final saved = EcadCommand.fromJson(jsonDecode(jsonEncode(cut)));
+    final before = other.project;
+    expect(before.revision, first.project.revision);
+    expect(cut.target.matches(_move(before).target), isFalse);
+    expect(() => other.execute([saved]), failsWith('stale_wire_cut'));
+    expect(other.project, same(before));
+    expect(other.undoHistory, hasLength(1));
+    final reopened = EcadProject.fromJson(
+      jsonDecode(jsonEncode(first.project)),
+    );
+    final restored = ProjectEngine(reopened)..execute([saved]);
+    expect(restored.project.pages.single.wires, hasLength(2));
+    first.undo();
+    first.redo();
+    expect(() => first.execute([saved]), failsWith('stale_revision'));
+    first.execute([
+      MoveDevices('s', const {'f': Vec2(310, 450)}),
+    ]);
+    first.execute([
+      MoveDevices('s', const {'f': Vec2(300, 450)}),
+    ]);
+    expect(() => first.execute([saved]), failsWith('stale_revision'));
+    expect(first.undoHistory, hasLength(3));
   });
 
   test('a changed path, wire, segment or pole invalidates consent', () {
@@ -179,6 +217,7 @@ void main() {
       {'entryPort': 'out'},
       {'exitPort': 'in'},
       {'position': const Vec2(300, 300).toJson()},
+      {'position': const Vec2(310, 240).toJson()},
     ]) {
       final altered = EcadCommand.fromJson({...cut.toJson(), ...change});
       expect(() => engine.execute([altered]), failsWith('stale_wire_cut'));
@@ -277,29 +316,44 @@ void main() {
     );
   });
 
-  test(
-    'a branch in the gap or loss of an old automatic edge cancels the move',
-    () {
-      final cut = _move(_run());
+  test('a manual or automatic crossing in the gap offers no cut', () {
+    for (final manual in [true, false]) {
       final branch = _run(
         extra: [
           block('c', const Vec2(300, 100), PortSide.bottom),
           block('d', const Vec2(300, 370), PortSide.top),
         ],
+        wires: [
+          if (manual)
+            Wire(
+              id: 'cross',
+              from: const TerminalRef(deviceId: 'c', portId: 'port'),
+              to: const TerminalRef(deviceId: 'd', portId: 'port'),
+            ),
+        ],
       );
-      final attached = _run(
-        extra: [block('c', const Vec2(80, 450), PortSide.right)],
+      expect(WireInsertion.moveTarget(branch, 's', 'f', _position), isNull);
+      final engine = ProjectEngine(branch);
+      expect(
+        () => engine.execute([_move(_run())]),
+        failsWith('stale_wire_cut'),
       );
-      for (final base in [branch, attached]) {
-        final engine = ProjectEngine(base);
-        expect(AutoConnect.automaticWires(base.pages.single), hasLength(1));
-        expect(
-          () => engine.execute([cut]),
-          failsWith('wire_insertion_occupied'),
-        );
-        expect(engine.project, same(base));
-        expect(engine.canUndo, isFalse);
-      }
-    },
-  );
+      expect(engine.project, same(branch));
+      expect(engine.canUndo, isFalse);
+    }
+  });
+
+  test('loss of an old automatic edge cancels the move', () {
+    final attached = _run(
+      extra: [block('c', const Vec2(80, 450), PortSide.right)],
+    );
+    final engine = ProjectEngine(attached);
+    expect(AutoConnect.automaticWires(attached.pages.single), hasLength(1));
+    expect(
+      () => engine.execute([_move(attached)]),
+      failsWith('wire_insertion_occupied'),
+    );
+    expect(engine.project, same(attached));
+    expect(engine.canUndo, isFalse);
+  });
 }

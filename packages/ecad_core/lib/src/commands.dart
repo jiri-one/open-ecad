@@ -307,6 +307,7 @@ sealed class EcadCommand {
         );
       case 'moveIntoWire':
         fields({
+          'confirmation',
           'projectId',
           'revision',
           'sheetId',
@@ -325,6 +326,7 @@ sealed class EcadCommand {
         });
         return MoveIntoWire(
           WireMoveTarget(
+            confirmation: jsonString(map, 'confirmation', max: 64),
             projectId: jsonString(map, 'projectId', max: 128),
             revision: jsonInteger(map, 'revision'),
             sheetId: sheetId(),
@@ -540,6 +542,7 @@ class AddWire extends EcadCommand {
 
 class WireMoveTarget {
   WireMoveTarget({
+    required this.confirmation,
     required this.projectId,
     required this.revision,
     required this.sheetId,
@@ -556,6 +559,7 @@ class WireMoveTarget {
   }) : path = List.unmodifiable(path),
        waypoints = List.unmodifiable(waypoints);
 
+  final String confirmation;
   final String projectId, sheetId, deviceId, wireId;
   final int revision;
   final Vec2 position;
@@ -568,6 +572,7 @@ class WireMoveTarget {
     bool samePoints(List<Vec2> a, List<Vec2> b) =>
         a.length == b.length && a.indexed.every((p) => p.$2 == b[p.$1]);
     return other != null &&
+        confirmation == other.confirmation &&
         projectId == other.projectId &&
         revision == other.revision &&
         sheetId == other.sheetId &&
@@ -595,6 +600,7 @@ class MoveIntoWire extends EcadCommand {
   @override
   Map<String, Object?> toJson() => {
     'type': 'moveIntoWire',
+    'confirmation': target.confirmation,
     'projectId': target.projectId,
     'revision': target.revision,
     'sheetId': target.sheetId,
