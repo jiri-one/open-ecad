@@ -3,6 +3,12 @@ part of 'sheet_routing.dart';
 
 class _Budget {
   _Budget(this.remaining);
+  factory _Budget.forSheet(Sheet sheet) {
+    // Each grid point can be reached from four directions.
+    final columns = (sheet.width / _GridRouter._grid).ceil() + 1;
+    final rows = (sheet.height / _GridRouter._grid).ceil() + 1;
+    return _Budget(4 * columns * rows);
+  }
   int remaining;
   bool truncated = false;
 }
@@ -71,13 +77,54 @@ class _Step {
   }
 }
 
+class _GridLines {
+  _GridLines(_Corridor corridor, RouteBox area, Vec2 start, Vec2 end) {
+    // A straight crossing may leave less than one cell to turn.
+    corridor.include(area);
+    for (final (box, _) in corridor.obstacles.bodies.near(area)) {
+      _add(_xs, box.left);
+      _add(_xs, box.right);
+      _add(_ys, box.top);
+      _add(_ys, box.bottom);
+    }
+    for (final point in [start, end]) {
+      _add(_xs, point.x);
+      _add(_ys, point.y);
+    }
+  }
+
+  final _xs = SplayTreeMap<double, Null>();
+  final _ys = SplayTreeMap<double, Null>();
+
+  void _add(SplayTreeMap<double, Null> lines, double value) {
+    final grid = _GridRouter._grid;
+    if ((value - (value / grid).round() * grid).abs() >= WireRouter.tolerance) {
+      lines[value] = null;
+    }
+  }
+
+  Vec2 next(Vec2 p, Vec2 dir) {
+    final horizontal = dir.x != 0;
+    final at = horizontal ? p.x : p.y;
+    final sign = horizontal ? dir.x : dir.y;
+    final lines = horizontal ? _xs : _ys;
+    final grid = _GridRouter._grid;
+    var line = ((at * sign / grid).floor() + 1) * grid * sign;
+    final extra = sign > 0 ? lines.firstKeyAfter(at) : lines.lastKeyBefore(at);
+    if (extra != null && (extra - at).abs() < (line - at).abs()) line = extra;
+    return horizontal ? Vec2(line, p.y) : Vec2(p.x, line);
+  }
+}
+
 class _GridRouter {
-  _GridRouter(this.corridor, this.budget);
+  _GridRouter(this.corridor, this.budget, this.sheet);
+  final Sheet? sheet;
 
   final _Corridor corridor;
   final _Budget budget;
   int _repairs = 3;
   bool incompleteRepair = false;
+  bool _clipped = false;
   static const _grid = 10.0;
   static const _margins = [40.0, 120.0, 320.0, 640.0];
   static const _maxLead = 640.0;
@@ -318,19 +365,49 @@ class _GridRouter {
     Vec2 onward = Vec2.zero,
     _Index<Null>? fixed,
   }) {
+    final span = leg.span;
+    RouteBox window(double margin) => RouteBox(
+      span.left - margin,
+      span.top - margin,
+      span.right + margin,
+      span.bottom + margin,
+    );
+    List<Vec2>? search(RouteBox area, {bool refine = true}) => _search(
+      previous.last,
+      leg,
+      _heading(previous),
+      exit,
+      onward,
+      fixed,
+      area,
+      refine,
+    );
+    final initial = search(window(_margins.first), refine: false);
+    if (initial != null || budget.remaining <= 0) return initial;
+    if (corridor.foreignBendAt(leg.to)) return null;
     for (final margin in _margins) {
-      final result = _search(
-        previous.last,
-        leg,
-        _heading(previous),
-        exit,
-        onward,
-        fixed,
-        margin,
-      );
-      if (result != null || budget.remaining <= 0) return result;
+      final result = search(window(margin));
+      if (result != null || budget.remaining <= 0 || !_clipped) return result;
     }
-    return null;
+    final page = sheet;
+    if (page == null) {
+      // A local preview has not indexed anything beyond the largest window.
+      budget.remaining = 0;
+      return null;
+    }
+    final sheetBounds = RouteBox(
+      -_grid,
+      -_grid,
+      page.width + _grid,
+      page.height + _grid,
+    );
+    final area = window(_margins.last);
+    if (area.left <= sheetBounds.left &&
+        area.top <= sheetBounds.top &&
+        area.right >= sheetBounds.right &&
+        area.bottom >= sheetBounds.bottom)
+      return null;
+    return search(_union(area, sheetBounds));
   }
 
   List<Vec2>? _search(
@@ -340,9 +417,12 @@ class _GridRouter {
     Vec2 exit,
     Vec2 onward,
     _Index<Null>? fixed,
-    double margin,
+    RouteBox area,
+    bool refine,
   ) {
-    final to = leg.to, span = leg.span;
+    _clipped = false;
+    final to = leg.to;
+    final lines = refine ? _GridLines(corridor, area, from, to) : null;
     double estimate(Vec2 p, Vec2 incoming) {
       final dx = to.x - p.x, dy = to.y - p.y;
       if (dx == 0 && dy == 0) return 0;
@@ -380,12 +460,14 @@ class _GridRouter {
       if (current != best[(p, previous)]) continue;
       budget.remaining--;
       if (p == to) return current.path();
-      for (final next in _neighbours(p, to)) {
-        if (next.x < span.left - margin ||
-            next.x > span.right + margin ||
-            next.y < span.top - margin ||
-            next.y > span.bottom + margin)
+      for (final next in _neighbours(p, to, lines)) {
+        if (next.x < area.left ||
+            next.x > area.right ||
+            next.y < area.top ||
+            next.y > area.bottom) {
+          _clipped = true;
           continue;
+        }
         final direction = WireRouter.direction(p, next);
         if (next != to && WireRouter.onSegment(p, next, to)) continue;
         final done = next == to;
@@ -432,7 +514,7 @@ class _GridRouter {
     return null;
   }
 
-  static Iterable<Vec2> _neighbours(Vec2 p, Vec2 goal) sync* {
+  Iterable<Vec2> _neighbours(Vec2 p, Vec2 goal, _GridLines? lines) sync* {
     final d = goal - p;
     if (d.x.abs() < _grid && d.y.abs() < _grid) {
       if (d.x == 0 || d.y == 0) {
@@ -441,6 +523,12 @@ class _GridRouter {
         yield Vec2(goal.x, p.y);
         yield Vec2(p.x, goal.y);
       }
+    }
+    if (lines != null) {
+      for (final dir in _directions) {
+        yield lines.next(p, dir);
+      }
+      return;
     }
     if (p.x % _grid != 0 || p.y % _grid != 0) {
       if (p.x % _grid != 0) {

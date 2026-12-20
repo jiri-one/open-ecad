@@ -166,6 +166,16 @@ class _Corridor {
     }
   }
 
+  bool foreignBendAt(Vec2 p) {
+    for (final (run, other) in obstacles.runs.near(_bounds(p, p))) {
+      if ((p.distanceSquaredTo(run.first) <= _eps * _eps ||
+              p.distanceSquaredTo(run.last) <= _eps * _eps) &&
+          !_sharedExit(other, p, p))
+        return true;
+    }
+    return false;
+  }
+
   _Passage check(Vec2 a, Vec2 b, {bool first = false, bool last = false}) {
     final span = _bounds(a, b);
     include(span);

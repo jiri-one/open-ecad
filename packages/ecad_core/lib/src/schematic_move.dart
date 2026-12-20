@@ -170,7 +170,7 @@ class MovePreview {
               movedIntoWire:
                   split != null && placement == null ? moved.single : null,
             )) {
-          error = noRouteAt(conflict);
+          error = entry.value.problem;
           break;
         }
       }

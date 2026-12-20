@@ -2201,6 +2201,7 @@ class _Scene {
       );
       if (route.conflict case final point?) {
         conflicts[wire.id] = point;
+        if (route.unverified) unverified.add(wire.id);
         bounds = bounds.expandToInclude(
           Rect.fromCircle(center: _offset(point), radius: 1),
         );
@@ -2267,6 +2268,7 @@ class _Scene {
   final Map<String, Rect> deviceBounds = {};
   final Map<String, List<Offset>> wirePoints = {};
   final Map<String, Vec2> conflicts = {};
+  final Set<String> unverified = {};
   final SpatialIndex<String> index = SpatialIndex();
 
   void dispose() {
@@ -2460,6 +2462,7 @@ class _SchematicPainter extends CustomPainter {
         scene.wirePoints[id]!,
         id == selectedWire || id == insertionWire,
         conflict: scene.conflicts[id],
+        unverified: scene.unverified.contains(id),
       );
     }
     if (move case final preview?) {
@@ -2818,8 +2821,10 @@ class _SchematicPainter extends CustomPainter {
     List<Offset> points,
     bool selected, {
     Vec2? conflict,
+    bool unverified = false,
   }) {
-    const warning = Color(0xffc62828);
+    final warning =
+        unverified ? const Color(0xffbf6500) : const Color(0xffc62828);
     if (points.length < 2 && conflict == null) return;
     final path = _pathFromPoints(points);
     if (selected && !palette.highContrast) {

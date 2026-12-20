@@ -68,7 +68,7 @@ void _checkRoutes(Sheet? previous, Sheet sheet, CornerCut? cut) {
         );
       }
     }
-    if (routing.route(wire).conflict case final point?) throw noRouteAt(point);
+    if (routing.route(wire).problem case final problem?) throw problem;
   }
 }
 

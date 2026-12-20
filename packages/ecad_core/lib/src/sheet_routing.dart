@@ -28,7 +28,16 @@ class WireRoute {
   final Vec2? missedWaypoint;
   final Vec2? selfOverlap;
   Vec2? get conflict => _obstruction ?? missedWaypoint;
-  bool get _needsDetour => conflict != null || selfOverlap != null;
+  EcadException? get problem {
+    if (unverified) {
+      return const EcadException(
+        Msg.routeUnverified,
+        code: unverifiedRouteCode,
+      );
+    }
+    final point = conflict;
+    return point == null ? null : noRouteAt(point);
+  }
 
   static Vec2? _firstMissed(List<Vec2> points, List<Vec2> via) {
     if (via.isEmpty) return null;
@@ -281,23 +290,30 @@ class SheetRouting {
       _trials[wire] = (corridor: corridor, simple: simple);
       if (!identical(trial?.simple, simple))
         changes?.region?.check(corridor.tested);
-      if (!simple._needsDetour) {
-        yield reserve(wire, simple);
-      } else {
-        if (trial != null && !trial.simple._needsDetour)
-          changes!.changed(trial.simple);
+      if (simple.conflict != null) {
+        if (trial != null && trial.simple.conflict == null)
+          changes!.changed(changes.routes[wire]);
         pending.add((corridor, simple));
+      } else {
+        // A retraced wire still owns its track before any later bend.
+        yield reserve(
+          wire,
+          simple.selfOverlap == null ? simple : _repair(corridor, simple),
+        );
       }
     }
     for (final (corridor, simple) in pending) {
-      final wire = corridor.wire;
-      // A later clear run may have invalidated this detour.
-      final previous =
-          changes != null && changes.untouched(wire)
-              ? changes.routes[wire]
-              : null;
-      yield reserve(wire, previous ?? _detour(corridor, simple));
+      yield reserve(corridor.wire, _repair(corridor, simple));
     }
+  }
+
+  WireRoute _repair(_Corridor corridor, WireRoute simple) {
+    final changes = _changes;
+    final wire = corridor.wire;
+    if (changes != null && changes.untouched(wire)) {
+      if (changes.routes[wire] case final previous?) return previous;
+    }
+    return _detour(corridor, simple);
   }
 
   bool ambiguous(WireEndpoint ref, {WireEndpoint? except}) {
@@ -323,12 +339,33 @@ class SheetRouting {
       to: to ?? const ContinuationRef(markerId: ''),
       waypoints: via,
     );
-    final routing = SheetRouting._(
-      sheet.copyWith(wires: [...sheet.wires, wire]),
-      budget: RoutingPreview()._budget,
-      pointer: to == null ? WireTerminal(pointer) : null,
-    );
-    return routing.route(wire);
+    final source = SheetRouting(sheet)..prepareMovePreview();
+    final preview = RoutingPreview();
+    final pointerPin = to == null ? WireTerminal(pointer) : null;
+    WireRoute plan(Sheet input) {
+      final routing = SheetRouting._(
+        input.copyWith(wires: [...input.wires, wire]),
+        budget: preview._budget,
+        changes: _Changes(SheetRouting(input), const {}, preview._region),
+        pointer: pointerPin,
+      );
+      return routing.route(wire);
+    }
+
+    final start = source.ports[from], end = pointerPin ?? source.ports[to];
+    if (start == null || end == null) return const WireRoute._([], null);
+    if (source._moveIndex case final index?) {
+      final region = _MoveRegion(index);
+      preview._region = region;
+      var local = region.connection(wire, start, end);
+      while (local != null) {
+        final result = plan(local);
+        if (region.complete) return result;
+        local = region.collect();
+      }
+      preview._region = null;
+    }
+    return plan(sheet);
   }
 
   WireRoute route(Wire wire) {
@@ -377,8 +414,12 @@ class SheetRouting {
   }
 
   WireRoute _detour(_Corridor corridor, WireRoute simple) {
-    final budget = _previewBudget ?? _Budget(16000);
-    final grid = _GridRouter(corridor, budget);
+    final budget = _previewBudget ?? _Budget.forSheet(_sheet);
+    final grid = _GridRouter(
+      corridor,
+      budget,
+      _changes?.region == null ? _sheet : null,
+    );
     final region = _changes?.region;
     if (region != null) {
       return region.detour(grid, bodies, simple, () => _search(grid, simple));
@@ -396,26 +437,25 @@ class SheetRouting {
         budget.truncated = true;
         return WireRoute._(path, null, unverified: true);
       }
+      if (simple.selfOverlap != null && result.selfOverlap != null)
+        return simple;
       return result;
     }
-    // A later simple wire may now occupy the fallback.
-    final fallback =
-        simple.selfOverlap == null ? simple : _verify(corridor, simple.points);
     if (budget.remaining <= 0) {
       if (_previewBudget == null) {
-        return fallback.conflict == null
-            ? fallback
-            : WireRoute._(const [], fallback.conflict, unverified: true);
+        return simple.conflict == null
+            ? simple
+            : WireRoute._(const [], simple.conflict, unverified: true);
       }
       budget.truncated = true;
       return WireRoute._(
-        fallback.points,
-        fallback.conflict,
-        missedWaypoint: fallback.missedWaypoint,
+        simple.points,
+        simple.conflict,
+        missedWaypoint: simple.missedWaypoint,
         unverified: true,
       );
     }
-    return fallback;
+    return simple;
   }
 
   Vec2? _conflict(_Corridor corridor, List<Vec2> path) {
@@ -445,6 +485,7 @@ class SheetRouting {
 }
 
 const noRouteCode = 'no_route';
+const unverifiedRouteCode = 'route_unverified';
 
 EcadException noRouteAt(Vec2 point) =>
     EcadException(Msg.noRoute(point.x, point.y), code: noRouteCode);

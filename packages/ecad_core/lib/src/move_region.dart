@@ -203,6 +203,17 @@ class _MoveRegion {
     _lines[axis] = old.include(pin);
   }
 
+  Sheet? connection(Wire wire, WireTerminal start, WireTerminal end) {
+    _owner(wire.from.ownerId);
+    _owner(wire.to.ownerId);
+    var area = _bounds(start.point, end.point);
+    for (final p in WireRouter.route(start, end, wire.waypoints)) {
+      area = _union(area, _bounds(p, p));
+    }
+    _pending.add(area);
+    return collect();
+  }
+
   Sheet? select(Map<String, Vec2> positions, Device? placement) {
     final ids = positions.keys.toSet();
     final original = _sheet(ids);

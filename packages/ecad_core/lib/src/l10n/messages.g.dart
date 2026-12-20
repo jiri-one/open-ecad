@@ -665,6 +665,9 @@ abstract final class Msg {
   static const componentOutlinesOverlapOnThisSurface = CoreText._(
     'componentOutlinesOverlapOnThisSurface',
   );
+  static const routeUnverified = CoreText._('routeUnverified');
+  static CoreText unverifiedWire(String wireId, double x, double y) =>
+      CoreText._('unverifiedWire', {'wireId': wireId, 'x': x, 'y': y});
   static CoreText blockedWire(String wireId, double x, double y) =>
       CoreText._('blockedWire', {'wireId': wireId, 'x': x, 'y': y});
   static CoreText wireSelfOverlap(String wireId, double x, double y) =>
@@ -1305,6 +1308,10 @@ const _messages = {
         "Obrys komponenty přesahuje montážní plochu.",
     'componentOutlinesOverlapOnThisSurface':
         "Obrysy komponent se na této ploše překrývají.",
+    'routeUnverified':
+        "Hledání dosáhlo limitu a trasu vodiče se nepodařilo ověřit. Upravte lomové body a zkuste to znovu.",
+    'unverifiedWire':
+        "Trasu vodiče {wireId} se nepodařilo ověřit v okolí bodu (x = {x}, y = {y}). Upravte lomové body.",
     'blockedWire':
         "Vodič {wireId} v bodě (x = {x}, y = {y}) nemá volnou trasu. Posuňte přístroj nebo upravte lomové body.",
     'wireSelfOverlap':
@@ -1887,6 +1894,10 @@ const _messages = {
         "Component outline exceeds the mounting surface.",
     'componentOutlinesOverlapOnThisSurface':
         "Component outlines overlap on this surface.",
+    'routeUnverified':
+        "The route search reached its limit. The wire could not be verified. Adjust the waypoints and try again.",
+    'unverifiedWire':
+        "The route of wire {wireId} could not be verified near (x = {x}, y = {y}). Adjust the waypoints.",
     'blockedWire':
         "Wire {wireId} has no clear route at (x = {x}, y = {y}). Move the device or adjust the waypoints.",
     'wireSelfOverlap':

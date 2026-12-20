@@ -721,7 +721,7 @@ void main() {
 
   test('exhaustion cannot publish a path through an obstacle', () {
     final s = sheet([
-      ...row(end: 200000),
+      ...row(end: 900000),
       barrier('block', const Vec2(260, 200)),
     ]);
     final stored = s.copyWith(wires: [horizontal]);
@@ -735,17 +735,22 @@ void main() {
     final existing = project(stored);
     final issue = validateProject(
       existing,
-    ).singleWhere((d) => d.code == 'no_route');
+    ).singleWhere((d) => d.code == 'route_unverified');
     expect(
       (issue.sheetId, issue.wireId, issue.position),
       (s.id, horizontal.id, route.conflict),
     );
+    expect(issue.severity, DiagnosticSeverity.warning);
+    expect(issue.text.render('cs'), contains('nepodařilo ověřit'));
+    expect(issue.text.render('en'), contains('could not be verified'));
     final nets = ConnectivityIndex.build(existing);
     expect(nets.connected(nets.portNodes[a]!, nets.portNodes[b]!), isTrue);
     final engine = ProjectEngine(project(s));
     expect(
       () => engine.execute([Connect('sheet', from: a, to: b)]),
-      throwsA(isA<EcadException>().having((e) => e.code, 'code', 'no_route')),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'route_unverified'),
+      ),
     );
     expect(engine.canUndo, isFalse);
     expect(engine.project.revision, 0);

@@ -848,13 +848,13 @@ void main() {
 
   for (final ambiguous in [false, true]) {
     _routingTest(
-      'no_route warnings select an empty path only on a unique hit, ambiguous $ambiguous',
+      'unverified route warnings select an empty path only on a unique hit, ambiguous $ambiguous',
       (tester, english) async {
         final source = _project(x: 300, blocked: true).pages.single;
         final sheet = source.copyWith(
           devices: [
             source.devices.first,
-            source.devices[1].copyWith(position: const Vec2(300, 200000)),
+            source.devices[1].copyWith(position: const Vec2(300, 900000)),
             source.devices.last.copyWith(
               position: const Vec2(300, 300),
               mode: OccurrenceMode.reference,
@@ -871,7 +871,7 @@ void main() {
                 id: 'right',
                 kind: DeviceKind.breaker,
                 designation: '-Q3',
-                position: const Vec2(200000, 300),
+                position: const Vec2(900000, 300),
                 rotation: 270,
               ),
             ],
