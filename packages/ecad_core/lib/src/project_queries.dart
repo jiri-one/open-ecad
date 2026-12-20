@@ -322,6 +322,23 @@ class ProjectQueries {
     );
   }
 
+  QueryPage<FunctionUse> functions(
+    String componentId, {
+    bool? represented,
+    QueryWindow window = const QueryWindow(),
+  }) => QueryPage.fromRows(
+    _project,
+    window,
+    _resolver
+        .functionsOf(componentId)
+        .where(
+          (row) =>
+              represented == null ||
+              (row.wiringOccurrences + row.referenceOccurrences > 0) ==
+                  represented,
+        ),
+  );
+
   QueryPage<SchematicOccurrence> occurrences(
     String componentId, {
     String? exceptDeviceId,

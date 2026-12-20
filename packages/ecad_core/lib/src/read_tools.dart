@@ -291,6 +291,22 @@ class ProjectReadTools {
             'components': r.components,
           },
         );
+      case 'list_functions':
+        return page(
+          _queries.functions(
+            componentId!,
+            represented: represented,
+            window: window,
+          ),
+          (r) => {
+            'componentId': r.componentId,
+            'functionId': r.function.id,
+            'name': r.function.name,
+            'terminalIds': r.function.terminalIds,
+            'wiringOccurrences': r.wiringOccurrences,
+            'referenceOccurrences': r.referenceOccurrences,
+          },
+        );
       case 'list_occurrences':
         return page(
           _queries.occurrences(

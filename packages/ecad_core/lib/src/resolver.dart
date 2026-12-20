@@ -58,6 +58,14 @@ class ResolvedPort {
 
 typedef DeviceOccurrence = ({Sheet sheet, Device device});
 
+typedef FunctionUse =
+    ({
+      String componentId,
+      ComponentFunction function,
+      int wiringOccurrences,
+      int referenceOccurrences,
+    });
+
 class ProjectResolver {
   ProjectResolver(this.project)
     : articles = Map.unmodifiable({for (final a in project.articles) a.id: a}),
@@ -294,6 +302,27 @@ class ProjectResolver {
 
   DeviceOccurrence? mainOccurrence(String componentId) =>
       _mainOccurrences[componentId];
+
+  List<FunctionUse> functionsOf(String componentId) {
+    final model = components[componentId]?.electrical;
+    if (model == null) return const [];
+    final wiring = <String, int>{}, references = <String, int>{};
+    for (final item
+        in _occurrences[componentId] ?? const <DeviceOccurrence>[]) {
+      final d = item.device;
+      final counts = d.mode == OccurrenceMode.wiring ? wiring : references;
+      counts.update(d.functionId, (n) => n + 1, ifAbsent: () => 1);
+    }
+    return [
+      for (final f in model.functions)
+        (
+          componentId: componentId,
+          function: f,
+          wiringOccurrences: wiring[f.id] ?? 0,
+          referenceOccurrences: references[f.id] ?? 0,
+        ),
+    ];
+  }
 
   bool componentInUse(String componentId) =>
       sheets.values.any(

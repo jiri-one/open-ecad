@@ -506,6 +506,20 @@ final tools = {
       ),
     ),
     Tool(
+      'list_functions',
+      'List the electrical functions of a component in definition order with their terminal IDs and counts of wiring and reference occurrences across all sheets, including drafts. Set represented to false to find functions with no occurrence.',
+      required: {'componentId': _lookupId},
+      optional: {'represented': _flag},
+      item: _object({
+        'componentId': _id,
+        'functionId': _id,
+        'name': _string,
+        'terminalIds': {'type': 'array', 'items': _id, 'maxItems': 256},
+        'wiringOccurrences': _integer,
+        'referenceOccurrences': _integer,
+      }),
+    ),
+    Tool(
       'list_occurrences',
       'List schematic occurrences of a component, including reference symbols. Optionally omit one device.',
       required: {'componentId': _lookupId},
