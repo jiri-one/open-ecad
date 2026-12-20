@@ -266,7 +266,7 @@ void main() {
   );
 
   test(
-    'shared runs retain one editable connection per corner port and far endpoint',
+    'a corner cannot cut two wires on a shared run, even within a batch',
     () {
       final base = fixture().pages.single;
       final sheet = base.copyWith(
@@ -320,24 +320,23 @@ void main() {
               ? original.copyWith(pages: [sheet.copyWith(wires: [])])
               : original,
         );
-        engine.execute([
-          if (batch)
-            for (final wire in sheet.wires) AddWire('sheet', wire),
-          insert,
-        ]);
-        expect(engine.project.pages.single.wires, hasLength(2));
-        for (final wire in engine.project.pages.single.wires) {
-          engine.execute([UpdateWire('sheet', wire)]);
-        }
-        expect(connected(engine.project, a, b), isFalse);
+        final before = engine.project;
         expect(
-          connected(
-            engine.project,
-            a,
-            const TerminalRef(deviceId: 'c', portId: 'p'),
+          () => engine.execute([
+            if (batch)
+              for (final wire in sheet.wires) AddWire('sheet', wire),
+            insert,
+          ]),
+          throwsA(
+            isA<EcadException>().having(
+              (e) => e.code,
+              'code',
+              'ambiguous_corner',
+            ),
           ),
-          isTrue,
         );
+        expect(engine.project, same(before));
+        expect(engine.canUndo, isFalse);
       }
     },
   );

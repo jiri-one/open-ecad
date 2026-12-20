@@ -47,6 +47,113 @@ Future<void> shortcut(WidgetTester tester, LogicalKeyboardKey key) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  EditorController emptyEditor() {
+    final app = EditorController(
+      initialProject: EcadProject(
+        id: 'p',
+        name: 'Wiring',
+        pages: [Sheet(id: 's', name: 'Sheet', number: '1')],
+      ),
+      persistence: MemoryPersistence(),
+      autosaveEnabled: false,
+    );
+    addTearDown(app.dispose);
+    return app;
+  }
+
+  testWidgets('a shared port point cannot start or finish a wire', (
+    tester,
+  ) async {
+    screen(tester);
+    final app = emptyEditor();
+    for (final point in const [
+      Vec2(400, 300),
+      Vec2(400, 320),
+      Vec2(400, 150),
+      Vec2(400, 500),
+      Vec2(700, 300),
+    ]) {
+      app.placeTerminal(point);
+    }
+    final before = app.project;
+    expect(app.sheet.devices, hasLength(5));
+    expect(AutoConnect.automaticWires(app.sheet), hasLength(3));
+    await tester.pumpWidget(OpenEcadApp(controller: app));
+    app.viewport.reset();
+    await tester.pumpAndSettle();
+    app.setMode(CanvasMode.wire);
+    await tester.pump();
+    for (final point in const [
+      Vec2(400, 310),
+      Vec2(700, 290),
+      Vec2(400, 310),
+    ]) {
+      app.reportStatus('Vodič');
+      await tester.tapAt(at(tester, point));
+      await tester.pump();
+      expect(app.project, same(before));
+      if (point == const Vec2(400, 310)) {
+        expect(app.status, contains('více vývodů'));
+      }
+    }
+    expect(app.sheet.wires, isEmpty);
+    expect(AutoConnect.automaticWires(app.sheet), hasLength(3));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a crossing cannot select a wire for deletion or take a corner', (
+    tester,
+  ) async {
+    screen(tester);
+    final app = emptyEditor();
+    app.setTerminalTool({PortSide.right, PortSide.left}, strip: null);
+    app.placeTerminal(const Vec2(200, 300));
+    app.placeTerminal(const Vec2(600, 300));
+    app.setTerminalTool({PortSide.top, PortSide.bottom}, strip: null);
+    app.placeTerminal(const Vec2(400, 100));
+    app.placeTerminal(const Vec2(400, 500));
+    TerminalRef port(int i, String id) =>
+        TerminalRef(deviceId: app.sheet.devices[i].id, portId: id);
+    const crossing = Vec2(400, 300);
+    void rejectCorner() {
+      final before = app.project;
+      app.placeCorner(crossing);
+      expect(app.status, contains('více vodičů'));
+      expect(app.project, same(before));
+    }
+
+    rejectCorner();
+    app.connect(port(0, 'right'), port(1, 'left'));
+    rejectCorner();
+    app.connect(port(2, 'bottom'), port(3, 'top'));
+    expect(app.sheet.wires, hasLength(2));
+    rejectCorner();
+    final before = app.project;
+    app.setMode(CanvasMode.wire);
+    await tester.pumpWidget(OpenEcadApp(controller: app));
+    app.viewport.reset();
+    await tester.pumpAndSettle();
+    app.reportStatus('Vodič');
+    await tester.tapAt(at(tester, crossing));
+    await tester.pump();
+    expect(app.status, contains('více vodičů'));
+    app.setMode(CanvasMode.select);
+    await tester.pump();
+    await tester.tapAt(at(tester, const Vec2(300, 300)));
+    await tester.pump();
+    app.reportStatus('Výběr');
+    await tester.tapAt(at(tester, crossing));
+    await tester.pump();
+    expect(app.status, contains('více vodičů'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+    expect(app.project, same(before));
+    app.undo();
+    expect(app.sheet.wires, hasLength(1));
+    expect(AutoConnect.wires(app.sheet), hasLength(2));
+    await tester.pumpAndSettle();
+  });
+
   test('a second corner cannot replace two automatic connections', () {
     final app = EditorController(
       initialProject: wiringScene(),

@@ -790,43 +790,39 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     _temporaryPanKey = null;
   }
 
-  WireEndpoint? _portAt(Offset point) {
+  Set<WireEndpoint> _portsAt(Offset point) {
     final radius = 12 / _zoom;
     final candidates = _scene.index.query(
       Rect.fromCircle(center: point, radius: radius + 10),
     );
-    WireEndpoint? closest;
-    var distance = radius;
+    final hits = _Nearest<WireEndpoint>(radius);
     for (final key in candidates) {
       if (!key.startsWith('d:')) continue;
       final device = _scene.devices[key.substring(2)]!;
       if (device.mode == OccurrenceMode.reference) continue;
       for (final port in geometryFor(device).ports) {
         final position = _portPosition(device, port.id, _previewPositions);
-        final d = (position - point).distance;
-        if (d <= distance) {
-          distance = d;
-          closest = TerminalRef(deviceId: device.id, portId: port.id);
-        }
+        hits.add(
+          TerminalRef(deviceId: device.id, portId: port.id),
+          (position - point).distance,
+        );
       }
     }
     for (final marker in _scene.markers.values) {
-      final d = (_offset(marker.position) - point).distance;
-      if (d <= distance) {
-        distance = d;
-        closest = ContinuationRef(markerId: marker.id);
-      }
+      hits.add(
+        ContinuationRef(markerId: marker.id),
+        (_offset(marker.position) - point).distance,
+      );
     }
     for (final corner in _scene.corners.values) {
       for (final portId in ConnectionCorner.portIds) {
-        final d = (_offset(corner.portPosition(portId)!) - point).distance;
-        if (d <= distance) {
-          distance = d;
-          closest = CornerRef(cornerId: corner.id, portId: portId);
-        }
+        hits.add(
+          CornerRef(cornerId: corner.id, portId: portId),
+          (_offset(corner.portPosition(portId)!) - point).distance,
+        );
       }
     }
-    return closest;
+    return hits.items;
   }
 
   String? _deviceAt(Offset point) {
@@ -872,8 +868,9 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     return result;
   }
 
-  String? _wireAt(Offset point) {
+  Set<String> _wiresAt(Offset point) {
     final tolerance = 7 / _zoom;
+    final hits = _Nearest<String>(tolerance);
     final candidates = _scene.index.query(
       Rect.fromCircle(center: point, radius: tolerance),
     );
@@ -882,12 +879,10 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       final id = key.substring(2);
       final points = _scene.wirePoints[id]!;
       for (var i = 1; i < points.length; i++) {
-        if (distanceToSegment(point, points[i - 1], points[i]) <= tolerance) {
-          return id;
-        }
+        hits.add(id, distanceToSegment(point, points[i - 1], points[i]));
       }
     }
-    return null;
+    return hits.items;
   }
 
   String? _graphicAt(Offset point) {
@@ -1029,7 +1024,17 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     if (!widget.readOnly && widget.mode == CanvasMode.continuation) return;
 
     if (!widget.readOnly && widget.mode == CanvasMode.wire) {
-      final port = _portAt(world);
+      final hits = _portsAt(world);
+      if (hits.length > 1 || (hits.isEmpty && _wiresAt(world).length > 1)) {
+        setState(() => _wireStart = null);
+        widget.onPlacementError?.call(
+          hits.isEmpty
+              ? 'V tomto bodě je více vodičů. Vyberte vývod.'
+              : 'V tomto bodě je více vývodů. Zvolte jiný vývod.',
+        );
+        return;
+      }
+      final port = hits.singleOrNull;
       if (port == null) return;
       setState(() {
         if (_wireStart == null) {
@@ -1054,8 +1059,9 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       return;
     }
 
+    final wires = _wiresAt(world);
     final deviceId =
-        _deviceAt(world) ?? (_wireAt(world) == null ? _graphicAt(world) : null);
+        _deviceAt(world) ?? (wires.isEmpty ? _graphicAt(world) : null);
     if (deviceId != null) {
       if (!widget.readOnly &&
           widget.mode == CanvasMode.select &&
@@ -1099,10 +1105,14 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       return;
     }
 
-    final wire = _wireAt(world);
-    if (wire != null) {
-      setState(() => _selectedWire = wire);
+    if (wires.isNotEmpty) {
+      setState(() => _selectedWire = wires.singleOrNull);
       widget.onSelectionChanged({});
+      if (wires.length > 1) {
+        widget.onPlacementError?.call(
+          'V tomto bodě je více vodičů. Vyberte vodič na jiném místě.',
+        );
+      }
       return;
     }
 
@@ -1333,13 +1343,13 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
             : null;
     final wire =
         reference == null && hoverAllowed && infoDevice == null
-            ? _wireAt(world)
+            ? _wiresAt(world).singleOrNull
             : null;
     final hoverLocal =
         wire != null || infoDevice != null ? event.localPosition : null;
     final port =
         !widget.readOnly && widget.mode == CanvasMode.wire
-            ? _portAt(world)
+            ? _portsAt(world).singleOrNull
             : null;
     final tracksPointer =
         !widget.readOnly &&
@@ -1738,6 +1748,20 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
         );
       },
     );
+  }
+}
+
+class _Nearest<T> {
+  _Nearest(this.distance);
+
+  double distance;
+  final items = <T>{};
+
+  void add(T item, double d) {
+    if (d > distance + AutoConnect.tolerance) return;
+    if (d < distance - AutoConnect.tolerance) items.clear();
+    items.add(item);
+    distance = math.min(d, distance);
   }
 }
 

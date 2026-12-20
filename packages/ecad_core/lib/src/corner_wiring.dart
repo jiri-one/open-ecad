@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'autoconnect.dart';
 import 'model.dart';
 import 'routing.dart';
 
@@ -16,7 +17,12 @@ List<Wire> insertCornerIntoWires(Sheet sheet, ConnectionCorner corner) {
       else if (wire.to.ownerId == corner.id)
         (wire.from, wire.to),
   };
-  for (final wire in sheet.wires) {
+  // The new arms can already hide an automatic wire at the crossing.
+  final withoutCorner = sheet.copyWith(
+    corners: sheet.corners.where((c) => c.id != corner.id).toList(),
+  );
+  Wire? hit;
+  for (final wire in AutoConnect.wires(withoutCorner)) {
     if (wire.from.ownerId == corner.id || wire.to.ownerId == corner.id) {
       result.add(wire);
       continue;
@@ -24,9 +30,17 @@ List<Wire> insertCornerIntoWires(Sheet sheet, ConnectionCorner corner) {
     final path = WireRouter.path(wire, devices, markers, corners);
     final branches = _branches(path, corner.position);
     if (branches == null) {
-      result.add(wire);
+      if (!wire.isAutomatic) result.add(wire);
       continue;
     }
+    if (hit != null) {
+      throw const EcadException(
+        'V tomto bodě je více vodičů. Vložte roh na jediný vodič.',
+        code: 'ambiguous_corner',
+      );
+    }
+    hit = wire;
+    if (wire.isAutomatic) continue;
     var retained = 0;
     for (final (endpoint, branch) in [
       (wire.from, branches.$1),
