@@ -958,7 +958,7 @@ class _Validation {
             position: point,
           );
         }
-        if (wire.waypoints.isNotEmpty && !route.visits(wire.waypoints)) {
+        if (route.missedWaypoint != null) {
           add(
             'wire_waypoints_bypassed',
             'The current route bypasses retained manual anchors.',

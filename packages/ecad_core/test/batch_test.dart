@@ -242,16 +242,11 @@ void main() {
         }
         final batch = ProjectEngine(start);
         // Later moves can obstruct a wire created earlier in this same batch.
-        final result = stepwise.project.pages.single;
-        final routing = SheetRouting(result);
-        if (result.wires
-            .where(
-              (w) => !start.pages.single.wires.any((old) => old.id == w.id),
-            )
-            .any((w) {
-              final route = routing.route(w);
-              return route.conflict != null || !route.visits(w.waypoints);
-            })) {
+        final oldIds = start.pages.single.wires.map((w) => w.id).toSet();
+        final blocked = validateProject(
+          stepwise.project,
+        ).where((d) => d.code == 'no_route' && !oldIds.contains(d.wireId));
+        if (blocked.isNotEmpty) {
           expect(() => batch.execute(commands), throwsA(_error('no_route')));
           expect(batch.project, same(start));
           continue;

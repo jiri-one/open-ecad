@@ -48,8 +48,7 @@ void _checkRoutes(Sheet? previous, Sheet sheet, List<CornerCut> cuts) {
         code: 'ambiguous_port',
       );
     }
-    final route = routing.route(wire);
-    if (route.conflict != null || !route.visits(wire.waypoints)) throw noRoute;
+    if (routing.route(wire).conflict != null) throw noRoute;
   }
 }
 

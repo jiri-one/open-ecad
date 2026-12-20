@@ -201,6 +201,26 @@ void main() {
     },
   );
 
+  test(
+    'a retained via inside a body is marked even if routing bypasses it',
+    () {
+      const point = Vec2(100, 100);
+      final wire = Wire(id: 'old', from: a, to: b, waypoints: const [point]);
+      final project = terminalProject(
+        const {'a': point, 'b': Vec2(300, 300)},
+        wires: [wire],
+      );
+      final route = SheetRouting(project.pages.single).route(wire);
+      expect(route.points, isNot(contains(point)));
+      expect(route.conflict, point);
+      final issue = validateProject(
+        project,
+      ).singleWhere((d) => d.code == 'no_route');
+      expect((issue.wireId, issue.position), (wire.id, point));
+      expect(wire.waypoints, const [point]);
+    },
+  );
+
   test('new via points cannot vanish during route simplification', () {
     final p = terminalProject(const {'a': Vec2(100, 100), 'b': Vec2(300, 300)});
     expect(

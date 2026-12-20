@@ -780,6 +780,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
 
   void _cancelGesture() {
     _middleDoubleClick.reset();
+    _wireInsertion = null;
     _pressedReference = null;
     _pressedContinuationLink = null;
     _deviceFocus = null;
@@ -1885,11 +1886,16 @@ class _Scene {
           layout?.routes[wire]?.map(_offset).toList() ?? route(wire, const {});
       wirePoints[wire.id] = points;
       if (points.isEmpty) continue;
-      final bounds = points.fold<Rect>(
+      var bounds = points.fold<Rect>(
         Rect.fromCircle(center: points.first, radius: 1),
         (rect, point) =>
             rect.expandToInclude(Rect.fromCircle(center: point, radius: 1)),
       );
+      if (SheetRouting(sheet).route(wire).missedWaypoint case final point?) {
+        bounds = bounds.expandToInclude(
+          Rect.fromCircle(center: _offset(point), radius: 1),
+        );
+      }
       index.insert('w:${wire.id}', bounds.inflate(8));
     }
   }

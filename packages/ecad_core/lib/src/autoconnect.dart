@@ -10,7 +10,12 @@ abstract final class AutoConnect {
   static List<Wire> wires(Sheet sheet) =>
       List.unmodifiable([...sheet.wires, ...automaticWires(sheet)]);
 
-  static List<Wire> automaticWires(Sheet sheet) {
+  static final _cache = Expando<List<Wire>>();
+
+  static List<Wire> automaticWires(Sheet sheet) =>
+      _cache[sheet] ??= _derive(sheet);
+
+  static List<Wire> _derive(Sheet sheet) {
     if (sheet.type != SheetType.multiLine &&
         sheet.type != SheetType.singleLine) {
       return const [];

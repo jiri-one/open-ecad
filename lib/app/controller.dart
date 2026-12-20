@@ -398,6 +398,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void _changed() {
+    _placementPreview = null;
     _startupFailed = false;
     _persistable = true;
     cancelClipboardPreview();

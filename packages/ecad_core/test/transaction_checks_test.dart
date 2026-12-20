@@ -32,6 +32,7 @@ void main() {
     expect(AutoConnect.automaticWires(sheet), hasLength(3));
     for (final tap in [branch, branch.copyWith(from: c, to: b)]) {
       for (final command in [
+        Connect(sheet.id, from: tap.from, to: tap.to),
         AddWire(sheet.id, tap),
         UpdateSheet(sheet.copyWith(wires: [tap])),
       ]) {

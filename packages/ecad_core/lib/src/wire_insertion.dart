@@ -57,15 +57,15 @@ class WireInsertion {
     required RouteBox bounds,
   }) sync* {
     final route = _routing.route(wire);
-    if (route.conflict != null || !route.visits(wire.waypoints)) throw noRoute;
+    if (route.conflict != null) throw noRoute;
     final path = route.points;
     final runs = [for (var i = 1; i < path.length; i++) (path[i - 1], path[i])]
       ..sort((a, b) => b.$1.distanceTo(b.$2).compareTo(a.$1.distanceTo(a.$2)));
+    final template = device.copyWith(position: Vec2.zero);
+    final pins = _pins(template);
+    if (pins == null) throw _invalidCut;
     for (final (a, b) in runs) {
-      final horizontal = a.y == b.y;
-      final template = device.copyWith(position: Vec2.zero);
-      final pins = _pins(template);
-      if (pins == null) throw _invalidCut;
+      final horizontal = WireRouter.direction(a, b).y == 0;
       final aligned = (pins.$1.direction.y == 0) == horizontal;
       final oriented =
           aligned
@@ -145,7 +145,8 @@ class WireInsertion {
     _Cut? found;
     for (var i = 1; i < path.length; i++) {
       final start = path[i - 1], end = path[i];
-      if (!_on(start, end, pins.$1.point) || !_on(start, end, pins.$2.point))
+      if (!WireRouter.onSegment(start, end, pins.$1.point) ||
+          !WireRouter.onSegment(start, end, pins.$2.point))
         continue;
       final (entry, exit) =
           pins.$1.direction == WireRouter.direction(start, end)
@@ -169,11 +170,14 @@ class WireInsertion {
     final cut = _cut(route.points, pins);
     if (cut == null) throw _invalidCut;
     final a = cut.entry, b = cut.exit;
-    if (_routing.ports.values.any((p) => _on(a.point, b.point, p.point)) ||
-        sheet.corners.any((c) => _on(a.point, b.point, c.position)))
+    if (_routing.ports.values.any(
+          (p) => WireRouter.onSegment(a.point, b.point, p.point),
+        ) ||
+        sheet.corners.any(
+          (c) => WireRouter.onSegment(a.point, b.point, c.position),
+        ))
       throw _occupied;
-    if (route.conflict != null || !route.visits(original.waypoints))
-      throw noRoute;
+    if (route.conflict != null) throw noRoute;
     final body = WireRouter.body(device);
     for (final wire in _wires) {
       final path = _routing.route(wire).points;
@@ -216,8 +220,7 @@ class WireInsertion {
       );
       for (final branch in [first, second]) {
         final next = SheetRouting(result).route(branch);
-        if (next.conflict != null || !next.visits(branch.waypoints))
-          throw noRoute;
+        if (next.conflict != null) throw noRoute;
       }
     }
 
@@ -251,25 +254,20 @@ class WireInsertion {
   }
 }
 
-bool _on(Vec2 a, Vec2 b, Vec2 point) {
-  const e = AutoConnect.tolerance;
-  bool between(double x, double y, double p) =>
-      (x - e <= p && p <= y + e) || (y - e <= p && p <= x + e);
-  return between(a.x, b.x, point.x) && between(a.y, b.y, point.y);
-}
-
 // Keep computed turns too, since each half will be routed independently.
 (List<Vec2>, List<Vec2>) _anchors(List<Vec2> path, List<Vec2> via, _Cut cut) {
   final before = <Vec2>[], after = <Vec2>[];
   var next = 0;
   for (var i = 1; i < path.length; i++) {
     final start = path[i - 1], end = path[i];
-    while (next < via.length && _on(start, end, via[next])) {
+    while (next < via.length && WireRouter.onSegment(start, end, via[next])) {
       final point = via[next++];
       if (i < cut.segment ||
-          i == cut.segment && _on(start, cut.entry.point, point)) {
+          i == cut.segment &&
+              WireRouter.onSegment(start, cut.entry.point, point)) {
         if (point != cut.entry.point) before.add(point);
-      } else if (i > cut.segment || _on(cut.exit.point, end, point)) {
+      } else if (i > cut.segment ||
+          WireRouter.onSegment(cut.exit.point, end, point)) {
         if (point != cut.exit.point) after.add(point);
       }
     }

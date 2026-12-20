@@ -4,32 +4,28 @@ import 'model.dart';
 import 'routing.dart';
 
 class WireRoute {
-  const WireRoute(this.points, this.conflict);
+  const WireRoute._(this.points, this._obstruction, [this.missedWaypoint]);
   final List<Vec2> points;
-  final Vec2? conflict;
+  final Vec2? _obstruction;
+  final Vec2? missedWaypoint;
+  Vec2? get conflict => _obstruction ?? missedWaypoint;
 
-  bool visits(List<Vec2> via) {
-    if (via.isEmpty) return true;
-    if (points.length < 2) return false;
+  static Vec2? _firstMissed(List<Vec2> points, List<Vec2> via) {
+    if (via.isEmpty) return null;
+    if (points.length < 2) return via.first;
     var segment = 1;
     var previous = points.first;
     for (final point in via) {
       while (segment < points.length) {
         final end = points[segment];
-        if ((previous.distanceTo(point) +
-                    point.distanceTo(end) -
-                    previous.distanceTo(end))
-                .abs() <
-            1e-6) {
-          break;
-        }
+        if (WireRouter.onSegment(previous, end, point)) break;
         previous = end;
         segment++;
       }
-      if (segment == points.length) return false;
+      if (segment == points.length) return point;
       previous = point;
     }
-    return true;
+    return null;
   }
 }
 
@@ -73,42 +69,49 @@ class SheetRouting {
     );
   }
 
-  WireRoute route(Wire wire) {
-    if (wire.isAutomatic) {
-      return WireRoute([ports[wire.from]!.point, ports[wire.to]!.point], null);
-    }
-    return _routes[wire] ??= _route(wire);
-  }
+  WireRoute route(Wire wire) =>
+      wire.isAutomatic ? _route(wire) : _routes[wire] ??= _route(wire);
 
   WireRoute _route(Wire wire) {
     final start = ports[wire.from], end = ports[wire.to];
-    if (start == null || end == null) return const WireRoute([], null);
+    if (start == null || end == null) return const WireRoute._([], null);
+    if (wire.isAutomatic) return WireRoute._([start.point, end.point], null);
     final path = WireRouter.route(start, end, wire.waypoints);
+    return WireRoute._(
+      path,
+      _conflict(wire, path, start, end),
+      WireRoute._firstMissed(path, wire.waypoints),
+    );
+  }
+
+  Vec2? _conflict(
+    Wire wire,
+    List<Vec2> path,
+    WireTerminal start,
+    WireTerminal end,
+  ) {
     if (path.length < 2) {
-      return WireRoute(
-        path,
-        start.point == end.point && start.direction == -end.direction
-            ? null
-            : start.point,
-      );
+      return start.point == end.point && start.direction == -end.direction
+          ? null
+          : start.point;
     }
     for (var i = 1; i < path.length; i++) {
       final a = path[i - 1], b = path[i];
       final first = i == 1, last = i == path.length - 1;
       final direction = WireRouter.direction(a, b);
       if (direction == Vec2.zero || (first && direction != start.direction)) {
-        return WireRoute(path, a);
+        return a;
       }
-      if (last && direction != -end.direction) return WireRoute(path, b);
+      if (last && direction != -end.direction) return b;
       final hit = obstruction(
         a,
         b,
         from: first ? wire.from : null,
         to: last ? wire.to : null,
       );
-      if (hit != null) return WireRoute(path, hit);
+      if (hit != null) return hit;
     }
-    return WireRoute(path, null);
+    return null;
   }
 
   // A recessed pin may leave its own outline on the first straight run only.
@@ -128,6 +131,6 @@ class SheetRouting {
 }
 
 const noRoute = EcadException(
-  'Vodič nelze vést mimo tělesa přístrojů. Posuňte přístroj nebo upravte lomové body.',
+  'Pro vodič nelze najít volnou trasu. Posuňte přístroj nebo upravte lomové body.',
   code: 'no_route',
 );

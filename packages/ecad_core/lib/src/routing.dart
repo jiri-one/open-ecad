@@ -421,25 +421,27 @@ abstract final class WireRouter {
     // Bodies that cannot be avoided, such as overlapping symbols, still get
     // the terminal directions before the historical single corner.
     for (final avoid in [bodies, if (bodies.isNotEmpty) const <RouteBox>[]]) {
+      List<Vec2>? reversal;
       for (var bends = 0; bends <= _maxBends; bends++) {
         List<Vec2>? best;
         var bestLength = 0.0;
-        var bestReverses = false;
         for (final corners in _shapes(a, b, bends, xs, ys)) {
           final candidate = _simplify([a, ...corners, b]);
           if (!_fits(candidate, departure, arrival, avoid)) continue;
+          // Reversing immediately would erase the preceding waypoint.
+          if (direction(candidate[0], candidate[1]) == -heading) {
+            reversal ??= candidate;
+            continue;
+          }
           final length = _length(candidate);
-          final reverses = direction(candidate[0], candidate[1]) == -heading;
-          if (best == null ||
-              length < bestLength - _epsilon ||
-              (length < bestLength + _epsilon && bestReverses && !reverses)) {
+          if (best == null || length < bestLength - _epsilon) {
             best = candidate;
             bestLength = length;
-            bestReverses = reverses;
           }
         }
         if (best != null) return best;
       }
+      if (reversal != null) return reversal;
     }
     return [a, Vec2(a.x, b.y), b];
   }
@@ -509,6 +511,11 @@ abstract final class WireRouter {
       b,
       if (departure != 0) a + departure * clearance,
       if (arrival != 0) b + arrival * clearance,
+      // Collinear corners and continuation markers have no body tracks.
+      if (spans.isEmpty && (a - b).abs() < _epsilon) ...[
+        a - clearance,
+        a + clearance,
+      ],
       for (final (low, high) in spans) ...[low - clearance, high + clearance],
       // Symbols closer than the clearance still leave a usable gap.
       for (final (_, high) in spans)
@@ -619,6 +626,13 @@ abstract final class WireRouter {
   static double _outward(double coordinate, double sign) {
     final target = (coordinate + sign * clearance) / _grid;
     return (sign > 0 ? target.ceil() : target.floor()) * _grid;
+  }
+
+  static bool onSegment(Vec2 a, Vec2 b, Vec2 point) {
+    const e = 1e-6;
+    bool between(double x, double y, double p) =>
+        (x - e <= p && p <= y + e) || (y - e <= p && p <= x + e);
+    return between(a.x, b.x, point.x) && between(a.y, b.y, point.y);
   }
 
   static Vec2 direction(Vec2 a, Vec2 b) {
