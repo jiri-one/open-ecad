@@ -15,6 +15,47 @@ enum OccurrenceMode { wiring, reference }
 
 enum PortSide { left, right, top, bottom }
 
+class SymbolTransform {
+  const SymbolTransform({
+    this.origin = Vec2.zero,
+    this.rotation = 0,
+    this.mirrored = false,
+  });
+
+  final Vec2 origin;
+  final double rotation;
+  final bool mirrored;
+
+  Vec2 _reflect(Vec2 v) => mirrored && v.x != 0 ? Vec2(-v.x, v.y) : v;
+  Vec2 vector(Vec2 local) => _reflect(local).rotated(rotation);
+  Vec2 inverseVector(Vec2 world) => _reflect(world.rotated(-rotation));
+  Vec2 toWorld(Vec2 local) => origin + vector(local);
+  Vec2 toLocal(Vec2 world) => inverseVector(world - origin);
+
+  static const sides = [
+    PortSide.top,
+    PortSide.right,
+    PortSide.bottom,
+    PortSide.left,
+  ];
+  PortSide side(PortSide local) {
+    final index = sides.indexOf(local);
+    return sides[((mirrored ? -index : index) + rotation ~/ 90) % 4];
+  }
+
+  PortSide localSide(PortSide world) {
+    final index = sides.indexOf(world) - rotation ~/ 90;
+    return sides[(mirrored ? -index : index) % 4];
+  }
+
+  double angle(double local) => (rotation + (mirrored ? -local : local)) % 360;
+  Device transformDevice(Device device) => device.copyWith(
+    position: toWorld(device.position),
+    rotation: angle(device.rotation),
+    mirrored: mirrored != device.mirrored,
+  );
+}
+
 enum ContinuationGlyph { arrow, earth, potential }
 
 enum BomReportKind { articles, components }
@@ -1200,6 +1241,7 @@ class Device {
     required this.symbol,
     required this.position,
     this.rotation = 0,
+    this.mirrored = false,
     this.mode = OccurrenceMode.wiring,
     this.isMainFunction = false,
   });
@@ -1209,6 +1251,9 @@ class Device {
   final SymbolSpec symbol;
   final Vec2 position;
   final double rotation;
+  final bool mirrored;
+  SymbolTransform get transform =>
+      SymbolTransform(origin: position, rotation: rotation, mirrored: mirrored);
   final OccurrenceMode mode;
   final bool isMainFunction;
   Device copyWith({
@@ -1218,6 +1263,7 @@ class Device {
     SymbolSpec? symbol,
     Vec2? position,
     double? rotation,
+    bool? mirrored,
     OccurrenceMode? mode,
     bool? isMainFunction,
   }) => Device(
@@ -1227,6 +1273,7 @@ class Device {
     symbol: symbol ?? this.symbol,
     position: position ?? this.position,
     rotation: rotation ?? this.rotation,
+    mirrored: mirrored ?? this.mirrored,
     mode: mode ?? this.mode,
     isMainFunction: isMainFunction ?? this.isMainFunction,
   );
@@ -1237,6 +1284,7 @@ class Device {
     'symbol': symbol.toJson(),
     'position': position.toJson(),
     'rotation': rotation,
+    if (mirrored) 'mirrored': true,
     'mode': mode.name,
     'isMainFunction': isMainFunction,
   };
@@ -1251,6 +1299,7 @@ class Device {
         'symbol',
         'position',
         'rotation',
+        'mirrored',
         'mode',
         'isMainFunction',
       },
@@ -1262,6 +1311,7 @@ class Device {
       symbol: SymbolSpec.fromJson(map['symbol']),
       position: Vec2.fromJson(map['position']),
       rotation: jsonNumber(map, 'rotation', fallback: 0),
+      mirrored: jsonBool(map, 'mirrored', fallback: false),
       mode: jsonEnum(map, 'mode', OccurrenceMode.values),
       isMainFunction: jsonBool(map, 'isMainFunction', fallback: false),
     );

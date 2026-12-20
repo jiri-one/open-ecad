@@ -322,7 +322,7 @@ class ProjectExportService {
     final article = resolver.articles[component.articleId];
     final buffer =
         StringBuffer()..writeln(
-          '<g data-device="${_xml(device.id)}" transform="translate(${_n(device.position.x)} ${_n(device.position.y)}) rotate(${_n(device.rotation)})" stroke="#26374d" stroke-width="${SymbolDefinition.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" fill="none">',
+          '<g data-device="${_xml(device.id)}" transform="translate(${_n(device.position.x)} ${_n(device.position.y)})" stroke="#26374d" stroke-width="${SymbolDefinition.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" fill="none">',
         );
     switch (device.symbol) {
       case TerminalSymbolSpec(:final sides):
@@ -330,6 +330,7 @@ class ProjectExportService {
           sides: sides,
           center: device.position,
           quarterTurns: device.rotation ~/ 90,
+          mirrored: device.mirrored,
         );
         final texts =
             layout.terminals[device.id]!
@@ -344,10 +345,14 @@ class ProjectExportService {
             '</g>$texts'
             '${_deviceReferencesSvg(layout, device, links: links)}';
       case BuiltinSymbolSpec():
-        buffer.write(_graphicsSvg(resolver.builtinGraphics(device)));
+        buffer.write(
+          _graphicsSvg(
+            orientSymbol(resolver.builtinGraphics(device), device.transform),
+          ),
+        );
       case PortBlockSpec(:final width, :final height):
         buffer.writeln(
-          '<rect x="${_n(-width / 2)}" y="${_n(-height / 2)}" width="${_n(width)}" height="${_n(height)}" fill="#ffffff"/>',
+          '<rect transform="rotate(${_n(device.rotation)})" x="${_n(-width / 2)}" y="${_n(-height / 2)}" width="${_n(width)}" height="${_n(height)}" fill="#ffffff"/>',
         );
     }
     buffer.writeln('</g>');

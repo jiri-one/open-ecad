@@ -70,6 +70,7 @@ Future<bool?> editTerminalDirections(
     context,
     initialSides: spec.sides,
     quarterTurns: device.rotation ~/ 90,
+    mirrored: device.mirrored,
   );
   if (sides == null || !owner.isDocumentCurrent(generation)) return null;
   final sheet = owner.project.sheetById(sheetId);

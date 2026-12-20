@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import '../l10n/language.dart';
-import 'package:ecad_core/ecad_core.dart' show PortSide;
+import 'package:ecad_core/ecad_core.dart' show PortSide, SymbolTransform;
 import 'package:ecad_core/terminal_symbol_geometry.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +10,7 @@ Future<Set<PortSide>?> showTerminalSymbolDialog(
   BuildContext context, {
   Set<PortSide> initialSides = const {PortSide.top, PortSide.bottom},
   int quarterTurns = 0,
+  bool mirrored = false,
   double radius = TerminalSymbolGeometry.defaultRadius,
   double portDistance = TerminalSymbolGeometry.defaultPortDistance,
   String? title,
@@ -20,6 +21,7 @@ Future<Set<PortSide>?> showTerminalSymbolDialog(
       (context) => TerminalSymbolDialog(
         initialSides: initialSides,
         quarterTurns: quarterTurns,
+        mirrored: mirrored,
         radius: radius,
         portDistance: portDistance,
         title: title,
@@ -32,6 +34,7 @@ class TerminalSymbolDialog extends StatefulWidget {
     super.key,
     this.initialSides = const {PortSide.top, PortSide.bottom},
     this.quarterTurns = 0,
+    this.mirrored = false,
     this.radius = TerminalSymbolGeometry.defaultRadius,
     this.portDistance = TerminalSymbolGeometry.defaultPortDistance,
     this.title,
@@ -40,6 +43,7 @@ class TerminalSymbolDialog extends StatefulWidget {
 
   final Set<PortSide> initialSides;
   final int quarterTurns;
+  final bool mirrored;
   final double radius;
   final double portDistance;
   final String? title;
@@ -51,14 +55,16 @@ class TerminalSymbolDialog extends StatefulWidget {
 
 class _TerminalSymbolDialogState extends State<TerminalSymbolDialog> {
   late final Set<PortSide> _sides = {...widget.initialSides};
+  SymbolTransform get _transform => SymbolTransform(
+    rotation: widget.quarterTurns * 90.0,
+    mirrored: widget.mirrored,
+  );
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final worldSides = TerminalSymbolGeometry.sideOrder.where(
-      (side) => _sides.contains(
-        TerminalSymbolGeometry.rotateSide(side, -widget.quarterTurns),
-      ),
+      (side) => _sides.contains(_transform.localSide(side)),
     );
     return AlertDialog(
       title: Text(widget.title ?? l10n.terminalSymbol),
@@ -97,6 +103,7 @@ class _TerminalSymbolDialogState extends State<TerminalSymbolDialog> {
                               radius: widget.radius,
                               portDistance: widget.portDistance,
                               quarterTurns: widget.quarterTurns,
+                              mirrored: widget.mirrored,
                             ),
                             size: const Size(100, 100),
                             semanticLabel: l10n.preview(
@@ -140,10 +147,7 @@ class _TerminalSymbolDialogState extends State<TerminalSymbolDialog> {
   }
 
   Widget _directionChoice(PortSide worldSide) {
-    final localSide = TerminalSymbolGeometry.rotateSide(
-      worldSide,
-      -widget.quarterTurns,
-    );
+    final localSide = _transform.localSide(worldSide);
     return FilterChip(
       key: ValueKey('terminal-symbol-side-${worldSide.name}'),
       label: Text(_sideLabel(worldSide)),

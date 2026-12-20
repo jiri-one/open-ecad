@@ -156,8 +156,36 @@ abstract final class SymbolCatalog {
         code: 'invalid_port',
       );
     }
-    return device.position + port.position.rotated(device.rotation);
+    return device.transform.toWorld(port.position);
   }
+}
+
+List<SymbolPrimitive> orientSymbol(
+  List<SymbolPrimitive> graphics,
+  SymbolTransform transform,
+) {
+  if (!transform.mirrored && transform.rotation == 0) return graphics;
+  return [
+    for (final shape in graphics)
+      switch (shape) {
+        SymbolPath() => SymbolPath(
+          shape.points.map(transform.vector),
+          closed: shape.closed,
+          filled: shape.filled,
+        ),
+        SymbolCircle() => SymbolCircle(
+          transform.vector(shape.center),
+          shape.radius,
+          shape.filled,
+        ),
+        SymbolText() => SymbolText(
+          transform.vector(shape.position),
+          shape.text,
+          shape.size,
+          shape.centered,
+        ),
+      },
+  ];
 }
 
 SymbolDefinition definitionFor(DeviceKind kind) =>

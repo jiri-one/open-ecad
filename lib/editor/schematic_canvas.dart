@@ -284,6 +284,7 @@ class SchematicCanvas extends StatefulWidget {
     required this.onPlaceDevice,
     this.placingDevice,
     this.onMoveIntoWire,
+    this.onMirror,
     this.onPlacementError,
     required this.onConnect,
     required this.onDeleteWire,
@@ -333,6 +334,7 @@ class SchematicCanvas extends StatefulWidget {
   final void Function(DeviceKind kind, Vec2 position) onPlaceDevice;
   final Device? placingDevice;
   final ValueChanged<SchematicPreview>? onMoveIntoWire;
+  final VoidCallback? onMirror;
   final ValueChanged<LocalizedText>? onPlacementError;
   final void Function(WireEndpoint from, WireEndpoint to, List<Vec2> via)
   onConnect;
@@ -988,6 +990,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                 sides: (device.symbol as TerminalSymbolSpec).sides,
                 center: device.position,
                 quarterTurns: device.rotation ~/ 90,
+                mirrored: device.mirrored,
               ).hitTest(Vec2(point.dx, point.dy), tolerance: tolerance)
               : _scene.deviceBounds[id]!.inflate(tolerance).contains(point);
       final onLabel =
@@ -1099,6 +1102,44 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         _ => const [],
       },
     );
+  }
+
+  Future<void> _canvasMenu(TapUpDetails event) async {
+    if (widget.readOnly || widget.pastePreview != null) return;
+    final mode = widget.mode;
+    final world = _toWorld(event.localPosition);
+    final id = mode == CanvasMode.select ? _deviceAt(world) : null;
+    final mirror =
+        widget.onMirror != null &&
+        (mode == CanvasMode.place || _scene.devices.containsKey(id));
+    if (!mirror) return;
+    final scene = _scene;
+    final selection = widget.selectedIds;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromSize(
+        overlay.globalToLocal(event.globalPosition) & Size.zero,
+        overlay.size,
+      ),
+      items: [
+        if (mirror)
+          PopupMenuItem(value: 'mirror', child: Text(l10n.mirrorSymbols)),
+      ],
+    );
+    if (!mounted ||
+        scene != _scene ||
+        widget.readOnly ||
+        mode != widget.mode ||
+        !setEquals(selection, widget.selectedIds)) {
+      return;
+    }
+    if (action == 'mirror') {
+      if (id != null && !selection.contains(id)) {
+        widget.onSelectionChanged({id});
+      }
+      widget.onMirror?.call();
+    }
   }
 
   void _pointerDown(PointerDownEvent event) {
@@ -1528,7 +1569,11 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
   }
 
-  Widget _withConfirmation(Widget canvas) {
+  Widget _withConfirmation(Widget drawing) {
+    final canvas = GestureDetector(
+      onSecondaryTapUp: _canvasMenu,
+      child: drawing,
+    );
     final preview = _pendingSplit;
     if (preview == null) return canvas;
     return Stack(
@@ -2570,15 +2615,25 @@ class _SchematicPainter extends CustomPainter {
       if (!blocked) {
         canvas.save();
         canvas.translate(snapped.x, snapped.y);
-        canvas.rotate(device.rotation * math.pi / 180);
         if (device.symbol case TerminalSymbolSpec(:final sides)) {
           paintTerminalSymbol(
             canvas,
-            TerminalSymbolGeometry(sides: sides),
+            TerminalSymbolGeometry(
+              sides: sides,
+              quarterTurns: device.rotation ~/ 90,
+              mirrored: device.mirrored,
+            ),
             ink: color,
           );
         } else {
-          _paintSymbol(canvas, definitionFor(device.kind!).graphics, color);
+          _paintSymbol(
+            canvas,
+            orientSymbol(
+              definitionFor(device.kind!).graphics,
+              device.transform,
+            ),
+            color,
+          );
         }
         canvas.restore();
       }
@@ -2936,21 +2991,29 @@ class _SchematicPainter extends CustomPainter {
 
     canvas.save();
     canvas.translate(position.dx, position.dy);
-    canvas.rotate(device.rotation * math.pi / 180);
     if (device.symbol case TerminalSymbolSpec(:final sides)) {
       paintTerminalSymbol(
         canvas,
-        TerminalSymbolGeometry(sides: sides),
+        TerminalSymbolGeometry(
+          sides: sides,
+          quarterTurns: device.rotation ~/ 90,
+          mirrored: device.mirrored,
+        ),
         ink: selected ? palette.selection : palette.ink,
         paper: palette.paper,
       );
     } else if (device.kind case final kind?) {
       _paintSymbol(
         canvas,
-        scene.resolver?.builtinGraphics(device) ?? definitionFor(kind).graphics,
+        orientSymbol(
+          scene.resolver?.builtinGraphics(device) ??
+              definitionFor(kind).graphics,
+          device.transform,
+        ),
         selected ? palette.selection : palette.ink,
       );
     } else {
+      canvas.rotate(device.rotation * math.pi / 180);
       canvas.drawRect(
         Rect.fromCenter(
           center: Offset.zero,

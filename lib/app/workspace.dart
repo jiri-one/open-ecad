@@ -843,6 +843,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             app.viewport.fit();
           case EditorCommand.rotate:
             app.rotateSelection();
+          case EditorCommand.mirror:
+            app.mirrorSelection();
           case EditorCommand.deleteSelection:
             app.deleteSelection();
           case EditorCommand.previousSheet:
@@ -1032,6 +1034,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                       app.placingDevice,
                                                   onMoveIntoWire:
                                                       app.confirmWireMove,
+                                                  onMirror: app.mirrorSelection,
                                                   onConnect: app.connect,
                                                   onDeleteWire: app.deleteWire,
                                                   onEditDevice:
@@ -1531,6 +1534,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             followSelectedContinuation();
           case 'rotate':
             app.rotateSelection();
+          case 'mirror':
+            app.mirrorSelection();
           case 'duplicate':
             app.duplicateSelection();
           case 'copy':
@@ -1601,6 +1606,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                   app.mode == CanvasMode.place,
               child: Text(
                 actionLabel(l10n.rotateSelection, EditorCommand.rotate),
+              ),
+            ),
+            PopupMenuItem(
+              value: 'mirror',
+              enabled: app.canMirror,
+              child: Text(
+                actionLabel(l10n.mirrorSymbols, EditorCommand.mirror),
               ),
             ),
             PopupMenuItem(
@@ -1753,6 +1765,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                 app.mode != CanvasMode.place
             ? null
             : app.rotateSelection,
+      ),
+      _barButton(
+        Icons.flip,
+        actionLabel(l10n.mirrorSymbols, EditorCommand.mirror),
+        app.canMirror ? app.mirrorSelection : null,
       ),
       _barButton(
         Icons.copy_all_outlined,

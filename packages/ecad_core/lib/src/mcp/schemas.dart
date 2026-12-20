@@ -67,6 +67,7 @@ final _sheetItem = {
       'mode': _string,
       'position': _point,
       'rotation': _number,
+      'mirrored': {'type': 'boolean'},
     }),
     _object({
       'type': {'const': 'continuation'},

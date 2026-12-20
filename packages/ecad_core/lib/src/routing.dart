@@ -55,12 +55,10 @@ abstract final class WireRouter {
     final definition = geometryFor(device);
     final port = definition.portById(portId);
     if (port == null) return null;
-    final offset = _offset(device, port);
+    final transform = device.transform;
     return WireTerminal(
-      device.position + offset,
-      direction: _axis(
-        (port.direction ?? port.position).rotated(device.rotation),
-      ),
+      transform.toWorld(port.position),
+      direction: _axis(transform.vector(port.direction ?? port.position)),
       body: _body(device, definition),
     );
   }
@@ -579,12 +577,10 @@ abstract final class WireRouter {
     var bottom = device.position.y + halfHeight;
     // A terminal inside the box, as with odd rotations, must remain able to
     // leave it.
+    final transform = device.transform;
     for (final port in definition.ports) {
-      final offset = _offset(device, port);
-      final point = device.position + offset;
-      final axis = _axis(
-        (port.direction ?? port.position).rotated(device.rotation),
-      );
+      final point = transform.toWorld(port.position);
+      final axis = _axis(transform.vector(port.direction ?? port.position));
       if (axis.x > 0) right = math.min(right, point.x);
       if (axis.x < 0) left = math.max(left, point.x);
       if (axis.y > 0) bottom = math.min(bottom, point.y);
@@ -593,13 +589,6 @@ abstract final class WireRouter {
     if (right - left < _epsilon || bottom - top < _epsilon) return null;
     return RouteBox(left, top, right, bottom);
   }
-
-  // Most symbols are unrotated; skipping the trigonometry keeps large batch
-  // moves cheap.
-  static Vec2 _offset(Device device, PortDefinition port) =>
-      device.rotation == 0
-          ? port.position
-          : port.position.rotated(device.rotation);
 
   static bool _same(WireTerminal a, WireTerminal b) =>
       _near(a.point, b.point) && a.direction == b.direction;

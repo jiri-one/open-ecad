@@ -240,6 +240,8 @@
   "rectangle": "Obdélník",
   "textTool": "Text",
   "rotateSelection": "Otočit výběr",
+  "mirrorSymbols": "Zrcadlit značky",
+  "symbolsMirrored": "Značky zrcadleny",
   "duplicateSelection": "Duplikovat výběr",
   "deleteSelection": "Odstranit výběr",
   "editSelectedObject": "Upravit vybraný objekt",

@@ -570,6 +570,8 @@
   "rectangle": "Rectangle",
   "textTool": "Text",
   "rotateSelection": "Rotate selection",
+  "mirrorSymbols": "Mirror symbols",
+  "symbolsMirrored": "Symbols mirrored",
   "duplicateSelection": "Duplicate selection",
   "deleteSelection": "Delete selection",
   "editSelectedObject": "Edit selected object",

@@ -83,6 +83,9 @@ the repository root.
 | Widget `test/editor_canvas_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-core/src/spatial/tests.rs` | Refreshing axes, excluding reference pins and separating wire geometry from symbol placement |
 | Widget `test/wire_operations_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Placing and moving a rotated symbol, matching mouse and arrow previews |
 | Widget `test/wire_operations_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Off-grid hover before placement and explicit confirmation of a moved device splitting a wire |
+| `test/mirror_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs`, `crates/openecraft-api/src/builtin/drawing/tests.rs` | Stationary and moving pins, repeated reflection, three connected poles at each orientation |
+| `test/mirror_test.dart` | `crates/openecraft-design/src/netlist/contacts/tests.rs` | Restored pin directions after rotation and reflection |
+| Widget `test/mirror_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs`, `crates/openecraft-analysis/tests/it/model_crate/graphics.rs` | Clipboard symbols, wire attachments and a reflected curved sector in vector output |
 
 ```text
 MIT License

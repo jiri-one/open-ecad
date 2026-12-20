@@ -148,6 +148,7 @@ class ProjectQueries {
         'mode': d.mode.name,
         'position': d.position.toJson(),
         'rotation': d.rotation,
+        'mirrored': d.mirrored,
       };
     }
     for (final m in sheet.continuations) {

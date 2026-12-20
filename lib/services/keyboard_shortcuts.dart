@@ -27,6 +27,7 @@ enum EditorCommand {
   followContinuation,
   fitSheet,
   rotate,
+  mirror,
   deleteSelection,
   editProperties,
   previousSheet,
@@ -56,6 +57,7 @@ enum EditorCommand {
     EditorCommand.followContinuation => l10n.goToMatchingContinuation,
     EditorCommand.fitSheet => l10n.fitEntireSheet,
     EditorCommand.rotate => l10n.rotateSelection,
+    EditorCommand.mirror => l10n.mirrorSymbols,
     EditorCommand.deleteSelection => l10n.deleteSelection,
     EditorCommand.editProperties => l10n.selectionProperties,
     EditorCommand.previousSheet => l10n.previousSheet,
@@ -74,6 +76,7 @@ enum EditorCommand {
     EditorCommand.duplicate ||
     EditorCommand.selectAll ||
     EditorCommand.rotate ||
+    EditorCommand.mirror ||
     EditorCommand.deleteSelection ||
     EditorCommand.editProperties => l10n.editing,
     EditorCommand.cancelTool ||
@@ -240,6 +243,7 @@ class KeyboardShortcuts {
     ],
     EditorCommand.fitSheet: [ShortcutBinding(key: LogicalKeyboardKey.home)],
     EditorCommand.rotate: [ShortcutBinding(key: LogicalKeyboardKey.keyR)],
+    EditorCommand.mirror: [ShortcutBinding(key: LogicalKeyboardKey.keyM)],
     EditorCommand.deleteSelection: [
       ShortcutBinding(key: LogicalKeyboardKey.delete),
       ShortcutBinding(key: LogicalKeyboardKey.backspace),

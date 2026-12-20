@@ -376,10 +376,7 @@ Map<String, List<TerminalLabel>> _layoutTerminals(
   for (final device in sheet.devices) {
     if (device.symbol case TerminalSymbolSpec(:final sides)) {
       final vertical = sides.every((side) {
-        final world = TerminalSymbolGeometry.rotateSide(
-          side,
-          device.rotation ~/ 90,
-        );
+        final world = device.transform.side(side);
         return world == PortSide.left || world == PortSide.right;
       });
       final line = vertical ? device.position.x : device.position.y;
@@ -630,6 +627,7 @@ List<DeviceCrossReference> _references(
             sides: (device.symbol as TerminalSymbolSpec).sides,
             center: device.position,
             quarterTurns: device.rotation ~/ 90,
+            mirrored: device.mirrored,
           ).labelLayout()
           : null;
   final x =

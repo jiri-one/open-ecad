@@ -679,6 +679,90 @@ class ClipboardPlacement {
   final List<EcadCommand> dependencies;
   final Set<String> selectedIds;
 
+  ClipboardPlacement transformed(SymbolTransform change) {
+    final transform = SymbolTransform(
+      origin: anchor - change.vector(anchor),
+      rotation: change.rotation,
+      mirrored: change.mirrored,
+    );
+    final sheet = preview.pages.single;
+    WireEndpoint endpoint(WireEndpoint ref) {
+      // Reflection reverses the clockwise numbering of the two arms.
+      if (ref is CornerRef && transform.mirrored) {
+        return CornerRef(
+          cornerId: ref.cornerId,
+          portId: ref.portId == 'a' ? 'b' : 'a',
+        );
+      }
+      return ref;
+    }
+
+    DrawingElement graphic(DrawingElement g) {
+      if (g.kind != DrawingKind.path) {
+        final center = Vec2(g.width, g.height).rotated(g.rotation) * .5;
+        return g.copyWith(
+          position: transform.toWorld(g.position + center) - center,
+        );
+      }
+      return g.copyWith(
+        position: transform.toWorld(g.position),
+        rotation: transform.angle(g.rotation),
+        path:
+            transform.mirrored
+                ? [
+                  for (final segment in g.path)
+                    PathSegment(
+                      verb: segment.verb,
+                      points:
+                          segment.points
+                              .map(const SymbolTransform(mirrored: true).vector)
+                              .toList(),
+                    ),
+                ]
+                : g.path,
+      );
+    }
+
+    final changed = sheet.copyWith(
+      devices: sheet.devices.map(transform.transformDevice).toList(),
+      continuations: [
+        for (final m in sheet.continuations)
+          m.copyWith(
+            position: transform.toWorld(m.position),
+            direction: transform.side(m.direction),
+          ),
+      ],
+      corners: [
+        for (final c in sheet.corners)
+          c.copyWith(
+            position: transform.toWorld(c.position),
+            orientation: CornerOrientation.values.singleWhere(
+              (o) =>
+                  o.a ==
+                  transform.vector(
+                    transform.mirrored ? c.orientation.b : c.orientation.a,
+                  ),
+            ),
+          ),
+      ],
+      wires: [
+        for (final w in sheet.wires)
+          w.copyWith(
+            from: endpoint(w.from),
+            to: endpoint(w.to),
+            waypoints: w.waypoints.map(transform.toWorld).toList(),
+          ),
+      ],
+      graphics: sheet.graphics.map(graphic).toList(),
+    );
+    return ClipboardPlacement._(
+      preview.copyWith(pages: [changed]),
+      anchor,
+      dependencies,
+      selectedIds,
+    );
+  }
+
   List<EcadCommand> commandsAt(Vec2 position) {
     if (!position.x.isFinite || !position.y.isFinite) {
       throw LocalizedFormatException(() => l10n.invalidPastePosition);
