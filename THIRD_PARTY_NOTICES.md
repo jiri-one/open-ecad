@@ -150,6 +150,14 @@ the repository root.
 | Widget `test/connection_corner_ui_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` (1129, 1162, 1216, 1240), `crates/openecraft-core/src/render/tests.rs` (1956) | Aligning a tee to a wire and a free pin, rotating the placement tool and matching preview arms to endpoints |
 | Widget `test/connection_corner_ui_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` (996), `crates/openecraft-design/src/netlist/junctions/tests.rs` (513) | Invalid arm choices and cycling through distinct orientations with stable identity |
 | Widget `test/connection_rendering_test.dart` | `crates/openecraft-core/src/render/jumps/tests.rs` (19, 34, 42, 70, 77), `crates/openecraft-core/src/render/tests.rs` (1892) | Wire selection, graphic crossing styles, adjacent gaps and junction dots on straight arms |
+| `test/routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (489), `crates/openecraft-api/src/builtin/drawing/tests.rs` (1928, 1941, 1986) | Fixed symbol origins, quarter turns, restored wires and unaffected neighbours |
+| `test/routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (452, 471, 531) | Separate jogs, repeated moves and a branch sliding past a foreign endpoint |
+| `test/symbols_test.dart` | `crates/openecraft-base/src/geom/tests.rs` (21) | Inverse transforms for mirrored and rotated symbols |
+| `test/batch_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops_emit.rs` (62), `crates/openecraft-api/src/builtin/drawing/tests.rs` (1962) | Move and rotation replay, undoing the return turn |
+| `test/move_preview_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (507, 928) | Rapid moves and return to the start from the same initial sheet |
+| Widget `test/wiring_feedback_regression_test.dart` | `crates/openecraft-session/src/session/tests.rs` (975, 999, 1521) | One undo step per drag, no history at the origin and local preview work |
+| Widget `test/wire_routing_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` (933), `openecraft/src/app/commands_ui/tests.rs` (499) | Turning during a drag in both directions and rejecting a lost connection |
+| Widget `test/graphics_controller_test.dart` | `crates/openecraft-core/src/arrange/tests.rs` (16, 43) | Aligning wired objects and distributing their origins evenly |
 
 ```text
 MIT License

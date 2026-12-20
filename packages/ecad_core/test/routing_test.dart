@@ -6,6 +6,8 @@ import 'dart:math' as math;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 import 'support.dart';
+import 'junction_scene.dart' as junction;
+import 'replay_test.dart' show replay;
 import 'wire_insertion_test.dart' show failsWith;
 
 Device _device(
@@ -157,6 +159,189 @@ EcadProject _staircase({required bool pinned}) => terminalProject(
 );
 
 void main() {
+  test('turns keep the origin, the two poles and a neighbouring route', () {
+    final original = syntheticProject(
+      id: 'turns',
+      name: 'Turns',
+      pages: [
+        Sheet(
+          id: 'page',
+          number: '1',
+          name: 'Wiring',
+          devices: [
+            _device('q', DeviceKind.breaker, 220, 260),
+            block('a', const Vec2(220, 80), PortSide.bottom),
+            block('b', const Vec2(220, 460), PortSide.top),
+            block('c', const Vec2(580, 80), PortSide.bottom),
+            block('d', const Vec2(580, 460), PortSide.top),
+          ],
+          wires: [
+            _wire('supply', 'a', 'port', 'q', 'in'),
+            _wire('load', 'q', 'out', 'b', 'port'),
+            _wire('remote', 'c', 'port', 'd', 'port'),
+          ],
+        ),
+      ],
+    );
+    final source = original.pages.single;
+    final start = SheetRouting(source);
+    for (final sequence in [
+      [1, -1],
+      [1, 1, 1, 1],
+    ]) {
+      final engine = ProjectEngine(original);
+      for (final step in sequence) {
+        final sheet = engine.project.pages.single;
+        const selected = {'q': Vec2(220, 260)};
+        final preview = MovePreview(sheet, selected, quarterTurns: step);
+        expect(preview.problem, isNull);
+        expect(preview.unverified, isFalse);
+        final candidate = moveSchematicSelection(
+          sheet,
+          selected,
+          quarterTurns: step,
+        );
+        engine.execute([UpdateSheet(candidate)]);
+        final result = engine.project.pages.single;
+        final device = result.deviceById('q')!;
+        expect(device.position, selected['q']);
+        expect(
+          device.rotation,
+          (sheet.deviceById('q')!.rotation + 90 * step) % 360,
+        );
+        expect(
+          result.wires.map((w) => w.toJson()),
+          source.wires.map((w) => w.toJson()),
+        );
+        final routing = SheetRouting(result);
+        for (final wire in result.wires) {
+          final route = routing.route(wire);
+          expect(route.problem, isNull);
+          expect(route.points, preview.routes[wire]!.points);
+          expect(route.points.first, routing.ports[wire.from]!.point);
+          expect(route.points.last, routing.ports[wire.to]!.point);
+          if (wire.id == 'remote' || device.rotation == 0) {
+            expect(route.points, hasLength(2));
+            expect(route.points, start.route(wire).points);
+          }
+        }
+        final delta = ProjectFindings(
+          engine.project,
+        ).changesSince(ProjectFindings(original));
+        expect(delta.comparable, isTrue);
+        expect(delta.introduced, isEmpty);
+        final queries = ProjectQueries(engine.project);
+        for (final id in ['a', 'b', 'c']) {
+          final net = queries.terminals('component_$id').items.single.netId!;
+          expect(queries.netTerminals(net).items, hasLength(2));
+          expect(queries.netWires(net).items, hasLength(1));
+        }
+      }
+      expect(engine.project.pages.single.toJson(), source.toJson());
+    }
+  });
+
+  test(
+    'parallel jogs stay isolated, and a second drag extends the same jog',
+    () {
+      final base = terminalProject(
+        {
+          for (var i = 0; i < 3; i++) ...{
+            'top$i': Vec2(120.0 + i * 80, 110),
+            'bottom$i': Vec2(120.0 + i * 80, 430),
+          },
+        },
+        wires: [
+          for (var i = 0; i < 3; i++)
+            _wire('wire$i', 'top$i', 'bottom', 'bottom$i', 'top'),
+        ],
+      );
+      Map<String, Vec2> at(int shift) => {
+        for (var i = 0; i < 3; i++)
+          'bottom$i': Vec2(120.0 + i * 80 + shift, 430),
+      };
+      final first = checkedMove(base, at(20));
+      final next = checkedMove(first, at(40)).pages.single;
+      final direct = checkedMove(base, at(40)).pages.single;
+      for (final wire in next.wires) {
+        final route = SheetRouting(next).route(wire);
+        expect(route.points, hasLength(4));
+        expect(
+          route.points,
+          SheetRouting(
+            direct,
+          ).route(direct.wires.singleWhere((w) => w.id == wire.id)).points,
+        );
+      }
+      for (final shift in [80, 160, 240]) {
+        final crossed = checkedMove(base, at(shift));
+        final queries = ProjectQueries(crossed);
+        final nets = {
+          for (var i = 0; i < 3; i++)
+            queries.terminals('component_top$i').items.single.netId!,
+        };
+        expect(nets, hasLength(3));
+        for (final net in nets) {
+          expect(queries.netWires(net).items, hasLength(1));
+        }
+      }
+    },
+  );
+
+  test(
+    'sliding the branch past a foreign endpoint keeps the two nets apart',
+    () {
+      final original = junction.scene(crossing: false).pages.single;
+      final base = syntheticProject(
+        id: 'slide',
+        name: 'Slide',
+        pages: [
+          original.copyWith(
+            devices: [
+              ...original.devices,
+              block('a', const Vec2(60, 170), PortSide.right),
+              block('b', const Vec2(180, 170), PortSide.left),
+            ],
+            wires: [
+              ...original.wires,
+              _wire('foreign', 'a', 'port', 'b', 'port'),
+            ],
+          ),
+        ],
+      );
+      final withTee = replay(
+        base,
+        JunctionPlacement(base, 'diagram', junction.tee).choices(),
+      );
+      const position = {'north': Vec2(170, 100)};
+      final unchanged = ProjectEngine(withTee);
+      expect(
+        () => unchanged.execute([MoveDevices('diagram', position)]),
+        failsWith('net_split'),
+      );
+      expect(unchanged.project, same(withTee));
+      expect(unchanged.canUndo, isFalse);
+      final drawn = withTee.pages.single;
+      final drop = AutoConnect.wires(
+        drawn,
+      ).singleWhere((wire) => wire.isAutomatic);
+      final manual = withTee.copyWith(
+        pages: [
+          drawn.copyWith(wires: [...drawn.wires, drop.copyWith(id: 'drop')]),
+        ],
+      );
+      final moved = checkedMove(manual, position);
+      final sheet = moved.pages.single;
+      expect(sheet.corners.single.position, const Vec2(170, 240));
+      final queries = ProjectQueries(moved);
+      String net(String id) =>
+          queries.terminals('component_$id').items.single.netId!;
+      expect(net('a'), net('b'));
+      expect(net('a'), isNot(net('west')));
+      expect(net('north'), net('west'));
+    },
+  );
+
   test('aligning the terminals straightens only the unpinned staircase', () {
     for (final pinned in [false, true]) {
       final before = _staircase(pinned: pinned);

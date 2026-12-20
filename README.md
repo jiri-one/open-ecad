@@ -314,7 +314,15 @@ The editor keeps the simple route if it is clear. If an obstacle blocks it,
 the editor looks for a detour through your bends in order. It checks the
 whole route, including both ends. Wires can cross without connecting.
 
-Drag a device, continuation marker or connection corner to preview the change.
+Drag a device, continuation marker or junction to preview the change.
+During the drag, **R** turns each symbol about its origin and each graphic
+about its centre.
+Use **Shift+R** for the opposite direction. With a custom rotation shortcut,
+add **Shift** if that combination is free. Right-drag still pans the view.
+Release to apply the move and rotation together, or press **Esc** to cancel.
+The editing menu can also align origins or space three or more objects
+evenly between the outermost two.
+
 **− Lost connections** and **+ New connections** show the counts, including
 automatic connections. The preview also warns if a corner would cut a wire.
 **Unverified route** means the editor needs more time to check the route.

@@ -118,6 +118,8 @@ typedef SelectionMoveCallback =
       required Map<String, Vec2> graphics,
       required Map<String, Vec2> markers,
       required Map<String, Vec2> corners,
+      required int quarterTurns,
+      required ({EcadProject? project, Sheet sheet}) source,
     });
 
 /// The canvas uses document colors explicitly, independent of the application UI.
@@ -200,6 +202,7 @@ class SchematicViewportController extends ChangeNotifier {
   void focus() => _canvas?._focus.requestFocus();
   void chooseOverlap() => _canvas?._chooseOverlap();
   void cancelGesture() => _canvas?._cancelActiveGesture();
+  bool rotateDrag() => _canvas?._rotateDrag(1) ?? false;
   Offset workingPoint(Offset local) => _canvas?._workingPoint(local) ?? local;
   List<String> hitIds(Vec2 point) =>
       _canvas?._hits(_offset(point)).map((item) => item.id).toList() ??
@@ -528,6 +531,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   Map<String, Vec2> _previewPositions = {};
   MovePreview? _movePreview;
   PinSnap? _dragSnap;
+  int _dragTurns = 0;
+  _Scene? _turned;
   LogicalKeyboardKey? _nudgeKey;
   LogicalKeyboardKey? _heldArrow;
   Vec2? _keyboardPoint, _keyboardStart, _lastPoint;
@@ -596,13 +601,30 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   List<SelectionTarget> _choices = const [];
   bool _extendChoice = false;
   SelectionIndex? _previewIndex;
+  Map<String, Vec2> _displayPositions(MovePreview? move) {
+    final positions = move?.positions ?? _previewPositions;
+    final graphics = _turned?.graphics;
+    if (graphics == null || graphics.isEmpty) return positions;
+    // Graphics rotate about their centre, so their stored origins shift too.
+    return {
+      ...positions,
+      for (final entry in graphics.entries)
+        if (positions[entry.key] case final position?)
+          entry.key:
+              entry.value.element.position +
+              (position - _scene.graphics[entry.key]!.element.position),
+    };
+  }
+
   SelectionIndex get _selection =>
       _previewPositions.isEmpty && _gripVisual == null
           ? _scene.selection
           : _previewIndex ??= _scene.selection.preview(
-            _selectionPreview?.positions ?? _previewPositions,
+            _displayPositions(_selectionPreview),
             _selectionPreview,
             graphic: _gripVisual,
+            rotated: _turned?.selection,
+            sheet: widget.sheet,
           );
   String? _hoverWire;
   String? _hoverInfoDevice;
@@ -854,6 +876,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return _movePreview ??= MovePreview(
       widget.sheet,
       _previewPositions,
+      quarterTurns: _dragTurns,
       offerInsertion:
           _nudgeKey == null &&
           widget.selectedIds.length <= 1 &&
@@ -881,6 +904,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return _previewPositions.isNotEmpty &&
         _scene.occupancy.blocksMove(
           _selectionPreview?.positions ?? _previewPositions,
+          rotated: _turned?.layout?.bodies,
           into: target,
         );
   }
@@ -1180,9 +1204,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _drag = _DragKind.none;
     _marquee = null;
     _marqueeSelection = {};
-    _previewPositions = {};
-    _movePreview = null;
-    _previewIndex = null;
+    _resetMove();
     _moveOrigin = {};
     _drawingPreview = null;
     _drawingPoints.clear();
@@ -1890,6 +1912,91 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     widget.onSelectionChanged(selection);
   }
 
+  void _resetMove() {
+    _previewPositions = {};
+    _movePreview = null;
+    _previewIndex = null;
+    _dragTurns = 0;
+    _turned?.dispose();
+    _turned = null;
+  }
+
+  bool _rotateDrag(int steps) {
+    if (_drag != _DragKind.move ||
+        _moveOrigin.isEmpty ||
+        widget.onMoveSelection == null ||
+        widget.readOnly) {
+      return false;
+    }
+    setState(() {
+      _dragTurns = (_dragTurns + steps) % 4;
+      _dragSnap = null;
+      _turned?.dispose();
+      _turned = null;
+      if (_dragTurns != 0) {
+        final selected = widget.sheet.copyWith(
+          devices: [
+            for (final id in _moveOrigin.keys)
+              if (_scene.devices[id] case final d?) d,
+          ],
+          continuations: [
+            for (final id in _moveOrigin.keys)
+              if (_scene.markers[id] case final m?) m,
+          ],
+          corners: [
+            for (final id in _moveOrigin.keys)
+              if (_scene.corners[id] case final c?) c,
+          ],
+          graphics: [
+            for (final id in _moveOrigin.keys)
+              if (_scene.graphics[id] case final g?) g.element,
+          ],
+          wires: const [],
+        );
+        _turned = _Scene(
+          moveSchematicSelection(
+            selected,
+            _moveOrigin,
+            quarterTurns: _dragTurns,
+          ),
+          widget.project,
+          baseline: _scene,
+        );
+      }
+      _updateDrag(_pointerWorld ?? _downWorld!, turned: true);
+    });
+    return true;
+  }
+
+  void _updateDrag(Offset world, {bool turned = false}) {
+    if (_choices.isNotEmpty &&
+        _previewPositions.isEmpty &&
+        !_moveOrigin.keys.any(widget.selectedIds.contains)) {
+      widget.onSelectionChanged(_moveOrigin.keys.toSet());
+    }
+    final shift = world - _downWorld!;
+    _dragSnap ??= PinSnap(
+      widget.sheet,
+      movingSheet: _turned?.sheet,
+      grid: SchematicCanvas.gridSpacing,
+      movingIds: _moveOrigin.keys.toSet(),
+      wireIndex: _scene.wires,
+    );
+    final delta =
+        !widget.showGrid && _moveOrigin.keys.any(_scene.graphics.containsKey)
+            ? Vec2(shift.dx, shift.dy)
+            : _dragSnap!.snapDelta(Vec2(shift.dx, shift.dy));
+    final next = {
+      for (final entry in _moveOrigin.entries)
+        entry.key: Vec2(entry.value.x + delta.x, entry.value.y + delta.y),
+    };
+    if (turned || !mapEquals(next, _previewPositions)) {
+      _previewPositions = next;
+      _movePreview = null;
+      _previewIndex = null;
+    }
+  }
+
   void _pointerMove(PointerMoveEvent event) {
     _middleDoubleClick.move(event);
     if (event.kind == PointerDeviceKind.mouse) {
@@ -1928,32 +2035,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
               _previewPositions.isEmpty) {
             return;
           }
-          if (_choices.isNotEmpty &&
-              _previewPositions.isEmpty &&
-              !_moveOrigin.keys.any(widget.selectedIds.contains)) {
-            widget.onSelectionChanged(_moveOrigin.keys.toSet());
-          }
-          final shift = world - _downWorld!;
-          _dragSnap ??= PinSnap(
-            widget.sheet,
-            grid: SchematicCanvas.gridSpacing,
-            movingIds: _moveOrigin.keys.toSet(),
-            wireIndex: _scene.wires,
-          );
-          final delta =
-              !widget.showGrid &&
-                      _moveOrigin.keys.any(_scene.graphics.containsKey)
-                  ? Vec2(shift.dx, shift.dy)
-                  : _dragSnap!.snapDelta(Vec2(shift.dx, shift.dy));
-          final next = {
-            for (final entry in _moveOrigin.entries)
-              entry.key: Vec2(entry.value.x + delta.x, entry.value.y + delta.y),
-          };
-          if (!mapEquals(next, _previewPositions)) {
-            _previewPositions = next;
-            _movePreview = null;
-            _previewIndex = null;
-          }
+          _updateDrag(world);
         case _DragKind.marquee:
           if ((event.localPosition - _downLocal!).distance < 3) return;
           _marquee = Rect.fromPoints(_downWorld!, world);
@@ -2057,7 +2139,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       final changed = <String, Vec2>{};
       for (final entry in _previewPositions.entries) {
         final original = _moveOrigin[entry.key]!;
-        if (entry.value.x != original.x || entry.value.y != original.y) {
+        if (_dragTurns != 0 || entry.value != original) {
           changed[entry.key] = entry.value;
         }
       }
@@ -2091,9 +2173,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _drag = _DragKind.none;
       _marquee = null;
       if (_pendingSplit == null) {
-        _previewPositions = {};
-        _movePreview = null;
-        _previewIndex = null;
+        _resetMove();
       }
       _dragSnap = null;
       _moveOrigin = {};
@@ -2164,6 +2244,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     };
     if (widget.onMoveSelection != null) {
       widget.onMoveSelection!(
+        source: (project: widget.project, sheet: widget.sheet),
+        quarterTurns: _dragTurns,
         devices: devices,
         graphics: graphics,
         markers: markers,
@@ -2185,6 +2267,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       widget.sheet.id,
       drop.key,
       drop.value,
+      quarterTurns: _dragTurns,
     );
     if (target == null ||
         target.wireId != wire.id ||
@@ -2589,6 +2672,14 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       }
     }
     final command = widget.shortcuts.commandFor(event);
+    if (_drag == _DragKind.move && !event.synthesized) {
+      final reverse =
+          command == null && widget.shortcuts.reverseRotation(event);
+      if ((command == EditorCommand.rotate || reverse) &&
+          _rotateDrag(reverse ? -1 : 1)) {
+        return KeyEventResult.handled;
+      }
+    }
     if (command == EditorCommand.temporaryPan) {
       setState(() {
         _clearHover();
@@ -2869,6 +2960,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                           foregroundPainter: _pastePainter,
                           painter: _SchematicPainter(
                             scene: _scene,
+                            turned: _turned,
                             palette: _canvasPalette,
                             images: _images,
                             drawingPreview: _drawingPreview,
@@ -2884,8 +2976,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                             selectedIds: selected,
                             committedSelection: widget.selectedIds,
                             onEditGrip: _editGrip,
-                            previewPositions:
-                                move?.positions ?? _previewPositions,
+                            previewPositions: _displayPositions(move),
                             dragLabel: _dragLabel,
                             labelDelta:
                                 _dragLabel != null && _pointerWorld != null
@@ -3051,7 +3142,7 @@ Offset _portPosition(
 typedef _ContinuationHit = ({String source, ContinuationTarget? target});
 
 class _Scene {
-  _Scene(this.sheet, this.project, {DrawingScene? drawings})
+  _Scene(this.sheet, this.project, {DrawingScene? drawings, this.baseline})
     : drawings = drawings ?? DrawingScene() {
     this.drawings.update(sheet);
     corners.addAll({for (final c in sheet.corners) c.id: c});
@@ -3099,6 +3190,8 @@ class _Scene {
         }
       }
     }
+    nets = symbolsOnly || project == null ? null : PreviewNets(project!);
+    if (symbolsOnly) return;
     final jumps = WireJumps.forSheet(sheet);
     for (final wire in layout?.routes.keys ?? AutoConnect.wires(sheet)) {
       wires[wire.id] = wire;
@@ -3130,9 +3223,10 @@ class _Scene {
       index.insert('w:${wire.id}', bounds.inflate(8));
     }
     SheetRouting(sheet).prepareMovePreview();
-    nets = project == null ? null : PreviewNets(project!);
   }
 
+  final _Scene? baseline;
+  bool get symbolsOnly => baseline != null;
   final Sheet sheet;
   final EcadProject? project;
   late final PreviewNets? nets;
@@ -3140,11 +3234,16 @@ class _Scene {
   final Map<String, ContinuationMarker> markers = {};
   final Map<String, ConnectionCorner> corners = {};
   late final ProjectResolver? resolver =
-      project == null ? null : ProjectResolver(project!);
+      baseline?.resolver ??
+      (project == null ? null : ProjectResolver(project!));
   ({(Rect, double, double) key, Float32List points})? grid;
   late final occupancy = SchematicOccupancy(sheet, resolver);
   late final layout =
-      resolver == null ? null : SchematicLayout(resolver!, sheet);
+      resolver == null
+          ? null
+          : symbolsOnly
+          ? SchematicLayout.symbols(resolver!, sheet)
+          : SchematicLayout(resolver!, sheet);
   late final terminalLabels =
       layout?.terminals ?? const <String, List<TerminalLabel>>{};
   late final DocumentPage? documentPage =
@@ -3207,6 +3306,7 @@ class _SchematicPainter extends CustomPainter {
     this.committedSelection,
     this.onEditGrip,
     required this.previewPositions,
+    this.turned,
     this.dragLabel,
     this.labelDelta = Offset.zero,
     this.move,
@@ -3233,6 +3333,7 @@ class _SchematicPainter extends CustomPainter {
   }) : super(repaint: overlay ? null : scene.frame.repaint);
 
   final _Scene scene;
+  final _Scene? turned;
   final CanvasPalette palette;
   final Offset pan;
   final double zoom;
@@ -3309,6 +3410,7 @@ class _SchematicPainter extends CustomPainter {
       scale: zoom,
       images: images,
       positions: previewPositions,
+      turned: turned?.graphics,
       previewId: drawingPreview?.id,
     );
     final visibleDevices =
@@ -3326,11 +3428,12 @@ class _SchematicPainter extends CustomPainter {
           (a, b) => scene.deviceOrder[a]!.compareTo(scene.deviceOrder[b]!),
         );
     for (final id in orderedDevices) {
-      final device = scene.devices[id]!;
-      _drawDevice(canvas, device);
+      final source = turned?.devices.containsKey(id) == true ? turned! : scene;
+      _drawDevice(canvas, source.devices[id]!, source);
     }
 
-    for (final marker in scene.markers.values) {
+    for (final id in scene.markers.keys) {
+      final marker = turned?.markers[id] ?? scene.markers[id]!;
       final pos = _offset(previewPositions[marker.id] ?? marker.position);
       final selected = selectedIds.contains(marker.id);
       final color = selected ? palette.selection : palette.ink;
@@ -3351,7 +3454,9 @@ class _SchematicPainter extends CustomPainter {
             ..style = PaintingStyle.stroke,
         );
       }
-      final label = scene.layout?.markerLabels[marker.id];
+      final label =
+          turned?.layout?.markerLabels[id] ??
+          scene.layout?.markerLabels[marker.id];
       final delta = pos - _offset(marker.position);
       if (label != null) {
         for (final (runs, part) in [
@@ -3397,7 +3502,9 @@ class _SchematicPainter extends CustomPainter {
       }
     }
     for (final c in scene.corners.values) {
-      final corner = c.copyWith(position: previewPositions[c.id]);
+      final corner = (turned?.corners[c.id] ?? c).copyWith(
+        position: previewPositions[c.id],
+      );
       _drawCorner(canvas, corner, selectedIds.contains(c.id));
     }
     final draft = junction;
@@ -3452,7 +3559,7 @@ class _SchematicPainter extends CustomPainter {
     // imported content, which would obscure the source line and fill styles.
     for (final id in selectedIds) {
       if (drawingPreview?.id == id) continue;
-      final visual = scene.graphics[id];
+      final visual = turned?.graphics[id] ?? scene.graphics[id];
       if (visual == null ||
           !previewPositions.containsKey(id) &&
               !area.overlaps(visual.searchBounds)) {
@@ -3972,7 +4079,7 @@ class _SchematicPainter extends CustomPainter {
     }
   }
 
-  void _drawDevice(Canvas canvas, Device device) {
+  void _drawDevice(Canvas canvas, Device device, _Scene scene) {
     final position = _offset(previewPositions[device.id] ?? device.position);
     final selected = selectedIds.contains(device.id);
     final definition = geometryFor(device);

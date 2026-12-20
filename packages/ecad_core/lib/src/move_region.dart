@@ -219,12 +219,12 @@ class _MoveRegion {
     return collect();
   }
 
-  Sheet? select(Map<String, Vec2> positions, Device? placement) {
-    final ids = positions.keys.toSet();
+  Sheet? select(_SelectionMove motion, Device? placement) {
+    final ids = motion.positions.keys.toSet();
     final original = _sheet(ids);
     final moved = SheetRouting(
       placement == null
-          ? _translateSelection(original, positions)
+          ? motion.apply(original)
           : original.copyWith(devices: [placement]),
     );
     final xs = _Rows(index.xs), ys = _Rows(index.ys);

@@ -20,6 +20,26 @@ import '../services/ecad_services.dart';
 import '../services/project_import.dart';
 import 'theme.dart';
 
+enum SelectionArrangement {
+  left,
+  right,
+  top,
+  bottom,
+  horizontal,
+  vertical;
+
+  bool get distribute => this == horizontal || this == vertical;
+  bool get xAxis => this == left || this == right || this == horizontal;
+  String get label => switch (this) {
+    left => l10n.alignSelectionLeft,
+    right => l10n.alignSelectionRight,
+    top => l10n.alignSelectionTop,
+    bottom => l10n.alignSelectionBottom,
+    horizontal => l10n.distributeHorizontally,
+    vertical => l10n.distributeVertically,
+  };
+}
+
 enum _SaveState {
   saving,
   saved,
@@ -726,8 +746,16 @@ class EditorController extends ChangeNotifier {
     required Map<String, Vec2> graphics,
     Map<String, Vec2> markers = const {},
     Map<String, Vec2> corners = const {},
+    int quarterTurns = 0,
+    ({EcadProject? project, Sheet sheet})? source,
   }) {
     final original = sheet;
+    if (source != null &&
+        (!identical(source.sheet, original) ||
+            source.project != null && !identical(source.project, project))) {
+      return;
+    }
+    quarterTurns %= 4;
     final ids = original.devices.map((d) => d.id).toSet();
     if (devices.keys.any((id) => !ids.contains(id))) {
       executeEdit([
@@ -745,14 +773,17 @@ class EditorController extends ChangeNotifier {
       }
     }
     final commands = <EcadCommand>[
-      if (devices.isNotEmpty || markers.isNotEmpty || corners.isNotEmpty)
+      if (devices.isNotEmpty ||
+          markers.isNotEmpty ||
+          corners.isNotEmpty ||
+          quarterTurns != 0 && graphics.isNotEmpty)
         UpdateSheet(
           moveSchematicSelection(original, {
             ...devices,
             ...markers,
             ...corners,
             ...graphics,
-          }),
+          }, quarterTurns: quarterTurns),
         )
       else if (graphics.isNotEmpty)
         MoveGraphics(original.id, graphics),
@@ -765,9 +796,63 @@ class EditorController extends ChangeNotifier {
           commands,
           checkPlacement: checkSchematicPlacement,
         ),
-        () => l10n.moveSelection,
+        () =>
+            quarterTurns == 0
+                ? l10n.moveSelection
+                : l10n.moveAndRotateSelection,
       );
     }
+  }
+
+  Map<String, Vec2> get _selectedOrigins => {
+    for (final d in selectedDevices) d.id: d.position,
+    for (final m in selectedMarkers) m.id: m.position,
+    for (final c in selectedCorners) c.id: c.position,
+    for (final g in selectedGraphics) g.id: g.position,
+  };
+
+  int get movableCount => _selectedOrigins.length;
+
+  void arrangeSelection(SelectionArrangement action) {
+    if (viewport.hasActiveGesture ||
+        mode != CanvasMode.select ||
+        pastePreview != null ||
+        showingProposal ||
+        ioBusy) {
+      return;
+    }
+    final origins = _selectedOrigins;
+    if (origins.length < (action.distribute ? 3 : 2)) return;
+    double axis(String id) => action.xAxis ? origins[id]!.x : origins[id]!.y;
+    final ids =
+        origins.keys.toList()..sort((a, b) {
+          final order = axis(a).compareTo(axis(b));
+          return order == 0 ? a.compareTo(b) : order;
+        });
+    final low = axis(ids.first), high = axis(ids.last);
+    final far =
+        action == SelectionArrangement.right ||
+        action == SelectionArrangement.bottom;
+    final moved = <String, Vec2>{};
+    for (final (i, id) in ids.indexed) {
+      if (action.distribute && (i == 0 || i == ids.length - 1)) continue;
+      final target =
+          action.distribute
+              ? low + (high - low) * i / (ids.length - 1)
+              : far
+              ? high
+              : low;
+      if (axis(id) == target) continue;
+      final p = origins[id]!;
+      moved[id] = action.xAxis ? Vec2(target, p.y) : Vec2(p.x, target);
+    }
+    if (moved.isEmpty) return;
+    _commitPreview(
+      SchematicPreview(project, sheet.id, [
+        UpdateSheet(moveSchematicSelection(sheet, moved)),
+      ], checkPlacement: checkSchematicPlacement),
+      () => action.label,
+    );
   }
 
   void confirmWireMove(SchematicPreview preview) {
@@ -1192,6 +1277,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void rotateSelection() {
+    if (viewport.rotateDrag() || viewport.hasActiveGesture) return;
     if (pastePreview case final paste?) {
       _pastePreview = paste.transformed(const SymbolTransform(rotation: 90));
       notifyListeners();

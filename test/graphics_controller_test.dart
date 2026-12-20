@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'model_fixtures.dart';
 import 'package:open_ecad/services/project_import.dart';
-// SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:async';
 
 import 'package:ecad_core/ecad_core.dart';
@@ -64,6 +65,97 @@ class _DelayedStartup extends ProjectPersistence {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+    'alignment and distribution carry the selected pins and preserve the end objects',
+    () {
+      final project = testProject(
+        id: 'arrange',
+        name: 'Group',
+        pages: [
+          Sheet(
+            id: 'diagram',
+            number: '1',
+            name: 'Wiring',
+            showFrame: false,
+            devices: [
+              for (final (i, p)
+                  in const [
+                    Vec2(110.5, 220),
+                    Vec2(230.25, 300),
+                    Vec2(490, 400),
+                    Vec2(230.25, 80),
+                  ].indexed)
+                testBuiltin(
+                  id: 'q$i',
+                  kind: DeviceKind.breaker,
+                  designation: '-Q${i + 1}',
+                  position: p,
+                ),
+            ],
+            wires: [
+              Wire(
+                id: 'w',
+                from: const TerminalRef(deviceId: 'q3', portId: 'out'),
+                to: const TerminalRef(deviceId: 'q1', portId: 'in'),
+              ),
+            ],
+          ),
+        ],
+      );
+      final app = EditorController(
+        initialProject: project,
+        autosaveEnabled: false,
+      )..select({'q2', 'q0', 'q1'});
+      addTearDown(app.dispose);
+      final source = app.sheet.devices;
+      void attached() {
+        final sheet = app.sheet;
+        final wire = sheet.wires.single;
+        final route = SheetRouting(sheet).route(wire);
+        expect(wire.id, 'w');
+        expect(route.problem, isNull);
+        expect(
+          route.points.last,
+          worldPortPosition(sheet.deviceById('q1')!, 'in'),
+        );
+        expect(route.points.first, worldPortPosition(source.last, 'out'));
+      }
+
+      app.arrangeSelection(SelectionArrangement.top);
+      expect(
+        app.sheet.devices.take(3).map((d) => d.position.y),
+        everyElement(220),
+        reason: app.status,
+      );
+      attached();
+      app.arrangeSelection(SelectionArrangement.top);
+      expect(app.undoHistory, hasLength(1));
+      app.arrangeSelection(SelectionArrangement.horizontal);
+      expect(app.sheet.devices.take(3).map((d) => d.position.x), [
+        110.5,
+        300.25,
+        490,
+      ]);
+      expect(app.sheet.devices.last, same(source.last));
+      attached();
+      expect(app.undoHistory, hasLength(2));
+      app.arrangeSelection(SelectionArrangement.left);
+      expect(app.undoHistory, hasLength(2));
+      expect(app.sheet.devices[1].position.x, 300.25);
+      app.undo();
+      expect(app.sheet.devices[1].position.x, 230.25);
+      app.undo();
+      expect(app.sheet, same(project.pages.single));
+      app.arrangeSelection(SelectionArrangement.vertical);
+      expect(app.sheet.devices.take(3).map((d) => d.position.y), [
+        220,
+        310,
+        400,
+      ]);
+      attached();
+    },
+  );
 
   test(
     'late startup recovery does not overwrite edits made during initialization',

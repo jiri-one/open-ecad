@@ -1,66 +1,95 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'sheet_routing.dart';
 
-Sheet moveSchematicSelection(Sheet sheet, Map<String, Vec2> positions) {
-  final motion = _TeeMove.follow(sheet, positions);
-  return _translateSelection(sheet, motion.positions, motion.leads);
-}
-
-Sheet _translateSelection(
+Sheet moveSchematicSelection(
   Sheet sheet,
-  Map<String, Vec2> positions, [
-  List<Wire> leads = const [],
-]) {
-  final devices = {for (final d in sheet.devices) d.id: d};
-  final markers = {for (final m in sheet.continuations) m.id: m};
-  final corners = {for (final c in sheet.corners) c.id: c};
-  final movedDevices = {...devices};
-  final movedMarkers = {...markers};
-  final movedCorners = {...corners};
-  var moveGraphics = false;
-  for (final MapEntry(key: id, value: position) in positions.entries) {
-    if (devices[id] case final d?) {
-      movedDevices[id] = d.copyWith(position: position);
-    } else if (markers[id] case final m?) {
-      movedMarkers[id] = m.copyWith(position: position);
-    } else if (corners[id] case final c?) {
-      movedCorners[id] = c.copyWith(position: position);
-    } else {
-      moveGraphics = true;
-    }
+  Map<String, Vec2> positions, {
+  int quarterTurns = 0,
+}) => _SelectionMove(sheet, positions, quarterTurns).apply(sheet);
+
+class _SelectionMove {
+  _SelectionMove(Sheet sheet, Map<String, Vec2> selected, int quarterTurns)
+    : turn = SymbolTransform(rotation: (quarterTurns % 4) * 90.0),
+      rotated = quarterTurns % 4 == 0 ? const {} : selected.keys.toSet() {
+    // Following a rail translates its tee without turning the unselected arms.
+    final motion = _TeeMove.follow(sheet, selected, turn);
+    positions = motion.positions;
+    leads = motion.leads;
   }
-  return sheet.copyWith(
-    devices: movedDevices.values.toList(),
-    continuations: movedMarkers.values.toList(),
-    corners: movedCorners.values.toList(),
-    graphics:
-        moveGraphics
-            ? [
-              for (final g in sheet.graphics)
-                if (positions[g.id] case final position?)
-                  g.copyWith(position: position)
-                else
-                  g,
-            ]
-            : null,
-    wires: [
-      for (final wire in sheet.wires)
-        if (positions.containsKey(wire.from.ownerId) ||
-            positions.containsKey(wire.to.ownerId))
-          WireRouter.follow(
+
+  final SymbolTransform turn;
+  final Set<String> rotated;
+  late final Map<String, Vec2> positions;
+  late final List<Wire> leads;
+
+  Sheet apply(Sheet sheet) {
+    final devices = {for (final d in sheet.devices) d.id: d};
+    final markers = {for (final m in sheet.continuations) m.id: m};
+    final corners = {for (final c in sheet.corners) c.id: c};
+    final movedDevices = {...devices};
+    final movedMarkers = {...markers};
+    final movedCorners = {...corners};
+    var moveGraphics = false;
+    for (final MapEntry(key: id, value: position) in positions.entries) {
+      if (devices[id] case final d?) {
+        movedDevices[id] = d.copyWith(
+          position: position,
+          rotation: rotated.contains(id) ? turn.angle(d.rotation) : null,
+        );
+      } else if (markers[id] case final m?) {
+        final marker =
+            rotated.contains(id) ? m.facing(turn.side(m.direction)) : m;
+        movedMarkers[id] = marker.copyWith(position: position);
+      } else if (corners[id] case final c?) {
+        movedCorners[id] = c.copyWith(
+          position: position,
+          orientation:
+              rotated.contains(id)
+                  ? CornerOrientation
+                      .values[(c.orientation.index + turn.rotation ~/ 90) % 4]
+                  : null,
+        );
+      } else {
+        moveGraphics = true;
+      }
+    }
+    return sheet.copyWith(
+      devices: movedDevices.values.toList(),
+      continuations: movedMarkers.values.toList(),
+      corners: movedCorners.values.toList(),
+      graphics:
+          moveGraphics
+              ? [
+                for (final g in sheet.graphics)
+                  if (positions[g.id] case final position?)
+                    rotated.contains(g.id)
+                        ? g
+                            .copyWith(position: position)
+                            .turned(turn.angle(g.rotation))
+                        : g.copyWith(position: position)
+                  else
+                    g,
+              ]
+              : null,
+      wires: [
+        for (final wire in sheet.wires)
+          if (positions.containsKey(wire.from.ownerId) ||
+              positions.containsKey(wire.to.ownerId))
+            WireRouter.follow(
+              wire,
+              devices,
+              movedDevices,
+              beforeMarkers: markers,
+              afterMarkers: movedMarkers,
+              beforeCorners: corners,
+              afterCorners: movedCorners,
+            )
+          else
             wire,
-            devices,
-            movedDevices,
-            beforeMarkers: markers,
-            afterMarkers: movedMarkers,
-            beforeCorners: corners,
-            afterCorners: movedCorners,
-          )
-        else
-          wire,
-      ...leads,
-    ],
-  );
+        ...leads,
+      ],
+    );
+  }
 }
 
 bool canKeepRouteConflict(
@@ -78,30 +107,31 @@ class MovePreview {
     Sheet sheet,
     Map<String, Vec2> positions, {
     bool offerInsertion = false,
-  }) => MovePreview._plan(sheet, positions, null, offerInsertion);
+    int quarterTurns = 0,
+  }) => MovePreview._plan(sheet, positions, null, offerInsertion, quarterTurns);
 
   factory MovePreview.place(Sheet sheet, Device device) =>
-      MovePreview._plan(sheet, const {}, device, true);
+      MovePreview._plan(sheet, const {}, device, true, 0);
 
   factory MovePreview._plan(
     Sheet sheet,
     Map<String, Vec2> positions,
     Device? placement,
     bool offerInsertion,
+    int quarterTurns,
   ) {
-    final motion = _TeeMove.follow(sheet, positions);
-    positions = motion.positions;
+    final motion = _SelectionMove(sheet, positions, quarterTurns);
     if (motion.leads.isNotEmpty) offerInsertion = false;
     final plan = SheetRouting(sheet)..prepareMovePreview();
     final preview = RoutingPreview();
     if (plan._moveIndex case final index? when motion.leads.isEmpty) {
       final region = _MoveRegion(index);
       preview._region = region;
-      var local = region.select(positions, placement);
+      var local = region.select(motion, placement);
       while (local != null) {
         final result = MovePreview._(
           local,
-          positions,
+          motion,
           preview,
           placement,
           offerInsertion,
@@ -111,27 +141,20 @@ class MovePreview {
       }
       preview._region = null;
     }
-    return MovePreview._(
-      sheet,
-      positions,
-      preview,
-      placement,
-      offerInsertion,
-      motion.leads,
-    );
+    return MovePreview._(sheet, motion, preview, placement, offerInsertion);
   }
 
   MovePreview._(
     Sheet sheet,
-    this.positions,
+    _SelectionMove motion,
     RoutingPreview preview,
     Device? placement,
-    bool offerInsertion, [
-    List<Wire> leads = const [],
-  ]) : _index = preview._region?.index {
+    bool offerInsertion,
+  ) : positions = motion.positions,
+      _index = preview._region?.index {
     var candidate =
         placement == null
-            ? _translateSelection(sheet, positions, leads)
+            ? motion.apply(sheet)
             : sheet.copyWith(devices: [...sheet.devices, placement]);
     final moved = placement == null ? positions.keys.toSet() : {placement.id};
     EcadException? error;
@@ -146,6 +169,7 @@ class MovePreview {
             preview,
             device,
             moving: placement == null,
+            quarterTurns: motion.turn.rotation ~/ 90,
           );
           if (result != null) {
             candidate = result.sheet;
@@ -197,6 +221,7 @@ class MovePreview {
       }
     }
     final routing = preview.forMove(SheetRouting(sheet), candidate, moved);
+    _ports = routing.ports;
     _routes = {for (final wire in after.values) wire: routing.route(wire)};
     _reused = routing.reused;
     unverified = preview.unverified;
@@ -224,6 +249,7 @@ class MovePreview {
   final _MoveIndex? _index;
   late final Set<String> _local, _reused;
   late final Map<Wire, WireRoute> _routes;
+  late final Map<WireEndpoint, WireTerminal> _ports;
 
   bool isReused(String id) =>
       _reused.contains(id) ||
@@ -268,7 +294,7 @@ class MovePreview {
     WireRoute route(Wire w) => _routes[w] ?? index.plan._routes[w]!;
     int compare(Wire a, Wire b) {
       bool isHorizontal(Wire w) {
-        final pin = index.plan.ports[w.from] ?? index.plan.ports[w.to]!;
+        final pin = _ports[w.from] ?? index.plan.ports[w.from]!;
         return pin.direction.x != 0;
       }
 

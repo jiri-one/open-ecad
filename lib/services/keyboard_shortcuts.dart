@@ -301,6 +301,19 @@ class KeyboardShortcuts {
   bool matches(EditorCommand command, KeyEvent event) =>
       bindings(command).any((binding) => binding.matches(event));
 
+  bool reverseRotation(KeyEvent event) {
+    final chord = ShortcutBinding.fromEvent(event);
+    return chord != null &&
+        chord.shift &&
+        bindings(EditorCommand.rotate).contains(
+          ShortcutBinding(
+            key: chord.key,
+            control: chord.control,
+            alt: chord.alt,
+          ),
+        );
+  }
+
   EditorCommand? commandFor(KeyEvent event) =>
       EditorCommand.values
           .where((command) => matches(command, event))

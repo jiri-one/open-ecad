@@ -1,10 +1,13 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 import 'support.dart';
+import 'junction_scene.dart' as junction;
+import 'replay_test.dart' show replay;
 
 Matcher _error(String code) =>
     isA<EcadException>().having((error) => error.code, 'code', code);
@@ -65,6 +68,34 @@ Map<String, Object?> _withoutRevision(EcadProject project) =>
     project.toJson()..remove('revision');
 
 void main() {
+  test('a drag and its reverse each replay and undo as one edit', () {
+    final original = junction.scene();
+    final engine = ProjectEngine(original);
+    final sheet = original.pages.single;
+    void apply(Vec2 to, int turns) {
+      final before = engine.project;
+      final moved = moveSchematicSelection(before.pages.single, {
+        'west': to,
+      }, quarterTurns: turns);
+      final commands = [UpdateSheet(moved)];
+      final expected = replay(before, commands);
+      engine.execute(commands);
+      expect(engine.project.toJson(), expected.toJson());
+      expect(engine.project.pages.single.toJson(), moved.toJson());
+    }
+
+    apply(const Vec2(150, 300), 1);
+    final bent = engine.project.pages.single;
+    expect(bent.deviceById('west')!.rotation, 90);
+    apply(sheet.deviceById('west')!.position, -1);
+    expect(engine.undoHistory, hasLength(2));
+    expect(engine.project.pages.single.toJson(), sheet.toJson());
+    expect(engine.undo(), isTrue);
+    expect(engine.project.pages.single.toJson(), bent.toJson());
+    expect(engine.redo(), isTrue);
+    expect(engine.project.pages.single.toJson(), sheet.toJson());
+  });
+
   group('bulk device updates', () {
     test('rotate more than 1000 devices in one revision and undo step', () {
       final engine = ProjectEngine(_pairs(1200));

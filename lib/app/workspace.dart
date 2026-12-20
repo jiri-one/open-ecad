@@ -1688,6 +1688,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     onSelected: (value) {
       if (value is _ToolGroup) {
         setState(() => toolGroup = value);
+      } else if (value is SelectionArrangement) {
+        app.arrangeSelection(value);
       } else if (value is CanvasMode) {
         app.setMode(value);
       } else if (value is CornerOrientation ||
@@ -1825,6 +1827,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               ),
             ),
             PopupMenuItem(value: 'history', child: Text(l10n.editHistory)),
+            if (app.mode == CanvasMode.select && app.selectedIds.length >= 2)
+              ..._arrangementMenu(app.movableCount),
           ],
         ],
     child: Container(
@@ -1844,6 +1848,18 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       ),
     ),
   );
+
+  List<PopupMenuEntry<Object>> _arrangementMenu(int count) => [
+    if (count >= 2) ...[
+      const PopupMenuDivider(),
+      for (final action in SelectionArrangement.values)
+        PopupMenuItem(
+          value: action,
+          enabled: !action.distribute || count >= 3,
+          child: Text(action.label),
+        ),
+    ],
+  ];
 
   bool get _canEditSelection =>
       !app.showingProposal &&

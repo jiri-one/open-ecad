@@ -62,7 +62,11 @@ class _TeeMove {
     return result;
   }
 
-  static _TeeMove follow(Sheet sheet, Map<String, Vec2> positions) {
+  static _TeeMove follow(
+    Sheet sheet,
+    Map<String, Vec2> positions,
+    SymbolTransform turn,
+  ) {
     if (positions.isEmpty || sheet.corners.isEmpty) return _TeeMove(positions);
     final tracks = _cache[sheet] ??= _tracks(sheet);
     if (tracks.isEmpty) return _TeeMove(positions);
@@ -80,7 +84,14 @@ class _TeeMove {
 
     for (final track in tracks) {
       final tee = track.tee;
-      final delta = shift(track.owner);
+      var delta = shift(track.owner);
+      if (turn.rotation != 0 && positions.containsKey(track.owner)) {
+        final pin =
+            track.drop.from.ownerId == tee.id ? track.drop.to : track.drop.from;
+        final origin = positions[track.owner]! - delta;
+        final local = SheetRouting(sheet).ports[pin]!.point - origin;
+        delta += turn.vector(local) - local;
+      }
       final horizontal = tee.orientation.a.x != 0;
       final along = horizontal ? Vec2(delta.x, 0) : Vec2(0, delta.y);
       var next = positions[tee.id];

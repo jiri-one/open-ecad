@@ -35,7 +35,10 @@ void main() {
           ],
         ),
       );
-      Future<List<int>> pixels(Map<String, Vec2> positions) async {
+      Future<List<int>> pixels(
+        Map<String, Vec2> positions, {
+        DrawingVisual? turned,
+      }) async {
         final recorder = PictureRecorder();
         scene.paint(
           Canvas(recorder),
@@ -46,6 +49,7 @@ void main() {
           scale: 1,
           images: images,
           positions: positions,
+          turned: turned == null ? null : {'moving': turned},
         );
         final picture = recorder.endRecording();
         final image = await picture.toImage(40, 20);
@@ -70,6 +74,17 @@ void main() {
         0xff0000,
         0x00ff00,
       ]);
+      final turned = DrawingVisual(
+        scene.graphics['moving']!.element.turned(90),
+      );
+      addTearDown(turned.dispose);
+      const position = {'moving': Vec2(30, 0)};
+      expect(await pixels(position, turned: turned), [
+        0x0000ff,
+        0xff0000,
+        0x00ff00,
+      ]);
+      expect(await pixels(position), original);
       expect(await pixels({}), original);
     },
   );

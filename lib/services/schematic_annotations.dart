@@ -200,7 +200,13 @@ class SchematicLayout {
     }
   }
 
-  SchematicLayout._(ProjectResolver resolver, Sheet sheet) {
+  SchematicLayout.symbols(ProjectResolver resolver, Sheet sheet)
+    : this._(resolver, sheet, symbolsOnly: true);
+  SchematicLayout._(
+    ProjectResolver resolver,
+    Sheet sheet, {
+    bool symbolsOnly = false,
+  }) {
     final language = resolver.project.documentLanguage;
     final devices = {for (final d in sheet.devices) d.id: d};
     final markers = {for (final m in sheet.continuations) m.id: m};
@@ -225,11 +231,13 @@ class SchematicLayout {
     for (final area in bodies.values.expand((areas) => areas)) {
       occupied.insert(area, area);
     }
-    for (final wire in resolver.wires(sheet)) {
-      final path = resolver.wirePath(sheet, wire);
-      routes[wire] = path;
-      for (final area in strokeAreas(path)) {
-        occupied.insert(area, area);
+    if (!symbolsOnly) {
+      for (final wire in resolver.wires(sheet)) {
+        final path = resolver.wirePath(sheet, wire);
+        routes[wire] = path;
+        for (final area in strokeAreas(path)) {
+          occupied.insert(area, area);
+        }
       }
     }
     final paper =
