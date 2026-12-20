@@ -182,7 +182,15 @@ class SheetRouting {
 
   void prepareMovePreview() {
     if (_moveIndex != null || _previewBudget != null) return;
-    // A caller without a canvas still needs the old routes outside the frame budget.
+    final owners =
+        _sheet.devices.length +
+        _sheet.continuations.length +
+        _sheet.corners.length;
+    // Moving either end of a lone wire already involves both owners.
+    if (owners <= 2 && _sheet.wires.length <= 1 && _sheet.graphics.isEmpty)
+      return;
+
+    // Baseline routes must stay outside the frame budget even without a canvas.
     while (_steps.moveNext()) {
       final (wire, route) = _steps.current;
       _routes[wire] = route;

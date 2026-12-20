@@ -81,6 +81,24 @@ void _checkFullPlan(
 }
 
 void main() {
+  test('a lone wire between two devices needs no move index', () {
+    final wire = CountedWire(id: 'only', from: a, to: b, waypoints: []);
+    final s = sheet(row(), wires: [wire]);
+    final plan = SheetRouting(s);
+    expect(plan.route(wire).points, hasLength(2));
+    wire.endpointReads = 0;
+    plan.prepareMovePreview();
+    expect(wire.endpointReads, 0);
+
+    const move = {'a': Vec2(120, 200)};
+    final preview = MovePreview(s, move);
+    expect(
+      preview.changedRoutes.single.value.points.first,
+      const Vec2(130, 200),
+    );
+    _checkFullPlan(s, move, preview);
+  });
+
   test('a distant detour cannot spend the budget of a moved corner', () {
     final attached = Wire(
       id: 'local',
