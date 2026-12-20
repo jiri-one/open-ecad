@@ -1966,6 +1966,7 @@ class _Scene {
       }
       index.insert('w:${wire.id}', bounds.inflate(8));
     }
+    SheetRouting(sheet).prepareMovePreview();
   }
 
   final Sheet sheet;
@@ -2209,7 +2210,7 @@ class _SchematicPainter extends CustomPainter {
     for (final key in visible) {
       if (!key.startsWith('w:')) continue;
       final id = key.substring(2);
-      if (move?.reused.contains(id) == false) continue;
+      if (move?.isReused(id) == false) continue;
       _drawWire(
         canvas,
         scene.wirePoints[id]!,
@@ -2488,8 +2489,7 @@ class _SchematicPainter extends CustomPainter {
   }
 
   void _drawMoveWires(Canvas canvas, MovePreview preview, Rect visible) {
-    for (final MapEntry(key: wire, value: route) in preview.routes.entries) {
-      if (preview.reused.contains(wire.id)) continue;
+    for (final MapEntry(key: wire, value: route) in preview.changedRoutes) {
       final points = route.points.map(_offset).toList();
       if (route.unverified) {
         _drawPreviewStroke(canvas, points, visible, _PreviewStroke.unverified);

@@ -304,9 +304,14 @@ limitu server ukončí pracovní izolát i spojení.
 Plátno používá vektorový `CustomPainter`. Prostorový index vybírá viditelné
 přístroje a vodiče. Výběr pracuje v souřadnicích dokumentu. Při tažení
 `MovePreview` porovnává konce ručních i automatických spojů na dotčeném
-listu. Přebírá ověřené trasy mimo oblasti změn. Do těchto oblastí patří
-původní i nové překážky a úseky změněných vodičů. U obchvatů se sleduje
-celé prohledané okolí, protože odstranění překážky může zkrátit trasu.
+listu. Při sestavení plátna se do prostorového indexu uloží prohledané
+oblasti ručních tras a osy možných automatických spojů. Náhled vybírá
+vodiče podle původních i nových poloh objektů a návazných změn tras.
+Zahrne i spoj dvou stojících vývodů, který může přesun překážky odkrýt.
+Před hledáním obchvatu rozšíří výběr na celé možné okolí hledání.
+Hotové obchvaty se při rozšíření použijí znovu. Mimo vybranou oblast
+zůstávají v platnosti původní trasy a obsazení vývodů.
+
 Počty zanikajících a nových spojů, upozornění na neověřenou trasu i chybu
 přesunu zobrazuje plátno v jazyce rozhraní. Vykřičník je součástí výběru
 vodiče i při prázdné trase. Nejednoznačný zásah ponechá vodiče bez výběru.
@@ -318,7 +323,10 @@ zůstává při kontrole jen zkoumaný roh, aby sám neodklonil vodiče od cíle
 Ostatní objekty včetně rohů s připojenými vodiči už mají cílové polohy.
 Puštění na křížení se odmítne i při přesunu skupiny.
 
-Kontrola křížení a kreslení sdílejí jeden rozpočet hledání na snímek.
+Kontrola křížení a kreslení sdílejí rozpočet 1 200 kroků A* na snímek.
+Čerpají ho jen vodiče dotčené přesunem nebo návaznou změnou trasy.
+Vzdálený nedotčený vodič z něj nikdy nečerpá. Výchozí trasy se proto
+připraví jednou mimo rozpočet náhledu i při volání jádra bez plátna.
 Náhled dává přednost cílům mezi konci více vodičů. Při shodě rozhodne ID
 rohu. Mezi dvěma kontrolami se mění jen poloha předchozího a právě
 zkoumaného rohu. Trasy mimo dosah těchto změn lze převzít. Při méně

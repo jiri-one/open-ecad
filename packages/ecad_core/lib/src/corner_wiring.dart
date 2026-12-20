@@ -157,8 +157,10 @@ void checkCornerCrossings(
   for (final corner in changed) {
     // Only the corner being checked must not divert wires from its own drop.
     final target = _beforeDrop(original, sheet, corner.id);
-    final wires = AutoConnect.wires(target);
-    if (wires.where((w) => !_attached(w, corner.id)).take(2).length < 2) {
+    final wires = preview?.routing.wires(target) ?? AutoConnect.wires(target);
+    final outside = preview?.routing.outsideWires ?? 0;
+    if (outside + wires.where((w) => !_attached(w, corner.id)).take(2).length <
+        2) {
       continue;
     }
     // Successive checks only exchange which corner is still at its origin.
@@ -266,7 +268,7 @@ List<Wire> insertCornerIntoWires(
       preview?.forMove(SheetRouting(original), original, const {}) ??
       SheetRouting(original);
   final wire = _cutTarget(
-    AutoConnect.wires(original),
+    preview?.wires(original) ?? AutoConnect.wires(original),
     routing,
     corner.id,
     corner.position,

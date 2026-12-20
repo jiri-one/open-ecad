@@ -12,10 +12,15 @@ abstract final class AutoConnect {
 
   static final _cache = Expando<List<Wire>>();
 
-  static List<Wire> automaticWires(Sheet sheet) =>
-      _cache[sheet] ??= _derive(sheet);
+  static List<Wire> automaticWires(
+    Sheet sheet, {
+    Set<WireEndpoint> reserved = const {},
+  }) {
+    if (reserved.isNotEmpty) return _derive(sheet, reserved);
+    return _cache[sheet] ??= _derive(sheet, reserved);
+  }
 
-  static List<Wire> _derive(Sheet sheet) {
+  static List<Wire> _derive(Sheet sheet, Set<WireEndpoint> reserved) {
     if (sheet.type != SheetType.multiLine &&
         sheet.type != SheetType.singleLine) {
       return const [];
@@ -26,6 +31,7 @@ abstract final class AutoConnect {
         (ref: entry.key, terminal: entry.value),
     ];
     final occupied = {
+      ...reserved,
       for (final w in sheet.wires) ...[w.from, w.to],
     };
     for (final corner in sheet.corners) {
