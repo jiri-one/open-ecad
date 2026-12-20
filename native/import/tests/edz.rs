@@ -245,6 +245,19 @@ fn dual_contacts_keep_both_ends_of_a_shared_designation() {
 }
 
 #[test]
+fn macro_root_requires_the_format_suffix_and_window_type() {
+    let source = MACRO.replace("TestPxfRoot", "SamplePxfRoot");
+    let result = run(&macro_package(&source), 0);
+    assert_eq!(result["macros"][0]["name"], "Sketch");
+    for wrong in [
+        source.replace("SamplePxfRoot", "SamplePxfRootExtra"),
+        source.replace("WindowMacro", "Other"),
+    ] {
+        rejects(&macro_package(&wrong), 5, "invalid_macro");
+    }
+}
+
+#[test]
 fn macro_variant_requires_a_reference_point() {
     let missing = MACRO.replace(r#" ReferencePoint="3/4""#, "");
     rejects(&macro_package(&missing), 5, "invalid_macro");
