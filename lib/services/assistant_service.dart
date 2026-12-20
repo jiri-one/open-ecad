@@ -162,7 +162,7 @@ class AssistantService {
           normalized.contains('motor') &&
           _catalogueKind(normalized) == null &&
           (RegExp(
-                r'branch|circuit|feeder|\bvyvod\b|vetev|zapojeni|single.line',
+                r'branch|\bcircuit\b(?![ -]+breaker\b)|feeder|\bvyvod\b|vetev|zapojeni|single.line',
               ).hasMatch(normalized) ||
               (RegExp(r'breaker|jistic').hasMatch(normalized) &&
                   RegExp(r'contactor|stykac').hasMatch(normalized)));
@@ -435,6 +435,8 @@ class AssistantService {
     }
     for (final entry
         in <DeviceKind, String>{
+          DeviceKind.coilMotorOperator:
+              r'\bmotor[ -](?:drive|operator|actuator) (?:for|of) (?:an? |the )?(?:circuit[ -])?breaker\b',
           DeviceKind.mps3: r'motorov\w* spoustec|motor starter',
           DeviceKind.contactChangeover:
               r'prepinac[iy] kontakt|change.?over|\bspdt\b',

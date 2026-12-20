@@ -293,7 +293,12 @@ void main() {
       for (final prompt in [
         'Add a motor feeder',
         'Add a motor circuit',
+        'Please add a 5.5 kW motor feeder.',
+        'Draw a motor circuit with a circuit breaker and a contactor',
+        'Create motor branch',
         'Přidej motorový vývod',
+        'Prosím vytvoř motorový vývod 2,75 kW',
+        'Nakresli zapojení motoru s jističem a stykačem',
       ]) {
         final result = AssistantService().propose(
           prompt,
@@ -308,6 +313,34 @@ void main() {
           DeviceKind.motor,
         ]);
         expect(sheet.wires, hasLength(10));
+      }
+    });
+    test('motor drive for a breaker inserts only its symbol in $language', () {
+      Languages.current = language;
+      final project = EcadProject(
+        id: 'p',
+        name: 'A',
+        pages: [Sheet(id: 's', name: 'A', number: '1')],
+      );
+      for (final prompt in [
+        'Insert motor drive for circuit breaker',
+        'Insert motor operator of a circuit breaker',
+        'Please insert a motor drive for the circuit-breaker.',
+        'Vlož motorový pohon jističe',
+      ]) {
+        final result = AssistantService().propose(
+          prompt,
+          project: project,
+          sheetId: 's',
+        );
+        expect(result.canApply, isTrue, reason: result.message);
+        final sheet = result.preview(project).pages.single;
+        expect(
+          sheet.devices.single.kind,
+          DeviceKind.coilMotorOperator,
+          reason: prompt,
+        );
+        expect(sheet.wires, isEmpty, reason: prompt);
       }
     });
     test('local commands in both languages use $language replies', () {
