@@ -108,7 +108,7 @@ Motorový vývod vede fáze L1, L2 a L3 přes třípólový jistič a stykač k 
 Ochranný vývod motoru připojí k PE. Takto vytvořené motorové vývody sdílejí
 tyto čtyři sítě v celém projektu.
 
-### Volitelný model AI
+### Volitelný model AI (experimentální)
 
 Pro volné zadání otevřete v panelu asistenta **Nastavení AI připojení**.
 Zadejte adresu služby Ollama a název nainstalovaného modelu. Zapněte volbu

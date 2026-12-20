@@ -109,7 +109,7 @@ The motor circuit connects L1, L2 and L3 to the motor through a three-pole
 circuit breaker and a contactor. It connects the motor's protective terminal to
 PE. Motor circuits created this way share these four nets across the project.
 
-### Optional AI model
+### Optional AI model (experimental)
 
 For free-form requests, open **Nastavení AI připojení** in the assistant panel.
 Enter the Ollama URL and the name of an installed model, then enable **Používat
