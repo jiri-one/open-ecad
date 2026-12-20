@@ -3,6 +3,7 @@
 // openecraft-analysis/tests/it/design_crate/routing.rs: off-grid insertion and wire cuts.
 // openecraft-canvas/src/editor/tests.rs: rotated symbols, arrows and dragging. See THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
+import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
@@ -10,12 +11,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../packages/ecad_core/test/support.dart' show blockedAttachmentProject;
 import 'connection_corner_ui_test.dart' as ui;
 import 'model_fixtures.dart';
 
@@ -107,6 +110,19 @@ Future<void> _mount(WidgetTester tester, EditorController app) async {
   await tester.pump();
 }
 
+Future<Offset> _mountWorkspace(
+  WidgetTester tester,
+  EditorController app,
+) async {
+  tester.view.physicalSize = const Size(1600, 1000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(OpenEcadApp(controller: app));
+  await tester.pumpAndSettle();
+  return tester.getTopLeft(find.byType(SchematicCanvas));
+}
+
 const _connect = {
   'op': 'connect',
   'from': '-Q1:2',
@@ -138,6 +154,192 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('R rotates the next placement even with a selection', (
+    tester,
+  ) async {
+    final base = _project();
+    final app =
+        _editor(base)
+          ..select({'q'})
+          ..setMode(CanvasMode.place, kind: DeviceKind.fuse);
+    final origin = await _mountWorkspace(tester, app);
+    final at = origin + app.viewport.worldToLocal(const Vec2(750, 300))!;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: at);
+    app.viewport.focus();
+    await tester.pump();
+    expect(app.selectedIds, {'q'});
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(app.placingDevice!.rotation, 90);
+    expect(app.sheet.deviceById('q')!.rotation, 0);
+    expect(app.project, same(base));
+    expect(app.canUndo, isFalse);
+    await mouse.down(at);
+    await mouse.up();
+    await tester.pumpAndSettle();
+    final placed = app.sheet.devices.last;
+    expect(app.selectedIds, {placed.id});
+    expect(placed.rotation, 90);
+    expect(placed.position, const Vec2(750, 300));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(app.placingDevice!.rotation, 180);
+    expect(app.sheet.devices.last, same(placed));
+    expect(app.project.revision, base.revision + 1);
+    expect(app.undoHistory, hasLength(1));
+    await mouse.removePointer();
+  });
+
+  testWidgets('cancelling a press abandons the placement and any cut', (
+    tester,
+  ) async {
+    final base = _project(x: 300);
+    final app = _editor(base)..setMode(CanvasMode.place, kind: DeviceKind.fuse);
+    await _mount(tester, app);
+    for (final at in [const Offset(750, 300), const Offset(300, 300)]) {
+      final gesture = await tester.startGesture(at);
+      await tester.pump();
+      expect(app.project, same(base));
+      await gesture.cancel();
+      await tester.pump();
+      expect(app.viewport.hasActiveGesture, isFalse);
+      expect(app.project, same(base));
+      expect(app.canUndo, isFalse);
+    }
+    final press = await tester.startGesture(const Offset(750, 300));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await press.up();
+    await tester.pump();
+    expect(app.project, same(base));
+    await tester.tapAt(const Offset(750, 300));
+    await tester.pump();
+    expect(app.sheet.devices, hasLength(3));
+    expect(app.project.revision, base.revision + 1);
+    expect(app.undoHistory, hasLength(1));
+  });
+
+  _routingTest('a blocked attachment rejects a split before drop', (
+    tester,
+    _,
+  ) async {
+    final base = blockedAttachmentProject();
+    final app = _editor(base);
+    await _mount(tester, app);
+    final drag = await tester.startGesture(const Offset(300, 450));
+    await drag.moveTo(const Offset(300, 240));
+    await tester.pump();
+    expect(find.text(l10n.connectionChangeRejected), findsOneWidget);
+    expect(find.text(l10n.connectionsProposed), findsNothing);
+    expect(find.text(l10n.moveIntoWire), findsNothing);
+    await drag.up();
+    await tester.pump();
+    expect(find.text(l10n.splitWire), findsNothing);
+    expect(app.project, same(base));
+    expect(app.canUndo, isFalse);
+  });
+
+  testWidgets('Tab out of the canvas and Escape invalidate a pending cut', (
+    tester,
+  ) async {
+    final base = _project(blocked: true, x: 300);
+    final app = _editor(base);
+    final origin = await _mountWorkspace(tester, app);
+    final start = origin + app.viewport.worldToLocal(const Vec2(400, 300))!;
+    final end = origin + app.viewport.worldToLocal(const Vec2(300, 300))!;
+    await tester.dragFrom(start, end - start);
+    await tester.pumpAndSettle();
+    final button = find.widgetWithText(FilledButton, l10n.splitWire);
+    final stale = tester.widget<FilledButton>(button).onPressed!;
+    bool inCanvas() =>
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<SchematicCanvas>() !=
+        null;
+    expect(inCanvas(), isTrue);
+    for (var i = 0; i < 10 && inCanvas(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+    }
+    expect(inCanvas(), isFalse);
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<EditableText>(),
+      isNull,
+    );
+    expect(button, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(button, findsNothing);
+    stale();
+    await tester.pump();
+    expect(app.viewport.hasActiveGesture, isFalse);
+    expect(app.project, same(base));
+    expect(app.canUndo, isFalse);
+  });
+
+  testWidgets('leaving a split invalidates its confirmation after returning', (
+    tester,
+  ) async {
+    final project = _project(blocked: true, x: 300);
+    final base = project.copyWith(
+      pages: [...project.pages, Sheet(id: 'other', number: '2', name: 'Other')],
+    );
+    final app = _editor(base);
+    await _mount(tester, app);
+    final button = find.widgetWithText(FilledButton, l10n.splitWire);
+    Future<void> checkExit(Future<void> Function() leave) async {
+      await tester.dragFrom(const Offset(400, 300), const Offset(-100, 0));
+      await tester.pumpAndSettle();
+      final stale = tester.widget<FilledButton>(button).onPressed!;
+      await leave();
+      await tester.pumpAndSettle();
+      expect(button, findsNothing);
+      stale();
+      await tester.pump();
+      expect(app.viewport.hasActiveGesture, isFalse);
+      expect(app.project, same(base));
+      expect(app.canUndo, isFalse);
+    }
+
+    await checkExit(() async => app.cancelTool());
+    await checkExit(() async {
+      final context = tester.element(find.byType(SchematicCanvas));
+      final navigator = Navigator.of(context);
+      final closed = showDialog<void>(
+        context: context,
+        requestFocus: false,
+        builder: (_) => const AlertDialog(),
+      );
+      await tester.pumpAndSettle();
+      navigator.pop();
+      await tester.pumpAndSettle();
+      await closed;
+    });
+    await checkExit(() async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+    await checkExit(() async {
+      for (final state in [ViewFocusState.unfocused, ViewFocusState.focused]) {
+        tester.binding.handleViewFocusChanged(
+          ViewFocusEvent(
+            viewId: tester.view.viewId,
+            state: state,
+            direction: ViewFocusDirection.undefined,
+          ),
+        );
+        await tester.pump();
+      }
+    });
+    await checkExit(() async {
+      app.setSheet('other', fitViewport: false);
+      await tester.pump();
+      app.setSheet('s', fitViewport: false);
+    });
+  });
 
   testWidgets('a rotated placement and its drag align pins on different axes', (
     tester,

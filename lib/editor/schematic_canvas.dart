@@ -96,6 +96,7 @@ class SchematicViewportController extends ChangeNotifier {
   Vec2? get deviceFocus => _canvas?._deviceFocus;
   Vec2? get pastePosition => _canvas?._pastePosition;
   void focus() => _canvas?._focus.requestFocus();
+  void cancelGesture() => _canvas?._cancelActiveGesture();
   Rect? get worldViewport => _canvas?._worldViewport;
   Offset? worldToLocal(Vec2 point) =>
       _canvas == null ? null : _offset(point) * _canvas!._zoom + _canvas!._pan;
@@ -346,7 +347,8 @@ class SchematicCanvas extends StatefulWidget {
 
 enum _DragKind { none, pan, move, marquee, draw }
 
-class _SchematicCanvasState extends State<SchematicCanvas> {
+class _SchematicCanvasState extends State<SchematicCanvas>
+    with WidgetsBindingObserver {
   final FocusNode _focus = FocusNode(debugLabel: l10n.schematicCanvas);
   final DrawingImageCache _images = DrawingImageCache();
   late _Scene _scene;
@@ -397,9 +399,13 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
   ValueChanged<bool>? _overrideDrawingCursor;
   final _middleDoubleClick = MiddleButtonDoubleClick();
   bool _panZoomActive = false;
-  bool get _hasActiveGesture =>
+  bool get _hasPendingEdit =>
       _nudgeKey != null ||
       _pendingSplit != null ||
+      _drag == _DragKind.move ||
+      widget.mode == CanvasMode.place && _activePointer != null;
+  bool get _hasActiveGesture =>
+      _hasPendingEdit ||
       _activePointer != null ||
       _drag != _DragKind.none ||
       _wireStart != null ||
@@ -426,9 +432,28 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) == false && _hasPendingEdit) {
+      _cancelGesture();
+    }
     _overrideDrawingCursor = DrawingCursorRegion.systemCursorOverrideOf(
       context,
     );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && _hasPendingEdit) {
+      setState(_cancelGesture);
+    }
+  }
+
+  @override
+  void didChangeViewFocus(ui.ViewFocusEvent event) {
+    if (_hasPendingEdit &&
+        event.viewId == View.of(context).viewId &&
+        event.state == ui.ViewFocusState.unfocused) {
+      setState(_cancelGesture);
+    }
   }
 
   CanvasPalette get _canvasPalette {
@@ -455,6 +480,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scene = _Scene(widget.sheet, widget.project);
     _images.addListener(_imagesChanged);
     final preview = widget.pastePreview?.preview;
@@ -530,6 +556,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_modifiersChanged);
     FocusManager.instance.removeListener(_dismissHover);
     _cancelGesture();
@@ -856,6 +883,10 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     _hoverLocal = null;
   }
 
+  void _cancelActiveGesture() {
+    if (_hasActiveGesture) setState(_cancelGesture);
+  }
+
   void _cancelGesture() {
     _middleDoubleClick.reset();
     _placement = null;
@@ -1122,19 +1153,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
 
     if (widget.pastePreview != null) return;
 
-    if (!widget.readOnly &&
-        widget.mode == CanvasMode.place &&
-        widget.placingDevice != null) {
-      final kind = widget.placingDevice!.kind!;
-      final placement = _placementAt(world);
-      if (_blockedPreview(placement, _placementPreview?.insertion?.original)) {
-        widget.onPlacementError?.call(() => occupiedMessage);
-      } else {
-        _pointerWorld = null;
-        widget.onPlaceDevice(kind, placement.position);
-      }
-      return;
-    }
+    if (!widget.readOnly && widget.mode == CanvasMode.place) return;
 
     if (!widget.readOnly && widget.mode == CanvasMode.corner) {
       widget.onPlaceCorner?.call(_snap(world));
@@ -1372,14 +1391,8 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       }
       return;
     }
-    final placePaste =
+    final click =
         !widget.readOnly &&
-        widget.pastePreview != null &&
-        _drag == _DragKind.none &&
-        (event.localPosition - _downLocal!).distance < 3;
-    final placeContinuation =
-        !widget.readOnly &&
-        widget.mode == CanvasMode.continuation &&
         _drag == _DragKind.none &&
         (event.localPosition - _downLocal!).distance < 3;
     String? editDevice;
@@ -1438,13 +1451,25 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     });
     _scheduleStats();
     if (fit) _fit();
-    if (placePaste) {
-      widget.onPlacePaste?.call(_pastePoint(_toWorld(event.localPosition)));
-    }
-    if (placeContinuation) {
-      widget.onPlaceContinuation?.call(
-        _drawingPoint(_toWorld(event.localPosition)),
-      );
+    if (click) {
+      final world = _toWorld(event.localPosition);
+      if (widget.pastePreview != null) {
+        widget.onPlacePaste?.call(_pastePoint(world));
+      } else if (widget.mode == CanvasMode.continuation) {
+        widget.onPlaceContinuation?.call(_drawingPoint(world));
+      } else if (widget.mode == CanvasMode.place &&
+          widget.placingDevice != null) {
+        final placement = _placementAt(world);
+        if (_blockedPreview(
+          placement,
+          _placementPreview?.insertion?.original,
+        )) {
+          widget.onPlacementError?.call(() => occupiedMessage);
+        } else {
+          _pointerWorld = null;
+          widget.onPlaceDevice(placement.kind!, placement.position);
+        }
+      }
     }
     if (editDevice != null) _editObject(editDevice);
   }
@@ -1894,7 +1919,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
                 onFocusChange: (focused) {
                   if (!focused) {
                     setState(() {
-                      if (_nudgeKey != null) _cancelGesture();
+                      if (_hasPendingEdit) _cancelGesture();
                       _clearHover();
                       _temporaryPanPressed = false;
                       _temporaryPanKey = null;

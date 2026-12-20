@@ -410,8 +410,10 @@ class EditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A pending proposal survives; only [discardProposal] drops it.
-  void cancelTool() => setMode(CanvasMode.select);
+  void cancelTool() {
+    viewport.cancelGesture();
+    setMode(CanvasMode.select);
+  }
 
   void setContinuationTool({
     String? linkId,
@@ -441,6 +443,7 @@ class EditorController extends ChangeNotifier {
   void setSheet(String id, {bool fitViewport = true}) {
     cancelClipboardPreview();
     if (activeSheetId == id) return;
+    viewport.cancelGesture();
     if (busy) {
       conversation.add(
         ConversationEntry.localized(
@@ -973,7 +976,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void rotateSelection() {
-    if (mode == CanvasMode.place && selectedIds.isEmpty) {
+    if (mode == CanvasMode.place) {
       _placementRotation = (_placementRotation + 90) % 360;
       notifyListeners();
       return;
