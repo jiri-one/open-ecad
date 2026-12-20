@@ -668,6 +668,35 @@ void main() {
     );
   }
 
+  test(
+    'network and insertion details of one proposal follow the interface',
+    () {
+      final language = Languages.current;
+      addTearDown(() => Languages.current = language);
+      Languages.current = 'en';
+      final proposal = AssistantService().fromActions(
+        [
+          _connect,
+          {...insert, 'x': 400, 'y': 300},
+        ],
+        project: _project(),
+        sheetId: 's',
+      );
+      expect(proposal.canApply, isTrue, reason: proposal.message);
+      final english = proposal.message;
+      final label = proposal.label;
+      expect(english, contains('Nets [-Q1:2] and [-K1:1] will be joined.'));
+      expect(english, contains('into wire -Q1:2 – -K1:1 at (400.0, 300.0)'));
+      Languages.current = 'cs';
+      expect(proposal.label, isNot(label));
+      expect(proposal.message, contains('Spojí se sítě [-Q1:2] a [-K1:1]'));
+      expect(proposal.message, contains('Vložení do vodiče -Q1:2 – -K1:1'));
+      expect(proposal.message, contains('bod (x = 400,0, y = 300,0)'));
+      Languages.current = 'en';
+      expect(proposal.message, english);
+    },
+  );
+
   test('assistant can cut the middle run of its own new connection', () {
     final project = _project();
     final proposal = AssistantService().fromActions(

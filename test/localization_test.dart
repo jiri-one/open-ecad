@@ -64,6 +64,24 @@ class _FailingPersistence extends ProjectPersistence {
   }
 }
 
+Future<void> _changeInterfaceLanguage(WidgetTester tester, String other) async {
+  await tester.tap(findTooltip(l10n.applicationSettings));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(l10n.interfacePreferencesMenu));
+  await tester.pumpAndSettle();
+  expect(find.text(l10n.language), findsOneWidget);
+  if (Languages.current == 'en') {
+    expect(_visibleText(tester), isNot(matches(_czech)));
+  }
+  await tester.tap(find.byKey(const ValueKey('interface-language')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(translations(other).languageName).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(l10n.save));
+  await tester.pumpAndSettle();
+  expect(Languages.current, other);
+}
+
 void main() {
   test(
     'only the header changes language in CSV, including for large quantities',
@@ -376,6 +394,67 @@ void main() {
         );
       }
     });
+    testWidgets(
+      'active proposal switches from $language without rebuilding commands',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({
+          InterfacePreferences.languageKey: language,
+        });
+        Languages.current = language;
+        tester.view.physicalSize = const Size(1440, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final app = EditorController(
+          initialProject: EcadProject(
+            id: 'p',
+            name: 'A',
+            pages: [Sheet(id: 's', name: 'A', number: '1')],
+          ),
+          autosaveEnabled: false,
+        );
+        addTearDown(app.dispose);
+        await tester.pumpWidget(OpenEcadApp(controller: app));
+        await tester.pumpAndSettle();
+        const prompt = 'Add a motor feeder';
+        await app.sendPrompt(prompt);
+        await tester.pumpAndSettle();
+        final proposal = app.proposal!;
+        final preview = app.proposalPreview!;
+        final previous = proposal.label;
+        final response = proposal.message;
+        expect(previous, l10n.motorBranch);
+        expect(find.text(previous), findsOneWidget);
+        expect(proposal.commands, hasLength(24));
+        await _changeInterfaceLanguage(tester, other);
+        expect(app.proposal, same(proposal));
+        expect(app.proposalPreview, same(preview));
+        expect(app.proposalIsCurrent, isTrue);
+        expect(app.conversation.first.text, prompt);
+        expect(
+          app.conversation.last.text,
+          l10n.changesReadyReviewThePreviewAndConfirm(24),
+        );
+        expect(app.conversation.last.detail, l10n.localCommands);
+        expect(proposal.message, app.conversation.last.text);
+        expect(proposal.message, isNot(response));
+        expect(app.status, l10n.proposalReadyForReview);
+        expect(find.text(previous), findsNothing);
+        expect(find.text(l10n.motorBranch), findsOneWidget);
+        expect(find.text(l10n.applyChanges), findsOneWidget);
+        expect(
+          tester
+              .widgetList<SelectableText>(find.byType(SelectableText))
+              .map((w) => w.data),
+          contains(proposal.message),
+        );
+        app.applyProposal();
+        expect(app.project.toJson(), preview.toJson());
+        expect(app.undoHistory.single.label, l10n.motorBranch);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(milliseconds: 500));
+      },
+    );
     testWidgets('workspace, settings and live language switch in $language', (
       tester,
     ) async {
@@ -433,21 +512,7 @@ void main() {
         l10n.invalidLocalProjectVersion,
       );
       expect(findTooltip(previousError), findsWidgets);
-      await tester.tap(
-        findTooltip(english ? 'Application settings' : 'Nastavení programu'),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.interfacePreferencesMenu));
-      await tester.pumpAndSettle();
-      expect(find.text(l10n.language), findsOneWidget);
-      if (english) expect(_visibleText(tester), isNot(matches(_czech)));
-      await tester.tap(find.byKey(const ValueKey('interface-language')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(translations(other).languageName).last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(l10n.save));
-      await tester.pumpAndSettle();
-      expect(Languages.current, other);
+      await _changeInterfaceLanguage(tester, other);
       expect(findTooltip(previousError), findsNothing);
       expect(
         findTooltip(l10n.autosaveFailed(l10n.invalidLocalProjectVersion)),

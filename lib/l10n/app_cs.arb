@@ -310,7 +310,7 @@
   "noProposalAvailable": "Návrh není k dispozici",
   "theLocalParserDoesNotRecogniseThis": "Lokální parser tento příkaz neumí. Zkuste „Přidej jistič QF2“, „Vytvoř motorový vývod“, „Duplikuj výběr 3×“, „Přejmenuj výběr na KM2“, „Smaž výběr“ nebo „Zkontroluj projekt“. Volnější zadání vyžaduje připojený model Ollama.",
   "couldNotGenerateAUniqueDesignation": "Nelze vygenerovat jedinečné označení.",
-  "insertIntoWireAt": "Vložení do vodiče {target} – {target2}: {value}, bod ({x}, {y}).",
+  "insertIntoWireAt": "Vložení do vodiče {target} – {target2}: {value}, bod (x = {x}, y = {y}).",
   "enterTheTerminalDesignationAsX97": "Označení svorky zadejte jako X9:7 v aktuální struktuře.",
   "corner": "roh {cornerId}",
   "bothTerminalsAlreadyBelongToNet": "Oba vývody už patří do sítě {first}.",

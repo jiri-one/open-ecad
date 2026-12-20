@@ -58,10 +58,23 @@ class _SaveIssue {
 enum SidePanel { assistant, properties }
 
 class ConversationEntry {
-  const ConversationEntry(this.text, {this.isUser = false, this.detail});
-  final String text;
+  const ConversationEntry(String text, {this.isUser = false, String? detail})
+    : _text = text,
+      _detail = detail,
+      _reply = null;
+  const ConversationEntry.local(AssistantReply reply)
+    : _text = null,
+      _detail = null,
+      _reply = reply,
+      isUser = false;
+
+  final String? _text;
+  final String? _detail;
+  final AssistantReply? _reply;
   final bool isUser;
-  final String? detail;
+
+  String get text => _reply?.text ?? _text!;
+  String? get detail => _reply == null ? _detail : l10n.localCommands;
 }
 
 typedef _DevicePlacement =
@@ -150,9 +163,8 @@ class EditorController extends ChangeNotifier {
   bool busy = false;
   bool ioBusy = false;
   bool useOllama = false;
-  String _status = l10n.ready;
+  String Function() _status = () => l10n.ready;
   int _statusGeneration = 0;
-  String _statusLanguage = Languages.current;
   _SaveFeedback? _saveFeedback;
   String get status => switch (_saveFeedback) {
     _SaveFeedback.opened => l10n.projectOpened,
@@ -161,7 +173,7 @@ class EditorController extends ChangeNotifier {
     _SaveFeedback.saved => l10n.autosaved,
     _SaveFeedback.restoredWithConflict => l10n.restoredWithConflict,
     _SaveFeedback.openedAfterRecoveryError => l10n.openedAfterRecoveryError,
-    null => _statusLanguage == Languages.current ? _status : l10n.ready,
+    null => _status(),
   };
   void _reportSave(_SaveFeedback feedback) {
     _saveFeedback = feedback;
@@ -170,9 +182,13 @@ class EditorController extends ChangeNotifier {
 
   int get statusGeneration => _statusGeneration;
   set status(String value) {
+    final language = Languages.current;
+    _setStatus(() => language == Languages.current ? value : l10n.ready);
+  }
+
+  void _setStatus(String Function() render) {
     _saveFeedback = null;
-    _statusLanguage = Languages.current;
-    _status = value;
+    _status = render;
     _statusGeneration++;
   }
 
@@ -1968,18 +1984,15 @@ class EditorController extends ChangeNotifier {
       _proposalPreview = proposalIsCurrent ? result.preview(project) : null;
       showingProposal = _proposalPreview != null;
       conversation.add(
-        ConversationEntry(
-          result.message,
-          detail:
-              result.source == AssistantSource.ollama
-                  ? requestSettings.model
-                  : l10n.localCommands,
-        ),
+        result.source == AssistantSource.ollama
+            ? ConversationEntry(result.message, detail: requestSettings.model)
+            : ConversationEntry.local(result.reply),
       );
-      status =
-          proposal == null
-              ? l10n.commandProcessed
-              : l10n.proposalReadyForReview;
+      _setStatus(
+        proposal == null
+            ? () => l10n.commandProcessed
+            : () => l10n.proposalReadyForReview,
+      );
     } catch (error) {
       if (!_disposed && request == _requestId) {
         conversation.add(

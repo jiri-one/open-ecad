@@ -12,22 +12,36 @@ enum AssistantAction { none, undo, redo, validate }
 
 enum AssistantSource { localParser, ollama }
 
-/// A proposed transaction. The live editor remains unchanged until it applies
-/// these commands with [baseRevision] as the expected revision.
 class AssistantProposal {
-  const AssistantProposal({
-    required this.label,
-    required this.message,
+  AssistantProposal({
+    String? label,
+    String? message,
+    List<String Function()> labels = const [],
+    List<String Function()> netChanges = const [],
     required this.commands,
     required this.baseRevision,
     this.action = AssistantAction.none,
     this.source = AssistantSource.localParser,
     this.supported = true,
     this.code,
-  });
+  }) : _label = label,
+       _labels = List.unmodifiable(labels),
+       reply = AssistantReply._(
+         message,
+         action,
+         commands.length,
+         List.unmodifiable(netChanges),
+       );
 
-  final String label;
-  final String message;
+  final String? _label;
+  final List<String Function()> _labels;
+  final AssistantReply reply;
+  String get label =>
+      _label ??
+      (_labels.isEmpty
+          ? l10n.assistantCommand
+          : _labels.map((render) => render()).toSet().join(' + '));
+  String get message => reply.text;
   final List<EcadCommand> commands;
   final int baseRevision;
   final AssistantAction action;
@@ -48,6 +62,37 @@ class AssistantProposal {
           (candidate) => checkSchematicPlacement(project, candidate, commands),
     );
     return engine.project;
+  }
+}
+
+// Conversation history must not keep the commands or their project alive.
+class AssistantReply {
+  const AssistantReply._(
+    this._message,
+    this._action,
+    this._count,
+    this._netChanges,
+  );
+
+  final String? _message;
+  final AssistantAction _action;
+  final int _count;
+  final List<String Function()> _netChanges;
+
+  String get text {
+    final message = _message;
+    final summary =
+        message != null && message.trim().isNotEmpty
+            ? message
+            : switch (_action) {
+              AssistantAction.undo => l10n.undoTheLastProjectChange,
+              AssistantAction.redo => l10n.redoTheLastUndoneChange,
+              AssistantAction.validate =>
+                l10n.checkDesignationsAndElectricalConnections,
+              AssistantAction.none => l10n
+                  .changesReadyReviewThePreviewAndConfirm(_count),
+            };
+    return [summary, for (final render in _netChanges) render()].join('\n');
   }
 }
 
@@ -266,7 +311,7 @@ class AssistantService {
         insertionPoint,
       );
       AssistantAction action = AssistantAction.none;
-      final labels = <String>[];
+      final labels = <String Function()>[];
       for (final raw in actions) {
         final fields = AssistantActions.decode(raw);
         final op = fields['op'] as String;
@@ -284,7 +329,7 @@ class AssistantService {
               fields['to'] as String,
               fields['via'] as List<Vec2>? ?? const [],
             );
-            labels.add(l10n.connectTerminals);
+            labels.add(() => l10n.connectTerminals);
           case 'insert_device':
           case 'insert_into_wire':
             final intoWire = op == 'insert_into_wire';
@@ -304,19 +349,21 @@ class AssistantService {
               description: fields['description'] as String? ?? '',
               position: position,
             );
-            labels.add(intoWire ? l10n.insertIntoWireLabel : l10n.insertDevice);
+            labels.add(
+              () => intoWire ? l10n.insertIntoWireLabel : l10n.insertDevice,
+            );
           case 'motor_branch':
             builder.motorBranch(fields['rating'] as String? ?? '');
-            labels.add(l10n.motorBranch);
+            labels.add(() => l10n.motorBranch);
           case 'rename_selected':
             builder.rename(fields['designation'] as String);
-            labels.add(l10n.renameDevice);
+            labels.add(() => l10n.renameDevice);
           case 'duplicate_selected':
             builder.duplicate(fields['count'] as int);
-            labels.add(l10n.duplicateSelection);
+            labels.add(() => l10n.duplicateSelection);
           case 'delete_selected':
             builder.delete();
-            labels.add(l10n.deleteSelection);
+            labels.add(() => l10n.deleteSelection);
           default:
             throw FormatException(l10n.unsupportedOperation(op));
         }
@@ -326,25 +373,11 @@ class AssistantService {
           );
         }
       }
-      final defaultMessage = switch (action) {
-        AssistantAction.undo => l10n.undoTheLastProjectChange,
-        AssistantAction.redo => l10n.redoTheLastUndoneChange,
-        AssistantAction.validate =>
-          l10n.checkDesignationsAndElectricalConnections,
-        AssistantAction.none => l10n.changesReadyReviewThePreviewAndConfirm(
-          builder.commands.length,
-        ),
-      };
       final proposal = AssistantProposal(
-        label:
-            label ??
-            (labels.isEmpty
-                ? l10n.assistantCommand
-                : labels.toSet().join(' + ')),
-        message: [
-          message == null || message.trim().isEmpty ? defaultMessage : message,
-          ...builder.netChanges,
-        ].join('\n'),
+        label: label,
+        message: message,
+        labels: labels,
+        netChanges: builder.netChanges,
         commands: List.unmodifiable(builder.commands),
         baseRevision: project.revision,
         action: action,
@@ -570,7 +603,7 @@ class _CommandBuilder {
       link.label.trim().toLowerCase(): link,
   };
   final List<EcadCommand> commands = [];
-  final netChanges = <String>[];
+  final netChanges = <String Function()>[];
 
   static String _designationKey(String label) =>
       label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
@@ -697,13 +730,16 @@ class _CommandBuilder {
       ..clear()
       ..addAll(placement.sheet.wires);
     final point = placement.command.device.position;
+    final name = resolver.fullDesignation(
+      resolver.components[device.componentId]!,
+    );
     netChanges.add(
-      l10n.insertIntoWireAt(
+      () => l10n.insertIntoWireAt(
         target.$1,
         target.$2,
-        resolver.fullDesignation(resolver.components[device.componentId]!),
-        point.x,
-        point.y,
+        name,
+        localDecimal(point.x.toString()),
+        localDecimal(point.y.toString()),
       ),
     );
   }
@@ -776,6 +812,39 @@ class _CommandBuilder {
     return seed.device;
   }
 
+  static String Function() _describeNet(
+    ConnectivityIndex index,
+    ProjectResolver resolver,
+    ElectricalNode node,
+  ) {
+    final names = <({String value, bool corner})>{};
+    for (final member in index.net(node)) {
+      if (member.linkId case final id?) {
+        names.add((
+          value: resolver.project.continuationLinkById(id)!.label,
+          corner: false,
+        ));
+      } else if (member.componentId case final id?) {
+        final component = resolver.components[id]!;
+        final terminal =
+            component.electrical!.terminalById(member.terminalId!)!;
+        names.add((
+          value:
+              '${resolver.fullDesignation(component)}:${terminal.designation}',
+          corner: false,
+        ));
+      } else {
+        names.add((value: member.cornerId!, corner: true));
+      }
+      if (names.length == 6) break;
+    }
+    return () => [
+      for (final name in names.take(5))
+        name.corner ? l10n.corner(name.value) : name.value,
+      if (names.length > 5) '…',
+    ].join(', ');
+  }
+
   void connect(String from, String to, List<Vec2> via) {
     final current = _snapshot;
     final resolver = ProjectResolver(current);
@@ -783,33 +852,13 @@ class _CommandBuilder {
     final b = resolver.endpointByDesignation(sheet.id, to);
     final index = ConnectivityIndex.build(current);
     final first = index.portNodes[a]!, second = index.portNodes[b]!;
-    String describe(ElectricalNode node) {
-      final names = <String>{};
-      for (final member in index.net(node)) {
-        if (member.linkId case final id?) {
-          names.add(current.continuationLinkById(id)!.label);
-        } else if (member.componentId case final id?) {
-          final component = resolver.components[id]!;
-          final terminal =
-              component.electrical!.terminalById(member.terminalId!)!;
-          names.add(
-            '${resolver.fullDesignation(component)}:${terminal.designation}',
-          );
-        } else {
-          names.add(l10n.corner(member.cornerId!));
-        }
-        if (names.length == 6) break;
-      }
-      return names.length > 5
-          ? '${names.take(5).join(', ')}, …'
-          : names.join(', ');
+    final left = _describeNet(index, resolver, first);
+    if (index.connected(first, second)) {
+      netChanges.add(() => l10n.bothTerminalsAlreadyBelongToNet(left()));
+    } else {
+      final right = _describeNet(index, resolver, second);
+      netChanges.add(() => l10n.netsAndWillBeJoined(left(), right()));
     }
-
-    netChanges.add(
-      index.connected(first, second)
-          ? l10n.bothTerminalsAlreadyBelongToNet(describe(first))
-          : l10n.netsAndWillBeJoined(describe(first), describe(second)),
-    );
     final command = Connect(sheet.id, from: a, to: b, via: via);
     commands.add(command);
     wires.add(command.wire);
