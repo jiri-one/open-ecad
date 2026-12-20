@@ -181,6 +181,28 @@ názvu na ruční se počítá jako změna i při shodě textu. Chyba odmítne c
 dávku. Undo i redo zvětšují revizi, aby návrh asistenta nemohl omylem platit po
 návratu ke zdánlivě stejným datům. Historie je paměťová a neukládá se do souboru.
 
+## Listy a šablony
+
+`SheetOrganizer` sestaví z pořadí, vnořených sekcí a pravidel číslování
+jeden příkaz `ArrangeSheets`. Číslo v `Sheet.number` už obsahuje předponu
+sekce. Struktura přístrojů a kód dokumentu zůstávají samostatné. Při zamčení
+listu jádro odmítne transakci, která by změnila jeho obsah. Odemknutí je
+samostatný krok. Historie pohledů zůstává u každého otevřeného dokumentu
+a nemění revizi.
+
+`SheetProfile` určuje název a účast na elektrických kontrolách.
+`ConnectivityIndex.build` vynechává rozpracované listy. Kontroly změn
+zapojení a jejich náhledy používají `ConnectivityIndex.forEditing`, aby
+vyřazení z analýzy neobešlo pravidla pro úpravy vodičů.
+
+`SheetTemplate` obsahuje snímek jediného listu s jeho závislostmi.
+Vnořené šablony odmítne už dekodér. Při vložení se přidělí nová ID kresby
+a kusů. Šablony celých projektů ukládá `ProjectPersistence` odděleně od
+obnovitelných dokumentů pod předponou `template_`. Při založení vznikne
+nové ID projektu i relace. Zástupné výrazy se vyhodnotí jednou a do šablon
+listů uvnitř projektu se nedosazují. Přiložený dokument se ukládá jako data
+v listu formuláře. Export vykreslí pouze jméno souboru.
+
 ## Jazyky rozhraní a dokumentace
 
 V nabídce **Nastavení programu → Jazyk a písmo rozhraní…** ukládá

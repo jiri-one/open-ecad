@@ -146,10 +146,60 @@ void main() {
     },
   );
 
+  test('the board has a mounting view and reports the entered ratings', () {
+    final board = ProjectTemplates.builtins('en').last;
+    const values = {
+      'VOLTAGE_V': 400,
+      'FREQUENCY_HZ': 50,
+      'CURRENT_A': 32,
+      'ICC_KA': 10,
+    };
+    final instance = ProjectTemplates.instantiate(
+      board,
+      'Panel',
+      values: values,
+    );
+    final layout = instance.mountingLayouts.single;
+    expect(layout.name, '+DB1');
+    expect(
+      instance.pages
+          .singleWhere((p) => p.type == SheetType.cabinetLayout)
+          .mountingView!
+          .layoutId,
+      layout.id,
+    );
+    final report = instance.pages.singleWhere(
+      (p) => p.name == Msg.templateRatings.render('en'),
+    );
+    for (final entry in values.entries) {
+      expect(instance.documentFields[entry.key], entry.value.toString());
+      expect(
+        report.graphics.any((g) => g.text.endsWith('   ${entry.value}')),
+        isTrue,
+      );
+    }
+    for (final invalid in ['unknown', '0', '-3', 'NaN']) {
+      expect(
+        () => ProjectTemplates.instantiate(
+          board,
+          'Panel',
+          values: {...values, 'CURRENT_A': invalid},
+        ),
+        throwsA(isA<EcadException>()),
+      );
+    }
+  });
+
   test('built-in projects pass validation in both languages', () {
     for (final language in ['en', 'cs']) {
       for (final template in ProjectTemplates.builtins(language)) {
-        final instance = ProjectTemplates.instantiate(template, 'A');
+        final instance = ProjectTemplates.instantiate(
+          template,
+          'A',
+          values: {
+            for (final key in ProjectTemplates.parameters(template)) key: 1,
+          },
+        );
         expect(validateProject(instance), isEmpty);
         expect(
           instance.pages.map((p) => p.id).toSet().length,

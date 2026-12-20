@@ -313,7 +313,10 @@ Future<void> _startProject(
                   ),
                   for (final key in parameters)
                     TextFormField(
-                      decoration: InputDecoration(labelText: key),
+                      decoration: InputDecoration(
+                        labelText:
+                            ProjectTemplates.ratings[key]?.render() ?? key,
+                      ),
                       onChanged: (v) => values[key] = v,
                     ),
                 ],

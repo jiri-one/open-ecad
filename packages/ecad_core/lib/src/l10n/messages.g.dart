@@ -1075,6 +1075,14 @@ abstract final class Msg {
   static const schemaSheetDocument = CoreText._('schemaSheetDocument');
   static const invalidSheetProfile = CoreText._('invalidSheetProfile');
   static const schemaSheetProfile = CoreText._('schemaSheetProfile');
+  static const templateSignals = CoreText._('templateSignals');
+  static const templateRatings = CoreText._('templateRatings');
+  static const templateVoltage = CoreText._('templateVoltage');
+  static const templateCurrent = CoreText._('templateCurrent');
+  static const templateFrequency = CoreText._('templateFrequency');
+  static const templateIcc = CoreText._('templateIcc');
+  static const templateRatingInvalid = CoreText._('templateRatingInvalid');
+  static const templateBoardLocation = CoreText._('templateBoardLocation');
 }
 
 const _messages = {
@@ -1810,6 +1818,14 @@ const _messages = {
     'invalidSheetProfile':
         "Zvolte jedinečný název typu a odpovídající základní typ. List určený jen pro grafiku nemůže obsahovat elektrické objekty.",
     'schemaSheetProfile': "vlastní typ listu",
+    'templateSignals': "Signály",
+    'templateRatings': "Jmenovité údaje rozváděče",
+    'templateVoltage': "Jmenovité napětí (V)",
+    'templateCurrent': "Jmenovitý proud (A)",
+    'templateFrequency': "Jmenovitý kmitočet (Hz)",
+    'templateIcc': "Jmenovitý podmíněný zkratový proud (kA)",
+    'templateRatingInvalid': "Pro každý jmenovitý údaj zadejte kladné číslo.",
+    'templateBoardLocation': "+DB1",
   },
   'en': {
     'lockedDrawingLayer':
@@ -2538,6 +2554,14 @@ const _messages = {
     'invalidSheetProfile':
         "Choose a unique type name and a matching base type. A graphics-only sheet cannot contain electrical objects.",
     'schemaSheetProfile': "custom sheet type",
+    'templateSignals': "Signals",
+    'templateRatings': "Assembly ratings",
+    'templateVoltage': "Rated voltage (V)",
+    'templateCurrent': "Rated current (A)",
+    'templateFrequency': "Rated frequency (Hz)",
+    'templateIcc': "Rated conditional short-circuit current (kA)",
+    'templateRatingInvalid': "Enter a positive number for each rating.",
+    'templateBoardLocation': "+DB1",
   },
 };
 const _symbols = {

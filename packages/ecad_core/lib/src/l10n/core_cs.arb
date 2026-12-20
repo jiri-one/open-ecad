@@ -527,5 +527,13 @@
   "invalidSheetDocument": "Vyberte dokument s platným názvem o velikosti nejvýše 16 MiB.",
   "schemaSheetDocument": "přiložený dokument",
   "invalidSheetProfile": "Zvolte jedinečný název typu a odpovídající základní typ. List určený jen pro grafiku nemůže obsahovat elektrické objekty.",
-  "schemaSheetProfile": "vlastní typ listu"
+  "schemaSheetProfile": "vlastní typ listu",
+  "templateSignals": "Signály",
+  "templateRatings": "Jmenovité údaje rozváděče",
+  "templateVoltage": "Jmenovité napětí (V)",
+  "templateCurrent": "Jmenovitý proud (A)",
+  "templateFrequency": "Jmenovitý kmitočet (Hz)",
+  "templateIcc": "Jmenovitý podmíněný zkratový proud (kA)",
+  "templateRatingInvalid": "Pro každý jmenovitý údaj zadejte kladné číslo.",
+  "templateBoardLocation": "+DB1"
 }

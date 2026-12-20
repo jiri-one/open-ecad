@@ -4,6 +4,13 @@ import 'model.dart';
 import 'validation.dart';
 
 abstract final class ProjectTemplates {
+  static const ratings = {
+    'VOLTAGE_V': Msg.templateVoltage,
+    'FREQUENCY_HZ': Msg.templateFrequency,
+    'CURRENT_A': Msg.templateCurrent,
+    'ICC_KA': Msg.templateIcc,
+  };
+
   static const _projectKey = 'PROJECT';
   static String _placeholder(String key) => '\${$key}';
   static String get projectParameter => _placeholder(_projectKey);
@@ -73,6 +80,15 @@ abstract final class ProjectTemplates {
           text.length > FrameLimits.text ||
           text.contains('\u0000'))
         throw _invalid;
+      if (ratings.containsKey(entry.key)) {
+        final n = double.tryParse(text.replaceAll(',', '.'));
+        if (n == null || !n.isFinite || n <= 0) {
+          throw const EcadException(
+            Msg.templateRatingInvalid,
+            code: 'invalid_rating',
+          );
+        }
+      }
       replacements[entry.key] = text;
     }
     var budget = ProjectLimits.maxFileBytes;
@@ -128,6 +144,15 @@ abstract final class ProjectTemplates {
       String label(CoreText message) => message.render(language);
       final title = label(machine ? Msg.templateMachine : Msg.templateBoard);
       final pages = <Sheet>[];
+      final layout = MountingLayout(
+        id: newId('layout'),
+        name:
+            machine
+                ? label(Msg.mountingLayout)
+                : label(Msg.templateBoardLocation),
+        widthMm: 400,
+        heightMm: 240,
+      );
       void add(SheetType type, String name, {String? function}) {
         pages.add(
           Sheet(
@@ -139,6 +164,19 @@ abstract final class ProjectTemplates {
               functionPath: [if (function != null) function],
             ),
             paperSizeMm: SizeMm.a4Landscape,
+            mountingView:
+                type == SheetType.cabinetLayout
+                    ? MountingView(
+                      layoutId: layout.id,
+                      viewport: const RectUnits(
+                        x: 90,
+                        y: 90,
+                        width: 900,
+                        height: 490,
+                      ),
+                      scaleDenominator: 2,
+                    )
+                    : null,
             report:
                 type == SheetType.billOfMaterials
                     ? const BomTableSpec(kind: BomReportKind.articles)
@@ -164,15 +202,56 @@ abstract final class ProjectTemplates {
       add(SheetType.form, label(Msg.templateTitleSheet));
       if (!machine) add(SheetType.singleLine, label(Msg.singleLineSchematic));
       add(SheetType.multiLine, label(Msg.templatePower), function: 'POWER');
-      if (machine)
+      if (machine) {
         add(SheetType.multiLine, label(Msg.templateControl), function: 'CTRL');
+        add(
+          SheetType.multiLine,
+          label(Msg.templateSignals),
+          function: 'SIGNAL',
+        );
+      }
       add(SheetType.cabinetLayout, label(Msg.cabinetLayout));
+      if (!machine) {
+        add(SheetType.form, label(Msg.templateRatings));
+        final page = pages.last;
+        pages.last = page.copyWith(
+          graphics: [
+            DrawingElement(
+              id: newId('graphic'),
+              kind: DrawingKind.text,
+              position: const Vec2(120, 130),
+              width: 820,
+              height: 38,
+              fontSize: 26,
+              bold: true,
+              fill: '#17212B',
+              text: '${layout.name} · ${page.name}',
+            ),
+            for (final (i, entry) in ratings.entries.indexed)
+              DrawingElement(
+                id: newId('graphic'),
+                kind: DrawingKind.text,
+                position: Vec2(120, 220 + i * 65),
+                width: 820,
+                height: 28,
+                fontSize: 18,
+                fill: '#17212B',
+                text: '${label(entry.value)}   ${_placeholder(entry.key)}',
+              ),
+          ],
+        );
+      }
       add(SheetType.billOfMaterials, label(Msg.billOfMaterials));
       return EcadProject(
         id: newId('prototype'),
         name: title,
         documentLanguage: language,
-        documentFields: const {'drawingRevision': 'A'},
+        mountingLayouts: [layout],
+        documentFields: {
+          'drawingRevision': 'A',
+          if (!machine)
+            for (final key in ratings.keys) key: _placeholder(key),
+        },
         pages: pages,
       );
     }
