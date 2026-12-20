@@ -373,7 +373,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     owner.viewport.focus();
   }
 
-  Future<void> editDrawingObject(String id) async {
+  Future<void> editDrawingObject(String id, {bool editText = false}) async {
     _continuationNavigationRequest++;
     if (!app.viewport.canInteract) return;
     final guard = continuationContext();
@@ -381,7 +381,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     if (owner.sheet.graphicById(id) case final graphic?) {
       if (!owner.sheet.canEditLayer(graphic.layerId)) return;
       owner.select({id});
-      if (graphic.kind == DrawingKind.text) {
+      if (editText && graphic.kind == DrawingKind.text) {
         await _editText(graphic, inserting: false);
         return;
       }

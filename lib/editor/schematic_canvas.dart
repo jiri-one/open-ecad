@@ -411,7 +411,7 @@ class SchematicCanvas extends StatefulWidget {
   final void Function(DrawingElement original, DrawingElement changed)?
   onUpdateGraphic;
   final ValueChanged<String>? onEditDevice;
-  final ValueChanged<String>? onEditDrawingObject;
+  final void Function(String id, {required bool editText})? onEditDrawingObject;
   final ValueChanged<String>? onEditContinuation;
   final ValueChanged<String>? onFollowContinuation;
   final void Function(String sourceId, DeviceOccurrence target)? onFollowDevice;
@@ -1898,7 +1898,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         }
       }
     }
-    if (editDevice != null) _editObject(editDevice);
+    if (editDevice != null) _editObject(editDevice, editText: true);
   }
 
   void _moveSelection(Map<String, Vec2> changed) {
@@ -2016,7 +2016,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     );
   }
 
-  void _editObject(String id) {
+  void _editObject(String id, {bool editText = false}) {
     if (!_canInteract) return;
     if (_scene.markers.containsKey(id)) {
       widget.onEditContinuation?.call(id);
@@ -2024,7 +2024,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       widget.onEditDevice?.call(id);
     } else if (_scene.graphics.containsKey(id) ||
         _scene.corners.containsKey(id)) {
-      widget.onEditDrawingObject?.call(id);
+      widget.onEditDrawingObject?.call(id, editText: editText);
     }
   }
 
