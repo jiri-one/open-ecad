@@ -79,10 +79,13 @@ the repository root.
 | `test/schematic_preview_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Frame visibility, occupied endpoints, port directions after reopening, independent crossings, facing poles and off-grid placement previews |
 | `test/schematic_preview_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` | Manual and automatic connections without duplicates |
 | `test/schematic_preview_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Matching connection changes for arrow keys and dragging |
+| `test/routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Free and pinned routes after a move, `moving_keeps_the_corners_of_a_connection_unless_rerouting_is_on` (line 1044) |
+| `test/obstacle_routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Crossing and detour costs beyond a waypoint, `a_rerouted_connection_takes_the_way_of_the_least_weight` (line 1066) |
 | Widget `test/editor_spatial_index_test.dart` | `crates/openecraft-core/src/spatial/tests.rs` | Segment ends, midpoints, intersections and the snap radius |
 | Widget `test/editor_canvas_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-core/src/spatial/tests.rs` | Refreshing axes, excluding reference pins and separating wire geometry from symbol placement |
 | Widget `test/wire_operations_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Placing and moving a rotated symbol, matching mouse and arrow previews |
 | Widget `test/wire_operations_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Off-grid hover before placement and explicit confirmation of a moved device splitting a wire |
+| Widget `test/wire_routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` | Dragging past an unconnected pin, `a_leg_that_would_touch_a_neighbouring_connection_point_becomes_a_jog` (line 1244) |
 
 ```text
 MIT License

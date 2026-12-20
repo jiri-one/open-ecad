@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -7,6 +8,7 @@ import 'package:test/test.dart';
 
 import 'autoconnect_test.dart' show a, b, block, project, sheet;
 import 'replay_test.dart' show replay;
+import 'routing_test.dart' show checkedMove;
 import 'support.dart' show terminalProject;
 
 const c = TerminalRef(deviceId: 'c', portId: 'port');
@@ -509,6 +511,60 @@ void main() {
     final path = checked(s, horizontal);
     expect(path.any((p) => p.y >= 220), isTrue, reason: '$path');
     expect(checked(s, vertical), const [Vec2(190, 140), Vec2(190, 200)]);
+  });
+
+  test('a move past an anchor weighs a longer jog against a crossing', () {
+    const anchor = Vec2(200, 200);
+    final wire = horizontal.copyWith(waypoints: const [anchor]);
+    for (final (y, otherLane, expected, alternative) in [
+      (210.0, 190.0, 540, 580),
+      (240.0, 250.0, 580, 600),
+    ]) {
+      final before = sheet(
+        [
+          ...row(end: 230),
+          block('c', const Vec2(260, 110), PortSide.bottom),
+          block('d', Vec2(260, y), PortSide.top),
+          barrier('gate', const Vec2(300, 200)),
+        ],
+        wires: [vertical, wire],
+      );
+      final after = checkedMove(project(before), const {'b': Vec2(500, 200)});
+      final page = after.pages.single;
+      final moved = page.wires.last;
+      final path = checked(page, moved);
+      expect(moved.waypoints, const [anchor]);
+      expect(passes(path, anchor), isTrue);
+      final crossing = checked(page, page.wires.first);
+      expect(crossing, checked(before, vertical));
+
+      double cost(List<Vec2> points) {
+        var result = 30.0 * (points.length - 2);
+        for (var i = 1; i < points.length; i++) {
+          final p = points[i - 1], q = points[i];
+          result += p.distanceTo(q);
+          if (p.y == q.y &&
+              passes(crossing, Vec2(260, p.y)) &&
+              WireRouter.onSegment(p, q, Vec2(260, p.y)))
+            result += 60;
+        }
+        return result;
+      }
+
+      final forced = wire.copyWith(
+        waypoints: [
+          anchor,
+          const Vec2(240, 200),
+          Vec2(240, otherLane),
+          Vec2(320, otherLane),
+          const Vec2(320, 200),
+        ],
+      );
+      final other = checked(page.copyWith(wires: [vertical, forced]), forced);
+      expect(cost(other), alternative);
+      expect(cost(path), expected);
+      expect(cost(path), lessThan(cost(other)));
+    }
   });
 
   for (final automatic in [false, true]) {

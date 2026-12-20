@@ -1,9 +1,12 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 import 'support.dart';
+import 'wire_insertion_test.dart' show failsWith;
 
 Device _device(
   String id,
@@ -78,7 +81,195 @@ void _expectSound(List<Vec2> route, Wire wire, Map<String, Device> devices) {
   expect(_step(route[route.length - 2], route.last), -end.direction);
 }
 
+EcadProject checkedMove(EcadProject before, Map<String, Vec2> positions) {
+  final sheet = before.pages.single;
+  final preview = MovePreview(sheet, positions);
+  expect(preview.problem, isNull);
+  expect(preview.unverified, isFalse);
+  expect(preview.added, isEmpty);
+  expect(preview.removed, isEmpty);
+
+  final proposal = SchematicPreview(before, sheet.id, [
+    MoveDevices(sheet.id, positions),
+  ]);
+  expect(proposal.state, PreviewState.proposed);
+  final engine = ProjectEngine(before);
+  proposal.commit(engine);
+  final after = engine.project;
+  expect(after.revision, before.revision + 1);
+  expect(engine.undoHistory, hasLength(1));
+  final old = ConnectivityIndex.build(before),
+      moved = ConnectivityIndex.build(after);
+  expect(moved.portNodes, old.portNodes);
+  for (final node in old.portNodes.values.toSet()) {
+    expect(moved.net(node), old.net(node));
+  }
+  expect(
+    moved.wires.map((w) => (w.id, w.from, w.to)),
+    unorderedEquals(old.wires.map((w) => (w.id, w.from, w.to))),
+  );
+  expect(engine.undo(), isTrue);
+  expect(engine.project.pages.single.toJson(), sheet.toJson());
+  expect(engine.canUndo, isFalse);
+  expect(engine.redo(), isTrue);
+  expect(engine.project.pages.single.toJson(), after.pages.single.toJson());
+  final reopened = EcadProject.fromJson(jsonDecode(jsonEncode(engine.project)));
+  for (final page in [after.pages.single, reopened.pages.single]) {
+    final routing = SheetRouting(page);
+    final wires = AutoConnect.wires(page);
+    expect(
+      wires.map((w) => w.toJson()),
+      preview.routes.keys.map((w) => w.toJson()),
+    );
+    for (final (i, wire) in wires.indexed) {
+      final expected = preview.routes.values.elementAt(i);
+      final route = routing.route(wire);
+      expect(route.unverified, isFalse);
+      expect(route.points, expected.points);
+      expect(route.conflict, expected.conflict);
+      expect(route.missedWaypoint, expected.missedWaypoint);
+      expect(route.selfOverlap, expected.selfOverlap);
+      expect(route.selfOverlap, isNull);
+    }
+  }
+  return after;
+}
+
+EcadProject _staircase({required bool pinned}) => terminalProject(
+  const {'a': Vec2(140, 100), 'b': Vec2(340, 400), 'block': Vec2(300, 250)},
+  wires: [
+    _wire(
+      'stair',
+      'a',
+      'bottom',
+      'b',
+      'top',
+      pinned
+          ? const [
+            Vec2(140, 180),
+            Vec2(240, 180),
+            Vec2(240, 300),
+            Vec2(340, 300),
+          ]
+          : const [],
+    ),
+  ],
+);
+
 void main() {
+  test('aligning the terminals straightens only the unpinned staircase', () {
+    for (final pinned in [false, true]) {
+      final before = _staircase(pinned: pinned);
+      final original = before.pages.single;
+      final start = SheetRouting(original).route(original.wires.single);
+      expect(start.conflict, isNull);
+      expect(start.points.length, greaterThan(2));
+      final after = checkedMove(before, const {'b': Vec2(140, 400)});
+      final page = after.pages.single;
+      final wire = page.wires.single;
+      final anchors = [
+        if (pinned) ...const [
+          Vec2(140, 180),
+          Vec2(240, 180),
+          Vec2(240, 300),
+          Vec2(140, 300),
+        ],
+      ];
+      expect(wire.waypoints, anchors);
+      final route = SheetRouting(page).route(wire);
+      expect(route.conflict, isNull);
+      expect(route.points, [
+        const Vec2(140, 110),
+        ...anchors,
+        const Vec2(140, 390),
+      ]);
+      _expectSound(route.points, wire, _byId(page.devices));
+    }
+  });
+
+  for (final owner in ['block', 'b']) {
+    test(
+      'a newly covered anchor rejects the gesture, an old one stays wired, $owner',
+      () {
+        const anchor = Vec2(240, 180);
+        final before = _staircase(pinned: true);
+        final original = before.pages.single;
+        final positions = {owner: anchor};
+        final local = MovePreview(original, positions);
+        final candidate = moveSchematicSelection(original, positions);
+        final proposal = SchematicPreview(before, original.id, [
+          UpdateSheet(candidate),
+        ]);
+        expect(local.unverified, isFalse);
+        expect(local.problem?.code, 'no_route');
+        expect(proposal.state, PreviewState.rejected);
+        expect(proposal.problem?.code, local.problem?.code);
+        expect(proposal.problem?.parameters, local.problem?.parameters);
+        final live = local.routes.values.single;
+        final planned = proposal.routes.values.single;
+        expect(live.points, planned.points);
+        expect(live.conflict, planned.conflict);
+        expect(live.missedWaypoint, planned.missedWaypoint);
+        final rejected = ProjectEngine(before);
+        expect(() => proposal.commit(rejected), failsWith('no_route'));
+        expect(rejected.project, same(before));
+        expect(rejected.canUndo, isFalse);
+
+        final stored = EcadProject.fromJson(
+          before.copyWith(pages: [candidate]).toJson(),
+        );
+        final after = checkedMove(stored, const {'a': Vec2(140, 90)});
+        final page = after.pages.single;
+        final wire = page.wires.single;
+        expect(wire.waypoints, contains(anchor));
+        final route = SheetRouting(page).route(wire);
+        expect(route.conflict, isNotNull);
+        expect(route.missedWaypoint, owner == 'b' ? anchor : null);
+        final delta = ProjectFindings(
+          after,
+        ).changesSince(ProjectFindings(before));
+        expect(delta.comparable, isTrue);
+        expect(
+          delta.introduced.map(
+            (f) => (f.key.code, f.sheetId, f.wireId, f.severity),
+          ),
+          unorderedEquals([
+            ('no_route', page.id, wire.id, DiagnosticSeverity.warning),
+            if (owner == 'b')
+              (
+                'wire_waypoints_bypassed',
+                page.id,
+                wire.id,
+                DiagnosticSeverity.warning,
+              ),
+          ]),
+        );
+        final q = ProjectQueries(after);
+        final net = q.terminals('component_a').items.single.netId!;
+        expect(
+          q.netTerminals(net).items.map((t) => t.componentId),
+          unorderedEquals(['component_a', 'component_b']),
+        );
+        expect(q.netWires(net).items.map((w) => (w.wireId, w.from, w.to)), [
+          (wire.id, wire.from, wire.to),
+        ]);
+
+        final unwired = after.copyWith(pages: [page.copyWith(wires: [])]);
+        final engine = ProjectEngine(unwired);
+        final connect = Connect(
+          page.id,
+          from: wire.from,
+          to: wire.to,
+          via: wire.waypoints,
+        );
+        expect(() => engine.execute([connect]), failsWith('no_route'));
+        expect(engine.project, same(unwired));
+        expect(engine.canUndo, isFalse);
+        expect(engine.canRedo, isFalse);
+      },
+    );
+  }
+
   group('shared orthogonal router', () {
     test('keeps straight runs and the grid-aligned middle jog', () {
       final devices = _byId([

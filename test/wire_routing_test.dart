@@ -1,11 +1,14 @@
-import 'model_fixtures.dart';
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/ecad_services.dart';
+
+import 'connection_rendering_test.dart' show expectExportedGridRoute;
+import 'model_fixtures.dart';
 
 const _palette = CanvasPalette(
   background: Colors.white,
@@ -119,7 +122,237 @@ void _expectClearOfBodies(List<Vec2> route, Wire wire, Sheet sheet) {
   }
 }
 
+Future<(ProjectEngine, SchematicViewportController)> _mountDrag(
+  WidgetTester tester,
+  EcadProject project,
+) async {
+  tester.view.physicalSize = const Size(1100, 780);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final engine = ProjectEngine(project);
+  final page = project.pages.single;
+  final controller = SchematicViewportController();
+  var selection = <String>{};
+  await tester.pumpWidget(
+    MaterialApp(
+      home: StatefulBuilder(
+        builder:
+            (context, setState) => SchematicCanvas(
+              project: engine.project,
+              documentIdentity: engine,
+              sheet: engine.project.pages.single,
+              selectedIds: selection,
+              mode: CanvasMode.select,
+              showGrid: true,
+              palette: _palette,
+              controller: controller,
+              onSelectionChanged: (ids) => setState(() => selection = ids),
+              onMoveDevices: (positions) {
+                final move = SchematicPreview(engine.project, page.id, [
+                  MoveDevices(page.id, positions),
+                ]);
+                setState(() => move.commit(engine));
+              },
+              onPlaceDevice: (_, _) {},
+              onConnect: (_, _, _) {},
+              onDeleteWire: (_) {},
+            ),
+      ),
+    ),
+  );
+  expect(
+    controller.revealDevice(
+      documentIdentity: engine,
+      sheetId: page.id,
+      deviceId: page.devices.first.id,
+      zoom: 1,
+    ),
+    isTrue,
+  );
+  await tester.pumpAndSettle();
+  return (engine, controller);
+}
+
+const _freePin = TerminalRef(deviceId: 'free', portId: 'top');
+const _start = Vec2(200, 400), _target = Vec2(200, 300);
+
+EcadProject _neighbouringPin(double endX) => testProject(
+  id: 'neighbour',
+  name: 'Terminal clearance',
+  pages: [
+    Sheet(
+      id: 'sheet',
+      name: 'Terminals',
+      number: '1',
+      width: endX + 200,
+      showFrame: false,
+      devices: [
+        for (final (id, position, rotation) in [
+          ('a', _start, 270.0),
+          ('b', Vec2(endX, 300), 270.0),
+          ('free', const Vec2(400, 310), 0.0),
+        ])
+          testBuiltin(
+            id: id,
+            kind: DeviceKind.terminal,
+            designation: '-X$id',
+            position: position,
+            rotation: rotation,
+          ),
+      ],
+      wires: [
+        Wire(
+          id: 'jog',
+          from: const TerminalRef(deviceId: 'a', portId: 'bottom'),
+          to: const TerminalRef(deviceId: 'b', portId: 'top'),
+        ),
+      ],
+    ),
+  ],
+);
+
+Future<TestGesture> _dragTerminal(
+  WidgetTester tester,
+  SchematicViewportController view,
+) async {
+  final pointer = await tester.startGesture(view.worldToLocal(_start)!);
+  await tester.pump();
+  await pointer.moveTo(view.worldToLocal(_target)!);
+  await tester.pump();
+  return pointer;
+}
+
+void _expectJog(Sheet sheet, WireRoute route) {
+  expect(route.unverified, isFalse);
+  expect(route.conflict, isNull);
+  expect(route.selfOverlap, isNull);
+  final path = route.points;
+  final ports = SheetRouting(sheet).ports;
+  expect(path.first, const Vec2(210, 300));
+  expect(path.last, ports[sheet.wires.single.to]!.point);
+  final pin = ports[_freePin]!.point;
+  expect(WireRouter.onSegment(path.first, path.last, pin), isTrue);
+  for (var i = 1; i < path.length; i++) {
+    expect(WireRouter.onSegment(path[i - 1], path[i], pin), isFalse);
+  }
+}
+
 void main() {
+  testWidgets(
+    'a dragged terminal jogs around a free pin in preview, release and export',
+    (tester) async {
+      final before = _neighbouringPin(600);
+      final (engine, view) = await _mountDrag(tester, before);
+      final sheet = before.pages.single;
+      final original = sheet.wires.single;
+      final preview = MovePreview(sheet, const {'a': _target});
+      expect(preview.unverified, isFalse);
+      expect(preview.added, isEmpty);
+      expect(preview.removed, isEmpty);
+      _expectJog(sheet, preview.routes.values.single);
+      final path = preview.routes.values.single.points;
+
+      Future<TestGesture> startDrag() async {
+        final pointer = await _dragTerminal(tester, view);
+        _expectPainted(_paintedWires(tester).single, path);
+        expect(engine.project, same(before));
+        return pointer;
+      }
+
+      final cancelled = await startDrag();
+      await cancelled.cancel();
+      await tester.pump();
+      expect(engine.project, same(before));
+      expect(engine.canUndo, isFalse);
+      final returned = await startDrag();
+      await returned.moveTo(view.worldToLocal(_start)!);
+      await returned.up();
+      await tester.pump();
+      expect(engine.project, same(before));
+      expect(engine.canUndo, isFalse);
+      final committed = await startDrag();
+      await committed.up();
+      await tester.pump();
+      final released = engine.project;
+      expect(released.revision, before.revision + 1);
+      expect(engine.undoHistory, hasLength(1));
+      final page = released.pages.single;
+      expect(page.wires.single.toJson(), original.toJson());
+      final route = SheetRouting(page).route(page.wires.single);
+      expect(route.unverified, isFalse);
+      expect(route.conflict, isNull);
+      expect(route.points, path);
+      _expectPainted(_paintedWires(tester).single, path);
+      final nets = ConnectivityIndex.build(released);
+      expect(nets.wires, hasLength(1));
+      expect(
+        nets.connected(
+          nets.portNodes[original.from]!,
+          nets.portNodes[original.to]!,
+        ),
+        isTrue,
+      );
+      expect(nets.wiredNodes, isNot(contains(nets.portNodes[_freePin]!)));
+      await tester.runAsync(() => expectExportedGridRoute(released, path));
+      expect(engine.undo(), isTrue);
+      expect(engine.project.pages.single.toJson(), sheet.toJson());
+      expect(engine.redo(), isTrue);
+      final reopened =
+          EcadProject.fromJson(engine.project.toJson()).pages.single;
+      expect(SheetRouting(reopened).route(reopened.wires.single).points, path);
+    },
+  );
+
+  testWidgets('editing the obstacle discards a pending detour', (tester) async {
+    final before = _neighbouringPin(600);
+    final (engine, view) = await _mountDrag(tester, before);
+    final pointer = await _dragTerminal(tester, view);
+    expect(view.hasActiveGesture, isTrue);
+    final canvas = tester.widget<SchematicCanvas>(find.byType(SchematicCanvas));
+    canvas.onMoveDevices(const {'free': Vec2(400, 250)});
+    await tester.pump();
+    expect(view.hasActiveGesture, isFalse);
+    final edited = engine.project;
+    await pointer.up();
+    await tester.pump();
+    expect(engine.project, same(edited));
+    expect(edited.revision, before.revision + 1);
+    expect(edited.pages.single.deviceById('a')!.position, _start);
+    expect(engine.undoHistory, hasLength(1));
+    expect(engine.undo(), isTrue);
+    expect(engine.project.pages.single.toJson(), before.pages.single.toJson());
+  });
+
+  for (final (language, warning) in [
+    ('cs', 'Neověřená trasa'),
+    ('en', 'Unverified route'),
+  ]) {
+    testWidgets('the exhausted jog is checked again on release in $language', (
+      tester,
+    ) async {
+      final previous = Languages.current;
+      addTearDown(() => Languages.current = previous);
+      Languages.current = language;
+      final before = _neighbouringPin(13000);
+      final (engine, view) = await _mountDrag(tester, before);
+      final pointer = await _dragTerminal(tester, view);
+      expect(find.textContaining(warning), findsOneWidget);
+      expect(engine.project, same(before));
+      await pointer.up();
+      await tester.pump();
+      expect(find.textContaining(warning), findsNothing);
+      final page = engine.project.pages.single;
+      final route = SheetRouting(page).route(page.wires.single);
+      _expectJog(page, route);
+      expect(
+        page.wires.single.toJson(),
+        before.pages.single.wires.single.toJson(),
+      );
+      expect(engine.undoHistory, hasLength(1));
+    });
+  }
+
   for (final (rotation, direction) in [
     (0.0, const Offset(0, -1)),
     (90.0, const Offset(1, 0)),
@@ -266,47 +499,17 @@ void main() {
   testWidgets('drag preview draws exactly the route the move commits', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1100, 780);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final engine = ProjectEngine(_project());
-    final controller = SchematicViewportController();
-    var selection = <String>{};
-    await tester.pumpWidget(
-      MaterialApp(
-        home: StatefulBuilder(
-          builder:
-              (context, setState) => SchematicCanvas(
-                sheet: engine.project.pages.single,
-                selectedIds: selection,
-                mode: CanvasMode.select,
-                showGrid: true,
-                palette: _palette,
-                controller: controller,
-                onSelectionChanged: (ids) => setState(() => selection = ids),
-                onMoveDevices:
-                    (positions) => setState(
-                      () => engine.execute([MoveDevices('sheet', positions)]),
-                    ),
-                onPlaceDevice: (_, _) {},
-                onConnect: (_, _, _) {},
-                onDeleteWire: (_) {},
-              ),
-        ),
-      ),
-    );
-    controller.reset();
-    await tester.pump();
+    final (engine, view) = await _mountDrag(tester, _project());
     _expectPainted(
       _paintedWires(tester).single,
       WireRouter.path(_sheet.wires.single, _devices(_sheet)),
     );
 
-    // Drag the motor to the right, past the first bend of its manual route.
-    final pointer = await tester.startGesture(const Offset(300, 370));
+    final pointer = await tester.startGesture(
+      view.worldToLocal(const Vec2(300, 370))!,
+    );
     await tester.pump();
-    await pointer.moveTo(const Offset(600, 370));
+    await pointer.moveTo(view.worldToLocal(const Vec2(600, 370))!);
     await tester.pump();
     final preview = _paintedWires(tester).single;
     expect(engine.project.revision, 0);
