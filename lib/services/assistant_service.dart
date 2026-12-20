@@ -160,6 +160,7 @@ class AssistantService {
       }
       final isMotorBranch =
           normalized.contains('motor') &&
+          _catalogueKind(normalized) == null &&
           (RegExp(
                 r'branch|circuit|\bvyvod\b|vetev|zapojeni|single.line',
               ).hasMatch(normalized) ||
@@ -407,26 +408,28 @@ class AssistantService {
     for (final d in SymbolCatalog.definitions) d.kind.key: d.kind,
   };
 
-  static DeviceKind? _kindFromText(String text) {
+  static DeviceKind? _catalogueKind(String text) {
     final name = text
         .replaceFirst(RegExp(r'^\S+\s+(?:(?:a|an|symbol|znacku)\s+)?'), '')
         .replaceFirst(RegExp(r'[.!]$'), '')
         .replaceAll(RegExp(r'\s+'), ' ');
     final bare = name.replaceFirst(_designationPattern, '').trimRight();
-    final exact =
-        _symbols[name] ??
+    return _symbols[name] ??
         _symbols[bare] ??
         _symbols[bare.replaceAll(RegExp(r'u\b'), 'a')];
-    if (exact != null) return exact;
+  }
 
-    if (RegExp(r'rcbo|chranic s jisticem').hasMatch(name)) {
-      if (name.contains('3p+n')) return DeviceKind.rcbo3n;
-      if (name.contains('4p')) return DeviceKind.rcbo4;
-      if (name.contains('2p')) return DeviceKind.rcbo2;
+  static DeviceKind? _kindFromText(String text) {
+    final exact = _catalogueKind(text);
+    if (exact != null) return exact;
+    if (RegExp(r'rcbo|chranic s jisticem').hasMatch(text)) {
+      if (text.contains('3p+n')) return DeviceKind.rcbo3n;
+      if (text.contains('4p')) return DeviceKind.rcbo4;
+      if (text.contains('2p')) return DeviceKind.rcbo2;
       return DeviceKind.rcbo1n;
     }
-    if (RegExp(r'proudov\w* chranic|\brcd\b').hasMatch(name)) {
-      return RegExp(r'ctyrpol|trifaz|4p').hasMatch(name)
+    if (RegExp(r'proudov\w* chranic|\brcd\b').hasMatch(text)) {
+      return RegExp(r'ctyrpol|trifaz|4p').hasMatch(text)
           ? DeviceKind.rcd4
           : DeviceKind.rcd2;
     }

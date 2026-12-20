@@ -469,40 +469,45 @@ void main() {
     },
   );
 
-  test('every Czech name selects its physical or logical symbol', () {
-    final assistant = AssistantService();
-    final project = EcadProject(
-      id: 'p',
-      name: 'IEC',
-      pages: [Sheet(id: 's', name: 'IEC', number: '1')],
-    );
-    for (final d in SymbolCatalog.definitions) {
-      final proposal = assistant.propose(
-        'Vlož ${d.label}',
-        project: project,
-        sheetId: 's',
-        insertionPoint: const Vec2(213, 302),
+  for (final (language, verb) in [('en', 'Insert'), ('cs', 'Vlož')]) {
+    test('every $language name selects its physical or logical symbol', () {
+      final original = Languages.current;
+      Languages.current = language == 'en' ? 'cs' : 'en';
+      addTearDown(() => Languages.current = original);
+      final assistant = AssistantService();
+      final project = EcadProject(
+        id: 'p',
+        name: 'IEC',
+        pages: [Sheet(id: 's', name: 'IEC', number: '1')],
       );
-      expect(
-        proposal.supported,
-        isTrue,
-        reason: '${d.kind.key} ${proposal.message}',
-      );
-      final preview = proposal.preview(project);
-      if (d.isLogical) {
-        expect(preview.components, isEmpty);
-        final marker = preview.pages.single.continuations.single;
-        expect(marker.glyph, d.glyph);
-        expect(preview.continuationLinks.single.label, d.defaultLabel);
-        expect(marker.position, const Vec2(210, 300));
-      } else {
-        final device = preview.pages.single.devices.single;
-        expect(device.kind, d.kind, reason: d.kind.key);
-        expect(device.position, const Vec2(210, 300), reason: d.kind.key);
-        expect(preview.components.single.terminal != null, d.isTerminal);
+      for (final d in SymbolCatalog.definitions) {
+        final proposal = assistant.propose(
+          '$verb ${d.labelFor(language)}',
+          project: project,
+          sheetId: 's',
+          insertionPoint: const Vec2(213, 302),
+        );
+        expect(
+          proposal.supported,
+          isTrue,
+          reason: '${d.kind.key} ${proposal.message}',
+        );
+        final preview = proposal.preview(project);
+        if (d.isLogical) {
+          expect(preview.components, isEmpty);
+          final marker = preview.pages.single.continuations.single;
+          expect(marker.glyph, d.glyph);
+          expect(preview.continuationLinks.single.label, d.defaultLabel);
+          expect(marker.position, const Vec2(210, 300));
+        } else {
+          final device = preview.pages.single.devices.single;
+          expect(device.kind, d.kind, reason: d.kind.key);
+          expect(device.position, const Vec2(210, 300), reason: d.kind.key);
+          expect(preview.components.single.terminal != null, d.isTerminal);
+        }
       }
-    }
-  });
+    });
+  }
 
   test('model proposals may use every kind from the request schema', () async {
     List<Object?>? offered;
