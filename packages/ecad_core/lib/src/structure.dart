@@ -190,32 +190,72 @@ String nextLocalDesignation(
   EcadProject project,
   StructureContext context,
   String prefix,
-) {
-  final occupied = <String>{};
-  final fullDesignations = _occupiedFullDesignations(project);
-  for (final c in project.components) {
-    if (c.reference case final ref?) {
-      if (ref.context.key == context.key)
-        occupied.add(referenceKey(ref.localDesignation));
-    } else if (context.isEmpty &&
-        c.designation != null &&
-        RegExp(r'^-?[\w.]+$').hasMatch(c.designation!.trim())) {
-      occupied.add(
-        referenceKey(c.designation!).replaceFirst(RegExp(r'^-'), ''),
-      );
+) => DesignationAllocator(project, context).take(prefix);
+
+class DesignationAllocator {
+  DesignationAllocator(
+    EcadProject project,
+    this.context, {
+    Iterable<String> incoming = const [],
+  }) : _full = _occupiedFullDesignations(project),
+       _reserved = incoming.map(referenceKey).toSet() {
+    final key = context.key;
+    for (final c in project.components) {
+      if (c.reference case final ref?) {
+        if (ref.context.key == key)
+          _used.add(referenceKey(ref.localDesignation));
+      } else if (context.isEmpty && c.designation != null) {
+        _used.add(referenceKey(c.designation!).replaceFirst(RegExp(r'^-'), ''));
+      }
+    }
+    for (final strip in project.terminalStrips) {
+      if (strip.reference.context.key == key) {
+        _used.add(referenceKey(strip.reference.localDesignation));
+      }
     }
   }
-  for (final strip in project.terminalStrips) {
-    if (strip.reference.context.key == context.key)
-      occupied.add(referenceKey(strip.reference.localDesignation));
-  }
-  for (var i = 1; ; i++) {
-    final local = '$prefix$i';
+
+  final StructureContext context;
+  final Set<String> _full, _reserved;
+  final _used = <String>{};
+  final _next = <String, int>{};
+
+  bool _claim(String local) {
     final full =
         ComponentReference(context: context, localDesignation: local).full;
-    if (!occupied.contains(referenceKey(local)) &&
-        !fullDesignations.contains(referenceKey(full)))
-      return local;
+    return !_full.contains(referenceKey(full)) &&
+        _used.add(referenceKey(local));
+  }
+
+  String take(String prefix, {String? preferred}) {
+    if (preferred != null && _claim(preferred)) return preferred;
+    // A collision on the first item must not take another incoming item's free tag.
+    final key = referenceKey(prefix);
+    for (var n = _next[key] ?? 1; ; n++) {
+      final local = '$prefix$n';
+      if (!_reserved.contains(referenceKey(local)) && _claim(local)) {
+        _next[key] = n + 1;
+        return local;
+      }
+    }
+  }
+
+  final _nextTerminal = <String, int>{};
+
+  String takeTerminal(
+    TerminalStrip strip, {
+    String? preferred,
+    Set<String> reserved = const {},
+  }) {
+    final prefix = strip.reference.full;
+    bool claim(String number) => _full.add(referenceKey('$prefix:$number'));
+    if (preferred != null && claim(preferred)) return preferred;
+    for (var n = _nextTerminal[strip.id] ?? 1; ; n++) {
+      if (!reserved.contains('$n') && claim('$n')) {
+        _nextTerminal[strip.id] = n + 1;
+        return '$n';
+      }
+    }
   }
 }
 
@@ -234,23 +274,8 @@ Set<String> _occupiedFullDesignations(EcadProject project) {
   };
 }
 
-String nextTerminalNumber(EcadProject project, TerminalStrip strip) {
-  final occupied = {
-    for (final component in project.components)
-      if (component.terminal?.stripId == strip.id)
-        referenceKey(component.terminal!.number),
-  };
-  final fullDesignations = _occupiedFullDesignations(project);
-  for (var i = 1; ; i++) {
-    final number = '$i';
-    if (!occupied.contains(referenceKey(number)) &&
-        !fullDesignations.contains(
-          referenceKey('${strip.reference.full}:$number'),
-        )) {
-      return number;
-    }
-  }
-}
+String nextTerminalNumber(EcadProject project, TerminalStrip strip) =>
+    DesignationAllocator(project, strip.reference.context).takeTerminal(strip);
 
 class SheetSection {
   const SheetSection({

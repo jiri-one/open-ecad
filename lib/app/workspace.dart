@@ -2,6 +2,7 @@ import '../l10n/language.dart';
 import '../l10n/generated/app_localizations.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 import '../editor/schematic_canvas.dart';
@@ -716,6 +717,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       editHistory: () => current(editHistory),
       undoEdit: () => current(undoEdit),
       redoEdit: () => current(redoEdit),
+      cutSelection: () => current(() => copySelection(cut: true)),
+      pasteInPlace: () => current(() => pasteSelection(inPlace: true)),
+      multipleCopies: () => current(multipleCopies),
       copySelection: () => current(copySelection),
       pasteSelection: () => current(pasteSelection),
       editSelection:
@@ -795,15 +799,40 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     return matches;
   }
 
-  void copySelection() {
+  Future<void> multipleCopies() async {
+    if (app.selectedIds.isEmpty ||
+        app.pastePreview != null ||
+        app.ioBusy ||
+        app.viewport.hasActiveGesture ||
+        app.showingProposal) {
+      return;
+    }
     final guard = continuationContext();
-    guard.owner.copySelectionToClipboard(isActive: () => guard.current);
+    final ids = {...app.selectedIds};
+    final options = await showMultipleCopies(context);
+    if (options == null || !mounted) return;
+    if (!guard.current || !setEquals(ids, app.selectedIds)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(Msg.schematicPreviewChanged.render())),
+      );
+      return;
+    }
+    guard.owner.duplicateSelection(multiple: options);
   }
 
-  void pasteSelection() {
+  void copySelection({bool cut = false}) {
+    final guard = continuationContext();
+    guard.owner.copySelectionToClipboard(
+      cut: cut,
+      isActive: () => guard.current && ModalRoute.isCurrentOf(context) != false,
+    );
+  }
+
+  void pasteSelection({bool inPlace = false}) {
     app.viewport.focus();
     final guard = continuationContext();
     guard.owner.beginClipboardPaste(
+      inPlace: inPlace,
       isActive:
           () =>
               guard.current &&
@@ -852,14 +881,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         app.viewport.pickBasePoint();
       case EditorCommand.chooseOverlap:
         app.viewport.chooseOverlap();
+      case EditorCommand.cut:
       case EditorCommand.copy:
+      case EditorCommand.pasteInPlace:
       case EditorCommand.paste:
         if (app.mode != CanvasMode.select ||
             app.viewport.hasActiveGesture ||
             app.ioBusy) {
           return KeyEventResult.ignored;
         }
-        command == EditorCommand.copy ? copySelection() : pasteSelection();
+        if (command == EditorCommand.cut || command == EditorCommand.copy) {
+          copySelection(cut: command == EditorCommand.cut);
+        } else {
+          pasteSelection(inPlace: command == EditorCommand.pasteInPlace);
+        }
+      case EditorCommand.multipleCopies:
+        multipleCopies();
       case EditorCommand.undo:
         undoEdit();
       case EditorCommand.redo:
@@ -1728,6 +1765,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             app.mirrorSelection();
           case 'duplicate':
             app.duplicateSelection();
+          case 'cut':
+            copySelection(cut: true);
+          case 'pasteInPlace':
+            pasteSelection(inPlace: true);
+          case 'multipleCopies':
+            multipleCopies();
           case 'copy':
             copySelection();
           case 'paste':
@@ -1812,6 +1855,18 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               ),
             ),
             PopupMenuItem(
+              value: 'multipleCopies',
+              enabled: app.selectedIds.isNotEmpty,
+              child: Text(
+                actionLabel(l10n.multipleCopies, EditorCommand.multipleCopies),
+              ),
+            ),
+            PopupMenuItem(
+              value: 'cut',
+              enabled: app.selectedIds.isNotEmpty,
+              child: Text(actionLabel(l10n.cutSelection, EditorCommand.cut)),
+            ),
+            PopupMenuItem(
               value: 'copy',
               enabled: app.selectedIds.isNotEmpty,
               child: Text(actionLabel(l10n.copySelection, EditorCommand.copy)),
@@ -1820,6 +1875,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               value: 'paste',
               child: Text(
                 actionLabel(l10n.pasteFromClipboardLabel, EditorCommand.paste),
+              ),
+            ),
+            PopupMenuItem(
+              value: 'pasteInPlace',
+              child: Text(
+                actionLabel(l10n.pasteInPlace, EditorCommand.pasteInPlace),
               ),
             ),
             PopupMenuItem(

@@ -5,7 +5,9 @@ import 'dart:math' as math;
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'commands.dart';
+import 'graphics.dart';
 import 'model.dart';
+import 'resolver.dart';
 import 'validation.dart';
 
 typedef SchematicCopy =
@@ -21,6 +23,30 @@ class SchematicSelection {
   final EcadProject data;
   final Vec2 anchor;
   Sheet get sheet => data.pages.single;
+
+  static List<Component> selectedComponents(
+    EcadProject project,
+    List<Device> devices,
+  ) {
+    if (devices.isEmpty) return const [];
+    final resolver = ProjectResolver(project);
+    final ids = devices.map((d) => d.componentId).toSet();
+    final selected = devices.map((d) => d.id).toSet();
+    return [
+      for (final c in project.components)
+        if (ids.contains(c.id))
+          if (selected.contains(resolver.mainOccurrence(c.id)?.device.id))
+            c
+          else
+            c.copyWith(
+              articleId: null,
+              auxiliaryOnly: true,
+              procurement: const Procurement(),
+              mountingSizeOverrideMm: null,
+              note: '',
+            ),
+    ];
+  }
 
   factory SchematicSelection.capture(
     EcadProject project,
@@ -71,9 +97,7 @@ class SchematicSelection {
         code: 'selection_required',
       );
     }
-    final componentIds = devices.map((d) => d.componentId).toSet();
-    final components =
-        project.components.where((c) => componentIds.contains(c.id)).toList();
+    final components = selectedComponents(project, devices);
     final articleIds = components.map((c) => c.articleId).toSet();
     final stripIds = components.map((c) => c.terminal?.stripId).toSet();
     final linkIds = markers.map((m) => m.linkId).toSet();
@@ -180,13 +204,15 @@ class SchematicSelection {
     );
   }
 
-  SchematicCopy prepareCopy(
-    EcadProject project,
-    Sheet target, {
-    required bool sameDocument,
-    bool wholeSheet = false,
-  }) {
-    final view = wholeSheet ? sheet.mountingView : null;
+  Set<String> get objectIds => {
+    for (final d in sheet.devices) d.id,
+    for (final m in sheet.continuations) m.id,
+    for (final c in sheet.corners) c.id,
+    for (final g in sheet.graphics) g.id,
+    for (final w in sheet.wires) w.id,
+  };
+
+  void _requireTarget(Sheet target, {MountingView? view}) {
     if ((target.type == SheetType.cabinetLayout && view == null) ||
         target.type == SheetType.billOfMaterials ||
         (target.type == SheetType.form &&
@@ -198,16 +224,85 @@ class SchematicSelection {
         code: 'invalid_sheet_type',
       );
     }
+  }
+
+  DrawingElement _graphicOn(DrawingElement g, Sheet target) =>
+      target.canEditLayer(g.layerId)
+          ? g
+          : (sheet.drawingLayer(g.layerId)?.resolve(g) ?? g).copyWith(
+            layerId: target.activeLayerId,
+          );
+
+  static void _checkDependencies(EcadProject project, Sheet incoming) {
+    // The source anchor can still be occupied until the user picks a destination.
+    requireValidProject(
+      project.copyWith(
+        pages: [
+          for (final page in project.pages)
+            if (page.id == incoming.id)
+              page.copyWith(
+                devices: [...page.devices, ...incoming.devices],
+                continuations: [
+                  ...page.continuations,
+                  ...incoming.continuations,
+                ],
+                corners: [...page.corners, ...incoming.corners],
+                graphics: [...page.graphics, ...incoming.graphics],
+                wires: [...page.wires, ...incoming.wires],
+              )
+            else
+              page,
+        ],
+      ),
+    );
+  }
+
+  SchematicCopy prepareMove(EcadProject project, Sheet target) {
+    _requireTarget(target);
+    final moved = target.copyWith(
+      devices: sheet.devices,
+      continuations: sheet.continuations,
+      corners: sheet.corners,
+      graphics: [for (final g in sheet.graphics) _graphicOn(g, target)],
+      wires: sheet.wires,
+    );
+    _checkDependencies(project, moved);
+    return (
+      preview: project.copyWith(pages: [moved]),
+      dependencies: const <EcadCommand>[],
+      selectedIds: objectIds,
+    );
+  }
+
+  SchematicCopy prepareCopy(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+    bool wholeSheet = false,
+  }) {
+    final view = wholeSheet ? sheet.mountingView : null;
+    _requireTarget(target, view: view);
     final commands = <EcadCommand>[];
     final articles = <Article>[];
     final articleIds = <String, String>{};
+    String articleKey(Article a) =>
+        jsonEncode(_cleanArticle(a).copyWith(id: '').toJson());
+    final catalogue = <String, String>{};
+    if (!sameDocument && data.articles.isNotEmpty) {
+      for (final item in project.articles) {
+        catalogue.putIfAbsent(articleKey(item), () => item.id);
+      }
+    }
     for (final a in data.articles) {
       final existing = project.articleById(a.id);
-      if (sameDocument &&
-          existing != null &&
-          jsonEncode(_cleanArticle(existing).toJson()) ==
-              jsonEncode(_cleanArticle(a).toJson())) {
-        articleIds[a.id] = a.id;
+      final match =
+          sameDocument
+              ? (existing != null && articleKey(existing) == articleKey(a)
+                  ? existing.id
+                  : null)
+              : catalogue[articleKey(a)];
+      if (match != null) {
+        articleIds[a.id] = match;
       } else {
         final copy = a.copyWith(id: newId('article'));
         articles.add(copy);
@@ -217,10 +312,6 @@ class SchematicSelection {
     }
     final components = <Component>[];
     final strips = <TerminalStrip>[];
-    EcadProject allocation() => project.copyWith(
-      components: [...project.components, ...components],
-      terminalStrips: [...project.terminalStrips, ...strips],
-    );
     final componentIds = {
       for (final c in data.components) c.id: newId('component'),
     };
@@ -234,13 +325,43 @@ class SchematicSelection {
         for (final f in c.electrical?.functions ?? <ComponentFunction>[])
           f.id: newId('function'),
     };
+    final preferred = <String, String>{};
+    final reservedNumbers = <String, Set<String>>{};
+    for (final c in data.components) {
+      if (c.terminal case final t?) {
+        (reservedNumbers[t.stripId] ??= {}).add(referenceKey(t.number));
+      } else {
+        final local =
+            c.reference?.localDesignation ??
+            c.designation?.split('-').last.trim();
+        if (local != null && validReferenceSegment(local))
+          preferred[c.id] = local;
+      }
+    }
+    final names = DesignationAllocator(
+      project,
+      target.structure,
+      incoming: [
+        ...preferred.values,
+        for (final strip in data.terminalStrips)
+          strip.reference.localDesignation,
+      ],
+    );
+    String prefix(String? local, String fallback) {
+      final letters = local?.replaceFirst(RegExp(r'[0-9]+$'), '');
+      return letters != null && letters.isNotEmpty && letters.length <= 58
+          ? letters
+          : fallback;
+    }
+
     final targetStrips = <String, TerminalStrip>{};
     if (data.terminalStrips.isNotEmpty) {
       final sourceIds = data.terminalStrips.map((s) => s.id).toSet();
       final byName = <String, TerminalStrip>{};
+      final scope = target.structure.key;
       // A renamed strip still belongs to its original ID, even if a name was reused.
       for (final strip in project.terminalStrips) {
-        if (strip.reference.context != target.structure) continue;
+        if (strip.reference.context.key != scope) continue;
         if (sameDocument && sourceIds.contains(strip.id)) {
           targetStrips[strip.id] = strip;
         } else {
@@ -256,10 +377,9 @@ class SchematicSelection {
             id: newId('strip'),
             reference: ComponentReference(
               context: target.structure,
-              localDesignation: nextLocalDesignation(
-                allocation(),
-                target.structure,
-                'X',
+              localDesignation: names.take(
+                prefix(source.reference.localDesignation, 'X'),
+                preferred: source.reference.localDesignation,
               ),
             ),
           );
@@ -279,11 +399,15 @@ class SchematicSelection {
         final strip = targetStrips[source.stripId]!;
         terminal = source.copyWith(
           stripId: strip.id,
-          number: nextTerminalNumber(allocation(), strip),
+          number: names.takeTerminal(
+            strip,
+            preferred: source.number,
+            reserved: reservedNumbers[source.stripId]!,
+          ),
         );
       }
       final kind = firstDevices[c.id]?.kind;
-      final prefix =
+      final fallback =
           kind == null ? 'A' : SymbolCatalog.definitionFor(kind).prefix;
       final copy = c.copyWith(
         id: componentIds[c.id],
@@ -293,10 +417,9 @@ class SchematicSelection {
                     (c.kind == ComponentKind.physical || c.designation != null)
                 ? ComponentReference(
                   context: target.structure,
-                  localDesignation: nextLocalDesignation(
-                    allocation(),
-                    target.structure,
-                    prefix,
+                  localDesignation: names.take(
+                    prefix(preferred[c.id], fallback),
+                    preferred: preferred[c.id],
                   ),
                 )
                 : null,
@@ -419,13 +542,7 @@ class SchematicSelection {
       drawingLayers: target.drawingLayers,
       graphics: [
         for (final g in sheet.graphics)
-          if (wholeSheet || target.canEditLayer(g.layerId))
-            g.copyWith(id: ids[g.id])
-          else
-            (sheet.drawingLayer(g.layerId)?.resolve(g) ?? g).copyWith(
-              id: ids[g.id],
-              layerId: target.activeLayerId,
-            ),
+          (wholeSheet ? g : _graphicOn(g, target)).copyWith(id: ids[g.id]),
       ],
       wires: [
         for (final w in sheet.wires)
@@ -454,25 +571,14 @@ class SchematicSelection {
       mountingLayouts: [if (layout != null) layout],
       pages: [cloned],
     );
-    // The source anchor can still be occupied until the user picks a destination.
-    requireValidProject(
-      allocation().copyWith(
+    _checkDependencies(
+      project.copyWith(
+        components: [...project.components, ...components],
+        terminalStrips: [...project.terminalStrips, ...strips],
         articles: [...project.articles, ...articles],
         continuationLinks: [...project.continuationLinks, ...links],
-        pages: [
-          for (final page in project.pages)
-            if (page.id == target.id)
-              page.copyWith(
-                devices: [...page.devices, ...cloned.devices],
-                continuations: [...page.continuations, ...cloned.continuations],
-                corners: [...page.corners, ...cloned.corners],
-                graphics: [...page.graphics, ...cloned.graphics],
-                wires: [...page.wires, ...cloned.wires],
-              )
-            else
-              page,
-        ],
       ),
+      cloned,
     );
     return (
       preview: preview,

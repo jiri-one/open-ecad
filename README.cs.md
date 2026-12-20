@@ -217,6 +217,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` pro celou síť nebo `fromMarkerId` pro protějšky konkrétní značky. |
+| Jak najdu samostatně zkopírovaný kontakt? | V odpovědi `list_components` má `auxiliaryOnly: true` a chybí mu `rowKey`, dokud nedostane artikl. |
 | Které kusy tvoří řádek kusovníku? | Nástroji `list_components` předejte `rowKey` z `list_bom_items` nebo `articleId` z `list_articles`. |
 
 Nejprve se vypíšou závady celého projektu, pak závady jednotlivých listů
@@ -435,19 +436,34 @@ otevřete dialog před uložením či skokem znovu.
 ## Kopírování a historie úprav
 
 **Ctrl+C** zkopíruje vybrané značky, pokračovací odkazy, grafiku, spojovací
-rohy a vodiče mezi vybranými konci. **Ctrl+V** zobrazí výběr u kurzoru nebo
-uprostřed pohledu, pokud je kurzor mimo výkres. Kliknutím výběr vložíte. Po
-kliknutí na obsazené místo zůstane náhled aktivní. Nové objekty zůstanou vybrané.
-Vložení můžete opakovat nebo ho celé vrátit jedním krokem zpět. V textových
+uzly a vodiče mezi vybranými konci. **Ctrl+X** je vyjme po úspěšném zápisu
+do schránky. První vložení vyjmutého výběru ve stejném otevřeném projektu
+přesune původní objekty. Cívku můžete přesunout a její kontakty zůstanou
+u stejného kusu. Další vložení vytvoří kopie.
+
+**Ctrl+V** zobrazí náhled výběru u kurzoru. Mimo výkres použije poslední
+kliknutí na listu nebo střed pohledu. Kliknutím nebo klávesou **Enter**
+výběr vložíte. Je-li místo obsazené, náhled zůstane aktivní. V textových
 polích fungují běžné textové zkratky.
+
+Na jiném listu nebo v jiném projektu vloží první **Ctrl+V** výběr na původní
+souřadnice, pokud se tam vejde a místo je volné. Jinak můžete náhled posunout.
+**Ctrl+Shift+V** vždy použije původní souřadnice a vložení odmítne, pokud
+se tam výběr nevejde.
 
 **Ctrl+D** duplikuje výběr a ponechá obsah schránky. Kdyby se kopie vpravo
 napojila na původní přístroj, editor vyzkouší i sousední řádky mřížky.
-Celou kopii vrátíte jediným krokem zpět.
+**Ctrl+Shift+D** vytvoří 1 až 20 kopií s vodorovným a svislým krokem
+v jednotkách výkresu. Všechny kopie se musí vejít. Celou dávku vrátíte
+jediným krokem zpět.
 
-- Kopírováním zobrazení přístrojů vzniknou nové fyzické kusy. Více zobrazení
-  jednoho kusu zůstane jedním novým kusem. Pokud se komponenta dodává jako
-  součást jiného kusu, vyberte i nadřazený kus.
+- Kopie si ponechá volné označení v cílové struktuře. Při shodě editor
+  zachová písmena a najde volné číslo.
+- Více zobrazení přístroje sdílí jeden nový kus. Kontakt zkopírovaný bez
+  hlavní funkce nepřenese artikl a nezvýší objednávané množství.
+  Pokud se komponenta dodává jako součást jiného kusu, vyberte i nadřazený kus.
+- Když zkopírujete jen jeden konec vodiče, zůstane v kopii volný. Připojte
+  ho nakreslením vodiče. Platí to i pro automatické spoje.
 - Vložený odkaz si ponechá původní síť, pokud ji do té doby nesmažete
   a projekt zůstane otevřený ve stejné relaci. Po smazání sítě, opětovném
   otevření projektu nebo při vložení do jiného projektu vytvoří editor novou
@@ -652,7 +668,8 @@ V klávesových zkratkách můžete místo **Ctrl** použít **Cmd**.
 | Ctrl+Shift+S | Vytvořit kopii projektu |
 | Ctrl+Z | Vrátit změnu |
 | Ctrl+Shift+Z nebo Ctrl+Y | Obnovit změnu |
-| Ctrl+C / Ctrl+V | Kopírovat / zobrazit náhled vložení |
+| Ctrl+C / Ctrl+X / Ctrl+V | Kopírovat / vyjmout / vložit |
+| Ctrl+Shift+V / Ctrl+Shift+D | Vložit na původní místo / vícenásobná kopie |
 | Ctrl+A / Ctrl+D | Vybrat vše / duplikovat výběr |
 | V / W / H | Výběr / vodič / posun plochy |
 | L / B / T | Nakreslit čáru / obdélník / text |

@@ -219,6 +219,7 @@
   "aSingleLevelThroughTerminalRequiresOne": "Jednopatrová průchozí svorka vyžaduje jeden vodivý uzel, jednu funkci, známou svorkovnici, číslo a různá označení přípojných bodů.",
   "componentReferencesAnUnknownArticle": "Komponenta odkazuje na neznámý artikl.",
   "componentAndArticleUnitsDiffer": "Jednotka komponenty a artiklu se liší.",
+  "invalidAuxiliaryComponent": "Pomocný výskyt bez hlavní funkce musí být fyzická komponenta bez přiřazeného artiklu.",
   "componentHasNoArticle": "Komponentě chybí přiřazený artikl.",
   "materialQuantityIsUnspecified": "Množství materiálu není určeno.",
   "includedSupplyRequiresAnotherExistingComponent": "Součást dodávky musí odkazovat na jinou existující komponentu.",

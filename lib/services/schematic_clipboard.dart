@@ -13,6 +13,7 @@ class SchematicFragment extends SchematicSelection {
     this.sessionId,
     this.generation,
     this.instanceId,
+    this.sourceSheetId,
     super.data,
     super.anchor,
   );
@@ -21,7 +22,7 @@ class SchematicFragment extends SchematicSelection {
   static const end = '\nEND_OPEN_ECAD_FRAGMENT';
   static const maxBytes = 2 * 1024 * 1024;
   static const maxObjects = 500;
-  final String sessionId, instanceId;
+  final String sessionId, instanceId, sourceSheetId;
   final int generation;
 
   static SchematicFragment capture({
@@ -47,6 +48,7 @@ class SchematicFragment extends SchematicSelection {
       sessionId,
       generation,
       instanceId,
+      sheet.id,
       data.copyWith(
         components: [for (final c in data.components) c.copyWith(note: '')],
       ),
@@ -59,6 +61,8 @@ class SchematicFragment extends SchematicSelection {
   String encode() {
     final payload = {
       'instance': instanceId,
+      'fragment': sheet.id,
+      'sourceSheet': sourceSheetId,
       'session': sessionId,
       'generation': generation,
       'anchor': anchor.toJson(),
@@ -86,6 +90,7 @@ class SchematicFragment extends SchematicSelection {
         () => l10n.selectionExceedsThe2MibClipboardLimit,
       );
     }
+    text = text.replaceAll('\r\n', '\n').trimRight();
     if (!text.startsWith(begin) || !text.endsWith(end)) {
       throw LocalizedFormatException(
         () => l10n.clipboardDoesNotContainASupportedOpen,
@@ -118,6 +123,8 @@ class SchematicFragment extends SchematicSelection {
       Msg.schemaClipboard,
       allowed: const {
         'instance',
+        'fragment',
+        'sourceSheet',
         'session',
         'generation',
         'anchor',
@@ -158,7 +165,7 @@ class SchematicFragment extends SchematicSelection {
       continuationLinks: read('links', ContinuationLink.fromJson),
       pages: [
         Sheet(
-          id: newId('clipboard-sheet'),
+          id: jsonString(map, 'fragment', max: 128),
           name: l10n.clipboard,
           number: '1',
           devices: read('devices', Device.fromJson),
@@ -177,6 +184,7 @@ class SchematicFragment extends SchematicSelection {
       jsonString(map, 'session', max: 128),
       generation,
       jsonString(map, 'instance', max: 128),
+      jsonString(map, 'sourceSheet', max: 128),
       data,
       Vec2.fromJson(map['anchor']),
     );
@@ -264,23 +272,79 @@ class SchematicFragment extends SchematicSelection {
     }
   }
 
+  bool belongsTo(String session, String instance, int documentGeneration) =>
+      session == sessionId &&
+      instance == instanceId &&
+      documentGeneration == generation;
+
   ClipboardPlacement prepare({
     required EcadProject project,
     required Sheet target,
     required String sessionId,
     required String instanceId,
     required int generation,
+    bool move = false,
   }) {
+    final local = belongsTo(sessionId, instanceId, generation);
     return _prepare(
       this,
       project,
       target,
-      sameDocument:
-          sessionId == this.sessionId &&
-          generation == this.generation &&
-          instanceId == this.instanceId,
+      sameDocument: local,
+      move: local && move,
     );
   }
+}
+
+({List<EcadCommand> commands, Set<String> selectedIds}) multipleSchematicCopies(
+  EcadProject project,
+  Sheet sheet,
+  Set<String> selectedIds,
+  int count,
+  Vec2 step,
+) {
+  if (count < 1 || count > 20) {
+    throw LocalizedFormatException(() => l10n.choose1To20Copies);
+  }
+  if (!step.x.isFinite || !step.y.isFinite || step == Vec2.zero) {
+    throw LocalizedFormatException(() => l10n.invalidCopyStep);
+  }
+  final selection = _capture(project, sheet, selectedIds);
+  if (selection.sheet.graphics.length * count +
+          project.pages.fold<int>(0, (n, page) => n + page.graphics.length) >
+      ProjectLimits.maxGraphics) {
+    throw const EcadException(
+      Msg.projectExceedsDomainCollectionLimits,
+      code: 'limit_exceeded',
+    );
+  }
+  final commands = <EcadCommand>[];
+  final ids = <String>{};
+  var allocation = project;
+  for (var i = 1; i <= count; i++) {
+    final copy = _prepare(selection, allocation, sheet, sameDocument: true);
+    final delta = step * i.toDouble();
+    if (!fitsDrawingArea(project, sheet, copy.preview, delta)) {
+      throw LocalizedFormatException(() => l10n.copyOutsideSheet);
+    }
+    commands.addAll(copy.commandsAt(copy.anchor + delta));
+    if (commands.length > ProjectLimits.maxCommands) {
+      throw LocalizedFormatException(
+        () =>
+            l10n.copyExceedsTheLimitOfChangesReduce(ProjectLimits.maxCommands),
+      );
+    }
+    ids.addAll(copy.selectedIds);
+    allocation = allocation.copyWith(
+      components: [...allocation.components, ...copy.preview.components],
+      terminalStrips: [
+        ...allocation.terminalStrips,
+        for (final c in copy.dependencies.whereType<AddTerminalStrip>())
+          c.strip,
+      ],
+    );
+  }
+  return (commands: commands, selectedIds: ids);
 }
 
 List<EcadCommand> duplicateSchematicSelection(
@@ -334,12 +398,12 @@ ClipboardPlacement _prepare(
   EcadProject project,
   Sheet target, {
   required bool sameDocument,
+  bool move = false,
 }) {
-  final copy = selection.prepareCopy(
-    project,
-    target,
-    sameDocument: sameDocument,
-  );
+  final copy =
+      move
+          ? selection.prepareMove(project, target)
+          : selection.prepareCopy(project, target, sameDocument: sameDocument);
   return ClipboardPlacement._(
     copy.preview,
     selection.anchor,

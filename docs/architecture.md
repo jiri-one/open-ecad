@@ -322,6 +322,14 @@ U přístrojů a uzlů se uloží seznam `manualPorts`, u značek `manualOnly`.
 Systémovou schránku nečte ani nemění. Pro ruční duplikaci platí limit jádra
 1000 příkazů na transakci, pro návrh asistenta 100 příkazů.
 
+Při vyjmutí smí editor smazat výběr až po potvrzení zápisu do schránky.
+Před smazáním znovu ověří dokument, revizi, list a výběr. Pouze stejná
+instance dokumentu s přesně stejným obsahem schránky může jednou znovu
+použít původní ID. Při kopii bez hlavního výskytu označuje `auxiliaryOnly`
+pomocný výskyt bez nákupního požadavku. Přiřazením artiklu příznak zanikne.
+`DesignationAllocator` rezervuje volná označení celé dávky před přečíslováním
+kolizí. Všechny kroky vícenásobné kopie projdou jako jedna transakce.
+
 CLI umí tentýž příkazový protokol bez GUI. Příklad obálky:
 
 ```json

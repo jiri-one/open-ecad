@@ -6,6 +6,7 @@ import 'dart:ui';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
 
+import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
 import 'schematic_annotations.dart';
 
@@ -109,6 +110,29 @@ Iterable<_Area> _areas(SchematicLayout layout) sync* {
       yield (id: route.key.id, part: _Part.route, rect: rect);
     }
   }
+}
+
+bool fitsDrawingArea(
+  EcadProject project,
+  Sheet target,
+  EcadProject preview,
+  Vec2 delta,
+) {
+  final area = schematicContent(
+    project,
+    target,
+  ).shift(Offset(-delta.x, -delta.y));
+  final source = preview.pages.single;
+  final layout = SchematicLayout(ProjectResolver(preview), source);
+  bool fits(Rect rect) =>
+      rect.left >= area.left &&
+      rect.right <= area.right &&
+      rect.top >= area.top &&
+      rect.bottom <= area.bottom;
+  return _areas(
+        layout,
+      ).where((a) => a.part != _Part.spacing).every((a) => fits(a.rect)) &&
+      source.graphics.every((g) => fits(DrawingVisual(g).inkBounds));
 }
 
 class SchematicOccupancy {

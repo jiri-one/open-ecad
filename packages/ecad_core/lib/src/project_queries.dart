@@ -53,7 +53,8 @@ typedef ComponentUse =
       String? stripId,
       String? terminalNumber,
       String? articleId,
-      String rowKey,
+      String? rowKey,
+      bool auxiliaryOnly,
       ComponentKind kind,
       ComponentUsage usage,
       Quantity quantity,
@@ -233,7 +234,7 @@ class ProjectQueries {
           (stripId == null || c.terminal?.stripId == stripId) &&
           (terminalNumber == null || c.terminal?.number == terminalNumber) &&
           (articleId == null || c.articleId == articleId) &&
-          (rowKey == null || _byComponent[c.id]!.rowKey == rowKey) &&
+          (rowKey == null || _byComponent[c.id]?.rowKey == rowKey) &&
           (represented == null || row.hasRepresentation == represented);
     });
     return QueryPage.fromRows(
@@ -247,7 +248,8 @@ class ProjectQueries {
           stripId: c.terminal?.stripId,
           terminalNumber: c.terminal?.number,
           articleId: c.articleId,
-          rowKey: _byComponent[c.id]!.rowKey,
+          rowKey: _byComponent[c.id]?.rowKey,
+          auxiliaryOnly: c.auxiliaryOnly,
           kind: c.kind,
           usage: c.usage,
           quantity: c.quantity,

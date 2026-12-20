@@ -314,7 +314,7 @@ void main() {
         ],
         components: [
           seed.component.copyWith(note: 'omit component note'),
-          const Component(id: 'legacy', designation: '=A-F1'),
+          const Component(id: 'legacy', designation: '=A-Q1'),
         ],
         continuationLinks: const [
           ContinuationLink(id: 'link', label: 'SIGNAL'),
@@ -383,7 +383,7 @@ void main() {
       final result = engine.project;
       final copied = result.components.last;
       expect(result.components.length, 3);
-      expect(copied.designation, '=A-F2');
+      expect(copied.designation, '=A-Q2');
       expect(result.articles.length, 1);
       expect(
         copied.electrical!.terminals

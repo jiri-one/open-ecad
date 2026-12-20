@@ -523,6 +523,9 @@ abstract final class Msg {
   static const componentAndArticleUnitsDiffer = CoreText._(
     'componentAndArticleUnitsDiffer',
   );
+  static const invalidAuxiliaryComponent = CoreText._(
+    'invalidAuxiliaryComponent',
+  );
   static const componentHasNoArticle = CoreText._('componentHasNoArticle');
   static const materialQuantityIsUnspecified = CoreText._(
     'materialQuantityIsUnspecified',
@@ -1425,6 +1428,8 @@ const _messages = {
     'componentReferencesAnUnknownArticle':
         "Komponenta odkazuje na neznámý artikl.",
     'componentAndArticleUnitsDiffer': "Jednotka komponenty a artiklu se liší.",
+    'invalidAuxiliaryComponent':
+        "Pomocný výskyt bez hlavní funkce musí být fyzická komponenta bez přiřazeného artiklu.",
     'componentHasNoArticle': "Komponentě chybí přiřazený artikl.",
     'materialQuantityIsUnspecified': "Množství materiálu není určeno.",
     'includedSupplyRequiresAnotherExistingComponent':
@@ -2178,6 +2183,8 @@ const _messages = {
     'componentReferencesAnUnknownArticle':
         "Component references an unknown article.",
     'componentAndArticleUnitsDiffer': "Component and article units differ.",
+    'invalidAuxiliaryComponent':
+        "An auxiliary occurrence without its main function must be a physical component with no assigned article.",
     'componentHasNoArticle': "Component has no article.",
     'materialQuantityIsUnspecified': "Material quantity is unspecified.",
     'includedSupplyRequiresAnotherExistingComponent':

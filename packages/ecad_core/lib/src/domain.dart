@@ -616,6 +616,7 @@ class Component {
     this.terminal,
     this.description = '',
     this.articleId,
+    this.auxiliaryOnly = false,
     this.quantity = const Quantity.pieces(1),
     this.usage = ComponentUsage.installed,
     this.procurement = const Procurement(),
@@ -633,6 +634,7 @@ class Component {
   final TerminalAssignment? terminal;
   final String description;
   final String? articleId;
+  final bool auxiliaryOnly;
   final Quantity quantity;
   final ComponentUsage usage;
   final Procurement procurement;
@@ -648,6 +650,7 @@ class Component {
     Object? terminal = unchanged,
     String? description,
     Object? articleId = unchanged,
+    bool? auxiliaryOnly,
     Quantity? quantity,
     ComponentUsage? usage,
     Procurement? procurement,
@@ -673,6 +676,10 @@ class Component {
     description: description ?? this.description,
     articleId:
         identical(articleId, unchanged) ? this.articleId : articleId as String?,
+    auxiliaryOnly:
+        auxiliaryOnly ??
+        (this.auxiliaryOnly &&
+            (identical(articleId, unchanged) || articleId == null)),
     quantity: quantity ?? this.quantity,
     usage: usage ?? this.usage,
     procurement: procurement ?? this.procurement,
@@ -695,6 +702,7 @@ class Component {
     if (terminal != null) 'terminal': terminal!.toJson(),
     'description': description,
     if (articleId != null) 'articleId': articleId,
+    if (auxiliaryOnly) 'auxiliaryOnly': true,
     'quantity': quantity.toJson(),
     'usage': usage.name,
     'procurement': procurement.toJson(),
@@ -716,6 +724,7 @@ class Component {
         'terminal',
         'description',
         'articleId',
+        'auxiliaryOnly',
         'quantity',
         'usage',
         'procurement',
@@ -745,6 +754,7 @@ class Component {
           map['articleId'] == null
               ? null
               : jsonString(map, 'articleId', max: 128),
+      auxiliaryOnly: jsonBool(map, 'auxiliaryOnly', fallback: false),
       quantity: Quantity.fromJson(map['quantity']),
       usage: jsonEnum(map, 'usage', ComponentUsage.values),
       procurement: Procurement.fromJson(map['procurement']),

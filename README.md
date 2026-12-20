@@ -214,6 +214,7 @@ For a structurally valid project, use these additional tools.
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
+| How do I find a contact copied on its own? | `list_components` returns `auxiliaryOnly: true` and omits `rowKey` until an article is assigned. |
 | Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
 
 Project-wide findings come first, followed by sheets in drawing order.
@@ -429,19 +430,32 @@ before saving or jumping.
 ## Copying and undoing edits
 
 **Ctrl+C** copies the selected symbols, continuation markers, graphics,
-connection corners and wires between selected endpoints. **Ctrl+V** shows the
-selection at the pointer or in the centre of the view if the pointer is outside
-the drawing. Click to paste. If you click an occupied spot, the preview stays
-open. The new objects stay selected after you paste. You can paste again or
-undo the entire paste in one step. Text fields keep the usual text shortcuts.
+junctions and wires between selected endpoints. **Ctrl+X** cuts them after
+the clipboard write succeeds. The first paste of a cut in the same open
+project moves the original objects. A coil can move while its contacts
+stay connected to the same component. Subsequent pastes create copies.
+
+**Ctrl+V** previews the selection at the cursor. Outside the drawing, the
+preview uses the last click on the sheet or the centre of the view. Click
+or press **Enter** to place it. If the spot is occupied, the preview stays
+open. Text fields keep the usual text shortcuts.
+
+On a different sheet or in another project, the first **Ctrl+V** places
+the selection at its original coordinates if it fits and the spot is free.
+Otherwise you can position the preview. **Ctrl+Shift+V** always requests the
+original coordinates and refuses a placement that does not fit.
 
 **Ctrl+D** duplicates the selection without changing the clipboard. If placing
 the copy to the right would connect it to the original, the editor tries
-neighbouring grid rows. You can undo the duplicate in one step.
+neighbouring grid rows. **Ctrl+Shift+D** makes 1 to 20 copies at a horizontal
+and vertical step in drawing units. All copies must fit. One undo reverses
+the entire batch.
 
-- Copies of device views create new physical components. Several views of one
-  device still count as one new component. When a component is supplied as part
-  of another, select its parent too.
+- A copy keeps free designations in the target structure. If a designation
+  is taken, the editor keeps its letters and finds a free number.
+- Several views of a device share one new component. A contact copied without
+  its main function carries no article and adds no purchasing demand.
+  For a component supplied as part of another, select its parent too.
 - When you copy only one end of a wire, that end stays open in the copy.
   Draw a wire to reconnect it. This also applies to automatic connections.
 - A pasted marker keeps its original net if the project is still open in the
@@ -643,7 +657,8 @@ for keyboard commands.
 | Ctrl+Shift+S | Create a project copy |
 | Ctrl+Z | Undo |
 | Ctrl+Shift+Z or Ctrl+Y | Redo |
-| Ctrl+C / Ctrl+V | Copy / preview a paste |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
+| Ctrl+Shift+V / Ctrl+Shift+D | Paste in place / make multiple copies |
 | Ctrl+A / Ctrl+D | Select all / duplicate the selection |
 | V / W / H | Select / draw a wire / pan |
 | L / B / T | Draw a line / rectangle / text |

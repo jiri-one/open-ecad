@@ -618,7 +618,15 @@ class _Validation {
         Msg.componentAndArticleUnitsDiffer,
         componentId: c.id,
       );
-    if (c.articleId == null)
+    if (c.auxiliaryOnly &&
+        (c.kind != ComponentKind.physical || c.articleId != null)) {
+      add(
+        'invalid_auxiliary_component',
+        Msg.invalidAuxiliaryComponent,
+        componentId: c.id,
+      );
+    }
+    if (c.articleId == null && !c.auxiliaryOnly)
       add(
         'unassigned_article',
         Msg.componentHasNoArticle,

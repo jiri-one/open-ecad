@@ -1066,6 +1066,35 @@ void main() {
     await client.close();
   });
 
+  test('an auxiliary component can be queried without a BOM row', () async {
+    final detached = project.components.first.copyWith(
+      articleId: null,
+      auxiliaryOnly: true,
+    );
+    final source = project.copyWith(
+      components: [detached, ...project.components.skip(1)],
+      mountingLayouts: const [],
+      pages:
+          project.pages
+              .where((s) => s.type != SheetType.cabinetLayout)
+              .toList(),
+    );
+    await file.writeAsString(jsonEncode(source));
+    final client = await start();
+    final item = (await client.pages('list_components', _component)).single;
+    expect(item['auxiliaryOnly'], isTrue);
+    expect(item.containsKey('rowKey'), isFalse);
+    expect(item.containsKey('articleId'), isFalse);
+    final rows = await client.pages('list_bom_items', {});
+    for (final row in rows) {
+      final linked = await client.pages('list_components', {
+        'rowKey': row['rowKey'],
+      });
+      expect(linked.map((c) => c['componentId']), isNot(contains(detached.id)));
+    }
+    await client.close();
+  });
+
   test(
     'through terminals expose two wiring ports and automatic wires',
     () async {

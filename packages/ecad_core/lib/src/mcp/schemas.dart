@@ -315,7 +315,6 @@ final _component = _object(
   {
     'componentId': _id,
     'designation': _string,
-    'rowKey': _string,
     'kind': _enum(ComponentKind.values),
     'usage': _enum(ComponentUsage.values),
     'quantity': _object({
@@ -333,6 +332,8 @@ final _component = _object(
   },
   {
     'articleId': _id,
+    'rowKey': _string,
+    'auxiliaryOnly': _bool,
     'stripId': _id,
     'terminalNumber': _string,
     'placementId': _id,
@@ -468,7 +469,7 @@ final tools = {
     ),
     Tool(
       'list_components',
-      'Find components by full designation, strip and terminal number, article or BOM row. represented selects components with or without a drawing or mounting view. Use componentId for further lookups.',
+      'Find components by full designation, strip and terminal number, article or BOM row. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.',
       optional: {
         'componentId': _lookupId,
         'designation': _designation,
