@@ -35,24 +35,42 @@ typedef ProjectFinding =
       Vec2? position,
     });
 
+enum ConnectivityCheck { completed, skipped }
+
+const _connectivityCodes = {
+  'no_route',
+  'wire_waypoints_bypassed',
+  'repeated_wiring_terminal',
+  'unconnected_port',
+  'unconnected_continuation',
+  'orphan_continuation',
+};
+
 final class FindingDelta {
-  FindingDelta._(
-    this.projectId,
-    this.beforeRevision,
-    this.afterRevision,
-    List<ProjectFinding> introduced,
-    Iterable<ProjectFinding> resolved,
-    List<ProjectFinding> persisting,
-  ) : introduced = List.unmodifiable(introduced),
-      resolved = List.unmodifiable(resolved),
-      persisting = List.unmodifiable(persisting);
+  FindingDelta._({
+    required this.projectId,
+    required this.beforeRevision,
+    required this.afterRevision,
+    required this.beforeConnectivity,
+    required this.afterConnectivity,
+    required List<ProjectFinding> introduced,
+    required Iterable<ProjectFinding> resolved,
+    required List<ProjectFinding> persisting,
+    required List<ProjectFinding> uncompared,
+  }) : introduced = List.unmodifiable(introduced),
+       resolved = List.unmodifiable(resolved),
+       persisting = List.unmodifiable(persisting),
+       uncompared = List.unmodifiable(uncompared);
 
   final String projectId;
   final int beforeRevision;
   final int afterRevision;
+  final ConnectivityCheck beforeConnectivity;
+  final ConnectivityCheck afterConnectivity;
   final List<ProjectFinding> introduced;
   final List<ProjectFinding> resolved;
   final List<ProjectFinding> persisting;
+  final List<ProjectFinding> uncompared;
 }
 
 final class OverlapLimitExceeded implements Exception {
@@ -64,29 +82,61 @@ final class ProjectFindings {
   // A single surface warning can otherwise expand to hundreds of millions of pairs.
   static const maxOverlapPairs = 100000;
 
-  ProjectFindings(EcadProject project, {Iterable<Diagnostic>? diagnostics})
-    : projectId = project.id,
-      revision = project.revision,
-      items = List.unmodifiable(
-        _Keys(project).resolveAll(diagnostics ?? validateProject(project)),
-      );
+  factory ProjectFindings(
+    EcadProject project, {
+    Iterable<Diagnostic>? diagnostics,
+  }) {
+    // A filtered diagnostic list may omit the error that prevented wiring checks.
+    final validation = validateProject(project);
+    return ProjectFindings._(
+      project.id,
+      project.revision,
+      validation.any((d) => d.severity == DiagnosticSeverity.error)
+          ? ConnectivityCheck.skipped
+          : ConnectivityCheck.completed,
+      List.unmodifiable(_Keys(project).resolveAll(diagnostics ?? validation)),
+    );
+  }
+
+  ProjectFindings._(
+    this.projectId,
+    this.revision,
+    this.connectivity,
+    this.items,
+  );
 
   final String projectId;
   final int revision;
+  final ConnectivityCheck connectivity;
   final List<ProjectFinding> items;
 
   FindingDelta changesSince(ProjectFindings before) {
     if (before.projectId != projectId) {
       throw ArgumentError.value(before.projectId, 'before.projectId');
     }
+    final compareConnectivity =
+        before.connectivity == ConnectivityCheck.completed &&
+        connectivity == ConnectivityCheck.completed;
+    final uncompared = <ProjectFinding>[];
+    Iterable<ProjectFinding> comparable(ProjectFindings snapshot) sync* {
+      for (final item in snapshot.items) {
+        if (!compareConnectivity &&
+            _connectivityCodes.contains(item.key.code)) {
+          uncompared.add(item);
+        } else {
+          yield item;
+        }
+      }
+    }
+
     // Some integrity checks provide only a code. Preserve their multiplicity.
     final unmatched = <FindingKey, List<ProjectFinding>>{};
-    for (final item in before.items) {
+    for (final item in comparable(before)) {
       (unmatched[item.key] ??= []).add(item);
     }
     final introduced = <ProjectFinding>[];
     final persisting = <ProjectFinding>[];
-    for (final item in items) {
+    for (final item in comparable(this)) {
       final matches = unmatched[item.key];
       if (matches == null || matches.isEmpty) {
         introduced.add(item);
@@ -96,12 +146,15 @@ final class ProjectFindings {
       }
     }
     return FindingDelta._(
-      projectId,
-      before.revision,
-      revision,
-      introduced,
-      unmatched.values.expand((remaining) => remaining),
-      persisting,
+      projectId: projectId,
+      beforeRevision: before.revision,
+      afterRevision: revision,
+      beforeConnectivity: before.connectivity,
+      afterConnectivity: connectivity,
+      introduced: introduced,
+      resolved: unmatched.values.expand((remaining) => remaining),
+      persisting: persisting,
+      uncompared: uncompared,
     );
   }
 }

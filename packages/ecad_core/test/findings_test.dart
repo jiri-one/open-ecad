@@ -205,6 +205,97 @@ void main() {
   });
 
   test(
+    'a skipped wiring check neither removes nor introduces port warnings',
+    () {
+      final valid = terminalProject(const {'a': Vec2(100, 100)});
+      final invalid = valid.copyWith(
+        pages: [valid.pages.single.copyWith(width: -1)],
+      );
+      expect(_counts(valid, invalid, 'unconnected_port'), (0, 0, 0));
+      expect(_counts(invalid, valid, 'unconnected_port'), (0, 0, 0));
+      expect(_counts(valid, invalid, 'invalid_geometry'), (1, 0, 0));
+      expect(_counts(invalid, valid, 'invalid_geometry'), (0, 1, 0));
+      expect(_counts(valid, invalid, 'unassigned_article'), (0, 0, 1));
+      final checked = ProjectFindings(valid);
+      final skipped = ProjectFindings(invalid);
+      final filtered = ProjectFindings(
+        invalid,
+        diagnostics: validateProject(
+          invalid,
+        ).where((d) => d.severity == DiagnosticSeverity.warning),
+      );
+      expect(filtered.connectivity, ConnectivityCheck.skipped);
+      expect(checked.connectivity, ConnectivityCheck.completed);
+      expect(skipped.connectivity, ConnectivityCheck.skipped);
+      expect(filtered.changesSince(checked).resolved, isEmpty);
+      final bothSkipped = skipped.changesSince(skipped);
+      expect(bothSkipped.beforeConnectivity, ConnectivityCheck.skipped);
+      expect(bothSkipped.afterConnectivity, ConnectivityCheck.skipped);
+      expect(bothSkipped.uncompared, isEmpty);
+      expect(checked.changesSince(checked).uncompared, isEmpty);
+    },
+  );
+
+  test(
+    'only warnings from the skipped pass are set aside in either direction',
+    () {
+      final base = terminalProject(
+        const {'a': Vec2(100, 100), 'b': Vec2(300, 300), 'c': Vec2(500, 300)},
+        wires: [
+          Wire(id: 'w1', from: _a, to: _b, waypoints: const [Vec2(100, 100)]),
+          Wire(id: 'w2', from: _b, to: _a),
+        ],
+      );
+      final other = Sheet(
+        id: 'other',
+        name: 'Other',
+        number: '2',
+        devices: [base.pages.single.devices.last.copyWith(id: 'copy')],
+        continuations: const [
+          ContinuationMarker(
+            id: 'arrow',
+            linkId: 'link',
+            position: Vec2(200, 300),
+          ),
+        ],
+      );
+      final project = base.copyWith(
+        pages: [...base.pages, other],
+        continuationLinks: const [ContinuationLink(id: 'link', label: 'L')],
+      );
+      final checked = ProjectFindings(project);
+      final skipped = ProjectFindings(
+        project.copyWith(pages: [...base.pages, other.copyWith(width: -1)]),
+      );
+      for (final (before, after) in [(checked, skipped), (skipped, checked)]) {
+        final delta = after.changesSince(before);
+        expect(delta.beforeConnectivity, before.connectivity);
+        expect(delta.afterConnectivity, after.connectivity);
+        expect(
+          delta.uncompared.map((f) => f.key.code),
+          unorderedEquals([
+            'no_route',
+            'wire_waypoints_bypassed',
+            'repeated_wiring_terminal',
+            'unconnected_port',
+            'unconnected_continuation',
+            'orphan_continuation',
+          ]),
+        );
+        expect(delta.uncompared.clear, throwsUnsupportedError);
+        expect(
+          delta.persisting.map((f) => f.key.code),
+          contains('duplicate_connection'),
+        );
+        expect(
+          [...delta.introduced, ...delta.resolved].map((f) => f.key.code),
+          ['invalid_geometry'],
+        );
+      }
+    },
+  );
+
+  test(
     'deleting the first of three wiring occurrences preserves one duplicate',
     () {
       const code = 'repeated_wiring_terminal';
