@@ -57,11 +57,22 @@ kresbu z katalogu. Stejný uzel mají obě strany spojeného kolíku a dutinky.
 
 Vodič odkazuje na výskyt a stabilní ID jeho portu, na pokračovací značku
 nebo na rameno rohu. Přejmenování vývodu ani posun značky spoj neodpojí.
-`WireRouter` navrhne ortogonální trasu. `SheetRouting` ověří oba výjezdy,
-průchod všemi zadanými body v pořadí a kolize s tělesy na listu. Editor,
-diagnostika a export sdílejí výslednou geometrii i souřadnice kolize.
-Pokračovací značky spojuje explicitní vazba;
-shodný text sám o sobě elektrické spojení nevytváří.
+Pokračovací značky spojuje explicitní vazba. Shodný text sám o sobě
+elektrické spojení nevytváří.
+
+`SheetRouting` nejprve rezervuje přímé automatické spoje a průchodné
+ortogonální trasy z `WireRouter`. Pro ostatní vodiče v pořadí na listu
+hledá A* na rastru 10 cestu mezi jednotlivými zadanými body. K poloze
+patří směr příjezdu, protože každý ohyb i křížení zvyšuje cenu cesty.
+Hledání postupně rozšiřuje okolí úseku a má omezený počet kroků.
+Vývody mimo rastr mají krátký výjezd ve směru vývodu a napojení na rastr.
+
+Po zjednodušení trasy se znovu ověří oba výjezdy, pořadí bodů a každý
+úsek vůči tělesům, vývodům, ramenům rohů a ostatním vodičům. Odbočky
+ze stejného vývodu mohou sdílet jeho krátký výjezd. Cizí vodič lze
+pouze kolmo překřížit uvnitř přímého úseku. Křížení sítě nespojí.
+Editor, diagnostika a export sdílejí výslednou geometrii i souřadnice
+kolize. Neprůchodný nový spoj jádro odmítne s kódem `no_route`.
 
 Listy mají typ schématu, montáže, formuláře nebo živého reportu. Montážní plocha
 ukládá skutečné mm, další listy ji mohou zobrazit v jiném měřítku a výřezu. Společné
@@ -195,8 +206,12 @@ vyhledá místo automaticky. Dvojice `x` a `y` určí přesnou polohu.
 ## Vykreslování a e-ink
 
 Plátno používá vektorový `CustomPainter`. Prostorový index vybírá viditelné
-přístroje a vodiče; výběr pracuje v souřadnicích dokumentu. Tažení ukazuje náhled
-a odešle jediný příkaz až při puštění. Omezena je velikost cache rozvržených textů.
+přístroje a vodiče. Výběr pracuje v souřadnicích dokumentu. Při tažení
+`MovePreview` porovnává konce ručních i automatických spojů na dotčeném
+listu. Náhled sdílí s konečným přesunem posun lomových bodů i řez
+v místě rohu. Po vyčerpání rozpočtu pro snímek označí neověřenou trasu.
+Puštění provede jedinou transakci s plným rozpočtem trasování a kontrolou
+sítí v celém projektu. Omezena je velikost cache rozvržených textů.
 Při velmi malém zoomu se vypustí nečitelné popisky a drobné tečky, geometrie
 přístrojů a vodičů zůstává. Syntetický benchmark zahrnuje i tento režim.
 Přerušovaná čára grafiky se rozloží na čárky jednou a s omezeným počtem kroků.
