@@ -24,7 +24,7 @@ void main() {
 
   Future<ProcessResult> run(List<String> args) => Process.run(
     Platform.resolvedExecutable,
-    ['run', 'bin/open_ecad.dart', ...args],
+    ['run', 'bin/open_ecad.dart', '--lang', 'en', ...args],
     workingDirectory: Directory.current.path,
   );
 
@@ -317,6 +317,8 @@ void main() {
         final process = await Process.start(Platform.resolvedExecutable, [
           'run',
           'bin/open_ecad.dart',
+          '--lang',
+          'en',
           ...args,
         ], workingDirectory: Directory.current.path);
         final output = process.stdout.transform(utf8.decoder).join();
@@ -336,7 +338,7 @@ void main() {
       expect(validated.$1, 0, reason: validated.$3);
       expect(
         validated.$2,
-        startsWith('${DemoProject.create().name}: 5 sheets'),
+        startsWith('${DemoProject.create().name}: sheets: 5'),
       );
 
       final commands = File('${directory.path}/commands.json');
