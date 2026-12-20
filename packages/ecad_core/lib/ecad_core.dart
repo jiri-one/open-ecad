@@ -8,6 +8,7 @@ export 'src/demo.dart';
 export 'src/drawing_frames.dart';
 export 'src/edit_history.dart';
 export 'src/engine.dart';
+export 'src/findings.dart';
 export 'src/graphics.dart';
 export 'src/frame_graphics.dart';
 export 'src/model.dart';
