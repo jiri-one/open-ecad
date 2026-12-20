@@ -45,3 +45,21 @@ EcadProject scene({
     ),
   ],
 );
+
+EcadProject obstructedBranch() {
+  final before = scene(crossing: false).pages.single;
+  final project = syntheticProject(
+    id: 'drawing',
+    name: 'Branch',
+    pages: [
+      before.copyWith(
+        devices: [
+          ...before.devices,
+          block('obstacle', const Vec2(340, 170), PortSide.right),
+        ],
+      ),
+    ],
+  );
+  return (ProjectEngine(project)
+    ..execute(JunctionPlacement(project, before.id, tee).choices())).project;
+}

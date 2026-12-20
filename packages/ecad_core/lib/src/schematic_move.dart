@@ -178,23 +178,22 @@ class MovePreview {
     removed = AutoConnect.difference(before, after);
     added = AutoConnect.difference(after, before);
     if (split == null && sheet.corners.isNotEmpty && removed.isNotEmpty) {
-      final lostBranches = {
-        for (final w in removed.where((w) => w.isAutomatic))
-          for (final endpoint in [w.from, w.to])
-            if (endpoint is CornerRef &&
-                endpoint.portId == 'branch' &&
-                sheet.cornerById(endpoint.ownerId)?.kind == JunctionKind.tee)
-              endpoint: w,
-      };
-      for (final w in added.where((w) => w.isAutomatic)) {
-        final old = lostBranches[w.from] ?? lostBranches[w.to];
-        if (old != null && !old.joins(w.from, w.to)) {
-          error ??= const EcadException(
-            Msg.thisEditWouldBreakAnExistingConnection,
-            code: 'net_split',
-          );
-          break;
-        }
+      bool branch(WireEndpoint ref) =>
+          ref is CornerRef &&
+          ref.portId == 'branch' &&
+          sheet.cornerById(ref.ownerId)?.kind == JunctionKind.tee;
+      // A bend beyond the rail can promote the same branch to a manual wire.
+      final retained = {for (final wire in added) wire.orderedEnds};
+      if (removed.any(
+        (wire) =>
+            wire.isAutomatic &&
+            (branch(wire.from) || branch(wire.to)) &&
+            !retained.contains(wire.orderedEnds),
+      )) {
+        error ??= const EcadException(
+          Msg.thisEditWouldBreakAnExistingConnection,
+          code: 'net_split',
+        );
       }
     }
     final routing = preview.forMove(SheetRouting(sheet), candidate, moved);

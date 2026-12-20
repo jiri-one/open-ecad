@@ -17,6 +17,7 @@ import 'package:open_ecad/editor/wire_hover_overlay.dart';
 import 'package:open_ecad/services/interface_preferences.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../packages/ecad_core/test/junction_scene.dart' as junction;
 import 'wiring_fixtures.dart';
 import 'tooltip_finder.dart';
 
@@ -75,6 +76,32 @@ void main() {
     await tester.tap(find.text(item));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a blocked tee reports the same split before and after release', (
+    tester,
+  ) async {
+    screen(tester);
+    final original = junction.obstructedBranch();
+    final app = editor(original);
+    await tester.pumpWidget(OpenEcadApp(controller: app));
+    app.viewport.reset();
+    await tester.pumpAndSettle();
+    final offset = tester.getTopLeft(find.byType(SchematicCanvas));
+    Offset local(Vec2 p) => offset + app.viewport.worldToLocal(p)!;
+    final drag = await tester.startGesture(local(const Vec2(300, 100)));
+    await drag.moveTo(local(const Vec2(340, 100)));
+    await tester.pump();
+    final problem = find.textContaining(
+      Msg.thisEditWouldBreakAnExistingConnection.render(),
+    );
+    expect(app.project, same(original));
+    expect(problem, findsWidgets);
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(problem, findsWidgets);
+    expect(app.project, same(original));
+    expect(app.canUndo, isFalse);
+  });
 
   testWidgets('a direct hit in a gap selects only the visible wire', (
     tester,

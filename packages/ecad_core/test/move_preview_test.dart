@@ -202,6 +202,19 @@ void main() {
         },
       );
     }
+    test(
+      'a blocked automatic branch reports the split without a replacement',
+      () {
+        final original = junction.obstructedBranch();
+        const positions = {'north': Vec2(340, 100)};
+        final preview = MovePreview(original.pages.single, positions);
+        expect(preview.positions['junction'], const Vec2(340, 240));
+        expect(preview.removed.single.isAutomatic, isTrue);
+        expect(preview.added, isEmpty);
+        rejected(original, positions, 'net_split');
+        expect(preview.problem?.code, 'net_split');
+      },
+    );
     test('a nearer free pin cannot take over a sliding automatic branch', () {
       final s = fixture(manual: true).pages.single;
       final original = s.copyWith(
