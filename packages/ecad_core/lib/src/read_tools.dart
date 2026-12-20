@@ -116,11 +116,8 @@ class ProjectReadTools {
     if (tool == null) {
       throw EcadException(Msg.unknownTool(name), code: 'unknown_tool');
     }
-    final args = tool.input.decode(arguments, Msg.schemaToolInput(tool.name));
-    requireRevision(project, args['baseRevision'] as int?);
-    if (name == 'preview_actions') {
-      return _preview(args);
-    }
+    if (name == 'preview_actions') return previewSteps(arguments).last!;
+    final args = _arguments(tool, arguments);
     int sum(int Function(Sheet) count) =>
         project.pages.fold(0, (total, sheet) => total + count(sheet));
     if (tool.name == 'project_info') {
@@ -395,14 +392,26 @@ class ProjectReadTools {
     return page(QueryPage.fromRows(project, window, rows), (row) => row);
   }
 
-  Json _preview(Map<String, Object> args) {
-    final preview = ActionPreview.run(
+  Map<String, Object> _arguments(Tool tool, Object? arguments) {
+    final args = tool.input.decode(arguments, Msg.schemaToolInput(tool.name));
+    requireRevision(project, args['baseRevision'] as int?);
+    return args;
+  }
+
+  Iterable<Json?> previewSteps(Object? arguments) sync* {
+    final args = _arguments(tools['preview_actions']!, arguments);
+    for (final step in ActionPreview.steps(
       project,
       args['actions'] as List<Map<String, Object>>,
       baseRevision: args['baseRevision'] as int,
       sheetId: args['sheetId'] as String?,
       selected: args['selectedDeviceIds'] as Set<String>? ?? const {},
-    );
+    )) {
+      yield step == null ? null : _previewResult(step);
+    }
+  }
+
+  Json _previewResult(ActionPreview preview) {
     final created = <String>[];
     final affected = <Json>[];
     final introduced = <Json>[], resolved = <Json>[];

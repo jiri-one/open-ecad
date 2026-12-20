@@ -239,6 +239,12 @@ s výchozí revizí. `Spoje` v něm určí síť pomocí ID připojovacího bodu
 Příkaz `Zkus` nebo `Try` přijme objekt JSON pro `preview_actions` se stejnými
 limity 64 KiB na vstupu a 16 KiB na výstupu. Doplní aktivní list a jeho výběr,
 pokud je zadání neurčuje. Při volbě jiného listu se výběr nepřenese.
+Simulace zachová i rozpracovaný návrh a jeho zobrazení. V editoru běží
+na desktopu v samostatném izolátu a na webu předává řízení mezi akcemi
+i jednotlivými fázemi kontroly. Do izolátu se nepřenáší ověřená grafika listů,
+protože žádná povolená akce ji nečte ani neupravuje. Při změně revize během
+výpočtu asistent vrátí `stale_revision`. Chyby včetně neplatného JSON a příliš
+dlouhého příkazu mají stejnou strukturu jako odmítnutí nástrojem.
 Čtení vrací jen text, nevytváří návrh ke schválení a nevstupuje do historie.
 
 Parser funguje bez internetu. Ollama adaptér žádá omezené JSON operace; nevyhodnocuje
@@ -374,8 +380,10 @@ Při odmítnutí má výsledek `valid: false`. Při úspěchu nese `valid: true`
 původní `revision`, výslednou `newRevision`, dočasná `createdIds` a rozdíl
 objektů `affected` včetně změn vodičů. `ProjectFindings.changesSince` dodá
 `introduced`, `resolved` a počet `persisting`. Opakování může vytvořit jiná ID,
-proto se výsledek nestránkuje. Při překročení 256 KiB vrátí MCP chybu
-`limit_exceeded`. Snímek serveru se nemění a MCP nemůže návrh schválit.
+proto se výsledek nestránkuje. Limit 256 KiB se počítá pro `structuredContent`
+v UTF-8. Celá odpověď JSON-RPC zahrnuje i kopii v `content[0].text` a má limit
+1 MiB. Překročení limitu vrátí chybu `limit_exceeded`. Snímek serveru se nemění
+a MCP nemůže návrh schválit.
 
 Projekt smí mít 128 MiB, požadavek 64 KiB a odpověď 1 MiB. Stránka se může
 zkrátit po 256 KiB položek. Fronta pojme osm požadavků včetně zpracovávaného.

@@ -557,7 +557,7 @@ final tools = {
     ),
     Tool(
       'preview_actions',
-      'Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. IDs are provisional. The full result must fit the response budget. No changes are saved.',
+      'Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.',
       required: {'baseRevision': _revision, 'actions': _actions},
       optional: {'sheetId': _lookupId, 'selectedDeviceIds': _selected},
       result: {

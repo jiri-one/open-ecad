@@ -24,7 +24,24 @@ class ActionPlan {
     Set<String> selectedDeviceIds = const {},
     Vec2? insertionPoint,
     ActionPlacement placement = const ActionPlacement(),
-  }) {
+  }) =>
+      steps(
+        actions,
+        project: project,
+        sheetId: sheetId,
+        selectedDeviceIds: selectedDeviceIds,
+        insertionPoint: insertionPoint,
+        placement: placement,
+      ).last!;
+
+  static Iterable<ActionPlan?> steps(
+    List<Map<String, Object>> actions, {
+    required EcadProject project,
+    required String sheetId,
+    Set<String> selectedDeviceIds = const {},
+    Vec2? insertionPoint,
+    ActionPlacement placement = const ActionPlacement(),
+  }) sync* {
     final sheet = project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
     final builder = _CommandBuilder(
       project,
@@ -82,9 +99,10 @@ class ActionPlan {
           code: 'limit_exceeded',
         );
       }
+      yield null;
     }
 
-    return ActionPlan._(
+    yield ActionPlan._(
       List.unmodifiable(actions.map((fields) => fields['op'] as String)),
       List.unmodifiable(builder.commands),
       List.unmodifiable(builder.netChanges),

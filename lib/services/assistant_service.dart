@@ -5,6 +5,7 @@ import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:http/http.dart' as http;
 
+import 'assistant_preview.dart';
 import 'ollama_provider.dart';
 import 'provider_settings.dart';
 import 'schematic_clipboard.dart';
@@ -114,7 +115,18 @@ class AssistantService {
   static const maxPromptLength = 4000;
   static const maxCommands = AssistantActions.maxCommands;
   static const _summaryBytes = 4 * 1024;
-  static const _pageBytes = 16 * 1024;
+  static const _pageBytes = AssistantPreview.maxBytes;
+
+  static final _preview = RegExp(
+    r'^\s*(?:(?:pros[ií]m|please)\s+)?(?:(try|zkus)|(?:read|[cč]ti)\s+preview_actions)(?=\s|$)',
+    caseSensitive: false,
+  );
+  static AssistantPreview? parsePreview(String prompt) {
+    final match = _preview.firstMatch(prompt);
+    return match == null
+        ? null
+        : AssistantPreview(prompt, match.end, useSelection: match[1] != null);
+  }
 
   AssistantProposal propose(
     String prompt, {
@@ -123,14 +135,24 @@ class AssistantService {
     Set<String> selectedDeviceIds = const {},
     Vec2? insertionPoint,
   }) {
+    final preview = parsePreview(prompt);
+    if (preview != null) {
+      final data = preview.run(project, sheetId, selectedDeviceIds);
+      return AssistantProposal(
+        commands: const [],
+        baseRevision: project.revision,
+        supported: data['valid'] == true,
+        code: data['code'] as String?,
+        message: jsonEncode(data),
+      );
+    }
     final request = prompt.trim().replaceFirst(
       RegExp(r'^(?:pros[ií]m|please)\s+', caseSensitive: false),
       '',
     );
     final firstWord = RegExp(r'^\S+').stringMatch(request) ?? '';
     final verb = _normalize(firstWord);
-    final preview = verb == 'try' || verb == 'zkus';
-    final rawRead = preview || verb == 'read' || verb == 'cti';
+    final rawRead = verb == 'read' || verb == 'cti';
     if (rawRead) {
       if (prompt.length > ProjectReadTools.maxRequestBytes ||
           utf8.encode(prompt).length > ProjectReadTools.maxRequestBytes) {
@@ -154,9 +176,6 @@ class AssistantService {
         }.contains(verb)) {
       try {
         final argument = request.substring(firstWord.length).trimLeft();
-        if (preview) {
-          return _tryActions(argument, project, sheetId, selectedDeviceIds);
-        }
         return AssistantProposal(
           commands: const [],
           baseRevision: project.revision,
@@ -305,35 +324,6 @@ class AssistantService {
       selectedDeviceIds: selectedDeviceIds,
       insertionPoint: insertionPoint,
     );
-  }
-
-  static AssistantProposal _tryActions(
-    String argument,
-    EcadProject project,
-    String sheetId,
-    Set<String> selected,
-  ) {
-    const tool = 'preview_actions';
-    final tools = ProjectReadTools(project, maxPageBytes: _pageBytes);
-    try {
-      final args = jsonObject(jsonDecode(argument), Msg.schemaArguments);
-      final data = jsonEncode(
-        tools.call(tool, {
-          'sheetId': sheetId,
-          if ((args['sheetId'] ?? sheetId) == sheetId)
-            'selectedDeviceIds': selected.toList(),
-          ...args,
-        }),
-      );
-      return AssistantProposal(
-        commands: const [],
-        baseRevision: project.revision,
-        renderMessage: () => data,
-      );
-    } on EcadException catch (error) {
-      final data = jsonEncode(tools.failure(tool, error));
-      return _localError(project, () => data, code: error.code);
-    }
   }
 
   static LocalizedText _read(

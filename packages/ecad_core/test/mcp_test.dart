@@ -297,6 +297,9 @@ void main() {
         'preview_actions',
       ]);
       final preview = descriptors.last;
+      expect(preview['description'], contains('structuredContent'));
+      expect(preview['description'], contains('256 KiB'));
+      expect(preview['description'], contains('1 MiB'));
       final input = preview['inputSchema'];
       expect(input['required'], ['baseRevision', 'actions']);
       final actionsInput = input['properties']['actions'];
@@ -685,6 +688,49 @@ void main() {
       await other.close();
     },
   );
+
+  test('duplicate_selected keeps both lead limits on a translated wire', () {
+    final original = wiredPoles();
+    final sheet = original.pages.single;
+    final wire = sheet.wires.first.copyWith(fromLeadLimit: 0, toLeadLimit: 1);
+    final source = sheet.copyWith(wires: [wire, ...sheet.wires.skip(1)]);
+    final project = original.copyWith(pages: [source]);
+    final plan = ActionPlan.build(
+      AssistantActions.decodeBatch([
+        {'op': 'duplicate_selected'},
+      ]),
+      project: project,
+      sheetId: source.id,
+      selectedDeviceIds: {wire.from.ownerId, wire.to.ownerId},
+    );
+    final copy = plan.commands.whereType<AddWire>().single.wire;
+    expect((copy.fromLeadLimit, copy.toLeadLimit), (0, 1));
+    expect(copy.waypoints.first.x, greaterThan(wire.waypoints.first.x));
+    expect(copy.from.ownerId, isNot(wire.from.ownerId));
+    expect(copy.to.ownerId, isNot(wire.to.ownerId));
+    ProjectEngine(project).execute(plan.commands);
+  });
+
+  test('preview_actions omits changed instances with equal content', () async {
+    final client = await start();
+    for (final labels in [
+      ['-K1'],
+      ['-K2', '-K1'],
+    ]) {
+      final result = await client.call('preview_actions', {
+        'baseRevision': 7,
+        'selectedDeviceIds': ['dev_coil'],
+        'actions': [
+          for (final label in labels)
+            {'op': 'rename_selected', 'designation': label},
+        ],
+      });
+      expect(result['valid'], isTrue);
+      expect(result['affected'], isEmpty);
+      expect(result['createdIds'], isEmpty);
+    }
+    await client.close();
+  });
 
   test(
     'preview_actions includes implicit wire changes and provisional IDs',

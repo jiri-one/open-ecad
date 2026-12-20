@@ -196,7 +196,8 @@ Vec2? _freeOffset(
   double? rightOf,
 }) {
   final paper = _content(project, sheet);
-  final bounds = _areas(source).reduce(
+  final areas = _areas(source).toList();
+  final bounds = areas.reduce(
     (a, b) => RouteBox(
       math.min(a.left, b.left),
       math.min(a.top, b.top),
@@ -229,7 +230,10 @@ Vec2? _freeOffset(
       for (final wire in AutoConnect.wires(s)) (wire.id, wire.from, wire.to),
   };
   double advance(Vec2 offset) {
-    final dx = _advance(occupied, box, offset);
+    var dx = 0.0;
+    for (final area in areas) {
+      dx = math.max(dx, _advance(occupied, area, offset));
+    }
     if (dx > 0) return dx;
     // A geometrically free position can still change automatic connections.
     final added = _add(source, offset);

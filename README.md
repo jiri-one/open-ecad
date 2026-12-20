@@ -146,7 +146,7 @@ For revision 7, try
 `Try {"baseRevision":7,"actions":[{"op":"insert_device","kind":"fuse"}]}`.
 This uses `preview_actions` with the active sheet and selected devices as
 defaults. The command accepts 64 KiB and returns up to 16 KiB of JSON.
-The drawing and undo history stay unchanged.
+The drawing, undo history and any proposal awaiting approval stay unchanged.
 
 `Insert` also accepts a symbol key or a catalogue name in either language,
 with or without accents.
@@ -242,8 +242,10 @@ On success, `valid` is true. `revision` identifies the original snapshot,
 lists created, updated and deleted objects. `introduced` and `resolved` use the
 same format as `list_findings`, and `persisting` counts remaining findings
 from the original snapshot. A rejection returns `valid: false`, a `code`
-such as `stale_revision` and a localised `message`. The complete preview must
-fit in 256 KiB. Reduce the batch or selection on `limit_exceeded`.
+such as `stale_revision` and a localised `message`. The UTF-8 encoded
+`structuredContent` must fit in 256 KiB. The full JSON-RPC response,
+including its text copy, is limited to 1 MiB. Reduce the batch or selection
+on `limit_exceeded`.
 
 Use `validate` alone to keep the same revision. A snapshot has no history
 for `undo` or `redo`. Placement uses drawing geometry. The editor also

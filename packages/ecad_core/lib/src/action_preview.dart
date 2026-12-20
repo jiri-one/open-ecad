@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
 import 'action_plan.dart';
 import 'autoconnect.dart';
 import 'engine.dart';
@@ -15,14 +17,15 @@ class ActionPreview {
   final FindingDelta delta;
   final Iterable<AffectedObject> affected;
 
-  factory ActionPreview.run(
+  static Iterable<ActionPreview?> steps(
     EcadProject project,
     List<Map<String, Object>> actions, {
     required int baseRevision,
     required String? sheetId,
     required Set<String> selected,
-  }) {
+  }) sync* {
     final engine = ProjectEngine(project);
+    yield null;
     final sheet =
         sheetId == null
             ? project.pages.first
@@ -35,12 +38,19 @@ class ActionPreview {
         }
       }
     }
-    final plan = ActionPlan.build(
+    late ActionPlan plan;
+    for (final step in ActionPlan.steps(
       actions,
       project: project,
       sheetId: sheet.id,
       selectedDeviceIds: selected,
-    );
+    )) {
+      if (step == null) {
+        yield null;
+      } else {
+        plan = step;
+      }
+    }
     if (plan.standalone == 'undo' || plan.standalone == 'redo') {
       throw const EcadException(
         Msg.historyUnavailable,
@@ -49,12 +59,15 @@ class ActionPreview {
     }
     if (plan.commands.isNotEmpty) {
       engine.execute(plan.commands, expectedRevision: baseRevision);
+      yield null;
     }
     final next = engine.project;
     final before = ProjectFindings(project);
+    yield null;
     final after = identical(project, next) ? before : ProjectFindings(next);
     try {
-      return ActionPreview._(
+      yield null;
+      yield ActionPreview._(
         sheet.id,
         next.revision,
         after.changesSince(before),
@@ -115,6 +128,12 @@ Iterable<AffectedObject> _changes(
   for (final entry in objects(after).entries) {
     final previous = old.remove(entry.key);
     if (previous == entry.value) continue;
+    if (previous != null &&
+        previous.type == entry.value.type &&
+        previous.type != 'automaticWire' &&
+        jsonEncode(previous.value) == jsonEncode(entry.value.value)) {
+      continue;
+    }
     yield (
       id: entry.key,
       type: entry.value.type,

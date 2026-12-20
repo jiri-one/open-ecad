@@ -146,7 +146,7 @@ Pro revizi 7 zadejte
 `Zkus {"baseRevision":7,"actions":[{"op":"insert_device","kind":"fuse"}]}`.
 Příkaz volá `preview_actions` a ve výchozím stavu použije aktivní list
 a vybrané přístroje. Přijímá až 64 KiB a vrací nejvýše 16 KiB ve formátu JSON.
-Výkres i historie úprav zůstanou beze změny.
+Výkres, historie úprav i návrh čekající na schválení zůstanou beze změny.
 
 Příkaz `Vlož` přijímá i klíč značky nebo název z knihovny v obou jazycích,
 s diakritikou i bez ní.
@@ -246,8 +246,9 @@ Při úspěchu je `valid` pravdivé. Hodnota `revision` označuje původní sní
 `introduced` a odstraněné závady `resolved` mají stejný formát jako
 `list_findings`. Počet přetrvávajících závad udává `persisting`. Při odmítnutí
 dostanete `valid: false`, kód `code` (například `stale_revision`) a přeloženou
-zprávu `message`. Celý náhled se musí vejít do 256 KiB. Při chybě
-`limit_exceeded` zmenšete dávku nebo výběr.
+zprávu `message`. Část `structuredContent` v kódování UTF-8 se musí vejít
+do 256 KiB. Celá odpověď JSON-RPC včetně textové kopie má limit 1 MiB.
+Při chybě `limit_exceeded` zmenšete dávku nebo výběr.
 
 Samostatná akce `validate` zachová revizi. Snímek nemá historii pro akce
 `undo` a `redo`. Umístění vychází z geometrie výkresu. Editor navíc měří text,
