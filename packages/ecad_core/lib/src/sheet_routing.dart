@@ -9,6 +9,7 @@ import 'model.dart';
 import 'routing.dart';
 import 'wire_insertion.dart';
 
+part 'body_regions.dart';
 part 'grid_routing.dart';
 part 'move_region.dart';
 part 'route_obstacles.dart';
@@ -264,8 +265,6 @@ class SheetRouting {
             WireRoute._([ports[wire.from]!.point, ports[wire.to]!.point], null),
       );
     }
-    // A detour must not occupy the exit of a later, already clear wire.
-    final pending = <(_Corridor, WireRoute)>[];
     for (final wire in _sheet.wires) {
       final start = ports[wire.from];
       final end = ports[wire.to] ?? (wire.id == '@preview' ? _pointer : null);
@@ -290,20 +289,13 @@ class SheetRouting {
       _trials[wire] = (corridor: corridor, simple: simple);
       if (!identical(trial?.simple, simple))
         changes?.region?.check(corridor.tested);
-      if (simple.conflict != null) {
-        if (trial != null && trial.simple.conflict == null)
-          changes!.changed(changes.routes[wire]);
-        pending.add((corridor, simple));
-      } else {
-        // A retraced wire still owns its track before any later bend.
-        yield reserve(
-          wire,
-          simple.selfOverlap == null ? simple : _repair(corridor, simple),
-        );
-      }
-    }
-    for (final (corridor, simple) in pending) {
-      yield reserve(corridor.wire, _repair(corridor, simple));
+      // Later wires cannot displace an earlier detour or its mandatory anchors.
+      yield reserve(
+        wire,
+        simple.conflict == null && simple.selfOverlap == null
+            ? simple
+            : _repair(corridor, simple),
+      );
     }
   }
 
@@ -349,12 +341,36 @@ class SheetRouting {
         changes: _Changes(SheetRouting(input), const {}, preview._region),
         pointer: pointerPin,
       );
-      return routing.route(wire);
+      final result = routing.route(wire);
+      if (!preview.unverified || result.unverified) return result;
+      // A provisional earlier route can change the last wire even if it is straight.
+      return WireRoute._(
+        result.points,
+        result._obstruction,
+        missedWaypoint: result.missedWaypoint,
+        unverified: true,
+        selfOverlap: result.selfOverlap,
+      );
     }
 
     final start = source.ports[from], end = pointerPin ?? source.ports[to];
     if (start == null || end == null) return const WireRoute._([], null);
     if (source._moveIndex case final index?) {
+      // Only replacing an automatic connection can affect the earlier wires.
+      if (!index.automaticEnds.contains(from) &&
+          !index.automaticEnds.contains(to)) {
+        final corridor = _Corridor(source._obstacles, wire, start, end);
+        final simple = source._verify(
+          corridor,
+          WireRouter.route(start, end, wire.waypoints),
+        );
+        if (simple.conflict == null && simple.selfOverlap == null)
+          return simple;
+        return source._search(
+          _GridRouter(corridor, preview._budget, sheet),
+          simple,
+        );
+      }
       final region = _MoveRegion(index);
       preview._region = region;
       var local = region.connection(wire, start, end);
@@ -370,7 +386,6 @@ class SheetRouting {
 
   WireRoute route(Wire wire) {
     if (_routes[wire] case final cached?) return cached;
-    // A clear wire never has to wait for unrelated detours.
     while (_steps.moveNext()) {
       final (planned, route) = _steps.current;
       _routes[planned] = route;
@@ -433,7 +448,7 @@ class SheetRouting {
     for (final path in grid.routes(bodies)) {
       final result = _verify(corridor, path);
       if (result.conflict != null) continue;
-      if (grid.incompleteRepair && _previewBudget != null) {
+      if (grid.incompleteRepair && budget.preview) {
         budget.truncated = true;
         return WireRoute._(path, null, unverified: true);
       }
@@ -442,7 +457,7 @@ class SheetRouting {
       return result;
     }
     if (budget.remaining <= 0) {
-      if (_previewBudget == null) {
+      if (!budget.preview) {
         return simple.conflict == null
             ? simple
             : WireRoute._(const [], simple.conflict, unverified: true);

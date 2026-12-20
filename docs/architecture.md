@@ -61,17 +61,26 @@ nebo na rameno rohu. Přejmenování vývodu ani posun značky spoj neodpojí.
 Pokračovací značky spojuje explicitní vazba. Shodný text sám o sobě
 elektrické spojení nevytváří.
 
-`SheetRouting` nejprve rezervuje přímé automatické spoje a průchodné
-ortogonální trasy z `WireRouter`. Pro ostatní vodiče v pořadí na listu
-hledá A* na rastru 10 cestu po úsecích mezi zadanými body. Stav tvoří
+`SheetRouting` nejprve rezervuje přímé automatické spoje. Ruční vodiče
+zpracuje v pořadí na listu. U každého ověří průběh z `WireRouter`,
+případně vyhledá obchvat a opraví překrytí vlastní stopy. Další vodič
+přijde na řadu až po rezervaci předchozího. Pozdější přímá trasa tak
+nemůže obsadit kotvu dřívějšího obchvatu. A* na rastru 10 vyhledává
+cestu po úsecích mezi zadanými body. Stav tvoří
 poloha a směr příjezdu. Při stejné ceně za délku, ohyby a křížení má
 přednost příjezd ke kotvě bez otočky proti směru dalšího úseku. Mezi
 kotvami na jedné vodorovné nebo svislé ose pak rozhoduje kratší část
 trasy mimo jejich přímou spojnici.
-Hledání postupně rozšiřuje okolí každého úseku až na celý list.
-Když samotný rastr nestačí, umožní otočení také na souřadnicích obrysů
-těles a konců úseku. Kotva v ohybu cizího vodiče je neprůchodná ze všech
-směrů.
+Překrývající se tělesa mohou prostor uzavřít. Pro jeden snímek listu
+se volné intervaly na svislých hranách a v pásech mezi nimi propojí do
+souvislých oblastí. Společný obrys zůstane průchozí. Konce úseku v různých
+oblastech prokazují neprůchodnost i při zanedbání vývodů a vodičů.
+Uvnitř stejné oblasti musí cestu dál ověřit vyhledávání.
+
+Při rozšíření okolí úseku A* naváže na dosažené okraje a zachová ceny
+dosavadních cest. Nové souřadnice obrysů těles a konců úseku mohou
+zpřístupnit další odbočení i uvnitř prohledané části. Kotva na cizím ohybu
+nebo na křížení dvou obsazených os je neprůchodná ze všech směrů.
 Výjezd mimo rastr míří po ose vývodu k nejbližší čáře rastru. Při kolizi
 se zkusí opačná strana a postupně i vzdálenější čáry na obou koncích.
 Neověřená ani kolizní trasa neblokuje ostatní vodiče. Výpočet postupuje
@@ -342,7 +351,10 @@ Puštění na křížení se odmítne i při přesunu skupiny.
 Kontrola křížení a kreslení sdílejí rozpočet 1 200 kroků A* na snímek.
 Čerpají ho jen vodiče dotčené přesunem, novým spojením nebo návaznou
 změnou trasy.
-Vzdálený nedotčený vodič z něj nikdy nečerpá. Výchozí trasy se proto
+Vzdálený nedotčený vodič z něj nikdy nečerpá. Nový ruční spoj se ověřuje
+přímo proti rezervovaným úsekům. Pokud nahrazuje automatický spoj, jeho
+uvolněná stopa může změnit i dřívější obchvat. V takovém případě se použije
+stejný index závislostí jako při přesunu. Výchozí trasy se proto
 připraví jednou mimo rozpočet náhledu i při volání jádra bez plátna.
 Náhled dává přednost cílům mezi konci více vodičů. Při shodě rozhodne ID
 rohu. Mezi dvěma kontrolami se mění jen poloha předchozího a právě

@@ -107,6 +107,7 @@ class _Index<T> {
 
 class _Obstacles {
   final bodies = _Index<String>();
+  late final regions = _BodyRegions(bodies);
   final pins = _Index<WireEndpoint>();
   final runs = _Index<Wire>();
 
@@ -166,12 +167,17 @@ class _Corridor {
     }
   }
 
-  bool foreignBendAt(Vec2 p) {
+  bool blockedAnchor(Vec2 p) {
+    bool? vertical;
     for (final (run, other) in obstacles.runs.near(_bounds(p, p))) {
-      if ((p.distanceSquaredTo(run.first) <= _eps * _eps ||
-              p.distanceSquaredTo(run.last) <= _eps * _eps) &&
-          !_sharedExit(other, p, p))
+      if (_sharedExit(other, p, p)) continue;
+      if (p.distanceSquaredTo(run.first) <= _eps * _eps ||
+          p.distanceSquaredTo(run.last) <= _eps * _eps)
         return true;
+      // At the intersection of two occupied axes every approach would share a track.
+      final axis = run.right - run.left < _eps;
+      if (vertical != null && axis != vertical) return true;
+      vertical = axis;
     }
     return false;
   }

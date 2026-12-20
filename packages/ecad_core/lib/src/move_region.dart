@@ -66,6 +66,9 @@ class _Rows {
 class _MoveIndex {
   _MoveIndex(this.plan) {
     all = {for (final w in AutoConnect.wires(sheet)) w.id: w};
+    automaticEnds = {
+      for (final w in plan._automatic) ...[w.from, w.to],
+    };
     devices = {for (final (i, d) in sheet.devices.indexed) d.id: i};
     markers = {for (final (i, m) in sheet.continuations.indexed) m.id: i};
     corners = {for (final (i, c) in sheet.corners.indexed) c.id: i};
@@ -85,7 +88,7 @@ class _MoveIndex {
         }
       }
       bounds[w] = box;
-      paths.add(box, w);
+      dependencies.add(box, w);
     }
     for (final entry in plan.ports.entries) {
       final pin = entry.value;
@@ -113,11 +116,12 @@ class _MoveIndex {
   Sheet get sheet => plan._sheet;
   late final Map<String, Wire> all;
   late final Map<String, int> devices, markers, corners, graphics;
+  late final Set<WireEndpoint> automaticEnds;
   final order = <Wire, int>{};
   final attached = <String, List<Wire>>{};
   final pins = <String, List<WireEndpoint>>{};
   final busy = <WireEndpoint>{};
-  final paths = _Index<Wire>();
+  final dependencies = _Index<Wire>();
   final bounds = <Wire, RouteBox>{};
   final lanes = _Index<_Axis>();
   final lines = <_Axis, _Lane>{};
@@ -189,7 +193,7 @@ class _MoveRegion {
     for (final (_, pin) in obstacles.pins.near(area)) {
       _owner(pin.ownerId);
     }
-    for (final (_, wire) in index.paths.near(area)) {
+    for (final (_, wire) in index.dependencies.near(area)) {
       _wire(wire);
     }
     for (final (_, axis) in index.lanes.near(area)) {
@@ -241,7 +245,9 @@ class _MoveRegion {
     final changed = changedCorners(original, moved._sheet);
     if (changed.length == 1) {
       final c = changed.single;
-      for (final (_, w) in index.paths.near(_bounds(c.position, c.position))) {
+      for (final (_, w) in index.dependencies.near(
+        _bounds(c.position, c.position),
+      )) {
         _extend(index.plan.ports[w.from]!);
         _extend(index.plan.ports[w.to]!);
       }

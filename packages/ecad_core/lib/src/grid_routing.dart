@@ -2,12 +2,13 @@
 part of 'sheet_routing.dart';
 
 class _Budget {
-  _Budget(this.remaining);
+  _Budget(this.remaining, {this.preview = true});
+  final bool preview;
   factory _Budget.forSheet(Sheet sheet) {
     // Each grid point can be reached from four directions.
     final columns = (sheet.width / _GridRouter._grid).ceil() + 1;
     final rows = (sheet.height / _GridRouter._grid).ceil() + 1;
-    return _Budget(4 * columns * rows);
+    return _Budget(4 * columns * rows, preview: false);
   }
   int remaining;
   bool truncated = false;
@@ -124,7 +125,7 @@ class _GridRouter {
   final _Budget budget;
   int _repairs = 3;
   bool incompleteRepair = false;
-  bool _clipped = false;
+  bool _separated = false;
   static const _grid = 10.0;
   static const _margins = [40.0, 120.0, 320.0, 640.0];
   static const _maxLead = 640.0;
@@ -182,6 +183,8 @@ class _GridRouter {
         if (budget.remaining <= 0) return;
         budget.remaining--;
         final path = _join(start, end);
+        // All legal exits of one terminal belong to the same free region.
+        if (_separated) return;
         if (path != null) yield path;
       }
     }
@@ -202,6 +205,12 @@ class _GridRouter {
         return null;
       }
       if (p == previous) continue;
+      if (corridor.obstacles.regions.separatingWall(previous, p)
+          case final wall?) {
+        corridor.include(wall);
+        _separated = true;
+        return null;
+      }
       RouteBox? line;
       // Leads can already contain the first or last manual anchor.
       if (i > 0 && i < via.length && i <= last) {
@@ -372,57 +381,9 @@ class _GridRouter {
       span.right + margin,
       span.bottom + margin,
     );
-    List<Vec2>? search(RouteBox area, {bool refine = true}) => _search(
-      previous.last,
-      leg,
-      _heading(previous),
-      exit,
-      onward,
-      fixed,
-      area,
-      refine,
-    );
-    final initial = search(window(_margins.first), refine: false);
-    if (initial != null || budget.remaining <= 0) return initial;
-    if (corridor.foreignBendAt(leg.to)) return null;
-    for (final margin in _margins) {
-      final result = search(window(margin));
-      if (result != null || budget.remaining <= 0 || !_clipped) return result;
-    }
-    final page = sheet;
-    if (page == null) {
-      // A local preview has not indexed anything beyond the largest window.
-      budget.remaining = 0;
-      return null;
-    }
-    final sheetBounds = RouteBox(
-      -_grid,
-      -_grid,
-      page.width + _grid,
-      page.height + _grid,
-    );
-    final area = window(_margins.last);
-    if (area.left <= sheetBounds.left &&
-        area.top <= sheetBounds.top &&
-        area.right >= sheetBounds.right &&
-        area.bottom >= sheetBounds.bottom)
-      return null;
-    return search(_union(area, sheetBounds));
-  }
-
-  List<Vec2>? _search(
-    Vec2 from,
-    _Leg leg,
-    Vec2 heading,
-    Vec2 exit,
-    Vec2 onward,
-    _Index<Null>? fixed,
-    RouteBox area,
-    bool refine,
-  ) {
-    _clipped = false;
+    final from = previous.last;
+    final heading = _heading(previous);
     final to = leg.to;
-    final lines = refine ? _GridLines(corridor, area, from, to) : null;
     double estimate(Vec2 p, Vec2 incoming) {
       final dx = to.x - p.x, dy = to.y - p.y;
       if (dx == 0 && dy == 0) return 0;
@@ -452,20 +413,18 @@ class _GridRouter {
     );
     final best = {(from, heading): initial};
     frontier.add(initial);
-    while (frontier.isNotEmpty && budget.remaining > 0) {
-      final current = frontier.first;
-      frontier.remove(current);
+    final rim = <_Step>{};
+    var area = window(_margins.first);
+    _GridLines? lines;
+    void expand(_Step current) {
       final p = current.point;
       final previous = current.direction;
-      if (current != best[(p, previous)]) continue;
-      budget.remaining--;
-      if (p == to) return current.path();
       for (final next in _neighbours(p, to, lines)) {
         if (next.x < area.left ||
             next.x > area.right ||
             next.y < area.top ||
             next.y > area.bottom) {
-          _clipped = true;
+          rim.add(current);
           continue;
         }
         final direction = WireRouter.direction(p, next);
@@ -509,6 +468,56 @@ class _GridRouter {
         );
         best[key] = step;
         frontier.add(step);
+      }
+    }
+
+    var margin = 0;
+    while (budget.remaining > 0) {
+      while (frontier.isNotEmpty && budget.remaining > 0) {
+        final current = frontier.first;
+        frontier.remove(current);
+        if (current != best[(current.point, current.direction)]) continue;
+        budget.remaining--;
+        if (current.point == to) return current.path();
+        expand(current);
+      }
+      if (budget.remaining == 0 || margin > 0 && rim.isEmpty) return null;
+      if (margin == 0 && corridor.blockedAnchor(to)) return null;
+      if (margin < _margins.length) {
+        area = window(_margins[margin]);
+      } else if (margin == _margins.length) {
+        final page = sheet;
+        if (page == null) {
+          // A local preview has no obstacles outside its last window.
+          budget.remaining = 0;
+          return null;
+        }
+        final pageBox = RouteBox(
+          -_grid,
+          -_grid,
+          page.width + _grid,
+          page.height + _grid,
+        );
+        if (area.left <= pageBox.left &&
+            area.top <= pageBox.top &&
+            area.right >= pageBox.right &&
+            area.bottom >= pageBox.bottom)
+          return null;
+        area = _union(area, pageBox);
+      } else {
+        return null;
+      }
+      margin++;
+      final previousLines = lines;
+      lines = _GridLines(corridor, area, from, to);
+      // A new outline can add an edge inside the previous window.
+      final refined =
+          lines._xs.length != (previousLines?._xs.length ?? 0) ||
+          lines._ys.length != (previousLines?._ys.length ?? 0);
+      final resume = (refined ? best.values : rim).toList();
+      rim.clear();
+      for (final step in resume) {
+        if (step == best[(step.point, step.direction)]) expand(step);
       }
     }
     return null;

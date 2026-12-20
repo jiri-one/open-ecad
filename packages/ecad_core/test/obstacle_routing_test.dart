@@ -425,7 +425,7 @@ void main() {
     },
   );
 
-  test('a detour leaves a later clear track undisturbed', () {
+  test('the first manual track owns its lane in either order', () {
     final s = sheet(
       [
         ...row(),
@@ -436,8 +436,11 @@ void main() {
       wires: [horizontal, vertical],
     );
     final path = checked(s, horizontal);
-    expect(path.any((p) => p.y > 200), isTrue);
-    expect(checked(s, vertical), const [Vec2(60, 190), Vec2(540, 190)]);
+    expect(path.any((p) => p.y < 200), isTrue);
+    expect(checked(s, vertical).length, greaterThan(2));
+    final reversed = s.copyWith(wires: [vertical, horizontal]);
+    expect(checked(reversed, horizontal).any((p) => p.y > 200), isTrue);
+    expect(checked(reversed, vertical), const [Vec2(60, 190), Vec2(540, 190)]);
   });
 
   test('a failed wire does not reserve its diagnostic path', () {
@@ -628,7 +631,7 @@ void main() {
     }
   });
 
-  test('a new crossing lets an existing off-grid wire extend its exit', () {
+  test('a crossing can only extend an off-grid exit later in the order', () {
     for (final old in [horizontal, horizontal.copyWith(from: b, to: a)]) {
       final s = sheet(
         [
@@ -646,10 +649,14 @@ void main() {
       final path = checked(after, old);
       final crossing = checked(after, after.wires.last);
       const point = Vec2(120, 206);
-      expect(passes(crossing, point), isTrue);
-      expect(passes(path, point), isTrue);
-      expect(path, isNot(contains(point)));
-      expect(passes(path, const Vec2(130, 206)), isTrue);
+      expect(path, checked(s, old));
+      expect(passes(crossing, point), isFalse);
+      final reversed = after.copyWith(wires: after.wires.reversed.toList());
+      final extended = checked(reversed, old);
+      expect(passes(checked(reversed, reversed.wires.first), point), isTrue);
+      expect(passes(extended, point), isTrue);
+      expect(extended, isNot(contains(point)));
+      expect(passes(extended, const Vec2(130, 206)), isTrue);
       expect(
         validateProject(engine.project).where((d) => d.code == 'no_route'),
         isEmpty,
@@ -686,7 +693,7 @@ void main() {
     },
   );
 
-  test('asking for a clear wire spends no budget on unrelated detours', () {
+  test('a clear first wire spends no budget on a later detour', () {
     final s = sheet(
       [
         ...row(),
@@ -694,7 +701,7 @@ void main() {
         block('c', const Vec2(100, 400), PortSide.right),
         block('d', const Vec2(500, 400), PortSide.left),
       ],
-      wires: [horizontal, vertical],
+      wires: [vertical, horizontal],
     );
     final preview = RoutingPreview(limit: 1);
     final routing = preview.forSheet(s);
@@ -705,6 +712,11 @@ void main() {
     expect(preview.unverified, isFalse);
     expect(routing.route(horizontal).unverified, isTrue);
     expect(preview.unverified, isTrue);
+    final reversed = RoutingPreview(limit: 1);
+    final second = reversed.forSheet(s.copyWith(wires: [horizontal, vertical]));
+    expect(second.route(vertical).points, routing.route(vertical).points);
+    expect(reversed.unverified, isTrue);
+    expect(second.route(horizontal).unverified, isTrue);
   });
 
   test('an exhausted preview cannot contaminate the final plan', () {
