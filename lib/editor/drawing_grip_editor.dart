@@ -71,17 +71,20 @@ Future<DrawingElement?> editDrawingGrip(
       if (!DrawingGeometry.validArc(center, points[1], points[2])) {
         throw LocalizedFormatException(() => l10n.drawingArcDirection);
       }
-      if (points[1] == geometry.points[1] && points[2] == geometry.points[2])
+      if (points[1] == geometry.points[1] && points[2] == geometry.points[2]) {
         return element;
+      }
       return element.reshaped(geometry.copyWith(points: points));
     }
     if (grip != null) {
-      if (grip.kind == GripKind.turn)
+      if (grip.kind == GripKind.turn) {
         return element.turned(number('rotation', element.rotation));
+      }
       if (grip.kind == GripKind.radius) {
         final radius = number('radius', offset(1).length);
-        if (radius <= 0)
+        if (radius <= 0) {
           throw LocalizedFormatException(() => l10n.drawingPositiveSize);
+        }
         if (radius == offset(1).length) return element;
         return element.pullGrip(
           grip,
@@ -100,8 +103,9 @@ Future<DrawingElement?> editDrawingGrip(
       changed = true;
     }
     if (!changed) return element;
-    if (points.every((p) => p == points.first))
+    if (points.every((p) => p == points.first)) {
       throw LocalizedFormatException(() => l10n.drawingPositiveSize);
+    }
     return element.reshaped(geometry.copyWith(points: points));
   }
 

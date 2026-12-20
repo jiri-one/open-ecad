@@ -2044,15 +2044,17 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     final original = widget.sheet.graphicById(id);
     if (!_canInteract ||
         original == null ||
-        !widget.sheet.canEditLayer(original.layerId))
+        !widget.sheet.canEditLayer(original.layerId)) {
       return;
+    }
     final changed = await editDrawingGrip(context, original, grip: grip);
     if (!mounted ||
         scene != _scene ||
         !_canInteract ||
         changed == null ||
-        identical(original, changed))
+        identical(original, changed)) {
       return;
+    }
     widget.onUpdateGraphic?.call(original, changed);
   }
 
@@ -3019,8 +3021,9 @@ class _SchematicPainter extends CustomPainter {
       final visual = scene.graphics[id];
       if (visual == null ||
           !previewPositions.containsKey(id) &&
-              !area.overlaps(visual.searchBounds))
+              !area.overlaps(visual.searchBounds)) {
         continue;
+      }
       final preview = previewPositions[id] ?? visual.element.position;
       final delta = _offset(preview) - _offset(visual.element.position);
       final box = visual.inkBounds.shift(delta).inflate(3 / zoom);

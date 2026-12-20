@@ -2,6 +2,7 @@
 import 'dart:ui';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 
 import 'drawing_graphics.dart';
 import 'schematic_selection.dart';
@@ -15,7 +16,8 @@ class DrawingScene {
   final _index = SpatialIndex<String>();
   Rect? _area;
   List<String> _visible = const [];
-  Picture? _picture;
+  Set<String> _moving = const {};
+  final _runs = <({Picture? picture, String? moving})>[];
   (Color, Color, bool, double, String?)? _style;
 
   void update(Sheet sheet) {
@@ -87,28 +89,51 @@ class DrawingScene {
       }
     }
 
-    final moving = positions.keys.where(graphics.containsKey);
-    if (moving.isNotEmpty) {
-      // Moving objects keep their position in the layer stack.
-      draw(canvas, {..._visible, ...moving}.toList()..sort(_compare));
-      return;
-    }
+    final moving =
+        positions.isEmpty
+            ? const <String>{}
+            : positions.keys.where(graphics.containsKey).toSet();
     final style = (ink, paper, highContrast, scale, hidden);
-    if (_picture == null || _style != style) {
+    if (_style != style || !setEquals(_moving, moving)) {
       invalidatePicture();
-      final recorder = PictureRecorder();
-      draw(Canvas(recorder, area), _visible);
-      _picture = recorder.endRecording();
       _style = style;
+      _moving = moving;
+      final order =
+          moving.isEmpty
+              ? _visible
+              : ({..._visible, ...moving}.toList()..sort(_compare));
+      // Retain the spans between moving objects to preserve their stacking order.
+      var start = 0;
+      for (var i = 0; i <= order.length; i++) {
+        if (i < order.length && !moving.contains(order[i])) continue;
+        Picture? picture;
+        if (i > start) {
+          final recorder = PictureRecorder();
+          draw(Canvas(recorder, area), order.getRange(start, i));
+          picture = recorder.endRecording();
+        }
+        _runs.add((
+          picture: picture,
+          moving: i < order.length ? order[i] : null,
+        ));
+        start = i + 1;
+      }
     }
-    canvas.drawPicture(_picture!);
+    for (final run in _runs) {
+      if (run.picture case final picture?) canvas.drawPicture(picture);
+      if (run.moving case final id?) draw(canvas, [id]);
+    }
   }
 
   int _compare(String a, String b) => _order[a]!.compareTo(_order[b]!);
 
   void invalidatePicture() {
-    _picture?.dispose();
-    _picture = null;
+    for (final run in _runs) {
+      run.picture?.dispose();
+    }
+    _runs.clear();
+    _style = null;
+    _moving = const {};
   }
 
   void dispose() {

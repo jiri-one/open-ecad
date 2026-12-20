@@ -210,6 +210,7 @@ void main() {
     await enter(l10n.graphicOpacity, '0.8');
     final button = find.text(l10n.applyProperties);
     await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(app.undoHistory, hasLength(2));
