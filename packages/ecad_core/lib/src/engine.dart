@@ -202,6 +202,7 @@ class _Draft {
   late final _links = _Items(_project.continuationLinks, (v) => v.id);
   late final _strips = _Items(_project.terminalStrips, (v) => v.id);
   late final _layouts = _Items(_project.mountingLayouts, (v) => v.id);
+  late final _sheetTemplates = _Items(_project.sheetTemplates, (v) => v.id);
   late final _frameTemplates = _Items(_project.frameTemplates, (v) => v.id);
   String? _documentLanguage;
   String? _continuationFormat;
@@ -223,6 +224,7 @@ class _Draft {
     name: _name,
     sections: _sections,
     pageSeparator: _pageSeparator,
+    sheetTemplates: _sheetTemplates.toList(),
     frameTemplates: _frameTemplates.toList(),
     defaultFrame: _defaultFrame,
     documentLanguage: _documentLanguage,
@@ -251,6 +253,10 @@ class _Draft {
 
   void apply(EcadCommand command) {
     switch (command) {
+      case AddSheetTemplate():
+        _add(_sheetTemplates, command.template, command.template.id);
+      case DeleteSheetTemplate():
+        _remove(_sheetTemplates, command.templateId);
       case AddFrameTemplate():
         _add(_frameTemplates, command.template, command.template.id);
       case UpdateFrameTemplate():

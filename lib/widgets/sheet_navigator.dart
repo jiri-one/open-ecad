@@ -17,6 +17,7 @@ import 'sheet_context_menu.dart';
 import 'sheet_organization.dart';
 import 'sheet_filter.dart';
 import 'sheet_types.dart';
+import 'templates.dart';
 import 'structure_tree.dart';
 
 String _sheetTitle(Sheet sheet) =>
@@ -193,6 +194,8 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                 if (!(menuGuard?.current ?? false)) return;
                 if (action == 'order') {
                   doc.showDocumentOrder(!doc.documentOrder);
+                } else if (action == 'templates') {
+                  sheetTemplatesDialog(context, doc, widget.workspace);
                 } else if (action == 'section') {
                   editSection(context, doc);
                 } else if (action == 'numbering') {
@@ -212,6 +215,10 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                             ? l10n.sheetStructureOrder
                             : l10n.sheetOrder,
                       ),
+                    ),
+                    PopupMenuItem(
+                      value: 'templates',
+                      child: Text(l10n.sheetTemplates),
                     ),
                     PopupMenuItem(
                       value: 'section',

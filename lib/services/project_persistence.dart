@@ -295,8 +295,15 @@ class _ProjectEstimate {
   }
 }
 
-bool _largeProject(EcadProject project) {
-  final estimate = _ProjectEstimate();
+bool _largeProject(EcadProject project, [_ProjectEstimate? total]) {
+  final estimate = total ?? _ProjectEstimate();
+  for (final template in project.sheetTemplates) {
+    if (_largeProject(template.content, estimate)) return true;
+  }
+  for (final section in project.sections) {
+    estimate.json(section.toJson());
+    if (estimate.large) return true;
+  }
   estimate.json([
     project.id,
     project.name,
@@ -305,6 +312,7 @@ bool _largeProject(EcadProject project) {
   ]);
   estimate.size +=
       (project.pages.length +
+          project.sections.length +
           project.components.length +
           project.articles.length +
           project.frameTemplates.length +
@@ -576,16 +584,67 @@ class ProjectPersistence {
     return next;
   }
 
+  static const _templatePrefix = 'template_';
+
+  static bool _isTemplate(String id) => id.startsWith(_templatePrefix);
+
+  Future<void> saveTemplate(EcadProject project, String name) async {
+    final template = ProjectTemplates.capture(project, name);
+    final key = sha256.convert(utf8.encode(template.name.toLowerCase()));
+    try {
+      await saveWorkingCopy(
+        WorkingCopy(template, sessionId: '$_templatePrefix$key'),
+      );
+    } on ProjectStorageConflict {
+      throw LocalizedFormatException(() => l10n.templateNameTaken);
+    }
+  }
+
+  Future<List<SavedProjectSummary>> listTemplates() async {
+    await _autosaveQueue;
+    final entries = <SavedProjectSummary>[];
+    for (final id in (await storage.list()).where(_isTemplate)) {
+      final summary = await loadProjectSummary(id);
+      if (summary != null) entries.add(summary);
+    }
+    entries.sort(
+      (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    );
+    return entries;
+  }
+
+  Future<EcadProject> loadTemplate(SavedProjectSummary summary) async {
+    await _autosaveQueue;
+    if (!_isTemplate(summary.sessionId)) {
+      throw ProjectStorageConflict(summary.sessionId);
+    }
+    final copy = await _readWorkingCopy(summary.sessionId);
+    if (copy.storageToken != summary.storageToken) {
+      throw ProjectStorageConflict(summary.sessionId);
+    }
+    return copy.project;
+  }
+
+  Future<void> deleteTemplate(SavedProjectSummary summary) {
+    if (!_isTemplate(summary.sessionId)) {
+      throw ProjectStorageConflict(summary.sessionId);
+    }
+    return removeWorkingCopy(
+      summary.sessionId,
+      expectedToken: summary.storageToken,
+    );
+  }
+
   Future<List<String>> listRecoveryIds() async {
     await _autosaveQueue;
-    return storage.list();
+    return (await storage.list()).where((id) => !_isTemplate(id)).toList();
   }
 
   Future<WorkingCopy?> loadAutosave({String? sessionId}) async {
     await _autosaveQueue;
     var id = sessionId;
     if (id == null) {
-      final ids = await storage.list();
+      final ids = await listRecoveryIds();
       id = ids.firstOrNull;
     }
     if (id == null) {
@@ -598,6 +657,11 @@ class ProjectPersistence {
       }
       return null;
     }
+    if (_isTemplate(id)) throw ProjectStorageConflict(id);
+    return _readWorkingCopy(id);
+  }
+
+  Future<WorkingCopy> _readWorkingCopy(String id) async {
     final source = await storage.read(id);
     if (source == null) {
       throw LocalizedFormatException(() => l10n.workingCopyMissing);

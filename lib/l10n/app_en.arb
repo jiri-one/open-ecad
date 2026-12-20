@@ -2886,5 +2886,28 @@
   "sheetSeparatorChanged": "Section separator changed",
   "dragSheetRow": "Drag to change the order or section",
   "previousView": "Previous view",
-  "nextView": "Next view"
+  "nextView": "Next view",
+  "saveSheetTemplate": "Save as sheet template…",
+  "sheetTemplates": "Sheet templates…",
+  "sheetTemplateSaved": "Sheet template saved",
+  "sheetTemplateDeleted": "Sheet template deleted",
+  "sheetTemplateInserted": "Sheet inserted from template",
+  "deleteSavedTemplate": "Delete template",
+  "projectTemplates": "New project from template…",
+  "saveProjectTemplate": "Save as project template…",
+  "projectTemplateSaved": "Project template saved locally",
+  "projectTemplateDeleted": "Project template deleted",
+  "confirmDeleteTemplate": "Permanently delete this local project template?",
+  "templateSaveHelp": "This device will store all sheets and parts. Use {example} in sheet titles, text or document fields to ask for a value when creating a project.",
+  "@templateSaveHelp": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "templateBuiltins": "Built in",
+  "savedTemplates": "Saved templates",
+  "createFromTemplate": "Create project",
+  "templateNameTaken": "A template with this name already exists."
 }

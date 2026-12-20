@@ -1365,5 +1365,28 @@
   "sheetSeparatorChanged": "Oddělovač sekcí změněn",
   "dragSheetRow": "Přetažením změňte pořadí nebo sekci",
   "previousView": "Předchozí pohled",
-  "nextView": "Následující pohled"
+  "nextView": "Následující pohled",
+  "saveSheetTemplate": "Uložit jako šablonu listu…",
+  "sheetTemplates": "Šablony listů…",
+  "sheetTemplateSaved": "Šablona listu uložena",
+  "sheetTemplateDeleted": "Šablona listu smazána",
+  "sheetTemplateInserted": "List vložen ze šablony",
+  "deleteSavedTemplate": "Smazat šablonu",
+  "projectTemplates": "Nový projekt ze šablony…",
+  "saveProjectTemplate": "Uložit jako šablonu projektu…",
+  "projectTemplateSaved": "Šablona projektu uložena místně",
+  "projectTemplateDeleted": "Šablona projektu smazána",
+  "confirmDeleteTemplate": "Trvale smazat tuto místní šablonu projektu?",
+  "templateSaveHelp": "Na tomto zařízení se uloží všechny listy a kusy. Zápis {example} v názvech listů, textech či polích dokumentu si při založení projektu vyžádá hodnotu.",
+  "@templateSaveHelp": {
+    "placeholders": {
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "templateBuiltins": "Vestavěné",
+  "savedTemplates": "Uložené šablony",
+  "createFromTemplate": "Založit projekt",
+  "templateNameTaken": "Šablona s tímto názvem již existuje."
 }

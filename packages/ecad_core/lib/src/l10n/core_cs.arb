@@ -514,5 +514,14 @@
   "invalidSectionNumber": "Číslo listu musí začínat předponou sekce a obsahovat místní číslo.",
   "invalidNumberingStep": "Počáteční číslo a krok musí být celá kladná čísla do 1 000 000.",
   "schemaSheetSection": "sekce listů",
-  "schemaSheetPosition": "pořadí listu"
+  "schemaSheetPosition": "pořadí listu",
+  "invalidSheetTemplate": "Zadejte jedinečný název šablony a jeden odemčený list bez vnořených šablon.",
+  "invalidProjectTemplate": "Zadejte platný název šablony a vyplňte každý parametr právě jednou.",
+  "templateTitleSheet": "Titulní list",
+  "templateMachine": "Stroj",
+  "templateBoard": "Rozváděč",
+  "templatePower": "Silový obvod",
+  "templateControl": "Ovládací obvod",
+  "templateFormPortrait": "Formulář · A4 na výšku",
+  "templateDiagramLandscape": "Schéma · A3 na šířku"
 }

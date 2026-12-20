@@ -19,6 +19,7 @@ import '../widgets/interface_settings_dialog.dart';
 import '../widgets/keyboard_shortcuts_dialog.dart';
 import '../widgets/sheet_context_menu.dart';
 import '../widgets/sheet_settings.dart';
+import '../widgets/templates.dart';
 import '../editor/mounting_canvas.dart';
 import '../widgets/report_view.dart';
 import '../widgets/recovery_dialog.dart';
@@ -1516,6 +1517,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       switch (value) {
         case 'new':
           newProject();
+        case 'fromTemplate':
+          projectTemplatesDialog(context, workspace);
+        case 'saveTemplate':
+          saveTemplateDialog(context, app);
         case 'demo':
           newProject(demo: true);
         case 'open':
@@ -1559,6 +1564,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           const PopupMenuDivider(),
           PopupMenuItem(value: 'new', child: Text(l10n.newProject)),
           PopupMenuItem(
+            value: 'fromTemplate',
+            child: Text(l10n.projectTemplates),
+          ),
+          PopupMenuItem(
             value: 'open',
             enabled: !app.ioBusy,
             child: Text(
@@ -1586,6 +1595,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               value: 'useLocal',
               child: Text(l10n.continueWithLocalProject),
             ),
+          PopupMenuItem(
+            value: 'saveTemplate',
+            enabled: !app.ioBusy && !app.showingProposal && !app.readOnly,
+            child: Text(l10n.saveProjectTemplate),
+          ),
           if (!app.readOnly)
             PopupMenuItem(value: 'rename', child: Text(l10n.renameProject)),
           PopupMenuItem(value: 'close', child: Text(l10n.closeActiveProject)),

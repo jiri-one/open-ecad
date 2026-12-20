@@ -137,6 +137,7 @@ class SchematicSelection {
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
+    bool wholeSheet = false,
   }) {
     if (target.type == SheetType.cabinetLayout ||
         target.type == SheetType.billOfMaterials ||
@@ -157,7 +158,7 @@ class SchematicSelection {
       if (sameDocument &&
           existing != null &&
           jsonEncode(_cleanArticle(existing).toJson()) ==
-              jsonEncode(a.toJson())) {
+              jsonEncode(_cleanArticle(a).toJson())) {
         articleIds[a.id] = a.id;
       } else {
         final copy = a.copyWith(id: newId('article'));
@@ -353,7 +354,7 @@ class SchematicSelection {
       drawingLayers: target.drawingLayers,
       graphics: [
         for (final g in sheet.graphics)
-          if (target.canEditLayer(g.layerId))
+          if (wholeSheet || target.canEditLayer(g.layerId))
             g.copyWith(id: ids[g.id])
           else
             (sheet.drawingLayer(g.layerId)?.resolve(g) ?? g).copyWith(

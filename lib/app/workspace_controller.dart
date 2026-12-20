@@ -313,10 +313,12 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   EditorController _createDocument({
+    EcadProject? project,
     bool demo = false,
     ProjectImportService? importer,
   }) {
     final doc = EditorController(
+      initialProject: project,
       startEmpty: !demo,
       autosaveEnabled: false,
       persistence: active.persistence,
@@ -326,6 +328,19 @@ class WorkspaceController extends ChangeNotifier {
     doc.aiSettings = active.aiSettings;
     doc.useOllama = active.useOllama;
     return doc;
+  }
+
+  void createFromTemplate(
+    EcadProject template,
+    String name,
+    Map<String, String> values,
+  ) {
+    final project = ProjectTemplates.instantiate(
+      template,
+      name,
+      values: values,
+    );
+    add(_createDocument(project: project));
   }
 
   void create({bool demo = false}) => add(_createDocument(demo: demo));

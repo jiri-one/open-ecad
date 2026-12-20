@@ -13,6 +13,12 @@ sealed class EcadCommand {
     void fields(Set<String> names) =>
         jsonObject(value, Msg.schemaCommand, allowed: {'type', ...names});
     switch (type) {
+      case 'addSheetTemplate':
+        fields({'template'});
+        return AddSheetTemplate(SheetTemplate.fromJson(map['template']));
+      case 'deleteSheetTemplate':
+        fields({'templateId'});
+        return DeleteSheetTemplate(jsonString(map, 'templateId', max: 128));
       case 'addFrameTemplate':
         fields({'template'});
         return AddFrameTemplate(FrameTemplate.fromJson(map['template']));
@@ -1275,6 +1281,26 @@ class DeleteConnectionCorner extends EcadCommand {
     'type': 'deleteConnectionCorner',
     'sheetId': sheetId,
     'cornerId': cornerId,
+  };
+}
+
+class AddSheetTemplate extends EcadCommand {
+  const AddSheetTemplate(this.template);
+  final SheetTemplate template;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'addSheetTemplate',
+    'template': template.toJson(),
+  };
+}
+
+class DeleteSheetTemplate extends EcadCommand {
+  const DeleteSheetTemplate(this.templateId);
+  final String templateId;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'deleteSheetTemplate',
+    'templateId': templateId,
   };
 }
 

@@ -1294,5 +1294,14 @@
   "invalidSectionNumber": "The sheet number must start with the section prefix and include a local number.",
   "invalidNumberingStep": "The starting number and increment must be positive integers up to 1,000,000.",
   "schemaSheetSection": "sheet section",
-  "schemaSheetPosition": "sheet position"
+  "schemaSheetPosition": "sheet position",
+  "invalidSheetTemplate": "Use a unique template name and one unlocked sheet without nested templates.",
+  "invalidProjectTemplate": "Enter a valid template name and fill in each parameter once.",
+  "templateTitleSheet": "Title sheet",
+  "templateMachine": "Machine",
+  "templateBoard": "Distribution board",
+  "templatePower": "Power circuit",
+  "templateControl": "Control circuit",
+  "templateFormPortrait": "Form · A4 portrait",
+  "templateDiagramLandscape": "Schematic · A3 landscape"
 }

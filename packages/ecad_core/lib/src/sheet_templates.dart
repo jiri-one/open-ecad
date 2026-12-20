@@ -1,13 +1,150 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:math' as math;
+import 'commands.dart';
+import 'schematic_selection.dart';
 import 'graphics.dart';
 import 'frame_graphics.dart';
 import 'model.dart';
 
-/// Ordinary editable graphics with generic captions; nothing is filled from
-/// or linked to the project data.
 abstract final class SheetTemplates {
-  /// Relative widths sum to 1.
+  static SheetTemplate capture(EcadProject project, Sheet sheet, String name) {
+    final frame = resolveSheetFrame(project, sheet);
+    final layout =
+        sheet.mountingView == null
+            ? null
+            : project.mountingLayoutById(sheet.mountingView!.layoutId);
+    final parts = {for (final c in project.components) c.id: c};
+    final ids = <String>{};
+    void include(String? id) {
+      while (id != null && ids.add(id)) {
+        id = parts[id]?.procurement.includedInComponentId;
+      }
+    }
+
+    for (final device in sheet.devices) {
+      include(device.componentId);
+    }
+    if (layout != null) {
+      include(layout.surfaceComponentId);
+      for (final item in layout.placements) {
+        include(item.componentId);
+      }
+    }
+    final components =
+        project.components.where((c) => ids.contains(c.id)).toList();
+    final articles = components.map((c) => c.articleId).toSet();
+    final strips = components.map((c) => c.terminal?.stripId).toSet();
+    final links = sheet.continuations.map((m) => m.linkId).toSet();
+    return SheetTemplate(
+      EcadProject(
+        id: newId('template'),
+        name: name.trim(),
+        documentLanguage: project.documentLanguage,
+        defaultFrame: const FrameChoice.none(),
+        frameTemplates: [if (frame != null) frame.template],
+        pages: [
+          sheet.copyWith(
+            locked: false,
+            sectionId: '',
+            number: '1',
+            frame:
+                frame == null
+                    ? const FrameChoice.none()
+                    : FrameChoice.template(
+                      frame.template.id,
+                      border: frame.border,
+                      titleBlock: frame.titleBlock,
+                      zones: frame.zones,
+                    ),
+          ),
+        ],
+        components: components,
+        articles:
+            project.articles.where((a) => articles.contains(a.id)).toList(),
+        terminalStrips:
+            project.terminalStrips.where((s) => strips.contains(s.id)).toList(),
+        continuationLinks:
+            project.continuationLinks
+                .where((l) => links.contains(l.id))
+                .toList(),
+        mountingLayouts: [if (layout != null) layout],
+      ),
+    );
+  }
+
+  static List<EcadCommand> copyContents(
+    EcadProject project,
+    Sheet source,
+    Sheet target, {
+    EcadProject? origin,
+  }) {
+    if (source.devices.isEmpty &&
+        source.corners.isEmpty &&
+        source.continuations.isEmpty) {
+      return [
+        AddSheet(
+          target.copyWith(
+            graphics: [
+              for (final item in source.graphics)
+                item.copyWith(id: newId('graphic')),
+            ],
+          ),
+        ),
+      ];
+    }
+    final data = origin ?? capture(project, source, source.name).content;
+    final selection = SchematicSelection(data, Vec2.zero);
+    final copy = selection.prepareCopy(
+      project,
+      target,
+      sameDocument: true,
+      wholeSheet: true,
+    );
+    final drawing = copy.preview.pages.single;
+    return [
+      ...copy.dependencies,
+      AddSheet(
+        target.copyWith(
+          devices: drawing.devices,
+          continuations: drawing.continuations,
+          corners: drawing.corners,
+          graphics: drawing.graphics,
+          wires: drawing.wires,
+        ),
+      ),
+    ];
+  }
+
+  static List<SheetTemplate> builtins(String language) => [
+    for (final portrait in [false, true])
+      SheetTemplate(
+        EcadProject(
+          id: portrait ? 'form-a4' : 'diagram-a3',
+          name: (portrait
+                  ? Msg.templateFormPortrait
+                  : Msg.templateDiagramLandscape)
+              .render(language),
+          documentLanguage: language,
+          pages: [
+            Sheet(
+              id: 'page',
+              name: '',
+              nameSource: SheetNameSource.sheetType,
+              number: '1',
+              type: portrait ? SheetType.form : SheetType.multiLine,
+              paperSizeMm:
+                  portrait
+                      ? const SizeMm(width: 210, height: 297)
+                      : SizeMm.a3Landscape,
+              width: portrait ? 780 : 1100,
+              height: portrait ? 1100 : 780,
+              frame: const FrameChoice.template(FrameTemplates.builtinId),
+            ),
+          ],
+        ),
+      ),
+  ];
+
   static List<(String, double)> get formColumns => columns(Languages.current);
   static List<(String, double)> columns(String language) => <(String, double)>[
     (Msg.no.render(language), 0.07),

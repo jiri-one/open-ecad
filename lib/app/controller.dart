@@ -1661,6 +1661,69 @@ class EditorController extends ChangeNotifier {
     return true;
   }
 
+  bool saveSheetTemplate(String id, String name) {
+    final source = project.sheetById(id);
+    if (source == null) return false;
+    return executeEdit([
+      AddSheetTemplate(SheetTemplates.capture(project, source, name)),
+    ], () => l10n.sheetTemplateSaved);
+  }
+
+  bool deleteSheetTemplate(String id) =>
+      executeEdit([DeleteSheetTemplate(id)], () => l10n.sheetTemplateDeleted);
+
+  bool insertSheetTemplate(SheetTemplate template) {
+    try {
+      final source = template.sheet;
+      final commands = <EcadCommand>[];
+      var choice = source.frame;
+      final frame = resolveSheetFrame(template.content, source)?.template;
+      if (frame != null) {
+        final existing = project.frameTemplateById(frame.id);
+        if (existing == null) {
+          commands.add(AddFrameTemplate(frame));
+        } else if (!identical(existing, frame)) {
+          final definition = jsonEncode(frame);
+          final match =
+              project.frameTemplates
+                  .where(
+                    (f) => jsonEncode(f.copyWith(id: frame.id)) == definition,
+                  )
+                  .firstOrNull;
+          final resolved = match ?? frame.copyWith(id: newId('frame'));
+          if (match == null) commands.add(AddFrameTemplate(resolved));
+          choice = choice.copyWith(templateId: resolved.id);
+        }
+      }
+      final target = source.copyWith(
+        id: newId('sheet'),
+        frame: choice,
+        sectionId: sheet.sectionId,
+        number: nextPageNumber(
+          project,
+          source.copyWith(sectionId: sheet.sectionId),
+        ),
+      );
+      commands.addAll(
+        SheetTemplates.copyContents(
+          project,
+          source,
+          target,
+          origin: template.content,
+        ),
+      );
+      return _insertSheet(
+        commands,
+        target,
+        () => l10n.sheetTemplateInserted,
+        after: sheet.id,
+      );
+    } on Exception catch (error) {
+      reportLocalized(() => errorText(error));
+      return false;
+    }
+  }
+
   bool duplicateSheet({String? sheetId}) {
     final source = project.sheetById(sheetId ?? activeSheetId);
     if (source == null) return false;
@@ -1671,7 +1734,7 @@ class EditorController extends ChangeNotifier {
         locked: false,
       );
       return _insertSheet(
-        copySheetContents(project, source, page),
+        SheetTemplates.copyContents(project, source, page),
         page,
         () => l10n.sheetDuplicated,
         after: source.id,

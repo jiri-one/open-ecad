@@ -198,6 +198,17 @@ class _Validation {
     id(project.id);
     try {
       yield* validateFrameSteps(project);
+      if (project.sheetTemplates.length > ProjectLimits.maxPages) {
+        add('limit_exceeded', Msg.invalidSheetTemplate);
+      }
+      final names = <String>{};
+      for (final template in project.sheetTemplates) {
+        id(template.id);
+        if (!names.add(template.name.trim().toLowerCase())) {
+          add('duplicate_sheet_template', Msg.invalidSheetTemplate);
+        }
+        requireValidProject(template.content);
+      }
       for (final section in project.sections) {
         id(section.id);
       }

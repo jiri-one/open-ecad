@@ -1060,6 +1060,17 @@ abstract final class Msg {
   static const invalidNumberingStep = CoreText._('invalidNumberingStep');
   static const schemaSheetSection = CoreText._('schemaSheetSection');
   static const schemaSheetPosition = CoreText._('schemaSheetPosition');
+  static const invalidSheetTemplate = CoreText._('invalidSheetTemplate');
+  static const invalidProjectTemplate = CoreText._('invalidProjectTemplate');
+  static const templateTitleSheet = CoreText._('templateTitleSheet');
+  static const templateMachine = CoreText._('templateMachine');
+  static const templateBoard = CoreText._('templateBoard');
+  static const templatePower = CoreText._('templatePower');
+  static const templateControl = CoreText._('templateControl');
+  static const templateFormPortrait = CoreText._('templateFormPortrait');
+  static const templateDiagramLandscape = CoreText._(
+    'templateDiagramLandscape',
+  );
 }
 
 const _messages = {
@@ -1778,6 +1789,17 @@ const _messages = {
         "Počáteční číslo a krok musí být celá kladná čísla do 1 000 000.",
     'schemaSheetSection': "sekce listů",
     'schemaSheetPosition': "pořadí listu",
+    'invalidSheetTemplate':
+        "Zadejte jedinečný název šablony a jeden odemčený list bez vnořených šablon.",
+    'invalidProjectTemplate':
+        "Zadejte platný název šablony a vyplňte každý parametr právě jednou.",
+    'templateTitleSheet': "Titulní list",
+    'templateMachine': "Stroj",
+    'templateBoard': "Rozváděč",
+    'templatePower': "Silový obvod",
+    'templateControl': "Ovládací obvod",
+    'templateFormPortrait': "Formulář · A4 na výšku",
+    'templateDiagramLandscape': "Schéma · A3 na šířku",
   },
   'en': {
     'lockedDrawingLayer':
@@ -2489,6 +2511,17 @@ const _messages = {
         "The starting number and increment must be positive integers up to 1,000,000.",
     'schemaSheetSection': "sheet section",
     'schemaSheetPosition': "sheet position",
+    'invalidSheetTemplate':
+        "Use a unique template name and one unlocked sheet without nested templates.",
+    'invalidProjectTemplate':
+        "Enter a valid template name and fill in each parameter once.",
+    'templateTitleSheet': "Title sheet",
+    'templateMachine': "Machine",
+    'templateBoard': "Distribution board",
+    'templatePower': "Power circuit",
+    'templateControl': "Control circuit",
+    'templateFormPortrait': "Form · A4 portrait",
+    'templateDiagramLandscape': "Schematic · A3 landscape",
   },
 };
 const _symbols = {

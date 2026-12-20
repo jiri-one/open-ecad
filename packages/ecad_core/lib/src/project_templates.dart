@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'graphics.dart';
+import 'model.dart';
+import 'validation.dart';
+
+abstract final class ProjectTemplates {
+  static const _projectKey = 'PROJECT';
+  static String _placeholder(String key) => '\${$key}';
+  static String get projectParameter => _placeholder(_projectKey);
+  static String get exampleParameter => _placeholder('NAME');
+  static final _parameter = RegExp(r'\$\{([A-Za-z][A-Za-z0-9_]{0,39})\}');
+  static const _invalid = EcadException(
+    Msg.invalidProjectTemplate,
+    code: 'invalid_project_template',
+  );
+
+  static EcadProject capture(EcadProject project, String name) {
+    final template = project.copyWith(
+      id: newId('prototype'),
+      name: name.trim(),
+      revision: 0,
+      pages: [
+        for (final p in project.pages) p.locked ? p.copyWith(locked: false) : p,
+      ],
+    );
+    requireValidProject(template);
+    parameters(template);
+    return template;
+  }
+
+  static Set<String> parameters(EcadProject template) {
+    final keys = <String>{};
+    void scan(String value) {
+      for (final m in _parameter.allMatches(value)) {
+        if (m[1] != _projectKey) keys.add(m[1]!);
+        if (keys.length > 64) throw _invalid;
+      }
+    }
+
+    scan(template.description);
+    template.documentFields.values.forEach(scan);
+    for (final page in template.pages) {
+      scan(page.name);
+      page.documentFields.values.forEach(scan);
+      for (final item in page.graphics) {
+        if (item.kind == DrawingKind.text) scan(item.text);
+      }
+    }
+    return keys;
+  }
+
+  static EcadProject instantiate(
+    EcadProject template,
+    String name, {
+    Map<String, Object> values = const {},
+    DateTime? date,
+  }) {
+    name = name.trim();
+    final keys = parameters(template);
+    if (name.isEmpty ||
+        name.length > 200 ||
+        keys.length != values.length ||
+        !keys.containsAll(values.keys))
+      throw _invalid;
+    final replacements = {_projectKey: name};
+    for (final entry in values.entries) {
+      final v = entry.value;
+      if (v is! String && v is! bool && !(v is num && v.isFinite))
+        throw _invalid;
+      final text = v.toString().trim();
+      if (text.isEmpty ||
+          text.length > FrameLimits.text ||
+          text.contains('\u0000'))
+        throw _invalid;
+      replacements[entry.key] = text;
+    }
+    var budget = ProjectLimits.maxFileBytes;
+    String fill(String value) {
+      if (!value.contains(r'$')) return value;
+      var length = value.length;
+      return value.replaceAllMapped(_parameter, (m) {
+        final replacement = replacements[m[1]]!;
+        length += replacement.length - m[0]!.length;
+        budget -= replacement.length;
+        if (length > ProjectLimits.maxDrawingText || budget < 0) throw _invalid;
+        return replacement;
+      });
+    }
+
+    Map<String, String> fields(Map<String, String> source) =>
+        source.map((key, value) => MapEntry(key, fill(value)));
+    final instance = template.copyWith(
+      id: newId('project'),
+      revision: 0,
+      name: name,
+      description: fill(template.description),
+      documentFields: {
+        ...fields(template.documentFields),
+        'issueDate':
+            (date ?? DateTime.now()).toIso8601String().split('T').first,
+      },
+      pages: [
+        for (final p in template.pages)
+          p.copyWith(
+            locked: false,
+            name: fill(p.name),
+            nameSource: p.nameSource,
+            documentFields: fields(p.documentFields),
+            graphics: [
+              for (final g in p.graphics)
+                if (g.kind == DrawingKind.text && g.text.contains(r'$'))
+                  g.copyWith(text: fill(g.text))
+                else
+                  g,
+            ],
+          ),
+      ],
+    );
+    requireValidProject(instance);
+    return instance;
+  }
+
+  static List<EcadProject> builtins(String language) {
+    EcadProject build(bool machine) {
+      String label(CoreText message) => message.render(language);
+      final title = label(machine ? Msg.templateMachine : Msg.templateBoard);
+      final pages = <Sheet>[];
+      void add(SheetType type, String name, {String? function}) {
+        pages.add(
+          Sheet(
+            id: newId('sheet'),
+            name: name,
+            number: (pages.length + 1).toString().padLeft(2, '0'),
+            type: type,
+            structure: StructureContext(
+              functionPath: [if (function != null) function],
+            ),
+            paperSizeMm: SizeMm.a4Landscape,
+            report:
+                type == SheetType.billOfMaterials
+                    ? const BomTableSpec(kind: BomReportKind.articles)
+                    : null,
+            graphics: [
+              if (type == SheetType.form)
+                DrawingElement(
+                  id: newId('graphic'),
+                  kind: DrawingKind.text,
+                  position: const Vec2(130, 250),
+                  width: 800,
+                  height: 45,
+                  fontSize: 32,
+                  bold: true,
+                  fill: '#17212B',
+                  text: projectParameter,
+                ),
+            ],
+          ),
+        );
+      }
+
+      add(SheetType.form, label(Msg.templateTitleSheet));
+      if (!machine) add(SheetType.singleLine, label(Msg.singleLineSchematic));
+      add(SheetType.multiLine, label(Msg.templatePower), function: 'POWER');
+      if (machine)
+        add(SheetType.multiLine, label(Msg.templateControl), function: 'CTRL');
+      add(SheetType.cabinetLayout, label(Msg.cabinetLayout));
+      add(SheetType.billOfMaterials, label(Msg.billOfMaterials));
+      return EcadProject(
+        id: newId('prototype'),
+        name: title,
+        documentLanguage: language,
+        documentFields: const {'drawingRevision': 'A'},
+        pages: pages,
+      );
+    }
+
+    return [build(true), build(false)];
+  }
+}

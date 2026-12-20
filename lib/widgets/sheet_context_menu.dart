@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../app/workspace_controller.dart';
 import 'sheet_settings.dart';
+import 'templates.dart';
 import 'sheet_organization.dart';
 import 'frame_settings.dart';
 import 'frame_settings_draft.dart';
@@ -45,6 +46,7 @@ class SheetContextMenu extends StatelessWidget {
         child: Text(l10n.renameSheet),
       ),
       PopupMenuItem(value: 'duplicate', child: Text(l10n.duplicateSheet)),
+      PopupMenuItem(value: 'template', child: Text(l10n.saveSheetTemplate)),
       PopupMenuItem(
         value: 'subpage',
         enabled: sheet.report == null,
@@ -96,6 +98,10 @@ class SheetContextMenu extends StatelessWidget {
         controller.project.sheetById(sheet.id) == null ||
         (workspace != null &&
             workspace!.document(controller.documentSessionId) != controller)) {
+      return;
+    }
+    if (action == 'template') {
+      saveTemplateDialog(context, controller, sheet: sheet);
       return;
     }
     if (action == 'section') {
