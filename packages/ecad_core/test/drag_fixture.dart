@@ -21,6 +21,12 @@ class CountedWire extends Wire {
   }
 
   @override
+  WireEndpoint get to {
+    endpointReads++;
+    return super.to;
+  }
+
+  @override
   List<Vec2> get waypoints {
     reads++;
     return super.waypoints;

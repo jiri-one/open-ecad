@@ -123,8 +123,11 @@ void main() {
   testWidgets('six dragged corners ignore 240 wires below the viewport', (
     tester,
   ) async {
-    Future<int> median(int distant) async {
+    const measure = bool.fromEnvironment('ECAD_MEASURE_DRAG');
+    for (final distant in measure ? const [0, 240, 0] : const [240]) {
       final (sheet, wires) = anchoredSheet(extraCorners: 5, distant: distant);
+      expect(sheet.corners, hasLength(6));
+      expect(wires, hasLength(80 + distant));
       final app = await _mount(tester, sheet, {
         'spare0',
         for (final c in sheet.corners) c.id,
@@ -146,33 +149,29 @@ void main() {
       await tester.pump();
       for (final w in wires) {
         w.endpointReads = 0;
+        w.reads = 0;
       }
       final samples = <int>[];
-      for (var i = 0; i < 50; i++) {
+      for (var i = 0; i < (measure ? 121 : 50); i++) {
         final next = view.worldToLocal(Vec2(9660 + 10.0 * (i % 7), 720))!;
-        final watch = Stopwatch()..start();
+        final watch = measure ? (Stopwatch()..start()) : null;
         await drag.moveTo(next);
         await tester.pump();
-        watch.stop();
-        if (i >= 15) samples.add(watch.elapsedMicroseconds);
+        if (watch != null && i >= 21) samples.add(watch.elapsedMicroseconds);
       }
       expect(wires[79].endpointReads, greaterThan(0));
       expect(wires.skip(80).map((w) => w.endpointReads), everyElement(0));
+      expect(wires.skip(80).map((w) => w.reads), everyElement(0));
       await drag.cancel();
       await tester.pumpWidget(const SizedBox.shrink());
-      samples.sort();
-      return samples[samples.length ~/ 2];
+      if (measure) {
+        samples.sort();
+        debugPrint(
+          'Distant wires $distant, median ${(samples[49] + samples[50]) / 2000} ms, '
+          'p95 ${samples[94] / 1000} ms',
+        );
+      }
     }
-
-    final before = await median(0);
-    final loaded = await median(240);
-    final after = await median(0);
-    final control = before > after ? before : after;
-    expect(
-      loaded,
-      lessThan(2 * control + 3000),
-      reason: 'Frame medians (µs) $before, $loaded, $after',
-    );
   });
 
   testWidgets('a warning on another wire is ambiguous only on the line', (
