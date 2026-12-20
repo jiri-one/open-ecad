@@ -12,6 +12,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'document_layout.dart';
 import 'export_fonts.dart';
+import 'export_options.dart';
 import 'frame_layout.dart';
 import 'project_persistence.dart';
 import 'report_layout.dart';
@@ -26,10 +27,15 @@ class ProjectExportService {
   static const pageWidth = 1100.0;
   static const pageHeight = 780.0;
 
-  String svg(EcadProject project, {String? sheetId}) {
-    final document = layoutDocument(project)..requireExportable();
+  String svg(
+    EcadProject project, {
+    String? sheetId,
+    ExportOptions options = const ExportOptions(),
+  }) {
+    final ids = options.resolve(project, sheetId);
+    final document = layoutDocument(project)..requireExportable(sheetIds: ids);
     final output = StringBuffer();
-    for (final _ in _writeSvg(output, project, document, sheetId)) {}
+    for (final _ in _writeSvg(output, project, document, ids, options)) {}
     return output.toString();
   }
 
@@ -37,10 +43,11 @@ class ProjectExportService {
     StringBuffer buffer,
     EcadProject project,
     DocumentLayout document,
-    String? sheetId,
+    Set<String>? sheetIds,
+    ExportOptions options,
   ) sync* {
     final resolver = ProjectResolver(project);
-    final pages = _pages(document, sheetId);
+    final pages = _pages(document, sheetIds);
     final width = pages.map((p) => p.sizeMm.width).reduce(math.max);
     final height = pages.fold<double>(0, (h, p) => h + p.sizeMm.height);
     buffer
@@ -65,9 +72,13 @@ class ProjectExportService {
     buffer.writeln('</svg>');
   }
 
-  Future<DocumentLayout> _prepare(EcadProject project, Stopwatch slice) async {
+  Future<DocumentLayout> _prepare(
+    EcadProject project,
+    Stopwatch slice,
+    Set<String>? sheetIds,
+  ) async {
     late DocumentLayout layout;
-    for (final step in prepareExportLayout(project)) {
+    for (final step in prepareExportLayout(project, sheetIds: sheetIds)) {
       if (step != null) layout = step;
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
@@ -77,12 +88,17 @@ class ProjectExportService {
     return layout;
   }
 
-  Future<Uint8List> pdf(EcadProject project, {String? sheetId}) async {
+  Future<Uint8List> pdf(
+    EcadProject project, {
+    String? sheetId,
+    ExportOptions options = const ExportOptions(),
+  }) async {
+    final ids = options.resolve(project, sheetId);
     final fonts = await ExportFonts.load();
     final slice = Stopwatch()..start();
-    final layout = await _prepare(project, slice);
+    final layout = await _prepare(project, slice, ids);
     final resolver = ProjectResolver(project);
-    final pages = _pages(layout, sheetId);
+    final pages = _pages(layout, ids);
     final pdfImages = <String, String>{};
     final logos = <String, PdfImage>{};
     final destinations = <String, Map<String, Vec2>>{};
@@ -158,6 +174,13 @@ class ProjectExportService {
         pageFormat: format,
         margin: pw.EdgeInsets.zero,
         build: (context) {
+          context.document.outline.add(
+            PdfOutline(
+              context.document,
+              title: '${page.number} · ${page.sheet.name}',
+              dest: context.page,
+            ),
+          );
           links.attach(context, destinations[page.sheet.id] ?? const {});
           final content = pw.SvgImage(
             svg: sheetSvg,
@@ -215,10 +238,10 @@ class ProjectExportService {
     return document.document.save();
   }
 
-  List<DocumentPage> _pages(DocumentLayout document, String? sheetId) {
+  List<DocumentPage> _pages(DocumentLayout document, Set<String>? sheetIds) {
     final pages =
         document.pages
-            .where((p) => sheetId == null || p.sheet.id == sheetId)
+            .where((p) => sheetIds == null || sheetIds.contains(p.sheet.id))
             .toList();
     if (pages.isEmpty) {
       throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
@@ -304,12 +327,17 @@ class ProjectExportService {
     );
   }
 
-  Future<String?> saveSvg(EcadProject project, {String? sheetId}) async {
+  Future<String?> saveSvg(
+    EcadProject project, {
+    String? sheetId,
+    ExportOptions options = const ExportOptions(),
+  }) async {
+    final ids = options.resolve(project, sheetId);
     await ExportFonts.load();
     final slice = Stopwatch()..start();
-    final layout = await _prepare(project, slice);
+    final layout = await _prepare(project, slice, ids);
     final output = StringBuffer();
-    for (final _ in _writeSvg(output, project, layout, sheetId)) {
+    for (final _ in _writeSvg(output, project, layout, ids, options)) {
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
         slice.reset();
@@ -318,7 +346,7 @@ class ProjectExportService {
     return _persistence.saveBytes(
       utf8.encode(output.toString()),
       fileName:
-          '${ProjectPersistence.safeFileName(project.name)}${sheetId == null ? '' : translations(project.documentLanguage).sheetSuffix}.svg',
+          '${ProjectPersistence.safeFileName(project.name)}${sheetId == null && options.sheetIds == null ? '' : translations(project.documentLanguage).sheetSuffix}.svg',
       mimeType: 'image/svg+xml',
       extension: 'svg',
     );
@@ -327,10 +355,11 @@ class ProjectExportService {
   Future<String?> savePdf(
     EcadProject project, {
     String? sheetId,
+    ExportOptions options = const ExportOptions(),
   }) async => _persistence.saveBytes(
-    await pdf(project, sheetId: sheetId),
+    await pdf(project, sheetId: sheetId, options: options),
     fileName:
-        '${ProjectPersistence.safeFileName(project.name)}${sheetId == null ? '' : translations(project.documentLanguage).sheetSuffix}.pdf',
+        '${ProjectPersistence.safeFileName(project.name)}${sheetId == null && options.sheetIds == null ? '' : translations(project.documentLanguage).sheetSuffix}.pdf',
     mimeType: 'application/pdf',
     extension: 'pdf',
   );

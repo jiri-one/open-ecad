@@ -5,6 +5,7 @@ import '../editor/schematic_canvas.dart';
 import '../services/ecad_services.dart';
 import '../services/keyboard_shortcuts.dart';
 import '../widgets/components.dart';
+import '../widgets/export_dialog.dart';
 import '../widgets/sheet_types.dart';
 import '../widgets/terminal_editor.dart';
 import 'controller.dart';
@@ -541,12 +542,12 @@ Future<void> showCommandPalette(
     PaletteCommand(
       l10n.exportPdf,
       Icons.picture_as_pdf_outlined,
-      () => app.exportProject(pdf: true),
+      () => showExportDialog(context, app, pdf: true),
     ),
     PaletteCommand(
-      l10n.exportCurrentSheetToSvg,
+      l10n.exportSvg,
       Icons.image_outlined,
-      () => app.exportProject(pdf: false),
+      () => showExportDialog(context, app, pdf: false),
     ),
     for (final kind in DeviceKind.values)
       if (kind == DeviceKind.terminal)

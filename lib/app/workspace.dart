@@ -35,6 +35,7 @@ import 'continuation_context.dart';
 import 'workspace_controller.dart';
 import '../widgets/assistant_panel.dart';
 import '../widgets/components.dart';
+import '../widgets/export_dialog.dart';
 import '../widgets/project_panel.dart';
 import '../widgets/workspace_panels.dart';
 import '../widgets/properties_panel.dart';
@@ -1531,9 +1532,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         case 'close':
           closeProject(app);
         case 'pdf':
-          app.exportProject(pdf: true);
+          showExportDialog(context, app, pdf: true);
         case 'svg':
-          app.exportProject(pdf: false);
+          showExportDialog(context, app, pdf: false);
         case 'validate':
           validate();
         case 'commands':
@@ -1591,12 +1592,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           PopupMenuItem(
             value: 'pdf',
             enabled: !app.ioBusy && !app.readOnly,
-            child: Text(l10n.exportAllSheetsToPdf),
+            child: Text(l10n.exportPdfLabel),
           ),
           PopupMenuItem(
             value: 'svg',
             enabled: !app.ioBusy && !app.readOnly,
-            child: Text(l10n.exportCurrentSheetToSvgLabel),
+            child: Text(l10n.exportSvgLabel),
           ),
           const PopupMenuDivider(),
           PopupMenuItem(value: 'validate', child: Text(l10n.validateProject)),
