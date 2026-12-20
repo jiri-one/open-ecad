@@ -60,6 +60,11 @@ TECHNICAL = {
     CORE + 'assistant_actions.dart': (r'description:', {
         'Port designation on the active sheet, e.g. -Q1:2, or a continuation label.'}),
     'packages/ecad_core/bin/open_ecad.dart': (r'args.contains\(', {'--json'}),
+    # Converter failures carry stable codes; the interface translates them.
+    'packages/ecad_core/lib/edz_import.dart': (
+        r'(?:EdzImportException\(|\?|:)',
+        {'oecad-import.exe', 'oecad-import', 'unavailable', 'limit_exceeded', 'timeout',
+         'process_failed', 'unsupported_version', 'invalid_response'}),
 }
 
 
