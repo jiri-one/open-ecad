@@ -35,7 +35,7 @@ void main() {
         AddWire(sheet.id, tap),
         UpdateSheet(sheet.copyWith(wires: [tap])),
       ]) {
-        expect(() => engine.execute([command]), failsWith('net_split'));
+        expect(() => engine.execute([command]), failsWith('ambiguous_port'));
         expect(engine.project, same(before));
         expect(engine.canUndo, isFalse);
         expect(engine.canRedo, isTrue);
@@ -44,7 +44,12 @@ void main() {
   });
 
   test('an explicit branch and its undo preserve the existing run', () {
-    final engine = ProjectEngine(touching);
+    final spaced = terminalProject(const {
+      'a': Vec2(400, 300),
+      'b': Vec2(400, 420),
+      'c': Vec2(700, 400),
+    });
+    final engine = ProjectEngine(spaced);
     engine.execute([AddWire('sheet', wire)]);
     final original = engine.project;
     engine.execute([AddWire('sheet', branch)]);
@@ -55,7 +60,7 @@ void main() {
     expect(engine.undo(), isTrue);
     expect(engine.project.pages.single, same(original.pages.single));
     expect(engine.undo(), isTrue);
-    expect(engine.project.pages.single, same(touching.pages.single));
+    expect(engine.project.pages.single, same(spaced.pages.single));
   });
 
   test(
@@ -156,7 +161,7 @@ void main() {
       AddWire('sheet', reversed),
       MoveDevices('sheet', const {'b': Vec2(100, 100)}),
       const DeleteWire('sheet', 'wire'),
-      MoveDevices('sheet', const {'b': Vec2(100, 120)}),
+      MoveDevices('sheet', const {'b': Vec2(100, 130)}),
     ]);
     expect(engine.project.pages.single.wires.single, reversed);
     expect(engine.undo(), isTrue);

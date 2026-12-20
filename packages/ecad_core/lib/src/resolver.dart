@@ -5,6 +5,7 @@ import 'catalog.dart';
 import 'autoconnect.dart';
 import 'model.dart';
 import 'routing.dart';
+import 'sheet_routing.dart';
 
 class ElectricalNode {
   const ElectricalNode.terminal(String componentId, String terminalId)
@@ -264,12 +265,8 @@ class ProjectResolver {
       )
       .join(', ');
 
-  List<Vec2> wirePath(Sheet sheet, Wire wire) => WireRouter.path(
-    wire,
-    {for (final d in sheet.devices) d.id: d},
-    {for (final m in sheet.continuations) m.id: m},
-    {for (final c in sheet.corners) c.id: c},
-  );
+  List<Vec2> wirePath(Sheet sheet, Wire wire) =>
+      SheetRouting(sheet).route(wire).points;
 
   RectUnits? mountingBounds(MountingPlacement placement) {
     final component = components[placement.componentId];

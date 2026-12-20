@@ -3,6 +3,7 @@ import 'catalog.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'resolver.dart';
+import 'sheet_routing.dart';
 
 enum DiagnosticSeverity { info, warning, error }
 
@@ -15,6 +16,7 @@ class Diagnostic {
     this.deviceId,
     this.portLabel,
     this.wireId,
+    this.position,
     this.graphicId,
     this.componentId,
     this.articleId,
@@ -28,6 +30,7 @@ class Diagnostic {
   final String? deviceId;
   final String? portLabel;
   final String? wireId;
+  final Vec2? position;
   final String? graphicId;
   final String? componentId;
   final String? articleId;
@@ -42,6 +45,7 @@ class Diagnostic {
     if (deviceId != null) 'deviceId': deviceId,
     if (portLabel != null) 'portLabel': portLabel,
     if (wireId != null) 'wireId': wireId,
+    if (position != null) 'position': position!.toJson(),
     if (graphicId != null) 'graphicId': graphicId,
     if (componentId != null) 'componentId': componentId,
     if (articleId != null) 'articleId': articleId,
@@ -85,6 +89,7 @@ class _Validation {
     String? componentId,
     String? articleId,
     String? wireId,
+    Vec2? position,
     String? graphicId,
     String? markerId,
     String? layoutId,
@@ -101,6 +106,7 @@ class _Validation {
         componentId: componentId,
         articleId: articleId,
         wireId: wireId,
+        position: position,
         graphicId: graphicId,
         markerId: markerId,
         layoutId: layoutId,
@@ -939,20 +945,20 @@ class _Validation {
       }
     }
     for (final sheet in project.pages) {
-      for (final wire in sheet.wires.where((w) => w.waypoints.isNotEmpty)) {
-        final path = resolver.wirePath(sheet, wire);
-        final visitsAll = wire.waypoints.every((point) {
-          for (var i = 1; i < path.length; i++) {
-            if ((path[i - 1].distanceTo(point) +
-                        point.distanceTo(path[i]) -
-                        path[i - 1].distanceTo(path[i]))
-                    .abs() <
-                1e-6)
-              return true;
-          }
-          return false;
-        });
-        if (!visitsAll) {
+      final routing = SheetRouting(sheet);
+      for (final wire in sheet.wires) {
+        final route = routing.route(wire);
+        if (route.conflict case final point?) {
+          add(
+            noRoute.code,
+            'Vodič ${wire.id} v bodě (${point.x}, ${point.y}) nemá volnou trasu. Posuňte přístroj nebo upravte lomové body.',
+            warning: true,
+            sheetId: sheet.id,
+            wireId: wire.id,
+            position: point,
+          );
+        }
+        if (wire.waypoints.isNotEmpty && !route.visits(wire.waypoints)) {
           add(
             'wire_waypoints_bypassed',
             'The current route bypasses retained manual anchors.',

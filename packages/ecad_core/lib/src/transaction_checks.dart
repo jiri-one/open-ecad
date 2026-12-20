@@ -6,6 +6,7 @@ import 'corner_wiring.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'routing.dart';
+import 'sheet_routing.dart';
 
 void checkSchematicChanges(
   EcadProject before,
@@ -22,8 +23,32 @@ void checkSchematicChanges(
     if (sheet.wires.length > 1) _checkConnections(previous, sheet);
     if (sheet.devices.length > 1) _checkBodies(previous, sheet);
     if (sheet.corners.length > 1) _checkCorners(previous, sheet);
+    _checkRoutes(previous, sheet, cuts);
   }
   if (changed) _checkNets(before, after, commands, cuts);
+}
+
+void _checkRoutes(Sheet? previous, Sheet sheet, List<CornerCut> cuts) {
+  if (sheet.wires.isEmpty) return;
+  final old = {
+    for (final wire in previous?.wires ?? const <Wire>[]) wire.id: wire,
+  };
+  final routing = SheetRouting(sheet);
+  for (final wire in sheet.wires) {
+    final original = old[wire.id];
+    if (original != null && _sameEnds(original, wire)) continue;
+    // A cut arm can end exactly on the port it retains.
+    final cut = cuts.any((c) => c.branches.contains(wire));
+    if (routing.ambiguous(wire.from, except: cut ? wire.to : null) ||
+        routing.ambiguous(wire.to, except: cut ? wire.from : null)) {
+      throw const EcadException(
+        'V tomto bodě je více vývodů. Zvolte jiný vývod.',
+        code: 'ambiguous_port',
+      );
+    }
+    final route = routing.route(wire);
+    if (route.conflict != null || !route.visits(wire.waypoints)) throw noRoute;
+  }
 }
 
 bool _sameEnds(Wire a, Wire b) =>
@@ -189,7 +214,7 @@ void _checkConnections(Sheet? previous, Sheet sheet) {
     final (a, b) = entry.key;
     if (entry.value > (old[(a, b)] ?? old[(b, a)] ?? 0)) {
       throw EcadException(
-        'Two wires connect the same endpoints on sheet ${sheet.number}.',
+        'Tyto vývody na listu ${sheet.number} už spojuje vodič.',
         code: 'duplicate_connection',
       );
     }

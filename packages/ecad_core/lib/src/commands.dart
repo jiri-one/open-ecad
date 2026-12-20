@@ -302,6 +302,21 @@ sealed class EcadCommand {
           sheetId(),
           jsonString(map, 'cornerId', max: 128),
         );
+      case 'connect':
+        fields({'sheetId', 'wireId', 'from', 'to', 'via'});
+        return Connect(
+          sheetId(),
+          wireId: jsonString(map, 'wireId', max: 128),
+          from: WireEndpoint.fromJson(map['from']),
+          to: WireEndpoint.fromJson(map['to']),
+          via:
+              jsonList(
+                map,
+                'via',
+                max: ProjectLimits.maxWaypoints,
+                optional: true,
+              ).map(Vec2.fromJson).toList(),
+        );
       case 'addWire':
         fields({'sheetId', 'wire'});
         return AddWire(sheetId(), Wire.fromJson(map['wire']));
@@ -451,6 +466,30 @@ class AddWire extends EcadCommand {
     'type': 'addWire',
     'sheetId': sheetId,
     'wire': wire.toJson(),
+  };
+}
+
+class Connect extends AddWire {
+  Connect(
+    String sheetId, {
+    required WireEndpoint from,
+    required WireEndpoint to,
+    List<Vec2> via = const [],
+    String? wireId,
+  }) : super(
+         sheetId,
+         Wire(id: wireId ?? newId('wire'), from: from, to: to, waypoints: via),
+       );
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'connect',
+    'sheetId': sheetId,
+    'wireId': wire.id,
+    'from': wire.from.toJson(),
+    'to': wire.to.toJson(),
+    if (wire.waypoints.isNotEmpty)
+      'via': wire.waypoints.map((p) => p.toJson()).toList(),
   };
 }
 

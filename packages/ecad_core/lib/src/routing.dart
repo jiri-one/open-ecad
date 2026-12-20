@@ -12,6 +12,8 @@ class RouteBox {
   final double right;
   final double bottom;
 
+  bool contains(Vec2 point) => WireRouter._inside(this, point);
+
   /// Whether an orthogonal segment enters the interior. Running along the
   /// outline is allowed because terminals lie on it.
   bool crosses(Vec2 a, Vec2 b) {
@@ -71,17 +73,26 @@ abstract final class WireRouter {
     );
   }
 
-  static RouteBox body(Device device) {
-    final geometry = geometryFor(device);
-    final cos = math.cos(device.rotation * math.pi / 180).abs();
-    final sin = math.sin(device.rotation * math.pi / 180).abs();
+  static RouteBox markerBody(ContinuationMarker marker) =>
+      _bounds(marker.symbolOrigin, marker.rotation, marker.definition);
+
+  static RouteBox body(Device device) =>
+      _bounds(device.position, device.rotation, geometryFor(device));
+
+  static RouteBox _bounds(
+    Vec2 position,
+    double rotation,
+    SymbolGeometry geometry,
+  ) {
+    final cos = math.cos(rotation * math.pi / 180).abs();
+    final sin = math.sin(rotation * math.pi / 180).abs();
     final halfWidth = (geometry.width * cos + geometry.height * sin) / 2;
     final halfHeight = (geometry.width * sin + geometry.height * cos) / 2;
     return RouteBox(
-      device.position.x - halfWidth,
-      device.position.y - halfHeight,
-      device.position.x + halfWidth,
-      device.position.y + halfHeight,
+      position.x - halfWidth,
+      position.y - halfHeight,
+      position.x + halfWidth,
+      position.y + halfHeight,
     );
   }
 
@@ -201,7 +212,7 @@ abstract final class WireRouter {
         bodies: bodies,
       );
       points.addAll(leg.skip(1));
-      final turn = _direction(leg[leg.length - 2], leg.last);
+      final turn = direction(leg[leg.length - 2], leg.last);
       if (turn != Vec2.zero) heading = turn;
     }
     return List.unmodifiable(_simplify(points));
@@ -418,7 +429,7 @@ abstract final class WireRouter {
           final candidate = _simplify([a, ...corners, b]);
           if (!_fits(candidate, departure, arrival, avoid)) continue;
           final length = _length(candidate);
-          final reverses = _direction(candidate[0], candidate[1]) == -heading;
+          final reverses = direction(candidate[0], candidate[1]) == -heading;
           if (best == null ||
               length < bestLength - _epsilon ||
               (length < bestLength + _epsilon && bestReverses && !reverses)) {
@@ -521,13 +532,13 @@ abstract final class WireRouter {
   ) {
     if (path.length < 2) return true;
     for (var i = 1; i < path.length; i++) {
-      if (_direction(path[i - 1], path[i]) == Vec2.zero) return false;
+      if (direction(path[i - 1], path[i]) == Vec2.zero) return false;
     }
-    if (departure != Vec2.zero && _direction(path[0], path[1]) != departure) {
+    if (departure != Vec2.zero && direction(path[0], path[1]) != departure) {
       return false;
     }
     if (arrival != Vec2.zero &&
-        _direction(path[path.length - 2], path.last) != -arrival) {
+        direction(path[path.length - 2], path.last) != -arrival) {
       return false;
     }
     for (var i = 1; i < path.length; i++) {
@@ -610,7 +621,7 @@ abstract final class WireRouter {
     return (sign > 0 ? target.ceil() : target.floor()) * _grid;
   }
 
-  static Vec2 _direction(Vec2 a, Vec2 b) {
+  static Vec2 direction(Vec2 a, Vec2 b) {
     final dx = b.x - a.x;
     final dy = b.y - a.y;
     if (dx.abs() < _epsilon && dy.abs() >= _epsilon) return Vec2(0, dy.sign);

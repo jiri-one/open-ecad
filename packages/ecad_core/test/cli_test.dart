@@ -130,6 +130,52 @@ void main() {
   );
 
   test(
+    'apply accepts connect with via and never saves a blocked route',
+    () async {
+      final project = terminalProject(const {
+        'a': Vec2(100, 100),
+        'b': Vec2(300, 300),
+        'other': Vec2(200, 200),
+      });
+      final source = jsonEncode(project);
+      await projectFile.writeAsString(source);
+      final file = File('${directory.path}/connect.json');
+      for (final y in [200, 160]) {
+        final command = {
+          'type': 'connect',
+          'sheetId': 'sheet',
+          'wireId': 'connection',
+          'from': const TerminalRef(deviceId: 'a', portId: 'bottom').toJson(),
+          'to': const TerminalRef(deviceId: 'b', portId: 'top').toJson(),
+          'via': [
+            {'x': 100, 'y': y},
+            {'x': 300, 'y': y},
+          ],
+        };
+        await file.writeAsString(jsonEncode([command]));
+        final result = await run([
+          'apply',
+          projectFile.path,
+          file.path,
+          projectFile.path,
+        ]);
+        final saved = await projectFile.readAsString();
+        if (y == 200) {
+          expect(result.exitCode, 2);
+          expect(result.stderr, startsWith('no_route: '));
+          expect(saved, source);
+        } else {
+          expect(result.exitCode, 0, reason: result.stderr.toString());
+          final wire =
+              EcadProject.fromJson(jsonDecode(saved)).pages.single.wires.single;
+          expect(wire.id, 'connection');
+          expect(wire.waypoints, const [Vec2(100, 160), Vec2(300, 160)]);
+        }
+      }
+    },
+  );
+
+  test(
     'frame command codec applies a shared template and editable fields through CLI',
     () async {
       final template = FrameTemplateCodec.decode(
