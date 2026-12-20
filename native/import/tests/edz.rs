@@ -83,6 +83,90 @@ fn rejects(bytes: &[u8], status: i32, code: &str) {
     assert_eq!(run(bytes, status), json!({"version":1,"code":code}));
 }
 
+fn part_package(part: &[u8]) -> Vec<u8> {
+    seven_zip(&[
+        ("manifest.xml", b"<manifest/>"),
+        ("items/partxml/part.xml", part),
+    ])
+}
+
+#[test]
+fn declared_windows_1252_takes_precedence_over_valid_utf8() {
+    let part = r#"<part P_ARTICLE_PARTNR="Demo" P_ARTICLE_DESCR1="£"/>"#;
+    let declared = format!(r#"<?xml version="1.0" encoding="windows-1252"?>{part}"#);
+    let result = run(&part_package(declared.as_bytes()), 0);
+    assert_eq!(result["parts"][0]["descriptions"]["und"], "Â£");
+    let result = run(&part_package(part.as_bytes()), 0);
+    assert_eq!(result["parts"][0]["descriptions"]["und"], "£");
+}
+
+#[test]
+fn windows_1252_descriptions_keep_czech_and_german_letters() {
+    let part =
+        b"<part P_ARTICLE_PARTNR='Demo' P_ARTICLE_DESCR1='cs_CZ@\x8elut\xfd;de_DE@Gr\xfc\xdfe;'/>";
+    for header in [
+        "",
+        "<?xml version='1.0'\n encoding = 'WINDOWS-1252' standalone='yes'?>",
+    ] {
+        let document = [header.as_bytes(), part].concat();
+        let result = run(&part_package(&document), 0);
+        assert_eq!(
+            result["parts"][0]["descriptions"],
+            json!({"cs-CZ":"Žlutý","de-DE":"Grüße"})
+        );
+    }
+}
+
+#[test]
+fn utf8_descriptions_with_and_without_bom() {
+    let part =
+        r#"<part P_ARTICLE_PARTNR="Demo" P_ARTICLE_DESCR1="cs_CZ@Žluťoučký kůň;de_DE@Grüße;"/>"#;
+    for bom in ["", "\u{feff}"] {
+        for header in ["", r#"<?xml version="1.0" encoding="UTF-8"?>"#] {
+            let document = format!("{bom}{header}{part}");
+            let result = run(&part_package(document.as_bytes()), 0);
+            assert_eq!(
+                result["parts"][0]["descriptions"],
+                json!({"cs-CZ":"Žluťoučký kůň","de-DE":"Grüße"})
+            );
+        }
+    }
+}
+
+#[test]
+fn utf16_encoding_agrees_with_the_byte_order_mark() {
+    for (order, other) in [("UTF-16LE", "UTF-16BE"), ("UTF-16BE", "UTF-16LE")] {
+        let document = |encoding: &str| {
+            let xml = format!(
+                "\u{feff}<?xml version='1.0' encoding='{encoding}'?><part P_ARTICLE_PARTNR='Žlutý'/>"
+            );
+            let encode = if order == "UTF-16LE" {
+                u16::to_le_bytes
+            } else {
+                u16::to_be_bytes
+            };
+            xml.encode_utf16().flat_map(encode).collect::<Vec<_>>()
+        };
+        for encoding in ["UTF-16", order] {
+            let result = run(&part_package(&document(encoding)), 0);
+            assert_eq!(result["parts"][0]["number"], "Žlutý");
+        }
+        rejects(&part_package(&document(other)), 5, "invalid_xml");
+    }
+}
+
+#[test]
+fn invalid_or_conflicting_encodings_are_not_guessed() {
+    for document in [
+        b"<?xml version='1.0' encoding='utf-8'?><part P_ARTICLE_PARTNR='Gr\xfc\xdfe'/>".as_slice(),
+        b"\xef\xbb\xbf<part P_ARTICLE_PARTNR='\xfc'/>",
+        b"\xef\xbb\xbf<?xml version='1.0' encoding='windows-1252'?><part P_ARTICLE_PARTNR='A'/>",
+        b"<?xml version='1.0' encoding='unknown'?><part P_ARTICLE_PARTNR='A'/>",
+    ] {
+        rejects(&part_package(document), 5, "invalid_xml");
+    }
+}
+
 fn macro_package(source: &str) -> Vec<u8> {
     seven_zip(&[
         ("manifest.xml", b"<manifest/>"),

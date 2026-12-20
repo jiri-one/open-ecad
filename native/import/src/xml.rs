@@ -25,6 +25,34 @@ fn windows_1252(bytes: &[u8]) -> String {
         .collect()
 }
 
+// A Windows-1252 document can also be valid UTF-8 with a different meaning.
+fn declared_encoding(bytes: &[u8]) -> Result<Option<&str>> {
+    let Some(header) = bytes
+        .strip_prefix(b"<?xml")
+        .filter(|s| s.first().is_some_and(u8::is_ascii_whitespace))
+    else {
+        return Ok(None);
+    };
+    let end = header
+        .windows(2)
+        .position(|w| w == b"?>")
+        .ok_or(Error::InvalidXml)?;
+    let mut attrs = std::str::from_utf8(&header[..end]).map_err(|_| Error::InvalidXml)?;
+    while !attrs.trim_start().is_empty() {
+        let (key, value) = attrs.split_once('=').ok_or(Error::InvalidXml)?;
+        let value = value.trim_start();
+        let Some(quote @ ('\'' | '"')) = value.chars().next() else {
+            return Err(Error::InvalidXml);
+        };
+        let (value, rest) = value[1..].split_once(quote).ok_or(Error::InvalidXml)?;
+        if key.trim() == "encoding" {
+            return Ok(Some(value));
+        }
+        attrs = rest;
+    }
+    Ok(None)
+}
+
 pub fn text(bytes: &[u8]) -> Result<Cow<'_, str>> {
     if bytes.len() > 8 << 20 {
         return Err(Error::LimitExceeded);
@@ -40,15 +68,44 @@ pub fn text(bytes: &[u8]) -> Result<Cow<'_, str>> {
             } else {
                 u16::from_be_bytes
             };
-            char::decode_utf16(words.iter().copied().map(decode))
+            let text = char::decode_utf16(words.iter().copied().map(decode))
                 .collect::<std::result::Result<String, _>>()
-                .map(Cow::Owned)
-                .map_err(|_| Error::InvalidXml)
+                .map_err(|_| Error::InvalidXml)?;
+            let endian = if bytes[0] == 0xff {
+                "UTF-16LE"
+            } else {
+                "UTF-16BE"
+            };
+            if declared_encoding(text.as_bytes())?.is_some_and(|enc| {
+                !enc.eq_ignore_ascii_case("UTF-16") && !enc.eq_ignore_ascii_case(endian)
+            }) {
+                return Err(Error::InvalidXml);
+            }
+            Ok(Cow::Owned(text))
         }
-        _ => Ok(match std::str::from_utf8(bytes) {
-            Ok(s) => Cow::Borrowed(s),
-            Err(_) => Cow::Owned(windows_1252(bytes)),
-        }),
+        _ => {
+            let (data, bom) = match bytes {
+                [0xef, 0xbb, 0xbf, rest @ ..] => (rest, true),
+                _ => (bytes, false),
+            };
+            let encoding = declared_encoding(data)?;
+            if let Some(enc) = encoding {
+                if !bom
+                    && (enc.eq_ignore_ascii_case("windows-1252")
+                        || enc.eq_ignore_ascii_case("cp1252"))
+                {
+                    return Ok(Cow::Owned(windows_1252(data)));
+                }
+                if !enc.eq_ignore_ascii_case("UTF-8") && !enc.eq_ignore_ascii_case("UTF8") {
+                    return Err(Error::InvalidXml);
+                }
+            }
+            match std::str::from_utf8(data) {
+                Ok(text) => Ok(Cow::Borrowed(text)),
+                Err(_) if encoding.is_none() && !bom => Ok(Cow::Owned(windows_1252(data))),
+                Err(_) => Err(Error::InvalidXml),
+            }
+        }
     }
 }
 
