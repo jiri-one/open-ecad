@@ -2662,7 +2662,21 @@
   "groupBy": "Group by…",
   "renameBranch": "Rename branch",
   "newLevelCode": "New level code",
-  "changesAllSheetsAndComponentsOnThis": "Changes all sheets and components on this path. Identity and connections are preserved.",
+  "structureBranchCounts": "Sheets {sheets} · Components {components} · Terminal strips {strips}",
+  "@structureBranchCounts": {
+    "placeholders": {
+      "sheets": {
+        "type": "int"
+      },
+      "components": {
+        "type": "int"
+      },
+      "strips": {
+        "type": "int"
+      }
+    }
+  },
+  "structureBranchScope": "Renames this branch and its descendants throughout the project. IDs and connections stay unchanged.",
   "insertFeedThroughTerminal": "Insert feed-through terminal",
   "createdWhenTheFirstTerminalIsInserted": "Created when the first terminal is inserted.",
   "nextTerminalNumber": "Next terminal number: {strip}",

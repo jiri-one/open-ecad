@@ -24,7 +24,11 @@ final _flag = InputField(_bool, (key, value) {
   if (value is bool) return value;
   throw EcadException(Msg.booleanExpected(key), code: 'invalid_schema');
 });
-final _designation = InputField.text(4096, forbidden: RegExp(r'\u0000'));
+final _designation = InputField.text(
+  4096,
+  pattern: RegExp(r'\S'),
+  forbidden: RegExp(r'\u0000'),
+);
 
 Json _enum(List<Enum> values) => {
   'enum': [for (final v in values) v.name],
