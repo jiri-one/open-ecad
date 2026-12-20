@@ -150,7 +150,8 @@ class SelectionIndex {
 
   void addGraphic(DrawingVisual visual) {
     final graphic = visual.element;
-    if (graphic.opacity == 0 ||
+    if (!visual.hasInk ||
+        graphic.opacity == 0 ||
         graphic.kind == DrawingKind.path &&
             graphic.fill == null &&
             graphic.stroke == null) {

@@ -19,14 +19,12 @@ class DrawingVisual {
             element.evenOdd ? PathFillType.evenOdd : PathFillType.nonZero;
       _ink = _PathInk(element);
     }
-    final worldBounds = _worldBounds(element, path?.getBounds());
-    inkBounds = _ink?.bounds ?? worldBounds;
-    bounds = worldBounds.expandToInclude(inkBounds).inflate(.5);
   }
 
   final DrawingElement element;
-  late final Rect bounds;
-  late final Rect inkBounds;
+  late final Rect _worldBox = _worldBounds(element, path?.getBounds());
+  late final Rect inkBounds = _ink?.bounds ?? _worldBox;
+  late final Rect bounds = _worldBox.expandToInclude(inkBounds).inflate(.5);
   Path? path;
   _PathInk? _ink;
   TextPainter? _textPainter;
@@ -34,8 +32,13 @@ class DrawingVisual {
   // Built on the first paint and reused while panning and zooming.
   late final _DashedStroke _dashed = _DashedStroke(path!, element);
 
+  bool get hasInk => _ink == null || _ink!.bounds != null;
+
   bool hitTest(Offset point, double tolerance) {
     if (element.opacity == 0) return false;
+    if (path != null && element.fill == null) {
+      return element.stroke != null && _ink!.near(point, tolerance);
+    }
     final relative = point - Offset(element.position.x, element.position.y);
     final angle = -element.rotation * math.pi / 180;
     final local = Offset(
@@ -51,10 +54,7 @@ class DrawingVisual {
       ).inflate(tolerance).contains(local);
     }
     if (element.fill != null && path!.contains(local)) return true;
-    if (element.stroke == null) return false;
-    if (_ink!.crosses(point & Size.zero)) return true;
-    return tolerance > 0 &&
-        _ink!.near(point, tolerance + element.strokeWidth / 2);
+    return element.stroke != null && _ink!.near(point, tolerance);
   }
 
   bool intersects(Rect area) {
