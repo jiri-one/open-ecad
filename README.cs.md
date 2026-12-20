@@ -71,7 +71,9 @@ rozhraní.
 Nový projekt převezme jazyk rozhraní. Pro změnu v jednom projektu klikněte na
 složku vedle jeho názvu a zvolte **Rámečky a údaje projektu… → Jazyk
 dokumentace**. Změní se popisky razítka, křížové odkazy, typy listů, hlavičky
-výkazů a formát čísel a dat ve výkresu i v exportech PDF, SVG a CSV. Změnu
+výkazů a formát čísel a dat ve výkresu i v exportech PDF a SVG. V CSV se
+překládají pouze hlavičky. Čísla mají vždy desetinnou tečku a neobsahují
+oddělovače tisíců. Změnu
 můžete vrátit zpět. Označení přístrojů, čísla listů, názvy a zadané texty
 zůstanou beze změny.
 

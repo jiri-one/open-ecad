@@ -23,8 +23,9 @@ Formát v6 odděluje artikl (`Article`), fyzickou komponentu nebo materiál
 funkcí a výskytů; kusovník se počítá z komponent, nikoli ze značek. Materiál může
 mít kusové množství, přesnou metráž nebo neurčené množství. JSON ukládá desetinné
 množství jako řetězec s tečkou; české formuláře a množstevní buňky reportů používají
-čárku. CSV exportuje buňky v uvozovkách, takže desetinná čárka nenaruší oddělení
-sloupců. Text začínající znakem vzorce nebo tabulátorem či koncem řádku dostane
+čárku. V CSV se překládají pouze hlavičky. Čísla se zapisují s desetinnou
+tečkou bez oddělovačů tisíců. Jednotky, použití a zdroj používají identifikátory
+z JSON. Neurčené množství má prázdnou buňku, částečný součet příponu ` + ?`. Text začínající znakem vzorce nebo tabulátorem či koncem řádku dostane
 v CSV úvodní apostrof, aby jej tabulkový program nevyhodnotil jako vzorec.
 Uložené údaje ani ostatní exporty se tím nemění.
 

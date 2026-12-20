@@ -277,6 +277,15 @@ void main() {
           '-A1 · Zkušební blok': "'-A1 · Zkušební blok",
           '-K1 · Řídicí relé': "'-K1 · Řídicí relé",
           '-K1': "'-K1",
+          'neurčeno': '',
+          'Bez artiklu': '',
+          'ks': 'piece',
+          'm': 'metre',
+          'Osazeno': 'installed',
+          'Rezerva': 'spare',
+          'K dispozici': 'available',
+          'V dodávce': 'included',
+          'Pořídit': 'purchase',
         }[text] ??
         text;
     final csv = exporter.csv(project, sheetId: 'bom');

@@ -345,7 +345,11 @@ class ReportData {
 
 final _reportData = Expando<Map<String, ReportData>>();
 
-ReportData buildReport(EcadProject project, Sheet sheet) {
+ReportData buildReport(
+  EcadProject project,
+  Sheet sheet, {
+  bool forCsv = false,
+}) {
   final spec = sheet.report;
   if (spec == null ||
       sheet.type != SheetType.billOfMaterials ||
@@ -354,20 +358,36 @@ ReportData buildReport(EcadProject project, Sheet sheet) {
       Msg.reportSheetMustBelongToThisProject,
       code: 'invalid_report',
     );
+  if (forCsv) return _buildReport(project, sheet, forCsv: true);
   return (_reportData[project] ??= {}).putIfAbsent(
     sheet.id,
     () => _buildReport(project, sheet),
   );
 }
 
-ReportData _buildReport(EcadProject project, Sheet sheet) {
+ReportData _buildReport(
+  EcadProject project,
+  Sheet sheet, {
+  bool forCsv = false,
+}) {
   final language = project.documentLanguage;
   final spec = sheet.report!;
   final bom = buildBom(project);
   final resolver = ProjectResolver(project);
   final articleReport = spec.kind == BomReportKind.articles;
+  String total(QuantityTotal value, QuantityUnit unit) {
+    if (!forCsv) return value.display(unit, language);
+    final known = Quantity.formatBaseUnits(unit, value.knownBaseUnits);
+    if (value.isKnown) return known;
+    return value.knownBaseUnits == 0 ? '' : '$known + ?';
+  }
+
   String unit(QuantityUnit u) =>
-      u == QuantityUnit.piece ? Msg.pcs.render(language) : 'm';
+      forCsv
+          ? u.name
+          : u == QuantityUnit.piece
+          ? Msg.pcs.render(language)
+          : 'm';
   String unassignedName(String id) {
     final component = project.componentById(id)!;
     final designation = resolver.fullDesignation(component).trim();
@@ -424,11 +444,11 @@ ReportData _buildReport(EcadProject project, Sheet sheet) {
                           r.article!.specification,
                         ].where((s) => s.isNotEmpty).join(' · '),
                     unit(r.unit),
-                    r.installed.display(r.unit, language),
-                    r.spare.display(r.unit, language),
-                    r.available.display(r.unit, language),
-                    r.included.display(r.unit, language),
-                    r.toPurchase.display(r.unit, language),
+                    total(r.installed, r.unit),
+                    total(r.spare, r.unit),
+                    total(r.available, r.unit),
+                    total(r.included, r.unit),
+                    total(r.toPurchase, r.unit),
                   ],
                 ),
             ]
@@ -442,23 +462,30 @@ ReportData _buildReport(EcadProject project, Sheet sheet) {
                       resolver.fullDesignation(r.component),
                       r.component.description,
                     ].where((s) => s.isNotEmpty).join(' · '),
-                    r.article?.name ?? Msg.noArticle.render(language),
-                    _quantityCell(r.component.quantity.amount, language),
+                    r.article?.name ??
+                        (forCsv ? '' : Msg.noArticle.render(language)),
+                    forCsv
+                        ? r.component.quantity.amount ?? ''
+                        : _quantityCell(r.component.quantity.amount, language),
                     unit(r.component.quantity.unit),
-                    r.component.usage == ComponentUsage.installed
+                    forCsv
+                        ? r.component.usage.name
+                        : r.component.usage == ComponentUsage.installed
                         ? Msg.installed.render(language)
                         : Msg.spare.render(language),
-                    switch (r.component.procurement.source) {
-                      ProcurementSource.available => Msg.available.render(
-                        language,
-                      ),
-                      ProcurementSource.included => Msg.included.render(
-                        language,
-                      ),
-                      ProcurementSource.purchase => Msg.toPurchase.render(
-                        language,
-                      ),
-                    },
+                    forCsv
+                        ? r.component.procurement.source.name
+                        : switch (r.component.procurement.source) {
+                          ProcurementSource.available => Msg.available.render(
+                            language,
+                          ),
+                          ProcurementSource.included => Msg.included.render(
+                            language,
+                          ),
+                          ProcurementSource.purchase => Msg.toPurchase.render(
+                            language,
+                          ),
+                        },
                     r.includedInDesignation ??
                         r.component.procurement.includedInComponentId ??
                         '',

@@ -71,8 +71,9 @@ interface language.
 New projects start in the interface language. To change one project, click
 the folder beside its name and choose **Project frames and fields… → Document
 language**. This changes title block captions, cross-references, sheet types,
-report headings, numbers and dates in the drawing and in PDF, SVG and CSV
-exports. You can undo the change. Device designations, sheet numbers, names
+report headings, numbers and dates in the drawing and in PDF and SVG exports.
+Only CSV headers are translated. CSV numbers always use a decimal point
+without digit grouping. You can undo the change. Device designations, sheet numbers, names
 and text you entered stay as written.
 
 The command-line tool follows the environment. Pass `--lang en` or `--lang cs`

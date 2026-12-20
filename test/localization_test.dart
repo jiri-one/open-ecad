@@ -49,6 +49,36 @@ sys.stdout.buffer.write("\\n".join(page.get_text() for page in doc).encode())
 }
 
 void main() {
+  test(
+    'only the header changes language in CSV, including for large quantities',
+    () {
+      final demo = DemoProject.create();
+      final project = demo.copyWith(
+        components: [
+          for (final component in demo.components)
+            if (component.id == 'material_run')
+              component.copyWith(
+                quantity: const Quantity.millimetres(12345678),
+                description: 'A 2,75 / 12.5',
+              )
+            else
+              component,
+        ],
+      );
+      final export = ProjectExportService();
+      for (final id in ['sheet_bom', 'sheet_components']) {
+        List<String> rows(String language) => export
+            .csv(project.copyWith(documentLanguage: language), sheetId: id)
+            .split('\r\n');
+        final en = rows('en'), cs = rows('cs');
+        expect(cs.first, isNot(en.first));
+        expect(cs.skip(1), en.skip(1));
+        expect(cs.join(), contains('"12345.678"'));
+        if (id == 'sheet_components')
+          expect(cs.join(), contains('A 2,75 / 12.5'));
+      }
+    },
+  );
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   tearDown(() => Languages.current = 'cs');
@@ -273,7 +303,16 @@ void main() {
       final svg = export.svg(project);
       final csv = export.csv(project, sheetId: 'sheet_bom');
       expect(csv, contains(english ? 'Manufacturer' : 'Výrobce'));
-      expect(csv, contains(english ? '2.75' : '2,75'));
+      for (final id in ['sheet_bom', 'sheet_components']) {
+        final data = export.csv(project, sheetId: id);
+        expect(data, contains('"2.75"'));
+        expect(data, isNot(contains('"2,75"')));
+        final report = buildReport(project, project.sheetById(id)!);
+        expect(
+          report.rows.expand((row) => row.cells),
+          contains(english ? '2.75' : '2,75'),
+        );
+      }
       final pdf = await export.pdf(project);
       expect(pdf, isNotEmpty);
       final python = Platform.environment['ECAD_PDF_PYTHON'];

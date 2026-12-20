@@ -626,7 +626,7 @@ class ProjectExportService {
     if (sheet == null) {
       throw FormatException(l10n.sheetToExportDoesNotExist);
     }
-    final data = buildReport(project, sheet);
+    final data = buildReport(project, sheet, forCsv: true);
     String cell(String value) {
       final text =
           RegExp(r'^[=+@\-\t\r\n]').hasMatch(value) ? "'$value" : value;
