@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'cli_support.dart';
+
 typedef Json = Map<String, dynamic>;
 
 const _client = {'name': 'test', 'version': '1'};
@@ -107,6 +109,10 @@ class _Client {
 }
 
 void main() {
+  final cli = CompiledCli();
+  setUpAll(cli.compile);
+  tearDownAll(cli.dispose);
+
   late Directory directory;
   late EcadProject project;
   late File file;
@@ -131,17 +137,17 @@ void main() {
   tearDown(() => directory.delete(recursive: true));
 
   Future<_Client> start({String? language = 'en'}) async {
-    final process = await Process.start(
-      Platform.resolvedExecutable,
+    final process = await cli.start(
       [
-        'bin/open_ecad.dart',
         'mcp',
         file.path,
         if (language != null) ...['--lang', language],
       ],
       environment: {'LC_ALL': 'cs_CZ.UTF-8'},
     );
-    addTearDown(process.kill);
+    addTearDown(() async {
+      if (process.kill()) await process.exitCode;
+    });
     return _Client(process);
   }
 

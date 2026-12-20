@@ -4,9 +4,13 @@ import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'cli_support.dart';
 import 'support.dart' show terminalProject;
 
 void main() {
+  final cli = CompiledCli();
+  setUpAll(cli.compile);
+  tearDownAll(cli.dispose);
   test('each device and category has its own entry in every catalogue', () {
     for (final language in Languages.supported) {
       final names =
@@ -275,11 +279,8 @@ void main() {
   test(
     'CLI honours locale environment, explicit override and JSON errors',
     () async {
-      Future<ProcessResult> run(List<String> args) => Process.run(
-        Platform.resolvedExecutable,
-        ['bin/open_ecad.dart', ...args],
-        environment: {'LC_ALL': 'cs_CZ.UTF-8'},
-      );
+      Future<ProcessResult> run(List<String> args) =>
+          cli.run(args, environment: {'LC_ALL': 'cs_CZ.UTF-8'});
       for (final args in [
         ['validate', '--json'],
         ['validate', 'sample.oecad', '--json', '--lang', 'xx'],
