@@ -161,6 +161,14 @@ fn dual_contacts_keep_both_ends_of_a_shared_designation() {
 }
 
 #[test]
+fn macro_variant_requires_a_reference_point() {
+    let missing = MACRO.replace(r#" ReferencePoint="3/4""#, "");
+    rejects(&macro_package(&missing), 5, "invalid_macro");
+    let malformed = MACRO.replace(r#"ReferencePoint="3/4""#, r#"ReferencePoint="3/""#);
+    rejects(&macro_package(&malformed), 5, "invalid_macro");
+}
+
+#[test]
 fn part_variants_share_assets_and_resolve_external_terminals() {
     let utf16: Vec<_> = "\u{feff}"
         .encode_utf16()

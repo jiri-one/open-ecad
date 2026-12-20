@@ -481,8 +481,10 @@ pub fn decode(path: &str, bytes: &[u8], budget: &mut Budget) -> Result<Macro> {
         if !seen.insert((function_type, id)) {
             return Err(Error::InvalidMacro);
         }
-        let origin =
-            xy(v.attribute("ReferencePoint").unwrap_or("0/0")).ok_or(Error::InvalidMacro)?;
+        let origin = v
+            .attribute("ReferencePoint")
+            .and_then(xy)
+            .ok_or(Error::InvalidMacro)?;
         let mut drawing = Drawing {
             definitions: v
                 .descendants()
