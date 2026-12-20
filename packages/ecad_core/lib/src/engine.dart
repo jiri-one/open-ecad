@@ -80,12 +80,16 @@ class ProjectEngine {
         code: 'invalid_command',
       );
     }
-    final revision = _nextRevision();
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command);
     }
-    final candidate = draft.build(revision);
+    final candidate = draft.build(_project.revision + 1);
+    if (_project.sameContent(candidate)) {
+      validateCandidate?.call(_project);
+      return;
+    }
+    _checkRevisionLimit(1);
     requireValidProject(candidate);
     validateCandidate?.call(candidate);
     checkSchematicChanges(
@@ -131,7 +135,8 @@ class ProjectEngine {
         code: 'invalid_history_count',
       );
     }
-    final revision = _nextRevision(count);
+    _checkRevisionLimit(count);
+    final revision = _project.revision + count;
     final boundary = source.length - count;
     final candidate = source[boundary].project.copyWith(revision: revision);
     final moved = <_HistoryEntry>[];
@@ -148,14 +153,13 @@ class ProjectEngine {
     return true;
   }
 
-  int _nextRevision([int count = 1]) {
+  void _checkRevisionLimit(int count) {
     if (count > ProjectLimits.maxRevision - _project.revision) {
       throw const EcadException(
         Msg.projectRevisionLimitReached,
         code: 'limit_exceeded',
       );
     }
-    return _project.revision + count;
   }
 }
 

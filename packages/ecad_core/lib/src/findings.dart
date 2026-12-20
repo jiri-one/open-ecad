@@ -80,31 +80,52 @@ final class ProjectFindings {
   // A single surface warning can otherwise expand to hundreds of millions of pairs.
   static const maxOverlapPairs = 100000;
 
-  ProjectFindings(this._project, {Iterable<Diagnostic>? diagnostics})
-    : diagnostics = List.unmodifiable(validateProject(_project)),
+  ProjectFindings(EcadProject project, {Iterable<Diagnostic>? diagnostics})
+    : _project = project,
+      projectId = project.id,
+      revision = project.revision,
+      diagnostics = List.unmodifiable(validateProject(project)),
       _selection = diagnostics == null ? null : List.unmodifiable(diagnostics);
 
-  final EcadProject _project;
+  EcadProject? _project;
   final List<Diagnostic>? _selection;
   final List<Diagnostic> diagnostics;
-  String get projectId => _project.id;
-  int get revision => _project.revision;
+  final String projectId;
+  final int revision;
   late final List<Diagnostic> structuralErrors = List.unmodifiable(
     diagnostics.where((d) => d.severity == DiagnosticSeverity.error),
   );
   bool get isValid => structuralErrors.isEmpty;
 
   // An incomparable pair must never hit the overlap limit on its valid side.
-  late final List<ProjectFinding> items =
-      isValid
-          ? List.unmodifiable(
-            (_selection ?? diagnostics).expand(_Keys(_project).resolve),
-          )
-          : const [];
+  List<ProjectFinding>? _items;
+  List<ProjectFinding> get items {
+    if (_items == null) {
+      for (final _ in prepareItems()) {}
+    }
+    return _items!;
+  }
+
+  Iterable<void> prepareItems() sync* {
+    if (_items != null) return;
+    final result = <ProjectFinding>[];
+    if (isValid) {
+      final keys = _Keys(_project!);
+      for (final item in (_selection ?? diagnostics).expand(keys.resolve)) {
+        if (item != null) result.add(item);
+        if (item == null || result.length % 64 == 0) yield null;
+      }
+    }
+    _items ??= List.unmodifiable(result);
+    _project = null;
+  }
 
   /// Only structurally valid snapshots are comparable because validation may
   /// skip checks or encounter ambiguous object IDs in a damaged project.
-  FindingDelta changesSince(ProjectFindings before) {
+  FindingDelta changesSince(ProjectFindings before) =>
+      comparisonSteps(before).last!;
+
+  Iterable<FindingDelta?> comparisonSteps(ProjectFindings before) sync* {
     final reason = switch ((before.isValid, isValid)) {
       (true, true) => null,
       (false, true) => FindingComparisonFailure.invalidBefore,
@@ -112,7 +133,7 @@ final class ProjectFindings {
       (false, false) => FindingComparisonFailure.invalidBoth,
     };
     if (reason != null) {
-      return FindingDelta._(
+      yield FindingDelta._(
         before,
         this,
         reason: reason,
@@ -124,6 +145,7 @@ final class ProjectFindings {
               (side: FindingSide.after, diagnostic: d),
         ],
       );
+      return;
     }
     if (before.projectId != projectId) {
       throw ArgumentError.value(before.projectId, 'before.projectId');
@@ -131,12 +153,14 @@ final class ProjectFindings {
 
     // A terminal or connection may have several excess occurrences.
     final unmatched = <FindingKey, List<ProjectFinding>>{};
-    for (final item in before.items) {
+    for (final (i, item) in before.items.indexed) {
       (unmatched[item.key] ??= []).add(item);
+      if (i % 128 == 127) yield null;
     }
     final introduced = <ProjectFinding>[];
     final persisting = <ProjectFinding>[];
-    for (final item in items) {
+    for (final (i, item) in items.indexed) {
+      if (i % 128 == 127) yield null;
       final matches = unmatched[item.key];
       if (matches == null || matches.isEmpty) {
         introduced.add(item);
@@ -145,7 +169,7 @@ final class ProjectFindings {
         persisting.add(item);
       }
     }
-    return FindingDelta._(
+    yield FindingDelta._(
       before,
       this,
       introduced: introduced,
@@ -175,25 +199,13 @@ class _Keys {
   };
   final _terminals = <String, Map<String, ElectricalNode>>{};
 
-  Iterable<ProjectFinding> resolve(Diagnostic d) sync* {
+  Iterable<ProjectFinding?> resolve(Diagnostic d) sync* {
     if (d.code == 'mounting_overlap' && d.layoutId != null) {
       final layout = resolver.layouts[d.layoutId];
       if (layout != null) {
-        final pairs = <(String, String)>[];
-        for (final (a, b) in _overlaps(layout)) {
-          if (++_pairCount > ProjectFindings.maxOverlapPairs) {
-            throw OverlapLimitExceeded(layout.id);
-          }
-          pairs.add((a, b));
-        }
-        pairs.sort((a, b) {
-          final first = a.$1.compareTo(b.$1);
-          return first != 0 ? first : a.$2.compareTo(b.$2);
-        });
-        for (final (a, b) in pairs) {
-          yield _finding(d, componentId: a, relatedId: b);
-        }
-        if (pairs.isNotEmpty) return;
+        final before = _pairCount;
+        yield* _overlaps(d, layout);
+        if (_pairCount > before) return;
       }
     }
     yield _finding(d);
@@ -269,23 +281,42 @@ class _Keys {
     );
   }
 
-  Iterable<(String, String)> _overlaps(MountingLayout layout) sync* {
-    // Validation emits one warning per surface, even when a new pair collides.
+  Iterable<ProjectFinding?> _overlaps(
+    Diagnostic d,
+    MountingLayout layout,
+  ) sync* {
     const tolerance = 1e-8;
-    final boxes = [
-      for (final p in layout.placements)
-        if (resolver.mountingBounds(p) case final box?)
-          (id: p.componentId, box: box),
-    ]..sort((a, b) => a.box.x.compareTo(b.box.x));
+    final boxes = <({String id, RectUnits box})>[];
+    for (final (index, p) in layout.placements.indexed) {
+      if (resolver.mountingBounds(p) case final box?) {
+        boxes.add((id: p.componentId, box: box));
+      }
+      if (index % 256 == 255) yield null;
+    }
+    boxes.sort((a, b) => a.box.x.compareTo(b.box.x));
+    // Bucket by the first ID so no single sort has to order all 100,000 pairs.
+    final related = <String, List<String>>{};
+    var comparisons = 0;
     for (final (i, a) in boxes.indexed) {
       for (var j = i + 1; j < boxes.length; j++) {
+        if (++comparisons % 256 == 0) yield null;
         final b = boxes[j];
         if (b.box.x >= a.box.x + a.box.width - tolerance) break;
         if (a.box.x < b.box.x + b.box.width - tolerance &&
             a.box.y < b.box.y + b.box.height - tolerance &&
             b.box.y < a.box.y + a.box.height - tolerance) {
-          yield a.id.compareTo(b.id) < 0 ? (a.id, b.id) : (b.id, a.id);
+          if (++_pairCount > ProjectFindings.maxOverlapPairs) {
+            throw OverlapLimitExceeded(layout.id);
+          }
+          final (first, last) =
+              a.id.compareTo(b.id) < 0 ? (a.id, b.id) : (b.id, a.id);
+          (related[first] ??= []).add(last);
         }
+      }
+    }
+    for (final first in related.keys.toList()..sort()) {
+      for (final last in related[first]!..sort()) {
+        yield _finding(d, componentId: first, relatedId: last);
       }
     }
   }

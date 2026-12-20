@@ -381,8 +381,9 @@ void main() {
     final diagnostic = app.diagnostics.firstWhere(
       (d) => d.sheetId != null && d.deviceId != null,
     );
+    final row = find.text(findingLabel(app.resolver, diagnostic)());
     await tester.scrollUntilVisible(
-      find.text(diagnosticText(app.project, diagnostic)),
+      row,
       90,
       scrollable: find.descendant(
         of: find.byKey(const ValueKey('diagnostics-list')),
@@ -390,11 +391,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(
-      find.text(diagnosticText(app.project, diagnostic)),
-    );
+    await tester.ensureVisible(row);
     await tester.pumpAndSettle();
-    await tester.tap(find.text(diagnosticText(app.project, diagnostic)));
+    await tester.tap(row);
     await tester.pumpAndSettle();
     expect(app.activeSheetId, diagnostic.sheetId);
     expect(app.selectedIds, contains(diagnostic.deviceId));

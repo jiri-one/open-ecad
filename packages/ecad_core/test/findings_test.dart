@@ -81,6 +81,49 @@ EcadProject _repeated() {
 }
 
 void main() {
+  test('cached sheets track component edits and wiring on other sheets', () {
+    final original = _repeated();
+    final engine = ProjectEngine(original);
+    final first = ProjectFindings(original);
+    expect(
+      first.items.where((f) => f.key.code == 'repeated_wiring_terminal'),
+      hasLength(2),
+    );
+    final part = original.components.single;
+    final terminal = part.terminal!;
+    engine.execute([
+      UpdateComponent(
+        part.copyWith(
+          terminal: terminal.copyWith(
+            connectionPoints: {...terminal.connectionPoints, 'bottom': '9'},
+          ),
+        ),
+      ),
+    ]);
+    final updated = engine.project;
+    expect(updated.pages.first, same(original.pages.first));
+    final after = ProjectFindings(updated);
+    expect(
+      after.diagnostics
+          .firstWhere((d) => d.code == 'unconnected_port')
+          .portLabel,
+      '9',
+    );
+    expect(after.changesSince(first).introduced, isEmpty);
+    engine.execute([DeleteSheet(original.pages.first.id)]);
+    final remaining = ProjectFindings(engine.project);
+    expect(
+      remaining.items
+          .singleWhere((f) => f.key.code == 'unconnected_port')
+          .deviceId,
+      'b',
+    );
+    expect(
+      remaining.items.where((f) => f.key.code == 'repeated_wiring_terminal'),
+      hasLength(1),
+    );
+  });
+
   test('findings follow sheet order and stable keys within each sheet', () {
     final demo = DemoProject.create();
     final sheet = demo.pages.first;
@@ -858,6 +901,78 @@ void main() {
       delta.persisting.where((f) => f.key.code == 'mounting_overlap'),
       hasLength(1),
     );
+  });
+
+  test('collision enumeration yields before reaching the pair limit', () {
+    final project = denseMountingProject();
+    final overlaps = validateProject(
+      project,
+    ).where((d) => d.code == 'mounting_overlap');
+    final findings = ProjectFindings(project, diagnostics: overlaps);
+    var checkpoints = 0;
+    expect(() {
+      for (final _ in findings.prepareItems()) {
+        checkpoints++;
+      }
+    }, throwsA(isA<OverlapLimitExceeded>()));
+    expect(checkpoints, greaterThan(100));
+    expect(() => findings.items, throwsA(isA<OverlapLimitExceeded>()));
+  });
+
+  test(
+    'collision keys follow both component IDs regardless of sweep order',
+    () {
+      final source = denseMountingProject();
+      final plate = source.mountingLayouts.single;
+      final placements = plate.placements.take(40).toList().reversed.toList();
+      final project = source.copyWith(
+        mountingLayouts: [plate.copyWith(placements: placements)],
+      );
+      final ids = placements.map((p) => p.componentId).toList()..sort();
+      final findings = ProjectFindings(project);
+      expect(
+        findings.items
+            .where((item) => item.key.code == 'mounting_overlap')
+            .map((item) => (item.key.componentId, item.key.relatedId)),
+        [
+          for (final (i, id) in ids.indexed)
+            for (final other in ids.skip(i + 1)) (id, other),
+        ],
+      );
+    },
+  );
+
+  test('the overlap limit is inclusive and never returns a partial list', () {
+    final source = denseMountingProject();
+    final plate = source.mountingLayouts.single;
+    ProjectFindings count(int touching) {
+      // 447 mutually overlapping boxes give 99,681 pairs. The last box touches only one group.
+      final placements = [
+        for (var i = 0; i < 448; i++)
+          plate.placements[i].copyWith(
+            centerMm: Vec2(
+              i == 447
+                  ? 4
+                  : i < touching
+                  ? 8
+                  : 12,
+              10,
+            ),
+          ),
+      ];
+      final project = source.copyWith(
+        mountingLayouts: [plate.copyWith(placements: placements)],
+      );
+      return ProjectFindings(
+        project,
+        diagnostics: validateProject(
+          project,
+        ).where((d) => d.code == 'mounting_overlap'),
+      );
+    }
+
+    expect(count(319).items.length, ProjectFindings.maxOverlapPairs);
+    expect(() => count(320).items, throwsA(isA<OverlapLimitExceeded>()));
   });
 
   test('dense surfaces fail explicitly before exhausting memory', () {

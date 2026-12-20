@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../editor/schematic_canvas.dart';
 import '../widgets/diagnostic_text.dart';
 import '../services/document_session.dart';
+import '../services/live_findings.dart';
 import '../services/ecad_services.dart';
 import '../services/project_import.dart';
 import 'theme.dart';
@@ -103,6 +104,10 @@ class EditorController extends ChangeNotifier {
     _session = DocumentSession(
       initialProject ?? (startEmpty ? _emptyProject() : DemoProject.create()),
       persistence: this.persistence,
+    );
+    findings = LiveFindings(
+      project,
+      hasActiveGesture: () => viewport.hasActiveGesture,
     );
     activeSheetId = project.pages.first.id;
     showGrid = project.pages.first.sourcePage == null;
@@ -238,7 +243,8 @@ class EditorController extends ChangeNotifier {
   bool showingProposal = false;
   bool _applyingProposal = false;
   final List<ConversationEntry> conversation = [];
-  List<Diagnostic> diagnostics = [];
+  late final LiveFindings findings;
+  List<ProjectFinding> get diagnostics => findings.current?.items ?? const [];
   bool diagnosticsVisible = false;
 
   EcadProject get project => _engine.project;
@@ -529,6 +535,7 @@ class EditorController extends ChangeNotifier {
       return false;
     }
     try {
+      final before = project;
       _engine.execute(
         commands,
         renderLabel: label,
@@ -537,6 +544,7 @@ class EditorController extends ChangeNotifier {
             (candidate) =>
                 checkSchematicPlacement(project, candidate, commands),
       );
+      if (identical(before, project)) return true;
       _setStatus(label);
       _changed();
       return true;
@@ -561,8 +569,7 @@ class EditorController extends ChangeNotifier {
     if (selectedIds.isNotEmpty) {
       selectedIds = selectedIds.intersection(_selectableIds);
     }
-    diagnostics = [];
-    diagnosticsVisible = false;
+    findings.update(project);
     _scheduleAutosave();
     notifyListeners();
   }
@@ -765,7 +772,9 @@ class EditorController extends ChangeNotifier {
   bool _commitPreview(SchematicPreview preview, LocalizedText label) {
     if (_disposed || showingProposal) return false;
     try {
+      final before = project;
       preview.commit(_engine, renderLabel: label);
+      if (identical(before, project)) return true;
       _setStatus(label);
       _changed();
       return true;
@@ -1897,7 +1906,7 @@ class EditorController extends ChangeNotifier {
     _proposalPreview = null;
     showingProposal = false;
     conversation.clear();
-    diagnostics = [];
+    findings.update(project, reset: true);
     diagnosticsVisible = false;
     busy = false;
   }
@@ -2080,9 +2089,25 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  void validate() {
-    diagnostics = validateProject(project);
+  void showDiagnostics() {
     diagnosticsVisible = true;
+    notifyListeners();
+  }
+
+  Future<void> validate() async {
+    final source = project;
+    final status = statusGeneration;
+    showDiagnostics();
+    await findings.refresh();
+    if (_disposed ||
+        !identical(source, project) ||
+        statusGeneration != status) {
+      return;
+    }
+    if (findings.current?.failure case final failure?) {
+      reportLocalized(() => failure.render());
+      return;
+    }
     final counts = _diagnosticCounts();
     _setStatus(
       diagnostics.isEmpty
@@ -2098,14 +2123,7 @@ class EditorController extends ChangeNotifier {
   }
 
   LocalizedText _diagnosticCounts() {
-    final errors =
-        diagnostics.where((d) => d.severity == DiagnosticSeverity.error).length;
-    final warnings =
-        diagnostics
-            .where((d) => d.severity == DiagnosticSeverity.warning)
-            .length;
-    final info =
-        diagnostics.where((d) => d.severity == DiagnosticSeverity.info).length;
+    final FindingsResult(:errors, :warnings, :info) = findings.current!;
     return () => l10n.errorsWarnings(
       errors,
       warnings,
@@ -2114,9 +2132,13 @@ class EditorController extends ChangeNotifier {
   }
 
   LocalizedText _validationMessage() {
+    if (findings.current?.failure case final failure?) {
+      return () => failure.render();
+    }
     final counts = _diagnosticCounts();
+    final lookup = resolver;
     final entries = [
-      for (final item in diagnostics.take(6)) diagnosticLabel(project, item),
+      for (final item in diagnostics.take(6)) findingLabel(lookup, item),
     ];
     final more = diagnostics.length - entries.length;
     return () => [
@@ -2192,7 +2214,11 @@ class EditorController extends ChangeNotifier {
         redo();
       }
       if (result.action == AssistantAction.validate) {
-        validate();
+        final source = project;
+        await validate();
+        if (_disposed || request != _requestId || !identical(source, project)) {
+          return;
+        }
         conversation.add(
           ConversationEntry.localized(
             _validationMessage(),
@@ -2278,6 +2304,7 @@ class EditorController extends ChangeNotifier {
     _disposed = true;
     _session.dispose();
     _requestId++;
+    findings.dispose();
     viewport.dispose();
     super.dispose();
   }

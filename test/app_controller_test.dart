@@ -97,6 +97,28 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
 
+  test(
+    'confirming the current project name preserves the saved state',
+    () async {
+      final app = EditorController(
+        initialProject: DemoProject.create(),
+        persistence: _ControlledPersistence(),
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await app.findings.refresh();
+      await app.flushWorkingCopy();
+      final before = app.project;
+      final findings = app.findings.current;
+      expect(app.changesSaved, isTrue);
+      app.renameProject(before.name);
+      expect(app.project, same(before));
+      expect(app.undoHistory, isEmpty);
+      expect(app.changesSaved, isTrue);
+      expect(app.findings.current, same(findings));
+    },
+  );
+
   group('document-bound project copies', () {
     for (final sameDemoId in [false, true]) {
       test(
@@ -498,13 +520,13 @@ void main() {
       },
     );
 
-    test('validation opens its panel and edits hide outdated results', () {
+    test('edits keep validation open and invalidate outdated results', () {
       final app = EditorController(persistence: _ControlledPersistence());
       addTearDown(app.dispose);
       app.validate();
       expect(app.diagnosticsVisible, isTrue);
       app.renameProject('Updated');
-      expect(app.diagnosticsVisible, isFalse);
+      expect(app.diagnosticsVisible, isTrue);
       expect(app.diagnostics, isEmpty);
     });
 

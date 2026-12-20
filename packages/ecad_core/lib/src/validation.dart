@@ -22,7 +22,16 @@ class Diagnostic {
     this.articleId,
     this.markerId,
     this.layoutId,
-  });
+    String? orderKey,
+  }) : _orderKey =
+           orderKey ??
+           wireId ??
+           markerId ??
+           componentId ??
+           articleId ??
+           layoutId ??
+           '';
+  final String _orderKey;
   final DiagnosticSeverity severity;
   final String code;
   final CoreText text;
@@ -67,13 +76,31 @@ abstract final class ProjectValidator {
 
 /// Checks document integrity and connectivity; does not evaluate electrical
 /// protection, conductor sizing, regulatory compliance, or physical safety.
-List<Diagnostic> validateProject(EcadProject project) => List.of(
-  _projectDiagnostics[project] ??= List.unmodifiable(
-    _Validation(project).run(),
-  ),
-);
+List<Diagnostic> validateProject(EcadProject project) {
+  if (_projectDiagnostics[project] == null) {
+    for (final _ in prepareProjectValidation(project)) {}
+  }
+  return List.of(_projectDiagnostics[project]!);
+}
 
 final _projectDiagnostics = Expando<List<Diagnostic>>();
+final _validated = Expando<List<Diagnostic>>();
+
+Iterable<void> prepareProjectValidation(EcadProject project) sync* {
+  if (_projectDiagnostics[project] != null) return;
+  final check = _Validation(project);
+  yield null;
+  if (_validated[project] case final cached?) {
+    check.diagnostics.addAll(cached);
+  } else {
+    yield* check.structure();
+  }
+  if (!check.diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
+    yield* check.connectivityWarnings();
+    yield* check.orderWarnings();
+  }
+  _projectDiagnostics[project] ??= List.unmodifiable(check.diagnostics);
+}
 
 class _Validation {
   _Validation(this.project) : resolver = ProjectResolver(project);
@@ -81,7 +108,6 @@ class _Validation {
   final ProjectResolver resolver;
   final diagnostics = <Diagnostic>[];
   final ids = <String>{};
-  final _warningKeys = <Diagnostic, String>{};
 
   void add(
     String code,
@@ -115,29 +141,28 @@ class _Validation {
         graphicId: graphicId,
         markerId: markerId,
         layoutId: layoutId,
+        orderKey: orderKey,
       ),
     );
-    if (orderKey != null) _warningKeys[diagnostics.last] = orderKey;
   }
 
-  void _orderWarnings() {
-    final sheets = {for (final (i, s) in project.pages.indexed) s.id: i};
-    String key(Diagnostic d) =>
-        _warningKeys[d] ??
-        d.wireId ??
-        d.markerId ??
-        d.componentId ??
-        d.articleId ??
-        d.layoutId ??
-        '';
-    diagnostics.sort((a, b) {
-      final sheet = (sheets[a.sheetId] ?? -1).compareTo(
-        sheets[b.sheetId] ?? -1,
-      );
-      if (sheet != 0) return sheet;
-      final code = a.code.compareTo(b.code);
-      return code != 0 ? code : key(a).compareTo(key(b));
-    });
+  Iterable<void> orderWarnings() sync* {
+    final groups = <String?, List<Diagnostic>>{};
+    for (final item in diagnostics) {
+      (groups[item.sheetId] ??= []).add(item);
+    }
+    diagnostics.clear();
+    yield null;
+    for (final id in [null, ...project.pages.map((s) => s.id)]) {
+      final group = groups[id];
+      if (group == null) continue;
+      group.sort((a, b) {
+        final code = a.code.compareTo(b.code);
+        return code != 0 ? code : a._orderKey.compareTo(b._orderKey);
+      });
+      diagnostics.addAll(group);
+      yield null;
+    }
   }
 
   void id(String value) {
@@ -164,7 +189,7 @@ class _Validation {
   bool rect(RectUnits r) =>
       point(r.topLeft) && positive(r.width) && positive(r.height);
 
-  List<Diagnostic> run({bool includeConnectivityWarnings = true}) {
+  Iterable<void> structure() sync* {
     id(project.id);
     try {
       validateProjectFrames(project);
@@ -184,10 +209,12 @@ class _Validation {
         'invalid_page_count',
         Msg.aProjectRequires1Sheets(ProjectLimits.maxPages),
       );
+    yield null;
     final terminalCount = project.components.fold<int>(
       0,
       (n, c) => n + (c.electrical?.terminals.length ?? 0),
     );
+    yield null;
     final portCount = project.pages.fold<int>(
       0,
       (n, s) =>
@@ -203,6 +230,7 @@ class _Validation {
                 },
           ),
     );
+    yield null;
     final terminalRefs = project.components.fold<int>(
       0,
       (n, c) =>
@@ -213,6 +241,7 @@ class _Validation {
               ) ??
               0),
     );
+    yield null;
     if (terminalRefs > ProjectLimits.maxTerminalReferences ||
         project.articles.length > ProjectLimits.maxArticles ||
         project.components.length > ProjectLimits.maxComponents ||
@@ -250,9 +279,11 @@ class _Validation {
         project.pages.fold<int>(0, (n, s) => n + s.graphics.length) >
             ProjectLimits.maxGraphics) {
       add('limit_exceeded', Msg.projectExceedsDomainCollectionLimits);
-      return List.unmodifiable(diagnostics);
+      return;
     }
+    yield null;
     for (final article in project.articles) {
+      yield null;
       validateArticle(article);
     }
     final designations = <String>{};
@@ -268,6 +299,7 @@ class _Validation {
       }
     }
     for (final component in project.components) {
+      yield null;
       validateComponent(component);
       final designation = referenceKey(resolver.fullDesignation(component));
       if (designation.isNotEmpty &&
@@ -283,6 +315,7 @@ class _Validation {
     }
     final visited = <String>{};
     for (final component in project.components) {
+      yield null;
       final path = <String>{};
       Component? current = component;
       while (current != null && !visited.contains(current.id)) {
@@ -316,6 +349,7 @@ class _Validation {
     var segments = 0;
     var imageChars = 0;
     for (final sheet in project.pages) {
+      yield null;
       validateSheet(sheet);
       final number = pageDesignationKey(sheet);
       if (!numbers.add(number) ||
@@ -326,13 +360,14 @@ class _Validation {
           sheetId: sheet.id,
         );
       for (final graphic in sheet.graphics) {
+        yield null;
         id(graphic.id);
         segments += graphic.path.length;
         imageChars += graphic.imageData.length;
         if (segments > ProjectLimits.maxTotalPathSegments ||
             imageChars > ProjectLimits.maxTotalImageBase64Chars) {
           add('limit_exceeded', Msg.projectExceedsPathOrImageLimits);
-          return List.unmodifiable(diagnostics);
+          return;
         }
         try {
           requireValidDrawingElement(graphic);
@@ -361,12 +396,6 @@ class _Validation {
           );
       }
     }
-    if (includeConnectivityWarnings &&
-        !diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
-      connectivityWarnings();
-      _orderWarnings();
-    }
-    return List.unmodifiable(diagnostics);
   }
 
   void validateArticle(Article a) {
@@ -993,26 +1022,29 @@ class _Validation {
     }
   }
 
-  void connectivityWarnings() {
-    final index = ConnectivityIndex.build(project);
-    final used = {
-      for (final wire in index.wires) ...[wire.from, wire.to],
-    };
-    final firstDevice = <ElectricalNode, String>{};
-    for (final MapEntry(key: ref, value: node) in index.portNodes.entries) {
-      if (ref is! TerminalRef) continue;
-      final first = firstDevice[node];
-      if (first == null || ref.deviceId.compareTo(first) < 0) {
-        firstDevice[node] = ref.deviceId;
-      }
-    }
+  Iterable<void> connectivityWarnings() sync* {
+    final firstDevice = <String, String>{};
     final markersByLink = <String, int>{};
+    final wired = <String>{};
+    final sheets = <_SheetWiring>[];
     for (final sheet in project.pages) {
+      final data = _SheetWiring.forSheet(sheet, resolver);
+      sheets.add(data);
+      wired.addAll(data.wired);
+      for (final port in data.ports) {
+        final id = port.node.terminalId!;
+        final first = firstDevice[id];
+        if (first == null || port.ref.deviceId.compareTo(first) < 0) {
+          firstDevice[id] = port.ref.deviceId;
+        }
+      }
       for (final marker in sheet.continuations) {
         markersByLink.update(marker.linkId, (n) => n + 1, ifAbsent: () => 1);
       }
+      yield null;
     }
-    for (final sheet in project.pages) {
+    for (final (i, sheet) in project.pages.indexed) {
+      final data = sheets[i];
       final routing = SheetRouting(sheet);
       for (final wire in sheet.wires) {
         final route = routing.route(wire);
@@ -1052,33 +1084,25 @@ class _Validation {
           );
         }
       }
-      for (final device in sheet.devices.where(
-        (d) => d.mode == OccurrenceMode.wiring,
-      )) {
-        final deviceNodes = <ElectricalNode>{};
-        final ports =
-            resolver.ports(device).toList()
-              ..sort((a, b) => a.ref.portId.compareTo(b.ref.portId));
-        for (final port in ports) {
-          if (!deviceNodes.add(port.node)) continue;
-          final repeated = firstDevice[port.node] != device.id;
-          if (!repeated && index.wiredNodes.contains(port.node)) continue;
-          add(
-            repeated ? 'repeated_wiring_terminal' : 'unconnected_port',
-            repeated
-                ? Msg.aTerminalHasMultipleWiringOccurrences
-                : Msg.terminalIsUnconnected(port.label),
-            warning: true,
-            sheetId: sheet.id,
-            deviceId: device.id,
-            portLabel: port.label,
-            orderKey:
-                '${device.componentId}\u0000${port.node.terminalId}\u0000${device.id}',
-          );
-        }
+      for (final port in data.ports) {
+        final terminal = port.node.terminalId!;
+        final repeated = firstDevice[terminal] != port.ref.deviceId;
+        if (!repeated && wired.contains(terminal)) continue;
+        add(
+          repeated ? 'repeated_wiring_terminal' : 'unconnected_port',
+          repeated
+              ? Msg.aTerminalHasMultipleWiringOccurrences
+              : Msg.terminalIsUnconnected(port.label),
+          warning: true,
+          sheetId: sheet.id,
+          deviceId: port.ref.deviceId,
+          portLabel: port.label,
+          orderKey:
+              '${port.node.componentId}\u0000$terminal\u0000${port.ref.deviceId}',
+        );
       }
       for (final marker in sheet.continuations) {
-        if (!used.contains(ContinuationRef(markerId: marker.id)))
+        if (!data.used.contains(ContinuationRef(markerId: marker.id)))
           add(
             'unconnected_continuation',
             Msg.continuationHasNoLocalWire,
@@ -1096,20 +1120,61 @@ class _Validation {
             markerId: marker.id,
           );
       }
+      yield null;
     }
   }
 }
 
-final _validProjects = Expando<bool>();
+class _SheetWiring {
+  static final _cache = Expando<_SheetWiring>();
+
+  static _SheetWiring forSheet(Sheet sheet, ProjectResolver resolver) {
+    final last = _cache[sheet];
+    // Terminal names can change without replacing a sheet.
+    if (last != null &&
+        last.parts.entries.every(
+          (e) => identical(resolver.components[e.key], e.value),
+        )) {
+      return last;
+    }
+    return _cache[sheet] = _SheetWiring(sheet, resolver);
+  }
+
+  _SheetWiring(Sheet sheet, ProjectResolver resolver) {
+    for (final wire in resolver.wires(sheet)) {
+      used.add(wire.from);
+      used.add(wire.to);
+    }
+    for (final device in sheet.devices) {
+      if (device.mode != OccurrenceMode.wiring) continue;
+      parts[device.componentId] = resolver.components[device.componentId]!;
+      final nodes = <ElectricalNode>{};
+      final pins =
+          resolver.ports(device).toList()
+            ..sort((a, b) => a.ref.portId.compareTo(b.ref.portId));
+      for (final port in pins) {
+        if (nodes.add(port.node)) ports.add(port);
+        if (used.contains(port.ref)) wired.add(port.node.terminalId!);
+      }
+    }
+  }
+
+  final parts = <String, Component>{};
+  final ports = <ResolvedPort>[];
+  final wired = <String>{};
+  final used = <WireEndpoint>{};
+}
 
 /// Throws only for structural errors; editorial/connectivity warnings remain
 /// valid work-in-progress documents.
 void requireValidProject(EcadProject project) {
-  if (_validProjects[project] == true) return;
-  // Transactions check new routes separately.
-  final diagnostics =
-      _projectDiagnostics[project] ??
-      _Validation(project).run(includeConnectivityWarnings: false);
+  if (_validated[project] != null) return;
+  var diagnostics = _projectDiagnostics[project];
+  if (diagnostics == null) {
+    final check = _Validation(project);
+    for (final _ in check.structure()) {}
+    diagnostics = check.diagnostics;
+  }
   final errors =
       diagnostics.where((d) => d.severity == DiagnosticSeverity.error).toList();
   if (errors.isNotEmpty) {
@@ -1118,5 +1183,5 @@ void requireValidProject(EcadProject project) {
       code: errors.first.code,
     );
   }
-  _validProjects[project] = true;
+  _validated[project] = diagnostics;
 }

@@ -148,6 +148,15 @@ Rámečky a kontroly přesahů se připravují až pro zobrazenou stránku. Expo
 připraví a ověří celý dokument. Náhled úprav rámečku používá data sestav
 z původního snímku a znovu počítá jejich stránkování při změně pracovní oblasti.
 
+Panel závad po potvrzení změny počká 120 ms a ověří, že neprobíhá gesto.
+Kontrola ve Flutteru postupně prochází stejné kroky jako synchronní
+`validateProject` a `ProjectFindings.changesSince`. Mezi úseky předává řízení
+zpět aplikaci a zahodí rozpracovaný výpočet zastaralé revize. Tím se na webu
+uvolní čas pro vstup a na desktopu odpadne kopírování vektorových cest.
+Pro stejný objekt listu a stejné kusy se znovu použijí údaje o vývodech
+a spojích. Pořadí výskytů a protějšky odkazů se ověřují napříč projektem.
+Ruční kontrola přeskočí odklad.
+
 Panel projektu nabízí listy, knihovnu značek, komponenty a artikly. Formuláře
 upravují společný zdroj údajů pro všechna zobrazení. Nové elektrické zobrazení
 existujícího kusu a vytvoření dalšího kusu jsou samostatné operace. Smazání
@@ -165,8 +174,10 @@ jsou určené dvojicí relace/list; rozpracovaná gesta nepřecházejí mezi dok
 Asynchronní formulář upravuje původního vlastníka i při dokončení otevření jiného
 projektu. Souběžná obnova stejné pracovní kopie ponechá jedinou relaci.
 
-Všechna trvalá editace jde přes `ProjectEngine.execute`. Dávka se provede na
-pracovní kopii, zkontroluje a zveřejní jako jedna nová revize. Chyba odmítne celou
+Trvalé úpravy procházejí přes `ProjectEngine.execute`. Jádro provede dávku na
+pracovní kopii a po kontrole zveřejní změny jako jednu novou revizi. Pokud se
+výsledný obsah nezměnil, zůstane revize i historie stejná. Přepnutí automatického
+názvu na ruční se počítá jako změna i při shodě textu. Chyba odmítne celou
 dávku. Undo i redo zvětšují revizi, aby návrh asistenta nemohl omylem platit po
 návratu ke zdánlivě stejným datům. Historie je paměťová a neukládá se do souboru.
 

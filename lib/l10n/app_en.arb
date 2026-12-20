@@ -332,6 +332,24 @@
   "settingsActiveForThisSession": "Settings active for this session",
   "theProjectChangedDuringPreparationRepeatThe": "The project changed during preparation. Repeat the request on the current version.",
   "proposalDeferredBecauseTheProjectChanged": "Proposal deferred because the project changed",
+  "findingSeverity": "Severity",
+  "findingWarning": "Warning",
+  "findingError": "Error",
+  "findingErrors": "Errors",
+  "findingWarnings": "Warnings",
+  "findingInfo": "Information",
+  "onlyCurrentSheet": "Current sheet only",
+  "newFinding": "New",
+  "resolvedFindings": "Resolved by last change: {count}",
+  "@resolvedFindings": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "checkingProject": "Checking project…",
+  "comparisonUnavailable": "Comparison unavailable",
   "projectValidation": "Project validation",
   "commandProcessed": "Command processed",
   "proposalReadyForReview": "Proposal ready for review",

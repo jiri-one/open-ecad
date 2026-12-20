@@ -47,9 +47,13 @@ installed separately.
   needed.
 - Set a drawing frame and title block for the project or for individual sheets.
   Export all sheets to PDF or the current sheet to SVG.
-- **File → Validate project** checks the project structure, designations
-  and connections. It flags unconnected pins. It does not assess conductor
-  sizing, protection or compliance with electrical standards.
+- Click the error and warning counts in the status bar to see project findings.
+  Filter them by severity or current sheet. Click a finding to locate its object
+  or open its editor. The panel marks new findings and counts those resolved by
+  the last edit, including undo and redo. **File → Validate project** runs the
+  check immediately. It covers structure, designations and connections, including
+  unconnected pins. It does not assess conductor sizing, protection or compliance
+  with electrical standards.
 
 To try the editor, choose **File → Open example project**. The first
 sheet shows a relay coil. The second shows a contact and a reference view of

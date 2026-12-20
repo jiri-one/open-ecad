@@ -587,7 +587,18 @@ class Sheet {
     graphics: graphics ?? this.graphics,
   );
 
-  Map<String, Object?> toJson() => {
+  bool _sameContent(Sheet other) =>
+      wires.length == other.wires.length &&
+      devices.length == other.devices.length &&
+      graphics.length == other.graphics.length &&
+      _sameJson(_metadata(), other._metadata()) &&
+      _sameItems(devices, other.devices, (d) => d.toJson()) &&
+      _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
+      _sameItems(corners, other.corners, (c) => c.toJson()) &&
+      _sameItems(wires, other.wires, (w) => w.toJson()) &&
+      _sameItems(graphics, other.graphics, (g) => g.toJson());
+
+  Map<String, Object?> _metadata() => {
     'id': id,
     'name': name,
     if (nameSource != SheetNameSource.custom) 'nameSource': nameSource.name,
@@ -603,6 +614,10 @@ class Sheet {
     'paperSizeMm': paperSizeMm.toJson(),
     if (mountingView != null) 'mountingView': mountingView!.toJson(),
     if (report != null) 'report': report!.toJson(),
+  };
+
+  Map<String, Object?> toJson() => {
+    ..._metadata(),
     if (corners.isNotEmpty) 'corners': corners.map((v) => v.toJson()).toList(),
     'continuations': continuations.map((v) => v.toJson()).toList(),
     'devices': devices.map((d) => d.toJson()).toList(),
@@ -738,6 +753,31 @@ FrameChoice _sheetFrame(FrameChoice? frame, bool? showFrame) {
 
 const _unchangedSourcePage = Object();
 
+// Untouched objects can contain millions of path segments.
+bool _sameItems<T>(List<T> a, List<T> b, Object Function(T) fields) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (!identical(a[i], b[i]) && !_sameJson(fields(a[i]), fields(b[i])))
+      return false;
+  }
+  return true;
+}
+
+bool _sameJson(Object? a, Object? b) {
+  if (a == b) return true;
+  if (a is Map && b is Map) {
+    return a.length == b.length &&
+        a.keys.every((key) => b.containsKey(key) && _sameJson(a[key], b[key]));
+  }
+  if (a is List && b is List && a.length == b.length) {
+    for (var i = 0; i < a.length; i++) {
+      if (!_sameJson(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 class EcadProject {
   EcadProject({
     required this.id,
@@ -849,18 +889,43 @@ class EcadProject {
     mountingLayouts: mountingLayouts ?? this.mountingLayouts,
   );
 
-  Map<String, Object?> toJson() => {
+  bool sameContent(EcadProject other) {
+    if (identical(this, other)) return true;
+    if (pages.length != other.pages.length) return false;
+    for (var i = 0; i < pages.length; i++) {
+      if (!identical(pages[i], other.pages[i]) &&
+          !pages[i]._sameContent(other.pages[i]))
+        return false;
+    }
+    return _sameJson(_metadata(), other._metadata()) &&
+        _sameItems(frameTemplates, other.frameTemplates, (t) => t.toJson()) &&
+        _sameItems(articles, other.articles, (a) => a.toJson()) &&
+        _sameItems(components, other.components, (c) => c.toJson()) &&
+        _sameItems(
+          continuationLinks,
+          other.continuationLinks,
+          (l) => l.toJson(),
+        ) &&
+        _sameItems(terminalStrips, other.terminalStrips, (s) => s.toJson()) &&
+        _sameItems(mountingLayouts, other.mountingLayouts, (l) => l.toJson());
+  }
+
+  Map<String, Object?> _metadata() => {
     'format': format,
     'formatVersion': formatVersion,
     'id': id,
     'name': name,
     if (automaticName) 'automaticName': true,
     'description': description,
-    'revision': revision,
     'documentLanguage': documentLanguage,
-    'frameTemplates': frameTemplates.map((v) => v.toJson()).toList(),
     'defaultFrame': defaultFrame.toJson(),
     'documentFields': documentFields,
+  };
+
+  Map<String, Object?> toJson() => {
+    ..._metadata(),
+    'revision': revision,
+    'frameTemplates': frameTemplates.map((v) => v.toJson()).toList(),
     'articles': articles.map((v) => v.toJson()).toList(),
     'components': components.map((v) => v.toJson()).toList(),
     'continuationLinks': continuationLinks.map((v) => v.toJson()).toList(),
