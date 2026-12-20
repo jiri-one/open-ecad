@@ -50,6 +50,56 @@ void main() {
     expect(engine.project.pages.single.toJson(), original.toJson());
   });
 
+  for (final turn in [0.0, 90.0, 180.0, 270.0]) {
+    for (final reverse in [false, true]) {
+      test(
+        'a lateral lead keeps its bend distance at $turn, reversed $reverse',
+        () {
+          const center = Vec2(300, 300);
+          Vec2 at(double x, double y) => center + Vec2(x, y).rotated(turn);
+          const source = TerminalRef(deviceId: 'q', portId: 'port');
+          const target = TerminalRef(deviceId: 'b', portId: 'port');
+          final points = [at(-100, 0), at(-100, 120)];
+          final sheet = Sheet(
+            id: 's',
+            name: 'Wiring',
+            number: '1',
+            showFrame: false,
+            devices: [
+              block('q', center, PortSide.left).copyWith(rotation: turn),
+              block('b', at(-100, 210), PortSide.top).copyWith(rotation: turn),
+            ],
+            wires: [
+              Wire(
+                id: 'lead',
+                from: reverse ? target : source,
+                to: reverse ? source : target,
+                waypoints: reverse ? points.reversed.toList() : points,
+              ),
+            ],
+          );
+          final before = syntheticProject(
+            id: 'p',
+            name: 'Wiring',
+            pages: [sheet],
+          );
+          final engine = ProjectEngine(before)..execute([command]);
+          final once = engine.project.pages.single;
+          final bends = once.wires.single.waypoints;
+          final path = SheetRouting(once).route(once.wires.single);
+          expect(reverse ? path.points.last : path.points.first, at(10, 0));
+          expect(path.conflict, isNull);
+          expect(reverse ? bends.reversed : bends, [at(100, 0), at(-100, 120)]);
+          final reopened = EcadProject.fromJson(
+            jsonDecode(jsonEncode(engine.project)),
+          );
+          final twice = ProjectEngine(reopened)..execute([command]);
+          expect(twice.project.pages.single.toJson(), sheet.toJson());
+        },
+      );
+    }
+  }
+
   test('a mirror cannot silently exchange automatic nets', () {
     final source = wiredPoles(automatic: true);
     final engine = ProjectEngine(source);

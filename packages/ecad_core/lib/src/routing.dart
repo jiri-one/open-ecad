@@ -252,6 +252,18 @@ abstract final class WireRouter {
     final backward = forward.reversed.toList();
     final startRun = _run(original, forward, oldStart.point);
     final endRun = _run(original, backward, oldEnd.point);
+    Vec2 Function(Vec2)? reflection(WireEndpoint ref) {
+      if (ref is! TerminalRef) return null;
+      final a = before[ref.deviceId]!, b = after[ref.deviceId]!;
+      if (a.mirrored == b.mirrored ||
+          a.rotation != b.rotation ||
+          a.position != b.position) {
+        return null;
+      }
+      final source = a.transform, target = b.transform;
+      return (p) => target.toWorld(source.toLocal(p));
+    }
+
     final startWritten = <int>{};
     if (startChanged) {
       _drag(
@@ -261,6 +273,7 @@ abstract final class WireRouter {
         startRun,
         oldStart,
         newStart,
+        reflect: reflection(wire.from),
         keep: {...endRun.on, ...endRun.line},
         locked: const {},
         written: startWritten,
@@ -274,6 +287,7 @@ abstract final class WireRouter {
         endRun,
         oldEnd,
         newEnd,
+        reflect: reflection(wire.to),
         keep: {...startRun.on, ...startRun.line},
         locked: startWritten,
         written: <int>{},
@@ -316,6 +330,7 @@ abstract final class WireRouter {
     ({List<int> on, List<int> line, bool vertical}) run,
     WireTerminal before,
     WireTerminal after, {
+    required Vec2 Function(Vec2)? reflect,
     required Set<int> keep,
     required Set<int> locked,
     required Set<int> written,
@@ -330,6 +345,14 @@ abstract final class WireRouter {
       if (y != null) written.add(2 * index + 1);
     }
 
+    // Clamping a reversed lead to the minimum clearance loses its bend distance.
+    if (reflect != null && before.direction == -after.direction) {
+      for (final index in run.on.followedBy(run.line)) {
+        final point = reflect(original[index]);
+        place(index, x: point.x, y: point.y);
+      }
+      return;
+    }
     final shift = after.point - before.point;
     for (final index in run.on) {
       place(
