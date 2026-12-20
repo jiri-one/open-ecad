@@ -45,8 +45,149 @@ EcadProject maskedScene() {
   );
 }
 
+String _pdfPage(List<int> bytes) {
+  final raw = latin1.decode(bytes);
+  final streams = <String>[];
+  for (final match in RegExp(
+    r'stream\r?\n([\s\S]*?)\r?\nendstream',
+  ).allMatches(raw)) {
+    final body = latin1.encode(match[1]!);
+    try {
+      streams.add(latin1.decode(ZLibDecoder().convert(body)));
+    } on Object {
+      streams.add(match[1]!);
+    }
+  }
+  return streams.where((s) => s.contains('BT') && s.contains('ET')).single;
+}
+
+Future<void> _mount(WidgetTester tester, EcadProject p) async {
+  tester.view.physicalSize = const Size(1100, 780);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final viewport = SchematicViewportController();
+  await tester.pumpWidget(
+    MaterialApp(
+      home: SchematicCanvas(
+        sheet: p.pages.single,
+        project: p,
+        selectedIds: const {},
+        mode: CanvasMode.select,
+        showGrid: false,
+        palette: const CanvasPalette(
+          background: Colors.white,
+          paper: Colors.white,
+          ink: Colors.black,
+          muted: Colors.black,
+          grid: Colors.grey,
+          selection: Colors.blue,
+          wire: Colors.black,
+          sheetBorder: Colors.black,
+        ),
+        controller: viewport,
+        onSelectionChanged: (_) {},
+        onMoveDevices: (_) {},
+        onPlaceDevice: (_, _) {},
+        onConnect: (_, _) {},
+        onDeleteWire: (_) {},
+      ),
+    ),
+  );
+  viewport.reset();
+  await tester.pump();
+}
+
+EcadProject _earthScene() {
+  final seed = createTerminalComponent(
+    componentId: 'component',
+    deviceId: 'terminal',
+    stripId: 'strip',
+    position: const Vec2(300, 200),
+  );
+  return EcadProject(
+    id: 'p',
+    name: 'Earth',
+    components: [seed.component],
+    terminalStrips: [
+      TerminalStrip(
+        id: 'strip',
+        reference: ComponentReference(localDesignation: 'X1'),
+      ),
+    ],
+    continuationLinks: const [ContinuationLink(id: 'pe', label: 'PE')],
+    pages: [
+      Sheet(
+        id: 's',
+        name: 'Earth',
+        number: '1',
+        showFrame: false,
+        devices: [seed.device],
+        continuations: const [
+          ContinuationMarker(
+            id: 'm',
+            linkId: 'pe',
+            position: Vec2(300, 400),
+            glyph: ContinuationGlyph.earth,
+            direction: PortSide.top,
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('the automatic wire stops at the earth lead above the bars', (
+    tester,
+  ) async {
+    await _mount(tester, _earthScene());
+    final wires = <Rect>[];
+    final bars = <double>[];
+    Offset? origin;
+    expect(
+      find
+          .descendant(
+            of: find.byType(SchematicCanvas),
+            matching: find.byType(CustomPaint),
+          )
+          .first,
+      paints..everything((method, args) {
+        if (method == #translate && args.first == 300 && args.last == 410) {
+          origin = Offset(args.first as double, args.last as double);
+        }
+        if (method == #drawLine && origin != null) {
+          final a = args[0] as Offset, b = args[1] as Offset;
+          if (a.dy == b.dy && a.dx < 0 && b.dx > 0) bars.add(origin!.dy + a.dy);
+        }
+        if (method == #drawPath &&
+            ((args[1] as Paint).strokeWidth - 1.35).abs() < .001) {
+          wires.add((args.first as Path).getBounds());
+        }
+        return true;
+      }),
+    );
+    expect(wires.single, const Rect.fromLTRB(300, 210, 300, 400));
+    expect(bars, [410, 412.5, 415]);
+    expect(bars, everyElement(greaterThan(wires.single.bottom)));
+  });
+
+  test('SVG and PDF stop the wire at the same earth lead', () async {
+    final project = _earthScene();
+    final export = ProjectExportService();
+    final svg = export.svg(project);
+    expect(svg, contains('translate(300 410) rotate(0)'));
+    expect(svg, contains('M0 -10 L0 0'));
+    expect(svg, contains('M-6.25 0 L6.25 0'));
+    expect(svg, contains('points="300,210 300,400"'));
+    final page = _pdfPage(await export.pdf(project));
+    expect(page, contains(RegExp(r'300 210 m\s+300 400 l')), reason: page);
+    expect(page, contains('300 410 cm'));
+    expect(page, contains(RegExp(r'0 -10 m\s+0 0 l')));
+    expect(page, contains(RegExp(r'-6.25 0 m\s+6.25 0 l')));
+  });
+
   test(
     'SVG draws open corners and final wire strokes above labels and masks',
     () {
@@ -69,20 +210,7 @@ void main() {
 
   test('PDF content paints the final wire after text operators', () async {
     final bytes = await ProjectExportService().pdf(maskedScene());
-    final raw = latin1.decode(bytes);
-    final streams = <String>[];
-    for (final match in RegExp(
-      r'stream\r?\n([\s\S]*?)\r?\nendstream',
-    ).allMatches(raw)) {
-      final body = latin1.encode(match[1]!);
-      try {
-        streams.add(latin1.decode(ZLibDecoder().convert(body)));
-      } on Object {
-        streams.add(match[1]!);
-      }
-    }
-    final page =
-        streams.where((s) => s.contains('BT') && s.contains('ET')).single;
+    final page = _pdfPage(bytes);
     final wire = RegExp(
       r'410(?:\.0+)?\s+300(?:\.0+)?\s+m\s+540(?:\.0+)?\s+300(?:\.0+)?\s+l',
     ).firstMatch(page);
@@ -93,40 +221,7 @@ void main() {
   testWidgets(
     'canvas keeps the wire over a text mask and corners stay open paths',
     (tester) async {
-      tester.view.physicalSize = const Size(1100, 780);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final p = maskedScene(), viewport = SchematicViewportController();
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SchematicCanvas(
-            sheet: p.pages.single,
-            project: p,
-            selectedIds: const {},
-            mode: CanvasMode.select,
-            showGrid: false,
-            palette: const CanvasPalette(
-              background: Colors.white,
-              paper: Colors.white,
-              ink: Colors.black,
-              muted: Colors.black,
-              grid: Colors.grey,
-              selection: Colors.blue,
-              wire: Colors.black,
-              sheetBorder: Colors.black,
-            ),
-            controller: viewport,
-            onSelectionChanged: (_) {},
-            onMoveDevices: (_) {},
-            onPlaceDevice: (_, _) {},
-            onConnect: (_, _) {},
-            onDeleteWire: (_) {},
-          ),
-        ),
-      );
-      viewport.reset();
-      await tester.pump();
+      await _mount(tester, maskedScene());
       final events = <String>[];
       Path? corner;
       expect(

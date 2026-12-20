@@ -1058,8 +1058,9 @@ class EditorController extends ChangeNotifier {
         showingProposal ||
         ioBusy ||
         viewport.hasActiveGesture ||
-        pastePreview != null)
+        pastePreview != null) {
       return;
+    }
     try {
       execute(
         duplicateSchematicSelection(project, sheet, selectedIds),

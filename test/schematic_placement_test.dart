@@ -93,6 +93,104 @@ void main() {
     ], 'Popis');
   }
 
+  test(
+    'stacked breakers keep both port numbers clear of their automatic wire',
+    () {
+      final app = _editor();
+      app.placeDevice(DeviceKind.breaker, const Vec2(300, 200));
+      app.placeDevice(DeviceKind.breaker, const Vec2(300, 240));
+      final [upper, lower] = app.sheet.devices;
+      final a = layoutPortAnnotations(app.resolver, upper).last;
+      final b = layoutPortAnnotations(app.resolver, lower).first;
+      expect(a.bounds.overlaps(b.bounds), isFalse);
+      final wire = AutoConnect.wires(app.sheet).single;
+      final stroke = strokeAreas(app.resolver.wirePath(app.sheet, wire)).single;
+      final svg = ProjectExportService().svg(app.project);
+      for (final pin in [a, b]) {
+        expect(pin.bounds.overlaps(stroke), isFalse);
+        final match = RegExp(
+          '<text x="([^"]+)" y="([^"]+)" font-size="9" fill="#26374d">${pin.text}</text>',
+        ).allMatches(svg);
+        expect(
+          match.any(
+            (m) => pin.bounds.contains(
+              Offset(double.parse(m[1]!), double.parse(m[2]!)),
+            ),
+          ),
+          isTrue,
+        );
+      }
+    },
+  );
+
+  test(
+    'a longer component caption moves to the free side on the unchanged sheet',
+    () {
+      final app = _editor();
+      app.placeDevice(DeviceKind.breaker, const Vec2(300, 200));
+      app.placeDevice(DeviceKind.breaker, const Vec2(460, 200));
+      final sheet = app.sheet;
+      final [left, right] = sheet.devices;
+      final body = symbolBounds(left);
+      final before =
+          SchematicLayout(app.resolver, sheet).captionAreas[left.id]!;
+      expect(before.left, greaterThan(body.right));
+      extendDescription(app);
+      expect(app.sheet, same(sheet));
+      expect(app.project.components.first.description, isNotEmpty);
+      final area = SchematicLayout(app.resolver, sheet).captionAreas[left.id]!;
+      expect(area.right, lessThan(body.left));
+      expect(area.overlaps(symbolBounds(right)), isFalse);
+      final svg = ProjectExportService().svg(app.project);
+      final description =
+          RegExp('<text x="([^"]+)" [^>]+>Jistič zásuvkového').firstMatch(svg)!;
+      expect(double.parse(description[1]!), closeTo(area.left, .001));
+      app.undo();
+      expect(
+        SchematicLayout(app.resolver, app.sheet).captionAreas[left.id],
+        before,
+      );
+    },
+  );
+
+  test(
+    'a remote contact moves the coil reference away from an existing terminal',
+    () {
+      final app = _editor();
+      app.placeDevice(DeviceKind.coil, const Vec2(300, 200));
+      app.placeTerminal(const Vec2(420, 220));
+      final [coil, terminal] = app.sheet.devices;
+      expect(
+        app.execute([
+          AddSheet(Sheet(id: 's2', number: '020225-CH1', name: 'Two')),
+        ], 'page'),
+        isTrue,
+      );
+      expect(
+        app.addOccurrence(
+          app.project.components.first,
+          kind: DeviceKind.contactNo,
+          sheetId: 's2',
+          position: const Vec2(400, 300),
+        ),
+        isTrue,
+        reason: app.status,
+      );
+      final link = layoutDeviceCrossReferences(app.resolver, coil).single;
+      expect(link.bounds.overlaps(symbolBounds(terminal)), isFalse);
+      expect(link.text, contains('020225-CH1'));
+      final svg = ProjectExportService().svg(app.project, sheetId: 's');
+      final ref =
+          RegExp(
+            '<text data-cross-reference="[^"]+" x="([^"]+)" y="([^"]+)" [^>]+>viz 020225-CH1',
+          ).firstMatch(svg)!;
+      expect(double.parse(ref[1]!), closeTo(link.bounds.left, .001));
+      expect(double.parse(ref[2]!), closeTo(link.baseline, .001));
+      app.undo();
+      expect(layoutDeviceCrossReferences(app.resolver, coil), isEmpty);
+    },
+  );
+
   test('further occurrence skips positions blocked by a long caption', () {
     final app = _editor();
     app.placeDevice(DeviceKind.breaker, const Vec2(300, 200));

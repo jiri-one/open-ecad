@@ -1793,13 +1793,11 @@ class _Scene {
     }
     if (project != null) {
       for (final marker in sheet.continuations) {
-        final link = layoutContinuationCrossReference(
-          project!,
-          sheet,
-          marker,
-          index: continuations,
-        );
-        if (link != null) continuationReferences[marker.id] = link;
+        if (continuations!
+            .targets(sheetId: sheet.id, markerId: marker.id)
+            .isNotEmpty) {
+          continuationReferences[marker.id] = layout!.markerLabels[marker.id]!;
+        }
       }
     }
     for (final (order, graphic) in sheet.graphics.indexed) {
@@ -1814,13 +1812,15 @@ class _Scene {
       final bounds = symbolBounds(device).inflate(4);
       deviceBounds[device.id] = bounds;
       var visible = bounds.inflate(45);
-      for (final label
-          in terminalLabels[device.id] ?? const <TerminalLabel>[]) {
-        visible = visible.expandToInclude(label.bounds);
+      if (layout case final annotations?) {
+        for (final area in annotations.texts(device.id)) {
+          visible = visible.expandToInclude(area);
+        }
       }
       index.insert('d:${device.id}', visible);
-      if (resolver case final r?) {
-        final links = layoutDeviceCrossReferences(r, device);
+      if (layout case final annotations?) {
+        final links =
+            annotations.references[device.id] ?? const <DeviceCrossReference>[];
         references[device.id] = links;
         if (links.isNotEmpty) {
           index.insert(
@@ -1830,9 +1830,10 @@ class _Scene {
         }
       }
     }
-    for (final wire in AutoConnect.wires(sheet)) {
+    for (final wire in layout?.routes.keys ?? AutoConnect.wires(sheet)) {
       wires[wire.id] = wire;
-      final points = route(wire, const {});
+      final points =
+          layout?.routes[wire]?.map(_offset).toList() ?? route(wire, const {});
       wirePoints[wire.id] = points;
       if (points.isEmpty) continue;
       final bounds = points.fold<Rect>(
@@ -1852,10 +1853,10 @@ class _Scene {
       project == null ? null : ProjectResolver(project!);
   ({(Rect, double, double) key, Float32List points})? grid;
   late final occupancy = SchematicOccupancy(sheet, resolver);
+  late final layout =
+      resolver == null ? null : SchematicLayout(resolver!, sheet);
   late final terminalLabels =
-      resolver == null
-          ? const <String, List<TerminalLabel>>{}
-          : layoutTerminalLabels(resolver!, sheet);
+      layout?.terminals ?? const <String, List<TerminalLabel>>{};
   late final ContinuationIndex? continuations =
       project == null ? null : ContinuationIndex(project!);
   late final DocumentPage? documentPage =
@@ -1896,7 +1897,6 @@ class _Scene {
   final Map<String, int> deviceOrder = {};
   final Map<String, Wire> wires = {};
   final Map<String, Rect> deviceBounds = {};
-  final Map<String, List<PortAnnotation>> portAnnotations = {};
   final Map<String, List<Offset>> wirePoints = {};
   final SpatialIndex<String> index = SpatialIndex();
 
@@ -2123,19 +2123,13 @@ class _SchematicPainter extends CustomPainter {
             ..style = PaintingStyle.stroke,
         );
       }
-      final link = scene.project?.continuationLinkById(marker.linkId);
-      final targets =
-          scene.project == null
-              ? ''
-              : scene.continuations!
-                  .targets(sheetId: scene.sheet.id, markerId: marker.id)
-                  .map((t) => fullPageDesignation(t.sheet))
-                  .toSet()
-                  .join(', ');
+      final label = scene.layout?.markerLabels[marker.id];
       _label(
         canvas,
-        '${link?.label ?? ''} → ${targets.isEmpty ? 'bez cíle' : targets}',
-        pos + const Offset(14, -10),
+        label?.text ?? '→ bez cíle',
+        (label?.bounds.topLeft ??
+                (_offset(marker.position) + const Offset(14, -10))) +
+            (pos - _offset(marker.position)),
         color: color,
         size: 10,
         background: palette.paper,
@@ -2469,13 +2463,8 @@ class _SchematicPainter extends CustomPainter {
     final position = _offset(previewPositions[device.id] ?? device.position);
     final selected = selectedIds.contains(device.id);
     final definition = geometryFor(device);
-    final annotations = scene.portAnnotations.putIfAbsent(
-      device.id,
-      () =>
-          scene.resolver == null
-              ? const []
-              : layoutPortAnnotations(scene.resolver!, device),
-    );
+    final annotations =
+        scene.layout?.ports[device.id] ?? const <PortAnnotation>[];
     final originalBounds = scene.deviceBounds[device.id]!;
     final bounds = originalBounds.shift(position - _offset(device.position));
     if (selected && device.symbol is TerminalSymbolSpec) {
@@ -2576,7 +2565,11 @@ class _SchematicPainter extends CustomPainter {
         }
       } else {
         final origin =
-            SchematicCaptions.origin(originalBounds.deflate(4), annotations) +
+            (scene.layout?.captions[device.id]?.topLeft ??
+                SchematicCaptions.origin(
+                  originalBounds.deflate(4),
+                  annotations,
+                )) +
             position -
             _offset(device.position);
         _label(
@@ -2624,7 +2617,10 @@ class _SchematicPainter extends CustomPainter {
       _label(
         canvas,
         annotation.text,
-        annotation.bounds.topLeft + position - _offset(device.position),
+        annotation.bounds.topLeft +
+            const Offset(2, 1) +
+            position -
+            _offset(device.position),
         color: palette.ink,
         size: 9,
       );
