@@ -407,6 +407,21 @@ cestami, texty a obrázky. Můžete ponechat původní rámeček nebo označit o
 k odstranění a použít šablonu. Z grafiky se přístroje ani zapojení neobnovují.
 Na webu otevřete převedený soubor `.oecad`.
 
+### Balíčky výrobců (.edz)
+
+Volitelný desktopový nástroj `oecad-import` čte místní balíčky `.edz` a vypíše
+verzovaný JSON s artikly, obrázky a 2D geometrií maker (včetně `.ema`).
+Po instalaci Rustu přes rustup spusťte v kořeni repozitáře tyto příkazy.
+
+```sh
+cd native/import
+cargo build --locked --release
+./target/release/oecad-import edz package.edz
+```
+
+Editor lze sestavit i spustit bez Rustu. Import do katalogu artiklů a ovládání
+v editoru přijdou později.
+
 ## Rozhraní
 
 Levý panel má čtyři záložky **Listy**, **Značky**, **Přístroje** a **Artikly**.

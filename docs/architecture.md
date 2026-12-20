@@ -309,6 +309,38 @@ Flutter hostitelé jsou připravené pro Linux, Windows, macOS a web. Pluginy ř
 dialogy a preference. Mobilní hostitelé ani ovládání pro telefon zatím nejsou
 součástí projektu. macOS má oprávnění pro uživatelem vybrané soubory a odchozí síť.
 
+## Balíčky artiklů a maker
+
+Desktopová služba `EdzImporter` v samostatné knihovně
+`package:ecad_core/edz_import.dart` spouští `oecad-import edz <soubor>` bez
+shellu. Binárku hledá vedle aplikace a při vývoji také v `native/import/target`
+podle umístění balíčku jádra. Chybějící převodník vrátí kód `unavailable`.
+Pád i překročení času zůstanou omezené na jeden import. Převodník má 30 sekund,
+služba jej po 35 sekundách ukončí. Archiv zpracovává v paměti, zakazuje DTD
+a omezuje vstup na 64 MiB, rozbalená data na 128 MiB a výstup na 32 MiB.
+
+Standardní výstup obsahuje jediný objekt JSON s `version: 1`. Při chybě má
+pole `code` a proces skončí s nenulovým kódem. Úspěšný výsledek má pole
+`parts`, `pictures`, `macros` a `missingAssets`. Odkazy v artiklech jsou klíče
+uvnitř archivu. Každý obrázek se přenese jednou v Base64. Před vykreslením
+bude nutné ověřit jeho formát a rozměry. Souřadnice jsou v mm, osa y směřuje
+dolů. U artiklu je počátek vlevo nahoře v čelním pohledu, u makra v referenčním
+bodě varianty. Eliptický oblouk vyjadřuje `center + axisX·cos(t) + axisY·sin(t)`
+od `start` po `start + sweep` v radiánech. Počet nerozpoznaných prvků udává
+`unresolved`. Služba dekóduje odpověď do typovaných objektů v jiném izolátu.
+
+Po dokončení modelu přístrojů a artiklů vytvoří samostatný adaptér z těchto
+objektů návrh změn katalogu. Podle výrobce, čísla artiklu a varianty vyhledá
+kolize, zachová jazykové verze popisů a přiřadí vývody podle označení.
+Chybějící souřadnice, neúplná makra a chybějící přílohy označí v náhledu.
+Po kontrole se výběr zapíše jednou vratnou změnou. Samotné čtení balíčku
+projekt ani katalog nemění.
+
+Pozdější import projektů `.epj` dostane vlastní příkaz převodníku a schéma
+pro listy, umístění přístrojů a spoje. Použije stejnou procesní izolaci
+a převod artiklů. Ještě před vytvořením projektu bude nutné ověřit odkazy
+mezi listy, identitu přístrojů a integritu zapojení.
+
 ## Proč zatím Dart
 
 Oddělené čisté jádro dovoluje měření a testování bez Flutteru. Zjištěná úzká místa
@@ -316,9 +348,8 @@ byla především v opakovaném rozvržení textů a hustém překreslování. P
 jádra do Go by tato místa sám neřešil. Nejprve dává smysl přesun náročných importů
 nebo analýz mimo UI isolate a optimalizace konkrétních algoritmů.
 
-Pro budoucí nativní algoritmus může vzniknout stabilní dávkové rozhraní; formát
-příkazů a dokumentu nemusí být závislý na implementačním jazyce. Zavádět druhý
-runtime a další platformní build bez naměřeného důvodu zatím nepřináší výhodu.
+Samostatný převodník umožňuje využít existující čtečky v Rustu. Formát příkazů
+a projektových dokumentů zůstává nezávislý na implementaci převodníku.
 
 ## Další ověření
 
