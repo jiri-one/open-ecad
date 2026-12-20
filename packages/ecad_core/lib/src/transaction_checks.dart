@@ -53,6 +53,16 @@ void checkSchematicChanges(
 
 void _checkDrawingLocks(Sheet before, Sheet after) {
   if (before.drawingLayers.isEmpty && after.drawingLayers.isEmpty) return;
+  for (final layer in before.drawingLayers) {
+    if (!layer.locked) continue;
+    final next = after.drawingLayer(layer.id);
+    if (next == null ||
+        next.locked &&
+            !identical(layer, next) &&
+            jsonEncode(layer) != jsonEncode(next)) {
+      throw const EcadException(Msg.lockedDrawingLayer, code: 'locked_layer');
+    }
+  }
   final protected = {...before.protectedGraphics, ...after.protectedGraphics};
   if (protected.isEmpty) return;
   final old = before.graphics.where((g) => protected.contains(g.id)).iterator;

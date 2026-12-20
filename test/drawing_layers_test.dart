@@ -6,6 +6,7 @@
 import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
@@ -111,6 +112,42 @@ void main() {
         expect(content, isNot(contains('HIDDEN')));
         expect(content, isNot(contains('SCREEN')));
       }
+    },
+  );
+
+  testWidgets(
+    'a locked layer must be unlocked before changing its pen or name',
+    (tester) async {
+      final app = await mountEditor(tester, page());
+      showDrawingLayers(tester.element(find.byType(SchematicCanvas)), app);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(l10n.editDrawingLayer).first);
+      await tester.pumpAndSettle();
+      bool enabled(String label) =>
+          tester
+              .widget<TextField>(
+                find.byWidgetPredicate(
+                  (w) => w is TextField && w.decoration?.labelText == label,
+                ),
+              )
+              .enabled !=
+          false;
+      expect(enabled(l10n.name), isFalse);
+      expect(enabled(l10n.colour), isFalse);
+      await tester.tap(find.text(l10n.layerLocked));
+      await tester.pumpAndSettle();
+      expect(enabled(l10n.name), isTrue);
+      expect(enabled(l10n.colour), isTrue);
+      await tester.tap(find.text(l10n.apply).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.apply));
+      await tester.pumpAndSettle();
+      expect(app.sheet.drawingLayer('locked')!.locked, isFalse);
+      expect(app.undoHistory, hasLength(1));
+      expect(app.viewport.hitIds(const Vec2(245, 175)), ['a']);
+      app.undo();
+      await tester.pumpAndSettle();
+      expect(app.viewport.hitIds(const Vec2(245, 175)), isEmpty);
     },
   );
 

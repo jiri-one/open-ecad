@@ -33,6 +33,7 @@ Widget patternPicker(
   StrokePattern? value,
   ValueChanged<StrokePattern?> changed, {
   required bool allowInherit,
+  bool enabled = true,
 }) => DropdownButtonFormField<int>(
   initialValue: value?.index ?? -1,
   isExpanded: true,
@@ -54,7 +55,10 @@ Widget patternPicker(
         }),
       ),
   ],
-  onChanged: (i) => changed(i == -1 ? null : StrokePattern.values[i!]),
+  onChanged:
+      !enabled
+          ? null
+          : (i) => changed(i == -1 ? null : StrokePattern.values[i!]),
 );
 
 Future<void> showDrawingLayers(
@@ -147,7 +151,7 @@ Future<void> showDrawingLayers(
                             IconButton(
                               tooltip: l10n.up,
                               onPressed:
-                                  i == 0
+                                  i == 0 || layer.locked || layers[i - 1].locked
                                       ? null
                                       : () => refresh(
                                         () => layers.insert(
@@ -160,7 +164,9 @@ Future<void> showDrawingLayers(
                             IconButton(
                               tooltip: l10n.down,
                               onPressed:
-                                  i + 1 == layers.length
+                                  i + 1 == layers.length ||
+                                          layer.locked ||
+                                          layers[i + 1].locked
                                       ? null
                                       : () => refresh(
                                         () => layers.insert(
@@ -247,6 +253,7 @@ class _LayerEditorState extends State<_LayerEditor> {
       bold = l.bold;
   late StrokePattern? pattern = l.pattern;
   bool invalid = false;
+  bool get protected => l.locked && locked;
 
   void save() {
     try {
@@ -282,15 +289,22 @@ class _LayerEditorState extends State<_LayerEditor> {
           mainAxisSize: MainAxisSize.min,
           children: [
             TextFormField(
+              enabled: !protected,
               autofocus: true,
               initialValue: name,
               decoration: InputDecoration(labelText: l10n.name),
               onChanged: (v) => name = v,
             ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(l10n.layerLocked),
+              value: locked,
+              onChanged: (v) => setState(() => locked = v!),
+            ),
             for (final (label, value, change)
                 in <(String, bool, ValueChanged<bool>)>[
                   (l10n.layerVisible, visible, (v) => visible = v),
-                  (l10n.layerLocked, locked, (v) => locked = v),
                   (l10n.layerPrint, printable, (v) => printable = v),
                   (l10n.bold, bold, (v) => bold = v),
                 ])
@@ -299,11 +313,12 @@ class _LayerEditorState extends State<_LayerEditor> {
                 dense: true,
                 title: Text(label),
                 value: value,
-                onChanged: (v) => setState(() => change(v!)),
+                onChanged: protected ? null : (v) => setState(() => change(v!)),
               ),
             Text(l10n.layerStyleHint),
             const SizedBox(height: 12),
             TextFormField(
+              enabled: !protected,
               initialValue: colour,
               decoration: InputDecoration(
                 labelText: l10n.colour,
@@ -313,12 +328,18 @@ class _LayerEditorState extends State<_LayerEditor> {
             ),
             const SizedBox(height: 12),
             TextFormField(
+              enabled: !protected,
               initialValue: width,
               decoration: InputDecoration(labelText: l10n.lineWidth),
               onChanged: (v) => width = v,
             ),
             const SizedBox(height: 12),
-            patternPicker(pattern, (v) => pattern = v, allowInherit: true),
+            patternPicker(
+              pattern,
+              (v) => pattern = v,
+              allowInherit: true,
+              enabled: !protected,
+            ),
             if (invalid)
               Text(
                 Msg.invalidDrawingLayer.render(),

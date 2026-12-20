@@ -45,6 +45,19 @@ void main() {
           AddGraphics('s', [text.copyWith(id: 'another')]),
           UpdateSheet(sheet.copyWith(graphics: [replacement])),
           UpdateSheet(sheet.copyWith(graphics: [])),
+          if (layer.locked)
+            UpdateSheet(
+              sheet.copyWith(
+                drawingLayers: const [
+                  DrawingLayer(
+                    id: 'notes',
+                    name: 'A',
+                    locked: true,
+                    colour: '#008080',
+                  ),
+                ],
+              ),
+            ),
         ]) {
           expect(() => engine.execute([command]), failsWith('locked_layer'));
           expect(engine.project, same(project));
