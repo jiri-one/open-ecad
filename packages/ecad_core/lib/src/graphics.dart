@@ -33,7 +33,7 @@ class PathSegment {
   factory PathSegment.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'path segment',
+      'pathSegment',
       allowed: const {'verb', 'points'},
     );
     final code = jsonString(map, 'verb', max: 1);
@@ -194,7 +194,7 @@ class DrawingElement {
   factory DrawingElement.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'drawing element',
+      'drawingElement',
       allowed: const {
         'id',
         'kind',

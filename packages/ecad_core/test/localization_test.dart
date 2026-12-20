@@ -31,6 +31,36 @@ void main() {
     }
   });
 
+  test(
+    'schema errors translate context names and retain the same identifier',
+    () {
+      for (final (field, invalid, key, label) in [
+        ('defaultFrame', 'invalid', 'schemaFrameChoice', 'volba rámečku'),
+        (
+          'frameTemplates',
+          ['invalid'],
+          'schemaFrameTemplate',
+          'šablona rámečku',
+        ),
+      ]) {
+        final json = DemoProject.create().toJson()..[field] = invalid;
+        expect(
+          () => EcadProject.fromJson(json),
+          throwsA(
+            isA<EcadException>()
+                .having(
+                  (e) => e.parameters['context'],
+                  'context',
+                  containsPair('key', key),
+                )
+                .having((e) => e.text.render('cs'), 'cs', contains(label))
+                .having((e) => e.text.render('en'), 'en', contains('frame')),
+          ),
+        );
+      }
+    },
+  );
+
   test('diagnostics retain typed values and do not cache translated text', () {
     final project = DemoProject.create();
     final duplicate = project.copyWith(
@@ -97,6 +127,22 @@ void main() {
         ['bin/open_ecad.dart', ...args],
         environment: {'LC_ALL': 'cs_CZ.UTF-8'},
       );
+      for (final args in [
+        ['validate', '--json'],
+        ['validate', 'sample.oecad', '--json', '--lang', 'xx'],
+        ['unknown', '--json', '--lang', 'en'],
+      ]) {
+        final result = await run(args);
+        expect(result.exitCode, 2);
+        expect(result.stdout, isEmpty);
+        final body = jsonDecode(result.stderr as String);
+        expect(body['code'], 'invalid_usage');
+        expect(body['parameters'], isEmpty);
+        expect(
+          body['message'],
+          startsWith(args.contains('en') ? 'Invalid' : 'Neplatný'),
+        );
+      }
       final sample = await run(['sample']);
       expect(sample.exitCode, 0, reason: sample.stderr.toString());
       expect(jsonDecode(sample.stdout as String)['documentLanguage'], 'cs');

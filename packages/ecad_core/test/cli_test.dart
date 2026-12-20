@@ -258,7 +258,7 @@ void main() {
     expect(lines, everyElement(isNot(contains(_terminalControls))));
     expect(
       lines.first,
-      r'Řídicí panel\x1b]0;title\x07\x1b[31m\x0d: sheets: 5, revision: 0',
+      r'Řídicí panel\x1b]0;title\x07\x1b[31m\x0d · Sheets: 5 · Revision: 0',
     );
     expect(
       lines,
@@ -338,7 +338,7 @@ void main() {
       expect(validated.$1, 0, reason: validated.$3);
       expect(
         validated.$2,
-        startsWith('${DemoProject.create().name}: sheets: 5'),
+        startsWith('${DemoProject.create().name} · Sheets: 5'),
       );
 
       final commands = File('${directory.path}/commands.json');

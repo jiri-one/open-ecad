@@ -62,7 +62,7 @@ class EcadException implements Exception {
 }
 
 EcadException missingSheet(String id) =>
-    EcadException('Sheet $id does not exist.', code: 'missing_sheet');
+    EcadException(Msg.sheetDoesNotExist(id), code: 'missing_sheet');
 
 class Vec2 {
   const Vec2(this.x, this.y);
@@ -187,7 +187,7 @@ class ConnectionCorner {
   factory ConnectionCorner.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'connection corner',
+      'connectionCorner',
       allowed: const {'id', 'position', 'orientation'},
     );
     final name = jsonString(map, 'orientation');
@@ -222,7 +222,7 @@ class CornerRef extends WireEndpoint {
   factory CornerRef.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'corner endpoint',
+      'cornerEndpoint',
       allowed: const {'kind', 'cornerId', 'portId'},
     );
     if (map['kind'] != 'corner') {
@@ -258,7 +258,7 @@ class ContinuationRef extends WireEndpoint {
   factory ContinuationRef.fromJson(Object? value) {
     final map = jsonObject(
       value,
-      'continuation endpoint',
+      'continuationEndpoint',
       allowed: const {'kind', 'markerId'},
     );
     if (map['kind'] != 'continuation')
@@ -864,7 +864,7 @@ class EcadProject {
     for (final raw in rawLayouts) {
       placements +=
           jsonList(
-            jsonObject(raw, 'mounting layout'),
+            jsonObject(raw, 'mountingLayout'),
             'placements',
             max: ProjectLimits.maxDevices,
           ).length;
@@ -944,7 +944,7 @@ class EcadProject {
         );
       }
       for (final rawGraphic in graphics) {
-        final graphic = jsonObject(rawGraphic, 'drawing element');
+        final graphic = jsonObject(rawGraphic, 'drawingElement');
         segmentCount +=
             jsonList(
               graphic,
@@ -1029,21 +1029,58 @@ String newId(String prefix) {
   return '${prefix}_${time}_${counter}_$entropy';
 }
 
-// Shared strict decoders, exported for the command codec.
+CoreText _schemaContext(String key) => switch (key) {
+  'frameChoice' => Msg.schemaFrameChoice,
+  'frameMargins' => Msg.schemaFrameMargins,
+  'frameLine' => Msg.schemaFrameLine,
+  'frameZones' => Msg.schemaFrameZones,
+  'frameField' => Msg.schemaFrameField,
+  'titleBlock' => Msg.schemaTitleBlock,
+  'frameTemplate' => Msg.schemaFrameTemplate,
+  'frameTemplateEnvelope' => Msg.schemaFrameTemplateEnvelope,
+  'documentFields' => Msg.schemaDocumentFields,
+  'drawingElement' => Msg.schemaDrawingElement,
+  'pathSegment' => Msg.schemaPathSegment,
+  'connectionCorner' => Msg.schemaConnectionCorner,
+  'cornerEndpoint' => Msg.schemaCornerEndpoint,
+  'continuationEndpoint' => Msg.schemaContinuationEndpoint,
+  'mountingLayout' => Msg.schemaMountingLayout,
+  'sheet' => Msg.schemaSheet,
+  'command' => Msg.schemaCommand,
+  'project' => Msg.schemaProject,
+  'symbol' => Msg.schemaSymbol,
+  'point' => Msg.schemaPoint,
+  'terminal' => Msg.schemaTerminal,
+  'quantity' => Msg.schemaQuantity,
+  'wire' => Msg.schemaWire,
+  'device' => Msg.schemaDevice,
+  'component' => Msg.schemaComponent,
+  'electrical' => Msg.schemaElectrical,
+  'function' => Msg.schemaFunction,
+  'endpoint' => Msg.schemaEndpoint,
+  'bindings' => Msg.schemaBindings,
+  'transaction' => Msg.schemaTransaction,
+  'positions' => Msg.schemaPositions,
+  _ => Msg.schemaKey(key),
+};
+
 Map<String, Object?> jsonObject(
   Object? value,
   String context, {
   Set<String>? allowed,
 }) {
   if (value is! Map || value.keys.any((Object? key) => key is! String)) {
-    throw EcadException(Msg.objectExpected(context), code: 'invalid_schema');
+    throw EcadException(
+      Msg.objectExpected(_schemaContext(context)),
+      code: 'invalid_schema',
+    );
   }
   final map = Map<String, Object?>.from(value);
   if (allowed != null) {
     final unknown = map.keys.where((key) => !allowed.contains(key)).toList();
     if (unknown.isNotEmpty) {
       throw EcadException(
-        Msg.unknownFields(context, unknown.join(', ')),
+        Msg.unknownFields(_schemaContext(context), unknown.join(', ')),
         code: 'invalid_schema',
       );
     }

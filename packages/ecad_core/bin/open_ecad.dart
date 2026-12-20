@@ -19,17 +19,6 @@ Future<void> main(List<String> arguments) async {
     ].whereType<String>().firstWhere((v) => v.isNotEmpty, orElse: () => 'en'),
   );
   final args = arguments.toList();
-  final index = args.indexOf('--lang');
-  if (index >= 0) {
-    if (index + 1 >= args.length ||
-        !Languages.supported.contains(args[index + 1]) ||
-        args.lastIndexOf('--lang') != index) {
-      exitCode = _usageError();
-      return;
-    }
-    Languages.current = args[index + 1];
-    args.removeRange(index, index + 2);
-  }
   void fail(EcadException error) {
     stderr.writeln(
       args.contains('--json')
@@ -40,8 +29,23 @@ Future<void> main(List<String> arguments) async {
   }
 
   try {
+    final index = args.indexOf('--lang');
+    if (index >= 0) {
+      if (index + 1 >= args.length ||
+          !Languages.supported.contains(args[index + 1]) ||
+          args.lastIndexOf('--lang') != index) {
+        _usageError();
+      }
+      Languages.current = args[index + 1];
+      args.removeRange(index, index + 2);
+    }
     exitCode = await _run(args);
   } on EcadException catch (error) {
+    if (error.code == 'invalid_usage' && !args.contains('--json')) {
+      stderr.write(_usage);
+      exitCode = 2;
+      return;
+    }
     fail(error);
   } on FormatException {
     fail(const EcadException(Msg.invalidJson, code: 'invalid_json'));
@@ -80,17 +84,17 @@ Future<int> _run(List<String> arguments) async {
   final args = arguments.skip(1).toList();
   switch (arguments.first) {
     case 'mcp':
-      if (args.length != 1 || args.single == '-') return _usageError();
+      if (args.length != 1 || args.single == '-') _usageError();
       await serveMcp(() async {
         if (await FileSystemEntity.type(args.single) !=
             FileSystemEntityType.file) {
-          throw FileSystemException('Expected a project file', args.single);
+          throw EcadException(Msg.fileErrorAt(args.single), code: 'file_error');
         }
         return EcadProject.fromJson(await _readJson(args.single));
       });
       return 0;
     case 'sample':
-      if (args.length > 1) return _usageError();
+      if (args.length > 1) _usageError();
       await _writeJson(
         args.isEmpty ? '-' : args.single,
         DemoProject.create().toJson(),
@@ -98,7 +102,7 @@ Future<int> _run(List<String> arguments) async {
       return 0;
     case 'validate':
       final jsonOutput = args.remove('--json');
-      if (args.length != 1) return _usageError();
+      if (args.length != 1) _usageError();
       final project = EcadProject.fromJson(await _readJson(args.single));
       final diagnostics = validateProject(project);
       final errors =
@@ -144,7 +148,7 @@ Future<int> _run(List<String> arguments) async {
       int? expectedRevision;
       final expectedIndex = args.indexOf('--expected-revision');
       if (expectedIndex >= 0) {
-        if (expectedIndex + 1 >= args.length) return _usageError();
+        if (expectedIndex + 1 >= args.length) _usageError();
         expectedRevision = int.tryParse(args[expectedIndex + 1]);
         if (expectedRevision == null ||
             expectedRevision < 0 ||
@@ -159,7 +163,7 @@ Future<int> _run(List<String> arguments) async {
       if (args.length < 2 ||
           args.length > 3 ||
           args.take(2).where((path) => path == '-').length > 1) {
-        return _usageError();
+        _usageError();
       }
       final project = EcadProject.fromJson(await _readJson(args[0]));
       final payload = await _readJson(args[1]);
@@ -197,14 +201,12 @@ Future<int> _run(List<String> arguments) async {
       );
       return 0;
     default:
-      return _usageError();
+      _usageError();
   }
 }
 
-int _usageError() {
-  stderr.write(_usage);
-  return 2;
-}
+Never _usageError() =>
+    throw const EcadException(Msg.invalidUsage, code: 'invalid_usage');
 
 Future<Object?> _readJson(String path) async {
   const tooLarge = EcadException(

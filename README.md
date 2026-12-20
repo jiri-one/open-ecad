@@ -12,8 +12,8 @@ to apply it. You can undo the whole change in one step. The assistant can
 handle several edits in one request. This helps keep the editor simple.
 
 The interface and project documents are available in English and Czech. More
-languages and access for AI assistants through the Model Context Protocol (MCP)
-are planned.
+languages are planned. AI assistants can read saved projects through the Model
+Context Protocol (MCP).
 
 **[Download the latest Windows x64 test build (ZIP)](https://github.com/jiri-one/open-ecad/releases/latest/download/open-ecad-windows-x64-portable.zip)**
 
@@ -156,6 +156,8 @@ cross-origin and HTTPS rules. See `OLLAMA_ORIGINS` in the
 Run `dart pub get` in `packages/ecad_core` once. The command
 `open_ecad mcp project.oecad` serves one saved project over stdio. To run it
 from source, replace both absolute paths in this client configuration.
+Tool descriptions and schemas are in English. Error messages follow the CLI
+language setting (environment or `--lang cs|en`). Error codes stay the same.
 
 ```json
 {

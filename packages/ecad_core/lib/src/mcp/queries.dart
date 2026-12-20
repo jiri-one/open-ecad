@@ -90,7 +90,7 @@ class ProjectQueries {
             (sheet != null &&
                 !SheetRouting(sheet).ports.containsKey(endpoint))) {
           throw const EcadException(
-            'Unknown or non-wiring endpoint.',
+            Msg.invalidWiringEndpoint,
             code: 'invalid_port',
           );
         }
@@ -110,7 +110,7 @@ class ProjectQueries {
           },
         );
       default:
-        throw StateError('Unknown tool.');
+        throw EcadException(Msg.unknownTool(tool.name), code: 'unknown_tool');
     }
     final items = <Json>[];
     // MCP also sends an escaped text copy of the structured result.
@@ -122,7 +122,7 @@ class ProjectQueries {
           (remaining -= utf8.encode(jsonEncode(row)).length) < 0) {
         if (items.isEmpty) {
           throw const EcadException(
-            'Result item exceeds the size limit.',
+            Msg.resultSizeLimit,
             code: 'limit_exceeded',
           );
         }

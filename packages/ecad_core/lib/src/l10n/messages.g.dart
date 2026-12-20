@@ -387,9 +387,9 @@ abstract final class Msg {
   static const idPrefixMustContain124Simple = CoreText._(
     'idPrefixMustContain124Simple',
   );
-  static CoreText objectExpected(String context) =>
+  static CoreText objectExpected(CoreText context) =>
       CoreText._('objectExpected', {'context': context});
-  static CoreText unknownFields(String context, String fields) =>
+  static CoreText unknownFields(CoreText context, String fields) =>
       CoreText._('unknownFields', {'context': context, 'fields': fields});
   static CoreText stringExpected(String key, int max) =>
       CoreText._('stringExpected', {'key': key, 'max': max});
@@ -753,6 +753,89 @@ abstract final class Msg {
       CoreText._('fileErrorAt', {'path': path});
   static const genericBlock = CoreText._('genericBlock');
   static const functionNameConflict = CoreText._('functionNameConflict');
+  static const invalidUsage = CoreText._('invalidUsage');
+  static CoreText portNotOnSheet(String text) =>
+      CoreText._('portNotOnSheet', {'text': text});
+  static CoreText ambiguousPort(String text) =>
+      CoreText._('ambiguousPort', {'text': text});
+  static CoreText invalidFieldText(String key) =>
+      CoreText._('invalidFieldText', {'key': key});
+  static CoreText oneFieldRequired(String fields) =>
+      CoreText._('oneFieldRequired', {'fields': fields});
+  static CoreText missingField(String context, String key) =>
+      CoreText._('missingField', {'context': context, 'key': key});
+  static CoreText fieldIntegerRange(String key, int min, int max) =>
+      CoreText._('fieldIntegerRange', {'key': key, 'min': min, 'max': max});
+  static const invalidWiringEndpoint = CoreText._('invalidWiringEndpoint');
+  static const resultSizeLimit = CoreText._('resultSizeLimit');
+  static const responseSizeLimit = CoreText._('responseSizeLimit');
+  static const invalidMcpMetadata = CoreText._('invalidMcpMetadata');
+  static const unsupportedProtocolVersion = CoreText._(
+    'unsupportedProtocolVersion',
+  );
+  static const mcpInitializeFirst = CoreText._('mcpInitializeFirst');
+  static const invalidInitialization = CoreText._('invalidInitialization');
+  static CoreText unknownTool(String name) =>
+      CoreText._('unknownTool', {'name': name});
+  static const methodNotFound = CoreText._('methodNotFound');
+  static const mcpTimeout = CoreText._('mcpTimeout');
+  static const requestFailed = CoreText._('requestFailed');
+  static const requestTimeout = CoreText._('requestTimeout');
+  static const requestSizeLimit = CoreText._('requestSizeLimit');
+  static const invalidRpc = CoreText._('invalidRpc');
+  static const invalidEncodingOrJson = CoreText._('invalidEncodingOrJson');
+  static CoreText invalidValueFor(String key) =>
+      CoreText._('invalidValueFor', {'key': key});
+  static const copyCountRange = CoreText._('copyCountRange');
+  static const unknownDeviceType = CoreText._('unknownDeviceType');
+  static const coordinatesMustBeFiniteNumbersWithin10 = CoreText._(
+    'coordinatesMustBeFiniteNumbersWithin10',
+  );
+  static const enterWaypointsAsAListOfX = CoreText._(
+    'enterWaypointsAsAListOfX',
+  );
+  static const anOperationMustBeAJsonObject = CoreText._(
+    'anOperationMustBeAJsonObject',
+  );
+  static const unsupportedAction = CoreText._('unsupportedAction');
+  static const invalidActionFields = CoreText._('invalidActionFields');
+  static const schemaFrameChoice = CoreText._('schemaFrameChoice');
+  static const schemaFrameMargins = CoreText._('schemaFrameMargins');
+  static const schemaFrameLine = CoreText._('schemaFrameLine');
+  static const schemaFrameZones = CoreText._('schemaFrameZones');
+  static const schemaFrameField = CoreText._('schemaFrameField');
+  static const schemaTitleBlock = CoreText._('schemaTitleBlock');
+  static const schemaFrameTemplate = CoreText._('schemaFrameTemplate');
+  static const schemaFrameTemplateEnvelope = CoreText._(
+    'schemaFrameTemplateEnvelope',
+  );
+  static const schemaDocumentFields = CoreText._('schemaDocumentFields');
+  static const schemaDrawingElement = CoreText._('schemaDrawingElement');
+  static const schemaPathSegment = CoreText._('schemaPathSegment');
+  static const schemaConnectionCorner = CoreText._('schemaConnectionCorner');
+  static const schemaCornerEndpoint = CoreText._('schemaCornerEndpoint');
+  static const schemaContinuationEndpoint = CoreText._(
+    'schemaContinuationEndpoint',
+  );
+  static const schemaMountingLayout = CoreText._('schemaMountingLayout');
+  static const schemaSheet = CoreText._('schemaSheet');
+  static const schemaCommand = CoreText._('schemaCommand');
+  static const schemaProject = CoreText._('schemaProject');
+  static const schemaSymbol = CoreText._('schemaSymbol');
+  static const schemaPoint = CoreText._('schemaPoint');
+  static const schemaTerminal = CoreText._('schemaTerminal');
+  static const schemaQuantity = CoreText._('schemaQuantity');
+  static const schemaWire = CoreText._('schemaWire');
+  static const schemaDevice = CoreText._('schemaDevice');
+  static const schemaComponent = CoreText._('schemaComponent');
+  static const schemaElectrical = CoreText._('schemaElectrical');
+  static const schemaFunction = CoreText._('schemaFunction');
+  static const schemaEndpoint = CoreText._('schemaEndpoint');
+  static const schemaBindings = CoreText._('schemaBindings');
+  static const schemaTransaction = CoreText._('schemaTransaction');
+  static const schemaPositions = CoreText._('schemaPositions');
+  static CoreText schemaKey(String key) =>
+      CoreText._('schemaKey', {'key': key});
 }
 
 const _messages = {
@@ -996,8 +1079,8 @@ const _messages = {
         "Projekt překračuje limit úseků cest nebo vložených obrázků.",
     'idPrefixMustContain124Simple':
         "Předpona ID musí obsahovat 1 až 24 jednoduchých znaků.",
-    'objectExpected': "Položka {context} musí být objekt.",
-    'unknownFields': "Neznámá pole objektu {context}: {fields}.",
+    'objectExpected': "Položka „{context}“ musí být objekt.",
+    'unknownFields': "Neznámá pole v objektu „{context}“: {fields}.",
     'stringExpected':
         "Položka {key} musí být text o délce nejvýše {max} znaků bez NUL.",
     'numberExpected': "Položka {key} musí být konečné číslo v rozsahu ±{max}.",
@@ -1180,7 +1263,7 @@ const _messages = {
     'eachWireSectionNeedsANewId': "Každá část vodiče potřebuje nové ID.",
     'validationScope':
         "Kontrola celistvosti dokumentu a spojů neověřuje elektrickou bezpečnost ani shodu s normami.",
-    'projectSummary': "{name}: počet listů {sheets}, revize {revision}",
+    'projectSummary': "{name} · Listy: {sheets} · Revize: {revision}",
     'validationSummary':
         "Počet chyb struktury: {errors}. Kontrola nepotvrzuje elektrickou bezpečnost ani shodu s normami.",
     'expectedRevisionMustBeANonnegativeInteger':
@@ -1203,7 +1286,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -1227,6 +1310,76 @@ const _messages = {
     'genericBlock': "Obecný blok",
     'functionNameConflict':
         "Zadejte vlastní název funkce, nebo použijte název značky.",
+    'invalidUsage':
+        "Neplatný příkaz nebo parametry. Nápovědu zobrazíte volbou --help.",
+    'portNotOnSheet': "Vývod „{text}“ na listu neexistuje.",
+    'ambiguousPort':
+        "Vývod „{text}“ není jednoznačný. Upřesněte označení a vývod.",
+    'invalidFieldText': "Neplatný text v poli {key}.",
+    'oneFieldRequired': "Zadejte právě jedno z polí {fields}.",
+    'missingField': "V objektu {context} chybí pole {key}.",
+    'fieldIntegerRange':
+        "Pole {key} musí obsahovat celé číslo od {min} do {max}.",
+    'invalidWiringEndpoint':
+        "Neznámý koncový bod nebo bod, ke kterému nelze připojit vodič.",
+    'resultSizeLimit': "Položka výsledku překračuje povolenou velikost.",
+    'responseSizeLimit': "Odpověď překračuje 1 MiB.",
+    'invalidMcpMetadata': "Neplatná metadata požadavku MCP.",
+    'unsupportedProtocolVersion': "Nepodporovaná verze protokolu",
+    'mcpInitializeFirst':
+        "Uveďte metadata požadavku MCP nebo nejprve proveďte inicializaci.",
+    'invalidInitialization': "Neplatná inicializace.",
+    'unknownTool': "Neznámý nástroj: {name}",
+    'methodNotFound': "Metoda nenalezena.",
+    'mcpTimeout': "Vypršel časový limit operace MCP.",
+    'requestFailed': "Požadavek se nezdařil.",
+    'requestTimeout': "Vypršel časový limit požadavku.",
+    'requestSizeLimit': "Požadavek překračuje 64 KiB.",
+    'invalidRpc': "Neplatný požadavek JSON-RPC.",
+    'invalidEncodingOrJson':
+        "Neplatné kódování UTF-8 nebo neplatný formát JSON.",
+    'invalidValueFor': "Neplatná hodnota {key}.",
+    'copyCountRange': "Počet kopií musí být 1 až 20.",
+    'unknownDeviceType': "Neznámý typ přístroje.",
+    'coordinatesMustBeFiniteNumbersWithin10':
+        "Souřadnice musí být konečná čísla v rozsahu od −10 000 do 10 000.",
+    'enterWaypointsAsAListOfX': "Lomové body zadejte jako seznam bodů x, y.",
+    'anOperationMustBeAJsonObject': "Operace musí být objekt JSON.",
+    'unsupportedAction': "Nepodporovaná operace.",
+    'invalidActionFields':
+        "Operace obsahuje chybějící nebo nepovolené položky.",
+    'schemaFrameChoice': "volba rámečku",
+    'schemaFrameMargins': "okraje rámečku",
+    'schemaFrameLine': "čára rámečku",
+    'schemaFrameZones': "zóny rámečku",
+    'schemaFrameField': "pole rámečku",
+    'schemaTitleBlock': "rohové razítko",
+    'schemaFrameTemplate': "šablona rámečku",
+    'schemaFrameTemplateEnvelope': "obal šablony rámečku",
+    'schemaDocumentFields': "údaje dokumentace",
+    'schemaDrawingElement': "prvek výkresu",
+    'schemaPathSegment': "úsek cesty",
+    'schemaConnectionCorner': "roh spoje",
+    'schemaCornerEndpoint': "koncový bod rohu",
+    'schemaContinuationEndpoint': "koncový bod pokračovacího odkazu",
+    'schemaMountingLayout': "montážní uspořádání",
+    'schemaSheet': "list",
+    'schemaCommand': "příkaz",
+    'schemaProject': "projekt",
+    'schemaSymbol': "značka",
+    'schemaPoint': "bod",
+    'schemaTerminal': "svorka",
+    'schemaQuantity': "množství",
+    'schemaWire': "vodič",
+    'schemaDevice': "přístroj",
+    'schemaComponent': "komponenta",
+    'schemaElectrical': "elektrický model",
+    'schemaFunction': "funkce",
+    'schemaEndpoint': "koncový bod",
+    'schemaBindings': "vazby",
+    'schemaTransaction': "transakce",
+    'schemaPositions': "polohy",
+    'schemaKey': "{key}",
   },
   'en': {
     'invalidLanguage': "Unsupported language.",
@@ -1469,8 +1622,8 @@ const _messages = {
         "Project exceeds the path segment or embedded image limit.",
     'idPrefixMustContain124Simple':
         "ID prefix must contain 1–24 simple characters.",
-    'objectExpected': "{context} must be an object.",
-    'unknownFields': "Unknown {context} fields: {fields}.",
+    'objectExpected': "Expected an object for “{context}”.",
+    'unknownFields': "Unknown fields in “{context}”: {fields}.",
     'stringExpected':
         "{key} must be a string of at most {max} characters without NUL.",
     'numberExpected': "{key} must be finite and within ±{max}.",
@@ -1652,7 +1805,7 @@ const _messages = {
     'eachWireSectionNeedsANewId': "Each wire section needs a new ID.",
     'validationScope':
         "Document integrity and connectivity; not electrical safety or compliance.",
-    'projectSummary': "{name}: sheets: {sheets}, revision: {revision}",
+    'projectSummary': "{name} · Sheets: {sheets} · Revision: {revision}",
     'validationSummary':
         "Structural errors: {errors}. Validation does not certify electrical safety or compliance.",
     'expectedRevisionMustBeANonnegativeInteger':
@@ -1675,7 +1828,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",
@@ -1699,6 +1852,70 @@ const _messages = {
     'genericBlock': "Generic block",
     'functionNameConflict':
         "Choose either a custom function name or the symbol name.",
+    'invalidUsage': "Invalid command or arguments. Use --help for usage.",
+    'portNotOnSheet': "Port “{text}” does not exist on the sheet.",
+    'ambiguousPort':
+        "Port “{text}” is ambiguous. Specify the designation and port.",
+    'invalidFieldText': "Invalid text for {key}.",
+    'oneFieldRequired': "Supply exactly one of {fields}.",
+    'missingField': "Missing {context} field: {key}.",
+    'fieldIntegerRange': "{key} must be an integer between {min} and {max}.",
+    'invalidWiringEndpoint': "Unknown or non-wiring endpoint.",
+    'resultSizeLimit': "Result item exceeds the size limit.",
+    'responseSizeLimit': "Response exceeds 1 MiB.",
+    'invalidMcpMetadata': "Invalid MCP request metadata.",
+    'unsupportedProtocolVersion': "Unsupported protocol version",
+    'mcpInitializeFirst': "Provide MCP request metadata or initialize first.",
+    'invalidInitialization': "Invalid initialization.",
+    'unknownTool': "Unknown tool: {name}",
+    'methodNotFound': "Method not found.",
+    'mcpTimeout': "MCP operation timed out.",
+    'requestFailed': "Request failed.",
+    'requestTimeout': "Request timed out.",
+    'requestSizeLimit': "Request exceeds 64 KiB.",
+    'invalidRpc': "Invalid JSON-RPC request.",
+    'invalidEncodingOrJson': "Invalid UTF-8 or JSON.",
+    'invalidValueFor': "Invalid value for {key}.",
+    'copyCountRange': "The number of copies must be between 1 and 20.",
+    'unknownDeviceType': "Unknown device type.",
+    'coordinatesMustBeFiniteNumbersWithin10':
+        "Coordinates must be finite numbers between −10,000 and 10,000.",
+    'enterWaypointsAsAListOfX': "Enter waypoints as a list of x, y points.",
+    'anOperationMustBeAJsonObject': "An operation must be a JSON object.",
+    'unsupportedAction': "Unsupported operation.",
+    'invalidActionFields': "The operation has missing or unsupported fields.",
+    'schemaFrameChoice': "frame choice",
+    'schemaFrameMargins': "frame margins",
+    'schemaFrameLine': "frame line",
+    'schemaFrameZones': "frame zones",
+    'schemaFrameField': "frame field",
+    'schemaTitleBlock': "title block",
+    'schemaFrameTemplate': "frame template",
+    'schemaFrameTemplateEnvelope': "frame template envelope",
+    'schemaDocumentFields': "document fields",
+    'schemaDrawingElement': "drawing element",
+    'schemaPathSegment': "path segment",
+    'schemaConnectionCorner': "connection corner",
+    'schemaCornerEndpoint': "corner endpoint",
+    'schemaContinuationEndpoint': "continuation endpoint",
+    'schemaMountingLayout': "mounting layout",
+    'schemaSheet': "sheet",
+    'schemaCommand': "command",
+    'schemaProject': "project",
+    'schemaSymbol': "symbol",
+    'schemaPoint': "point",
+    'schemaTerminal': "terminal",
+    'schemaQuantity': "quantity",
+    'schemaWire': "wire",
+    'schemaDevice': "device",
+    'schemaComponent': "component",
+    'schemaElectrical': "electrical",
+    'schemaFunction': "function",
+    'schemaEndpoint': "endpoint",
+    'schemaBindings': "bindings",
+    'schemaTransaction': "transaction",
+    'schemaPositions': "positions",
+    'schemaKey': "{key}",
   },
 };
 const _symbols = {

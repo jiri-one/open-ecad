@@ -718,10 +718,7 @@
     }
   },
   "aProposalMustInclude1To20": "A proposal must include 1 to 20 operations.",
-  "anOperationMustBeAJsonObject": "An operation must be a JSON object.",
-  "enterWaypointsAsAListOfX": "Enter waypoints as a list of x, y points.",
   "connectTerminals": "Connect terminals",
-  "unknownDeviceType": "Unknown device type.",
   "insertIntoWireLabel": "Insert into wire",
   "insertDevice": "Insert device",
   "motorBranch": "Motor branch",
@@ -757,17 +754,6 @@
   "assistantCommand": "Assistant command",
   "noProposalAvailable": "No proposal available",
   "theLocalParserDoesNotRecogniseThis": "The local parser does not recognise this command. Try “Add breaker QF2”, “Create motor branch”, “Duplicate selection 3x”, “Rename selection to KM2”, “Delete selection” or “Validate project”. Free-form requests require a connected Ollama model.",
-  "theOperationContainsUnsupportedFields": "The operation contains unsupported fields.",
-  "invalidValueFor": "Invalid value for {key}.",
-  "@invalidValueFor": {
-    "placeholders": {
-      "key": {
-        "type": "Object"
-      }
-    }
-  },
-  "specifyXAndYForEachWaypoint": "Specify x and y for each waypoint.",
-  "coordinatesMustBeFiniteNumbersWithin10": "Coordinates must be finite numbers within ±10,000.",
   "couldNotGenerateAUniqueDesignation": "Could not generate a unique designation.",
   "insertIntoWireAt": "Insert {value} into wire {target} – {target2} at ({x}, {y}).",
   "@insertIntoWireAt": {

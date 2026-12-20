@@ -13,7 +13,8 @@ ve výkresu. Celý návrh vrátíte jediným krokem zpět. Asistent zvládne ně
 úprav na jedno zadání. Editor tak může zůstat jednoduchý.
 
 Rozhraní i dokumentaci projektu můžete mít česky nebo anglicky. V plánu jsou
-další jazyky a přístup pro AI asistenty přes Model Context Protocol (MCP).
+další jazyky. Asistenti AI mohou číst uložené projekty přes Model Context
+Protocol (MCP).
 
 **[Stáhnout nejnovější testovací verzi pro Windows x64 (ZIP)](https://github.com/jiri-one/open-ecad/releases/latest/download/open-ecad-windows-x64-portable.zip)**
 
@@ -157,6 +158,8 @@ splňovat i pravidla prohlížeče pro přístup z jiného původu a HTTPS. Viz
 V adresáři `packages/ecad_core` jednou spusťte `dart pub get`. Příkaz
 `open_ecad mcp projekt.oecad` zpřístupní jeden uložený projekt přes stdio.
 Pro spuštění ze zdrojů upravte obě absolutní cesty v této konfiguraci klienta.
+Popisy nástrojů a schémata jsou anglicky. Jazyk chybových hlášení se řídí
+nastavením CLI (prostředí nebo `--lang cs|en`). Kódy chyb zůstávají stejné.
 
 ```json
 {

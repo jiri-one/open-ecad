@@ -9,12 +9,12 @@ abstract final class AssistantActions {
 
   static InputField _withMessage(
     InputField field,
-    String Function(String) message,
+    CoreText Function(String) message,
   ) => InputField(field.schema, (key, value) {
     try {
       return field.decode(key, value);
     } on EcadException {
-      throw FormatException(message(key));
+      throw EcadException(message(key), code: 'invalid_action_value');
     }
   });
 
@@ -33,12 +33,12 @@ abstract final class AssistantActions {
               : RegExp(r'[^\s\u0085\ufeff]'),
       forbidden: RegExp(r'[\u0000-\u001f]'),
     ),
-    (key) => 'Neplatná hodnota $key.',
+    Msg.invalidValueFor,
   );
 
   static final _count = _withMessage(
     InputField.integer(1, 20, fallback: 1),
-    (_) => 'Počet kopií musí být 1 až 20.',
+    (_) => Msg.copyCountRange,
   );
   static final _designation = _text(32);
   static final _rating = _text(80, allowEmpty: true);
@@ -52,7 +52,10 @@ abstract final class AssistantActions {
     {'enum': _kinds.keys.toList()},
     (_, value) =>
         _kinds[value] ??
-        (throw const FormatException('Neznámý typ přístroje.')),
+        (throw const EcadException(
+          Msg.unknownDeviceType,
+          code: 'invalid_action_value',
+        )),
   );
 
   static const _extent = 10000;
@@ -63,8 +66,9 @@ abstract final class AssistantActions {
           !value.isFinite ||
           value < -_extent ||
           value > _extent) {
-        throw const FormatException(
-          'Souřadnice musí být konečné číslo v rozsahu ±10 000.',
+        throw const EcadException(
+          Msg.coordinatesMustBeFiniteNumbersWithin10,
+          code: 'invalid_action_value',
         );
       }
       return value.toDouble();
@@ -81,8 +85,9 @@ abstract final class AssistantActions {
     },
     (_, value) {
       if (value is! List || value.length > ProjectLimits.maxWaypoints) {
-        throw const FormatException(
-          'Lomové body zadejte jako seznam bodů x, y.',
+        throw const EcadException(
+          Msg.enterWaypointsAsAListOfX,
+          code: 'invalid_action_value',
         );
       }
       return value.map((point) {
@@ -149,17 +154,22 @@ abstract final class AssistantActions {
 
   static Map<String, Object> decode(Object? raw) {
     if (raw is! Map<String, Object?>) {
-      throw const FormatException('Operace musí být objekt JSON.');
+      throw const EcadException(
+        Msg.anOperationMustBeAJsonObject,
+        code: 'invalid_schema',
+      );
     }
     final name = raw['op'];
     if (name is! String || !_operations.containsKey(name)) {
-      throw const FormatException('Nepodporovaná operace.');
+      throw const EcadException(Msg.unsupportedAction, code: 'invalid_schema');
     }
     try {
       return _operations[name]!.decode(raw, name);
-    } on EcadException {
-      throw const FormatException(
-        'Operace obsahuje chybějící nebo nepovolené položky.',
+    } on EcadException catch (error) {
+      if (error.code != 'invalid_schema') rethrow;
+      throw const EcadException(
+        Msg.invalidActionFields,
+        code: 'invalid_schema',
       );
     }
   }

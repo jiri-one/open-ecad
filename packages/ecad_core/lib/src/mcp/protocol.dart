@@ -17,14 +17,14 @@ Json rpcError(
   Object? id,
   int number,
   String code,
-  String message, [
+  CoreText message, [
   Json? data,
 ]) => {
   'jsonrpc': '2.0',
   'id': id,
   'error': {
     'code': number,
-    'message': message,
+    'message': message.render(),
     'data': {'code': code, ...?data},
   },
 };
@@ -33,7 +33,7 @@ Uint8List encodeMessage(Json response) {
   final bytes = utf8.encode('${jsonEncode(response)}\n');
   if (bytes.length <= 1024 * 1024) return bytes;
   return utf8.encode(
-    '${jsonEncode(rpcError(response['id'], -32603, 'limit_exceeded', 'Response exceeds 1 MiB.'))}\n',
+    '${jsonEncode(rpcError(response['id'], -32603, 'limit_exceeded', Msg.responseSizeLimit))}\n',
   );
 }
 
@@ -71,7 +71,7 @@ class McpProtocol {
             meta.containsKey('${_ns}clientInfo') &&
                 !_clientInfo(meta['${_ns}clientInfo'])) {
           throw const EcadException(
-            'Invalid MCP request metadata.',
+            Msg.invalidMcpMetadata,
             code: 'invalid_schema',
           );
         }
@@ -80,13 +80,13 @@ class McpProtocol {
             id,
             -32022,
             'unsupported_protocol_version',
-            'Unsupported protocol version',
+            Msg.unsupportedProtocolVersion,
             {'supported': _versions, 'requested': version},
           );
         }
       } else if (!_initialized && method != 'initialize' && method != 'ping') {
         throw const EcadException(
-          'Provide MCP request metadata or initialize first.',
+          Msg.mcpInitializeFirst,
           code: 'invalid_schema',
         );
       }
@@ -101,7 +101,7 @@ class McpProtocol {
               params['capabilities'] is! Json ||
               !_clientInfo(params['clientInfo'])) {
             throw const EcadException(
-              'Invalid initialization.',
+              Msg.invalidInitialization,
               code: 'invalid_schema',
             );
           }
@@ -128,7 +128,7 @@ class McpProtocol {
           final name = jsonString(params, 'name', max: 128);
           final tool = tools[name];
           if (tool == null) {
-            return rpcError(id, -32602, 'unknown_tool', 'Unknown tool: $name');
+            return rpcError(id, -32602, 'unknown_tool', Msg.unknownTool(name));
           }
           final arguments =
               params.containsKey('arguments')
@@ -136,7 +136,7 @@ class McpProtocol {
                   : <String, Object?>{};
           result = _call(tool, arguments);
         default:
-          return rpcError(id, -32601, 'unknown_method', 'Method not found.');
+          return rpcError(id, -32601, 'unknown_method', Msg.methodNotFound);
       }
       return {
         'jsonrpc': '2.0',
@@ -154,7 +154,7 @@ class McpProtocol {
         },
       };
     } on EcadException catch (error) {
-      return rpcError(id, -32602, error.code, error.message);
+      return rpcError(id, -32602, error.code, error.text);
     }
   }
 

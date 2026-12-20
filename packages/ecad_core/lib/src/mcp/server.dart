@@ -18,13 +18,17 @@ typedef _Loader = Future<EcadProject> Function();
 
 Future<void> serveMcp(_Loader load) async {
   final ready = ReceivePort();
-  final worker = await Isolate.spawn(_worker, (ready.sendPort, load));
+  final worker = await Isolate.spawn(_worker, (
+    ready.sendPort,
+    load,
+    Languages.current,
+  ));
   try {
     final commands = await ready.first.timeout(_timeout);
     if (commands is! SendPort) throw commands as Object;
     await _dispatch(commands);
   } on TimeoutException {
-    throw const EcadException('MCP operation timed out.', code: 'timeout');
+    throw const EcadException(Msg.mcpTimeout, code: 'timeout');
   } finally {
     ready.close();
     worker.kill(priority: Isolate.immediate);
@@ -32,8 +36,9 @@ Future<void> serveMcp(_Loader load) async {
 }
 
 // A timer on the same isolate cannot interrupt synchronous routing or validation.
-Future<void> _worker((SendPort, _Loader) start) async {
-  final (ready, load) = start;
+Future<void> _worker((SendPort, _Loader, String) start) async {
+  final (ready, load, language) = start;
+  Languages.current = language;
   final McpProtocol protocol;
   try {
     protocol = McpProtocol(ProjectQueries(await load()));
@@ -53,7 +58,7 @@ Future<void> _worker((SendPort, _Loader) start) async {
     } on Object {
       reply.send(
         encodeMessage(
-          rpcError(request['id'], -32603, 'internal_error', 'Request failed.'),
+          rpcError(request['id'], -32603, 'internal_error', Msg.requestFailed),
         ),
       );
     }
@@ -79,7 +84,7 @@ class _Job {
     } on TimeoutException {
       await _write(
         encodeMessage(
-          rpcError(request['id'], -32603, 'timeout', 'Request timed out.'),
+          rpcError(request['id'], -32603, 'timeout', Msg.requestTimeout),
         ),
       );
       rethrow;
@@ -165,12 +170,7 @@ Stream<Json> _messages() {
             oversized = true;
             buffer.clear();
             sink.add(
-              rpcError(
-                null,
-                -32600,
-                'limit_exceeded',
-                'Request exceeds 64 KiB.',
-              ),
+              rpcError(null, -32600, 'limit_exceeded', Msg.requestSizeLimit),
             );
           }
           if (!oversized) buffer.add(chunk.sublist(start, end));
@@ -202,13 +202,8 @@ Json _decode(Uint8List bytes) {
             value['id'] is String)) {
       return value;
     }
-    return rpcError(
-      null,
-      -32600,
-      'invalid_request',
-      'Invalid JSON-RPC request.',
-    );
+    return rpcError(null, -32600, 'invalid_request', Msg.invalidRpc);
   } on FormatException {
-    return rpcError(null, -32700, 'invalid_json', 'Invalid UTF-8 or JSON.');
+    return rpcError(null, -32700, 'invalid_json', Msg.invalidEncodingOrJson);
   }
 }
