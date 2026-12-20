@@ -6,14 +6,20 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/editor/drawing_graphics.dart';
+import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'clipboard_service_test.dart' show capture, prepare;
 import 'continuation_fixtures.dart' show continuationProject;
 import 'localization_test.dart' show pdfText;
+import 'mirror_test.dart' show mountEditor, screenPoint;
 
 EcadProject _source([List<DrawingElement> graphics = const []]) {
   final project = continuationProject(sameSheet: 0);
@@ -28,11 +34,176 @@ EcadProject _source([List<DrawingElement> graphics = const []]) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
-
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   const a = Vec2(400, 300),
       b = Vec2(620, 300),
       c = Vec2(650, 520),
       d = Vec2(490, 510);
+
+  testWidgets('the shape menu and properties keep a dimension editable', (
+    tester,
+  ) async {
+    final app = await mountEditor(tester, _source());
+    app.setMode(CanvasMode.drawLine);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('shape-tools')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.widgetWithText(
+        CheckedPopupMenuItem<CanvasMode>,
+        l10n.drawHorizontalDimension,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(app.mode, CanvasMode.drawHorizontalDimension);
+    for (final p in [a, b, c]) {
+      await tester.tapAt(screenPoint(tester, app, p));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    Future<void> enter(String label, String value) async {
+      final field = find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == label,
+      );
+      await tester.ensureVisible(field);
+      await tester.enterText(field, value);
+    }
+
+    await enter(l10n.dimensionScale, '0.5');
+    await enter(l10n.unit, 'cm');
+    await enter(l10n.graphicFontSize, '16');
+    await enter(l10n.graphicOpacity, '0.8');
+    final button = find.text(l10n.applyProperties);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(app.undoHistory, hasLength(2));
+    final result = app.sheet.graphics.single;
+    expect(result.dimensionLabel!.text, '110.0 cm');
+    expect(result.dimensionLabel!.fontSize, 16);
+    expect(result.dimensionLabel!.opacity, .8);
+    app.undo();
+    expect(app.sheet.graphics.single.dimensionLabel!.text, endsWith(' mm'));
+  });
+
+  testWidgets(
+    'a polygon finishes on Enter and a cancelled spline has no history',
+    (tester) async {
+      final app = await mountEditor(tester, _source());
+      final original = jsonEncode(app.sheet);
+      Future<void> point(Vec2 p) async {
+        await tester.tapAt(screenPoint(tester, app, p));
+        await tester.pump();
+      }
+
+      app.setMode(CanvasMode.drawPolygon);
+      await tester.pumpAndSettle();
+      for (final p in [a, b, c]) {
+        await point(p);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await point(d);
+      expect(jsonEncode(app.sheet), original);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      final polygon = app.sheet.graphics.single;
+      expect(polygon.path.last.verb, PathVerb.close);
+      expect(polygon.geometry!.points.map(polygon.toSheet), [a, b, d]);
+      expect(app.undoHistory, hasLength(1));
+      app.setMode(CanvasMode.drawSpline);
+      await tester.pumpAndSettle();
+      for (final p in [a, b, c]) {
+        await point(p);
+      }
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(app.sheet.graphics.single.id, polygon.id);
+      expect(app.undoHistory, hasLength(1));
+      app.undo();
+      expect(jsonEncode(app.sheet), original);
+    },
+  );
+
+  testWidgets(
+    'three clicks create dimensions and sectors without rerouting a wire',
+    (tester) async {
+      final app = await mountEditor(tester, _source());
+      final before = jsonEncode(app.sheet.wires);
+      final routing = SheetRouting(app.sheet).route(app.sheet.wires.single);
+      for (final mode in [
+        CanvasMode.drawSector,
+        CanvasMode.drawHorizontalDimension,
+        CanvasMode.drawVerticalDimension,
+        CanvasMode.drawAlignedDimension,
+      ]) {
+        app.setMode(mode);
+        await tester.pumpAndSettle();
+        final count = app.undoHistory.length;
+        for (final p in [
+          const Vec2(900, 600),
+          const Vec2(1300, 900),
+          const Vec2(1100, 500),
+        ]) {
+          await tester.tapAt(screenPoint(tester, app, p));
+          await tester.pump();
+        }
+        await tester.pumpAndSettle();
+        expect(app.undoHistory, hasLength(count + 1));
+        final item = app.sheet.graphics.last;
+        expect(item.geometry!.shape, mode.shape);
+        if (mode == CanvasMode.drawSector) {
+          expect(item.path.last.verb, PathVerb.close);
+        } else {
+          expect(item.dimensionLabel!.text, endsWith(' mm'));
+        }
+        expect(jsonEncode(app.sheet.wires), before);
+        expect(
+          SheetRouting(app.sheet).route(app.sheet.wires.single).points,
+          routing.points,
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'a grip resizes only in preview until release and Escape discards it',
+    (tester) async {
+      final item = drawingFromPoints(
+        'frame',
+        DrawingGeometry(DrawingShape.rectangle, [a, c]),
+      );
+      final app = await mountEditor(tester, _source([item]));
+      app.select({item.id});
+      await tester.pumpAndSettle();
+      final before = jsonEncode(app.sheet);
+      final original = app.viewport.selectionBounds(item.id)!;
+      for (final cancel in [true, false]) {
+        final gesture = await tester.startGesture(screenPoint(tester, app, c));
+        await gesture.moveTo(screenPoint(tester, app, const Vec2(750, 570)));
+        await tester.pump();
+        expect(jsonEncode(app.sheet), before);
+        expect(
+          app.viewport.selectionBounds(item.id)!.right,
+          closeTo(original.right + 100, .01),
+        );
+        expect(app.viewport.hitIds(const Vec2(750, 500)), contains(item.id));
+        if (cancel) await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await gesture.up();
+        await tester.pumpAndSettle();
+        if (cancel) {
+          expect(app.undoHistory, isEmpty);
+          expect(app.viewport.selectionBounds(item.id), original);
+        }
+      }
+      expect(app.undoHistory, hasLength(1));
+      expect(app.sheet.graphics.single.width, 350);
+      expect(app.sheet.graphics.single.height, 270);
+      app.undo();
+      expect(jsonEncode(app.sheet), before);
+      app.redo();
+      expect(app.sheet.graphics.single.width, 350);
+    },
+  );
 
   test(
     'an open curve has no closing stroke and its closed counterpart does',

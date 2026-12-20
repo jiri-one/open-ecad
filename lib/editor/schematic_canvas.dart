@@ -41,6 +41,69 @@ enum CanvasMode {
   drawLine,
   drawRectangle,
   drawText,
+  drawEllipse,
+  drawCircle,
+  drawArc,
+  drawSector,
+  drawPolyline,
+  drawPolygon,
+  drawSpline,
+  drawClosedSpline,
+  drawHorizontalDimension,
+  drawVerticalDimension,
+  drawAlignedDimension,
+}
+
+extension DrawingMode on CanvasMode {
+  DrawingShape? get shape => switch (this) {
+    CanvasMode.drawLine => DrawingShape.line,
+    CanvasMode.drawRectangle => DrawingShape.rectangle,
+    CanvasMode.drawEllipse => DrawingShape.ellipse,
+    CanvasMode.drawCircle => DrawingShape.circle,
+    CanvasMode.drawArc => DrawingShape.arc,
+    CanvasMode.drawSector => DrawingShape.sector,
+    CanvasMode.drawPolyline => DrawingShape.polyline,
+    CanvasMode.drawPolygon => DrawingShape.polygon,
+    CanvasMode.drawSpline => DrawingShape.spline,
+    CanvasMode.drawClosedSpline => DrawingShape.closedSpline,
+    CanvasMode.drawHorizontalDimension => DrawingShape.horizontalDimension,
+    CanvasMode.drawVerticalDimension => DrawingShape.verticalDimension,
+    CanvasMode.drawAlignedDimension => DrawingShape.alignedDimension,
+    _ => null,
+  };
+
+  bool get isDrawing => this == CanvasMode.drawText || shape != null;
+  bool get multiplePoints =>
+      shape?.isChain == true || shape?.minimumPoints == 3;
+
+  String get drawingLabel => switch (this) {
+    CanvasMode.drawLine => l10n.line,
+    CanvasMode.drawRectangle => l10n.rectangle,
+    CanvasMode.drawText => l10n.textTool,
+    CanvasMode.drawEllipse => l10n.drawEllipse,
+    CanvasMode.drawCircle => l10n.drawCircle,
+    CanvasMode.drawArc => l10n.drawArc,
+    CanvasMode.drawSector => l10n.drawSector,
+    CanvasMode.drawPolyline => l10n.drawPolyline,
+    CanvasMode.drawPolygon => l10n.drawPolygon,
+    CanvasMode.drawSpline => l10n.drawSpline,
+    CanvasMode.drawClosedSpline => l10n.drawClosedSpline,
+    CanvasMode.drawHorizontalDimension => l10n.drawHorizontalDimension,
+    CanvasMode.drawVerticalDimension => l10n.drawVerticalDimension,
+    CanvasMode.drawAlignedDimension => l10n.drawAlignedDimension,
+    _ => throw StateError(name),
+  };
+
+  String get drawingHint => switch (this) {
+    CanvasMode.drawLine => l10n.lineDragBetweenTheEndpoints,
+    CanvasMode.drawRectangle => l10n.rectangleDragToSize,
+    CanvasMode.drawText => l10n.textClickInTheDrawingAndEdit,
+    CanvasMode.drawCircle => l10n.drawCircleHint,
+    CanvasMode.drawEllipse => l10n.drawEllipseHint,
+    _ when shape!.isArc => l10n.drawArcHint,
+    _ when shape!.isDimension => l10n.drawDimensionHint,
+    _ => l10n.drawCurveHint,
+  };
 }
 
 typedef SelectionMoveCallback =
@@ -310,6 +373,7 @@ class SchematicCanvas extends StatefulWidget {
     this.onMoveSelection,
     this.onMoveGraphics,
     this.onCreateGraphic,
+    this.onUpdateGraphic,
     this.onEditDevice,
     this.onEditDrawingObject,
     this.onEditContinuation,
@@ -344,6 +408,8 @@ class SchematicCanvas extends StatefulWidget {
   final SelectionMoveCallback? onMoveSelection;
   final ValueChanged<Map<String, Vec2>>? onMoveGraphics;
   final ValueChanged<DrawingElement>? onCreateGraphic;
+  final void Function(DrawingElement original, DrawingElement changed)?
+  onUpdateGraphic;
   final ValueChanged<String>? onEditDevice;
   final ValueChanged<String>? onEditDrawingObject;
   final ValueChanged<String>? onEditContinuation;
@@ -410,17 +476,27 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   bool _extendChoice = false;
   SelectionIndex? _previewIndex;
   SelectionIndex get _selection =>
-      _previewPositions.isEmpty
+      _previewPositions.isEmpty && _gripVisual == null
           ? _scene.selection
           : _previewIndex ??= _scene.selection.preview(
             _previewPositions,
             _selectionPreview,
+            graphic: _gripVisual,
           );
   String? _hoverWire;
   String? _hoverInfoDevice;
   Offset? _hoverLocal;
   double _panZoomStartScale = 1;
   DrawingElement? _drawingPreview;
+  (DrawingElement, DrawingGrip)? _activeGrip;
+  DrawingVisual? _gripVisual;
+  void _clearGrip() {
+    _gripVisual?.dispose();
+    _gripVisual = null;
+    _activeGrip = null;
+    _previewIndex = null;
+  }
+
   int _creationSerial = 0;
   (String, Offset, Duration)? _lastDeviceTap;
   String? _tapDevice;
@@ -433,6 +509,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   final _middleDoubleClick = MiddleButtonDoubleClick();
   bool _panZoomActive = false;
   bool get _hasPendingEdit =>
+      _activeGrip != null ||
+      _drawingPoints.isNotEmpty ||
+      _drag == _DragKind.draw ||
       _dragLabel != null ||
       _nudgeKey != null ||
       _pendingSplit != null ||
@@ -505,11 +584,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     );
   }
 
-  bool get _drawingTool => const {
-    CanvasMode.drawLine,
-    CanvasMode.drawRectangle,
-    CanvasMode.drawText,
-  }.contains(widget.mode);
+  bool get _drawingTool => widget.mode.isDrawing;
 
   @override
   void initState() {
@@ -541,7 +616,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
 
     if (!identical(oldWidget.pastePreview, widget.pastePreview)) {
-      if (_dragLabel != null) _cancelGesture();
+      if (_hasPendingEdit) _cancelGesture();
       _pasteScene?.dispose();
       final preview = widget.pastePreview?.preview;
       _pasteScene =
@@ -572,7 +647,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
     if (oldWidget.mode != widget.mode ||
         oldWidget.readOnly != widget.readOnly ||
-        (_dragLabel != null || _nudgeKey != null) &&
+        (_dragLabel != null || _nudgeKey != null || _activeGrip != null) &&
             !setEquals(oldWidget.selectedIds, widget.selectedIds) ||
         _pendingSplit != null &&
             !setEquals(_previewPositions.keys.toSet(), widget.selectedIds) ||
@@ -945,6 +1020,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _previewIndex = null;
     _moveOrigin = {};
     _drawingPreview = null;
+    _drawingPoints.clear();
+    _clearGrip();
     _wireStart = null;
     _via = const [];
     _hoverPort = null;
@@ -1022,9 +1099,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         widget.pastePreview != null
             ? _pastePoint(world)
             : switch (widget.mode) {
-              CanvasMode.drawLine ||
-              CanvasMode.drawRectangle ||
-              CanvasMode.drawText => _graphicPoint(world),
+              final mode when mode.isDrawing => _graphicPoint(world),
               CanvasMode.place when widget.placingDevice != null =>
                 _placementAt(world).position,
               CanvasMode.corner => _snap(world),
@@ -1046,48 +1121,107 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return snap == null ? _drawingPoint(point) : Vec2(snap.dx, snap.dy);
   }
 
+  String _nextGraphicId() =>
+      'graphic_${DateTime.now().microsecondsSinceEpoch}_${_creationSerial++}';
+
   DrawingElement _newDrawing(Offset start, Offset end) {
     final a = _graphicPoint(start);
-    final b = _graphicPoint(end);
-    final left = math.min(a.x, b.x);
-    final top = math.min(a.y, b.y);
-    final width = (a.x - b.x).abs();
-    final height = (a.y - b.y).abs();
+    if (widget.mode != CanvasMode.drawText) {
+      return _shape(widget.mode.shape!, [a, _graphicPoint(end)]);
+    }
     return DrawingElement(
-      id: 'graphic_${DateTime.now().microsecondsSinceEpoch}_${_creationSerial++}',
-      kind:
-          widget.mode == CanvasMode.drawText
-              ? DrawingKind.text
-              : DrawingKind.path,
-      position: widget.mode == CanvasMode.drawText ? a : Vec2(left, top),
-      width: widget.mode == CanvasMode.drawText ? 100 : width,
-      height: widget.mode == CanvasMode.drawText ? 18 : height,
-      text: widget.mode == CanvasMode.drawText ? l10n.textTool : '',
+      id: _nextGraphicId(),
+      kind: DrawingKind.text,
+      position: a,
+      width: 100,
+      height: 18,
+      text: l10n.textTool,
       fontSize: 14,
-      fill: widget.mode == CanvasMode.drawText ? '#17212B' : null,
-      stroke: widget.mode == CanvasMode.drawText ? null : '#17212B',
-      strokeWidth: 1,
-      path: switch (widget.mode) {
-        CanvasMode.drawLine => [
-          PathSegment(
-            verb: PathVerb.moveTo,
-            points: [Vec2(a.x - left, a.y - top)],
-          ),
-          PathSegment(
-            verb: PathVerb.lineTo,
-            points: [Vec2(b.x - left, b.y - top)],
-          ),
-        ],
-        CanvasMode.drawRectangle => [
-          PathSegment(verb: PathVerb.moveTo, points: [const Vec2(0, 0)]),
-          PathSegment(verb: PathVerb.lineTo, points: [Vec2(width, 0)]),
-          PathSegment(verb: PathVerb.lineTo, points: [Vec2(width, height)]),
-          PathSegment(verb: PathVerb.lineTo, points: [Vec2(0, height)]),
-          PathSegment(verb: PathVerb.close),
-        ],
-        _ => const [],
-      },
+      fill: '#17212B',
     );
+  }
+
+  DrawingElement _shape(DrawingShape shape, List<Vec2> points) {
+    final geometry =
+        shape.isDimension
+            ? DrawingGeometry(
+              shape,
+              points,
+              scale: SheetTransform(widget.sheet).mmPerUnit,
+              unit: 'mm',
+            )
+            : DrawingGeometry(shape, points);
+    return drawingFromPoints(_nextGraphicId(), geometry).copyWith(
+      layerId: widget.sheet.activeLayerId,
+      lineJoin: shape.isChain ? StrokeJoin.round.index : StrokeJoin.miter.index,
+    );
+  }
+
+  final _drawingPoints = <Vec2>[];
+
+  void _previewPoints([Vec2? cursor]) {
+    final shape = widget.mode.shape!;
+    final points = [
+      ..._drawingPoints,
+      if (cursor != null && cursor != _drawingPoints.lastOrNull) cursor,
+    ];
+    if (points.length < 2) {
+      _drawingPreview = null;
+    } else {
+      _drawingPreview = _shape(
+        points.length < shape.minimumPoints ? DrawingShape.polyline : shape,
+        points,
+      );
+    }
+  }
+
+  void _finishPoints() {
+    final shape = widget.mode.shape!;
+    if (_drawingPoints.length < shape.minimumPoints) return;
+    final drawing = _shape(shape, _drawingPoints);
+    if (shape.isDimension) {
+      final line = drawing.geometry!.dimensionLine;
+      if (line.start.distanceTo(line.end) < 1e-8) return;
+    }
+    setState(() {
+      _drawingPoints.clear();
+      _drawingPreview = null;
+    });
+    widget.onCreateGraphic?.call(drawing);
+  }
+
+  void _addPoint(Offset world) {
+    final point = _graphicPoint(world);
+    final shape = widget.mode.shape!;
+    if (_drawingPoints.lastOrNull == point) return;
+    if (_drawingPoints.length >= ProjectLimits.maxPathSegments - 3) {
+      widget.onPlacementError?.call(() => l10n.drawingTooManyPoints);
+      return;
+    }
+    if (shape.isDimension && _drawingPoints.length == 1) {
+      final first = _drawingPoints.first;
+      if (shape == DrawingShape.horizontalDimension && point.x == first.x ||
+          shape == DrawingShape.verticalDimension && point.y == first.y) {
+        return;
+      }
+    }
+    if (shape.isArc &&
+        _drawingPoints.isNotEmpty &&
+        point == _drawingPoints.first) {
+      return;
+    }
+    if (shape.isClosed &&
+        shape.isChain &&
+        _drawingPoints.length >= 3 &&
+        point == _drawingPoints.first) {
+      _finishPoints();
+      return;
+    }
+    setState(() {
+      _drawingPoints.add(point);
+      _previewPoints();
+    });
+    if (!shape.isChain && _drawingPoints.length == 3) _finishPoints();
   }
 
   SchematicLabel? _labelAt(Offset point) {
@@ -1335,7 +1469,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
 
     if (!widget.readOnly && _drawingTool) {
-      if (widget.mode == CanvasMode.drawText) {
+      if (widget.mode.multiplePoints) {
+        _addPoint(world);
+      } else if (widget.mode == CanvasMode.drawText) {
         widget.onCreateGraphic?.call(_newDrawing(world, world));
       } else {
         setState(() {
@@ -1346,6 +1482,22 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       return;
     }
 
+    if (!widget.readOnly &&
+        widget.mode == CanvasMode.select &&
+        widget.onUpdateGraphic != null &&
+        !HardwareKeyboard.instance.isShiftPressed &&
+        widget.selectedIds.length == 1) {
+      final graphic = widget.sheet.graphicById(widget.selectedIds.single);
+      if (graphic != null && widget.sheet.canEditLayer(graphic.layerId)) {
+        for (final grip in graphic.grips(turnDistance: 24 / _zoom)) {
+          if ((_offset(grip.position) - world).distance <= 6 / _zoom) {
+            _activeGrip = (graphic, grip);
+            _lastDeviceTap = null;
+            return;
+          }
+        }
+      }
+    }
     final targets = _hits(world);
     final label = _labelAt(world);
     if (label != null && !targets.any((item) => item.id == label.owner)) {
@@ -1535,6 +1687,20 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     final world = _toWorld(event.localPosition);
     setState(() {
       _pointerWorld = world;
+      if (_activeGrip case (final original, final grip)) {
+        final shift = world - _downWorld!;
+        final delta =
+            grip.kind == GripKind.turn
+                ? Vec2(shift.dx, shift.dy)
+                : _drawingPoint(shift);
+        final changed = original.pullGrip(grip, grip.position + delta);
+        final layer = widget.sheet.drawingLayer(changed.layerId);
+        _gripVisual?.dispose();
+        _drawingPreview = changed;
+        _gripVisual = DrawingVisual(layer?.resolve(changed) ?? changed);
+        _previewIndex = null;
+        return;
+      }
       switch (_drag) {
         case _DragKind.pan:
           _fitted = false;
@@ -1640,7 +1806,15 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _tapDevice = null;
     final choices = _choices;
     _choices = const [];
-    if (choices.isNotEmpty &&
+    if (_activeGrip case (final original, _)) {
+      final changed = _drawingPreview;
+      _clearGrip();
+      if (changed != null &&
+          event is PointerUpEvent &&
+          !identical(changed, original)) {
+        widget.onUpdateGraphic?.call(original, changed);
+      }
+    } else if (choices.isNotEmpty &&
         event is PointerUpEvent &&
         _previewPositions.isEmpty &&
         (event.localPosition - _downLocal!).distance < 3) {
@@ -1683,6 +1857,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       }
     } else if (_drag == _DragKind.draw &&
         _drawingPreview != null &&
+        (widget.mode.shape?.isFrame != true ||
+            _drawingPreview!.width > 0 && _drawingPreview!.height > 0) &&
         (_drawingPreview!.width + _drawingPreview!.height) * _zoom >= 3) {
       widget.onCreateGraphic?.call(_drawingPreview!);
     }
@@ -1698,7 +1874,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       }
       _dragSnap = null;
       _moveOrigin = {};
-      _drawingPreview = null;
+      if (_drawingPoints.isEmpty) _drawingPreview = null;
     });
     _scheduleStats();
     if (fit) _fit();
@@ -1859,6 +2035,12 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         _continuationFocus = null;
         _deviceFocus = null;
       });
+    }
+    if (_drawingPoints.isNotEmpty) {
+      setState(
+        () => _previewPoints(_graphicPoint(_toWorld(event.localPosition))),
+      );
+      return;
     }
     final hoverAllowed =
         widget.mode == CanvasMode.select &&
@@ -2025,6 +2207,20 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
     if (event is! KeyDownEvent || ModalRoute.isCurrentOf(context) == false) {
       return KeyEventResult.ignored;
+    }
+    if (_drawingPoints.isNotEmpty) {
+      if (event.logicalKey == LogicalKeyboardKey.enter ||
+          event.logicalKey == LogicalKeyboardKey.numpadEnter) {
+        _finishPoints();
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.backspace) {
+        setState(() {
+          _drawingPoints.removeLast();
+          _previewPoints();
+        });
+        return KeyEventResult.handled;
+      }
     }
     final command = widget.shortcuts.commandFor(event);
     if (command == EditorCommand.temporaryPan) {
@@ -2285,6 +2481,12 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                             palette: _canvasPalette,
                             images: _images,
                             drawingPreview: _drawingPreview,
+                            drawingPoints: List.of(_drawingPoints),
+                            showGrips:
+                                !widget.readOnly &&
+                                widget.mode == CanvasMode.select &&
+                                widget.onUpdateGraphic != null &&
+                                widget.pastePreview == null,
                             pan: _pan,
                             zoom: _zoom,
                             showGrid: widget.showGrid,
@@ -2590,6 +2792,8 @@ class _SchematicPainter extends CustomPainter {
     required this.onSelectDevice,
     required this.images,
     required this.drawingPreview,
+    this.drawingPoints = const [],
+    this.showGrips = false,
     required this.placingCorner,
     this.overlay = false,
     this.activeReference,
@@ -2624,6 +2828,8 @@ class _SchematicPainter extends CustomPainter {
   final ValueChanged<String> onSelectDevice;
   final DrawingImageCache images;
   final DrawingElement? drawingPreview;
+  final List<Vec2> drawingPoints;
+  final bool showGrips;
   final CornerOrientation? placingCorner;
   final bool overlay;
   final DeviceCrossReference? activeReference;
@@ -2672,6 +2878,7 @@ class _SchematicPainter extends CustomPainter {
             (a, b) => scene.graphicOrder[a]!.compareTo(scene.graphicOrder[b]!),
           );
     for (final id in visibleGraphics) {
+      if (drawingPreview?.id == id) continue;
       final visual = scene.graphics[id]!;
       visual.paint(
         canvas,
@@ -2786,6 +2993,7 @@ class _SchematicPainter extends CustomPainter {
     // Selection affordances stay above the document without recoloring the
     // imported content, which would obscure the source line and fill styles.
     for (final id in visibleGraphics.where(selectedIds.contains)) {
+      if (drawingPreview?.id == id) continue;
       final visual = scene.graphics[id]!;
       final preview = previewPositions[id] ?? visual.element.position;
       final delta = _offset(preview) - _offset(visual.element.position);
@@ -2797,31 +3005,35 @@ class _SchematicPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1 / zoom,
       );
-      for (final point in [
-        box.topLeft,
-        box.topRight,
-        box.bottomLeft,
-        box.bottomRight,
-      ]) {
-        canvas.drawRect(
-          Rect.fromCenter(center: point, width: 4 / zoom, height: 4 / zoom),
-          Paint()..color = palette.selection,
-        );
+      if (selectedIds.length == 1 && showGrips) {
+        _drawGrips(canvas, visual.element, delta);
       }
     }
 
-    if (drawingPreview != null) {
-      final visual = DrawingVisual(drawingPreview!);
+    if (drawingPreview case final preview?) {
+      final layer = scene.sheet.drawingLayer(preview.layerId);
+      final visual = DrawingVisual(layer?.resolve(preview) ?? preview);
       visual.paint(
         canvas,
         ink: palette.selection,
         paper: palette.paper,
         highContrast: true,
         displayScale: zoom,
+        image: images.imageFor(visual.element),
       );
+      if (selectedIds.contains(preview.id) && showGrips) {
+        _drawGrips(canvas, preview, Offset.zero);
+      }
       visual.dispose();
     }
 
+    for (final point in drawingPoints) {
+      canvas.drawCircle(
+        _offset(point),
+        3 / zoom,
+        Paint()..color = palette.selection,
+      );
+    }
     if (wireStart != null && pointerWorld != null) {
       final route = SheetRouting.previewConnection(
         scene.sheet,
@@ -3054,6 +3266,29 @@ class _SchematicPainter extends CustomPainter {
       scene.grid!.points,
       paint,
     );
+  }
+
+  void _drawGrips(Canvas canvas, DrawingElement graphic, Offset delta) {
+    final paint =
+        Paint()
+          ..color = palette.selection
+          ..strokeWidth = 1 / zoom;
+    for (final grip in graphic.grips(turnDistance: 24 / zoom)) {
+      final point = _offset(grip.position) + delta;
+      if (grip.kind == GripKind.turn) {
+        canvas.drawLine(
+          point,
+          point + _offset(Vec2(0, 24 / zoom).rotated(graphic.rotation)),
+          paint,
+        );
+        canvas.drawCircle(point, 4 / zoom, paint);
+      } else {
+        canvas.drawRect(
+          Rect.fromCenter(center: point, width: 7 / zoom, height: 7 / zoom),
+          paint,
+        );
+      }
+    }
   }
 
   void _drawMoveWires(Canvas canvas, MovePreview preview, Rect visible) {

@@ -1036,6 +1036,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                       app.moveSelection,
                                                   onCreateGraphic:
                                                       app.createGraphic,
+                                                  onUpdateGraphic:
+                                                      (original, changed) =>
+                                                          app.updateGraphic(
+                                                            changed,
+                                                            original: original,
+                                                          ),
                                                   onPlaceDevice:
                                                       app.placeDevice,
                                                   onPlacementError:
@@ -1140,7 +1146,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                       ),
                                     if (app.mode == CanvasMode.corner ||
                                         app.mode == CanvasMode.place ||
-                                        app.mode == CanvasMode.wire)
+                                        app.mode == CanvasMode.wire ||
+                                        app.mode.multiplePoints)
                                       Positioned(
                                         left: 16,
                                         bottom: 16,
@@ -1284,9 +1291,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     if (_lastMode != app.mode) {
       _lastMode = app.mode;
       toolGroup = switch (app.mode) {
-        CanvasMode.drawLine ||
-        CanvasMode.drawRectangle ||
-        CanvasMode.drawText => _ToolGroup.drawing,
+        final mode when mode.isDrawing => _ToolGroup.drawing,
         CanvasMode.wire ||
         CanvasMode.continuation ||
         CanvasMode.corner ||
@@ -1525,6 +1530,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     ),
   );
 
+  static final _shapeTools = CanvasMode.values.where(
+    (m) =>
+        m.shape != null &&
+        m != CanvasMode.drawLine &&
+        m != CanvasMode.drawRectangle,
+  );
+
   Widget _toolGroupMenu({bool showLabel = true}) => PopupMenuButton<Object>(
     tooltip: l10n.toolGroup,
     padding: EdgeInsets.zero,
@@ -1597,6 +1609,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           ],
           if (toolGroup == _ToolGroup.drawing) ...[
             PopupMenuItem(value: 'layers', child: Text(l10n.drawingLayers)),
+            for (final m in _shapeTools)
+              PopupMenuItem(value: m, child: Text(m.drawingLabel)),
             PopupMenuItem(
               value: CanvasMode.drawLine,
               child: Text(actionLabel(l10n.line, EditorCommand.lineTool)),
@@ -1752,6 +1766,21 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       ),
     ],
     _ToolGroup.drawing => [
+      PopupMenuButton<CanvasMode>(
+        key: const ValueKey('shape-tools'),
+        tooltip: l10n.moreDrawingShapes,
+        icon: const Icon(Icons.category_outlined),
+        onSelected: app.setMode,
+        itemBuilder:
+            (_) => [
+              for (final m in _shapeTools)
+                CheckedPopupMenuItem(
+                  value: m,
+                  checked: app.mode == m,
+                  child: Text(m.drawingLabel),
+                ),
+            ],
+      ),
       _barButton(
         Icons.layers_outlined,
         l10n.drawingLayers,
@@ -2093,6 +2122,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   );
 
   String get _toolHint {
+    if (app.mode.isDrawing) return app.mode.drawingHint;
     final cancel = keyboardShortcuts.value.labelFor(EditorCommand.cancelTool);
     if (app.mode == CanvasMode.wire) {
       return [

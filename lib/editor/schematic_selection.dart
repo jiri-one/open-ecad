@@ -70,11 +70,17 @@ class SelectionIndex {
     _grid.insert(target, target.bounds);
   }
 
-  SelectionIndex preview(Map<String, Vec2> positions, MovePreview? move) {
+  SelectionIndex preview(
+    Map<String, Vec2> positions,
+    MovePreview? move, {
+    DrawingVisual? graphic,
+  }) {
     final overlay = SelectionIndex._preview(this, {
       ...positions.keys,
+      if (graphic != null) graphic.element.id,
       for (final wire in move?.removed ?? const <Wire>[]) wire.id,
     });
+    if (graphic != null) overlay.addGraphic(graphic);
     for (final MapEntry(key: id, value: position) in positions.entries) {
       final target = _targets[id];
       if (target?.origin != null) overlay._add(target!.moved(position));

@@ -34,9 +34,21 @@ enum _Field {
   lineWidth,
   strokeColour,
   fillColour,
+  scale,
+  unit,
+  caption,
+  fontSize,
+  opacity,
+  radius,
   textTool;
 
   String get label => switch (this) {
+    _Field.scale => l10n.dimensionScale,
+    _Field.unit => l10n.unit,
+    _Field.caption => l10n.dimensionOverride,
+    _Field.fontSize => l10n.graphicFontSize,
+    _Field.opacity => l10n.graphicOpacity,
+    _Field.radius => l10n.graphicRadius,
     _Field.x => 'X',
     _Field.y => 'Y',
     _Field.width => l10n.width,
@@ -50,6 +62,16 @@ enum _Field {
 }
 
 class _GraphicInspectorState extends State<GraphicInspector> {
+  DrawingGeometry? get geometry => widget.graphic.geometry;
+  bool get isDimension => geometry?.shape.isDimension == true;
+  bool get hasRadius =>
+      geometry?.shape.isArc == true || geometry?.shape == DrawingShape.circle;
+  double get radius => geometry!.points[0].distanceTo(geometry!.points[1]);
+  late bool smooth = geometry?.shape.isCurve ?? false;
+  late int cap = widget.graphic.lineCap;
+  late int join = widget.graphic.lineJoin;
+  late int precision = geometry?.precision ?? 1;
+
   late final fields = <_Field, TextEditingController>{
     _Field.x: TextEditingController(
       text: localDecimal('${widget.graphic.position.x}'),
@@ -74,6 +96,19 @@ class _GraphicInspectorState extends State<GraphicInspector> {
     ),
     _Field.fillColour: TextEditingController(text: widget.graphic.fill ?? ''),
     _Field.textTool: TextEditingController(text: widget.graphic.text),
+    _Field.fontSize: TextEditingController(
+      text: localDecimal('${widget.graphic.fontSize}'),
+    ),
+    _Field.opacity: TextEditingController(
+      text: localDecimal('${widget.graphic.opacity}'),
+    ),
+    _Field.scale: TextEditingController(
+      text: localDecimal('${geometry?.scale ?? 1}'),
+    ),
+    _Field.unit: TextEditingController(text: geometry?.unit),
+    _Field.caption: TextEditingController(text: geometry?.label),
+    if (hasRadius)
+      _Field.radius: TextEditingController(text: localDecimal('$radius')),
   };
   late bool bold = widget.graphic.bold;
   late String layerId = widget.graphic.layerId;
@@ -107,11 +142,23 @@ class _GraphicInspectorState extends State<GraphicInspector> {
       }
 
       final old = widget.graphic;
-      final width = number(_Field.width);
-      final height = number(_Field.height);
-      final changed = old
+      var width = number(_Field.width);
+      var height = number(_Field.height);
+      final size = number(_Field.fontSize);
+      if (width < 0 || height < 0 || size <= 0) {
+        throw LocalizedFormatException(() => l10n.drawingPositiveSize);
+      }
+      if (old.kind == DrawingKind.text && size != old.fontSize) {
+        if (width == old.width) width *= size / old.fontSize;
+        if (height == old.height) height *= size / old.fontSize;
+      }
+      var changed = old
           .resized(width, height)
           .copyWith(
+            lineCap: cap,
+            lineJoin: join,
+            opacity: number(_Field.opacity),
+            fontSize: size,
             position: Vec2(number(_Field.x), number(_Field.y)),
             rotation: number(_Field.rotation),
             strokeWidth: number(_Field.lineWidth),
@@ -122,6 +169,35 @@ class _GraphicInspectorState extends State<GraphicInspector> {
             layerId: layerId,
             dash: pattern?.dash,
           );
+      if (changed.geometry case final g?) {
+        if (isDimension) {
+          changed = changed.copyWith(
+            geometry: g.copyWith(
+              scale: number(_Field.scale),
+              unit: fields[_Field.unit]!.text.trim(),
+              precision: precision,
+              label: fields[_Field.caption]!.text,
+            ),
+          );
+        } else if (hasRadius) {
+          final next = number(_Field.radius);
+          if (next <= 0 || radius <= 0) {
+            throw LocalizedFormatException(() => l10n.drawingPositiveSize);
+          }
+          if (next != radius) {
+            final center = g.points.first;
+            changed = changed.reshaped(
+              g.map((p) => center + (p - center) * (next / radius)),
+            );
+          }
+        } else if (g.shape.isChain && g.shape.isCurve != smooth) {
+          final next =
+              g.shape.isClosed
+                  ? (smooth ? DrawingShape.closedSpline : DrawingShape.polygon)
+                  : (smooth ? DrawingShape.spline : DrawingShape.polyline);
+          changed = changed.reshaped(g.copyWith(shape: next));
+        }
+      }
       requireValidDrawingElement(changed);
       if (!widget.controller.updateGraphic(changed, original: old)) {
         setState(() => error = widget.controller.statusText);
@@ -132,6 +208,27 @@ class _GraphicInspectorState extends State<GraphicInspector> {
       setState(() => error = () => e.message);
     }
   }
+
+  Widget choice(
+    String label,
+    int current,
+    List<String> options,
+    ValueChanged<int> update,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: DropdownButtonFormField<int>(
+      initialValue: current,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label),
+      items: [
+        for (final (i, name) in options.indexed)
+          DropdownMenuItem(value: i, child: Text(name)),
+      ],
+      onChanged: (v) {
+        if (v != null) setState(() => update(v));
+      },
+    ),
+  );
 
   Widget field(_Field key, {int lines = 1, String? hint}) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
@@ -151,73 +248,108 @@ class _GraphicInspectorState extends State<GraphicInspector> {
   );
 
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.all(18),
-    children: [
-      Text(
-        graphicKindLabel(widget.graphic.kind),
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-      const SizedBox(height: 8),
-      Text(
-        l10n.graphicObjectWithoutElectricalTerminals,
-        style: TextStyle(fontSize: 13),
-      ),
-      const SizedBox(height: 18),
-      layerPicker(
-        widget.controller.sheet.drawingLayers,
-        layerId,
-        (id) => setState(() => layerId = id),
-      ),
-      const SizedBox(height: 14),
-      if (widget.graphic.kind == DrawingKind.text) ...[
-        field(_Field.textTool, lines: 4),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.bold),
-          value: bold,
-          onChanged: (value) => setState(() => bold = value ?? false),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          graphicKindLabel(widget.graphic.kind),
+          style: Theme.of(context).textTheme.titleMedium,
         ),
-      ],
-      Row(
-        children: [
-          Expanded(child: field(_Field.x)),
-          const SizedBox(width: 12),
-          Expanded(child: field(_Field.y)),
-        ],
-      ),
-      Row(
-        children: [
-          Expanded(child: field(_Field.width)),
-          const SizedBox(width: 12),
-          Expanded(child: field(_Field.height)),
-        ],
-      ),
-      field(_Field.rotation),
-      if (widget.graphic.kind == DrawingKind.path) ...[
-        patternPicker(
-          pattern,
-          (p) => setState(() => pattern = p),
-          allowInherit: false,
+        const SizedBox(height: 8),
+        Text(
+          l10n.graphicObjectWithoutElectricalTerminals,
+          style: TextStyle(fontSize: 13),
+        ),
+        const SizedBox(height: 18),
+        layerPicker(
+          widget.controller.sheet.drawingLayers,
+          layerId,
+          (id) => setState(() => layerId = id),
         ),
         const SizedBox(height: 14),
-        field(_Field.lineWidth),
-        field(_Field.strokeColour, hint: '#000000'),
-      ],
-      if (widget.graphic.kind != DrawingKind.image)
-        field(_Field.fillColour, hint: '#000000'),
-      if (error != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text(error!(), style: const TextStyle(fontSize: 14)),
+        if (widget.graphic.kind == DrawingKind.text) ...[
+          field(_Field.textTool, lines: 4),
+        ],
+        if (isDimension) ...[
+          field(_Field.caption, hint: geometry!.dimensionText),
+          field(_Field.scale),
+          field(_Field.unit),
+          choice(l10n.dimensionPrecision, precision, [
+            for (var i = 0; i <= 6; i++) '$i',
+          ], (v) => precision = v),
+        ],
+        if (widget.graphic.kind == DrawingKind.text || isDimension) ...[
+          field(_Field.fontSize),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.bold),
+            value: bold,
+            onChanged: (value) => setState(() => bold = value ?? false),
+          ),
+        ],
+        Row(
+          children: [
+            Expanded(child: field(_Field.x)),
+            const SizedBox(width: 12),
+            Expanded(child: field(_Field.y)),
+          ],
         ),
-      FilledButton(onPressed: save, child: Text(l10n.applyProperties)),
-      const SizedBox(height: 16),
-      OutlinedButton.icon(
-        onPressed: widget.controller.deleteSelection,
-        icon: const Icon(Icons.delete_outline),
-        label: Text(l10n.removeGraphics),
-      ),
-    ],
+        if (hasRadius)
+          field(_Field.radius)
+        else
+          Row(
+            children: [
+              Expanded(child: field(_Field.width)),
+              const SizedBox(width: 12),
+              Expanded(child: field(_Field.height)),
+            ],
+          ),
+        field(_Field.rotation),
+        if (widget.graphic.kind == DrawingKind.path) ...[
+          if (geometry?.shape.isChain == true)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.smoothCurve),
+              value: smooth,
+              onChanged: (v) => setState(() => smooth = v ?? false),
+            ),
+          patternPicker(
+            pattern,
+            (p) => setState(() => pattern = p),
+            allowInherit: false,
+          ),
+          const SizedBox(height: 14),
+          field(_Field.lineWidth),
+          field(_Field.strokeColour, hint: '#000000'),
+          choice(l10n.lineCapStyle, cap, [
+            l10n.capButt,
+            l10n.styleRound,
+            l10n.capSquare,
+          ], (v) => cap = v),
+          choice(l10n.lineJoinStyle, join, [
+            l10n.joinMiter,
+            l10n.styleRound,
+            l10n.joinBevel,
+          ], (v) => join = v),
+        ],
+        field(_Field.opacity),
+        if (widget.graphic.kind != DrawingKind.image && !isDimension)
+          field(_Field.fillColour, hint: '#000000'),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(error!(), style: const TextStyle(fontSize: 14)),
+          ),
+        FilledButton(onPressed: save, child: Text(l10n.applyProperties)),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: widget.controller.deleteSelection,
+          icon: const Icon(Icons.delete_outline),
+          label: Text(l10n.removeGraphics),
+        ),
+      ],
+    ),
   );
 }

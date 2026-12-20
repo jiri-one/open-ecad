@@ -446,9 +446,7 @@ class EditorController extends ChangeNotifier {
         CanvasMode.place => l10n.clickInTheDrawing(
           SymbolCatalog.definitionFor(kind!).label,
         ),
-        CanvasMode.drawLine => l10n.lineDragBetweenTheEndpoints,
-        CanvasMode.drawRectangle => l10n.rectangleDragToSize,
-        CanvasMode.drawText => l10n.textClickInTheDrawingAndEdit,
+        _ => value.drawingHint,
       },
     );
     notifyListeners();

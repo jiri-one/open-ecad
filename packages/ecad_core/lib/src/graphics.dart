@@ -479,6 +479,7 @@ class DrawingLayer {
     }
     return g.copyWith(
       stroke: g.stroke == null ? null : colour ?? g.stroke,
+      bold: bold || g.bold,
       strokeWidth: lineWidth,
       dash: pattern?.dash,
     );
