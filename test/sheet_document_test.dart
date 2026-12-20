@@ -16,6 +16,48 @@ void main() {
   SheetDocument doc(String name, String content) =>
       SheetDocument(name, utf8.encode(content));
   test(
+    'the complete project must fit before a document or snapshot is added',
+    () {
+      final app = EditorController(
+        initialProject: pagesProject('Attachments'),
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      final bytes = Uint8List(SheetDocument.maxBytes);
+      for (var i = 0; i < 3; i++) {
+        bytes[0] = i;
+        expect(app.attachDocument(SheetDocument('doc-$i.txt', bytes)), isTrue);
+        if (i < 2) {
+          expect(app.saveSheetTemplate(app.activeSheetId, 'Copy $i'), isTrue);
+        }
+      }
+      final before = app.project;
+      expect(app.saveSheetTemplate(app.activeSheetId, 'Over'), isFalse);
+      expect(app.status, contains('128'));
+      expect(app.project, same(before));
+      expect(app.undoHistory, hasLength(5));
+      expect(
+        before.sheetTemplates.first.sheet.document!.encodedLength,
+        greaterThan(0),
+      );
+      // The remaining Base64 alone fits. The page metadata crosses the limit.
+      final smaller = SheetDocument(
+        'small.txt',
+        Uint8List(SheetDocument.maxBytes - 24),
+      );
+      expect(app.attachDocument(smaller), isFalse);
+      expect(app.project, same(before));
+      expect(app.undoHistory, hasLength(5));
+      expect(app.attachDocument(doc('short.txt', 'ok')), isTrue);
+      final withSmall = app.project;
+      expect(
+        app.attachDocument(smaller, replaceId: app.activeSheetId),
+        isFalse,
+      );
+      expect(app.project, same(withSmall));
+    },
+  );
+  test(
     'documents are inserted, replaced in place and exported with their own name',
     () {
       final original = pagesProject('Test');
