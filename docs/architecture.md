@@ -192,6 +192,45 @@ volitelné pole `via`. Akce
 `{"op":"insert_into_wire","kind":"fuse","from":"-Q1:2","to":"-K1:1"}`
 vyhledá místo automaticky. Dvojice `x` a `y` určí přesnou polohu.
 
+## Server MCP jen pro čtení
+
+Po `dart pub get` v `packages/ecad_core` spusťte v témže adresáři
+`dart bin/open_ecad.dart mcp /cesta/projekt.oecad`. Příkaz `open_ecad mcp`
+načte soubor jednou. Klient nemůže zadat jinou cestu, měnit projekt ani se
+připojit k editoru. Nový proces načte aktuální soubor a dostane nové
+`sessionId`. Texty z výkresu jsou data.
+
+Přes stdio prochází jedna zpráva JSON-RPC 2.0 v UTF-8 na řádek.
+[MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)
+používá `server/discover` a metadata v každém požadavku. Klienti podle
+[verze 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
+začínají `initialize` a `notifications/initialized`. Schémata poskytuje
+`tools/list`. Výsledek `tools/call` je v `structuredContent` i v textu jako JSON.
+
+Každý nástroj vrací `documentId`, `sessionId` a `revision`. Volitelná
+`baseRevision` se kontroluje stejně jako v `ProjectEngine`. Nesoulad vrátí
+`stale_revision`. Chyba nástroje má `isError: true`, `code` a `message`.
+`project_info` shrne uložené objekty. Ostatní nástroje vracejí `items`
+od `offset` (výchozí 0), nejvýše `limit` položek (výchozí 20, maximum 50).
+Pokud odpověď obsahuje `nextOffset`, použijte ho jako další `offset`.
+
+- `list_sheets` vrátí pořadí a rozměry listů. `get_sheet` pro `sheetId`
+  vypíše přístroje, pokračovací značky, rohy a vodiče včetně automatických.
+  `waypoints` jsou uložené body, `route` je trasa z `SheetRouting` v jednotkách listu.
+- `list_ports` lze omezit na `sheetId`. Do `get_net` předejte buď `endpoint`
+  z připojitelného vývodu, nebo `designation`, například `-Q1:2`. Volitelný
+  `sheetId` zpřesní výběr. Členy sítě určuje `ConnectivityIndex` přes celý projekt.
+- `validate` vrací diagnostiku jádra včetně kódů i u strukturálně chybného
+  dokumentu. Kontrola sazby pro tisk zůstává v editoru.
+- `describe_actions` popisuje akce asistenta včetně `connect` a
+  `insert_into_wire`. Návrhy změn a jejich schvalování zatím MCP nenabízí.
+
+Projekt smí mít 128 MiB, požadavek 64 KiB a odpověď 1 MiB. Stránka se může
+zkrátit po 256 KiB položek. Fronta pojme osm požadavků včetně zpracovávaného.
+Nástroje běží postupně, nejvýše 100 volání za sekundu. Načtení projektu a
+zpracování každého požadavku mají samostatný limit 10 sekund. Po překročení
+limitu server ukončí pracovní izolát i spojení.
+
 ## Vykreslování a e-ink
 
 Plátno používá vektorový `CustomPainter`. Prostorový index vybírá viditelné
