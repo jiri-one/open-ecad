@@ -11,6 +11,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'drawing_graphics.dart';
+import 'drawing_grip_editor.dart';
 import 'drawing_scene.dart';
 import 'layout_diagnostics.dart';
 import '../services/document_layout.dart';
@@ -2038,6 +2039,23 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     );
   }
 
+  Future<void> _editGrip(String id, DrawingGrip grip) async {
+    final scene = _scene;
+    final original = widget.sheet.graphicById(id);
+    if (!_canInteract ||
+        original == null ||
+        !widget.sheet.canEditLayer(original.layerId))
+      return;
+    final changed = await editDrawingGrip(context, original, grip: grip);
+    if (!mounted ||
+        scene != _scene ||
+        !_canInteract ||
+        changed == null ||
+        identical(original, changed))
+      return;
+    widget.onUpdateGraphic?.call(original, changed);
+  }
+
   void _editObject(String id, {bool editText = false}) {
     if (!_canInteract) return;
     if (_scene.markers.containsKey(id)) {
@@ -2514,6 +2532,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                             showGrid: widget.showGrid,
                             selectedIds: selected,
                             committedSelection: widget.selectedIds,
+                            onEditGrip: _editGrip,
                             previewPositions: _previewPositions,
                             dragLabel: _dragLabel,
                             labelDelta:
@@ -2791,6 +2810,7 @@ class _SchematicPainter extends CustomPainter {
     required this.showGrid,
     required this.selectedIds,
     this.committedSelection,
+    this.onEditGrip,
     required this.previewPositions,
     this.dragLabel,
     this.labelDelta = Offset.zero,
@@ -2822,6 +2842,7 @@ class _SchematicPainter extends CustomPainter {
   final bool showGrid;
   final Set<String> selectedIds;
   final Set<String>? committedSelection;
+  final void Function(String, DrawingGrip)? onEditGrip;
   Set<String> get semanticSelection => committedSelection ?? selectedIds;
   final String language = Languages.current;
   final Map<String, Vec2> previewPositions;
@@ -3705,12 +3726,34 @@ class _SchematicPainter extends CustomPainter {
       size.height / zoom,
     );
     final keys = scene.index.query(worldRect);
+    final selected = scene.graphics[semanticSelection.singleOrNull]?.element;
     return [
       for (final key in keys)
         if (key.startsWith('d:'))
           _deviceSemantics(scene.devices[key.substring(2)]!),
       for (final id in scene.drawings.query(worldRect))
         if (scene.selection[id] != null) _graphicSemantics(scene.graphics[id]!),
+      if (showGrips &&
+          onEditGrip != null &&
+          selected != null &&
+          scene.selection[selected.id] != null)
+        for (final (i, grip) in selected.grips(turnDistance: 24 / zoom).indexed)
+          if (worldRect.inflate(8 / zoom).contains(_offset(grip.position)))
+            CustomPainterSemantics(
+              key: ValueKey((selected.id, i)),
+              rect: Rect.fromCenter(
+                center: _offset(grip.position) * zoom + pan,
+                width: 16,
+                height: 16,
+              ),
+              properties: SemanticsProperties(
+                label: drawingGripLabel(selected, grip),
+                button: true,
+                hint: l10n.drawingGripAction,
+                textDirection: TextDirection.ltr,
+                onTap: () => onEditGrip!(selected.id, grip),
+              ),
+            ),
     ];
   };
 

@@ -821,6 +821,11 @@ class EditorController extends ChangeNotifier {
       reportLocalized(() => l10n.staleGraphic);
       return false;
     }
+    if (current != null &&
+        current.rotation != graphic.rotation &&
+        (graphic.rotation - current.rotation) % 360 == 0) {
+      graphic = graphic.copyWith(rotation: current.rotation);
+    }
     if (current != null && jsonEncode(current) == jsonEncode(graphic)) {
       return true;
     }

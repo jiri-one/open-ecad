@@ -57,6 +57,10 @@ void main() {
     await tester.pump();
     await gesture.up();
     await tester.pumpAndSettle();
+    expect(
+      app.updateGraphic(original.copyWith(rotation: -90), original: original),
+      isTrue,
+    );
     expect(app.sheet.graphics.single, same(original));
     expect(app.undoHistory, isEmpty);
   });
@@ -80,6 +84,96 @@ void main() {
       expect(app.undoHistory, hasLength(1));
     });
   }
+
+  for (final shape in [
+    DrawingShape.spline,
+    DrawingShape.polyline,
+    DrawingShape.arc,
+  ]) {
+    testWidgets('F4 edits individual handles of $shape in sheet coordinates', (
+      tester,
+    ) async {
+      final item = drawingFromPoints(
+        'g',
+        DrawingGeometry(shape, [a, b, c]),
+      ).turned(30);
+      final app = await mountEditor(tester, _source([item]));
+      app.select({item.id});
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.f4);
+      await tester.pumpAndSettle();
+      final open = find.byKey(const ValueKey('edit-drawing-points'));
+      expect(open, findsOneWidget);
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      Future<void> change(String name, String value) async {
+        final field = find.byKey(ValueKey(name));
+        await tester.ensureVisible(field);
+        await tester.enterText(field, value);
+      }
+
+      if (shape.isArc) {
+        await change('arc-start', '45');
+        await change('arc-end', '405');
+        await tester.tap(find.text(l10n.save));
+        await tester.pumpAndSettle();
+        expect(app.undoHistory, isEmpty);
+        await change('arc-end', '135');
+      } else {
+        await change('point-1-x', '597');
+        await change('point-1-y', '322.5');
+      }
+      await tester.tap(find.text(l10n.save));
+      await tester.pumpAndSettle();
+      final result = app.sheet.graphics.single;
+      final points = result.geometry!.points.map(result.toSheet).toList();
+      final original = item.geometry!.points.map(item.toSheet).toList();
+      expect(points.first.distanceTo(original.first), lessThan(1e-7));
+      if (shape.isArc) {
+        expect(
+          (points[1] - points.first).distanceTo(const Vec2(220, 0).rotated(45)),
+          lessThan(1e-7),
+        );
+        final end = points.last - points.first;
+        expect(
+          end.distanceTo(Vec2(end.length, 0).rotated(135)),
+          lessThan(1e-7),
+        );
+      } else {
+        expect(points[1].distanceTo(const Vec2(597, 322.5)), lessThan(1e-7));
+        expect(points.last.distanceTo(original.last), lessThan(1e-7));
+      }
+      expect(app.undoHistory, hasLength(1));
+      app.undo();
+      expect(jsonEncode(app.sheet.graphics.single), jsonEncode(item));
+    });
+  }
+
+  testWidgets('a semantic grip action edits that point without a pointer', (
+    tester,
+  ) async {
+    final item = drawingFromPoints(
+      'g',
+      DrawingGeometry(DrawingShape.spline, [a, b, c]),
+    );
+    final app = await mountEditor(tester, _source([item]));
+    app.select({item.id});
+    await tester.pumpAndSettle();
+    final tree = tester.getSemantics(find.byType(SchematicCanvas));
+    final handles = tree.toStringDeep();
+    expect(handles, contains(RegExp(r'(grip|úchyt)', caseSensitive: false)));
+    tester.semantics.tap(
+      find.semantics.byLabel(RegExp(r'(grip|úchyt).*2', caseSensitive: false)),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('point-1-x')), '615');
+    await tester.tap(find.text(l10n.save));
+    await tester.pumpAndSettle();
+    final result = app.sheet.graphics.single;
+    expect(result.toSheet(result.geometry!.points[1]).x, closeTo(615, 1e-7));
+    expect(app.undoHistory, hasLength(1));
+  });
 
   testWidgets('the shape menu and properties keep a dimension editable', (
     tester,

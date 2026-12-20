@@ -4,6 +4,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
+import '../editor/drawing_grip_editor.dart';
 import 'drawing_layers_dialog.dart';
 
 String graphicKindLabel(DrawingKind kind) => switch (kind) {
@@ -315,6 +316,25 @@ class _GraphicInspectorState extends State<GraphicInspector> {
             onChanged: (value) => setState(() => bold = value ?? false),
           ),
         ],
+        if (geometry?.shape.isChain == true || geometry?.shape.isArc == true)
+          OutlinedButton(
+            key: const ValueKey('edit-drawing-points'),
+            onPressed: () async {
+              final original = widget.graphic;
+              final next = await editDrawingGrip(context, original);
+              if (mounted && next != null && !identical(next, original)) {
+                if (!widget.controller.updateGraphic(
+                  next,
+                  original: original,
+                )) {
+                  setState(() => error = widget.controller.statusText);
+                }
+              }
+            },
+            child: Text(
+              geometry!.shape.isArc ? l10n.drawingAngles : l10n.drawingPoints,
+            ),
+          ),
         ...section(
           l10n.drawingPlacement,
           localDecimal(
