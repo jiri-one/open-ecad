@@ -163,7 +163,11 @@ pub fn unpack(bytes: &[u8]) -> Result<Files> {
         left: MAX_UNPACKED,
         count: 0,
     };
-    if bytes.starts_with(b"PK\x03\x04") {
+    // An empty ZIP starts with the end of the central directory.
+    if bytes.starts_with(b"PK\x03\x04")
+        || bytes.starts_with(b"PK\x05\x06")
+        || bytes.starts_with(b"PK\x06\x06")
+    {
         archive.zip(bytes)?;
     } else {
         archive.seven_zip(bytes)?;

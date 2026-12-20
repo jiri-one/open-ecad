@@ -310,6 +310,14 @@ fn part_variants_share_assets_and_resolve_external_terminals() {
 }
 
 #[test]
+fn empty_zip_is_valid_but_lacks_a_manifest() {
+    let empty = ZipArchiveWriter::new(Vec::new()).finish().unwrap();
+    rejects(&empty, 5, "missing_manifest");
+    rejects(&empty[..4], 4, "invalid_archive");
+    rejects(&[], 4, "invalid_archive");
+}
+
+#[test]
 fn rejects_broken_archives_and_missing_manifest() {
     rejects(b"7z\xbc\xaf\x27\x1c", 4, "invalid_archive");
     rejects(b"PK\x03\x04", 4, "invalid_archive");
