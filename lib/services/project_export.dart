@@ -6,11 +6,14 @@ import 'dart:math' as math;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
-import 'package:image/image.dart' as raster;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../editor/drawing_graphics.dart';
+import '../editor/spatial_index.dart';
 import 'document_layout.dart';
+import 'export_images.dart';
+import 'export_pdf_objects.dart';
 import 'export_fonts.dart';
 import 'export_options.dart';
 import 'frame_layout.dart';
@@ -37,20 +40,22 @@ class ProjectExportService {
     final ids = options.resolve(project, sheetId);
     final document = layoutDocument(project)..requireExportable(sheetIds: ids);
     final output = StringBuffer();
-    for (final _ in _writeSvg(output, project, document, ids, options)) {}
+    for (final _ in _writeSvg(
+      output,
+      project,
+      _pages(document, ids),
+      _PrintResources(options),
+    )) {}
     return output.toString();
   }
 
   Iterable<void> _writeSvg(
     StringBuffer buffer,
     EcadProject project,
-    DocumentLayout document,
-    Set<String>? sheetIds,
-    ExportOptions options,
+    List<DocumentPage> pages,
+    _PrintResources resources,
   ) sync* {
     final resolver = ProjectResolver(project);
-    final pages = _pages(document, sheetIds);
-    final resources = _PrintResources(options);
     final width = pages.map((p) => p.sizeMm.width).reduce(math.max);
     final height = pages.fold<double>(0, (h, p) => h + p.sizeMm.height);
     buffer
@@ -157,6 +162,7 @@ class ProjectExportService {
           links.add(link.target.device.id, link.bounds, paperMm: true);
         }
       }
+      await resources.prepare(page);
       final layers = _PdfLayers(resources, format, regular, bold);
       _PageRenderer(
         resources,
@@ -171,7 +177,7 @@ class ProjectExportService {
         margin: pw.EdgeInsets.zero,
         build: (context) {
           context.document.outline.add(
-            PdfOutline(
+            SheetBookmark(
               context.document,
               title: '${page.number} · ${page.sheet.name}',
               dest: context.page,
@@ -223,7 +229,12 @@ class ProjectExportService {
     final slice = Stopwatch()..start();
     final layout = await _prepare(project, slice, ids);
     final output = StringBuffer();
-    for (final _ in _writeSvg(output, project, layout, ids, options)) {
+    final pages = _pages(layout, ids);
+    final resources = _PrintResources(options);
+    for (final page in pages) {
+      await resources.prepare(page);
+    }
+    for (final _ in _writeSvg(output, project, pages, resources)) {
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
         slice.reset();
@@ -646,6 +657,34 @@ class _PageRenderer {
   static String _color(Color color) =>
       '#${color.toARGB32().toRadixString(16).substring(2)}';
 
+  late final _hasLabels = page.sheet.graphics.any(
+    (g) => g.kind == DrawingKind.text,
+  );
+  late final _panels =
+      SpatialIndex<({int order, DrawingVisual visual, String fill})>();
+
+  String _textInk(DrawingElement element) {
+    if (!resources.monochrome) {
+      return resources.ink(element.fill ?? element.stroke ?? '#000000');
+    }
+    final point =
+        element.position +
+        Vec2(element.width / 2, element.height / 2).rotated(element.rotation);
+    final center = Offset(point.x, point.y);
+    var order = -1;
+    var ink = '#000000';
+    for (final panel in _panels.query(
+      Rect.fromPoints(center, center),
+      inclusive: true,
+    )) {
+      if (panel.order > order && panel.visual.hitTest(center, 0)) {
+        order = panel.order;
+        ink = panel.fill == '#000000' ? '#ffffff' : '#000000';
+      }
+    }
+    return ink;
+  }
+
   String _graphicSvg(DrawingElement element, {bool decoration = false}) {
     final opacity =
         resources.monochrome &&
@@ -653,9 +692,14 @@ class _PageRenderer {
                 element.kind != DrawingKind.image
             ? 1.0
             : element.opacity;
+    // The editor composites fill and stroke separately at their shared edge.
+    final alpha =
+        element.kind == DrawingKind.path
+            ? 'fill-opacity="${_n(opacity)}" stroke-opacity="${_n(opacity)}"'
+            : 'opacity="${_n(opacity)}"';
     final buffer =
         StringBuffer()..writeln(
-          '<g transform="translate(${_n(element.position.x)} ${_n(element.position.y)}) rotate(${_n(element.rotation)})" opacity="${_n(opacity)}">',
+          '<g transform="translate(${_n(element.position.x)} ${_n(element.position.y)}) rotate(${_n(element.rotation)})" $alpha>',
         );
     final appearance = element.presentation;
     switch (element.kind) {
@@ -679,6 +723,18 @@ class _PageRenderer {
             outlined: element.stroke != null,
           ),
         };
+        if (resources.monochrome &&
+            !decoration &&
+            fill != 'none' &&
+            opacity > 0 &&
+            _hasLabels) {
+          final visual = DrawingVisual(element);
+          _panels.insert((
+            order: _panels.length,
+            visual: visual,
+            fill: fill,
+          ), visual.searchBounds);
+        }
         buffer.writeln(
           '<path d="$path" fill="$fill" '
           'stroke="${element.stroke == null ? 'none' : resources.ink(element.stroke!)}" ${_strokeWidth(math.max(element.strokeWidth, _minimum), pdf: layers != null)} '
@@ -703,6 +759,7 @@ class _PageRenderer {
           buffer.writeln(
             '<g transform="scale(${_n(element.width / naturalWidth)} ${_n(element.height / (lineHeight * lines.length))})">',
           );
+          final textInk = _textInk(element);
           for (var i = 0; i < lines.length; i++) {
             // Explicit indentation survives whitespace trimming by the PDF parser.
             final leading = RegExp(r'^\s*').stringMatch(lines[i]) ?? '';
@@ -715,7 +772,7 @@ class _PageRenderer {
             buffer.writeln(
               '<text x="${_n(advance)}" y="${_n(measurements[i].ascent + i * lineHeight)}" '
               'font-family="Noto Sans" font-size="${_n(element.fontSize)}" '
-              'font-weight="${element.bold ? '600' : '400'}" fill="${resources.ink(element.fill ?? element.stroke ?? '#000000')}" '
+              'font-weight="${element.bold ? '600' : '400'}" fill="$textInk" '
               'textLength="${_n(contentWidth)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve">${_xml(content)}</text>',
             );
           }

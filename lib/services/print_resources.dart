@@ -12,12 +12,9 @@ class _PrintResources {
 
   bool get monochrome => options.mode == PrintMode.monochrome;
 
-  static int _luma(int red, int green, int blue) =>
-      (299 * red + 587 * green + 114 * blue + 500) ~/ 1000;
-
   static int _tone(String colour) {
     final rgb = int.parse(colour.substring(1), radix: 16);
-    return _luma(rgb >> 16, (rgb >> 8) & 255, rgb & 255);
+    return printLuma(rgb >> 16, (rgb >> 8) & 255, rgb & 255);
   }
 
   String ink(String colour) => switch (options.mode) {
@@ -40,51 +37,35 @@ class _PrintResources {
     return '#000000';
   }
 
-  raster.Image _decode(String data) {
-    final decoded = raster.decodePng(base64Decode(data), frame: 0);
-    if (decoded == null) {
-      throw LocalizedFormatException(
-        () => l10n.couldNotLoadEmbeddedPngForExport,
-      );
+  String svgImage(String data) =>
+      _svgImages.putIfAbsent(data, () => svgPrintImage((data, options.mode)));
+
+  Iterable<String> _images(DocumentPage page) sync* {
+    if (page.frame.source.geometry.logo case final logo?) yield logo.imageData;
+    if (page.report != null) return;
+    final sheet = page.sheet;
+    for (final graphic in sheet.graphics) {
+      if (graphic.kind != DrawingKind.image) continue;
+      final layer = sheet.drawingLayer(graphic.layerId);
+      if (layer != null && (!layer.visible || !layer.printable)) continue;
+      yield graphic.imageData;
     }
-    final rgba = decoded.convert(
-      format: raster.Format.uint8,
-      numChannels: 4,
-      noAnimation: true,
-    );
-    if (options.mode != PrintMode.colour) {
-      final bytes = rgba.toUint8List();
-      for (var i = 0; i < bytes.length; i += 4) {
-        final grey = _luma(bytes[i], bytes[i + 1], bytes[i + 2]);
-        final value = monochrome ? (grey < 128 ? 0 : 255) : grey;
-        bytes[i] = bytes[i + 1] = bytes[i + 2] = value;
-      }
-    }
-    return rgba;
   }
 
-  String svgImage(String data) =>
-      options.mode == PrintMode.colour
-          ? data
-          : _svgImages.putIfAbsent(
-            data,
-            () => base64Encode(raster.encodePng(_decode(data))),
-          );
+  Future<void> prepare(DocumentPage page) async {
+    for (final data in _images(page)) {
+      if (document case final pdf?) {
+        _pdfImages[data] ??= await pdfPrintImage(pdf, data, options.mode);
+      } else {
+        _svgImages[data] ??= await computeLocalized(svgPrintImage, (
+          data,
+          options.mode,
+        ));
+      }
+    }
+  }
 
-  PdfImage pdfImage(String data) => _pdfImages.putIfAbsent(data, () {
-    final rgba = _decode(data);
-    final alpha = rgba.any((pixel) => pixel.a != 255);
-    return PdfImage(
-      document!,
-      image:
-          alpha
-              ? rgba.toUint8List()
-              : rgba.getBytes(order: raster.ChannelOrder.rgb),
-      width: rgba.width,
-      height: rgba.height,
-      alpha: alpha,
-    );
-  });
+  PdfImage pdfImage(String data) => _pdfImages[data]!;
 }
 
 class _PdfLayers {

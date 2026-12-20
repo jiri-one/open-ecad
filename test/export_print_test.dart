@@ -3,6 +3,7 @@
 // openecraft-pdf/src/pdf/tests.rs, openecraft-core/src/{svg,plotstyle}/tests.rs
 // and openecraft-analysis/tests/it/svg.rs. See THIRD_PARTY_NOTICES.md.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -10,11 +11,14 @@ import 'dart:typed_data';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as raster;
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/export_images.dart';
 import 'package:open_ecad/services/export_options.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
+import 'package:pdf/pdf.dart';
 import '../packages/ecad_core/test/support.dart'
     show syntheticProject, syntheticDevice;
 
@@ -126,6 +130,195 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   final service = ProjectExportService();
+
+  test('bookmarks preserve UTF-16 surrogate pairs and punctuation', () async {
+    final sheet = _sheet('1').copyWith(number: '<&"', name: 'Ovládání "<&> 🧪');
+    final project = _project().copyWith(pages: [sheet]);
+    final pdf = await service.pdf(project);
+    final python = Platform.environment['ECAD_PDF_PYTHON'];
+    if (python != null) {
+      expect((await _inspect(python, pdf))['bookmarks'], [
+        [1, '<&" · Ovládání "<&> 🧪', 1],
+      ]);
+    }
+    expect(latin1.decode(pdf), contains('d83eddea'));
+  });
+
+  test('monochrome labels contrast with the topmost visible fill', () async {
+    DrawingElement label(String id, double x) => DrawingElement(
+      id: id,
+      kind: DrawingKind.text,
+      position: Vec2(x, 56),
+      width: 42,
+      height: 12,
+      fill: '#ffffff',
+      text: id,
+    );
+    final sheet = _sheet('1').copyWith(
+      graphics: [
+        _block('green', const Vec2(24, 20), const Vec2(160, 90), '#00c040'),
+        _block('cover', const Vec2(100, 25), const Vec2(150, 88), '#ffffff'),
+        _block(
+          'hidden',
+          const Vec2(25, 30),
+          const Vec2(87, 75),
+          '#ffffff',
+        ).copyWith(opacity: 0),
+        label('SIGNAL', 35),
+        label('PANEL', 105),
+        label('PAPER', 200),
+      ],
+    );
+    final project = _project().copyWith(pages: [sheet]);
+    const options = ExportOptions(mode: PrintMode.monochrome);
+    final svg = service.svg(project, options: options);
+    for (final (label, colour) in [
+      ('SIGNAL', '#ffffff'),
+      ('PANEL', '#000000'),
+      ('PAPER', '#000000'),
+    ]) {
+      expect(svg, matches(RegExp('fill="$colour"[^>]*>$label</text>')));
+    }
+    final python = Platform.environment['ECAD_PDF_PYTHON'];
+    if (python != null) {
+      final pdf = await service.pdf(project, options: options);
+      final facts = await _inspect(python, pdf, panel: true);
+      expect(facts['text'], {'SIGNAL': 0xffffff, 'PANEL': 0, 'PAPER': 0});
+    }
+  });
+
+  for (final mode in [PrintMode.colour, PrintMode.grayscale]) {
+    test(
+      '$mode composites the stroke over the partially filled path',
+      () async {
+        final sheet = _sheet('1').copyWith(
+          graphics: [
+            _block('back', Vec2.zero, const Vec2(400, 200), '#eeffff'),
+            _block(
+              'front',
+              const Vec2(40, 40),
+              const Vec2(120, 120),
+              '#00ff00',
+            ).copyWith(stroke: '#ff00ff', strokeWidth: 6, opacity: .5),
+          ],
+        );
+        final project = _project().copyWith(pages: [sheet]);
+        final options = ExportOptions(mode: mode);
+        final svg = service.svg(project, options: options);
+        expect(svg, contains('fill-opacity="0.5"'));
+        expect(svg, contains('stroke-opacity="0.5"'));
+        expect(svg, isNot(contains(' opacity="0.5"')));
+        final python = Platform.environment['ECAD_PDF_PYTHON'];
+        if (python != null) {
+          final pdf = await service.pdf(project, options: options);
+          final sample =
+              (await _inspect(python, pdf, panel: true))['edge'] as List;
+          final expected =
+              mode == PrintMode.colour ? [187, 128, 191] : [152, 152, 152];
+          for (var i = 0; i < 3; i++) {
+            expect(sample[i], closeTo(expected[i], 3));
+          }
+        }
+      },
+    );
+  }
+
+  test('PNG header and checksum errors are localized before saving', () async {
+    final language = Languages.current;
+    addTearDown(() => Languages.current = language);
+    final valid = base64Decode(_pixels);
+    final broken = Uint8List.fromList(valid)..[29] ^= 1;
+    final corrupt = throwsA(
+      isA<FormatException>().having(
+        (e) => e.message,
+        'message',
+        predicate((text) => text == l10n.couldNotLoadEmbeddedPngForExport),
+      ),
+    );
+    for (final bytes in [valid.sublist(0, 33), broken]) {
+      final sheet = _sheet('1');
+      final project = _project().copyWith(
+        pages: [
+          sheet.copyWith(
+            graphics: [
+              sheet.graphics[1].copyWith(imageData: base64Encode(bytes)),
+            ],
+          ),
+        ],
+      );
+      requireValidProject(project);
+      for (final mode in PrintMode.values) {
+        final options = ExportOptions(mode: mode);
+        for (final lang in ['cs', 'en']) {
+          Languages.current = lang;
+          expect(() => service.svg(project, options: options), corrupt);
+          await expectLater(
+            service.saveSvg(project, options: options),
+            corrupt,
+          );
+          await expectLater(service.pdf(project, options: options), corrupt);
+        }
+      }
+    }
+  });
+
+  test(
+    'large PNG conversion lets the event loop run during both exports',
+    () async {
+      final png = raster.Image(width: 1536, height: 1024, numChannels: 4)
+        ..clear(raster.ColorRgba8(30, 240, 40, 220));
+      final sheet = _sheet('1');
+      final project = _project().copyWith(
+        pages: [
+          sheet.copyWith(
+            graphics: [
+              sheet.graphics[1].copyWith(
+                imageData: base64Encode(raster.encodePng(png, level: 1)),
+              ),
+            ],
+          ),
+        ],
+      );
+      final export = ProjectExportService(persistence: _SavedFile());
+      const options = ExportOptions(mode: PrintMode.grayscale);
+      for (final save in [export.saveSvg, export.savePdf]) {
+        var ticks = 0;
+        final timer = Timer.periodic(
+          const Duration(milliseconds: 1),
+          (_) => ticks++,
+        );
+        try {
+          await save(project, options: options);
+          expect(ticks, greaterThan(3));
+        } finally {
+          timer.cancel();
+        }
+      }
+    },
+  );
+
+  test(
+    'PDF retains only compressed image and mask streams before save',
+    () async {
+      final doc = PdfDocument();
+      final bitmap = raster.Image(width: 640, height: 480, numChannels: 4)
+        ..clear(raster.ColorRgba8(30, 240, 40, 220));
+      for (var index = 0; index < 4; index++) {
+        bitmap.setPixelRgba(0, 0, index, 0, 0, 220);
+        await pdfPrintImage(
+          doc,
+          base64Encode(raster.encodePng(bitmap, level: 1)),
+          PrintMode.colour,
+        );
+      }
+      final streams = doc.objects.whereType<PdfImage>();
+      expect(streams, hasLength(8));
+      for (final stream in streams) {
+        expect(stream.params['/Filter'], const PdfName('/FlateDecode'));
+        expect(stream.buf.offset, lessThan(4096));
+      }
+    },
+  );
 
   test('SVG uses sheet coordinates, layer strokes and the original bitmap', () {
     final svg = service.svg(_project(), sheetId: 's1');
@@ -394,14 +587,23 @@ void main() {
   }
 }
 
-Future<Map<String, dynamic>> _inspect(String python, Uint8List bytes) async {
-  final process = await Process.start(python, [
-    '-I',
-    '-c',
-    r'''
-import json, sys, pymupdf
-doc = pymupdf.open(stream=sys.stdin.buffer.read(), filetype="pdf")
-page = doc[0]
+Future<Map<String, dynamic>> _inspect(
+  String python,
+  Uint8List bytes, {
+  bool panel = false,
+}) async {
+  final details =
+      panel
+          ? r'''
+pix = page.get_pixmap(matrix=pymupdf.Matrix(2, 2))
+mm = 2*72/25.4
+print(json.dumps({
+  "text":{s["text"]:s["color"] for b in page.get_text("dict")["blocks"]
+          for l in b.get("lines", []) for s in l["spans"]},
+  "edge":pix.pixel(round(21*mm),round(62*mm)),
+}))
+'''
+          : r'''
 mm = 72/25.4
 pix = page.get_pixmap()
 paths = page.get_drawings()
@@ -425,6 +627,15 @@ print(json.dumps({
   "pixel":sample(65,60),
   "overlay":sample(65,70),
 }))
+''';
+  final process = await Process.start(python, [
+    '-I',
+    '-c',
+    '''
+import json, sys, pymupdf
+doc = pymupdf.open(stream=sys.stdin.buffer.read(), filetype="pdf")
+page = doc[0]
+$details
 ''',
   ]);
   final result = process.stdout.transform(utf8.decoder).join();

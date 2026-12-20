@@ -553,7 +553,9 @@ V nabídce **Soubor** zvolte **Exportovat PDF…** nebo **Exportovat SVG…**.
 U PDF je předvolen celý projekt, u SVG aktuální list. Pro vlastní výběr
 zaškrtněte jednotlivé listy nebo zadejte čísla, rozsahy a sekce, například
 `1, 3–6, =F1, +A, &D`. Pokud se číslo opakuje, zadejte úplné označení,
-například `=F1+D/3`. Rozsah zahrne listy mezi oběma krajními čísly v pořadí
+například `=F1+D/3`. Čísla s čárkou nebo středníkem uzavřete do uvozovek.
+Například `"A,B"` označuje jeden list a `"A","B"` dva listy. Uvozovku
+uvnitř čísla zdvojte. Rozsah zahrne listy mezi oběma krajními čísly v pořadí
 projektu. Výkaz se exportuje se všemi stránkami. Záložky PDF zachovají
 pořadí projektu a odkazy vedou jen na zahrnuté cíle. SVG řadí stránky
 pod sebe v jednom souboru.

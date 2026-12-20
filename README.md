@@ -543,6 +543,8 @@ In **File**, choose **Export PDF…** or **Export SVG…**. PDF defaults to the
 whole project and SVG to the current sheet. For a subset, tick individual
 sheets or enter numbers, ranges and sections, for example `1, 3–6, =F1, +A, &D`.
 Use a full designation such as `=F1+D/3` if a number occurs more than once.
+Quote numbers that contain commas or semicolons. For example, `"A,B"` selects
+one sheet and `"A","B"` selects two. Double a quote inside a number.
 A range includes the sheets between its endpoints in project order. A report
 includes all its pages. PDF bookmarks follow this order and links lead only
 to included destinations. SVG stacks the pages vertically in one file.

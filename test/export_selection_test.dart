@@ -74,6 +74,44 @@ void main() {
     },
   );
 
+  test('delimiters need quotes when a label also names a list', () {
+    final sheets = [
+      for (final n in ['A,B', 'A', 'B', 'C;D', 'C', 'D', '1"2,3'])
+        Sheet(id: n, name: 'Diagram', number: n),
+    ];
+    Set<String> parse(String text) => selectExportSheets(sheets, text);
+    for (final ambiguous in [
+      'A,B',
+      'C;D',
+      'C,A,B,D',
+      'C;D;A',
+      'C-A,B',
+      'A,B-D',
+    ]) {
+      expect(() => parse(ambiguous), throwsFormatException, reason: ambiguous);
+    }
+    expect(parse('"A,B"'), {'A,B'});
+    expect(parse('"A","B"'), {'A', 'B'});
+    expect(parse('B; "C;D", "1""2,3"'), {'B', 'C;D', '1"2,3'});
+    expect(parse('"A,B"–B'), {'A,B', 'A', 'B'});
+    expect(() => parse('"A,B'), throwsFormatException);
+  });
+
+  test('a full designation wins over another sheet’s short number', () {
+    final sheets = [
+      for (final (function, number) in [('F', '9'), ('G', '=F/9')])
+        Sheet(
+          id: function,
+          name: 'Sheet',
+          number: number,
+          structure: StructureContext(functionPath: [function]),
+        ),
+    ];
+    expect(selectExportSheets(sheets, '=F/9'), {'F'});
+    expect(selectExportSheets(sheets, '=G/=F/9'), {'G'});
+    expect(selectExportSheets(sheets, '=F/9-=G/=F/9'), {'F', 'G'});
+  });
+
   test('section paths match whole segments and intersect across aspects', () {
     expect(select('=f').toList(), ['b', 'c']);
     expect(select('=F=S-P').toList(), ['c']);

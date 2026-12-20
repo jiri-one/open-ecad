@@ -39,17 +39,25 @@ class ExportOptions {
 
 Set<String> selectExportSheets(List<Sheet> sheets, String expression) {
   if (expression.trim().isEmpty) return {for (final sheet in sheets) sheet.id};
-  final indices = <String, Set<int>>{};
+  final numbers = <String, Set<int>>{};
+  final designations = <String, Set<int>>{};
   for (final (i, sheet) in sheets.indexed) {
-    for (final key in [sheet.number, fullPageDesignation(sheet)]) {
-      (indices[referenceKey(key)] ??= {}).add(i);
-    }
+    (numbers[referenceKey(sheet.number)] ??= {}).add(i);
+    (designations[referenceKey(fullPageDesignation(sheet))] ??= {}).add(i);
+  }
+  Set<int>? lookup(String token) {
+    final key = referenceKey(token);
+    return designations[key] ?? numbers[key];
   }
 
   final selected = <int>{};
-  for (final token in expression.split(RegExp('[,;]'))) {
+  final tokens = _selectionTokens(
+    expression,
+    numbers.keys.followedBy(designations.keys),
+  );
+  for (final token in tokens) {
     final key = referenceKey(token);
-    final exact = indices[key];
+    final exact = lookup(_unquote(key));
     if (exact != null) {
       if (exact.length != 1) _ambiguous(token);
       selected.add(exact.single);
@@ -58,9 +66,10 @@ Set<String> selectExportSheets(List<Sheet> sheets, String expression) {
 
     // A hyphen can belong to either sheet number or to a product designation.
     (int, int)? range;
-    for (final separator in RegExp('[-–]').allMatches(key)) {
-      final left = indices[key.substring(0, separator.start).trim()];
-      final right = indices[key.substring(separator.end).trim()];
+    for (final separator in _delimiters.allMatches(key)) {
+      if (separator[0] != '-' && separator[0] != '–') continue;
+      final left = lookup(_unquote(key.substring(0, separator.start).trim()));
+      final right = lookup(_unquote(key.substring(separator.end).trim()));
       if (left == null || right == null) continue;
       if (range != null || left.length != 1 || right.length != 1) {
         _ambiguous(token);
@@ -86,6 +95,49 @@ Set<String> selectExportSheets(List<Sheet> sheets, String expression) {
     for (final (i, sheet) in sheets.indexed)
       if (selected.contains(i)) sheet.id,
   };
+}
+
+final _delimiters = RegExp(r'"(?:[^"]|"")*"|[,;–-]');
+
+String _unquote(String value) =>
+    value.length >= 2 && value.startsWith('"') && value.endsWith('"')
+        ? value.substring(1, value.length - 1).replaceAll('""', '"')
+        : value;
+
+Iterable<String> _selectionTokens(
+  String expression,
+  Iterable<String> names,
+) sync* {
+  final list = expression.trim();
+  final cuts = [
+    for (final match in _delimiters.allMatches(list))
+      if (match[0]!.length == 1) match.start,
+    list.length,
+  ];
+  // A pasted designation may span several list entries or range endpoints.
+  final special =
+      names.where((name) => name.contains(',') || name.contains(';')).toSet();
+  final longest = special.fold(
+    0,
+    (int length, n) => math.max(length, n.length),
+  );
+  var start = 0;
+  for (final (i, end) in cuts.indexed) {
+    final first = i == 0 ? 0 : cuts[i - 1] + 1;
+    final from = end - list.substring(first, end).trimLeft().length;
+    for (var j = i + 1; j < cuts.length && cuts[j - 1] - from < longest; j++) {
+      final candidate = list.substring(from, cuts[j]).trimRight();
+      if (special.contains(referenceKey(candidate))) {
+        throw LocalizedFormatException(
+          () => l10n.quoteSheetSelection(candidate),
+        );
+      }
+    }
+    if (end == list.length || list[end] == ',' || list[end] == ';') {
+      yield list.substring(start, end);
+      start = end + 1;
+    }
+  }
 }
 
 Never _ambiguous(String token) =>
