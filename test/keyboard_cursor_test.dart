@@ -15,6 +15,7 @@ import 'package:open_ecad/services/keyboard_shortcuts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'mirror_test.dart' show mountEditor, screenPoint;
+import 'navigation_hover_test.dart' show painter;
 import 'shortcut_workspace_test.dart' as shortcuts show mount;
 import 'workspace_isolation_test.dart' show MemoryPersistence, syntheticProject;
 
@@ -73,6 +74,164 @@ Future<EditorController> _mount(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('a rejected arc direction keeps the last accepted origin', (
+    tester,
+  ) async {
+    final app = await _mount(tester);
+    app.setMode(CanvasMode.drawArc);
+    await tester.pumpAndSettle();
+    await _type(tester, '45,60');
+    await _type(tester, '65,60');
+    await _type(tester, '85,60');
+    expect(app.undoHistory, isEmpty);
+    final status = app.status;
+    await _type(tester, '@0,20');
+    final arc = app.sheet.graphics.single;
+    expect(arc.geometry!.points.map(arc.toSheet), [
+      const Vec2(90, 120),
+      const Vec2(130, 120),
+      const Vec2(130, 160),
+    ]);
+    expect(status, l10n.drawingArcDirection);
+    expect(app.undoHistory, hasLength(1));
+  });
+
+  testWidgets('a rejected mouse point cannot shift a typed offset', (
+    tester,
+  ) async {
+    final app = await _mount(tester);
+    app.setMode(CanvasMode.drawRectangle);
+    await tester.pumpAndSettle();
+    await _type(tester, '65,60');
+    await tester.tapAt(screenPoint(tester, app, const Vec2(200, 120)));
+    await tester.pumpAndSettle();
+    expect(app.undoHistory, isEmpty);
+    expect(app.status, l10n.drawingPositiveSize);
+    await _type(tester, '@10,15');
+    final rectangle = app.sheet.graphics.single;
+    expect(rectangle.geometry!.points.map(rectangle.toSheet), [
+      const Vec2(130, 120),
+      const Vec2(150, 150),
+    ]);
+  });
+
+  testWidgets('a wire waypoint is relative to the snapped terminal', (
+    tester,
+  ) async {
+    final project = syntheticProject('Wire');
+    final app = await mountEditor(
+      tester,
+      project.copyWith(
+        pages: [project.pages.single.copyWith(width: 840, height: 594)],
+      ),
+    );
+    final from = worldPortPosition(app.sheet.deviceById('q')!, 'out');
+    final to = worldPortPosition(app.sheet.deviceById('k')!, 'in');
+    app.setMode(CanvasMode.wire);
+    await tester.pumpAndSettle();
+    await _type(tester, '${from.x / 2 + 1},${from.y / 2}');
+    await _type(tester, '@30,20');
+    final via = from + const Vec2(60, 40);
+    expect(app.viewport.keyboardPoint, via);
+    await _type(tester, '${to.x / 2},${to.y / 2 - 1}');
+    final wire = app.sheet.wires.single;
+    expect(wire.from, const TerminalRef(deviceId: 'q', portId: 'out'));
+    expect(wire.to, const TerminalRef(deviceId: 'k', portId: 'in'));
+    expect(wire.waypoints, contains(via));
+    expect(app.undoHistory, hasLength(1));
+    expect(app.viewport.keyboardPoint, to);
+  });
+
+  testWidgets('the resize handle keeps arrow keys after F2 and cancelled F6', (
+    tester,
+  ) async {
+    final app = await _mount(tester);
+    final handle =
+        find
+            .byWidgetPredicate(
+              (w) =>
+                  w is FocusableActionDetector &&
+                  w.mouseCursor == SystemMouseCursors.resizeLeftRight,
+            )
+            .first;
+    final focus = tester.widget<FocusableActionDetector>(handle).focusNode!;
+    focus.requestFocus();
+    await tester.pump();
+    expect(focus.hasPrimaryFocus, isTrue);
+    await _key(tester, _show);
+    expect(focus.hasPrimaryFocus, isTrue);
+    final position = app.viewport.keyboardPoint;
+    expect(position, isNotNull);
+    await _key(tester, _dialog);
+    expect(_point, findsOneWidget);
+    await _key(tester, _escape);
+    expect(focus.hasPrimaryFocus, isTrue);
+    final before = tester.getCenter(handle);
+    await _key(tester, _right);
+    expect(tester.getCenter(handle).dx, greaterThan(before.dx));
+    expect(app.viewport.keyboardPoint, position);
+  });
+
+  testWidgets(
+    'base picking with a hidden cursor consumes Enter before the polyline',
+    (tester) async {
+      final app = await _mount(tester);
+      app.setMode(CanvasMode.drawPolyline);
+      await tester.pumpAndSettle();
+      await _type(tester, '45,60');
+      await _type(tester, '65,60');
+      await _key(tester, _show);
+      expect(app.viewport.keyboardPoint, isNull);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(
+        location: screenPoint(tester, app, const Vec2(200, 190)),
+      );
+      const base = Vec2(270, 220);
+      await mouse.moveTo(screenPoint(tester, app, base));
+      await tester.pumpAndSettle();
+      await _key(tester, _dialog, shift: true);
+      expect(app.viewport.pickingBase, isTrue);
+      await _key(tester, _enter);
+      await mouse.removePointer();
+      expect(app.undoHistory, isEmpty);
+      expect(app.viewport.basePoint, base);
+      expect(app.viewport.pickingBase, isFalse);
+      await _type(tester, '10,5');
+      await _key(tester, _enter);
+      final line = app.sheet.graphics.single;
+      expect(line.geometry!.points.map(line.toSheet), [
+        const Vec2(90, 120),
+        const Vec2(130, 120),
+        const Vec2(290, 230),
+      ]);
+    },
+  );
+
+  testWidgets(
+    'returning to the first vertex previews the committed closed spline',
+    (tester) async {
+      final app = await _mount(tester);
+      app.setMode(CanvasMode.drawClosedSpline);
+      await tester.pumpAndSettle();
+      await _type(tester, '60,45', step: '15');
+      await _type(tester, '75,45');
+      await _type(tester, '75,60');
+      await _key(tester, _left);
+      await _key(tester, LogicalKeyboardKey.arrowUp);
+      expect(app.viewport.keyboardPoint, const Vec2(120, 90));
+      final preview = painter(tester).drawingPreview as DrawingElement;
+      await _key(tester, _enter);
+      final spline = app.sheet.graphics.single;
+      expect(spline.geometry!.points, hasLength(3));
+      expect(
+        preview.path.map((s) => s.toJson()),
+        spline.path.map((s) => s.toJson()),
+      );
+      expect(preview.position, spline.position);
+      expect(app.undoHistory, hasLength(1));
+    },
+  );
 
   testWidgets(
     'a typed point uses millimetres and takes priority over grid and point snaps',

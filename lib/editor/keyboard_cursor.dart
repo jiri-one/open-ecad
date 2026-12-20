@@ -48,7 +48,10 @@ class CoordinateControls extends StatelessWidget {
             isSelected: reading?.keyboard == true,
             selectedIcon: const Icon(Icons.gps_fixed),
             icon: const Icon(Icons.gps_not_fixed),
-            onPressed: viewport.toggleKeyboardCursor,
+            onPressed: () {
+              viewport.focus();
+              viewport.toggleKeyboardCursor();
+            },
           ),
           Flexible(
             child: Tooltip(
@@ -132,7 +135,6 @@ extension _CursorInput on _SchematicCanvasState {
 
   void _toggleKeyboardCursor() {
     if (!_acceptsPoints) return;
-    _focus.requestFocus();
     if (_keyboardPoint != null) {
       _changeCursor(_hideCursor);
       _reportCursor(_mousePoint);
@@ -157,6 +159,11 @@ extension _CursorInput on _SchematicCanvasState {
       _clearHover();
     });
     _reportCursor();
+  }
+
+  void _pickBaseAt(Offset world) {
+    final point = _drawingPoint(world);
+    if (_coordinates.contains(point)) _setBase(point);
   }
 
   void _setBase(Vec2 value) {
@@ -199,8 +206,8 @@ extension _CursorInput on _SchematicCanvasState {
         !_acceptsPoints) {
       return;
     }
-    _focus.requestFocus();
     if (result == null) return;
+    _focus.requestFocus();
     viewport._incrementMm = result.incrementMm;
     viewport._gridUnits = result.gridUnits;
     final point = result.point;
@@ -274,10 +281,15 @@ extension _CursorInput on _SchematicCanvasState {
         !keys.isShiftPressed &&
         (key == LogicalKeyboardKey.enter ||
             key == LogicalKeyboardKey.numpadEnter)) {
-      final point = _keyboardPoint;
-      if (point == null) return false;
-      _confirmCursor(point);
-      return true;
+      if (_keyboardPoint case final point?) {
+        _confirmCursor(point);
+        return true;
+      }
+      if (_pickingBase) {
+        if (_mousePoint case final mouse?) _pickBaseAt(_offset(mouse));
+        return true;
+      }
+      return false;
     }
     final dir = _arrow(key);
     if (dir == null || event is KeyRepeatEvent && _heldArrow != key) {
@@ -357,15 +369,14 @@ extension _CursorInput on _SchematicCanvasState {
       return;
     }
     if (widget.readOnly || widget.mode == CanvasMode.pan) return;
-    _lastPoint = point;
     if (widget.pastePreview != null) {
-      widget.onPlacePaste?.call(point);
+      _placePoint(point, widget.onPlacePaste);
     } else if (widget.mode == CanvasMode.wire) {
       _wirePoint(world, point);
     } else if (widget.mode == CanvasMode.corner) {
-      widget.onPlaceCorner?.call(point);
+      _placePoint(point, widget.onPlaceCorner);
     } else if (widget.mode == CanvasMode.continuation) {
-      widget.onPlaceContinuation?.call(point);
+      _placePoint(point, widget.onPlaceContinuation);
     } else if (widget.mode == CanvasMode.place &&
         widget.placingDevice != null) {
       _placeAt(world);
@@ -384,20 +395,24 @@ extension _CursorInput on _SchematicCanvasState {
       return;
     }
     if (widget.mode == CanvasMode.drawText) {
+      _lastPoint = point;
       widget.onCreateGraphic?.call(_drawingBetween(point, point));
       return;
     }
     final start = _keyboardStart;
     if (start == null) {
+      _lastPoint = point;
       _changeCursor(() => _keyboardStart = point);
       return;
     }
     if (start == point ||
         widget.mode.shape!.isFrame &&
             (start.x == point.x || start.y == point.y)) {
+      widget.onPlacementError?.call(() => l10n.drawingPositiveSize);
       return;
     }
     final item = _drawingBetween(start, point);
+    _lastPoint = point;
     _changeCursor(() {
       _keyboardStart = null;
       _drawingPreview = null;

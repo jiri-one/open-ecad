@@ -1266,11 +1266,20 @@ class _SchematicCanvasState extends State<SchematicCanvas>
 
   final _drawingPoints = <Vec2>[];
 
+  bool _closesChain(DrawingShape shape, Vec2 point) =>
+      shape.isClosed &&
+      shape.isChain &&
+      _drawingPoints.length >= shape.minimumPoints &&
+      point == _drawingPoints.first;
+
   void _previewPoints([Vec2? cursor]) {
     final shape = widget.mode.shape!;
     final points = [
       ..._drawingPoints,
-      if (cursor != null && cursor != _drawingPoints.lastOrNull) cursor,
+      if (cursor != null &&
+          cursor != _drawingPoints.lastOrNull &&
+          !_closesChain(shape, cursor))
+        cursor,
     ];
     if (points.length < 2) {
       _drawingPreview = null;
@@ -1307,7 +1316,11 @@ class _SchematicCanvasState extends State<SchematicCanvas>
 
   void _addPoint(Vec2 point) {
     final shape = widget.mode.shape!;
-    if (_drawingPoints.lastOrNull == point) return;
+    if (_closesChain(shape, point)) {
+      _lastPoint = point;
+      _finishPoints();
+      return;
+    }
     if (_drawingPoints.length >= ProjectLimits.maxPathSegments - 3) {
       widget.onPlacementError?.call(() => l10n.drawingTooManyPoints);
       return;
@@ -1316,6 +1329,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       final first = _drawingPoints.first;
       if (shape == DrawingShape.horizontalDimension && point.x == first.x ||
           shape == DrawingShape.verticalDimension && point.y == first.y) {
+        widget.onPlacementError?.call(() => l10n.drawingPositiveSize);
         return;
       }
     }
@@ -1327,16 +1341,12 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                   _drawingPoints.last,
                   point,
                 ))) {
+      widget.onPlacementError?.call(() => l10n.drawingArcDirection);
       return;
     }
-    if (shape.isClosed &&
-        shape.isChain &&
-        _drawingPoints.length >= 3 &&
-        point == _drawingPoints.first) {
-      _finishPoints();
-      return;
-    }
+    if (_drawingPoints.lastOrNull == point) return;
     setState(() {
+      _lastPoint = point;
       _drawingPoints.add(point);
       _previewPoints();
     });
@@ -1506,17 +1516,26 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       }
 
       setState(() {
+        _lastPoint = point;
         _hoverPort = null;
         _pointerWorld = _offset(point);
         if (_via.lastOrNull != point) _via = [..._via, point];
       });
-    } else if (_wireStart == null) {
+      return;
+    }
+    if (_samePort(_wireStart, port)) return;
+    final terminal = SheetRouting(widget.sheet).ports[port]!.point;
+    _lastPoint = terminal;
+    if (_keyboardPoint != null && _keyboardPoint != terminal) {
+      _showCursor(terminal);
+    }
+    if (_wireStart == null) {
       setState(() {
         _wireStart = port;
-        _pointerWorld = world;
+        _pointerWorld = _offset(terminal);
         _hoverPort = port;
       });
-    } else if (!_samePort(_wireStart, port)) {
+    } else {
       widget.onConnect(_wireStart!, port, _via);
       setState(() {
         _wireStart = null;
@@ -1538,18 +1557,20 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     final world = _toWorld(event.localPosition);
     if (_pickingBase && event.buttons == kPrimaryMouseButton) {
       _focus.requestFocus();
-      final point = _drawingPoint(world);
-      if (_coordinates.contains(point)) _setBase(point);
+      _pickBaseAt(world);
       return;
     }
     if (event.buttons == kPrimaryMouseButton &&
         !_temporaryPanPressed &&
         widget.mode != CanvasMode.pan) {
-      _lastPoint = _toolPoint(world) ?? Vec2(world.dx, world.dy);
-      _reportCursor(_lastPoint);
+      final point = _toolPoint(world) ?? Vec2(world.dx, world.dy);
+      _reportCursor(point);
+      if (widget.mode == CanvasMode.select && widget.pastePreview == null) {
+        _lastPoint = point;
+      }
       if (_keyboardStart != null && _drawingTool) {
         _focus.requestFocus();
-        _confirmDrawingPoint(_lastPoint!);
+        _confirmDrawingPoint(point);
         return;
       }
     }
@@ -1598,7 +1619,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     if (!widget.readOnly && widget.mode == CanvasMode.place) return;
 
     if (!widget.readOnly && widget.mode == CanvasMode.corner) {
-      widget.onPlaceCorner?.call(_snap(world));
+      _placePoint(_snap(world), widget.onPlaceCorner);
       return;
     }
 
@@ -1613,7 +1634,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       if (widget.mode.multiplePoints) {
         _addPoint(_graphicPoint(world));
       } else if (widget.mode == CanvasMode.drawText) {
-        widget.onCreateGraphic?.call(_newDrawing(world, world));
+        _confirmDrawingPoint(_graphicPoint(world));
       } else {
         setState(() {
           _drag = _DragKind.draw;
@@ -2029,9 +2050,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     if (click) {
       final world = _toWorld(event.localPosition);
       if (widget.pastePreview != null) {
-        widget.onPlacePaste?.call(_pastePoint(world));
+        _placePoint(_pastePoint(world), widget.onPlacePaste);
       } else if (widget.mode == CanvasMode.continuation) {
-        widget.onPlaceContinuation?.call(_drawingPoint(world));
+        _placePoint(_drawingPoint(world), widget.onPlaceContinuation);
       } else if (widget.mode == CanvasMode.place &&
           widget.placingDevice != null) {
         _placeAt(world);
@@ -2040,12 +2061,19 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     if (editDevice != null) _editObject(editDevice, editText: true);
   }
 
+  void _placePoint(Vec2 point, ValueChanged<Vec2>? place) {
+    if (place == null) return;
+    _lastPoint = point;
+    place(point);
+  }
+
   void _placeAt(Offset world) {
     final placement = _placementAt(world);
     if (_blockedPreview(placement, _placementPreview?.insertion?.original)) {
       widget.onPlacementError?.call(() => occupiedMessage);
     } else {
       _pointerWorld = null;
+      _lastPoint = placement.position;
       widget.onPlaceDevice(placement.kind!, placement.position);
     }
   }
@@ -2404,7 +2432,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     if (event is! KeyDownEvent || ModalRoute.isCurrentOf(context) == false) {
       return KeyEventResult.ignored;
     }
-    if (_drawingPoints.isNotEmpty) {
+    if (!_pickingBase && _drawingPoints.isNotEmpty) {
       if (event.logicalKey == LogicalKeyboardKey.enter ||
           event.logicalKey == LogicalKeyboardKey.numpadEnter) {
         _finishPoints();
@@ -2413,6 +2441,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       if (event.logicalKey == LogicalKeyboardKey.backspace) {
         setState(() {
           _drawingPoints.removeLast();
+          _lastPoint = _drawingPoints.lastOrNull;
           _previewPoints();
         });
         return KeyEventResult.handled;
