@@ -1,0 +1,408 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:test/test.dart';
+
+typedef Json = Map<String, dynamic>;
+
+const _client = {'name': 'test', 'version': '1'};
+const _meta = {
+  'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+  'io.modelcontextprotocol/clientCapabilities': <String, Object>{},
+  'io.modelcontextprotocol/clientInfo': _client,
+};
+
+class _Client {
+  _Client(this.process)
+    : lines = StreamIterator(
+        process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+      ),
+      errors = process.stderr.transform(utf8.decoder).join();
+
+  final Process process;
+  final StreamIterator<String> lines;
+  final Future<String> errors;
+  int sequence = 0;
+  bool modern = true;
+  String? session;
+
+  Future<Json> receive() async {
+    expect(await lines.moveNext().timeout(const Duration(seconds: 15)), isTrue);
+    expect(utf8.encode(lines.current).length, lessThan(1024 * 1024));
+    final response = jsonDecode(lines.current) as Json;
+    expect(response['jsonrpc'], '2.0');
+    return response;
+  }
+
+  Future<Json> send(String method, [Json params = const {}, int? error]) async {
+    final id = 'request-${++sequence}';
+    process.stdin.writeln(
+      jsonEncode({
+        'jsonrpc': '2.0',
+        'id': id,
+        'method': method,
+        'params': {if (modern) '_meta': _meta, ...params},
+      }),
+    );
+    final response = await receive();
+    expect(response['id'], id);
+    if (error != null) {
+      expect(response['error']['code'], error);
+      return response['error'] as Json;
+    }
+    expect(response, isNot(contains('error')), reason: response.toString());
+    final result = response['result'] as Json;
+    if (modern) {
+      expect(result['resultType'], 'complete');
+      expect(
+        result['_meta']['io.modelcontextprotocol/serverInfo']['name'],
+        'open-ecad',
+      );
+    }
+    return result;
+  }
+
+  Future<Json> call(String name, [Json args = const {}, String? error]) async {
+    final result = await send('tools/call', {'name': name, 'arguments': args});
+    expect(result['isError'], error != null, reason: result.toString());
+    final data = result['structuredContent'] as Json;
+    expect(jsonDecode(result['content'][0]['text'] as String), data);
+    expect(data['code'], error);
+    expect(data['revision'], 7);
+    expect(data['documentId'], 'project_demo');
+    session ??= data['sessionId'] as String;
+    expect(data['sessionId'], session);
+    return data;
+  }
+
+  Future<List<Json>> pages(String name, [Json args = const {}]) async {
+    final rows = <Json>[];
+    while (true) {
+      final result = await call(name, {
+        ...args,
+        'offset': rows.length,
+        'limit': 2,
+      });
+      expect(result['offset'], rows.length);
+      expect(result['limit'], 2);
+      final page = (result['items'] as List<Object?>).cast<Json>();
+      expect(page.length, lessThanOrEqualTo(2));
+      rows.addAll(page);
+      if (!result.containsKey('nextOffset')) return rows;
+      expect(page, isNotEmpty);
+      expect(result['nextOffset'], rows.length);
+    }
+  }
+
+  Future<void> close() async {
+    await process.stdin.close();
+    expect(await lines.moveNext(), isFalse);
+    expect(await process.exitCode, 0);
+    expect(await errors, isEmpty);
+  }
+}
+
+void main() {
+  late Directory directory;
+  late EcadProject project;
+  late File file;
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('ecad_mcp_');
+    final demo = DemoProject.create();
+    project = demo.copyWith(
+      revision: 7,
+      pages: [
+        demo.pages.first.copyWith(
+          corners: const [
+            ConnectionCorner(id: 'bend', position: Vec2(700, 300)),
+          ],
+        ),
+        ...demo.pages.skip(1),
+      ],
+    );
+    file = await File(
+      '${directory.path}/input.oecad',
+    ).writeAsString(jsonEncode(project));
+  });
+  tearDown(() => directory.delete(recursive: true));
+
+  Future<_Client> start() async {
+    final process = await Process.start(Platform.resolvedExecutable, [
+      'bin/open_ecad.dart',
+      'mcp',
+      file.path,
+    ]);
+    addTearDown(process.kill);
+    return _Client(process);
+  }
+
+  test(
+    'initialize and page through every project collection without writing',
+    () async {
+      final before = await file.readAsBytes();
+      final modified = await file.lastModified();
+      final client = await start();
+      client.modern = false;
+      await client.send('tools/list', {}, -32602);
+      final hello = await client.send('initialize', {
+        'protocolVersion': '2025-11-25',
+        'capabilities': <String, Object>{},
+        'clientInfo': _client,
+      });
+      expect(hello['protocolVersion'], '2025-11-25');
+      expect(hello['capabilities'], {'tools': <String, Object>{}});
+      client.process.stdin.writeln(
+        '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+      );
+      final list = await client.send('tools/list');
+      final descriptors = (list['tools'] as List<Object?>).cast<Json>();
+      expect(descriptors.map((tool) => tool['name']), [
+        'project_info',
+        'list_sheets',
+        'get_sheet',
+        'list_ports',
+        'get_net',
+        'validate',
+        'describe_actions',
+      ]);
+      for (final tool in descriptors) {
+        expect(tool['annotations']['readOnlyHint'], isTrue);
+        expect(tool['inputSchema']['additionalProperties'], isFalse);
+        expect(tool['outputSchema']['type'], 'object');
+      }
+      final info = await client.call('project_info', {'baseRevision': 7});
+      expect(info['name'], project.name);
+      expect(info['counts']['sheets'], 5);
+      expect(info['counts']['manualWires'], 2);
+      final sheets = await client.pages('list_sheets');
+      expect(sheets.map((s) => s['id']), project.pages.map((s) => s.id));
+      final sheet = project.pages.first;
+      final items = await client.pages('get_sheet', {'sheetId': sheet.id});
+      expect(items.map((item) => item['type']), [
+        'device',
+        'continuation',
+        'continuation',
+        'corner',
+        'wire',
+        'wire',
+      ]);
+      expect(items.first['position'], sheet.devices.first.position.toJson());
+      for (final wire in AutoConnect.wires(sheet)) {
+        final item = items.singleWhere((r) => r['id'] == wire.id);
+        expect(item['automatic'], wire.isAutomatic);
+        expect(
+          item['route'],
+          SheetRouting(
+            sheet,
+          ).route(wire).points.map((p) => p.toJson()).toList(),
+        );
+        expect(item['from'], wire.from.toJson());
+        expect(item['to'], wire.to.toJson());
+      }
+      final ports = await client.pages('list_ports', {'sheetId': sheet.id});
+      expect(ports, hasLength(6));
+      expect(ports.first['terminalId'], 'terminal_a1');
+      expect(ports.first['position'], {'x': 300, 'y': 240});
+      final net = await client.pages('get_net', {
+        'endpoint': ports.first['endpoint'],
+        'sheetId': sheet.id,
+      });
+      expect(net.map((p) => p['designation']), [
+        '-K1:A1',
+        'SIGNAL-A',
+        '-K1:13',
+        'SIGNAL-A',
+      ]);
+      expect(await client.pages('get_net', {'designation': 'K1:a1'}), net);
+      expect(await client.pages('get_net', {'designation': 'SIGNAL-A'}), net);
+      final corner = await client.pages('get_net', {
+        'endpoint': items.last['from'],
+      });
+      expect(corner, hasLength(3));
+      expect(corner.first['designation'], 'PE');
+      expect(
+        await client.pages('validate'),
+        validateProject(project).map((d) => d.toJson()).toList(),
+      );
+      final actions = await client.pages('describe_actions');
+      expect(
+        actions.map((a) => a['op']),
+        containsAll(['insert_device', 'insert_into_wire', 'connect', 'undo']),
+      );
+      final connect =
+          actions.singleWhere((a) => a['op'] == 'connect')['schema'] as Json;
+      expect(connect['required'], ['op', 'from', 'to']);
+      expect(
+        connect['properties']['via']['maxItems'],
+        ProjectLimits.maxWaypoints,
+      );
+      await client.close();
+      expect(await file.readAsBytes(), before);
+      expect(await file.lastModified(), modified);
+      expect(directory.listSync(), hasLength(1));
+    },
+  );
+
+  test(
+    'large designations shorten a page without skipping any sheets',
+    () async {
+      final path = List.filled(16, '界' * 64);
+      final structure = StructureContext(
+        functionPath: path,
+        locationPath: path,
+        productPath: path,
+      );
+      final sheets = [
+        for (var i = 0; i < 50; i++)
+          Sheet(id: 's$i', number: '$i', name: 'S$i', structure: structure),
+      ];
+      await file.writeAsString(jsonEncode(project.copyWith(pages: sheets)));
+      final client = await start();
+      final first = await client.call('list_sheets', {'limit': 50});
+      final offset = first['nextOffset'] as int;
+      expect(offset, inInclusiveRange(1, 49));
+      final next = await client.call('list_sheets', {
+        'offset': offset,
+        'limit': 50,
+      });
+      final rows = [
+        ...first['items'] as List<Object?>,
+        ...next['items'] as List<Object?>,
+      ];
+      expect(
+        rows.cast<Json>().map((row) => row['id']),
+        sheets.map((s) => s.id),
+      );
+      await client.close();
+    },
+  );
+
+  test(
+    'pipelined calls honour cancellation and preserve the other request IDs',
+    () async {
+      final client = await start();
+      final messages = [
+        for (var id = 0; id < 16; id++) ...[
+          {
+            'jsonrpc': '2.0',
+            'id': id,
+            'method': 'tools/call',
+            'params': {'name': 'project_info', '_meta': _meta},
+          },
+          if (id == 1)
+            {
+              'jsonrpc': '2.0',
+              'method': 'notifications/cancelled',
+              'params': {'requestId': id},
+            },
+        ],
+      ];
+      client.process.stdin.writeln(messages.map(jsonEncode).join('\n'));
+      for (var id = 0; id < 16; id++) {
+        if (id == 1) continue;
+        expect((await client.receive())['id'], id);
+      }
+      await client.close();
+    },
+  );
+
+  test('modern calls are self-contained and use one snapshot', () async {
+    final client = await start();
+    final info = await client.call('project_info');
+    await file.writeAsString('{}');
+    final discover = await client.send('server/discover');
+    expect(discover['supportedVersions'], contains('2026-07-28'));
+    expect(discover['capabilities'], {'tools': <String, Object>{}});
+    expect((await client.send('tools/list'))['tools'], hasLength(7));
+    final error = await client.send('tools/list', {
+      '_meta': {..._meta, 'io.modelcontextprotocol/protocolVersion': 'unknown'},
+    }, -32022);
+    expect(error['data']['requested'], 'unknown');
+    await client.send('tools/list', {'_meta': <String, Object>{}}, -32602);
+    expect(await client.call('project_info'), info);
+    await client.close();
+    expect(await file.readAsString(), '{}');
+  });
+
+  test(
+    'recover after malformed, oversized, unknown and out-of-scope requests',
+    () async {
+      final other = await File(
+        '${directory.path}/other.oecad',
+      ).writeAsString('private contents');
+      final client = await start();
+      final input = client.process.stdin;
+      input.writeln('{');
+      input.add([0xff, 10]);
+      input.writeln('[]');
+      input.write('x' * 65537);
+      input.writeln('{"jsonrpc":"2.0","id":9,"method":"ping"}');
+      for (final code in [-32700, -32700, -32600, -32600]) {
+        final reply = await client.receive();
+        expect(reply['id'], isNull);
+        expect(reply['error']['code'], code);
+      }
+      await client.send('apply', {}, -32601);
+      await client.send('tools/call', {'name': 'insert_device'}, -32602);
+      await client.send('tools/call', {
+        'name': 'validate',
+        'arguments': <Object>[],
+      }, -32602);
+      await client.send('tools/call', {
+        'name': 'validate',
+        'path': other.path,
+      }, -32602);
+      for (final args in [
+        {'path': other.path},
+        {'offset': -1},
+        {'limit': 0},
+        {'limit': 51},
+        {'offset': 0.5},
+      ]) {
+        final error = await client.call('list_sheets', args, 'invalid_schema');
+        expect(error.toString(), isNot(contains('private contents')));
+      }
+      await client.call('get_net', {
+        'endpoint': <String, Object>{},
+        'designation': 'PE',
+      }, 'invalid_schema');
+      await client.call('get_net', {'designation': 'absent'}, 'invalid_port');
+      await client.call('get_net', {
+        'endpoint': {
+          'kind': 'continuation',
+          'markerId': 'marker_a',
+          'path': other.path,
+        },
+      }, 'invalid_schema');
+      await client.call('get_sheet', {'sheetId': 'missing'}, 'missing_sheet');
+      await client.call('validate', {'baseRevision': 6}, 'stale_revision');
+      expect(
+        (await client.call('list_sheets', {'offset': 5}))['items'],
+        isEmpty,
+      );
+      await client.close();
+      expect(await other.readAsString(), 'private contents');
+    },
+  );
+
+  test(
+    'validate reports structural errors even when the editor cannot open a project',
+    () async {
+      final invalid = project.copyWith(
+        pages: [...project.pages, project.pages.first],
+      );
+      await file.writeAsString(jsonEncode(invalid));
+      final client = await start();
+      final result = await client.call('validate');
+      expect(result['valid'], isFalse);
+      expect(
+        result['items'],
+        validateProject(invalid).map((d) => d.toJson()).toList(),
+      );
+      await client.close();
+    },
+  );
+}
