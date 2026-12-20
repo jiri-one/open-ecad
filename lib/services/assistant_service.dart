@@ -320,7 +320,9 @@ class AssistantService {
             throw FormatException('Nepodporovaná operace: $op.');
         }
         if (builder.commands.length > maxCommands) {
-          throw const FormatException('Návrh překračuje limit 100 změn.');
+          throw const FormatException(
+            'Návrh překračuje limit $maxCommands změn.',
+          );
         }
       }
       final defaultMessage = switch (action) {
@@ -893,7 +895,7 @@ class _CommandBuilder {
       );
       if (commands.length + copy.length > AssistantService.maxCommands) {
         throw const FormatException(
-          'Kopie překračují limit 100 změn. Snižte počet kopií nebo výběr.',
+          'Kopie překračují limit ${AssistantService.maxCommands} změn. Snižte počet kopií nebo výběr.',
         );
       }
       commands.addAll(copy);

@@ -271,7 +271,7 @@ List<EcadCommand> duplicateSchematicSelection(
           (source.graphics.isEmpty ? 0 : 1) >
       ProjectLimits.maxCommands) {
     throw const FormatException(
-      'Kopie překračuje limit 1000 změn. Zmenšete výběr.',
+      'Kopie překračuje limit ${ProjectLimits.maxCommands} změn. Zmenšete výběr.',
     );
   }
   final copy = selection._prepare(project, sheet, sameDocument: true);
@@ -686,7 +686,7 @@ class ClipboardPlacement {
     ];
     if (commands.length > ProjectLimits.maxCommands) {
       throw const FormatException(
-        'Vložení překračuje limit 1000 změn. Zmenšete výběr.',
+        'Vložení překračuje limit ${ProjectLimits.maxCommands} změn. Zmenšete výběr.',
       );
     }
     return commands;
