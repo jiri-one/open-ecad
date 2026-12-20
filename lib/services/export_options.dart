@@ -23,19 +23,17 @@ class ExportOptions {
     if (!minimumWidthMm.isFinite || minimumWidthMm < 0) {
       throw LocalizedFormatException(() => l10n.enterValidNumbers);
     }
-    if (sheetId != null) {
-      if (project.sheetById(sheetId) == null ||
-          ids != null && !ids.contains(sheetId)) {
-        throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
-      }
-      return {sheetId};
-    }
-    if (ids == null) return null;
-    if (ids.isEmpty ||
-        !project.pages.map((s) => s.id).toSet().containsAll(ids)) {
+    if (ids != null &&
+        (ids.isEmpty ||
+            !project.pages.map((s) => s.id).toSet().containsAll(ids))) {
       throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
     }
-    return Set.unmodifiable(ids);
+    if (sheetId == null) return ids == null ? null : Set.unmodifiable(ids);
+    if (project.sheetById(sheetId) == null ||
+        ids != null && !ids.contains(sheetId)) {
+      throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
+    }
+    return {sheetId};
   }
 }
 
@@ -76,7 +74,7 @@ Set<String> selectExportSheets(List<Sheet> sheets, String expression) {
       }
       continue;
     }
-    final section = _sectionIndices(sheets, key);
+    final section = _sectionIndices(sheets, key).toList();
     if (section.isEmpty) {
       throw LocalizedFormatException(
         () => l10n.unknownSheetSelection(token.trim()),

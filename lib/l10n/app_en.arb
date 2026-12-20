@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "sheetSelectionSuffix": "-selection",
   "exportAll": "All sheets",
   "exportActive": "Current sheet",
   "exportChoose": "Selected sheets and sections",

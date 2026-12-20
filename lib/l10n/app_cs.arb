@@ -1,5 +1,6 @@
 {
   "@@locale": "cs",
+  "sheetSelectionSuffix": "-vyber",
   "exportAll": "Všechny listy",
   "exportActive": "Aktuální list",
   "exportChoose": "Vybrané listy a sekce",

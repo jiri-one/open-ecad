@@ -19,6 +19,8 @@ import 'report_layout.dart';
 import 'schematic_annotations.dart';
 import 'mounting_annotations.dart';
 
+part 'print_resources.dart';
+
 class ProjectExportService {
   ProjectExportService({ProjectPersistence? persistence})
     : _persistence = persistence ?? ProjectPersistence();
@@ -48,24 +50,22 @@ class ProjectExportService {
   ) sync* {
     final resolver = ProjectResolver(project);
     final pages = _pages(document, sheetIds);
+    final resources = _PrintResources(options);
     final width = pages.map((p) => p.sizeMm.width).reduce(math.max);
     final height = pages.fold<double>(0, (h, p) => h + p.sizeMm.height);
     buffer
       ..writeln('<?xml version="1.0" encoding="UTF-8"?>')
-      ..writeln(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="${_n(width)}mm" height="${_n(height)}mm" viewBox="0 0 ${_n(width)} ${_n(height)}">',
-      )
+      ..writeln(_svgStart(width, height, unit: 'mm'))
       ..writeln('<title>${_xml(project.name)}</title>')
       ..writeln('<desc>${_xml(project.description)}</desc>')
       ..writeln(ExportFonts.loaded?.svgStyle ?? '');
     var offset = 0.0;
     for (final page in pages) {
-      buffer
-        ..writeln(
-          '<svg data-sheet="${_xml(page.sheet.id)}" data-page="${_xml(page.number)}" x="0" y="${_n(offset)}" width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" viewBox="0 0 ${_n(page.sizeMm.width)} ${_n(page.sizeMm.height)}">',
-        )
-        ..write(_pageContent(resolver, page, document.pages.length))
-        ..writeln('</svg>');
+      buffer.writeln(
+        '<svg data-sheet="${_xml(page.sheet.id)}" data-page="${_xml(page.number)}" x="0" y="${_n(offset)}" width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" viewBox="0 0 ${_n(page.sizeMm.width)} ${_n(page.sizeMm.height)}">',
+      );
+      _PageRenderer(resources, page).write(resolver, buffer.write);
+      buffer.writeln('</svg>');
       offset += page.sizeMm.height;
       yield null;
     }
@@ -99,8 +99,6 @@ class ProjectExportService {
     final layout = await _prepare(project, slice, ids);
     final resolver = ProjectResolver(project);
     final pages = _pages(layout, ids);
-    final pdfImages = <String, String>{};
-    final logos = <String, PdfImage>{};
     final destinations = <String, Map<String, Vec2>>{};
     final targetIds = <String>{};
     for (final page in pages) {
@@ -112,14 +110,6 @@ class ProjectExportService {
         };
         destinations[page.sheet.id] = targets;
         targetIds.addAll(targets.keys);
-      }
-      for (final graphic in page.sheet.visibleGraphics(printing: true)) {
-        if (graphic.kind == DrawingKind.image) {
-          pdfImages.putIfAbsent(
-            graphic.imageData,
-            () => _pdfPng(graphic.imageData),
-          );
-        }
       }
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
@@ -134,6 +124,7 @@ class ProjectExportService {
       creator: 'Open ECAD',
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
     );
+    final resources = _PrintResources(options, document.document);
     final context = pw.Context(document: document.document);
     final regularPdf = regular.getFont(context);
     final boldPdf = bold.getFont(context);
@@ -166,9 +157,14 @@ class ProjectExportService {
           links.add(link.target.device.id, link.bounds, paperMm: true);
         }
       }
-      final sheetSvg =
-          '<svg xmlns="http://www.w3.org/2000/svg" width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" viewBox="0 0 ${_n(page.sizeMm.width)} ${_n(page.sizeMm.height)}">'
-          '${_pageContent(resolver, page, layout.pages.length, measureText: measure, pdfImages: pdfImages, pdf: true, links: links)}</svg>';
+      final layers = _PdfLayers(resources, format, regular, bold);
+      _PageRenderer(
+        resources,
+        page,
+        layers: layers,
+        measureText: measure,
+        links: links,
+      ).write(resolver, layers.vectors);
       // Document.save would render every deferred page in a single event.
       final output = pw.Page(
         pageFormat: format,
@@ -182,54 +178,7 @@ class ProjectExportService {
             ),
           );
           links.attach(context, destinations[page.sheet.id] ?? const {});
-          final content = pw.SvgImage(
-            svg: sheetSvg,
-            width: format.width,
-            height: format.height,
-            fit: pw.BoxFit.fill,
-            customFontLookup:
-                (family, style, weight) =>
-                    weight == '600' || weight == '700' || weight == 'bold'
-                        ? bold
-                        : regular,
-          );
-          final geometry = page.frame.source.geometry;
-          final logo = geometry.logo;
-          if (logo == null) return content;
-          final image = logos.putIfAbsent(
-            logo.imageData,
-            () => _pdfLogo(context.document, logo),
-          );
-          return pw.CustomPaint(
-            child: content,
-            painter: (canvas, size) {
-              const mm = PdfPageFormat.mm;
-              canvas
-                ..saveContext()
-                ..setStrokeColor(PdfColor.fromInt(0xff1e293b));
-              for (final line in geometry.strokesMm) {
-                canvas
-                  ..setLineWidth(line.widthMm * mm)
-                  ..drawLine(
-                    line.fromMm.x * mm,
-                    size.y - line.fromMm.y * mm,
-                    line.toMm.x * mm,
-                    size.y - line.toMm.y * mm,
-                  )
-                  ..strokePath();
-              }
-              final r = logo.rectMm;
-              canvas
-                ..drawImage(
-                  image,
-                  r.x * mm,
-                  size.y - r.bottom * mm,
-                  r.width * mm,
-                  r.height * mm,
-                )
-                ..restoreContext();
-            },
-          );
+          return layers.build();
         },
       );
       output.generate(document);
@@ -249,82 +198,19 @@ class ProjectExportService {
     return pages;
   }
 
-  String _pageContent(
-    ProjectResolver resolver,
-    DocumentPage page,
-    int pageCount, {
-    _TextMeasure Function(String, bool, double)? measureText,
-    Map<String, String> pdfImages = const {},
-    bool pdf = false,
-    _PdfPageLinks? links,
-  }) {
-    // A PDF logo must be a document resource shared across page streams.
-    final separateLogo = pdf && page.frame.source.geometry.logo != null;
-    final background =
-        separateLogo
-            ? ''
-            : '<rect width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" fill="#ffffff"/>';
-    final frame =
-        '$background${frameLayoutSvg(page.frame, idPrefix: 'page-${page.index}', textOnly: separateLogo)}';
-    if (page.report case final report?) return _reportSvg(report, frame);
-    final transform = SheetTransform(page.sheet);
-    return '$frame<g transform="translate(${_n(transform.offsetMm.x)} ${_n(transform.offsetMm.y)}) scale(${_n(transform.mmPerUnit)})">'
-        '${_sheetContent(resolver, page.sheet, page.index + 1, pageCount, measureText: measureText, pdfImages: pdfImages, pdf: pdf, links: links)}</g>';
-  }
-
-  String _reportSvg(ReportPage page, String frame) {
-    final buffer = StringBuffer(frame);
-    for (final box in page.boxes) {
-      buffer.writeln(
-        '<rect x="${_n(box.rect.left)}" y="${_n(box.rect.top)}" width="${_n(box.rect.width)}" height="${_n(box.rect.height)}" fill="${box.fill == null ? 'none' : _color(box.fill!)}" stroke="${_color(reportGrid)}" stroke-width="0.18"/>',
-      );
-    }
-    for (final text in page.texts) {
-      buffer.writeln(
-        '<text x="${_n(text.x)}" y="${_n(text.baseline)}" font-family="Noto Sans" font-size="${_n(text.fontSize)}" font-weight="${text.bold ? '600' : '400'}" fill="${_color(text.color)}">${_xml(text.text)}</text>',
-      );
-    }
-    return buffer.toString();
-  }
-
-  static String _color(Color color) =>
-      '#${color.toARGB32().toRadixString(16).substring(2)}';
-
-  static PdfImage _pdfLogo(PdfDocument document, FrameLogo logo) {
-    final rgba = raster
-        .decodePng(logo.bytes, frame: 0)!
-        .convert(
-          format: raster.Format.uint8,
-          numChannels: 4,
-          noAnimation: true,
-        );
-    final alpha = rgba.any((pixel) => pixel.a != 255);
-    return PdfImage(
-      document,
-      image:
-          alpha
-              ? rgba.toUint8List()
-              : rgba.getBytes(order: raster.ChannelOrder.rgb),
-      width: rgba.width,
-      height: rgba.height,
-      alpha: alpha,
-    );
-  }
-
-  static String _pdfPng(String data) {
-    final bytes = base64Decode(data);
-    if (bytes[24] == 8 && bytes[25] == 6) return data;
-    final decoded = raster.decodePng(bytes);
-    if (decoded == null) {
-      throw LocalizedFormatException(
-        () => l10n.couldNotLoadEmbeddedPngForExport,
-      );
-    }
-    return base64Encode(
-      raster.encodePng(
-        decoded.convert(format: raster.Format.uint8, numChannels: 4),
-      ),
-    );
+  String _fileName(
+    EcadProject project,
+    String? sheetId,
+    ExportOptions options,
+    String extension,
+  ) {
+    final strings = translations(project.documentLanguage);
+    final suffix = switch (sheetId == null ? options.sheetIds?.length : 1) {
+      null => '',
+      1 => strings.sheetSuffix,
+      _ => strings.sheetSelectionSuffix,
+    };
+    return '${ProjectPersistence.safeFileName(project.name)}$suffix.$extension';
   }
 
   Future<String?> saveSvg(
@@ -345,8 +231,7 @@ class ProjectExportService {
     }
     return _persistence.saveBytes(
       utf8.encode(output.toString()),
-      fileName:
-          '${ProjectPersistence.safeFileName(project.name)}${sheetId == null && options.sheetIds == null ? '' : translations(project.documentLanguage).sheetSuffix}.svg',
+      fileName: _fileName(project, sheetId, options, 'svg'),
       mimeType: 'image/svg+xml',
       extension: 'svg',
     );
@@ -358,96 +243,176 @@ class ProjectExportService {
     ExportOptions options = const ExportOptions(),
   }) async => _persistence.saveBytes(
     await pdf(project, sheetId: sheetId, options: options),
-    fileName:
-        '${ProjectPersistence.safeFileName(project.name)}${sheetId == null && options.sheetIds == null ? '' : translations(project.documentLanguage).sheetSuffix}.pdf',
+    fileName: _fileName(project, sheetId, options, 'pdf'),
     mimeType: 'application/pdf',
     extension: 'pdf',
   );
 
-  String _sheetContent(
-    ProjectResolver resolver,
-    Sheet sheet,
-    int pageNumber,
-    int pageCount, {
-    _TextMeasure Function(String, bool, double)? measureText,
-    Map<String, String> pdfImages = const {},
-    bool pdf = false,
-    _PdfPageLinks? links,
-  }) {
-    final layout = SchematicLayout(resolver, sheet);
-    final buffer = StringBuffer(
-      '<g font-family="Noto Sans" fill="#1e293b"><g>',
+  String csv(EcadProject project, {required String sheetId}) {
+    final sheet = project.sheetById(sheetId);
+    if (sheet == null) {
+      throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
+    }
+    final data = buildReport(project, sheet, forCsv: true);
+    String cell(String value) {
+      final text =
+          RegExp(r'^[=+@\-\t\r\n]').hasMatch(value) ? "'$value" : value;
+      return '"${text.replaceAll('"', '""')}"';
+    }
+
+    String row(List<String> cells) => cells.map(cell).join(',');
+    return '${[row(data.columns), ...data.rows.map((r) => row(r.cells))].join('\r\n')}\r\n';
+  }
+
+  Future<String?> saveCsv(EcadProject project, {required String sheetId}) =>
+      _persistence.saveBytes(
+        Uint8List.fromList(
+          utf8.encode('\ufeff${csv(project, sheetId: sheetId)}'),
+        ),
+        fileName: translations(
+          project.documentLanguage,
+        ).bomFile(ProjectPersistence.safeFileName(project.name)),
+        mimeType: 'text/csv',
+        extension: 'csv',
+      );
+
+  static String symbolSvg(DeviceKind kind) =>
+      _PageRenderer._graphicsSvg(definitionFor(kind).graphics, '#26374d');
+}
+
+class _PageRenderer {
+  _PageRenderer(
+    this.resources,
+    this.page, {
+    this.layers,
+    this.measureText,
+    this.links,
+  });
+
+  final _PrintResources resources;
+  final DocumentPage page;
+  final _PdfLayers? layers;
+  final _TextMeasure Function(String, bool, double)? measureText;
+  final _PdfPageLinks? links;
+  late final _transform = SheetTransform(page.sheet);
+  late final _ink = resources.ink('#1e293b');
+  late final _symbol = resources.ink('#26374d');
+  late final _muted = resources.ink('#526276');
+  late final _minimum = resources.options.minimumWidthMm / _transform.mmPerUnit;
+
+  String _width(double value) => _n(math.max(value, _minimum));
+
+  void write(ProjectResolver resolver, void Function(String) emit) {
+    final minimum = resources.options.minimumWidthMm;
+    final sheet = page.sheet;
+    final logo = page.frame.source.geometry.logo;
+    final separateLogo = layers != null && logo != null;
+    var frame =
+        '<rect width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" fill="#ffffff"/>';
+    if (separateLogo) {
+      emit('$frame${frameStrokesSvg(page.frame, _ink, minimum)}');
+      final r = logo.rectMm;
+      layers!.image(logo.imageData, Vec2(r.x, r.y), r.width, r.height);
+      frame = '';
+    }
+    frame += frameLayoutSvg(
+      page.frame,
+      idPrefix: 'page-${page.index}',
+      textOnly: separateLogo,
+      ink: _ink,
+      minimumWidthMm: minimum,
+      encodeImage: resources.svgImage,
     );
+    if (page.report case final report?) {
+      emit(_reportSvg(report, frame));
+      return;
+    }
+
+    final scale = _transform.mmPerUnit;
+    final offset = _transform.offsetMm;
+    final group =
+        '<g transform="translate(${_n(offset.x)} ${_n(offset.y)}) scale(${_n(scale)})"><g font-family="Noto Sans" fill="$_ink">';
+    final buffer = StringBuffer();
+    void flush() {
+      if (buffer.isNotEmpty) {
+        emit('$frame$group$buffer</g></g>');
+      } else if (frame.isNotEmpty) {
+        emit(frame);
+      }
+      frame = '';
+      buffer.clear();
+    }
 
     for (final graphic in sheet.visibleGraphics(printing: true)) {
-      buffer.write(
-        _graphicSvg(
-          graphic,
-          measureText: measureText,
-          pdfImages: pdfImages,
-          pdf: pdf,
-        ),
-      );
+      if (layers != null && graphic.kind == DrawingKind.image) {
+        // A shared PDF image must stay between the same two vector runs.
+        flush();
+        layers!.image(
+          graphic.imageData,
+          _transform.toPaperMm(graphic.position),
+          graphic.width * scale,
+          graphic.height * scale,
+          rotation: graphic.rotation,
+          opacity: graphic.opacity,
+        );
+      } else {
+        buffer.write(_graphicSvg(graphic));
+      }
     }
 
+    final layout = SchematicLayout(resolver, sheet);
     if (sheet.mountingView != null) {
-      buffer.write(
-        _mountingSvg(resolver, sheet, measureText: measureText, links: links),
-      );
+      buffer.write(_mountingSvg(resolver, sheet));
     }
     for (final marker in sheet.continuations) {
-      buffer.write(
-        _continuationSvg(marker, layout.markerLabels[marker.id]!, links: links),
-      );
+      buffer.write(_continuationSvg(marker, layout.markerLabels[marker.id]!));
     }
     for (final device in sheet.devices) {
-      buffer.write(_deviceSvg(resolver, device, layout, links: links));
+      buffer.write(_deviceSvg(resolver, device, layout));
     }
     for (final corner in sheet.corners) {
       buffer.writeln(
-        '<polyline data-corner="${_xml(corner.id)}" points="${corner.path.map((p) => '${_n(p.x)},${_n(p.y)}').join(' ')}" fill="none" stroke="#26374d" stroke-width="1.8" stroke-linejoin="round"/>',
+        '<polyline data-corner="${_xml(corner.id)}" points="${corner.path.map((p) => '${_n(p.x)},${_n(p.y)}').join(' ')}" fill="none" stroke="$_symbol" stroke-width="${_width(1.8)}" stroke-linejoin="round"/>',
       );
     }
     for (final entry in layout.routes.entries) {
       final points = entry.value;
       final route = SheetRouting(sheet).route(entry.key);
       final conflict = route.conflict;
-      final stroke =
-          route.unverified
-              ? '#bf6500'
-              : conflict == null
-              ? '#26374d'
-              : '#c62828';
+      final stroke = resources.ink(
+        route.unverified
+            ? '#bf6500'
+            : conflict == null
+            ? '#26374d'
+            : '#c62828',
+      );
       if (points.length >= 2) {
         buffer.writeln(
           '<polyline points="${points.map((point) => '${_n(point.x)},${_n(point.y)}').join(' ')}" '
-          'fill="none" stroke="$stroke" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>',
+          'fill="none" stroke="$stroke" stroke-width="${_width(1.8)}" stroke-linejoin="round" stroke-linecap="round"/>',
         );
       }
       if (conflict != null) {
         buffer.writeln(
           '<g data-${route.unverified ? 'route-unverified' : 'no-route'}="${_xml(entry.key.id)}" transform="translate(${_n(conflict.x)} ${_n(conflict.y)})">'
-          '<circle cx="0" cy="0" r="7" stroke="$stroke" stroke-width="2" fill="#ffffff"/>'
-          '<path d="M0 -4 L0 1 M0 3 L0 4" stroke="$stroke" stroke-width="2"/></g>',
+          '<circle cx="0" cy="0" r="7" stroke="$stroke" stroke-width="${_width(2)}" fill="#ffffff"/>'
+          '<path d="M0 -4 L0 1 M0 3 L0 4" stroke="$stroke" stroke-width="${_width(2)}"/></g>',
         );
       }
     }
-    buffer.writeln('</g>');
-    buffer.writeln('</g>');
-    return buffer.toString();
+    flush();
   }
 
   String _deviceSvg(
     ProjectResolver resolver,
     Device device,
-    SchematicLayout layout, {
-    _PdfPageLinks? links,
-  }) {
+    SchematicLayout layout,
+  ) {
     final component = resolver.components[device.componentId]!;
     final article = resolver.articles[component.articleId];
     final buffer =
         StringBuffer()..writeln(
-          '<g data-device="${_xml(device.id)}" transform="translate(${_n(device.position.x)} ${_n(device.position.y)})" stroke="#26374d" stroke-width="${SymbolDefinition.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" fill="none">',
+          '<g data-device="${_xml(device.id)}" transform="translate(${_n(device.position.x)} ${_n(device.position.y)})" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" stroke-linecap="round" stroke-linejoin="round" fill="none">',
         );
     switch (device.symbol) {
       case TerminalSymbolSpec(:final sides):
@@ -464,15 +429,16 @@ class ProjectExportService {
                       '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="${_n(label.size)}"${label.bold ? ' font-weight="600"' : ''}>${_xml(label.text)}</text>',
                 )
                 .join();
-        return '<g data-device="${_xml(device.id)}" stroke="#26374d" stroke-width="${SymbolDefinition.strokeWidth}" fill="none">'
+        return '<g data-device="${_xml(device.id)}" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" fill="none">'
             '${terminal.arms.map((a) => '<line x1="${_n(a.start.x)}" y1="${_n(a.start.y)}" x2="${_n(a.end.x)}" y2="${_n(a.end.y)}"/>').join()}'
             '<circle cx="${_n(terminal.center.x)}" cy="${_n(terminal.center.y)}" r="${_n(terminal.radius)}" fill="#ffffff"/>'
             '</g>$texts'
-            '${_deviceReferencesSvg(layout, device, links: links)}';
+            '${_deviceReferencesSvg(layout, device)}';
       case BuiltinSymbolSpec():
         buffer.write(
           _graphicsSvg(
             orientSymbol(resolver.builtinGraphics(device), device.transform),
+            _symbol,
           ),
         );
       case PortBlockSpec(:final width, :final height):
@@ -488,7 +454,7 @@ class ProjectExportService {
     for (final p
         in resolver.ports(device).map((port) => port.geometry.point).toSet()) {
       buffer.writeln(
-        '<circle cx="${_n(p.x)}" cy="${_n(p.y)}" r="2.4" fill="#ffffff" stroke="#26374d" stroke-width="1"/>',
+        '<circle cx="${_n(p.x)}" cy="${_n(p.y)}" r="2.4" fill="#ffffff" stroke="$_symbol" stroke-width="${_width(1)}"/>',
       );
     }
     for (final label in labels) {
@@ -496,7 +462,7 @@ class ProjectExportService {
       final lines = label.text.split('\n');
       for (var i = 0; i < lines.length; i++) {
         buffer.writeln(
-          '<text x="${_n(r.left)}" y="${_n(label.baselines[i])}" font-size="9" fill="#26374d">${_xml(lines[i])}</text>',
+          '<text x="${_n(r.left)}" y="${_n(label.baselines[i])}" font-size="9" fill="$_symbol">${_xml(lines[i])}</text>',
         );
       }
     }
@@ -511,18 +477,14 @@ class ProjectExportService {
     );
     for (var i = 0; i < lines.length; i++) {
       buffer.writeln(
-        '<text x="${_n(labelX)}" y="${_n(labelY + 11 + i * 13)}" font-size="9" fill="#526276">${_xml(lines[i])}</text>',
+        '<text x="${_n(labelX)}" y="${_n(labelY + 11 + i * 13)}" font-size="9" fill="$_muted">${_xml(lines[i])}</text>',
       );
     }
-    buffer.write(_deviceReferencesSvg(layout, device, links: links));
+    buffer.write(_deviceReferencesSvg(layout, device));
     return buffer.toString();
   }
 
-  String _deviceReferencesSvg(
-    SchematicLayout layout,
-    Device device, {
-    _PdfPageLinks? links,
-  }) {
+  String _deviceReferencesSvg(SchematicLayout layout, Device device) {
     final buffer = StringBuffer();
     for (final reference
         in layout.references[device.id] ?? const <DeviceCrossReference>[]) {
@@ -542,16 +504,15 @@ class ProjectExportService {
 
   String _continuationSvg(
     ContinuationMarker marker,
-    ContinuationCrossReference annotation, {
-    _PdfPageLinks? links,
-  }) {
+    ContinuationCrossReference annotation,
+  ) {
     final origin = marker.symbolOrigin;
     final buffer =
         StringBuffer()
           ..writeln(
-            '<g transform="translate(${_n(origin.x)} ${_n(origin.y)}) rotate(${_n(marker.rotation)})" fill="none" stroke="#26374d" stroke-linecap="round" stroke-linejoin="round" stroke-width="${SymbolDefinition.strokeWidth}">',
+            '<g transform="translate(${_n(origin.x)} ${_n(origin.y)}) rotate(${_n(marker.rotation)})" fill="none" stroke="$_symbol" stroke-linecap="round" stroke-linejoin="round" stroke-width="${_width(SymbolDefinition.strokeWidth)}">',
           )
-          ..writeln(symbolSvg(marker.definition.kind))
+          ..writeln(_graphicsSvg(marker.definition.graphics, _symbol))
           ..writeln('</g>');
     for (final run in annotation.names.followedBy(annotation.references)) {
       final id = run.target?.marker.id;
@@ -565,12 +526,7 @@ class ProjectExportService {
     return buffer.toString();
   }
 
-  String _mountingSvg(
-    ProjectResolver resolver,
-    Sheet sheet, {
-    _TextMeasure Function(String, bool, double)? measureText,
-    _PdfPageLinks? links,
-  }) {
+  String _mountingSvg(ProjectResolver resolver, Sheet sheet) {
     final view = sheet.mountingView!;
     final layout = resolver.layouts[view.layoutId]!;
     final transform = MountingTransform(sheet, view);
@@ -585,7 +541,7 @@ class ProjectExportService {
           )
           ..writeln('<g clip-path="url(#$clipId)">')
           ..writeln(
-            '<rect data-surface="${_xml(layout.id)}" x="${_n(origin.x)}" y="${_n(origin.y)}" width="${_n(layout.widthMm * scale)}" height="${_n(layout.heightMm * scale)}" fill="none" stroke="#6b7c91" stroke-width="1.2"/>',
+            '<rect data-surface="${_xml(layout.id)}" x="${_n(origin.x)}" y="${_n(origin.y)}" width="${_n(layout.widthMm * scale)}" height="${_n(layout.heightMm * scale)}" fill="none" stroke="${resources.ink('#6b7c91')}" stroke-width="${_width(1.2)}"/>',
           );
     for (final placement in layout.placements) {
       final component = resolver.components[placement.componentId]!;
@@ -599,7 +555,7 @@ class ProjectExportService {
       final width = size.width! * scale, height = size.height! * scale;
       buffer.writeln(
         '<g data-placement="${_xml(placement.id)}" transform="translate(${_n(center.x)} ${_n(center.y)}) rotate(${_n(placement.rotation)})">'
-        '<rect x="${_n(-width / 2)}" y="${_n(-height / 2)}" width="${_n(width)}" height="${_n(height)}" fill="#edf1f5" stroke="#26374d" stroke-width="1.2"/></g>',
+        '<rect x="${_n(-width / 2)}" y="${_n(-height / 2)}" width="${_n(width)}" height="${_n(height)}" fill="${resources.fill('#edf1f5', background: true)}" stroke="$_symbol" stroke-width="${_width(1.2)}"/></g>',
       );
       if (view.showComponentDimensions) {
         final bounds = resolver.mountingBounds(placement)!;
@@ -607,7 +563,7 @@ class ProjectExportService {
           Vec2(placement.centerMm.x, bounds.y + bounds.height),
         );
         buffer.writeln(
-          '<text x="${_n(bottom.x)}" y="${_n(bottom.y + 12)}" text-anchor="middle" font-size="9" fill="#526276">${localDecimal(_n(size.width!), resolver.project.documentLanguage)} × ${localDecimal(_n(size.height!), resolver.project.documentLanguage)} mm</text>',
+          '<text x="${_n(bottom.x)}" y="${_n(bottom.y + 12)}" text-anchor="middle" font-size="9" fill="$_muted">${localDecimal(_n(size.width!), resolver.project.documentLanguage)} × ${localDecimal(_n(size.height!), resolver.project.documentLanguage)} mm</text>',
         );
       }
     }
@@ -615,7 +571,7 @@ class ProjectExportService {
     for (final a in annotations) {
       if (a.leaderStart case final start?) {
         buffer.writeln(
-          '<path d="M ${_n(start.dx)} ${_n(start.dy)} L ${_n(a.leaderEnd!.dx)} ${_n(a.leaderEnd!.dy)}" fill="none" stroke="#526276" stroke-width="0.7"/>',
+          '<path d="M ${_n(start.dx)} ${_n(start.dy)} L ${_n(a.leaderEnd!.dx)} ${_n(a.leaderEnd!.dy)}" fill="none" stroke="$_muted" stroke-width="${_width(0.7)}"/>',
         );
       }
     }
@@ -672,43 +628,34 @@ class ProjectExportService {
     return buffer.toString();
   }
 
-  String csv(EcadProject project, {required String sheetId}) {
-    final sheet = project.sheetById(sheetId);
-    if (sheet == null) {
-      throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
+  String _reportSvg(ReportPage page, String frame) {
+    final buffer = StringBuffer(frame);
+    for (final box in page.boxes) {
+      buffer.writeln(
+        '<rect x="${_n(box.rect.left)}" y="${_n(box.rect.top)}" width="${_n(box.rect.width)}" height="${_n(box.rect.height)}" fill="${box.fill == null ? 'none' : resources.fill(_color(box.fill!), background: true)}" stroke="${resources.ink(_color(reportGrid))}" stroke-width="${_n(math.max(.18, resources.options.minimumWidthMm))}"/>',
+      );
     }
-    final data = buildReport(project, sheet, forCsv: true);
-    String cell(String value) {
-      final text =
-          RegExp(r'^[=+@\-\t\r\n]').hasMatch(value) ? "'$value" : value;
-      return '"${text.replaceAll('"', '""')}"';
+    for (final text in page.texts) {
+      buffer.writeln(
+        '<text x="${_n(text.x)}" y="${_n(text.baseline)}" font-family="Noto Sans" font-size="${_n(text.fontSize)}" font-weight="${text.bold ? '600' : '400'}" fill="${resources.ink(_color(text.color))}">${_xml(text.text)}</text>',
+      );
     }
-
-    String row(List<String> cells) => cells.map(cell).join(',');
-    return '${[row(data.columns), ...data.rows.map((r) => row(r.cells))].join('\r\n')}\r\n';
+    return buffer.toString();
   }
 
-  Future<String?> saveCsv(EcadProject project, {required String sheetId}) =>
-      _persistence.saveBytes(
-        Uint8List.fromList(
-          utf8.encode('\ufeff${csv(project, sheetId: sheetId)}'),
-        ),
-        fileName: translations(
-          project.documentLanguage,
-        ).bomFile(ProjectPersistence.safeFileName(project.name)),
-        mimeType: 'text/csv',
-        extension: 'csv',
-      );
+  static String _color(Color color) =>
+      '#${color.toARGB32().toRadixString(16).substring(2)}';
 
-  String _graphicSvg(
-    DrawingElement element, {
-    _TextMeasure Function(String, bool, double)? measureText,
-    Map<String, String> pdfImages = const {},
-    bool pdf = false,
-  }) {
+  String _graphicSvg(DrawingElement element, {bool decoration = false}) {
+    final opacity =
+        resources.monochrome &&
+                element.opacity > 0 &&
+                element.kind != DrawingKind.image
+            ? 1.0
+            : element.opacity;
     final buffer =
         StringBuffer()..writeln(
-          '<g transform="translate(${_n(element.position.x)} ${_n(element.position.y)}) rotate(${_n(element.rotation)})" opacity="${_n(element.opacity)}">',
+          '<g transform="translate(${_n(element.position.x)} ${_n(element.position.y)}) rotate(${_n(element.rotation)})" opacity="${_n(opacity)}">',
         );
     final appearance = element.presentation;
     switch (element.kind) {
@@ -724,9 +671,17 @@ class ProjectExportService {
               return '$command${segment.points.map((point) => '${_n(point.x)} ${_n(point.y)}').join(' ')}';
             })
             .join(' ');
+        final fill = switch (element.fill) {
+          null => 'none',
+          final colour when decoration => resources.ink(colour),
+          final colour => resources.fill(
+            colour,
+            outlined: element.stroke != null,
+          ),
+        };
         buffer.writeln(
-          '<path d="$path" fill="${element.fill ?? 'none'}" '
-          'stroke="${element.stroke ?? 'none'}" ${_strokeWidth(element.strokeWidth, pdf: pdf)} '
+          '<path d="$path" fill="$fill" '
+          'stroke="${element.stroke == null ? 'none' : resources.ink(element.stroke!)}" ${_strokeWidth(math.max(element.strokeWidth, _minimum), pdf: layers != null)} '
           'stroke-linecap="${['butt', 'round', 'square'][element.lineCap]}" '
           'stroke-linejoin="${['miter', 'round', 'bevel'][element.lineJoin]}" '
           'fill-rule="${element.evenOdd ? 'evenodd' : 'nonzero'}"'
@@ -749,8 +704,7 @@ class ProjectExportService {
             '<g transform="scale(${_n(element.width / naturalWidth)} ${_n(element.height / (lineHeight * lines.length))})">',
           );
           for (var i = 0; i < lines.length; i++) {
-            // The PDF SVG parser trims whitespace. Represent its advance with
-            // x explicitly so significant indentation survives both exports.
+            // Explicit indentation survives whitespace trimming by the PDF parser.
             final leading = RegExp(r'^\s*').stringMatch(lines[i]) ?? '';
             final content = lines[i].trim();
             if (content.isEmpty) continue;
@@ -761,7 +715,7 @@ class ProjectExportService {
             buffer.writeln(
               '<text x="${_n(advance)}" y="${_n(measurements[i].ascent + i * lineHeight)}" '
               'font-family="Noto Sans" font-size="${_n(element.fontSize)}" '
-              'font-weight="${element.bold ? '600' : '400'}" fill="${element.fill ?? element.stroke ?? '#000000'}" '
+              'font-weight="${element.bold ? '600' : '400'}" fill="${resources.ink(element.fill ?? element.stroke ?? '#000000')}" '
               'textLength="${_n(contentWidth)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve">${_xml(content)}</text>',
             );
           }
@@ -770,12 +724,12 @@ class ProjectExportService {
       case DrawingKind.image:
         buffer.writeln(
           '<image x="0" y="0" width="${_n(element.width)}" height="${_n(element.height)}" '
-          'preserveAspectRatio="none" href="data:image/png;base64,${pdfImages[element.imageData] ?? element.imageData}"/>',
+          'preserveAspectRatio="none" href="data:image/png;base64,${resources.svgImage(element.imageData)}"/>',
         );
     }
     buffer.writeln('</g>');
     for (final part in appearance.decorations) {
-      buffer.write(_graphicSvg(part, measureText: measureText, pdf: pdf));
+      buffer.write(_graphicSvg(part, decoration: true));
     }
     return buffer.toString();
   }
@@ -803,10 +757,7 @@ class ProjectExportService {
     return result;
   }
 
-  static String symbolSvg(DeviceKind kind) =>
-      _graphicsSvg(definitionFor(kind).graphics);
-
-  static String _graphicsSvg(List<SymbolPrimitive> graphics) {
+  static String _graphicsSvg(List<SymbolPrimitive> graphics, String ink) {
     final buffer = StringBuffer();
     for (final shape in graphics) {
       switch (shape) {
@@ -816,10 +767,10 @@ class ProjectExportService {
             buffer.write(' L${_n(p.x)} ${_n(p.y)}');
           }
           if (closed) buffer.write(' Z');
-          buffer.write('"${filled ? ' fill="#26374d"' : ''}/>');
+          buffer.write('"${filled ? ' fill="$ink"' : ''}/>');
         case SymbolCircle(:final center, :final radius, :final filled):
           buffer.write(
-            '<circle cx="${_n(center.x)}" cy="${_n(center.y)}" r="${_n(radius)}"${filled ? ' fill="#26374d"' : ''}/>',
+            '<circle cx="${_n(center.x)}" cy="${_n(center.y)}" r="${_n(radius)}"${filled ? ' fill="$ink"' : ''}/>',
           );
         case SymbolText(
           :final position,
@@ -828,30 +779,34 @@ class ProjectExportService {
           :final centered,
         ):
           buffer.write(
-            '<text x="${_n(position.x)}" y="${_n(shape.baseline)}" text-anchor="${centered ? 'middle' : 'start'}" fill="#26374d" stroke="none" font-size="${_n(size)}">${_xml(text)}</text>',
+            '<text x="${_n(position.x)}" y="${_n(shape.baseline)}" text-anchor="${centered ? 'middle' : 'start'}" fill="$ink" stroke="none" font-size="${_n(size)}">${_xml(text)}</text>',
           );
       }
     }
     return buffer.toString();
   }
 
-  /// Width 0 is the thinnest visible line in PDF, which the PDF writer keeps.
-  /// SVG would not draw it, so standalone SVG uses one screen pixel instead.
+  // SVG drops zero-width paths while PDF draws them as hairlines.
   static String _strokeWidth(double width, {required bool pdf}) =>
       width == 0 && !pdf
           ? 'stroke-width="1" vector-effect="non-scaling-stroke"'
           : 'stroke-width="${_n(width)}"';
-
-  static String _n(num value) =>
-      value.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '');
-  static String _xml(String value) => value
-      .replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'), '')
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&apos;');
 }
+
+String _svgStart(double width, double height, {String unit = ''}) {
+  final w = _n(width), h = _n(height);
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="$w$unit" height="$h$unit" viewBox="0 0 $w $h">';
+}
+
+String _n(num value) =>
+    value.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '');
+String _xml(String value) => value
+    .replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'), '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;');
 
 class _TextMeasure {
   const _TextMeasure(this.width, this.lineHeight, this.ascent);

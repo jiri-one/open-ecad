@@ -62,8 +62,8 @@ The desktop converter uses MIT-licensed crates and the Apache-2.0 libraries
 requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
-Pin snapping, IEC library operations, continuation references, drawing and export test scenarios are
-adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
+Pin snapping, IEC library operations, continuation references, drawing and
+export test scenarios are adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
 the repository root.
@@ -138,6 +138,8 @@ the repository root.
 | `test/continuations_test.dart`, widget `test/continuation_editing_test.dart` | `openecraft/src/app/drawing_ui/steps/tests.rs` | Undoing placement and flow changes in one step |
 | Widget `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/interruption/tests.rs` | Text metrics, clearances, manual anchors, turns and individual target areas |
 | Widget `test/continuation_navigation_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` | Direct navigation from each part of a multiple reference |
+| Widget `test/export_print_test.dart` | `crates/openecraft-pdf/src/pdf/tests.rs` | Unicode bookmarks and text, compressed page streams, shared fonts, images and transparency masks, cubic paths and print colours |
+| Widget `test/export_print_test.dart` | `crates/openecraft-core/src/plotstyle/tests.rs`, `crates/openecraft-core/src/svg/tests.rs`, `crates/openecraft-analysis/tests/it/svg.rs` | Stroke weights, layer pens, preserved fills, grayscale and monochrome output, rotated bitmap bounds, paths, pin labels and plain text |
 | Widget `test/export_selection_test.dart` | `crates/openecraft-core/src/page_select/tests.rs` | Reversed and mixed ranges, duplicate and hyphenated numbers, structure paths, document codes and ambiguous selections |
 | Widget `test/project_export_navigation_test.dart` | `crates/openecraft-pdf/src/pdf/tests.rs` | Links and destinations limited to selected sheets in project order |
 | Widget `test/project_export_navigation_test.dart`, `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/tests.rs` | Placed and rotated text with matching link rectangles |

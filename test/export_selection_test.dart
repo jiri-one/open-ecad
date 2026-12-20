@@ -3,12 +3,17 @@
 // crates/openecraft-core/src/page_select/tests.rs. See THIRD_PARTY_NOTICES.md.
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/export_options.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/widgets/export_dialog.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'mirror_test.dart' show mountEditor;
+import 'tooltip_finder.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -103,11 +108,12 @@ void main() {
     ]);
     expect(svg, contains('height="594mm"'));
     expect(svg, contains('data-page="5" x="0" y="297"'));
-    for (final ids in [
-      <String>{},
-      {'a', 'missing'},
+    for (final options in [
+      const ExportOptions(sheetIds: {}),
+      const ExportOptions(sheetIds: {'a', 'missing'}),
+      const ExportOptions(minimumWidthMm: -1),
+      const ExportOptions(minimumWidthMm: double.infinity),
     ]) {
-      final options = ExportOptions(sheetIds: ids);
       expect(
         () => service.svg(project, options: options),
         throwsFormatException,
@@ -118,6 +124,42 @@ void main() {
       );
     }
   });
+
+  testWidgets(
+    'file menu and palette open the same dialog with format defaults',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final app = await mountEditor(tester, project);
+      app.setSheet('e');
+      await tester.pumpAndSettle();
+      final source = app.project;
+      await tester.tap(findTooltip(l10n.file));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.exportPdfLabel));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.exportAll), findsOneWidget);
+      await tester.tap(find.text(l10n.cancel));
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      final search = find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.hintText == l10n.searchCommands,
+      );
+      await tester.enterText(search, l10n.exportSvg);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.exportSvg).last);
+      await tester.pumpAndSettle();
+      expect(find.text('${l10n.exportActive} · 5'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(ExportDialog), findsNothing);
+      expect(app.ioBusy, isFalse);
+      expect(app.project, same(source));
+      expect(app.undoHistory, isEmpty);
+    },
+  );
 
   for (final language in ['cs', 'en']) {
     testWidgets('selection, errors and print settings ($language)', (
