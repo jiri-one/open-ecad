@@ -565,13 +565,16 @@ class _SplitExpectation {
     await tester.pump();
     await tester.tapAt(_screenPoint(tester, app, _upperWirePos));
     await tester.pump();
-    expect(app.selectedIds, isEmpty);
+    expect(app.selectedIds, {split ? firstWireId! : originalWireId});
+    expect(app.viewport.hitIds(_lowerWirePos), [
+      split ? secondWireId! : originalWireId,
+    ]);
 
     app.select({_sourceId});
     await tester.pump();
     await tester.tapAt(_screenPoint(tester, app, _insertPos));
     await tester.pump();
-    expect(app.selectedIds, split ? {placedDeviceId!} : isEmpty);
+    expect(app.selectedIds, {split ? placedDeviceId! : originalWireId});
     expect(
       find.descendant(
         of: find.byType(PropertiesPanel),
