@@ -447,6 +447,19 @@ class _Draft {
           );
         }
         wires.removeAll([command.wireId]);
+      case DeleteWiring():
+        final sheet = _sheet(command.sheetId);
+        for (final id in command.wireIds) {
+          _remove(sheet.wires, id);
+        }
+        for (final id in command.cornerIds) {
+          _remove(sheet.corners, id);
+          sheet.deleteAttached(id);
+        }
+        for (final id in command.markerIds) {
+          _remove(sheet.markers, id);
+          sheet.deleteAttached(id);
+        }
       case AddGraphics():
         final graphics = _sheet(command.sheetId).graphics;
         if (command.graphics.isEmpty ||

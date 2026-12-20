@@ -45,6 +45,7 @@
   "updateRequiresDistinctDrawingElementIds": "Update requires distinct drawing element IDs.",
   "moveRequiresABoundedNonemptySetOf": "Move requires a bounded nonempty set of drawing positions.",
   "deleteRequiresDistinctDrawingElementIds": "Delete requires distinct drawing element IDs.",
+  "invalidWiringSelection": "Select at least one wire, corner or continuation. Each ID must occur only once.",
   "unknownCommandType": "Unknown command type \"{type}\".",
   "@unknownCommandType": {
     "placeholders": {

@@ -114,6 +114,10 @@ void _checkNets(
     switch (command) {
       case DeleteWire():
         disconnected.add(command.wireId);
+      case DeleteWiring():
+        disconnected.addAll(command.wireIds);
+        deleted.addAll(command.cornerIds);
+        deleted.addAll(command.markerIds);
       case DeleteDevices():
         deleted.addAll(command.ids);
       case DeleteConnectionCorner():

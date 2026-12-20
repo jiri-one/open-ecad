@@ -402,6 +402,22 @@ sealed class EcadCommand {
       case 'deleteWire':
         fields({'sheetId', 'wireId'});
         return DeleteWire(sheetId(), jsonString(map, 'wireId', max: 128));
+      case 'deleteWiring':
+        fields({'sheetId', 'wireIds', 'cornerIds', 'markerIds'});
+        Set<String> readIds(String key, int limit) {
+          final values = jsonList(map, key, max: limit, optional: true);
+          final ids = {
+            for (final id in values) jsonString({'id': id}, 'id', max: 128),
+          };
+          if (ids.length != values.length) throw DeleteWiring._invalid;
+          return ids;
+        }
+        return DeleteWiring(
+          sheetId(),
+          wireIds: readIds('wireIds', ProjectLimits.maxWires),
+          cornerIds: readIds('cornerIds', ProjectLimits.maxDevices),
+          markerIds: readIds('markerIds', ProjectLimits.maxDevices),
+        );
       case 'addSheet':
         fields({'sheet'});
         return AddSheet(Sheet.fromJson(map['sheet']));
@@ -771,6 +787,41 @@ class DeleteWire extends EcadCommand {
     'type': 'deleteWire',
     'sheetId': sheetId,
     'wireId': wireId,
+  };
+}
+
+class DeleteWiring extends EcadCommand {
+  DeleteWiring(
+    this.sheetId, {
+    Set<String> wireIds = const {},
+    Set<String> cornerIds = const {},
+    Set<String> markerIds = const {},
+  }) : wireIds = Set.unmodifiable(wireIds),
+       cornerIds = Set.unmodifiable(cornerIds),
+       markerIds = Set.unmodifiable(markerIds) {
+    final count = wireIds.length + cornerIds.length + markerIds.length;
+    if (count == 0 ||
+        wireIds.length > ProjectLimits.maxWires ||
+        cornerIds.length > ProjectLimits.maxDevices ||
+        markerIds.length > ProjectLimits.maxDevices ||
+        {...wireIds, ...cornerIds, ...markerIds}.length != count) {
+      throw _invalid;
+    }
+  }
+  static const _invalid = EcadException(
+    Msg.invalidWiringSelection,
+    code: 'invalid_command',
+  );
+  final String sheetId;
+  final Set<String> wireIds, cornerIds, markerIds;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'deleteWiring',
+    'sheetId': sheetId,
+    if (wireIds.isNotEmpty) 'wireIds': wireIds.toList(),
+    if (cornerIds.isNotEmpty) 'cornerIds': cornerIds.toList(),
+    if (markerIds.isNotEmpty) 'markerIds': markerIds.toList(),
   };
 }
 

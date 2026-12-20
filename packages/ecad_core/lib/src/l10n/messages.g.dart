@@ -51,6 +51,7 @@ abstract final class Msg {
   static const deleteRequiresDistinctDrawingElementIds = CoreText._(
     'deleteRequiresDistinctDrawingElementIds',
   );
+  static const invalidWiringSelection = CoreText._('invalidWiringSelection');
   static CoreText unknownCommandType(String type) =>
       CoreText._('unknownCommandType', {'type': type});
   static const commandBatchMustContain11000Commands = CoreText._(
@@ -939,6 +940,8 @@ const _messages = {
         "Pro přesun zadejte polohy grafických prvků v povoleném rozsahu.",
     'deleteRequiresDistinctDrawingElementIds':
         "ID odstraňovaných grafických prvků musí být různá.",
+    'invalidWiringSelection':
+        "Vyberte alespoň jeden vodič, roh nebo pokračování. Každé ID smí být ve výběru jen jednou.",
     'unknownCommandType': "Neznámý typ příkazu „{type}“.",
     'commandBatchMustContain11000Commands':
         "Dávka musí obsahovat 1 až 1 000 příkazů.",
@@ -1521,6 +1524,8 @@ const _messages = {
         "Move requires a bounded nonempty set of drawing positions.",
     'deleteRequiresDistinctDrawingElementIds':
         "Delete requires distinct drawing element IDs.",
+    'invalidWiringSelection':
+        "Select at least one wire, corner or continuation. Each ID must occur only once.",
     'unknownCommandType': "Unknown command type \"{type}\".",
     'commandBatchMustContain11000Commands':
         "Command batch must contain 1–1000 commands.",
