@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
 import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:http/http.dart' as http;
@@ -129,6 +131,37 @@ class AssistantService {
       '',
     );
     final normalized = _normalize(request);
+    final read = RegExp(
+      r'^(read|cti|findings|zavady|connections|spoje|references|odkazy)(?:\s+|$)',
+    ).firstMatch(normalized);
+    if (read != null) {
+      try {
+        return AssistantProposal(
+          commands: const [],
+          baseRevision: project.revision,
+          renderMessage: _read(
+            read[1]!,
+            request.substring(read.end),
+            project,
+            selectedDeviceIds,
+          ),
+        );
+      } on LocalizedFormatException catch (error) {
+        return _localError(
+          project,
+          () => error.message,
+          code: 'invalid_schema',
+        );
+      } on FormatException {
+        return _localError(
+          project,
+          Msg.invalidJson.render,
+          code: 'invalid_json',
+        );
+      } on EcadException catch (error) {
+        return _localError(project, error.text.render, code: error.code);
+      }
+    }
     final actions = <Map<String, Object?>>[];
     // Removing accents from a designation can select a different terminal.
     final connection = RegExp(
@@ -249,6 +282,99 @@ class AssistantService {
       selectedDeviceIds: selectedDeviceIds,
       insertionPoint: insertionPoint,
     );
+  }
+
+  static LocalizedText _read(
+    String command,
+    String argument,
+    EcadProject project,
+    Set<String> selected,
+  ) {
+    if ((command == 'read' || command == 'cti') && argument.isNotEmpty) {
+      final separator = argument.indexOf(RegExp(r'\s'));
+      final name = separator < 0 ? argument : argument.substring(0, separator);
+      final args =
+          separator < 0
+              ? const <String, Object>{}
+              : jsonDecode(argument.substring(separator));
+      final data = jsonEncode(ProjectReadTools(project).call(name, args));
+      return () => data;
+    }
+
+    const limit = 6;
+    final lines = <LocalizedText>[];
+    final String tool;
+    final args = <String, Object>{};
+    final int? next;
+    if ((command == 'findings' || command == 'zavady') && argument.isEmpty) {
+      tool = 'list_findings';
+      final page = ProjectQueries(
+        project,
+      ).findings(window: const QueryWindow(limit: limit));
+      next = page.nextOffset;
+      final resolver = ProjectResolver(project);
+      for (final item in page.items) {
+        final component = resolver.components[item.componentId];
+        final designation =
+            component == null ? '' : resolver.fullDesignation(component);
+        final sheet = resolver.sheets[item.sheetId];
+        final subject = [
+          if (sheet != null) fullPageDesignation(sheet),
+          if (component != null)
+            designation.isEmpty ? component.id : designation,
+          ...[
+            item.wireId,
+            item.key.markerId,
+            item.key.articleId,
+            item.key.graphicId,
+            item.key.layoutId,
+            item.key.relatedId,
+          ].nonNulls,
+          item.key.code,
+        ].where((s) => s.isNotEmpty).join(' · ');
+        final text = item.text;
+        lines.add(() => '$subject — ${text.render()}');
+      }
+    } else {
+      if ((command == 'connections' || command == 'spoje') &&
+          argument.isNotEmpty) {
+        tool = 'get_net';
+        args['designation'] = argument;
+      } else if ((command == 'references' || command == 'odkazy') &&
+          argument.isEmpty) {
+        if (selected.length != 1) {
+          throw LocalizedFormatException(() => l10n.selectOneForReferences);
+        }
+        tool = 'list_cross_references';
+        args['deviceId'] = selected.single;
+      } else {
+        throw LocalizedFormatException(() => l10n.readCommandUsage);
+      }
+      final data = ProjectReadTools(
+        project,
+      ).call(tool, {...args, 'limit': limit});
+      next = data['nextOffset'] as int?;
+      for (final item in data['items'] as List<Map<String, Object?>>) {
+        final page = fullPageDesignation(
+          project.sheetById(item['sheetId'] as String)!,
+        );
+        final subject =
+            item['designation'] ??
+            item['deviceId'] ??
+            jsonEncode(item['endpoint']);
+        lines.add(() => '${l10n.sheetAddress(page)} · $subject');
+      }
+    }
+    if (lines.isEmpty) return () => l10n.noQueryResults;
+    if (next != null) {
+      final params = jsonEncode({
+        ...args,
+        'offset': next,
+        'baseRevision': project.revision,
+      });
+      lines.add(() => '${l10n.nextPage} · read $tool $params');
+    }
+    return () => lines.map((render) => render()).join('\n');
   }
 
   Future<AssistantProposal> proposeWithOllama(

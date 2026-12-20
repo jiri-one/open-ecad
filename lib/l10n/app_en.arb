@@ -753,7 +753,10 @@
   },
   "assistantCommand": "Assistant command",
   "noProposalAvailable": "No proposal available",
-  "theLocalParserDoesNotRecogniseThis": "The local parser does not recognise this command. Try “Add breaker QF2”, “Create motor branch”, “Duplicate selection 3x”, “Rename selection to KM2”, “Delete selection” or “Validate project”. Free-form requests require a connected Ollama model.",
+  "theLocalParserDoesNotRecogniseThis": "The local parser does not recognise this command. Try “Findings”, “Connections -K1:A1”, “References”, “Add breaker QF2”, “Create motor branch”, “Duplicate selection 3x”, “Rename selection to KM2”, “Delete selection” or “Validate project”. Free-form requests require a connected Ollama model.",
+  "selectOneForReferences": "Select one device to list its cross-references.",
+  "readCommandUsage": "Try “Findings”, “Connections -K1:A1”, “References” or “Read list_components”.",
+  "noQueryResults": "No matching items.",
   "couldNotGenerateAUniqueDesignation": "Could not generate a unique designation.",
   "insertIntoWireAt": "Insert {value} into wire {target} – {target2} at ({x}, {y}).",
   "@insertIntoWireAt": {
