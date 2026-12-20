@@ -80,7 +80,7 @@ Future<void> _mount(
             onMoveSelection: movedSelection,
             onCreateGraphic: graphicCreated,
             onPlaceDevice: placed ?? (_, _) {},
-            onConnect: connected ?? (_, _) {},
+            onConnect: (a, b, _) => connected?.call(a, b),
             onDeleteWire: deleted ?? (_) {},
           );
         },

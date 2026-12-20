@@ -290,7 +290,7 @@ void main() {
                       () => engine.execute([MoveDevices('sheet', positions)]),
                     ),
                 onPlaceDevice: (_, _) {},
-                onConnect: (_, _) {},
+                onConnect: (_, _, _) {},
                 onDeleteWire: (_) {},
               ),
         ),

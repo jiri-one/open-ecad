@@ -715,16 +715,13 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  void connect(WireEndpoint from, WireEndpoint to) {
-    if (sheet.wires.any(
-      (w) => (w.from == from && w.to == to) || (w.from == to && w.to == from),
-    )) {
-      status = 'Tyto body již spojuje vodič';
-      notifyListeners();
-      return;
-    }
+  void connect(
+    WireEndpoint from,
+    WireEndpoint to, [
+    List<Vec2> via = const [],
+  ]) {
     execute([
-      AddWire(activeSheetId, Wire(id: newId('wire'), from: from, to: to)),
+      Connect(activeSheetId, from: from, to: to, via: via),
     ], 'Připojen vodič');
   }
 

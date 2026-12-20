@@ -47,7 +47,7 @@ void main() {
           onSelectionChanged: (_) {},
           onMoveDevices: (_) {},
           onPlaceDevice: (_, _) {},
-          onConnect: (_, _) {},
+          onConnect: (_, _, _) {},
           onDeleteWire: (_) {},
         ),
       ),

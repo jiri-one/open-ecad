@@ -180,7 +180,7 @@ Future<_Harness> _mount(
                       onSelectionChanged: (_) {},
                       onMoveDevices: (_) {},
                       onPlaceDevice: (_, _) {},
-                      onConnect: (_, _) {},
+                      onConnect: (_, _, _) {},
                       onDeleteWire: (_) {},
                     ),
                     _Canvas.mounting => MountingCanvas(app: app),

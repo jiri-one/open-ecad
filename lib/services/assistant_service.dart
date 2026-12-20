@@ -22,6 +22,7 @@ class AssistantProposal {
     this.action = AssistantAction.none,
     this.source = AssistantSource.localParser,
     this.supported = true,
+    this.code,
   });
 
   final String label;
@@ -31,6 +32,7 @@ class AssistantProposal {
   final AssistantAction action;
   final AssistantSource source;
   final bool supported;
+  final String? code;
 
   bool get canApply => supported && commands.isNotEmpty;
 
@@ -71,7 +73,16 @@ class AssistantService {
       prompt.trim(),
     ).replaceFirst(RegExp(r'^(?:prosim|please)\s+'), '');
     final actions = <Map<String, Object?>>[];
-    if (RegExp(
+    final connection = RegExp(
+      r'^(?:propoj|spoj|connect)\s+(\S+:\S+)\s+(?:(?:a|s|to|->)\s+)?(\S+:\S+)$',
+    ).firstMatch(normalized);
+    if (connection != null) {
+      actions.add({
+        'op': 'connect',
+        'from': connection[1],
+        'to': connection[2],
+      });
+    } else if (RegExp(
       r'^(?:undo|zpet|vrat (?:posledni )?zmenu)[.!]?$',
     ).hasMatch(normalized)) {
       actions.add({'op': 'undo'});
@@ -237,6 +248,20 @@ class AssistantService {
         }
         final op = _string(raw, 'op', maxLength: 40);
         switch (op) {
+          case 'connect':
+            _fields(raw, {'op', 'from', 'to', 'via'});
+            final via = raw.containsKey('via') ? raw['via'] : const [];
+            if (via is! List || via.length > ProjectLimits.maxWaypoints) {
+              throw const FormatException(
+                'Lomové body zadejte jako seznam bodů x, y.',
+              );
+            }
+            builder.connect(
+              _string(raw, 'from', maxLength: 512),
+              _string(raw, 'to', maxLength: 512),
+              [for (final point in via) _point(point)],
+            );
+            labels.add('Propojit vývody');
           case 'insert_device':
             _fields(raw, {
               'op',
@@ -337,10 +362,10 @@ class AssistantService {
         label:
             label ??
             (labels.isEmpty ? 'Příkaz asistenta' : labels.toSet().join(' + ')),
-        message:
-            message == null || message.trim().isEmpty
-                ? defaultMessage
-                : message,
+        message: [
+          message == null || message.trim().isEmpty ? defaultMessage : message,
+          ...builder.netChanges,
+        ].join('\n'),
         commands: List.unmodifiable(builder.commands),
         baseRevision: project.revision,
         action: action,
@@ -349,7 +374,12 @@ class AssistantService {
       proposal.preview(project);
       return proposal;
     } on Object catch (error) {
-      return _unsupported(project, _errorText(error), source: source);
+      return _unsupported(
+        project,
+        _errorText(error),
+        source: source,
+        code: error is EcadException ? error.code : null,
+      );
     }
   }
 
@@ -357,7 +387,9 @@ class AssistantService {
     EcadProject project,
     String message, {
     AssistantSource source = AssistantSource.localParser,
+    String? code,
   }) => AssistantProposal(
+    code: code,
     label: 'Návrh není k dispozici',
     message: message,
     commands: const [],
@@ -503,6 +535,14 @@ class AssistantService {
     return _string(value, key, maxLength: maxLength);
   }
 
+  static Vec2 _point(Object? value) {
+    if (value is! Map<String, dynamic>) {
+      throw const FormatException('U každého lomového bodu uveďte x a y.');
+    }
+    _fields(value, {'x', 'y'});
+    return Vec2(_coordinate(value['x']), _coordinate(value['y']));
+  }
+
   static double _coordinate(Object? value) {
     if (value is! num || !value.isFinite || value.abs() > 10000) {
       throw const FormatException(
@@ -596,6 +636,7 @@ class _CommandBuilder {
       link.label.trim().toLowerCase(): link,
   };
   final List<EcadCommand> commands = [];
+  final netChanges = <String>[];
 
   static String _designationKey(String label) =>
       label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
@@ -772,6 +813,87 @@ class _CommandBuilder {
     commands.add(AddComponent(component));
     _reservedDesignations.add(_designationKey(component.designation ?? ''));
     return seed.device;
+  }
+
+  void connect(String from, String to, List<Vec2> via) {
+    final current = _snapshot;
+    final resolver = ProjectResolver(current);
+    final a = _endpoint(resolver, from);
+    final b = _endpoint(resolver, to);
+    final index = ConnectivityIndex.build(current);
+    final first = index.portNodes[a]!, second = index.portNodes[b]!;
+    String describe(ElectricalNode node) {
+      final names = <String>{};
+      for (final member in index.net(node)) {
+        if (member.linkId case final id?) {
+          names.add(current.continuationLinkById(id)!.label);
+        } else if (member.componentId case final id?) {
+          final component = resolver.components[id]!;
+          final terminal =
+              component.electrical!.terminalById(member.terminalId!)!;
+          names.add(
+            '${resolver.fullDesignation(component)}:${terminal.designation}',
+          );
+        } else {
+          names.add('roh ${member.cornerId}');
+        }
+        if (names.length == 6) break;
+      }
+      return names.length > 5
+          ? '${names.take(5).join(', ')}, …'
+          : names.join(', ');
+    }
+
+    netChanges.add(
+      index.connected(first, second)
+          ? 'Oba vývody už patří do sítě ${describe(first)}.'
+          : 'Spojí se sítě [${describe(first)}] a [${describe(second)}].',
+    );
+    final command = Connect(sheet.id, from: a, to: b, via: via);
+    commands.add(command);
+    wires.add(command.wire);
+  }
+
+  WireEndpoint _endpoint(ProjectResolver resolver, String text) {
+    final key = _designationKey(text);
+    final matches = <WireEndpoint>{};
+    for (final device in devices) {
+      if (device.mode != OccurrenceMode.wiring) continue;
+      final component = resolver.components[device.componentId]!;
+      final names = {
+        resolver.fullDesignation(component),
+        resolver.relativeDesignation(component, sheet.structure),
+      };
+      for (final port in resolver.ports(device)) {
+        if (names.any(
+          (name) => [
+            port.label,
+            port.ref.portId,
+          ].any((pin) => _designationKey('$name:$pin') == key),
+        )) {
+          matches.add(port.ref);
+        }
+      }
+    }
+    for (final marker in resolver.sheets[sheet.id]!.continuations) {
+      final link = resolver.project.continuationLinkById(marker.linkId)!;
+      if (_designationKey(link.label) == key) {
+        matches.add(ContinuationRef(markerId: marker.id));
+      }
+    }
+    if (matches.isEmpty) {
+      throw EcadException(
+        'Vývod „$text“ na listu neexistuje.',
+        code: 'invalid_port',
+      );
+    }
+    if (matches.length != 1) {
+      throw EcadException(
+        'Vývod „$text“ není jednoznačný. Upřesněte označení a vývod.',
+        code: 'ambiguous_port',
+      );
+    }
+    return matches.single;
   }
 
   void motorBranch(String rating) {

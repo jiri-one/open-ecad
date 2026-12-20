@@ -113,7 +113,7 @@ class SchematicLayout {
       occupied.insert(area, area);
     }
     for (final wire in resolver.wires(sheet)) {
-      final path = WireRouter.path(wire, devices, markers, corners);
+      final path = resolver.wirePath(sheet, wire);
       routes[wire] = path;
       for (final area in strokeAreas(path)) {
         occupied.insert(area, area);

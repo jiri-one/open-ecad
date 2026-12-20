@@ -331,7 +331,8 @@ class SchematicCanvas extends StatefulWidget {
   final ValueChanged<Vec2>? onPlaceContinuation;
   final void Function(DeviceKind kind, Vec2 position) onPlaceDevice;
   final ValueChanged<String>? onPlacementError;
-  final void Function(WireEndpoint from, WireEndpoint to) onConnect;
+  final void Function(WireEndpoint from, WireEndpoint to, List<Vec2> via)
+  onConnect;
   final ValueChanged<String> onDeleteWire;
 
   static const Size pageSize = Size(1100, 780);
@@ -368,6 +369,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
   Map<String, Vec2> _moveOrigin = {};
   Map<String, Vec2> _previewPositions = {};
   WireEndpoint? _wireStart;
+  List<Vec2> _via = const [];
   WireEndpoint? _hoverPort;
   String? _hoverDevice;
   String? _selectedWire;
@@ -495,12 +497,6 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
       }
       if (_selectedWire != null && !_scene.wires.containsKey(_selectedWire)) {
         _selectedWire = null;
-      }
-      if (_wireStart != null &&
-          !_scene.devices.containsKey(_wireStart!.ownerId) &&
-          !_scene.markers.containsKey(_wireStart!.ownerId) &&
-          !_scene.corners.containsKey(_wireStart!.ownerId)) {
-        _wireStart = null;
       }
     }
     if (oldWidget.mode != widget.mode ||
@@ -779,6 +775,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     _moveOrigin = {};
     _drawingPreview = null;
     _wireStart = null;
+    _via = const [];
     _hoverPort = null;
     _baseSelection = {};
     _downLocal = null;
@@ -1023,7 +1020,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
     if (!widget.readOnly && widget.mode == CanvasMode.wire) {
       final hits = _portsAt(world);
       if (hits.length > 1 || (hits.isEmpty && _wiresAt(world).length > 1)) {
-        setState(() => _wireStart = null);
+        setState(_cancelGesture);
         widget.onPlacementError?.call(
           hits.isEmpty
               ? 'V tomto bodě je více vodičů. Vyberte vývod.'
@@ -1032,15 +1029,33 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
         return;
       }
       final port = hits.singleOrNull;
-      if (port == null) return;
-      setState(() {
-        if (_wireStart == null) {
-          _wireStart = port;
-        } else if (!_samePort(_wireStart, port)) {
-          widget.onConnect(_wireStart!, port);
-          _wireStart = null;
+      if (port == null) {
+        if (_wireStart == null) return;
+        if (_via.length >= ProjectLimits.maxWaypoints) {
+          widget.onPlacementError?.call(
+            'Vodič může mít nejvýše ${ProjectLimits.maxWaypoints} lomových bodů.',
+          );
+          return;
         }
-      });
+        final point = _snap(world);
+        setState(() {
+          _hoverPort = null;
+          _pointerWorld = _offset(point);
+          if (_via.lastOrNull != point) _via = [..._via, point];
+        });
+      } else if (_wireStart == null) {
+        setState(() {
+          _wireStart = port;
+          _pointerWorld = world;
+          _hoverPort = port;
+        });
+      } else if (!_samePort(_wireStart, port)) {
+        widget.onConnect(_wireStart!, port, _via);
+        setState(() {
+          _wireStart = null;
+          _via = const [];
+        });
+      }
       return;
     }
 
@@ -1666,6 +1681,7 @@ class _SchematicCanvasState extends State<SchematicCanvas> {
                                   ? widget.cornerOrientation
                                   : null,
                           wireStart: _wireStart,
+                          via: _via,
                           hoverPort: _hoverPort,
                           pointerWorld: _pointerWorld,
                           placingKind:
@@ -1987,6 +2003,7 @@ class _SchematicPainter extends CustomPainter {
     required this.previewPositions,
     required this.marquee,
     required this.wireStart,
+    this.via = const [],
     required this.hoverPort,
     required this.pointerWorld,
     required this.placingKind,
@@ -2011,6 +2028,7 @@ class _SchematicPainter extends CustomPainter {
   final Map<String, Vec2> previewPositions;
   final Rect? marquee;
   final WireEndpoint? wireStart;
+  final List<Vec2> via;
   final WireEndpoint? hoverPort;
   final Offset? pointerWorld;
   final DeviceKind? placingKind;
@@ -2156,7 +2174,9 @@ class _SchematicPainter extends CustomPainter {
           previewPositions.containsKey(wire.to.ownerId);
       final points =
           moved ? scene.route(wire, previewPositions) : scene.wirePoints[id]!;
-      _drawWire(canvas, points, id == selectedWire);
+      final conflict =
+          moved ? null : SheetRouting(scene.sheet).route(wire).conflict;
+      _drawWire(canvas, points, id == selectedWire, conflict: conflict);
     }
     if (previewPositions.isNotEmpty) {
       final previewSheet = scene.sheet.copyWith(
@@ -2225,8 +2245,15 @@ class _SchematicPainter extends CustomPainter {
                 : scene.terminal(hoverPort!, previewPositions)) ??
             WireTerminal(Vec2(pointerWorld!.dx, pointerWorld!.dy));
         final path = _pathFromPoints(
-          WireRouter.route(from, to).map(_offset).toList(),
+          WireRouter.route(from, to, via).map(_offset).toList(),
         );
+        for (final point in via) {
+          canvas.drawCircle(
+            _offset(point),
+            2.5 / zoom,
+            Paint()..color = palette.selection,
+          );
+        }
         _drawDashedPath(
           canvas,
           path,
@@ -2428,8 +2455,14 @@ class _SchematicPainter extends CustomPainter {
     );
   }
 
-  void _drawWire(Canvas canvas, List<Offset> points, bool selected) {
-    if (points.length < 2) return;
+  void _drawWire(
+    Canvas canvas,
+    List<Offset> points,
+    bool selected, {
+    Vec2? conflict,
+  }) {
+    const warning = Color(0xffc62828);
+    if (points.length < 2 && conflict == null) return;
     final path = _pathFromPoints(points);
     if (selected && !palette.highContrast) {
       canvas.drawPath(
@@ -2443,12 +2476,37 @@ class _SchematicPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = selected ? palette.selection : palette.wire
+        ..color =
+            conflict != null
+                ? warning
+                : selected
+                ? palette.selection
+                : palette.wire
         ..style = PaintingStyle.stroke
         ..strokeWidth = selected ? 2 : 1.35
         ..strokeCap = StrokeCap.square
         ..strokeJoin = StrokeJoin.miter,
     );
+    if (conflict != null) {
+      final center = _offset(conflict);
+      final outline =
+          Paint()
+            ..color = warning
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2;
+      canvas.drawCircle(center, 7, Paint()..color = const Color(0xffffffff));
+      canvas.drawCircle(center, 7, outline);
+      canvas.drawLine(
+        center + const Offset(0, -4),
+        center + const Offset(0, 1),
+        outline,
+      );
+      canvas.drawLine(
+        center + const Offset(0, 3),
+        center + const Offset(0, 4),
+        outline,
+      );
+    }
     if (selected) {
       for (final point in [points.first, points.last]) {
         canvas.drawCircle(point, 3 / zoom, Paint()..color = palette.selection);

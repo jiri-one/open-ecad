@@ -288,12 +288,23 @@ class ProjectExportService {
         '<polyline data-corner="${_xml(corner.id)}" points="${corner.path.map((p) => '${_n(p.x)},${_n(p.y)}').join(' ')}" fill="none" stroke="#26374d" stroke-width="1.8" stroke-linejoin="round"/>',
       );
     }
-    for (final points in layout.routes.values) {
-      if (points.length < 2) continue;
-      buffer.writeln(
-        '<polyline points="${points.map((point) => '${_n(point.x)},${_n(point.y)}').join(' ')}" '
-        'fill="none" stroke="#26374d" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>',
-      );
+    for (final entry in layout.routes.entries) {
+      final points = entry.value;
+      final conflict = SheetRouting(sheet).route(entry.key).conflict;
+      final stroke = conflict == null ? '#26374d' : '#c62828';
+      if (points.length >= 2) {
+        buffer.writeln(
+          '<polyline points="${points.map((point) => '${_n(point.x)},${_n(point.y)}').join(' ')}" '
+          'fill="none" stroke="$stroke" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>',
+        );
+      }
+      if (conflict != null) {
+        buffer.writeln(
+          '<g data-no-route="${_xml(entry.key.id)}" transform="translate(${_n(conflict.x)} ${_n(conflict.y)})">'
+          '<circle cx="0" cy="0" r="7" stroke="$stroke" stroke-width="2" fill="#ffffff"/>'
+          '<path d="M0 -4 L0 1 M0 3 L0 4" stroke="$stroke" stroke-width="2"/></g>',
+        );
+      }
     }
     buffer.writeln('</g>');
     buffer.writeln('</g>');
