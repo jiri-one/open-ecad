@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'graphics.dart' show validatedPngBytes;
 
 import 'model.dart';
 import 'resolver.dart';
@@ -8,6 +11,9 @@ part 'frame_grid.dart';
 
 abstract final class FrameLimits {
   static const templates = 128;
+  static const logoBytes = 384 * 1024;
+  static const logoChars = logoBytes ~/ 3 * 4;
+  static const logoPixels = 1024 * 1024;
   static const fields = 128;
   static const lines = 256;
   static const text = 2048;
@@ -443,31 +449,116 @@ class FrameField {
   }
 }
 
+class FrameLogo {
+  FrameLogo._(this.rectMm, this.imageData, this.aspectRatio, this.bytes);
+
+  factory FrameLogo({required RectMm rectMm, required String imageData}) {
+    if (imageData.length > FrameLimits.logoChars) {
+      _fail(Msg.embeddedImageExceedsTheByteLimit, 'limit_exceeded');
+    }
+    final bytes = validatedPngBytes(imageData);
+    final data = ByteData.sublistView(bytes);
+    final width = data.getUint32(16), height = data.getUint32(20);
+    if (width * height > FrameLimits.logoPixels) {
+      _fail(Msg.imageDataMustBeRawBase64Containing, 'invalid_image');
+    }
+    var pixels = false;
+    for (var i = 33; i + 12 <= bytes.length;) {
+      final length = data.getUint32(i);
+      if (length > bytes.length - i - 12) break;
+      final type = String.fromCharCodes(bytes, i + 4, i + 8);
+      i += length + 12;
+      if (type == 'IDAT' && length > 0) pixels = true;
+      if (type == 'IEND' && length == 0 && pixels && i == bytes.length) {
+        return FrameLogo._(
+          rectMm,
+          imageData,
+          width / height,
+          bytes.asUnmodifiableView(),
+        );
+      }
+    }
+    _fail(Msg.imageDataMustBeRawBase64Containing, 'invalid_image');
+  }
+
+  final RectMm rectMm;
+  final String imageData;
+  final double aspectRatio;
+  final Uint8List bytes;
+
+  FrameLogo withRect(RectMm value) =>
+      FrameLogo._(value, imageData, aspectRatio, bytes);
+
+  RectMm get fitted {
+    final r = rectMm;
+    final width =
+        r.width > r.height * aspectRatio ? r.height * aspectRatio : r.width;
+    final height = width / aspectRatio;
+    return RectMm(
+      x: r.x + (r.width - width) / 2,
+      y: r.y + (r.height - height) / 2,
+      width: width,
+      height: height,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'rectMm': rectMm.toJson(),
+    'imageData': imageData,
+  };
+  factory FrameLogo.fromJson(Object? value) {
+    final m = jsonObject(
+      value,
+      Msg.schemaTitleBlock,
+      allowed: const {'rectMm', 'imageData'},
+    );
+    return FrameLogo(
+      rectMm: RectMm.fromJson(m['rectMm']),
+      imageData: jsonString(m, 'imageData', max: FrameLimits.logoChars),
+    );
+  }
+}
+
 class FrameTitleBlock {
   FrameTitleBlock({
     required this.widthMm,
     required this.heightMm,
+    this.logo,
+    this.projectLogoRectMm,
     List<FrameLine> lines = const [],
     List<FrameField> fields = const [],
   }) : lines = List.unmodifiable(lines),
        fields = List.unmodifiable(fields);
   final double widthMm, heightMm;
+  final FrameLogo? logo;
+  final RectMm? projectLogoRectMm;
+  RectMm? get logoRectMm => logo?.rectMm ?? projectLogoRectMm;
   final List<FrameLine> lines;
   final List<FrameField> fields;
   FrameTitleBlock copyWith({
     double? widthMm,
     double? heightMm,
+    Object? logo = unchanged,
+    Object? projectLogoRectMm = unchanged,
     List<FrameLine>? lines,
     List<FrameField>? fields,
   }) => FrameTitleBlock(
     widthMm: widthMm ?? this.widthMm,
     heightMm: heightMm ?? this.heightMm,
+    logo: identical(logo, unchanged) ? this.logo : logo as FrameLogo?,
+    projectLogoRectMm:
+        identical(projectLogoRectMm, unchanged)
+            ? this.projectLogoRectMm
+            : projectLogoRectMm as RectMm?,
     lines: lines ?? this.lines,
     fields: fields ?? this.fields,
   );
   Map<String, Object?> toJson() => {
     'widthMm': widthMm,
     'heightMm': heightMm,
+    if (logo != null) 'logo': logo!.toJson(),
+    if (projectLogoRectMm != null)
+      'projectLogoRectMm': projectLogoRectMm!.toJson(),
     'lines': lines.map((v) => v.toJson()).toList(),
     'fields': fields.map((v) => v.toJson()).toList(),
   };
@@ -475,9 +566,21 @@ class FrameTitleBlock {
     final m = jsonObject(
       value,
       Msg.schemaTitleBlock,
-      allowed: const {'widthMm', 'heightMm', 'lines', 'fields'},
+      allowed: const {
+        'widthMm',
+        'heightMm',
+        'lines',
+        'fields',
+        'logo',
+        'projectLogoRectMm',
+      },
     );
     return FrameTitleBlock(
+      logo: m.containsKey('logo') ? FrameLogo.fromJson(m['logo']) : null,
+      projectLogoRectMm:
+          m.containsKey('projectLogoRectMm')
+              ? RectMm.fromJson(m['projectLogoRectMm'])
+              : null,
       widthMm: jsonNumber(m, 'widthMm'),
       heightMm: jsonNumber(m, 'heightMm'),
       lines:
@@ -603,6 +706,17 @@ class FrameTemplate {
         p.y >= 0 &&
         p.x <= titleBlock.widthMm &&
         p.y <= titleBlock.heightMm;
+    if (titleBlock.logo != null && titleBlock.projectLogoRectMm != null) {
+      _fail(Msg.invalidFrameFieldGeometry(id, 'logo'));
+    }
+    if (titleBlock.logoRectMm case final r?) {
+      if (!_positive(r.width) ||
+          !_positive(r.height) ||
+          !inside(r.topLeft) ||
+          !inside(r.bottomRight)) {
+        _fail(Msg.invalidFrameFieldGeometry(id, 'logo'));
+      }
+    }
     for (final l in titleBlock.lines) {
       if (!inside(l.from) || !inside(l.to) || l.from == l.to)
         _fail(Msg.invalidTitleBlockLineIn(id));
@@ -789,11 +903,13 @@ class ResolvedFrame {
     this.zones = true,
     this.columnOffset = 0,
     this.titleSource,
+    this.projectLogo,
   });
   final FrameTemplate template;
   final bool border, titleBlock, zones;
   final int columnOffset;
   final FrameTemplate? titleSource;
+  final FrameLogo? projectLogo;
 }
 
 ResolvedFrame? resolveSheetFrame(EcadProject project, Sheet sheet) {
@@ -809,6 +925,7 @@ ResolvedFrame? resolveSheetFrame(EcadProject project, Sheet sheet) {
     titleBlock: frame.titleBlock,
     columnOffset: offsets[sheet.id] ?? 0,
     titleSource: frame.titleSource,
+    projectLogo: frame.projectLogo,
   );
 }
 
@@ -842,6 +959,13 @@ ResolvedFrame? _resolveFrame(EcadProject project, Sheet sheet) {
   return ResolvedFrame(
     matches.single,
     titleSource: source,
+    projectLogo: switch (project.defaultFrame.templateId) {
+      final id?
+          when (source ?? matches.single).titleBlock.projectLogoRectMm !=
+              null =>
+        project.frameTemplateById(id)?.titleBlock.logo,
+      _ => null,
+    },
     border: overrides.border ?? choice.border ?? true,
     titleBlock:
         sheet.frame.titleBlock ?? (!suppressed && (choice.titleBlock ?? true)),
@@ -861,6 +985,7 @@ class FrameGeometry {
     required this.contentRectMm,
     this.borderRectMm,
     this.titleBlockRectMm,
+    this.logo,
     List<FrameStroke> strokesMm = const [],
     this.grid,
     List<FrameField> zoneLabelSlots = const [],
@@ -870,6 +995,7 @@ class FrameGeometry {
        titleFieldSlots = List.unmodifiable(titleFieldSlots);
   final RectMm paperRectMm, contentRectMm;
   final RectMm? borderRectMm, titleBlockRectMm;
+  final FrameLogo? logo;
   final List<FrameStroke> strokesMm;
   final FrameGrid? grid;
   final List<FrameField> zoneLabelSlots, titleFieldSlots;
@@ -901,6 +1027,11 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
     _fail(Msg.frameDoesNotFitThePaperMargins(t.id));
   }
   final block = (frame.titleSource ?? t).titleBlock;
+  final logo =
+      block.logo ??
+      (block.projectLogoRectMm == null
+          ? null
+          : frame.projectLogo?.withRect(block.projectLogoRectMm!));
   if (frame.titleBlock) frame.titleSource?.validate();
   final title =
       frame.titleBlock
@@ -1005,10 +1136,26 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
       }
     }
   }
+  RectMm fieldRect(RectMm r) {
+    final box = logo?.rectMm;
+    if (box != null &&
+        r.y < box.bottom &&
+        r.bottom > box.y &&
+        r.right > box.x &&
+        r.x + 1 < box.x) {
+      return r.copyWith(width: box.x - r.x - 1);
+    }
+    return r;
+  }
+
   return FrameGeometry(
     paperRectMm: paper,
     borderRectMm: border,
     titleBlockRectMm: title,
+    logo:
+        title == null
+            ? null
+            : logo?.withRect(logo.fitted.translated(title.topLeft)),
     contentRectMm: content,
     strokesMm: strokes,
     grid: grid,
@@ -1018,7 +1165,9 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
             ? const []
             : block.fields
                 .map(
-                  (f) => f.copyWith(rectMm: f.rectMm.translated(title.topLeft)),
+                  (f) => f.copyWith(
+                    rectMm: fieldRect(f.rectMm).translated(title.topLeft),
+                  ),
                 )
                 .toList(),
   );
@@ -1185,7 +1334,12 @@ void validateProjectFrames(EcadProject project) {
     _fail(Msg.tooManyFrameTemplates, 'limit_exceeded');
   final ids = <String>{};
   var size = 0;
+  var logoChars = 0;
   for (final template in project.frameTemplates) {
+    logoChars += template.titleBlock.logo?.imageData.length ?? 0;
+    if (logoChars > ProjectLimits.maxImageBase64Chars) {
+      _fail(Msg.embeddedImageExceedsTheByteLimit, 'limit_exceeded');
+    }
     template.validate();
     if (!ids.add(template.id))
       _fail(Msg.duplicateFrameTemplate(template.id), 'duplicate_id');

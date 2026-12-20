@@ -6,6 +6,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/frame_layout.dart';
+import '../services/frame_template_files.dart';
 import '../services/document_layout.dart';
 import 'frame_dialog.dart';
 import 'frame_settings_draft.dart';
@@ -18,6 +19,7 @@ Future<FrameTemplate?> editFrameTemplate(
   required Sheet sheet,
   required bool Function() canCommit,
   int sharedUses = 0,
+  FrameTemplateFiles files = const FrameTemplateFiles(),
 }) => showDialog<FrameTemplate>(
   context: context,
   builder:
@@ -27,6 +29,7 @@ Future<FrameTemplate?> editFrameTemplate(
         sheet: sheet,
         canCommit: canCommit,
         sharedUses: sharedUses,
+        files: files,
       ),
 );
 
@@ -38,12 +41,14 @@ class FrameTemplateEditor extends StatefulWidget {
     required this.sheet,
     required this.canCommit,
     this.sharedUses = 0,
+    this.files = const FrameTemplateFiles(),
   });
   final FrameTemplate template;
   final EcadProject project;
   final Sheet sheet;
   final bool Function() canCommit;
   final int sharedUses;
+  final FrameTemplateFiles files;
 
   @override
   State<FrameTemplateEditor> createState() => _FrameTemplateEditorState();
@@ -59,6 +64,7 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
   String? selected;
   String? error;
   bool detail = true;
+  bool pickingLogo = false;
   SizeMm? paper;
 
   FrameField? get field =>
@@ -99,7 +105,10 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
 
   void _move(String id, Vec2 delta) {
     final f = draft.titleBlock.fields.firstWhere((f) => f.id == id);
-    final r = f.rectMm;
+    _field(f.copyWith(rectMm: _moved('field-$id', f.rectMm, delta)));
+  }
+
+  RectMm _moved(String key, RectMm r, Vec2 delta) {
     final x = (r.x + delta.x).clamp(
       0.0,
       math.max(0.0, draft.titleBlock.widthMm - r.width),
@@ -109,10 +118,10 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
       math.max(0.0, draft.titleBlock.heightMm - r.height),
     );
     for (final axis in ['x', 'y']) {
-      numericText.remove('field-$id-$axis');
-      invalidNumbers.remove('field-$id-$axis');
+      numericText.remove('$key-$axis');
+      invalidNumbers.remove('$key-$axis');
     }
-    _field(f.copyWith(rectMm: r.copyWith(x: x.toDouble(), y: y.toDouble())));
+    return r.copyWith(x: x.toDouble(), y: y.toDouble());
   }
 
   Widget _number(
@@ -154,6 +163,59 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
       children: children,
     ),
   );
+
+  RectMm get _logoSlot {
+    final b = draft.titleBlock;
+    if (b.logoRectMm case final box?) return box;
+    final w = math.min(28.0, b.widthMm * .75),
+        h = math.min(8.0, b.heightMm * .75);
+    return RectMm(
+      x: math.max(0, b.widthMm - w - 2),
+      y: math.min(2, b.heightMm - h),
+      width: w,
+      height: h,
+    );
+  }
+
+  void _logo(FrameLogo? image, {RectMm? fromProject}) {
+    if (image == null && fromProject == null) {
+      invalidNumbers.removeWhere((name) => name.startsWith('logo-'));
+      numericText.removeWhere((name, _) => name.startsWith('logo-'));
+    }
+    _change(
+      draft.copyWith(
+        titleBlock: draft.titleBlock.copyWith(
+          logo: image,
+          projectLogoRectMm: fromProject,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickLogo() async {
+    setState(() => pickingLogo = true);
+    try {
+      final image = await widget.files.importLogo(
+        _logoSlot,
+        canCommit:
+            () =>
+                mounted &&
+                widget.canCommit() &&
+                ModalRoute.of(context)?.isCurrent == true,
+      );
+      if (!mounted || image == null) return;
+      _logo(image);
+    } catch (e) {
+      if (mounted) setState(() => error = frameError(e));
+    } finally {
+      if (mounted) setState(() => pickingLogo = false);
+    }
+  }
+
+  void _moveLogo(RectMm box) {
+    final image = draft.titleBlock.logo;
+    _logo(image?.withRect(box), fromProject: image == null ? box : null);
+  }
 
   Widget _dimensions() {
     final m = draft.marginsMm, z = draft.zones, b = draft.titleBlock;
@@ -218,6 +280,59 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
           (v) => _change(draft.copyWith(titleBlock: b.copyWith(heightMm: v))),
         ),
       ]),
+      _section(l10n.frameLogo),
+      Wrap(
+        spacing: 8,
+        children: [
+          OutlinedButton(
+            onPressed: pickingLogo ? null : _pickLogo,
+            child: Text(l10n.frameLogoFile),
+          ),
+          if (widget.project.defaultFrame.templateId != draft.id &&
+              b.projectLogoRectMm == null)
+            TextButton(
+              onPressed:
+                  pickingLogo
+                      ? null
+                      : () => _logo(null, fromProject: _logoSlot),
+              child: Text(l10n.frameLogoDefault),
+            ),
+          if (b.logoRectMm != null)
+            TextButton(
+              onPressed: pickingLogo ? null : () => _logo(null),
+              child: Text(l10n.frameLogoRemove),
+            ),
+        ],
+      ),
+      if (b.projectLogoRectMm != null &&
+          (widget.project.defaultFrame.templateId == null ||
+              widget.project
+                      .frameTemplateById(
+                        widget.project.defaultFrame.templateId!,
+                      )
+                      ?.titleBlock
+                      .logo ==
+                  null))
+        Text(l10n.frameLogoMissing),
+      if (b.logoRectMm case final r?) ...[
+        const SizedBox(height: 12),
+        _numbers([
+          _number('logo-x', 'X', r.x, (v) => _moveLogo(r.copyWith(x: v))),
+          _number('logo-y', 'Y', r.y, (v) => _moveLogo(r.copyWith(y: v))),
+          _number(
+            'logo-width',
+            l10n.width,
+            r.width,
+            (v) => _moveLogo(r.copyWith(width: v)),
+          ),
+          _number(
+            'logo-height',
+            l10n.height,
+            r.height,
+            (v) => _moveLogo(r.copyWith(height: v)),
+          ),
+        ]),
+      ],
       _section(l10n.coordinateZones),
       DropdownButtonFormField<FramePitch>(
         key: const ValueKey('frame-pitch'),
@@ -802,6 +917,8 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
                     detail: detail,
                     onSelect: (v) => setState(() => _select(v)),
                     onMove: _move,
+                    onMoveLogo:
+                        (delta) => _moveLogo(_moved('logo', _logoSlot, delta)),
                   ),
         ),
         if (prepared != null && prepared.overflowFieldIds.isNotEmpty)
@@ -822,6 +939,7 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
       title: l10n.editFrameTemplate,
       width: 1180,
       onSave: _save,
+      busy: pickingLogo,
       error: error,
       saveLabel: l10n.applyToDraft,
       child: Column(

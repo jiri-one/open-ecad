@@ -3,23 +3,241 @@
 // crates/openecraft-core/src/forms/tests.rs and
 // crates/openecraft-core/src/render/tests.rs. See THIRD_PARTY_NOTICES.md.
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:open_ecad/services/document_layout.dart';
-import 'package:open_ecad/services/export_fonts.dart';
-import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/document_layout.dart';
+import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/frame_layout.dart';
+import 'package:open_ecad/services/frame_template_files.dart';
+import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/widgets/frame_settings_draft.dart';
+import 'package:open_ecad/widgets/frame_template_preview.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'frame_settings_test.dart' show mount, click, select, sample;
+import 'frame_template_editor_test.dart' show fieldPoint, openEditor;
 import 'localization_test.dart' show pdfText;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGPYLdkCRwzIHACNkgrBjeAHkQAAAABJRU5ErkJggg==';
+  const box = RectMm(x: 146, y: 2, width: 32, height: 8);
+  EcadProject withLogo() {
+    final source = FrameTemplates.builtin;
+    return EcadProject(
+      id: 'test',
+      name: 'Document',
+      frameTemplates: [
+        source.copyWith(
+          titleBlock: source.titleBlock.copyWith(
+            logo: FrameLogo(rectMm: box, imageData: png),
+          ),
+        ),
+      ],
+      pages: [Sheet(id: 'first', number: '1', name: 'First')],
+    );
+  }
+
+  test(
+    'a sheet copy keeps the resolved logo after its project source changes',
+    () {
+      final project = withLogo();
+      final base = project.frameTemplates.single;
+      final slot = base.copyWith(
+        id: 'detail',
+        titleBlock: base.titleBlock.copyWith(
+          logo: null,
+          projectLogoRectMm: box,
+        ),
+      );
+      final source = FrameChoice.template(
+        base.id,
+        titles: FrameTitleSources({SheetType.multiLine: slot.id}),
+      );
+      for (final choice in [const FrameChoice.inherit(), source]) {
+        final draft = FrameSettingsDraft(
+          project.copyWith(
+            frameTemplates: [base, slot],
+            defaultFrame: source,
+            pages: [project.pages.single.copyWith(frame: choice)],
+          ),
+          sheetId: 'first',
+        );
+        final copy = draft.copyForSelection(base);
+        expect(copy.titleBlock.logo!.imageData, png);
+        expect(copy.titleBlock.projectLogoRectMm, isNull);
+        draft.replace(FrameTemplates.builtin);
+        final page = layoutDocument(draft.project).pages.single;
+        expect(page.frame.source.geometry.logo!.imageData, png);
+      }
+    },
+  );
+
+  testWidgets(
+    'a move in the title preview updates the logo slot and keeps its proportions',
+    (tester) async {
+      final initial = withLogo().frameTemplates.single;
+      FrameTemplate? changed;
+      await openEditor(tester, (value) => changed = value, initial: initial);
+      await tester.dragFrom(fieldPoint(tester, null), const ui.Offset(-75, 55));
+      await tester.pumpAndSettle();
+      await click(tester, l10n.applyToDraft);
+      final moved = changed!.titleBlock.logo!;
+      expect(moved.rectMm.x, lessThan(box.x));
+      expect(moved.rectMm.y, greaterThan(box.y));
+      expect(moved.fitted.width / moved.fitted.height, 2);
+      expect(moved.bytes, same(initial.titleBlock.logo!.bytes));
+    },
+  );
+
+  test(
+    'the frame painter decodes and centres the logo in paper coordinates',
+    () async {
+      final frame = layoutDocument(withLogo()).pages.first.frame;
+      final rect = frame.source.geometry.logo!.rectMm;
+      final ready = Completer<void>();
+      void loaded() {
+        if (!ready.isCompleted) ready.complete();
+      }
+
+      frame.repaint!.addListener(loaded);
+      addTearDown(() => frame.repaint!.removeListener(loaded));
+      ui.Picture draw() {
+        final recorder = ui.PictureRecorder();
+        paintFrameLayout(ui.Canvas(recorder)..scale(3), frame);
+        return recorder.endRecording();
+      }
+
+      draw().dispose();
+      await ready.future.timeout(const Duration(seconds: 5));
+      final picture = draw();
+      final image = await picture.toImage(1260, 891);
+      final bytes = (await image.toByteData())!;
+      int color(double offset) =>
+          bytes.getUint32(
+            4 *
+                (((rect.y + 4) * 3).floor() * 1260 +
+                    ((rect.x + offset) * 3).floor()),
+          ) >>
+          8;
+      expect(color(8), 0xbb1984);
+      expect(color(-3), isNot(0xbb1984));
+      image.dispose();
+      picture.dispose();
+    },
+  );
+
+  test(
+    'SVG and PDF place the same embedded RGB image and suppress a hidden title',
+    () async {
+      final project = withLogo();
+      final exporter = ProjectExportService();
+      final svg = exporter.svg(project);
+      expect(svg, contains('data:image/png;base64,$png'));
+      expect(svg, contains('width="16.000000" height="8.000000"'));
+      final pdf = await exporter.pdf(project);
+      expect(latin1.decode(pdf), contains('/Subtype/Image'));
+      if (Platform.environment['ECAD_PDF_PYTHON'] case final python?) {
+        final worker = await Process.start(python, [
+          '-I',
+          '-c',
+          '''
+import json, sys, pymupdf
+doc = pymupdf.open(stream=sys.stdin.buffer.read(), filetype="pdf")
+print(json.dumps([[v*25.4/72 for v in i["bbox"]] for i in doc[0].get_image_info()]))
+''',
+        ]);
+        final output = worker.stdout.transform(utf8.decoder).join();
+        final errors = worker.stderr.transform(utf8.decoder).join();
+        worker.stdin.add(pdf);
+        await worker.stdin.close();
+        expect(await worker.exitCode, 0, reason: await errors);
+        final actual =
+            ((jsonDecode(await output) as List).single as List).cast<num>();
+        final rect =
+            layoutDocument(
+              project,
+            ).pages.first.frame.source.geometry.logo!.rectMm;
+        final expected = [rect.x, rect.y, rect.right, rect.bottom];
+        for (var i = 0; i < 4; i++) {
+          expect(actual[i], closeTo(expected[i], .02));
+        }
+      }
+      final hidden = project.copyWith(
+        pages: [
+          project.pages.single.copyWith(
+            frame: const FrameChoice.inherit(titleBlock: false),
+          ),
+        ],
+      );
+      expect(exporter.svg(hidden), isNot(contains('data:image')));
+      expect(
+        latin1.decode(await exporter.pdf(hidden)),
+        isNot(contains('/Subtype/Image')),
+      );
+    },
+  );
+
+  testWidgets(
+    'a template logo previews, saves, undoes and removes without creating a sheet object',
+    (tester) async {
+      final app = EditorController(initialProject: sample());
+      addTearDown(app.dispose);
+      final files = FrameTemplateFiles(readLogo: () async => base64Decode(png));
+      await mount(tester, app, files: files);
+      await click(tester, l10n.editSharedTemplate);
+      await click(tester, l10n.frameLogoFile);
+      final preview = tester.widget<FrameTemplatePreview>(
+        find.byType(FrameTemplatePreview).last,
+      );
+      expect(preview.frame.source.geometry.logo!.imageData, png);
+      await click(tester, l10n.applyToDraft);
+      expect(app.undoHistory, isEmpty);
+      await click(tester, l10n.save);
+      expect(app.undoHistory, hasLength(1));
+      expect(app.sheet.graphics, isEmpty);
+      expect(app.project.frameTemplates.single.titleBlock.logo!.imageData, png);
+      app.undo();
+      expect(app.project.frameTemplates.single.titleBlock.logo, isNull);
+      app.redo();
+      await mount(tester, app, files: files);
+      await click(tester, l10n.editSharedTemplate);
+      await click(tester, l10n.frameLogoRemove);
+      await click(tester, l10n.applyToDraft);
+      await click(tester, l10n.save);
+      expect(app.project.frameTemplates.single.titleBlock.logo, isNull);
+    },
+  );
+
+  test('cancelled, stale and damaged logo inputs cannot be applied', () async {
+    final files = FrameTemplateFiles(readLogo: () async => base64Decode(png));
+    expect(
+      await FrameTemplateFiles(
+        readLogo: () async => null,
+      ).importLogo(box, canCommit: () => true),
+      isNull,
+    );
+    await expectLater(
+      files.importLogo(box, canCommit: () => false),
+      throwsFormatException,
+    );
+    final bytes = base64Decode(png)..[44] = 0;
+    final invalid = FrameTemplateFiles(readLogo: () async => bytes);
+    await expectLater(
+      invalid.importLogo(box, canCommit: () => true),
+      throwsFormatException,
+    );
+  });
   testWidgets(
     'a project chooses a title by sheet type, copies it independently and undoes the choice',
     (tester) async {

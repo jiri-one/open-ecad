@@ -117,6 +117,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
       sheet: previewSheet,
       canCommit: () => mounted && guard.current,
       sharedUses: draft.uses(template.id),
+      files: widget.files,
     );
     if (!mounted || edited == null) return;
     if (!guard.current) {

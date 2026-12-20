@@ -2862,7 +2862,7 @@ class _SchematicPainter extends CustomPainter {
     this.overlay = false,
     this.activeReference,
     this.activeContinuationLink,
-  });
+  }) : super(repaint: overlay ? null : scene.frame.repaint);
 
   final _Scene scene;
   final CanvasPalette palette;

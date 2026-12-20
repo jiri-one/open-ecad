@@ -91,15 +91,23 @@ class FrameSettingsDraft {
         sheetId == null
             ? null
             : resolveSheetFrame(candidate, candidate.sheetById(sheetId!)!);
+    final block = effective?.titleSource?.titleBlock ?? source.titleBlock;
+    final rect = block.projectLogoRectMm;
     final copy = source.copyWith(
-      titleBlock: effective?.titleSource?.titleBlock,
+      titleBlock:
+          sheetId != null && rect != null
+              ? block.copyWith(
+                logo: effective?.projectLogo?.withRect(rect),
+                projectLogoRectMm: null,
+              )
+              : block,
       id: newId('frame'),
       name: l10n.templateCopy(frameTemplateName(source)),
     );
     templates.add(copy);
     choice = FrameChoice.template(
       copy.id,
-      titles: choice.titles,
+      titles: sheetId == null ? choice.titles : const FrameTitleSources.empty(),
       border: choice.border ?? (inherited ? defaults.border : null) ?? true,
       titleBlock:
           effective?.titleBlock ??

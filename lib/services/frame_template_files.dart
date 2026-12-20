@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as raster;
 
 import 'file_download.dart';
 
@@ -17,7 +18,13 @@ typedef FrameFileWriter =
     );
 
 class FrameTemplateFiles {
-  const FrameTemplateFiles({this.read = _read, this.write = _write});
+  const FrameTemplateFiles({
+    this.read = _read,
+    this.write = _write,
+    this.readLogo = _readLogo,
+  });
+
+  final Future<Uint8List?> Function() readLogo;
 
   final FrameFileReader read;
   final FrameFileWriter write;
@@ -28,6 +35,54 @@ class FrameTemplateFiles {
     mimeTypes: ['application/json'],
   );
 
+  static Future<Uint8List?> _readLogo() async {
+    final file = await openFile(
+      acceptedTypeGroups: [
+        XTypeGroup(
+          label: l10n.frameLogoType,
+          extensions: ['png'],
+          mimeTypes: ['image/png'],
+        ),
+      ],
+    );
+    if (file == null) return null;
+    if (await file.length() > FrameLimits.logoBytes) {
+      throw FormatException(l10n.frameLogoInvalid);
+    }
+    return file.readAsBytes();
+  }
+
+  static void _checkLogo(FrameLogo? logo) {
+    if (logo == null) return;
+    try {
+      if (raster.decodePng(logo.bytes, frame: 0) != null) {
+        return;
+      }
+    } on Object {
+      throw FormatException(l10n.frameLogoInvalid);
+    }
+    throw FormatException(l10n.frameLogoInvalid);
+  }
+
+  Future<FrameLogo?> importLogo(
+    RectMm box, {
+    required bool Function() canCommit,
+  }) async {
+    final data = await readLogo();
+    _check(canCommit);
+    if (data == null) return null;
+    if (data.length > FrameLimits.logoBytes) {
+      throw FormatException(l10n.frameLogoInvalid);
+    }
+    try {
+      final logo = FrameLogo(rectMm: box, imageData: base64Encode(data));
+      _checkLogo(logo);
+      return logo;
+    } on EcadException {
+      throw FormatException(l10n.frameLogoInvalid);
+    }
+  }
+
   Future<FrameTemplate?> importTemplate({
     required bool Function() canCommit,
   }) async {
@@ -37,7 +92,9 @@ class FrameTemplateFiles {
     if (utf8.encode(source).length > maxBytes) {
       throw FormatException(l10n.templateExceeds1Mib);
     }
-    return FrameTemplateCodec.decode(source).copyWith(id: newId('frame'));
+    final template = FrameTemplateCodec.decode(source);
+    _checkLogo(template.titleBlock.logo);
+    return template.copyWith(id: newId('frame'));
   }
 
   Future<String?> exportTemplate(

@@ -62,6 +62,9 @@ class ProjectExportService {
     final pages = _pages(layout, sheetId);
     final pdfImages = <String, String>{};
     for (final page in pages) {
+      if (page.frame.source.geometry.logo case final logo?) {
+        pdfImages.putIfAbsent(logo.imageData, () => _pdfPng(logo.imageData));
+      }
       for (final graphic in page.sheet.visibleGraphics(printing: true)) {
         if (graphic.kind == DrawingKind.image) {
           pdfImages.putIfAbsent(
@@ -167,24 +170,28 @@ class ProjectExportService {
       return _reportSvg(
         report,
         frame: page.frame,
+        pdfImages: pdfImages,
         idPrefix: 'page-${page.index}',
       );
     }
     final transform = SheetTransform(page.sheet);
     return '<rect width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" fill="#ffffff"/>'
-        '${frameLayoutSvg(page.frame, idPrefix: 'page-${page.index}')}<g transform="translate(${_n(transform.offsetMm.x)} ${_n(transform.offsetMm.y)}) scale(${_n(transform.mmPerUnit)})">'
+        '${frameLayoutSvg(page.frame, idPrefix: 'page-${page.index}', pdfImages: pdfImages)}<g transform="translate(${_n(transform.offsetMm.x)} ${_n(transform.offsetMm.y)}) scale(${_n(transform.mmPerUnit)})">'
         '${_sheetContent(resolver, page.sheet, page.index + 1, pageCount, measureText: measureText, pdfImages: pdfImages, pdf: pdf, links: links)}</g>';
   }
 
   String _reportSvg(
     ReportPage page, {
     required PreparedFrameLayout frame,
+    required Map<String, String> pdfImages,
     required String idPrefix,
   }) {
     final buffer = StringBuffer(
       '<rect width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" fill="#ffffff"/>',
     );
-    buffer.write(frameLayoutSvg(frame, idPrefix: idPrefix));
+    buffer.write(
+      frameLayoutSvg(frame, idPrefix: idPrefix, pdfImages: pdfImages),
+    );
     for (final box in page.boxes) {
       buffer.writeln(
         '<rect x="${_n(box.rect.left)}" y="${_n(box.rect.top)}" width="${_n(box.rect.width)}" height="${_n(box.rect.height)}" fill="${box.fill == null ? 'none' : _color(box.fill!)}" stroke="${_color(reportGrid)}" stroke-width="0.18"/>',

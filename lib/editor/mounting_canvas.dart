@@ -674,6 +674,9 @@ class _MountingCanvasState extends State<MountingCanvas> {
                                         preview,
                                         images,
                                         _hoveredLink,
+                                        layoutDocument(
+                                          app.project,
+                                        ).firstPageFor(sheet.id).frame,
                                       ),
                                     ),
                                   ),
@@ -703,7 +706,9 @@ class _MountingPainter extends CustomPainter {
     this.preview,
     this.images,
     this.activeLink,
-  );
+    this.frame,
+  ) : super(repaint: frame.repaint);
+  final PreparedFrameLayout frame;
   final DrawingImageCache images;
   final String? activeLink;
   final EditorController app;
@@ -743,11 +748,7 @@ class _MountingPainter extends CustomPainter {
     canvas.save();
     canvas.translate(bounds.x, bounds.y);
     canvas.scale(1 / paper.mmPerUnit);
-    paintFrameLayout(
-      canvas,
-      layoutDocument(app.project).firstPageFor(sheet.id).frame,
-      color: palette.ink,
-    );
+    paintFrameLayout(canvas, frame, color: palette.ink);
     canvas.restore();
     for (final graphic in sheet.visibleGraphics()) {
       final visual = DrawingVisual(graphic);

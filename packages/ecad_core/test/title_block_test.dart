@@ -3,6 +3,7 @@
 // crates/openecraft-core/src/forms/tests.rs and
 // crates/openecraft-core/src/render/tests.rs. See THIRD_PARTY_NOTICES.md.
 
+import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
@@ -67,6 +68,104 @@ String _bound(EcadProject project, int index) {
 }
 
 void main() {
+  const logoData =
+      'iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGPYLdkCRwzIHACNkgrBjeAHkQAAAABJRU5ErkJggg==';
+  const box = RectMm(x: 146, y: 2, width: 32, height: 8);
+  test(
+    'a template carries its PNG, preserves its aspect ratio and supplies shared logo slots',
+    () {
+      final base = FrameTemplates.builtin;
+      final logo = FrameLogo(rectMm: box, imageData: logoData);
+      final embedded = base.copyWith(
+        titleBlock: base.titleBlock.copyWith(logo: logo),
+      );
+      final decoded = FrameTemplateCodec.decode(
+        FrameTemplateCodec.encode(embedded),
+      );
+      expect(decoded.titleBlock.logo!.imageData, logoData);
+      final inherited = base.copyWith(
+        id: 'shared',
+        titleBlock: base.titleBlock.copyWith(
+          projectLogoRectMm: const RectMm(x: 2, y: 1, width: 12, height: 12),
+        ),
+      );
+      expect(FrameTemplateCodec.encode(inherited), isNot(contains(logoData)));
+      final p = _project('Logo').copyWith(
+        frameTemplates: [decoded, inherited],
+        pages: [
+          Sheet(id: 'first', number: '1', name: 'Logo'),
+          Sheet(
+            id: 'second',
+            number: '2',
+            name: 'Default',
+            frame: const FrameChoice.template('shared'),
+          ),
+          Sheet(
+            id: 'off',
+            number: '3',
+            name: 'Disabled',
+            frame: const FrameChoice.inherit(titleBlock: false),
+          ),
+        ],
+      );
+      final project = EcadProject.fromJson(p.toJson());
+      requireValidProject(project);
+      FrameGeometry layout(EcadProject project, int i) {
+        final s = project.pages[i];
+        return layoutFrameGeometry(
+          s.paperSizeMm,
+          resolveSheetFrame(project, s),
+        );
+      }
+
+      final first = layout(project, 0);
+      final a = first.logo!.rectMm;
+      expect(a.x, first.titleBlockRectMm!.x + 154);
+      expect(a.y, first.titleBlockRectMm!.y + 2);
+      expect(a.width, 16);
+      expect(a.height, 8);
+      expect(first.titleFieldSlots.first.rectMm.right, lessThan(a.x));
+      final other = layout(project, 1);
+      expect(other.logo!.imageData, logoData);
+      expect(other.logo!.rectMm.y, other.titleBlockRectMm!.y + 4);
+      expect(other.logo!.rectMm.height, 6);
+      expect(layout(project, 2).logo, isNull);
+      expect(
+        layout(project.copyWith(frameTemplates: [base, inherited]), 1).logo,
+        isNull,
+      );
+      expect(project.pages.expand((s) => s.graphics), isEmpty);
+    },
+  );
+  test(
+    'a title logo has bounded image data and a single source inside its block',
+    () {
+      final truncated = base64Encode(base64Decode(logoData).sublist(0, 33));
+      for (final value in [
+        'https://invalid.example/logo.png',
+        truncated,
+        'A' * (FrameLimits.logoChars + 4),
+      ]) {
+        expect(
+          () => FrameLogo(rectMm: box, imageData: value),
+          throwsA(isA<EcadException>()),
+        );
+      }
+      final base = FrameTemplates.builtin;
+      final logo = FrameLogo(rectMm: box, imageData: logoData);
+      for (final b in [
+        base.titleBlock.copyWith(logo: logo.withRect(box.copyWith(x: 170))),
+        base.titleBlock.copyWith(projectLogoRectMm: box.copyWith(width: 0)),
+        base.titleBlock.copyWith(logo: logo, projectLogoRectMm: box),
+      ]) {
+        expect(
+          () => base.copyWith(titleBlock: b).validate(),
+          throwsA(isA<EcadException>()),
+        );
+      }
+    },
+  );
+
   test(
     'changing a sheet type replaces only the title and survives undo and the codec',
     () {
