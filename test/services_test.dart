@@ -158,6 +158,31 @@ void main() {
           expect(terminals, hasLength(3));
           expect(index.net(link), unorderedEquals([link, ...terminals]));
         }
+        final sheet = result.pages.last;
+        final phase = sheet.continuations.singleWhere(
+          (m) => m.linkId == links['L1'],
+        );
+        final relinked = phase.copyWith(linkId: links['L2']);
+        final engine = ProjectEngine(result);
+        expect(
+          () => engine.execute([
+            UpdateSheet(
+              sheet.copyWith(
+                continuations: [
+                  for (final m in sheet.continuations)
+                    if (m.id == phase.id) relinked else m,
+                ],
+              ),
+            ),
+          ]),
+          throwsA(
+            isA<EcadException>().having((e) => e.code, 'code', 'net_split'),
+          ),
+        );
+        expect(engine.project, same(result));
+        engine.execute([UpdateContinuationMarker(sheet.id, relinked)]);
+        expect(engine.undo(), isTrue);
+        expect(engine.project.pages.last, same(sheet));
       },
     );
 
@@ -477,22 +502,32 @@ void main() {
         selectedDeviceIds: {'dev_breaker'},
       );
       expect(wrongScope.supported, isFalse);
-      final delete = assistant.propose(
+      final bypass = assistant.propose(
         'Smaž výběr',
         project: project,
         sheetId: 'sheet_power',
         selectedDeviceIds: {'dev_breaker'},
       );
+      expect(bypass.canApply, isFalse);
+      expect(bypass.message, contains('propojila oddělené sítě'));
+      expect(bypass.preview(project), same(project));
+      final delete = assistant.propose(
+        'Smaž výběr',
+        project: project,
+        sheetId: 'sheet_power',
+        selectedDeviceIds: {'dev_supply'},
+      );
+      expect(delete.canApply, isTrue);
       final preview = delete.preview(project).pages.first;
       expect(
-        preview.devices.any((device) => device.id == 'dev_breaker'),
+        preview.devices.any((device) => device.id == 'dev_supply'),
         isFalse,
       );
       expect(
         preview.wires.any(
           (wire) =>
-              wire.from.ownerId == 'dev_breaker' ||
-              wire.to.ownerId == 'dev_breaker',
+              wire.from.ownerId == 'dev_supply' ||
+              wire.to.ownerId == 'dev_supply',
         ),
         isFalse,
       );

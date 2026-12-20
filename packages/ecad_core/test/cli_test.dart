@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'support.dart';
+
 final _terminalControls = RegExp(r'[\x00-\x09\x0b-\x1f\x7f-\x9f]');
 const _linkSkip =
     'Creating symbolic links on Windows requires developer mode or elevation.';
@@ -77,6 +79,53 @@ void main() {
         directory.listSync().where((file) => file.path.endsWith('.tmp')),
         isEmpty,
       );
+    },
+  );
+
+  test(
+    'apply rejects reversed sheet duplicates and overlapping moves before writing',
+    () async {
+      final wire = Wire(
+        id: 'wire',
+        from: const TerminalRef(deviceId: 'a', portId: 'bottom'),
+        to: const TerminalRef(deviceId: 'b', portId: 'top'),
+      );
+      final project = terminalProject(
+        const {'a': Vec2(100, 100), 'b': Vec2(100, 300)},
+        wires: [wire],
+      );
+      final sheet = project.pages.single;
+      final original = jsonEncode(project.toJson());
+      await projectFile.writeAsString(original);
+      final commands = File('${directory.path}/commands.json');
+      for (final (command, code) in [
+        (
+          UpdateSheet(
+            sheet.copyWith(
+              wires: [
+                wire,
+                wire.copyWith(id: 'reversed', from: wire.to, to: wire.from),
+              ],
+            ),
+          ),
+          'duplicate_connection',
+        ),
+        (
+          MoveDevices(sheet.id, {'b': sheet.devices.first.position}),
+          'symbol_overlap',
+        ),
+      ]) {
+        await commands.writeAsString(jsonEncode([command.toJson()]));
+        final result = await run([
+          'apply',
+          projectFile.path,
+          commands.path,
+          projectFile.path,
+        ]);
+        expect(result.exitCode, 2);
+        expect(result.stderr, startsWith('$code: '));
+        expect(await projectFile.readAsString(), original);
+      }
     },
   );
 

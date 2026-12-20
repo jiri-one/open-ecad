@@ -252,7 +252,7 @@ void main() {
   );
 
   test(
-    'a route through several corners survives undo, redo, rotation and deletion',
+    'a route through several corners is protected until explicitly disconnected',
     () {
       final s = sheet(
         [
@@ -283,31 +283,25 @@ void main() {
 
       expect(connected(), isTrue);
       final c = s.corners.first;
-      engine.execute([
-        UpdateConnectionCorner(
-          s.id,
-          c.copyWith(position: const Vec2(260, 100)),
-        ),
-      ]);
+      for (final change in [
+        c.copyWith(position: const Vec2(260, 100)),
+        c.copyWith(orientation: c.orientation.rotated),
+      ]) {
+        expect(
+          () => engine.execute([UpdateConnectionCorner(s.id, change)]),
+          throwsA(
+            isA<EcadException>().having((e) => e.code, 'code', 'net_split'),
+          ),
+        );
+        expect(connected(), isTrue);
+        expect(engine.canUndo, isFalse);
+      }
+      engine.execute([DeleteConnectionCorner(s.id, c.id)]);
       expect(connected(), isFalse);
       engine.undo();
       expect(connected(), isTrue);
       engine.redo();
       expect(connected(), isFalse);
-      engine.undo();
-      engine.execute([
-        UpdateConnectionCorner(
-          s.id,
-          c.copyWith(orientation: c.orientation.rotated),
-        ),
-      ]);
-      expect(connected(), isFalse);
-      engine.undo();
-      expect(connected(), isTrue);
-      engine.execute([DeleteConnectionCorner(s.id, c.id)]);
-      expect(connected(), isFalse);
-      engine.undo();
-      expect(connected(), isTrue);
     },
   );
 

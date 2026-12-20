@@ -326,6 +326,7 @@ void main() {
 
   test('rotated terminal columns regroup after moving a member', () {
     final app = _editor();
+    app.setTerminalTool({PortSide.top}, strip: null);
     app.placeTerminal(const Vec2(300, 350));
     app.placeTerminal(const Vec2(300, 370));
     app.selectAll();

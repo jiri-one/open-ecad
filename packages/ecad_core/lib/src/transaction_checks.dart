@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'autoconnect.dart';
+import 'catalog.dart';
+import 'commands.dart';
+import 'corner_wiring.dart';
+import 'model.dart';
+import 'resolver.dart';
+import 'routing.dart';
+
+void checkSchematicChanges(
+  EcadProject before,
+  EcadProject after,
+  List<EcadCommand> commands,
+  List<CornerCut> cuts,
+) {
+  final original = {for (final sheet in before.pages) sheet.id: sheet};
+  var changed = false;
+  for (final sheet in after.pages) {
+    final previous = original[sheet.id];
+    if (identical(previous, sheet)) continue;
+    changed = true;
+    if (sheet.wires.length > 1) _checkConnections(previous, sheet);
+    if (sheet.devices.length > 1) _checkBodies(previous, sheet);
+    if (sheet.corners.length > 1) _checkCorners(previous, sheet);
+  }
+  if (changed) _checkNets(before, after, commands, cuts);
+}
+
+bool _sameEnds(Wire a, Wire b) =>
+    (a.from == b.from && a.to == b.to) || (a.from == b.to && a.to == b.from);
+
+void _checkNets(
+  EcadProject before,
+  EcadProject after,
+  List<EcadCommand> commands,
+  List<CornerCut> cuts,
+) {
+  final old = ConnectivityIndex.build(before);
+  if (old.portNodes.isEmpty) return;
+  final current = ConnectivityIndex.build(after);
+  final originalPorts = old.portNodes.keys;
+  if (originalPorts.every(current.portNodes.containsKey) &&
+      old.disconnectedBy(current, originalPorts).isEmpty &&
+      current.disconnectedBy(old, originalPorts).isEmpty) {
+    return;
+  }
+  final deleted = <String>{};
+  final disconnected = <String>{};
+  final updates = <String>{};
+  final connections = <String, Wire>{};
+  final corners = <String>{};
+  final bindings = <WireEndpoint, ElectricalNode>{};
+  void rebind(Device device) {
+    for (final port in geometryFor(device).ports) {
+      final ref = TerminalRef(deviceId: device.id, portId: port.id);
+      final previous = old.portNodes[ref];
+      final terminal = terminalIdFor(device, port.id);
+      if (previous != null &&
+          previous.componentId == device.componentId &&
+          terminal != null) {
+        bindings[ref] = ElectricalNode.terminal(device.componentId, terminal);
+      }
+    }
+  }
+
+  for (final command in commands) {
+    switch (command) {
+      case DeleteWire():
+        disconnected.add(command.wireId);
+      case DeleteDevices():
+        deleted.addAll(command.ids);
+      case DeleteConnectionCorner():
+        deleted.add(command.cornerId);
+      case DeleteContinuationMarker():
+        deleted.add(command.markerId);
+      case DeleteSheet():
+        final sheet = old.resolver.sheets[command.sheetId];
+        if (sheet == null) continue;
+        deleted.addAll(sheet.devices.map((d) => d.id));
+        deleted.addAll(sheet.corners.map((c) => c.id));
+        deleted.addAll(sheet.continuations.map((m) => m.id));
+      case AddWire(:final wire) || UpdateWire(:final wire):
+        connections[wire.id] = wire;
+        if (command is UpdateWire) updates.add(wire.id);
+      case AddConnectionCorner():
+        corners.add(command.corner.id);
+      case UpdateDevice():
+        rebind(command.device);
+      case UpdateDevices():
+        command.devices.forEach(rebind);
+      case UpdateContinuationMarker(:final marker):
+        bindings[ContinuationRef(markerId: marker.id)] = ElectricalNode.link(
+          marker.linkId,
+        );
+      default:
+        break;
+    }
+  }
+  final cutWires = <String, Wire>{};
+  for (final cut in cuts) {
+    // The free arm of a cut can reach an unrelated net.
+    corners.remove(cut.cornerId);
+    cutWires.putIfAbsent(cut.original.id, () => cut.original);
+    for (final branch in cut.branches) {
+      connections[branch.id] = branch;
+    }
+  }
+
+  // Only the specific deleted or cut edges may disappear, even in a mixed batch.
+  final retained = <Wire>[];
+  for (final wire in old.wires) {
+    if (deleted.contains(wire.from.ownerId) ||
+        deleted.contains(wire.to.ownerId) ||
+        disconnected.contains(wire.id))
+      continue;
+    final cut = cutWires[wire.id];
+    if (cut != null && _sameEnds(cut, wire)) continue;
+    if (updates.contains(wire.id) && !_sameEnds(connections[wire.id]!, wire))
+      continue;
+    if (!current.portNodes.containsKey(wire.from) ||
+        !current.portNodes.containsKey(wire.to))
+      throw _split;
+    retained.add(wire);
+  }
+  final ports = old.portNodes.keys.where((p) => !deleted.contains(p.ownerId));
+  final nodes = {...current.portNodes, ...old.portNodes, ...bindings};
+  final required = ConnectivityIndex.fromWiring(old.resolver, nodes, retained);
+  if (required.disconnectedBy(current, ports).isNotEmpty) throw _split;
+
+  bool explicitConnection(Wire wire) {
+    if (wire.isAutomatic) {
+      return corners.contains(wire.from.ownerId) ||
+          corners.contains(wire.to.ownerId);
+    }
+    final target = connections[wire.id];
+    return target != null && _sameEnds(wire, target);
+  }
+
+  // Deleting a manual route can restore the same connection automatically.
+  final allowed = ConnectivityIndex.fromWiring(old.resolver, nodes, [
+    ...old.wires,
+    ...current.wires.where(explicitConnection),
+  ]);
+  if (current.disconnectedBy(allowed, ports).isNotEmpty) {
+    throw const EcadException(
+      'Úprava by propojila oddělené sítě. Propojte vývody výslovně vodičem.',
+      code: 'net_merge',
+    );
+  }
+}
+
+const _split = EcadException(
+  'Úprava by přerušila stávající spojení. Zachovejte je vodičem nebo nejprve odpojte vývody.',
+  code: 'net_split',
+);
+
+void _checkCorners(Sheet? previous, Sheet sheet) {
+  late final old = {
+    for (final c in previous?.corners ?? const <ConnectionCorner>[])
+      c.id: c.position,
+  };
+  final positions = <Vec2, String>{};
+  for (final corner in sheet.corners) {
+    final other = positions[corner.position];
+    if (other != null && (old[other] == null || old[other] != old[corner.id])) {
+      throw const EcadException(
+        'A connection corner already occupies this point.',
+        code: 'corner_overlap',
+      );
+    }
+    positions[corner.position] = corner.id;
+  }
+}
+
+Map<(WireEndpoint, WireEndpoint), int> _counts(List<Wire> wires) {
+  final counts = <(WireEndpoint, WireEndpoint), int>{};
+  for (final w in wires) {
+    final reverse = (w.to, w.from);
+    final pair = counts.containsKey(reverse) ? reverse : (w.from, w.to);
+    counts[pair] = (counts[pair] ?? 0) + 1;
+  }
+  return counts;
+}
+
+void _checkConnections(Sheet? previous, Sheet sheet) {
+  late final old = _counts(previous?.wires ?? const []);
+  for (final entry in _counts(sheet.wires).entries) {
+    if (entry.value < 2) continue;
+    final (a, b) = entry.key;
+    if (entry.value > (old[(a, b)] ?? old[(b, a)] ?? 0)) {
+      throw EcadException(
+        'Two wires connect the same endpoints on sheet ${sheet.number}.',
+        code: 'duplicate_connection',
+      );
+    }
+  }
+}
+
+bool _overlap(RouteBox a, RouteBox b) =>
+    a.left < b.right - AutoConnect.tolerance &&
+    a.right > b.left + AutoConnect.tolerance &&
+    a.top < b.bottom - AutoConnect.tolerance &&
+    a.bottom > b.top + AutoConnect.tolerance;
+
+void _checkBodies(Sheet? previous, Sheet sheet) {
+  late final old = {
+    for (final device in previous?.devices ?? const <Device>[])
+      device.id: WireRouter.body(device),
+  };
+  final bodies = [
+    for (final device in sheet.devices) (device.id, WireRouter.body(device)),
+  ]..sort((a, b) => a.$2.left.compareTo(b.$2.left));
+  for (final (i, (id, body)) in bodies.indexed) {
+    for (var j = i + 1; j < bodies.length; j++) {
+      final (otherId, other) = bodies[j];
+      if (other.left >= body.right) break;
+      if (!_overlap(body, other)) continue;
+      final a = old[id], b = old[otherId];
+      if (a != null && b != null && _overlap(a, b)) continue;
+      throw EcadException(
+        'Symbols $id and $otherId overlap on sheet ${sheet.number}.',
+        code: 'symbol_overlap',
+      );
+    }
+  }
+}

@@ -346,23 +346,63 @@ class MountingTransform {
 class ConnectivityIndex {
   ConnectivityIndex._(
     this.resolver,
-    Map<ElectricalNode, ElectricalNode> roots,
-    Set<ElectricalNode> wired,
-  ) : _roots = Map.unmodifiable(roots),
-      wiredNodes = Set.unmodifiable(wired);
+    this.portNodes,
+    this.wires,
+    this._roots,
+    this.wiredNodes,
+  );
   final ProjectResolver resolver;
+  final Map<WireEndpoint, ElectricalNode> portNodes;
+  final List<Wire> wires;
   final Map<ElectricalNode, ElectricalNode> _roots;
   final Set<ElectricalNode> wiredNodes;
+
   bool connected(ElectricalNode a, ElectricalNode b) =>
       _roots.containsKey(a) && _roots[a] == _roots[b];
   Set<ElectricalNode> net(ElectricalNode node) =>
       Set.unmodifiable(_roots.keys.where((other) => connected(node, other)));
 
-  factory ConnectivityIndex.build(EcadProject project) {
+  static final _cache = Expando<ConnectivityIndex>();
+
+  factory ConnectivityIndex.build(EcadProject project) =>
+      _cache[project] ??= ConnectivityIndex._build(project);
+
+  factory ConnectivityIndex._build(EcadProject project) {
     final resolver = ProjectResolver(project);
-    final parent = <ElectricalNode, ElectricalNode>{};
+    final nodes = <WireEndpoint, ElectricalNode>{};
+    final wires = <Wire>[];
+    for (final sheet in project.pages) {
+      for (final device in sheet.devices) {
+        if (device.mode != OccurrenceMode.wiring) continue;
+        for (final port in resolver.ports(device)) {
+          nodes[port.ref] = port.node;
+        }
+      }
+      for (final marker in sheet.continuations) {
+        nodes[ContinuationRef(markerId: marker.id)] = ElectricalNode.link(
+          marker.linkId,
+        );
+      }
+      for (final corner in sheet.corners) {
+        for (final id in ConnectionCorner.portIds) {
+          nodes[CornerRef(
+            cornerId: corner.id,
+            portId: id,
+          )] = ElectricalNode.corner(corner.id);
+        }
+      }
+      wires.addAll(resolver.wires(sheet));
+    }
+    return ConnectivityIndex.fromWiring(resolver, nodes, wires);
+  }
+
+  factory ConnectivityIndex.fromWiring(
+    ProjectResolver resolver,
+    Map<WireEndpoint, ElectricalNode> nodes,
+    List<Wire> wires,
+  ) {
+    final parent = {for (final node in nodes.values) node: node};
     ElectricalNode root(ElectricalNode node) {
-      parent.putIfAbsent(node, () => node);
       var current = node;
       while (parent[current] != current) {
         parent[current] = parent[parent[current]]!;
@@ -372,30 +412,35 @@ class ConnectivityIndex {
     }
 
     final wired = <ElectricalNode>{};
-    for (final sheet in project.pages) {
-      for (final device in sheet.devices.where(
-        (d) => d.mode == OccurrenceMode.wiring,
-      )) {
-        for (final port in resolver.ports(device)) {
-          root(port.node);
-        }
-      }
-      for (final marker in sheet.continuations) {
-        root(ElectricalNode.link(marker.linkId));
-      }
-      for (final corner in sheet.corners) {
-        root(ElectricalNode.corner(corner.id));
-      }
-      for (final wire in resolver.wires(sheet)) {
-        final a = resolver.nodeFor(sheet, wire.from);
-        final b = resolver.nodeFor(sheet, wire.to);
-        if (a == null || b == null) continue;
-        parent[root(a)] = root(b);
-        wired.addAll([a, b]);
+    for (final wire in wires) {
+      final a = nodes[wire.from], b = nodes[wire.to];
+      if (a == null || b == null) continue;
+      parent[root(a)] = root(b);
+      wired.addAll([a, b]);
+    }
+    return ConnectivityIndex._(
+      resolver,
+      Map.unmodifiable(nodes),
+      List.unmodifiable(wires),
+      {for (final node in parent.keys) node: root(node)},
+      Set.unmodifiable(wired),
+    );
+  }
+
+  // One representative per net avoids comparing all pairs in a large net.
+  Iterable<(WireEndpoint, WireEndpoint)> disconnectedBy(
+    ConnectivityIndex other,
+    Iterable<WireEndpoint> ports,
+  ) sync* {
+    final representatives = <ElectricalNode, WireEndpoint>{};
+    for (final port in ports) {
+      final net = _roots[portNodes[port]];
+      final next = other.portNodes[port];
+      if (net == null || next == null) continue;
+      final first = representatives.putIfAbsent(net, () => port);
+      if (!other.connected(other.portNodes[first]!, next)) {
+        yield (first, port);
       }
     }
-    return ConnectivityIndex._(resolver, {
-      for (final node in parent.keys.toList()) node: root(node),
-    }, wired);
   }
 }

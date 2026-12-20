@@ -592,7 +592,11 @@ void main() {
         AddDevice('s', seed.device),
         AddDevice(
           's',
-          seed.device.copyWith(id: 'd2', mode: OccurrenceMode.reference),
+          seed.device.copyWith(
+            id: 'd2',
+            mode: OccurrenceMode.reference,
+            position: const Vec2(400, 200),
+          ),
         ),
       ];
       final decoded = decodeCommands(

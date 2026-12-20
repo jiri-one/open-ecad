@@ -928,6 +928,9 @@ class _Validation {
 
   void connectivityWarnings() {
     final index = ConnectivityIndex.build(project);
+    final used = {
+      for (final wire in index.wires) ...[wire.from, wire.to],
+    };
     final seen = <ElectricalNode>{};
     final markersByLink = <String, int>{};
     for (final sheet in project.pages) {
@@ -959,9 +962,6 @@ class _Validation {
           );
         }
       }
-      final used = {
-        for (final wire in resolver.wires(sheet)) ...[wire.from, wire.to],
-      };
       for (final device in sheet.devices.where(
         (d) => d.mode == OccurrenceMode.wiring,
       )) {

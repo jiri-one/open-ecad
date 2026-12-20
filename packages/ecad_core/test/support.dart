@@ -1,6 +1,41 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
 
+EcadProject terminalProject(
+  Map<String, Vec2> positions, {
+  List<Wire> wires = const [],
+}) {
+  final strip = TerminalStrip(
+    id: 'strip',
+    reference: ComponentReference(localDesignation: 'X1'),
+  );
+  final terminals = [
+    for (final (i, entry) in positions.entries.indexed)
+      createTerminalComponent(
+        componentId: 'component_${entry.key}',
+        deviceId: entry.key,
+        stripId: strip.id,
+        number: '${i + 1}',
+        position: entry.value,
+      ),
+  ];
+  return EcadProject(
+    id: 'project',
+    name: 'Terminals',
+    terminalStrips: [strip],
+    components: [for (final terminal in terminals) terminal.component],
+    pages: [
+      Sheet(
+        id: 'sheet',
+        name: 'Wiring',
+        number: '1',
+        devices: [for (final terminal in terminals) terminal.device],
+        wires: wires,
+      ),
+    ],
+  );
+}
+
 Device syntheticDevice({
   required String id,
   required DeviceKind kind,
