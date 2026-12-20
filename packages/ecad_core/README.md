@@ -38,6 +38,10 @@ the transaction with `no_route`. If a move blocks an existing manual wire with
 unchanged endpoints, the wire stays connected and `validateProject` reports
 a `no_route` warning. A conflicted route reserves no space for routing other
 wires. The route can have an empty point list when the search limit is reached.
+The routing check also rejects a shared endpoint with `ambiguous_port`.
+Both routing errors carry numeric `x` and `y` parameters. A `no_route` warning
+on an existing wire also identifies the wire by `wireId`. The message uses
+the selected language and decimal separator.
 
 Each sheet also has
 `width`, `height`, `frame`, `documentFields`, an optional 1-based `sourcePage`, and a `graphics`

@@ -64,17 +64,20 @@ heat dissipation, clearances, terminal grouping and how to check the BOM.
 
 The editor starts in your system language if supported, otherwise in English.
 Choose **Application settings → Interface language and font…** to save a
-preference for all projects. **Use system language** follows the system again.
-Local commands work in both languages and the assistant replies in the
-interface language.
+preference for all projects. Choose **Use system language** to follow the
+system again. Drag previews and status messages use the interface language.
+The local assistant accepts commands in both languages and replies in the
+interface language. Switching languages updates the text of a pending
+proposal without changing its commands.
 
 New projects start in the interface language. To change one project, click
 the folder beside its name and choose **Project frames and fields… → Document
-language**. This changes title block captions, cross-references, sheet types,
-report headings, numbers and dates in the drawing and in PDF and SVG exports.
-Only CSV headers are translated. CSV numbers always use a decimal point
-without digit grouping. You can undo the change. Device designations, sheet numbers, names
-and text you entered stay as written.
+language**. This changes the default project and sheet names, title block
+captions, cross-references, sheet type names, report headings and number
+and date formats in drawings and PDF and SVG exports. Only CSV headers are
+translated. CSV numbers always use a decimal point without digit grouping.
+You can undo the change. Device designations, sheet numbers and any names
+or text you entered stay as written.
 
 The command-line tool follows the environment. Pass `--lang en` or `--lang cs`
 to override it, for example `dart run ecad_core:open_ecad --lang cs validate
@@ -227,21 +230,24 @@ the editor looks for a detour through your bends in order. It checks the
 whole route, including both ends. Wires can cross without connecting.
 
 Drag a device, continuation marker or connection corner to preview the change.
-A **−** marks connections you would lose. A **+** marks new connections.
-The preview includes automatic connections. **Unverified route** means the editor
-needs more time to check a route. When you release the pointer, it finishes
-the check and rejects moves that would unintentionally split or merge nets.
+**− Lost connections** and **+ New connections** show the counts, including
+automatic connections. The preview also warns if a corner would cut a wire.
+**Unverified route** means the editor needs more time to check the route.
+When you release the pointer, it finishes the check and rejects moves that
+would unintentionally split or merge nets.
 
 The search covers a limited area and stops after a set number of steps.
 If the editor cannot route a new wire, the status message starts with
 “No clear route for the wire.” The command-line tool reports `no_route`.
-Move a device or choose different bends.
+Move a device or adjust the bends near the reported coordinates. If several
+pins share a point, the editor asks you to choose another pin. The command-line
+tool reports `ambiguous_port`.
 
 If a move blocks an existing manual wire, it stays connected. A red exclamation
 mark shows the conflict in the schematic, SVG and PDF. Click the mark in the
 editor to select its wire even if no line is visible. If the click also hits
 another mark or the line of a different wire, the editor shows a warning and
-selects no wire. Try clicking a clear part of the mark.
+selects no wire. Try clicking a clear part of the mark or wire.
 
 ### Inserting a device into a wire
 

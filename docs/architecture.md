@@ -76,7 +76,11 @@ Po zjednodušení trasy se znovu ověří oba výjezdy, pořadí bodů a každý
 ze stejného vývodu mohou sdílet jeho krátký výjezd. Cizí vodič lze
 pouze kolmo překřížit uvnitř přímého úseku. Křížení sítě nespojí.
 Editor, diagnostika a export sdílejí výslednou geometrii i souřadnice
-kolize. Neprůchodný nový spoj jádro odmítne s kódem `no_route`.
+kolize. Neprůchodný nový spoj jádro odmítne s kódem `no_route`. Při
+nejednoznačném vývodu vrací kontrola trasy `ambiguous_port`. Souřadnice
+`x` a `y` zůstávají v parametrech JSON čísly. Desetinný oddělovač se mění
+až při překladu zprávy. U stávajícího vodiče uvádí varování `no_route` také
+`wireId`. Změna jazyka ani posun překážky nemění identitu závady.
 
 Listy mají typ schématu, montáže, formuláře nebo živého reportu. Montážní plocha
 ukládá skutečné mm, další listy ji mohou zobrazit v jiném měřítku a výřezu. Společné
@@ -296,6 +300,9 @@ přístroje a vodiče. Výběr pracuje v souřadnicích dokumentu. Při tažení
 listu. Přebírá ověřené trasy mimo oblasti změn. Do těchto oblastí patří
 původní i nové překážky a úseky změněných vodičů. U obchvatů se sleduje
 celé prohledané okolí, protože odstranění překážky může zkrátit trasu.
+Počty zanikajících a nových spojů, upozornění na neověřenou trasu i chybu
+přesunu zobrazuje plátno v jazyce rozhraní. Vykřičník je součástí výběru
+vodiče i při prázdné trase. Nejednoznačný zásah ponechá vodiče bez výběru.
 
 Ruční vodič může přerušit jen samostatně vložený nebo přesunutý roh.
 Při společném přesunu s jiným objektem včetně grafiky se vodiče neřežou.

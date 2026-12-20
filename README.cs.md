@@ -65,16 +65,18 @@ a zkontrolovat počty dílů.
 Editor při spuštění použije jazyk systému, pokud ho podporuje. Jinak se spustí
 anglicky. Volbu pro všechny projekty uložíte v nabídce **Nastavení programu →
 Jazyk a písmo rozhraní…**. Volbou **Jazyk systému** se vrátíte k výchozímu
-nastavení. Místní příkazy fungují v obou jazycích a asistent odpovídá v jazyce
-rozhraní.
+nastavení. Náhled při tažení i stavová hlášení používají jazyk rozhraní.
+Místní asistent přijímá příkazy v obou jazycích a odpovídá v jazyce
+rozhraní. Přepnutí jazyka aktualizuje text otevřeného návrhu a ponechá
+připravené příkazy beze změny.
 
 Nový projekt převezme jazyk rozhraní. Pro změnu v jednom projektu klikněte na
 složku vedle jeho názvu a zvolte **Rámečky a údaje projektu… → Jazyk
-dokumentace**. Změní se popisky razítka, křížové odkazy, typy listů, hlavičky
-výkazů a formát čísel a dat ve výkresu i v exportech PDF a SVG. V CSV se
-překládají pouze hlavičky. Čísla mají vždy desetinnou tečku a neobsahují
-oddělovače tisíců. Změnu
-můžete vrátit zpět. Označení přístrojů, čísla listů, názvy a zadané texty
+dokumentace**. Změní se výchozí názvy projektu a listů, popisky razítka,
+křížové odkazy, názvy typů listů, hlavičky výkazů a formát čísel a dat ve
+výkresech i v exportech PDF a SVG. V CSV se překládají pouze hlavičky.
+Čísla mají vždy desetinnou tečku a neobsahují oddělovače tisíců. Změnu můžete
+vrátit zpět. Označení přístrojů, čísla listů a ručně zadané názvy a texty
 zůstanou beze změny.
 
 Příkazový nástroj se řídí prostředím. Jazyk lze zvolit pomocí `--lang en` nebo
@@ -233,9 +235,9 @@ překážka, hledá obchvat přes zadané lomové body v původním pořadí.
 Kontroluje celou trasu včetně obou výjezdů. Vodiče se mohou křížit bez
 elektrického spojení.
 
-Při tažení přístroje, pokračovacího markeru nebo spojovacího rohu uvidíte
-náhled změn. Znaménko **−** označuje spoje, které by zanikly. Znaménko **+**
-označuje nové spoje. Náhled zahrnuje i automatické spoje.
+Při tažení přístroje, pokračovacího odkazu nebo spojovacího rohu uvidíte
+náhled změn. Údaje **− Zanikající spoje** a **+ Nové spoje** zahrnují
+i automatické spoje. Náhled také upozorní, pokud by roh přerušil vodič.
 Hlášení **Neověřená trasa** znamená, že editor potřebuje na kontrolu trasy
 víc času. Po puštění kontrolu dokončí a odmítne přesun, který by nechtěně
 rozdělil nebo propojil sítě.
@@ -243,13 +245,15 @@ rozdělil nebo propojil sítě.
 Editor hledá v omezeném okolí a po stanoveném počtu kroků hledání ukončí.
 Když nenajde trasu pro nový vodič, hlášení ve stavovém řádku začíná větou
 „Pro vodič nelze najít volnou trasu.“ Na příkazové řádce se zobrazí kód
-`no_route`. Posuňte přístroj nebo veďte vodič přes jiné lomové body.
+`no_route`. Posuňte přístroj nebo upravte lomové body v okolí uvedených
+souřadnic. Pokud je na stejném místě několik vývodů, editor vás vyzve
+k výběru jiného vývodu. Příkazový nástroj ohlásí `ambiguous_port`.
 
 Zablokovaný ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF
 označuje místo problému červený vykřičník. Kliknutím na něj v editoru
 vyberete vodič, i když jeho čára není vidět. Pokud kliknutím zasáhnete
 i další vykřičník nebo čáru jiného vodiče, editor zobrazí upozornění
-a žádný vodič nevybere. Zkuste kliknout na volnou část vykřičníku.
+a žádný vodič nevybere. Zkuste kliknout na volnou část vykřičníku nebo vodiče.
 
 ### Vložení přístroje do vodiče
 
