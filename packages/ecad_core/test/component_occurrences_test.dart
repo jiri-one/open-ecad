@@ -198,13 +198,24 @@ void main() {
               ...initial.pages.skip(1),
             ],
           );
-          final issue = validateProject(
-            broken,
-          ).singleWhere((d) => d.code == code);
-          expect(issue.sheetId, first.id);
-          expect(issue.componentId, other.componentId);
-          expect(issue.deviceId, other.id);
-          expect(issue.functionId, invalid.functionId);
+          final issues = validateProject(broken).where((d) => d.code == code);
+          if (code == 'invalid_port_binding') {
+            expect(
+              issues.map((d) => d.parameters),
+              unorderedEquals([
+                {'portId': 'a1', 'terminalId': 'terminal_a1'},
+                {'portId': 'a2', 'terminalId': 'terminal_a2'},
+              ]),
+            );
+          } else {
+            expect(issues, hasLength(1));
+          }
+          for (final issue in issues) {
+            expect(issue.sheetId, first.id);
+            expect(issue.componentId, other.componentId);
+            expect(issue.deviceId, other.id);
+            expect(issue.functionId, invalid.functionId);
+          }
           expect(
             () => engine.execute([UpdateDevice(first.id, invalid)]),
             _fails(code),
@@ -214,27 +225,78 @@ void main() {
       final piece = initial.components.last;
       final model = piece.electrical!;
       final foreign = model.functions.single.copyWith(
-        terminalIds: ['terminal_a1'],
+        terminalIds: ['terminal_a1', 'terminal_a2', 'terminal_a1'],
       );
       final invalid = piece.copyWith(
         electrical: model.copyWith(functions: [foreign]),
       );
-      final issue = validateProject(
+      final issues = validateProject(
         initial.copyWith(
           components: [
             ...initial.components.where((c) => c.id != piece.id),
             invalid,
           ],
         ),
-      ).singleWhere((d) => d.code == 'invalid_function_terminals');
-      expect(issue.componentId, piece.id);
-      expect(issue.functionId, foreign.id);
+      ).where((d) => d.code == 'invalid_function_terminals');
+      expect(issues.map((d) => d.parameters), [
+        {'terminalId': 'terminal_a1'},
+        {'terminalId': 'terminal_a2'},
+        {'terminalId': 'terminal_a1'},
+      ]);
+      expect(issues.last.text.key, 'duplicateFunctionTerminal');
+      for (final issue in issues) {
+        expect(issue.componentId, piece.id);
+        expect(issue.functionId, foreign.id);
+      }
       expect(
         () => engine.execute([UpdateComponent(invalid)]),
         _fails('invalid_function_terminals'),
       );
       expect(engine.project, same(initial));
       expect(engine.canUndo, isFalse);
+    },
+  );
+
+  test(
+    'catalogue diagnostics distinguish missing, unknown and split ports',
+    () {
+      final project = DemoProject.create();
+      final sheet = project.pages.first;
+      final device = sheet.devices.single;
+      Iterable<Map<String, Object>> errors(
+        DeviceKind kind,
+        Map<String, String> bindings,
+      ) {
+        final invalid = device.copyWith(
+          symbol: BuiltinSymbolSpec(kind: kind, bindings: bindings),
+        );
+        return validateProject(
+              project.copyWith(
+                pages: [
+                  sheet.copyWith(devices: [invalid], wires: []),
+                  ...project.pages.skip(1),
+                ],
+              ),
+            )
+            .where((d) => d.code == 'invalid_port_binding')
+            .map((d) => d.parameters);
+      }
+
+      expect(errors(DeviceKind.coil, {'a1': 'terminal_a1', 'other': 'wrong'}), [
+        {'portId': 'a2'},
+        {'portId': 'other', 'terminalId': 'wrong'},
+      ]);
+      final pair = definitionFor(DeviceKind.plugPair).ports;
+      expect(
+        errors(DeviceKind.plugPair, {
+          pair.first.id: 'terminal_a1',
+          pair.last.id: 'terminal_a2',
+        }),
+        [
+          {'portId': pair.first.id, 'terminalId': 'terminal_a1'},
+          {'portId': pair.last.id, 'terminalId': 'terminal_a2'},
+        ],
+      );
     },
   );
 

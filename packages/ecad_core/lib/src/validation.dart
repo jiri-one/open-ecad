@@ -623,15 +623,23 @@ class _Validation {
           componentId: c.id,
           functionId: function.id,
         );
-      if (function.terminalIds.length > 256 ||
-          function.terminalIds.toSet().length != function.terminalIds.length ||
-          function.terminalIds.any((id) => !terminals.contains(id)))
-        add(
-          'invalid_function_terminals',
-          Msg.functionTerminalsMustBeDistinctReferencesWithin,
-          componentId: c.id,
-          functionId: function.id,
-        );
+      void invalidTerminal(CoreText text) => add(
+        'invalid_function_terminals',
+        text,
+        componentId: c.id,
+        functionId: function.id,
+      );
+      if (function.terminalIds.length > 256) {
+        invalidTerminal(Msg.functionTerminalLimit(256));
+      }
+      final seen = <String>{};
+      for (final terminalId in function.terminalIds) {
+        if (!seen.add(terminalId)) {
+          invalidTerminal(Msg.duplicateFunctionTerminal(terminalId));
+        } else if (!terminals.contains(terminalId)) {
+          invalidTerminal(Msg.unknownFunctionTerminal(terminalId));
+        }
+      }
     }
   }
 
@@ -666,10 +674,35 @@ class _Validation {
       );
     if (function == null)
       issue('missing_function', Msg.occurrenceReferencesAnUnknownFunctionInIts);
-    final bindings = <String, String>{};
+    final boundPorts = <String>{};
+    void bind(
+      String portId,
+      String terminalId, {
+      bool known = true,
+      bool split = false,
+    }) {
+      boundPorts.add(portId);
+      if (!known) {
+        issue(
+          'invalid_port_binding',
+          Msg.unknownCataloguePort(portId, terminalId),
+        );
+      } else if (function != null &&
+          !function.terminalIds.contains(terminalId)) {
+        issue(
+          'invalid_port_binding',
+          Msg.invalidFunctionPortBinding(portId, terminalId),
+        );
+      } else if (split) {
+        issue(
+          'invalid_port_binding',
+          Msg.inconsistentFeedthroughBinding(portId, terminalId),
+        );
+      }
+    }
+
     switch (d.symbol) {
       case TerminalSymbolSpec(:final sides, :final terminalId):
-        bindings.addAll({for (final side in sides) side.name: terminalId});
         if (component?.terminal == null ||
             sides.any(
               (s) => !component!.terminal!.connectionPoints.containsKey(s.name),
@@ -678,6 +711,9 @@ class _Validation {
             'invalid_terminal',
             Msg.terminalSymbolRequiresAPhysicalTerminalAnd,
           );
+        }
+        for (final side in sides) {
+          bind(side.name, terminalId);
         }
       case BuiltinSymbolSpec(resolvedKind: null, :final kindName):
         issue(
@@ -697,21 +733,27 @@ class _Validation {
             !expected.every(assignment.connectionPoints.containsKey)) {
           issue('invalid_terminal', Msg.terminalIsMissingConnectionPointNames);
         }
-        if (map.length != expected.length ||
-            !expected.containsAll(map.keys) ||
-            (definition.isFeedthrough && map.values.toSet().length != 1))
-          issue(
-            'invalid_port_binding',
-            Msg.everyCataloguePortRequiresExactlyOneBinding,
+        for (final portId in expected) {
+          if (!map.containsKey(portId)) {
+            issue('invalid_port_binding', Msg.missingCatalogueBinding(portId));
+          }
+        }
+        final split = definition.isFeedthrough && map.values.toSet().length > 1;
+        for (final MapEntry(key: portId, value: terminalId) in map.entries) {
+          bind(
+            portId,
+            terminalId,
+            known: expected.contains(portId),
+            split: split,
           );
-        bindings.addAll(map);
+        }
       case PortBlockSpec(:final width, :final height, :final ports):
         if (!positive(width) || !positive(height))
           issue('invalid_geometry', Msg.blockDimensionsMustBePositive);
         final positions = <(PortSide, double, String)>{};
         for (final p in ports) {
           if (!ProjectLimits.identifier.hasMatch(p.id) ||
-              bindings.containsKey(p.id))
+              boundPorts.contains(p.id))
             issue('invalid_port', Msg.blockPortIdsMustBeDistinctValid);
           if (!p.fraction.isFinite ||
               p.fraction <= 0 ||
@@ -721,7 +763,7 @@ class _Validation {
               'invalid_port_geometry',
               Msg.blockPortsRequireDistinctPositionsStrictlyInside,
             );
-          bindings[p.id] = p.terminalId;
+          bind(p.id, p.terminalId);
         }
     }
     final labels = d.labels;
@@ -730,19 +772,13 @@ class _Validation {
             (d.symbol is! TerminalSymbolSpec || !point(labels.number!)) ||
         labels.pins.entries.any(
           (e) =>
-              !bindings.containsKey(e.key) ||
+              !boundPorts.contains(e.key) ||
               d.symbol is TerminalSymbolSpec ||
               d.pinLabelId(e.key) != e.key ||
               e.value.anchor != null && !point(e.value.anchor!),
         )) {
       issue('invalid_label', Msg.invalidLabelAnchor);
     }
-    if (function != null &&
-        bindings.values.any((t) => !function.terminalIds.contains(t)))
-      issue(
-        'invalid_port_binding',
-        Msg.portsMustReferenceTerminalsOfTheSelected,
-      );
   }
 
   void validateSheet(Sheet s) {
