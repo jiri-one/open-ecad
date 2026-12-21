@@ -28,6 +28,13 @@ Iterable<EcadCommand> _variants(EcadProject p, Random random) sync* {
   final device = page.devices[random.nextInt(page.devices.length)];
   final value = 'Value ${random.nextInt(100000)}';
   yield SetProjectDocumentFields({'note': 'Field value'});
+  yield SetSheetDocumentFields(page.id, {'note': 'Field value'});
+  yield SetSheetDocumentFields(page.id, {'note': value});
+  if (p.pages.last.report case final spec?) {
+    yield UpdateSheet(
+      p.pages.last.copyWith(report: spec.copyWith(note: 'Report note')),
+    );
+  }
   yield SetProjectDocumentFields({...p.documentFields, 'unused': value});
   yield SetProjectDocumentFields({'note': value});
   yield RenameProject(value);
@@ -112,6 +119,7 @@ EcadProject _wrapped(EcadProject project) {
     pages: [
       for (final page in project.pages)
         page.copyWith(
+          report: page.report?.copyWith(note: 'Report  note'),
           devices: [
             for (final d in page.devices)
               if (d.symbol case BuiltinSymbolSpec(:final bindings))

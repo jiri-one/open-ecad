@@ -62,6 +62,9 @@ class SchematicIndex {
     );
     for (final (i, s) in project.pages.indexed) {
       _track(s, true);
+      _numbers.add(pageDesignationKey(s));
+      _labels.add(referenceKey(fullPageDesignation(s)));
+      if (s.report != null) _reports.add(s);
       if (s.locked) {
         final page = print.sheet(s);
         for (final source in page.sources) {
@@ -69,6 +72,12 @@ class SchematicIndex {
         }
         for (final name in page.documentKeys) {
           (_lockedByField[name] ??= {}).add(s);
+        }
+        final bindings = page.geometry.bindings;
+        if (page.readsCount ||
+            bindings.contains('project.sheetCount') ||
+            i == project.pages.length - 1 && bindings.contains('sheet.next')) {
+          appendReaders.add(s);
         }
         if (s.report != null) _lockedTables.add(s);
         if (page.listsOccurrences) _lockedReports.add(s);
@@ -114,6 +123,14 @@ class SchematicIndex {
   }
 
   final _known = <String>{};
+  final _numbers = <String>{}, _labels = <String>{};
+  final _reports = <Sheet>[];
+  bool available(Sheet page) =>
+      !_known.contains(page.id) &&
+      !_numbers.contains(pageDesignationKey(page)) &&
+      !_labels.contains(referenceKey(fullPageDesignation(page))) &&
+      !_reports.any((r) => isReportContinuation(r, page));
+  final appendReaders = <Sheet>{};
   final _occurrences = <String, Set<Sheet>>{};
   // Lock, layout and report changes invalidate the whole index.
   final _lockedBySource = <String, Set<Sheet>>{};
@@ -326,6 +343,9 @@ class SchematicDelta {
           boundDocumentField(after.documentFields, key, after.documentLanguage))
         key,
   };
+
+  Set<String>? get changedBindings =>
+      fieldsOnly ? {for (final key in _changedFields) 'document.$key'} : null;
 
   Set<Sheet>? affectedLockedSheets() {
     if (!identical(before.referenceSettings, after.referenceSettings))

@@ -1021,10 +1021,24 @@ class FrameGeometry {
   final EcadException? zoneError;
   final List<FrameField> zoneLabelSlots, titleFieldSlots;
   Iterable<FrameField> get slots => zoneLabelSlots.followedBy(titleFieldSlots);
+  late final _matches = {
+    for (final slot in slots) slot: _token.allMatches(slot.text).toList(),
+  };
   late final Set<String> bindings = Set.unmodifiable({
-    for (final slot in slots)
-      for (final match in _token.allMatches(slot.text)) match[1]!,
+    for (final group in _matches.values)
+      for (final match in group) match[1]!,
   });
+
+  // One over-budget slot suppresses all text, including unrelated fields.
+  late final _mayOverflow = _matches.entries.any(
+    (e) => e.key.text.length + e.value.length * 8192 > FrameLimits.templateText,
+  );
+  Iterable<FrameField> _affected(Set<String> keys) =>
+      _mayOverflow
+          ? slots
+          : titleFieldSlots.where(
+            (s) => _matches[s]!.any((m) => keys.contains(m[1])),
+          );
 }
 
 FrameGeometry layoutFrameGeometry(
@@ -1265,7 +1279,13 @@ class FrameLayout {
       var equal = true;
       for (var i = 0; i < texts.length; i++) {
         final a = texts[i], b = other.texts[i];
-        if (!identical(a.slot, b.slot) || a.text != b.text) {
+        if (!identical(a.slot, b.slot)) {
+          equal = false;
+          break;
+        }
+        if (a.text != b.text &&
+            !sameJson(_printField(a).lines, _printField(b).lines)) {
+          if (texts.length == 1) return false;
           equal = false;
           break;
         }
@@ -1305,24 +1325,25 @@ FrameLayout bindFrame(
   FrameGeometry geometry,
   EcadProject project,
   Sheet sheet,
-  FramePageContext pageContext,
-) {
+  FramePageContext pageContext, {
+  Set<String>? onlyBindings,
+}) {
   if (geometry.zoneError case final error?) throw error;
   pageContext.validate();
   validateDocumentFields(project.documentFields);
   validateDocumentFields(sheet.documentFields);
-  final document = {...project.documentFields, ...sheet.documentFields};
+  late final document = {...project.documentFields, ...sheet.documentFields};
   final scale = sheet.mountingView?.scaleDenominator;
   if (scale != null && !_positive(scale, ProjectLimits.maxCoordinate)) {
     _fail(Msg.invalidMountingScaleForFrameBinding, 'invalid_frame_context');
   }
   final language = project.documentLanguage;
   final grid = geometry.grid;
-  final order =
+  late final order =
       _sheetOrder[project] ??= {
         for (final (i, s) in project.pages.indexed) s.id: i,
       };
-  final index = order[sheet.id];
+  late final index = order[sheet.id];
   String neighbour(int delta) {
     if (index == null ||
         index + delta < 0 ||
@@ -1331,37 +1352,40 @@ FrameLayout bindFrame(
     return fullPageDesignation(project.pages[index + delta]);
   }
 
-  final bindings = <String, String>{
-    'caption.project': Msg.projectCaption.render(language),
-    'caption.sheet': Msg.sheetCaption.render(language),
-    'project.name': project.name,
-    'project.description': project.description,
-    'project.sheetCount': '${project.pages.length}',
-    'sheet.previous': neighbour(-1),
-    'sheet.next': neighbour(1),
-    'sheet.structure': sheet.structure.prefix,
-    'frame.firstColumn': grid?.column(0) ?? '',
-    'frame.lastColumn': grid == null ? '' : grid.column(grid.columns - 1),
-    'frame.columnCount': grid?.columns.toString() ?? '',
-    'frame.rowCount': grid?.rows.toString() ?? '',
-    'sheet.name': sheet.name,
-    'sheet.number': sheet.number,
-    'sheet.designation': fullPageDesignation(sheet),
-    'sheet.documentCode': sheet.documentCode,
-    'sheet.type':
-        project.profileOf(sheet)?.name ?? sheet.type.title.render(language),
-    'page.number': pageContext.number,
-    'page.index': '${pageContext.documentIndex}',
-    'page.count': '${pageContext.documentCount}',
-    'page.inSheet': '${pageContext.sheetPageIndex}',
-    'page.sheetCount': '${pageContext.sheetPageCount}',
-    'view.scale':
-        scale == null
-            ? ''
-            : '1:${Languages.decimal((scale == scale.roundToDouble() ? scale.toInt() : scale).toString(), project.documentLanguage)}',
+  String binding(String key) => switch (key) {
+    'caption.project' => Msg.projectCaption.render(language),
+    'caption.sheet' => Msg.sheetCaption.render(language),
+    'project.name' => project.name,
+    'project.description' => project.description,
+    'project.sheetCount' => '${project.pages.length}',
+    'sheet.previous' => neighbour(-1),
+    'sheet.next' => neighbour(1),
+    'sheet.structure' => sheet.structure.prefix,
+    'frame.firstColumn' => grid?.column(0) ?? '',
+    'frame.lastColumn' => grid == null ? '' : grid.column(grid.columns - 1),
+    'frame.columnCount' => grid?.columns.toString() ?? '',
+    'frame.rowCount' => grid?.rows.toString() ?? '',
+    'sheet.name' => sheet.name,
+    'sheet.number' => sheet.number,
+    'sheet.designation' => fullPageDesignation(sheet),
+    'sheet.documentCode' => sheet.documentCode,
+    'sheet.type' =>
+      project.profileOf(sheet)?.name ?? sheet.type.title.render(language),
+    'page.number' => pageContext.number,
+    'page.index' => '${pageContext.documentIndex}',
+    'page.count' => '${pageContext.documentCount}',
+    'page.inSheet' => '${pageContext.sheetPageIndex}',
+    'page.sheetCount' => '${pageContext.sheetPageCount}',
+    'view.scale' =>
+      scale == null
+          ? ''
+          : '1:${Languages.decimal((scale == scale.roundToDouble() ? scale.toInt() : scale).toString(), project.documentLanguage)}',
+    _ => boundDocumentField(document, key.substring(9), language),
   };
   final texts = <FrameTextSpec>[];
-  for (final slot in geometry.slots) {
+  final slots =
+      onlyBindings == null ? geometry.slots : geometry._affected(onlyBindings);
+  for (final slot in slots) {
     validateFrameText(slot.text);
     final buffer = StringBuffer();
     var offset = 0;
@@ -1371,14 +1395,9 @@ FrameLayout bindFrame(
       buffer.write(value);
     }
 
-    for (final match in _token.allMatches(slot.text)) {
+    for (final match in geometry._matches[slot]!) {
       append(slot.text.substring(offset, match.start));
-      final key = match[1]!;
-      append(
-        key.startsWith('document.')
-            ? boundDocumentField(document, key.substring(9), language)
-            : bindings[key]!,
-      );
+      append(binding(match[1]!));
       offset = match.end;
     }
     append(slot.text.substring(offset));

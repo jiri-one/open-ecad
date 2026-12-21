@@ -38,7 +38,7 @@ export 'src/frame_graphics.dart';
 export 'src/model.dart' hide projectFileSizeBound, sameJson;
 export 'src/physical_connections.dart';
 export 'src/potentials.dart' hide reuseWirePotentials;
-export 'src/printed_sheet.dart';
+export 'src/printed_sheet.dart' hide reusePrintedReports;
 export 'src/report_pagination.dart';
 export 'src/project_queries.dart';
 export 'src/project_templates.dart';
@@ -56,7 +56,7 @@ export 'src/sheet_organizer.dart';
 export 'src/single_line.dart';
 export 'src/validation.dart' hide historyRevision, requireValidEdit;
 
-export 'src/bom.dart';
+export 'src/bom.dart' hide reuseReportData;
 export 'src/resolver.dart' hide boundTerminals;
 
 export 'src/autoconnect.dart';

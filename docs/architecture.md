@@ -216,10 +216,16 @@ se doplňují z povolených vazeb na projekt, list a fyzickou stránku; revize
 výkresu je editovatelný údaj nezávislý na revizi transakcí.
 
 Rozvržení nejprve vyhradí pracovní oblast a rozstránkuje reporty, potom doplní
-čísla a celkový počet fyzických stránek. Společná příprava textu rámečku řídí
-plátno i SVG/PDF. Změna šablony nepřesouvá existující objekty ani nemění montážní
-měřítko. Upozornění označí obsah mimo pracovní oblast a příliš dlouhý text;
-neplatné stránkování zabrání exportu neúplného dokumentu. Úpravy šablon a údajů
+čísla a celkový počet fyzických stránek. Jádro změří popisky zón podle šířek
+znaků Noto Sans se zaokrouhlením velikosti písma i posunů jednotlivých znaků.
+Připraví také zalomení, zmenšení a zkrácení textů razítka. Plátno, SVG a PDF
+převezmou hotové řádky včetně polohy a velikosti písma. Pokud se popisek zóny
+nevejde ani při nejmenším písmu, uložený list lze otevřít s náhradním rámem
+a diagnostikou. Před vydáním a exportem se rám musí opravit.
+
+Změna šablony nepřesouvá existující objekty ani nemění montážní měřítko.
+Upozornění označí obsah mimo pracovní oblast a příliš dlouhý text. Neplatné
+stránkování zabrání exportu neúplného dokumentu. Úpravy šablon a údajů
 procházejí stejnými atomickými příkazy a historií jako ostatní změny projektu.
 
 Před zápisem porovná `ProjectEngine` pro každý dotčený zamčený list
@@ -239,14 +245,20 @@ Název a popis projektu v obálce SVG se mohou změnit, pokud nejsou v kresbě.
 `SchematicIndex` čte zdroje přímo z tiskových objektů, včetně odkazových
 výskytů, montáží a účinných polí razítka po místním přepsání.
 `SchematicDelta.affectedLockedSheets` při místní úpravě vybírá závislé listy.
-Změna společných polí sdílí původní kresby a stránkování. Nové zdroje tisku
-patří do `PrintedSheet` i mezi jeho závislosti. U neznámého vstupu se
-porovnají všechny zamčené listy.
+Změna společných polí sdílí původní kresby a stránkování. Při přidání prázdného
+listu na konec se zachovají začátky předchozích listů a aktualizuje se celkový
+počet stran. Znovu se svážou pole s počtem listů, počtem stran a odkazem na
+následující list. O zámku rozhodují výsledné řádky, takže změna mezer uvnitř
+zalomeného pole může projít. U neznámé závislosti se porovnají všechny
+zamčené listy.
 
 `ReportPrint` zalamuje text i dělí řádky v jádru. `page.count` vychází
 z počtu fyzických stran a `page.index` ze součtu délek předchozích výkazů
-a ostatních listů. Při chybě rozvržení se kontroluje i obsah dotčených
-výkazů. Po změně přibalených písem obnovte tabulku šířek znaků příkazem
+a ostatních listů. Úprava popisu nebo poznámky jednoho kusu zachová součty
+a zalomení nezměněných buněk. Výkaz se znovu stránkuje od změněného řádku.
+Při shodné hranici strany a stejných zbývajících řádcích se převezme zbytek
+výkazu. Zámek porovnává texty, rámečky a cíle odkazů na fyzických stránkách.
+Po změně přibalených písem obnovte tabulku šířek znaků příkazem
 `python3 -I scripts/generate_report_metrics.py` s nainstalovaným `fontTools`.
 Pro chybějící znaky se počítá šířka jednoho čtverčíku.
 

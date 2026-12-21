@@ -102,6 +102,13 @@ class ComponentRow {
     required this.includedInDesignation,
   }) : occurrences = List.unmodifiable(occurrences),
        mountingSheetIds = List.unmodifiable(mountingSheetIds);
+  ComponentRow._withText(ComponentRow row, this.component)
+    : article = row.article,
+      occurrences = row.occurrences,
+      mountingSheetIds = row.mountingSheetIds,
+      layoutId = row.layoutId,
+      placementId = row.placementId,
+      includedInDesignation = row.includedInDesignation;
   final Component component;
   final Article? article;
   final List<({String sheetId, String deviceId})> occurrences;
@@ -120,6 +127,18 @@ class BomProjection {
     required List<ComponentRow> components,
   }) : articles = List.unmodifiable(articles),
        components = List.unmodifiable(components);
+  BomProjection._reuse(this._project, BomProjection old, Component? edit)
+    : articles = old.articles,
+      components =
+          edit == null
+              ? old.components
+              : List.unmodifiable([
+                for (final row in old.components)
+                  if (row.component.id == edit.id)
+                    ComponentRow._withText(row, edit)
+                  else
+                    row,
+              ]);
   final EcadProject _project;
   int get sourceRevision => _project.revision;
   final List<BomArticleRow> articles;
@@ -388,6 +407,11 @@ class ReportData {
       _source = data._source,
       columns = data.columns,
       rows = data.rows;
+  ReportData._reuse(this._source, ReportData old, this.rows)
+    : sheetId = old.sheetId,
+      spec = old.spec,
+      sourceRevision = _source.sourceRevision,
+      columns = old.columns;
   final BomProjection _source;
   final int sourceRevision;
   final String sheetId;
@@ -429,6 +453,63 @@ ReportData buildReport(
   return data.forRevision(project, sheet);
 }
 
+String _componentCell(
+  ProjectResolver resolver,
+  Component component, {
+  bool unassigned = false,
+}) {
+  final label = resolver.fullDesignation(component);
+  final designation = unassigned ? label.trim() : label;
+  return [
+    if (unassigned && designation.isEmpty) component.id else designation,
+    unassigned ? component.description.trim() : component.description,
+  ].where((s) => s.isNotEmpty).join(' · ');
+}
+
+void reuseReportData(EcadProject before, EcadProject after, Component? edit) {
+  final old = _projections[before];
+  if (old == null) return;
+  final projection =
+      _projections[after] ??= BomProjection._reuse(after, old, edit);
+  final cached = _reportData[before];
+  if (cached == null) return;
+  final next = _reportData[after] ??= {};
+  final resolver = ProjectResolver(after);
+  for (final entry in cached.entries) {
+    final data = entry.value;
+    var rows = data.rows;
+    if (edit != null && !edit.auxiliaryOnly) {
+      final kind = data.spec.kind;
+      final parts = kind == BomReportKind.components;
+      if (parts ||
+          (kind != BomReportKind.breakdown && edit.articleId == null)) {
+        final key = parts ? edit.id : 'component:${edit.id}';
+        final index = rows.indexWhere((r) => r.sourceKey == key);
+        if (index >= 0) {
+          final row = rows[index];
+          final cells = [...row.cells];
+          cells[parts ? 0 : 2] = _componentCell(
+            resolver,
+            edit,
+            unassigned: !parts,
+          );
+          if (parts) cells.last = edit.note;
+          if (!sameJson(row.cells, cells)) {
+            final changed = [...rows];
+            changed[index] = ReportRow(
+              sourceKey: key,
+              componentIds: row.componentIds,
+              cells: cells,
+            );
+            rows = List.unmodifiable(changed);
+          }
+        }
+      }
+    }
+    next[entry.key] = ReportData._reuse(projection, data, rows);
+  }
+}
+
 ReportData _buildReport(
   EcadProject project,
   Sheet sheet, {
@@ -452,14 +533,8 @@ ReportData _buildReport(
           : u == QuantityUnit.piece
           ? Msg.pcs.render(language)
           : 'm';
-  String unassignedName(String id) {
-    final component = resolver.components[id]!;
-    final designation = resolver.fullDesignation(component).trim();
-    return [
-      if (designation.isNotEmpty) designation else id,
-      component.description.trim(),
-    ].where((s) => s.isNotEmpty).join(' · ');
-  }
+  String unassignedName(String id) =>
+      _componentCell(resolver, resolver.components[id]!, unassigned: true);
 
   if (spec.kind == BomReportKind.breakdown) {
     return _partsReport(bom, sheet, language, forCsv);
@@ -534,10 +609,7 @@ ReportData _buildReport(
                   sourceKey: r.component.id,
                   componentIds: [r.component.id],
                   cells: [
-                    [
-                      resolver.fullDesignation(r.component),
-                      r.component.description,
-                    ].where((s) => s.isNotEmpty).join(' · '),
+                    _componentCell(resolver, r.component),
                     r.article?.name ??
                         (forCsv ? '' : Msg.noArticle.render(language)),
                     forCsv

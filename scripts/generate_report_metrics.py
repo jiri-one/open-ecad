@@ -11,7 +11,8 @@ TARGET = ROOT / 'packages/ecad_core/lib/src/report_metrics.g.dart'
 def advances(weight):
     font = TTFont(FONTS / f'NotoSans-{weight}.ttf')
     assert font['head'].unitsPerEm == 1000
-    return font['hhea'].ascent, font['hhea'].descent, {code: font['hmtx'][glyph][0] for code, glyph in font.getBestCmap().items()}
+    widths = {code: font['hmtx'][glyph][0] for code, glyph in font.getBestCmap().items()}
+    return font['hhea'].ascent, font['hhea'].descent, widths
 
 
 def generate():

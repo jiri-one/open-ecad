@@ -701,6 +701,10 @@ class _Validation {
     }
   }
 
+  bool validComponentText(Component c) =>
+      text(c.description, ProjectLimits.maxComponentDescription) &&
+      text(c.note, 8192);
+
   void validateComponent(Component c) {
     if (c.designationClass != null &&
         !DesignationProfile.classes.contains(c.designationClass)) {
@@ -733,8 +737,7 @@ class _Validation {
           64,
           required: c.kind == ComponentKind.physical,
         ) ||
-        !text(c.description, ProjectLimits.maxComponentDescription) ||
-        !text(c.note, 8192) ||
+        !validComponentText(c) ||
         !text(c.location, ProjectLimits.maxComponentLocation))
       add(
         'invalid_metadata',
@@ -1787,7 +1790,40 @@ bool requiresSymbolRepair(EcadProject project) {
   }
 }
 
-void requireValidEdit(EcadProject project, SchematicDelta? delta) {
+bool _validAppend(EcadProject project, SchematicIndex index) {
+  final sheet = project.pages.last;
+  if (sheet.documentFields.isNotEmpty ||
+      sheet.drawingLayers.isNotEmpty ||
+      sheet.activeLayerId.isNotEmpty ||
+      sheet.sectionId.isNotEmpty ||
+      sheet.frame.mode == FrameMode.template ||
+      !index.available(sheet))
+    return false;
+  final check = _Validation(project, checkMain: false)..validateSheet(sheet);
+  if (check.diagnostics.isNotEmpty) return false;
+  try {
+    layoutFrameGeometry(
+      sheet.paperSizeMm,
+      resolveSheetFrame(project, sheet),
+      allowZoneOverflow: true,
+    );
+  } on EcadException {
+    return false;
+  }
+  return true;
+}
+
+void requireValidEdit(
+  EcadProject project,
+  SchematicDelta? delta, {
+  Component? textOnly,
+  SchematicIndex? append,
+}) {
+  if (textOnly != null && _Validation(project).validComponentText(textOnly) ||
+      append != null && _validAppend(project, append)) {
+    _validEdits[project] = true;
+    return;
+  }
   if (delta != null && delta.fieldsOnly) {
     requireValidProject(delta.before);
     validateSharedFields(project);

@@ -9,22 +9,46 @@ import 'print_metrics.dart';
 class ReportPrint {
   ReportPrint(this._project, this.sheet, this.data, this.content);
 
-  static final _cache = <String, List<PrintedReportPage>>{};
-  late final List<PrintedReportPage> pages = _paginate();
-  List<PrintedReportPage> _paginate() {
+  static final _cache = <String, _TableLayout>{};
+  _TableLayout? _layout;
+  List<PrintedReportPage> get pages => (_layout ??= _paginate()).pages;
+
+  _ReportBuilder get _builder =>
+      _ReportBuilder(sheet, data, content, summary, _project.documentLanguage);
+
+  _TableLayout _paginate() {
     final key = layoutKey;
-    final result =
-        _cache.remove(key) ??
-        _ReportBuilder(
-          sheet,
-          data,
-          content,
-          summary,
-          _project.documentLanguage,
-        ).build();
+    final result = _cache.remove(key) ?? _builder.build();
     _cache[key] = result;
     if (_cache.length > 32) _cache.remove(_cache.keys.first);
     return result;
+  }
+
+  void reuseCells(ReportPrint source) {
+    final old = source._layout;
+    if (old == null ||
+        !identical(sheet, source.sheet) ||
+        !sameJson(content.toJson(), source.content.toJson()) ||
+        !identical(data.columns, source.data.columns) ||
+        data.rows.length != source.data.rows.length)
+      return;
+    var change = -1;
+    for (var i = 0; i < data.rows.length; i++) {
+      if (identical(data.rows[i], source.data.rows[i])) continue;
+      if (change >= 0 ||
+          data.rows[i].sourceKey != source.data.rows[i].sourceKey)
+        return;
+      change = i;
+    }
+    if (change < 0) {
+      _layout = old;
+      return;
+    }
+    _layout = _builder.build(
+      previous: old,
+      changed: change,
+      oldCells: source.data.rows[change].cells,
+    );
   }
 
   final EcadProject _project;
@@ -115,6 +139,12 @@ class PrintedReportPage {
   }) : texts = List.unmodifiable(texts),
        boxes = List.unmodifiable(boxes),
        rowFragments = List.unmodifiable(rowFragments);
+  PrintedReportPage._renumber(PrintedReportPage source, this.index, this.number)
+    : sheetId = source.sheetId,
+      sizeMm = source.sizeMm,
+      texts = source.texts,
+      boxes = source.boxes,
+      rowFragments = source.rowFragments;
   final String sheetId, number;
   final int index;
   final SizeMm sizeMm;
@@ -181,6 +211,13 @@ class _Metrics {
     return lines;
   }
 }
+
+typedef _TableLayout =
+    ({
+      List<PrintedReportPage> pages,
+      List<List<List<String>>> rows,
+      double bodyTop,
+    });
 
 class _Page {
   final texts = <PrintedReportText>[];
@@ -303,7 +340,38 @@ class _ReportBuilder {
     y += padding * 2;
   }
 
-  List<PrintedReportPage> build() {
+  String _number(int index) =>
+      index == 0
+          ? fullPageDesignation(sheet)
+          : '${fullPageDesignation(sheet)}.${index + 1}';
+
+  // A shorter row may now fit on the page preceding its old first fragment.
+  bool _resume(_TableLayout old, int row, List<PrintedReportPage> prefix) {
+    bodyTop = old.bodyTop;
+    for (final p in old.pages) {
+      for (final fragment in p.rowFragments) {
+        if (fragment.rowIndex != row - 1 || fragment.continuesAfter) continue;
+        y = fragment.bounds.bottom;
+        pages.add(
+          _Page()
+            ..texts.addAll(p.texts.takeWhile((t) => t.top < y))
+            ..boxes.addAll(p.boxes.takeWhile((b) => b.rect.y < y))
+            ..fragments.addAll(
+              p.rowFragments.takeWhile((f) => f.rowIndex < row),
+            ),
+        );
+        return true;
+      }
+      prefix.add(p);
+    }
+    return false;
+  }
+
+  _TableLayout build({
+    _TableLayout? previous,
+    int changed = 0,
+    List<String>? oldCells,
+  }) {
     final weights = switch (data.spec.kind) {
       BomReportKind.articles => [12, 15, 30, 7, 8, 8, 10, 9, 9],
       BomReportKind.components => [19, 17, 8, 7, 9, 11, 11, 10, 9, 19],
@@ -335,24 +403,59 @@ class _ReportBuilder {
     }
     cellInset = minimum == 0 ? padding : padding / 3;
     columns = weights.map((w) => minimum + remaining * w / sum).toList();
-    newPage(table: false);
-    paragraph(
-      data.spec.title.isEmpty ? sheet.name : data.spec.title,
-      bold: true,
-    );
-    paragraph(data.spec.note);
-    paragraph(summary);
-    if (data.spec.kind == BomReportKind.purchase) {
-      paragraph(Msg.purchasePackHint.render(language));
+    final result = <PrintedReportPage>[];
+    final wrapped =
+        previous == null ? <List<List<String>>>[] : [...previous.rows];
+    if (previous != null && changed > 0) {
+      if (!_resume(previous, changed, result)) {
+        return _ReportBuilder(sheet, data, content, summary, language).build();
+      }
+    } else {
+      newPage(table: false);
+      paragraph(
+        data.spec.title.isEmpty ? sheet.name : data.spec.title,
+        bold: true,
+      );
+      paragraph(data.spec.note);
+      paragraph(summary);
+      if (data.spec.kind == BomReportKind.purchase) {
+        paragraph(Msg.purchasePackHint.render(language));
+      }
+      header();
+      if (data.rows.isEmpty) paragraph(Msg.noItems.render(language));
     }
-    header();
-    if (data.rows.isEmpty) paragraph(Msg.noItems.render(language));
-    for (var index = 0; index < data.rows.length; index++) {
+    final boundaries = <int, int>{
+      if (previous != null)
+        for (final p in previous.pages)
+          if (p.rowFragments.firstOrNull case final first?)
+            if (!first.continuesBefore && first.bounds.y == bodyTop)
+              first.rowIndex: p.index,
+    };
+    int? suffix;
+    rows:
+    for (var index = changed; index < data.rows.length; index++) {
       final row = data.rows[index];
-      final lines = [
-        for (var c = 0; c < columns.length; c++)
-          metrics.wrap(row.cells[c], columns[c] - cellInset * 2, size, false),
-      ];
+      if (previous == null || index == changed) {
+        final measured = [
+          for (var c = 0; c < columns.length; c++)
+            if (previous != null && oldCells![c] == row.cells[c])
+              previous.rows[index][c]
+            else
+              metrics.wrap(
+                row.cells[c],
+                columns[c] - cellInset * 2,
+                size,
+                false,
+              ),
+        ];
+        if (previous == null) {
+          wrapped.add(measured);
+        } else {
+          if (sameJson(measured, previous.rows[index])) return previous;
+          wrapped[index] = measured;
+        }
+      }
+      final lines = wrapped[index];
       final count = lines.map((l) => l.length).reduce(math.max);
       final height = count * lineHeight + padding * 2;
       if (height <= bottom - bodyTop && y + height > bottom) newPage();
@@ -364,6 +467,16 @@ class _ReportBuilder {
         if (capacity < 1) {
           newPage();
           continue;
+        }
+        // All remaining rows are identical after this single edited row.
+        if (index > changed &&
+            start == 0 &&
+            y == bodyTop &&
+            page.fragments.isEmpty &&
+            boundaries.containsKey(index)) {
+          suffix = boundaries[index];
+          pages.removeLast();
+          break rows;
         }
         if (start > 0) {
           text(
@@ -417,18 +530,12 @@ class _ReportBuilder {
         }
       }
     }
-    final result = <PrintedReportPage>[];
-    for (var i = 0; i < pages.length; i++) {
-      final p = pages[i];
-      final number =
-          i == 0
-              ? fullPageDesignation(sheet)
-              : '${fullPageDesignation(sheet)}.${i + 1}';
+    for (final p in pages) {
       result.add(
         PrintedReportPage(
           sheetId: sheet.id,
-          index: i,
-          number: number,
+          index: result.length,
+          number: _number(result.length),
           sizeMm: sheet.paperSizeMm,
           texts: p.texts,
           boxes: p.boxes,
@@ -436,6 +543,23 @@ class _ReportBuilder {
         ),
       );
     }
-    return List.unmodifiable(result);
+    if (suffix != null) {
+      for (final p in previous!.pages.skip(suffix)) {
+        result.add(
+          p.index == result.length
+              ? p
+              : PrintedReportPage._renumber(
+                p,
+                result.length,
+                _number(result.length),
+              ),
+        );
+      }
+    }
+    return (
+      pages: List<PrintedReportPage>.unmodifiable(result),
+      rows: wrapped,
+      bodyTop: bodyTop,
+    );
   }
 }

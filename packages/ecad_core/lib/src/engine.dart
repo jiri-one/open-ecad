@@ -103,6 +103,7 @@ void _protectLockedSheets(
   EcadProject after, {
   SchematicDelta? delta,
   Set<Sheet>? readers,
+  Set<String>? bindings,
   bool unlock = false,
   bool history = false,
 }) {
@@ -115,12 +116,16 @@ void _protectLockedSheets(
   final pages = {for (final page in after.pages) page.id: page};
   final oldPrint = PrintedDocument(before), newPrint = PrintedDocument(after);
   final affected = <String>[];
+  bindings ??= delta?.changedBindings;
   for (final page in locked) {
     final next = pages[page.id];
     if (history && next?.locked != true) continue;
-    if (next == null || !oldPrint.sheet(page).sameAs(newPrint.sheet(next))) {
-      affected.add(fullPageDesignation(page));
+    if (next != null) {
+      final a = oldPrint.sheet(page), b = newPrint.sheet(next);
+      if (bindings == null ? a.sameAs(b) : a.sameBindingsAs(b, bindings))
+        continue;
     }
+    affected.add(fullPageDesignation(page));
   }
   if (affected.isNotEmpty) {
     throw EcadException(
@@ -128,6 +133,41 @@ void _protectLockedSheets(
       code: 'locked_sheet',
     );
   }
+}
+
+bool _emptySheet(AddSheet command) {
+  final s = command.sheet;
+  return command.components.isEmpty &&
+      command.articles.isEmpty &&
+      command.electricalLinks.isEmpty &&
+      command.continuationLinks.isEmpty &&
+      command.terminalStrips.isEmpty &&
+      s.devices.isEmpty &&
+      s.wires.isEmpty &&
+      s.corners.isEmpty &&
+      s.continuations.isEmpty &&
+      s.graphics.isEmpty &&
+      s.report == null &&
+      s.mountingView == null &&
+      s.document == null;
+}
+
+Component? _textEdit(EcadProject project, List<EcadCommand> commands) {
+  if (commands case [UpdateComponent(:final component)]) {
+    final old = project.componentById(component.id);
+    if (old != null &&
+        sameJson(
+          old
+              .copyWith(
+                description: component.description,
+                note: component.note,
+              )
+              .toJson(),
+          component.toJson(),
+        ))
+      return component;
+  }
+  return null;
 }
 
 class _HistoryEntry {
@@ -233,56 +273,63 @@ class ProjectEngine {
     for (final command in commands) {
       draft.apply(command, _index);
     }
+    final textEdit = _textEdit(_project, commands);
+    final append = switch (commands) {
+      [final AddSheet command] => _emptySheet(command),
+      _ => false,
+    };
     final candidate =
         draft.renumbered ??
         _preparedResult(_project, commands) ??
-        draft.build(_project.revision + 1, local: local);
+        draft.build(
+          _project.revision + 1,
+          local: local || append,
+          textOnly: textEdit != null,
+        );
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
       return;
     }
     _checkRevisionLimit(1);
     final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
-    requireValidEdit(candidate, delta);
-    if (!local) {
+    requireValidEdit(
+      candidate,
+      delta,
+      textOnly: textEdit,
+      append: append ? _index() : null,
+    );
+    if (append || textEdit != null)
+      reusePrintedReports(_project, candidate, textEdit);
+    if (!local && textEdit == null) {
       _checkAssignedNumbers(_project, candidate);
-      for (final page in candidate.pages) {
+      for (final page in append ? [candidate.pages.last] : candidate.pages) {
         if (page.locked && _project.sheetById(page.id)?.locked != true) {
           PrintedDocument(candidate).sheet(page).requireIssuable();
         }
-      }
-    }
-    Set<Sheet>? readers;
-    if (commands case [UpdateComponent(:final component)]) {
-      final original = _project.componentById(component.id)!;
-      if (_project.pages.any((s) => s.locked) &&
-          sameJson(
-            original
-                .copyWith(
-                  description: component.description,
-                  note: component.note,
-                )
-                .toJson(),
-            component.toJson(),
-          )) {
-        readers = _index().componentTextReaders(
-          _project,
-          candidate,
-          component.id,
-        );
       }
     }
     _protectLockedSheets(
       _project,
       candidate,
       delta: delta,
-      readers: readers,
+      readers:
+          append
+              ? _index().appendReaders
+              : textEdit == null
+              ? null
+              : _index().componentTextReaders(_project, candidate, textEdit.id),
+      bindings:
+          append
+              ? const {'project.sheetCount', 'page.count', 'sheet.next'}
+              : null,
       unlock: switch (commands) {
         [SetSheetLocked(locked: false)] => true,
         _ => false,
       },
     );
     if (!local &&
+        !append &&
+        textEdit == null &&
         (!_project.electricalLinks.isEmpty ||
             !candidate.electricalLinks.isEmpty)) {
       late final oldLinks = LinkIndex(_project);
@@ -328,7 +375,7 @@ class ProjectEngine {
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
     if (delta == null) {
-      _schematic = null;
+      if (textEdit == null) _schematic = null;
     } else {
       delta.commit();
     }
@@ -458,7 +505,18 @@ class _Draft {
   final _pageIndex = <String, int>{};
   final _edited = <int, _SheetDraft>{};
 
-  EcadProject build(int revision, {required bool local}) {
+  EcadProject build(
+    int revision, {
+    required bool local,
+    bool textOnly = false,
+  }) {
+    if (textOnly) {
+      return EcadProject.sheetRevision(
+        _project,
+        revision,
+        components: _components.toList(),
+      );
+    }
     if (local && _documentFields != null) {
       return EcadProject.sheetRevision(
         _project,

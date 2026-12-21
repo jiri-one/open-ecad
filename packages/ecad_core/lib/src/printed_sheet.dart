@@ -95,6 +95,39 @@ final class PrintedDocument {
   }
 }
 
+void reusePrintedReports(
+  EcadProject before,
+  EcadProject after,
+  Component? edit,
+) {
+  final old = PrintedDocument(before)._drawings;
+  final next = PrintedDocument(after)._drawings;
+  next._geometries.addAll(old._geometries);
+  reuseReportData(old.reportSource, after, edit);
+  if (old._pagination case final pagination? when edit == null) {
+    next._pagination = (
+      starts: {...pagination.starts, after.pages.last.id: pagination.count},
+      count: pagination.count + 1,
+    );
+  }
+  for (final page in before.pages) {
+    final cached = old.pages[page];
+    if (cached == null) continue;
+    if (cached._geometry case final geometry?) {
+      next.forSheet(page)._geometry = geometry;
+    }
+    final source = cached._report;
+    if (source == null) continue;
+    try {
+      next.forSheet(page).report!.reuseCells(source);
+    } on EcadException {
+      // The normal layout path supplies the diagnostic for an unprintable cell.
+    }
+  }
+}
+
+typedef _Pagination = ({Map<String, int> starts, int count});
+
 class _Drawings {
   _Drawings(this.project, this.reportSource);
   final EcadProject project, reportSource;
@@ -125,8 +158,9 @@ class _Drawings {
     );
   }
 
-  late final pagination = _paginate();
-  ({Map<String, int> starts, int count}) _paginate() {
+  _Pagination? _pagination;
+  _Pagination get pagination => _pagination ??= _paginate();
+  _Pagination _paginate() {
     var count = 0;
     final starts = <String, int>{};
     for (final page in project.pages) {
@@ -192,7 +226,10 @@ final class PrintedSheet {
   }
 
   final _frames = <int, PrintedFrame>{};
-  PrintedFrame frame(int index) => _frames.putIfAbsent(index, () {
+  PrintedFrame frame(int index) =>
+      _frames.putIfAbsent(index, () => _bind(index));
+
+  PrintedFrame _bind(int index, {Set<String>? bindings}) {
     final pagination = _document._drawings.pagination;
     final context = FramePageContext(
       number:
@@ -206,7 +243,13 @@ final class PrintedSheet {
     );
     try {
       return (
-        layout: bindFrame(geometry, _document._project, sheet, context),
+        layout: bindFrame(
+          geometry,
+          _document._project,
+          sheet,
+          context,
+          onlyBindings: bindings,
+        ),
         error: null,
       );
     } on EcadException catch (error) {
@@ -215,7 +258,21 @@ final class PrintedSheet {
         error: error,
       );
     }
-  });
+  }
+
+  bool sameBindingsAs(PrintedSheet other, Set<String> bindings) {
+    if (!identical(sheet, other.sheet)) return sameAs(other);
+    if (!identical(geometry, other.geometry) ||
+        physicalCount != other.physicalCount)
+      return sameAs(other);
+    for (var i = 0; i < physicalCount; i++) {
+      final a = _bind(i, bindings: bindings);
+      final b = other._bind(i, bindings: bindings);
+      if (a.error != null || b.error != null) return sameFramesAs(other);
+      if (!a.layout.sameTextAs(b.layout)) return false;
+    }
+    return true;
+  }
 
   void requireIssuable() {
     if (reportError case final error?) throw error;
@@ -246,7 +303,8 @@ final class PrintedSheet {
 
   // Local geometry is immutable and can contain millions of path segments.
   bool sameAs(PrintedSheet other) =>
-      (identical(sheet, other.sheet) || sheet.sameContent(other.sheet)) &&
+      (identical(sheet, other.sheet) ||
+          sheet.sameContent(other.sheet, includeFrameAndReport: false)) &&
       sameFramesAs(other) &&
       (identical(_drawing, other._drawing) ||
           sameJson(_drawing._parts, other._drawing._parts));
@@ -258,7 +316,8 @@ class _Drawing {
   final Sheet sheet;
   ProjectResolver get resolver => document.resolver;
   String get language => document.project.documentLanguage;
-  late final geometry = document.geometry(sheet);
+  FrameGeometry? _geometry;
+  FrameGeometry get geometry => _geometry ??= document.geometry(sheet);
   late final Map<Wire, List<Vec2>> routes = Map.unmodifiable({
     for (final wire in resolver.wires(sheet))
       wire: resolver.wirePath(sheet, wire),
@@ -275,20 +334,22 @@ class _Drawing {
   late final Map<String, PrintedTerminal> terminals = Map.unmodifiable(
     _terminals(),
   );
-  late final ReportPrint? report =
-      sheet.report == null
-          ? null
-          : ReportPrint(
-            document.project,
-            sheet,
-            buildReport(
-              document.reportSource,
-              identical(document.project, document.reportSource)
-                  ? sheet
-                  : document.reportSource.sheetById(sheet.id)!,
-            ),
-            geometry.contentRectMm,
-          );
+  ReportPrint? _report;
+  ReportPrint? get report =>
+      _report ??=
+          sheet.report == null
+              ? null
+              : ReportPrint(
+                document.project,
+                sheet,
+                buildReport(
+                  document.reportSource,
+                  identical(document.project, document.reportSource)
+                      ? sheet
+                      : document.reportSource.sheetById(sheet.id)!,
+                ),
+                geometry.contentRectMm,
+              );
   late final EcadException? failure = _reportFailure();
   EcadException? _reportFailure() {
     try {

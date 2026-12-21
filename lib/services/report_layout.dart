@@ -126,7 +126,7 @@ List<ReportNavigationLink> layoutReportNavigationLinks(
       ReportNavigationLink(link.bounds, target),
 ];
 
-final _reportPages = Expando<({ExportFonts? fonts, List<ReportPage> pages})>();
+final _preparedPages = Expando<({ExportFonts? fonts, ReportPage page})>();
 
 ReportLayout layoutReport(EcadProject project, Sheet sheet) =>
     prepareReport(PrintedDocument(project).sheet(sheet));
@@ -134,22 +134,23 @@ ReportLayout layoutReport(EcadProject project, Sheet sheet) =>
 ReportLayout prepareReport(PrintedSheet printed) {
   final report = printed.report!;
   try {
-    final source = printed.reportPages;
-    var cached = _reportPages[source];
-    if (cached == null || cached.fonts != ExportFonts.loaded) {
-      cached =
-          _reportPages[source] = (
-            fonts: ExportFonts.loaded,
-            pages: source.map(_preparePage).toList(),
-          );
-    }
-    return ReportLayout(printed, report, cached.pages);
+    return ReportLayout(printed, report, [
+      for (final page in printed.reportPages) _preparePage(page),
+    ]);
   } on EcadException catch (error) {
     throw LocalizedFormatException(() => error.message);
   }
 }
 
 ReportPage _preparePage(PrintedReportPage page) {
+  final cached = _preparedPages[page];
+  if (cached != null && cached.fonts == ExportFonts.loaded) return cached.page;
+  final result = _measurePage(page);
+  _preparedPages[page] = (fonts: ExportFonts.loaded, page: result);
+  return result;
+}
+
+ReportPage _measurePage(PrintedReportPage page) {
   Rect rect(RectMm box) => Rect.fromLTWH(box.x, box.y, box.width, box.height);
   ReportText measure(PrintedReportText item) {
     final painter = reportTextPainter(

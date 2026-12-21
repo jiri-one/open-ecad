@@ -850,23 +850,35 @@ class Sheet {
     activeLayerId: activeLayerId ?? this.activeLayerId,
   );
 
-  bool sameContent(Sheet other) =>
+  bool sameContent(Sheet other, {bool includeFrameAndReport = true}) =>
       wires.length == other.wires.length &&
       devices.length == other.devices.length &&
-      sameDrawingAndMetadata(other) &&
+      sameDrawingAndMetadata(
+        other,
+        includeFrameAndReport: includeFrameAndReport,
+      ) &&
       _sameItems(devices, other.devices, (d) => d.toJson()) &&
       _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
       _sameItems(corners, other.corners, (c) => c.toJson()) &&
       _sameItems(wires, other.wires, (w) => w.toJson());
 
-  bool sameDrawingAndMetadata(Sheet other) =>
+  bool sameDrawingAndMetadata(
+    Sheet other, {
+    bool includeFrameAndReport = true,
+  }) =>
       graphics.length == other.graphics.length &&
       activeLayerId == other.activeLayerId &&
-      sameJson(_metadata(), other._metadata()) &&
+      sameJson(
+        _metadata(includeFrameAndReport: includeFrameAndReport),
+        other._metadata(includeFrameAndReport: includeFrameAndReport),
+      ) &&
       _sameItems(drawingLayers, other.drawingLayers, (l) => l.toJson()) &&
       _sameItems(graphics, other.graphics, (g) => g.toJson());
 
-  Map<String, Object?> _metadata({bool expand = true}) => {
+  Map<String, Object?> _metadata({
+    bool expand = true,
+    bool includeFrameAndReport = true,
+  }) => {
     'id': id,
     'name': name,
     if (locked) 'locked': true,
@@ -880,15 +892,16 @@ class Sheet {
     'type': type.name,
     'width': width,
     'height': height,
-    'frame': expand ? frame.toJson() : frame,
-    'documentFields': documentFields,
+    if (includeFrameAndReport) 'frame': expand ? frame.toJson() : frame,
+    if (includeFrameAndReport) 'documentFields': documentFields,
     if (document != null) 'document': expand ? document!.toJson() : document,
     if (sourcePage != null) 'sourcePage': sourcePage,
     if (lineSourceId != null) 'lineSourceId': lineSourceId,
     'paperSizeMm': expand ? paperSizeMm.toJson() : paperSizeMm,
     if (mountingView != null)
       'mountingView': expand ? mountingView!.toJson() : mountingView,
-    if (report != null) 'report': expand ? report!.toJson() : report,
+    if (includeFrameAndReport && report != null)
+      'report': expand ? report!.toJson() : report,
     if (jumpStyle != JumpStyle.none) 'jumpStyle': jumpStyle.name,
     if (jumpWire != JumpWire.vertical) 'jumpWire': jumpWire.name,
     if (teeDot != TeeDot.normal) 'teeDot': teeDot.name,
