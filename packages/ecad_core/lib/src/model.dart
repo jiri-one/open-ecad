@@ -854,6 +854,12 @@ class Sheet {
       wires.length == other.wires.length &&
       devices.length == other.devices.length &&
       sameDrawingAndMetadata(other) &&
+      _sameCircuit(other);
+
+  bool sameCircuitAndMetadata(Sheet other) =>
+      _sameJson(_metadata(), other._metadata()) && _sameCircuit(other);
+
+  bool _sameCircuit(Sheet other) =>
       _sameItems(devices, other.devices, (d) => d.toJson()) &&
       _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
       _sameItems(corners, other.corners, (c) => c.toJson()) &&

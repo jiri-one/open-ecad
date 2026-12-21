@@ -17,6 +17,34 @@
       }
     }
   },
+  "ignoredPrintControl": "List {sheet}, objekt {objectId} — řídicí znak {codePoint} se při zobrazení a tisku vynechá. Pořadí nebo tvar znaků se může lišit od zadaného textu.",
+  "@ignoredPrintControl": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidPrintCharacter": "List {sheet}, objekt {objectId} — znak {codePoint} se při zobrazení a tisku nahradí znakem �.",
+  "@invalidPrintCharacter": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
   "mcpUnavailable": "Editor je odpojený nebo vypršela platnost párovacího kódu.",
   "mcpConfirm": "Nejprve potvrďte připojení v editoru.",
   "mcpWrongSession": "Požadavek patří jinému dokumentu nebo jiné relaci.",

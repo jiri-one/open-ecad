@@ -14,6 +14,24 @@ abstract final class Msg {
     'character': character,
     'codePoint': codePoint,
   });
+  static CoreText ignoredPrintControl(
+    String sheet,
+    String objectId,
+    String codePoint,
+  ) => CoreText._('ignoredPrintControl', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'codePoint': codePoint,
+  });
+  static CoreText invalidPrintCharacter(
+    String sheet,
+    String objectId,
+    String codePoint,
+  ) => CoreText._('invalidPrintCharacter', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'codePoint': codePoint,
+  });
   static const mcpUnavailable = CoreText._('mcpUnavailable');
   static const mcpConfirm = CoreText._('mcpConfirm');
   static const mcpWrongSession = CoreText._('mcpWrongSession');
@@ -1405,6 +1423,10 @@ const _messages = {
   'cs': {
     'pdfMissingGlyph':
         "List {sheet}, objekt {objectId} — v PDF se místo znaku „{character}“ ({codePoint}) vytiskne �, protože přibalená písma tento znak neobsahují.",
+    'ignoredPrintControl':
+        "List {sheet}, objekt {objectId} — řídicí znak {codePoint} se při zobrazení a tisku vynechá. Pořadí nebo tvar znaků se může lišit od zadaného textu.",
+    'invalidPrintCharacter':
+        "List {sheet}, objekt {objectId} — znak {codePoint} se při zobrazení a tisku nahradí znakem �.",
     'mcpUnavailable':
         "Editor je odpojený nebo vypršela platnost párovacího kódu.",
     'mcpConfirm': "Nejprve potvrďte připojení v editoru.",
@@ -2375,6 +2397,10 @@ const _messages = {
   'en': {
     'pdfMissingGlyph':
         "Sheet {sheet}, object {objectId} — PDF will replace “{character}” ({codePoint}) with � because the bundled fonts lack this character.",
+    'ignoredPrintControl':
+        "Sheet {sheet}, object {objectId} — formatting character {codePoint} is omitted from the drawing and print. The order or appearance of characters may differ from the input.",
+    'invalidPrintCharacter':
+        "Sheet {sheet}, object {objectId} — character {codePoint} will be replaced with � in the drawing and print.",
     'mcpUnavailable':
         "The editor is disconnected or the pairing code has expired.",
     'mcpConfirm': "Confirm the connection in the editor first.",

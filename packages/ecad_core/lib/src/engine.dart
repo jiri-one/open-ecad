@@ -15,6 +15,7 @@ import 'graphics.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'potentials.dart';
+import 'pdf_glyph_check.dart';
 import 'routing.dart';
 import 'schematic_delta.dart';
 import 'schematic_selection.dart';
@@ -303,6 +304,9 @@ class ProjectEngine {
     }
     requireProjectFileSize(candidate);
     SchematicConnections.validateCopies(candidate, commands);
+    if (commands case [UpdateSheet(:final sheet)]) {
+      reuseDrawingChecks(_project, candidate, sheet.id);
+    }
     validateCandidate?.call(candidate);
     checkSchematicChanges(
       _project,

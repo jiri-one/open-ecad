@@ -5,12 +5,25 @@ import 'contact_image.dart';
 import 'continuation_text.dart';
 import 'graphics.dart';
 import 'model.dart';
-import 'pdf_glyphs.g.dart';
+import 'print_text.dart';
 import 'resolver.dart';
 import 'validation.dart';
 
+enum _Source { frame, report, row, graphic, placement, device, marker }
+
 final _missingPageGlyphs = Expando<bool>();
 final _warnings = Expando<Map<String, List<Diagnostic>>>();
+
+void reuseDrawingChecks(EcadProject before, EcadProject after, String sheetId) {
+  final old = before.sheetById(sheetId)!;
+  final edited = after.sheetById(sheetId)!;
+  if (!old.sameCircuitAndMetadata(edited)) return;
+  reuseReportRows(before, after);
+  if (_warnings[before] case final cached?) {
+    _warnings[after] = Map.of(cached)..remove(sheetId);
+  }
+  _missingPageGlyphs[after] = _missingPageGlyphs[before];
+}
 
 Iterable<Diagnostic?> pdfGlyphWarnings(
   ProjectResolver resolver,
@@ -23,9 +36,10 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
     return;
   }
   final page = fullPageDesignation(sheet);
-  final seen = <(String, int)>{};
+  final seen = <String>{};
   final warnings = <Diagnostic>[];
   void check(
+    _Source source,
     String id,
     String value, {
     String? componentId,
@@ -34,23 +48,32 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
     String? markerId,
     Vec2? position,
   }) {
-    for (final match in unsupportedPdfGlyph.allMatches(value)) {
+    for (final match in printWarnings.allMatches(value)) {
       final char = match[0]!;
       final rune = char.runes.first;
-      if (!seen.add((id, rune))) continue;
-      final code = rune.toRadixString(16).padLeft(4, '0').toUpperCase();
+      final code = 'U+${rune.toRadixString(16).padLeft(4, '0').toUpperCase()}';
+      final key = '${source.name}/$id/$code';
+      if (!seen.add(key)) continue;
+      final omitted = omitPrintCharacter(match);
       warnings.add(
         Diagnostic(
           severity: DiagnosticSeverity.warning,
-          code: 'pdf_missing_glyph',
-          text: Msg.pdfMissingGlyph(page, id, char, 'U+$code'),
+          code: omitted ? 'pdf_ignored_control' : 'pdf_missing_glyph',
+          text:
+              omitted
+                  ? Msg.ignoredPrintControl(page, id, code)
+                  : invalidXmlCharacter.hasMatch(char) ||
+                      visibleDrawingText(char) != char
+                  ? Msg.invalidPrintCharacter(page, id, code)
+                  : Msg.pdfMissingGlyph(page, id, char, code),
+          sourceKey: key,
           sheetId: sheet.id,
           componentId: componentId,
           deviceId: deviceId,
           graphicId: graphicId,
           markerId: markerId,
           position: position,
-          orderKey: '$id/$code',
+          orderKey: key,
         ),
       );
     }
@@ -70,19 +93,36 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
         ),
       );
       for (final field in frame.texts) {
-        check(field.id, field.text);
+        check(_Source.frame, field.id, field.text);
       }
     } on EcadException {
       // The frame has its own layout error when binding fails.
     }
   }
   if (sheet.report case final spec?) {
-    check(sheet.id, spec.title.isEmpty ? sheet.name : spec.title);
-    check(sheet.id, spec.note);
-    for (final row in buildReport(project, sheet).rows) {
+    check(
+      _Source.report,
+      sheet.id,
+      spec.title.isEmpty ? sheet.name : spec.title,
+    );
+    check(_Source.report, sheet.id, spec.note);
+    late ReportData report;
+    for (final step in prepareReport(project, sheet)) {
+      if (step == null) {
+        yield null;
+      } else {
+        report = step;
+      }
+    }
+    for (final row in report.rows) {
       yield null;
       for (final value in row.cells) {
-        check(row.sourceKey, value, componentId: row.componentIds.singleOrNull);
+        check(
+          _Source.row,
+          row.sourceKey,
+          value,
+          componentId: row.componentIds.singleOrNull,
+        );
       }
     }
   } else {
@@ -97,17 +137,24 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
               ? g.text
               : g.dimensionLabel(project.documentLanguage)?.text;
       if (value != null)
-        check(g.id, value, graphicId: g.id, position: g.position);
+        check(
+          _Source.graphic,
+          g.id,
+          value,
+          graphicId: g.id,
+          position: g.position,
+        );
     }
     if (sheet.mountingView case final view?) {
       for (final placement in resolver.layouts[view.layoutId]!.placements) {
         yield null;
         final part = resolver.components[placement.componentId]!;
         final value = resolver.fullDesignation(part);
-        if (!unsupportedPdfGlyph.hasMatch(value)) continue;
+        if (!printWarnings.hasMatch(value)) continue;
         final box = resolver.mountingBounds(placement);
         if (box == null || !visibleInMountingView(box, sheet)) continue;
         check(
+          _Source.placement,
           placement.id,
           value,
           componentId: part.id,
@@ -117,12 +164,13 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
     }
     final checkPageReferences =
         _missingPageGlyphs[project] ??= project.pages.any(
-          (s) => unsupportedPdfGlyph.hasMatch(fullPageDesignation(s)),
+          (s) => printWarnings.hasMatch(fullPageDesignation(s)),
         );
     for (final device in sheet.devices) {
       yield null;
       final part = resolver.components[device.componentId]!;
       void label(String value) => check(
+        _Source.device,
         device.id,
         value,
         componentId: part.id,
@@ -169,6 +217,7 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
     for (final marker in sheet.continuations) {
       yield null;
       void label(String value) => check(
+        _Source.marker,
         marker.id,
         value,
         markerId: marker.id,

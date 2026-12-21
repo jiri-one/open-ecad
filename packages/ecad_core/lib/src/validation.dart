@@ -33,6 +33,7 @@ class Diagnostic {
     this.articleId,
     this.markerId,
     this.potential,
+    this.sourceKey,
     this.layoutId,
     String? orderKey,
   }) : _orderKey =
@@ -60,6 +61,7 @@ class Diagnostic {
   final String? articleId;
   final String? markerId;
   final NetPotential? potential;
+  final String? sourceKey;
   final String? layoutId;
 
   Map<String, Object?> toJson() => {
@@ -69,6 +71,7 @@ class Diagnostic {
     'parameters': parameters,
     'message': message,
     if (sheetId != null) 'sheetId': sheetId,
+    if (sourceKey != null) 'sourceKey': sourceKey,
     if (deviceId != null) 'deviceId': deviceId,
     if (portLabel != null) 'portLabel': portLabel,
     if (wireId != null) 'wireId': wireId,

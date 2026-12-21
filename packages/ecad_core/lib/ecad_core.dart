@@ -48,7 +48,8 @@ export 'src/sheet_routing.dart' hide PasteWiringIndex;
 export 'src/schematic_preview.dart';
 export 'src/pin_snap.dart';
 export 'src/pdf_glyphs.g.dart';
-export 'src/pdf_glyph_check.dart';
+export 'src/print_text.dart' show visibleDrawingText, printedText;
+export 'src/pdf_glyph_check.dart' hide reuseDrawingChecks;
 export 'src/symbol_replacement.dart'
     show symbolReplacements, SymbolReplacementPreview;
 export 'src/sheet_templates.dart';
@@ -56,7 +57,7 @@ export 'src/sheet_organizer.dart';
 export 'src/single_line.dart';
 export 'src/validation.dart' hide historyRevision, requireValidEdit;
 
-export 'src/bom.dart';
+export 'src/bom.dart' hide reuseReportRows, prepareReport;
 export 'src/resolver.dart' hide boundTerminals;
 
 export 'src/autoconnect.dart';

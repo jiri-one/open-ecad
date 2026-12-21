@@ -62,7 +62,7 @@ LocalizedText _label(
   NetPotential? potential,
 ) {
   return () {
-    final includesAddress = text.key == 'pdfMissingGlyph';
+    final includesAddress = const {'pdfMissingGlyph', 'ignoredPrintControl', 'invalidPrintCharacter'}.contains(text.key);
     final address = [
       ...subjects,
       if (!includesAddress && page != null) l10n.sheetAddress(page),

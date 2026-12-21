@@ -44,6 +44,123 @@ EcadProject _drawing(String text) {
 }
 
 void main() {
+  test(
+    'direction controls are omitted, invalid scalars have visible replacements',
+    () {
+      const text = '1\u202e12−34\u202c ②Z\u200b\u200d\u2060\ufeff\ufe0f';
+      expect(printedText(text), '112−34 ②Z');
+      expect(printedText('🧪\u000b\uffff\ufffe\ud800\n\ufe0f'), '�����\n�');
+      final warnings = validateProject(_drawing(text));
+      expect(
+        warnings
+            .where((d) => d.code == 'pdf_ignored_control')
+            .map((d) => d.parameters['codePoint']),
+        unorderedEquals([
+          'U+202E',
+          'U+202C',
+          'U+200B',
+          'U+200D',
+          'U+2060',
+          'U+FEFF',
+          'U+FE0F',
+        ]),
+      );
+      for (final (char, code) in [('\uffff', 'U+FFFF'), ('\ufe0f', 'U+FE0F')]) {
+        final diagnostic = _glyphs(_drawing(char)).single;
+        expect(diagnostic.parameters['codePoint'], code);
+        expect(diagnostic.message, contains('�'));
+      }
+    },
+  );
+
+  test('a frame field and a graphic can share an ID and a missing glyph', () {
+    final drawing = _drawing('本本');
+    final sheet = drawing.pages.single;
+    final page = sheet.copyWith(
+      showFrame: true,
+      graphics: [sheet.graphics.first.copyWith(id: 'project')],
+    );
+    final project = drawing.copyWith(name: '本', pages: [page]);
+    expect(
+      _glyphs(project).map((w) => w.graphicId),
+      unorderedEquals([null, 'project']),
+    );
+    for (final next in [
+      project.copyWith(name: 'Title'),
+      project.copyWith(pages: [page.copyWith(graphics: [])]),
+    ]) {
+      final delta = ProjectFindings(
+        next,
+      ).changesSince(ProjectFindings(project));
+      expect(delta.introduced, isEmpty);
+      expect(
+        delta.resolved.single.key.graphicId,
+        next.name == 'Title' ? null : 'project',
+      );
+      expect(
+        delta.persisting.single.key.graphicId,
+        next.name == 'Title' ? 'project' : null,
+      );
+    }
+  });
+
+  test(
+    'a drawing edit shares unchanged report rows and checks, with fresh diagnostics',
+    () {
+      final drawing = _drawing('本');
+      final project = drawing.copyWith(
+        components: [
+          for (var i = 0; i < 270; i++)
+            Component(
+              id: 'c$i',
+              designation: '-K$i',
+              description: i == 0 ? '中' : 'OK',
+            ),
+        ],
+        pages: [
+          drawing.pages.single,
+          Sheet(
+            id: 'parts',
+            name: 'Parts',
+            number: '2',
+            type: SheetType.billOfMaterials,
+            showFrame: false,
+            report: const BomTableSpec(kind: BomReportKind.components),
+          ),
+        ],
+      );
+      final engine = ProjectEngine(project);
+      final old = buildReport(project, project.pages.last);
+      final warning = _glyphs(project).singleWhere((d) => d.sheetId == 'parts');
+      final page = project.pages.first;
+      engine.execute([
+        UpdateSheet(
+          page.copyWith(
+            graphics: [
+              page.graphics.first.copyWith(text: 'OK'),
+              ...page.graphics.skip(1),
+            ],
+          ),
+        ),
+      ]);
+      final edited = engine.project;
+      final updated = buildReport(edited, edited.pages.last);
+      expect(updated.rows, same(old.rows));
+      expect(updated.sourceRevision, edited.revision);
+      expect(updated.diagnostics, validateProject(edited));
+      expect(_glyphs(edited).single, same(warning));
+      engine.execute([
+        UpdateComponent(edited.components.first.copyWith(description: 'OK')),
+      ]);
+      final replaced = engine.project;
+      expect(
+        buildReport(replaced, replaced.pages.last).rows,
+        isNot(same(old.rows)),
+      );
+      expect(_glyphs(replaced), isEmpty);
+    },
+  );
+
   test('only printed text contributes one warning per object and scalar', () {
     final project = _drawing('Ω②③⇒⎓⏚\n🧪🧪\t中');
     requireValidProject(project);

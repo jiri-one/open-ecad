@@ -62,12 +62,12 @@ String _partial(String? known, String language, bool csv) {
       ).render(language);
 }
 
-ReportData _partsReport(
+Iterable<ReportData?> _partsReport(
   BomProjection bom,
   Sheet sheet,
   String language,
   bool csv,
-) {
+) sync* {
   String role(ArticlePartRole role) =>
       csv
           ? role.name
@@ -78,7 +78,32 @@ ReportData _partsReport(
               language,
             ),
           };
-  return ReportData(
+  final rows = <ReportRow>[];
+  for (final part in bom.breakdown) {
+    yield null;
+    rows.add(
+      ReportRow(
+        sourceKey: 'part:${part.article.id}:${part.role.name}',
+        componentIds: const [],
+        cells: [
+          part.article.manufacturer ?? '',
+          part.article.partNumber ?? '',
+          _partName(part.article),
+          role(part.role),
+          part.incomplete
+              ? _partial(
+                part.knownPieces == BigInt.zero
+                    ? null
+                    : part.knownPieces.toString(),
+                language,
+                csv,
+              )
+              : part.knownPieces.toString(),
+        ],
+      ),
+    );
+  }
+  yield ReportData(
     sourceRevision: bom.sourceRevision,
     sheetId: sheet.id,
     spec: sheet.report!,
@@ -90,28 +115,7 @@ ReportData _partsReport(
       Msg.partRole.render(language),
       Msg.partCount.render(language),
     ],
-    rows: [
-      for (final part in bom.breakdown)
-        ReportRow(
-          sourceKey: 'part:${part.article.id}:${part.role.name}',
-          componentIds: const [],
-          cells: [
-            part.article.manufacturer ?? '',
-            part.article.partNumber ?? '',
-            _partName(part.article),
-            role(part.role),
-            part.incomplete
-                ? _partial(
-                  part.knownPieces == BigInt.zero
-                      ? null
-                      : part.knownPieces.toString(),
-                  language,
-                  csv,
-                )
-                : part.knownPieces.toString(),
-          ],
-        ),
-    ],
+    rows: rows,
   );
 }
 
@@ -126,7 +130,7 @@ enum _PurchaseFooter {
   String cell(String language, bool csv) => csv ? name : label.render(language);
 }
 
-ReportData _purchaseReport(
+Iterable<ReportData?> _purchaseReport(
   BomProjection bom,
   Sheet sheet,
   String language,
@@ -134,7 +138,7 @@ ReportData _purchaseReport(
   String Function(String) unassignedName,
   String Function(QuantityUnit) unit,
   String Function(QuantityTotal, QuantityUnit) total,
-) {
+) sync* {
   final spec = sheet.report!;
   final purchase = bom.purchase;
   String number(String? amount) =>
@@ -180,7 +184,12 @@ ReportData _purchaseReport(
     );
   }
 
-  return ReportData(
+  final items = <ReportRow>[];
+  for (final line in purchase.lines) {
+    yield null;
+    items.add(item(line));
+  }
+  yield ReportData(
     sourceRevision: bom.sourceRevision,
     sheetId: sheet.id,
     spec: spec,
@@ -202,7 +211,7 @@ ReportData _purchaseReport(
       ],
     ],
     rows: [
-      for (final line in purchase.lines) item(line),
+      ...items,
       if (spec.showPrices) ...[
         for (final sum in purchase.totals)
           ReportRow(

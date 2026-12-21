@@ -17,6 +17,34 @@
       }
     }
   },
+  "ignoredPrintControl": "Sheet {sheet}, object {objectId} — formatting character {codePoint} is omitted from the drawing and print. The order or appearance of characters may differ from the input.",
+  "@ignoredPrintControl": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidPrintCharacter": "Sheet {sheet}, object {objectId} — character {codePoint} will be replaced with � in the drawing and print.",
+  "@invalidPrintCharacter": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
   "mcpUnavailable": "The editor is disconnected or the pairing code has expired.",
   "mcpConfirm": "Confirm the connection in the editor first.",
   "mcpWrongSession": "This request belongs to a different document or session.",
