@@ -420,6 +420,64 @@ class _InventoryPanelState extends State<InventoryPanel> {
     );
   }
 
+  Future<void> _removeArticle(EditorController app, Article article) async {
+    final source = app.project;
+    final changes = <String>[];
+    for (final use in source.blockArticleUses({article.id})) {
+      final replacement = use.replacement;
+      if (replacement == null && use.parameter.required) {
+        app.reportLocalized(
+          () =>
+              Msg.blockNeedsArticle(
+                use.parameter.key,
+                use.definition.name,
+                use.page.number,
+              ).render(),
+        );
+        return;
+      }
+      final name =
+          replacement == null
+              ? l10n.blockUnassigned
+              : source.articleById(replacement)!.name;
+      changes.add(
+        '${fullPageDesignation(use.page)} · ${use.definition.name} · ${use.definition.variant} · ${use.parameter.key} · ${article.name} → $name',
+      );
+    }
+    if (changes.isNotEmpty) {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder:
+            (context) => AlertDialog(
+              title: Text(l10n.deleteUnusedArticle),
+              content: SingleChildScrollView(
+                child: Text([l10n.blockArticleChanges, ...changes].join('\n')),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Text(l10n.cancel),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(l10n.apply),
+                ),
+              ],
+            ),
+      );
+      if (!mounted || accepted != true) return;
+      if (!identical(source, app.project)) {
+        app.reportLocalized(() => l10n.replacementStale);
+        return;
+      }
+    }
+    app.executeEdit(
+      [DeleteArticle(article.id)],
+      () => l10n.articleRemoved,
+      expectedRevision: source.revision,
+    );
+  }
+
   Widget _articles(EditorController app) {
     final catalog = _catalog!;
     final items = _matches.results;
@@ -584,9 +642,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
                           );
                           return;
                         }
-                        app.executeEdit([
-                          DeleteArticle(article.id),
-                        ], () => l10n.articleRemoved);
+                        _removeArticle(app, article);
                       }
                     },
                     itemBuilder:

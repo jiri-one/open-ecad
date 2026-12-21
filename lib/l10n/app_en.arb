@@ -3599,5 +3599,6 @@
   "blockRoute": "Wire route",
   "blockStyleChanged": "Style or shape changed",
   "blockUpdating": "Checking affected instances…",
-  "blockKeepBinding": "Keep original template"
+  "blockKeepBinding": "Keep original template",
+  "blockArticleChanges": "Removing this article will also update these block parameters."
 }

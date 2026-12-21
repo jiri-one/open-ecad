@@ -143,6 +143,95 @@ SchematicFragment _fragment(EcadProject project, Sheet page) =>
 
 void main() {
   test(
+    'deleting an unassigned article clears optional block references in one step',
+    () {
+      final source = _placed();
+      final engine = ProjectEngine(source);
+      final part = source.components.single.articleId!;
+      engine.execute([
+        UpdateComponent(source.components.single.copyWith(articleId: null)),
+      ]);
+      final before = engine.project;
+      expect(before.blockArticleUses({part}).single.parameter.key, 'PART');
+      engine.execute([DeleteArticle(part)]);
+      final clean = engine.project;
+      expect(clean.pages.single.blocks.single.values['PART'], '');
+      requireValidProject(clean);
+      final app = EditorController(
+        initialProject: _blank(),
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      expect(app.copySheetFrom(clean, 's'), isTrue, reason: app.status);
+      expect(app.sheet.blocks.single.values['PART'], '');
+      final target = ProjectEngine(_blank());
+      final copy = _fragment(clean, clean.pages.single).prepare(
+        project: target.project,
+        target: target.project.pages.single,
+        sessionId: 'new',
+        instanceId: 'app',
+        generation: 0,
+      );
+      target.execute(copy.commandsAt(const Vec2(200, 300)));
+      expect(target.project.pages.single.blocks.single.values['PART'], '');
+      expect(target.project.articles, isEmpty);
+      engine.undo();
+      expect(engine.project.sameContent(before), isTrue);
+      expect(
+        () => requireValidProject(before.copyWith(articles: [])),
+        throwsA(
+          isA<EcadException>().having(
+            (e) => e.code,
+            'code',
+            'block_missing_article',
+          ),
+        ),
+      );
+      final d = before.blockDefinitions.single;
+      final required = d.revise(
+        revisionId: d.revisionId,
+        parameters: [
+          d.parameters.first,
+          const BlockParameter(
+            'PART',
+            BlockValue.article,
+            required: true,
+            target: 'coil',
+          ),
+        ],
+      );
+      final locked = ProjectEngine(
+        before.copyWith(blockDefinitions: [required]),
+      );
+      expect(
+        () => locked.execute([DeleteArticle(part)]),
+        throwsA(
+          isA<EcadException>().having(
+            (e) => e.code,
+            'code',
+            'block_article_required',
+          ),
+        ),
+      );
+      expect(locked.canUndo, isFalse);
+      const other = Article(
+        id: 'alternative',
+        name: 'Other',
+        unit: QuantityUnit.piece,
+      );
+      locked.execute([
+        AddArticle(other),
+        UpdateComponent(before.components.single.copyWith(articleId: other.id)),
+        DeleteArticle(part),
+      ]);
+      expect(
+        locked.project.pages.single.blocks.single.values['PART'],
+        other.id,
+      );
+    },
+  );
+
+  test(
     'sheet and clipboard transfers keep sibling revisions in either order',
     () {
       final first = _placed();

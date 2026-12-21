@@ -482,6 +482,7 @@ class _Draft {
   final bool batch;
   String? _name;
   String? _description;
+  final _removedArticles = <String>{};
   _Items<Article>? _changedArticles;
   _Items<Article> get _articles =>
       _changedArticles ??= _Items(_project.articles, (v) => v.id);
@@ -521,7 +522,7 @@ class _Draft {
     ];
     if (local)
       return EcadProject.sheetRevision(_project, revision, pages: pages);
-    return _project.copyWith(
+    final result = _project.copyWith(
       name: _name,
       sections: _sections,
       pageSeparator: _pageSeparator,
@@ -547,6 +548,9 @@ class _Draft {
       revision: revision,
       pages: pages,
     );
+    return _removedArticles.isEmpty
+        ? result
+        : result.resolveDeletedBlockArticles(_removedArticles);
   }
 
   _SheetDraft _sheet(String id) {
@@ -811,6 +815,7 @@ class _Draft {
         _replace(_articles, command.article, command.article.id);
       case DeleteArticle():
         _remove(_articles, command.articleId);
+        _removedArticles.add(command.articleId);
       case AddComponent():
         _add(_components, command.component, command.component.id);
       case RenumberDevices():

@@ -1809,5 +1809,6 @@
   "blockRoute": "Trasa vodiče",
   "blockStyleChanged": "Změna stylu nebo tvaru",
   "blockUpdating": "Kontroluji dotčené výskyty…",
-  "blockKeepBinding": "Ponechat původní šablonu"
+  "blockKeepBinding": "Ponechat původní šablonu",
+  "blockArticleChanges": "Smazáním artiklu se změní také tyto parametry bloků."
 }

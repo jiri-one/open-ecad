@@ -1859,5 +1859,36 @@
       }
     }
   },
-  "libraryRevisionRequired": "Specify expectedRevision or --expected-revision for symbol and block edits."
+  "libraryRevisionRequired": "Specify expectedRevision or --expected-revision for symbol and block edits.",
+  "blockNeedsArticle": "Select an article for parameter {key} of block {name} on sheet {page} before removing the current article.",
+  "@blockNeedsArticle": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "blockMissingArticle": "Block {name} on sheet {page} refers to missing article {article} in parameter {key}.",
+  "@blockMissingArticle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      },
+      "article": {
+        "type": "String"
+      },
+      "key": {
+        "type": "String"
+      }
+    }
+  }
 }

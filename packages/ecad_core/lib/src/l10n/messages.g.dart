@@ -1322,6 +1322,19 @@ abstract final class Msg {
   static CoreText blockTextConflict(String id) =>
       CoreText._('blockTextConflict', {'id': id});
   static const libraryRevisionRequired = CoreText._('libraryRevisionRequired');
+  static CoreText blockNeedsArticle(String key, String name, String page) =>
+      CoreText._('blockNeedsArticle', {'key': key, 'name': name, 'page': page});
+  static CoreText blockMissingArticle(
+    String name,
+    String page,
+    String article,
+    String key,
+  ) => CoreText._('blockMissingArticle', {
+    'name': name,
+    'page': page,
+    'article': article,
+    'key': key,
+  });
 }
 
 const _messages = {
@@ -2261,6 +2274,10 @@ const _messages = {
         "Úprava člena {id} mění parametr nebo nelze jednoznačně určit jeho polohu. Potvrďte nový pevný text, nebo úpravu zrušte.",
     'libraryRevisionRequired':
         "Pro změny značek a bloků zadejte expectedRevision nebo --expected-revision.",
+    'blockNeedsArticle':
+        "Před smazáním artiklu vyberte jiný artikl pro parametr {key} bloku {name} na listu {page}.",
+    'blockMissingArticle':
+        "Blok {name} na listu {page} odkazuje v parametru {key} na chybějící artikl {article}.",
   },
   'en': {
     'linkSupplyConflict':
@@ -3198,6 +3215,10 @@ const _messages = {
         "The edit to {id} changes a parameter or makes its position ambiguous. Confirm the new fixed text or cancel.",
     'libraryRevisionRequired':
         "Specify expectedRevision or --expected-revision for symbol and block edits.",
+    'blockNeedsArticle':
+        "Select an article for parameter {key} of block {name} on sheet {page} before removing the current article.",
+    'blockMissingArticle':
+        "Block {name} on sheet {page} refers to missing article {article} in parameter {key}.",
   },
 };
 const _symbols = {

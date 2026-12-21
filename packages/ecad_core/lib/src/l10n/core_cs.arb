@@ -732,5 +732,36 @@
       }
     }
   },
-  "libraryRevisionRequired": "Pro změny značek a bloků zadejte expectedRevision nebo --expected-revision."
+  "libraryRevisionRequired": "Pro změny značek a bloků zadejte expectedRevision nebo --expected-revision.",
+  "blockNeedsArticle": "Před smazáním artiklu vyberte jiný artikl pro parametr {key} bloku {name} na listu {page}.",
+  "@blockNeedsArticle": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "blockMissingArticle": "Blok {name} na listu {page} odkazuje v parametru {key} na chybějící artikl {article}.",
+  "@blockMissingArticle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      },
+      "article": {
+        "type": "String"
+      },
+      "key": {
+        "type": "String"
+      }
+    }
+  }
 }

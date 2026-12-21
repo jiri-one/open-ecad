@@ -636,6 +636,74 @@ extension ProjectBlocks on EcadProject {
                 d.variant.toLowerCase() == incoming.variant.toLowerCase(),
           )
           .firstOrNull;
+  Iterable<
+    ({
+      Sheet page,
+      BlockInstance instance,
+      BlockDefinition definition,
+      BlockParameter parameter,
+      String? replacement,
+    })
+  >
+  blockArticleUses(Set<String> ids) sync* {
+    if (ids.isEmpty || blockDefinitions.isEmpty) return;
+    final definitions = {for (final d in blockDefinitions) d.revisionId: d};
+    for (final page in pages) {
+      for (final instance in page.blocks) {
+        final d = definitions[instance.revisionId] ?? (throw invalidBlock);
+        for (final p in d.parameters) {
+          if (p.type != BlockValue.article ||
+              !ids.contains(instance.values[p.key]))
+            continue;
+          final id = instance.ids[p.target] ?? (throw invalidBlock);
+          final next = componentById(id)?.articleId;
+          yield (
+            page: page,
+            instance: instance,
+            definition: d,
+            parameter: p,
+            replacement: next,
+          );
+        }
+      }
+    }
+  }
+
+  EcadProject resolveDeletedBlockArticles(Set<String> removed) {
+    final changes = <BlockInstance, Map<String, Object>>{};
+    final affected = <Sheet>{};
+    final missing = removed.where((id) => articleById(id) == null).toSet();
+    for (final use in blockArticleUses(missing)) {
+      final p = use.parameter, value = use.replacement;
+      if (value == null && p.required || missing.contains(value)) {
+        throw EcadException(
+          Msg.blockNeedsArticle(p.key, use.definition.name, use.page.number),
+          code: 'block_article_required',
+        );
+      }
+      affected.add(use.page);
+      (changes[use.instance] ??= {...use.instance.values})[p.key] = value ?? '';
+    }
+    if (changes.isEmpty) return this;
+    return copyWith(
+      pages: [
+        for (final page in pages)
+          if (!affected.contains(page))
+            page
+          else
+            page.copyWith(
+              blocks: [
+                for (final b in page.blocks)
+                  if (changes[b] case final values?)
+                    b.copyWith(values: values)
+                  else
+                    b,
+              ],
+            ),
+      ],
+    );
+  }
+
   Iterable<({Sheet sheet, BlockInstance instance})> blockUses(
     String variantId,
   ) sync* {
@@ -723,6 +791,16 @@ final class BlockEditIndex {
         final d = revisions[instance.revisionId] ?? (throw invalidBlock);
         if (instance.ids.length != d._types.length) throw invalidBlock;
         d.resolve(instance.values);
+        for (final p in d.parameters) {
+          if (p.type != BlockValue.article) continue;
+          if (instance.values[p.key] case final String id
+              when id.isNotEmpty && project.articleById(id) == null) {
+            throw EcadException(
+              Msg.blockMissingArticle(d.name, page.number, id, p.key),
+              code: 'block_missing_article',
+            );
+          }
+        }
         String actual(String id) =>
             instance.ids[d.key(id)] ?? (throw invalidBlock);
         for (final e in d._types.entries) {
