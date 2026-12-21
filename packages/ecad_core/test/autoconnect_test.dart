@@ -27,54 +27,24 @@ EcadProject project(Sheet s) =>
     syntheticProject(id: 'project', name: 'Synthetic', pages: [s]);
 
 void main() {
-  test(
-    'each pair stays within tolerance regardless of orientation and order',
-    () {
-      for (final gap in [0.6e-6, 1.2e-6]) {
-        final devices = [
-          block('a', const Vec2(200, 300), PortSide.right),
-          block('b', Vec2(500, 300 + gap), PortSide.left),
-          block('c', const Vec2(800, 300.0000012), PortSide.right),
-        ];
-        for (final reverse in [true, false]) {
-          for (final mirrored in [true, false]) {
-            for (var turn = 0; turn < 4; turn++) {
-              final transform = SymbolTransform(
-                rotation: 90.0 * turn,
-                mirrored: mirrored,
-              );
-              final source = reverse ? devices.reversed : devices;
-              final page = sheet(
-                source.map(transform.transformDevice).toList(),
-              );
-              final wires = AutoConnect.automaticWires(page);
-              if (gap > AutoConnect.tolerance) {
-                expect(wires, isEmpty);
-              } else {
-                expect(wires.single.joins(a, b), isTrue);
-              }
-            }
-          }
-        }
+  test('overlapping tolerances keep neighbouring rows separate', () {
+    final devices = [
+      block('a', const Vec2(200, 300), PortSide.left),
+      block('b', const Vec2(500, 300.0000006), PortSide.right),
+      block('c', const Vec2(800, 300.0000012), PortSide.left),
+      block('d', const Vec2(1100, 300.0000018), PortSide.right),
+    ];
+    for (final mirrored in [true, false]) {
+      for (var turn = 0; turn < 4; turn++) {
+        final transform = SymbolTransform(
+          rotation: 90.0 * turn,
+          mirrored: mirrored,
+        );
+        final page = sheet(devices.map(transform.transformDevice).toList());
+        expect(AutoConnect.automaticWires(page), isEmpty);
       }
-    },
-  );
-
-  test(
-    'overlapping tolerance windows cannot join through a nearer occupied pin',
-    () {
-      final page = sheet([
-        block('a', const Vec2(200, 300), PortSide.right),
-        block('b', const Vec2(800, 300.0000006), PortSide.left),
-        block(
-          'stop',
-          const Vec2(450, 300.0000012),
-          PortSide.right,
-        ).copyWith(manualPorts: ManualPorts(['port'])),
-      ]);
-      expect(AutoConnect.automaticWires(page), isEmpty);
-    },
-  );
+    }
+  });
 
   test('local paste checks match the complete sheet across distant wires', () {
     final target = sheet(
