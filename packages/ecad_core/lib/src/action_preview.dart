@@ -17,6 +17,14 @@ class ActionPreview {
   final FindingDelta delta;
   final Iterable<AffectedObject> affected;
 
+  // A lazy iterator cannot cross isolate boundaries.
+  ActionPreview materialized() => ActionPreview._(
+    sheetId,
+    revision,
+    delta,
+    List<AffectedObject>.unmodifiable(affected),
+  );
+
   static Iterable<ActionPreview?> steps(
     EcadProject project,
     List<Map<String, Object>> actions, {

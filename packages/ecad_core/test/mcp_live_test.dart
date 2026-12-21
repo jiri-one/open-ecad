@@ -10,6 +10,7 @@ import 'package:ecad_core/src/mcp/unix_socket.dart' show unixChannelDirectory;
 import 'package:test/test.dart';
 
 import 'cli_support.dart';
+import 'support.dart' show syntheticDevice, syntheticProject;
 
 typedef Json = Map<String, dynamic>;
 
@@ -299,6 +300,148 @@ void main() {
     time = time.add(const Duration(minutes: 1));
     expect((await session.call('editor_status', {}))['status'], 'connected');
   });
+
+  test('large live previews keep dispatching editor events', () async {
+    final project = syntheticProject(
+      id: engine.project.id,
+      name: 'Fuses',
+      pages: [
+        for (var i = 0; i < 100; i++)
+          Sheet(
+            id: 's$i',
+            name: 'Panel $i',
+            number: '${i + 1}',
+            devices: [
+              for (var j = 0; j < 21; j++)
+                syntheticDevice(
+                  id: 'F${i}_$j',
+                  kind: DeviceKind.fuse,
+                  position: Vec2(100.0 + 130 * (j % 7), 120.0 + 180 * (j ~/ 7)),
+                ),
+            ],
+          ),
+      ],
+    );
+    engine = ProjectEngine(project);
+    final edit = {
+      'sheetId': 's0',
+      'selectedDeviceIds': ['F0_0'],
+      'baseRevision': project.revision,
+      'actions': [
+        {'op': 'delete_selected'},
+      ],
+    };
+    for (final tool in ['propose_actions', 'preview_actions']) {
+      var ticks = 0;
+      final timer = Timer.periodic(
+        const Duration(milliseconds: 5),
+        (_) => ticks++,
+      );
+      final Json result;
+      try {
+        result = await session.call(tool, {
+          if (tool == 'propose_actions') ..._batch(status),
+          ...edit,
+        });
+      } finally {
+        timer.cancel();
+      }
+      expect(ticks, greaterThan(1), reason: tool);
+      if (tool == 'propose_actions') {
+        expect(result['status'], 'pending', reason: '$result');
+        final proposal = session.pending!;
+        expect(proposal.before, same(project));
+        expect(proposal.after.pages.first.devices, hasLength(20));
+        expect(proposal.affected.map((a) => a.id), contains('F0_0'));
+      } else {
+        expect(result['valid'], isTrue, reason: '$result');
+        expect(result['sessionId'], status['sessionId']);
+      }
+      expect(engine.project, same(project));
+      expect(engine.canUndo, isFalse);
+    }
+  });
+
+  test(
+    'the editor checks placement with graphics and shared unchanged sheets',
+    () async {
+      final graphic = DrawingElement(
+        id: 'label',
+        kind: DrawingKind.text,
+        position: const Vec2(100, 100),
+        width: 120,
+        height: 40,
+        text: 'Panel',
+        fill: '#000000',
+      );
+      final base = _empty();
+      final project = base.copyWith(
+        pages: [
+          base.pages.single.copyWith(graphics: [graphic]),
+          Sheet(id: 'second', name: 'Other', number: '2'),
+        ],
+      );
+      var checked = false;
+      final editor = McpSession(
+        current: () => project,
+        busy: () => false,
+        changed: () => fail('Rejected placement must not be published'),
+        checkPlacement: (before, after, commands) {
+          expect(after.pages.last, same(before.pages.last));
+          expect(after.pages.first.graphics.single.toJson(), graphic.toJson());
+          checked = true;
+          throw const EcadException(Msg.occupied, code: 'symbol_overlap');
+        },
+      );
+      addTearDown(editor.close);
+      final request = _batch(await editor.call('editor_status', {}));
+      final result = await editor.call('propose_actions', request);
+      expect(checked, isTrue);
+      expect(result['code'], 'symbol_overlap');
+      expect(editor.pending, isNull);
+    },
+  );
+
+  test(
+    'work in progress cannot publish over a manual edit or a second request',
+    () async {
+      final batch = _batch(status);
+      final trial = session.call('propose_actions', batch);
+      expect(session.pending, isNull);
+      final competing = await session.call('propose_actions', {
+        ...batch,
+        'requestId': 'other',
+      });
+      expect(competing['code'], 'editor_busy');
+      engine.execute([const RenameProject('Manual')]);
+      expect((await trial)['code'], 'stale_revision');
+      expect(session.pending, isNull);
+      expect(engine.project.name, 'Manual');
+      expect(engine.undoHistory, hasLength(1));
+    },
+  );
+
+  test(
+    'a gesture, expiry or revocation can interrupt a live preview',
+    () async {
+      final batch = _batch(status);
+      final gesture = session.call('propose_actions', batch);
+      busy = true;
+      expect((await gesture)['code'], 'editor_busy');
+      busy = false;
+      final expired = session.call('propose_actions', batch);
+      time = time.add(const Duration(minutes: 2));
+      expect((await expired)['code'], 'expired');
+      final revoked = session.call('propose_actions', {
+        ...batch,
+        'issuedAt': time.millisecondsSinceEpoch,
+      });
+      session.close();
+      expect((await revoked)['code'], 'disconnected');
+      expect(session.pending, isNull);
+      expect(engine.canUndo, isFalse);
+    },
+  );
 
   test(
     'cancelling an unused code removes the private Linux listener',

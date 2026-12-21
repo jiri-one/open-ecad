@@ -204,6 +204,8 @@ void main() {
     final client = await _pair(tester, app);
     final session = app.mcp!.session!;
     final status = await session.call('editor_status', {});
+    Future<Json> propose(Json args) async =>
+        (await tester.runAsync(() => session.call('propose_actions', args)))!;
     final batch = {
       'requestId': 'manual',
       'documentId': status['documentId'],
@@ -222,10 +224,7 @@ void main() {
     await drag.moveBy(const Offset(45, 0));
     await tester.pump();
     expect(app.viewport.hasActiveGesture, isTrue);
-    expect(
-      (await session.call('propose_actions', batch))['code'],
-      'editor_busy',
-    );
+    expect((await propose(batch))['code'], 'editor_busy');
     await drag.cancel();
     await tester.pumpAndSettle();
     expect(app.canUndo, isFalse);
@@ -234,13 +233,10 @@ void main() {
     await prompt;
     final local = app.proposal;
     expect(local, isNotNull);
-    expect(
-      (await session.call('propose_actions', batch))['code'],
-      'editor_busy',
-    );
+    expect((await propose(batch))['code'], 'editor_busy');
     expect(app.proposal, same(local));
     app.discardProposal();
-    expect((await session.call('propose_actions', batch))['status'], 'pending');
+    expect((await propose(batch))['status'], 'pending');
     final stale = app.mcpProposal!;
     await tester.pumpAndSettle();
     await _tap(tester, find.widgetWithText(FilledButton, l10n.mcpReview));
@@ -251,14 +247,11 @@ void main() {
     expect(find.text(l10n.mcpStale), findsOneWidget);
     expect(find.text(l10n.applyChanges), findsNothing);
     await _tap(tester, find.text(l10n.close));
-    expect(
-      (await session.call('propose_actions', batch))['code'],
-      'stale_revision',
-    );
+    expect((await propose(batch))['code'], 'stale_revision');
     expect(app.project.name, 'Manual');
     expect(app.undoHistory, hasLength(1));
     expect(
-      (await session.call('propose_actions', {
+      (await propose({
         ...batch,
         'requestId': 'last',
         'baseRevision': 1,

@@ -8,6 +8,8 @@ import 'package:crypto/crypto.dart';
 import '../action_placement.dart';
 import '../action_plan.dart';
 import '../action_preview.dart';
+import '../action_worker.dart';
+import '../commands.dart';
 import '../engine.dart';
 import '../model.dart';
 import '../read_tools.dart';
@@ -30,6 +32,24 @@ final class McpProposal {
   final ActionPreview preview;
   late final List<AffectedObject> affected = List.unmodifiable(
     preview.affected,
+  );
+}
+
+typedef _Trial =
+    ({EcadProject before, EcadProject after, ActionPreview preview});
+
+_Trial _evaluate(
+  EcadProject project,
+  ({String sheetId, List<EcadCommand> commands}) edit,
+) {
+  final engine = ProjectEngine(project)
+    ..execute(edit.commands, expectedRevision: project.revision);
+  final preview =
+      ActionPreview.compare(project, engine.project, edit.sheetId).last!;
+  return (
+    before: project,
+    after: engine.project,
+    preview: preview.materialized(),
   );
 }
 
@@ -86,6 +106,7 @@ final class McpSession {
   int _expires = 0;
   Timer? _timer;
   bool _closed = false;
+  bool _computing = false;
   int get _now => clock().millisecondsSinceEpoch;
 
   Future<Json> call(String name, Json arguments) async {
@@ -112,6 +133,11 @@ final class McpSession {
       }
       final tool = liveTools[name];
       if (tool == null) {
+        if (name == 'preview_actions') {
+          final result = await queries.previewInWorker(arguments);
+          _requireCurrent(project);
+          return result;
+        }
         final slice = Stopwatch()..start();
         for (final page in queries.callSteps(name, arguments)) {
           if (page != null) return page;
@@ -147,7 +173,16 @@ final class McpSession {
         if (digest == null) {
           throw const EcadException(Msg.mcpMissing, code: 'unknown_request');
         }
-        _propose(id, digest, project, args);
+        if (_computing) {
+          throw const EcadException(Msg.mcpBusy, code: 'editor_busy');
+        }
+        _computing = true;
+        try {
+          await _propose(id, digest, project, args);
+        } finally {
+          _computing = false;
+        }
+        _requireCurrent(project);
       } else if (digest != null && digest != receipt.digest) {
         throw const EcadException(Msg.mcpDuplicate, code: 'duplicate_request');
       }
@@ -180,12 +215,28 @@ final class McpSession {
     }
   }
 
-  void _propose(
+  void _requireCurrent(EcadProject project, {bool editing = false}) {
+    final live = current();
+    if (_closed || live.id != _documentId) {
+      throw const EcadException(Msg.mcpUnavailable, code: 'disconnected');
+    }
+    if (!identical(live, project)) {
+      throw EcadException(
+        Msg.revisionMismatch(project.revision, live.revision),
+        code: 'stale_revision',
+      );
+    }
+    if (editing && busy()) {
+      throw const EcadException(Msg.mcpBusy, code: 'editor_busy');
+    }
+  }
+
+  Future<void> _propose(
     String id,
     Digest digest,
     EcadProject project,
     Map<String, Object> args,
-  ) {
+  ) async {
     final revision = args['baseRevision'] as int;
     requireRevision(project, revision);
     final issued = args['issuedAt'] as int;
@@ -206,29 +257,38 @@ final class McpSession {
       args['sheetId'] as String,
       selected,
     );
-    final plan = ActionPlan.build(
+    final slice = Stopwatch()..start();
+    late final ActionPlan plan;
+    for (final step in ActionPlan.steps(
       args['actions'] as List<Map<String, Object>>,
       project: project,
       sheetId: sheet.id,
       selectedDeviceIds: selected,
       placement: placement,
-    );
+    )) {
+      if (step != null) {
+        plan = step;
+      } else if (slice.elapsedMilliseconds >= 3) {
+        await Future<void>.delayed(Duration.zero);
+        _requireCurrent(project, editing: true);
+        slice.reset();
+      }
+    }
     if (plan.standalone != null || plan.commands.isEmpty) {
       throw const EcadException(Msg.mcpEditOnly, code: 'invalid_schema');
     }
-    final engine = ProjectEngine(project)..execute(
-      plan.commands,
-      expectedRevision: revision,
-      validateCandidate:
-          (next) => checkPlacement?.call(project, next, plan.commands),
-    );
-    final preview =
-        ActionPreview.compare(project, engine.project, sheet.id).last!;
+    final trial = await runActionWorker(project, (
+      sheetId: sheet.id,
+      commands: plan.commands,
+    ), _evaluate);
+    _requireCurrent(project, editing: true);
+    // Both snapshots must share unchanged sheets for the editor's layout check.
+    checkPlacement?.call(trial.before, trial.after, plan.commands);
     final remaining = expires - _now;
     if (remaining <= 0) {
       throw const EcadException(Msg.mcpExpired, code: 'expired');
     }
-    _pending = McpProposal._(id, project, engine.project, plan, preview);
+    _pending = McpProposal._(id, project, trial.after, plan, trial.preview);
     _receipts[id] = _Receipt(digest, revision);
     _expires = expires;
     _timer = Timer(

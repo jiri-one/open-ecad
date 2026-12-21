@@ -514,8 +514,10 @@ Pro `propose_actions` kontroluje dokument, relaci, stáří, revizi, výběr a I
 Za minutu povolí 120 požadavků, v relaci nejvýše 256 návrhů. Návrh má limit
 64 KiB, 20 akcí a 100 příkazů. Aktivní gesto nebo otevřený návrh vrátí
 `editor_busy`. `ActionPlan` vytvoří příkazy jednou s rozmístěním editoru.
-`ActionPreview` porovná zkušební výsledek s výchozím projektem. Schválení
-v editoru znovu ověří platnost a předá stejné příkazy s očekávanou revizí
+Editor předá snímek po částech do izolátu, kde se příkazy zkušebně provedou
+a `ActionPreview` porovná objekty a závady před úpravou a po ní. Před zobrazením
+editor znovu ověří relaci, revizi, stav ruční práce i umístění značek.
+Schválení v editoru znovu ověří platnost a předá stejné příkazy s očekávanou revizí
 do `EditorController.executeEdit`. Klient může pouze číst výsledek přes
 `proposal_status`. Podrobný postup je v [návodu](../README.cs.md#návrhy-přes-mcp-v-desktopovém-editoru).
 

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'action_preview.dart';
+import 'action_worker.dart';
 import 'article_catalog.dart';
 import 'assistant_actions.dart';
 import 'autoconnect.dart';
@@ -767,6 +768,23 @@ class ProjectReadTools {
     requireRevision(project, args['baseRevision'] as int?);
     return args;
   }
+
+  Future<Json> previewInWorker(
+    Object? arguments, {
+    bool includeGraphics = true,
+  }) => runActionWorker(
+    project,
+    (arguments, _sessionId, maxPageBytes),
+    _preview,
+    includeGraphics: includeGraphics,
+  );
+
+  static Json _preview(EcadProject project, (Object?, String, int?) input) =>
+      ProjectReadTools(
+        project,
+        sessionId: input.$2,
+        maxPageBytes: input.$3,
+      ).previewSteps(input.$1).last!;
 
   Iterable<Json?> previewSteps(Object? arguments) sync* {
     final args = _arguments(tools['preview_actions']!, arguments);
