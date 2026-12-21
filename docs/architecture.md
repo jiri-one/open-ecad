@@ -309,6 +309,14 @@ Jednoduché staré `X1` a `-X1` rezervují pro automatické číslování v prá
 struktuře totéž číslo. Staré neprůhledné označení se při otevření neparsuje ani
 nepřepisuje. Převod do struktury vyžaduje výslovnou editaci.
 
+Náhled `DeviceNumbering` řadí kusy podle listu a sloupce hlavního zapojovacího
+výskytu, dále podle Y, X a ID kusu. Bez adres v rámečku se sloupec vynechá.
+`LocalDesignationSequence` přiřazuje čísla v každé struktuře podle písmen.
+Před výpočtem uvolní jen označení vybraných kusů, aby šlo dvě jména vyměnit.
+Samostatný příkaz `RenumberDevices` ověří ID projektu a revizi, zopakuje výpočet
+pro celý výběr a přepíše místní kódy v jediné transakci. Čítače se neukládají.
+Nástroj MCP `preview_device_numbering` stránkuje změny téhož výpočtu.
+
 Plátno, SVG a PDF používají společné rozložení `SchematicLayout`. Rezervuje
 tělesa značek, ramena rohů a jednotlivé úseky ručních i automatických vodičů.
 Kolem nich umístí čísla vývodů, popisky a odkazy. Při kolizi zkusí volnou

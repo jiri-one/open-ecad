@@ -5,6 +5,7 @@ import 'dart:math';
 import 'action_preview.dart';
 import 'assistant_actions.dart';
 import 'catalog.dart';
+import 'device_numbering.dart';
 import 'engine.dart';
 import 'findings.dart';
 import 'mcp/schemas.dart';
@@ -379,6 +380,26 @@ class ProjectReadTools {
             if (r.netId != null) 'netId': r.netId,
           },
         );
+      case 'preview_device_numbering':
+        final numbering = DeviceNumbering(_resolver.project);
+        final preview = numbering.preview(
+          sheetId: sheetId,
+          componentIds: args['componentIds'] as Set<String>?,
+          start: args['start'] as int,
+          step: args['step'] as int,
+        );
+        rows = numbering.candidates
+            .where((row) => preview.changes.containsKey(row.device.componentId))
+            .map(
+              (row) => {
+                'componentId': row.device.componentId,
+                'deviceId': row.device.id,
+                'sheetId': row.sheet.id,
+                if (row.address case final address?) 'address': address.label,
+                'before': row.reference.full,
+                'after': preview.changes[row.device.componentId]!.full,
+              },
+            );
       case 'list_symbols':
       case 'list_symbol_replacements':
         final usage = SymbolCatalog.usage(_resolver.project);

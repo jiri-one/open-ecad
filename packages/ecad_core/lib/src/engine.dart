@@ -4,6 +4,7 @@ import 'corner_wiring.dart';
 import 'junctions.dart';
 import 'autoconnect.dart';
 import 'catalog.dart';
+import 'device_numbering.dart';
 import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
@@ -329,6 +330,27 @@ class _Draft {
         _remove(_articles, command.articleId);
       case AddComponent():
         _add(_components, command.component, command.component.id);
+      case RenumberDevices():
+        // Other edits could take a number reserved in the preview.
+        if (batch || command.projectId != _project.id) {
+          throw const EcadException(
+            Msg.invalidNumberingTarget,
+            code: 'invalid_command',
+          );
+        }
+        requireRevision(_project, command.baseRevision);
+        final changes =
+            DeviceNumbering(_project)
+                .preview(
+                  componentIds: command.componentIds,
+                  start: command.start,
+                  step: command.step,
+                )
+                .changes;
+        _components.update(
+          changes.keys,
+          (c) => c.copyWith(reference: changes[c.id]),
+        );
       case UpdateComponent():
         _replace(_components, command.component, command.component.id);
       case DeleteComponent():

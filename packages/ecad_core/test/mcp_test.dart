@@ -293,6 +293,7 @@ void main() {
         'list_ports',
         'get_net',
         ..._reads.keys,
+        'preview_device_numbering',
         'list_symbols',
         'list_symbol_replacements',
         'validate',
@@ -1586,7 +1587,7 @@ void main() {
     expect(discover['capabilities'], {'tools': <String, Object>{}});
     expect(
       (await client.send('tools/list'))['tools'],
-      hasLength(10 + _reads.length),
+      hasLength(11 + _reads.length),
     );
     final error = await client.send('tools/list', {
       '_meta': {..._meta, 'io.modelcontextprotocol/protocolVersion': 'unknown'},

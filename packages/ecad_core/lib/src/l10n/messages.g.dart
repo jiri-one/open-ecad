@@ -1083,6 +1083,10 @@ abstract final class Msg {
   static const invalidSheetSection = CoreText._('invalidSheetSection');
   static const invalidPageSeparator = CoreText._('invalidPageSeparator');
   static const invalidSectionNumber = CoreText._('invalidSectionNumber');
+  static const invalidNumberingTarget = CoreText._('invalidNumberingTarget');
+  static const invalidNumberingSelection = CoreText._(
+    'invalidNumberingSelection',
+  );
   static const invalidNumberingStep = CoreText._('invalidNumberingStep');
   static const schemaSheetSection = CoreText._('schemaSheetSection');
   static const schemaSheetPosition = CoreText._('schemaSheetPosition');
@@ -1836,6 +1840,10 @@ const _messages = {
         "Jako oddělovač použijte tečku, pomlčku, podtržítko nebo žádný znak.",
     'invalidSectionNumber':
         "Číslo listu musí začínat předponou sekce a obsahovat místní číslo.",
+    'invalidNumberingTarget':
+        "Přečíslování potvrďte samostatně v projektu, kde vznikl náhled.",
+    'invalidNumberingSelection':
+        "Vyberte každý přístroj jen jednou a pouze z nabídky pro zvolený rozsah.",
     'invalidNumberingStep':
         "Počáteční číslo a krok musí být celá kladná čísla do 1 000 000.",
     'schemaSheetSection': "sekce listů",
@@ -2587,6 +2595,10 @@ const _messages = {
     'invalidPageSeparator': "Use a dot, dash, underscore or no separator.",
     'invalidSectionNumber':
         "The sheet number must start with the section prefix and include a local number.",
+    'invalidNumberingTarget':
+        "Apply renumbering as a separate edit in the project used for the preview.",
+    'invalidNumberingSelection':
+        "Select each device only once from the devices available in this scope.",
     'invalidNumberingStep':
         "The starting number and increment must be positive integers up to 1,000,000.",
     'schemaSheetSection': "sheet section",

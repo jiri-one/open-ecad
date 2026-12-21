@@ -212,6 +212,7 @@ For a structurally valid project, use these additional tools.
 | What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
+| What would renumbering change? | `preview_device_numbering` lists the old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
 | Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
@@ -375,6 +376,14 @@ strips on that path, including descendants in other groups. Renaming `+A+R1`
 also changes `+A+R1+Cab` and leaves `+A+R10` alone. An existing target branch
 or a duplicate full designation blocks the entire edit. You can undo a
 successful rename in one step.
+
+In **Devices**, choose **Renumber devices** to preview new numbers by sheet,
+frame column and position of the main function. Set the first number and
+increment for each series of letters within a structure. Clear a checkbox to
+reserve that designation, or limit the preview to the current sheet. Only
+structured codes such as `K7` with a main wiring view are eligible. Literal
+names, padded numbers, terminals and devices with locked views keep their
+designations. **Apply changes** records one undo step.
 
 ## Continuation links
 

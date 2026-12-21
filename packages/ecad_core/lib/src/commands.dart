@@ -98,6 +98,19 @@ sealed class EcadCommand {
       case 'addComponent':
         fields({'component'});
         return AddComponent(Component.fromJson(map['component']));
+      case 'renumberDevices':
+        fields({'projectId', 'baseRevision', 'componentIds', 'start', 'step'});
+        return RenumberDevices(
+          projectId: jsonString(map, 'projectId', max: 128),
+          baseRevision: jsonInteger(map, 'baseRevision'),
+          componentIds: jsonList(
+            map,
+            'componentIds',
+            max: ProjectLimits.maxComponents,
+          ).map((id) => jsonString({'id': id}, 'id', max: 128)),
+          start: jsonInteger(map, 'start'),
+          step: jsonInteger(map, 'step'),
+        );
       case 'updateComponent':
         fields({'component'});
         return UpdateComponent(Component.fromJson(map['component']));
@@ -1035,6 +1048,28 @@ class AddComponent extends EcadCommand {
   Map<String, Object?> toJson() => {
     'type': 'addComponent',
     'component': component.toJson(),
+  };
+}
+
+class RenumberDevices extends EcadCommand {
+  RenumberDevices({
+    required this.projectId,
+    required this.baseRevision,
+    required Iterable<String> componentIds,
+    required this.start,
+    required this.step,
+  }) : componentIds = List.unmodifiable(componentIds);
+  final String projectId;
+  final int baseRevision, start, step;
+  final List<String> componentIds;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'renumberDevices',
+    'projectId': projectId,
+    'baseRevision': baseRevision,
+    'componentIds': componentIds,
+    'start': start,
+    'step': step,
   };
 }
 

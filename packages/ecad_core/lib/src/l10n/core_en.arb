@@ -1380,6 +1380,8 @@
   "invalidSheetSection": "Provide a unique section number with letters or digits and a valid parent.",
   "invalidPageSeparator": "Use a dot, dash, underscore or no separator.",
   "invalidSectionNumber": "The sheet number must start with the section prefix and include a local number.",
+  "invalidNumberingTarget": "Apply renumbering as a separate edit in the project used for the preview.",
+  "invalidNumberingSelection": "Select each device only once from the devices available in this scope.",
   "invalidNumberingStep": "The starting number and increment must be positive integers up to 1,000,000.",
   "schemaSheetSection": "sheet section",
   "schemaSheetPosition": "sheet position",
