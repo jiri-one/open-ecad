@@ -32,6 +32,7 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
   SingleLineIndex? index;
   final viewport = SchematicViewportController();
   SingleLinePreview? preview;
+  bool preparing = false;
   String? failure;
 
   @override
@@ -79,19 +80,36 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
     widget.guard.app.navigateToDevice(sheetId, deviceId);
   }
 
-  void _preview() {
-    if (!_current()) return;
+  Future<void> _preview() async {
+    if (preparing || !_current()) return;
     setState(() {
+      preparing = true;
       failure = null;
-      try {
-        preview = index!.preview(source.id);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && preview != null) viewport.focus();
-        });
-      } on EcadException catch (e) {
-        failure = e.message;
-      }
     });
+    final clock = Stopwatch()..start();
+    try {
+      for (final result in index!.previewSteps(source.id)) {
+        if (result != null) {
+          setState(() => preview = result);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && preview != null) viewport.focus();
+          });
+          return;
+        }
+        if (clock.elapsedMicroseconds < 3000) continue;
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+        if (!mounted ||
+            ModalRoute.of(context)?.isActive == false ||
+            !_current()) {
+          return;
+        }
+        clock.reset();
+      }
+    } on EcadException catch (e) {
+      setState(() => failure = e.message);
+    } finally {
+      if (mounted) setState(() => preparing = false);
+    }
   }
 
   void _apply(SingleLinePreview view) {
@@ -99,7 +117,7 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
     final app = widget.guard.app;
     if (!app.executeEdit(
       view.commands,
-      () => view.label.render(),
+      view.label.render,
       expectedRevision: view.source.revision,
     )) {
       setState(() => failure = app.status);
@@ -134,7 +152,7 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
 
   Widget _comparison() {
     final index = this.index;
-    if (index == null) {
+    if (index == null || preparing) {
       return const Center(child: CircularProgressIndicator());
     }
     final issues = index.differences;
@@ -274,7 +292,9 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
                   if (view == null)
                     FilledButton(
                       onPressed:
-                          index != null && project.analyses(source)
+                          index != null &&
+                                  !preparing &&
+                                  project.analyses(source)
                               ? _preview
                               : null,
                       child: Text(

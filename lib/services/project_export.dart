@@ -3,6 +3,7 @@
 import '../l10n/language.dart';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/painting.dart';
@@ -231,19 +232,24 @@ class ProjectExportService {
     final slice = Stopwatch()..start();
     final layout = await _prepare(project, slice, ids);
     final output = StringBuffer();
+    final bytes = BytesBuilder(copy: false);
     final pages = _pages(layout, ids);
     final resources = _PrintResources(options);
     for (final page in pages) {
       await resources.prepare(page);
     }
     for (final _ in _writeSvg(output, project, pages, resources)) {
+      // Keep UTF-8 conversion inside the page budget.
+      bytes.add(utf8.encode(output.toString()));
+      output.clear();
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
         slice.reset();
       }
     }
+    bytes.add(utf8.encode(output.toString()));
     return _persistence.saveBytes(
-      utf8.encode(output.toString()),
+      bytes.takeBytes(),
       fileName: _fileName(project, sheetId, options, 'svg'),
       mimeType: 'image/svg+xml',
       extension: 'svg',

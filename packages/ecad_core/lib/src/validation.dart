@@ -101,6 +101,16 @@ final _projectDiagnostics = Expando<List<Diagnostic>>();
 final _validated = Expando<List<Diagnostic>>();
 final _validEdits = Expando<bool>();
 
+EcadProject historyRevision(EcadProject source, int revision) {
+  final copy = EcadProject.sheetRevision(source, revision);
+  if (revision >= 0 &&
+      revision <= ProjectLimits.maxRevision &&
+      (_validEdits[source] == true || _validated[source] != null)) {
+    _validEdits[copy] = true;
+  }
+  return copy;
+}
+
 Iterable<void> prepareProjectValidation(EcadProject project) sync* {
   if (_projectDiagnostics[project] != null) return;
   final check = _Validation(project);
