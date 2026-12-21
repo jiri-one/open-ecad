@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
@@ -808,47 +809,114 @@ void main() {
     expect(app.project.sameContent(inserted), isTrue);
   });
 
+  for (final grazing in [false, true]) {
+    test(
+      'reject rotation that changes a block near a ${grazing ? 'body' : 'row boundary'}',
+      () async {
+        final source = page('source', '1').copyWith(
+          devices: [
+            block('Q1', const Vec2(200, 300), PortSide.right),
+            if (grazing) ...[
+              block('Q2', const Vec2(800, 300.0000006), PortSide.left),
+              block('Q3', const Vec2(500, 309.9900003), PortSide.bottom),
+            ] else ...[
+              block('Q2', const Vec2(500, 300.0000006), PortSide.left),
+              block('Q3', const Vec2(800, 300.0000012), PortSide.right),
+            ],
+          ],
+        );
+        final project = syntheticProject(
+          id: 'p',
+          name: 'Circuit',
+          pages: [source, page('target', '2')],
+        );
+        final app = open(project)..select({'Q1', 'Q2', 'Q3'});
+        await app.copySelectionToClipboard();
+        app.setSheet('target');
+        await app.beginClipboardPaste(asBlock: true);
+        const position = Vec2(1100, 650);
+        final original = app.pastePreview!;
+        expect(
+          AutoConnect.automaticWires(original.preview.pages.single),
+          hasLength(1),
+        );
+        expect(original.allowsPosition(position), isTrue);
+        app.rotateSelection();
+        app.rotateSelection();
+        final rejected = app.pastePreview!;
+        expect(
+          AutoConnect.automaticWires(rejected.preview.pages.single),
+          isEmpty,
+        );
+        expect(app.status, Msg.blockWiringChanged.render());
+        expect(rejected.allowsPosition(position), isFalse);
+        expect(
+          () => rejected.commandsAt(position),
+          throwsA(
+            isA<EcadException>().having(
+              (error) => error.code,
+              'code',
+              'block_wiring_changed',
+            ),
+          ),
+        );
+        expect(app.placeClipboard(position), isFalse);
+        expect(app.status, contains(Msg.blockWiringChanged.render()));
+        expect(app.pastePreview, same(rejected));
+        expect(app.project, same(project));
+        expect(app.canUndo, isFalse);
+        app.rotateSelection();
+        app.rotateSelection();
+        if (grazing) {
+          app.mirrorSelection();
+          expect(app.pastePreview!.allowsPosition(position), isFalse);
+          expect(app.placeClipboard(position), isFalse);
+          app.mirrorSelection();
+        }
+        expect(app.pastePreview!.allowsPosition(position), isTrue);
+        expect(app.placeClipboard(position), isTrue, reason: app.status);
+        expect(
+          AutoConnect.automaticWires(app.sheet).single.joins(
+            TerminalRef(deviceId: app.sheet.devices.first.id, portId: 'port'),
+            TerminalRef(deviceId: app.sheet.devices[1].id, portId: 'port'),
+          ),
+          isTrue,
+        );
+        app.undo();
+        expect(app.project.sameContent(project), isTrue);
+      },
+    );
+  }
+
   test(
-    'rotating a block preserves near-aligned endpoints during placement',
+    'translation cannot silently round an automatic pair out of tolerance',
     () async {
       final source = page('source', '1').copyWith(
         devices: [
           block('Q1', const Vec2(200, 300), PortSide.right),
-          block('Q2', const Vec2(500, 300.0000006), PortSide.left),
-          block('Q3', const Vec2(800, 300.0000012), PortSide.right),
+          block('Q2', const Vec2(500, 300.000001), PortSide.left),
         ],
       );
       final project = syntheticProject(
         id: 'p',
         name: 'Circuit',
-        pages: [source, page('target', '2')],
+        pages: [source, page('target', '2').copyWith(height: 6000)],
       );
-      final app = open(project)..select({'Q1', 'Q2', 'Q3'});
-      void check(Sheet sheet) {
-        final devices = sheet.devices;
-        expect(
-          AutoConnect.automaticWires(sheet).single.joins(
-            TerminalRef(deviceId: devices.first.id, portId: 'port'),
-            TerminalRef(deviceId: devices[1].id, portId: 'port'),
-          ),
-          isTrue,
-        );
-      }
-
-      check(source);
+      final app = open(project)..select({'Q1', 'Q2'});
       await app.copySelectionToClipboard();
       app.setSheet('target');
       await app.beginClipboardPaste(asBlock: true);
-      for (var turn = 0; turn < 2; turn++) {
-        app.rotateSelection();
-        check(app.pastePreview!.preview.pages.single);
-      }
-      const position = Vec2(1100, 650);
-      expect(app.pastePreview!.allowsPosition(position), isTrue);
-      expect(app.placeClipboard(position), isTrue, reason: app.status);
-      check(app.sheet);
-      app.undo();
-      expect(app.project.sameContent(project), isTrue);
+      final copy = app.pastePreview!;
+      const unsafe = Vec2(500, 4200);
+      expect(copy.allowsPosition(unsafe), isFalse);
+      expect(app.placeClipboard(unsafe), isFalse);
+      expect(app.project, same(project));
+      expect(
+        app.placeClipboard(const Vec2(500, 700)),
+        isTrue,
+        reason: app.status,
+      );
+      expect(AutoConnect.automaticWires(app.sheet), hasLength(1));
     },
   );
 
@@ -925,6 +993,70 @@ void main() {
       expect(app.project.articles, project.articles);
     },
   );
+
+  testWidgets('a peer added from an orphan block marker restores both links', (
+    tester,
+  ) async {
+    final base = continuationProject();
+    final source = base.pages.first;
+    final target = base.pages.last;
+    final paired = base.copyWith(
+      pages: [source.copyWith(wires: []), target],
+      continuationLinks: [
+        for (final link in base.continuationLinks)
+          link.id == 'network'
+              ? link.copyWith(mode: ContinuationMode.pairs)
+              : link,
+      ],
+    );
+    final app = continuationController(paired);
+    final workspace = await mountContinuations(tester, app, panel: true);
+    app.select({'source'});
+    await app.copySelectionToClipboard();
+    workspace.openSheet(app, target.id);
+    await app.beginClipboardPaste(asBlock: true);
+    expect(
+      app.placeClipboard(const Vec2(500, 400)),
+      isTrue,
+      reason: app.status,
+    );
+    final orphan = app.sheet.continuations.last;
+    expect(orphan.pairGroup, isNotNull);
+    expect(ContinuationIndex(app.project).counterparts(orphan), isEmpty);
+    app.select({orphan.id});
+    app.setPanel(SidePanel.properties);
+    await tester.pumpAndSettle();
+    await continuationClick(tester, l10n.anotherMarkerOnThisNet);
+    await tester.enterText(
+      find.byKey(const ValueKey('continuation-picker-search')),
+      source.id,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(ValueKey(('continuation-picker-sheet', source.id))),
+    );
+    await tester.pumpAndSettle();
+    expect(app.sheet.id, source.id);
+    await tester.tapAt(continuationPoint(tester, app, const Vec2(400, 400)));
+    await tester.pumpAndSettle();
+    await continuationClick(tester, l10n.save);
+    final peer = app.sheet.continuations.last;
+    expect(peer.id, isNot(orphan.id));
+    expect(peer.linkId, orphan.linkId);
+    expect(peer.pairGroup, orphan.pairGroup);
+    final index = ContinuationIndex(app.project);
+    expect(index.counterparts(orphan).single.marker.id, peer.id);
+    expect(index.counterparts(peer).single.marker.id, orphan.id);
+    expect(app.placingContinuationPairGroup, isNull);
+    app.undo();
+    expect(ContinuationIndex(app.project).counterparts(orphan), isEmpty);
+    app.redo();
+    expect(
+      ContinuationIndex(app.project).counterparts(orphan).single.marker.id,
+      peer.id,
+    );
+    await unmountContinuations(tester);
+  });
 
   test(
     'partial and rotated block copies keep only original pairs on their common net',

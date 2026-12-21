@@ -744,10 +744,41 @@ List<EcadCommand> insertSchematicObjects(
   ];
 }
 
+final class BlockWiring {
+  BlockWiring(Sheet source)
+    : _ends = {
+        for (final w in AutoConnect.wires(source))
+          (w.isAutomatic ? null : w.id, w.from, w.to),
+      };
+  BlockWiring._(this._ends);
+
+  // The derived ID includes endpoint order, which a half turn can reverse.
+  final Set<(String?, WireEndpoint, WireEndpoint)> _ends;
+
+  BlockWiring remap(WireEndpoint Function(WireEndpoint) endpoint) =>
+      BlockWiring._({
+        for (final (id, from, to) in _ends) (id, endpoint(from), endpoint(to)),
+      });
+
+  bool matches(Sheet result) {
+    final actual = AutoConnect.wires(result);
+    if (actual.length != _ends.length) return false;
+    for (final wire in actual) {
+      final id = wire.isAutomatic ? null : wire.id;
+      if (!_ends.contains((id, wire.from, wire.to)) &&
+          !_ends.contains((id, wire.to, wire.from)))
+        return false;
+    }
+    return true;
+  }
+}
+
 class SchematicConnections {
-  SchematicConnections(this.target, this.incoming);
+  SchematicConnections(this.target, this.incoming, {this.block});
 
   final Sheet target, incoming;
+  final BlockWiring? block;
+  late final bool validOrientation = block?.matches(incoming) ?? true;
   late final _index = PasteWiringIndex(target);
   late final _routing = SheetRouting(target);
   late final _internal = {
@@ -798,22 +829,10 @@ class SchematicConnections {
     }
   }
 
-  bool allowsOffset(Vec2 delta) {
-    final cached = _positions[delta];
-    if (cached != null) return cached;
-    if (_positions.length >= 64) _positions.remove(_positions.keys.first);
-    for (final wire in incoming.wires) {
-      for (final waypoint in wire.waypoints) {
-        final point = waypoint + delta;
-        if (_routing.obstruction(point, point) != null) {
-          return _positions[delta] = false;
-        }
-      }
-    }
-    return _positions[delta] =
-        _moving.separateFrom(_fixed, delta) ||
-        _index.allows(
-          incoming.copyWith(
+  Sheet _shifted(Vec2 delta) =>
+      delta == Vec2.zero
+          ? incoming
+          : incoming.copyWith(
             devices: [
               for (final d in incoming.devices)
                 d.copyWith(position: d.position + delta),
@@ -826,9 +845,29 @@ class SchematicConnections {
               for (final c in incoming.corners)
                 c.copyWith(position: c.position + delta),
             ],
-          ),
-          _internal,
-        );
+          );
+
+  bool preservesBlock(Vec2 delta) =>
+      validOrientation && (block?.matches(_shifted(delta)) ?? true);
+
+  bool allowsOffset(Vec2 delta) {
+    final cached = _positions[delta];
+    if (cached != null) return cached;
+    if (_positions.length >= 64) _positions.remove(_positions.keys.first);
+    for (final wire in incoming.wires) {
+      for (final waypoint in wire.waypoints) {
+        final point = waypoint + delta;
+        if (_routing.obstruction(point, point) != null) {
+          return _positions[delta] = false;
+        }
+      }
+    }
+    late final shifted = _shifted(delta);
+    return _positions[delta] =
+        validOrientation &&
+        (block?.matches(shifted) ?? true) &&
+        (_moving.separateFrom(_fixed, delta) ||
+            _index.allows(shifted, _internal));
   }
 }
 

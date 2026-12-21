@@ -333,7 +333,7 @@ class SchematicFragment extends SchematicSelection {
       copy.dependencies,
       copy.selectedIds,
       target,
-      isBlock: true,
+      block: BlockWiring(copy.preview.pages.single),
     );
   }
 
@@ -503,16 +503,22 @@ class ClipboardPlacement {
     List<EcadCommand> dependencies,
     Set<String> selectedIds,
     this._target, {
-    this.isBlock = false,
+    this.block,
   }) : dependencies = List.unmodifiable(dependencies),
        selectedIds = Set.unmodifiable(selectedIds);
   final EcadProject preview;
   final Vec2 anchor;
   final List<EcadCommand> dependencies;
   final Set<String> selectedIds;
-  final bool isBlock;
+  final BlockWiring? block;
+  bool get isBlock => block != null;
   final Sheet _target;
-  late final _connections = SchematicConnections(_target, preview.pages.single);
+  late final _connections = SchematicConnections(
+    _target,
+    preview.pages.single,
+    block: block,
+  );
+  bool get validOrientation => _connections.validOrientation;
 
   bool allowsPosition(Vec2 position) =>
       _connections.allowsOffset(position - anchor);
@@ -638,7 +644,7 @@ class ClipboardPlacement {
       dependencies,
       selectedIds,
       _target,
-      isBlock: isBlock,
+      block: transform.mirrored ? block?.remap(endpoint) : block,
     );
   }
 
@@ -648,6 +654,12 @@ class ClipboardPlacement {
     }
     final sheet = preview.pages.single;
     final delta = position - anchor;
+    if (!_connections.preservesBlock(delta)) {
+      throw const EcadException(
+        Msg.blockWiringChanged,
+        code: 'block_wiring_changed',
+      );
+    }
     final commands = <EcadCommand>[
       ...dependencies,
       ...insertSchematicObjects(sheet, delta, copy: true),

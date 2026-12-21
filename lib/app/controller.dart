@@ -189,6 +189,7 @@ class EditorController extends ChangeNotifier {
   double _placementRotation = 0;
   bool _placementMirrored = false;
   String? placingContinuationLinkId;
+  String? placingContinuationPairGroup;
   ContinuationGlyph placingContinuationGlyph = ContinuationGlyph.arrow;
   String placingContinuationLabel = '';
   Set<PortSide> terminalSides = const {PortSide.top, PortSide.bottom};
@@ -483,6 +484,7 @@ class EditorController extends ChangeNotifier {
     _placementMirrored = false;
     if (value != CanvasMode.continuation) {
       placingContinuationLinkId = null;
+      placingContinuationPairGroup = null;
       placingContinuationGlyph = ContinuationGlyph.arrow;
       placingContinuationLabel = '';
     }
@@ -514,11 +516,13 @@ class EditorController extends ChangeNotifier {
 
   void setContinuationTool({
     String? linkId,
+    String? pairGroup,
     ContinuationGlyph glyph = ContinuationGlyph.arrow,
     String label = '',
   }) {
     if (linkId != null && project.continuationLinkById(linkId) == null) return;
     placingContinuationLinkId = linkId;
+    placingContinuationPairGroup = pairGroup;
     placingContinuationGlyph = glyph;
     placingContinuationLabel = label;
     setMode(CanvasMode.continuation);
@@ -571,6 +575,7 @@ class EditorController extends ChangeNotifier {
     mode = CanvasMode.select;
     placingKind = null;
     placingContinuationLinkId = null;
+    placingContinuationPairGroup = null;
     placingContinuationGlyph = ContinuationGlyph.arrow;
     placingContinuationLabel = '';
     notifyListeners();
@@ -1286,11 +1291,23 @@ class EditorController extends ChangeNotifier {
           pastePreview != null ||
           mode == CanvasMode.select && selectedDevices.isNotEmpty);
 
+  void _transformPaste(ClipboardPlacement paste, SymbolTransform transform) {
+    final next = _pastePreview = paste.transformed(transform);
+    if (next.isBlock) {
+      _setStatus(
+        () =>
+            next.validOrientation
+                ? l10n.pasteSelectionMoveToPositionClickTo
+                : Msg.blockWiringChanged.render(),
+      );
+    }
+    notifyListeners();
+  }
+
   void mirrorSelection() {
     if (!canMirror) return;
     if (pastePreview case final paste?) {
-      _pastePreview = paste.transformed(const SymbolTransform(mirrored: true));
-      notifyListeners();
+      _transformPaste(paste, const SymbolTransform(mirrored: true));
     } else if (mode == CanvasMode.place) {
       _placementMirrored = !_placementMirrored;
       notifyListeners();
@@ -1313,8 +1330,7 @@ class EditorController extends ChangeNotifier {
     if (viewport.rotateDrag(steps) || viewport.hasActiveGesture) return;
     final turn = SymbolTransform(rotation: steps * 90.0);
     if (pastePreview case final paste?) {
-      _pastePreview = paste.transformed(turn);
-      notifyListeners();
+      _transformPaste(paste, turn);
       return;
     }
     if (mode == CanvasMode.place) {
@@ -1738,7 +1754,9 @@ class EditorController extends ChangeNotifier {
         return true;
       }
     } catch (error) {
-      cancelClipboardPreview();
+      if (error is! EcadException || error.code != 'block_wiring_changed') {
+        cancelClipboardPreview();
+      }
       reportLocalized(() => l10n.pasteFailed(_clipboardError(error)));
     }
     return false;
@@ -2538,6 +2556,7 @@ class EditorController extends ChangeNotifier {
     placingKind = null;
     proposal = null;
     placingContinuationLinkId = null;
+    placingContinuationPairGroup = null;
     placingContinuationGlyph = ContinuationGlyph.arrow;
     placingContinuationLabel = '';
     _proposalPreview = null;

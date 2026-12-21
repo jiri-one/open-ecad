@@ -327,6 +327,8 @@
   "invalidJson": "Neplatný vstup JSON.",
   "fileError": "Operace se souborem selhala.",
   "pasteWiringConflict": "Vložení na toto místo by změnilo zapojení. Zvolte volné místo.",
+  "blockWiringChanged": "Změnilo by se vnitřní zapojení bloku. Zvolte jinou orientaci nebo polohu.",
+  "continuationPairTooLarge": "Ve stejné síti mohou do jedné dvojice patřit nejvýše dvě značky pokračování.",
   "occupied": "Místo je obsazené značkou, popisem nebo vodičem. Zvolte volné místo.",
   "clearSegment": "Na vodiči není vhodný volný přímý úsek. Posuňte přístroj nebo upravte trasu.",
   "oppositePorts": "Do vodiče lze vložit jen přístroj se dvěma protilehlými vývody.",

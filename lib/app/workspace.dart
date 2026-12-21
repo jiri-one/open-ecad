@@ -449,6 +449,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       guard.owner,
       position: position,
       initialLinkId: guard.owner.placingContinuationLinkId,
+      initialPairGroup: guard.owner.placingContinuationPairGroup,
       initialGlyph: guard.owner.placingContinuationGlyph,
       initialLabel: guard.owner.placingContinuationLabel,
       isActive: () => guard.current,
@@ -480,7 +481,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       return;
     }
     workspace.openSheet(guard.owner, sheetId);
-    guard.owner.setContinuationTool(linkId: marker.linkId, glyph: marker.glyph);
+    guard.owner.setContinuationTool(
+      linkId: marker.linkId,
+      pairGroup: marker.pairGroup,
+      glyph: marker.glyph,
+    );
   }
 
   void continuationStale() {

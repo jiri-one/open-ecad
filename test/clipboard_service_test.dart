@@ -196,9 +196,20 @@ void main() {
         node.id,
       });
       final copy = prepare(fragment, project);
+      final block = fragment.independentBlock(
+        project,
+        project.pages.single,
+        sameDocument: true,
+      );
       final original = copy.preview.pages.single;
       for (final angle in [0.0, 90.0, 180.0, 270.0]) {
         final change = SymbolTransform(rotation: angle, mirrored: true);
+        final reflected = block.transformed(change);
+        expect(reflected.validOrientation, isTrue);
+        engine.execute(
+          reflected.commandsAt(block.anchor + const Vec2(600, 500)),
+        );
+        expect(engine.undo(), isTrue);
         final transformed = copy.transformed(change);
         final page = transformed.preview.pages.single;
         final before = SheetRouting(original), after = SheetRouting(page);

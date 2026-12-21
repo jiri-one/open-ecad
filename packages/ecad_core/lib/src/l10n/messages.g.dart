@@ -808,6 +808,10 @@ abstract final class Msg {
   static const invalidJson = CoreText._('invalidJson');
   static const fileError = CoreText._('fileError');
   static const pasteWiringConflict = CoreText._('pasteWiringConflict');
+  static const blockWiringChanged = CoreText._('blockWiringChanged');
+  static const continuationPairTooLarge = CoreText._(
+    'continuationPairTooLarge',
+  );
   static const occupied = CoreText._('occupied');
   static const clearSegment = CoreText._('clearSegment');
   static const oppositePorts = CoreText._('oppositePorts');
@@ -1635,6 +1639,10 @@ const _messages = {
     'fileError': "Operace se souborem selhala.",
     'pasteWiringConflict':
         "Vložení na toto místo by změnilo zapojení. Zvolte volné místo.",
+    'blockWiringChanged':
+        "Změnilo by se vnitřní zapojení bloku. Zvolte jinou orientaci nebo polohu.",
+    'continuationPairTooLarge':
+        "Ve stejné síti mohou do jedné dvojice patřit nejvýše dvě značky pokračování.",
     'occupied':
         "Místo je obsazené značkou, popisem nebo vodičem. Zvolte volné místo.",
     'clearSegment':
@@ -2410,6 +2418,10 @@ const _messages = {
     'fileError': "File operation failed.",
     'pasteWiringConflict':
         "Pasting here would change the wiring. Choose a clear position.",
+    'blockWiringChanged':
+        "This would change the wiring inside the block. Choose another orientation or position.",
+    'continuationPairTooLarge':
+        "A pair on the same net can have at most two continuation markers.",
     'occupied':
         "A symbol, label or wire occupies this position. Choose a clear position.",
     'clearSegment':
