@@ -8,6 +8,7 @@ import 'cable_fields.dart';
 export 'article_details.dart' show assignArticle, replaceArticle;
 import 'device_numbering.dart';
 import 'component_operations.dart';
+import 'unplaced_functions.dart';
 import 'property_search.dart';
 import 'sheet_document_files.dart';
 import 'single_line.dart';
@@ -187,6 +188,17 @@ class _InventoryPanelState extends State<InventoryPanel> {
                           : () => showElectricalLinks(context, app),
                   icon: const Icon(Icons.link, size: 16),
                   label: Text(l10n.electricalLinksTitle),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: OutlinedButton.icon(
+                  onPressed:
+                      app.showingProposal || app.readOnly
+                          ? null
+                          : () => showUnplacedFunctions(context, app),
+                  icon: const Icon(Icons.playlist_add, size: 16),
+                  label: Text(l10n.unplacedFunctions),
                 ),
               ),
               StructureTree<ComponentRow>(

@@ -1,5 +1,32 @@
 {
   "@@locale": "en",
+  "sharedFunctionTerminal": "Functions {first} and {second} share terminal {terminalId}.",
+  "@sharedFunctionTerminal": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      },
+      "terminalId": {
+        "type": "String"
+      }
+    }
+  },
+  "cutoutTerminalConnected": "Terminal {terminalId} is already wired at occurrence {deviceId}. Connect it in only one place.",
+  "@cutoutTerminalConnected": {
+    "placeholders": {
+      "terminalId": {
+        "type": "String"
+      },
+      "deviceId": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidBlockSelection": "Choose a non-empty subset of the function’s terminals.",
+  "explicitPortMapping": "Map each port to a distinct terminal of this function.",
   "componentEditInvalid": "Choose a valid component and confirm this operation separately.",
   "componentRemovalBlocked": "Resolve dependent components, cables, mounting surfaces, bridges or connectors before deleting this component.",
   "functionTransferInvalid": "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",

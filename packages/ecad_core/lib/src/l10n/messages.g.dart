@@ -3,6 +3,22 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static CoreText sharedFunctionTerminal(
+    String first,
+    String second,
+    String terminalId,
+  ) => CoreText._('sharedFunctionTerminal', {
+    'first': first,
+    'second': second,
+    'terminalId': terminalId,
+  });
+  static CoreText cutoutTerminalConnected(String terminalId, String deviceId) =>
+      CoreText._('cutoutTerminalConnected', {
+        'terminalId': terminalId,
+        'deviceId': deviceId,
+      });
+  static const invalidBlockSelection = CoreText._('invalidBlockSelection');
+  static const explicitPortMapping = CoreText._('explicitPortMapping');
   static const componentEditInvalid = CoreText._('componentEditInvalid');
   static const componentRemovalBlocked = CoreText._('componentRemovalBlocked');
   static const functionTransferInvalid = CoreText._('functionTransferInvalid');
@@ -1308,6 +1324,12 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'sharedFunctionTerminal':
+        "Funkce {first} a {second} sdílejí svorku {terminalId}.",
+    'cutoutTerminalConnected':
+        "Svorka {terminalId} už je zapojená na výskytu {deviceId}. Zapojte ji jen na jednom místě.",
+    'invalidBlockSelection': "Vyberte alespoň jednu ze svorek této funkce.",
+    'explicitPortMapping': "Přiřaďte každému vývodu jinou svorku této funkce.",
     'componentEditInvalid':
         "Vyberte platný kus a potvrďte tuto operaci samostatně.",
     'componentRemovalBlocked':
@@ -2226,6 +2248,14 @@ const _messages = {
     'pc': "ks",
   },
   'en': {
+    'sharedFunctionTerminal':
+        "Functions {first} and {second} share terminal {terminalId}.",
+    'cutoutTerminalConnected':
+        "Terminal {terminalId} is already wired at occurrence {deviceId}. Connect it in only one place.",
+    'invalidBlockSelection':
+        "Choose a non-empty subset of the function’s terminals.",
+    'explicitPortMapping':
+        "Map each port to a distinct terminal of this function.",
     'componentEditInvalid':
         "Choose a valid component and confirm this operation separately.",
     'componentRemovalBlocked':

@@ -46,6 +46,110 @@ List<SymbolDefinition> symbolReplacements(Sheet sheet, Iterable<String> ids) {
   );
 }
 
+Map<String, String> _replacementMap(
+  BuiltinSymbolSpec symbol,
+  SymbolDefinition target,
+) {
+  final original = definitionFor(symbol.kind);
+  if (!_compatible(original, target)) {
+    throw const EcadException(
+      Msg.incompatibleReplacement,
+      code: 'incompatible_symbol',
+    );
+  }
+  return {
+    for (final (i, p) in original.ports.indexed) p.id: target.ports[i].id,
+  };
+}
+
+final class SymbolReplacementPreview {
+  SymbolReplacementPreview(
+    EcadProject project,
+    String sheetId,
+    List<String> ids,
+    DeviceKind kind, {
+    required bool changeFunction,
+  }) {
+    const invalid = EcadException(
+      Msg.incompatibleReplacement,
+      code: 'incompatible_symbol',
+    );
+    final selected = project.sheetById(sheetId) ?? (throw invalid);
+    final functions = <String>{
+      for (final id in ids)
+        selected.deviceById(id)?.functionId ?? (throw invalid),
+    };
+    final target = definitionFor(kind);
+    final commands = <EcadCommand>[];
+    final mappings =
+        <({Sheet sheet, Device device, Map<String, String> ports})>[];
+    final components = {for (final c in project.components) c.id: c};
+    final affected = <String>{};
+    final selectedIds = ids.toSet();
+    for (final sheet in changeFunction ? project.pages : [selected]) {
+      final changed = <String>[];
+      for (final d in sheet.devices) {
+        if (changeFunction
+            ? !functions.contains(d.functionId)
+            : !selectedIds.contains(d.id))
+          continue;
+        if (d.symbol is PortBlockSpec && changeFunction) continue;
+        final symbol = d.symbol;
+        if (symbol is! BuiltinSymbolSpec) throw invalid;
+        final map = _replacementMap(symbol, target);
+        if (changeFunction) {
+          final f =
+              components[d.componentId]!.electrical!.functionById(
+                d.functionId,
+              )!;
+          final terminals =
+              [
+                for (final source in map.keys) symbol.bindings[source],
+              ].toSet().toList();
+          if (f.terminalLevel != null ||
+              terminals.length != f.terminalIds.length ||
+              terminals.indexed.any((e) => e.$2 != f.terminalIds[e.$1]))
+            throw invalid;
+          affected.add(d.componentId);
+        }
+        mappings.add((sheet: sheet, device: d, ports: Map.unmodifiable(map)));
+        if (d.kind != kind) changed.add(d.id);
+      }
+      if (changed.isNotEmpty)
+        commands.add(ReplaceSymbols(sheet.id, changed, kind));
+    }
+    for (final id in affected) {
+      final c = components[id]!;
+      final model = c.electrical!;
+      commands.add(
+        UpdateComponent(
+          c.copyWith(
+            electrical: model.copyWith(
+              functions: [
+                for (final f in model.functions)
+                  if (functions.contains(f.id))
+                    ComponentFunction.fromSymbol(
+                      id: f.id,
+                      kind: kind,
+                      terminalIds: f.terminalIds,
+                    )
+                  else
+                    f,
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    this.commands = List.unmodifiable(commands);
+    this.mappings = List.unmodifiable(mappings);
+  }
+
+  late final List<EcadCommand> commands;
+  late final List<({Sheet sheet, Device device, Map<String, String> ports})>
+  mappings;
+}
+
 WireEndpoint remapPort(
   WireEndpoint ref,
   Map<String, Map<String, String>> changes,
@@ -68,18 +172,14 @@ Sheet replaceSymbols(
   Device replace(Device d) {
     if (!ids.contains(d.id)) return d;
     final symbol = d.symbol;
-    if (symbol is! BuiltinSymbolSpec ||
-        !_compatible(definitionFor(symbol.kind), target)) {
+    if (symbol is! BuiltinSymbolSpec) {
       throw const EcadException(
         Msg.incompatibleReplacement,
         code: 'incompatible_symbol',
       );
     }
     if (d.kind == command.kind) return d;
-    final ports = definitionFor(symbol.kind).ports;
-    final map = <String, String>{
-      for (final (i, p) in ports.indexed) p.id: target.ports[i].id,
-    };
+    final map = _replacementMap(symbol, target);
     changes[d.id] = map;
     if (history[d.id] case final previous?) {
       history[d.id] = {

@@ -145,6 +145,34 @@ void main() {
     await unmountContinuations(tester);
   });
 
+  testWidgets(
+    'only an explicit mapped preview changes the component function',
+    (tester) async {
+      final app = await _mount(tester, {'a'});
+      final before = app.project;
+      await _pick(tester);
+      expect(find.text(l10n.previewPinMapping), findsOneWidget);
+      await tester.tap(find.text(l10n.changeFunctionType));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.functionTypeHint), findsOneWidget);
+      expect(app.project, same(before));
+      await tester.tap(find.text(l10n.replaceSelected));
+      await tester.pumpAndSettle();
+      expect(
+        app.project
+            .componentById('ca')!
+            .electrical!
+            .functions
+            .single
+            .symbolKind,
+        DeviceKind.lamp,
+      );
+      expect(AutoConnect.wires(app.sheet), hasLength(1));
+      app.undo();
+      expect(app.project.sameContent(before), isTrue);
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
   for (final ids in [
     {'a'},
     {'a', 'b'},

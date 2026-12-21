@@ -1,5 +1,9 @@
 {
   "@@locale": "cs",
+  "sharedFunctionTerminal": "Funkce {first} a {second} sdílejí svorku {terminalId}.",
+  "cutoutTerminalConnected": "Svorka {terminalId} už je zapojená na výskytu {deviceId}. Zapojte ji jen na jednom místě.",
+  "invalidBlockSelection": "Vyberte alespoň jednu ze svorek této funkce.",
+  "explicitPortMapping": "Přiřaďte každému vývodu jinou svorku této funkce.",
   "componentEditInvalid": "Vyberte platný kus a potvrďte tuto operaci samostatně.",
   "componentRemovalBlocked": "Před smazáním kusu vyřešte vazby na další kusy, kabely, montážní plochy, můstky a konektory.",
   "functionTransferInvalid": "Vyberte jiný kus a každé zdrojové svorce přiřaďte jinou existující svorku. Zkontrolujte hlavní výskyt a patra svorek.",

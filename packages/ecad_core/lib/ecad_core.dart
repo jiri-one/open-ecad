@@ -17,6 +17,7 @@ export 'src/catalog.dart';
 export 'src/l10n/messages.dart';
 export 'src/commands.dart';
 export 'src/component_edits.dart' show ComponentRemoval;
+export 'src/function_placement.dart';
 export 'src/contact_image.dart';
 export 'src/junctions.dart' show JunctionPlacement;
 export 'src/continuations.dart';
@@ -46,7 +47,8 @@ export 'src/sheet_coordinates.dart';
 export 'src/sheet_routing.dart' hide PasteWiringIndex;
 export 'src/schematic_preview.dart';
 export 'src/pin_snap.dart';
-export 'src/symbol_replacement.dart' show symbolReplacements;
+export 'src/symbol_replacement.dart'
+    show symbolReplacements, SymbolReplacementPreview;
 export 'src/sheet_templates.dart';
 export 'src/sheet_organizer.dart';
 export 'src/single_line.dart';

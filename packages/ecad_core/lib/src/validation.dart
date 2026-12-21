@@ -6,6 +6,7 @@ import 'article_relations.dart';
 import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
+import 'function_placement.dart';
 import 'model.dart';
 import 'potentials.dart';
 import 'link_index.dart';
@@ -606,6 +607,7 @@ class _Validation {
         }
       }
     }
+    validateBlockWiring(project.pages);
     for (final report in project.pages.where((s) => s.report != null)) {
       for (final sheet in project.pages) {
         if (sheet.id != report.id && isReportContinuation(report, sheet))
@@ -896,6 +898,7 @@ class _Validation {
         names[key] = terminal.id;
       }
     }
+    final users = <String, List<String>>{};
     for (final function in electrical.functions) {
       id(function.id);
       if (function.terminalLevel != null &&
@@ -939,6 +942,73 @@ class _Validation {
           invalidTerminal(Msg.duplicateFunctionTerminal(terminalId));
         } else if (!terminals.contains(terminalId)) {
           invalidTerminal(Msg.unknownFunctionTerminal(terminalId));
+        } else {
+          (users[terminalId] ??= []).add(function.id);
+        }
+      }
+    }
+    for (final entry in users.entries) {
+      if (entry.value.length < 2) continue;
+      final ids = entry.value..sort();
+      for (final second in ids.skip(1)) {
+        add(
+          'shared_function_terminal',
+          Msg.sharedFunctionTerminal(ids.first, second, entry.key),
+          warning: true,
+          componentId: c.id,
+          functionId: second,
+          orderKey: '${c.id}\u0000${entry.key}\u0000$second',
+        );
+      }
+    }
+  }
+
+  void validateBlockWiring(Iterable<Sheet> sheets) {
+    if (diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) return;
+    final partial = <String>{};
+    for (final s in sheets) {
+      if (!project.analyses(s)) continue;
+      for (final d in s.devices) {
+        if (d.mode != OccurrenceMode.wiring || d.symbol is! PortBlockSpec)
+          continue;
+        final function = resolver.components[d.componentId]?.electrical
+            ?.functionById(d.functionId);
+        if (function != null && isBlockCutout(d, function))
+          partial.add(d.functionId);
+      }
+    }
+    if (partial.isEmpty) return;
+    final wired = <(String, String), String>{};
+    for (final sheet in sheets) {
+      if (!project.analyses(sheet) ||
+          !sheet.devices.any((d) => partial.contains(d.functionId)))
+        continue;
+      final used = {
+        for (final w in resolver.wires(sheet)) ...[w.from, w.to],
+      };
+      for (final device in sheet.devices) {
+        if (device.mode != OccurrenceMode.wiring ||
+            !partial.contains(device.functionId))
+          continue;
+        final terminals = {
+          for (final p in resolver.ports(device))
+            if (used.contains(p.ref)) p.node.terminalId!,
+        };
+        for (final id in terminals) {
+          final previous = wired.putIfAbsent((
+            device.functionId,
+            id,
+          ), () => device.id);
+          if (previous != device.id) {
+            add(
+              'cutout_terminal_connected',
+              Msg.cutoutTerminalConnected(id, previous),
+              sheetId: sheet.id,
+              componentId: device.componentId,
+              functionId: device.functionId,
+              deviceId: device.id,
+            );
+          }
         }
       }
     }
@@ -1699,6 +1769,7 @@ void requireValidEdit(EcadProject project, SchematicDelta? delta) {
   if (delta != null && delta.withinLimits()) {
     final validation = _Validation(project, checkMain: false);
     delta.changed.forEach(validation.validateSheet);
+    validation.validateBlockWiring(delta.relatedSheets());
     if (!validation.diagnostics.any(
           (d) => d.severity == DiagnosticSeverity.error,
         ) &&
