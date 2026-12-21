@@ -635,14 +635,11 @@ void main() {
         'terminal_a',
         'terminal_b',
       });
-      expect(
-        hits
-            .singleWhere((hit) => hit.property.endpoint == null)
-            .property
-            .component!
-            .id,
-        'terminal_b',
-      );
+      final unplaced =
+          hits.singleWhere((hit) => hit.property.endpoint == null).property;
+      expect(unplaced.component!.id, 'terminal_b');
+      expect(unplaced.unplacedDesignation, row[2]);
+      expect(unplaced.occurrence, isNull);
       expect(
         () => resolver.endpointByDesignation(null, row[1], forNet: true),
         throwsA(isA<AmbiguousPort>()),

@@ -45,6 +45,7 @@ final class DevicePropertyValue {
     this.occurrence,
     this.endpoint,
     this.endpointSheet,
+    this.unplacedDesignation,
   });
 
   final Component? component;
@@ -55,6 +56,7 @@ final class DevicePropertyValue {
   final DeviceOccurrence? occurrence;
   final WireEndpoint? endpoint;
   final Sheet? endpointSheet;
+  final String? unplacedDesignation;
 
   PropertyType get type => switch (unit) {
     null => PropertyType.text,
@@ -264,7 +266,8 @@ final class PropertySearch {
         yield null;
       }
       for (final hit in resolver.addresses.search(text)) {
-        final (:sheet, :ref, text: name, :componentId) = hit;
+        final (:sheet, :ref, text: name, :componentId, :unplacedDesignation) =
+            hit;
         if (caseSensitive && name != printedText(text)) continue;
         final device =
             ref is TerminalRef ? sheet!.deviceById(ref.deviceId) : null;
@@ -276,6 +279,7 @@ final class PropertySearch {
           occurrence: device == null ? null : (sheet: sheet!, device: device),
           endpoint: ref,
           endpointSheet: sheet,
+          unplacedDesignation: unplacedDesignation,
         );
         results.add(PropertyMatch._(property, false, null));
         yield null;

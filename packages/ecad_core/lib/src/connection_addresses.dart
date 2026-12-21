@@ -219,7 +219,13 @@ final class ConnectionAddresses {
   };
 
   Iterable<
-    ({String text, Sheet? sheet, WireEndpoint? ref, String? componentId})
+    ({
+      String text,
+      Sheet? sheet,
+      WireEndpoint? ref,
+      String? componentId,
+      String? unplacedDesignation,
+    })
   >
   search(String text) sync* {
     for (final hit in _lookup(text, null)) {
@@ -230,6 +236,10 @@ final class ConnectionAddresses {
         sheet: site == null ? null : _resolver.requireSheet(site.$1),
         ref: site?.$2,
         componentId: hit.owner.componentId,
+        unplacedDesignation:
+            site == null && _numbers.containsKey(hit.owner.id)
+                ? hit.owner.text
+                : null,
       );
     }
   }
