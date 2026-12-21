@@ -1159,7 +1159,8 @@ void main() {
           .replaceAll(
             'data-device="${project.pages.single.devices.single.id}"',
             'data-device="member"',
-          );
+          )
+          .replaceAll(RegExp('data-graphic="[^"]+"'), 'data-graphic="label"');
       const texts = [null, r'Local ${V}', '22e-9', '', 'Žárovka Ω'];
       for (final description in texts) {
         for (final label in texts) {

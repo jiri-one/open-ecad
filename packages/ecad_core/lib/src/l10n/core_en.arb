@@ -338,6 +338,7 @@
     }
   },
   "lineRoute": "Cannot draw separate lines between these symbols.",
+  "referenceCaption": "Reference",
   "mainFunctionSuffix": " (M)",
   "lockedDrawingLayer": "Objects on hidden or locked layers cannot be edited.",
   "invalidDrawingLayer": "Layers require unique names, valid styles and existing references.",

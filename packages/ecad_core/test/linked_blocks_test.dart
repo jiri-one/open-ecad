@@ -674,7 +674,7 @@ void main() {
       expect(b.values['PART'], current().articleId);
       expect(current().electrical!.terminals.first.signal, 'L1');
       final electrical = current().electrical!;
-      e.execute([
+      e.edit([
         UpdateComponent(
           current().copyWith(
             electrical: electrical.copyWith(
@@ -687,9 +687,12 @@ void main() {
         ),
       ]);
       expect(e.project.articleById('part')!.name, 'Local fuse');
-      e.execute([
-        UpdateBlock([b.id], values: {'PART': 'part', 'SIGNAL': 'L2'}),
-      ]);
+      final change = UpdateBlock(
+        [b.id],
+        values: {'PART': 'part', 'SIGNAL': 'L2'},
+      );
+      expect(() => e.execute([change]), fails('block_editor_required'));
+      e.edit([change]);
       expect(current().articleId, 'part');
       expect(current().electrical!.terminals.first.signal, 'L2');
       expect(current().electrical!.terminals.last.signal, 'PE');

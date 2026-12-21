@@ -3,7 +3,12 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
+import 'package:characters/characters.dart';
+import 'package:unorm_dart/unorm_dart.dart' show nfc;
+
 import 'catalog.dart';
+import 'graphics.dart';
+import 'terminal_symbol_geometry.dart';
 import 'continuations.dart';
 import 'autoconnect.dart';
 import 'model.dart';
@@ -94,6 +99,204 @@ typedef FunctionUse =
       int referenceOccurrences,
     });
 
+List<String> wrapSchematicText(String text, int width) {
+  if (width < 1) throw RangeError.range(width, 1, null, 'width');
+  if (text.isEmpty) return const [];
+  final lines = <String>[];
+  var line = '';
+  var used = 0;
+  for (final word in nfc(text).split(RegExp(r'\s+'))) {
+    if (word.isEmpty) continue;
+    final length = word.characters.length;
+    if (used > 0 && used + length + 1 > width) {
+      lines.add(line);
+      line = '';
+      used = 0;
+    }
+    if (length > width) {
+      final chars = word.characters.toList();
+      var start = 0;
+      while (length - start > width) {
+        lines.add(chars.getRange(start, start + width).join());
+        start += width;
+      }
+      line = chars.skip(start).join();
+      used = length - start;
+    } else {
+      used += length + (used == 0 ? 0 : 1);
+      line = line.isEmpty ? word : '$line $word';
+    }
+  }
+  if (line.isNotEmpty) lines.add(line);
+  return lines;
+}
+
+enum PrintedFieldKind {
+  graphic,
+  designation,
+  subtitle,
+  description,
+  pin,
+  number,
+  address,
+}
+
+typedef PrintedFieldId =
+    ({PrintedFieldKind kind, String? deviceId, String? portId});
+typedef PrintedPin = ({ResolvedPort port, String text, PinLabel options});
+
+final class PrintedField {
+  const PrintedField(
+    this.kind,
+    this.memberId,
+    this.text, {
+    this.deviceId,
+    this.pin,
+    this.lines = const [],
+  });
+  final List<String> lines;
+  final PrintedFieldKind kind;
+  final String memberId, text;
+  final String? deviceId;
+  final PrintedPin? pin;
+
+  PrintedFieldId get id => (
+    kind: kind,
+    deviceId: deviceId,
+    portId: pin?.port.ref.portId,
+  );
+}
+
+typedef _DevicePrintInputs =
+    (Device, Component?, Article?, String, TerminalStrip?, bool?);
+
+final class SchematicPrint {
+  SchematicPrint(this.resolver, this.sheet);
+  final ProjectResolver resolver;
+  final Sheet sheet;
+  final _devices = <Device, List<PrintedField>>{};
+
+  _DevicePrintInputs deviceInputs(Device d) {
+    final component = resolver.components[d.componentId];
+    return (
+      d,
+      component,
+      resolver.articles[component?.articleId],
+      resolver.project.documentLanguage,
+      resolver._strips[component?.terminal?.stripId],
+      d.symbol is TerminalSymbolSpec ? terminals[d]?.first : null,
+    );
+  }
+
+  PrintedField? graphic(DrawingElement g) =>
+      g.kind == DrawingKind.text && sheet.printsGraphic(g)
+          ? PrintedField(PrintedFieldKind.graphic, g.id, g.text)
+          : null;
+
+  List<PrintedField> device(Device d) =>
+      _devices[d] ??= List.unmodifiable(_fields(deviceInputs(d)));
+
+  Iterable<PrintedPin> pins(Device d) =>
+      device(d).map((field) => field.pin).nonNulls;
+
+  Iterable<PrintedField> _fields(_DevicePrintInputs inputs) sync* {
+    final (d, c, article, language, _, first) = inputs;
+    PrintedField caption(PrintedFieldKind kind, String text) =>
+        PrintedField(kind, d.componentId, text, deviceId: d.id);
+    if (d.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
+      if (c == null) return;
+      if (!hideStripLabel && (first == true || d.labels.caption != null)) {
+        yield caption(
+          PrintedFieldKind.designation,
+          resolver.terminalStripLabel(c),
+        );
+      }
+      yield caption(
+        PrintedFieldKind.number,
+        resolver.terminalKey(c, d.functionId),
+      );
+      return;
+    }
+    yield caption(
+      PrintedFieldKind.designation,
+      c == null ? '' : resolver.fullDesignation(c, functionId: d.functionId),
+    );
+    final subtitle =
+        c == null
+            ? d.kind == null
+                ? Msg.genericBlock.render(language)
+                : definitionFor(d.kind!).labelFor(language)
+            : [
+              if (d.mode == OccurrenceMode.reference)
+                Msg.referenceCaption.render(language),
+              if (deviceSubtitle(d, c, article, language) case final text?)
+                text,
+            ].join(' · ');
+    for (final (kind, text) in [
+      (PrintedFieldKind.subtitle, subtitle),
+      if (c != null) (PrintedFieldKind.description, c.description),
+    ]) {
+      final lines = wrapSchematicText(text, 42);
+      if (lines.isNotEmpty)
+        yield PrintedField(
+          kind,
+          d.componentId,
+          lines.join(' '),
+          deviceId: d.id,
+          lines: List.unmodifiable(lines),
+        );
+    }
+    for (final pin in resolver.pinLabels(d)) {
+      yield PrintedField(
+        PrintedFieldKind.pin,
+        pin.port.node.terminalId!,
+        pin.text,
+        deviceId: d.id,
+        pin: pin,
+      );
+    }
+    if (resolver.embeddedAddress(d) case final address?) {
+      yield caption(PrintedFieldKind.address, address);
+    }
+  }
+
+  late final terminals = _terminalRows();
+
+  Map<Device, ({bool first, bool vertical})> _terminalRows() {
+    final rows = <(bool, double), List<Device>>{};
+    for (final device in sheet.devices) {
+      if (device.symbol case TerminalSymbolSpec(:final sides)) {
+        final vertical = sides.every((side) {
+          final world = device.transform.side(side);
+          return world == PortSide.left || world == PortSide.right;
+        });
+        final line = vertical ? device.position.x : device.position.y;
+        (rows[(vertical, line)] ??= []).add(device);
+      }
+    }
+    final result = <Device, ({bool first, bool vertical})>{};
+    for (final entry in rows.entries) {
+      final vertical = entry.key.$1;
+      double along(Device d) => vertical ? d.position.y : d.position.x;
+      final row = entry.value..sort((a, b) => along(a).compareTo(along(b)));
+      String? lastStrip;
+      var lastPosition = double.negativeInfinity;
+      for (final device in row) {
+        final terminal = resolver.components[device.componentId]?.terminal;
+        if (terminal == null) continue;
+        final first =
+            terminal.stripId != lastStrip ||
+            along(device) - lastPosition >
+                4 * TerminalSymbolGeometry.defaultPortDistance;
+        lastPosition = along(device);
+        lastStrip = terminal.stripId;
+        result[device] = (first: first, vertical: vertical);
+      }
+    }
+    return result;
+  }
+}
+
 class ProjectResolver {
   ProjectResolver(this.project);
   final EcadProject project;
@@ -181,9 +384,19 @@ class ProjectResolver {
     return port(device, pin.id)?.label ?? pin.label;
   }
 
-  List<SymbolPrimitive> builtinGraphics(Device device) {
+  List<SymbolPrimitive> builtinGraphics(
+    Device device, {
+    SchematicPrint? printed,
+  }) {
     final definition = device.symbolDrawing;
-    final address = embeddedAddress(device);
+    final address =
+        printed == null
+            ? embeddedAddress(device)
+            : printed
+                .device(device)
+                .where((f) => f.kind == PrintedFieldKind.address)
+                .firstOrNull
+                ?.text;
     if (address == null || address == definition.ports.single.label)
       return definition.graphics;
     return [
@@ -225,9 +438,7 @@ class ProjectResolver {
       if (port(device, p.id) case final resolved?) resolved,
   ]);
 
-  List<({ResolvedPort port, String text, PinLabel options})> pinLabels(
-    Device device,
-  ) {
+  List<PrintedPin> pinLabels(Device device) {
     if (device.symbol is TerminalSymbolSpec) return const [];
     final groups = <Vec2, List<ResolvedPort>>{};
     for (final port in ports(device)) {
@@ -237,7 +448,7 @@ class ProjectResolver {
       if (device.symbol case PortBlockSpec(:final ports))
         for (final p in ports) p.id: p.labelSide,
     };
-    final result = <({ResolvedPort port, String text, PinLabel options})>[];
+    final result = <PrintedPin>[];
     for (final group in groups.values) {
       final port = group.first;
       final options = device.labels.pins[port.ref.portId] ?? const PinLabel();

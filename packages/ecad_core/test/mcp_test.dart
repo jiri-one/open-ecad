@@ -8,6 +8,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
 import 'cable_fixture.dart';
+import 'block_command_fixture.dart';
 import 'cli_support.dart';
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'potential_scene.dart';
@@ -184,6 +185,33 @@ void main() {
     });
     return _Client(process);
   }
+
+  test('MCP cannot approve the printed part and signal', () async {
+    final source = placedCommandBlocks(printed: true).copyWith(revision: 7);
+    final page = source.pages.last;
+    final before = jsonEncode(source);
+    await file.writeAsString(before);
+    final client = await start();
+    for (final values in [
+      {'PART': 'partB'},
+      {'SIGNAL': 'AfterSignal'},
+    ]) {
+      final result = await client.call('preview_actions', {
+        'sheetId': page.id,
+        'baseRevision': source.revision,
+        'actions': [
+          {
+            'op': 'update_block',
+            'instanceId': page.blocks.first.id,
+            'values': values,
+          },
+        ],
+      }, 'block_editor_required');
+      expect(result['valid'], isFalse);
+      expect(await file.readAsString(), before);
+    }
+    await client.close();
+  });
 
   test(
     'cable reads distinguish a namesake and return both end references',

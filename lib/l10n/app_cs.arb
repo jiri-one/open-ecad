@@ -1961,6 +1961,8 @@
   "blockRestoreText": "Obnovit zděděný text",
   "blockBindingChange": "Změna vazby parametru",
   "blockLocalText": "Místní znění",
+  "blockDeviceSubtitle": "Podtitul přístroje",
+  "blockDeviceAddress": "Adresa",
   "blockPrintedText": "Tištěný text",
   "blockPublishText": "Zveřejnění místního znění",
   "blockKeepBinding": "Ponechat původní šablonu",

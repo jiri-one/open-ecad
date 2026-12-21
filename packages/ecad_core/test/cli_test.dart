@@ -9,6 +9,7 @@ import 'package:ecad_core/project_file_lock.dart'
     show windowsProjectPath, withProjectFileLock;
 import 'package:test/test.dart';
 
+import 'block_command_fixture.dart';
 import 'cli_support.dart';
 import 'save_process.dart';
 import 'single_line_fixture.dart';
@@ -34,6 +35,38 @@ void main() {
 
   Future<ProcessResult> run(List<String> args, {String language = 'en'}) =>
       cli.run(['--lang', language, ...args]);
+
+  test(
+    'apply cannot change a printed part, signal or label visibility',
+    () async {
+      final source = placedCommandBlocks(printed: true);
+      final page = source.pages.last;
+      final b = page.blocks.first;
+      final before = jsonEncode(source);
+      await projectFile.writeAsString(before);
+      final commands = File('${directory.path}/commands.json');
+      final output = File('${directory.path}/output.json');
+      for (final command in [
+        UpdateBlock([b.id], values: {'PART': 'partB'}),
+        UpdateBlock([b.id], values: {'SIGNAL': 'AfterSignal'}),
+        UpdateGraphic(page.id, page.graphics.first.copyWith(opacity: 0)),
+      ]) {
+        await commands.writeAsString(jsonEncode([command]));
+        final result = await run([
+          'apply',
+          projectFile.path,
+          commands.path,
+          output.path,
+          '--expected-revision',
+          '${source.revision}',
+        ]);
+        expect(result.exitCode, 2);
+        expect(result.stderr, contains('block_editor_required'));
+        expect(output.existsSync(), isFalse);
+        expect(await projectFile.readAsString(), before);
+      }
+    },
+  );
 
   test('the CLI guide contains valid JSON and executable command examples', () {
     final guide = File('README.md').readAsStringSync();

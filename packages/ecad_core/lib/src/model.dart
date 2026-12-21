@@ -740,21 +740,27 @@ class Sheet {
       if (!canEditLayer(g.layerId)) g.id,
   });
 
+  bool printsGraphic(DrawingElement g) {
+    final layer = drawingLayer(g.layerId);
+    return g.opacity > 0 && (layer == null || layer.visible && layer.printable);
+  }
+
   Iterable<DrawingElement> visibleGraphics({
     bool printing = false,
     bool resolveStyles = true,
   }) sync* {
+    final elements = printing ? graphics.where(printsGraphic) : graphics;
     if (drawingLayers.isEmpty) {
-      yield* graphics;
+      yield* elements;
       return;
     }
     final grouped = <String, List<DrawingElement>>{};
-    for (final g in graphics) {
+    for (final g in elements) {
       (grouped[g.layerId] ??= []).add(g);
     }
     yield* grouped[''] ?? const [];
     for (final layer in drawingLayers) {
-      if (!layer.visible || printing && !layer.printable) continue;
+      if (!layer.visible) continue;
       for (final g in grouped[layer.id] ?? const <DrawingElement>[]) {
         yield resolveStyles ? layer.resolve(g) : g;
       }

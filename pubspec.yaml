@@ -10,7 +10,6 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.3
-  unorm_dart: ^0.3.4
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
@@ -28,6 +27,7 @@ dependencies:
   material_ui: ^1.11.1
 
 dev_dependencies:
+  xml: ^6.5.0
   integration_test:
     sdk: flutter
   flutter_test:

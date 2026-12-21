@@ -142,6 +142,7 @@ abstract final class Msg {
   static CoreText lineIncomplete(String pin) =>
       CoreText._('lineIncomplete', {'pin': pin});
   static const lineRoute = CoreText._('lineRoute');
+  static const referenceCaption = CoreText._('referenceCaption');
   static const mainFunctionSuffix = CoreText._('mainFunctionSuffix');
   static const lockedDrawingLayer = CoreText._('lockedDrawingLayer');
   static const invalidDrawingLayer = CoreText._('invalidDrawingLayer');
@@ -1527,6 +1528,7 @@ const _messages = {
         "Přístroj {device} byl vynechán. Přiřazení svorek je neúplné nebo nejednoznačné.",
     'lineIncomplete': "Některé póly u {pin} nelze sdružit do jediné čáry.",
     'lineRoute': "Mezi těmito značkami nelze zakreslit oddělené čáry.",
+    'referenceCaption': "Odkaz",
     'mainFunctionSuffix': " (H)",
     'lockedDrawingLayer': "Objekty skryté nebo zamčené vrstvy nelze měnit.",
     'invalidDrawingLayer':
@@ -2534,6 +2536,7 @@ const _messages = {
     'lineIncomplete':
         "Some poles at {pin} cannot be grouped into a single line.",
     'lineRoute': "Cannot draw separate lines between these symbols.",
+    'referenceCaption': "Reference",
     'mainFunctionSuffix': " (M)",
     'lockedDrawingLayer':
         "Objects on hidden or locked layers cannot be edited.",

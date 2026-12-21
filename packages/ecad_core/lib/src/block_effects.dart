@@ -16,6 +16,7 @@ final class BlockTextEffect {
     this.memberId,
     this.rendered,
     this.previousRendered,
+    this.printedField,
     this.previousRevisionId,
     this.templateId,
   });
@@ -26,6 +27,7 @@ final class BlockTextEffect {
   final String revisionId, key;
   final String? before, after, sheetId, instanceId, memberId;
   final String? previousRevisionId, templateId, previousRendered, rendered;
+  final PrintedFieldId? printedField;
 
   BlockTextEffect _forProject(EcadProject source) => BlockTextEffect._(
     source,
@@ -39,6 +41,7 @@ final class BlockTextEffect {
     memberId: memberId,
     rendered: rendered,
     previousRendered: previousRendered,
+    printedField: printedField,
     previousRevisionId: previousRevisionId,
     templateId: templateId,
   );
@@ -101,9 +104,13 @@ Iterable<EcadProject?> _recordTextEdits(
             old.languageFor(key) != b.languageFor(key) ||
             old.textStates[key] != field.value)
           continue;
-        final prior = oldLabels[id] ?? oldComponents[id]?.description;
         final text = labels[id] ?? components[id]?.description;
-        if (prior != null && prior != text && text != null) {
+        if (text == null) continue;
+        final prior =
+            oldLabels[id] ??
+            oldComponents[id]?.description ??
+            old.effectiveText(source.blockRevision(old.revisionId), key);
+        if (prior != text) {
           (states ??= {...b.textStates})[key] = text;
         }
       }
@@ -121,22 +128,13 @@ Iterable<EcadProject?> _recordTextEdits(
 }
 
 final class _BlockField {
-  const _BlockField(
-    this.definition,
-    this.key, {
-    this.sheet,
-    this.instance,
-    this.actual,
-    this.printed = true,
-  });
+  _BlockField(this.definition, this.key, {this.inputs});
   final BlockDefinition definition;
   final String key;
-  final String? sheet;
-  final BlockInstance? instance;
-  final String? actual;
-  final bool printed;
-  bool get present => actual != null;
-  String? get rendered => printed ? actual : null;
+  final _FieldInputs? inputs;
+  String? get sheet => inputs?.printed.sheet.id;
+  BlockInstance? get instance => inputs?.instance;
+  bool get present => inputs?.present ?? false;
   String? get member => instance?.ids[key];
   String? get local =>
       instance == null
@@ -146,6 +144,18 @@ final class _BlockField {
       instance == null || present ? definition.templates[key] : null;
   BlockParameter? get target => definition.targets[key];
   String? get text => local ?? definition.textByKey[key];
+  late final outputs = <PrintedFieldId, PrintedField>{
+    if (inputs case final value?)
+      for (final field in value.fields()) field.id: field,
+  };
+  late final primary =
+      outputs.values
+          .where(
+            (field) =>
+                field.kind == PrintedFieldKind.graphic ||
+                field.kind == PrintedFieldKind.description,
+          )
+          .firstOrNull;
 
   bool sameBinding(_BlockField? prior) {
     final t = binding, previous = prior?.binding;
@@ -163,53 +173,110 @@ final class _BlockField {
 
 typedef _Occurrence = (String, String);
 
-Iterable<_BlockField?> _occurrences(EcadProject? project) sync* {
-  if (project == null || project.blockDefinitions.isEmpty) return;
-  final definitions = {
-    for (final d in project.blockDefinitions) d.revisionId: d,
-  };
-  late final components = ProjectResolver(project).components;
-  var work = 0;
-  for (final page in project.pages) {
-    if (page.blocks.isEmpty) continue;
-    final labels = <String, DrawingElement>{};
-    final placed = <String>{};
-    final printedLayers = {
-      '',
-      for (final layer in page.drawingLayers)
-        if (layer.visible && layer.printable) layer.id,
+final class _FieldInputs {
+  _FieldInputs(
+    this.printed,
+    this.instance,
+    this.keys,
+    this.label,
+    this.devices,
+  );
+  final SchematicPrint printed;
+  final BlockInstance instance;
+  final Map<String, String> keys;
+  final DrawingElement? label;
+  final List<Device> devices;
+
+  bool get present => label != null || devices.isNotEmpty;
+
+  bool unchanged(_FieldInputs other) {
+    if (!identical(instance, other.instance) ||
+        printed.sheet.id != other.printed.sheet.id ||
+        !identical(label, other.label) ||
+        devices.length != other.devices.length)
+      return false;
+    if (label case final g?) {
+      if (!identical(
+        printed.sheet.drawingLayer(g.layerId),
+        other.printed.sheet.drawingLayer(g.layerId),
+      ))
+        return false;
+    }
+    for (final (i, d) in devices.indexed) {
+      if (printed.deviceInputs(d) !=
+          other.printed.deviceInputs(other.devices[i]))
+        return false;
+    }
+    return true;
+  }
+
+  Iterable<PrintedField> fields() sync* {
+    if (label case final g?) {
+      if (printed.graphic(g) case final field?) yield field;
+    }
+    for (final device in devices) {
+      yield* printed.device(device);
+    }
+  }
+}
+
+final class _BlockPrintIndex {
+  static final _cache = Expando<_BlockPrintIndex>();
+  final fields = <_Occurrence, _BlockField>{};
+
+  static Iterable<void> prepare(EcadProject? project) sync* {
+    if (project == null ||
+        project.blockDefinitions.isEmpty ||
+        _cache[project] != null)
+      return;
+    final result = _BlockPrintIndex();
+    final resolver = ProjectResolver(project);
+    final definitions = {
+      for (final d in project.blockDefinitions) d.revisionId: d,
     };
-    for (final g in page.graphics) {
-      if (g.kind == DrawingKind.text) labels[g.id] = g;
-      if (++work % 64 == 0) yield null;
-    }
-    for (final device in page.devices) {
-      placed.add(device.componentId);
-      if (++work % 64 == 0) yield null;
-    }
-    for (final b in page.blocks) {
-      final d = definitions[b.revisionId]!;
-      for (final key in d.textByKey.keys) {
-        if (++work % 32 == 0) yield null;
-        final id = b.ids[key]!, label = labels[id];
-        yield _BlockField(
-          d,
-          key,
-          sheet: page.id,
-          instance: b,
-          actual:
-              label?.text ??
-              (placed.contains(id) ? components[id]?.description : null),
-          printed: label == null || printedLayers.contains(label.layerId),
-        );
+    var work = 0;
+    for (final page in project.pages) {
+      if (page.blocks.isEmpty) continue;
+      final printed = SchematicPrint(resolver, page);
+      final labels = <String, DrawingElement>{};
+      final devices = <String, List<Device>>{};
+      for (final g in page.graphics) {
+        if (g.kind == DrawingKind.text) labels[g.id] = g;
+        if (++work % 64 == 0) yield null;
       }
-      for (final key in d.targets.keys) {
-        if (!d.textByKey.containsKey(key)) {
-          yield _BlockField(d, key, sheet: page.id, instance: b);
+      for (final d in page.devices) {
+        (devices[d.componentId] ??= []).add(d);
+        if (++work % 64 == 0) yield null;
+      }
+      for (final b in page.blocks) {
+        final d = definitions[b.revisionId]!;
+        final keys = <String, String>{};
+        for (final e in b.ids.entries) {
+          keys[e.value] = e.key;
+          if (++work % 64 == 0) yield null;
+        }
+        for (final key in d.textByKey.keys.followedBy(d.targets.keys)) {
+          final id = b.ids[key]!;
+          result.fields[(b.id, key)] = _BlockField(
+            d,
+            key,
+            inputs: _FieldInputs(
+              printed,
+              b,
+              keys,
+              labels[id],
+              devices[id] ?? const [],
+            ),
+          );
+          if (++work % 32 == 0) yield null;
         }
       }
     }
+    _cache[project] = result;
   }
+
+  static Map<_Occurrence, _BlockField> of(EcadProject? project) =>
+      project == null ? const {} : _cache[project]?.fields ?? const {};
 }
 
 Iterable<void> _checkBlockEffects(
@@ -255,12 +322,18 @@ Iterable<void> _checkBlockEffects(
     _BlockField? next, {
     _BlockField? published,
     bool target = false,
+    PrintedFieldId? output,
   }) {
     final field = next ?? old!;
     final occurrence = published ?? field;
+    final identity =
+        target ? null : output ?? next?.primary?.id ?? old?.primary?.id;
+    final prior = old?.outputs[identity], current = next?.outputs[identity];
+    final member = current?.memberId ?? prior?.memberId ?? occurrence.member;
     String? description(_BlockField? value) {
       if (target) return value?.target?.key;
-      if (kind == BlockTextEffectKind.output) return value?.rendered;
+      if (kind == BlockTextEffectKind.output)
+        return value?.outputs[identity]?.text;
       if (kind == BlockTextEffectKind.binding) return value?.binding?.original;
       return value?.text;
     }
@@ -270,14 +343,15 @@ Iterable<void> _checkBlockEffects(
         source,
         kind,
         field.definition.revisionId,
-        occurrence.key,
+        occurrence.inputs?.keys[member] ?? occurrence.key,
         published?.local ?? description(old),
         description(next),
-        rendered: target ? null : next?.rendered,
-        previousRendered: target ? null : old?.rendered,
+        rendered: current?.text,
+        previousRendered: prior?.text,
+        printedField: identity,
         sheetId: occurrence.sheet,
         instanceId: occurrence.instance?.id,
-        memberId: occurrence.member,
+        memberId: member,
         previousRevisionId:
             published?.definition.revisionId ?? old?.definition.revisionId,
         templateId: templateId,
@@ -299,10 +373,16 @@ Iterable<void> _checkBlockEffects(
       );
     }
     if (binding) require(BlockTextEffectKind.binding, old, next);
-    if (!local &&
-        !binding &&
-        (old?.rendered != next?.rendered ||
-            (old?.present ?? false) != (next?.present ?? false))) {
+    final primary = next?.primary?.id ?? old?.primary?.id;
+    var reported = local || binding;
+    for (final id in {...?old?.outputs.keys, ...?next?.outputs.keys}) {
+      if (id == primary && (local || binding)) continue;
+      if (old?.outputs[id]?.text != next?.outputs[id]?.text) {
+        require(BlockTextEffectKind.output, old, next, output: id);
+        reported = true;
+      }
+    }
+    if (!reported && (old?.present ?? false) != (next?.present ?? false)) {
       require(BlockTextEffectKind.output, old, next);
     }
     if (old?.target?.key != next?.target?.key ||
@@ -311,23 +391,18 @@ Iterable<void> _checkBlockEffects(
     }
   }
 
-  final locals = <_Occurrence, _BlockField>{};
-  final originals = <_Occurrence, _BlockField>{};
-  _Occurrence identity(_BlockField f) => (f.instance!.id, f.key);
-  for (final field in _occurrences(before)) {
-    if (field == null) {
-      yield null;
+  yield* _BlockPrintIndex.prepare(before);
+  yield* _BlockPrintIndex.prepare(candidate);
+  final originals = _BlockPrintIndex.of(before);
+  final updated = _BlockPrintIndex.of(candidate);
+  var work = 0;
+  for (final entry in updated.entries) {
+    if (++work % 16 == 0) yield null;
+    final old = originals[entry.key], field = entry.value;
+    if (old != null &&
+        identical(old.definition, field.definition) &&
+        old.inputs!.unchanged(field.inputs!))
       continue;
-    }
-    originals[identity(field)] = field;
-    if (field.present && field.local != null) locals[identity(field)] = field;
-  }
-  for (final field in _occurrences(candidate)) {
-    if (field == null) {
-      yield null;
-      continue;
-    }
-    final old = originals.remove(identity(field));
     if (old != null &&
         (old.sheet != field.sheet || old.member != field.member)) {
       compare(old, null);
@@ -336,9 +411,8 @@ Iterable<void> _checkBlockEffects(
       compare(old, field);
     }
   }
-  var work = 0;
-  for (final field in originals.values) {
-    compare(field, null);
+  for (final entry in originals.entries) {
+    if (!updated.containsKey(entry.key)) compare(entry.value, null);
     if (++work % 32 == 0) yield null;
   }
 
@@ -370,8 +444,10 @@ Iterable<void> _checkBlockEffects(
         if (next == null || existing.contains(next)) continue;
         final origin = next.textOrigins[key];
         if (origin == null || origin.projectId != before?.id) continue;
-        final local = locals[(origin.instanceId, origin.key)];
+        final local = originals[(origin.instanceId, origin.key)];
         if (local == null ||
+            !local.present ||
+            local.local == null ||
             local.sheet != origin.sheetId ||
             local.member != origin.memberId ||
             local.definition.revisionId != origin.revisionId ||

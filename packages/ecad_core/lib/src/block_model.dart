@@ -1263,6 +1263,16 @@ final class BlockInstance {
   final Map<String, String?> textStates;
   final Map<String, String> renderLanguages;
   String languageFor(String key) => renderLanguages[key] ?? language;
+
+  String effectiveText(BlockDefinition definition, String key) =>
+      textStates[key] ??
+      definition.templates[key]?.render(
+        values,
+        languageFor(key),
+        definition.numberKeys,
+      ) ??
+      definition.textByKey[key]!;
+
   BlockInstance copyWith({
     String? revisionId,
     Map<String, Object>? values,
@@ -1637,14 +1647,7 @@ final class BlockEditIndex {
           if (local != null) d._checkLocal(key, local);
           final value = labels[id] ?? components[id]?.description;
           if (value == null) continue;
-          final stored =
-              local ??
-              d.templates[key]?.render(
-                instance.values,
-                instance.languageFor(key),
-                d.numberKeys,
-              ) ??
-              field.value;
+          final stored = instance.effectiveText(d, key);
           if (value != stored)
             throw EcadException(
               Msg.blockEditorRequired(id),

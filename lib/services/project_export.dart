@@ -362,6 +362,7 @@ class _PageRenderer {
       buffer.clear();
     }
 
+    final layout = SchematicLayout(resolver, sheet);
     for (final graphic in sheet.visibleGraphics(printing: true)) {
       if (layers != null && graphic.kind == DrawingKind.image) {
         // A shared PDF image must stay between the same two vector runs.
@@ -375,11 +376,14 @@ class _PageRenderer {
           opacity: graphic.opacity,
         );
       } else {
-        buffer.write(_graphicSvg(graphic, resolver.project.documentLanguage));
+        final field = layout.printed.graphic(graphic);
+        if (graphic.kind == DrawingKind.text && field == null) continue;
+        buffer.write(
+          _graphicSvg(graphic, resolver.project.documentLanguage, field: field),
+        );
       }
     }
 
-    final layout = SchematicLayout(resolver, sheet);
     if (sheet.mountingView != null) {
       buffer.write(_mountingSvg(resolver, sheet));
     }
@@ -452,7 +456,7 @@ class _PageRenderer {
             layout.terminals[device.id]!
                 .map(
                   (label) =>
-                      '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="${_n(label.size)}"${label.bold ? ' font-weight="600"' : ''}>${_xml(label.text)}</text>',
+                      '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="${_n(label.size)}"${label.bold ? ' font-weight="600"' : ''} data-field="${label.field.name}">${_xml(label.text)}</text>',
                 )
                 .join();
         return '<g data-device="${_xml(device.id)}" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" fill="none">'
@@ -463,7 +467,10 @@ class _PageRenderer {
       case BuiltinSymbolSpec():
         buffer.write(
           _graphicsSvg(
-            orientSymbol(resolver.builtinGraphics(device), device.transform),
+            orientSymbol(
+              resolver.builtinGraphics(device, printed: layout.printed),
+              device.transform,
+            ),
             _symbol,
           ),
         );
@@ -482,16 +489,18 @@ class _PageRenderer {
     }
     for (final label in labels) {
       final r = label.bounds;
+      buffer.write('<g data-pin="${_xml(label.port.ref.portId)}">');
       final lines = label.text.split('\n');
       for (var i = 0; i < lines.length; i++) {
         buffer.writeln(
           '<text x="${_n(r.left)}" y="${_n(label.baselines[i])}" font-size="9" fill="$_symbol">${_xml(lines[i])}</text>',
         );
       }
+      buffer.writeln('</g>');
     }
     for (final line in layout.captionLines[device.id]!) {
       buffer.writeln(
-        '<text x="${_n(line.bounds.left)}" y="${_n(line.baseline)}" font-size="${_n(line.size)}"${line.bold ? ' font-weight="600"' : ' fill="$_muted"'}>${_xml(line.text)}</text>',
+        '<text x="${_n(line.bounds.left)}" y="${_n(line.baseline)}" font-size="${_n(line.size)}"${line.bold ? ' font-weight="600"' : ' fill="$_muted"'} data-field="${line.field.name}">${_xml(line.text)}</text>',
       );
     }
     buffer.write(_deviceReferencesSvg(layout, device));
@@ -704,6 +713,7 @@ class _PageRenderer {
     DrawingElement element,
     String language, {
     bool decoration = false,
+    PrintedField? field,
   }) {
     final opacity =
         resources.monochrome &&
@@ -711,14 +721,17 @@ class _PageRenderer {
                 element.kind != DrawingKind.image
             ? 1.0
             : element.opacity;
+    final alphaValue =
+        opacity > 0 && opacity < 1e-6 ? opacity.toString() : _n(opacity);
     // The editor composites fill and stroke separately at their shared edge.
     final alpha =
         element.kind == DrawingKind.path
-            ? 'fill-opacity="${_n(opacity)}" stroke-opacity="${_n(opacity)}"'
-            : 'opacity="${_n(opacity)}"';
+            ? 'fill-opacity="$alphaValue" stroke-opacity="$alphaValue"'
+            : 'opacity="$alphaValue"';
     final buffer =
         StringBuffer()..writeln(
-          '<g transform="translate(${_n(element.position.x)} ${_n(element.position.y)}) rotate(${_n(element.rotation)})" $alpha>',
+          '<g transform="translate(${_n(element.position.x)} ${_n(element.position.y)}) rotate(${_n(element.rotation)})" $alpha'
+          '${field == null ? '' : ' data-graphic="${_xml(field.memberId)}"'}>',
         );
     final appearance = element.presentation(language);
     switch (element.kind) {
@@ -764,7 +777,7 @@ class _PageRenderer {
         );
       case DrawingKind.text:
         final measure = measureText ?? _measureFlutterText;
-        final lines = element.text.split('\n');
+        final lines = (field?.text ?? element.text).split('\n');
         final measurements = [
           for (final line in lines)
             measure(line, element.bold, element.fontSize),

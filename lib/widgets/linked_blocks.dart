@@ -21,6 +21,18 @@ String _describeEffect(BlockTextEffect effect) {
   String value(String? s) => s == null ? '—' : '“$s”';
   return [
     kind,
+    if (effect.printedField case final field?) ...[
+      switch (field.kind) {
+        PrintedFieldKind.graphic => l10n.textTool,
+        PrintedFieldKind.designation => l10n.designation,
+        PrintedFieldKind.description => l10n.descriptionLabel,
+        PrintedFieldKind.subtitle => l10n.blockDeviceSubtitle,
+        PrintedFieldKind.address => l10n.blockDeviceAddress,
+        PrintedFieldKind.number => l10n.terminalNumber,
+        PrintedFieldKind.pin => l10n.symbolPinLabel,
+      },
+      if (field.portId case final id?) id,
+    ],
     if (effect.instanceId case final id?) id,
     effect.memberId ?? effect.key,
     '${value(effect.before)} → ${value(effect.after)}',
@@ -36,6 +48,7 @@ BlockEditReview reviewDrawingChanges(
   BuildContext context,
   EditorController app,
 ) => (effects, apply) {
+  if (!context.mounted) return;
   showDocumentEditorDialog(
     context,
     app,

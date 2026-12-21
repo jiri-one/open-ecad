@@ -6,8 +6,6 @@ import 'dart:math' as math;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/painting.dart';
-import 'package:flutter/widgets.dart' show StringCharacters;
-import 'package:unorm_dart/unorm_dart.dart' show nfc;
 
 import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
@@ -167,6 +165,7 @@ class SchematicLayout {
     return layouts[sheet.id] = SchematicLayout._(resolver, sheet);
   }
 
+  final SchematicPrint printed;
   final _fonts = ExportFonts.loaded;
   final bodies = <String, List<Rect>>{};
   final routes = <Wire, List<Vec2>>{};
@@ -231,7 +230,7 @@ class SchematicLayout {
     Sheet sheet, {
     bool symbolsOnly = false,
     ContinuationPreview? preview,
-  }) {
+  }) : printed = SchematicPrint(resolver, sheet) {
     final language = resolver.project.documentLanguage;
     final devices = {for (final d in sheet.devices) d.id: d};
     final markers = {for (final m in sheet.continuations) m.id: m};
@@ -273,36 +272,40 @@ class SchematicLayout {
     void placeCaption(Device d) {
       final body = bodies[d.id]!.single;
       final labels = ports[d.id] ?? const <PortAnnotation>[];
-      final component = resolver.components[d.componentId];
       final terminal = d.symbol is TerminalSymbolSpec;
       final x = captionX(body, labels);
       final lines = <SchematicTextLine>[];
       if (!terminal) {
-        final details =
-            component == null
-                ? [
-                  d.kind == null
-                      ? translations(language).genericBlock
-                      : definitionFor(d.kind!).labelFor(language),
-                ]
-                : deviceCaptionDetails(
-                  d,
-                  component,
-                  resolver.articles[component.articleId],
-                  language,
+        for (final field in printed.device(d)) {
+          switch (field.kind) {
+            case PrintedFieldKind.designation:
+              lines.add(
+                measure.line(
+                  field.text,
+                  x,
+                  d.position.y - 5,
+                  field.kind,
+                  bold: true,
+                ),
+              );
+            case PrintedFieldKind.description:
+            case PrintedFieldKind.subtitle:
+              for (final text in field.lines) {
+                lines.add(
+                  measure.line(
+                    text,
+                    x,
+                    d.position.y + 11 + (lines.length - 1) * 13,
+                    field.kind,
+                  ),
                 );
-        lines.add(
-          measure.line(
-            component == null
-                ? ''
-                : resolver.fullDesignation(component, functionId: d.functionId),
-            x,
-            d.position.y - 5,
-            bold: true,
-          ),
-        );
-        for (final (i, text) in details.indexed) {
-          lines.add(measure.line(text, x, d.position.y + 11 + i * 13));
+              }
+            case PrintedFieldKind.pin:
+            case PrintedFieldKind.number:
+            case PrintedFieldKind.address:
+            case PrintedFieldKind.graphic:
+              break;
+          }
         }
       }
       final refs = _references(resolver, d, x, lines.lastOrNull?.bounds.bottom);
@@ -341,6 +344,7 @@ class SchematicLayout {
           for (final line in lines)
             (
               text: line.text,
+              field: line.field,
               bounds: line.bounds.shift(offset),
               baseline: line.baseline + offset.dy,
               size: line.size,
@@ -385,32 +389,26 @@ class SchematicLayout {
           placeImage(d);
         }
       }
-      if (d.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
-        final component = resolver.components[d.componentId];
-        if (component == null) continue;
-        if (!hideStripLabel && d.labels.caption != null) {
-          _placeTerminalLabel(
-            occupied,
-            d.position,
-            resolver.terminalStripLabel(component),
-            designation: true,
-            manual: _center(d.transform, d.labels.caption!),
-          );
-        }
-        if (d.labels.number != null) {
-          _placeTerminalLabel(
-            occupied,
-            d.position,
-            resolver.terminalKey(component, d.functionId),
-            manual: _center(d.transform, d.labels.number!),
-          );
+      if (d.symbol is TerminalSymbolSpec) {
+        for (final field in printed.device(d)) {
+          final designation = field.kind == PrintedFieldKind.designation;
+          final anchor = designation ? d.labels.caption : d.labels.number;
+          if (anchor != null) {
+            _placeTerminalLabel(
+              occupied,
+              d.position,
+              field.text,
+              designation: designation,
+              manual: _center(d.transform, anchor),
+            );
+          }
         }
       } else if (d.labels.caption != null) {
         placeCaption(d);
       }
       if (d.labels.pins.values.any((p) => p.anchor != null)) {
         for (final pin in _placePorts(
-          resolver,
+          printed.pins(d),
           d,
           occupied,
           paper,
@@ -459,7 +457,13 @@ class SchematicLayout {
       );
     }
     for (final d in devices.values) {
-      ports[d.id] = _placePorts(resolver, d, occupied, paper, pinned: pinned);
+      ports[d.id] = _placePorts(
+        printed.pins(d),
+        d,
+        occupied,
+        paper,
+        pinned: pinned,
+      );
     }
     for (final placement in placements) {
       markerLabels[placement.marker.id] = placement.place(occupied, paper);
@@ -484,7 +488,7 @@ class SchematicLayout {
         occupied.insert(arm, arm);
       }
     }
-    terminals.addAll(_layoutTerminals(resolver, sheet, occupied));
+    terminals.addAll(_layoutTerminals(printed, occupied));
     if (automaticImages.isNotEmpty) {
       for (final drawing in sheet.visibleGraphics()) {
         final visual = DrawingVisual(drawing);
@@ -587,7 +591,8 @@ class _CaptionMetrics {
   SchematicTextLine line(
     String text,
     double x,
-    double baseline, {
+    double baseline,
+    PrintedFieldKind field, {
     bool bold = false,
   }) {
     final size = bold ? 12.0 : 9.0;
@@ -604,6 +609,7 @@ class _CaptionMetrics {
     });
     return (
       text: text,
+      field: field,
       bounds: Offset(x, baseline - metrics.ascent) & metrics.size,
       baseline: baseline,
       size: size,
@@ -613,7 +619,14 @@ class _CaptionMetrics {
 }
 
 typedef SchematicTextLine =
-    ({String text, Rect bounds, double baseline, double size, bool bold});
+    ({
+      String text,
+      PrintedFieldKind field,
+      Rect bounds,
+      double baseline,
+      double size,
+      bool bold,
+    });
 
 Map<String, List<SchematicTextLine>> layoutTerminalLabels(
   ProjectResolver resolver,
@@ -623,65 +636,28 @@ Map<String, List<SchematicTextLine>> layoutTerminalLabels(
 }
 
 Map<String, List<SchematicTextLine>> _layoutTerminals(
-  ProjectResolver resolver,
-  Sheet sheet,
+  SchematicPrint printed,
   SpatialIndex<Rect> occupied,
 ) {
-  final rows = <(bool, double), List<Device>>{};
-  for (final device in sheet.devices) {
-    if (device.symbol case TerminalSymbolSpec(:final sides)) {
-      final vertical = sides.every((side) {
-        final world = device.transform.side(side);
-        return world == PortSide.left || world == PortSide.right;
-      });
-      final line = vertical ? device.position.x : device.position.y;
-      (rows[(vertical, line)] ??= []).add(device);
-    }
-  }
-  if (rows.isEmpty) return const {};
   final result = <String, List<SchematicTextLine>>{};
-  for (final entry in rows.entries) {
-    final vertical = entry.key.$1;
-    double along(Device d) => vertical ? d.position.y : d.position.x;
-    final row = entry.value..sort((a, b) => along(a).compareTo(along(b)));
-    String? lastStrip;
-    var lastPosition = double.negativeInfinity;
-    for (final device in row) {
-      final component = resolver.components[device.componentId];
-      if (component == null) continue;
-      final terminal = component.terminal!;
-      final spec = device.symbol as TerminalSymbolSpec;
-      // Separate runs need their own designation, even on the same sheet.
-      final first =
-          terminal.stripId != lastStrip ||
-          along(device) - lastPosition >
-              4 * TerminalSymbolGeometry.defaultPortDistance;
-      lastPosition = along(device);
-      lastStrip = terminal.stripId;
-      result[device.id] = [
-        if ((first || device.labels.caption != null) && !spec.hideStripLabel)
-          _placeTerminalLabel(
-            occupied,
-            device.position,
-            resolver.terminalStripLabel(component),
-            designation: true,
-            vertical: vertical,
-            manual:
-                device.labels.caption == null
-                    ? null
-                    : _center(device.transform, device.labels.caption!),
-          ),
+  for (final entry in printed.terminals.entries) {
+    final device = entry.key;
+    final lines = <SchematicTextLine>[];
+    for (final field in printed.device(device)) {
+      final designation = field.kind == PrintedFieldKind.designation;
+      final anchor = designation ? device.labels.caption : device.labels.number;
+      lines.add(
         _placeTerminalLabel(
           occupied,
           device.position,
-          resolver.terminalKey(component, device.functionId),
-          manual:
-              device.labels.number == null
-                  ? null
-                  : _center(device.transform, device.labels.number!),
+          field.text,
+          designation: designation,
+          vertical: entry.value.vertical,
+          manual: anchor == null ? null : _center(device.transform, anchor),
         ),
-      ];
+      );
     }
+    result[device.id] = lines;
   }
   return result;
 }
@@ -728,6 +704,7 @@ SchematicTextLine _placeTerminalLabel(
     text: text,
     bounds: bounds,
     baseline: baseline,
+    field: designation ? PrintedFieldKind.designation : PrintedFieldKind.number,
     size: size,
     bold: designation,
   );
@@ -737,24 +714,6 @@ double captionX(Rect body, List<PortAnnotation> ports) => ports.fold<double>(
   body.right + 16,
   (x, p) => p.manual ? x : math.max(x, p.bounds.right + 12),
 );
-
-List<String> deviceCaptionDetails(
-  Device device,
-  Component component,
-  Article? article,
-  String language,
-) {
-  final subtitle = [
-    if (device.mode == OccurrenceMode.reference)
-      translations(language).reference,
-    if (deviceSubtitle(device, component, article, language) case final text?)
-      text,
-  ].join(' · ');
-  return [
-    ...wrapSchematicText(subtitle, 42),
-    ...wrapSchematicText(component.description, 42),
-  ];
-}
 
 class DeviceCrossReference {
   const DeviceCrossReference(
@@ -839,11 +798,16 @@ List<PortAnnotation> layoutPortAnnotations(
   Device device,
 ) {
   return _deviceLayout(resolver, device)?.ports[device.id] ??
-      _placePorts(resolver, device, SpatialIndex<Rect>(), Rect.largest);
+      _placePorts(
+        resolver.pinLabels(device),
+        device,
+        SpatialIndex<Rect>(),
+        Rect.largest,
+      );
 }
 
 List<PortAnnotation> _placePorts(
-  ProjectResolver resolver,
+  Iterable<PrintedPin> pins,
   Device device,
   SpatialIndex<Rect> occupied,
   Rect paper, {
@@ -851,7 +815,7 @@ List<PortAnnotation> _placePorts(
   Map<TerminalRef, PortAnnotation> pinned = const {},
 }) {
   final result = <PortAnnotation>[];
-  for (final (:port, text: label, :options) in resolver.pinLabels(device)) {
+  for (final (:port, text: label, :options) in pins) {
     if (manualOnly && options.anchor == null) continue;
     if (pinned[port.ref] case final fixed?) {
       result.add(fixed);
@@ -941,35 +905,3 @@ List<PortAnnotation> _placePorts(
 }
 
 String schematicKindName(DeviceKind kind) => definitionFor(kind).label;
-
-List<String> wrapSchematicText(String text, int width) {
-  if (width < 1) throw RangeError.range(width, 1, null, 'width');
-  if (text.isEmpty) return const [];
-  final lines = <String>[];
-  var line = '';
-  var used = 0;
-  for (final word in nfc(text).split(RegExp(r'\s+'))) {
-    if (word.isEmpty) continue;
-    final length = word.characters.length;
-    if (used > 0 && used + length + 1 > width) {
-      lines.add(line);
-      line = '';
-      used = 0;
-    }
-    if (length > width) {
-      final chars = word.characters.toList();
-      var start = 0;
-      while (length - start > width) {
-        lines.add(chars.getRange(start, start + width).join());
-        start += width;
-      }
-      line = chars.skip(start).join();
-      used = length - start;
-    } else {
-      used += length + (used == 0 ? 0 : 1);
-      line = line.isEmpty ? word : '$line $word';
-    }
-  }
-  if (line.isNotEmpty) lines.add(line);
-  return lines;
-}

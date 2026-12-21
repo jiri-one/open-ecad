@@ -69,6 +69,7 @@
   "lineAmbiguous": "Přístroj {device} byl vynechán. Přiřazení svorek je neúplné nebo nejednoznačné.",
   "lineIncomplete": "Některé póly u {pin} nelze sdružit do jediné čáry.",
   "lineRoute": "Mezi těmito značkami nelze zakreslit oddělené čáry.",
+  "referenceCaption": "Odkaz",
   "mainFunctionSuffix": " (H)",
   "lockedDrawingLayer": "Objekty skryté nebo zamčené vrstvy nelze měnit.",
   "invalidDrawingLayer": "Vrstvy musí mít jedinečné názvy, platné styly a existující odkazy.",

@@ -29,14 +29,19 @@ Map<_Field, _State> _states(EcadProject project) {
         for (final g in sheet.graphics)
           if (g.kind == DrawingKind.text) g.id: g.text,
         for (final device in sheet.devices)
-          device.componentId:
-              project.componentById(device.componentId)!.description,
+          device.componentId: project
+              .componentById(device.componentId)!
+              .description
+              .trim()
+              .replaceAll(RegExp(r'\s+'), ' '),
       },
     };
     final onPaper = {
       if (sheet != null) ...{
         for (final g in sheet.visibleGraphics(printing: true)) g.id,
-        for (final device in sheet.devices) device.componentId,
+        for (final device in sheet.devices)
+          if ((actual[device.componentId] ?? '').trim().isNotEmpty)
+            device.componentId,
       },
     };
     for (final k in d.textByKey.keys) {
@@ -189,7 +194,8 @@ Future<void> _print(EcadProject source) async {
       .replaceAll(
         'data-device="${project.pages.single.devices.single.id}"',
         'data-device="member"',
-      );
+      )
+      .replaceAll(RegExp('data-graphic="[^"]+"'), 'data-graphic="label"');
   expect(svg(target.project) == svg(source), isTrue, reason: 'Full SVG');
   Future<List<String>> streams(EcadProject project) async {
     final raw = latin1.decode(await exporter.pdf(project));
@@ -322,6 +328,35 @@ void main() {
         ]);
         expect(effects, isEmpty);
         expect(refresh.project.pages.single.graphics, isEmpty);
+        final replacement = ProjectEngine(engine.project);
+        final readded = _apply(
+          replacement,
+          _batch([
+            AddGraphics('s', [label.copyWith(text: 'Replacement text')]),
+          ]),
+        );
+        final edit = readded.singleWhere(
+          (e) => e.kind == BlockTextEffectKind.local,
+        );
+        expect(edit.previousRendered, isNull);
+        expect(edit.rendered, 'Replacement text');
+        expect(
+          replacement.project.pages.single.blocks.single.textStates['label'],
+          'Replacement text',
+        );
+        _transaction(
+          replacement,
+          (confirm) => replacement.undo(confirmBlockText: confirm),
+        );
+        expect(replacement.project.sameContent(engine.project), isTrue);
+        _transaction(
+          replacement,
+          (confirm) => replacement.redo(confirmBlockText: confirm),
+        );
+        expect(
+          replacement.project.pages.single.graphics.single.text,
+          'Replacement text',
+        );
         final returned = _apply(
           engine,
           _batch([
