@@ -902,7 +902,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
       final kg = optionalText(mass.text);
       final massKg =
           kg == null ? null : double.tryParse(kg.replaceAll(',', '.'));
-      if (kg != null && (massKg == null || !massKg.isFinite || massKg <= 0)) {
+      if (kg != null && (massKg == null || !massKg.isFinite || massKg < 0)) {
         throw FormatException(Msg.invalidMass.render());
       }
       final article = Article(

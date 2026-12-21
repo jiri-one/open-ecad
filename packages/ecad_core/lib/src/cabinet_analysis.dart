@@ -151,9 +151,7 @@ class CabinetAnalysis {
     yield* layout.keepoutsMm;
     for (final body in _bodies) yield body.envelope;
     for (final bar in layout.busbars) yield bar.envelope;
-    for (final h in geometry.holes) {
-      if (!h.round || !rails.containsKey(h.opening.ownerId)) yield h.envelope;
-    }
+    for (final h in geometry.holes) yield h.envelope;
   }
 
   late final _rows = _Bands(_obstacles, false);
@@ -240,6 +238,34 @@ class CabinetAnalysis {
     final size = resolver.mountingBounds(item.copyWith(centerMm: Vec2.zero));
     if (size == null) return null;
     final envelope = item.clearanceMm.expand(size);
+    final movingHoles = [
+      for (final h in layout.openings)
+        if (h.ownerId == item.id)
+          geometry.at(h, (origin: Vec2.zero, rotation: item.rotation)),
+    ];
+    final fixedHoles =
+        geometry.holes.where((h) => h.opening.ownerId != item.id).toList();
+    final obstacles = [
+      for (final r in layout.rails) (r.bounds, r.bounds),
+      for (final z in layout.keepoutsMm) (z, z),
+      for (final b in layout.busbars) (b.bounds, b.envelope),
+      for (final b in _bodies)
+        if (b.placement.id != item.id) (b.box, b.envelope),
+    ];
+    bool holesFit(Vec2 center) {
+      for (final h in movingHoles) {
+        final moved = geometry.at(h.opening, (
+          origin: center,
+          rotation: item.rotation,
+        ));
+        if (!fitsInside(layout.usableArea, moved.envelope) ||
+            fixedHoles.any(moved.overlaps) ||
+            obstacles.any((o) => moved.obstructedBy(o.$1, o.$2)))
+          return false;
+      }
+      return true;
+    }
+
     final needed = item.requirements;
     if (needed.requiresHeight && layout.floorOffsetMm == null) return null;
     final floor = (layout.floorOffsetMm ?? 0) + layout.heightMm;
@@ -326,12 +352,32 @@ class CabinetAnalysis {
           exclude(bar.bounds.copyWith(y: 0, height: bar.bounds.y), size);
         }
       }
-      for (final h in geometry.holes) {
-        if (h.opening.ownerId == item.id ||
-            h.opening.ownerId == rail.id && h.round)
-          continue;
+      for (final h in fixedHoles) {
         exclude(h.envelope, size);
         exclude(h.bounds, envelope);
+      }
+      for (final hole in movingHoles) {
+        final area = hole.envelope;
+        low = math.max(
+          low,
+          rail.along(usable) - rail.origin - rail.along(area),
+        );
+        high = math.min(
+          high,
+          rail.along(usable) +
+              rail.length(usable) -
+              rail.origin -
+              rail.along(area) -
+              rail.length(area),
+        );
+        for (final (body, reserve) in obstacles) {
+          exclude(body, area);
+          exclude(reserve, hole.bounds);
+        }
+        for (final fixed in fixedHoles) {
+          exclude(fixed.bounds, area);
+          exclude(fixed.envelope, hole.bounds);
+        }
       }
       for (final other in _bodies) {
         if (other.placement.id == item.id) continue;
@@ -367,7 +413,7 @@ class CabinetAnalysis {
                 ? gap.end
                 : gap.start;
         final point = rail.point(offset);
-        if (best == null || better(point, best, rail.id)) {
+        if ((best == null || better(point, best, rail.id)) && holesFit(point)) {
           best = item.copyWith(centerMm: point, railId: rail.id);
         }
       }

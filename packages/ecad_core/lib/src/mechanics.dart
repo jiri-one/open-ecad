@@ -302,6 +302,9 @@ final class DrillingPoint {
     return nearest.distanceTo(centerMm) < widthMm / 2 + d - mountingTolerance;
   }
 
+  bool obstructedBy(RectUnits body, RectUnits envelope) =>
+      hits(body) || hits(envelope, includeGap: false);
+
   bool overlaps(DrillingPoint other) {
     if (round && other.round)
       return centerMm.distanceTo(other.centerMm) <
@@ -328,6 +331,10 @@ final class MountingGeometry {
   DrillingPoint? resolve(MountingOpening hole) {
     final owner = hole.ownerId == null ? null : anchors[hole.ownerId];
     if (hole.ownerId != null && owner == null) return null;
+    return at(hole, owner);
+  }
+
+  DrillingPoint at(MountingOpening hole, MountingAnchor? owner) {
     final center =
         owner == null
             ? hole.centerMm
@@ -342,6 +349,11 @@ final class MountingGeometry {
       layout.heightMm - center.y,
     );
   }
+
+  List<MountingOpening> withoutOwner(String ownerId, {required bool keep}) => [
+    for (final h in layout.openings)
+      if (h.ownerId != ownerId) h else if (keep) resolve(h)!.onSurface(),
+  ];
 
   late final holes = List<DrillingPoint>.unmodifiable(
     layout.openings.map(resolve).whereType<DrillingPoint>(),

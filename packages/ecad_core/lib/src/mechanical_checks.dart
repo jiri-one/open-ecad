@@ -6,7 +6,6 @@ typedef _Footprint = ({Object part, RectUnits box, RectUnits envelope});
 extension _MechanicalChecks on _Validation {
   Iterable<void> checkMechanics(
     MountingLayout l,
-    RectUnits surface,
     List<_MountedBox> bodies,
     Map<String, double> railCuts,
   ) sync* {
@@ -120,7 +119,7 @@ extension _MechanicalChecks on _Validation {
         continue;
       }
       final ownerBounds = bars[h.ownerId]?.bounds ?? rails[h.ownerId]?.bounds;
-      if (!fitsInside(surface, hole.envelope) ||
+      if (!fitsInside(l.usableArea, hole.envelope) ||
           ownerBounds != null && !fitsInside(ownerBounds, hole.envelope)) {
         add(
           'opening_outside_surface',
@@ -183,8 +182,7 @@ extension _MechanicalChecks on _Validation {
               switch (other.part) {
                 Busbar bar => bar.id == owner,
                 DinRail rail => rail.id == owner,
-                MountingPlacement p =>
-                  p.id == owner || p.railId == owner && h.round,
+                MountingPlacement p => p.id == owner,
                 _ => false,
               })
             continue;
@@ -196,8 +194,7 @@ extension _MechanicalChecks on _Validation {
                 layoutId: l.id,
                 mechanicalId: h.id,
               );
-          } else if ((h.hits(other.box) ||
-                  h.hits(other.envelope, includeGap: false)) &&
+          } else if (h.obstructedBy(other.box, other.envelope) &&
               flagged.add(h.id)) {
             add(
               'mounting_opening_obstructed',

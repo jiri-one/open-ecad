@@ -570,7 +570,12 @@ class ProjectReadTools {
       case 'list_busbars':
         return page(
           _queries.busbars(args['layoutId'] as String, window: window),
-          (r) => r.toJson(),
+          (r) => {
+            ...r.bar.toJson(),
+            'stockStatus': r.stockStatus.name,
+            if (r.requiredStockMm != null) 'requiredStockMm': r.requiredStockMm,
+            if (r.stockMm != null) 'stockMm': r.stockMm,
+          },
         );
       case 'list_mounting_dimensions':
         return page(

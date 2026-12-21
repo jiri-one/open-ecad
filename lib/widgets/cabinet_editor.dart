@@ -263,10 +263,11 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
   late String? plate = original.surfaceComponentId,
       box = original.enclosureComponentId;
   late final rails = original.rails.toList();
+  late List<MountingOpening> openings = original.openings;
   late final zones = original.keepoutsMm.toList();
   bool detachConfirmed = false;
   MountingLayout get geometry => UpdateMountingLayout(
-    original.copyWith(rails: rails, keepoutsMm: zones),
+    original.copyWith(rails: rails, keepoutsMm: zones, openings: openings),
     detachRemovedRails: detachConfirmed,
   ).resolve(original);
   late final placed = {
@@ -287,6 +288,7 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
       surfaceComponentId: plate,
       enclosureComponentId: box,
       rails: profiles ?? rails,
+      openings: openings,
       keepoutsMm: areas ?? zones,
     ),
     detachRemovedRails: detachConfirmed,
@@ -346,8 +348,15 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
       );
       if (!mounted || confirmed != true) return;
     }
+    var next = openings;
+    if (openings.any((h) => h.ownerId == rail.id)) {
+      final keep = await _keepOpenings(context, l10n.railOpenings(rail.name));
+      if (!mounted || keep == null) return;
+      next = MountingGeometry(geometry).withoutOwner(rail.id, keep: keep);
+    }
     attempt(
       () => setState(() {
+        openings = next;
         detachConfirmed |= occupied;
         rails.remove(rail);
         error = null;

@@ -315,7 +315,7 @@ extension _CabinetChecks on _Validation {
           warn('distant_cable_entry', Msg.mountEntryDistance);
         }
       }
-      yield* checkMechanics(l, surface, boxes, railCuts);
+      yield* checkMechanics(l, boxes, railCuts);
       yield* _checkNeighbours(l, boxes, blocked);
     }
     for (final cut in CabinetAnalysis.barLengths(project).entries) {

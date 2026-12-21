@@ -876,7 +876,7 @@ final tools = {
     ),
     Tool(
       'list_busbars',
-      'List straight busbar cuts and conductor labels in mm from the top left. Mechanical placement does not imply electrical connectivity.',
+      'List busbar cuts in mm from the top left. Stock totals include all cuts of the same inventory item across all surfaces. Mechanical placement does not imply electrical connectivity.',
       required: {'layoutId': _lookupId},
       item: _object(
         {
@@ -886,8 +886,11 @@ final tools = {
           'startMm': _point,
           'lengthMm': _number,
           'widthMm': _number,
+          'stockStatus': _enum(RailStockStatus.values),
         },
         {
+          'requiredStockMm': _number,
+          'stockMm': _integer,
           'thicknessMm': _number,
           'clearanceMm': _number,
           'lossWatts': _number,
@@ -917,6 +920,7 @@ final tools = {
         {
           'componentId': _id,
           'massKg': _number,
+          'massIncludedInId': _id,
           'lossWatts': _number,
           'lengthMm': _number,
         },

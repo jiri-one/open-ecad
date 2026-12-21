@@ -3743,5 +3743,21 @@
     }
   },
   "removeOpenings": "Remove openings too",
-  "keepOpenings": "Transfer to surface"
+  "keepOpenings": "Transfer to surface",
+  "railOpenings": "Rail “{rail}” has its own openings. What should happen to them when the rail is removed?",
+  "@railOpenings": {
+    "placeholders": {
+      "rail": {
+        "type": "String"
+      }
+    }
+  },
+  "massIncludedIn": "Mass included in assembly {part}",
+  "@massIncludedIn": {
+    "placeholders": {
+      "part": {
+        "type": "String"
+      }
+    }
+  }
 }

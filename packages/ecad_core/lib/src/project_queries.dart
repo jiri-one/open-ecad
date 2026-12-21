@@ -129,6 +129,18 @@ typedef MountingOccurrence =
       String? sheetId,
     });
 
+final class BusbarUse {
+  BusbarUse(this.bar, Map<String, double> cuts, ProjectResolver resolver)
+    : requiredStockMm = cuts[bar.materialComponentId],
+      stockMm =
+          resolver.components[bar.materialComponentId]?.quantity.baseUnits;
+  final Busbar bar;
+  final double? requiredStockMm;
+  final int? stockMm;
+  RailStockStatus get stockStatus =>
+      RailStockStatus.compare(requiredStockMm, stockMm);
+}
+
 final class RailUse {
   RailUse._(this._analysis, this.rail, this.requiredStockMm, this.stockMm);
   final CabinetAnalysis _analysis;
@@ -533,13 +545,18 @@ class ProjectQueries {
     _resolver.layouts[layoutId]?.measures ?? const [],
   );
 
-  QueryPage<Busbar> busbars(
+  late final _barCuts = CabinetAnalysis.barLengths(_project);
+
+  QueryPage<BusbarUse> busbars(
     String layoutId, {
     QueryWindow window = const QueryWindow(),
   }) => QueryPage.fromRows(
     _project,
     window,
-    _resolver.layouts[layoutId]?.busbars ?? const [],
+    _resolver.layouts[layoutId]?.busbars.map(
+          (b) => BusbarUse(b, _barCuts, _resolver),
+        ) ??
+        const [],
   );
 
   late final _cuts = CabinetAnalysis.cutLengths(_project);

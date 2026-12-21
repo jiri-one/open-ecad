@@ -2401,12 +2401,13 @@ const _messages = {
     'schemaBusbar': "přípojnice",
     'schemaMeasure': "kóta",
     'invalidMass':
-        "Zadejte kladnou hmotnost za kus nebo metr v kg, nebo hodnotu vynechte.",
+        "Hmotnost za kus nebo metr v kg musí být nezáporná. Neznámou hodnotu vynechte.",
     'openingGeometry':
         "Zkontrolujte rozměry otvoru, jeho polohu a zadaný odstup.",
     'openingOwner':
         "Před odebráním dílu převeďte jeho otvory na plochu nebo je odstraňte.",
-    'openingBoundary': "Otvor nebo jeho okrajový odstup přesahuje plochu.",
+    'openingBoundary':
+        "Otvor včetně odstupu se musí vejít do použitelné části plochy a do přiřazené lišty nebo přípojnice.",
     'openingCollision': "Otvory se překrývají nebo nemají zadaný odstup.",
     'openingObstructed': "Do otvoru nebo jeho odstupu zasahuje překážka.",
     'invalidMeasure':
@@ -3432,12 +3433,12 @@ const _messages = {
     'schemaBusbar': "busbar",
     'schemaMeasure': "dimension",
     'invalidMass':
-        "Enter a positive mass per piece or metre in kg, or leave it blank.",
+        "Enter a non-negative mass per piece or metre in kg, or leave it blank.",
     'openingGeometry': "Check the opening dimensions, position and clearance.",
     'openingOwner':
         "Before removing a part, transfer its openings to the surface or remove them.",
     'openingBoundary':
-        "The opening or its edge clearance extends beyond the surface.",
+        "The opening and its clearance must fit within the usable surface and any assigned rail or busbar.",
     'openingCollision': "Openings overlap or lack their specified clearance.",
     'openingObstructed':
         "An obstruction extends into an opening or its clearance.",

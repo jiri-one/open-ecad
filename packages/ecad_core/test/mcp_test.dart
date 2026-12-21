@@ -214,10 +214,12 @@ void main() {
       expect(surface['cabinetTotals']['massKg'], closeTo(12.81, 1e-8));
       final rows = await client.pages('list_cabinet_items', args);
       expect(rows, hasLength(6));
-      expect(
-        (await client.pages('list_busbars', args)).single,
-        testBar.toJson(),
-      );
+      expect((await client.pages('list_busbars', args)).single, {
+        ...testBar.toJson(),
+        'stockStatus': 'exact',
+        'requiredStockMm': 170,
+        'stockMm': 170,
+      });
       expect(
         (await client.pages(
           'list_mounting_dimensions',
@@ -236,6 +238,33 @@ void main() {
     },
   );
 
+  test(
+    'a busbar query compares cuts on every surface using the same stock',
+    () async {
+      final p = mechanicsProject();
+      final other = MountingLayout(
+        id: 'back',
+        name: 'Back',
+        widthMm: 280,
+        heightMm: 240,
+        busbars: [testBar.copyWith(id: 'otherBar')],
+      );
+      final snapshot = p.copyWith(
+        id: project.id,
+        revision: 7,
+        mountingLayouts: [...p.mountingLayouts, other],
+      );
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start();
+      final cut =
+          (await client.pages('list_busbars', {'layoutId': 'panel'})).single;
+      expect(cut['lengthMm'], 170);
+      expect(cut['requiredStockMm'], 340);
+      expect(cut['stockMm'], 170);
+      expect(cut['stockStatus'], 'insufficient');
+      await client.close();
+    },
+  );
   test(
     'cabinet reads share cut lengths and keep the snapshot intact',
     () async {

@@ -226,6 +226,92 @@ void main() {
     },
   );
 
+  testWidgets('zero is a known article mass', (t) async {
+    final app = await open(t, mechanicsProject(), article: 'copper');
+    await enter(t, l10n.massPerUnit('m'), '0');
+    await save(t);
+    expect(app.project.articleById('copper')!.massKg, 0);
+    expect(
+      ProjectQueries(app.project).cabinetTotals('panel').massKg,
+      closeTo(11.96, 1e-8),
+    );
+  });
+
+  test(
+    'drill sheets exclude hardware from select all, delete and rotation',
+    () {
+      for (final view in [
+        MountingProjection.drilling,
+        MountingProjection.rearDrilling,
+      ]) {
+        final project = cabinetProject();
+        final app = EditorController(
+          initialProject: project,
+          autosaveEnabled: false,
+        );
+        addTearDown(app.dispose);
+        app.selectAll();
+        expect(app.selectedPlacements, hasLength(1));
+        expect(
+          app.configureMounting(
+            layout: app.activeLayout,
+            width: 280,
+            height: 240,
+            scale: 1,
+            projection: view,
+          ),
+          isTrue,
+        );
+        expect(app.selectedIds, isEmpty);
+        app.rotateSelection();
+        app.selectAll();
+        app.deleteSelection();
+        app.select({'first'});
+        expect(app.selectedIds, isEmpty);
+        app.selectedIds = {'first'};
+        app.deleteSelection();
+        app.rotateSelection();
+        expect(app.activeLayout, same(project.mountingLayouts.single));
+        expect(app.project.revision, 1);
+      }
+    },
+  );
+
+  testWidgets('detaching a cutout transfers current edits including size', (
+    t,
+  ) async {
+    final p = mechanicsProject();
+    final sample = p.copyWith(
+      mountingLayouts: [
+        p.mountingLayouts.single.copyWith(
+          openings: const [
+            MountingOpening(
+              id: 'cut',
+              ownerId: 'first',
+              centerMm: Vec2(30, 40),
+              widthMm: 8,
+              heightMm: 6,
+            ),
+          ],
+        ),
+      ],
+    );
+    final app = await open(t, sample);
+    await tap(t, find.textContaining('8 × 6'));
+    await enter(t, l10n.holeCentreX, '40');
+    await enter(t, l10n.widthMm, '12');
+    await tap(t, find.text(l10n.holeDetach));
+    await save(t);
+    await save(t);
+    final h = app.activeLayout!.openings.single;
+    expect(h.ownerId, isNull);
+    expect(h.centerMm, const Vec2(120, 90));
+    expect(h.widthMm, 12);
+    expect(h.heightMm, 6);
+    app.undo();
+    expect(app.project.sameContent(sample), isTrue);
+  });
+
   testWidgets('article mass is declared per metre and cannot be negative', (
     t,
   ) async {

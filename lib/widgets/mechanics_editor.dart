@@ -14,6 +14,30 @@ Future<void> showCabinetMechanics(BuildContext context, EditorController app) {
   );
 }
 
+Future<bool?> _keepOpenings(BuildContext context, String question) =>
+    showDialog<bool>(
+      context: context,
+      builder:
+          (ctx) => AlertDialog(
+            title: Text(l10n.removeMechanic),
+            content: Text(question),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(l10n.cancel),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(l10n.removeOpenings),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(l10n.keepOpenings),
+              ),
+            ],
+          ),
+    );
+
 enum _Detail {
   round,
   cutout,
@@ -72,38 +96,13 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
   Future<void> remove(Object item) async {
     var next = replace(item, null);
     if (item is Busbar && draft.openings.any((h) => h.ownerId == item.id)) {
-      final keep = await showDialog<bool>(
-        context: context,
-        builder:
-            (ctx) => AlertDialog(
-              title: Text(l10n.removeMechanic),
-              content: Text(l10n.barOpenings(item.conductor)),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(l10n.cancel),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(l10n.removeOpenings),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: Text(l10n.keepOpenings),
-                ),
-              ],
-            ),
+      final keep = await _keepOpenings(
+        context,
+        l10n.barOpenings(item.conductor),
       );
       if (!mounted || keep == null) return;
-      final geometry = MountingGeometry(draft);
       next = next.copyWith(
-        openings: [
-          for (final h in draft.openings)
-            if (h.ownerId != item.id)
-              h
-            else if (keep)
-              geometry.resolve(h)!.onSurface(),
-        ],
+        openings: MountingGeometry(draft).withoutOwner(item.id, keep: keep),
       );
     }
     attempt(() => stage(next));
@@ -199,7 +198,7 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
           );
         case Busbar b:
           final id = b.materialComponentId;
-          final amount = source.resolver.components[id]?.quantity.baseUnits;
+          final use = BusbarUse(b, cuts, source.resolver);
           return row(
             _Detail.bar,
             b,
@@ -210,8 +209,8 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
                 Msg.barStockMissing(b.conductor).render()
               else
                 l10n.barStockTotal(
-                  _mm(cuts[id]),
-                  amount == null ? '?' : _mm(amount),
+                  _mm(use.requiredStockMm),
+                  use.stockMm == null ? '?' : _mm(use.stockMm),
                 ),
             ].join('\n'),
           );
@@ -276,9 +275,14 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
                         [
                           if (item.lengthMm != null)
                             _quantity(item.lengthMm, 'mm'),
-                          item.massKg == null
-                              ? l10n.massUnknown
-                              : _quantity(item.massKg, 'kg'),
+                          if (item.massIncludedInId case final parent?)
+                            l10n.massIncludedIn(
+                              source.label(source.resolver.components[parent]!),
+                            )
+                          else
+                            item.massKg == null
+                                ? l10n.massUnknown
+                                : _quantity(item.massKg, 'kg'),
                           if (item.heatSource) _quantity(item.lossWatts, 'W'),
                         ].join(' · '),
                       ),
@@ -354,17 +358,19 @@ class _DetailEditorState extends _Form<_DetailEditor> {
   late RailAxis axis = bar?.axis ?? RailAxis.horizontal;
   late MeasureAxis direction = measure?.axis ?? MeasureAxis.aligned;
 
+  MountingOpening draftOpening() => MountingOpening(
+    id: id,
+    centerMm: Vec2(number('x'), number('y')),
+    ownerId: owner,
+    widthMm: number('width'),
+    heightMm: kind == _Detail.round ? null : number('height'),
+    clearanceMm: optional('gap'),
+  );
+
   void save() {
     final point = Vec2(number('x'), number('y'));
     final item = switch (kind) {
-      _Detail.round || _Detail.cutout => MountingOpening(
-        id: id,
-        centerMm: point,
-        ownerId: owner,
-        widthMm: number('width'),
-        heightMm: kind == _Detail.round ? null : number('height'),
-        clearanceMm: optional('gap'),
-      ),
+      _Detail.round || _Detail.cutout => draftOpening(),
       _Detail.bar => Busbar(
         id: id,
         conductor: itemName,
@@ -470,19 +476,22 @@ class _DetailEditorState extends _Form<_DetailEditor> {
           opening?.heightMm,
         ),
       field('gap', l10n.mechanicalGap, opening?.clearanceMm),
-      if (opening?.ownerId != null && owner != null)
+      if (owner != null)
         TextButton(
-          onPressed: () {
-            final hole =
-                MountingGeometry(layout).resolve(opening!)!.onSurface();
-            setState(() {
-              owner = null;
-              fields['x']!.text = decimal(hole.centerMm.x);
-              fields['y']!.text = decimal(hole.centerMm.y);
-              fields['width']!.text = decimal(hole.widthMm);
-              fields['height']?.text = decimal(hole.heightMm);
-            });
-          },
+          onPressed:
+              () => attempt(() {
+                final hole =
+                    MountingGeometry(
+                      layout,
+                    ).resolve(draftOpening())!.onSurface();
+                setState(() {
+                  owner = null;
+                  fields['x']!.text = decimal(hole.centerMm.x);
+                  fields['y']!.text = decimal(hole.centerMm.y);
+                  fields['width']!.text = decimal(hole.widthMm);
+                  fields['height']?.text = decimal(hole.heightMm);
+                });
+              }),
           child: Text(l10n.holeDetach),
         ),
     ];

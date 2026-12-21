@@ -422,7 +422,10 @@ class EditorController extends ChangeNotifier {
   }
 
   void select(Set<String> ids) {
-    selectedIds = ids.difference(sheet.protectedGraphics);
+    selectedIds =
+        sheet.mountingView == null
+            ? ids.difference(sheet.protectedGraphics)
+            : ids.intersection(_selectableIds);
     notifyListeners();
   }
 
@@ -433,7 +436,7 @@ class EditorController extends ChangeNotifier {
     for (final m in sheet.continuations) m.id,
     for (final c in sheet.corners) c.id,
     for (final w in AutoConnect.wires(sheet)) w.id,
-    ...?activeLayout?.placements.map((p) => p.id),
+    for (final p in _visiblePlacements) p.id,
   };
 
   void selectAll() => select(_selectableIds);
@@ -1271,6 +1274,7 @@ class EditorController extends ChangeNotifier {
   }
 
   List<EcadCommand> _selectionDeletion() {
+    final placed = selectedPlacements.toSet();
     final devices = selectedDevices.map((d) => d.id).toSet();
     final graphics = selectedGraphics.map((g) => g.id).toSet();
     final corners = selectedCorners.map((c) => c.id).toSet();
@@ -1287,12 +1291,12 @@ class EditorController extends ChangeNotifier {
           cornerIds: corners,
           markerIds: markers,
         ),
-      if (selectedPlacements.isNotEmpty)
+      if (placed.isNotEmpty)
         UpdateMountingLayout(
           activeLayout!.copyWith(
             placements:
                 activeLayout!.placements
-                    .where((p) => !selectedIds.contains(p.id))
+                    .where((p) => !placed.contains(p))
                     .toList(),
           ),
         ),
@@ -1376,17 +1380,18 @@ class EditorController extends ChangeNotifier {
       return;
     }
     final origins = _selectedOrigins;
+    final placed = selectedPlacements.toSet();
     final commands = <EcadCommand>[
       if (origins.isNotEmpty)
         UpdateSheet(
           moveSchematicSelection(sheet, origins, quarterTurns: steps),
         ),
-      if (selectedPlacements.isNotEmpty)
+      if (placed.isNotEmpty)
         UpdateMountingLayout(
           activeLayout!.copyWith(
             placements: [
               for (final p in activeLayout!.placements)
-                selectedIds.contains(p.id)
+                placed.contains(p)
                     ? p.copyWith(rotation: turn.angle(p.rotation))
                     : p,
             ],
@@ -1855,11 +1860,17 @@ class EditorController extends ChangeNotifier {
       sheet.mountingView == null
           ? null
           : project.mountingLayoutById(sheet.mountingView!.layoutId);
+  Iterable<MountingPlacement> get _visiblePlacements sync* {
+    final layout = activeLayout;
+    if (layout == null || sheet.mountingView!.projection.holesOnly) return;
+    for (final p in layout.placements) {
+      final bounds = resolver.mountingBounds(p);
+      if (bounds != null && visibleInMountingView(bounds, sheet)) yield p;
+    }
+  }
+
   List<MountingPlacement> get selectedPlacements =>
-      activeLayout?.placements
-          .where((p) => selectedIds.contains(p.id))
-          .toList() ??
-      [];
+      _visiblePlacements.where((p) => selectedIds.contains(p.id)).toList();
   List<ContinuationMarker> get selectedMarkers =>
       sheet.continuations.where((m) => selectedIds.contains(m.id)).toList();
 

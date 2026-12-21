@@ -347,6 +347,151 @@ void main() {
       );
     }
   });
+  test('a rail opening keeps its clearance from the mounted device', () {
+    MountingOpening hole(double x) => MountingOpening(
+      id: 'railHole',
+      ownerId: 'upper',
+      centerMm: Vec2(x, 0),
+      widthMm: 4,
+      clearanceMm: 3,
+    );
+    final layout = l.copyWith(
+      placements: [
+        benchItem.copyWith(requirements: const MountingRequirements()),
+      ],
+      openings: [hole(46)],
+    );
+    expect(issues(layout), contains('mounting_opening_obstructed'));
+    expect(
+      issues(layout.copyWith(openings: [hole(45)])),
+      isNot(contains('mounting_opening_obstructed')),
+    );
+    final proposed =
+        CabinetAnalysis(ProjectResolver(p), layout).suggest(
+          layout.placements.single,
+          railId: 'upper',
+          near: benchItem.centerMm,
+        )!;
+    expect(proposed.centerMm.x, closeTo(81, 1e-8));
+  });
+
+  test('the complete drilling footprint stays inside the usable area', () {
+    Set<String> at(double x, double gap) => issues(
+      l.copyWith(
+        openings: [
+          MountingOpening(
+            id: 'h',
+            centerMm: Vec2(x, 90),
+            widthMm: 4,
+            clearanceMm: gap,
+          ),
+        ],
+      ),
+    );
+    expect(at(6, 0), contains('opening_outside_surface'));
+    expect(at(13, 2), contains('opening_outside_surface'));
+    expect(at(14, 2), isNot(contains('opening_outside_surface')));
+  });
+
+  test(
+    'a suggested position carries the local drill pattern past a fixed hole',
+    () {
+      final layout = l.copyWith(
+        openings: const [
+          MountingOpening(
+            id: 'local',
+            ownerId: 'first',
+            centerMm: Vec2(0, 42),
+            widthMm: 4,
+          ),
+          MountingOpening(id: 'fixed', centerMm: Vec2(150, 92), widthMm: 4),
+        ],
+      );
+      final project = p.copyWith(mountingLayouts: [layout]);
+      requireValidProject(project);
+      final suggested =
+          CabinetAnalysis(
+            ProjectResolver(project),
+            layout,
+          ).suggest(benchItem, railId: 'upper', near: const Vec2(150, 50))!;
+      expect((suggested.centerMm.x - 150).abs(), closeTo(4, 1e-8));
+      requireValidProject(
+        project.copyWith(
+          mountingLayouts: [
+            layout.copyWith(placements: [suggested]),
+          ],
+        ),
+      );
+    },
+  );
+
+  test(
+    'an explicitly included assembly member shares mass but keeps its losses',
+    () {
+      CabinetTotals totals(ArticlePartRole role, {bool included = true}) {
+        final child = const Procurement(
+          source: ProcurementSource.included,
+          includedInComponentId: 'box',
+        );
+        final sample = p.copyWith(
+          components: [
+            for (final c in p.components)
+              if (included && {'one', 'plate'}.contains(c.id))
+                c.copyWith(procurement: child)
+              else
+                c,
+          ],
+          articles: [
+            for (final a in p.articles)
+              if (a.id == 'part_box')
+                a.copyWith(
+                  composition: ArticleComposition(
+                    parts: [ArticlePart(articleId: 'part_plate', role: role)],
+                  ),
+                )
+              else
+                a,
+          ],
+        );
+        requireValidProject(sample);
+        return ProjectQueries(sample).cabinetTotals(l.id);
+      }
+
+      final all = totals(ArticlePartRole.assemblyMember);
+      expect(all.massKg, closeTo(10.81, 1e-8));
+      expect(
+        all.items
+            .singleWhere((i) => i.id == 'plate')
+            .toJson()['massIncludedInId'],
+        'box',
+      );
+      expect(all.lossWatts, 14);
+      expect(
+        totals(ArticlePartRole.requiredAccessory).massKg,
+        closeTo(12.81, 1e-8),
+      );
+      expect(
+        totals(ArticlePartRole.assemblyMember, included: false).massKg,
+        closeTo(12.81, 1e-8),
+      );
+    },
+  );
+
+  test('zero mass is distinct from an unspecified mass', () {
+    final zero = p.copyWith(
+      articles: [for (final a in p.articles) a.copyWith(massKg: 0)],
+    );
+    requireValidProject(zero);
+    expect(ProjectQueries(zero).cabinetTotals(l.id).massKg, 0);
+    expect(
+      ProjectQueries(
+        p.copyWith(
+          articles: [for (final a in p.articles) a.copyWith(massKg: null)],
+        ),
+      ).cabinetTotals(l.id).massKg,
+      isNull,
+    );
+  });
   test('one physical cabinet counts actual cuts, plates and devices once', () {
     final q = ProjectQueries(p);
     final all = q.cabinetTotals('panel');

@@ -11,12 +11,13 @@ final class CabinetItem {
     this.id,
     this.componentId,
     this.massKg, {
+    this.massIncludedInId,
     this.lengthMm,
     this.lossWatts,
   });
   final CabinetItemKind kind;
   final String layoutId, id;
-  final String? componentId;
+  final String? componentId, massIncludedInId;
   final double? massKg, lengthMm, lossWatts;
   bool get heatSource =>
       kind == CabinetItemKind.device || kind == CabinetItemKind.busbar;
@@ -26,6 +27,7 @@ final class CabinetItem {
     'id': id,
     if (componentId != null) 'componentId': componentId!,
     if (massKg != null) 'massKg': massKg!,
+    if (massIncludedInId != null) 'massIncludedInId': massIncludedInId!,
     if (lengthMm != null) 'lengthMm': lengthMm!,
     if (lossWatts != null) 'lossWatts': lossWatts!,
   };
@@ -36,14 +38,14 @@ final class CabinetTotals {
     : items = List.unmodifiable(source);
   final List<CabinetItem> items;
   late final missingMass = List<CabinetItem>.unmodifiable(
-    items.where((i) => i.massKg == null),
+    items.where((i) => i.massKg == null && i.massIncludedInId == null),
   );
   late final missingLoss = List<CabinetItem>.unmodifiable(
     items.where((i) => i.heatSource && i.lossWatts == null),
   );
   late final double knownMassKg = items.fold(
     0.0,
-    (sum, i) => sum + (i.massKg ?? 0),
+    (sum, i) => sum + (i.massIncludedInId == null ? i.massKg ?? 0 : 0),
   );
   late final double knownLossWatts = items.fold(
     0.0,
@@ -72,6 +74,33 @@ final class CabinetTotals {
               (l) => l.enclosureComponentId == box,
             )
             : [layout];
+    final pieces = {
+      if (wholeEnclosure && box != null) box,
+      for (final face in surfaces) ...[
+        if (face.surfaceComponentId case final id?) id,
+        for (final p in face.placements) p.componentId,
+      ],
+    };
+    final consumed = <(String, String), int>{};
+    String? includedMass(Component c) {
+      final parent = c.procurement.includedInComponentId;
+      if (parent == null || !pieces.contains(parent)) return null;
+      final assembly =
+          resolver.articles[resolver.components[parent]?.articleId];
+      if (assembly?.massKg == null) return null;
+      for (final member in assembly!.composition.parts) {
+        if (member.role != ArticlePartRole.assemblyMember ||
+            member.articleId != c.articleId)
+          continue;
+        final key = (parent, member.articleId);
+        final count = consumed[key] ?? 0;
+        if (count >= member.count) return null;
+        consumed[key] = count + 1;
+        return parent;
+      }
+      return null;
+    }
+
     final seen = <String>{};
     final result = <CabinetItem>[];
     for (final l in surfaces) {
@@ -97,6 +126,8 @@ final class CabinetTotals {
             mass == null || a?.unit != expected
                 ? null
                 : mass * (length == null ? 1 : length / 1000),
+            massIncludedInId:
+                length == null && c != null ? includedMass(c) : null,
             lengthMm: length,
             lossWatts: loss,
           ),

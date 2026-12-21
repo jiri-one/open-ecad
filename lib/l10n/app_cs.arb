@@ -1809,5 +1809,7 @@
   "drillDatum": "X a Y od levého dolního rohu zepředu",
   "barOpenings": "Přípojnice „{bar}“ má vlastní otvory. Co s nimi po odebrání přípojnice?",
   "removeOpenings": "Odebrat i otvory",
-  "keepOpenings": "Přenést na plochu"
+  "keepOpenings": "Přenést na plochu",
+  "railOpenings": "Lišta „{rail}“ má vlastní otvory. Co s nimi po odebrání lišty?",
+  "massIncludedIn": "Hmotnost je zahrnuta v sestavě {part}"
 }

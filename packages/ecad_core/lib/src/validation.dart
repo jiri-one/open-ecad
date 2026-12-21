@@ -638,7 +638,7 @@ class _Validation {
         Msg.articleTextExceedsFormatLimits,
         articleId: a.id,
       );
-    if (a.massKg != null && !positive(a.massKg!))
+    if (a.massKg != null && !_distance(a.massKg!))
       add('invalid_mass', Msg.invalidMass, articleId: a.id);
     if (!dimensions(a.dimensionsMm))
       add(
