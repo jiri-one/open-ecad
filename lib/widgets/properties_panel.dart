@@ -707,11 +707,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
                     : l10n.auxiliary,
                 [
                   fullPageDesignation(occurrence.sheet),
-                  if (frameAddress(
-                        app.project,
-                        occurrence.sheet,
-                        occurrence.device.position,
-                      )
+                  if (app.resolver.occurrenceZone(occurrence)
                       case final address?)
                     address.label,
                 ].join(' · '),

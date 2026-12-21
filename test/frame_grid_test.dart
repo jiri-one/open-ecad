@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT).
-// crates/openecraft-model/src/frame/tests.rs and
+// crates/openecraft-model/src/frame/tests.rs, crates/openecraft-design/src/references/tests.rs and
 // crates/openecraft-core/src/render/tests.rs. See THIRD_PARTY_NOTICES.md.
 
 import 'dart:io';
@@ -184,17 +184,60 @@ void main() {
         );
       }
       final off = project.copyWith(
+        documentLanguage: 'cs',
         pages: [
           sheet,
           other.copyWith(frame: const FrameChoice.inherit(zones: false)),
         ],
       );
+      final withoutZones = ProjectResolver(off);
+      const coordinates = '14 · 160,0/120,0';
+      expect(withoutZones.crossReferences(seed.device), coordinates);
       expect(
-        ProjectResolver(off).crossReferences(seed.device),
-        '14 · 160.0/120.0',
+        layoutDeviceCrossReferences(withoutZones, seed.device).single.text,
+        'viz $coordinates',
       );
     },
   );
+
+  test('a function beyond the border keeps its page and no zone', () async {
+    final demo = DemoProject.create(language: 'en');
+    final source = demo.pages.first;
+    final coil = source.devices.single;
+    final contact = demo.pages[1].devices.first.copyWith(
+      position: const Vec2(5, 250),
+    );
+    final second = Sheet(
+      id: 'outside',
+      name: 'Contact',
+      number: '14',
+      documentCode: 'S',
+      structure: StructureContext(locationPath: ['A']),
+      devices: [contact],
+    );
+    final project = demo.copyWith(pages: [source, second]);
+    final resolver = ProjectResolver(project);
+    final link = layoutDeviceCrossReferences(resolver, coil).single;
+    expect(link.target.device.id, contact.id);
+    expect(link.text, 'see +A&S/14');
+    expect(resolver.crossReferences(coil), '+A&S/14');
+    expect(frameAddress(project, second, contact.position), isNotNull);
+    final zone = frameAddress(project, source, coil.position)!.label;
+    expect(resolver.crossReferences(contact), '01 (M) · $zone');
+    final export = ProjectExportService();
+    expect(
+      export.svg(project, sheetId: source.id),
+      contains('>see +A&amp;S/14</text>'),
+    );
+    if (Platform.environment['ECAD_PDF_PYTHON'] case final python?) {
+      final text = await pdfText(
+        await export.pdf(project, sheetId: source.id),
+        python,
+      );
+      expect(text, contains('+A&S/14'));
+      expect(text, isNot(contains('+A&S/14 ·')));
+    }
+  });
 
   testWidgets('the editor saves pitch and numbering independently', (
     tester,
