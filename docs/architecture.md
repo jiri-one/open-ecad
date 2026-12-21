@@ -448,6 +448,12 @@ kotva posouvá celý blok podle jeho středu. Kontrola čitelnosti pracuje
 se stejnými řádky. Rozložení se ukládá pro danou verzi celého
 projektu, protože i změna komponenty nebo výskytu na jiném listu mění texty.
 
+Náhled schránky přidá posunuté objekty a jejich závislosti do pracovní
+kopie cílového projektu. Odkazy, obrazy kontaktů i rozměry textů proto
+vycházejí z polohy kurzoru, rámu a členění cílového listu. Plátno vykreslí
+jen vkládané objekty. Kontrola místa používá stejné rozložení a příkazy
+vložení stejný posun.
+
 Editor i asistent používají `SchematicOccupancy`. Automatické vložení vyzkouší
 polohu kurzoru a pak body mřížky po řádcích uvnitř pracovní části listu.
 Započítá i objekty a spoje z předchozích kroků návrhu. Pro každou volnou

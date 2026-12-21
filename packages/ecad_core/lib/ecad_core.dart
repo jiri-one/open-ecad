@@ -12,7 +12,8 @@ export 'src/schematic_selection.dart'
         BlockWiring,
         SchematicSelection,
         SchematicConnections,
-        insertSchematicObjects;
+        insertSchematicObjects,
+        shiftSchematicObjects;
 export 'src/catalog.dart';
 export 'src/l10n/messages.dart';
 export 'src/commands.dart';

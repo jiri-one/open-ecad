@@ -17,6 +17,7 @@ import 'validation.dart';
 typedef SchematicCopy =
     ({
       EcadProject preview,
+      EcadProject destination,
       List<EcadCommand> dependencies,
       Set<String> selectedIds,
     });
@@ -356,10 +357,10 @@ class SchematicSelection {
             layerId: target.activeLayerId,
           );
 
-  static void _checkDependencies(EcadProject project, Sheet incoming) {
-    // The source anchor can still be occupied until the user picks a destination.
-    requireValidProject(
-      project.copyWith(
+  static EcadProject withIncoming(EcadProject project, Sheet incoming) =>
+      EcadProject.sheetRevision(
+        project,
+        project.revision,
         pages: [
           for (final page in project.pages)
             if (page.id == incoming.id)
@@ -376,9 +377,7 @@ class SchematicSelection {
             else
               page,
         ],
-      ),
-    );
-  }
+      );
 
   SchematicCopy prepareBlock(
     EcadProject project,
@@ -423,9 +422,10 @@ class SchematicSelection {
       graphics: [for (final g in sheet.graphics) _graphicOn(g, target)],
       wires: sheet.wires,
     );
-    _checkDependencies(project, moved);
+    requireValidProject(withIncoming(project, moved));
     return (
       preview: project.copyWith(pages: [moved]),
+      destination: project,
       dependencies: const <EcadCommand>[],
       selectedIds: objectIds,
     );
@@ -699,11 +699,7 @@ class SchematicSelection {
       CornerRef e => CornerRef(cornerId: ids[e.cornerId]!, portId: e.portId),
     };
     final pairGroups = <String, String>{};
-    final cloned = Sheet(
-      id: target.id,
-      name: target.name,
-      number: target.number,
-      type: target.type,
+    final cloned = target.copyWith(
       mountingView: view?.copyWith(layoutId: layout!.id),
       devices: [
         for (final d in sheet.devices)
@@ -740,7 +736,6 @@ class SchematicSelection {
           ),
       ],
       corners: [for (final c in sheet.corners) c.copyWith(id: ids[c.id]!)],
-      drawingLayers: target.drawingLayers,
       graphics: [
         for (final g in sheet.graphics)
           (wholeSheet ? g : _graphicOn(g, target)).copyWith(id: ids[g.id]),
@@ -754,16 +749,11 @@ class SchematicSelection {
           ),
       ],
     );
-    final preview = EcadProject(
-      id: 'clipboard-preview',
-      name: Msg.clipboard.render(),
-      documentLanguage: project.documentLanguage,
-      referenceSettings: project.referenceSettings,
+    final preview = project.copyWith(
       components: components,
       articles: selected.values.toList(),
       electricalLinks: electricalLinks,
       terminalStrips: targetStrips.values.toList(),
-      continuationFormat: project.continuationFormat,
       continuationLinks: [
         for (final id in linkIds.values.toSet())
           project.continuationLinkById(id) ??
@@ -772,18 +762,17 @@ class SchematicSelection {
       mountingLayouts: [if (layout != null) layout],
       pages: [cloned],
     );
-    _checkDependencies(
-      project.copyWith(
-        components: [...project.components, ...components],
-        electricalLinks: project.electricalLinks.plus(electricalLinks),
-        terminalStrips: [...project.terminalStrips, ...strips],
-        articles: [...project.articles, ...articles],
-        continuationLinks: [...project.continuationLinks, ...links],
-      ),
-      cloned,
+    final destination = project.copyWith(
+      components: [...project.components, ...components],
+      electricalLinks: project.electricalLinks.plus(electricalLinks),
+      terminalStrips: [...project.terminalStrips, ...strips],
+      articles: [...project.articles, ...articles],
+      continuationLinks: [...project.continuationLinks, ...links],
     );
+    requireValidProject(withIncoming(destination, cloned));
     return (
       preview: preview,
+      destination: destination,
       dependencies: commands,
       selectedIds: ids.values.toSet(),
     );
@@ -797,45 +786,51 @@ Article _cleanArticle(Article a) => a.copyWith(
   attachments: const ArticleAttachments.empty(),
 );
 
+Sheet shiftSchematicObjects(Sheet source, Vec2 delta) =>
+    delta == Vec2.zero
+        ? source
+        : source.copyWith(
+          devices: [
+            for (final d in source.devices)
+              d.copyWith(position: d.position + delta),
+          ],
+          continuations: [
+            for (final m in source.continuations)
+              m.copyWith(position: m.position + delta),
+          ],
+          corners: [
+            for (final c in source.corners)
+              c.copyWith(position: c.position + delta),
+          ],
+          graphics: [
+            for (final g in source.graphics)
+              g.copyWith(position: g.position + delta),
+          ],
+          wires: [
+            for (final w in source.wires)
+              w.copyWith(
+                waypoints: w.waypoints.map((p) => p + delta).toList(),
+                fromLeadLimit: w.fromLeadLimit,
+                toLeadLimit: w.toLeadLimit,
+              ),
+          ],
+        );
+
 List<EcadCommand> insertSchematicObjects(
   Sheet source,
   Vec2 delta, {
   bool copy = false,
 }) {
   final group = copy ? newId('copy') : null;
+  final moved = shiftSchematicObjects(source, delta);
   return [
-    for (final d in source.devices)
-      AddDevice(
-        source.id,
-        d.copyWith(position: d.position + delta),
-        copyGroup: group,
-      ),
-    for (final m in source.continuations)
-      AddContinuationMarker(
-        source.id,
-        m.copyWith(position: m.position + delta),
-        copyGroup: group,
-      ),
-    for (final c in source.corners)
-      AddConnectionCorner(
-        source.id,
-        c.copyWith(position: c.position + delta),
-        copyGroup: group,
-      ),
-    if (source.graphics.isNotEmpty)
-      AddGraphics(source.id, [
-        for (final g in source.graphics)
-          g.copyWith(position: g.position + delta),
-      ]),
-    for (final w in source.wires)
-      AddWire(
-        source.id,
-        w.copyWith(
-          waypoints: w.waypoints.map((p) => p + delta).toList(),
-          fromLeadLimit: w.fromLeadLimit,
-          toLeadLimit: w.toLeadLimit,
-        ),
-      ),
+    for (final d in moved.devices) AddDevice(source.id, d, copyGroup: group),
+    for (final m in moved.continuations)
+      AddContinuationMarker(source.id, m, copyGroup: group),
+    for (final c in moved.corners)
+      AddConnectionCorner(source.id, c, copyGroup: group),
+    if (moved.graphics.isNotEmpty) AddGraphics(source.id, moved.graphics),
+    for (final w in moved.wires) AddWire(source.id, w),
   ];
 }
 

@@ -875,14 +875,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   void _updatePasteScene() {
     _pasteScene?.dispose();
     final preview = widget.pastePreview?.preview;
-    _pasteScene =
-        preview == null
-            ? null
-            : _Scene(
-              preview.pages.single,
-              preview,
-              drawingLanguage: widget.project?.documentLanguage,
-            );
+    _pasteScene = null;
     _images.update([
       ...widget.sheet.graphics,
       ...?preview?.pages.single.graphics,
@@ -1030,14 +1023,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         into: target,
       );
     }
-    final preview = widget.pastePreview,
-        source = _pasteScene,
-        position = _pastePosition;
-    if (preview != null && source != null && position != null) {
-      return _scene.occupancy.blocksPaste(
-            source.occupancy,
-            _offset(position - preview.anchor),
-          ) ||
+    final preview = widget.pastePreview, position = _pastePosition;
+    if (preview != null && position != null) {
+      return _scene.occupancy.blocksPaste(preview.previewAt(position)) ||
           !preview.allowsPosition(position);
     }
     return _previewPositions.isNotEmpty &&
@@ -1130,14 +1118,17 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   _SchematicPainter? get _pastePainter {
-    final preview = widget.pastePreview,
-        scene = _pasteScene,
-        position = _pastePosition;
-    if (preview == null || scene == null || position == null) return null;
+    final preview = widget.pastePreview, position = _pastePosition;
+    if (preview == null || position == null) return null;
+    final placed = preview.previewAt(position);
+    if (!identical(_pasteScene?.paste, placed)) {
+      _pasteScene?.dispose();
+      _pasteScene = _Scene(placed.incoming, placed.project, paste: placed);
+    }
     return _SchematicPainter(
-      scene: scene,
+      scene: _pasteScene!,
       palette: _canvasPalette,
-      pan: _pan + _offset(position - preview.anchor) * _zoom,
+      pan: _pan,
       zoom: _zoom,
       showGrid: false,
       selectedIds: preview.selectedIds,
@@ -3429,12 +3420,9 @@ class _Scene {
     this.project, {
     DrawingScene? drawings,
     this.baseline,
-    String? drawingLanguage,
+    this.paste,
   }) : drawings = drawings ?? DrawingScene() {
-    this.drawings.update(
-      sheet,
-      language: drawingLanguage ?? project?.documentLanguage,
-    );
+    this.drawings.update(sheet, language: project?.documentLanguage);
     corners.addAll({for (final c in sheet.corners) c.id: c});
     for (final c in corners.values) {
       selection.addCorner(c, dot: sheet.teeDot);
@@ -3480,12 +3468,17 @@ class _Scene {
         }
       }
     }
-    nets = symbolsOnly || project == null ? null : PreviewNets(project!);
+    nets =
+        symbolsOnly || project == null || paste != null
+            ? null
+            : PreviewNets(project!);
     if (symbolsOnly) return;
-    final jumps = WireJumps.forSheet(sheet);
-    for (final wire in layout?.routes.keys ?? AutoConnect.wires(sheet)) {
+    final routeSheet = paste?.sheet ?? sheet;
+    final jumps = WireJumps.forSheet(routeSheet);
+    for (final wire in layout?.routes.keys ?? AutoConnect.wires(routeSheet)) {
+      if (paste != null && !paste!.includesWire(wire)) continue;
       wires[wire.id] = wire;
-      final route = SheetRouting(sheet).route(wire);
+      final route = SheetRouting(routeSheet).route(wire);
       final points = route.points.map(_offset).toList();
       wirePoints[wire.id] = points;
       selection.addWire(
@@ -3512,10 +3505,11 @@ class _Scene {
       }
       index.insert('w:${wire.id}', bounds.inflate(8));
     }
-    SheetRouting(sheet).prepareMovePreview();
+    if (paste == null) SheetRouting(sheet).prepareMovePreview();
   }
 
   final _Scene? baseline;
+  final SchematicPastePreview? paste;
   bool get symbolsOnly => baseline != null;
   final Sheet sheet;
   final EcadProject? project;
@@ -3547,11 +3541,12 @@ class _Scene {
   ({(Rect, double, double) key, Float32List points})? grid;
   late final occupancy = SchematicOccupancy(sheet, resolver);
   late final layout =
-      resolver == null
+      paste?.layout ??
+      (resolver == null
           ? null
           : symbolsOnly
           ? SchematicLayout.symbols(resolver!, sheet)
-          : SchematicLayout(resolver!, sheet);
+          : SchematicLayout(resolver!, sheet));
   late final DocumentPage? documentPage =
       project == null ? null : layoutDocument(project!).firstPageFor(sheet.id);
   late final PreparedFrameLayout frame =
