@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'article_relations.dart';
 import 'batched_sort.dart';
 import 'catalog.dart';
+import 'harness.dart';
 import 'model.dart';
 import 'potentials.dart';
 import 'printed_text.dart';
@@ -187,7 +188,7 @@ class BomProjection {
     final rows = <ArticleRequirement>[];
     for (final row in ArticleRelations(
       _project,
-    ).requirementSteps(_project.components)) {
+    ).requirementSteps(_billItems(_project))) {
       if (row != null) rows.add(row);
       yield null;
     }
@@ -239,7 +240,7 @@ class _ArticleRow {
       purchase = _Total(),
       total = _Total();
   void add(Component c, String designation) {
-    ids.add(c.id);
+    if (c is! _HarnessMaterial) ids.add(c.id);
     if (designation.isNotEmpty) designations.add(designation);
     total.add(c);
     (c.usage == ComponentUsage.installed ? installed : spare).add(c);
@@ -249,7 +250,7 @@ class _ArticleRow {
       case ProcurementSource.included:
         included.add(c);
       case ProcurementSource.purchase:
-        purchaseIds.add(c.id);
+        if (c is! _HarnessMaterial) purchaseIds.add(c.id);
         purchase.add(c);
     }
   }
@@ -287,6 +288,35 @@ typedef BomChange = ({BomArticleRow row, String before, String after});
 Iterable<BomChange> bomChanges(EcadProject before, EcadProject after) =>
     bomChangeSteps(before, after).whereType<BomChange>();
 
+final class _HarnessMaterial extends Component {
+  _HarnessMaterial(
+    WireHarness h,
+    HarnessBranch b,
+    HarnessPart p,
+    String language,
+  ) : super(
+        id: '@harness/${b.id}/${p.kind.name}/${p.wireId ?? ''}',
+        designation: '${h.name} / ${b.name}',
+        kind: ComponentKind.material,
+        description: p.kind.label.render(language),
+        articleId: p.articleId,
+        quantity: p.quantity(b.lengthMm),
+      );
+}
+
+Iterable<Component> _harnessMaterials(EcadProject project) sync* {
+  for (final h in project.harnesses) {
+    for (final b in h.branches) {
+      for (final p in b.parts) {
+        yield _HarnessMaterial(h, b, p, project.documentLanguage);
+      }
+    }
+  }
+}
+
+Iterable<Component> _billItems(EcadProject project) =>
+    project.components.followedBy(_harnessMaterials(project));
+
 void _addToBill(
   Map<String, _ArticleRow> grouped,
   Component c,
@@ -315,7 +345,7 @@ Iterable<BomChange?> bomChangeSteps(
       yield null;
     }
     final resolver = ProjectResolver(project);
-    for (final c in project.components) {
+    for (final c in _billItems(project)) {
       _addToBill(
         rows,
         c,
@@ -549,6 +579,10 @@ Iterable<void> _prepareBom(EcadProject project) sync* {
     );
     yield null;
   }
+  for (final c in _harnessMaterials(project)) {
+    _addToBill(grouped, c, articles[c.articleId], c.designation!);
+    yield null;
+  }
   yield* _sortRows(
     rows,
     (a, b) => _compareComponents(labels, a.component, b.component),
@@ -661,6 +695,9 @@ String reportKindTitle(BomReportKind kind, String language) => switch (kind) {
   BomReportKind.articles => Msg.billOfMaterials.render(language),
   BomReportKind.components => Msg.componentList.render(language),
   BomReportKind.breakdown => Msg.partsBreakdown.render(language),
+  BomReportKind.harnesses => Msg.harnesses.render(language),
+  BomReportKind.harnessBranches => Msg.harnessBranches.render(language),
+  BomReportKind.harnessParts => Msg.harnessParts.render(language),
   BomReportKind.cables => Msg.cablesReport.render(language),
   BomReportKind.cableCores => Msg.cableCoresReport.render(language),
   BomReportKind.wiring => Msg.wiringReport.render(language),

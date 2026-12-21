@@ -237,7 +237,10 @@ class _NewSheetDialog extends StatefulWidget {
 }
 
 class _NewSheetDialogState extends State<_NewSheetDialog> {
-  late SheetType type = widget.initialType;
+  late SheetType type =
+      widget.initialType == SheetType.nailboard
+          ? SheetType.multiLine
+          : widget.initialType;
   late final name = TextEditingController(
       text: defaultSheetName(type, widget.documentLanguage),
     )
@@ -731,17 +734,20 @@ Future<void> showCommandPalette(
       Icons.note_add_outlined,
       () => addSheet(app.sheet.type),
     ),
-    for (final type in SheetType.values) ...[
+    for (final type in SheetType.values.where(
+      (t) => t != SheetType.nailboard,
+    )) ...[
       PaletteCommand(
         l10n.newSheetWithDetails(type.label),
         sheetTypeIcon(type),
         () => addSheet(type),
       ),
-      PaletteCommand(
-        l10n.currentSheetType(type.label),
-        sheetTypeIcon(type),
-        () => app.setSheetType(type),
-      ),
+      if (app.sheet.harnessId == null)
+        PaletteCommand(
+          l10n.currentSheetType(type.label),
+          sheetTypeIcon(type),
+          () => app.setSheetType(type),
+        ),
     ],
     PaletteCommand(
       l10n.validateProject,

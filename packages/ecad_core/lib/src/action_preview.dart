@@ -173,6 +173,11 @@ Iterable<AffectedObject> _changes(
         g.id: (type: 'graphic', value: g, sheetId: sheetId),
       for (final c in sheet.corners)
         c.id: (type: 'corner', value: c, sheetId: sheetId),
+      for (final h in project.harnesses)
+        h.id: (type: 'harness', value: h, sheetId: null),
+      for (final page in project.pages)
+        if (page.harnessId != null)
+          page.id: (type: 'nailboard', value: page, sheetId: page.id),
       for (final strip in project.terminalStrips)
         strip.id: (type: 'strip', value: strip, sheetId: null),
       for (final link in project.continuationLinks)

@@ -88,6 +88,7 @@ class SchematicIndex {
             i == project.pages.length - 1 && bindings.contains('sheet.next')) {
           appendReaders.add(s);
         }
+        if (s.harnessId != null) _wiringReaders.add(s);
         if (s.report != null) _lockedTables.add(s);
         if (page.listsOccurrences) _lockedReports.add(s);
         if (firstWiring >= 0 &&
@@ -134,6 +135,9 @@ class SchematicIndex {
     }
     for (final link in project.continuationLinks) {
       _known.add(link.id);
+    }
+    for (final h in project.harnesses) {
+      _known.addAll(h.ids);
     }
     for (final strip in project.terminalStrips) {
       _known.add(strip.id);

@@ -7,6 +7,7 @@ IconData sheetTypeIcon(SheetType type) => switch (type) {
   SheetType.multiLine => Icons.view_headline,
   SheetType.singleLine => Icons.horizontal_rule,
   SheetType.cabinetLayout => Icons.dashboard_outlined,
+  SheetType.nailboard => Icons.hub_outlined,
   SheetType.form => Icons.table_chart_outlined,
   SheetType.billOfMaterials => Icons.list_alt,
 };
@@ -15,6 +16,7 @@ String sheetTypeHint(SheetType type) => switch (type) {
   SheetType.multiLine => l10n.circuitsWithAllWiresAndDeviceTerminals,
   SheetType.singleLine => l10n.label1pASingleLineRepresentsMultipleConductors,
   SheetType.cabinetLayout => l10n.physicalPlacementInMmAndSharedMounting,
+  SheetType.nailboard => Msg.nailboardHint.render(),
   SheetType.form => l10n.tablesAndListsFilledInManually,
   SheetType.billOfMaterials => l10n.liveBillOfMaterialsOrComponentList,
 };
@@ -34,7 +36,9 @@ class SheetTypeSelector extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final type in SheetType.values)
+        for (final type in SheetType.values.where(
+          (t) => t != SheetType.nailboard,
+        ))
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Semantics(

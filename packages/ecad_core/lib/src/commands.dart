@@ -273,6 +273,15 @@ sealed class EcadCommand {
       case 'unpairConnector':
         fields({'componentId'});
         return UnpairConnector(jsonString(map, 'componentId', max: 128));
+      case 'addHarness':
+        fields({'harness'});
+        return AddHarness(WireHarness.fromJson(map['harness']));
+      case 'updateHarness':
+        fields({'harness'});
+        return UpdateHarness(WireHarness.fromJson(map['harness']));
+      case 'deleteHarness':
+        fields({'harnessId'});
+        return DeleteHarness(jsonString(map, 'harnessId', max: 128));
       case 'addTerminalStrip':
         fields({'strip'});
         return AddTerminalStrip(TerminalStrip.fromJson(map['strip']));
@@ -1110,6 +1119,36 @@ final class UnpairConnector extends EcadCommand {
   Map<String, Object> toJson() => {
     'type': 'unpairConnector',
     'componentId': componentId,
+  };
+}
+
+final class AddHarness extends EcadCommand {
+  const AddHarness(this.harness);
+  final WireHarness harness;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'addHarness',
+    'harness': harness.toJson(),
+  };
+}
+
+final class UpdateHarness extends EcadCommand {
+  const UpdateHarness(this.harness);
+  final WireHarness harness;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'updateHarness',
+    'harness': harness.toJson(),
+  };
+}
+
+final class DeleteHarness extends EcadCommand {
+  const DeleteHarness(this.harnessId);
+  final String harnessId;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'deleteHarness',
+    'harnessId': harnessId,
   };
 }
 

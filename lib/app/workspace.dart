@@ -28,6 +28,7 @@ import '../widgets/recovery_dialog.dart';
 import '../widgets/pdf_frame_import_dialog.dart';
 import '../widgets/inventory.dart';
 import '../widgets/cable_cores.dart';
+import '../widgets/harness_editor.dart';
 import '../widgets/property_mapping.dart';
 import '../widgets/linked_blocks.dart' show reviewDrawingChanges;
 import '../widgets/findings_panel.dart';
@@ -1561,7 +1562,17 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               l10n.placeComponent,
               () => showMountPlacementDialog(context, app),
             ),
-          ] else if (report)
+          ] else if (app.sheet.harnessId case final id?)
+            _barButton(
+              Icons.hub_outlined,
+              Msg.harness.render(),
+              () => showHarnessEditor(
+                context,
+                app,
+                previous: app.project.harnessById(id),
+              ),
+            )
+          else if (report)
             _barButton(
               Icons.table_chart_outlined,
               l10n.reportProperties,
@@ -2541,6 +2552,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         FindingsStatus(app: app),
         if (workspace.activeTab != null &&
             app.sheet.type != SheetType.billOfMaterials &&
+            app.sheet.harnessId == null &&
             !(app.sheet.type == SheetType.cabinetLayout &&
                 (app.sheet.mountingView != null || app.sheet.graphics.isEmpty)))
           Flexible(

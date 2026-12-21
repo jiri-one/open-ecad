@@ -16,6 +16,7 @@ import 'package:open_ecad/l10n/language.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../packages/ecad_core/test/cable_fixture.dart';
 import '../packages/ecad_core/test/support.dart';
 import 'mirror_test.dart' show mountEditor, screenPoint;
 import 'tooltip_finder.dart';
@@ -215,6 +216,51 @@ void main() {
       await _tap(tester, find.text(l10n.close));
     }, skip: !McpHost.supported);
   }
+
+  testWidgets(
+    'a nailboard proposal shows the new sheet before a single undoable edit',
+    (tester) async {
+      final p = cableProject();
+      final h = HarnessIndex(p).select('H1', ['link']);
+      final base = p.copyWith(harnesses: [h]);
+      final app = await mountEditor(tester, base);
+      final client = await _pair(tester, app);
+      final status =
+          (await tester.runAsync(
+            () => client.call('editor_status', {}, 'Test editor'),
+          ))!;
+      final reply = await tester.runAsync(
+        () => client.call('propose_actions', {
+          'requestId': 'board',
+          'documentId': status['documentId'],
+          'sessionId': status['sessionId'],
+          'sheetId': app.activeSheetId,
+          'baseRevision': status['revision'],
+          'issuedAt': status['now'],
+          'selectedDeviceIds': <String>[],
+          'actions': [
+            {'op': 'add_nailboard', 'harnessId': h.id},
+          ],
+        }, 'Test editor'),
+      );
+      expect(reply!['status'], 'pending');
+      await tester.pumpAndSettle();
+      await _tap(tester, find.widgetWithText(FilledButton, l10n.mcpReview));
+      final drawing = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(SchematicCanvas),
+      );
+      expect(tester.widget<SchematicCanvas>(drawing).sheet.harnessId, h.id);
+      expect(app.project, same(base));
+      await _tap(tester, find.text(l10n.applyChanges));
+      expect(app.project.pages.last.harnessId, h.id);
+      app.undo();
+      await tester.pumpAndSettle();
+      expect(app.project.sameContent(base), isTrue);
+      expect(app.canUndo, isFalse);
+    },
+    skip: !McpHost.supported,
+  );
 
   testWidgets('manual work, existing proposals and replacement documents win', (
     tester,

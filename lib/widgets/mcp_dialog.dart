@@ -114,7 +114,14 @@ class _ReviewState extends State<_Review> {
   final viewport = SchematicViewportController();
   late final proposal = widget.proposal;
   late final before = _Labels(proposal.before, proposal.preview.sheetId);
-  late final after = _Labels(proposal.after, proposal.preview.sheetId);
+  late final after = _Labels(
+    proposal.after,
+    proposal.affected
+            .where((a) => a.type == 'nailboard' && a.change == 'created')
+            .firstOrNull
+            ?.id ??
+        proposal.preview.sheetId,
+  );
   late final deleted =
       proposal.affected.where((a) => a.change == 'deleted').length;
   late final wires =
@@ -364,6 +371,8 @@ class _ReviewState extends State<_Review> {
     };
     final type = switch (item.type) {
       'component' => l10n.component,
+      'harness' => Msg.harness.render(),
+      'nailboard' => Msg.nailboard.render(),
       'report' => Msg.reportTemplate.render(),
       'device' => l10n.mcpDevice,
       'terminal' => l10n.terminal,
@@ -425,6 +434,29 @@ class _Labels {
   };
 
   String describe(AffectedObject item) {
+    if (item.type == 'nailboard') {
+      final page = project.sheetById(item.id)!;
+      return '${fullPageDesignation(page)} · ${project.harnessById(page.harnessId!)!.name}';
+    }
+    if (item.type == 'harness') {
+      final h = project.harnessById(item.id)!;
+      return [
+        h.name,
+        for (final w in h.wires)
+          [w.wireId, if (w.minimumMm > 0) '≥ ${w.minimumMm} mm'].join(' '),
+        for (final b in h.branches)
+          [
+            '${b.name} · ${b.lengthMm} mm',
+            for (final part in b.parts)
+              [
+                part.kind.label.render(),
+                resolver.articles[part.articleId]!.name,
+                if (part.count > 1) '× ${part.count}',
+                if (part.wireId case final id?) id,
+              ].join(' '),
+          ].join(' · '),
+      ].join('\n');
+    }
     if (item.type == 'report') {
       return sheet.report!
           .visibleColumns(project)

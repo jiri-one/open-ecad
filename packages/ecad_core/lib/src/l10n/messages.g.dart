@@ -1875,6 +1875,69 @@ abstract final class Msg {
       CoreText._('reportProjectSummary', {'summary': summary});
   static const reportTemplateAlone = CoreText._('reportTemplateAlone');
   static const purchaseNoPrice = CoreText._('purchaseNoPrice');
+  static const harness = CoreText._('harness');
+  static const harnesses = CoreText._('harnesses');
+  static const harnessBranch = CoreText._('harnessBranch');
+  static const harnessBranches = CoreText._('harnessBranches');
+  static const harnessLength = CoreText._('harnessLength');
+  static const harnessParts = CoreText._('harnessParts');
+  static const harnessTube = CoreText._('harnessTube');
+  static const harnessBraid = CoreText._('harnessBraid');
+  static const harnessFixing = CoreText._('harnessFixing');
+  static const harnessTermination = CoreText._('harnessTermination');
+  static const harnessMin = CoreText._('harnessMin');
+  static const harnessSum = CoreText._('harnessSum');
+  static const harnessCores = CoreText._('harnessCores');
+  static const harnessWires = CoreText._('harnessWires');
+  static const harnessPins = CoreText._('harnessPins');
+  static const harnessCables = CoreText._('harnessCables');
+  static const nailboard = CoreText._('nailboard');
+  static const nailboardHint = CoreText._('nailboardHint');
+  static const addNailboard = CoreText._('addNailboard');
+  static const newHarness = CoreText._('newHarness');
+  static const harnessSelected = CoreText._('harnessSelected');
+  static const harnessHint = CoreText._('harnessHint');
+  static const harnessRemove = CoreText._('harnessRemove');
+  static const harnessRemoveBoard = CoreText._('harnessRemoveBoard');
+  static const harnessInvalidated = CoreText._('harnessInvalidated');
+  static const invalidHarness = CoreText._('invalidHarness');
+  static const invalidHarnessBranch = CoreText._('invalidHarnessBranch');
+  static const invalidHarnessPart = CoreText._('invalidHarnessPart');
+  static const harnessWireTaken = CoreText._('harnessWireTaken');
+  static CoreText staleHarnessWire(String harness, String wire) =>
+      CoreText._('staleHarnessWire', {'harness': harness, 'wire': wire});
+  static CoreText blindHarnessBranch(String harness, String branch) =>
+      CoreText._('blindHarnessBranch', {'harness': harness, 'branch': branch});
+  static CoreText shortHarnessBranch(
+    String branch,
+    String harness,
+    int actualMm,
+    int requiredMm,
+  ) => CoreText._('shortHarnessBranch', {
+    'branch': branch,
+    'harness': harness,
+    'actualMm': actualMm,
+    'requiredMm': requiredMm,
+  });
+  static const harnessReportHint = CoreText._('harnessReportHint');
+  static const harnessPartsHint = CoreText._('harnessPartsHint');
+  static const listHarnessesHelp = CoreText._('listHarnessesHelp');
+  static const listHarnessTopologyHelp = CoreText._('listHarnessTopologyHelp');
+  static const harnessEditAlone = CoreText._('harnessEditAlone');
+  static const harnessMissing = CoreText._('harnessMissing');
+  static CoreText harnessScale(String ratio) =>
+      CoreText._('harnessScale', {'ratio': ratio});
+  static CoreText nailboardOmission(String sheet, String text) =>
+      CoreText._('nailboardOmission', {'sheet': sheet, 'text': text});
+  static CoreText harnessSelectedCount(int count) =>
+      CoreText._('harnessSelectedCount', {'count': count});
+  static const harnessReleaseStale = CoreText._('harnessReleaseStale');
+  static const harnessCount = CoreText._('harnessCount');
+  static const harnessMinimumError = CoreText._('harnessMinimumError');
+  static const harnessBranchTab = CoreText._('harnessBranchTab');
+  static const harnessEmptySelection = CoreText._('harnessEmptySelection');
+  static CoreText harnessRemoveConfirm(String name) =>
+      CoreText._('harnessRemoveConfirm', {'name': name});
 }
 
 const _messages = {
@@ -2606,7 +2669,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad report projekt.ecad.json --sheet ID_listu [--csv]\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores|harnesses|harnessBranches|harnessParts> [--csv]\n  dart run ecad_core:open_ecad report projekt.ecad.json --sheet ID_listu [--csv]\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -3098,13 +3161,13 @@ const _messages = {
     'validateHelp':
         "Ověří celistvost dokumentu a propojení. Kontrola neposuzuje elektrickou bezpečnost, shodu s normami ani rozvržení tisku.",
     'describeActionsHelp':
-        "Vrátí schémata akcí asistenta editoru. Samostatnou akci zadejte jako jedinou v dávce. V akci set_cable_cores se pozice číslují od 1. Prázdné wireId uvolní žílu. Vynechané údaje se nezmění. Pro simulaci dávky bez uložení použijte preview_actions.",
+        "Vrátí schémata akcí asistenta editoru. Samostatnou akci zadejte jako jedinou v dávce. V akci set_cable_cores se pozice číslují od 1. Prázdné wireId uvolní žílu. Vynechané údaje se nezmění. Akce set_harness nahradí výběr vodičů a zachová odpovídající větve. Akce set_harness_branch nahradí příslušenství jen při zadání parts. Zakončení vyžaduje přiřazené wireId. Pro simulaci dávky bez uložení použijte preview_actions.",
     'previewActionsHelp':
         "Simuluje jednu nedělitelnou dávku akcí z describe_actions nad snímkem pro čtení. Zadejte jeho baseRevision. Při block_text_conflict je nutné samostatné rozhodnutí v editoru. Bez sheetId se použije první list. Pro práci s výběrem předejte selectedDeviceIds z daného listu. Akce validate se spouští samostatně a nemění revizi. Kroky Zpět a Znovu vyžadují historii editoru. Má-li requiresConfirmation hodnotu true, obsahuje wireNumberReview vazby, možné cíle a volby pro editor. ID jsou předběžná. Limit pro structuredContent v UTF-8 je 256 KiB a pro celou odpověď JSON-RPC včetně textové kopie 1 MiB. Změny se neukládají.",
     'editorStatusHelp':
         "Požádá o spárování a ověří potvrzení v editoru. Po připojení vrátí documentId, sessionId, revision a now (čas v milisekundách od začátku unixové epochy).",
     'proposeActionsHelp':
-        "Předloží uživateli v editoru jednu dávku ke kontrole. Akce refresh_line_view, mark_cable a set_cable_cores zadávejte jednotlivě. Změny může použít pouze uživatel. Zadejte jedinečné requestId, čas issuedAt z editor_status.now s platností dvě minuty, aktuální revizi, list a výslovný výběr. Při opakování pošlete stejný požadavek se stejným ID nebo použijte proposal_status.",
+        "Předloží uživateli v editoru jednu dávku ke kontrole. Změny svazků a akce refresh_line_view, mark_cable a set_cable_cores zadávejte jednotlivě. Změny může použít pouze uživatel. Zadejte jedinečné requestId, čas issuedAt z editor_status.now s platností dvě minuty, aktuální revizi, list a výslovný výběr. Při opakování pošlete stejný požadavek se stejným ID nebo použijte proposal_status.",
     'proposalStatusHelp':
         "Ověří výsledek dřívějšího návrhu v tomto dokumentu a relaci.",
     'documentCharacters': "Text obsahuje znak, který nelze vytisknout.",
@@ -3346,6 +3409,67 @@ const _messages = {
     'reportProjectSummary': "Celý projekt · {summary}",
     'reportTemplateAlone': "Změnu šablony výkazu zadejte samostatně.",
     'purchaseNoPrice': "Bez ceny",
+    'harness': "Svazek",
+    'harnesses': "Svazky",
+    'harnessBranch': "Větev",
+    'harnessBranches': "Větve svazků",
+    'harnessLength': "Délka větve (mm)",
+    'harnessParts': "Příslušenství svazků",
+    'harnessTube': "Trubka",
+    'harnessBraid': "Oplet",
+    'harnessFixing': "Upevnění",
+    'harnessTermination': "Zakončení",
+    'harnessMin': "Nejmenší délka vodiče (mm)",
+    'harnessSum': "Větve (mm)",
+    'harnessCores': "Žíly (mm)",
+    'harnessWires': "Samostatné vodiče (mm)",
+    'harnessPins': "Konce a piny",
+    'harnessCables': "Kabely (mm)",
+    'nailboard': "Rozvinutí svazku",
+    'nailboardHint': "Větve svazku v měřítku s konci a piny",
+    'addNailboard': "Přidat list rozvinutí",
+    'newHarness': "Nový svazek",
+    'harnessSelected': "Použít vybrané vodiče",
+    'harnessHint':
+        "Vyberte fyzické spoje. Nová větev má výchozí délku 250 mm. Pokud znáte nejmenší potřebnou délku celého vodiče, zadejte ji.",
+    'harnessRemove': "Odstranit svazek",
+    'harnessRemoveBoard': "Nejprve odstraňte list rozvinutí svazku.",
+    'harnessInvalidated': "Projekt se změnil. Otevřete svazek znovu.",
+    'invalidHarness':
+        "Zadejte jedinečné označení svazku a vyberte 1 až 256 fyzických spojů.",
+    'invalidHarnessBranch':
+        "Každému konci přiřaďte jednu větev s jedinečným označením a délkou 1 až 1 000 000 mm. Svazek může mít nejvýše 64 větví.",
+    'invalidHarnessPart':
+        "Zvolte odpovídající artikl v metrech pro ochranu nebo v kusech pro upevnění a zakončení vodičů.",
+    'harnessWireTaken': "Fyzický spoj může patřit jen do jednoho svazku.",
+    'staleHarnessWire':
+        "Ve svazku {harness} již nesouhlasí spoj {wire}. Vyberte vodič znovu.",
+    'blindHarnessBranch':
+        "Svazek {harness} má slepou větev {branch} bez připojeného vodiče.",
+    'shortHarnessBranch':
+        "Větev {branch} svazku {harness} měří {actualMm} mm. Při zachování ostatních větví vyžadují její vodiče alespoň {requiredMm} mm.",
+    'harnessReportHint':
+        "Každý kabel se ve svazku počítá jednou. Délka žil vychází z větví. Všechny délky jsou v milimetrech.",
+    'harnessPartsHint':
+        "Ochrana pokrývá délku větve. Upevnění a zakončení vodičů se počítají po kusech.",
+    'listHarnessesHelp':
+        "Vypíše svazky s oddělenými délkami kabelů, žil a vodičů v milimetrech.",
+    'listHarnessTopologyHelp':
+        "Vypíše větve ze středu, příslušenství a přiřazené spoje s piny. Lze filtrovat podle ID svazku.",
+    'harnessEditAlone': "Každou změnu svazku předložte samostatně.",
+    'harnessMissing': "Svazek neexistuje.",
+    'harnessScale': "Měřítko 1:{ratio}",
+    'nailboardOmission':
+        "Na listu rozvinutí {sheet} není volné místo pro „{text}“. Popis byl vynechán.",
+    'harnessSelectedCount': "Vybrané spoje · {count}",
+    'harnessReleaseStale': "Při uložení odebrat ztracené spoje",
+    'harnessCount': "Počet spojů",
+    'harnessMinimumError':
+        "Jako nejmenší délku vodiče zadejte celé číslo od 0 do 1 000 000 mm.",
+    'harnessBranchTab': "Větve a příslušenství",
+    'harnessEmptySelection': "Na kartě Vodiče vyberte alespoň jeden vodič.",
+    'harnessRemoveConfirm':
+        "Odstranit svazek {name} i jeho příslušenství z kusovníku? Vodiče a kabely v projektu zůstanou.",
   },
   'en': {
     'invalidWireLookup':
@@ -4081,7 +4205,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad report project.ecad.json --sheet sheetId [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores|harnesses|harnessBranches|harnessParts> [--csv]\n  dart run ecad_core:open_ecad report project.ecad.json --sheet sheetId [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",
@@ -4571,13 +4695,13 @@ const _messages = {
     'validateHelp':
         "Check document integrity and connectivity. Electrical safety, compliance and print layout are outside this check.",
     'describeActionsHelp':
-        "Read the editor assistant’s action schemas. Supply standalone actions alone. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. Use preview_actions to simulate a batch without saving.",
+        "Read the editor assistant’s action schemas. Supply standalone actions alone. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. set_harness replaces the wire selection and keeps matching branches. set_harness_branch replaces parts only when supplied. A termination needs the assigned wireId. Use preview_actions to simulate a batch without saving.",
     'previewActionsHelp':
         "Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. When requiresConfirmation is true, wireNumberReview lists bindings, possible targets and choices for the editor. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.",
     'editorStatusHelp':
         "Request pairing and check editor confirmation. Once connected, read documentId, sessionId, revision and now (Unix milliseconds).",
     'proposeActionsHelp':
-        "Submit one batch for user review in the editor. Submit refresh_line_view, mark_cable and set_cable_cores individually. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
+        "Submit one batch for user review in the editor. Submit each harness change, refresh_line_view, mark_cable or set_cable_cores individually. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
     'proposalStatusHelp':
         "Check the outcome of an earlier proposal in this document and session.",
     'documentCharacters':
@@ -4825,6 +4949,67 @@ const _messages = {
     'reportProjectSummary': "Entire project · {summary}",
     'reportTemplateAlone': "Submit the report template change separately.",
     'purchaseNoPrice': "No price",
+    'harness': "Harness",
+    'harnesses': "Harnesses",
+    'harnessBranch': "Branch",
+    'harnessBranches': "Harness branches",
+    'harnessLength': "Branch length (mm)",
+    'harnessParts': "Harness accessories",
+    'harnessTube': "Conduit",
+    'harnessBraid': "Sleeving",
+    'harnessFixing': "Fastening",
+    'harnessTermination': "End treatment",
+    'harnessMin': "Minimum wire length (mm)",
+    'harnessSum': "Branches (mm)",
+    'harnessCores': "Cores (mm)",
+    'harnessWires': "Individual wires (mm)",
+    'harnessPins': "Ends and pins",
+    'harnessCables': "Cables (mm)",
+    'nailboard': "Harness nailboard",
+    'nailboardHint': "Scaled harness branches with ends and pins",
+    'addNailboard': "Add nailboard sheet",
+    'newHarness': "New harness",
+    'harnessSelected': "Use selected wires",
+    'harnessHint':
+        "Select physical connections. Each new branch starts at 250 mm. Set the required minimum for the entire wire if known.",
+    'harnessRemove': "Remove harness",
+    'harnessRemoveBoard': "Remove the nailboard sheet first.",
+    'harnessInvalidated': "The project changed. Reopen the harness.",
+    'invalidHarness':
+        "Use a unique harness name and select 1 to 256 physical connections.",
+    'invalidHarnessBranch':
+        "Give each end one uniquely named branch with a length of 1 to 1,000,000 mm. A harness can have up to 64 branches.",
+    'invalidHarnessPart':
+        "Select a matching article in metres for protection or in pieces for fastenings and wire ends.",
+    'harnessWireTaken': "A physical connection can belong to only one harness.",
+    'staleHarnessWire':
+        "Harness {harness} has lost connection {wire}. Select the wire again.",
+    'blindHarnessBranch':
+        "Harness {harness} has a blind branch {branch} with no connected wire.",
+    'shortHarnessBranch':
+        "Branch {branch} of harness {harness} measures {actualMm} mm. Its wires require at least {requiredMm} mm with the other branches unchanged.",
+    'harnessReportHint':
+        "Cables are counted once per harness. Core lengths follow the branches. All lengths are in millimetres.",
+    'harnessPartsHint':
+        "Protection covers the branch length. Fastenings and wire ends are counted in pieces.",
+    'listHarnessesHelp':
+        "List harnesses with separate cable, core and wire lengths in millimetres.",
+    'listHarnessTopologyHelp':
+        "List branches from the centre, their accessories, and assigned connections with pins. Filter by harnessId.",
+    'harnessEditAlone': "Submit one harness change at a time.",
+    'harnessMissing': "The harness does not exist.",
+    'harnessScale': "Scale 1:{ratio}",
+    'nailboardOmission':
+        "Nailboard {sheet} has no clear space for “{text}”. The label was omitted.",
+    'harnessSelectedCount': "Selected connections · {count}",
+    'harnessReleaseStale': "Remove lost connections when saving",
+    'harnessCount': "Connections",
+    'harnessMinimumError':
+        "Enter a whole number from 0 to 1,000,000 mm for the minimum wire length.",
+    'harnessBranchTab': "Branches and accessories",
+    'harnessEmptySelection': "Select at least one wire in the Wires tab.",
+    'harnessRemoveConfirm':
+        "Remove harness {name} and its accessories from the bill of materials? The wires and cables will stay in the project.",
   },
 };
 const _symbols = {

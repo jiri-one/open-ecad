@@ -22,6 +22,8 @@ export 'src/block_transform.dart';
 export 'src/linked_blocks.dart' hide blockUpdateBatches;
 export 'src/l10n/messages.dart';
 export 'src/cable_assignments.dart';
+export 'src/harness.dart';
+export 'src/nailboard.dart';
 export 'src/commands.dart';
 export 'src/component_edits.dart' show ComponentRemoval;
 export 'src/function_placement.dart';

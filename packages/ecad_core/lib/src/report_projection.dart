@@ -66,11 +66,23 @@ final class _Amount {
       if (group) return Msg.purchaseNoPrice.render(language);
       return '${Msg.purchaseUnpriced.render(language)} · $known';
     }
+    const lengths = {
+      ReportField.branchLength,
+      ReportField.sumBranches,
+      ReportField.cableMm,
+      ReportField.coreMm,
+      ReportField.wireMm,
+    };
     final suffix =
         unit.currency ??
-        (quantity == QuantityUnit.piece ? Msg.pcs.render(language) : 'm');
+        (quantity == QuantityUnit.piece
+            ? Msg.pcs.render(language)
+            : lengths.contains(field)
+            ? 'mm'
+            : 'm');
     final value = switch (quantity) {
       QuantityUnit.piece => '$known',
+      QuantityUnit.metre when lengths.contains(field) => '$known',
       QuantityUnit.metre => Quantity.formatBaseUnits(
         QuantityUnit.metre,
         known.toInt(),

@@ -11,6 +11,7 @@ import 'autoconnect.dart';
 import 'bom.dart';
 import 'catalog.dart';
 import 'cable_assignments.dart';
+import 'harness.dart';
 import 'graphics.dart';
 import 'device_numbering.dart';
 import 'engine.dart';
@@ -242,6 +243,16 @@ class ProjectReadTools {
       }
     }
     _checkIds(args);
+    if (name == 'list_harnesses' || name == 'list_harness_topology') {
+      if (args['harnessId'] case final String id
+          when project.harnessById(id) == null)
+        throw const EcadException(Msg.harnessMissing, code: 'missing_harness');
+      if (project.harnesses.isNotEmpty) {
+        for (final _ in HarnessIndex(project).prepare()) {
+          yield null;
+        }
+      }
+    }
     if (name == 'list_report_rows') {
       final steps =
           sheet == null
@@ -484,6 +495,7 @@ class ProjectReadTools {
             'id': s.id,
             'name': s.name,
             'number': s.number,
+            if (s.harnessId != null) 'harnessId': s.harnessId,
             if (s.lineSourceId != null) 'lineSourceId': s.lineSourceId,
             'designation': fullPageDesignation(s),
             'type': s.type.name,
@@ -562,6 +574,12 @@ class ProjectReadTools {
         rows = _linkReport.bridges(stripId: args['stripId'] as String?);
       case 'list_connector_pins':
         rows = _linkReport.pins(componentId: componentId);
+      case 'list_harnesses':
+      case 'list_harness_topology':
+        rows = HarnessIndex(project).read(
+          topologyRows: tool.name == 'list_harness_topology',
+          harnessId: args['harnessId'] as String?,
+        );
       case 'list_terminal_strips':
         rows = _strips.layouts.map((s) => s.summary);
       case 'list_terminal_levels':

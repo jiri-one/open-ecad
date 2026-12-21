@@ -371,6 +371,10 @@ bool _largeProject(EcadProject project, [_ProjectEstimate? total]) {
     estimate.json(pair.toJson());
     if (estimate.large) return true;
   }
+  for (final h in project.harnesses) {
+    estimate.json(h.toJson());
+    if (estimate.large) return true;
+  }
   for (final strip in project.terminalStrips) {
     estimate.json(strip.toJson());
     if (estimate.large) return true;
@@ -403,6 +407,7 @@ bool _largeProject(EcadProject project, [_ProjectEstimate? total]) {
       page.structure.toJson(),
       page.frame.toJson(),
       page.documentFields,
+      page.harnessId,
       page.mountingView?.toJson(),
       page.report?.toJson(),
     ]);

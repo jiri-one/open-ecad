@@ -37,6 +37,8 @@ const _reads = <String, Json>{
   'list_findings': {},
   'list_terminal_bridges': {},
   'list_connector_pins': {},
+  'list_harnesses': {},
+  'list_harness_topology': {},
   'list_terminal_strips': {},
   'list_terminal_levels': {},
   'list_report_rows': {'kind': 'wiring'},
@@ -1397,6 +1399,8 @@ void main() {
           rows,
           const {
                 'list_properties',
+                'list_harnesses',
+                'list_harness_topology',
                 'list_terminal_strips',
                 'list_terminal_levels',
                 'list_terminal_bridges',

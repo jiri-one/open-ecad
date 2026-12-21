@@ -42,6 +42,30 @@ class _Command {
 class PrintDrawing {
   final _commands = <_Command>[];
   final _omitted = <_Key>{};
+  Nailboard? _board;
+  double _boardMinimum = 0;
+
+  void paintNailboard(Canvas canvas, Color ink) {
+    final board = _board;
+    if (board == null) return;
+    Offset point(Vec2 p) => Offset(p.x, p.y);
+    final pen = Paint()..color = ink;
+    for (final l in board.lines) {
+      canvas.drawLine(
+        point(l.start),
+        point(l.end),
+        pen..strokeWidth = math.max(l.width, _boardMinimum),
+      );
+    }
+    for (final pin in board.pins) {
+      canvas.drawCircle(point(pin), Nailboard.pinRadius, pen);
+    }
+    for (final t in board.texts) {
+      if (!_omitted.contains((t.id, 'nailboard'))) {
+        vectors.paintPrintedRun(canvas, t.run, point(t.baseline), ink);
+      }
+    }
+  }
 
   void _add(
     String svg, {

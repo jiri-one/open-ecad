@@ -589,7 +589,8 @@ keys from `availableFields`. An empty `template` object restores the defaults.
 
 Open the properties of a BOM sheet and select **Wiring**, **Terminals**,
 **Connection points**, **Potentials**, **Labels**, **Mounting materials**,
-**Cable list** or **Cable core schedule**.
+**Cable list**, **Cable core schedule**, **Harnesses**, **Harness branches**
+or **Harness accessories**.
 The wiring list uses the same paths and order as the wire number preview.
 The terminal report lists each level in strip order, followed by connector
 pins. Connection points include installed terminals without a symbol and
@@ -620,7 +621,8 @@ Read list_report_rows {"kind":"wiring","limit":20}
 ```
 
 Both accept `wiring`, `terminals`, `connectionPoints`, `potentials`, `labels`,
-`mountingMaterials`, `cables` and `cableCores`. Each row includes a source key,
+`mountingMaterials`, `cables`, `cableCores`, `harnesses`, `harnessBranches` and
+`harnessParts`. Each row includes a source key,
 component IDs and cells in column order. The project sets the report language.
 For a long row, keep the same `offset` and pass `nextPartOffset` as `partOffset`.
 Append the IDs and concatenate each column until the response omits
@@ -696,6 +698,29 @@ schedule template, group rows by cable and enable a page break per group.
 
 The assistant can preview `set_cable_cores` to edit the table or `mark_cable`
 to use a line returned by `get_sheet`. Submit each action on its own.
+
+## Harnesses
+
+Select wires on the schematic and choose **New harness** in **Devices**.
+You can add connections from other sheets in the list. Each physical
+connection can belong to one harness. Optionally enter the minimum length
+between the two pins in millimetres.
+
+In **Branches and accessories**, set each branch name and length from the
+centre to the device. A wire follows two branches. For example, branches
+of 400 and 250 mm give a wire length of 650 mm. The report lists core
+lengths separately from the whole cable length. The bill of materials
+includes conduit or sleeving by length, fastenings by quantity and end
+treatments for the selected pins.
+
+Choose **Add nailboard sheet** to fit the drawing to the sheet. Run the
+project check after rewiring. Remove any lost connections in the harness
+and select their replacements. Delete the nailboard before removing a harness.
+
+Use `list_harnesses` for the MCP overview and `list_harness_topology` for
+branches, pins and accessories. Preview each change separately. Use
+`set_harness` to replace the wire selection, `set_harness_branch` to edit
+a branch, `add_nailboard` to add a sheet and `delete_harness` to remove a harness.
 
 ## Cabinet layout
 

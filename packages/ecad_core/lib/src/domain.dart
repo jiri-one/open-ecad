@@ -132,7 +132,12 @@ enum BomReportKind {
   labels,
   mountingMaterials,
   cables,
-  cableCores;
+  cableCores,
+  harnesses,
+  harnessBranches,
+  harnessParts;
+
+  static const harnessReports = {harnesses, harnessBranches, harnessParts};
 
   static const wiringReports = [
     wiring,
@@ -143,6 +148,7 @@ enum BomReportKind {
     mountingMaterials,
     cables,
     cableCores,
+    ...harnessReports,
   ];
 
   static BomReportKind parseWiringReport(Object? value) {

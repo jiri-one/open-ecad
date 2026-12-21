@@ -64,7 +64,16 @@ enum ReportField {
   cableLength(Msg.cableLengthM),
   glandFrom(Msg.cableGlandFrom),
   glandTo(Msg.cableGlandTo),
-  shield(Msg.cableShield);
+  shield(Msg.cableShield),
+  harness(Msg.harness),
+  harnessCount(Msg.harnessCount),
+  branch(Msg.harnessBranch),
+  pins(Msg.harnessPins),
+  branchLength(Msg.harnessLength),
+  sumBranches(Msg.harnessSum),
+  cableMm(Msg.harnessCables),
+  coreMm(Msg.harnessCores),
+  wireMm(Msg.harnessWires);
 
   const ReportField(this.labelText);
   final CoreText labelText;
@@ -260,6 +269,32 @@ extension ReportColumns on BomTableSpec {
       [for (final field in defaultFields(project)) ReportColumn(field)];
 
   Map<ReportField, int> get availableFields => switch (kind) {
+    BomReportKind.harnesses => const {
+      ReportField.harness: 18,
+      ReportField.harnessCount: 8,
+      ReportField.sumBranches: 15,
+      ReportField.wireMm: 18,
+      ReportField.coreMm: 14,
+      ReportField.cableMm: 13,
+      ReportField.status: 14,
+    },
+    BomReportKind.harnessBranches => const {
+      ReportField.harness: 15,
+      ReportField.branch: 13,
+      ReportField.branchLength: 15,
+      ReportField.pins: 29,
+      ReportField.core: 15,
+      ReportField.status: 13,
+    },
+    BomReportKind.harnessParts => const {
+      ReportField.harness: 15,
+      ReportField.branch: 11,
+      ReportField.type: 16,
+      ReportField.point: 16,
+      ReportField.article: 26,
+      ReportField.quantity: 9,
+      ReportField.unit: 7,
+    },
     BomReportKind.cables => const {
       ReportField.cable: 14,
       ReportField.cableType: 15,

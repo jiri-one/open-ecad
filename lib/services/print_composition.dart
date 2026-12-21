@@ -80,6 +80,11 @@ class _PrintComposer {
       );
     }
     drawing._add('</g>');
+    if (sheet.harnessId != null) {
+      yield* HarnessIndex(resolver.project).prepare();
+      yield* _nailboard(page.printed.nailboard!);
+      return;
+    }
     if (page.report case final report?) {
       yield* _report(report);
       return;
@@ -271,6 +276,60 @@ class _PrintComposer {
             ..._circle(id, _at(p[i]), 0, width),
       ],
     );
+  }
+
+  Iterable<void> _nailboard(Nailboard board) sync* {
+    drawing._board = board;
+    drawing._boardMinimum = page.minimumWidthMm;
+    drawing._add(
+      '<g data-nailboard="${_xml(sheet.harnessId!)}" fill="$_ink" xml:space="preserve">',
+    );
+    for (final line in board.lines) {
+      final a = _at(line.start), b = _at(line.end);
+      final width = math.max(line.width, page.minimumWidthMm);
+      final kind = line == board.rule ? 'rule' : 'branch';
+      drawing._add(
+        '<path data-$kind="${_xml(line.id)}" d="M${_n(a.dx)} ${_n(a.dy)} L${_n(b.dx)} ${_n(b.dy)}" fill="none" stroke="$_ink" stroke-width="${_n(width)}"/>',
+        ink: [
+          _stroke(
+            line.id,
+            _paper.at(a),
+            _paper.at(b),
+            width / _transform.mmPerUnit,
+          ),
+        ],
+      );
+      yield null;
+    }
+    for (final p in board.pins) {
+      drawing._add(
+        '<circle cx="${_n(p.x)}" cy="${_n(p.y)}" r="${_n(Nailboard.pinRadius)}" fill="$_ink"/>',
+        ink: _circle(
+          sheet.id,
+          _paper.at(_at(p)),
+          Nailboard.pinRadius / _transform.mmPerUnit,
+          0,
+          fill: true,
+          darkFill: true,
+        ),
+      );
+      yield null;
+    }
+    for (final t in board.texts) {
+      _row(
+        (t.id, 'nailboard'),
+        t.run.source,
+        t.run.size,
+        t.baseline.x,
+        t.baseline.y,
+        place: _paper,
+        bold: t.run.bold,
+        run: t.run,
+        fixed: true,
+      );
+      yield null;
+    }
+    drawing._add('</g>');
   }
 
   Iterable<void> _report(ReportPage report) sync* {

@@ -11,6 +11,7 @@ import 'cable_assignments.dart';
 import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
+import 'harness.dart';
 import 'function_placement.dart';
 import 'line_wiring.dart';
 import 'model.dart';
@@ -159,6 +160,7 @@ Iterable<void> prepareProjectValidation(EcadProject project) sync* {
   if (!check.diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
     _validated[project] ??= List.unmodifiable(check.diagnostics);
     yield* check.connectivityWarnings();
+    yield* check.harnessWarnings();
     for (final sheet in project.pages) {
       for (final warning in pdfGlyphWarnings(check.resolver, sheet)) {
         if (warning != null) check.diagnostics.add(warning);
@@ -607,6 +609,7 @@ class _Validation {
         );
     }
     yield* validateMounting();
+    yield* _validateHarnesses();
     final numbers = <String>{};
     final pageLabels = <String>{};
     var segments = 0;
@@ -687,6 +690,21 @@ class _Validation {
         add(e.code, e.text);
       }
     }
+    if (!beforePlacement &&
+        project.harnesses.isNotEmpty &&
+        !diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
+      final index = HarnessIndex(project);
+      yield* index.assignments.wires.prepare();
+      final paths = <WireNumberTarget>{};
+      for (final h in project.harnesses) {
+        for (final w in h.wires) {
+          if (index.resolve(w) case final target? when !paths.add(target)) {
+            add(harnessWireTaken.code, harnessWireTaken.text);
+          }
+        }
+        yield null;
+      }
+    }
     validateBlockWiring(project.pages);
     if (project.wireNumbers != null &&
         !diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
@@ -759,6 +777,100 @@ class _Validation {
         articleId: a.id,
         warning: true,
       );
+    }
+  }
+
+  Iterable<void> _validateHarnesses() sync* {
+    if (project.harnesses.isEmpty) return;
+    final names = <String>{}, used = <String>{};
+    if (project.harnesses.length > ProjectLimits.maxComponents)
+      add('limit_exceeded', Msg.invalidHarness);
+    for (final h in project.harnesses) {
+      yield null;
+      for (final key in h.ids) {
+        id(key);
+      }
+      final branches = <String>{};
+      final ends = <String, Set<String>>{};
+      final labels = <String>{};
+      if (!CableAssignments.validName(h.name, names) ||
+          h.wires.isEmpty ||
+          h.wires.length > WireHarness.maxWires ||
+          h.branches.length > WireHarness.maxBranches)
+        add('invalid_harness', Msg.invalidHarness);
+      for (final w in h.wires) {
+        if (!used.add(w.wireId))
+          add(harnessWireTaken.code, harnessWireTaken.text);
+        if (!Wire.validLabel(w.wireId, 1024) ||
+            w.connection.from.ownerId == w.connection.to.ownerId ||
+            w.minimumMm < 0 ||
+            w.minimumMm > WireHarness.maxLengthMm)
+          add('invalid_harness', Msg.invalidHarness);
+        for (final ref in w.ends) {
+          (ends[ref.ownerId] ??= {}).add(w.wireId);
+        }
+      }
+      for (final b in h.branches) {
+        yield null;
+        if (!branches.add(b.ownerId) ||
+            !ProjectLimits.identifier.hasMatch(b.ownerId) ||
+            !CableAssignments.validName(b.name, labels) ||
+            b.lengthMm < 1 ||
+            b.lengthMm > WireHarness.maxLengthMm) {
+          add('invalid_harness_branch', Msg.invalidHarnessBranch);
+        }
+        final kinds = <(HarnessPartKind, String?)>{};
+        for (final part in b.parts) {
+          final wire = part.wireId;
+          if (!kinds.add((part.kind, wire)) ||
+              resolver.articles[part.articleId]?.unit != part.kind.unit ||
+              (part.kind == HarnessPartKind.termination
+                  ? wire == null || ends[b.ownerId]?.contains(wire) != true
+                  : wire != null) ||
+              part.count < 1 ||
+              part.count > 10000 ||
+              part.kind != HarnessPartKind.fixing && part.count != 1) {
+            add('invalid_harness_part', Msg.invalidHarnessPart);
+          }
+        }
+      }
+      if (!branches.containsAll(ends.keys))
+        add('invalid_harness_branch', Msg.invalidHarnessBranch);
+    }
+  }
+
+  Iterable<void> harnessWarnings() sync* {
+    if (project.harnesses.isEmpty) return;
+    final index = HarnessIndex(project);
+    yield* index.prepare();
+    for (final h in project.harnesses) {
+      final view = index.topology(h);
+      for (final wire in view.stale) {
+        diagnostics.add(
+          Diagnostic(
+            severity: DiagnosticSeverity.warning,
+            code: 'stale_harness_wire',
+            text: Msg.staleHarnessWire(h.name, wire.wireId),
+            sourceKey: '${h.id}/${wire.wireId}',
+            orderKey: wire.wireId,
+          ),
+        );
+        yield null;
+      }
+      for (final branch in h.branches) {
+        if (view.problem(branch) case final problem?) {
+          diagnostics.add(
+            Diagnostic(
+              severity: DiagnosticSeverity.warning,
+              code: problem.code,
+              text: problem.text,
+              sourceKey: branch.id,
+              orderKey: branch.id,
+            ),
+          );
+        }
+        yield null;
+      }
     }
   }
 
@@ -1398,6 +1510,10 @@ class _Validation {
                 s.devices.isNotEmpty ||
                 s.wires.isNotEmpty ||
                 s.continuations.isNotEmpty)) ||
+        (s.type == SheetType.nailboard && s.graphics.isNotEmpty) ||
+        (s.harnessId != null &&
+            (s.type != SheetType.nailboard ||
+                project.harnessById(s.harnessId!) == null)) ||
         (s.mountingView != null && s.type != SheetType.cabinetLayout) ||
         (s.report != null && s.type != SheetType.billOfMaterials) ||
         (s.type == SheetType.billOfMaterials &&

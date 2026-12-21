@@ -6,6 +6,7 @@ import 'article_details.dart';
 import 'article_search.dart';
 import 'cable_fields.dart';
 import 'cable_cores.dart';
+import 'harness_editor.dart';
 export 'article_details.dart' show assignArticle, replaceArticle;
 import 'device_numbering.dart';
 import 'component_operations.dart';
@@ -153,6 +154,32 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   label: Text(l10n.newCable),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: OutlinedButton.icon(
+                  onPressed:
+                      app.showingProposal || app.readOnly
+                          ? null
+                          : () => showHarnessEditor(context, app),
+                  icon: const Icon(Icons.hub_outlined, size: 16),
+                  label: Text(Msg.newHarness.render()),
+                ),
+              ),
+              for (final h in app.project.harnesses)
+                if (matches(h.name))
+                  ListTile(
+                    key: ValueKey(('harness', h.id)),
+                    leading: const Icon(Icons.hub_outlined),
+                    title: Text(h.name),
+                    subtitle: Text(
+                      Msg.harnessSelectedCount(h.wires.length).render(),
+                    ),
+                    onTap:
+                        app.showingProposal || app.readOnly
+                            ? null
+                            : () =>
+                                showHarnessEditor(context, app, previous: h),
+                  ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(
