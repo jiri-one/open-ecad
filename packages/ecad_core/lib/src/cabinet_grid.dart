@@ -32,6 +32,7 @@ final class _Surface {
     for (final b in layout.busbars) b.envelope,
   ];
   final exits = <Vec2>{};
+  final blockedPins = <_Pin>{};
   final _pins = <WiringPointId, _Pin>{};
 
   _Pin pin(MountingPlacement p, WiringPointId point) =>
@@ -85,15 +86,20 @@ final class _Surface {
     if (!map.available) return;
     for (final pin in [from, to]) {
       final a = pin.point, b = pin.exit;
-      if (!map.contains(b)) return;
+      if (!map.contains(b)) {
+        blockedPins.add(pin);
+        return;
+      }
       if (a == b) continue;
       for (final (i, box) in obstacles.indexed) {
         if (i % 128 == 127) yield null;
         if (math.max(a.x, b.x) > box.x + mountingTolerance &&
             math.min(a.x, b.x) < box.x + box.width - mountingTolerance &&
             math.max(a.y, b.y) > box.y + mountingTolerance &&
-            math.min(a.y, b.y) < box.y + box.height - mountingTolerance)
+            math.min(a.y, b.y) < box.y + box.height - mountingTolerance) {
+          blockedPins.add(pin);
           return;
+        }
       }
     }
     for (final path in map.trace(from.exit, to.exit)) {

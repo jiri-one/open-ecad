@@ -128,6 +128,88 @@ void main() {
     },
   );
 
+  test('a blocked or absent end identifies that exact terminal', () {
+    final p = routedPanel(withDuct: false);
+    final l = p.mountingLayouts.single;
+    for (final second in [false, true]) {
+      final item = second ? l.placements.last : l.placements.first;
+      for (final layout in [
+        l.copyWith(placements: l.placements.where((v) => v != item).toList()),
+        l.copyWith(
+          placements: [
+            for (final v in l.placements)
+              if (v == item)
+                v.copyWith(centerMm: Vec2(v.centerMm.x, 15))
+              else
+                v,
+          ],
+        ),
+      ]) {
+        final next = p.copyWith(mountingLayouts: [layout]);
+        final issue = CabinetRouting(next).diagnostics.single;
+        expect(issue.componentId, item.componentId);
+        expect(issue.position, isNotNull);
+        expect(issue.portLabel, isNotEmpty);
+      }
+    }
+  });
+
+  test('duct stock and geometry are checked before a mounting edit', () {
+    final p = routedPanel();
+    final engine = ProjectEngine(p);
+    for (final (code, changes) in <(String, Map<String, Object>)>[
+      ('invalid_duct_material', {'materialComponentId': 'box'}),
+      ('invalid_duct', {'limitPercent': 101}),
+      ('duct_outside_surface', {'lengthMm': 500}),
+      ('duct_collision', {'startMm': const Vec2(30, 120).toJson()}),
+    ]) {
+      final d = CableDuct.fromJson({...feedDuct.toJson(), ...changes});
+      expect(
+        () => engine.execute([
+          UpdateMountingLayout(p.mountingLayouts.single.copyWith(ducts: [d])),
+        ], expectedRevision: p.revision),
+        _fails(code),
+      );
+      expect(engine.project, same(p));
+    }
+    final resized = p.copyWith(
+      articles: [
+        for (final a in p.articles)
+          if (a.id == 'profile') a.copyWith(ductAreaMm2: 8) else a,
+      ],
+    );
+    expect(resized.sameContent(p), isFalse);
+    expect(CabinetRouting(resized).fills['feed']!.percent, 31.25);
+  });
+
+  test(
+    'a locked wiring report protects reserve even when ink on the panel is unchanged',
+    () {
+      final p = routedPanel(locked: true);
+      final cmd = UpdateMountingLayout(
+        p.mountingLayouts.single.copyWith(
+          wiring: const CabinetWiring(reserveMm: 10),
+        ),
+      );
+      final free = ProjectEngine(p)
+        ..execute([cmd], expectedRevision: p.revision);
+      expect(CabinetRouting(free.project).routes['link']!.lengthMm, 300);
+      final report = Sheet(
+        id: 'table',
+        name: 'Wiring',
+        number: '3',
+        type: SheetType.billOfMaterials,
+        report: const BomTableSpec(kind: BomReportKind.wiring),
+        locked: true,
+      );
+      final locked = ProjectEngine(p.copyWith(pages: [...p.pages, report]));
+      expect(
+        () => locked.execute([cmd], expectedRevision: p.revision),
+        _fails('locked_sheet'),
+      );
+    },
+  );
+
   test('perpendicular ducts meet through the wall and turn at the axes', () {
     final p = routedPanel();
     final l = p.mountingLayouts.single;

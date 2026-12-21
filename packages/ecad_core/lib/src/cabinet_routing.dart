@@ -20,7 +20,7 @@ final class CabinetLeg {
   final String layoutId;
   final List<Vec2> points;
   final Set<String> ductIds;
-  late final double lengthMm = polylineMm(points);
+  late final double lengthMm = _polylineMm(points);
   Map<String, Object> toJson() => {
     'layoutId': layoutId,
     'pointsMm': [for (final p in points) p.toJson()],
@@ -29,7 +29,7 @@ final class CabinetLeg {
   };
 }
 
-double polylineMm(List<Vec2> points) {
+double _polylineMm(List<Vec2> points) {
   var distance = 0.0;
   for (var i = 1; i < points.length; i++) {
     distance += points[i - 1].distanceTo(points[i]);
@@ -272,7 +272,11 @@ final class _RoutingBuild {
           yield* s.route(job.start, job.end);
           final path = s.paths[(job.start, job.end)];
           if (path == null) {
-            _failure(job.terminal, s, Msg.routeBlocked);
+            final terminal =
+                jobs.length == 1 && s.blockedPins.contains(job.end)
+                    ? row.ends.last
+                    : job.terminal;
+            _failure(terminal, s, Msg.routeBlocked);
             break;
           }
           legs.add(CabinetLeg._(s.layout.id, path));

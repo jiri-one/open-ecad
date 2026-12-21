@@ -457,11 +457,11 @@ void main() {
               ..execute([const SetWireNumberVisibility(false)]);
         final p = engine.project;
         final wiring = buildWiringTable(p, BomReportKind.wiring);
-        expect(wiring.columns.skip(8), [
+        expect(wiring.columns.skip(8).take(2), [
           Msg.reportWireNumber.render(language),
           Msg.reportWireNumberKind.render(language),
         ]);
-        expect(wiring.rows.map((r) => r.cells.skip(8).toList()), [
+        expect(wiring.rows.map((r) => r.cells.skip(8).take(2).toList()), [
           ['TW09', Msg.reportNumberFixed.render(language)],
           ['K1', Msg.reportNumberAssigned.render(language)],
         ]);
@@ -478,7 +478,7 @@ void main() {
         }
         expect(
           buildWiringTable(original, BomReportKind.wiring).columns,
-          hasLength(8),
+          hasLength(9),
         );
       },
     );

@@ -13,7 +13,7 @@ import 'drawing_cursor.dart';
 import 'middle_button_double_click.dart';
 import 'sheet_viewport.dart';
 import 'canvas_hover_overlay.dart';
-import 'schematic_canvas.dart' show CanvasMode;
+import 'schematic_canvas.dart' show CanvasMode, CanvasPalette;
 import '../services/device_hover_info.dart';
 import '../services/drawing_cursor_settings.dart';
 import '../services/mounting_annotations.dart';
@@ -109,6 +109,37 @@ class _MountingCanvasState extends State<MountingCanvas> {
   var transformation = SheetViewportController();
   final images = DrawingImageCache();
   EcadProject? diagnosticSnapshot;
+  Sheet? _preparedSheet;
+  bool _preparing = false;
+  Future<void> _prepare(EcadProject project, Sheet sheet) async {
+    _preparedSheet = sheet;
+    _preparing = true;
+    final timer = Stopwatch()..start();
+    var paused = false;
+    Iterable<void> work() sync* {
+      yield* prepareProjectValidation(project);
+      if (sheet.mountingView != null) {
+        for (final _ in CabinetGuides.prepare(_resolver!, sheet)) {
+          yield null;
+        }
+      }
+    }
+
+    for (final _ in work()) {
+      if (timer.elapsedMilliseconds < 6) continue;
+      paused = true;
+      await Future<void>.delayed(Duration.zero);
+      if (!mounted ||
+          !identical(widget.app.project, project) ||
+          !identical(widget.app.sheet, sheet))
+        return;
+      timer.reset();
+    }
+    diagnostics = validateProject(project);
+    _preparing = false;
+    if (paused) setState(() {});
+  }
+
   List<Diagnostic> diagnostics = [];
   DocumentPage? _warningPage;
   late Iterable<String> _messages;
@@ -462,8 +493,10 @@ class _MountingCanvasState extends State<MountingCanvas> {
       moving = null;
       _resolver = ProjectResolver(app.project);
       _clearHover();
-      diagnostics = validateProject(app.project);
+      _preparedSheet = null;
     }
+    if (!identical(_preparedSheet, app.sheet)) _prepare(app.project, app.sheet);
+    if (_preparing) return const Center(child: CircularProgressIndicator());
     final hoverContext = (
       app,
       app.documentSessionId,
@@ -776,12 +809,9 @@ class _MountingCanvasState extends State<MountingCanvas> {
                                         app,
                                         scale,
                                         guides,
-                                        _annotations,
                                         images,
                                         _hoveredLink,
-                                        layoutDocument(
-                                          app.project,
-                                        ).firstPageFor(sheet.id).frame,
+                                        documentPage.frame,
                                       ),
                                     ),
                                   ),
@@ -808,7 +838,6 @@ class _MountingPainter extends CustomPainter {
     this.app,
     this.scale,
     this.guides,
-    this.annotations,
     this.images,
     this.activeLink,
     this.frame,
@@ -819,7 +848,6 @@ class _MountingPainter extends CustomPainter {
   final EditorController app;
   final double scale;
   final CabinetGuides? guides;
-  final List<MountingAnnotation> annotations;
   MountingLayout? get layout => guides?.layout;
   void text(Canvas canvas, String text, Offset at, {double size = 11}) {
     final p = TextPainter(
@@ -873,83 +901,17 @@ class _MountingPainter extends CustomPainter {
       visual.dispose();
     }
     if (view == null || layout == null || guides == null) return;
-    final t = MountingTransform(sheet, view), u = t.unitsPerMm;
-    Offset point(Vec2 mm) {
-      final p = t.toSheet(mm);
-      return Offset(p.x, p.y);
-    }
-
-    final vp = view.viewport;
-    canvas.save();
-    canvas.clipRect(guides.printWindow);
-    final corner = t.surfaceOrigin(layout);
-    final origin = Offset(corner.x, corner.y);
-    canvas.drawRect(
-      Rect.fromLTWH(
-        origin.dx,
-        origin.dy,
-        layout.widthMm * u,
-        layout.heightMm * u,
-      ),
-      Paint()
-        ..color = palette.muted
-        ..style = PaintingStyle.stroke,
-    );
-    if (app.showGrid && !view.projection.holesOnly) {
-      final first = (view.originMm.x / 50).ceil() * 50.0;
-      final last = view.originMm.x + vp.width / u;
-      for (
-        var x = first < 0 ? 0.0 : first;
-        x <= layout.widthMm && x <= last;
-        x += 50
-      ) {
-        canvas.drawLine(
-          point(Vec2(x, 0)),
-          point(Vec2(x, layout.heightMm)),
-          Paint()..color = palette.grid,
-        );
-      }
-    }
-    canvas.restore();
-    guides.paint(canvas, palette.ink, palette.muted, entries: false);
-    canvas
-      ..save()
-      ..clipRect(guides.printWindow);
-    for (final p in guides.visible) {
-      final dimensions = app.resolver.dimensionsFor(
-        app.resolver.components[p.componentId]!,
-      );
-      final pos = point(p.centerMm);
-      canvas.save();
-      canvas.translate(pos.dx, pos.dy);
-      canvas.rotate(p.rotation * 3.141592653589793 / 180);
-      final rect = Rect.fromCenter(
-        center: Offset.zero,
-        width: dimensions.width! * u,
-        height: dimensions.height! * u,
-      );
-      canvas.drawRect(rect, Paint()..color = palette.paper);
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..color =
-              (app.selectedIds.contains(p.id) ? palette.selection : palette.ink)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
-      canvas.restore();
-    }
-    canvas.restore();
-    paintMountingAnnotations(
+    _paintMounting(
       canvas,
-      annotations,
-      activePlacementId: activeLink,
-      ink: palette.ink,
-      paper: palette.paper,
-      muted: palette.muted,
+      sheet,
+      guides,
+      app.resolver,
+      palette,
+      showGrid: app.showGrid,
+      selectedIds: app.selectedIds,
+      activeLink: activeLink,
     );
-    guides.paint(canvas, palette.ink, palette.muted, entries: true);
-    guides.paintLabels(canvas, palette.ink, palette.muted, outside: true);
+    final vp = view.viewport;
     if (view.showSurfaceDimensions) {
       text(
         canvas,
@@ -965,4 +927,140 @@ class _MountingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MountingPainter oldDelegate) => true;
+}
+
+void _paintMounting(
+  Canvas canvas,
+  Sheet sheet,
+  CabinetGuides guides,
+  ProjectResolver resolver,
+  CanvasPalette palette, {
+  bool showGrid = false,
+  Set<String> selectedIds = const {},
+  String? activeLink,
+}) {
+  final view = sheet.mountingView!, layout = guides.layout;
+  final t = MountingTransform(sheet, view), u = t.unitsPerMm;
+  Offset point(Vec2 mm) {
+    final p = t.toSheet(mm);
+    return Offset(p.x, p.y);
+  }
+
+  final vp = view.viewport;
+  canvas.save();
+  canvas.clipRect(guides.printWindow);
+  final corner = t.surfaceOrigin(layout);
+  final origin = Offset(corner.x, corner.y);
+  canvas.drawRect(
+    Rect.fromLTWH(
+      origin.dx,
+      origin.dy,
+      layout.widthMm * u,
+      layout.heightMm * u,
+    ),
+    Paint()
+      ..color = palette.muted
+      ..style = PaintingStyle.stroke,
+  );
+  if (showGrid && !view.projection.holesOnly) {
+    final first = (view.originMm.x / 50).ceil() * 50.0;
+    final last = view.originMm.x + vp.width / u;
+    for (
+      var x = first < 0 ? 0.0 : first;
+      x <= layout.widthMm && x <= last;
+      x += 50
+    ) {
+      canvas.drawLine(
+        point(Vec2(x, 0)),
+        point(Vec2(x, layout.heightMm)),
+        Paint()..color = palette.grid,
+      );
+    }
+  }
+  canvas.restore();
+  guides.paint(canvas, palette.ink, palette.muted, entries: false);
+  canvas
+    ..save()
+    ..clipRect(guides.printWindow);
+  for (final p in guides.visible) {
+    final dimensions = resolver.dimensionsFor(
+      resolver.components[p.componentId]!,
+    );
+    final pos = point(p.centerMm);
+    canvas.save();
+    canvas.translate(pos.dx, pos.dy);
+    canvas.rotate(p.rotation * 3.141592653589793 / 180);
+    final rect = Rect.fromCenter(
+      center: Offset.zero,
+      width: dimensions.width! * u,
+      height: dimensions.height! * u,
+    );
+    canvas.drawRect(rect, Paint()..color = palette.paper);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..color = (selectedIds.contains(p.id) ? palette.selection : palette.ink)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+    canvas.restore();
+  }
+  canvas.restore();
+  paintMountingAnnotations(
+    canvas,
+    guides.annotations,
+    activePlacementId: activeLink,
+    ink: palette.ink,
+    paper: palette.paper,
+    muted: palette.muted,
+  );
+  guides.paint(canvas, palette.ink, palette.muted, entries: true);
+  guides.paintLabels(canvas, palette.ink, palette.muted, outside: true);
+}
+
+class MountingPreview extends StatelessWidget {
+  const MountingPreview({
+    super.key,
+    required this.resolver,
+    required this.sheet,
+    required this.palette,
+  });
+  final ProjectResolver resolver;
+  final Sheet sheet;
+  final CanvasPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final window = sheet.mountingView!.viewport;
+    return InteractiveViewer(
+      maxScale: 12,
+      child: FittedBox(
+        child: CustomPaint(
+          size: Size(window.width, window.height),
+          painter: _PreviewPainter(resolver, sheet, palette),
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewPainter extends CustomPainter {
+  _PreviewPainter(this.resolver, this.sheet, this.palette)
+    : guides = CabinetGuides.forSheet(resolver, sheet);
+  final ProjectResolver resolver;
+  final Sheet sheet;
+  final CanvasPalette palette;
+  final CabinetGuides guides;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final window = sheet.mountingView!.viewport;
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawColor(palette.paper, BlendMode.srcOver);
+    canvas.translate(-window.x, -window.y);
+    _paintMounting(canvas, sheet, guides, resolver, palette);
+  }
+
+  @override
+  bool shouldRepaint(_PreviewPainter oldDelegate) =>
+      oldDelegate.guides != guides || oldDelegate.palette != palette;
 }

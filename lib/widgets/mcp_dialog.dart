@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
 import '../app/theme.dart';
+import '../editor/mounting_canvas.dart';
 import '../editor/schematic_canvas.dart';
 import '../l10n/language.dart';
 import '../services/wire_hover_info.dart';
@@ -241,6 +242,7 @@ class _ReviewState extends State<_Review> {
 
   Widget _drawing(BuildContext context) {
     final view = original ? before : after;
+    final mounting = view.sheet.mountingView != null;
     return Column(
       children: [
         Row(
@@ -255,39 +257,48 @@ class _ReviewState extends State<_Review> {
               onPressed: () => setState(() => original = !original),
               child: Text(original ? l10n.mcpAfter : l10n.mcpBefore),
             ),
-            IconButton(
-              tooltip: l10n.zoomOut,
-              onPressed: viewport.zoomOut,
-              icon: const Icon(Icons.zoom_out),
-            ),
-            IconButton(
-              tooltip: l10n.zoomIn,
-              onPressed: viewport.zoomIn,
-              icon: const Icon(Icons.zoom_in),
-            ),
-            IconButton(
-              tooltip: l10n.fitSheet,
-              onPressed: viewport.fit,
-              icon: const Icon(Icons.fit_screen),
-            ),
+            if (!mounting) ...[
+              IconButton(
+                tooltip: l10n.zoomOut,
+                onPressed: viewport.zoomOut,
+                icon: const Icon(Icons.zoom_out),
+              ),
+              IconButton(
+                tooltip: l10n.zoomIn,
+                onPressed: viewport.zoomIn,
+                icon: const Icon(Icons.zoom_in),
+              ),
+              IconButton(
+                tooltip: l10n.fitSheet,
+                onPressed: viewport.fit,
+                icon: const Icon(Icons.fit_screen),
+              ),
+            ],
           ],
         ),
         Expanded(
-          child: SchematicCanvas(
-            sheet: view.sheet,
-            project: view.project,
-            selectedIds: const {},
-            mode: CanvasMode.pan,
-            showGrid: false,
-            readOnly: true,
-            palette: EcadColors.of(context).canvasPalette,
-            controller: viewport,
-            onSelectionChanged: (_) {},
-            onMoveDevices: (_) {},
-            onPlaceDevice: (_, _) {},
-            onConnect: (_, _, _) {},
-            onDeleteWire: (_) {},
-          ),
+          child:
+              mounting
+                  ? MountingPreview(
+                    resolver: view.resolver,
+                    sheet: view.sheet,
+                    palette: EcadColors.of(context).canvasPalette,
+                  )
+                  : SchematicCanvas(
+                    sheet: view.sheet,
+                    project: view.project,
+                    selectedIds: const {},
+                    mode: CanvasMode.pan,
+                    showGrid: false,
+                    readOnly: true,
+                    palette: EcadColors.of(context).canvasPalette,
+                    controller: viewport,
+                    onSelectionChanged: (_) {},
+                    onMoveDevices: (_) {},
+                    onPlaceDevice: (_, _) {},
+                    onConnect: (_, _, _) {},
+                    onDeleteWire: (_) {},
+                  ),
         ),
       ],
     );

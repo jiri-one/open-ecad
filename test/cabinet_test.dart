@@ -87,6 +87,22 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   for (final lang in ['cs', 'en']) {
+    testWidgets('set reserve, hinge and loop together ($lang)', (t) async {
+      final original = cabinetProject();
+      final app = await _show(t, original, lang: lang);
+      await _tap(t, find.text(Msg.cabinetWiring.render()));
+      await _enter(t, l10n.wireReserve, '35');
+      await _tap(t, find.text(l10n.fixedPanel));
+      await _tap(t, find.text(l10n.rightDoor).last);
+      await _enter(t, l10n.wireLoop, '250');
+      await _save(t);
+      final settings = app.activeLayout!.wiring;
+      expect(settings.hinge, DoorHinge.right);
+      expect(settings.reserveMm, 35);
+      expect(settings.loopMm, 250);
+      app.undo();
+      expect(app.project.sameContent(original), isTrue);
+    });
     testWidgets('a new rail and its stock are one reversible edit ($lang)', (
       tester,
     ) async {
