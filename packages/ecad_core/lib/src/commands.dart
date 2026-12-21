@@ -1457,8 +1457,13 @@ class UpdateMountingLayout extends EcadCommand {
         );
       }
       final index = positions[old.id];
-      final target = delta == null ? old.centerMm : old.centerMm + delta;
       final item = index == null ? null : result[index];
+      final target =
+          delta != null
+              ? old.centerMm + delta
+              : item != null && item.railId == null
+              ? item.centerMm
+              : old.centerMm;
       // A saved preview may already contain the translated centre.
       if (item == null ||
           item.componentId != old.componentId ||
