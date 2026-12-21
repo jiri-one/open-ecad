@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/export_options.dart';
-import 'package:open_ecad/services/mounting_annotations.dart';
+import 'package:open_ecad/services/cabinet_guides.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
@@ -682,7 +682,7 @@ void main() {
           'terminal-1',
           'terminal-2',
         });
-        final annotations = layoutMountingAnnotations(resolver, sheet);
+        final annotations = CabinetGuides.forSheet(resolver, sheet).annotations;
         expect(annotations.any((a) => a.rotated), isTrue);
         final placements =
             resolver.layouts[sheet.mountingView!.layoutId]!.placements;

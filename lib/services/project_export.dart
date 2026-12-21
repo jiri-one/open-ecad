@@ -564,10 +564,11 @@ class _PageRenderer {
           ..writeln(
             '<rect data-surface="${_xml(layout.id)}" x="${_n(origin.x)}" y="${_n(origin.y)}" width="${_n(layout.widthMm * scale)}" height="${_n(layout.heightMm * scale)}" fill="none" stroke="${resources.ink('#6b7c91')}" stroke-width="${_width(1.2)}"/>',
           );
-    final guides = CabinetGuides(resolver, layout, transform);
-    if (guides.unplacedDesignation case final name?) {
-      throw LocalizedFormatException(() => l10n.cabinetLabelOverflow(name));
-    }
+    final guides = CabinetGuides.forSheet(
+      resolver,
+      sheet,
+      minimumStroke: _minimum,
+    );
     void drawGuides({required bool entries, bool outside = false}) {
       for (final line in guides.lines) {
         if (outside || foregroundGuide(line.kind) != entries) continue;
@@ -616,7 +617,7 @@ class _PageRenderer {
     for (final a in annotations) {
       if (a.leaderStart case final start?) {
         buffer.writeln(
-          '<path d="M ${_n(start.dx)} ${_n(start.dy)} L ${_n(a.leaderEnd!.dx)} ${_n(a.leaderEnd!.dy)}" fill="none" stroke="$_muted" stroke-width="${_width(0.7)}"/>',
+          '<path data-designation-leader="${_xml(a.placementId)}" d="M ${_n(start.dx)} ${_n(start.dy)} L ${_n(a.leaderEnd!.dx)} ${_n(a.leaderEnd!.dy)}" fill="none" stroke="$_muted" stroke-width="${_width(0.7)}"/>',
         );
       }
     }

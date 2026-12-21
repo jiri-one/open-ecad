@@ -116,6 +116,9 @@ typedef MountingOccurrence =
     ({
       String componentId,
       String layoutId,
+      String designation,
+      DimensionsMm? dimensionsMm,
+      CableEntry? entry,
       String? placementId,
       String? railId,
       MountingRequirements? requirements,
@@ -545,6 +548,13 @@ class ProjectQueries {
           (id) => (
             componentId: componentId,
             layoutId: layout.id,
+            designation: _resolver.fullDesignation(row.component),
+            dimensionsMm:
+                placement == null
+                    ? null
+                    : _resolver.dimensionsFor(row.component),
+            entry:
+                placement == null ? null : _resolver.mountingEntry(placement),
             placementId: placement?.id,
             railId: placement?.railId,
             requirements: placement?.requirements,

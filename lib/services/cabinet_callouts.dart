@@ -2,8 +2,12 @@
 part of 'cabinet_guides.dart';
 
 class _Caption {
-  _Caption(this.text) {
-    final painter = reportTextPainter(text, CabinetGuides.labelSize);
+  _Caption(this.text, {required bool designation}) {
+    final painter = reportTextPainter(
+      text,
+      designation ? mountingLabelSize : CabinetGuides.labelSize,
+      bold: designation,
+    );
     size = painter.size;
     baseline = painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
     painter.dispose();
@@ -29,50 +33,130 @@ class _Caption {
   );
 }
 
+enum _Omission {
+  designation('mounting_designation_omitted', Msg.mountMissingLabel),
+  dimensions('mounting_dimensions_omitted', Msg.mountMissingDimensions),
+  entry('mounting_entry_label_omitted', Msg.mountMissingEntry);
+
+  const _Omission(this.code, this.message);
+  final String code;
+  final CoreText message;
+}
+
+class _DrawingObstacles {
+  _DrawingObstacles(CabinetGuides drawing)
+    : inside = _CalloutSpace(drawing._clip) {
+    final view = drawing._view;
+    final sheet = view.sheet;
+    final language = drawing._resolver.project.documentLanguage;
+    final geometry = layoutFrameGeometry(
+      sheet.paperSizeMm,
+      resolveSheetFrame(drawing._resolver.project, sheet),
+    );
+    Rect project(RectMm bounds) {
+      final a = view.paper.fromPaperMm(bounds.topLeft);
+      final b = view.paper.fromPaperMm(bounds.bottomRight);
+      return Rect.fromLTRB(a.x, a.y, b.x, b.y);
+    }
+
+    final padding = math.max(
+      2.0,
+      math.max(
+            drawing.minimumStroke,
+            (geometry.strokesMm.firstOrNull?.widthMm ?? 0) /
+                view.paper.mmPerUnit,
+          ) /
+          2,
+    );
+    frame = project(
+      geometry.borderRectMm ?? geometry.paperRectMm,
+    ).deflate(padding);
+    outside = _CalloutSpace(frame)..reserve(drawing._clip);
+    if (geometry.titleBlockRectMm case final title?) {
+      final block = project(title);
+      inside.reserve(block);
+      outside.reserve(block);
+    }
+    if (view.view.showSurfaceDimensions) {
+      final caption = reportTextPainter(
+        mountingSurfaceCaption(drawing.layout, language),
+        mountingCaptionSize,
+      );
+      outside.reserve(
+        Offset(drawing._clip.left, drawing._clip.bottom + mountingCaptionGap) &
+            caption.size,
+      );
+      caption.dispose();
+    }
+    for (final g in sheet.visibleGraphics(printing: true)) {
+      final visual = DrawingVisual(
+        g.stroke != null && g.strokeWidth < drawing.minimumStroke
+            ? g.copyWith(strokeWidth: drawing.minimumStroke)
+            : g,
+        language: language,
+      );
+      for (final area in visual.inkAreas) {
+        inside.reserve(area);
+        outside.reserve(area);
+      }
+      visual.dispose();
+    }
+    for (final zone in drawing.layout.keepoutsMm) {
+      inside.reserve(drawing._box(zone));
+    }
+    for (final line in drawing.lines) {
+      if (line.kind == 'usable-area') {
+        inside.reserve(drawing._stroke(line.a, line.b));
+      }
+    }
+  }
+
+  late final Rect frame;
+  final _CalloutSpace inside;
+  late final _CalloutSpace outside;
+}
+
+typedef _Leader = ({Offset start, Offset end});
+
 class _CabinetCallouts {
-  _CabinetCallouts(this.drawing) : space = _CalloutSpace(drawing._clip);
+  _CabinetCallouts(this.drawing)
+    : underlay = _CalloutSpace(drawing._clip, base: drawing._background.inside);
 
   final CabinetGuides drawing;
-  final _CalloutSpace space;
+  final _CalloutSpace underlay;
+  late final space = _CalloutSpace(clip, base: underlay);
   final bodies = <String, Rect>{};
-  final fallback = <String, List<String>>{};
-  final graphics = <Rect>[];
+  final fallback = <String, Map<_Omission, String>>{};
+  final compact = <String>{};
   ProjectResolver get resolver => drawing._resolver;
   String get language => resolver.project.documentLanguage;
   Rect get clip => drawing._clip;
 
-  Rect _box(RectUnits b) => Rect.fromPoints(
-    drawing._at(b.topLeft),
-    drawing._at(b.topLeft + Vec2(b.width, b.height)),
-  ).intersect(clip);
-
   String _name(MountingPlacement p) =>
       resolver.fullDesignation(resolver.components[p.componentId]!);
 
-  void layout() {
-    for (final graphic in drawing._view.sheet.visibleGraphics()) {
-      final visual = DrawingVisual(graphic, language: language);
-      graphics.addAll(visual.inkAreas);
-      visual.dispose();
-    }
-    for (final area in graphics) {
-      space.reserve(area);
-    }
+  _Caption _measure(String text, {bool designation = false}) =>
+      drawing._metrics[(text, designation)] ??= _Caption(
+        text,
+        designation: designation,
+      );
+
+  void layout(CabinetGuides? original, List<RectUnits> changed) {
     for (final p in drawing.visible) {
-      final body = _box(resolver.mountingBounds(p)!);
+      final body = drawing._box(resolver.mountingBounds(p)!).intersect(clip);
       bodies[p.id] = body;
       space.reserve(body, owner: p.id);
     }
-    final named = <String>{};
-    for (final a in drawing.annotations) {
-      named.add(a.placementId);
-      space.reserve(a.bounds);
-      if (a.leaderStart case final start?) {
-        space.reserve(Rect.fromPoints(start, a.leaderEnd!).inflate(.5));
+    for (final line in drawing.lines) {
+      if (line.kind == 'clearance') {
+        underlay.reserve(drawing._stroke(line.a, line.b), owner: line.id);
       }
     }
-    for (final label in drawing.labels) {
-      space.reserve(label.bounds);
+    final fresh =
+        original == null ? drawing.visible : _reuse(original, changed);
+    final external = <MountingPlacement>[];
+    for (final p in fresh) {
+      if (!_designation(p, inside: true)) external.add(p);
     }
     for (final label in drawing._railLabels.values.nonNulls) {
       if (!space.free(label.bounds)) continue;
@@ -81,26 +165,32 @@ class _CabinetCallouts {
     }
     for (final rail in drawing.layout.rails) {
       if (mountingOverlap(rail.bounds, drawing._window)) {
-        space.reserve(_box(rail.bounds));
+        underlay.reserve(drawing._box(rail.bounds));
       }
     }
-    for (final p in drawing.visible) {
-      if (!named.contains(p.id)) {
-        fallback[p.id] = ['X ${_mm(p.centerMm.x)}  Y ${_mm(p.centerMm.y)} mm'];
+    for (final p in external) {
+      if (!_designation(p, inside: false)) {
+        _fallback(
+          p.id,
+          _Omission.designation,
+          'X ${_mm(p.centerMm.x)}  Y ${_mm(p.centerMm.y)} mm',
+        );
       }
-      if (drawing._view.view.showComponentDimensions) {
+    }
+    if (drawing._view.view.showComponentDimensions) {
+      for (final p in fresh) {
         final size = resolver.dimensionsFor(
           resolver.components[p.componentId]!,
         );
         final dimensions = '${_mm(size.width!)} × ${_mm(size.height!)}';
         final text = '$dimensions mm';
-        if (!_callout(p.id, _Caption(text), diamond: false)) {
-          (fallback[p.id] ??= []).add(text);
+        if (!_callout(p.id, _measure(text), diamond: false)) {
+          _fallback(p.id, _Omission.dimensions, text);
         }
       }
     }
     final pending = <String>[];
-    for (final p in drawing.visible) {
+    for (final p in fresh) {
       final entry = resolver.mountingEntry(p);
       if (entry == null) continue;
       if (entry == CableEntry.unknown) {
@@ -109,21 +199,125 @@ class _CabinetCallouts {
         final top = entry == CableEntry.top;
         if (!_arrow(p, top)) {
           final t = translations(language);
-          (fallback[p.id] ??= []).add(
+          _fallback(
+            p.id,
+            _Omission.entry,
             '${t.cabinetEntry} · ${top ? t.cabinetEntryTop : t.cabinetEntryBottom}',
           );
         }
       }
     }
     if (pending.isNotEmpty) {
-      final caption = _Caption(Msg.mountEntryPending.render(language));
+      final caption = _measure(Msg.mountEntryPending.render(language));
       for (final id in pending) {
-        if (!_callout(id, caption, diamond: true) && !_compact(id)) {
-          (fallback[id] ??= []).add(caption.text);
+        if (!_callout(id, caption, diamond: true)) {
+          if (_compact(id)) compact.add(id);
+          _fallback(id, _Omission.entry, caption.text);
         }
       }
     }
-    if (fallback.isNotEmpty) _legend();
+    if (fallback.isNotEmpty) _legend(fresh, preview: original != null);
+  }
+
+  List<MountingPlacement> _reuse(
+    CabinetGuides original,
+    List<RectUnits> changed,
+  ) {
+    final dirty = changed.map((b) => drawing._box(b).inflate(3)).toList();
+    final keep =
+        original.visible
+            .toSet()
+            .intersection(drawing.visible.toSet())
+            .map((p) => p.id)
+            .toSet();
+    void touch(String id, Rect area) {
+      if (keep.contains(id) && dirty.any(area.overlaps)) keep.remove(id);
+    }
+
+    for (final a in original.annotations) {
+      touch(a.placementId, a.bounds);
+      if (a.leaderStart case final start?) {
+        touch(a.placementId, drawing._stroke(start, a.leaderEnd!));
+      }
+    }
+    for (final l in original.labels) {
+      if (l.kind != 'rail-label' && !l.outside) touch(l.id, l.bounds);
+    }
+    for (final l in original.lines) {
+      if (foregroundGuide(l.kind)) touch(l.id, drawing._stroke(l.a, l.b));
+    }
+    for (final a in original.annotations) {
+      if (!keep.contains(a.placementId)) continue;
+      drawing.annotations.add(a);
+      space.reserve(a.bounds);
+      if (a.leaderStart case final start?) {
+        space.reserve(drawing._stroke(start, a.leaderEnd!));
+      }
+    }
+    for (final l in original.labels) {
+      if (!keep.contains(l.id)) continue;
+      drawing.labels.add(l);
+      if (!l.outside) space.reserve(l.bounds);
+    }
+    for (final l in original.lines) {
+      if (!foregroundGuide(l.kind) || !keep.contains(l.id)) continue;
+      drawing.lines.add(l);
+      space.reserve(drawing._stroke(l.a, l.b));
+    }
+    return drawing.visible.where((p) => !keep.contains(p.id)).toList();
+  }
+
+  void _fallback(String id, _Omission field, String text) {
+    (fallback[id] ??= {})[field] = text;
+  }
+
+  bool _designation(MountingPlacement p, {required bool inside}) {
+    final body = bodies[p.id]!;
+    final name = _measure(_name(p), designation: true);
+    final vertical = body.height > body.width;
+    for (final rotated in inside ? [false, true] : [vertical, !vertical]) {
+      final size = rotated ? name.size.flipped : name.size;
+      bool place(Rect box, _Leader? leader) {
+        drawing.annotations.add(
+          MountingAnnotation(
+            placementId: p.id,
+            text: name.text,
+            bounds: box,
+            textSize: name.size,
+            baseline: name.baseline,
+            rotated: rotated,
+            leaderStart: leader?.start,
+            leaderEnd: leader?.end,
+          ),
+        );
+        space.reserve(box);
+        return true;
+      }
+
+      if (inside) {
+        if (size.width + 4 > body.width + 1e-7 ||
+            size.height + 4 > body.height + 1e-7) {
+          continue;
+        }
+        final box = Rect.fromCenter(
+          center: body.center,
+          width: size.width,
+          height: size.height,
+        );
+        if (space.free(box, owner: p.id)) return place(box, null);
+      } else {
+        for (final box in space.candidates(
+          body,
+          size.width,
+          size.height,
+          below: vertical,
+        )) {
+          final path = _leader(p.id, box);
+          if (path != null) return place(box, path);
+        }
+      }
+    }
+    return false;
   }
 
   String _mm(double n) => localDecimal(
@@ -140,16 +334,25 @@ class _CabinetCallouts {
     at.dy.clamp(target.top, target.bottom).toDouble(),
   );
 
-  bool _connect(String id, Rect slot, String kind) {
-    if (!space.free(slot)) return false;
+  _Leader? _leader(String id, Rect slot) {
+    if (!space.free(slot)) return null;
     final start = _nearest(bodies[id]!, slot.center);
     final end = _nearest(slot, start);
     // Reserve the entire corridor so later labels cannot cut the leader.
-    final corridor = Rect.fromPoints(start, end).inflate(.5).intersect(clip);
-    if (!space.free(corridor, owner: id)) return false;
+    final corridor = drawing._stroke(start, end).intersect(clip);
+    if (!space.free(corridor, owner: id)) return null;
     final delta = end - start;
-    _line(kind, id, start, end - delta / delta.distance);
+    // PDF font ascenders can extend past the Flutter paragraph box.
+    final gap = 2.5 + drawing.minimumStroke / 2;
+    if (delta.distance <= gap) return null;
     space.reserve(corridor);
+    return (start: start, end: end - delta * (gap / delta.distance));
+  }
+
+  bool _connect(String id, Rect slot, String kind) {
+    final path = _leader(id, slot);
+    if (path == null) return false;
+    _line(kind, id, path.start, path.end);
     return true;
   }
 
@@ -232,7 +435,9 @@ class _CabinetCallouts {
     final body = bodies[id]!;
     final scale = drawing._view.unitsPerMm;
     final edge = drawing._at(Vec2(0, top ? 0 : drawing.layout.heightMm)).dy;
-    final envelope = _box(p.clearanceMm.expand(resolver.mountingBounds(p)!));
+    final envelope = drawing._box(
+      p.clearanceMm.expand(resolver.mountingBounds(p)!),
+    );
     final gap =
         top
             ? body.top - math.max(edge, clip.top)
@@ -289,56 +494,83 @@ class _CabinetCallouts {
     return false;
   }
 
-  void _legend() {
-    final sheet = drawing._view.sheet;
-    final area = frameContentUnits(
-      sheet,
-      layoutFrameGeometry(
-        sheet.paperSizeMm,
-        resolveSheetFrame(resolver.project, sheet),
-      ),
-    );
-    final frame = Rect.fromLTWH(
-      area.x,
-      area.y,
-      area.width,
-      area.height,
-    ).deflate(3);
-    final outside = _CalloutSpace(frame);
-    outside.reserve(clip);
-    if (drawing._view.view.showSurfaceDimensions) {
-      outside.reserve(
-        Rect.fromLTWH(
-          clip.left,
-          clip.bottom,
-          frame.width,
-          mountingCaptionGap + 20,
-        ),
-      );
+  void _marker(String id) {
+    final body = bodies[id]!;
+    for (final relaxed in [false, true]) {
+      final side = math.min(6.0, body.shortestSide * (relaxed ? .3 : .4));
+      for (final corner in [
+        body.bottomRight,
+        body.bottomLeft,
+        body.topRight,
+        body.topLeft,
+      ]) {
+        final dx = (body.center.dx - corner.dx).sign * side;
+        final dy = (body.center.dy - corner.dy).sign * side;
+        final a = corner + Offset(dx, dy * .2);
+        final b = corner + Offset(dx * .2, dy);
+        final ink = drawing._stroke(a, b).intersect(clip);
+        if (space._blocker(ink, id, foregroundOnly: relaxed) != null) {
+          continue;
+        }
+        _line('component-marker', id, a, b);
+        space.reserve(ink);
+        return;
+      }
     }
-    for (final area in graphics) {
-      outside.reserve(area);
-    }
-    for (final p in drawing.visible) {
+  }
+
+  void _legend(List<MountingPlacement> fresh, {required bool preview}) {
+    final bg = drawing._background;
+    final outside = _CalloutSpace(bg.frame, base: bg.outside);
+    final inner = clip.intersect(bg.frame);
+    for (final p in fresh) {
       final parts = fallback[p.id];
       if (parts == null) continue;
-      final name = _name(p);
-      final caption = _Caption([name, ...parts].join(' · '));
-      final external = outside.legendSlot(clip, caption.size);
-      final slot = external ?? space.legendSlot(bodies[p.id]!, caption.size);
-      if (slot == null) {
-        drawing.unplacedDesignation ??= name;
-        continue;
+      bool place(Iterable<String> values) {
+        final caption = _measure([_name(p), ...values].join(' · '));
+        final external = outside.legendSlot(caption.size);
+        final slot = external ?? space.legendSlot(caption.size, limit: inner);
+        if (slot == null) return false;
+        (external != null ? outside : space).reserve(slot);
+        drawing.labels.add(
+          caption.label(
+            'component-legend',
+            p.id,
+            slot.topLeft,
+            outside: external != null,
+          ),
+        );
+        return true;
       }
-      (external != null ? outside : space).reserve(slot);
-      drawing.labels.add(
-        caption.label(
-          'component-legend',
-          p.id,
-          slot.topLeft,
-          outside: external != null,
-        ),
-      );
+
+      if (!preview && place(parts.values)) continue;
+      var marked = false;
+      for (final part in parts.entries) {
+        if (!preview && parts.length > 1 && place([part.value])) continue;
+        if (!marked &&
+            (part.key != _Omission.entry || !compact.contains(p.id))) {
+          _marker(p.id);
+          marked = true;
+        }
+        if (preview) continue;
+        final view = drawing._view.view;
+        drawing.warnings.add(
+          Diagnostic(
+            severity: DiagnosticSeverity.warning,
+            code: part.key.code,
+            sheetId: drawing._view.sheet.id,
+            componentId: p.componentId,
+            layoutId: drawing.layout.id,
+            text: Msg.mountViewOmission(
+              part.key.message,
+              drawing.layout.name,
+              view.originMm.x,
+              view.originMm.y,
+              view.scaleDenominator,
+            ),
+          ),
+        );
+      }
     }
   }
 }
@@ -346,7 +578,8 @@ class _CabinetCallouts {
 typedef _Obstacle = ({Rect bounds, String? owner});
 
 class _CalloutSpace {
-  _CalloutSpace(this.clip);
+  _CalloutSpace(this.clip, {this.base});
+  final _CalloutSpace? base;
   final Rect clip;
   final _cells = <(int, int), List<_Obstacle>>{};
   final _large = <_Obstacle>[];
@@ -372,17 +605,37 @@ class _CalloutSpace {
     }
   }
 
-  bool free(Rect r, {String? owner}) {
-    if (r.left < clip.left ||
-        r.right > clip.right ||
-        r.top < clip.top ||
-        r.bottom > clip.bottom) {
-      return false;
+  bool free(Rect r, {String? owner}) =>
+      r.left >= clip.left &&
+      r.right <= clip.right &&
+      r.top >= clip.top &&
+      r.bottom <= clip.bottom &&
+      _blocker(r, owner) == null;
+
+  Rect? _blocker(Rect r, String? owner, {bool foregroundOnly = false}) {
+    // An inset mark can share the footprint of a rail hidden by the body.
+    final fixed = foregroundOnly ? null : base?._blocker(r, owner);
+    bool blocks(_Obstacle o) =>
+        (owner == null || o.owner != owner) &&
+        r.overlaps(foregroundOnly ? o.bounds.deflate(2) : o.bounds);
+    if (fixed != null) return fixed;
+    for (final o in _large) {
+      if (blocks(o)) {
+        return o.bounds;
+      }
     }
-    bool blocked(_Obstacle o) =>
-        (owner == null || o.owner != owner) && r.overlaps(o.bounds);
-    return !_large.any(blocked) &&
-        !_keys(r).any((key) => _cells[key]?.any(blocked) == true);
+    for (var x = (r.left / 80).floor(); x <= (r.right / 80).floor(); x++) {
+      for (var y = (r.top / 32).floor(); y <= (r.bottom / 32).floor(); y++) {
+        final entries = _cells[(x, y)];
+        if (entries == null) continue;
+        for (final o in entries) {
+          if (blocks(o)) {
+            return o.bounds;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   Iterable<Rect> candidates(
@@ -417,29 +670,31 @@ class _CalloutSpace {
     }
   }
 
-  Rect? legendSlot(Rect anchor, Size size) {
+  final _failed = <double, double>{};
+
+  Rect? legendSlot(Size size, {Rect? limit}) {
+    final frame = limit ?? clip;
     final w = size.width, h = size.height;
-    if (w > clip.width || h > clip.height) return null;
-    final first = anchor.top.clamp(clip.top, clip.bottom - h).toDouble();
-    final xs = {
-      anchor.right + 6,
-      anchor.left - w - 6,
-      clip.left,
-      clip.right - w,
-    };
-    for (final x in xs) {
-      if (x < clip.left || x + w > clip.right) continue;
-      for (final dir in [1, -1]) {
-        for (
-          var y = first;
-          y >= clip.top && y + h <= clip.bottom;
-          y += dir * (h + 4)
-        ) {
-          final slot = Rect.fromLTWH(x, y, w, h);
-          if (free(slot)) return slot;
-        }
-      }
+    if (w > frame.width ||
+        h > frame.height ||
+        w >= (_failed[h] ?? double.infinity)) {
+      return null;
     }
+    // A row can only gain space when the bottom edge of a blocker is passed.
+    var y = frame.top;
+    while (y + h <= frame.bottom) {
+      var next = double.infinity;
+      var x = frame.left;
+      while (x + w <= frame.right) {
+        final r = Rect.fromLTWH(x, y, w, h);
+        final obstruction = _blocker(r, null);
+        if (obstruction == null) return r;
+        next = math.min(next, obstruction.bottom);
+        x = obstruction.right;
+      }
+      y = next;
+    }
+    _failed[h] = w;
     return null;
   }
 }

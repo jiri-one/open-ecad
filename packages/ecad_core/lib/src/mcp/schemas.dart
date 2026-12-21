@@ -865,11 +865,16 @@ final tools = {
     ),
     Tool(
       'list_mounting',
-      'List mounting layouts and views for a component. A placement may have no visible sheet. Centers are in millimetres and rotations in degrees.',
+      'List placements even outside visible views. Centers and unrotated dimensions use millimetres, rotation uses degrees. Entry includes unresolved external cables.',
       required: {'componentId': _lookupId},
       item: _object(
-        {'componentId': _id, 'layoutId': _id},
+        {'componentId': _id, 'layoutId': _id, 'designation': _string},
         {
+          'dimensionsMm': _object(
+            {'width': _number, 'height': _number},
+            {'depth': _number},
+          ),
+          'entry': _enum(CableEntry.values),
           'placementId': _id,
           'railId': _id,
           'requirements': _object({}, {

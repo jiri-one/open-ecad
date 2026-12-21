@@ -494,10 +494,10 @@ class _MountingCanvasState extends State<MountingCanvas> {
         );
     final transform = MountingTransform(sheet, view);
     if (layout != null) {
-      _guides ??= CabinetGuides(_resolver!, layout, transform);
-      if (_guides?.unplacedDesignation case final name?) {
-        messages.add(l10n.cabinetLabelOverflow(name));
-      }
+      _guides ??= CabinetGuides.forSheet(_resolver!, sheet);
+      messages.addAll(
+        _guides!.warnings.map((d) => diagnosticText(app.project, d)),
+      );
     }
     return Column(
       children: [

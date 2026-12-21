@@ -230,6 +230,13 @@ void main() {
       final views = await client.pages('list_mounting', {'componentId': 'one'});
       expect(views, hasLength(2));
       expect(views.first['railId'], rails.first['railId']);
+      expect(views.first['designation'], '-K0');
+      expect(views.first['dimensionsMm'], {
+        'width': 20,
+        'height': 36,
+        'depth': 45,
+      });
+      expect(views.first['entry'], 'top');
       expect(views.first['requirements'], benchItem.requirements.toJson());
       await client.call('list_din_rails', {
         'layoutId': 'other',

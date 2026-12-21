@@ -170,7 +170,7 @@ List<ReadabilityIssue> checkReadability(
     }
   }
   _checkMountingBounds(resolver, sheet, check);
-  for (final g in sheet.visibleGraphics()) {
+  for (final g in sheet.visibleGraphics(printing: true)) {
     if (g.opacity == 0) continue;
     final visual = DrawingVisual(g);
     if (g.kind == DrawingKind.text) {

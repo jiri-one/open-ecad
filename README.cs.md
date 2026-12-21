@@ -513,8 +513,10 @@ požadovaný typ lišty. Pro kontrolu výšky vyplňte výšku dolní hrany ploc
 a přípustné meze výšky středu přístroje nad podlahou. U vnějších svorek
 vyberte hranu vstupu kabelu. Šipka označuje směr vstupu, kosočtverec
 žádá jeho potvrzení. V úzkém výřezu hledejte údaje, které se k přístroji
-nevešly, v legendě podle jeho označení. Započtěte jen výkon, který se
-mění v teplo uvnitř skříně. Neznámé ztráty nechte prázdné.
+nevešly, v legendě podle jeho označení. Pokud se nevejde ani legenda,
+kontrola projektu upozorní na vynechaný údaj a export všech listů pokračuje.
+Započtěte jen výkon, který se mění v teplo uvnitř skříně. Neznámé ztráty
+nechte prázdné.
 
 **Navrhnout místo na liště** prověří vybranou lištu, u volného umístění
 všechny lišty. Na vybrané liště lze kus také přichytit k nejbližšímu volnému

@@ -569,6 +569,9 @@ class ProjectReadTools {
           (r) => {
             'componentId': r.componentId,
             'layoutId': r.layoutId,
+            'designation': r.designation,
+            if (r.dimensionsMm case final size?) 'dimensionsMm': size.toJson(),
+            if (r.entry case final entry?) 'entry': entry.name,
             if (r.placementId != null) 'placementId': r.placementId,
             if (r.railId != null) 'railId': r.railId,
             if (r.requirements != null && !r.requirements!.isEmpty)

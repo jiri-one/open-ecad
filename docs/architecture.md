@@ -562,7 +562,7 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 - `ProjectQueries` nad strukturálně platným projektem poskytuje vazby
   kusovníku (`list_articles`, `list_bom_items`, `list_components`), funkce
   a výskyty kusu (`list_functions`, `list_occurrences`, `list_cross_references`,
-  `list_mounting`), plochy, nepřístupné zóny a lišty (`list_mounting_layouts`,
+  `list_mounting` včetně označení, rozměrů před otočením a vstupu kabelu), plochy, nepřístupné zóny a lišty (`list_mounting_layouts`,
   `list_mounting_zones`, `list_din_rails`)
   a zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
   `list_net_wires`, `list_continuations`). Hodnota `netId` platí pro daný

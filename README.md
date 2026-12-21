@@ -519,8 +519,10 @@ the elevation of the surface's bottom edge and the allowed height range
 of the component centre above the floor. For external terminals, select
 the cable entry edge. An arrow shows the direction and a diamond marks
 a direction awaiting confirmation. In a narrow view, look up details that
-do not fit next to the device by its designation in the legend. Use only
-the power dissipated inside the enclosure and leave unknown losses blank.
+do not fit next to the device by its designation in the legend. If the
+legend runs out of space, the project check lists the omitted details
+and all sheets still export. Use only the power dissipated inside the
+enclosure and leave unknown losses blank.
 
 **Suggest a rail position** checks the selected rail or searches all rails
 when the component is free on the surface. You can also snap to the nearest

@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart' show CanvasMode;
-import 'package:open_ecad/services/mounting_annotations.dart';
+import 'package:open_ecad/services/cabinet_guides.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/widgets/report_view.dart';
@@ -166,10 +166,10 @@ Offset placementPoint(
   final placement = app.activeLayout!.placements.singleWhere((p) => p.id == id);
   final point =
       label
-          ? layoutMountingAnnotations(
+          ? CabinetGuides.forSheet(
             app.resolver,
             sheet,
-          ).singleWhere((a) => a.placementId == id).bounds.center
+          ).annotations.singleWhere((a) => a.placementId == id).bounds.center
           : (() {
             final point = MountingTransform(
               sheet,

@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 
 import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
+import 'cabinet_guides.dart';
 import 'export_fonts.dart';
 import 'frame_layout.dart';
 import 'mounting_annotations.dart';
@@ -223,7 +224,8 @@ void _checkMountingBounds(
       final p = t.toSheet(Vec2.zero),
           q = t.toSheet(Vec2(layout.widthMm, layout.heightMm));
       check(layout.id, Rect.fromLTRB(p.x, p.y, q.x, q.y));
-      for (final annotation in layoutMountingAnnotations(resolver, sheet)) {
+      for (final annotation
+          in CabinetGuides.forSheet(resolver, sheet).annotations) {
         check(annotation.placementId, annotation.bounds);
       }
       if (view.showSurfaceDimensions) {

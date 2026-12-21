@@ -4,6 +4,8 @@ import 'dart:async';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
 
+import 'cabinet_guides.dart';
+
 class FindingsResult {
   FindingsResult._(this.findings);
 
@@ -149,12 +151,29 @@ class LiveFindings extends ChangeNotifier {
     final cached = _cached?.findings;
     late FindingsResult result;
     Iterable<void> evaluate() sync* {
-      yield* prepareProjectValidation(project);
-      result = FindingsResult._(ProjectFindings(project));
-      if (previous != null) yield* prepareProjectValidation(previous);
-      yield* result._evaluate(
-        cached ?? (previous == null ? null : ProjectFindings(previous)),
-      );
+      var baseline = cached;
+      for (final snapshot in [project, if (previous != null) previous]) {
+        yield* prepareProjectValidation(snapshot);
+        final diagnostics = validateProject(snapshot);
+        if (snapshot.mountingLayouts.isNotEmpty &&
+            !diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
+          final resolver = ProjectResolver(snapshot);
+          for (final sheet in snapshot.pages) {
+            if (sheet.mountingView == null) continue;
+            diagnostics.addAll(
+              CabinetGuides.forSheet(resolver, sheet).warnings,
+            );
+            yield null;
+          }
+        }
+        final findings = ProjectFindings(snapshot, diagnostics: diagnostics);
+        if (identical(snapshot, project)) {
+          result = FindingsResult._(findings);
+        } else {
+          baseline = findings;
+        }
+      }
+      yield* result._evaluate(baseline);
     }
 
     // Web compute blocks input, and native isolates copy the entire drawing.

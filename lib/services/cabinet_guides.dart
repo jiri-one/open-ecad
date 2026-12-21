@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 
 import '../editor/drawing_graphics.dart';
 import '../l10n/language.dart';
+import 'export_fonts.dart';
 import 'mounting_annotations.dart';
 import 'report_layout.dart';
 
@@ -38,14 +39,41 @@ class CabinetGuides {
   CabinetGuides(
     ProjectResolver resolver,
     MountingLayout layout,
-    MountingTransform view,
-  ) : this._(resolver, layout, view, null);
+    MountingTransform view, {
+    double minimumStroke = 0,
+  }) : this._(resolver, layout, view, null, minimumStroke);
+
+  static final _cache = Expando<Map<Sheet, CabinetGuides>>();
+
+  factory CabinetGuides.forSheet(
+    ProjectResolver resolver,
+    Sheet sheet, {
+    double minimumStroke = 0,
+  }) {
+    final cache = _cache[resolver.project] ??= {};
+    final old = cache[sheet];
+    if (old != null &&
+        old.minimumStroke == minimumStroke &&
+        identical(old._fonts, ExportFonts.loaded)) {
+      return old;
+    }
+    final view = sheet.mountingView!;
+    final result = CabinetGuides(
+      resolver,
+      resolver.layouts[view.layoutId]!,
+      MountingTransform(sheet, view),
+      minimumStroke: minimumStroke,
+    );
+    if (minimumStroke == 0) cache[sheet] = result;
+    return result;
+  }
 
   CabinetGuides._(
     this._resolver,
     this.layout,
     this._view,
     CabinetGuides? original,
+    this.minimumStroke,
   ) {
     final viewport = _view.view.viewport;
     _clip = Rect.fromLTWH(
@@ -89,6 +117,14 @@ class CabinetGuides {
       }
     }
     final analysis = CabinetAnalysis(_resolver, layout);
+    if (original != null) {
+      for (final (i, rail) in layout.rails.indexed) {
+        final old = original.layout.rails[i];
+        if (!identical(old, rail)) {
+          changed.addAll([old.bounds, rail.bounds]);
+        }
+      }
+    }
     for (final r in layout.rails) {
       final area = r.bounds;
       if (!mountingOverlap(area, _window)) continue;
@@ -113,7 +149,9 @@ class CabinetGuides {
       final label = reuse ? original._railLabels[r] : _railLabel(r, analysis);
       _railLabels[r] = label;
     }
-    _CabinetCallouts(this).layout();
+    _background = original?._background ?? _DrawingObstacles(this);
+    _metrics = original?._metrics ?? {};
+    _CabinetCallouts(this).layout(original, changed);
   }
 
   static const labelSize = 9.0;
@@ -125,22 +163,33 @@ class CabinetGuides {
   final _bounds = <RectUnits>[];
   final _railLabels = <DinRail, GuideLabel?>{};
   final visible = <MountingPlacement>[];
-  late final annotations = mountingAnnotationsForTransform(
-    _resolver,
-    _view,
-    visible,
-  );
+  final _fonts = ExportFonts.loaded;
+  final double minimumStroke;
+  late final _DrawingObstacles _background;
+  late final Map<(String, bool), _Caption> _metrics;
+  final annotations = <MountingAnnotation>[];
   final lines = <GuideLine>[];
   final labels = <GuideLabel>[];
-  String? unplacedDesignation;
+  final warnings = <Diagnostic>[];
 
   CabinetGuides forDrag(MountingLayout moved) {
     if (identical(layout, moved)) return this;
-    if (layout.placements.length != moved.placements.length) {
-      return CabinetGuides(_resolver, moved, _view);
+    if (layout.placements.length != moved.placements.length ||
+        layout.rails.length != moved.rails.length) {
+      return CabinetGuides(
+        _resolver,
+        moved,
+        _view,
+        minimumStroke: minimumStroke,
+      );
     }
-    return CabinetGuides._(_resolver, moved, _view, this);
+    return CabinetGuides._(_resolver, moved, _view, this, minimumStroke);
   }
+
+  Rect _box(RectUnits b) =>
+      Rect.fromPoints(_at(b.topLeft), _at(b.topLeft + Vec2(b.width, b.height)));
+  Rect _stroke(Offset a, Offset b) =>
+      Rect.fromPoints(a, b).inflate(math.max(.5, minimumStroke / 2));
 
   Offset _at(Vec2 p) {
     final point = _view.toSheet(p);

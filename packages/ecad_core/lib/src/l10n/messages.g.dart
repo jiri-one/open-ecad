@@ -1342,6 +1342,22 @@ abstract final class Msg {
   static const railTypeUnspecified = CoreText._('railTypeUnspecified');
   static const mountEntryPending = CoreText._('mountEntryPending');
   static const railRequired = CoreText._('railRequired');
+  static const mountMissingLabel = CoreText._('mountMissingLabel');
+  static const mountMissingDimensions = CoreText._('mountMissingDimensions');
+  static const mountMissingEntry = CoreText._('mountMissingEntry');
+  static CoreText mountViewOmission(
+    CoreText what,
+    String layout,
+    double x,
+    double y,
+    double scale,
+  ) => CoreText._('mountViewOmission', {
+    'what': what,
+    'layout': layout,
+    'x': x,
+    'y': y,
+    'scale': scale,
+  });
 }
 
 const _messages = {
@@ -2315,6 +2331,11 @@ const _messages = {
     'mountEntryPending': "Směr vstupu?",
     'railRequired':
         "Přístroj vyžaduje určitý typ lišty. Bez přiřazené lišty nelze kompatibilitu ověřit.",
+    'mountMissingLabel': "Označení přístroje se nevešlo do výkresu.",
+    'mountMissingDimensions': "Rozměry přístroje se nevešly do výkresu.",
+    'mountMissingEntry': "Popisek vstupu kabelu se nevešel do výkresu.",
+    'mountViewOmission':
+        "{what} Výřez {layout} od X {x}, Y {y} mm, měřítko 1∶{scale}.",
   },
   'en': {
     'linkSupplyConflict':
@@ -3289,6 +3310,13 @@ const _messages = {
     'mountEntryPending': "Cable entry?",
     'railRequired':
         "The device requires a specific profile. Assign a rail to check compatibility.",
+    'mountMissingLabel':
+        "The component designation did not fit in the drawing.",
+    'mountMissingDimensions':
+        "The component dimensions did not fit in the drawing.",
+    'mountMissingEntry': "The cable entry label did not fit in the drawing.",
+    'mountViewOmission':
+        "{what} View of {layout} from X {x}, Y {y} mm at 1∶{scale}.",
   },
 };
 const _symbols = {

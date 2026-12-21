@@ -122,8 +122,11 @@ takže více kabelů na stejné svorce má společnou značku.
 Je-li ve výřezu místo, odkazová čára spojuje popisek s obrysem přístroje.
 V těsném výřezu zůstane samostatná značka. Když se nevejde ani ta nebo
 požadovaný rozměr, hledejte údaj v legendě podle označení přístroje.
-Na chybějící místo pro legendu upozorní editor. Před exportem pak zvětšete
-výřez nebo uvolněte místo na listu.
+Pokud není místo ani na listu, export pokračuje. Šikmá čárka v rohu
+přístroje nebo samotný kosočtverec upozorní na vynechaný údaj. Kontrola
+projektu uvede číslo listu, výřez, označení přístroje a druh údaje. Hodnotu
+najdete ve vlastnostech osazení a ve výpisu `list_mounting`. Místo pro
+popisek můžete uvolnit zvětšením výřezu nebo změnou měřítka.
 
 Úsek lišty v nepřístupné zóně zůstává volný i při zásahu do samotného
 okraje profilu. Platí to pro návrh i ruční osazení. Vybraná instalovaná metráž se

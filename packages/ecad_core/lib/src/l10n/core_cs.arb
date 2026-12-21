@@ -689,5 +689,9 @@
   "railTypeMismatch": "Typ profilu neodpovídá požadovanému typu lišty.",
   "railTypeUnspecified": "Doplňte typ profilu, aby šlo zkontrolovat požadovaný typ lišty.",
   "mountEntryPending": "Směr vstupu?",
-  "railRequired": "Přístroj vyžaduje určitý typ lišty. Bez přiřazené lišty nelze kompatibilitu ověřit."
+  "railRequired": "Přístroj vyžaduje určitý typ lišty. Bez přiřazené lišty nelze kompatibilitu ověřit.",
+  "mountMissingLabel": "Označení přístroje se nevešlo do výkresu.",
+  "mountMissingDimensions": "Rozměry přístroje se nevešly do výkresu.",
+  "mountMissingEntry": "Popisek vstupu kabelu se nevešel do výkresu.",
+  "mountViewOmission": "{what} Výřez {layout} od X {x}, Y {y} mm, měřítko 1∶{scale}."
 }

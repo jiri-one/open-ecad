@@ -276,7 +276,7 @@ class _Keys {
             d.railId ??
             d.functionId ??
             d.potential?.conflict?.markerId,
-        sheetId: duplicate || !anchored ? sheetId : null,
+        sheetId: duplicate || !anchored || d.layoutId != null ? sheetId : null,
         position: anchored ? null : d.position,
       ),
       severity: d.severity,
