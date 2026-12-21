@@ -297,6 +297,56 @@ void main() {
   );
 
   test(
+    'a crowded sheet reuses the remaining space without overlapping labels',
+    () async {
+      await ExportFonts.load();
+      final items = [
+        for (var i = 0; i < 18; i++)
+          createBuiltinComponent(
+            componentId: 'coil$i',
+            deviceId: 'device$i',
+            kind: DeviceKind.coil,
+            designation: '-K$i\nWWWWWWWWWW',
+            position: Vec2(255.0 + 90 * (i % 3), 32.0 + 56 * (i ~/ 3)),
+            description: 'A coil',
+          ),
+      ];
+      final base = coil('-X1', const Vec2(200, 150), width: 500);
+      final project = base.copyWith(
+        components: [for (final item in items) item.component],
+        pages: [
+          base.pages.single.copyWith(
+            devices: [for (final item in items) item.device],
+          ),
+        ],
+      );
+      requireValidProject(project);
+      final page = project.pages.single;
+      final layout = SchematicLayout(ProjectResolver(project), page);
+      final paper = schematicContent(project, page);
+      final areas = layout.captionAreas.values;
+      expect(areas.length, greaterThan(1));
+      expect(areas.any((area) => area.right < 245), isTrue);
+      final missing = layout.warnings.where(
+        (w) => w.code == 'schematic_caption_omitted',
+      );
+      expect(missing, isNotEmpty);
+      expect([
+        ...layout.captionAreas.keys,
+        ...missing.map((w) => w.deviceId),
+      ], unorderedEquals(page.devices.map((d) => d.id)));
+      for (final area in areas) {
+        expect(area.intersect(paper), area);
+        expect(areas.where((r) => r.overlaps(area)), [area]);
+        expect(
+          layout.bodies.values.expand((b) => b).any(area.overlaps),
+          isFalse,
+        );
+      }
+    },
+  );
+
+  test(
     'an oversized caption is omitted with its sheet and device in project checks',
     () async {
       await ExportFonts.load();

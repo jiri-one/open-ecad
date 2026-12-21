@@ -203,7 +203,7 @@ class _MarkerPlacement {
     this.refs,
     Rect body,
     Rect paper,
-    SpatialIndex<Rect> occupied,
+    _LabelObstacles occupied,
   ) {
     final pin = Offset(marker.position.x, marker.position.y);
     final nw = name.bounds.width / 2, nh = name.bounds.height / 2;
@@ -245,7 +245,7 @@ class _MarkerPlacement {
     void pinText(_TextBlock block, Vec2? anchor) {
       if (anchor == null) return;
       block.move(_center(marker.labelTransform, anchor));
-      occupied.insert(block.bounds, block.bounds);
+      occupied.reserve(block.bounds);
     }
 
     pinText(name, marker.nameAnchor);
@@ -256,7 +256,7 @@ class _MarkerPlacement {
   final _TextBlock name, refs;
 
   ContinuationCrossReference place(
-    SpatialIndex<Rect> occupied,
+    _LabelObstacles occupied,
     Rect paper,
     VoidCallback onOmitted,
   ) {

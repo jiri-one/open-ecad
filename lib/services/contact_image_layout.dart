@@ -162,7 +162,7 @@ ContactImageLayout? _contactImage(
   List<PortAnnotation> ports,
   Rect? caption,
   Rect paper,
-  SpatialIndex<Rect> occupied,
+  _LabelObstacles occupied,
   VoidCallback onOmitted,
 ) {
   final settings = device.labels.contactImage!;
@@ -184,7 +184,7 @@ ContactImageLayout? _contactImage(
       width: size.width,
       height: size.height,
     );
-    occupied.insert(area, area);
+    occupied.reserve(area);
     return block.place(device.id, area);
   }
   final bottom =
@@ -201,7 +201,7 @@ ContactImageLayout? _contactImage(
   }
   final available = _freeSlot(right, paper.deflate(1), occupied);
   if (available != null) {
-    occupied.insert(available, available);
+    occupied.reserve(available);
     return block.place(device.id, available);
   }
   final offset = _placeText(occupied, paper, right, left);
@@ -212,7 +212,7 @@ ContactImageLayout? _contactImage(
   return block.place(device.id, right.shift(offset));
 }
 
-Rect? _freeSlot(Rect area, Rect paper, SpatialIndex<Rect> occupied) {
+Rect? _freeSlot(Rect area, Rect paper, _LabelObstacles occupied) {
   if (area.height > paper.height || area.width > paper.width) return null;
   final top = area.top.clamp(paper.top, paper.bottom - area.height);
   area = area.translate(0, top - area.top);

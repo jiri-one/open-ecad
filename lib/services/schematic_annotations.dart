@@ -252,7 +252,7 @@ class SchematicLayout {
     final devices = {for (final d in sheet.devices) d.id: d};
     final markers = {for (final m in sheet.continuations) m.id: m};
     final corners = {for (final c in sheet.corners) c.id: c};
-    final occupied = SpatialIndex<Rect>(cellSize: 40);
+    final occupied = _LabelObstacles();
     for (final d in devices.values) {
       bodies[d.id] = [symbolBounds(d)];
     }
@@ -270,14 +270,14 @@ class SchematicLayout {
       bodies[corner.id] = corner.paths.expand(strokeAreas).toList();
     }
     for (final area in bodies.values.expand((areas) => areas)) {
-      occupied.insert(area, area);
+      occupied.reserve(area);
     }
     if (!symbolsOnly) {
       for (final wire in resolver.wires(sheet)) {
         final path = resolver.wirePath(sheet, wire);
         routes[wire] = path;
         for (final area in strokeAreas(path)) {
-          occupied.insert(area, area);
+          occupied.reserve(area);
         }
       }
     }
@@ -399,7 +399,7 @@ class SchematicLayout {
         return;
       }
       if (anchor != null && !terminal) {
-        occupied.insert(area.shift(offset), area.shift(offset));
+        occupied.reserve(area.shift(offset));
       }
       if (!terminal) {
         captions[d.id] = caption.shift(offset);
@@ -568,11 +568,11 @@ class SchematicLayout {
         center: body.center,
         radius: TerminalSymbolGeometry.defaultRadius,
       );
-      occupied.insert(circle, circle);
+      occupied.reserve(circle);
       for (final port in geometryFor(d).ports) {
         final arm =
             strokeAreas([d.position, worldPortPosition(d, port.id)]).single;
-        occupied.insert(arm, arm);
+        occupied.reserve(arm);
       }
     }
     terminals.addAll(
@@ -592,7 +592,7 @@ class SchematicLayout {
       for (final drawing in sheet.visibleGraphics()) {
         final visual = DrawingVisual(drawing);
         for (final area in visual.inkAreas) {
-          occupied.insert(area, area);
+          occupied.reserve(area);
         }
         visual.dispose();
       }
@@ -609,8 +609,79 @@ class SchematicLayout {
   }
 }
 
+class _LabelObstacles {
+  final _index = SpatialIndex<Rect>(cellSize: 40);
+  List<Rect>? _free;
+
+  Set<Rect> query(Rect area) => _index.query(area);
+
+  void reserve(Rect area) {
+    _index.insert(area, area);
+    if (_free != null) _subtract(area.inflate(2));
+  }
+
+  void remove(Rect area) {
+    _index.remove(area);
+    _free = null;
+  }
+
+  // Dense sheets would otherwise rescan every obstacle for every missing label.
+  Rect? closest(Rect paper, Rect preferred) {
+    if (_free == null) {
+      _free = [paper];
+      for (final hit in query(paper.inflate(2))) {
+        _subtract(hit.inflate(2));
+      }
+    }
+    Rect? best;
+    var distance = double.infinity;
+    for (final slot in _free!) {
+      final right = slot.right - preferred.width;
+      final bottom = slot.bottom - preferred.height;
+      if (right < slot.left || bottom < slot.top) continue;
+      final origin = Offset(
+        preferred.left.clamp(slot.left, right),
+        preferred.top.clamp(slot.top, bottom),
+      );
+      final d = (origin - preferred.topLeft).distanceSquared;
+      if (d >= distance) continue;
+      best = origin & preferred.size;
+      distance = d;
+    }
+    return best;
+  }
+
+  void _subtract(Rect cut) {
+    final free = _free!;
+    final pieces = <Rect>{};
+    free.removeWhere((r) {
+      if (!r.overlaps(cut)) return false;
+      if (r.left < cut.left) {
+        pieces.add(Rect.fromLTRB(r.left, r.top, cut.left, r.bottom));
+      }
+      if (r.right > cut.right) {
+        pieces.add(Rect.fromLTRB(cut.right, r.top, r.right, r.bottom));
+      }
+      if (r.top < cut.top) {
+        pieces.add(Rect.fromLTRB(r.left, r.top, r.right, cut.top));
+      }
+      if (r.bottom > cut.bottom) {
+        pieces.add(Rect.fromLTRB(r.left, cut.bottom, r.right, r.bottom));
+      }
+      return true;
+    });
+    for (final piece in pieces) {
+      if (free.any((other) => encloses(other, piece))) continue;
+      if (pieces.any((other) => other != piece && encloses(other, piece))) {
+        continue;
+      }
+      free.add(piece);
+    }
+  }
+}
+
 Offset? _placeText(
-  SpatialIndex<Rect> occupied,
+  _LabelObstacles occupied,
   Rect paper,
   Rect preferred,
   Rect alternate,
@@ -662,27 +733,13 @@ Offset? _placeText(
 
   final first = start(preferred), second = start(alternate);
   var result = place(first, second);
-  if (!fits(result)) result = place(second, first);
+  if (!fits(result) && first != second) result = place(second, first);
   if (!fits(result)) {
-    // A free column starts at the edge of the paper or of an obstacle.
-    final columns = <double>{paper.left, paper.right - preferred.width};
-    for (final hit in occupied.query(paper)) {
-      columns.add(hit.left - preferred.width - 2);
-      columns.add(hit.right + 2);
-    }
-    final ordered =
-        columns.toList()..sort(
-          (a, b) => (a - first.left).abs().compareTo((b - first.left).abs()),
-        );
-    for (final x in ordered) {
-      final column = first.translate(x - first.left, 0);
-      if (!fits(column)) continue;
-      result = place(column, column);
-      if (fits(result)) break;
-    }
+    final available = occupied.closest(paper, first);
+    if (available == null) return null;
+    result = available;
   }
-  if (!fits(result)) return null;
-  occupied.insert(result, result);
+  occupied.reserve(result);
   return result.topLeft - preferred.topLeft;
 }
 
@@ -770,7 +827,7 @@ Map<String, List<SchematicTextLine>> layoutTerminalLabels(
 Map<String, List<SchematicTextLine>> _layoutTerminals(
   ProjectResolver resolver,
   Sheet sheet,
-  SpatialIndex<Rect> occupied,
+  _LabelObstacles occupied,
   Rect paper,
   void Function(Device) onOmitted,
 ) {
@@ -838,7 +895,7 @@ Map<String, List<SchematicTextLine>> _layoutTerminals(
 }
 
 Iterable<SchematicTextLine> _placeTerminalLabel(
-  SpatialIndex<Rect> occupied,
+  _LabelObstacles occupied,
   Vec2 center,
   String text, {
   bool designation = false,
@@ -881,7 +938,7 @@ Iterable<SchematicTextLine> _placeTerminalLabel(
     }
     return layout.at(right + offset);
   }
-  occupied.insert(bounds, bounds);
+  occupied.reserve(bounds);
   return layout.at(bounds.topLeft);
 }
 
@@ -991,13 +1048,13 @@ List<PortAnnotation> layoutPortAnnotations(
   Device device,
 ) {
   return _deviceLayout(resolver, device)?.ports[device.id] ??
-      _placePorts(resolver, device, SpatialIndex<Rect>(), Rect.largest);
+      _placePorts(resolver, device, _LabelObstacles(), Rect.largest);
 }
 
 List<PortAnnotation> _placePorts(
   ProjectResolver resolver,
   Device device,
-  SpatialIndex<Rect> occupied,
+  _LabelObstacles occupied,
   Rect paper, {
   bool manualOnly = false,
   VoidCallback? onOmitted,
@@ -1051,7 +1108,7 @@ List<PortAnnotation> _placePorts(
     late final Rect bounds;
     if (anchor != null) {
       bounds = rect.shift(_center(device.transform, anchor) - rect.center);
-      occupied.insert(bounds, bounds);
+      occupied.reserve(bounds);
     } else {
       var first = rect;
       if (side != null) {
