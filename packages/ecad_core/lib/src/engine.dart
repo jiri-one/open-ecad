@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'commands.dart';
 import 'contact_image.dart';
+import 'continuation_text.dart';
 import 'corner_wiring.dart';
 import 'junctions.dart';
 import 'autoconnect.dart';
@@ -119,34 +120,43 @@ class ProjectEngine {
     if (_project.pages.any((page) => page.locked)) {
       final pages = {for (final page in candidate.pages) page.id: page};
       final layouts = candidate.mountingLayouts.toSet();
-      final lockedLayouts = {
-        for (final page in _project.pages)
-          if (page.locked && page.mountingView != null)
-            page.mountingView!.layoutId,
-      };
+      final lockedViews = <String, List<Sheet>>{};
+      for (final page in _project.pages) {
+        if (page.locked && page.mountingView != null) {
+          (lockedViews[page.mountingView!.layoutId] ??= []).add(page);
+        }
+      }
       late final before = ProjectResolver(_project);
       late final after = ProjectResolver(candidate);
-      bool outlineChanged(MountingPlacement placement) {
+      bool placementChanged(MountingPlacement placement, List<Sheet> views) {
         final old = before.components[placement.componentId];
         final next = after.components[placement.componentId];
         if (old == null || next == null) return true;
         final a = before.dimensionsFor(old), b = after.dimensionsFor(next);
-        return a.width != b.width || a.height != b.height;
+        if (a.width != b.width || a.height != b.height) return true;
+        if (before.fullDesignation(old) == after.fullDesignation(next))
+          return false;
+        final bounds = before.mountingBounds(placement)!;
+        return views.any((view) => visibleInMountingView(bounds, view));
       }
 
       final changedLayouts = {
         for (final layout in _project.mountingLayouts)
-          if (lockedLayouts.contains(layout.id) &&
-              (!layouts.contains(layout) ||
-                  !local && layout.placements.any(outlineChanged)))
-            layout.id,
+          if (lockedViews[layout.id] case final views?)
+            if (!layouts.contains(layout) ||
+                !local &&
+                    layout.placements.any((p) => placementChanged(p, views)))
+              layout.id,
       };
       bool deviceTextChanged(Device device) {
         final id = device.componentId;
         final old = before.components[id], next = after.components[id];
         if (old == null || next == null) return true;
         if (device.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
-          return old.terminal?.number != next.terminal?.number ||
+          return old.terminal == null ||
+              next.terminal == null ||
+              before.terminalKey(old, device.functionId) !=
+                  after.terminalKey(next, device.functionId) ||
               !hideStripLabel &&
                   before.terminalStripLabel(old) !=
                       after.terminalStripLabel(next);
@@ -159,7 +169,8 @@ class ProjectEngine {
                 identical(_project.terminalStrips, candidate.terminalStrips)))
           return false;
         final language = _project.documentLanguage;
-        if (before.fullDesignation(old) != after.fullDesignation(next) ||
+        if (before.fullDesignation(old, functionId: device.functionId) !=
+                after.fullDesignation(next, functionId: device.functionId) ||
             old.description != next.description ||
             deviceSubtitle(device, old, article, language) !=
                 deviceSubtitle(device, next, replacement, language) ||
@@ -190,6 +201,15 @@ class ProjectEngine {
     }
     final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
     requireValidEdit(candidate, delta);
+    late final oldText = ContinuationText(ProjectResolver(_project));
+    late final newText = ContinuationText(ProjectResolver(candidate));
+    for (final page in _project.pages) {
+      if (page.locked &&
+          page.continuations.isNotEmpty &&
+          !oldText.sameReferences(page, newText)) {
+        throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+      }
+    }
     requireProjectFileSize(candidate);
     SchematicConnections.validateCopies(candidate, commands);
     validateCandidate?.call(candidate);
@@ -406,6 +426,32 @@ class _Draft {
         _add(_strips, command.strip, command.strip.id);
       case UpdateTerminalStrip():
         _replace(_strips, command.strip, command.strip.id);
+      case ArrangeTerminals():
+        const invalid = EcadException(
+          Msg.invalidStripTarget,
+          code: 'invalid_command',
+        );
+        if (batch ||
+            command.projectId != _project.id ||
+            command.assignments.isEmpty ||
+            command.assignments.length > ProjectLimits.maxComponents)
+          throw invalid;
+        requireRevision(_project, command.baseRevision);
+        final assigned = <String>{};
+        for (final a in command.assignments) {
+          final c = _components.last(a.componentId);
+          final t = c?.terminal;
+          if (c == null ||
+              t == null ||
+              t.stripId != command.stripId ||
+              !assigned.add(c.id))
+            throw invalid;
+          _replace(
+            _components,
+            c.copyWith(terminal: t.copyWith(number: a.number, order: a.order)),
+            c.id,
+          );
+        }
       case AddArticle():
         _add(_articles, command.article, command.article.id);
       case AddArticles():

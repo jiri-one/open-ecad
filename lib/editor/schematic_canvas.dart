@@ -3557,7 +3557,9 @@ class _Scene {
   );
   Component? component(Device d) => resolver?.components[d.componentId];
   String label(Device d) =>
-      component(d) == null ? '' : resolver!.fullDesignation(component(d)!);
+      component(d) == null
+          ? ''
+          : resolver!.fullDesignation(component(d)!, functionId: d.functionId);
   String subtitle(Device d) => component(d)?.description ?? '';
   String portLabel(Device d, String id) =>
       project == null ? id : (resolver!.port(d, id)?.label ?? id);

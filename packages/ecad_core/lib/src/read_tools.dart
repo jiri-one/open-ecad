@@ -18,6 +18,7 @@ import 'routing.dart';
 import 'sheet_routing.dart';
 import 'single_line.dart';
 import 'symbol_replacement.dart';
+import 'terminal_strips.dart';
 import 'validation.dart';
 import 'wire_numbering.dart';
 import 'wire_properties.dart';
@@ -40,6 +41,7 @@ class ProjectReadTools {
     ProjectEngine(project, prepareIndex: false).project,
   );
   late final _queries = ProjectQueries(project);
+  late final _strips = TerminalStripIndex(_resolver.project);
   late final _wireNumbering = WireNumbering(_resolver.project);
   late final _lineViews = SingleLineIndex(_resolver.project);
   late final _diagnostics = validateProject(project);
@@ -322,6 +324,14 @@ class ProjectReadTools {
           ),
           _finding,
         );
+      case 'list_terminal_strips':
+        rows = _strips.layouts.map((s) => s.summary);
+      case 'list_terminal_levels':
+        final stripId = args['stripId'] as String?;
+        rows =
+            stripId == null
+                ? _strips.layouts.expand((s) => s.rows)
+                : _strips.layout(stripId).rows;
       case 'list_components':
         return page(
           _queries.components(
@@ -338,6 +348,11 @@ class ProjectReadTools {
             'componentId': r.componentId,
             'designation': r.designation,
             if (r.stripId != null) 'stripId': r.stripId,
+            if (_resolver.components[r.componentId]?.terminal
+                case final t?) ...{
+              'installedReserve': t.installedReserve,
+              if (t.order case final order?) 'order': order,
+            },
             if (r.terminalNumber != null) 'terminalNumber': r.terminalNumber,
             if (r.articleId != null) 'articleId': r.articleId,
             if (r.rowKey != null) 'rowKey': r.rowKey,
@@ -426,6 +441,8 @@ class ProjectReadTools {
           (r) => {
             'componentId': r.componentId,
             'functionId': r.function.id,
+            if (_resolver.components[r.componentId]?.terminal != null)
+              'terminalLevel': r.function.level,
             'name': r.function.name,
             'terminalIds':
                 start == 0
@@ -778,8 +795,10 @@ class ProjectReadTools {
     return result;
   }
 
-  String _designation(Device device) =>
-      _resolver.fullDesignation(_resolver.components[device.componentId]!);
+  String _designation(Device device) => _resolver.fullDesignation(
+    _resolver.components[device.componentId]!,
+    functionId: device.functionId,
+  );
 
   Iterable<Json> _items(Sheet sheet) sync* {
     final devices = [for (final d in sheet.devices) (d, _designation(d))]

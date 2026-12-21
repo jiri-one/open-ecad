@@ -18,6 +18,15 @@ terminal symbols expose one electrical node through one to four connection
 points. Mounting layouts use millimetres, shared placements and explicit scales;
 BOM report sheets derive their rows from the current project.
 
+Each physical strip terminal owns an optional `order` and `installedReserve`
+in its terminal assignment. Every isolated level has a separate function
+and node. The optional function field `terminalLevel` defaults to 1 and
+ranges from 1 to 9. Use `open_ecad terminal-strips project.oecad` to inspect
+strip summaries and level rows. Count widths once per `componentId`.
+`TerminalStripIndex` prepares edits for `ProjectEngine`. Its standalone
+`arrangeTerminals` command binds the strip and assignments to `projectId`
+and `baseRevision` so moves and renumbering form one undo step.
+
 Functions store a custom `name` or a `symbolName` identifying a `DeviceKind`
 or `portBlock`. Only the latter follows the document language in the drawing.
 

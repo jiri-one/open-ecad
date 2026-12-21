@@ -144,6 +144,19 @@ Future<int> _run(List<String> arguments) async {
         stdout.writeln(Msg.validationSummary(errors).render());
       }
       return errors == 0 ? 0 : 1;
+    case 'terminal-strips':
+      if (args.length != 1) _usageError();
+      final project = EcadProject.fromJson(await _readJson(args.single));
+      requireValidProject(project);
+      final index = TerminalStripIndex(project);
+      await _writeJson('-', {
+        'revision': project.revision,
+        'strips': [
+          for (final row in index.layouts)
+            {...row.summary, 'rows': row.rows.toList()},
+        ],
+      });
+      return 0;
     case 'single-line':
       if (args.length != 1 && !(args.length == 3 && args[1] == '--preview')) {
         _usageError();

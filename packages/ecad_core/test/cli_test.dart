@@ -32,6 +32,20 @@ void main() {
   Future<ProcessResult> run(List<String> args, {String language = 'en'}) =>
       cli.run(['--lang', language, ...args]);
 
+  test('terminal strips show physical bodies and per-level contacts', () async {
+    final p = terminalProject(const {'a': Vec2(300, 150), 'b': Vec2(300, 350)});
+    await projectFile.writeAsString(jsonEncode(p));
+    final output = await run(['terminal-strips', projectFile.path]);
+    expect(output.exitCode, 0, reason: output.stderr.toString());
+    final strips = jsonDecode(output.stdout as String)['strips'] as List;
+    expect(strips.single['bodies'], 2);
+    expect(strips.single['wireEnds'], 2);
+    expect(
+      strips.single['rows'],
+      TerminalStripIndex(p).layouts.single.rows.toList(),
+    );
+  });
+
   test(
     'single-line previews produce a reversible apply transaction without rewriting the input',
     () async {
