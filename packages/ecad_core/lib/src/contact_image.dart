@@ -68,44 +68,23 @@ extension ContactImages on ProjectResolver {
         !isMainFunction(d))
       return false;
     final kind =
-        d.kind?.function ??
-        component?.electrical?.functionById(d.functionId)?.functionKind;
+        component?.electrical?.functionById(d.functionId)?.functionKind ??
+        d.kind?.function;
     return kind == SymbolFunction.coil || kind == SymbolFunction.overload;
   }
 
   List<DeviceOccurrence> _drawingTargets(Device source) {
-    final settings = project.referenceSettings;
-    final all = otherOccurrences(source);
-    if (all.isEmpty) return all;
-    final symbol =
-        source.kind ??
-        components[source.componentId]?.electrical
-            ?.functionById(source.functionId)
-            ?.symbolKind;
-    final contact = symbol != null && _contact(symbol);
-    final targets = all.where(
-      (o) =>
-          (settings.includeDrafts || project.analyses(o.sheet)) &&
-          (!contact ||
-              o.device.functionId == source.functionId ||
-              isMainFunction(o.device)),
+    final targets = otherOccurrences(source).where(_included).toList();
+    if (!project.referenceSettings.firstOnly) return targets;
+    (String, SheetType, OccurrenceMode) group(DeviceOccurrence o) => (
+      o.device.functionId,
+      o.sheet.type,
+      o.device.mode,
     );
-    if (!settings.firstOnly) return targets.toList();
-    final selected = <(String, SheetType, OccurrenceMode), DeviceOccurrence>{};
-    for (final o in targets) {
-      final d = o.device;
-      final key = (d.functionId, o.sheet.type, d.mode);
-      final first = selected[key];
-      if (first == null ||
-          d.preferred ||
-          !first.device.preferred && _wiringRank(o) < _wiringRank(first)) {
-        selected[key] = o;
-      }
-    }
+    final first = _targetsBy(targets, group);
     return [
       for (final o in targets)
-        if (selected[(o.device.functionId, o.sheet.type, o.device.mode)] == o)
-          o,
+        if (first[group(o)] == o) o,
     ];
   }
 
@@ -116,21 +95,22 @@ extension ContactImages on ProjectResolver {
         visible || image != null
             ? _drawingTargets(source)
             : const <DeviceOccurrence>[];
-    final rows =
-        image == null ? const <ContactRow>[] : _contactRows(source, targets);
     final contacts =
-        image?.form == ContactImageForm.cross
-            ? rows.where((r) => r.target != null).toList()
-            : rows;
+        image == null ? const <ContactRow>[] : _contactRows(source, targets);
     final represented = {for (final row in contacts) row.target?.device.id};
+    final symbol =
+        components[source.componentId]?.electrical
+            ?.functionById(source.functionId)
+            ?.symbolKind ??
+        source.kind;
+    final contact = symbol != null && _contact(symbol);
+    bool textTarget(DeviceOccurrence o) =>
+        !represented.contains(o.device.id) &&
+        (!contact ||
+            o.device.functionId == source.functionId ||
+            isMainFunction(o.device));
     return (
-      text:
-          visible
-              ? [
-                for (final o in targets)
-                  if (!represented.contains(o.device.id)) o,
-              ]
-              : const [],
+      text: visible ? targets.where(textTarget).toList() : const [],
       contacts: contacts,
       image: contacts.isEmpty ? null : image,
     );
@@ -169,37 +149,23 @@ extension ContactImages on ProjectResolver {
     final used = {
       for (final o in occurrencesOf(source.componentId)) o.device.functionId,
     };
-    final groups = <String, List<DeviceOccurrence>>{};
-    for (final o in targets) {
-      if (o.device.functionId == source.functionId) continue;
-      (groups[o.device.functionId] ??= []).add(o);
-    }
-    final chosen = {
-      for (final group in groups.values) _preferred(group).device.id,
-    };
     final rows = <ContactRow>[];
     for (final target in targets) {
       final device = target.device;
-      if (!chosen.contains(device.id)) continue;
-      if (device.symbol case PortBlockSpec(:final ports)) {
-        final function = model.functionById(device.functionId);
-        final symbol = function?.symbolKind;
-        if (function != null && symbol != null && _contact(symbol)) {
-          // Block ports can be reordered or omitted without changing pole sides.
-          final mapped = {for (final port in ports) port.terminalId};
-          rows.add(
-            _row(function.id, symbol, designations(function, mapped), target),
-          );
-        }
+      final id = device.functionId;
+      if (id == source.functionId ||
+          preferredOccurrence(source.componentId, id) != target)
         continue;
-      }
-      final kind = device.kind;
+      final function = model.functionById(id);
+      if (function == null) continue;
+      final kind = function.symbolKind ?? device.kind;
       if (kind == null || !_contact(kind)) continue;
-      rows.add(
-        _row(device.functionId, kind, [
-          for (final p in ports(device)) p.label,
-        ], target),
-      );
+      // Block ports can be reordered or omitted without changing pole sides.
+      final labels =
+          device.symbol is PortBlockSpec
+              ? designations(function, boundTerminals(device).toSet())
+              : [for (final p in ports(device)) p.label];
+      rows.add(_row(id, kind, labels, target));
     }
     for (final f in model.functions) {
       final kind = f.symbolKind;
@@ -263,7 +229,6 @@ List<ContactColumn> contactColumns(List<ContactRow> rows) {
   final main = <ContactRow>[], mainNc = <ContactRow>[];
   final open = <ContactRow>[], closed = <ContactRow>[];
   for (final row in rows) {
-    if (row.target == null) continue;
     switch (row.symbol.function) {
       case SymbolFunction.mainContact:
         (row.symbol == DeviceKind.main3Nc ? mainNc : main).add(row);

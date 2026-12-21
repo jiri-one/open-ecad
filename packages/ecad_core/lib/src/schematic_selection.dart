@@ -757,6 +757,8 @@ class SchematicSelection {
     final preview = EcadProject(
       id: 'clipboard-preview',
       name: Msg.clipboard.render(),
+      documentLanguage: project.documentLanguage,
+      referenceSettings: project.referenceSettings,
       components: components,
       articles: selected.values.toList(),
       electricalLinks: electricalLinks,

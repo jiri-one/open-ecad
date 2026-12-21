@@ -118,6 +118,7 @@ void main() {
       final sheet = p.pages.single;
       final fragment = capture(p, sheet.devices.map((d) => d.id).toSet());
       final preview = prepare(fragment, p).preview;
+      expect(preview.documentLanguage, p.documentLanguage);
       final main = preview.pages.single.devices.singleWhere(
         (d) => d.isMainFunction,
       );
@@ -408,7 +409,7 @@ void main() {
   );
 
   test(
-    'bottom images respect the usable area and the cross omits reserves and pin text',
+    'bottom images fit the usable area and the cross shows reserves without pin text',
     () {
       for (final form in ContactImageForm.values) {
         final p = contactProject(
@@ -426,7 +427,10 @@ void main() {
           closeTo(sheet.devices.single.position.x, 1e-6),
         );
         if (form == ContactImageForm.cross) {
-          expect(image.labels, isEmpty);
+          expect(
+            image.labels.single.text,
+            translations(p.documentLanguage).spare,
+          );
           final refs = image.references;
           expect(refs.map((r) => r.target.device.id), [
             'dev_power',
@@ -442,7 +446,7 @@ void main() {
           expect(refs[2].bounds.top, greaterThan(refs[1].bounds.bottom));
           final svg = ProjectExportService().svg(p, sheetId: 'control');
           expect(svg, isNot(contains('>13</text>')));
-          expect(svg, isNot(contains('>Spare</text>')));
+          expect(svg, contains('>Spare</text>'));
         }
       }
     },
@@ -655,10 +659,44 @@ void main() {
         expect(app.project.sameContent(p), isTrue);
         app.redo();
         await tester.pumpAndSettle();
-        expect(_image(app.project).labels, isEmpty);
+        expect(
+          _image(app.project).labels.single.text,
+          translations(p.documentLanguage).spare,
+        );
       },
     );
   }
+
+  testWidgets('a cross of unplaced functions has labels and no navigation', (
+    tester,
+  ) async {
+    final seed = contactProject(image: null);
+    final project = seed.copyWith(pages: [seed.pages.first]);
+    final app = await mountEditor(tester, project);
+    app.select({'dev_coil'});
+    app.setPanel(SidePanel.properties);
+    await tester.pumpAndSettle();
+    for (final item in [
+      find.byKey(const ValueKey('contact-image')),
+      find.byKey(const ValueKey('contact-image-form')),
+      find.text(l10n.contactImageCross).last,
+      find.text(l10n.applyProperties),
+    ]) {
+      await tester.ensureVisible(item);
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+    final image = _image(app.project);
+    expect(image.references, isEmpty);
+    expect(image.labels.map((l) => l.text), List.filled(6, 'Spare'));
+    expect(
+      ProjectQueries(
+        app.project,
+      ).referenceRows('dev_coil').map((r) => r['functionId']),
+      ['power', 'open', 'closed', 'change', 'reserve'],
+    );
+    expect(app.undoHistory, hasLength(1));
+  });
 
   testWidgets(
     'a contact image drags and resets independently of its coil and caption',

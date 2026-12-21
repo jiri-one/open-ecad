@@ -137,6 +137,7 @@ class _Validation {
   final diagnostics = <Diagnostic>[];
   final ids = <String>{};
   final _pairCounts = <(String, String), int>{};
+  final _preferred = <(String, String)>{};
   ArticleRelations? _articleRelations;
   final _fits = <String, ArticleFit?>{};
 
@@ -1044,8 +1045,7 @@ class _Validation {
       issue('duplicate_main_function', Msg.aComponentCanHaveOnlyOneMain);
     } else if (checkMain &&
         d.preferred &&
-        resolver.preferredOccurrence(d.componentId, d.functionId)?.device.id !=
-            d.id) {
+        !_preferred.add((d.componentId, d.functionId))) {
       issue('duplicate_preferred_occurrence', Msg.duplicatePreferredOccurrence);
     }
     if (!point(d.position) || !rotation(d.rotation))

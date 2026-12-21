@@ -587,8 +587,12 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `ProjectResolver` vybírá hlavní výskyt podle výslovné volby, zapojovacího
   režimu na vyhodnocovaných listech a pořadí funkcí v definici. Hlavní výskyt
   je také přednostním výskytem své funkce. `otherOccurrences` zachovává celý
-  seznam včetně konceptů. `referenceDisplay` vybírá cíle pro kresbu a rozděluje
-  je mezi text a obraz kontaktů podle ID výskytu. Výsledek společně používají
+  seznam včetně konceptů. Přednostní výskyt, filtr prvních zobrazení a navigace
+  používají stejné pořadí přípustných cílů. Druh kontaktu určuje fyzická funkce,
+  u netypované funkce rozhoduje použitá značka. `referenceDisplay` rozděluje
+  cíle mezi text a obraz podle ID výskytu. Omezení zpětných odkazů u kontaktu
+  platí jen pro text. Obě podoby obrazu zahrnují i nepoužité kontakty bez cíle.
+  Výsledek společně používají
   editor, PDF, SVG, příkaz `references` a dotaz `list_reference_rows`. Skrytý
   odkaz nevytváří plochu popisku ani aktivní oblast. Zámek listu chrání
   i viditelné odkazy, jejichž cíl se změnil na jiném listu.

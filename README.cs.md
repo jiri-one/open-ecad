@@ -555,8 +555,10 @@ V panelu vlastností zvolte **Nastavit jako hlavní funkci**. Cílem odkazů
 se stane konkrétní obrázek. Ostatní zobrazení téže funkce ukážou, kde je
 hlavní výskyt. Výchozí volba upřednostní zapojovací zobrazení na vyhodnocovaných
 listech, pak rozhodne pořadí funkcí v definici kusu. Každá funkce má přednostní
-výskyt, zpočátku první zapojovací podle pořadí listů. U hlavní funkce se jeho
-změnou přesune i hlavní cíl. Režim zobrazení ani počet kusů v kusovníku se nezmění.
+výskyt, zpočátku první zapojovací podle pořadí listů včetně konceptů. Po vynechání
+konceptů vede odkaz na další dostupný výskyt. Uložená volba se zachová. U hlavní
+funkce se změnou přednostního výskytu přesune i hlavní cíl. Režim zobrazení ani
+počet kusů v kusovníku se nezmění.
 
 Ve vlastnostech otevřete **Křížové odkazy a obraz kontaktů**. Výchozí výpis
 obsahuje všechny cíle včetně konceptů. Můžete vynechat koncepty, řadit podle
@@ -565,8 +567,10 @@ výskyt každé funkce pro každý typ listu a režim zobrazení. Cívka uvádí
 kontakt zvlášť i ve stejné zóně. Kontakt odkazuje na hlavní výskyt a vlastní
 další zobrazení. Samostatná kopie má vlastní odkazy.
 
-Ve stejné sekci, struktuře a při shodě kódu dokumentu stačí místní číslo listu.
-Jinde je označení úplné. Adresu doplňuje zóna výkresu, při vypnutých zónách
+Ve stejné sekci a struktuře se uvádí místní číslo listu a při odlišném kódu
+dokumentu také tento kód. Pokud by zkrácením číslo zmizelo nebo by se dalo
+zaměnit s jiným, zůstane celé. Jinde je označení úplné. Adresu doplňuje zóna
+výkresu, při vypnutých zónách
 souřadnice X/Y. **(H)** označuje hlavní výskyt. Podržením **Ctrl** odkaz
 podtrhnete. **Ctrl + kliknutí** otevře cílový list, vycentruje konkrétní zobrazení
 a vybere ho při zachovaném přiblížení. I po skrytí textu zůstává ve vlastnostech
@@ -576,8 +580,8 @@ Automatický obraz kontaktů u hlavních cívek a nadproudových relé je ve vý
 stavu vypnutý. Zapnete ho pro projekt nebo přímo u přístroje, kde lze nastavit
 i výjimku. Obraz odkazuje u každé kontaktní funkce na přednostní výskyt. Z textu
 zmizí jen tyto cíle. Skrytí textu ponechá obraz viditelný. **Řádky s vývody**
-uvádějí na konci i nepoužité kontakty v pořadí funkcí. **Kříž s odkazy** ukazuje
-jen umístěné kontakty. Obě podoby zachovávají čísla svorek.
+i **Kříž s odkazy** uvádějí na konci nepoužité kontakty v pořadí funkcí bez
+odkazů. Obě podoby zachovávají čísla svorek.
 
 **Ctrl + kliknutí** na umístění v montáži nebo na označení ve výkazu kusů
 otevře zvolený hlavní nebo jediný zapojovací výskyt na vyhodnocovaném listu.

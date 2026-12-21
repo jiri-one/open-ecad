@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'package:ecad_core/ecad_core.dart';
+import 'package:test/test.dart';
+
+import 'contact_image_fixture.dart';
+
+Device _alternate(Device contact) {
+  final terminals = (contact.symbol as BuiltinSymbolSpec).bindings;
+  final ports = definitionFor(DeviceKind.coil).ports;
+  return contact.copyWith(
+    id: 'alternate',
+    mode: OccurrenceMode.reference,
+    position: const Vec2(470, 370),
+    symbol: BuiltinSymbolSpec(
+      kind: DeviceKind.coil,
+      bindings: {
+        ports.first.id: terminals['in']!,
+        ports.last.id: terminals['out']!,
+      },
+    ),
+  );
+}
+
+List<ContactRow> _rows(EcadProject project) =>
+    ProjectResolver(
+      project,
+    ).referenceDisplay(project.pages.first.devices.single).contacts;
+
+Iterable<EcadProject> _drawings() sync* {
+  final p = contactProject(image: null);
+  final open = p.pages.last.deviceById('dev_open')!;
+  final structure = StructureContext(locationPath: ['A']);
+  for (final order in ReferenceOrder.values) {
+    for (final first in [false, true]) {
+      for (final drafts in [false, true]) {
+        for (final choice in ['', 'draft_open', 'alternate', 'last_open']) {
+          for (final section in ['control_group', 'other_group']) {
+            final same = section == 'control_group';
+            yield p.copyWith(
+              sheetProfiles: const [
+                SheetProfile(
+                  id: 'draft',
+                  name: 'Draft',
+                  base: SheetType.multiLine,
+                  analysed: false,
+                ),
+              ],
+              sections: const [
+                SheetSection(id: 'control_group', name: 'Control', number: '9'),
+                SheetSection(id: 'other_group', name: 'Other', number: '2'),
+              ],
+              pages: [
+                p.pages.first.copyWith(
+                  sectionId: 'control_group',
+                  number: '9.1',
+                  structure: structure,
+                  documentCode: 'S',
+                ),
+                Sheet(
+                  id: 'draft_sheet',
+                  name: 'Draft',
+                  number: '9.2',
+                  profileId: 'draft',
+                  sectionId: 'control_group',
+                  structure: structure,
+                  documentCode: 'P',
+                  devices: [
+                    open.copyWith(
+                      id: 'draft_open',
+                      preferred: choice == 'draft_open',
+                    ),
+                  ],
+                ),
+                p.pages.last.copyWith(
+                  locked: true,
+                  sectionId: section,
+                  number: same ? '9.3' : '2.3',
+                  structure: structure,
+                  documentCode: 'S',
+                  devices: [
+                    ...p.pages.last.devices,
+                    _alternate(open).copyWith(preferred: choice == 'alternate'),
+                  ],
+                ),
+                Sheet(
+                  id: 'last',
+                  name: 'Last',
+                  number: '9.4',
+                  sectionId: 'control_group',
+                  structure: StructureContext(locationPath: ['B']),
+                  documentCode: 'S',
+                  devices: [
+                    open.copyWith(
+                      id: 'last_open',
+                      preferred: choice == 'last_open',
+                    ),
+                  ],
+                ),
+              ],
+              referenceSettings: ReferenceSettings(
+                order: order,
+                firstOnly: first,
+                includeDrafts: drafts,
+              ),
+            );
+          }
+        }
+      }
+    }
+  }
+}
+
+void main() {
+  test(
+    'both image forms agree with text, navigation and unplaced functions',
+    () {
+      var count = 0;
+      for (final p in _drawings()) {
+        count++;
+        requireValidProject(p);
+        final source = p.pages.first;
+        final coil = source.devices.single;
+        final resolver = ProjectResolver(p);
+        final q = ProjectQueries(p);
+        final text = q.referenceRows(coil.id).toList();
+        final navigation = {
+          for (final o in q.crossReferences(coil.id).items)
+            if (o.isPreferred) o.functionId: o.deviceId,
+        };
+        final settings = p.referenceSettings;
+        final preferred =
+            p.pages
+                .expand((s) => s.devices)
+                .where((d) => d.functionId == 'open' && d.preferred)
+                .firstOrNull
+                ?.id;
+        final defaultView = settings.includeDrafts ? 'draft_open' : 'dev_open';
+        expect(
+          navigation['open'],
+          preferred == 'draft_open' ? defaultView : preferred ?? defaultView,
+        );
+        expect(
+          text.any((r) => r['deviceId'] == 'draft_open'),
+          settings.includeDrafts &&
+              (!settings.firstOnly || preferred != 'last_open'),
+        );
+        for (final row in text) {
+          final page = p.sheetById(row['sheetId']! as String)!;
+          final device = page.deviceById(row['deviceId']! as String)!;
+          final zone = resolver.occurrenceZone((sheet: page, device: device))!;
+          final address = switch (page.id) {
+            'draft_sheet' => '&P/2',
+            'last' => '+B&S/9.4',
+            _ => page.sectionId == source.sectionId ? '3' : '+A&S/2.3',
+          };
+          expect(row['reference'], '$address · ${zone.label}');
+        }
+        final unused = q
+            .functions('relay', represented: false)
+            .items
+            .map((row) => row.function.id);
+        for (final form in ContactImageForm.values) {
+          final project = p.copyWith(
+            pages: [
+              source.copyWith(
+                devices: [
+                  coil.copyWith(
+                    labels: DeviceLabels(
+                      contactImage: ContactImageSettings(form: form),
+                    ),
+                  ),
+                ],
+              ),
+              ...p.pages.skip(1),
+            ],
+          );
+          final rows = ProjectQueries(project).referenceRows(coil.id).toList();
+          expect(
+            rows
+                .where((r) => !r.containsKey('deviceId'))
+                .map((r) => r['functionId']),
+            unused,
+          );
+          expect(rows.last['functionId'], 'reserve');
+          expect(rows.last, isNot(contains('reference')));
+          final linked = rows.where((r) => r['deviceId'] != null);
+          expect(
+            linked.map((r) => r['deviceId']),
+            unorderedEquals(text.map((r) => r['deviceId'])),
+          );
+          for (final id in ['power', 'open', 'closed', 'change']) {
+            final row = linked.singleWhere(
+              (r) => r['kind'] == form.name && r['functionId'] == id,
+            );
+            final target = text.singleWhere(
+              (r) => r['deviceId'] == navigation[id],
+            );
+            for (final field in ['deviceId', 'sheetId', 'reference']) {
+              expect(
+                row[field],
+                target[field],
+                reason: 'Drawing $count, $form, $id',
+              );
+            }
+          }
+          final columns = contactColumns(_rows(project));
+          expect(columns.last.rows.last.functionId, 'reserve');
+          expect(columns.last.rows.last.target, isNull);
+        }
+      }
+      expect(count, 96);
+    },
+  );
+
+  test('first and all select the same reference even with reversed IDs', () {
+    final p = contactProject();
+    final sheet = p.pages.last;
+    final open = sheet
+        .deviceById('dev_open')!
+        .copyWith(mode: OccurrenceMode.reference);
+    for (final first in [false, true]) {
+      final book = p.copyWith(
+        referenceSettings: ReferenceSettings(firstOnly: first),
+        pages: [
+          p.pages.first,
+          sheet.copyWith(
+            devices: [
+              open.copyWith(id: 'a_later', position: const Vec2(200, 300)),
+              open.copyWith(id: 'z_first'),
+            ],
+          ),
+        ],
+      );
+      requireValidProject(book);
+      final target = _rows(book).first.target!.device.id;
+      expect(target, 'z_first');
+      expect(
+        ProjectQueries(book)
+            .crossReferences('dev_coil')
+            .items
+            .singleWhere((o) => o.isPreferred)
+            .deviceId,
+        target,
+      );
+    }
+  });
+
+  test('a saved image on a main contact still includes the whole device', () {
+    final p = contactProject(source: DeviceKind.contactor);
+    requireValidProject(p);
+    expect(_rows(p).map((r) => r.target?.device.id), [
+      'dev_power',
+      'dev_open',
+      'dev_closed',
+      'dev_change',
+      null,
+    ]);
+    expect(
+      ProjectQueries(
+        p,
+      ).referenceRows('dev_coil').where((r) => r['kind'] == 'text'),
+      isEmpty,
+    );
+  });
+
+  test(
+    'a typed contact uses its physical type and the preferred mapped view',
+    () {
+      final p = contactProject();
+      final sheet = p.pages.last;
+      final alt = _alternate(sheet.deviceById('dev_open')!);
+      final engine = ProjectEngine(p);
+      engine.execute([
+        AddDevice(sheet.id, alt),
+        SetPreferredOccurrence(sheet.id, alt.id),
+      ], expectedRevision: 0);
+      final row = _rows(
+        engine.project,
+      ).singleWhere((r) => r.functionId == 'open');
+      expect(
+        (row.symbol, row.left, row.right, row.target!.device.id),
+        (DeviceKind.contactNo, '13', '14', alt.id),
+      );
+      expect(
+        ProjectQueries(
+          engine.project,
+        ).referenceRows(alt.id).map((r) => r['deviceId']),
+        ['dev_coil', 'dev_open'],
+      );
+    },
+  );
+
+  test('an old locked sheet number stays nonempty and unambiguous', () {
+    final p = contactProject(image: null);
+    final target = p.pages.last.deviceById('dev_open')!;
+    final book = p.copyWith(
+      sections: const [
+        SheetSection(id: 'section', name: 'Electrics', number: '21'),
+      ],
+      pageSeparator: '',
+      pages: [
+        p.pages.first.copyWith(sectionId: 'section', number: '211'),
+        p.pages.last.copyWith(
+          sectionId: 'section',
+          number: '21',
+          locked: true,
+          devices: [target],
+        ),
+        for (final number in ['2121', '212121'])
+          Sheet(
+            id: 'sheet$number',
+            name: 'View',
+            sectionId: 'section',
+            number: number,
+            devices: [target.copyWith(id: 'view$number')],
+          ),
+      ],
+    );
+    requireValidProject(book);
+    final rows = ProjectQueries(book).referenceRows('dev_coil');
+    expect(rows.map((r) => r['reference']), [
+      '21 · A3',
+      '2121 · A3',
+      '212121 · A3',
+    ]);
+  });
+}

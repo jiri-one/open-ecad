@@ -56,7 +56,21 @@ void main() {
     final original = ProjectResolver(p).contactRows(source).first;
     final power = p.pages.last.deviceById('dev_power')!;
     final symbol = power.symbol as BuiltinSymbolSpec;
+    final component = p.components.single;
+    final model = component.electrical!;
     final engine = ProjectEngine(p)..execute([
+      UpdateComponent(
+        component.copyWith(
+          electrical: model.copyWith(
+            functions: [
+              for (final f in model.functions)
+                f.id == power.functionId
+                    ? f.copyWith(symbolKind: DeviceKind.main3Nc)
+                    : f,
+            ],
+          ),
+        ),
+      ),
       UpdateDevice(
         'signals',
         power.copyWith(
@@ -198,27 +212,27 @@ void main() {
     },
   );
 
-  test(
-    'the cross shares changeovers, excludes reserves and drops the unused power column',
-    () {
-      final p = contactProject();
-      final rows = ProjectResolver(p).contactRows(p.pages.first.devices.single);
-      List<List<String>> columns(List<ContactRow> rows) => [
-        for (final column in contactColumns(rows))
-          [for (final row in column.rows) row.functionId],
-      ];
-      expect(columns(rows), [
-        ['power'],
-        ['open', 'change'],
-        ['closed', 'change'],
-      ]);
-      expect(columns(rows.sublist(1)), [
-        ['open', 'change'],
-        ['closed', 'change'],
-      ]);
-      expect(columns([rows.last]), isEmpty);
-    },
-  );
+  test('the cross shares changeovers and appends reserves without links', () {
+    final p = contactProject();
+    final rows = ProjectResolver(p).contactRows(p.pages.first.devices.single);
+    List<List<String>> columns(List<ContactRow> rows) => [
+      for (final column in contactColumns(rows))
+        [for (final row in column.rows) row.functionId],
+    ];
+    expect(columns(rows), [
+      ['power'],
+      ['open', 'change'],
+      ['closed', 'change', 'reserve'],
+    ]);
+    expect(columns(rows.sublist(1)), [
+      ['open', 'change'],
+      ['closed', 'change', 'reserve'],
+    ]);
+    expect(columns([rows.last]), [
+      [],
+      ['reserve'],
+    ]);
+  });
 
   test(
     'explicit placement, form, reset and readback are single reversible edits',

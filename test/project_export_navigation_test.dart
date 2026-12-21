@@ -48,7 +48,7 @@ void main() {
         final partial = _PdfNavigation(bytes);
         if (Platform.environment['ECAD_PDF_PYTHON'] case final python?) {
           final text = await pdfText(bytes, python);
-          expect(text.contains('Spare'), form == ContactImageForm.mirror);
+          expect(text, contains('Spare'));
           expect(text.contains('1 3 5'), form == ContactImageForm.mirror);
         }
         final region = _paperRect(sheet, image.bounds);

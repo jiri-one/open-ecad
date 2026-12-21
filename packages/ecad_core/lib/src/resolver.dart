@@ -394,13 +394,15 @@ class ProjectResolver {
   List<Wire> wires(Sheet sheet) => AutoConnect.wires(sheet);
 
   static final _bySheet = Expando<List<DeviceOccurrence>>();
+  static int _drawingOrder(Device a, Device b) {
+    final row = a.position.y.compareTo(b.position.y);
+    if (row != 0) return row;
+    final column = a.position.x.compareTo(b.position.x);
+    return column != 0 ? column : a.id.compareTo(b.id);
+  }
+
   static List<DeviceOccurrence> _sortedOccurrences(Sheet sheet) {
-    final devices = [...sheet.devices]..sort((a, b) {
-      final row = a.position.y.compareTo(b.position.y);
-      if (row != 0) return row;
-      final column = a.position.x.compareTo(b.position.x);
-      return column != 0 ? column : a.id.compareTo(b.id);
-    });
+    final devices = [...sheet.devices]..sort(_drawingOrder);
     return [for (final device in devices) (sheet: sheet, device: device)];
   }
 
@@ -455,44 +457,47 @@ class ProjectResolver {
 
     final primary = occurrences.reduce((a, b) => compare(a, b) <= 0 ? a : b);
     if (primary.device.isMainFunction) return primary;
-    return _preferred(
-      occurrences.where(
-        (o) => o.device.functionId == primary.device.functionId,
-      ),
-    );
+    return occurrences
+        .where((o) => o.device.functionId == primary.device.functionId)
+        .reduce(_prefer);
   }
 
-  DeviceOccurrence _preferred(Iterable<DeviceOccurrence> views) {
-    int rank(DeviceOccurrence o) =>
-        o.device.isMainFunction
-            ? -2
-            : o.device.preferred
-            ? -1
-            : _wiringRank(o);
-    return views.reduce((a, b) {
-      final order = rank(a).compareTo(rank(b));
-      if (order != 0) return order < 0 ? a : b;
-      if (a.sheet.id != b.sheet.id) return a;
-      if (a.device.mode == OccurrenceMode.reference)
-        return a.device.id.compareTo(b.device.id) <= 0 ? a : b;
-      final y = a.device.position.y.compareTo(b.device.position.y);
-      if (y != 0) return y < 0 ? a : b;
-      final x = a.device.position.x.compareTo(b.device.position.x);
-      return (x != 0 ? x : a.device.id.compareTo(b.device.id)) <= 0 ? a : b;
-    });
+  bool _included(DeviceOccurrence view) =>
+      project.referenceSettings.includeDrafts || project.analyses(view.sheet);
+
+  DeviceOccurrence _prefer(DeviceOccurrence a, DeviceOccurrence b) {
+    final x = a.device, y = b.device;
+    if (x.isMainFunction != y.isMainFunction) return x.isMainFunction ? a : b;
+    final included = _included(a);
+    if (included != _included(b)) return included ? a : b;
+    if (x.preferred != y.preferred) return x.preferred ? a : b;
+    if (x.mode != y.mode) return x.mode == OccurrenceMode.wiring ? a : b;
+    // Sheet order is shared, but device storage order can differ from drawing order.
+    return a.sheet.id != b.sheet.id || _drawingOrder(x, y) <= 0 ? a : b;
+  }
+
+  Map<K, DeviceOccurrence> _targetsBy<K>(
+    Iterable<DeviceOccurrence> views,
+    K Function(DeviceOccurrence) key,
+  ) {
+    final targets = <K, DeviceOccurrence>{};
+    for (final o in views) {
+      final k = key(o);
+      final previous = targets[k];
+      targets[k] = previous == null ? o : _prefer(previous, o);
+    }
+    return targets;
   }
 
   final _preferences = <String, Map<String, DeviceOccurrence>>{};
 
   DeviceOccurrence? preferredOccurrence(String componentId, String functionId) {
-    final preferred = _preferences.putIfAbsent(componentId, () {
-      final grouped = <String, List<DeviceOccurrence>>{};
-      for (final o in _occurrences[componentId] ?? const <DeviceOccurrence>[]) {
-        (grouped[o.device.functionId] ??= []).add(o);
-      }
-      return grouped.map((id, views) => MapEntry(id, _preferred(views)));
-    });
-    return preferred[functionId];
+    final targets =
+        _preferences[componentId] ??= _targetsBy(
+          _occurrences[componentId] ?? const [],
+          (o) => o.device.functionId,
+        );
+    return targets[functionId];
   }
 
   List<FunctionUse> functionsOf(String componentId) {
@@ -626,7 +631,48 @@ class ProjectResolver {
     return List.unmodifiable(ordered.where((o) => o.device.id != device.id));
   }
 
-  late final _sections = SectionTree(project.sections, project.pageSeparator);
+  late final _localPageNumbers = _shortenPageNumbers();
+
+  Map<Sheet, String> _shortenPageNumbers() {
+    final tree = SectionTree(project.sections, project.pageSeparator);
+    final numbers = <Sheet, String>{};
+    final used = <(String, String, String, String)>{};
+    // A locked page can keep an old number that another page would shorten to.
+    final pages =
+        project.pages.where((s) => s.sectionId.isNotEmpty).toList()
+          ..sort((a, b) => a.number.length.compareTo(b.number.length));
+    for (final page in pages) {
+      final structure = page.structure.key;
+      final code = referenceKey(page.documentCode);
+      bool reserve(String n) =>
+          used.add((page.sectionId, structure, code, referenceKey(n)));
+      final local = tree.localNumber(page);
+      if (local.trim().isNotEmpty && reserve(local)) {
+        numbers[page] = local;
+      } else {
+        reserve(page.number);
+      }
+    }
+    return numbers;
+  }
+
+  String _referencePage(Sheet target, Sheet? from) {
+    if (from == null ||
+        from.sectionId != target.sectionId ||
+        from.structure.key != target.structure.key) {
+      return fullPageDesignation(target);
+    }
+    final number =
+        target.sectionId.isEmpty
+            ? target.number
+            : _localPageNumbers[target] ?? target.number;
+    if (referenceKey(from.documentCode) == referenceKey(target.documentCode))
+      return number;
+    return target.documentCode.isEmpty
+        ? '/$number'
+        : '&${target.documentCode}/$number';
+  }
+
   Sheet? sheetOf(Device source) =>
       _occurrences[source.componentId]
           ?.where((o) => o.device.id == source.id)
@@ -642,11 +688,7 @@ class ProjectResolver {
         isMainFunction(target.device)
             ? Msg.mainFunctionSuffix.render(language)
             : '';
-    final short = from != null && samePageScope(from, target.sheet);
-    final name =
-        short
-            ? _sections.localNumber(target.sheet)
-            : fullPageDesignation(target.sheet);
+    final name = _referencePage(target.sheet, from);
     final page = '$name$suffix';
     final zone = occurrenceZone(target);
     if (zone != null) return '$page · ${zone.label}';

@@ -917,7 +917,6 @@ class _DeviceInspectorState extends State<_DeviceInspector>
               ),
               DropdownMenuItem(
                 value: ContactImageForm.cross,
-                enabled: contacts.any((row) => row.target != null),
                 child: Text(l10n.contactImageCross),
               ),
             ],

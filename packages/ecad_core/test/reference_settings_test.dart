@@ -143,7 +143,7 @@ void main() {
       ]);
       expect(
         ProjectResolver(p).preferredOccurrence('relay', 'open')!.device.id,
-        'dev_open',
+        'draft_open',
       );
       engine.execute(const [
         SetReferenceSettings(
@@ -355,10 +355,13 @@ void main() {
       final view = r.preferredOccurrence('relay', 'open')!;
       final zone = r.occurrenceZone(view)!.label;
       expect(r.referenceText(view, from: source), '2 · $zone');
+      expect(
+        r.referenceText(view, from: source.copyWith(documentCode: 'P')),
+        '&S/2 · $zone',
+      );
       for (final s in [
         source.copyWith(sectionId: ''),
         source.copyWith(structure: StructureContext(locationPath: ['B'])),
-        source.copyWith(documentCode: 'P'),
       ]) {
         expect(r.referenceText(view, from: s), '+A&S/9.2 · $zone');
       }
