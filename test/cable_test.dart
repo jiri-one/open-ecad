@@ -101,6 +101,73 @@ void main() {
     },
   );
 
+  test('clipboard follows cable supplies through undrawn inventory', () {
+    final p = cableDelivery();
+    Procurement included(String id) => Procurement(
+      source: ProcurementSource.included,
+      includedInComponentId: id,
+    );
+    final source = p.copyWith(
+      components: [
+        for (final c in p.components)
+          if (c.id == 'gland')
+            c.copyWith(procurement: included('component_B2'))
+          else if (c.id == 'component_B2')
+            c.copyWith(procurement: included('kit'))
+          else
+            c,
+        const Component(id: 'kit', designation: '-A1', note: 'Hidden'),
+        const Component(id: 'unused', designation: '-A2'),
+      ],
+    );
+    requireValidProject(source);
+    for (final selection in [
+      {'W1'},
+      {'W1', 'B2'},
+    ]) {
+      final fragment = SchematicFragment.capture(
+        project: source,
+        sheet: source.pages.single,
+        selectedIds: selection,
+        sessionId: 'session',
+        instanceId: 'source',
+        generation: 1,
+      );
+      expect(
+        fragment.data.components.map((c) => c.id),
+        unorderedEquals([
+          'component_W1',
+          'run',
+          'gland',
+          'component_B2',
+          'kit',
+        ]),
+      );
+      expect(fragment.sheet.devices, hasLength(selection.length));
+      final target = cableProject().copyWith(id: 'target');
+      final copy =
+          fragment
+              .prepare(
+                project: target,
+                target: target.pages.single,
+                sessionId: 'other',
+                instanceId: 'target',
+                generation: 1,
+              )
+              .preview;
+      requireValidProject(copy);
+      final gland = copy.components.singleWhere((c) => c.canBeCableGland);
+      Component ownerOf(Component c) =>
+          copy.componentById(c.procurement.includedInComponentId!)!;
+      final device = ownerOf(gland);
+      expect(device.id, isNot('component_B2'));
+      expect(device.articleId, 'device');
+      expect(ownerOf(device).designation, '-A1');
+      expect(ownerOf(device).id, isNot('kit'));
+      expect(ownerOf(device).note, isEmpty);
+    }
+  });
+
   testWidgets(
     'a template keeps the cable type and article but starts with free ends',
     (tester) async {

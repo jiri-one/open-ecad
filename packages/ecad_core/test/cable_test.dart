@@ -11,6 +11,64 @@ Matcher _fails(String code) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
 
 void main() {
+  test('sheet transfer allocates cable and device names independently', () {
+    final source = cableDelivery();
+    final template = SheetTemplates.capture(
+      source,
+      source.pages.single,
+      'Circuit',
+    );
+    final selection = SchematicSelection(template.content, Vec2.zero);
+    for (final blockDevice in [false, true]) {
+      for (final blockCable in [false, true]) {
+        final target = EcadProject(
+          id: 'target',
+          name: 'Target',
+          pages: [Sheet(id: 'empty', name: 'Empty', number: '1')],
+          components: [
+            if (blockDevice)
+              const Component(id: 'existing', designation: '-W1'),
+            if (blockCable)
+              const Component(
+                id: 'existing-cable',
+                kind: ComponentKind.material,
+                designation: 'w1',
+                quantity: Quantity.millimetres(null),
+                cable: CableSpec(type: 'Round', coreCount: 3),
+              ),
+          ],
+        );
+        final result =
+            selection
+                .prepareCopy(
+                  target,
+                  target.pages.single,
+                  sameDocument: false,
+                  wholeSheet: true,
+                )
+                .preview;
+        requireValidProject(result);
+        final copy = result.components.singleWhere((c) => c.cable != null);
+        expect(copy.designation, blockCable ? '-W2' : '-W1');
+        final device = result.componentById(copy.cable!.from.componentId!)!;
+        expect(device.designation, blockDevice ? '-W2' : '-W1');
+      }
+    }
+  });
+
+  test('a cable does not reserve a device number', () {
+    final p = cableProject();
+    final device = p.components.first.copyWith(
+      reference: ComponentReference(localDesignation: 'W1'),
+      designation: null,
+    );
+    final project = p.copyWith(components: [device, ...p.components.skip(1)]);
+    requireValidProject(project);
+    final plan = DeviceNumbering(project).preview(componentIds: [device.id]);
+    expect(plan.command.assignments.single.localDesignation, 'W1');
+    expect(plan.changes, isEmpty);
+  });
+
   test('a cable in a supply chain remaps its own references on paste', () {
     final p = cableDelivery();
     requireValidProject(p);

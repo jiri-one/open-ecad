@@ -72,27 +72,35 @@ class SchematicSelection {
       for (final id in ids)
         if (selected.contains(resolver.mainOccurrence(id)?.device.id)) id,
     };
-    // A contact may also own another selected part's supply chain.
     final pending = full.toList();
+    // A previously visited symbol may need its whole supply chain as a cable end.
+    final cableItems = <String>{};
+    void includeCableItem(String? id) {
+      if (id != null && cableItems.add(id)) pending.add(id);
+    }
+
     for (var i = 0; i < pending.length; i++) {
-      final c = resolver.components[pending[i]];
-      final owner = c?.procurement.includedInComponentId;
-      // A supplying cable has no symbol to add to the selection.
-      if (owner != null &&
-          (includeSuppliers ||
-              ids.contains(owner) ||
-              resolver.components[owner]?.cable != null) &&
-          full.add(owner)) {
-        pending.add(owner);
+      final id = pending[i];
+      final c = resolver.components[id];
+      if (c == null) continue;
+      if (c.procurement.includedInComponentId case final owner?) {
+        if (cableItems.contains(id) ||
+            c.cable != null ||
+            resolver.components[owner]?.cable != null) {
+          includeCableItem(owner);
+        } else if ((includeSuppliers || ids.contains(owner)) &&
+            full.add(owner)) {
+          pending.add(owner);
+        }
       }
-      if (c?.cable case final cable?) {
+      if (c.cable case final cable?) {
         for (final end in [cable.from, cable.to]) {
-          for (final id in [end.componentId, end.glandComponentId]) {
-            if (id != null && full.add(id)) pending.add(id);
-          }
+          includeCableItem(end.componentId);
+          includeCableItem(end.glandComponentId);
         }
       }
     }
+    full.addAll(cableItems);
     return [
       for (final c in project.components)
         if (full.contains(c.id))
@@ -457,10 +465,12 @@ class SchematicSelection {
           f.id: newId('function'),
     };
     final names = LocalDesignationSequence(project);
+    late final cableNames = LocalDesignationSequence(project, cables: true);
+    LocalDesignationSequence namesFor(Component c) =>
+        c.cable == null ? names : cableNames;
     final preferred = <String, String>{};
-    void reserve(String local) => names.reserveIncoming(
-      ComponentReference(context: target.structure, localDesignation: local),
-    );
+    ComponentReference incoming(String local) =>
+        ComponentReference(context: target.structure, localDesignation: local);
     for (final c in data.components) {
       if (c.terminal != null) continue;
       final local =
@@ -468,10 +478,10 @@ class SchematicSelection {
           c.designation?.split('-').last.trim();
       if (local == null || !validReferenceSegment(local)) continue;
       preferred[c.id] = local;
-      reserve(local);
+      namesFor(c).reserveIncoming(incoming(local));
     }
     for (final strip in data.terminalStrips) {
-      reserve(strip.reference.localDesignation);
+      names.reserveIncoming(incoming(strip.reference.localDesignation));
     }
     String prefix(String? local, String fallback) {
       final letters = local?.replaceFirst(RegExp(r'[0-9]+$'), '');
@@ -543,7 +553,7 @@ class SchematicSelection {
         reference:
             terminal == null &&
                     (c.kind == ComponentKind.physical || c.designation != null)
-                ? names.take(
+                ? namesFor(c).take(
                   target.structure,
                   prefix: prefix(preferred[c.id], fallback),
                   preferred: preferred[c.id],
