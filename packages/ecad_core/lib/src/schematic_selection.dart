@@ -350,28 +350,23 @@ class SchematicSelection {
         for (final f in c.electrical?.functions ?? <ComponentFunction>[])
           f.id: newId('function'),
     };
+    final names = LocalDesignationSequence(project);
     final preferred = <String, String>{};
-    final reservedNumbers = <String, Set<String>>{};
-    for (final c in data.components) {
-      if (c.terminal case final t?) {
-        (reservedNumbers[t.stripId] ??= {}).add(referenceKey(t.number));
-      } else {
-        final local =
-            c.reference?.localDesignation ??
-            c.designation?.split('-').last.trim();
-        if (local != null && validReferenceSegment(local))
-          preferred[c.id] = local;
-      }
-    }
-    final names = DesignationAllocator(
-      project,
-      target.structure,
-      incoming: [
-        ...preferred.values,
-        for (final strip in data.terminalStrips)
-          strip.reference.localDesignation,
-      ],
+    void reserve(String local) => names.reserveIncoming(
+      ComponentReference(context: target.structure, localDesignation: local),
     );
+    for (final c in data.components) {
+      if (c.terminal != null) continue;
+      final local =
+          c.reference?.localDesignation ??
+          c.designation?.split('-').last.trim();
+      if (local == null || !validReferenceSegment(local)) continue;
+      preferred[c.id] = local;
+      reserve(local);
+    }
+    for (final strip in data.terminalStrips) {
+      reserve(strip.reference.localDesignation);
+    }
     String prefix(String? local, String fallback) {
       final letters = local?.replaceFirst(RegExp(r'[0-9]+$'), '');
       return letters != null && letters.isNotEmpty && letters.length <= 58
@@ -400,18 +395,24 @@ class SchematicSelection {
         if (strip == null) {
           strip = TerminalStrip(
             id: newId('strip'),
-            reference: ComponentReference(
-              context: target.structure,
-              localDesignation: names.take(
-                prefix(source.reference.localDesignation, 'X'),
-                preferred: source.reference.localDesignation,
-              ),
+            reference: names.take(
+              target.structure,
+              prefix: prefix(source.reference.localDesignation, 'X'),
+              preferred: source.reference.localDesignation,
             ),
           );
           strips.add(strip);
           commands.add(AddTerminalStrip(strip));
         }
         targetStrips[source.id] = strip;
+      }
+      for (final c in data.components) {
+        if (c.terminal case final t?) {
+          names.reserveIncoming(
+            targetStrips[t.stripId]!.reference,
+            terminalNumber: t.number,
+          );
+        }
       }
     }
     final firstDevices = <String, Device>{};
@@ -424,11 +425,7 @@ class SchematicSelection {
         final strip = targetStrips[source.stripId]!;
         terminal = source.copyWith(
           stripId: strip.id,
-          number: names.takeTerminal(
-            strip,
-            preferred: source.number,
-            reserved: reservedNumbers[source.stripId]!,
-          ),
+          number: names.takeTerminal(strip, preferred: source.number),
         );
       }
       final kind = firstDevices[c.id]?.kind;
@@ -440,12 +437,10 @@ class SchematicSelection {
         reference:
             terminal == null &&
                     (c.kind == ComponentKind.physical || c.designation != null)
-                ? ComponentReference(
-                  context: target.structure,
-                  localDesignation: names.take(
-                    prefix(preferred[c.id], fallback),
-                    preferred: preferred[c.id],
-                  ),
+                ? names.take(
+                  target.structure,
+                  prefix: prefix(preferred[c.id], fallback),
+                  preferred: preferred[c.id],
                 )
                 : null,
         terminal: terminal,

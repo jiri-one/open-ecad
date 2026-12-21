@@ -49,27 +49,24 @@ Json _object(Json required, [Json optional = const {}]) => {
   'additionalProperties': false,
 };
 
-final _deviceIds = InputField(
+InputField _distinctIds(int max, CoreText error) => InputField(
   {
     'type': 'array',
     'items': _lookupId.schema,
     'minItems': 1,
-    'maxItems': ProjectLimits.maxDevices,
+    'maxItems': max,
     'uniqueItems': true,
   },
   (key, value) {
-    if (value is List &&
-        value.isNotEmpty &&
-        value.length <= ProjectLimits.maxDevices) {
+    if (value is List && value.isNotEmpty && value.length <= max) {
       final ids = value.map((v) => _lookupId.decode(key, v) as String).toSet();
       if (ids.length == value.length) return ids;
     }
-    throw const EcadException(
-      Msg.updateRequiresDistinctDeviceIds,
-      code: 'invalid_schema',
-    );
+    throw EcadException(error, code: 'invalid_schema');
   },
 );
+
+final _numberingValue = InputField.integer(1, 1000000, fallback: 1);
 
 final _symbol = _object(
   {
@@ -606,6 +603,29 @@ final tools = {
       ),
     ),
     Tool(
+      'preview_device_numbering',
+      'Preview changed designations in drawing order. Limit by the main occurrence sheet or selected component IDs. Number each structure and letter prefix separately.',
+      optional: {
+        'sheetId': _lookupId,
+        'componentIds': _distinctIds(
+          ProjectLimits.maxComponents,
+          Msg.invalidNumberingSelection,
+        ),
+        'start': _numberingValue,
+        'step': _numberingValue,
+      },
+      item: _object(
+        {
+          'componentId': _id,
+          'deviceId': _id,
+          'sheetId': _id,
+          'before': _string,
+          'after': _string,
+        },
+        {'address': _string},
+      ),
+    ),
+    Tool(
       'list_symbols',
       'List IEC symbols in library order with usage counts. Filter by library key or set usedOnly for placed symbols. kind is the command value.',
       optional: {'key': _lookupId, 'usedOnly': _flag},
@@ -614,7 +634,13 @@ final tools = {
     Tool(
       'list_symbol_replacements',
       'List compatible symbols for all selected devices on a sheet. Placement and routing checks run when the edit is applied.',
-      required: {'sheetId': _lookupId, 'deviceIds': _deviceIds},
+      required: {
+        'sheetId': _lookupId,
+        'deviceIds': _distinctIds(
+          ProjectLimits.maxDevices,
+          Msg.updateRequiresDistinctDeviceIds,
+        ),
+      },
       item: _symbol,
     ),
     Tool(

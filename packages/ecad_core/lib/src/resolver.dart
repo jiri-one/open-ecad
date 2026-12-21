@@ -303,9 +303,17 @@ class ProjectResolver {
     return result;
   }();
 
-  late final _mainOccurrences = _occurrences.map((id, occurrences) {
-    if (occurrences.length == 1) return MapEntry(id, occurrences.single);
-    final functions = components[id]?.electrical?.functions ?? const [];
+  late final _mainOccurrences = _occurrences.map(
+    (id, occurrences) =>
+        MapEntry(id, chooseMainOccurrence(components[id], occurrences)),
+  );
+
+  static DeviceOccurrence chooseMainOccurrence(
+    Component? component,
+    List<DeviceOccurrence> occurrences,
+  ) {
+    if (occurrences.length == 1) return occurrences.single;
+    final functions = component?.electrical?.functions ?? const [];
     final order = {for (final (i, f) in functions.indexed) f.id: i};
     int rank(Device device) {
       if (device.isMainFunction) return 0;
@@ -321,11 +329,10 @@ class ProjectResolver {
       return function != 0 ? function : a.id.compareTo(b.id);
     }
 
-    final main = occurrences.reduce(
+    return occurrences.reduce(
       (a, b) => compare(a.device, b.device) <= 0 ? a : b,
     );
-    return MapEntry(id, main);
-  });
+  }
 
   DeviceOccurrence? mainOccurrence(String componentId) =>
       _mainOccurrences[componentId];

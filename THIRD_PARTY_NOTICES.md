@@ -63,7 +63,8 @@ requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
-references, main occurrence selection, structure, drawing and export test scenarios are
+references, main occurrence selection, structure, device numbering, drawing
+and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -71,6 +72,10 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `test/device_numbering_test.dart` | `crates/openecraft-core/src/numbering/tests.rs` (35, 43, 63, 139, 154, 178) | Letter prefixes, sheet and column order, structure and sheet scope, increments, upper bounds, unplaced devices and draft sheets |
+| `test/device_numbering_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/letter_codes.rs` (246, 262, 276, 285) | Swap designations without losing functions, respect occupied numbers and protect locked sheets |
+| `test/device_numbering_test.dart` | `crates/openecraft-model/src/allocation/tests.rs` (34, 44, 56, 223) | Read-only preview, filling gaps, reservations within a step and undo |
+| Widget `test/device_numbering_dialog_test.dart` | `openecraft/src/app/numbering_ui/tests.rs` (39, 78) | Project and sheet scope, single-step undo and unchanged history after refusal |
 | `test/structure_branch_test.dart` | `cli/src/tools/files/tests.rs` (94, 293, 303, 316, 329) | Exact full designations, literal names with spaces and rejecting blank lookups |
 | `test/structure_branch_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/engine_object.rs` (308, 355, 422), `structure.rs` (38, 258, 524), `structure_segments.rs` (139, 154), `structure_tag_fields.rs` (228, 239) in the same directory | Nested paths across all three aspects, sheet codes, similar prefixes, stable IDs and exact undo |
 | `test/structure_branch_test.dart` | `crates/openecraft-api/src/builtin/structure/tests.rs` (60, 144, 226, 354), `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (714, 847), `crates/openecraft-design/src/structure_boxes/tests.rs` (117) | Queries, wiring and mounting after rename and reload, locked sheets and atomic rejection of conflicting designations |

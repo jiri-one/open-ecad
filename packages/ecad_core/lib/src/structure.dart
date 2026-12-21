@@ -204,92 +204,114 @@ String nextLocalDesignation(
   EcadProject project,
   StructureContext context,
   String prefix,
-) => DesignationAllocator(project, context).take(prefix);
+) =>
+    LocalDesignationSequence(
+      project,
+    ).take(context, prefix: prefix).localDesignation;
 
-class DesignationAllocator {
-  DesignationAllocator(
-    EcadProject project,
-    this.context, {
-    Iterable<String> incoming = const [],
-  }) : _full = _occupiedFullDesignations(project),
-       _reserved = incoming.map(referenceKey).toSet() {
-    final key = context.key;
-    for (final c in project.components) {
-      if (c.reference case final ref?) {
-        if (ref.context.key == key)
-          _used.add(referenceKey(ref.localDesignation));
-      } else if (context.isEmpty && c.designation != null) {
-        _used.add(referenceKey(c.designation!).replaceFirst(RegExp(r'^-'), ''));
-      }
-    }
-    for (final strip in project.terminalStrips) {
-      if (strip.reference.context.key == key) {
-        _used.add(referenceKey(strip.reference.localDesignation));
-      }
+class LocalDesignationSequence {
+  LocalDesignationSequence(
+    EcadProject project, {
+    Set<String> excluding = const {},
+    this.start = 1,
+    this.step = 1,
+  }) : _reservations =
+           _occupiedFullDesignations(project, excluding: excluding).iterator {
+    if (start < 1 || start > 1000000 || step < 1 || step > 1000000) {
+      throw const EcadException(
+        Msg.invalidNumberingStep,
+        code: 'invalid_numbering',
+      );
     }
   }
 
-  final StructureContext context;
-  final Set<String> _full, _reserved;
-  final _used = <String>{};
+  final int start, step;
+  final Iterator<String> _reservations;
+  final _occupied = <String>{};
+  final _incoming = <String>{};
   final _next = <String, int>{};
+  bool _ready = false;
 
-  bool _claim(String local) {
-    final full =
-        ComponentReference(context: context, localDesignation: local).full;
-    return !_full.contains(referenceKey(full)) &&
-        _used.add(referenceKey(local));
+  Iterable<void> prepare() sync* {
+    while (_reservations.moveNext()) {
+      _occupied.add(_reservations.current);
+      yield null;
+    }
+    _ready = true;
   }
 
-  String take(String prefix, {String? preferred}) {
-    if (preferred != null && _claim(preferred)) return preferred;
-    // A collision on the first item must not take another incoming item's free tag.
-    final key = referenceKey(prefix);
-    for (var n = _next[key] ?? 1; ; n++) {
-      final local = '$prefix$n';
-      if (!_reserved.contains(referenceKey(local)) && _claim(local)) {
-        _next[key] = n + 1;
+  void reserveIncoming(ComponentReference reference, {String? terminalNumber}) {
+    _incoming.add(
+      referenceKey(
+        terminalNumber == null
+            ? reference.full
+            : '${reference.full}:$terminalNumber',
+      ),
+    );
+  }
+
+  ComponentReference take(
+    StructureContext context, {
+    required String prefix,
+    String? preferred,
+  }) => ComponentReference(
+    context: context,
+    localDesignation: _take('${context.prefix}-', prefix, preferred),
+  );
+
+  String takeTerminal(TerminalStrip strip, {String? preferred}) =>
+      _take('${strip.reference.full}:', '', preferred);
+
+  String _take(String scope, String prefix, String? preferred) {
+    if (!_ready) {
+      for (final _ in prepare()) {}
+    }
+    if (preferred != null && _occupied.add(referenceKey('$scope$preferred'))) {
+      return preferred;
+    }
+    final series = referenceKey('$scope$prefix');
+    var number = _next[series] ?? start;
+    while (true) {
+      final local = '$prefix$number';
+      final key = referenceKey('$scope$local');
+      number += step;
+      // A replacement must not take another incoming item's free designation.
+      if (!_incoming.contains(key) && _occupied.add(key)) {
+        _next[series] = number;
         return local;
       }
     }
   }
+}
 
-  final _nextTerminal = <String, int>{};
-
-  String takeTerminal(
-    TerminalStrip strip, {
-    String? preferred,
-    Set<String> reserved = const {},
-  }) {
-    final prefix = strip.reference.full;
-    bool claim(String number) => _full.add(referenceKey('$prefix:$number'));
-    if (preferred != null && claim(preferred)) return preferred;
-    for (var n = _nextTerminal[strip.id] ?? 1; ; n++) {
-      if (!reserved.contains('$n') && claim('$n')) {
-        _nextTerminal[strip.id] = n + 1;
-        return '$n';
+Iterable<String> _occupiedFullDesignations(
+  EcadProject project, {
+  Set<String> excluding = const {},
+}) sync* {
+  final strips = <String, TerminalStrip>{};
+  for (final strip in project.terminalStrips) {
+    strips[strip.id] = strip;
+    yield referenceKey(strip.reference.full);
+  }
+  for (final component in project.components) {
+    if (excluding.contains(component.id)) continue;
+    if (component.terminal case final terminal?) {
+      yield referenceKey(
+        '${strips[terminal.stripId]?.reference.full ?? '?'}:${terminal.number}',
+      );
+    } else if (component.designation case final designation?) {
+      final key = referenceKey(designation);
+      yield key;
+      // A bare literal such as K1 also reserves the root reference -K1.
+      if (component.reference == null && validReferenceSegment(key)) {
+        yield '-$key';
       }
     }
   }
 }
 
-Set<String> _occupiedFullDesignations(EcadProject project) {
-  final strips = {for (final strip in project.terminalStrips) strip.id: strip};
-  return {
-    for (final strip in project.terminalStrips)
-      referenceKey(strip.reference.full),
-    for (final component in project.components)
-      if (component.terminal case final terminal?)
-        referenceKey(
-          '${strips[terminal.stripId]?.reference.full ?? '?'}:${terminal.number}',
-        )
-      else if (component.designation case final designation?)
-        referenceKey(designation),
-  };
-}
-
 String nextTerminalNumber(EcadProject project, TerminalStrip strip) =>
-    DesignationAllocator(project, strip.reference.context).takeTerminal(strip);
+    LocalDesignationSequence(project).takeTerminal(strip);
 
 class SheetSection {
   const SheetSection({

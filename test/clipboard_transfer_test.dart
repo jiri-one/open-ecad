@@ -1301,6 +1301,11 @@ void main() {
       expect(copies.map((c) => c.articleId), ['kept', 'kept']);
       expect(target.project.articles.single.note, 'Local note');
       final after = target.project;
+      final preview = DeviceNumbering(after).preview(sheetId: target.sheet.id);
+      expect(preview.changes[copies.first.id]!.full, '=DST+NEW-Q2');
+      expect(preview.changes[copies.last.id]!.full, '=DST+NEW-Q3');
+      final numbered = ProjectEngine(after)..execute([preview.command]);
+      expect(nextLocalDesignation(numbered.project, destination, 'Q'), 'Q4');
       target.undo();
       expect(target.project.sameContent(before), isTrue);
       target.redo();

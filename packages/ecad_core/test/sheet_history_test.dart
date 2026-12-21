@@ -27,6 +27,80 @@ void main() {
     graphics: [attachment.caption('note')],
   );
   final template = SheetTemplates.capture(base, page, 'Page template');
+  test(
+    'a sheet copy reserves parts and terminal numbers on the renamed strip',
+    () {
+      final strip = TerminalStrip(
+        id: 'rail',
+        reference: ComponentReference(localDesignation: 'X1'),
+      );
+      final terminals = [
+        for (final n in [1, 2])
+          createTerminalComponent(
+            componentId: 'item$n',
+            deviceId: 'terminal$n',
+            stripId: strip.id,
+            number: '$n',
+            position: Vec2(200.0 * n, 300),
+          ),
+      ];
+      final part = createBuiltinComponent(
+        componentId: 'coil',
+        deviceId: 'device',
+        kind: DeviceKind.coil,
+        designation: '-X2',
+        position: const Vec2(700, 300),
+      );
+      final source = EcadProject(
+        id: 'origin',
+        name: 'Source',
+        terminalStrips: [strip],
+        components: [for (final t in terminals) t.component, part.component],
+        pages: [
+          page.copyWith(
+            devices: [for (final t in terminals) t.device, part.device],
+          ),
+        ],
+      );
+      final target = base.copyWith(
+        components: const [
+          Component(id: 'literal', designation: 'x1'),
+          Component(id: 'number', designation: '-X3:1'),
+        ],
+      );
+      final selection = SheetTemplates.capture(
+        source,
+        source.pages.single,
+        'Source',
+      );
+      final engine = ProjectEngine(target)..execute(
+        SheetTemplates.copyContents(
+          target,
+          selection.sheet,
+          page.copyWith(id: 'copy', number: '02'),
+          origin: selection.content,
+          sameDocument: false,
+        ),
+      );
+      final result = engine.project;
+      final row = result.terminalStrips.single;
+      expect(row.reference.full, '-X3');
+      final resolver = ProjectResolver(result);
+      expect(result.components.skip(2).map(resolver.fullDesignation), [
+        '-X3:3',
+        '-X3:2',
+        '-X2',
+      ]);
+      expect(nextTerminalNumber(result, row), '4');
+      expect(nextLocalDesignation(result, page.structure, 'X'), 'X4');
+      expect(DeviceNumbering(result).preview().changes, isEmpty);
+      engine.undo();
+      expect(engine.project.sameContent(target), isTrue);
+      engine.redo();
+      expect(engine.project.sameContent(result), isTrue);
+    },
+  );
+
   test('a sheet and its dependencies round-trip as one bounded operation', () {
     final origin = DemoProject.create();
     final selected = SheetTemplates.capture(
