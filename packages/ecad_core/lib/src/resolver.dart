@@ -427,29 +427,30 @@ class ProjectResolver {
     );
   }
 
-  static DeviceOccurrence chooseMainOccurrence(
+  int _wiringRank(DeviceOccurrence view) {
+    if (view.device.mode == OccurrenceMode.reference) return 2;
+    return project.analyses(view.sheet) ? 0 : 1;
+  }
+
+  DeviceOccurrence chooseMainOccurrence(
     Component? component,
     List<DeviceOccurrence> occurrences,
   ) {
     if (occurrences.length == 1) return occurrences.single;
     final functions = component?.electrical?.functions ?? const [];
     final order = {for (final (i, f) in functions.indexed) f.id: i};
-    int rank(Device device) {
-      if (device.isMainFunction) return 0;
-      return device.mode == OccurrenceMode.wiring ? 1 : 2;
-    }
+    int rank(DeviceOccurrence view) =>
+        view.device.isMainFunction ? -1 : _wiringRank(view);
 
-    int compare(Device a, Device b) {
+    int compare(DeviceOccurrence a, DeviceOccurrence b) {
       final priority = rank(a).compareTo(rank(b));
       if (priority != 0) return priority;
-      return (order[a.functionId] ?? functions.length).compareTo(
-        order[b.functionId] ?? functions.length,
+      return (order[a.device.functionId] ?? functions.length).compareTo(
+        order[b.device.functionId] ?? functions.length,
       );
     }
 
-    final primary = occurrences.reduce(
-      (a, b) => compare(a.device, b.device) <= 0 ? a : b,
-    );
+    final primary = occurrences.reduce((a, b) => compare(a, b) <= 0 ? a : b);
     if (primary.device.isMainFunction) return primary;
     return _preferred(
       occurrences.where(
@@ -458,17 +459,15 @@ class ProjectResolver {
     );
   }
 
-  static DeviceOccurrence _preferred(Iterable<DeviceOccurrence> views) {
-    int rank(Device d) =>
-        d.isMainFunction
-            ? 0
-            : d.preferred
-            ? 1
-            : d.mode == OccurrenceMode.wiring
-            ? 2
-            : 3;
+  DeviceOccurrence _preferred(Iterable<DeviceOccurrence> views) {
+    int rank(DeviceOccurrence o) =>
+        o.device.isMainFunction
+            ? -2
+            : o.device.preferred
+            ? -1
+            : _wiringRank(o);
     return views.reduce((a, b) {
-      final order = rank(a.device).compareTo(rank(b.device));
+      final order = rank(a).compareTo(rank(b));
       if (order != 0) return order < 0 ? a : b;
       if (a.sheet.id != b.sheet.id) return a;
       if (a.device.mode == OccurrenceMode.reference)
@@ -561,6 +560,9 @@ class ProjectResolver {
           ? explicit.single
           : null;
     }
+    final main = mainOccurrence(componentId);
+    if (main != null && main.device.preferred)
+      return eligible(main) ? main : null;
     final candidates =
         all
             .where(

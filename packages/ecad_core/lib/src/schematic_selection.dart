@@ -88,10 +88,10 @@ class SchematicSelection {
           d.componentId,
       for (final MapEntry(key: id, value: views) in occurrences.entries)
         if (selected.contains(
-          ProjectResolver.chooseMainOccurrence(
-            resolver.components[id],
-            views,
-          ).device.id,
+          resolver
+              .chooseMainOccurrence(resolver.components[id], views)
+              .device
+              .id,
         ))
           id,
     };

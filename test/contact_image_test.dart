@@ -499,6 +499,85 @@ void main() {
       },
     );
 
+    testWidgets('a reference dialog saves one reversible edit ($language)', (
+      tester,
+    ) async {
+      final original = Languages.current;
+      addTearDown(() => Languages.current = original);
+      Languages.current = language;
+      final p = relayViews();
+      final app = await mountEditor(tester, p);
+      app.setSheet('contacts');
+      app.select({'dev_contact'});
+      app.setPanel(SidePanel.properties);
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder item) async {
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text(l10n.referenceSettings));
+      await tap(find.byKey(const ValueKey('preferred-occurrence')));
+      await tap(find.textContaining('· copy1').last);
+      await tap(find.byKey(const ValueKey('reference-order')));
+      await tap(find.text(l10n.referenceOrderNumber).last);
+      await tap(find.text(l10n.showTextReferences));
+      await tap(find.text(l10n.referenceFirstOnly));
+      await tap(find.text(l10n.automaticContactImages));
+      await tap(find.widgetWithText(FilledButton, l10n.save));
+      expect(app.undoHistory, hasLength(1));
+      expect(app.project.referenceSettings.order, ReferenceOrder.number);
+      expect(app.project.referenceSettings.firstOnly, isTrue);
+      expect(app.project.referenceSettings.showReferences, isFalse);
+      expect(
+        _image(app.project).references.map((r) => r.target.device.id),
+        unorderedEquals(['copy1', 'other']),
+      );
+      expect(
+        _layout(
+          app.project,
+        ).references['dev_coil']!.every((r) => r.contactImage),
+        isTrue,
+      );
+      expect(app.project.pages.last.deviceById('copy1')!.preferred, isTrue);
+      app.undo();
+      await tester.pumpAndSettle();
+      expect(app.project.sameContent(p), isTrue);
+      app.redo();
+      await tester.pumpAndSettle();
+      expect(_image(app.project).references, hasLength(2));
+    });
+
+    testWidgets(
+      'project-wide reference settings reject a stale dialog ($language)',
+      (tester) async {
+        final original = Languages.current;
+        addTearDown(() => Languages.current = original);
+        Languages.current = language;
+        final app = await mountEditor(tester, contactProject(image: null));
+        app.setPanel(SidePanel.properties);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text(l10n.referenceSettings));
+        await tester.tap(find.text(l10n.referenceSettings));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.referenceFunction), findsNothing);
+        await tester.tap(find.text(l10n.automaticContactImages));
+        await tester.pumpAndSettle();
+        app.renameSheet('Renamed');
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, l10n.save));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(l10n.projectOrSheetChangedCloseThisDialog),
+          findsOneWidget,
+        );
+        expect(app.project.referenceSettings.automaticContactImages, isFalse);
+        expect(app.undoHistory, hasLength(1));
+      },
+    );
+
     testWidgets(
       'properties enable a bottom cross in one undo step ($language)',
       (tester) async {

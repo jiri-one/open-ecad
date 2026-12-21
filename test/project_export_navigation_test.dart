@@ -82,6 +82,58 @@ void main() {
     },
   );
 
+  test(
+    'hidden references leave no text, reserved space or links in any output',
+    () async {
+      final seed = relayViews();
+      for (final (visible, image, expected) in [
+        (false, false, <String>[]),
+        (false, true, ['dev_contact', 'other']),
+        (true, true, ['copy2', 'copy1', 'dev_contact', 'other']),
+      ]) {
+        final p = seed.copyWith(
+          referenceSettings: ReferenceSettings(
+            showReferences: visible,
+            automaticContactImages: image,
+          ),
+        );
+        final page = p.pages.first;
+        final layout = SchematicLayout(ProjectResolver(p), page);
+        const id = 'dev_coil';
+        expect(layout.contactImages.containsKey(id), image);
+        expect(layout.captionAreas[id] == layout.captions[id], !visible);
+        final rows = layout.references[id]!;
+        expect(rows.map((r) => r.target.device.id), expected);
+        if (!visible) expect(rows.every((r) => r.contactImage), isTrue);
+        final svg = exporter.svg(p, sheetId: page.id);
+        expect(
+          RegExp(
+            r'data-cross-reference="([^"]+)"',
+          ).allMatches(svg).map((m) => m[1]),
+          expected,
+        );
+        final pdf = _PdfNavigation(await exporter.pdf(p));
+        expect(
+          pdf.links.where((l) => l.page == 0).map((l) => l.target),
+          unorderedEquals(expected),
+        );
+        expect(
+          ProjectQueries(p).referenceRows(id).map((r) => r['deviceId']),
+          expected,
+        );
+      }
+      final alone = seed.copyWith(pages: [seed.pages.first]);
+      final layout = SchematicLayout(ProjectResolver(alone), alone.pages.first);
+      expect(layout.references['dev_coil'], isEmpty);
+      expect(layout.captionAreas['dev_coil'], layout.captions['dev_coil']);
+      expect(
+        exporter.svg(alone, sheetId: 'control'),
+        isNot(contains('data-cross-reference')),
+      );
+      expect(_PdfNavigation(await exporter.pdf(alone)).links, isEmpty);
+    },
+  );
+
   test('automatic reference rows at sheet edges stay on the PDF', () async {
     final seed = relayViews();
     final first = seed.pages.first;

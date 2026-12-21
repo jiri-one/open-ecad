@@ -417,6 +417,7 @@ class _Draft {
   String? _continuationFormat;
   DesignationProfile? _designationProfile;
   ReferenceSettings? _referenceSettings;
+  bool _referenceOverrides = false;
   FrameChoice? _defaultFrame;
   Map<String, String>? _documentFields;
   final List<Sheet> _pages;
@@ -439,7 +440,13 @@ class _Draft {
         _edited[index]?.build() ?? sheet,
     ];
     if (local)
-      return EcadProject.sheetRevision(_project, revision, pages: pages);
+      return EcadProject.sheetRevision(
+        _project,
+        revision,
+        pages: pages,
+        referenceSettings: _referenceSettings,
+        components: _referenceOverrides ? _components.toList() : null,
+      );
     return _project.copyWith(
       name: _name,
       sections: _sections,
@@ -871,6 +878,37 @@ class _Draft {
         _requireDevices(sheet.devices, [command.device.id]);
         sheet.requireDisconnectedTerminalPorts([command.device]);
         sheet.changeDevices([command.device.id], (_) => command.device);
+      case SetReferenceOverrides():
+        final component = _components.last(command.componentId);
+        if (component == null)
+          throw EcadException(
+            Msg.missingId(command.componentId),
+            code: 'missing_component',
+          );
+        final model = component.electrical;
+        if (model == null || model.functionById(command.functionId) == null) {
+          throw EcadException(
+            Msg.missingId(command.functionId),
+            code: 'missing_function',
+          );
+        }
+        _referenceOverrides = true;
+        _replace(
+          _components,
+          component.copyWith(
+            showReferences: command.componentText,
+            automaticContactImages: command.automaticContactImages,
+            electrical: model.copyWith(
+              functions: [
+                for (final f in model.functions)
+                  f.id == command.functionId
+                      ? f.copyWith(showReferences: command.functionText)
+                      : f,
+              ],
+            ),
+          ),
+          component.id,
+        );
       case SetReferenceSettings():
         _referenceSettings = command.settings;
       case SetMainFunction(:final sheetId, :final deviceId) ||

@@ -378,6 +378,23 @@ sealed class EcadCommand {
         return SetReferenceSettings(
           ReferenceSettings.fromJson(map['settings']),
         );
+      case 'setReferenceOverrides':
+        fields({
+          'componentId',
+          'functionId',
+          'componentText',
+          'functionText',
+          'automaticContactImages',
+        });
+        bool? flag(String key) =>
+            map.containsKey(key) ? jsonBool(map, key) : null;
+        return SetReferenceOverrides(
+          jsonString(map, 'componentId', max: 128),
+          jsonString(map, 'functionId', max: 128),
+          componentText: flag('componentText'),
+          functionText: flag('functionText'),
+          automaticContactImages: flag('automaticContactImages'),
+        );
       case 'setPreferredOccurrence':
         fields({'sheetId', 'deviceId'});
         return SetPreferredOccurrence(
@@ -875,6 +892,28 @@ class SetReferenceSettings extends EcadCommand {
   Map<String, Object?> toJson() => {
     'type': 'setReferenceSettings',
     'settings': settings.toJson(),
+  };
+}
+
+class SetReferenceOverrides extends EcadCommand {
+  const SetReferenceOverrides(
+    this.componentId,
+    this.functionId, {
+    this.componentText,
+    this.functionText,
+    this.automaticContactImages,
+  });
+  final String componentId, functionId;
+  final bool? componentText, functionText, automaticContactImages;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setReferenceOverrides',
+    'componentId': componentId,
+    'functionId': functionId,
+    if (componentText != null) 'componentText': componentText,
+    if (functionText != null) 'functionText': functionText,
+    if (automaticContactImages != null)
+      'automaticContactImages': automaticContactImages,
   };
 }
 

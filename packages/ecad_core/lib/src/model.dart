@@ -1205,6 +1205,8 @@ class EcadProject {
     EcadProject source,
     this.revision, {
     List<Sheet>? pages,
+    ReferenceSettings? referenceSettings,
+    List<Component>? components,
   }) : id = source.id,
        name = source.name,
        automaticName = source.automaticName,
@@ -1218,9 +1220,12 @@ class EcadProject {
        sheetProfiles = source.sheetProfiles,
        sheetTemplates = source.sheetTemplates,
        articles = source.articles,
-       components = source.components,
+       components =
+           components == null
+               ? source.components
+               : List.unmodifiable(components),
        designationProfile = source.designationProfile,
-       referenceSettings = source.referenceSettings,
+       referenceSettings = referenceSettings ?? source.referenceSettings,
        continuationFormat = source.continuationFormat,
        continuationLinks = source.continuationLinks,
        electricalLinks = source.electricalLinks,

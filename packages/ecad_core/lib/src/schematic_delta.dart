@@ -5,6 +5,10 @@ import 'potentials.dart';
 import 'resolver.dart';
 
 bool isSchematicEdit(EcadCommand command) => switch (command) {
+  SetReferenceSettings() ||
+  SetReferenceOverrides() ||
+  SetPreferredOccurrence() ||
+  SetMainFunction() ||
   AddWire() ||
   UpdateWire() ||
   DeleteWire() ||
@@ -116,7 +120,7 @@ class SchematicIndex {
 
     for (final d in sheet.devices) {
       _portsTotal += sign * _ports(d);
-      if (d.mode == OccurrenceMode.wiring) track(d.componentId);
+      if (d.mode == OccurrenceMode.wiring || d.preferred) track(d.componentId);
     }
     for (final m in sheet.continuations) {
       track(m.linkId);
@@ -233,7 +237,7 @@ class SchematicDelta {
 
   bool withinLimits() {
     var ports = _index._portsTotal;
-    final preferences = <(String, String, String, bool)>{};
+    var preferences = false;
     final paired = <(String, String, String)>{};
     for (final s in previous) {
       for (final m in s.continuations) {
@@ -241,13 +245,6 @@ class SchematicDelta {
       }
       for (final d in s.devices) {
         ports -= _ports(d);
-        if (d.preferred)
-          preferences.add((
-            d.componentId,
-            d.functionId,
-            d.id,
-            d.isMainFunction,
-          ));
       }
     }
     for (final s in changed) {
@@ -260,15 +257,18 @@ class SchematicDelta {
       }
       for (final d in s.devices) {
         ports += _ports(d);
-        if (_ports(d) > 256 ||
-            (d.preferred &&
-                !preferences.contains((
-                  d.componentId,
-                  d.functionId,
-                  d.id,
-                  d.isMainFunction,
-                ))))
-          return false;
+        if (_ports(d) > 256) return false;
+        preferences |= d.preferred;
+      }
+    }
+    if (preferences) {
+      final main = <String>{}, preferred = <(String, String)>{};
+      for (final sheet in relatedSheets()) {
+        for (final d in sheet.devices) {
+          if (d.isMainFunction && !main.add(d.componentId)) return false;
+          if (d.preferred && !preferred.add((d.componentId, d.functionId)))
+            return false;
+        }
       }
     }
     int total(int initial, int Function(Sheet) count) =>

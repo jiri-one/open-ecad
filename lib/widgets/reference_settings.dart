@@ -72,19 +72,12 @@ Future<void> showReferenceSettings(
         componentImages != component.automaticContactImages ||
         functionText != function.showReferences) {
       commands.add(
-        UpdateComponent(
-          component.copyWith(
-            showReferences: componentText,
-            automaticContactImages: componentImages,
-            electrical: model.copyWith(
-              functions: [
-                for (final f in model.functions)
-                  f.id == function.id
-                      ? f.copyWith(showReferences: functionText)
-                      : f,
-              ],
-            ),
-          ),
+        SetReferenceOverrides(
+          component.id,
+          function.id,
+          componentText: componentText,
+          functionText: functionText,
+          automaticContactImages: componentImages,
         ),
       );
     }

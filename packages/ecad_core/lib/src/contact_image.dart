@@ -95,7 +95,8 @@ extension ContactImages on ProjectResolver {
     for (final o in targets) {
       final d = o.device;
       final key = (d.functionId, o.sheet.type, d.mode);
-      if (!selected.containsKey(key) || d.preferred) selected[key] = o;
+      final first = selected[key];
+      selected[key] = first == null ? o : _preferred([first, o]);
     }
     return [
       for (final o in targets)
@@ -170,8 +171,7 @@ extension ContactImages on ProjectResolver {
       (groups[o.device.functionId] ??= []).add(o);
     }
     final chosen = {
-      for (final group in groups.values)
-        ProjectResolver._preferred(group).device.id,
+      for (final group in groups.values) _preferred(group).device.id,
     };
     final rows = <ContactRow>[];
     for (final target in targets) {
