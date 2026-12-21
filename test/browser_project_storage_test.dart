@@ -134,7 +134,7 @@ class _ObservedPersistence extends ProjectPersistence {
   }
 }
 
-EcadProject _largeProject() {
+EcadProject _largeProject({bool titleBlock = true}) {
   final document = SheetDocument('Notes.txt', utf8.encode('Žluťoučký ' * 5000));
   final attachment = Sheet(
     id: 'notes',
@@ -252,7 +252,10 @@ EcadProject _largeProject() {
           ),
         ],
       ),
-      attachment.copyWith(locked: true),
+      attachment.copyWith(
+        locked: true,
+        frame: FrameChoice.inherit(titleBlock: titleBlock),
+      ),
     ],
   );
 }
@@ -322,12 +325,25 @@ void _workingCopies() {
     skip: !kIsWeb,
   );
 
+  test('a locked attachment protects the printed project name', () {
+    final project = _largeProject();
+    final editor = EditorController(
+      initialProject: project,
+      autosaveEnabled: false,
+    );
+    addTearDown(editor.dispose);
+    expect(editor.execute([const RenameProject('First')], 'First'), isFalse);
+    expect(editor.status, Msg.lockedSheetPrint('2').render());
+    expect(editor.project, same(project));
+    expect(editor.canUndo, isFalse);
+  });
+
   test(
     'rapid edits and history during a save end at the last revision',
     () async {
       final persistence = _ObservedPersistence();
       final editor = EditorController(
-        initialProject: _largeProject(),
+        initialProject: _largeProject(titleBlock: false),
         persistence: persistence,
       );
       addTearDown(editor.dispose);
