@@ -37,7 +37,7 @@ class _Lane {
   }
 }
 
-// A row within tolerance depends on the first pin in the full sorted row.
+// A nearby row can block a ray without sharing its exact coordinate.
 class _Rows {
   _Rows([this.base]);
   final _Rows? base;
@@ -100,7 +100,8 @@ class _MoveIndex {
     for (final (horizontal, rows) in [(true, ys), (false, xs)]) {
       for (final (at, area) in rows.adjacent) {
         final axis = (horizontal, at);
-        overlap[axis] = area;
+        final old = overlap[axis];
+        overlap[axis] = old == null ? area : _union(old, area);
         lanes.add(area, axis);
       }
     }
