@@ -235,6 +235,15 @@ class _Validation {
     id(project.id);
     try {
       checkLibrary(project.customSymbols);
+      for (final d in project.blockDefinitions) {
+        id(d.revisionId);
+      }
+      for (final page in project.pages) {
+        for (final b in page.blocks) {
+          id(b.id);
+        }
+      }
+      validateBlocks(project);
       yield* validateFrameSteps(project);
       if (project.sheetTemplates.length > ProjectLimits.maxPages) {
         add('limit_exceeded', Msg.invalidSheetTemplate);

@@ -309,6 +309,40 @@ class SchematicSelection {
     );
   }
 
+  SchematicSelection forBlock(
+    EcadProject project,
+    List<BlockParameter> parameters, {
+    SchematicSelection? previous,
+  }) {
+    final catalogue = <String, Article>{
+      for (final a in project.articles) a.id: a,
+      for (final a in data.articles) a.id: a,
+      if (previous != null)
+        for (final a in previous.data.articles) a.id: a,
+    };
+    final stored = ArticleRelations(
+      data.copyWith(articles: catalogue.values.toList()),
+    ).usedBy(
+      data.components,
+      extra:
+          parameters
+              .where((p) => p.type == BlockValue.article)
+              .map((p) => p.initial)
+              .whereType<String>(),
+    );
+    return SchematicSelection(
+      data.copyWith(
+        components: [for (final c in data.components) c.copyWith(note: '')],
+        articles: [
+          for (final a in catalogue.values)
+            if (stored.contains(a.id)) _cleanArticle(a),
+        ],
+      ),
+      anchor,
+      pairs: pairs,
+    );
+  }
+
   Set<String> get objectIds => {
     for (final d in sheet.devices) d.id,
     for (final m in sheet.continuations) m.id,
@@ -366,6 +400,8 @@ class SchematicSelection {
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
+    Map<String, String>? memberIds,
+    Map<String, String>? mappedArticles,
   }) {
     requireValidProject(data);
     final free = SheetRouting(sheet).ports.keys.toSet();
@@ -393,6 +429,8 @@ class SchematicSelection {
       target,
       sameDocument: sameDocument,
       independentLinks: true,
+      memberIds: memberIds,
+      mappedArticles: mappedArticles,
     );
   }
 
@@ -419,7 +457,13 @@ class SchematicSelection {
     required bool sameDocument,
     bool wholeSheet = false,
     bool independentLinks = false,
+    Map<String, String>? memberIds,
+    Map<String, String>? mappedArticles,
   }) {
+    final updating = memberIds != null && memberIds.isNotEmpty;
+    String allocate(String key, String prefix) =>
+        memberIds?.putIfAbsent(key, () => newId(prefix)) ?? newId(prefix);
+
     final view = wholeSheet ? sheet.mountingView : null;
     _requireTarget(target, view: view);
     final imported = <String>{};
@@ -430,7 +474,7 @@ class SchematicSelection {
           InstallSymbol(s, conflict: LibraryConflict.keep),
     ];
     final articles = <Article>[];
-    final articleIds = <String, String>{};
+    final articleIds = mappedArticles ?? <String, String>{};
     String articleKey(Article a) =>
         jsonEncode(_cleanArticle(a).copyWith(id: '').toJson());
     final catalogue = <String, List<String>>{};
@@ -471,17 +515,17 @@ class SchematicSelection {
     final components = <Component>[];
     final strips = <TerminalStrip>[];
     final componentIds = {
-      for (final c in data.components) c.id: newId('component'),
+      for (final c in data.components) c.id: allocate(c.id, 'component'),
     };
     final terminals = {
       for (final c in data.components)
         for (final t in c.electrical?.terminals ?? <ComponentTerminal>[])
-          t.id: newId('terminal'),
+          t.id: allocate(t.id, 'terminal'),
     };
     final functions = {
       for (final c in data.components)
         for (final f in c.electrical?.functions ?? <ComponentFunction>[])
-          f.id: newId('function'),
+          f.id: allocate(f.id, 'function'),
     };
     final names = LocalDesignationSequence(project);
     late final cableNames = LocalDesignationSequence(project, cables: true);
@@ -664,18 +708,18 @@ class SchematicSelection {
               '${link.label.substring(0, math.min(link.label.length, 180))} ($n)';
         }
         labels.add(link.copyWith(label: label).key);
-        final copy = link.copyWith(id: newId('link'), label: label);
+        final copy = link.copyWith(id: allocate(link.id, 'link'), label: label);
         links.add(copy);
         commands.add(AddContinuationLink(copy));
         linkIds[link.id] = copy.id;
       }
     }
     final ids = {
-      for (final d in sheet.devices) d.id: newId('device'),
-      for (final m in sheet.continuations) m.id: newId('marker'),
-      for (final c in sheet.corners) c.id: newId('corner'),
-      for (final g in sheet.graphics) g.id: newId('graphic'),
-      for (final w in sheet.wires) w.id: newId('wire'),
+      for (final d in sheet.devices) d.id: allocate(d.id, 'device'),
+      for (final m in sheet.continuations) m.id: allocate(m.id, 'marker'),
+      for (final c in sheet.corners) c.id: allocate(c.id, 'corner'),
+      for (final g in sheet.graphics) g.id: allocate(g.id, 'graphic'),
+      for (final w in sheet.wires) w.id: allocate(w.id, 'wire'),
     };
     WireEndpoint endpoint(WireEndpoint e) => switch (e) {
       TerminalRef e => TerminalRef(
@@ -756,16 +800,17 @@ class SchematicSelection {
       mountingLayouts: [if (layout != null) layout],
       pages: [cloned],
     );
-    _checkDependencies(
-      project.copyWith(
-        components: [...project.components, ...components],
-        electricalLinks: project.electricalLinks.plus(electricalLinks),
-        terminalStrips: [...project.terminalStrips, ...strips],
-        articles: [...project.articles, ...articles],
-        continuationLinks: [...project.continuationLinks, ...links],
-      ),
-      cloned,
-    );
+    if (!updating)
+      _checkDependencies(
+        project.copyWith(
+          components: [...project.components, ...components],
+          electricalLinks: project.electricalLinks.plus(electricalLinks),
+          terminalStrips: [...project.terminalStrips, ...strips],
+          articles: [...project.articles, ...articles],
+          continuationLinks: [...project.continuationLinks, ...links],
+        ),
+        cloned,
+      );
     return (
       preview: preview,
       dependencies: commands,

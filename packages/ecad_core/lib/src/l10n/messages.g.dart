@@ -1306,6 +1306,19 @@ abstract final class Msg {
   static CoreText mapSymbolPin(String pin, String id) =>
       CoreText._('mapSymbolPin', {'pin': pin, 'id': id});
   static const invalidPackage = CoreText._('invalidPackage');
+  static const invalidLinkedBlock = CoreText._('invalidLinkedBlock');
+  static CoreText blockNameConflict(String name) =>
+      CoreText._('blockNameConflict', {'name': name});
+  static CoreText blockInUse(String pages) =>
+      CoreText._('blockInUse', {'pages': pages});
+  static CoreText blockLocalConflict(String key) =>
+      CoreText._('blockLocalConflict', {'key': key});
+  static CoreText blockParameter(String key) =>
+      CoreText._('blockParameter', {'key': key});
+  static CoreText blockConnection(String key) =>
+      CoreText._('blockConnection', {'key': key});
+  static const blockOutdated = CoreText._('blockOutdated');
+  static const blockNoSelection = CoreText._('blockNoSelection');
 }
 
 const _messages = {
@@ -2227,6 +2240,20 @@ const _messages = {
     'mapSymbolPin':
         "Nejprve přesměrujte zapojený vývod {pin} u {id} na volný slučitelný vývod.",
     'invalidPackage': "Soubor knihovny je neplatný nebo příliš velký.",
+    'invalidLinkedBlock':
+        "Zkontrolujte identifikátory bloku, jeho obsah a vývody rozhraní.",
+    'blockNameConflict':
+        "Název {name} už používá jiný blok. Zvolte, zda ho ponechat, nebo načíst novou revizi.",
+    'blockInUse':
+        "Před smazáním definice odpojte propojené bloky na listech {pages}.",
+    'blockLocalConflict':
+        "Člen {key} se změnil ve výskytu i v definici. Vyřešte střet nebo blok odpojte.",
+    'blockParameter': "Zkontrolujte typ a hodnotu parametru {key}.",
+    'blockConnection':
+        "Vnější vodič vyžaduje vývod rozhraní. Potvrďte nové připojení pro {key}.",
+    'blockOutdated':
+        "Existuje novější revize bloku. Před uložením do definice výskyt aktualizujte.",
+    'blockNoSelection': "Vyberte na tomto listu propojený blok.",
   },
   'en': {
     'linkSupplyConflict':
@@ -3146,6 +3173,20 @@ const _messages = {
     'mapSymbolPin':
         "Map connected pin {pin} on {id} to a free compatible pin first.",
     'invalidPackage': "The library file is invalid or too large.",
+    'invalidLinkedBlock':
+        "Check the block identities, contents and interface pins.",
+    'blockNameConflict':
+        "A different block already uses the name {name}. Choose whether to keep it or import the new revision.",
+    'blockInUse':
+        "Detach the linked blocks on sheets {pages} before deleting this definition.",
+    'blockLocalConflict':
+        "Both the instance and the definition changed member {key}. Resolve the change or detach the block.",
+    'blockParameter': "Check the type and value of parameter {key}.",
+    'blockConnection':
+        "The external wire needs a declared interface pin. Confirm a new connection for {key}.",
+    'blockOutdated':
+        "A newer block revision exists. Update the instance before saving back.",
+    'blockNoSelection': "Select a linked block on this sheet.",
   },
 };
 const _symbols = {

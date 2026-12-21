@@ -3,6 +3,7 @@ import 'action_placement.dart';
 import 'assistant_actions.dart';
 import 'catalog.dart';
 import 'commands.dart';
+import 'linked_blocks.dart';
 import 'model.dart';
 import 'resolver.dart';
 
@@ -79,6 +80,37 @@ class ActionPlan {
             description: fields['description'] as String? ?? '',
             position: position,
           );
+        case 'insert_block':
+        case 'update_block':
+        case 'detach_block':
+        case 'save_block':
+          if (actions.length != 1) throw invalidBlock;
+          final id = fields['instanceId'] as String?;
+          final values =
+              fields['values'] as Map<String, Object>? ??
+              const <String, Object>{};
+          if (id != null && !sheet.blocks.any((b) => b.id == id))
+            throw invalidBlock;
+          if (op == 'detach_block') {
+            builder.commands.add(DetachBlock(sheetId, id!));
+          } else {
+            final action = switch (op) {
+              'insert_block' => InsertBlock(
+                sheetId,
+                fields['revisionId'] as String,
+                SymbolTransform(
+                  origin: Vec2(
+                    fields['x'] as double,
+                    fields['y'] as double,
+                  ).snapped(10),
+                ),
+                values: values,
+              ),
+              'update_block' => UpdateBlock([id!], values: values),
+              _ => SaveBlock(sheetId, id!),
+            };
+            builder.commands.addAll(expandBlock(project, action));
+          }
         case 'insert_project_symbol':
         case 'replace_selected_symbol':
           final key = fields['key'] as String;

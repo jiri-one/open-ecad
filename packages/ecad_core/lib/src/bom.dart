@@ -206,6 +206,20 @@ class _ArticleRow {
 
 final _projections = Expando<BomProjection>();
 
+typedef BomChange = ({BomArticleRow row, String before, String after});
+
+Iterable<BomChange> bomChanges(EcadProject before, EcadProject after) sync* {
+  if (identical(before, after)) return;
+  final old = {for (final row in buildBom(before).articles) row.rowKey: row};
+  final next = {for (final row in buildBom(after).articles) row.rowKey: row};
+  String amount(BomArticleRow? row) =>
+      row == null ? '0' : row.requiredTotal.display(row.unit);
+  for (final key in {...old.keys, ...next.keys}) {
+    final a = amount(old[key]), b = amount(next[key]);
+    if (a != b) yield (row: next[key] ?? old[key]!, before: a, after: b);
+  }
+}
+
 BomProjection buildBom(EcadProject project) =>
     _projections[project] ??= _buildBom(project);
 

@@ -527,12 +527,51 @@ class ClipboardPlacement {
     Set<String> selectedIds,
     this._target, {
     this.block,
+    this.link,
   }) : dependencies = List.unmodifiable(dependencies),
        selectedIds = Set.unmodifiable(selectedIds);
   final EcadProject preview;
   final Vec2 anchor;
   final List<EcadCommand> dependencies;
   final Set<String> selectedIds;
+  final BlockInstance? link;
+  factory ClipboardPlacement.linked(LinkedPlacement placement, Sheet target) {
+    final sheet = placement.sheet;
+    return ClipboardPlacement._(
+      placement.preview,
+      placement.instance.transform.origin,
+      placement.dependencies,
+      {
+        for (final d in sheet.devices) d.id,
+        for (final m in sheet.continuations) m.id,
+        for (final w in sheet.wires) w.id,
+        for (final c in sheet.corners) c.id,
+        for (final g in sheet.graphics) g.id,
+      },
+      target,
+      block: placement.wiring,
+      link: placement.instance,
+    );
+  }
+  BlockInstance? _oriented(
+    Vec2 origin, [
+    SymbolTransform change = const SymbolTransform(),
+  ]) {
+    final b = link;
+    if (b == null) return null;
+    return BlockInstance(
+      id: b.id,
+      revisionId: b.revisionId,
+      ids: b.ids,
+      values: b.values,
+      transform: SymbolTransform(
+        origin: origin,
+        rotation: change.angle(b.transform.rotation),
+        mirrored: change.mirrored != b.transform.mirrored,
+      ),
+    );
+  }
+
   final BlockWiring? block;
   bool get isBlock => block != null;
   final Sheet _target;
@@ -553,121 +592,15 @@ class ClipboardPlacement {
       mirrored: change.mirrored,
     );
     final sheet = preview.pages.single;
-    ContinuationMarker marker(ContinuationMarker m) {
-      final next = m
-          .facing(transform.side(m.direction))
-          .copyWith(position: transform.toWorld(m.position));
-      Vec2? anchor(Vec2? point) =>
-          point == null
-              ? null
-              : next.labelTransform.inverseVector(
-                transform.vector(m.labelTransform.vector(point)),
-              );
-      return next.copyWith(
-        nameAnchor: anchor(m.nameAnchor),
-        referenceAnchor: anchor(m.referenceAnchor),
-      );
-    }
-
-    // Reflection reverses the rail while preserving the branch direction.
-    String arm(String id) =>
-        !transform.mirrored
-            ? id
-            : switch (id) {
-              'a' => 'b',
-              'b' => 'a',
-              'inlet' => 'outlet',
-              'outlet' => 'inlet',
-              _ => id,
-            };
-
-    WireEndpoint endpoint(WireEndpoint ref) =>
-        ref is CornerRef
-            ? CornerRef(cornerId: ref.cornerId, portId: arm(ref.portId))
-            : ref;
-
-    DrawingElement graphic(DrawingElement g) {
-      if (g.kind != DrawingKind.path) {
-        final center = Vec2(g.width, g.height).rotated(g.rotation) * .5;
-        return g.copyWith(
-          position: transform.toWorld(g.position + center) - center,
-        );
-      }
-      final geometry = g.geometry;
-      if (geometry != null) {
-        final placed = g.copyWith(
-          position: transform.toWorld(g.position),
-          rotation: transform.angle(g.rotation),
-        );
-        if (!transform.mirrored) return placed;
-        final mirrored = geometry.map(
-          const SymbolTransform(mirrored: true).vector,
-        );
-        return placed.reshaped(
-          geometry.shape.isArc
-              ? mirrored.copyWith(clockwise: !geometry.clockwise)
-              : mirrored,
-        );
-      }
-      return g.copyWith(
-        position: transform.toWorld(g.position),
-        rotation: transform.angle(g.rotation),
-        path:
-            transform.mirrored
-                ? [
-                  for (final segment in g.path)
-                    PathSegment(
-                      verb: segment.verb,
-                      points:
-                          segment.points
-                              .map(const SymbolTransform(mirrored: true).vector)
-                              .toList(),
-                    ),
-                ]
-                : g.path,
-      );
-    }
-
-    final changed = sheet.copyWith(
-      devices: sheet.devices.map(transform.transformDevice).toList(),
-      continuations: sheet.continuations.map(marker).toList(),
-      corners: [
-        for (final c in sheet.corners)
-          c.copyWith(
-            manualPorts: ManualPorts(c.manualPorts.ids.map(arm)),
-            position: transform.toWorld(c.position),
-            orientation: CornerOrientation.values.singleWhere(
-              (o) =>
-                  c.kind == JunctionKind.corner
-                      ? o.a ==
-                          transform.vector(
-                            transform.mirrored
-                                ? c.orientation.b
-                                : c.orientation.a,
-                          )
-                      : o.b == transform.vector(c.orientation.b),
-            ),
-          ),
-      ],
-      wires: [
-        for (final w in sheet.wires)
-          w.copyWith(
-            from: endpoint(w.from),
-            to: endpoint(w.to),
-            waypoints: w.waypoints.map(transform.toWorld).toList(),
-            fromLeadLimit: w.fromLeadLimit,
-            toLeadLimit: w.toLeadLimit,
-          ),
-      ],
-      graphics: sheet.graphics.map(graphic).toList(),
-    );
+    final transformed = transformBlock(sheet, transform, block: block);
     return ClipboardPlacement._(
-      preview.copyWith(pages: [changed]),
+      preview.copyWith(pages: [transformed.sheet]),
       anchor,
       dependencies,
       selectedIds,
       _target,
-      block: transform.mirrored ? block?.remap(endpoint) : block,
+      block: transformed.wiring,
+      link: _oriented(anchor, change),
     );
   }
 
@@ -686,6 +619,8 @@ class ClipboardPlacement {
     final commands = <EcadCommand>[
       ...dependencies,
       ...insertSchematicObjects(sheet, delta, copy: true),
+      if (_oriented(position) case final instance?)
+        LinkBlock(sheet.id, instance),
     ];
     if (commands.length > ProjectLimits.maxCommands) {
       throw LocalizedFormatException(

@@ -1,0 +1,372 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
+import 'article_relations.dart';
+import 'autoconnect.dart';
+import 'block_transform.dart';
+import 'commands.dart';
+import 'engine.dart';
+import 'graphics.dart';
+import 'model.dart';
+import 'routing.dart';
+import 'schematic_selection.dart';
+
+part 'block_update.dart';
+
+final class LinkedPlacement {
+  LinkedPlacement._(
+    this.preview,
+    this.instance,
+    this.dependencies,
+    this.wiring,
+  );
+  final EcadProject preview;
+  final BlockInstance instance;
+  final List<EcadCommand> dependencies;
+  final BlockWiring wiring;
+  Sheet get sheet => preview.pages.single;
+
+  List<EcadCommand> commands() {
+    if (!wiring.matches(sheet)) throw _wiring;
+    return [
+      ...dependencies,
+      ...insertSchematicObjects(sheet, Vec2.zero, copy: true),
+      LinkBlock(sheet.id, instance),
+    ];
+  }
+}
+
+const _wiring = EcadException(
+  Msg.blockWiringChanged,
+  code: 'block_wiring_changed',
+);
+
+LinkedPlacement prepareLinkedBlock(
+  EcadProject project,
+  Sheet sheet,
+  BlockDefinition definition, {
+  Map<String, Object> values = const {},
+  SymbolTransform? pose,
+  BlockInstance? previous,
+}) {
+  if (sheet.locked)
+    throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+  final resolved = definition.resolve(values);
+  final ids = <String, String>{
+    for (final source in definition.members)
+      if (previous?.ids[definition.key(source)] case final existing?)
+        source: existing,
+  };
+  final mappedArticles = <String, String>{};
+  final rendered = definition.render(resolved, project.documentLanguage);
+  final needed = ArticleRelations(rendered.data).usedBy(
+    rendered.data.components,
+    extra:
+        definition.parameters
+            .where(
+              (p) => p.type == BlockValue.article && !values.containsKey(p.key),
+            )
+            .map((p) => p.initial)
+            .whereType<String>(),
+  );
+  final copy = SchematicSelection(
+    rendered.data.copyWith(
+      articles: [
+        for (final a in rendered.data.articles)
+          if (needed.contains(a.id)) a,
+      ],
+    ),
+    rendered.anchor,
+    pairs: rendered.pairs,
+  ).prepareBlock(
+    project,
+    sheet,
+    sameDocument: false,
+    memberIds: ids,
+    mappedArticles: mappedArticles,
+  );
+  final mapped = {for (final e in ids.entries) definition.key(e.key): e.value};
+  final articles = <String, String>{}, signals = <String, String>{};
+  for (final param in definition.parameters) {
+    if (!param.binding || !resolved.containsKey(param.key)) continue;
+    final id = mapped[param.target]!;
+    final value = resolved[param.key]! as String;
+    if (param.type == BlockValue.article) {
+      if (!values.containsKey(param.key)) {
+        final imported = mappedArticles[value] ?? (throw invalidBlock);
+        resolved[param.key] = imported;
+        articles[id] = imported;
+      } else {
+        if (project.articleById(value) == null)
+          throw EcadException(
+            Msg.blockParameter(param.key),
+            code: 'block_parameter',
+          );
+        articles[id] = value;
+      }
+    } else {
+      signals[id] = value;
+    }
+  }
+  final components = {
+    for (final c in copy.preview.components)
+      c.id: c.copyWith(
+        articleId: articles[c.id] ?? c.articleId,
+        electrical:
+            signals.isEmpty
+                ? c.electrical
+                : c.electrical?.copyWith(
+                  terminals: [
+                    for (final t in c.electrical!.terminals)
+                      t.copyWith(signal: signals[t.id]),
+                  ],
+                ),
+      ),
+  };
+  final localArticles = ArticleRelations(project).usedBy(components.values);
+  final anchor = definition.source.anchor;
+  final transform = pose ?? SymbolTransform(origin: anchor);
+  final instance = BlockInstance(
+    id: previous?.id ?? newId('instance'),
+    revisionId: definition.revisionId,
+    ids: mapped,
+    values: resolved,
+    transform: transform,
+  );
+  final original = copy.preview.pages.single;
+  final placed = transformBlock(
+    original,
+    SymbolTransform(
+      origin: transform.origin - transform.vector(anchor),
+      rotation: transform.rotation,
+      mirrored: transform.mirrored,
+    ),
+    block: BlockWiring(original),
+  );
+  return LinkedPlacement._(
+    copy.preview.copyWith(
+      components: components.values.toList(),
+      articles:
+          {
+            for (final a in copy.preview.articles) a.id: a,
+            for (final a in project.articles)
+              if (localArticles.contains(a.id)) a.id: a,
+          }.values.toList(),
+      pages: [placed.sheet],
+    ),
+    instance,
+    [
+      for (final command in copy.dependencies)
+        if (command is AddComponent)
+          AddComponent(components[command.component.id]!)
+        else
+          command,
+    ],
+    placed.wiring!,
+  );
+}
+
+List<EcadCommand> expandBlock(EcadProject project, BlockOperation command) {
+  switch (command) {
+    case InsertBlock():
+      final page =
+          project.sheetById(command.sheetId) ??
+          (throw missingSheet(command.sheetId));
+      return prepareLinkedBlock(
+        project,
+        page,
+        project.blockRevision(command.revisionId),
+        values: command.values,
+        pose: command.transform,
+      ).commands();
+    case SaveBlock():
+      final page =
+          project.sheetById(command.sheetId) ??
+          (throw missingSheet(command.sheetId));
+      final instance =
+          findById(page.blocks, command.instanceId, (b) => b.id) ??
+          (throw invalidBlock);
+      final definition = saveBlockRevision(
+        project,
+        page,
+        instance,
+        additional: command.members,
+      );
+      final updated = BlockInstance(
+        id: instance.id,
+        revisionId: definition.revisionId,
+        transform: _pose(
+          page,
+          project.blockRevision(instance.revisionId),
+          instance,
+        ),
+        values: instance.values,
+        ids: {for (final id in definition.members) definition.key(id): id},
+      );
+      return [
+        DefineBlock(definition, basedOn: instance.revisionId),
+        DetachBlock(page.id, instance.id),
+        LinkBlock(page.id, updated),
+      ];
+    case UpdateBlock():
+      if (command.instances.isEmpty ||
+          command.instances.length > ProjectLimits.maxCommands ||
+          command.instances.toSet().length != command.instances.length)
+        throw invalidBlock;
+      final result = <EcadCommand>[];
+      final staging = ProjectEngine(
+        project,
+        prepareIndex: false,
+        historyLimit: 1,
+      );
+      for (final id in command.instances) {
+        final current = staging.project;
+        final sheet =
+            current.pages
+                .where((p) => p.blocks.any((b) => b.id == id))
+                .firstOrNull ??
+            (throw invalidBlock);
+        final instance = sheet.blocks.firstWhere((b) => b.id == id);
+        final batch = _refresh(current, sheet, instance, command);
+        result.addAll(batch);
+        if (id != command.instances.last)
+          staging.execute(batch, expectedRevision: current.revision);
+      }
+      return result;
+  }
+}
+
+SymbolTransform _pose(Sheet page, BlockDefinition old, BlockInstance instance) {
+  final source = old.source;
+  final actual = {for (final d in page.devices) d.id: d};
+  for (final d in source.sheet.devices) {
+    final now = actual[instance.ids[old.key(d.id)]];
+    if (now == null) continue;
+    final mirrored = now.mirrored != d.mirrored;
+    final rotation =
+        (now.rotation - (mirrored ? -d.rotation : d.rotation)) % 360;
+    final relative = SymbolTransform(rotation: rotation, mirrored: mirrored);
+    return SymbolTransform(
+      origin: now.position - relative.vector(d.position - source.anchor),
+      rotation: rotation,
+      mirrored: mirrored,
+    );
+  }
+  return instance.transform;
+}
+
+BlockDefinition saveBlockRevision(
+  EcadProject project,
+  Sheet page,
+  BlockInstance instance, {
+  Set<String> additional = const {},
+}) {
+  final old = project.blockRevision(instance.revisionId);
+  if (project.latestBlocks[old.variantId] != old) throw staleBlock;
+  if (page.locked)
+    throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+  final selected = {
+    for (final item in old.source.objectIds) instance.ids[old.key(item)]!,
+  }.intersection({
+    for (final d in page.devices) d.id,
+    for (final m in page.continuations) m.id,
+    for (final g in page.graphics) g.id,
+    for (final c in page.corners) c.id,
+  });
+  final captured = SchematicSelection.capture(project, page, {
+    ...selected,
+    ...additional,
+  }, includeSuppliers: true);
+  final pose = _pose(page, old, instance);
+  final inverse = SymbolTransform(
+    rotation: pose.mirrored ? pose.rotation : (-pose.rotation) % 360,
+    mirrored: pose.mirrored,
+  );
+  final unplaced = transformBlock(
+    captured.sheet,
+    SymbolTransform(
+      origin: old.source.anchor - inverse.vector(pose.origin),
+      rotation: inverse.rotation,
+      mirrored: inverse.mirrored,
+    ),
+    block: BlockWiring(captured.sheet),
+  );
+  if (!unplaced.wiring!.matches(unplaced.sheet)) throw _wiring;
+  final back = {for (final e in instance.ids.entries) e.value: e.key};
+  final original = {for (final id in old.members) old.key(id): id};
+  final rendered = old.render(instance.values, project.documentLanguage);
+  final bindings = {
+    for (final p in old.parameters)
+      if (p.binding) p.target!,
+  };
+  final signals = {
+    for (final c in old.source.data.components)
+      for (final t in c.electrical?.terminals ?? <ComponentTerminal>[])
+        if (bindings.contains(old.key(t.id))) old.key(t.id): t.signal,
+  };
+  Component restore(Component c) {
+    final id = original[back[c.id]];
+    if (id == null) return c;
+    final before = old.source.data.componentById(id)!;
+    final visible = rendered.data.componentById(id)!;
+    return c.copyWith(
+      description:
+          c.description == visible.description
+              ? before.description
+              : c.description,
+      articleId: bindings.contains(back[c.id]) ? before.articleId : c.articleId,
+      electrical: c.electrical?.copyWith(
+        terminals: [
+          for (final t in c.electrical!.terminals)
+            t.copyWith(signal: signals[back[t.id]]),
+        ],
+      ),
+      reference: before.reference,
+      designation: before.legacyDesignation,
+      terminal: c.terminal?.copyWith(number: before.terminal?.number),
+    );
+  }
+
+  DrawingElement restoreText(DrawingElement g) {
+    final id = original[back[g.id]];
+    if (id == null ||
+        g.kind != DrawingKind.text ||
+        g.text != rendered.sheet.graphicById(id)?.text)
+      return g;
+    return g.copyWith(text: old.source.sheet.graphicById(id)!.text);
+  }
+
+  final fragment = unplaced.sheet.copyWith(
+    graphics: unplaced.sheet.graphics.map(restoreText).toList(),
+  );
+  final data = captured.data.copyWith(
+    pages: [fragment],
+    components: captured.data.components.map(restore).toList(),
+  );
+  final source = SchematicSelection(
+    data,
+    old.source.anchor,
+    pairs: captured.pairs,
+  ).forBlock(project, old.parameters, previous: old.source);
+  final free = freeBlockPins(fragment).values.toSet();
+  final pins = <String, TerminalRef>{
+    for (final e in instance.interface(old).entries)
+      if (free.remove(e.value)) e.key: e.value,
+  };
+  var n = 1;
+  for (final ref in free) {
+    if (back.containsKey(ref.deviceId)) continue;
+    while (old.pins.containsKey('P$n')) {
+      n++;
+    }
+    pins['P${n++}'] = ref;
+  }
+  return old.revise(
+    source: source,
+    keys: {
+      for (final id in BlockDefinition.memberIds(source))
+        if (back.containsKey(id)) id: back[id]!,
+    },
+    pins: pins,
+  );
+}

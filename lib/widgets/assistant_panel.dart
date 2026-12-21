@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../app/controller.dart';
 import '../app/theme.dart';
 import 'components.dart';
+import 'inventory.dart';
 
 class AssistantPanel extends StatefulWidget {
   const AssistantPanel({
@@ -382,6 +383,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
               style: const TextStyle(fontSize: 12),
             ),
           const SizedBox(height: 12),
+          if (app.proposalPreview != null &&
+              pending.commands.any(
+                (c) => c is LinkBlock || c is UpdateSheet,
+              )) ...[
+            Text(l10n.blockBom),
+            ...materialChanges(app.project, app.proposalPreview!),
+          ],
           if (!app.proposalIsCurrent)
             Padding(
               padding: EdgeInsets.only(bottom: 10),

@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+part of 'linked_blocks.dart';
+
+typedef _Json = Map<String, Object?>;
+bool _same(Object? a, Object? b) =>
+    identical(a, b) || jsonEncode(a) == jsonEncode(b);
+
+Object? _merge(String id, Object? base, Object? local, Object? next) {
+  if (_same(base, local)) return next;
+  if (_same(base, next) || _same(local, next)) return local;
+  if (base is _Json && local is _Json && next is _Json) {
+    final result = <String, Object?>{};
+    for (final key in {...base.keys, ...local.keys, ...next.keys}) {
+      final v = _merge(id, base[key], local[key], next[key]);
+      if (v != null) result[key] = v;
+    }
+    return result;
+  }
+  throw blockConflict(id);
+}
+
+List<T> _mergeMembers<T>(
+  List<T> base,
+  List<T> local,
+  List<T> next,
+  String Function(T) id,
+  _Json Function(T) encode,
+  T Function(Object?) decode, {
+  T Function(T, T)? localize,
+}) {
+  final original = {for (final item in base) id(item): item};
+  final incoming = {for (final item in next) id(item): item};
+  final result = <T>[];
+  for (final item in local) {
+    final key = id(item);
+    final from = original.remove(key);
+    if (from == null) {
+      if (incoming.containsKey(key)) throw blockConflict(key);
+      result.add(item);
+      continue;
+    }
+    final target = incoming.remove(key);
+    _Json normalize(T value) => encode(localize?.call(value, item) ?? value);
+    final merged = _merge(
+      key,
+      normalize(from),
+      encode(item),
+      target == null ? null : normalize(target),
+    );
+    if (merged != null)
+      result.add(_same(merged, encode(item)) ? item : decode(merged));
+  }
+  for (final e in original.entries) {
+    final n = incoming.remove(e.key);
+    if (n != null && !_same(encode(e.value), encode(n)))
+      throw blockConflict(e.key);
+  }
+  result.addAll(incoming.values);
+  return result;
+}
+
+Component _keepTag(Component next, Component local) => next.copyWith(
+  designation: local.legacyDesignation,
+  reference: local.reference,
+  terminal: next.terminal?.copyWith(
+    number: local.terminal?.number,
+    stripId: local.terminal?.stripId,
+    order: local.terminal?.order,
+  ),
+);
+
+List<EcadCommand> _refresh(
+  EcadProject project,
+  Sheet sheet,
+  BlockInstance instance,
+  UpdateBlock request,
+) {
+  final old = project.blockRevision(instance.revisionId);
+  final next = project.latestBlocks[old.variantId]!;
+  final pose = _pose(sheet, old, instance);
+  LinkedPlacement projectRevision(
+    BlockDefinition d,
+    Map<String, Object> values,
+  ) => prepareLinkedBlock(
+    project,
+    sheet,
+    d,
+    pose: pose,
+    previous: instance,
+    values: values,
+  );
+  final before = projectRevision(old, instance.values);
+  final after = projectRevision(next, {
+    for (final p in next.parameters)
+      if (instance.values[p.key] case final v?) p.key: v,
+    ...request.values,
+  });
+  if (!after.wiring.matches(after.sheet)) throw _wiring;
+  final a = before.sheet, b = after.sheet;
+  final devices = _mergeMembers<Device>(
+    a.devices,
+    sheet.devices,
+    b.devices,
+    (d) => d.id,
+    (d) => d.toJson(),
+    Device.fromJson,
+  );
+  final graphics = _mergeMembers<DrawingElement>(
+    a.graphics,
+    sheet.graphics,
+    b.graphics,
+    (g) => g.id,
+    (g) => g.toJson(),
+    DrawingElement.fromJson,
+  );
+  final markers = _mergeMembers<ContinuationMarker>(
+    a.continuations,
+    sheet.continuations,
+    b.continuations,
+    (m) => m.id,
+    (m) => m.toJson(),
+    ContinuationMarker.fromJson,
+    localize: (m, local) => m.copyWith(pairGroup: local.pairGroup),
+  );
+  final corners = _mergeMembers<ConnectionCorner>(
+    a.corners,
+    sheet.corners,
+    b.corners,
+    (c) => c.id,
+    (c) => c.toJson(),
+    ConnectionCorner.fromJson,
+  );
+  final components = _mergeMembers<Component>(
+    before.preview.components,
+    project.components,
+    after.preview.components,
+    (c) => c.id,
+    (c) => c.toJson(),
+    Component.fromJson,
+    localize: _keepTag,
+  );
+  final wires = _mergeMembers<Wire>(
+    a.wires,
+    sheet.wires,
+    b.wires,
+    (w) => w.id,
+    (w) => w.toJson(),
+    Wire.fromJson,
+  );
+  final previousPins = instance.interface(old),
+      newPins = after.instance.interface(next);
+  final pinNames = {for (final e in previousPins.entries) e.value: e.key};
+  final originalObjects = {
+    for (final id in old.source.objectIds) instance.ids[old.key(id)]!,
+  };
+  final newObjects = {
+    for (final id in next.source.objectIds) after.instance.ids[next.key(id)]!,
+  };
+  final originalWires = {for (final w in a.wires) w.id};
+  final targetWires = {for (final w in b.wires) w.id};
+  final assigned = <WireEndpoint, String>{};
+  WireEndpoint resolve(WireEndpoint ref) {
+    if (!originalObjects.contains(ref.ownerId)) return ref;
+    final key = pinNames[ref] ?? (throw blockPinConflict(ref.ownerId));
+    final confirmed = request.ports[key];
+    final to = newPins[confirmed ?? key];
+    if (to == null ||
+        confirmed == null && to != ref ||
+        assigned.putIfAbsent(to, () => key) != key)
+      throw blockPinConflict(key);
+    return to;
+  }
+
+  late final oldDevices = {for (final d in sheet.devices) d.id: d};
+  late final newDevices = {for (final d in devices) d.id: d};
+  Wire outside(Wire w) {
+    if (targetWires.contains(w.id) ||
+        originalWires.contains(w.id) ||
+        !originalObjects.contains(w.from.ownerId) &&
+            !originalObjects.contains(w.to.ownerId))
+      return w;
+    final from = resolve(w.from), to = resolve(w.to);
+    return WireRouter.follow(
+      w,
+      oldDevices,
+      newDevices,
+      newFrom: from,
+      newTo: to,
+      beforeMarkers: {for (final m in sheet.continuations) m.id: m},
+      afterMarkers: {for (final m in markers) m.id: m},
+      beforeCorners: {for (final c in sheet.corners) c.id: c},
+      afterCorners: {for (final c in corners) c.id: c},
+    ).copyWith(from: from, to: to);
+  }
+
+  final updated = sheet.copyWith(
+    devices: devices,
+    graphics: graphics,
+    continuations: markers,
+    corners: corners,
+    wires: wires.map(outside).toList(),
+    blocks: [
+      for (final s in sheet.blocks)
+        if (s.id == instance.id) after.instance else s,
+    ],
+  );
+  final expected =
+      AutoConnect.automaticWires(b).map((w) => w.orderedEnds).toSet();
+  final actual =
+      AutoConnect.automaticWires(updated)
+          .where(
+            (w) =>
+                newObjects.contains(w.from.ownerId) ||
+                newObjects.contains(w.to.ownerId),
+          )
+          .map((w) => w.orderedEnds)
+          .toSet();
+  if (expected.length != actual.length || !expected.containsAll(actual))
+    throw _wiring;
+
+  final originals = {for (final c in project.components) c.id: c};
+  final kept = components.map((c) => c.id).toSet();
+  final existingWires = {for (final w in sheet.wires) w.id: w};
+  final keptWires = updated.wires.map((w) => w.id).toSet();
+  final removed = originalObjects.difference(newObjects);
+  final oldOwned = {for (final c in before.preview.components) c.id};
+  final oldLinks = before.preview.electricalLinks;
+  final newLinks = after.preview.electricalLinks;
+  final localLinks = project.electricalLinks.selected(
+    project.components.where((c) => oldOwned.contains(c.id)),
+  );
+  final linksChanged = !_same(oldLinks, newLinks);
+  if (linksChanged && !_same(localLinks, oldLinks))
+    throw blockConflict(instance.id);
+  for (final id in oldOwned.difference(kept)) {
+    if (project.electricalLinks.bridges.any(
+          (b) =>
+              b.touches(id) &&
+              !(oldOwned.contains(b.a.componentId) &&
+                  oldOwned.contains(b.b.componentId)),
+        ) ||
+        project.electricalLinks.pairs.any(
+          (p) => p.other(id) != null && !oldOwned.contains(p.other(id)),
+        ))
+      throw blockConflict(id);
+  }
+  return [
+    for (final command in after.dependencies)
+      if (command is InstallSymbol ||
+          command is AddArticles ||
+          command is AddTerminalStrip ||
+          command is AddContinuationLink &&
+              project.continuationLinkById(command.link.id) == null)
+        command,
+    if (linksChanged) ...[
+      for (final bridge in localLinks.bridges) RemoveTerminalBridge(bridge),
+      for (final pair in localLinks.pairs) UnpairConnector(pair.plugId),
+    ],
+    for (final c in components)
+      if (!originals.containsKey(c.id))
+        AddComponent(c)
+      else if (!identical(c, originals[c.id]))
+        UpdateComponent(c),
+    if (linksChanged) ...[
+      for (final bridge in newLinks.bridges) AddTerminalBridge(bridge),
+      for (final pair in newLinks.pairs) PairConnectors(pair),
+    ],
+    for (final c in before.preview.components)
+      if (!kept.contains(c.id) && originals.containsKey(c.id))
+        DeleteComponent(c.id),
+    for (final w in sheet.wires)
+      if (!keptWires.contains(w.id)) DeleteWire(sheet.id, w.id),
+    if (sheet.devices.any((d) => removed.contains(d.id)))
+      DeleteDevices(sheet.id, {
+        for (final d in sheet.devices)
+          if (removed.contains(d.id)) d.id,
+      }),
+    for (final m in sheet.continuations)
+      if (removed.contains(m.id)) DeleteContinuationMarker(sheet.id, m.id),
+    for (final c in sheet.corners)
+      if (removed.contains(c.id)) DeleteConnectionCorner(sheet.id, c.id),
+    UpdateSheet(updated),
+    for (final wire in updated.wires)
+      if (existingWires[wire.id]?.joins(wire.from, wire.to) != true)
+        UpdateWire(sheet.id, wire),
+  ];
+}

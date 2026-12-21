@@ -699,6 +699,40 @@ class ProjectReadTools {
                 'after': preview.changes[row.device.componentId]!.full,
               },
             );
+      case 'list_blocks':
+        rows = project.latestBlocks.values.map(
+          (d) => {
+            'familyId': d.familyId,
+            'variantId': d.variantId,
+            'revisionId': d.revisionId,
+            'name': d.name,
+            'variant': d.variant,
+            'parameters': d.parameters.map((p) => p.toJson()).toList(),
+            'pins': d.pins.keys.toList(),
+          },
+        );
+      case 'list_block_instances':
+        final latest = project.latestBlocks;
+        rows = (sheet == null ? project.pages : [sheet]).expand(
+          (page) => page.blocks.map((b) {
+            final d = project.blockRevision(b.revisionId);
+            return {
+              'instanceId': b.id,
+              'revisionId': b.revisionId,
+              'variantId': d.variantId,
+              'sheetId': page.id,
+              'outdated': latest[d.variantId] != d,
+              'pins': [
+                for (final e in b.interface(d).entries)
+                  {
+                    'key': e.key,
+                    'deviceId': e.value.deviceId,
+                    'portId': e.value.portId,
+                  },
+              ],
+            };
+          }),
+        );
       case 'list_symbols':
       case 'list_symbol_replacements':
         final project = _resolver.project;
@@ -794,7 +828,7 @@ class ProjectReadTools {
 
   Json _previewResult(ActionPreview preview) {
     final created = <String>[];
-    final affected = <Json>[];
+    final affected = <Json>[], materials = <Json>[];
     final introduced = <Json>[], resolved = <Json>[];
     final result = {
       ...identity,
@@ -803,6 +837,7 @@ class ProjectReadTools {
       'sheetId': preview.sheetId,
       'createdIds': created,
       'affected': affected,
+      'bomChanges': materials,
       'introduced': introduced,
       'resolved': resolved,
       'persisting': preview.delta.persisting.length,
@@ -830,6 +865,19 @@ class ProjectReadTools {
         'type': item.type,
         'change': item.change,
         if (item.sheetId != null) 'sheetId': item.sheetId,
+      });
+    }
+    for (final change in preview.materials) {
+      final row = change.row;
+      append(materials, {
+        'rowKey': row.rowKey,
+        if (row.article case final article?) ...{
+          'articleId': article.id,
+          'name': article.name,
+        },
+        'unit': row.unit.name,
+        'before': change.before,
+        'after': change.after,
       });
     }
     for (final item in preview.delta.introduced) {

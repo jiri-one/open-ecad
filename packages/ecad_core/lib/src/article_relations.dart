@@ -110,9 +110,14 @@ final class ArticleRelations {
   Iterable<Article> get dependenciesFirst =>
       _totals.keys.map((id) => _byId[id]!);
 
-  Set<String> usedBy(Iterable<Component> components) {
-    final selected =
-        components.map((c) => c.articleId).whereType<String>().toSet();
+  Set<String> usedBy(
+    Iterable<Component> components, {
+    Iterable<String> extra = const [],
+  }) {
+    final selected = {
+      ...components.map((c) => c.articleId).whereType<String>(),
+      ...extra,
+    };
     final pending = selected.toList();
     while (pending.isNotEmpty) {
       final article = _byId[pending.removeLast()];

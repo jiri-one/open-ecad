@@ -6,6 +6,7 @@ import 'continuation_text.dart';
 import 'corner_wiring.dart';
 import 'junctions.dart';
 import 'link_index.dart';
+import 'linked_blocks.dart';
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'device_numbering.dart';
@@ -95,6 +96,10 @@ class ProjectEngine {
   }) {
     if (readOnly) requireValidProject(_project);
     requireRevision(_project, expectedRevision);
+    if (commands.any((c) => c is BlockOperation)) {
+      if (commands.length != 1) throw invalidBlock;
+      commands = expandBlock(_project, commands.single as BlockOperation);
+    }
     if (commands.isEmpty || commands.length > ProjectLimits.maxCommands) {
       throw const EcadException(
         Msg.aTransactionRequires11000Commands,
@@ -108,7 +113,8 @@ class ProjectEngine {
         code: 'invalid_command',
       );
     }
-    final local = commands.every(isSchematicEdit);
+    final local =
+        _project.blockDefinitions.isEmpty && commands.every(isSchematicEdit);
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command, _index);
@@ -350,6 +356,7 @@ class _Draft {
   late final _pairs = _project.electricalLinks.pairs.toList();
   late final _strips = _Items(_project.terminalStrips, (v) => v.id);
   late final _layouts = _Items(_project.mountingLayouts, (v) => v.id);
+  late final _blocks = _project.blockDefinitions.toList();
   late final _symbols = _project.customSymbols.toList();
   late final _profiles = _Items(_project.sheetProfiles, (v) => v.id);
   late final _sheetTemplates = _Items(_project.sheetTemplates, (v) => v.id);
@@ -383,6 +390,7 @@ class _Draft {
       name: _name,
       sections: _sections,
       pageSeparator: _pageSeparator,
+      blockDefinitions: _blocks,
       customSymbols: _symbols,
       sheetProfiles: _profiles.toList(),
       sheetTemplates: _sheetTemplates.toList(),
@@ -416,6 +424,67 @@ class _Draft {
 
   void apply(EcadCommand command, SchematicIndex Function() index) {
     switch (command) {
+      case BlockOperation():
+        throw invalidBlock;
+      case DefineBlock(:final definition, :final basedOn):
+        final local =
+            _blocks
+                .where((d) => d.variantId == definition.variantId)
+                .lastOrNull;
+        if (local?.revisionId == definition.revisionId &&
+            local!.encode() == definition.encode())
+          break;
+        if (local?.revisionId != basedOn) {
+          if (basedOn != null) throw staleBlock;
+          throw EcadException(
+            Msg.blockNameConflict(definition.name),
+            code: 'block_name_conflict',
+          );
+        }
+        if (local != null && local.familyId != definition.familyId)
+          throw invalidBlock;
+        if (_blocks.any(
+          (d) =>
+              d.variantId != definition.variantId &&
+              d.name.toLowerCase() == definition.name.toLowerCase() &&
+              d.variant.toLowerCase() == definition.variant.toLowerCase(),
+        ))
+          throw EcadException(
+            Msg.blockNameConflict(definition.name),
+            code: 'block_name_conflict',
+          );
+        _blocks.add(definition);
+      case LinkBlock(:final instance):
+        final page = _sheet(command.sheetId);
+        page.blocks.add(instance);
+      case DetachBlock(:final instanceId):
+        final links = _sheet(command.sheetId).blocks;
+        final i = links.indexWhere((b) => b.id == instanceId);
+        if (i < 0) throw invalidBlock;
+        links.removeAt(i);
+      case DeleteBlock(:final variantId, :final detach):
+        final revisions = {
+          for (final d in _blocks)
+            if (d.variantId == variantId) d.revisionId,
+        };
+        if (revisions.isEmpty) throw invalidBlock;
+        _flushSheets();
+        final affected = <String>[];
+        for (final (i, page) in _pages.indexed) {
+          final keep =
+              page.blocks
+                  .where((b) => !revisions.contains(b.revisionId))
+                  .toList();
+          if (keep.length == page.blocks.length) continue;
+          affected.add(page.number);
+          if (detach) _pages[i] = page.copyWith(blocks: keep);
+        }
+        if (!detach && affected.isNotEmpty)
+          throw EcadException(
+            Msg.blockInUse(affected.join(', ')),
+            code: 'block_in_use',
+          );
+        _blocks.removeWhere((d) => revisions.contains(d.revisionId));
       case InstallSymbol(:final symbol, :final conflict):
         final i = _symbols.indexWhere(
           (s) =>
@@ -1115,6 +1184,7 @@ class _SheetDraft {
   String? profileId;
   FrameChoice? frame;
   Map<String, String>? documentFields;
+  late final blocks = _sheet.blocks.toList();
   _Items<Device>? _devices;
   _Items<ConnectionCorner>? _corners;
   _Items<ConnectionCorner> get corners =>
@@ -1136,6 +1206,7 @@ class _SheetDraft {
   String? number;
 
   Sheet build() => _sheet.copyWith(
+    blocks: blocks,
     locked: locked,
     profileId: profileId,
     number: number,

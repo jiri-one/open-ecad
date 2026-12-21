@@ -17,6 +17,17 @@ import 'terminal_editor.dart';
 import 'terminal_strips.dart';
 import 'electrical_links.dart';
 
+List<Widget> materialChanges(EcadProject before, EcadProject after) {
+  final changes = bomChanges(before, after).toList();
+  return [
+    if (changes.isEmpty) Text(l10n.blockBomStable),
+    for (final change in changes)
+      Text(
+        '${change.row.article?.name ?? l10n.blockUnassigned} · ${change.before} → ${change.after} ${unitLabel(change.row.unit)}',
+      ),
+  ];
+}
+
 String unitLabel(QuantityUnit unit) =>
     unit == QuantityUnit.piece ? l10n.pieces : 'm';
 String quantityText(Quantity quantity) {

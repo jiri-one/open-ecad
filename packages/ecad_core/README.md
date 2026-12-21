@@ -193,6 +193,26 @@ many small commands cost about as much as one bulk command.
 replacements with distinct existing IDs, such as a rotated selection.
 Deleting devices removes their attached wires in the same transaction.
 
+`installSymbol` accepts a custom IEC drawing in `symbol`. On a conflict, pass
+`conflict` as `keep` or `replace` after reviewing the drawings. `moveSymbol`
+changes the library order and `removeSymbol` leaves existing snapshots in place.
+To update selected occurrences as part of the same transaction, include one
+`replaceSymbols` command per sheet with `snapshot` and the old-to-new `ports` map.
+
+`defineBlock` stores the `definition` from an `.oecadblock` package. Pass
+`basedOn` with the current revision ID when replacing a variant. Send each of
+the following operations as the only command in a revision-checked transaction.
+
+- `insertBlock` takes `revisionId`, `sheetId`, `position`, optional `rotation`,
+  `mirrored` and a `values` object keyed by parameter name.
+- `saveBlock` takes `sheetId` and `instanceId`. Optional `members` lists extra
+  drawing object IDs to include in the new revision.
+- `updateBlock` takes an array of `instances` and optional `values` and `ports`
+  maps. Use `ports` to confirm a new interface key for an occupied pin.
+
+`detachBlock` removes the link for one `sheetId` and `instanceId`. `deleteBlock`
+takes a `variantId` and rejects a variant in use unless `detach` is true.
+
 Continuation links have an optional `scope` and a reference `mode` of `all`,
 `star`, `pairs` or `chain`. Markers retain their link ID and use `flow`
 (`automatic`, `incoming`, `outgoing`) independently of port direction.

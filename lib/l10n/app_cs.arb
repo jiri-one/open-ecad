@@ -1735,5 +1735,65 @@
   "libraryFailed": "Soubor knihovny se nepodařilo načíst nebo zapsat.",
   "libraryLocal": "V projektu",
   "libraryIncoming": "Nová verze",
-  "copyIecUses": "Zahrnout do náhledu i všechny výskyty původní značky IEC"
+  "copyIecUses": "Zahrnout do náhledu i všechny výskyty původní značky IEC",
+  "linkedBlocks": "Propojené bloky",
+  "blockPlace": "Vložit propojený blok",
+  "blockCapture": "Vytvořit z výběru",
+  "blockSaveBack": "Uložit výskyt jako novou revizi",
+  "blockRefresh": "Aktualizovat blok",
+  "blockRefreshAll": "Aktualizovat všechny výskyty",
+  "blockDetach": "Odpojit blok",
+  "blockDeleteUsed": "Odpojit výskyty a odebrat definici",
+  "blockVariant": "Varianta",
+  "blockNewVariant": "Nová varianta",
+  "blockFile": "Balíček bloku zapojení",
+  "blockCaptureHelp": "Nejprve vyberte zapojené objekty v kresbě. Zástupné výrazy patří jen do popisů kusů a textů kresby.",
+  "blockAddParameter": "Přidat parametr",
+  "blockParameterKey": "Klíč parametru",
+  "blockValueText": "Text",
+  "blockValueNumber": "Číslo",
+  "blockValueBoolean": "Ano nebo ne",
+  "blockValueArticle": "Artikl",
+  "blockValueSignal": "Signál svorky",
+  "blockRequired": "Povinný",
+  "blockDefault": "Výchozí hodnota",
+  "blockPinHelp": "Vývody rozhraní zapojte ručně nástrojem Vodič. Prázdný klíč ponechá vývod uvnitř bloku.",
+  "blockPinKey": "Klíč rozhraní",
+  "blockAffected": "Dotčené listy",
+  "blockBom": "Změny kusovníku",
+  "blockBomStable": "Kusovník se nezmění",
+  "blockSaveMore": "Zahrnout další vybrané objekty",
+  "blockCurrent": "Aktuální revize",
+  "blockOutdated": "K dispozici je nová revize",
+  "blockDefinitionSaved": "Definice bloku uložena",
+  "blockWhich": "Vybrat výskyt",
+  "blockImportNew": "Načíst jako novou rodinu",
+  "blockReview": "Kontrola před potvrzením",
+  "blockUnassigned": "Bez artiklu",
+  "blockMemberChanges": "Změny kusů a kresby",
+  "blockBinding": "Cílový člen",
+  "blockNoChanges": "Beze změn.",
+  "blockInclude": "Zahrnout",
+  "blockValues": "Hodnoty parametrů",
+  "blockFalse": "Ne",
+  "blockTrue": "Ano",
+  "blockInputs": "Použijte klíč, například VOLTAGE ve tvaru {token}.",
+  "@blockInputs": {
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "blockChangesCount": "Počet dotčených objektů v kresbě je {count}",
+  "@blockChangesCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "blockInstances": "Výskyty na listech",
+  "blockRevisionList": "Uložené revize",
+  "editBlockDefinition": "Upravit definici bloku"
 }

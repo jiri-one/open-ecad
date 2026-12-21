@@ -1584,6 +1584,24 @@ class EditorController extends ChangeNotifier {
   ClipboardPlacement? get pastePreview =>
       (_pasteCurrent?.call() ?? false) ? _pastePreview : null;
 
+  void beginLinkedBlock(LinkedPlacement placement) {
+    final original = project;
+    final id = activeSheetId;
+    final generation = documentGeneration;
+    setMode(CanvasMode.select);
+    final request = _clipboardRequest;
+    _pasteCurrent =
+        () =>
+            isDocumentCurrent(generation) &&
+            identical(project, original) &&
+            request == _clipboardRequest &&
+            id == activeSheetId &&
+            mode == CanvasMode.select &&
+            !showingProposal;
+    _pastePreview = ClipboardPlacement.linked(placement, sheet);
+    reportLocalized(() => l10n.pasteSelectionMoveToPositionClickTo);
+  }
+
   void cancelClipboardPreview({bool notify = false}) {
     _clipboardRequest++;
     _pastePreview = null;
@@ -1790,7 +1808,9 @@ class EditorController extends ChangeNotifier {
       if (executeEdit(
         commands,
         () =>
-            placement.isBlock
+            placement.link != null
+                ? l10n.blockPlace
+                : placement.isBlock
                 ? l10n.pasteIndependentBlock
                 : l10n.pasteFromClipboard,
         expectedRevision: revision,

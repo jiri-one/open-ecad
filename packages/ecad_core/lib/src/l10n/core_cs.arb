@@ -680,5 +680,48 @@
       }
     }
   },
-  "invalidPackage": "Soubor knihovny je neplatný nebo příliš velký."
+  "invalidPackage": "Soubor knihovny je neplatný nebo příliš velký.",
+  "invalidLinkedBlock": "Zkontrolujte identifikátory bloku, jeho obsah a vývody rozhraní.",
+  "blockNameConflict": "Název {name} už používá jiný blok. Zvolte, zda ho ponechat, nebo načíst novou revizi.",
+  "@blockNameConflict": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "blockInUse": "Před smazáním definice odpojte propojené bloky na listech {pages}.",
+  "@blockInUse": {
+    "placeholders": {
+      "pages": {
+        "type": "String"
+      }
+    }
+  },
+  "blockLocalConflict": "Člen {key} se změnil ve výskytu i v definici. Vyřešte střet nebo blok odpojte.",
+  "@blockLocalConflict": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockParameter": "Zkontrolujte typ a hodnotu parametru {key}.",
+  "@blockParameter": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockConnection": "Vnější vodič vyžaduje vývod rozhraní. Potvrďte nové připojení pro {key}.",
+  "@blockConnection": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockOutdated": "Existuje novější revize bloku. Před uložením do definice výskyt aktualizujte.",
+  "blockNoSelection": "Vyberte na tomto listu propojený blok."
 }

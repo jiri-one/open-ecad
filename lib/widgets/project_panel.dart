@@ -13,6 +13,7 @@ import 'sheet_filter.dart';
 import 'sheet_filter_dialog.dart';
 import 'symbol_search.dart';
 import 'custom_symbols.dart';
+import 'linked_blocks.dart';
 import 'terminal_editor.dart';
 import '../app/theme.dart';
 import '../app/typography.dart';
@@ -365,10 +366,22 @@ class _ProjectPanelState extends State<ProjectPanel> {
             },
           ),
         ),
-        TextButton.icon(
-          onPressed: () => showCustomSymbols(context, app),
-          icon: const Icon(Icons.library_books_outlined, size: 16),
-          label: Text(l10n.projectSymbols),
+        Row(
+          children: [
+            Expanded(
+              child: TextButton.icon(
+                onPressed: () => showCustomSymbols(context, app),
+                icon: const Icon(Icons.library_books_outlined, size: 16),
+                label: Text(l10n.projectSymbols),
+              ),
+            ),
+            IconButton(
+              onPressed: () => showLinkedBlocks(context, app),
+              tooltip: l10n.linkedBlocks,
+              icon: const Icon(Icons.account_tree_outlined, size: 19),
+            ),
+            const SizedBox(width: 8),
+          ],
         ),
         Expanded(
           child:

@@ -3525,5 +3525,65 @@
   "libraryFailed": "Could not read or write this library file.",
   "libraryLocal": "In the project",
   "libraryIncoming": "New version",
-  "copyIecUses": "Also review all occurrences of the IEC symbol"
+  "copyIecUses": "Also review all occurrences of the IEC symbol",
+  "linkedBlocks": "Linked blocks",
+  "blockPlace": "Place linked block",
+  "blockCapture": "Create from selection",
+  "blockSaveBack": "Save instance as a new revision",
+  "blockRefresh": "Update block",
+  "blockRefreshAll": "Update all instances",
+  "blockDetach": "Detach block",
+  "blockDeleteUsed": "Detach instances and remove definition",
+  "blockVariant": "Variant",
+  "blockNewVariant": "New variant",
+  "blockFile": "Wiring block package",
+  "blockCaptureHelp": "Select the connected objects in the drawing first. Use placeholders in component descriptions and drawing text only.",
+  "blockAddParameter": "Add parameter",
+  "blockParameterKey": "Parameter key",
+  "blockValueText": "Text value",
+  "blockValueNumber": "Number",
+  "blockValueBoolean": "Yes or no",
+  "blockValueArticle": "Article",
+  "blockValueSignal": "Terminal signal",
+  "blockRequired": "Required",
+  "blockDefault": "Default value",
+  "blockPinHelp": "Interface pins are connected explicitly with the wire tool. Leave a key blank to keep that pin internal.",
+  "blockPinKey": "Interface key",
+  "blockAffected": "Affected sheets",
+  "blockBom": "Bill of materials changes",
+  "blockBomStable": "No change to the bill of materials",
+  "blockSaveMore": "Include additional selected objects",
+  "blockCurrent": "Current revision",
+  "blockOutdated": "New revision available",
+  "blockDefinitionSaved": "Block definition saved",
+  "blockWhich": "Select instance",
+  "blockImportNew": "Import as a new family",
+  "blockReview": "Review before applying",
+  "blockUnassigned": "No article",
+  "blockMemberChanges": "Changes to components and drawing",
+  "blockBinding": "Target member",
+  "blockNoChanges": "There are no changes.",
+  "blockInclude": "Include",
+  "blockValues": "Parameter values",
+  "blockFalse": "No",
+  "blockTrue": "Yes",
+  "blockInputs": "Use a key such as VOLTAGE in the form {token}.",
+  "@blockInputs": {
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "blockChangesCount": "{count} drawing objects affected",
+  "@blockChangesCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "blockInstances": "Instances on sheets",
+  "blockRevisionList": "Saved revisions",
+  "editBlockDefinition": "Edit block definition"
 }

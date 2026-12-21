@@ -1807,5 +1807,48 @@
       }
     }
   },
-  "invalidPackage": "The library file is invalid or too large."
+  "invalidPackage": "The library file is invalid or too large.",
+  "invalidLinkedBlock": "Check the block identities, contents and interface pins.",
+  "blockNameConflict": "A different block already uses the name {name}. Choose whether to keep it or import the new revision.",
+  "@blockNameConflict": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "blockInUse": "Detach the linked blocks on sheets {pages} before deleting this definition.",
+  "@blockInUse": {
+    "placeholders": {
+      "pages": {
+        "type": "String"
+      }
+    }
+  },
+  "blockLocalConflict": "Both the instance and the definition changed member {key}. Resolve the change or detach the block.",
+  "@blockLocalConflict": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockParameter": "Check the type and value of parameter {key}.",
+  "@blockParameter": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockConnection": "The external wire needs a declared interface pin. Confirm a new connection for {key}.",
+  "@blockConnection": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockOutdated": "A newer block revision exists. Update the instance before saving back.",
+  "blockNoSelection": "Select a linked block on this sheet."
 }

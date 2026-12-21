@@ -7,6 +7,9 @@ import 'package:file_selector/file_selector.dart';
 
 import 'file_download.dart';
 
+const blockExtension = 'oecadblock';
+const blockParameterExample = r'${VOLTAGE}';
+
 Future<String?> readLibrary(String label, String extension) async {
   final file = await openFile(
     acceptedTypeGroups: [

@@ -68,6 +68,7 @@ abstract final class SheetTemplates {
         pages: [
           sheet.copyWith(
             locked: false,
+            blocks: const [],
             report: sheet.report?.copyWith(showPrices: false),
             sectionId: '',
             number: '1',

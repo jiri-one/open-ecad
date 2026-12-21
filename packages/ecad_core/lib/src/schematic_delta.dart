@@ -29,6 +29,7 @@ bool isSchematicEdit(EcadCommand command) => switch (command) {
 
 Iterable<String> _ids(Sheet s) sync* {
   yield s.id;
+  yield* s.blocks.map((b) => b.id);
   for (final d in s.devices) {
     yield d.id;
   }
@@ -58,6 +59,7 @@ class SchematicIndex {
       }
     }
     _known.add(project.id);
+    _known.addAll(project.blockDefinitions.map((b) => b.revisionId));
     _known.addAll(project.sections.map((s) => s.id));
     _known.addAll(project.sheetProfiles.map((p) => p.id));
     _known.addAll(project.sheetTemplates.map((t) => t.id));

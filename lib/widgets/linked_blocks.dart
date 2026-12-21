@@ -1,0 +1,817 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../app/controller.dart';
+import '../l10n/language.dart';
+import '../services/library_files.dart';
+import 'inventory.dart';
+
+Future<void> showLinkedBlocks(BuildContext context, EditorController app) {
+  final project = app.project;
+  final sheet = app.sheet;
+  final selection = app.selectedIds.toSet();
+  return showDocumentEditorDialog(
+    context,
+    app,
+    (generation) => _Blocks(app, project, sheet, selection, generation),
+  );
+}
+
+class _Blocks extends StatefulWidget {
+  const _Blocks(
+    this.app,
+    this.project,
+    this.page,
+    this.selection,
+    this.generation,
+  );
+  final EditorController app;
+  final EcadProject project;
+  final Sheet page;
+  final Set<String> selection;
+  final int generation;
+  @override
+  State<_Blocks> createState() => _BlocksState();
+}
+
+String _type(BlockValue kind) => switch (kind) {
+  BlockValue.text => l10n.blockValueText,
+  BlockValue.number => l10n.blockValueNumber,
+  BlockValue.boolean => l10n.blockValueBoolean,
+  BlockValue.article => l10n.blockValueArticle,
+  BlockValue.terminalSignal => l10n.blockValueSignal,
+};
+
+class _Parameter {
+  _Parameter(this.key, [BlockParameter? param])
+    : type = param?.type ?? BlockValue.text,
+      required = param?.required ?? false,
+      target = param?.target,
+      raw = param?.initial;
+  String key;
+  BlockValue type;
+  bool required;
+  String? target;
+  Object? raw;
+  BlockParameter build() => BlockParameter(
+    key.trim(),
+    type,
+    required: required,
+    target: target,
+    initial: _parse(type, raw),
+  );
+}
+
+Object? _parse(BlockValue type, Object? value) {
+  if (value == null || value == '') return null;
+  if (type == BlockValue.number && value is String) return parseDecimal(value);
+  return value;
+}
+
+class _BlocksState extends State<_Blocks> {
+  EditorController get app => widget.app;
+  EcadProject get project => widget.project;
+  Sheet get page => widget.page;
+  bool get current =>
+      app.isDocumentCurrent(widget.generation) &&
+      identical(project, app.project) &&
+      app.activeSheetId == page.id;
+  final parameters = <_Parameter>[];
+  final pins = <TerminalRef, String>{};
+  final inputs = <String, Object?>{};
+  final remap = <String, String>{};
+  SchematicSelection? source;
+  BlockDefinition? editing, proposed, imported;
+  BlockInstance? instance;
+  var name = '', variant = '';
+  var newVariant = false;
+  LocalizedText? error;
+  bool conflict = false;
+  LocalizedText? label;
+  List<EcadCommand>? pending;
+  LinkedPlacement? placement;
+  EcadProject? preview;
+  List<String> details = [];
+  String title(BlockDefinition d) => '${d.name} · ${d.variant}';
+  String tag(EcadProject data, String id) =>
+      data.componentById(id)?.designation ?? id;
+  String endpoint(EcadProject data, TerminalRef pin) {
+    final d = data.pages.single.deviceById(pin.deviceId)!;
+    return '${tag(data, d.componentId)} · ${pin.portId}';
+  }
+
+  void attempt(VoidCallback action) {
+    if (!current) {
+      setState(() => error = () => l10n.replacementStale);
+      return;
+    }
+    try {
+      error = null;
+      conflict = false;
+      action();
+    } catch (e) {
+      conflict =
+          e is EcadException &&
+          const {
+            'block_conflict',
+            'block_pin',
+            'block_wiring_changed',
+          }.contains(e.code);
+      if (mounted) setState(() => error = () => errorText(e));
+    }
+  }
+
+  void reset() {
+    setState(() {
+      error = null;
+      if (label != null) {
+        pending = null;
+        placement = null;
+        preview = null;
+        label = null;
+        details = [];
+      } else {
+        imported = null;
+        source = null;
+        editing = null;
+        proposed = null;
+        instance = null;
+      }
+    });
+  }
+
+  void check(
+    List<EcadCommand> commands,
+    LocalizedText action, {
+    List<String> info = const [],
+  }) {
+    final batch =
+        commands.single is BlockOperation
+            ? expandBlock(project, commands.single as BlockOperation)
+            : commands;
+    final engine = ProjectEngine(project, prepareIndex: false)
+      ..execute(batch, expectedRevision: project.revision);
+    setState(() {
+      preview = engine.project;
+      pending = batch;
+      label = action;
+      details = info;
+    });
+  }
+
+  void confirm() => attempt(() {
+    if (placement case final insert?) {
+      Navigator.pop(context);
+      app.beginLinkedBlock(insert);
+    } else if (app.executeEdit(
+      pending!,
+      label!,
+      expectedRevision: project.revision,
+    )) {
+      Navigator.pop(context);
+    } else {
+      setState(() => error = app.statusText);
+    }
+  });
+  void start({BlockDefinition? d, bool variantCopy = false}) {
+    attempt(() {
+      if (d == null && page.locked) {
+        throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+      }
+      final selection =
+          d?.source ??
+          SchematicSelection.capture(
+            project,
+            page,
+            widget.selection,
+            includeSuppliers: true,
+          );
+      setState(() {
+        editing = d;
+        source = selection;
+        newVariant = variantCopy;
+        name = d?.name ?? '';
+        variant = variantCopy ? '' : d?.variant ?? 'A';
+        final known = {
+          if (d != null)
+            for (final p in d.parameters) p.key: p,
+        };
+        parameters
+          ..clear()
+          ..addAll(
+            {
+              ...known.keys,
+              ...BlockDefinition.placeholders(selection.data),
+            }.map((key) => _Parameter(key, known[key])),
+          );
+        final existing = {
+          if (d != null)
+            for (final e in d.pins.entries) e.value: e.key,
+        };
+        pins.clear();
+        for (final e in freeBlockPins(selection.sheet).entries) {
+          pins[e.value] = d == null ? e.key : existing[e.value] ?? '';
+        }
+      });
+    });
+  }
+
+  void define() => attempt(() {
+    final d = editing;
+    final exposed = <String, TerminalRef>{};
+    for (final e in pins.entries) {
+      final key = e.value.trim();
+      if (key.isEmpty) continue;
+      if (exposed.containsKey(key)) throw invalidBlock;
+      exposed[key] = e.key;
+    }
+    final params = parameters.map((p) => p.build()).toList();
+    final definition = BlockDefinition(
+      familyId: d?.familyId ?? newId('family'),
+      variantId: d == null || newVariant ? newId('variant') : d.variantId,
+      revisionId: newId('revision'),
+      source: source!.forBlock(project, params),
+      name: name.trim(),
+      variant: variant.trim(),
+      keys: d?.keys ?? const {},
+      pins: exposed,
+      parameters: params,
+    );
+    check(
+      [DefineBlock(definition, basedOn: newVariant ? null : d?.revisionId)],
+      () => l10n.blockDefinitionSaved,
+      info: summary(definition),
+    );
+  });
+  List<String> summary(BlockDefinition d) => [
+    title(d),
+    l10n.blockChangesCount('${d.source.objectIds.length}'),
+    for (final p in d.parameters)
+      '${p.key} · ${_type(p.type)}${p.required ? ' *' : ''}',
+    for (final e in d.pins.entries)
+      '${e.key} → ${endpoint(d.source.data, e.value)}',
+  ];
+  void values(BlockDefinition d, [BlockInstance? b]) {
+    setState(() {
+      proposed = d;
+      instance = b;
+      remap.clear();
+      error = null;
+      inputs
+        ..clear()
+        ..addAll({
+          for (final p in d.parameters)
+            p.key:
+                b?.values[p.key] ??
+                (p.type == BlockValue.article ? null : p.initial),
+        });
+    });
+  }
+
+  void simulate() => attempt(() {
+    final d = proposed!, b = instance;
+    final args = <String, Object>{
+      for (final p in d.parameters)
+        if (_parse(p.type, inputs[p.key]) case final value?) p.key: value,
+    };
+    if (b == null) {
+      final insert = prepareLinkedBlock(project, page, d, values: args);
+      final extras = insert.dependencies;
+      final previewProject = project.copyWith(
+        components: [...project.components, ...insert.preview.components],
+        articles: [
+          ...project.articles,
+          for (final c in extras.whereType<AddArticles>()) ...c.articles,
+        ],
+        terminalStrips: [
+          ...project.terminalStrips,
+          for (final c in extras.whereType<AddTerminalStrip>()) c.strip,
+        ],
+      );
+      buildBom(previewProject);
+      setState(() {
+        placement = insert;
+        preview = previewProject;
+        label = () => l10n.blockPlace;
+        details = [
+          ...summary(d),
+          for (final c in insert.preview.components)
+            '${c.designation ?? ''} · ${c.description}',
+        ];
+      });
+    } else {
+      check(
+        [
+          UpdateBlock([b.id], values: args, ports: remap),
+        ],
+        () => l10n.blockRefresh,
+        info: summary(d),
+      );
+    }
+  });
+  Future<void> file([BlockDefinition? d]) async {
+    try {
+      if (d == null) {
+        final raw = await readLibrary(l10n.blockFile, blockExtension);
+        if (raw == null || !mounted) return;
+        final incoming = BlockDefinition.decode(raw);
+        attempt(
+          () => setState(() {
+            imported = incoming;
+            name = incoming.name;
+          }),
+        );
+      } else {
+        await saveLibrary(title(d), blockExtension, d.encode());
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(
+          () =>
+              error = () => e is EcadException ? e.message : l10n.libraryFailed,
+        );
+      }
+    }
+  }
+
+  void install(
+    BlockDefinition incoming,
+    BlockDefinition? local, {
+    bool copy = false,
+  }) => attempt(() {
+    final d =
+        copy
+            ? incoming.revise(
+              name: name.trim(),
+              familyId: newId('family'),
+              variantId: newId('variant'),
+            )
+            : local == null || local.encode() == incoming.encode()
+            ? incoming
+            : incoming.revise(
+              familyId: local.familyId,
+              variantId: local.variantId,
+            );
+    check(
+      [DefineBlock(d, basedOn: copy ? null : local?.revisionId)],
+      () => l10n.blockDefinitionSaved,
+      info: summary(d),
+    );
+  });
+  Widget icon(String text, IconData icon, VoidCallback action) =>
+      IconButton(tooltip: text, icon: Icon(icon, size: 19), onPressed: action);
+  Widget heading(String text) => Padding(
+    padding: const EdgeInsets.only(top: 12, bottom: 6),
+    child: Text(text, style: Theme.of(context).textTheme.titleSmall),
+  );
+  Widget pick<T>(
+    String text,
+    T? value,
+    Map<T, String> options,
+    void Function(T?) changed,
+  ) => DropdownButtonFormField<T>(
+    key: ValueKey((text, value, options.length)),
+    isExpanded: true,
+    initialValue: options.containsKey(value) ? value : null,
+    decoration: InputDecoration(labelText: text),
+    items: [
+      for (final e in options.entries)
+        DropdownMenuItem(
+          value: e.key,
+          child: Text(e.value, overflow: TextOverflow.ellipsis),
+        ),
+    ],
+    onChanged: changed,
+  );
+  Widget field(String text, String value, void Function(String) changed) =>
+      TextFormField(
+        initialValue: value,
+        decoration: InputDecoration(labelText: text),
+        onChanged: changed,
+      );
+  Widget input(
+    String text,
+    BlockValue type,
+    Object? value,
+    void Function(Object?) changed,
+  ) {
+    if (type == BlockValue.article) {
+      return pick<String>(text, value as String?, {
+        '': l10n.blockUnassigned,
+        for (final a in [...project.articles, ...?source?.data.articles])
+          a.id: '${a.name} · ${a.partNumber ?? a.id}',
+      }, changed);
+    }
+    if (type == BlockValue.boolean) {
+      return pick<bool>(text, value as bool?, {
+        true: l10n.blockTrue,
+        false: l10n.blockFalse,
+      }, changed);
+    }
+    return field(
+      text,
+      value is num ? localDecimal('$value') : value as String? ?? '',
+      changed,
+    );
+  }
+
+  List<Widget> get editor {
+    final data = source!.data;
+    String key(String id) => editing?.key(id) ?? id;
+    return [
+      field(l10n.name, name, (s) => name = s),
+      field(l10n.blockVariant, variant, (s) => variant = s),
+      heading(l10n.blockValues),
+      Text(l10n.blockInputs(blockParameterExample)),
+      for (final p in parameters)
+        Column(
+          key: ObjectKey(p),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: field(l10n.blockParameterKey, p.key, (s) => p.key = s),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: pick<BlockValue>(
+                    l10n.blockValues,
+                    p.type,
+                    {for (final t in BlockValue.values) t: _type(t)},
+                    (t) => setState(() {
+                      p.type = t!;
+                      p.raw = null;
+                      p.target = null;
+                    }),
+                  ),
+                ),
+                icon(
+                  l10n.libraryRemove,
+                  Icons.remove_circle_outline,
+                  () => setState(() => parameters.remove(p)),
+                ),
+              ],
+            ),
+            if (p.type == BlockValue.article ||
+                p.type == BlockValue.terminalSignal)
+              pick<String>(l10n.blockBinding, p.target, {
+                for (final c in data.components)
+                  if (p.type == BlockValue.article)
+                    key(c.id): tag(data, c.id)
+                  else
+                    for (final t
+                        in c.electrical?.terminals ?? <ComponentTerminal>[])
+                      key(t.id): '${tag(data, c.id)} · ${t.designation}',
+              }, (v) => p.target = v),
+            Row(
+              children: [
+                Expanded(
+                  child: KeyedSubtree(
+                    key: ValueKey(p.type),
+                    child: input(
+                      l10n.blockDefault,
+                      p.type,
+                      p.raw,
+                      (v) => p.raw = v,
+                    ),
+                  ),
+                ),
+                Checkbox(
+                  value: p.required,
+                  onChanged: (v) => setState(() => p.required = v!),
+                ),
+                Text(l10n.blockRequired),
+              ],
+            ),
+          ],
+        ),
+      TextButton(
+        onPressed: () => setState(() => parameters.add(_Parameter(''))),
+        child: Text(l10n.blockAddParameter),
+      ),
+      if (pins.isNotEmpty) ...[
+        heading(l10n.blockPinKey),
+        Text(l10n.blockPinHelp),
+        for (final e in pins.entries)
+          field(endpoint(data, e.key), e.value, (v) => pins[e.key] = v),
+      ],
+    ];
+  }
+
+  List<Widget> settings(BlockDefinition d) {
+    final b = instance;
+    final old = b == null ? null : project.blockRevision(b.revisionId);
+    return [
+      heading(title(d)),
+      if (d.parameters.isNotEmpty) heading(l10n.blockValues),
+      for (final p in d.parameters) ...[
+        if (p.type == BlockValue.article && p.initial is String)
+          Text(
+            '${l10n.blockDefault} · ${d.source.data.articleById(p.initial! as String)!.name}',
+          ),
+        input(
+          '${p.key} · ${_type(p.type)}${p.required ? ' *' : ''}',
+          p.type,
+          inputs[p.key],
+          (v) => inputs[p.key] = v,
+        ),
+      ],
+      if (d.pins.isNotEmpty || old?.pins.isNotEmpty == true) ...[
+        heading(l10n.blockPinKey),
+        Text(l10n.blockPinHelp),
+        if (old != null)
+          for (final e in old.pins.entries)
+            pick<String>(
+              l10n.symbolPinRoute(e.key),
+              remap[e.key] ?? '',
+              {
+                '': '—',
+                for (final p in d.pins.entries)
+                  p.key: '${p.key} · ${endpoint(d.source.data, p.value)}',
+              },
+              (v) {
+                if (v == '') {
+                  remap.remove(e.key);
+                } else {
+                  remap[e.key] = v!;
+                }
+              },
+            )
+        else
+          for (final e in d.pins.entries)
+            Text('${e.key} · ${endpoint(d.source.data, e.value)}'),
+      ],
+    ];
+  }
+
+  List<Widget> get library => [
+    Wrap(
+      children: [
+        FilledButton.tonal(
+          onPressed: widget.selection.isEmpty ? null : () => start(),
+          child: Text(l10n.blockCapture),
+        ),
+        TextButton.icon(
+          onPressed: () => file(),
+          icon: const Icon(Icons.file_open_outlined),
+          label: Text(l10n.libraryLoad),
+        ),
+      ],
+    ),
+    Text(l10n.blockCaptureHelp),
+    for (final d in project.latestBlocks.values) ...group(d),
+  ];
+  List<Widget> group(BlockDefinition d) {
+    final uses = project.blockUses(d.variantId).toList();
+    final affected = uses.map((u) => u.sheet.number).toSet().join(', ');
+    final outdated =
+        uses
+            .where((u) => u.instance.revisionId != d.revisionId)
+            .map((u) => u.instance.id)
+            .toList();
+    return [
+      const Divider(),
+      heading(title(d)),
+      Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          FilledButton(
+            onPressed: () => values(d),
+            child: Text(l10n.blockPlace),
+          ),
+          icon(
+            l10n.editBlockDefinition,
+            Icons.edit_outlined,
+            () => start(d: d),
+          ),
+          icon(
+            l10n.blockNewVariant,
+            Icons.copy,
+            () => start(d: d, variantCopy: true),
+          ),
+          icon(l10n.librarySave, Icons.save_alt, () => file(d)),
+          if (outdated.isNotEmpty)
+            icon(
+              l10n.blockRefreshAll,
+              Icons.sync,
+              () => attempt(
+                () => check(
+                  [UpdateBlock(outdated)],
+                  () => l10n.blockRefreshAll,
+                  info: [title(d), l10n.blockAffected, affected],
+                ),
+              ),
+            ),
+          icon(
+            l10n.libraryRemove,
+            Icons.delete_outline,
+            () => attempt(
+              () => check(
+                [DeleteBlock(d.variantId, detach: uses.isNotEmpty)],
+                () => uses.isEmpty ? l10n.libraryRemove : l10n.blockDeleteUsed,
+                info: [
+                  title(d),
+                  if (uses.isNotEmpty) Msg.blockInUse(affected).render(),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      if (uses.isNotEmpty) heading(l10n.blockInstances),
+      for (final u in uses) row(u.sheet, u.instance, d),
+    ];
+  }
+
+  Widget row(Sheet sheet, BlockInstance b, BlockDefinition d) {
+    final old = project.blockRevision(b.revisionId);
+    final selection = {
+      for (final source in old.source.objectIds) b.ids[old.key(source)]!,
+    };
+    final selected = widget.selection.intersection(selection).isNotEmpty;
+    final extra =
+        selected ? widget.selection.difference(selection) : <String>{};
+    final tags = [
+      for (final c in old.source.data.components)
+        tag(project, b.ids[old.key(c.id)]!),
+    ];
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      selected: selected,
+      title: Text('${sheet.number} · ${sheet.name} · ${tags.join(', ')}'),
+      subtitle: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(d == old ? l10n.blockCurrent : l10n.blockOutdated),
+          icon(
+            l10n.blockWhich,
+            Icons.center_focus_strong,
+            () => attempt(() {
+              Navigator.pop(context);
+              app.setSheet(sheet.id);
+              app.select(selection);
+            }),
+          ),
+          icon(l10n.blockRefresh, Icons.sync, () => values(d, b)),
+          if (d == old)
+            icon(
+              l10n.blockSaveBack,
+              Icons.upload_outlined,
+              () => attempt(
+                () => check(
+                  [SaveBlock(sheet.id, b.id, members: extra)],
+                  () => l10n.blockSaveBack,
+                  info: [
+                    title(d),
+                    if (extra.isNotEmpty) l10n.blockSaveMore,
+                    ...tags,
+                  ],
+                ),
+              ),
+            ),
+          icon(
+            l10n.blockDetach,
+            Icons.link_off,
+            () => attempt(
+              () => check(
+                [DetachBlock(sheet.id, b.id)],
+                () => l10n.blockDetach,
+                info: [title(d), sheet.number, ...tags],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> review() {
+    final next = preview!;
+    final before = {for (final c in project.components) c.id: c};
+    final after = {for (final c in next.components) c.id: c};
+    String member(Component? c) =>
+        c == null ? '—' : '${c.designation ?? c.id} · ${c.description}';
+    return [
+      heading(label!()),
+      for (final line in details) Text(line),
+      if (identical(project, next)) Text(l10n.blockNoChanges),
+      if (placement != null ||
+          pending!.any((c) => c is UpdateSheet || c is LinkBlock)) ...[
+        heading(l10n.blockMemberChanges),
+        for (final id in {...before.keys, ...after.keys})
+          if (!identical(before[id], after[id]) &&
+              jsonEncode(before[id]) != jsonEncode(after[id]))
+            Text('${member(before[id])} → ${member(after[id])}'),
+      ],
+      heading(l10n.blockBom),
+      ...materialChanges(project, next),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final incoming = imported;
+    final local = incoming == null ? null : project.blockConflictFor(incoming);
+    final reviewing = label != null;
+    final first =
+        !reviewing && incoming == null && source == null && proposed == null;
+    final children =
+        reviewing
+            ? review()
+            : source != null
+            ? editor
+            : proposed != null
+            ? settings(proposed!)
+            : incoming != null
+            ? <Widget>[
+              if (local != null) ...[
+                heading(l10n.libraryLocal),
+                for (final line in summary(local)) Text(line),
+              ],
+              heading(l10n.libraryIncoming),
+              for (final line in summary(incoming)) Text(line),
+              if (local != null)
+                field(l10n.libraryNewName, name, (v) => name = v),
+            ]
+            : library;
+    return AlertDialog(
+      title: Text(reviewing ? l10n.blockReview : l10n.linkedBlocks),
+      content: SizedBox(
+        width: 640,
+        height: 490,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                key: ValueKey((label, source, incoming, proposed)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              ),
+            ),
+            if (error case final message?)
+              Text(
+                message(),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: first ? () => Navigator.pop(context) : reset,
+          child: Text(
+            first
+                ? l10n.close
+                : !reviewing && local != null
+                ? l10n.symbolKeepLocal
+                : l10n.cancel,
+          ),
+        ),
+        if (conflict && error != null && instance != null)
+          TextButton(
+            onPressed:
+                () => attempt(() {
+                  final b = instance!;
+                  final sheet = project.pages.singleWhere(
+                    (s) => s.blocks.contains(b),
+                  );
+                  check(
+                    [DetachBlock(sheet.id, b.id)],
+                    () => l10n.blockDetach,
+                    info: [title(proposed!), sheet.number],
+                  );
+                }),
+            child: Text(l10n.blockDetach),
+          ),
+        if (reviewing)
+          FilledButton(
+            onPressed: confirm,
+            child: Text(placement != null ? l10n.blockPlace : l10n.apply),
+          )
+        else if (incoming != null) ...[
+          if (local != null)
+            TextButton(
+              onPressed: () => install(incoming, local, copy: true),
+              child: Text(l10n.blockImportNew),
+            ),
+          FilledButton(
+            onPressed: () => install(incoming, local),
+            child: Text(
+              local == null ? l10n.libraryChanges : l10n.symbolUseLibrary,
+            ),
+          ),
+        ] else if (!first)
+          FilledButton(
+            onPressed: source != null ? define : simulate,
+            child: Text(l10n.libraryChanges),
+          ),
+      ],
+    );
+  }
+}

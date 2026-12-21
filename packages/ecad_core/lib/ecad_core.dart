@@ -14,6 +14,8 @@ export 'src/schematic_selection.dart'
         SchematicConnections,
         insertSchematicObjects;
 export 'src/catalog.dart';
+export 'src/block_transform.dart';
+export 'src/linked_blocks.dart';
 export 'src/l10n/messages.dart';
 export 'src/commands.dart';
 export 'src/contact_image.dart';
