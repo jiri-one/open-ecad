@@ -15,15 +15,26 @@ part 'block_update.dart';
 final class LinkedPlacement {
   LinkedPlacement._(
     this.preview,
+    this._destination,
     this.instance,
     this.dependencies,
     this.wiring,
   );
   final EcadProject preview;
+  final EcadProject _destination;
   final BlockInstance instance;
   final List<EcadCommand> dependencies;
   final BlockWiring wiring;
   Sheet get sheet => preview.pages.single;
+
+  EcadProject get destination {
+    final bound = {for (final c in preview.components) c.id: c};
+    return EcadProject.sheetRevision(
+      _destination,
+      _destination.revision,
+      components: [for (final c in _destination.components) bound[c.id] ?? c],
+    );
+  }
 
   List<EcadCommand> commands() {
     if (!wiring.matches(sheet)) throw _wiring;
@@ -261,6 +272,7 @@ Iterable<LinkedPlacement?> _placementSteps(
           }.values.toList(),
       pages: [placed.sheet],
     ),
+    copy.destination,
     instance,
     [
       for (final command in copy.dependencies)

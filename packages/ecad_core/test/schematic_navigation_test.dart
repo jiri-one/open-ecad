@@ -33,8 +33,8 @@ void main() {
       final auxiliary = seed.device.copyWith(id: 'auxiliary');
       final main = seed.device.copyWith(isMainFunction: true);
       final resolver = ProjectResolver(project([auxiliary, main]));
-      expect(resolver.schematicOccurrence('device')!.device.id, 'main');
-      expect(resolver.schematicOccurrence('missing'), isNull);
+      expect(resolver.navigationTarget('device')!.device.id, 'main');
+      expect(resolver.navigationTarget('missing'), isNull);
     },
   );
   test('an explicitly designated reference-mode main remains the main', () {
@@ -48,42 +48,46 @@ void main() {
         ),
       ]),
     );
-    expect(resolver.schematicOccurrence('device')!.device.id, 'designated');
+    expect(resolver.navigationTarget('device')!.device.id, 'designated');
   });
-  test(
-    'a draft does not compete with wiring but can be designated explicitly',
-    () {
-      final seedProject = project([seed.device]);
-      for (final explicit in [false, true]) {
-        final draft = seedProject.pages.single.copyWith(
-          id: 'draft_sheet',
-          number: '2',
-          profileId: 'draft',
-          devices: [
-            seed.device.copyWith(id: 'drawing', isMainFunction: explicit),
-          ],
-        );
-        final book = seedProject.copyWith(
-          pages: [draft, ...seedProject.pages],
-          sheetProfiles: const [
-            SheetProfile(
-              id: 'draft',
-              name: 'Draft',
-              base: SheetType.multiLine,
-              analysed: false,
-            ),
-          ],
-        );
-        requireValidProject(book);
-        final resolver = ProjectResolver(book);
-        expect(
-          resolver.schematicOccurrence('device')?.device.id,
-          explicit ? 'drawing' : 'main',
-        );
-        expect(resolver.occurrencesOf('device'), hasLength(2));
-      }
-    },
-  );
+  test('the draft filter applies even when the draft is the assigned main', () {
+    final seedProject = project([seed.device]);
+    for (final explicit in [false, true]) {
+      final draft = seedProject.pages.single.copyWith(
+        id: 'draft_sheet',
+        number: '2',
+        profileId: 'draft',
+        devices: [
+          seed.device.copyWith(id: 'drawing', isMainFunction: explicit),
+        ],
+      );
+      final book = seedProject.copyWith(
+        pages: [draft, ...seedProject.pages],
+        sheetProfiles: const [
+          SheetProfile(
+            id: 'draft',
+            name: 'Draft',
+            base: SheetType.multiLine,
+            analysed: false,
+          ),
+        ],
+      );
+      requireValidProject(book);
+      final resolver = ProjectResolver(book);
+      expect(resolver.navigationTarget('device')?.device.id, 'drawing');
+      final issued = book.copyWith(
+        referenceSettings: const ReferenceSettings(includeDrafts: false),
+      );
+      final filtered = ProjectResolver(issued);
+      expect(filtered.mainOccurrence('device')!.device.id, 'drawing');
+      expect(filtered.navigationTarget('device')!.device.id, 'main');
+      expect(filtered.occurrencesOf('device'), hasLength(2));
+      final rows = ProjectQueries(issued).occurrences('device').items;
+      expect(rows.singleWhere((o) => o.isMain).deviceId, 'drawing');
+      expect(rows.singleWhere((o) => o.isPreferred).deviceId, 'main');
+      expect(filtered.referenceDisplay(seed.device).text, isEmpty);
+    }
+  });
 
   test('one wiring occurrence is safe without a main flag', () {
     final resolver = ProjectResolver(
@@ -92,22 +96,14 @@ void main() {
         seed.device.copyWith(id: 'reference', mode: OccurrenceMode.reference),
       ]),
     );
-    expect(resolver.schematicOccurrence('device')!.device.id, 'main');
+    expect(resolver.navigationTarget('device')!.device.id, 'main');
   });
-  test('auxiliary-only choices and multiple explicit mains are declined', () {
-    for (final devices in [
-      [seed.device, seed.device.copyWith(id: 'auxiliary')],
-      [seed.device.copyWith(mode: OccurrenceMode.reference)],
-      [
-        seed.device.copyWith(isMainFunction: true),
-        seed.device.copyWith(id: 'other', isMainFunction: true),
-      ],
-    ]) {
-      expect(
-        ProjectResolver(project(devices)).schematicOccurrence('device'),
-        isNull,
-      );
-    }
+  test('a lone auxiliary without a designation is not a wiring target', () {
+    final auxiliary = seed.device.copyWith(mode: OccurrenceMode.reference);
+    expect(
+      ProjectResolver(project([auxiliary])).navigationTarget('device'),
+      isNull,
+    );
   });
   for (final type in [
     SheetType.form,
@@ -118,7 +114,7 @@ void main() {
       expect(
         ProjectResolver(
           project([seed.device.copyWith(isMainFunction: true)], type: type),
-        ).schematicOccurrence('device'),
+        ).navigationTarget('device'),
         isNull,
       );
     });
@@ -168,19 +164,15 @@ void main() {
         ),
       );
       final pin = second.component.electrical!.terminals.single.id;
-      final target =
-          resolver.schematicOccurrence('terminal-2', terminalId: pin)!;
+      final target = resolver.navigationTarget('terminal-2', terminalId: pin)!;
       expect(target.sheet.id, 'second-sheet');
       expect(target.device.id, 'second');
+      expect(resolver.navigationTarget('terminal-1', terminalId: pin), isNull);
       expect(
-        resolver.schematicOccurrence('terminal-1', terminalId: pin),
+        resolver.navigationTarget('terminal-2', terminalId: 'missing'),
         isNull,
       );
-      expect(
-        resolver.schematicOccurrence('terminal-2', terminalId: 'missing'),
-        isNull,
-      );
-      expect(resolver.schematicOccurrence('strip'), isNull);
+      expect(resolver.navigationTarget('strip'), isNull);
     },
   );
 }

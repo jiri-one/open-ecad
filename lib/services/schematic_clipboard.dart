@@ -407,6 +407,7 @@ class SchematicFragment extends SchematicSelection {
       anchor,
       copy.dependencies,
       copy.selectedIds,
+      copy.destination,
       target,
       block: BlockWiring(copy.preview.pages.single),
     );
@@ -465,7 +466,7 @@ class SchematicFragment extends SchematicSelection {
       independentLinks: true,
     );
     final delta = step * i.toDouble();
-    if (!fitsDrawingArea(project, sheet, copy.preview, delta)) {
+    if (!copy.previewAt(copy.anchor + delta).fitsDrawingArea) {
       throw LocalizedFormatException(() => l10n.copyOutsideSheet);
     }
     commands.addAll(copy.commandsAt(copy.anchor + delta));
@@ -574,6 +575,7 @@ ClipboardPlacement _prepare(
     selection.anchor,
     copy.dependencies,
     copy.selectedIds,
+    copy.destination,
     target,
   );
 }
@@ -584,6 +586,7 @@ class ClipboardPlacement {
     this.anchor,
     List<EcadCommand> dependencies,
     Set<String> selectedIds,
+    this._destination,
     this._target, {
     this.block,
     this.link,
@@ -607,6 +610,7 @@ class ClipboardPlacement {
         for (final c in sheet.corners) c.id,
         for (final g in sheet.graphics) g.id,
       },
+      placement.destination,
       target,
       block: placement.wiring,
       link: placement.instance,
@@ -636,7 +640,21 @@ class ClipboardPlacement {
 
   final BlockWiring? block;
   bool get isBlock => block != null;
+  final EcadProject _destination;
   final Sheet _target;
+  Vec2? _position;
+  SchematicPastePreview? _placed;
+
+  SchematicPastePreview previewAt(Vec2 position) {
+    if (position == _position) return _placed!;
+    final result = SchematicPastePreview(
+      _destination,
+      shiftSchematicObjects(preview.pages.single, position - anchor),
+    );
+    _position = position;
+    return _placed = result;
+  }
+
   late final _connections = SchematicConnections(
     _target,
     preview.pages.single,
@@ -660,6 +678,7 @@ class ClipboardPlacement {
       anchor,
       dependencies,
       selectedIds,
+      _destination,
       _target,
       block: transformed.wiring,
       link: _oriented(anchor, change),

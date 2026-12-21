@@ -865,10 +865,19 @@ class Sheet {
     activeLayerId: activeLayerId ?? this.activeLayerId,
   );
 
-  bool _sameContent(Sheet other) =>
+  bool sameContent(Sheet other, {bool includeFrameAndReport = true}) =>
       wires.length == other.wires.length &&
       devices.length == other.devices.length &&
-      sameDrawingAndMetadata(other) &&
+      sameDrawingAndMetadata(
+        other,
+        includeFrameAndReport: includeFrameAndReport,
+      ) &&
+      _sameCircuit(other);
+
+  bool sameCircuitAndMetadata(Sheet other) =>
+      sameJson(_metadata(), other._metadata()) && _sameCircuit(other);
+
+  bool _sameCircuit(Sheet other) =>
       sameSchematicBodies(other) &&
       _sameItems(wires, other.wires, (w) => w.toJson());
 
@@ -877,10 +886,17 @@ class Sheet {
       _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
       _sameItems(corners, other.corners, (c) => c.toJson());
 
-  bool sameDrawingAndMetadata(Sheet other, {bool allowBlockMotion = false}) =>
+  bool sameDrawingAndMetadata(
+    Sheet other, {
+    bool allowBlockMotion = false,
+    bool includeFrameAndReport = true,
+  }) =>
       graphics.length == other.graphics.length &&
       activeLayerId == other.activeLayerId &&
-      sameJson(_metadata(), other._metadata()) &&
+      sameJson(
+        _metadata(includeFrameAndReport: includeFrameAndReport),
+        other._metadata(includeFrameAndReport: includeFrameAndReport),
+      ) &&
       _sameItems(drawingLayers, other.drawingLayers, (l) => l.toJson()) &&
       _sameItems(
         blocks,
@@ -889,7 +905,10 @@ class Sheet {
       ) &&
       _sameItems(graphics, other.graphics, (g) => g.toJson());
 
-  Map<String, Object?> _metadata({bool expand = true}) => {
+  Map<String, Object?> _metadata({
+    bool expand = true,
+    bool includeFrameAndReport = true,
+  }) => {
     'id': id,
     'name': name,
     if (locked) 'locked': true,
@@ -903,15 +922,16 @@ class Sheet {
     'type': type.name,
     'width': width,
     'height': height,
-    'frame': expand ? frame.toJson() : frame,
-    'documentFields': documentFields,
+    if (includeFrameAndReport) 'frame': expand ? frame.toJson() : frame,
+    if (includeFrameAndReport) 'documentFields': documentFields,
     if (document != null) 'document': expand ? document!.toJson() : document,
     if (sourcePage != null) 'sourcePage': sourcePage,
     if (lineSourceId != null) 'lineSourceId': lineSourceId,
     'paperSizeMm': expand ? paperSizeMm.toJson() : paperSizeMm,
     if (mountingView != null)
       'mountingView': expand ? mountingView!.toJson() : mountingView,
-    if (report != null) 'report': expand ? report!.toJson() : report,
+    if (includeFrameAndReport && report != null)
+      'report': expand ? report!.toJson() : report,
     if (jumpStyle != JumpStyle.none) 'jumpStyle': jumpStyle.name,
     if (jumpWire != JumpWire.vertical) 'jumpWire': jumpWire.name,
     if (teeDot != TeeDot.normal) 'teeDot': teeDot.name,
@@ -1198,12 +1218,14 @@ class EcadProject {
     List<Article> articles = const [],
     List<Component> components = const [],
     this.designationProfile = const DesignationProfile.defaults(),
+    this.referenceSettings = const ReferenceSettings(),
     this.continuationFormat = defaultContinuationFormat,
     List<ContinuationLink> continuationLinks = const [],
     this.electricalLinks = const ElectricalLinks.empty(),
     List<TerminalStrip> terminalStrips = const [],
     List<MountingLayout> mountingLayouts = const [],
-  }) : documentLanguage = documentLanguage ?? Languages.current,
+  }) : drawingKey = Object(),
+       documentLanguage = documentLanguage ?? Languages.current,
        name =
            automaticName
                ? Msg.newProject.render(
@@ -1265,6 +1287,9 @@ class EcadProject {
     EcadProject source,
     this.revision, {
     List<Sheet>? pages,
+    Map<String, String>? documentFields,
+    ReferenceSettings? referenceSettings,
+    List<Component>? components,
   }) : id = source.id,
        name = source.name,
        automaticName = source.automaticName,
@@ -1272,7 +1297,14 @@ class EcadProject {
        documentLanguage = source.documentLanguage,
        frameTemplates = source.frameTemplates,
        defaultFrame = source.defaultFrame,
-       documentFields = source.documentFields,
+       drawingKey =
+           pages == null && referenceSettings == null && components == null
+               ? source.drawingKey
+               : Object(),
+       documentFields =
+           documentFields == null
+               ? source.documentFields
+               : Map.unmodifiable(documentFields),
        sections = source.sections,
        pageSeparator = source.pageSeparator,
        sheetProfiles = source.sheetProfiles,
@@ -1280,8 +1312,12 @@ class EcadProject {
        blockDefinitions = source.blockDefinitions,
        sheetTemplates = source.sheetTemplates,
        articles = source.articles,
-       components = source.components,
+       components =
+           components == null
+               ? source.components
+               : List.unmodifiable(components),
        designationProfile = source.designationProfile,
+       referenceSettings = referenceSettings ?? source.referenceSettings,
        continuationFormat = source.continuationFormat,
        continuationLinks = source.continuationLinks,
        electricalLinks = source.electricalLinks,
@@ -1298,6 +1334,9 @@ class EcadProject {
                    previous: source.pages,
                  ),
                );
+
+  // Only a revision or a shared title field can change without invalidating the drawings.
+  final Object drawingKey;
 
   static const format = 'open-ecad';
 
@@ -1350,6 +1389,7 @@ class EcadProject {
   final List<Component> components;
   final String continuationFormat;
   final DesignationProfile designationProfile;
+  final ReferenceSettings referenceSettings;
   final List<ContinuationLink> continuationLinks;
   final ElectricalLinks electricalLinks;
   final List<TerminalStrip> terminalStrips;
@@ -1389,6 +1429,7 @@ class EcadProject {
     List<Article>? articles,
     List<Component>? components,
     DesignationProfile? designationProfile,
+    ReferenceSettings? referenceSettings,
     String? continuationFormat,
     List<ContinuationLink>? continuationLinks,
     ElectricalLinks? electricalLinks,
@@ -1414,6 +1455,7 @@ class EcadProject {
     articles: articles ?? this.articles,
     components: components ?? this.components,
     designationProfile: designationProfile ?? this.designationProfile,
+    referenceSettings: referenceSettings ?? this.referenceSettings,
     continuationFormat: continuationFormat ?? this.continuationFormat,
     continuationLinks: continuationLinks ?? this.continuationLinks,
     electricalLinks: electricalLinks ?? this.electricalLinks,
@@ -1426,7 +1468,7 @@ class EcadProject {
     if (pages.length != other.pages.length) return false;
     for (var i = 0; i < pages.length; i++) {
       if (!identical(pages[i], other.pages[i]) &&
-          !pages[i]._sameContent(other.pages[i]))
+          !pages[i].sameContent(other.pages[i]))
         return false;
     }
     return sameJson(_metadata(), other._metadata()) &&
@@ -1470,6 +1512,8 @@ class EcadProject {
     if (automaticName) 'automaticName': true,
     'description': description,
     'designationProfile': designationProfile.toJson(),
+    if (referenceSettings.toJson() case final settings when settings.isNotEmpty)
+      'referenceSettings': settings,
     if (continuationFormat != defaultContinuationFormat)
       'continuationFormat': continuationFormat,
     'documentLanguage': documentLanguage,
@@ -1538,6 +1582,7 @@ class EcadProject {
         'articles',
         'components',
         'designationProfile',
+        'referenceSettings',
         'continuationFormat',
         'continuationLinks',
         'electricalLinks',
@@ -1804,6 +1849,10 @@ class EcadProject {
       pageSeparator: jsonString(map, 'pageSeparator', max: 1, fallback: '.'),
       articles: rawArticles.map(Article.fromJson).toList(),
       components: rawComponents.map(Component.fromJson).toList(),
+      referenceSettings:
+          map.containsKey('referenceSettings')
+              ? ReferenceSettings.fromJson(map['referenceSettings'])
+              : const ReferenceSettings(),
       designationProfile:
           map.containsKey('designationProfile')
               ? DesignationProfile.fromJson(map['designationProfile'])

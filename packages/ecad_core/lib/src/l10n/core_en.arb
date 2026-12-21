@@ -1,5 +1,143 @@
 {
   "@@locale": "en",
+  "pdfMissingGlyph": "Sheet {sheet}, object {objectId} — the bundled fonts lack “{character}” ({codePoint}). The canvas, PDF and SVG will display �.",
+  "@pdfMissingGlyph": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "character": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "compositePrintGlyph": "Sheet {sheet}, object {objectId} — “{character}” ({codePoint}) requires multiple glyphs. The position of its marks may be approximate.",
+  "@compositePrintGlyph": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "character": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "ignoredPrintControl": "Sheet {sheet}, object {objectId} — formatting character {codePoint} is omitted from the drawing and print. The order or appearance of characters may differ from the input.",
+  "@ignoredPrintControl": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidPrintCharacter": "Sheet {sheet}, object {objectId} — character {codePoint} will be replaced with � in the drawing and print.",
+  "@invalidPrintCharacter": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "orphanPrintMark": "Sheet {sheet}, object {objectId} — combining mark {codePoint} has no base character. It will be replaced with � in the drawing and print.",
+  "@orphanPrintMark": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "reportColumnIsTooNarrow": "Report column is too narrow.",
+  "componentList": "Component list",
+  "theUsableFrameAreaIsTooSmall": "The usable frame area is too small for the report.",
+  "noItems": "No items.",
+  "rowContinued": "Row {index} - continued",
+  "@rowContinued": {
+    "placeholders": {
+      "index": {
+        "type": "Object"
+      }
+    }
+  },
+  "rowContinuesOnTheNextPage": "Row {index} continues on the next page",
+  "@rowContinuesOnTheNextPage": {
+    "placeholders": {
+      "index": {
+        "type": "Object"
+      }
+    }
+  },
+  "purchaseReport": "Purchase list",
+  "partsBreakdown": "Assembly parts and accessories",
+  "purchasePackHint": "Only purchases are shown. Whole packs are calculated from the total for each article.",
+  "noTargetLabel": "no target",
+  "seePrefix": "see ",
+  "surfaceMm": "Surface {width} × {height} mm",
+  "@surfaceMm": {
+    "placeholders": {
+      "width": {
+        "type": "Object"
+      },
+      "height": {
+        "type": "Object"
+      }
+    }
+  },
+  "lockedSheetPrint": "This would change the printed output of locked sheets ({sheets}). Unlock them first.",
+  "@lockedSheetPrint": {
+    "placeholders": {
+      "sheets": {
+        "type": "String"
+      }
+    }
+  },
+  "printReference": "Reference",
+  "reportBreakdownHint": "These quantities describe the contents of recorded articles. They do not add items to the purchase list.",
+  "reportSummary": "Incomplete articles: {incomplete} · No article: {withoutArticle} · Unspecified quantities: {unknown}",
+  "@reportSummary": {
+    "placeholders": {
+      "incomplete": {
+        "type": "int"
+      },
+      "withoutArticle": {
+        "type": "int"
+      },
+      "unknown": {
+        "type": "int"
+      }
+    }
+  },
+  "schemaReferenceSettings": "Cross-reference settings",
+  "duplicatePreferredOccurrence": "A function can have only one preferred occurrence.",
   "mcpUnavailable": "The editor is disconnected or the pairing code has expired.",
   "mcpConfirm": "Confirm the connection in the editor first.",
   "mcpWrongSession": "This request belongs to a different document or session.",
@@ -1387,7 +1525,7 @@
   "sheets": "Sheets",
   "components": "Components",
   "description": "Description",
-  "cliUsage": "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+  "cliUsage": "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
   "@cliUsage": {
     "placeholders": {
       "languages": {

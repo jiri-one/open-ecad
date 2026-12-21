@@ -11,6 +11,7 @@ import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
+import 'package:xml/xml.dart';
 
 import 'linked_block_fixture.dart';
 
@@ -403,7 +404,14 @@ void main() {
         final shown = visible && printable;
         expect(effects.single.kind, BlockTextEffectKind.output);
         expect(effects.single.rendered, shown ? label.text : null);
-        expect(exporter.svg(engine.project).contains(label.text), shown);
+        final svg = XmlDocument.parse(exporter.svg(engine.project));
+        final labels = svg
+            .findAllElements('g')
+            .where((g) => g.getAttribute('data-graphic') == label.id);
+        expect(
+          labels.map((g) => g.findAllElements('text').single.innerText),
+          shown ? [label.text] : isEmpty,
+        );
       }
     },
   );

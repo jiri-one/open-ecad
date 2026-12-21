@@ -403,6 +403,7 @@ final _occurrence = _object({
   'position': _point,
   'mode': _enum(OccurrenceMode.values),
   'isMain': _bool,
+  'isPreferred': _bool,
 });
 final _terminal = _object(
   {'componentId': _id, 'terminalId': _id, 'designation': _string},
@@ -817,9 +818,33 @@ final tools = {
     ),
     Tool(
       'list_cross_references',
-      'List the other schematic occurrences of the same component as this device. The main occurrence comes first, then the others in drawing order by sheet, Y, X and device ID.',
+      'List every other occurrence of this component, including drafts and hidden references. Main first, then the project order. isPreferred identifies the preferred occurrence of its function. For visible text and contact images use list_reference_rows.',
       required: {'deviceId': _lookupId},
       item: _occurrence,
+    ),
+    Tool(
+      'list_reference_rows',
+      'Read the visible references at a device in document language. Text targets precede contact image rows. Mirror rows include terminal labels. Unused contacts have no deviceId, sheetId or reference. A changeover in a cross has one row shared by both columns.',
+      required: {'deviceId': _lookupId},
+      item: _object(
+        {
+          'kind': {
+            'enum': [
+              'text',
+              ...ContactImageForm.values.map((form) => form.name),
+            ],
+          },
+          'functionId': _id,
+        },
+        {
+          'sheetId': _id,
+          'deviceId': _id,
+          'reference': _string,
+          'symbol': _string,
+          'left': _string,
+          'right': _string,
+        },
+      ),
     ),
     Tool(
       'list_mounting',

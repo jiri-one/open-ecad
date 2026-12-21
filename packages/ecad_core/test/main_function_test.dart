@@ -243,7 +243,7 @@ void main() {
         ]);
         expect(
           ProjectResolver(engine.project).mainOccurrence('supply')!.device.id,
-          'aux',
+          'repeat',
         );
         engine.undo();
         expect(

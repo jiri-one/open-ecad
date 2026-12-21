@@ -81,6 +81,10 @@ TECHNICAL = {
         r'return', {'$prefix${mm(format.shortSide)} × ${mm(format.longSide)} mm'}),
     'lib/widgets/continuation_editor.dart': (r'SelectableText\(', {
         '{ref} · {page} · {column} · {label} · {device} · {device.short} · {pin}'}),
+    'lib/services/export_pdf_objects.dart': (r'stream\.putString\(', {
+        ']TJ 3 Tr ${scale.toStringAsFixed(6)} Tz [', ']TJ 100 Tz 0 Tr EMC [',
+        ']TJ ${font.name} ${run.size.toStringAsFixed(6)} Tf [', ']TJ EMC ['}),
+    'lib/services/export_fonts.dart': (r'static const svgFamily =', {'Noto Sans'}),
     'lib/services/frame_layout.dart': (r'_measure\(', {'Mg'}),
     'lib/services/keyboard_shortcuts.dart': (
         r'(?:if \(\w+\)|LogicalKeyboardKey\.\w+ =>)', {'Ctrl', 'Shift', 'Alt', 'Esc', 'Space', 'PgUp', 'PgDown'}),
@@ -123,12 +127,11 @@ def technical(path, value, prefix, suffix, raw, visible):
         return ((value == 'Generic' and prefix.rstrip().endswith('id: builtinId,\n    name:'))
                 or (prefix.rstrip().endswith('text:') and
                     re.fullmatch(r'(?:\{\{[a-zA-Z.]+\}\}|[ :·/])+', value)))
-    if path in ('lib/services/project_export.dart', 'lib/services/frame_layout.dart'):
+    if path in ('lib/services/project_export.dart', 'lib/services/frame_layout.dart',
+                'lib/services/print_resources.dart'):
         return (not visible and not ACCENT.search(value)
                 and value.startswith(('<', 'font-family="Noto Sans"'))
                 and not re.search(r'>[A-Za-z]{2}', value))
-    if path == 'lib/services/export_fonts.dart':
-        return value.startswith('@font-face{font-family:"Noto Sans";')
     return False
 
 

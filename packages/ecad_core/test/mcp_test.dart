@@ -10,6 +10,7 @@ import 'package:test/test.dart';
 import 'cable_fixture.dart';
 import 'block_command_fixture.dart';
 import 'cli_support.dart';
+import 'contact_image_fixture.dart' as contacts;
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'potential_scene.dart';
 import 'single_line_fixture.dart';
@@ -41,6 +42,7 @@ const _reads = <String, Json>{
   'list_functions': _component,
   'list_occurrences': _component,
   'list_cross_references': {'deviceId': 'dev_coil'},
+  'list_reference_rows': {'deviceId': 'dev_coil'},
   'list_mounting': _component,
   'list_terminals': _component,
   'list_wiring_ports': _component,
@@ -399,6 +401,53 @@ void main() {
         expect(method['message'], Msg.methodNotFound.render(language ?? 'cs'));
         await client.close();
       }
+    },
+  );
+
+  test(
+    'CLI and MCP return the same visible contact and text targets',
+    () async {
+      final snapshot = contacts
+          .contactProject(image: null)
+          .copyWith(
+            id: project.id,
+            revision: 7,
+            referenceSettings: const ReferenceSettings(
+              automaticContactImages: true,
+            ),
+          );
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start(language: 'cs');
+      const device = {'deviceId': 'dev_coil'};
+      final rows = await client.pages('list_reference_rows', device);
+      expect(rows.map((r) => r['deviceId']), [
+        'dev_other',
+        'dev_power',
+        'dev_open',
+        'dev_closed',
+        'dev_change',
+        null,
+      ]);
+      expect(rows.first['kind'], 'text');
+      expect(rows.last, {
+        'kind': 'mirror',
+        'functionId': 'reserve',
+        'symbol': DeviceKind.contactNc.name,
+        'left': '41',
+        'right': '42',
+      });
+      expect(rows[2]['reference'], startsWith('2 · '));
+      expect(
+        (await client.pages(
+          'list_cross_references',
+          device,
+        )).every((o) => o['isPreferred'] == true),
+        isTrue,
+      );
+      final output = await cli.run(['references', file.path, 'dev_coil']);
+      expect(output.exitCode, 0, reason: output.stderr.toString());
+      expect(jsonDecode(output.stdout as String)['items'], rows);
+      await client.close();
     },
   );
 
@@ -1959,6 +2008,7 @@ void main() {
           'missing_device',
         ),
         ('list_cross_references', {'deviceId': 'missing'}, 'missing_device'),
+        ('list_reference_rows', {'deviceId': 'missing'}, 'missing_device'),
         ('list_mounting', {'componentId': 'missing'}, 'missing_component'),
         ('list_terminals', {'componentId': 'missing'}, 'missing_component'),
         (

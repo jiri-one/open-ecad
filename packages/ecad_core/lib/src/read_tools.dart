@@ -574,6 +574,8 @@ class ProjectReadTools {
           _queries.crossReferences(args['deviceId'] as String, window: window),
           _occurrence,
         );
+      case 'list_reference_rows':
+        rows = _queries.referenceRows(args['deviceId'] as String);
       case 'list_mounting':
         return page(
           _queries.mounting(componentId!, window: window),
@@ -1136,6 +1138,7 @@ Json _occurrence(SchematicOccurrence r) => {
   'position': r.position.toJson(),
   'mode': r.mode.name,
   'isMain': r.isMain,
+  'isPreferred': r.isPreferred,
 };
 
 Json _terminal(TerminalConnection r) => {
