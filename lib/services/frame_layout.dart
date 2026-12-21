@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter/painting.dart';
 
+import 'export_fonts.dart';
+
 class PreparedFrameLayout {
   PreparedFrameLayout(
     this.source,
@@ -77,6 +79,7 @@ class _FrameImage extends ChangeNotifier {
 class PreparedFrameLine {
   PreparedFrameLine({
     required this.slotIndex,
+    required this.width,
     required this.text,
     required this.clip,
     required this.offset,
@@ -89,7 +92,7 @@ class PreparedFrameLine {
   final String text;
   final Rect clip;
   final Offset offset;
-  final double baseline, fontSize;
+  final double baseline, fontSize, width;
   final bool bold;
   Color? _color;
   TextPainter? _painter;
@@ -110,6 +113,7 @@ TextPainter _painterFor(String text, double size, bool bold, Color color) =>
         text: text,
         style: TextStyle(
           fontFamily: 'NotoSans',
+          fontFamilyFallback: ExportFonts.fallback,
           fontSize: size,
           fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
           color: color,
@@ -258,6 +262,7 @@ PreparedFrameLayout prepareFrameLayout(FrameLayout frame) {
       lines.add(
         PreparedFrameLine(
           slotIndex: index,
+          width: metrics.width(value),
           text: value,
           clip: clip,
           offset: Offset(left, y),
@@ -315,6 +320,7 @@ String frameLayoutSvg(
   String ink = '#1e293b',
   double minimumWidthMm = 0,
   String Function(String)? encodeImage,
+  String Function(PreparedFrameLine)? renderText,
 }) {
   // Encoding every code point keeps arbitrary prefixes distinct and XML-safe.
   final prefix = 'f${idPrefix.runes.map((r) => r.toRadixString(16)).join('_')}';
@@ -338,9 +344,10 @@ String frameLayoutSvg(
         '<defs><clipPath id="$id"><rect x="${_n(line.clip.left)}" y="${_n(line.clip.top)}" width="${_n(line.clip.width)}" height="${_n(line.clip.height)}"/></clipPath></defs>',
       );
     }
-    buffer.write(
-      '<g clip-path="url(#$id)"><text x="${_n(line.offset.dx)}" y="${_n(line.baseline)}" font-family="Noto Sans" font-size="${_n(line.fontSize)}" font-weight="${line.bold ? 600 : 400}">${_xml(line.text)}</text></g>',
-    );
+    final markup =
+        renderText?.call(line) ??
+        '<text x="${_n(line.offset.dx)}" y="${_n(line.baseline)}" font-family="${ExportFonts.svgFamily}" font-size="${_n(line.fontSize)}" font-weight="${line.bold ? 600 : 400}">${_xml(line.text)}</text>';
+    buffer.write('<g clip-path="url(#$id)">$markup</g>');
   }
   return '$buffer</g>';
 }

@@ -1,5 +1,22 @@
 {
   "@@locale": "cs",
+  "pdfMissingGlyph": "List {sheet}, objekt {objectId} — v PDF se místo znaku „{character}“ ({codePoint}) vytiskne �, protože přibalená písma tento znak neobsahují.",
+  "@pdfMissingGlyph": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "character": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
   "mcpUnavailable": "Editor je odpojený nebo vypršela platnost párovacího kódu.",
   "mcpConfirm": "Nejprve potvrďte připojení v editoru.",
   "mcpWrongSession": "Požadavek patří jinému dokumentu nebo jiné relaci.",

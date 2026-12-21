@@ -9,6 +9,7 @@ import 'graphics.dart';
 import 'function_placement.dart';
 import 'model.dart';
 import 'potentials.dart';
+import 'pdf_glyph_check.dart';
 import 'link_index.dart';
 import 'resolver.dart';
 import 'schematic_delta.dart';
@@ -122,7 +123,17 @@ Iterable<void> prepareProjectValidation(EcadProject project) sync* {
     yield* check.structure();
   }
   if (!check.diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
+    _validated[project] ??= List.unmodifiable(check.diagnostics);
     yield* check.connectivityWarnings();
+    for (final sheet in project.pages) {
+      for (final warning in pdfGlyphWarnings(check.resolver, sheet)) {
+        if (warning == null) {
+          yield null;
+        } else {
+          check.diagnostics.add(warning);
+        }
+      }
+    }
     yield* check.orderWarnings();
   }
   _projectDiagnostics[project] ??= List.unmodifiable(check.diagnostics);

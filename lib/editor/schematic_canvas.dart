@@ -18,6 +18,7 @@ import 'drawing_grip_editor.dart';
 import 'drawing_scene.dart';
 import 'layout_diagnostics.dart';
 import '../services/document_layout.dart';
+import '../services/export_fonts.dart';
 import '../services/frame_layout.dart';
 import 'drawing_cursor.dart';
 import 'middle_button_double_click.dart';
@@ -4808,6 +4809,7 @@ abstract final class _TextLayouts {
           color: color,
           fontSize: size,
           fontFamily: 'NotoSans',
+          fontFamilyFallback: ExportFonts.fallback,
           fontWeight: weight,
           letterSpacing: spacing,
           height: 1.25,

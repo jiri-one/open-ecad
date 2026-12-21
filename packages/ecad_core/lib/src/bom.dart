@@ -118,15 +118,16 @@ class BomProjection {
     this._project, {
     required List<BomArticleRow> articles,
     required List<ComponentRow> components,
-    required List<Diagnostic> diagnostics,
   }) : articles = List.unmodifiable(articles),
-       components = List.unmodifiable(components),
-       diagnostics = List.unmodifiable(diagnostics);
+       components = List.unmodifiable(components);
   final EcadProject _project;
   int get sourceRevision => _project.revision;
   final List<BomArticleRow> articles;
   final List<ComponentRow> components;
-  final List<Diagnostic> diagnostics;
+  // Checking printable characters reads the report cells before validation ends.
+  late final List<Diagnostic> diagnostics = List.unmodifiable(
+    validateProject(_project),
+  );
   late final PurchaseSummary purchase = PurchaseSummary._(articles);
   late final List<ArticleRequirement> breakdown = List.unmodifiable(
     ArticleRelations(_project).requirements(_project.components)..sort((a, b) {
@@ -210,12 +211,7 @@ BomProjection buildBom(EcadProject project) =>
     _projections[project] ??= _buildBom(project);
 
 BomProjection _buildBom(EcadProject project) {
-  final diagnostics = validateProject(project);
-  final errors = diagnostics.where(
-    (d) => d.severity == DiagnosticSeverity.error,
-  );
-  if (errors.isNotEmpty)
-    throw EcadException(errors.first.text, code: errors.first.code);
+  requireValidProject(project);
   final resolver = ProjectResolver(project);
   final articles = resolver.articles;
   final components = resolver.components;
@@ -314,12 +310,7 @@ BomProjection _buildBom(EcadProject project) {
         if (order != 0) return order;
         return a.rowKey.compareTo(b.rowKey);
       });
-  return BomProjection._(
-    project,
-    articles: result,
-    components: rows,
-    diagnostics: diagnostics,
-  );
+  return BomProjection._(project, articles: result, components: rows);
 }
 
 int _compareArticles(Article? a, Article? b) {
@@ -389,23 +380,24 @@ class ReportData {
     required this.spec,
     required List<String> columns,
     required List<ReportRow> rows,
-    required List<Diagnostic> diagnostics,
+    required BomProjection bom,
   }) : columns = List.unmodifiable(columns),
        rows = List.unmodifiable(rows),
-       diagnostics = List.unmodifiable(diagnostics);
+       _bom = bom;
   ReportData._forSheet(ReportData data, Sheet sheet)
     : sheetId = sheet.id,
       spec = sheet.report!,
       sourceRevision = data.sourceRevision,
       columns = data.columns,
       rows = data.rows,
-      diagnostics = data.diagnostics;
+      _bom = data._bom;
   final int sourceRevision;
   final String sheetId;
   final BomTableSpec spec;
   final List<String> columns;
   final List<ReportRow> rows;
-  final List<Diagnostic> diagnostics;
+  final BomProjection _bom;
+  List<Diagnostic> get diagnostics => _bom.diagnostics;
 }
 
 // Titles and notes affect pagination only.
@@ -482,7 +474,7 @@ ReportData _buildReport(
     sourceRevision: project.revision,
     sheetId: sheet.id,
     spec: spec,
-    diagnostics: bom.diagnostics,
+    bom: bom,
     columns:
         articleReport
             ? [

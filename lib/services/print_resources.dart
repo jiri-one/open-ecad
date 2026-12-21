@@ -69,10 +69,10 @@ class _PrintResources {
 }
 
 class _PdfLayers {
-  _PdfLayers(this.resources, this.format, this.regular, this.bold);
+  _PdfLayers(this.resources, this.format, this.fonts);
   final _PrintResources resources;
   final PdfPageFormat format;
-  final pw.Font regular, bold;
+  final _PdfFonts fonts;
   final _layers = <pw.Widget>[];
 
   void vectors(String source) {
@@ -86,11 +86,7 @@ class _PdfLayers {
         width: format.width,
         height: format.height,
         fit: pw.BoxFit.fill,
-        customFontLookup:
-            (family, style, weight) =>
-                weight == '600' || weight == '700' || weight == 'bold'
-                    ? bold
-                    : regular,
+        customFontLookup: fonts.lookup,
       ),
     );
   }
@@ -132,4 +128,131 @@ class _PdfLayers {
 
   pw.Widget build() =>
       _layers.length == 1 ? _layers.single : pw.Stack(children: _layers);
+}
+
+class _PdfFonts {
+  _PdfFonts(PdfDocument document, this.assets, this.regular, this.bold)
+    : context = pw.Context(document: document),
+      symbols = assets.symbols.map(
+        (key, value) => MapEntry(key, pw.Font.ttf(value)),
+      );
+
+  final pw.Context context;
+  final ExportFonts assets;
+  final pw.Font regular, bold;
+  final Map<String, pw.Font> symbols;
+
+  pw.Font lookup(String family, String style, String weight) =>
+      symbols[family] ?? (weight == '600' ? bold : regular);
+
+  String line(
+    String value,
+    double x,
+    double y,
+    double size, {
+    required bool heavy,
+    required bool centered,
+    required String style,
+    double? width,
+  }) {
+    if (width == null) {
+      final painter = reportTextPainter(value, size, bold: heavy);
+      width = painter.width;
+      painter.dispose();
+    }
+    final left = centered ? x - width / 2 : x;
+    final primary = heavy ? bold : regular;
+    final runs = StringBuffer();
+    final run = StringBuffer();
+    var start = 0.0, advance = 0.0;
+    String? family;
+    void flush() {
+      if (run.isEmpty) return;
+      final face = family == null ? '' : ' font-family="$family"';
+      runs.write(
+        '<text x="${_n(left + start)}" y="${_n(y)}" font-size="${_n(size)}"$face$style>${_xml(run.toString().trimRight())}</text>',
+      );
+      run.clear();
+    }
+
+    for (final rune in value.runes) {
+      final code = switch (rune) {
+        9 || 10 || 13 => 32,
+        _ => rune,
+      };
+      final next = code < 128 ? null : assets.symbolFamily[code];
+      if (family != next) {
+        flush();
+        family = next;
+      }
+      final font = (symbols[next] ?? primary).getFont(context) as PdfTtfFont;
+      final glyph = font.font.charToGlyphIndexMap[code] ?? 0;
+      // Glyph zero is already reserved by the PDF subset writer.
+      final missing = glyph == 0 || code == 0;
+      final printable = missing ? 0xfffd : code;
+      // The SVG reader trims each run. Keep white space in the pen position.
+      if (missing ||
+          font.font.glyphSizes[glyph] > 0 ||
+          code == 32 && run.isNotEmpty) {
+        if (run.isEmpty) start = advance;
+        run.writeCharCode(printable);
+      } else {
+        flush();
+      }
+      advance += font.glyphMetrics(printable).advanceWidth * size;
+    }
+    flush();
+    if (runs.isEmpty) return '';
+    final scale = width > 0 && advance > 0 ? _n(width / advance) : '1';
+    if (scale == '1') return runs.toString();
+    return '<g transform="translate(${_n(left)} 0) scale($scale 1) translate(${_n(-left)} 0)">$runs</g>';
+  }
+}
+
+class _VectorText {
+  const _VectorText(this.pdf);
+  final _PdfFonts? pdf;
+
+  String call(
+    String text,
+    double x,
+    double y,
+    double size, {
+    bool bold = false,
+    bool centered = false,
+    bool symbol = false,
+    String? fill,
+    String data = '',
+    double? width,
+    bool fit = false,
+    bool standalone = false,
+  }) {
+    final style =
+        '${bold ? ' font-weight="600"' : ''}'
+        '${fill != null ? ' fill="$fill"' : ''}'
+        '${symbol ? ' stroke="none"' : ''}';
+    if (pdf case final fonts?) {
+      return fonts.line(
+        text,
+        x,
+        y,
+        size,
+        heavy: bold,
+        centered: centered,
+        style: style,
+        width: width,
+      );
+    }
+    final family =
+        standalone || fit ? ' font-family="${ExportFonts.svgFamily}"' : '';
+    final length =
+        fit
+            ? ' textLength="${_n(width!)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve"'
+            : '';
+    final anchor =
+        centered || symbol
+            ? ' text-anchor="${centered ? 'middle' : 'start'}"'
+            : '';
+    return '<text$data x="${_n(x)}" y="${_n(y)}"$family font-size="${_n(size)}"$style$anchor$length>${_xml(text)}</text>';
+  }
 }

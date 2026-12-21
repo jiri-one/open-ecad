@@ -20,8 +20,10 @@ class DocumentPage {
     required ({PreparedFrameLayout frame, LocalizedText? error}) Function()
     prepareFrame,
     this.report,
+    required Iterable<Diagnostic?> Function() glyphWarnings,
     required List<ReadabilityIssue> Function() inspect,
   }) : _prepareFrame = prepareFrame,
+       _glyphWarnings = glyphWarnings,
        _inspect = inspect;
   final Sheet sheet;
   final int index;
@@ -29,6 +31,7 @@ class DocumentPage {
   final ({PreparedFrameLayout frame, LocalizedText? error}) Function()
   _prepareFrame;
   final List<ReadabilityIssue> Function() _inspect;
+  final Iterable<Diagnostic?> Function() _glyphWarnings;
   late final readability = _inspect();
   late final _outside =
       readability
@@ -42,6 +45,8 @@ class DocumentPage {
     Languages.current,
     () => List.unmodifiable([
       if (layoutError case final error?) error,
+      for (final warning in _glyphWarnings().whereType<Diagnostic>())
+        warning.message,
       if (frame.overflowFieldIds.isNotEmpty)
         l10n.textExceedsTheFrameField(frame.overflowFieldIds.join(', ')),
       if (_outside > 0) l10n.objectsOutsideTheUsableFrameAreaCheck(_outside),
@@ -195,6 +200,7 @@ Iterable<DocumentLayout?> _layoutDocument(
             );
           }
         },
+        glyphWarnings: () => pdfGlyphWarnings(resolver, sheet),
         inspect:
             () => checks.putIfAbsent(
               sheet.id,

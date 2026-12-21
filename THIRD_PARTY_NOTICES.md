@@ -20,11 +20,18 @@ are recorded in `pubspec.lock`, `packages/ecad_core/pubspec.lock` and
 | `unorm_dart` | MIT, Yasuhiro Shimizu. Unicode normalization for schematic labels |
 | `image` | MIT, Brendan Duncan and contributors; PNG validation in the core and normalization for PDF export |
 | Noto Sans Regular and SemiBold | SIL Open Font License 1.1, The Noto Project Authors; complete notice in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt) |
+| EcadSymbols and EcadSigns | Subsets of [Noto Sans Symbols (v2.003) and Noto Sans Symbols 2 (v2.008)](https://github.com/notofonts/symbols), Copyright 2022 The Noto Project Authors, [SIL Open Font License 1.1](assets/fonts/LICENSE.txt) |
+| EcadMath | Subset of [Noto Sans Math (v3.000)](https://github.com/notofonts/math), Copyright 2022 Google LLC. All Rights Reserved. [SIL Open Font License 1.1](assets/fonts/LICENSE.txt) |
 | Optional standalone PDF converter: PyMuPDF / MuPDF | GNU AGPL-3.0 or a commercial license from Artifex; pinned separately in `scripts/import_pdf_requirements.txt`. Not linked into the Flutter app. See [PyMuPDF licensing](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright). |
 
-The two Noto font files are bundled locally for UI and PDF text; no remote font
-service is required. They are unmodified copies from the installed Noto Sans
-distribution. The original Open ECAD SVG is in `assets/brand/open-ecad.svg`;
+Noto Sans Regular and SemiBold are unmodified. The three fallback fonts
+contain selected symbols, arrows and mathematical operators. To reproduce
+the renamed subsets and character coverage table, run
+`python3 scripts/subset_print_fonts.py /usr/share/fonts/noto` with fontTools
+4.69.1 and the regular TTF files from `noto-fonts` 2026.12.01.
+The application uses local fonts only.
+
+The original Open ECAD SVG is in `assets/brand/open-ecad.svg`;
 `scripts/generate_icons.sh` produces the platform icons from that vector source.
 
 The optional PDF helper runs as a local Python process and has its own dependency

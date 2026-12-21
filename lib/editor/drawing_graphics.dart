@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/export_fonts.dart';
 import 'spatial_index.dart';
 
 part 'drawing_ink.dart';
@@ -221,6 +222,7 @@ class DrawingVisual {
               text: element.text,
               style: TextStyle(
                 fontFamily: 'NotoSans',
+                fontFamilyFallback: ExportFonts.fallback,
                 fontSize: element.fontSize,
                 fontWeight: element.bold ? FontWeight.w600 : FontWeight.w400,
                 color: textColor,

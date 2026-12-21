@@ -3,6 +3,17 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static CoreText pdfMissingGlyph(
+    String sheet,
+    String objectId,
+    String character,
+    String codePoint,
+  ) => CoreText._('pdfMissingGlyph', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'character': character,
+    'codePoint': codePoint,
+  });
   static const mcpUnavailable = CoreText._('mcpUnavailable');
   static const mcpConfirm = CoreText._('mcpConfirm');
   static const mcpWrongSession = CoreText._('mcpWrongSession');
@@ -1338,6 +1349,8 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'pdfMissingGlyph':
+        "List {sheet}, objekt {objectId} — v PDF se místo znaku „{character}“ ({codePoint}) vytiskne �, protože přibalená písma tento znak neobsahují.",
     'mcpUnavailable':
         "Editor je odpojený nebo vypršela platnost párovacího kódu.",
     'mcpConfirm': "Nejprve potvrďte připojení v editoru.",
@@ -2275,6 +2288,8 @@ const _messages = {
         "Před přenosem funkce odpojte zdrojové i cílové svorky.",
   },
   'en': {
+    'pdfMissingGlyph':
+        "Sheet {sheet}, object {objectId} — PDF will replace “{character}” ({codePoint}) with � because the bundled fonts lack this character.",
     'mcpUnavailable':
         "The editor is disconnected or the pairing code has expired.",
     'mcpConfirm': "Confirm the connection in the editor first.",

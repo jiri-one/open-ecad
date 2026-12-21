@@ -1,5 +1,22 @@
 {
   "@@locale": "en",
+  "pdfMissingGlyph": "Sheet {sheet}, object {objectId} — PDF will replace “{character}” ({codePoint}) with � because the bundled fonts lack this character.",
+  "@pdfMissingGlyph": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "character": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
   "mcpUnavailable": "The editor is disconnected or the pairing code has expired.",
   "mcpConfirm": "Confirm the connection in the editor first.",
   "mcpWrongSession": "This request belongs to a different document or session.",

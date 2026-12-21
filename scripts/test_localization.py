@@ -81,6 +81,7 @@ TECHNICAL = {
         r'return', {'$prefix${mm(format.shortSide)} × ${mm(format.longSide)} mm'}),
     'lib/widgets/continuation_editor.dart': (r'SelectableText\(', {
         '{ref} · {page} · {column} · {label} · {device} · {device.short} · {pin}'}),
+    'lib/services/export_fonts.dart': (r'static const svgFamily =', {'Noto Sans'}),
     'lib/services/frame_layout.dart': (r'_measure\(', {'Mg'}),
     'lib/services/keyboard_shortcuts.dart': (
         r'(?:if \(\w+\)|LogicalKeyboardKey\.\w+ =>)', {'Ctrl', 'Shift', 'Alt', 'Esc', 'Space', 'PgUp', 'PgDown'}),
@@ -127,8 +128,6 @@ def technical(path, value, prefix, suffix, raw, visible):
         return (not visible and not ACCENT.search(value)
                 and value.startswith(('<', 'font-family="Noto Sans"'))
                 and not re.search(r'>[A-Za-z]{2}', value))
-    if path == 'lib/services/export_fonts.dart':
-        return value.startswith('@font-face{font-family:"Noto Sans";')
     return False
 
 

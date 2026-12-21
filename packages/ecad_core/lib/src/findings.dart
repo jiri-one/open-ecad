@@ -223,6 +223,10 @@ class _Keys {
     final wire = d.wireId == null ? null : wires[d.wireId];
     var deviceId = d.deviceId;
     final duplicate = d.code == 'duplicate_connection';
+    final glyph = d.code == 'pdf_missing_glyph';
+    if (glyph) {
+      relatedId = '${d.parameters['objectId']}/${d.parameters['codePoint']}';
+    }
     ElectricalNode? terminal;
     if (device != null && d.portLabel != null) {
       final ports =
@@ -275,7 +279,7 @@ class _Keys {
         graphicId: d.graphicId,
         layoutId: d.layoutId,
         relatedId: relatedId ?? d.functionId ?? d.potential?.conflict?.markerId,
-        sheetId: duplicate || !anchored ? sheetId : null,
+        sheetId: duplicate || glyph || !anchored ? sheetId : null,
         position: anchored ? null : d.position,
       ),
       severity: d.severity,

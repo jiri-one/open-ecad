@@ -82,7 +82,7 @@ ReportData _partsReport(
     sourceRevision: bom.sourceRevision,
     sheetId: sheet.id,
     spec: sheet.report!,
-    diagnostics: bom.diagnostics,
+    bom: bom,
     columns: [
       Msg.manufacturer.render(language),
       Msg.partNumber.render(language),
@@ -184,7 +184,7 @@ ReportData _purchaseReport(
     sourceRevision: bom.sourceRevision,
     sheetId: sheet.id,
     spec: spec,
-    diagnostics: bom.diagnostics,
+    bom: bom,
     columns: [
       Msg.manufacturer.render(language),
       Msg.partNumber.render(language),

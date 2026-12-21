@@ -62,10 +62,11 @@ LocalizedText _label(
   NetPotential? potential,
 ) {
   return () {
+    final includesAddress = text.key == 'pdfMissingGlyph';
     final address = [
       ...subjects,
-      if (page != null) l10n.sheetAddress(page),
-      if (id != null) id,
+      if (!includesAddress && page != null) l10n.sheetAddress(page),
+      if (!includesAddress && id != null) id,
       if (terminal != null) l10n.terminalAddress(terminal),
     ];
     final message =

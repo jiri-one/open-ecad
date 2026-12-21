@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'drawing_graphics.dart';
 import 'layout_diagnostics.dart';
 import '../services/document_layout.dart';
+import '../services/export_fonts.dart';
 import '../services/frame_layout.dart';
 import '../app/theme.dart';
 import 'drawing_cursor.dart';
@@ -729,6 +730,7 @@ class _MountingPainter extends CustomPainter {
           color: EcadColors.forAppearance(app.appearance).canvasPalette.ink,
           fontSize: size,
           fontFamily: 'NotoSans',
+          fontFamilyFallback: ExportFonts.fallback,
           height: 1.25,
         ),
       ),
