@@ -146,6 +146,27 @@ void main() {
         expect(view.sheet.graphics, hasLength(single ? 6 : 2));
         expect(view.issues, isEmpty);
         expect(view.result.pages.last, same(p.pages.last));
+        final linked = LineComparison.prepare(view.result, view.sheet.id).last!;
+        expect(linked.differences, isEmpty);
+        final cut = view.result.copyWith(
+          pages: [
+            ...view.result.pages.take(2),
+            view.result.pages.last.copyWith(wires: []),
+          ],
+        );
+        final diff = LineComparison.prepare(cut, view.sheet.id).last!;
+        expect(diff.count, single ? 3 : 1);
+        expect(
+          diff.differences.map((d) => d.code),
+          everyElement('connector_removed'),
+        );
+        final commands = decodeCommands(
+          jsonDecode(jsonEncode(diff.preview().commands)),
+        );
+        final intact = ProjectEngine(view.result);
+        expect(() => intact.execute(commands), failsWith('stale_projection'));
+        expect(intact.project, same(view.result));
+        expect(intact.undoHistory, isEmpty);
       },
     );
   }
@@ -236,6 +257,71 @@ void main() {
     expect(diff.text.render('en'), contains('-Q1:6'));
     expect(diff.text.render('cs'), contains('-K1:5'));
   });
+  test('pole count diagnostics follow stable sheet, device and port IDs', () {
+    final p = feederViews(multi: false);
+    final source = p.pages.single;
+    final k = source.devices[1];
+    final block = k.symbol as PortBlockSpec;
+    final wire = source.wires.first;
+    const local = ContinuationMarker(
+      id: 'a',
+      linkId: 'poles',
+      position: Vec2(200, 220),
+      direction: PortSide.top,
+      manualOnly: true,
+    );
+    final remote = local.copyWith(id: 'b', direction: PortSide.bottom);
+    final a = source.copyWith(
+      devices: [source.devices.first],
+      continuations: [local],
+      wires: [wire.copyWith(to: const ContinuationRef(markerId: 'a'))],
+    );
+    final b = Sheet(
+      id: 'remote',
+      number: '3',
+      name: 'K',
+      type: source.type,
+      devices: [
+        k.copyWith(
+          manualPorts: const ManualPorts.none(),
+          symbol: block.copyWith(ports: [...block.ports]..removeAt(2)),
+        ),
+        source.devices.last,
+      ],
+      continuations: [remote],
+      wires: [
+        wire.copyWith(id: 'other', from: const ContinuationRef(markerId: 'b')),
+        source.wires.last,
+      ],
+    );
+    final project = p.copyWith(
+      pages: [a, b],
+      continuationLinks: [ContinuationLink(id: 'poles', label: 'P')],
+    );
+    requireValidProject(project);
+    final linked = SingleLineIndex(project).preview(a.id).result;
+    final view = linked.pages.singleWhere((s) => s.lineSourceId == a.id);
+    final reference = SingleLineIndex(linked).differences.single;
+    expect(reference.code, 'pole_count');
+    expect(reference.sheetId, b.id);
+    expect(reference.deviceId, k.id);
+    for (final pages in [
+      [a, b, view],
+      [view, b, a],
+    ]) {
+      final reordered = linked.copyWith(pages: pages);
+      expect(
+        SingleLineIndex(reordered).differences.single.toJson(),
+        reference.toJson(),
+      );
+      final diff = LineComparison.prepare(reordered, view.id).last!;
+      expect(
+        diff.issues.singleWhere((i) => i.code == 'pole_count').toJson(),
+        reference.toJson(),
+      );
+    }
+  });
+
   test('incompatible points do not imply even a partial set of phases', () {
     final p = feederViews(multi: false);
     final s = p.pages.single, d = s.devices[1];

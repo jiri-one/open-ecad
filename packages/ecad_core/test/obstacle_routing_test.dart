@@ -444,6 +444,30 @@ void main() {
     },
   );
 
+  test(
+    'a detour yields during search and shares its result with synchronous readers',
+    () {
+      final input = sheet(
+        [...row(end: 850), barrier('wall', const Vec2(450, 200), height: 240)],
+        wires: [horizontal],
+      );
+      final plan = SheetRouting(input);
+      final steps = plan.routeSteps(horizontal).iterator;
+      expect(steps.moveNext(), isTrue);
+      expect(steps.current, isNull);
+      final route = plan.route(horizontal);
+      expect(route.problem, isNull);
+      expect(route.points, hasLength(greaterThan(2)));
+      expect(steps.moveNext(), isTrue);
+      expect(steps.current, same(route));
+      expect(steps.moveNext(), isFalse);
+      final other =
+          SheetRouting(input.copyWith()).routeSteps(horizontal).toList();
+      expect(other.where((step) => step == null).length, greaterThan(2));
+      expect(other.last!.points, route.points);
+    },
+  );
+
   test('the first manual track owns its lane in either order', () {
     final s = sheet(
       [

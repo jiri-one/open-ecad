@@ -83,6 +83,57 @@ abstract final class Msg {
         'symbols': symbols,
         'lines': lines,
       });
+  static const schemaLineEnds = CoreText._('schemaLineEnds');
+  static const invalidLineEnds = CoreText._('invalidLineEnds');
+  static const lineUnlinked = CoreText._('lineUnlinked');
+  static CoreText lineInvalidSource(String id) =>
+      CoreText._('lineInvalidSource', {'id': id});
+  static const lineUnchanged = CoreText._('lineUnchanged');
+  static CoreText lineRefreshed(String page, int count) =>
+      CoreText._('lineRefreshed', {'page': page, 'count': count});
+  static CoreText lineFunctionAdded(String name) =>
+      CoreText._('lineFunctionAdded', {'name': name});
+  static CoreText lineFunctionRemoved(String name) =>
+      CoreText._('lineFunctionRemoved', {'name': name});
+  static CoreText lineFunctionChanged(String name) =>
+      CoreText._('lineFunctionChanged', {'name': name});
+  static CoreText lineDeletedSymbol(String id) =>
+      CoreText._('lineDeletedSymbol', {'id': id});
+  static CoreText lineConnectorAdded(Object first, Object second) =>
+      CoreText._('lineConnectorAdded', {'first': first, 'second': second});
+  static CoreText lineConnectorRemoved(Object first, Object second) =>
+      CoreText._('lineConnectorRemoved', {'first': first, 'second': second});
+  static CoreText lineConflict(
+    Object first,
+    Object second,
+    Object newFirst,
+    Object newSecond,
+  ) => CoreText._('lineConflict', {
+    'first': first,
+    'second': second,
+    'newFirst': newFirst,
+    'newSecond': newSecond,
+  });
+  static CoreText lineRetained(Object first, Object second) =>
+      CoreText._('lineRetained', {'first': first, 'second': second});
+  static CoreText lineSeparateNets(Object first, Object second) =>
+      CoreText._('lineSeparateNets', {'first': first, 'second': second});
+  static CoreText lineConnectorChanged(
+    Object first,
+    Object second,
+    Object newFirst,
+    Object newSecond,
+  ) => CoreText._('lineConnectorChanged', {
+    'first': first,
+    'second': second,
+    'newFirst': newFirst,
+    'newSecond': newSecond,
+  });
+  static CoreText linePathChanged(Object first, Object second) =>
+      CoreText._('linePathChanged', {'first': first, 'second': second});
+  static CoreText lineNeedsSymbol(Object first, Object second) =>
+      CoreText._('lineNeedsSymbol', {'first': first, 'second': second});
+  static const lineRefreshAlone = CoreText._('lineRefreshAlone');
   static const lineStale = CoreText._('lineStale');
   static const lineNotAnalysed = CoreText._('lineNotAnalysed');
   static const lineNothing = CoreText._('lineNothing');
@@ -903,6 +954,9 @@ abstract final class Msg {
   static const error = CoreText._('error');
   static const invalidJson = CoreText._('invalidJson');
   static const fileError = CoreText._('fileError');
+  static const cliFileConflict = CoreText._('cliFileConflict');
+  static const fileLockUnavailable = CoreText._('fileLockUnavailable');
+  static const fileLockTimeout = CoreText._('fileLockTimeout');
   static const pasteWiringConflict = CoreText._('pasteWiringConflict');
   static const blockWiringChanged = CoreText._('blockWiringChanged');
   static const continuationPairTooLarge = CoreText._(
@@ -1399,6 +1453,31 @@ const _messages = {
     'lineMissingSingle': "V jednopólovém schématu chybí spojení {a} – {b}.",
     'linePoleCount': "Počty pólů se liší mezi {a} ({first}) a {b} ({second}).",
     'lineCreated': "Vytvořen list {page} · Značky {symbols} · Čáry {lines}",
+    'schemaLineEnds': "konce spojnice",
+    'invalidLineEnds': "Zkontrolujte konce odvozené spojnice.",
+    'lineUnlinked': "Tento přehled nemá vazbu na zdrojový list.",
+    'lineInvalidSource':
+        "Neplatná vazba na zdrojový list {id}. List byl odstraněn nebo má jiný typ.",
+    'lineUnchanged': "Žádná spojnice nevyžaduje obnovu.",
+    'lineRefreshed': "Obnoveny spojnice na listu {page} · Změny {count}",
+    'lineFunctionAdded': "Přidaná funkce · {name}",
+    'lineFunctionRemoved': "Odebraná funkce · {name}",
+    'lineFunctionChanged': "Změněná značka nebo přiřazení svorek · {name}",
+    'lineDeletedSymbol': "Odstraněná značka ({id})",
+    'lineConnectorAdded': "Přidaná spojnice · {first} – {second}",
+    'lineConnectorRemoved': "Odebraná spojnice · {first} – {second}",
+    'lineConflict':
+        "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Přepojení na {newFirst} – {newSecond} vyřešte ručně.",
+    'lineRetained':
+        "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Zkontrolujte její konce ručně.",
+    'lineSeparateNets':
+        "Spojnice {first} – {second} v přehledu propojuje svorky, které jsou ve zdroji oddělené.",
+    'lineConnectorChanged':
+        "Změněná spojnice · {first} – {second} → {newFirst} – {newSecond}",
+    'linePathChanged': "Změněná trasa spojnice · {first} – {second}",
+    'lineNeedsSymbol':
+        "Přidaná spojnice · {first} – {second} · Nejprve vložte nebo opravte značku.",
+    'lineRefreshAlone': "Obnovu spojnic zadejte jako samostatnou akci.",
     'lineStale': "Projekt se změnil. Otevřete náhled znovu.",
     'lineNotAnalysed': "Vyberte list schématu zahrnutý do elektrické analýzy.",
     'lineNothing': "Pro druhé zobrazení nezbývá žádná další silová funkce.",
@@ -1901,12 +1980,18 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
     'invalidJson': "Neplatný vstup JSON.",
     'fileError': "Operace se souborem selhala.",
+    'cliFileConflict':
+        "Soubor se od načtení změnil nebo už není dostupný. Načtěte projekt znovu.",
+    'fileLockUnavailable':
+        "Soubor projektu nelze zamknout. Uložte kopii na jiné místo.",
+    'fileLockTimeout':
+        "Časový limit pro získání zámku souboru vypršel. Zkuste projekt uložit znovu.",
     'pasteWiringConflict':
         "Vložení na toto místo by změnilo zapojení. Zvolte volné místo.",
     'blockWiringChanged':
@@ -2336,6 +2421,31 @@ const _messages = {
     'linePoleCount':
         "Pole counts differ between {a} ({first}) and {b} ({second}).",
     'lineCreated': "Created sheet {page} · Symbols {symbols} · Lines {lines}",
+    'schemaLineEnds': "drawing line endpoints",
+    'invalidLineEnds': "Check the endpoints of the derived line.",
+    'lineUnlinked': "This overview has no source sheet link.",
+    'lineInvalidSource':
+        "Invalid link to source sheet {id}. The sheet was deleted or its type changed.",
+    'lineUnchanged': "There are no drawing lines to refresh.",
+    'lineRefreshed': "Refreshed lines on sheet {page} · Changes {count}",
+    'lineFunctionAdded': "Added function · {name}",
+    'lineFunctionRemoved': "Removed function · {name}",
+    'lineFunctionChanged': "Changed symbol or terminal mapping · {name}",
+    'lineDeletedSymbol': "Deleted symbol ({id})",
+    'lineConnectorAdded': "Added line · {first} – {second}",
+    'lineConnectorRemoved': "Removed line · {first} – {second}",
+    'lineConflict':
+        "The original line {first} – {second} has an ambiguous mapping. Check it before reconnecting {newFirst} – {newSecond} manually.",
+    'lineRetained':
+        "The original line {first} – {second} was kept because the mapping is ambiguous. Check its endpoints manually.",
+    'lineSeparateNets':
+        "The line {first} – {second} in the overview connects terminals that are separate in the source.",
+    'lineConnectorChanged':
+        "Changed line · {first} – {second} → {newFirst} – {newSecond}",
+    'linePathChanged': "Changed route · {first} – {second}",
+    'lineNeedsSymbol':
+        "Added line · {first} – {second} · Place or correct the symbol first.",
+    'lineRefreshAlone': "Preview the line refresh as a separate action.",
     'lineStale': "The project has changed. Open the preview again.",
     'lineNotAnalysed':
         "Choose a schematic sheet included in electrical analysis.",
@@ -2843,12 +2953,18 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",
     'invalidJson': "Invalid JSON input.",
     'fileError': "File operation failed.",
+    'cliFileConflict':
+        "The file changed or is no longer available. Reload the project.",
+    'fileLockUnavailable':
+        "Cannot lock the project file. Save a copy in another location.",
+    'fileLockTimeout':
+        "Timed out waiting for the file lock. Try saving the project again.",
     'pasteWiringConflict':
         "Pasting here would change the wiring. Choose a clear position.",
     'blockWiringChanged':

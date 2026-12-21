@@ -258,6 +258,10 @@ class EditorController extends ChangeNotifier {
     _SaveState.savedLocally => l10n.savedLocally,
   };
   String? get autosaveError => _autosaveFailure?.message;
+  bool get offerSaveCopy => switch (_autosaveFailure?.cause) {
+    EcadException(code: 'file_lock_unavailable' || 'file_lock_timeout') => true,
+    _ => false,
+  };
   String? get recoveryWarning => switch (_interruptedRecovery) {
     final int revision => l10n.interruptedRecovery(revision),
     null => null,

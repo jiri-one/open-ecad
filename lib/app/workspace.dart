@@ -2530,6 +2530,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             ],
           ),
         ),
+        if (app.offerSaveCopy)
+          IconButton(
+            tooltip: l10n.createProjectCopy,
+            visualDensity: VisualDensity.compact,
+            iconSize: 16,
+            onPressed: app.ioBusy ? null : () => workspace.exportProjectCopy(),
+            icon: const Icon(Icons.copy_outlined),
+          ),
         if (app.autosaveError != null || app.autosaveWarning != null)
           IconButton(
             tooltip: l10n.retryAutosave,
