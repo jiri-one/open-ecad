@@ -556,8 +556,9 @@ class ComponentFunction {
   final String id;
   final String? _name;
   final String? _symbolName;
-  SymbolFunction? get functionKind =>
-      _symbolName == null ? null : DeviceKind.fromName(_symbolName)?.function;
+  DeviceKind? get symbolKind =>
+      _symbolName == null ? null : DeviceKind.fromName(_symbolName);
+  SymbolFunction? get functionKind => symbolKind?.function;
   String? get missingSymbol =>
       _symbolName != null && _symbolName != 'portBlock' && functionKind == null
           ? _symbolName
@@ -1701,14 +1702,67 @@ class PinLabel {
   }
 }
 
+enum ContactImageForm { mirror, cross }
+
+enum ContactImagePlace { symbol, bottom }
+
+class ContactImageSettings {
+  const ContactImageSettings({
+    this.form = ContactImageForm.mirror,
+    this.place = ContactImagePlace.symbol,
+    this.anchor,
+  });
+
+  final ContactImageForm form;
+  final ContactImagePlace place;
+  final Vec2? anchor;
+
+  ContactImageSettings copyWith({
+    ContactImageForm? form,
+    ContactImagePlace? place,
+    Object? anchor = unchanged,
+  }) => ContactImageSettings(
+    form: form ?? this.form,
+    place: place ?? this.place,
+    anchor: identical(anchor, unchanged) ? this.anchor : anchor as Vec2?,
+  );
+
+  Map<String, Object?> toJson() => {
+    if (form != ContactImageForm.mirror) 'form': form.name,
+    if (place != ContactImagePlace.symbol) 'place': place.name,
+    if (anchor != null) 'anchor': anchor!.toJson(),
+  };
+
+  factory ContactImageSettings.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaLabels,
+      allowed: const {'form', 'place', 'anchor'},
+    );
+    return ContactImageSettings(
+      form:
+          map.containsKey('form')
+              ? jsonEnum(map, 'form', ContactImageForm.values)
+              : ContactImageForm.mirror,
+      place:
+          map.containsKey('place')
+              ? jsonEnum(map, 'place', ContactImagePlace.values)
+              : ContactImagePlace.symbol,
+      anchor: map.containsKey('anchor') ? Vec2.fromJson(map['anchor']) : null,
+    );
+  }
+}
+
 class DeviceLabels {
   const DeviceLabels.automatic()
     : caption = null,
       number = null,
+      contactImage = null,
       pins = const {};
   DeviceLabels({
     this.caption,
     this.number,
+    this.contactImage,
     Map<String, PinLabel> pins = const {},
   }) : pins = Map.unmodifiable({
          for (final e in pins.entries)
@@ -1716,22 +1770,30 @@ class DeviceLabels {
        });
   final Vec2? caption;
   final Vec2? number;
+  final ContactImageSettings? contactImage;
   final Map<String, PinLabel> pins;
-  bool get automatic => caption == null && number == null && pins.isEmpty;
+  bool get automatic =>
+      caption == null && number == null && contactImage == null && pins.isEmpty;
 
   DeviceLabels copyWith({
     Object? caption = unchanged,
     Object? number = unchanged,
+    Object? contactImage = unchanged,
     Map<String, PinLabel>? pins,
   }) => DeviceLabels(
     caption: identical(caption, unchanged) ? this.caption : caption as Vec2?,
     number: identical(number, unchanged) ? this.number : number as Vec2?,
+    contactImage:
+        identical(contactImage, unchanged)
+            ? this.contactImage
+            : contactImage as ContactImageSettings?,
     pins: pins ?? this.pins,
   );
 
   Map<String, Object?> toJson() => {
     if (caption != null) 'caption': caption!.toJson(),
     if (number != null) 'number': number!.toJson(),
+    if (contactImage != null) 'contactImage': contactImage!.toJson(),
     if (pins.isNotEmpty)
       'pins': pins.map((key, label) => MapEntry(key, label.toJson())),
   };
@@ -1739,7 +1801,7 @@ class DeviceLabels {
     final map = jsonObject(
       value,
       Msg.schemaLabels,
-      allowed: const {'caption', 'number', 'pins'},
+      allowed: const {'caption', 'number', 'pins', 'contactImage'},
     );
     final pins = jsonObject(map['pins'] ?? const {}, Msg.schemaLabels);
     if (pins.length > 256) {
@@ -1748,6 +1810,10 @@ class DeviceLabels {
     return DeviceLabels(
       caption: map['caption'] == null ? null : Vec2.fromJson(map['caption']),
       number: map['number'] == null ? null : Vec2.fromJson(map['number']),
+      contactImage:
+          map.containsKey('contactImage')
+              ? ContactImageSettings.fromJson(map['contactImage'])
+              : null,
       pins: pins.map((key, value) => MapEntry(key, PinLabel.fromJson(value))),
     );
   }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'commands.dart';
+import 'contact_image.dart';
 import 'corner_wiring.dart';
 import 'junctions.dart';
 import 'autoconnect.dart';
@@ -173,7 +174,12 @@ class ProjectEngine {
         if (!page.locked) continue;
         if (identical(page, pages[page.id]) &&
             !changedLayouts.contains(page.mountingView?.layoutId) &&
-            (local || !page.devices.any(deviceTextChanged)))
+            (local || !page.devices.any(deviceTextChanged)) &&
+            page.devices.every(
+              (d) =>
+                  d.labels.contactImage == null ||
+                  before.sameContactImage(d, after),
+            ))
           continue;
         if (commands case [
           SetSheetLocked(:final sheetId),
