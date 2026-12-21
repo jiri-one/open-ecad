@@ -331,7 +331,7 @@ class _PageRenderer {
     }
     frame += frameLayoutSvg(
       page.frame,
-      idPrefix: 'page-${page.index}',
+      newClipId: () => resources.svgId(page.index, _SvgId.frame),
       textOnly: separateLogo,
       ink: _ink,
       minimumWidthMm: minimum,
@@ -560,7 +560,7 @@ class _PageRenderer {
       minimumStroke: _minimum,
     );
     final window = guides.printWindow;
-    final clipId = 'mounting_${sheet.id}';
+    final clipId = resources.svgId(page.index, _SvgId.viewport);
     final buffer =
         StringBuffer()
           ..writeln(
@@ -575,7 +575,7 @@ class _PageRenderer {
       final r = guides.markClip(kind, id);
       if (r == null) return '';
       final clipRef = clips.putIfAbsent(r, () {
-        final key = '${clipId}_mark_${clips.length}';
+        final key = resources.svgId(page.index, _SvgId.mark);
         buffer.writeln(
           '<defs><clipPath id="$key"><rect x="${_n(r.left)}" y="${_n(r.top)}" width="${_n(r.width)}" height="${_n(r.height)}"/></clipPath></defs>',
         );

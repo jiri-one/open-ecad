@@ -124,11 +124,13 @@ void main() {
       lessThan(8),
     );
     expect(frame.lines.any((l) => l.text.endsWith('…')), isTrue);
-    final svg = frameLayoutSvg(frame, idPrefix: 'a"& b');
+    var index = 0;
+    String clipId() => 'frame_${index++}';
+    final svg = frameLayoutSvg(frame, newClipId: clipId);
     expect(svg, contains('&amp; &lt;pole&gt; &quot;číslo&quot;'));
     expect(svg, isNot(contains('lengthAdjust')));
     expect(svg, isNot(contains('scale(')));
-    final pair = svg + frameLayoutSvg(frame, idPrefix: 'a_ b');
+    final pair = svg + frameLayoutSvg(frame, newClipId: clipId);
     final ids =
         RegExp(
           'clipPath id="([^"]+)"',

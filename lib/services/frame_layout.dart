@@ -310,14 +310,12 @@ String frameStrokesSvg(
 
 String frameLayoutSvg(
   PreparedFrameLayout frame, {
-  String idPrefix = 'frame',
+  required String Function() newClipId,
   bool textOnly = false,
   String ink = '#1e293b',
   double minimumWidthMm = 0,
   String Function(String)? encodeImage,
 }) {
-  // Encoding every code point keeps arbitrary prefixes distinct and XML-safe.
-  final prefix = 'f${idPrefix.runes.map((r) => r.toRadixString(16)).join('_')}';
   final buffer = StringBuffer(
     '<g data-frame="true" fill="$ink" xml:space="preserve">',
   );
@@ -330,14 +328,15 @@ String frameLayoutSvg(
       );
     }
   }
-  final slots = <int>{};
+  final slots = <int, String>{};
   for (final line in frame.lines) {
-    final id = '${prefix}_${line.slotIndex}';
-    if (slots.add(line.slotIndex)) {
+    final id = slots.putIfAbsent(line.slotIndex, () {
+      final id = newClipId();
       buffer.write(
         '<defs><clipPath id="$id"><rect x="${_n(line.clip.left)}" y="${_n(line.clip.top)}" width="${_n(line.clip.width)}" height="${_n(line.clip.height)}"/></clipPath></defs>',
       );
-    }
+      return id;
+    });
     buffer.write(
       '<g clip-path="url(#$id)"><text x="${_n(line.offset.dx)}" y="${_n(line.baseline)}" font-family="Noto Sans" font-size="${_n(line.fontSize)}" font-weight="${line.bold ? 600 : 400}">${_xml(line.text)}</text></g>',
     );

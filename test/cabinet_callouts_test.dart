@@ -151,10 +151,14 @@ class _Drawing {
     final start = svg.indexOf('<svg data-sheet="${sheet.id}"');
     final end = svg.indexOf('</svg>', start);
     final page = XmlDocument.parse(svg.substring(start, end + 6)).rootElement;
+    final surface = page
+        .findAllElements('rect')
+        .singleWhere((e) => e.getAttribute('data-surface') != null);
+    final ref = surface.parentElement!.getAttribute('clip-path');
     final vp =
         page
             .findAllElements('clipPath')
-            .singleWhere((e) => e.getAttribute('id') == 'mounting_${sheet.id}')
+            .singleWhere((e) => 'url(#${e.getAttribute('id')})' == ref)
             .getElement('rect')!;
     clip = Rect.fromLTWH(
       _number(vp, 'x'),
@@ -844,9 +848,90 @@ Future<_Drawing> _checkPrint(
   return drawing;
 }
 
+EcadProject _twoViews(CableEntry? entry) {
+  final base = _printCase(
+    [(60, 50, 24, 30, entry)],
+    const Rect.fromLTWH(0, 0, 180, 120),
+    full: true,
+  );
+  final first = base.pages.single.copyWith(id: 'cab', number: '61');
+  final second = first.copyWith(
+    id: 'cab_mark_0',
+    number: '62',
+    mountingView: first.mountingView!.copyWith(
+      viewport: const RectUnits(x: 560, y: 350, width: 300, height: 220),
+      originMm: const Vec2(20, 10),
+    ),
+  );
+  final engine = ProjectEngine(base.copyWith(pages: [first]));
+  engine.execute([AddSheet(second)]);
+  return EcadProject.fromJson(jsonDecode(jsonEncode(engine.project.toJson())));
+}
+
+void _checkIds(String svg) {
+  final document = XmlDocument.parse(svg);
+  final ids = <String, XmlElement>{};
+  for (final e in document.descendants.whereType<XmlElement>()) {
+    if (e.getAttribute('id') case final id?) {
+      expect(ids.containsKey(id), isFalse, reason: 'duplicate $id');
+      ids[id] = e;
+    }
+  }
+  final used = <String>{};
+  final pages = document.findAllElements('svg').skip(1);
+  expect(pages, hasLength(2));
+  for (final (i, page) in pages.indexed) {
+    for (final node in page.descendants.whereType<XmlElement>()) {
+      for (final attr in node.attributes) {
+        for (final ref in RegExp(r'url\(#([^)]+)\)').allMatches(attr.value)) {
+          final id = ref[1]!;
+          final target = ids[id]!;
+          expect(target.name.local, 'clipPath');
+          expect(target.ancestors, contains(page));
+          final frame = node.ancestors.whereType<XmlElement>().any(
+            (g) => g.getAttribute('data-frame') == 'true',
+          );
+          final role =
+              frame
+                  ? 'frame'
+                  : node.name.local == 'g' &&
+                      node.parentElement!.getAttribute('clip-path') == null
+                  ? 'viewport'
+                  : 'mark';
+          expect(id, startsWith('p${i}_${role}_'));
+          used.add(id);
+        }
+      }
+    }
+  }
+  expect(used, unorderedEquals(ids.keys));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
+
+  test('all SVG clips belong to their own page and drawing layer', () async {
+    const options = ExportOptions(
+      minimumWidthMm: .5,
+      mode: PrintMode.monochrome,
+    );
+    for (final entry in [null, CableEntry.top]) {
+      final project = _twoViews(entry);
+      final svg = ProjectExportService().svg(project, options: options);
+      _checkIds(svg);
+      for (final sheet in project.pages) {
+        final drawing = _checkDrawing(
+          project,
+          sheet.number,
+          page: sheet,
+          svg: svg,
+        );
+        expect(drawing.texts.single.text, '-K0');
+        if (entry != null) expect(drawing.markClips, isNotEmpty);
+      }
+    }
+  });
 
   test('a tip cannot touch the ink of an overlapping neighbour', () async {
     final p = _printCase(

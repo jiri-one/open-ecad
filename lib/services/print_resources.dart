@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'project_export.dart';
 
+enum _SvgId { frame, viewport, mark }
+
 class _PrintResources {
   _PrintResources(this.options, [this.document]);
 
   final ExportOptions options;
+  int _nextId = 0;
+  String svgId(int page, _SvgId kind) => 'p${page}_${kind.name}_${_nextId++}';
+
   final PdfDocument? document;
   final _svgImages = <String, String>{};
   final _pdfImages = <String, PdfImage>{};
