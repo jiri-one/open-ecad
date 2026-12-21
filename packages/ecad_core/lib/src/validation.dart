@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'article_catalog.dart';
 import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
@@ -339,9 +340,26 @@ class _Validation {
       return;
     }
     yield null;
+    var imageChars = 0;
     for (final article in project.articles) {
       yield null;
       validateArticle(article);
+      for (final file in article.attachments.files) {
+        imageChars += file.encodedLength;
+        if (imageChars > ProjectLimits.maxTotalImageBase64Chars) {
+          add('limit_exceeded', Msg.projectExceedsPathOrImageLimits);
+          return;
+        }
+      }
+    }
+    for (final article in ArticleCatalog(project).duplicateLeaders) {
+      yield null;
+      add(
+        'duplicate_article_code',
+        Msg.duplicateArticleCode(article.partNumber!.trim()),
+        warning: true,
+        articleId: article.id,
+      );
     }
     final designations = <String>{};
     final componentKeys = <String>{};
@@ -410,7 +428,6 @@ class _Validation {
     final numbers = <String>{};
     final pageLabels = <String>{};
     var segments = 0;
-    var imageChars = 0;
     for (final sheet in project.pages) {
       yield null;
       validateSheet(sheet);
@@ -521,8 +538,10 @@ class _Validation {
           articleId: a.id,
         );
     }
-    if ((a.manufacturer ?? '').trim().isEmpty ||
-        (a.partNumber ?? '').trim().isEmpty)
+    if (!a.validPackSize) {
+      add('invalid_pack_size', Msg.invalidArticlePackSize, articleId: a.id);
+    }
+    if (!a.complete)
       add(
         'incomplete_article',
         Msg.articleLacksManufacturerOrPartNumber(a.name),

@@ -176,12 +176,7 @@ String _reportSummary(EcadProject project) {
   final usedArticleIds = project.components.map((c) => c.articleId).toSet();
   final incomplete =
       project.articles
-          .where(
-            (a) =>
-                usedArticleIds.contains(a.id) &&
-                ((a.manufacturer ?? '').trim().isEmpty ||
-                    (a.partNumber ?? '').trim().isEmpty),
-          )
+          .where((a) => usedArticleIds.contains(a.id) && !a.complete)
           .length;
   final withoutArticle =
       project.components.where((c) => c.articleId == null).length;

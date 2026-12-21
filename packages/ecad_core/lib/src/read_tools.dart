@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'action_preview.dart';
+import 'article_catalog.dart';
 import 'assistant_actions.dart';
 import 'catalog.dart';
 import 'device_numbering.dart';
@@ -284,12 +285,26 @@ class ProjectReadTools {
         return page(
           _queries.articles(
             assigned: args['assigned'] as bool?,
+            filter: ArticleFilter(
+              text: args['query'] as String? ?? '',
+              manufacturer: args['manufacturer'] as String?,
+              partNumber: args['partNumber'] as String?,
+              unit: args['unit'] as QuantityUnit?,
+              incomplete: args['incomplete'] as bool?,
+              duplicate: args['duplicate'] as bool?,
+            ),
             window: window,
           ),
           (r) => {
             'articleId': r.articleId,
             if (r.rowKey != null) 'rowKey': r.rowKey,
             'components': r.components,
+            'unit': r.unit.name,
+            'incomplete': r.incomplete,
+            'duplicate': r.duplicate,
+            'attachments': r.attachments,
+            if (r.packBaseUnits != null) 'packBaseUnits': r.packBaseUnits,
+            if (r.packsToPurchase != null) 'packsToPurchase': r.packsToPurchase,
           },
         );
       case 'list_occurrences':

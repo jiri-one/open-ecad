@@ -482,4 +482,8 @@ class SchematicSelection {
   }
 }
 
-Article _cleanArticle(Article a) => a.copyWith(note: '', sourceUrl: null);
+Article _cleanArticle(Article a) => a.copyWith(
+  note: '',
+  sourceUrl: null,
+  attachments: const ArticleAttachments.empty(),
+);

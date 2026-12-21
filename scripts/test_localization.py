@@ -72,7 +72,7 @@ def technical(path, value, prefix, suffix, raw, visible):
     context, allowed = TECHNICAL.get(path, ('', ()))
     if value in allowed and re.search(context + r'\s*$', prefix):
         return True
-    if path == 'lib/widgets/sheet_types.dart':
+    if path == CORE + 'article_catalog.dart':
         return value in CZECH and re.match(r"\s*:\s*'[a-z]'", suffix)
     if path == 'lib/services/assistant_service.dart':
         if raw and re.search(r'(?:RegExp\(|DeviceKind\.\w+:)\s*$', prefix):

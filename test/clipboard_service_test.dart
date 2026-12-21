@@ -303,13 +303,16 @@ void main() {
       final p = EcadProject(
         id: 'p',
         name: 'Synthetic',
-        articles: const [
+        articles: [
           Article(
             id: 'article',
             name: 'Generic breaker',
             unit: QuantityUnit.piece,
             note: 'omit note',
             sourceUrl: 'https://example.test/omit/path',
+            attachments: ArticleAttachments([
+              SheetDocument('omit.txt', Uint8List.fromList([42])),
+            ]),
           ),
         ],
         components: [
@@ -375,6 +378,12 @@ void main() {
       );
       final f = capture(p, {'first', 'second', 'corner', 'marker', 'graphic'});
       expect(f.encode(), isNot(contains('omit')));
+      expect(f.data.articles.single.attachments.files, isEmpty);
+      final injected = f.encode().replaceFirst(
+        '"articles":[{',
+        '"articles":[{"attachments":[{"name":"injected.txt","data":"Kg=="}],',
+      );
+      expect(() => SchematicFragment.decode(injected), throwsFormatException);
       final paste = prepare(f, p);
       final engine = ProjectEngine(p)..execute(
         paste.commandsAt(f.anchor + const Vec2(100, 200)),
@@ -385,6 +394,7 @@ void main() {
       expect(result.components.length, 3);
       expect(copied.designation, '=A-F2');
       expect(result.articles.length, 1);
+      expect(result.articles.single.attachments.files.single.bytes, [42]);
       expect(
         copied.electrical!.terminals
             .map((t) => t.id)

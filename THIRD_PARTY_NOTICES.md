@@ -63,15 +63,20 @@ requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
-references, main occurrence selection, structure, device numbering, drawing
+references, main occurrence selection, structure, device numbering, article catalogue, drawing
 and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
-under the MIT license. The Dart tests use synthetic geometry. Core file
+under the MIT license. The Dart tests use synthetic data. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
 the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `test/article_catalog_test.dart` | `crates/openecraft-parts/src/text/tests.rs` (4, 26, 38), `crates/openecraft-parts/src/filter/tests.rs` (21, 29, 45, 54) | Natural part number order, wildcard and long input matching, combined criteria, unfiltered results and distinct manufacturers |
+| `test/article_catalog_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` (20), `crates/openecraft-analysis/tests/it/check_queries.rs` (75), `crates/openecraft-parts/src/quality/tests.rs` (25, 34, 47, 62, 79, 96) | One localized warning per group of case variants, missing fields, dimensions, quantities and document addresses |
+| `test/article_catalog_test.dart` | `crates/openecraft-core/src/store/parts_index/tests.rs` (182, 210, 327, 376, 391), `crates/openecraft-session/src/session/tests.rs` (3147, 3165) | Search the current project after an edit and distinguish articles with the same code |
+| `test/article_catalog_test.dart` | `crates/openecraft-analysis/tests/it/integration.rs` (97), `crates/openecraft-core/src/store/parts_folder/tests.rs` (74, 88, 101, 121) | Whole packs based on purchase quantities, local attachment ownership, round trips and name collisions |
+| Widget `test/article_catalog_test.dart` | `crates/openecraft-parts/src/filter/tests.rs` (29, 45), `crates/openecraft-session/src/session/tests.rs` (3147, 3165) | Combine and clear filters, refresh matching articles on edit and undo |
 | `test/device_numbering_test.dart` | `crates/openecraft-core/src/numbering/tests.rs` (35, 43, 63, 139, 154, 178) | Letter prefixes, sheet and column order, structure and sheet scope, increments, upper bounds, unplaced devices and draft sheets |
 | `test/device_numbering_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/letter_codes.rs` (246, 262, 276, 285) | Swap designations without losing functions, respect occupied numbers and protect locked sheets |
 | `test/device_numbering_test.dart` | `crates/openecraft-model/src/allocation/tests.rs` (34, 44, 56, 223) | Read-only preview, filling gaps, reservations within a step and undo |

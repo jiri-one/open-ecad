@@ -2,6 +2,7 @@
 library;
 
 export 'src/assistant_actions.dart';
+export 'src/article_catalog.dart';
 export 'src/action_plan.dart';
 export 'src/action_placement.dart' show ActionPlacement;
 export 'src/schematic_selection.dart' show SchematicSelection;

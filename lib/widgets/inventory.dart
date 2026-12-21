@@ -3,7 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import 'device_numbering.dart';
-import 'sheet_types.dart';
+import 'sheet_document_files.dart';
 import 'occurrence_dialog.dart';
 import 'structure_fields.dart';
 import 'structure_tree.dart';
@@ -33,9 +33,32 @@ class InventoryPanel extends StatefulWidget {
 
 class _InventoryPanelState extends State<InventoryPanel> {
   String query = '';
+  final _search = TextEditingController();
+  ArticleFilter _filter = const ArticleFilter();
+  late String _session = widget.app.documentSessionId;
+
+  @override
+  void didUpdateWidget(InventoryPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.articles != oldWidget.articles) query = '';
+    if (_session != widget.app.documentSessionId) {
+      _session = widget.app.documentSessionId;
+      _search.clear();
+      _filter = const ArticleFilter();
+      query = '';
+    }
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = widget.app;
+    if (widget.articles) return _articles(app);
     final bom = app.bom;
     bool matches(String text) =>
         foldForSearch(text).contains(foldForSearch(query));
@@ -44,6 +67,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
         Padding(
           padding: const EdgeInsets.all(10),
           child: TextField(
+            key: ValueKey(_session),
             decoration: InputDecoration(
               hintText: l10n.search,
               prefixIcon: Icon(Icons.search),
@@ -55,268 +79,171 @@ class _InventoryPanelState extends State<InventoryPanel> {
           child: ListView(
             children: [
               _addButton(app),
-              if (!widget.articles)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: OutlinedButton.icon(
-                    onPressed: () => showDeviceNumbering(context, app),
-                    icon: const Icon(Icons.format_list_numbered, size: 16),
-                    label: Text(l10n.renumberDevices),
-                  ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: OutlinedButton.icon(
+                  onPressed: () => showDeviceNumbering(context, app),
+                  icon: const Icon(Icons.format_list_numbered, size: 16),
+                  label: Text(l10n.renumberDevices),
                 ),
-              ...(widget.articles
-                  ? [
-                    for (final article in app.project.articles.where(
-                      (a) => matches(
-                        '${a.name} ${a.manufacturer} ${a.partNumber}',
+              ),
+              StructureTree<ComponentRow>(
+                items:
+                    bom.components
+                        .where(
+                          (r) => matches(
+                            '${app.resolver.fullDesignation(r.component)} ${r.component.description} ${r.article?.name ?? ''}',
+                          ),
+                        )
+                        .toList(),
+                contextFor: (r) => app.resolver.contextFor(r.component),
+                compare: (a, b) {
+                  final left = app.resolver.fullDesignation(a.component),
+                      right = app.resolver.fullDesignation(b.component);
+                  final n = naturalCompare(left, right);
+                  return n != 0
+                      ? n
+                      : left != right
+                      ? left.compareTo(right)
+                      : a.component.id.compareTo(b.component.id);
+                },
+                onRename:
+                    (aspect, path) =>
+                        renameStructureBranchDialog(context, app, aspect, path),
+                leaf:
+                    (row) => ExpansionTile(
+                      key: PageStorageKey(
+                        '${app.documentSessionId}-${row.component.id}',
                       ),
-                    ))
-                      ListTile(
+                      dense: true,
+                      title: ListTile(
                         dense: true,
-                        title: Text(article.name),
+                        title: Text(
+                          app.resolver.fullDesignation(row.component).isEmpty
+                              ? row.article?.name ?? l10n.undesignatedMaterial
+                              : app.resolver.fullDesignation(row.component),
+                        ),
                         subtitle: Text(
-                          '${article.manufacturer ?? l10n.manufacturerUnspecified} · ${article.partNumber ?? l10n.codeUnspecified} · ${unitLabel(article.unit)}',
+                          '${row.article?.name ?? l10n.missingArticle}\n${decimal(row.component.quantity.amount ?? l10n.unspecifiedLabel)} ${unitLabel(row.component.quantity.unit)} · ${row.component.usage == ComponentUsage.spare ? l10n.spareUsage : l10n.installedUsage} · ${row.hasRepresentation ? l10n.occurrences(row.occurrences.length) : l10n.noOccurrencesLabel}${row.article?.complete == false ? l10n.incompleteArticle : ''}',
                         ),
                         onTap:
-                            () => editArticle(context, app, article: article),
+                            () => editComponent(
+                              context,
+                              app,
+                              component: row.component,
+                            ),
                         trailing: PopupMenuButton<String>(
                           onSelected: (v) {
-                            if (v == 'copy') {
-                              editArticle(
+                            if (v == 'show') {
+                              showOccurrenceDialog(
                                 context,
                                 app,
-                                article: article.copyWith(
-                                  id: newId('article'),
-                                  name: l10n.articleCopy(article.name),
-                                ),
+                                component: row.component,
                               );
                             }
-                            if (v == 'assign') {
-                              assignArticle(context, app, article);
+                            if (v == 'mount') {
+                              showMountPlacementDialog(
+                                context,
+                                app,
+                                component: row.component,
+                              );
+                            }
+                            if (v == 'copy') {
+                              final copy = app.duplicateInventoryComponent(
+                                row.component,
+                              );
+                              if (copy == null) return;
+                              editComponent(context, app, component: copy);
                             }
                             if (v == 'delete') {
-                              if (app.project.components.any(
-                                (c) => c.articleId == article.id,
+                              if (app.resolver.componentInUse(
+                                row.component.id,
                               )) {
                                 app.reportLocalized(
                                   () =>
-                                      l10n.articleAssignedToAComponentUnassignBefore,
+                                      l10n.componentStillUsedInADrawingMounting,
                                 );
                                 return;
                               }
                               app.executeEdit([
-                                DeleteArticle(article.id),
-                              ], () => l10n.articleRemoved);
+                                DeleteComponent(row.component.id),
+                              ], () => l10n.componentRemoved);
+                            }
+                            if (v.startsWith('goto:')) {
+                              final id = v.substring(5);
+                              app.setSheet(id);
                             }
                           },
                           itemBuilder:
                               (_) => [
+                                if (row.component.kind ==
+                                        ComponentKind.physical &&
+                                    row.component.usage !=
+                                        ComponentUsage.spare) ...[
+                                  PopupMenuItem(
+                                    value: 'show',
+                                    child: Text(
+                                      l10n.anotherElectricalOccurrence,
+                                    ),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'mount',
+                                    child: Text(l10n.placeInMountingLayout),
+                                  ),
+                                ],
+                                for (final id in {
+                                  ...row.occurrences.map((o) => o.sheetId),
+                                  ...row.mountingSheetIds,
+                                })
+                                  PopupMenuItem(
+                                    value: 'goto:$id',
+                                    child: Text(
+                                      l10n.goToSheet(
+                                        fullPageDesignation(
+                                          app.project.sheetById(id)!,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 PopupMenuItem(
                                   value: 'copy',
-                                  child: Text(l10n.copyArticle),
-                                ),
-                                PopupMenuItem(
-                                  value: 'assign',
-                                  child: Text(l10n.assignToComponent),
+                                  child: Text(
+                                    l10n.newPhysicalComponentBasedOnThis,
+                                  ),
                                 ),
                                 PopupMenuItem(
                                   value: 'delete',
-                                  child: Text(l10n.deleteUnusedArticle),
+                                  child: Text(l10n.deleteUnusedComponent),
                                 ),
                               ],
                         ),
                       ),
-                    if (app.project.articles.isEmpty)
-                      Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text(
-                          l10n.articlesFormAProductCatalogueAssignThem,
-                        ),
-                      ),
-                  ]
-                  : [
-                    StructureTree<ComponentRow>(
-                      items:
-                          bom.components
-                              .where(
-                                (r) => matches(
-                                  '${app.resolver.fullDesignation(r.component)} ${r.component.description} ${r.article?.name ?? ''}',
-                                ),
-                              )
-                              .toList(),
-                      contextFor: (r) => app.resolver.contextFor(r.component),
-                      compare: (a, b) {
-                        final left = app.resolver.fullDesignation(a.component),
-                            right = app.resolver.fullDesignation(b.component);
-                        final n = naturalCompare(left, right);
-                        return n != 0
-                            ? n
-                            : left != right
-                            ? left.compareTo(right)
-                            : a.component.id.compareTo(b.component.id);
-                      },
-                      onRename:
-                          (aspect, path) => renameStructureBranchDialog(
-                            context,
-                            app,
-                            aspect,
-                            path,
-                          ),
-                      leaf:
-                          (row) => ExpansionTile(
-                            key: PageStorageKey(
-                              '${app.documentSessionId}-${row.component.id}',
-                            ),
+                      children: [
+                        for (final occurrence in row.occurrences)
+                          ListTile(
                             dense: true,
-                            title: ListTile(
-                              dense: true,
-                              title: Text(
-                                app.resolver
-                                        .fullDesignation(row.component)
-                                        .isEmpty
-                                    ? row.article?.name ??
-                                        l10n.undesignatedMaterial
-                                    : app.resolver.fullDesignation(
-                                      row.component,
-                                    ),
-                              ),
-                              subtitle: Text(
-                                '${row.article?.name ?? l10n.missingArticle}\n${decimal(row.component.quantity.amount ?? l10n.unspecifiedLabel)} ${unitLabel(row.component.quantity.unit)} · ${row.component.usage == ComponentUsage.spare ? l10n.spareUsage : l10n.installedUsage} · ${row.hasRepresentation ? l10n.occurrences(row.occurrences.length) : l10n.noOccurrencesLabel}${row.article != null && (row.article!.manufacturer == null || row.article!.partNumber == null) ? l10n.incompleteArticle : ''}',
-                              ),
-                              onTap:
-                                  () => editComponent(
-                                    context,
-                                    app,
-                                    component: row.component,
-                                  ),
-                              trailing: PopupMenuButton<String>(
-                                onSelected: (v) {
-                                  if (v == 'show') {
-                                    showOccurrenceDialog(
-                                      context,
-                                      app,
-                                      component: row.component,
-                                    );
-                                  }
-                                  if (v == 'mount') {
-                                    showMountPlacementDialog(
-                                      context,
-                                      app,
-                                      component: row.component,
-                                    );
-                                  }
-                                  if (v == 'copy') {
-                                    final copy = app
-                                        .duplicateInventoryComponent(
-                                          row.component,
-                                        );
-                                    if (copy == null) return;
-                                    editComponent(
-                                      context,
-                                      app,
-                                      component: copy,
-                                    );
-                                  }
-                                  if (v == 'delete') {
-                                    if (app.resolver.componentInUse(
-                                      row.component.id,
-                                    )) {
-                                      app.reportLocalized(
-                                        () =>
-                                            l10n.componentStillUsedInADrawingMounting,
-                                      );
-                                      return;
-                                    }
-                                    app.executeEdit([
-                                      DeleteComponent(row.component.id),
-                                    ], () => l10n.componentRemoved);
-                                  }
-                                  if (v.startsWith('goto:')) {
-                                    final id = v.substring(5);
-                                    app.setSheet(id);
-                                  }
-                                },
-                                itemBuilder:
-                                    (_) => [
-                                      if (row.component.kind ==
-                                              ComponentKind.physical &&
-                                          row.component.usage !=
-                                              ComponentUsage.spare) ...[
-                                        PopupMenuItem(
-                                          value: 'show',
-                                          child: Text(
-                                            l10n.anotherElectricalOccurrence,
-                                          ),
-                                        ),
-                                        PopupMenuItem(
-                                          value: 'mount',
-                                          child: Text(
-                                            l10n.placeInMountingLayout,
-                                          ),
-                                        ),
-                                      ],
-                                      for (final id in {
-                                        ...row.occurrences.map(
-                                          (o) => o.sheetId,
-                                        ),
-                                        ...row.mountingSheetIds,
-                                      })
-                                        PopupMenuItem(
-                                          value: 'goto:$id',
-                                          child: Text(
-                                            l10n.goToSheet(
-                                              fullPageDesignation(
-                                                app.project.sheetById(id)!,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      PopupMenuItem(
-                                        value: 'copy',
-                                        child: Text(
-                                          l10n.newPhysicalComponentBasedOnThis,
-                                        ),
-                                      ),
-                                      PopupMenuItem(
-                                        value: 'delete',
-                                        child: Text(l10n.deleteUnusedComponent),
-                                      ),
-                                    ],
+                            title: Text(
+                              fullPageDesignation(
+                                app.project.sheetById(occurrence.sheetId)!,
                               ),
                             ),
-                            children: [
-                              for (final occurrence in row.occurrences)
-                                ListTile(
-                                  dense: true,
-                                  title: Text(
-                                    fullPageDesignation(
-                                      app.project.sheetById(
-                                        occurrence.sheetId,
-                                      )!,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    app.project
-                                        .sheetById(occurrence.sheetId)!
-                                        .name,
-                                  ),
-                                  onTap: () {
-                                    app.setSheet(occurrence.sheetId);
-                                    app.select({occurrence.deviceId});
-                                    app.setPanel(SidePanel.properties);
-                                  },
-                                ),
-                            ],
+                            subtitle: Text(
+                              app.project.sheetById(occurrence.sheetId)!.name,
+                            ),
+                            onTap: () {
+                              app.setSheet(occurrence.sheetId);
+                              app.select({occurrence.deviceId});
+                              app.setPanel(SidePanel.properties);
+                            },
                           ),
+                      ],
                     ),
-                    if (app.project.components.isEmpty)
-                      Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text(
-                          l10n.createAPhysicalDeviceOrMaterialSymbols,
-                        ),
-                      ),
-                  ]),
+              ),
+              if (app.project.components.isEmpty)
+                Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(l10n.createAPhysicalDeviceOrMaterialSymbols),
+                ),
               if (app.status.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.all(8),
@@ -326,6 +253,278 @@ class _InventoryPanelState extends State<InventoryPanel> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _articles(EditorController app) {
+    final catalog = ArticleCatalog(app.project);
+    final items = catalog.search(_filter).toList();
+    final rows = {for (final row in app.bom.articles) row.articleId: row};
+    final active =
+        _filter.manufacturer != null ||
+        _filter.unit != null ||
+        _filter.duplicate != null ||
+        _filter.incomplete != null;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: ValueKey(_session),
+                  controller: _search,
+                  decoration: InputDecoration(
+                    hintText: l10n.search,
+                    prefixIcon: Tooltip(
+                      message: l10n.articleSearchHint,
+                      child: const Icon(Icons.search),
+                    ),
+                    suffixIcon:
+                        active || _search.text.isNotEmpty
+                            ? IconButton(
+                              tooltip: l10n.clearCriteria,
+                              icon: const Icon(Icons.close, size: 18),
+                              onPressed:
+                                  () => setState(() {
+                                    _search.clear();
+                                    _filter = const ArticleFilter();
+                                  }),
+                            )
+                            : null,
+                  ),
+                  onChanged:
+                      (value) => setState(
+                        () =>
+                            _filter = ArticleFilter(
+                              text: value,
+                              manufacturer: _filter.manufacturer,
+                              unit: _filter.unit,
+                              incomplete: _filter.incomplete,
+                              duplicate: _filter.duplicate,
+                            ),
+                      ),
+                ),
+              ),
+              IconButton(
+                tooltip: l10n.articleFilter,
+                icon: Icon(
+                  Icons.filter_list,
+                  color: active ? Theme.of(context).colorScheme.primary : null,
+                ),
+                onPressed: () async {
+                  final generation = app.documentGeneration;
+                  final next = await _showFilter(catalog);
+                  if (mounted &&
+                      next != null &&
+                      identical(app, widget.app) &&
+                      app.isDocumentCurrent(generation)) {
+                    setState(() => _filter = next);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            itemCount: items.length + 2,
+            itemBuilder: (context, index) {
+              if (index == 0) return _addButton(app);
+              if (index > items.length) {
+                return Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (items.isEmpty)
+                        Text(
+                          app.project.articles.isEmpty
+                              ? l10n.articlesFormAProductCatalogueAssignThem
+                              : l10n.noMatchingArticles,
+                        ),
+                      if (app.status.isNotEmpty)
+                        Text(app.status, style: const TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                );
+              }
+              final article = items[index - 1];
+              final pack = article.packSize;
+              final packs = rows[article.id]?.packsToPurchase;
+              final details = [
+                optionalText(article.manufacturer ?? '') ??
+                    l10n.manufacturerUnspecified,
+                optionalText(article.partNumber ?? '') ?? l10n.codeUnspecified,
+                unitLabel(article.unit),
+                if (catalog.isDuplicate(article)) l10n.articleDuplicate,
+                if (pack != null)
+                  l10n.articlePack(
+                    '${decimal(pack.amount)} ${unitLabel(pack.unit)}',
+                  ),
+                if (packs != null) l10n.articlePackCount(packs),
+                if (article.attachments.files.isNotEmpty)
+                  l10n.articleFileCount(article.attachments.files.length),
+              ];
+              return ListTile(
+                key: ValueKey(article.id),
+                dense: true,
+                title: Text(article.name),
+                subtitle: Text(details.join(' · ')),
+                onTap: () => editArticle(context, app, article: article),
+                trailing: PopupMenuButton<String>(
+                  onSelected: (v) {
+                    if (v == 'copy') {
+                      editArticle(
+                        context,
+                        app,
+                        article: article.copyWith(
+                          id: newId('article'),
+                          name: l10n.articleCopy(article.name),
+                        ),
+                      );
+                    }
+                    if (v == 'assign') {
+                      assignArticle(context, app, article);
+                    }
+                    if (v == 'delete') {
+                      if (app.project.components.any(
+                        (c) => c.articleId == article.id,
+                      )) {
+                        app.reportLocalized(
+                          () => l10n.articleAssignedToAComponentUnassignBefore,
+                        );
+                        return;
+                      }
+                      app.executeEdit([
+                        DeleteArticle(article.id),
+                      ], () => l10n.articleRemoved);
+                    }
+                  },
+                  itemBuilder:
+                      (_) => [
+                        PopupMenuItem(
+                          value: 'copy',
+                          child: Text(l10n.copyArticle),
+                        ),
+                        PopupMenuItem(
+                          value: 'assign',
+                          child: Text(l10n.assignToComponent),
+                        ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Text(l10n.deleteUnusedArticle),
+                        ),
+                      ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<ArticleFilter?> _showFilter(ArticleCatalog catalog) {
+    var manufacturer = _filter.manufacturer;
+    var unit = _filter.unit;
+    var duplicate = _filter.duplicate ?? false;
+    var incomplete = _filter.incomplete ?? false;
+    return showDialog<ArticleFilter>(
+      context: context,
+      builder:
+          (context) => StatefulBuilder(
+            builder:
+                (context, change) => AlertDialog(
+                  title: Text(l10n.articleFilter),
+                  content: SizedBox(
+                    width: 400,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          DropdownButtonFormField<String>(
+                            isExpanded: true,
+                            initialValue: manufacturer ?? '',
+                            decoration: InputDecoration(
+                              labelText: l10n.manufacturerLabel,
+                            ),
+                            items: [
+                              DropdownMenuItem(
+                                value: '',
+                                child: Text(l10n.all),
+                              ),
+                              for (final name in {
+                                ...catalog.manufacturers,
+                                if (manufacturer != null) manufacturer!,
+                              })
+                                DropdownMenuItem(
+                                  value: name,
+                                  child: Text(
+                                    name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                            onChanged:
+                                (value) => change(
+                                  () => manufacturer = optionalText(value!),
+                                ),
+                          ),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<QuantityUnit>(
+                            initialValue: unit,
+                            decoration: InputDecoration(labelText: l10n.unit),
+                            items: [
+                              DropdownMenuItem(child: Text(l10n.all)),
+                              for (final u in QuantityUnit.values)
+                                DropdownMenuItem(
+                                  value: u,
+                                  child: Text(unitLabel(u)),
+                                ),
+                            ],
+                            onChanged: (value) => change(() => unit = value),
+                          ),
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(l10n.articleDuplicate),
+                            value: duplicate,
+                            onChanged: (v) => change(() => duplicate = v!),
+                          ),
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(l10n.articleMissingData),
+                            value: incomplete,
+                            onChanged: (v) => change(() => incomplete = v!),
+                          ),
+                          Text(l10n.articleSearchHint),
+                        ],
+                      ),
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(l10n.cancel),
+                    ),
+                    FilledButton(
+                      onPressed:
+                          () => Navigator.pop(
+                            context,
+                            ArticleFilter(
+                              text: _search.text,
+                              manufacturer: manufacturer,
+                              unit: unit,
+                              duplicate: duplicate ? true : null,
+                              incomplete: incomplete ? true : null,
+                            ),
+                          ),
+                      child: Text(l10n.applyFilter),
+                    ),
+                  ],
+                ),
+          ),
     );
   }
 
@@ -454,17 +653,43 @@ class _ArticleDialogState extends State<_ArticleDialog> {
       e.key: TextEditingController(text: e.value),
   };
   late QuantityUnit unit = widget.article?.unit ?? QuantityUnit.piece;
+  late final packSize = TextEditingController(
+    text: decimal(widget.article?.packSize?.amount),
+  );
+  late ArticleAttachments attachments =
+      widget.article?.attachments ?? const ArticleAttachments.empty();
+  bool picking = false;
   String? error;
   String value(_Field key) => fields[key]!.text.trim();
   @override
   void dispose() {
+    packSize.dispose();
     for (final f in fields.values) {
       f.dispose();
     }
     super.dispose();
   }
 
+  bool get current =>
+      mounted && widget.app.isDocumentCurrent(widget.generation);
+
+  Future<void> attach() async {
+    if (!current || picking) return;
+    setState(() => picking = true);
+    try {
+      final file = await selectDocumentFile(() => current);
+      if (file == null || !current) return;
+      attachments = ArticleAttachments([...attachments.files, file]);
+      error = null;
+    } on Exception catch (e) {
+      if (current) error = errorText(e);
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
+
   void save() {
+    if (picking) return;
     try {
       if (value(_Field.articleName).isEmpty) {
         throw FormatException(l10n.enterArticleName);
@@ -472,10 +697,16 @@ class _ArticleDialogState extends State<_ArticleDialog> {
       if (!widget.app.isDocumentCurrent(widget.generation)) {
         throw FormatException(l10n.originalProjectIsNoLongerOpen);
       }
-      if (widget.wasExisting &&
-          widget.app.project.articleById(widget.article!.id) == null) {
-        throw FormatException(l10n.originalArticleNoLongerExists);
+      if (widget.article case final original?) {
+        final stored = widget.app.project.articleById(original.id);
+        if (widget.wasExisting && stored == null) {
+          throw FormatException(l10n.originalArticleNoLongerExists);
+        }
+        if (!identical(stored, widget.wasExisting ? original : null)) {
+          throw FormatException(l10n.articleChanged);
+        }
       }
+      final amount = optionalText(packSize.text);
       final article = Article(
         id: widget.article?.id ?? newId('article'),
         name: value(_Field.articleName),
@@ -490,6 +721,11 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         ),
         note: value(_Field.note),
         sourceUrl: optionalText(value(_Field.sourceUrl)),
+        packSize:
+            amount == null
+                ? null
+                : Quantity.parse(unit, amount.replaceAll(',', '.')),
+        attachments: attachments,
       );
       if (widget.app.saveArticle(article)) {
         Navigator.pop(context);
@@ -513,14 +749,61 @@ class _ArticleDialogState extends State<_ArticleDialog> {
       DropdownButtonFormField<QuantityUnit>(
         itemHeight: null,
         initialValue: unit,
-        decoration: InputDecoration(labelText: l10n.unit),
+        decoration: InputDecoration(
+          labelText: l10n.unit,
+          helperText:
+              packSize.text.trim().isEmpty ? null : l10n.articleUnitChange,
+          helperMaxLines: 2,
+        ),
         items: [
           for (final u in QuantityUnit.values)
             DropdownMenuItem(value: u, child: Text(unitLabel(u))),
         ],
-        onChanged: (v) => setState(() => unit = v!),
+        onChanged:
+            packSize.text.trim().isEmpty
+                ? (v) => setState(() => unit = v!)
+                : null,
+      ),
+      formField(
+        l10n.articlePackSize(unitLabel(unit)),
+        packSize,
+        onChanged: (_) => setState(() {}),
       ),
       Text(l10n.blankDimensionsRemainUnknownChangesAffectAll),
+      for (final file in attachments.files)
+        Row(
+          children: [
+            Expanded(child: Text(file.name)),
+            IconButton(
+              tooltip: l10n.saveSheetDocument,
+              icon: const Icon(Icons.save_alt),
+              onPressed: () {
+                if (current) saveSheetDocument(widget.app, file);
+              },
+            ),
+            IconButton(
+              tooltip: l10n.articleDetach,
+              icon: const Icon(Icons.delete_outline),
+              onPressed:
+                  picking
+                      ? null
+                      : () => setState(() {
+                        attachments = ArticleAttachments(
+                          attachments.files.where((f) => f != file),
+                        );
+                        error = null;
+                      }),
+            ),
+          ],
+        ),
+      OutlinedButton.icon(
+        icon: const Icon(Icons.attach_file),
+        onPressed:
+            picking || attachments.files.length >= ArticleAttachments.maxFiles
+                ? null
+                : attach,
+        label: Text(l10n.articleAttach),
+      ),
     ],
   );
 }
