@@ -329,6 +329,64 @@ void main() {
     },
   );
 
+  test('preview actions use the resulting source names over stdio', () async {
+    final p = previewConflict(
+      'en',
+      '24  V',
+    ).copyWith(id: project.id, revision: 7);
+    await file.writeAsString(jsonEncode(p));
+    final client = await start();
+    const actions = [
+      {
+        'op': 'insert_device',
+        'kind': 'pot',
+        'designation': '24 V',
+        'x': 680,
+        'y': 220,
+      },
+      {'op': 'connect', 'from': '-XA:1', 'to': '-XB:1'},
+    ];
+    final preview = await client.call('preview_actions', {
+      'baseRevision': 7,
+      'sheetId': 'first',
+      'actions': actions,
+    });
+    final plan = ActionPlan.build(
+      AssistantActions.decodeBatch(actions),
+      project: p,
+      sheetId: 'first',
+    );
+    final engine = ProjectEngine(p)..execute(plan.commands);
+    await client.close();
+    final after = engine.project.copyWith(revision: 7);
+    await file.writeAsString(jsonEncode(after));
+    final result = await start();
+    final ids = <String>{};
+    for (final item in preview['introduced'] as List) {
+      final potential = item['potential'];
+      if (potential == null || potential['conflict'] == null) continue;
+      for (final key in ['source', 'conflict']) {
+        final source = potential[key];
+        final marker = source['markerId'] as String;
+        final name = source['name'] as String;
+        ids.add(marker);
+        expect(
+          ProjectResolver(after).addresses.occurrences(name).single.ref.ownerId,
+          marker,
+        );
+        final named = await result.pages('get_net', {'designation': name});
+        expect(
+          named,
+          await result.pages('get_net', {
+            'endpoint': ContinuationRef(markerId: marker).toJson(),
+          }),
+        );
+      }
+    }
+    expect(ids, {'marker_first', 'marker_second'});
+    await result.close();
+  });
+
   test(
     'printed names from the CLI resolve to the same endpoints over stdio',
     () async {

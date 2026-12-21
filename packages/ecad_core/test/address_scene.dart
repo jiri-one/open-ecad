@@ -74,6 +74,10 @@ Map<String, EcadProject> visibleSources(String language) {
     'spaces': names('24  V', '24 V'),
     'accents': names('Větev', 'Ve\u030ctev'),
     'invisible': names('L1', 'L\u200b1'),
+    'invisible only': names('\u200b', '[1]'),
+    'two invisible': names('\u2800', '\u2060'),
+    'control': names('24\u0001 V', '24 V'),
+    'apostrophe': names('-24 V', "'-24 V"),
     'brackets': base.copyWith(
       continuationLinks: [
         base.continuationLinks.first,
@@ -98,6 +102,88 @@ Map<String, EcadProject> visibleSources(String language) {
       ],
     ),
   };
+}
+
+EcadProject previewConflict(String language, String original) {
+  final base = addressScene(AddressCase.scope, language);
+  final a = base.pages.first, b = base.pages.last;
+  return base.copyWith(
+    continuationLinks: [
+      ContinuationLink(id: 'zz_high', label: original),
+      const ContinuationLink(id: 'low', label: '5 V'),
+    ],
+    pages: [
+      a.copyWith(
+        devices: [
+          a.devices.single,
+          b.devices.single.copyWith(position: const Vec2(480, 450)),
+        ],
+        continuations: [
+          a.continuations.single.copyWith(linkId: 'zz_high'),
+          b.continuations.single.copyWith(position: const Vec2(120, 450)),
+        ],
+        wires: [...a.wires, ...b.wires],
+      ),
+    ],
+  );
+}
+
+EcadProject relativeReference(
+  String language, {
+  required bool collision,
+  bool block = false,
+  String name = '24 V',
+  bool scoped = true,
+}) {
+  final base = addressScene(AddressCase.scope, language);
+  final context = StructureContext(functionPath: ['A']);
+  final first = base.pages.first;
+  final device = first.devices.single;
+  final ref = ComponentReference(localDesignation: 'XA', context: context);
+  return base.copyWith(
+    continuationFormat: '{address.short}',
+    components: [
+      base.components.first.copyWith(reference: ref, designation: null),
+      if (collision)
+        base.components.last.copyWith(
+          reference: ComponentReference(localDesignation: 'XA'),
+          designation: null,
+        )
+      else
+        base.components.last,
+    ],
+    continuationLinks: [
+      ContinuationLink(id: 'high', label: name, scope: scoped ? 'A' : ''),
+      ContinuationLink(
+        id: 'low',
+        label: scoped ? name : '5 V',
+        scope: scoped ? 'B' : '',
+      ),
+    ],
+    pages: [
+      suppliedSheet(
+        first.id,
+        first.number,
+        block ? blockOccurrence(device) : device,
+        block ? 'block_port' : '1',
+        link: 'high',
+      ).copyWith(structure: context),
+      base.pages.last,
+      Sheet(
+        id: 'source',
+        number: '3',
+        name: 'Source',
+        structure: context,
+        continuations: const [
+          ContinuationMarker(
+            id: 'source_marker',
+            linkId: 'high',
+            position: Vec2(200, 200),
+          ),
+        ],
+      ),
+    ],
+  );
 }
 
 EcadProject blockReference(String language) {

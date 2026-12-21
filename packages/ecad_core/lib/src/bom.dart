@@ -421,9 +421,9 @@ Iterable<String> reportCsvLines(
   List<String> columns,
   Iterable<ReportRow> rows,
 ) sync* {
-  final formula = RegExp(r'^[=+@\-\t\r\n]');
+  final protect = RegExp(r"^['=+@\-\t\r\n]");
   String cell(String value) {
-    final text = formula.hasMatch(value) ? "'$value" : value;
+    final text = protect.hasMatch(value) ? "'$value" : value;
     return '"${text.replaceAll('"', '""')}"';
   }
 

@@ -378,7 +378,11 @@ final class WiringReports {
     }
     for (final layout in strips) {
       final strip = layout.strip;
-      yield MarkingSource._(MarkingKind.strip, strip.id, strip.reference.full);
+      yield MarkingSource._(
+        MarkingKind.strip,
+        strip.id,
+        _physical.stripLabel(strip),
+      );
       for (final body in layout.bodies) {
         for (final tier in body.levels) {
           yield MarkingSource._(

@@ -171,15 +171,17 @@ class ProjectResolver {
             ?.functionById(functionId)
             ?.terminalIds
             .singleOrNull;
-    if (t == null) return terminalKey(component, functionId);
-    final full = addresses.terminal(t);
-    final prefix = '${terminalStripLabel(component)}:';
-    return full.startsWith(prefix) ? full.substring(prefix.length) : full;
+    final strip = _strips[component.terminal?.stripId];
+    if (t == null || strip == null) return terminalKey(component, functionId);
+    return addresses.terminalNumber(t, strip);
   }
 
-  String terminalStripLabel(Component component) =>
-      _strips[component.terminal?.stripId]?.reference.full ??
-      fullDesignation(component);
+  String terminalStripLabel(Component component) {
+    final strip = _strips[component.terminal?.stripId];
+    return strip == null
+        ? printedText(fullDesignation(component))
+        : addresses.stripLabel(strip);
+  }
 
   DimensionsMm dimensionsFor(Component component) {
     final own = component.mountingSizeOverrideMm;

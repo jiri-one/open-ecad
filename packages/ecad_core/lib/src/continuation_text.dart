@@ -74,7 +74,7 @@ class ContinuationText {
     late final relativeAddress =
         landing == null
             ? ''
-            : resolver.addresses.relativePort(landing, relativeDevice) ?? '';
+            : resolver.addresses.relativePort(landing, source.structure) ?? '';
     final text = printedText(
       format.replaceAllMapped(_field, (match) {
         final value = switch (match[2]) {

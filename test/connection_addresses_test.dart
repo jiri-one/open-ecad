@@ -10,7 +10,95 @@ import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/services/wire_hover_info.dart';
 
 import '../packages/ecad_core/test/address_scene.dart';
+import '../packages/ecad_core/test/support.dart' show terminalProject;
 import 'localization_test.dart' show pdfText;
+
+Iterable<List<String>> _csvRows(EcadProject project, BomReportKind kind) sync* {
+  final table = buildWiringTable(project, kind);
+  final csv = reportCsv(table.columns, table.rows);
+  final cells =
+      RegExp(r'"((?:[^"]|"")*)"(?=,|\r\n)')
+          .allMatches(csv)
+          .map(
+            (m) => m[1]!
+                .replaceAll('""', '"')
+                .replaceFirst(RegExp(r"^'(?=['=+@\-\t\r\n])"), ''),
+          )
+          .iterator;
+  for (final expected in [table.columns, for (final r in table.rows) r.cells]) {
+    final row = <String>[];
+    for (final _ in expected) {
+      expect(cells.moveNext(), isTrue);
+      row.add(cells.current);
+    }
+    expect(row, expected, reason: kind.name);
+    if (!identical(expected, table.columns)) yield row;
+  }
+  expect(cells.moveNext(), isFalse);
+}
+
+void _roundTrip(EcadProject p, bool collision) {
+  requireValidProject(p);
+  final resolver = ProjectResolver(p);
+  final tools = ProjectReadTools(p);
+  final owner = <String, WireEndpoint>{};
+  final exporter = ProjectExportService();
+  void check(String name, WireEndpoint ref) {
+    final found =
+        resolver.addresses.occurrences(name).map((o) => o.ref).toSet();
+    expect(found, contains(ref), reason: name);
+    expect(
+      tools.call('get_net', {'designation': name})['items'],
+      tools.call('get_net', {'endpoint': ref.toJson()})['items'],
+      reason: name,
+    );
+    final hits =
+        PropertySearch(name, caseSensitive: true)
+            .preview(resolver, p.documentLanguage)
+            .matches
+            .map((m) => m.property.endpoint)
+            .nonNulls;
+    expect(hits, unorderedEquals(found), reason: name);
+  }
+
+  for (final sheet in p.pages.where((s) => s.wires.isNotEmpty)) {
+    final svg = exporter.svg(p, sheetId: sheet.id);
+    final wire = sheet.wires.single;
+    final label = resolver.addresses.endpoint(wire.from)!;
+    final port = resolver.addresses.endpoint(wire.to)!;
+    expect(label, isNotEmpty);
+    expect(svg, contains('>$label</text>'));
+    check(label, wire.from);
+    owner[label] = wire.from;
+    owner[port] = wire.to;
+  }
+  expect(owner, hasLength(4));
+  final svg = exporter.svg(p, sheetId: 'source');
+  final short =
+      RegExp(
+        r'<text data-continuation="marker_first"[^>]*>([^<]+)</text>',
+      ).firstMatch(svg)![1]!;
+  expect(short, collision ? '=A-XA:1' : '-XA:1');
+  check(short, p.sheetById('first')!.wires.single.to);
+  final checked = <String>{};
+  for (final kind in BomReportKind.wiringReports) {
+    for (final row in _csvRows(p, kind)) {
+      final addresses = switch (kind) {
+        BomReportKind.wiring => row.take(2),
+        BomReportKind.connectionPoints ||
+        BomReportKind.terminals => row.take(1),
+        BomReportKind.potentials when row.first.isNotEmpty => row.take(1),
+        BomReportKind.labels when row[2].isNotEmpty => row.skip(1).take(2),
+        _ => const <String>[],
+      };
+      for (final text in addresses) {
+        expect(owner, contains(text), reason: kind.name);
+        if (checked.add(text)) check(text, owner[text]!);
+      }
+    }
+  }
+  expect(checked, unorderedEquals(owner.keys));
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -63,6 +151,55 @@ void main() {
     expect(svg() == before, isTrue);
   }, skip: 'Requires protection of printed content on locked sheets.');
   for (final language in ['cs', 'en']) {
+    test('SVG and CSV addresses find the same contacts in $language', () {
+      for (final (i, label)
+          in [
+            '24  V',
+            '24\u0001 V',
+            '24\u2060 V',
+            'Větev',
+            'Ve\u030ctev',
+            '\u200b',
+          ].indexed) {
+        for (final collision in [false, true]) {
+          for (final block in [false, true]) {
+            final p = relativeReference(
+              language,
+              name: label,
+              collision: collision,
+              block: block,
+              scoped: i.isEven,
+            );
+            _roundTrip(
+              block ? p.copyWith(pages: p.pages.reversed.toList()) : p,
+              collision,
+            );
+          }
+        }
+      }
+    });
+
+    test('strip and tier stay separate in SVG and CSV in $language', () {
+      final base = terminalProject(const {'pin': Vec2(400, 300)});
+      for (final raw in ['X  1', 'X\u200b 1', 'X\u2060 1', 'Xe\u030c']) {
+        final strip = base.terminalStrips.single.copyWith(
+          reference: ComponentReference(localDesignation: raw),
+        );
+        final p = base.copyWith(
+          documentLanguage: language,
+          terminalStrips: [strip],
+        );
+        final label = printedText('-$raw');
+        final layout = SchematicLayout(ProjectResolver(p), p.pages.single);
+        expect(layout.terminals['pin']!.map((t) => t.text), [label, '1']);
+        final svg = ProjectExportService().svg(p);
+        expect(svg, contains('>$label</text>'));
+        expect(svg, contains('>1</text>'));
+        final labels = _csvRows(p, BomReportKind.labels).toList();
+        expect(labels.map((r) => r[1]), containsAll([label, '1']));
+        expect(labels.singleWhere((r) => r[2] == '$label:1')[1], '1');
+      }
+    });
     test(
       'visible marker names and block references survive SVG and PDF ($language)',
       () async {
@@ -74,7 +211,7 @@ void main() {
         ) async {
           expect(
             exporter.svg(project, sheetId: sheetId),
-            contains('>$text</text>'),
+            contains('>${text.replaceAll("'", '&apos;')}</text>'),
           );
           if (!kIsWeb && Platform.environment['ECAD_PDF_PYTHON'] != null) {
             expect(

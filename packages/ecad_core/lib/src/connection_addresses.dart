@@ -47,6 +47,8 @@ final class ConnectionAddresses {
   final _endpoints = <WireEndpoint, _Address>{};
   final _issued = <String, _Address>{};
   final _portOwners = <String, List<_Address>>{};
+  final _shortOwners = <String, _Address?>{};
+  final _short = <_Address, (StructureContext, String)>{};
 
   Iterable<PhysicalPoint> sides(String id) => _sides[id]!.values;
   PhysicalPoint? unassigned(String id) => _unknown[id];
@@ -55,11 +57,51 @@ final class ConnectionAddresses {
   String terminal(String id) => _terminals[id]!.text;
   String? endpoint(WireEndpoint ref) => _endpoints[ref]?.text;
   String? continuation(String id) => _links[id]?.text;
-  String? relativePort(TerminalRef ref, String relativeDevice) {
-    final contact = _ports[ref];
-    if (contact == null) return null;
-    final full = device(contact.identity.terminalId);
-    return printedText(relativeDevice) + contact.address.substring(full.length);
+  String stripLabel(TerminalStrip strip) => printedText(strip.reference.full);
+
+  String terminalNumber(String id, TerminalStrip strip) {
+    final text = terminal(id);
+    final prefix = '${stripLabel(strip)}:';
+    return text.startsWith(prefix) ? text.substring(prefix.length) : text;
+  }
+
+  String? relativePort(TerminalRef ref, StructureContext context) {
+    final owner = _endpoints[ref];
+    if (owner == null) return null;
+    final short = _short[owner];
+    if (short != null &&
+        short.$1 == context &&
+        _owners(short.$2).singleOrNull == owner) {
+      return short.$2;
+    }
+    return owner.text;
+  }
+
+  void _registerShort(ContactOccurrence site, _Address address) {
+    final context = site.sheet.structure;
+    if (context.isEmpty) return;
+    final c = _resolver.components[site.device.componentId]!;
+    if (_resolver.contextFor(c) != context) return;
+    final base = device(site.port.node.terminalId!);
+    if (!address.text.startsWith(base)) return;
+    final local = _resolver.relativeDesignation(
+      c,
+      context,
+      functionId: site.device.functionId,
+    );
+    final text = printedText(local + address.text.substring(base.length));
+    final key = _portKey(text);
+    // Even an unplaced port reserves its full address.
+    if (_issued.containsKey(printedTextKey(text)) ||
+        _portOwners.containsKey(key)) {
+      return;
+    }
+    _short[address] = (context, text);
+    _shortOwners.update(
+      key,
+      (known) => known == address ? address : null,
+      ifAbsent: () => address,
+    );
   }
 
   int leads(String id) => _leads[id] ?? 0;
@@ -68,8 +110,13 @@ final class ConnectionAddresses {
     String text,
   ) sync* {
     for (final address in _owners(text)) {
+      final short = _short[address]?.$2;
+      final name =
+          short != null && printedTextKey(short) == printedTextKey(text)
+              ? short
+              : address.text;
       for (final (sheet, ref) in address.refs) {
-        yield (text: address.text, sheet: sheet, ref: ref);
+        yield (text: name, sheet: sheet, ref: ref);
       }
     }
   }
@@ -83,8 +130,12 @@ final class ConnectionAddresses {
   List<_Address> _owners(String text) {
     final printed = _issued[printedTextKey(text)];
     if (printed != null) return [printed];
-    final aliases = _portOwners[_portKey(text)];
-    if (aliases == null) return const [];
+    final port = _portKey(text);
+    final aliases = _portOwners[port];
+    if (aliases == null) {
+      final owner = _shortOwners[port];
+      return owner == null ? const [] : [owner];
+    }
     if (aliases.length == 1) return aliases;
     final key = designationKey(printedText(text));
     final exact = aliases.where((a) => designationKey(a.text) == key).toList();
@@ -182,7 +233,7 @@ final class ConnectionAddresses {
         if (link.scope.isNotEmpty) printedTextKey(link.label),
     };
     for (final link in project.continuationLinks) {
-      if (printedText(link.label).isEmpty) continue;
+      if (link.label.isEmpty) continue;
       final scope =
           link.scope.isEmpty && scoped.contains(printedTextKey(link.label))
               ? Msg.projectCaption.render(language)
@@ -373,6 +424,7 @@ final class ConnectionAddresses {
       if (port.connectable) {
         final site = (occurrence.sheet, port.ref);
         address.refs.add(site);
+        _registerShort(occurrence, address);
         final terminal = _terminals[port.node.terminalId]!;
         if (!identical(terminal, address)) terminal.refs.add(site);
       }

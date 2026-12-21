@@ -313,7 +313,7 @@ Map<Object, Object?> _identities(EcadProject p) {
         .map(
           (m) => m[1]!
               .replaceAll('""', '"')
-              .replaceFirst(RegExp(r"^'(?=[=+@\-\t\r\n])"), ''),
+              .replaceFirst(RegExp(r"^'(?=['=+@\-\t\r\n])"), ''),
         );
     expect(parsed, [...table.columns, for (final row in rows) ...row.cells]);
     tables[kind] = {for (final row in rows) row.sourceKey: row.cells};
@@ -531,6 +531,115 @@ void main() {
     },
   );
   for (final language in ['cs', 'en']) {
+    test(
+      'preview conflict sources identify their own revision in $language',
+      () {
+        const connect = {'op': 'connect', 'from': '-XA:1', 'to': '-XB:1'};
+        for (final original in [
+          '24  V',
+          '24\u200b V',
+          '24\u0001 V',
+          'Ve\u030ctev',
+        ]) {
+          final insert = <String, Object>{
+            'op': 'insert_device',
+            'kind': 'pot',
+            'designation': printedText(original),
+            'x': 680.0,
+            'y': 220.0,
+          };
+          final p = previewConflict(language, original);
+          EcadProject apply(List<Map<String, Object>> actions) {
+            final plan = ActionPlan.build(
+              AssistantActions.decodeBatch(actions),
+              project: p,
+              sheetId: 'first',
+            );
+            return (ProjectEngine(p)..execute(plan.commands)).project;
+          }
+
+          final joined = apply([connect]);
+          for (final resolved in [false, true]) {
+            final before = resolved ? joined : p;
+            final actions = [
+              insert,
+              if (resolved) {'op': 'delete_selected'} else connect,
+            ];
+            final preview = ProjectReadTools(before).call('preview_actions', {
+              'baseRevision': before.revision,
+              'sheetId': 'first',
+              'actions': actions,
+              if (resolved) 'selectedDeviceIds': ['symbol_b'],
+            });
+            final revision = resolved ? before : apply(actions);
+            final names = ProjectResolver(revision).addresses;
+            final tools = ProjectReadTools(revision);
+            final conflicts =
+                preview[resolved ? 'resolved' : 'introduced'] as List;
+            final ids = <String>{};
+            for (final item in conflicts) {
+              final potential = item['potential'];
+              if (potential == null || potential['conflict'] == null) continue;
+              for (final key in ['source', 'conflict']) {
+                final source = potential[key];
+                final name = source['name'] as String;
+                final id = source['markerId'] as String;
+                ids.add(id);
+                expect(names.occurrences(name).single.ref.ownerId, id);
+                expect(names.continuation(source['linkId'] as String), name);
+                expect(
+                  tools.call('get_net', {'designation': name})['items'],
+                  tools.call('get_net', {
+                    'endpoint': ContinuationRef(markerId: id).toJson(),
+                  })['items'],
+                );
+                expect(
+                  PropertySearch(name)
+                      .preview(ProjectResolver(revision), language)
+                      .matches
+                      .map((m) => m.property.endpoint?.ownerId)
+                      .nonNulls,
+                  [id],
+                );
+              }
+            }
+            expect(ids, {'marker_first', 'marker_second'});
+          }
+        }
+      },
+    );
+    for (final collision in [false, true]) {
+      test(
+        'short references resolve their own port in $language, collision $collision',
+        () {
+          final p = relativeReference(language, collision: collision);
+          requireValidProject(p);
+          final resolver = ProjectResolver(p);
+          final source = p.pages.last;
+          final m = source.continuations.single;
+          final target = resolver.continuationTargets(m).single;
+          const ref = TerminalRef(deviceId: 'symbol_a', portId: '1');
+          for (final format in ['{device.short}:{pin}', '{address.short}']) {
+            final text = ContinuationText(
+              resolver,
+            ).reference(source, m.copyWith(referenceFormat: format), target);
+            expect(text, collision ? '=A-XA:1' : '-XA:1');
+            expect(
+              resolver.endpointByDesignation(null, text, forNet: true),
+              ref,
+            );
+            expect(
+              PropertySearch(text, caseSensitive: true)
+                  .preview(resolver, language)
+                  .matches
+                  .map((m) => m.property.endpoint)
+                  .nonNulls,
+              [ref],
+            );
+          }
+        },
+      );
+    }
     for (final entry in visibleSources(language).entries) {
       test(
         'unique printed potential names and reverse lookup in $language, ${entry.key}',

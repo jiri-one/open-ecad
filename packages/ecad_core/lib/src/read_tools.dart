@@ -952,8 +952,9 @@ class ProjectReadTools {
         if (item.sheetId != null) 'sheetId': item.sheetId,
       });
     }
+    late final after = ProjectResolver(preview.result);
     for (final item in preview.delta.introduced) {
-      append(introduced, _finding(item, _resolver));
+      append(introduced, _finding(item, after));
     }
     for (final item in preview.delta.resolved) {
       append(resolved, _finding(item, _resolver));
