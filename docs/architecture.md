@@ -216,11 +216,61 @@ se doplňují z povolených vazeb na projekt, list a fyzickou stránku; revize
 výkresu je editovatelný údaj nezávislý na revizi transakcí.
 
 Rozvržení nejprve vyhradí pracovní oblast a rozstránkuje reporty, potom doplní
-čísla a celkový počet fyzických stránek. Společná příprava textu rámečku řídí
-plátno i SVG/PDF. Změna šablony nepřesouvá existující objekty ani nemění montážní
-měřítko. Upozornění označí obsah mimo pracovní oblast a příliš dlouhý text;
-neplatné stránkování zabrání exportu neúplného dokumentu. Úpravy šablon a údajů
+čísla a celkový počet fyzických stránek. Jádro pro zóny, výkazy a razítko
+vypočítá polohy glyfů a meze jejich obrysů podle metrik přibalených písem.
+Při zalomení, zmenšení a zkrácení textu počítá i s přesahem obrysu přes
+okraj znaku. Plátno, SVG a PDF přebírají hotové řádky včetně poloh shluků
+a velikosti písma zaokrouhlené dolů na 1/64 jednotky. Pokud se popisek zóny
+nevejde ani při nejmenším písmu, uložený list lze otevřít s náhradním rámem
+a diagnostikou. Před vydáním a exportem se rám musí opravit.
+
+Změna šablony nepřesouvá existující objekty ani nemění montážní měřítko.
+Upozornění označí obsah mimo pracovní oblast a příliš dlouhý text. Neplatné
+stránkování zabrání exportu neúplného dokumentu. Úpravy šablon a údajů
 procházejí stejnými atomickými příkazy a historií jako ostatní změny projektu.
+
+Před zápisem porovná `ProjectEngine` pro každý dotčený zamčený list
+`PrintedDocument.sheet` nad původním a budoucím snímkem. Kontroluje kresbu,
+`bindFrame` včetně přepsaných polí, popisky, symboly, obrazy kontaktů,
+pokračování, texty a cíle odkazů, montáž a řádky výkazů. Historie porovná
+každou dvojici sousedních snímků, mezi nimiž zůstal list zamčený. Odemčení
+a nové zamčení tak mohou oddělovat různá vydání. Při zamykání se ověří
+rozvinutá pole na všech fyzických stranách. Samostatné odemčení zachová
+číslo listu i při změně oddělovače sekcí.
+
+Plátno, SVG a PDF přebírají z `PrintedSheet` vybrané popisky, skupiny svorek,
+cíle odkazů, viditelnost v montážním výřezu, svázané rámy a fyzické strany
+výkazů. Zámek chrání kresbu při stejném výběru stran a volbách exportu.
+Název a popis projektu v obálce SVG se mohou změnit, pokud nejsou v kresbě.
+
+Změna odstupu kresby může ovlivnit umístění textu, obrazu kontaktů nebo
+celého výkazu. Rám se porovnává podle tahů, loga a vysázených řádků.
+Při změně pracovní oblasti se porovnají také výsledné polohy popisků a obrazů
+na schématu. `PrintedAnnotations` je počítá v jádru se stejnými překážkami,
+jaké používá editor při výběru kresby. Plátno a export převezmou hotové polohy.
+Prázdný vydaný formulář tím nebrání změně odstupu.
+
+`SchematicIndex` čte zdroje přímo z tiskových objektů, včetně odkazových
+výskytů, montáží a účinných polí razítka po místním přepsání.
+`SchematicDelta.affectedLockedSheets` při místní úpravě vybírá závislé listy.
+Změna společných polí sdílí původní kresby a stránkování. Listy se stejnou
+geometrií rámu a měřítkem sdílejí i dosazený text a sazbu polí bez místního
+přepsání a bez vazeb na konkrétní list nebo stranu. Při přidání prázdného
+listu na konec se zachovají začátky předchozích listů a aktualizuje se celkový
+počet stran. Znovu se svážou pole s počtem listů, počtem stran a odkazem na
+následující list. O zámku rozhodují výsledné řádky, takže změna mezer uvnitř
+zalomeného pole může projít. U neznámé závislosti se porovnají všechny
+zamčené listy.
+
+`ReportPrint` zalamuje text i dělí řádky v jádru. `page.count` vychází
+z počtu fyzických stran a `page.index` ze součtu délek předchozích výkazů
+a ostatních listů. Úprava popisu nebo poznámky jednoho kusu zachová součty
+a zalomení nezměněných buněk. Výkaz se znovu stránkuje od změněného řádku.
+Při shodné hranici strany a stejných zbývajících řádcích se převezme zbytek
+výkazu. Zámek porovnává texty, rámečky a cíle odkazů na fyzických stránkách.
+Po změně přibalených písem obnovte tabulku šířek znaků příkazem
+`python3 -I scripts/generate_report_metrics.py` s nainstalovaným `fontTools`.
+Pro chybějící znaky se počítá šířka jednoho čtverčíku.
 
 Validace a data reportů se uchovávají pro neměnný snímek projektu. Stránkování
 sestav má omezenou mezipaměť podle skutečného obsahu tabulky, papíru, pracovní
@@ -420,13 +470,36 @@ Sdílený kus se mění jednou a chrání ho zámek kteréhokoli výskytu či mo
 
 Plátno, SVG a PDF používají společné rozložení `SchematicLayout`. Rezervuje
 tělesa značek, ramena rohů a jednotlivé úseky ručních i automatických vodičů.
-Kolem nich umístí čísla vývodů, popisky a odkazy. Při kolizi zkusí volnou
-stranu nebo nejbližší volnou výšku. Každý řádek popisu přístroje má společný
-text v jazyce dokumentu, velikost písma, účaří a změřené hranice. Zalomení
-počítá grafémy po normalizaci do NFC a nemění uložený text. Ruční
+Kolem nich umístí čísla vývodů, popisky a odkazy. Před umístěním textových
+odkazů a obrazů kontaktů započítá také viditelné tahy volné kresby. Kotva
+automatického obrazu `automaticImageAnchor` zachovává dědění viditelnosti.
+Výslovně zapnutý obraz má vlastní nastavení `contactImage`. Obě hodnoty se
+vzájemně vylučují. Při kolizi zkusí rozvržení volnou stranu nebo nejbližší
+volnou výšku. Každý řádek popisu přístroje má společný text v jazyce
+dokumentu, velikost písma, účaří a změřené hranice. Zalomení
+počítá celé grafémy a zachovává původní zápis. Ruční
 kotva posouvá celý blok podle jeho středu. Kontrola čitelnosti pracuje
 se stejnými řádky. Rozložení se ukládá pro danou verzi celého
 projektu, protože i změna komponenty nebo výskytu na jiném listu mění texty.
+
+Sazba rozlišuje pevné konce řádků LF, CR, CRLF, U+2028 a U+2029.
+Víceřádkový grafický popisek má jediné rozvržení a měřítko pro celé
+textové pole. Při kreslení se nepoužívá párové vyrovnání, automatické
+ligatury ani kontextové náhrady. Pokud písmo obsahuje glyf pro celý grafém
+v NFC, použije se tento glyf. U ostatních složených znaků se znaménka
+umístí podle kotev písma nebo obrysů glyfů. Osamocené znaménko se vykreslí
+jako náhradní znak a kontrola označí příslušný objekt.
+
+PDF v `ActualText` a jediná hledatelná vrstva SVG uchovávají původní
+platný text včetně tabulátorů a řídicích znaků formátování. Tam, kde by
+interpret změnil sazbu nebo po částech přečetl jiný text, se kreslí obrysy
+a výběr textu zajišťuje průhledný originál.
+
+Náhled schránky přidá posunuté objekty a jejich závislosti do pracovní
+kopie cílového projektu. Odkazy, obrazy kontaktů i rozměry textů proto
+vycházejí z polohy kurzoru, rámu a členění cílového listu. Plátno vykreslí
+jen vkládané objekty. Kontrola místa používá stejné rozložení a příkazy
+vložení stejný posun.
 
 Editor i asistent používají `SchematicOccupancy`. Automatické vložení vyzkouší
 polohu kurzoru a pak body mřížky po řádcích uvnitř pracovní části listu.
@@ -581,11 +654,23 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 - `ProjectQueries` nad strukturálně platným projektem poskytuje vazby
   kusovníku (`list_articles`, `list_bom_items`, `list_components`), funkce
   a výskyty kusu (`list_functions`, `list_occurrences`, `list_cross_references`,
-  `list_mounting`) a zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
-  `list_net_wires`, `list_continuations`). Hodnota `netId` platí pro daný
-  stav projektu. Nezapojený fyzický vývod ji nemá. Hlavní výskyt určuje
-  `ProjectResolver` podle výslovné volby, pak upřednostní zapojovací režim.
-  V každé skupině rozhoduje pořadí funkcí v definici komponenty a ID přístroje.
+  `list_reference_rows`, `list_mounting`) a zapojení (`list_terminals`,
+  `list_wiring_ports`, `list_net_terminals`, `list_net_wires`, `list_continuations`).
+  Hodnota `netId` platí pro daný stav projektu. Nezapojený fyzický vývod ji nemá.
+  `ProjectResolver` vybírá hlavní výskyt podle výslovné volby, zapojovacího
+  režimu na vyhodnocovaných listech a pořadí funkcí v definici. Výslovná hlavní
+  role se uchová i u skrytého konceptu. `preferredOccurrence` pro odkaz
+  vybírá z právě zahrnutých výskytů téže funkce. `otherOccurrences` zachovává celý
+  seznam včetně konceptů. Přednostní výskyt, filtr prvních zobrazení a navigace
+  používají stejné pořadí přípustných cílů. Druh kontaktu určuje fyzická funkce,
+  u netypované funkce rozhoduje použitá značka. Fyzické pořadí svorek určuje
+  `terminalIds` funkce i při změně pořadí nebo vynechání vývodů na značce.
+  `referenceDisplay` rozděluje
+  cíle mezi text a obraz podle ID výskytu. Omezení zpětných odkazů u kontaktu
+  platí jen pro text. Obě podoby obrazu zahrnují i nepoužité kontakty bez cíle.
+  Výsledek společně používají editor, PDF, SVG, příkaz `references` a dotaz
+  `list_reference_rows`. Skrytý odkaz nevytváří plochu popisku ani aktivní
+  oblast. Zámek chrání i odkazy, jejichž cíl se změnil na jiném listu.
   `list_functions` zachovává pořadí funkcí v definici a zvlášť počítá zapojovací
   a odkazová zobrazení na všech listech včetně konceptů. Filtr `represented: false`
   vybere funkce s oběma počty nulovými ještě před stránkováním.
@@ -832,7 +917,13 @@ Na desktopu probíhá převod PDF v odděleném procesu a JSON kódování/dekó
 spuštění také přímo v pracovní složce, nikdy v jejích nadřazených složkách.
 Proměnné `ECAD_PDF_IMPORTER` a `ECAD_PDF_PYTHON` mají přednost. Python běží
 v režimu UTF-8, aby chybová zpráva převodníku zůstala čitelná. Ve webovém
-sestavení `compute` zůstává na hlavním vlákně. Aplikace i převodník zapisují v6,
+sestavení `compute` zůstává na hlavním vlákně. Po otevření projektu web
+v době nečinnosti připraví JSON jednotlivých záznamů pro první uložení.
+Kódování vrací řízení i uvnitř seznamů bodů, vnořených polí a dlouhých
+řetězců. Mezipaměť uchovává záznamy po částech, aby se v jednom kroku
+nemusel spojit celý list. Při změně snímku nebo zavření dokumentu web
+rozpracovanou přípravu zahodí.
+Aplikace i převodník zapisují v6,
 čtečka přijímá v4, v5 a v6. Chybějící struktura je prázdná a původní označení zůstává neprůhledným
 textem. Starší formáty se odmítají bez automatické migrace.
 Přímé spuštění binárky s `--project /cesta/projekt.oecad` má přednost před obnovou.

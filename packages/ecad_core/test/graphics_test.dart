@@ -64,6 +64,29 @@ EcadProject _project(List<DrawingElement> graphics) => EcadProject(
 
 void main() {
   group('versioned native drawing format', () {
+    test('native points reach the project record encoder in order', () {
+      final polygon = drawingFromPoints(
+        'outline',
+        DrawingGeometry(DrawingShape.polygon, const [
+          Vec2(0, 0),
+          Vec2(40, 10),
+          Vec2(20, 20),
+        ]),
+      );
+      final project = _project([polygon]);
+      final pointLists = <Object>[];
+      Object collect<T extends Object>(
+        List<T> items,
+        Map<String, Object?> Function(T) encode,
+      ) {
+        if (items is List<Vec2>) pointLists.add(items);
+        return encodeRecords(items, encode);
+      }
+
+      expect(project.toJson(records: collect), project.toJson());
+      expect(pointLists.single, same(polygon.geometry!.points));
+    });
+
     test('rejects historical versions instead of guessing missing fields', () {
       for (final version in [1, 2, 3]) {
         expect(

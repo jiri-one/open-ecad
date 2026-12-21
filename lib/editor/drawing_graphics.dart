@@ -3,110 +3,58 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/print_layout.dart' show DrawingInk;
 import 'package:material_ui/material_ui.dart';
 
+import '../services/drawing_text.dart';
 import 'spatial_index.dart';
 
-part 'drawing_ink.dart';
-
-/// Retained geometry for one editable drawing object. PDF page frames are
-/// tested against their strokes rather than their large, mostly empty bounds.
 class DrawingVisual {
-  DrawingVisual(this.element, {String? language}) {
-    final appearance = element.presentation(language ?? Languages.current);
-    final body = appearance.body;
-    if (element.kind == DrawingKind.path) {
-      path = _makePath(body.path)
+  DrawingVisual(DrawingElement element, {String? language})
+    : this._(DrawingInk(element, language: language));
+  DrawingVisual._(this._ink) {
+    if (_ink.path case final segments?) {
+      path = _makePath(segments)
         ..fillType =
             element.evenOdd ? PathFillType.evenOdd : PathFillType.nonZero;
-      _ink = _PathInk(body);
     }
-    if (appearance.decorations.isNotEmpty) {
-      _decorations = appearance.decorations.map(DrawingVisual.new).toList();
+    if (_ink.decorations.isNotEmpty) {
+      _decorations = _ink.decorations.map(DrawingVisual._).toList();
     }
   }
 
+  final DrawingInk _ink;
   List<DrawingVisual> _decorations = const [];
-  final DrawingElement element;
+  DrawingElement get element => _ink.element;
   late final Rect searchBounds = _searchBounds();
-  late final _extents = _measure();
-  Rect get bounds => _extents.bounds;
-  Rect get inkBounds => _extents.ink;
-
-  Iterable<Rect> get inkAreas sync* {
-    if (element.opacity == 0 ||
-        element.kind == DrawingKind.text && element.text.trim().isEmpty) {
-      return;
-    }
-    final ink = _ink;
-    if (ink == null || element.fill != null) {
-      yield inkBounds;
-      return;
-    }
-    // The inside of an unfilled frame is still usable.
-    yield* ink.areas;
-    for (final part in _decorations) {
-      yield* part.inkAreas;
-    }
-  }
+  late final Rect bounds = _ink.bounds.toRect();
+  late final Rect inkBounds = _ink.inkBounds.toRect();
+  Iterable<Rect> get inkAreas => _ink.inkAreas.map((area) => area.toRect());
 
   Rect _searchBounds() {
     if (path == null) return bounds;
     // The control hull plus the maximum miter covers the stroke before flattening.
-    var box = _worldBounds(
+    var box = DrawingInk.worldBounds(
       element,
-      path!.getBounds(),
-    ).inflate(element.strokeWidth * 2 + .5);
+      path!.getBounds().toLayoutRect(),
+    ).toRect().inflate(element.strokeWidth * 2 + .5);
     for (final part in _decorations) {
       box = box.expandToInclude(part.searchBounds);
     }
     return box;
   }
 
-  ({Rect bounds, Rect ink}) _measure() {
-    final Rect worldBounds;
-    if (path == null) {
-      worldBounds = _worldBounds(element);
-    } else {
-      final box = pathBounds(_ink!.element.path, rotation: element.rotation);
-      final origin = Offset(element.position.x, element.position.y);
-      worldBounds = Rect.fromLTRB(
-        box.min.x,
-        box.min.y,
-        box.max.x,
-        box.max.y,
-      ).shift(origin);
-    }
-    var ink = _ink?.bounds ?? worldBounds;
-    if (element.fill != null || element.strokeWidth == 0) {
-      ink = ink.expandToInclude(worldBounds);
-    }
-    var extent = worldBounds.expandToInclude(ink).inflate(.5);
-    for (final part in _decorations) {
-      extent = extent.expandToInclude(part.bounds);
-      ink = ink.expandToInclude(part.inkBounds);
-    }
-    return (bounds: extent, ink: ink);
-  }
-
   Path? path;
-  _PathInk? _ink;
-  TextPainter? _textPainter;
-  Color? _textColor;
   // Built on the first paint and reused while panning and zooming.
   late final _DashedStroke _dashed = _DashedStroke(path!, element);
 
-  bool get hasInk =>
-      _decorations.isNotEmpty ||
-      _ink == null ||
-      _ink!.hasLength ||
-      _ink!.bounds != null;
+  bool get hasInk => _ink.hasInk;
 
   bool hitTest(Offset point, double tolerance) {
     if (element.opacity == 0) return false;
     if (_decorations.any((part) => part.hitTest(point, tolerance))) return true;
     if (path != null && element.fill == null) {
-      return element.stroke != null && _ink!.near(point, tolerance);
+      return element.stroke != null && _ink.near(point.toVec2(), tolerance);
     }
     final relative = point - Offset(element.position.x, element.position.y);
     final angle = -element.rotation * math.pi / 180;
@@ -123,7 +71,7 @@ class DrawingVisual {
       ).inflate(tolerance).contains(local);
     }
     if (element.fill != null && path!.contains(local)) return true;
-    return element.stroke != null && _ink!.near(point, tolerance);
+    return element.stroke != null && _ink.near(point.toVec2(), tolerance);
   }
 
   bool intersects(Rect area) {
@@ -146,7 +94,7 @@ class DrawingVisual {
       return false;
     }
     if (element.fill != null && hitTest(area.center, 0)) return true;
-    return _ink!.crosses(area);
+    return _ink.crosses(area.toLayoutRect());
   }
 
   Offset _world(Offset point) {
@@ -213,34 +161,7 @@ class DrawingVisual {
         }
       case DrawingKind.text:
         final textColor = color(element.fill ?? element.stroke ?? '#000000');
-        if (_textPainter == null || textColor != _textColor) {
-          _textPainter?.dispose();
-          _textColor = textColor;
-          _textPainter = TextPainter(
-            text: TextSpan(
-              text: element.text,
-              style: TextStyle(
-                fontFamily: 'NotoSans',
-                fontSize: element.fontSize,
-                fontWeight: element.bold ? FontWeight.w600 : FontWeight.w400,
-                color: textColor,
-                // PDF texttrace boxes use one em for their height. Using the
-                // font's extra line leading here would shrink every glyph.
-                height: 1,
-                leadingDistribution: TextLeadingDistribution.proportional,
-              ),
-            ),
-            textDirection: TextDirection.ltr,
-          )..layout();
-        }
-        final layout = _textPainter!;
-        if (layout.width > 0 && layout.height > 0) {
-          canvas.scale(
-            element.width / layout.width,
-            element.height / layout.height,
-          );
-          layout.paint(canvas, Offset.zero);
-        }
+        GraphicTextLayout(element, color: textColor).paint(canvas);
       case DrawingKind.image:
         final destination = Rect.fromLTWH(0, 0, element.width, element.height);
         if (image != null) {
@@ -288,7 +209,6 @@ class DrawingVisual {
   }
 
   void dispose() {
-    _textPainter?.dispose();
     for (final part in _decorations) {
       part.dispose();
     }
@@ -315,28 +235,6 @@ class DrawingVisual {
         case PathVerb.close:
           result.close();
       }
-    }
-    return result;
-  }
-
-  static Rect _worldBounds(DrawingElement element, [Rect? hull]) {
-    final angle = element.rotation * math.pi / 180;
-    final cosine = math.cos(angle);
-    final sine = math.sin(angle);
-    Offset transform(double x, double y) => Offset(
-      element.position.x + x * cosine - y * sine,
-      element.position.y + x * sine + y * cosine,
-    );
-    final local = hull ?? Rect.fromLTWH(0, 0, element.width, element.height);
-    final corners = [
-      transform(local.left, local.top),
-      transform(local.right, local.top),
-      transform(local.left, local.bottom),
-      transform(local.right, local.bottom),
-    ];
-    var result = Rect.fromPoints(corners.first, corners.last);
-    for (final corner in corners) {
-      result = result.expandToInclude(Rect.fromPoints(corner, corner));
     }
     return result;
   }

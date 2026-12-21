@@ -225,7 +225,7 @@ class DrawingElement {
     if (rotation != 0) 'rotation': rotation,
     if (lineEnds != null) 'lineEnds': lineEnds!.toJson(),
     if (geometry != null)
-      'geometry': geometry!.toJson()
+      'geometry': geometry!.toJson(records: records)
     else if (kind == DrawingKind.path || path.isNotEmpty)
       'path': records(path, (v) => v.toJson()),
     if (stroke != null) 'stroke': stroke,

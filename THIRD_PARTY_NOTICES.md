@@ -17,14 +17,23 @@ are recorded in `pubspec.lock`, `packages/ecad_core/pubspec.lock` and
 | `window_manager`, `screen_retriever` and platform implementations | MIT, LeanFlutter contributors; desktop window controls |
 | `crypto`, `http`, `web` and Dart package dependencies | Their package licenses, included in Flutter license assets |
 | `pdf` | Apache-2.0, David PHAM-VAN and contributors |
-| `unorm_dart` | MIT, Yasuhiro Shimizu. Unicode normalization for schematic labels |
+| `unorm_dart` | MIT, Yasuhiro Shimizu. Unicode normalization for drawing and report text |
 | `image` | MIT, Brendan Duncan and contributors; PNG validation in the core and normalization for PDF export |
 | Noto Sans Regular and SemiBold | SIL Open Font License 1.1, The Noto Project Authors; complete notice in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt) |
+| EcadSymbols and EcadSigns | Subsets of [Noto Sans Symbols 2.003](https://github.com/notofonts/symbols/blob/NotoSansSymbols-v2.003/OFL.txt) and [Noto Sans Symbols 2 version 2.008](https://github.com/notofonts/symbols/blob/NotoSansSymbols2-v2.008/OFL.txt), Copyright 2022 The Noto Project Authors, [SIL Open Font License 1.1](assets/fonts/LICENSE.txt) |
+| EcadMath | Subset of [Noto Sans Math 3.000](https://github.com/notofonts/math/blob/NotoSansMath-v3.000/OFL.txt), Copyright 2022 The Noto Project Authors (https://github.com/notofonts/math). Copyright 2022 Google LLC. All Rights Reserved. [SIL Open Font License 1.1](assets/fonts/LICENSE.txt) |
 | Optional standalone PDF converter: PyMuPDF / MuPDF | GNU AGPL-3.0 or a commercial license from Artifex; pinned separately in `scripts/import_pdf_requirements.txt`. Not linked into the Flutter app. See [PyMuPDF licensing](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright). |
 
-The two Noto font files are bundled locally for UI and PDF text; no remote font
-service is required. They are unmodified copies from the installed Noto Sans
-distribution. The original Open ECAD SVG is in `assets/brand/open-ecad.svg`;
+Noto Sans Regular and SemiBold are unmodified. The three fallback fonts
+contain selected symbols, arrows and mathematical operators. To reproduce
+the renamed subsets and character coverage table, run
+`python3 scripts/subset_print_fonts.py /usr/share/fonts/noto` with fontTools
+4.69.1 and the regular TTF files from `noto-fonts` 2026.12.01.
+The advance widths, ink bounds and mark anchors in `packages/ecad_core/lib/src/report_metrics.g.dart`
+come from the five bundled fonts under the same license. Regenerate them
+with `python3 scripts/generate_report_metrics.py`. The application uses local fonts only.
+
+The original Open ECAD SVG is in `assets/brand/open-ecad.svg`;
 `scripts/generate_icons.sh` produces the platform icons from that vector source.
 
 The optional PDF helper runs as a local Python process and has its own dependency
@@ -118,9 +127,9 @@ of the row.
 | `test/single_line_test.dart` | `crates/openecraft-api/src/builtin/singleline/tests.rs` · `the_single_line_commands_make_typed_steps_that_undo`, `a_schematic_becomes_a_single_line_diagram_as_a_typed_step` | Replayable sheet commands with one history entry in both directions |
 | `test/cli_test.dart`, `test/mcp_test.dart` | `cli/src/tools/workflows/tests.rs` · `single_line_diagram_and_schematic_are_transformed` | Read-only feeder lists, projected sheet transactions and rejection of repeated generation |
 | Widget `test/single_line_test.dart` | `openecraft/src/app/singleline_ui/tests.rs` · `the_schematic_is_one_named_step_and_the_message_names_the_page`, `the_single_line_diagram_is_one_named_step`, `a_failing_generation_or_a_stale_page_changes_nothing`, `synchronizing_is_one_named_step_with_the_count_and_nothing_to_copy_records_none` | Preview, named edits, rejection of stale views and one shared description |
-| Widget `lib/services/contact_image_layout.dart`, `test/contact_image_test.dart` | `crates/openecraft-core/src/render.rs` · `contact_image_origin`, `draw_contact_image`, `crates/openecraft-core/src/render/tests.rs` · `the_contact_image_of_a_turned_coil_stays_clear_of_its_pins`, `the_contact_image_stays_upright_and_its_rows_keep_clear_of_each_other` | Keep rows upright and size them to the symbol and text |
-| Widget `lib/services/contact_image_layout.dart`, `test/contact_image_test.dart` | `crates/openecraft-core/src/render/tests.rs` · `the_contact_image_of_an_overload_relay_stays_clear_of_its_conductors`, `the_contact_image_of_a_coil_keeps_wide_designations_clear_of_its_outgoing_wire` | Leave room for all poles, wires and mapped designations |
-| Widget `lib/services/contact_image_layout.dart`, `test/contact_image_test.dart`, `test/project_export_navigation_test.dart` | `crates/openecraft-core/src/render/contact_cross.rs` · `origin`, `draw`, `crates/openecraft-core/src/render/contact_cross/tests.rs` · `a_cross_lists_the_references_below_the_contacts_without_connection_points`, `a_cross_stays_clear_of_the_conductors_of_its_symbol` | Lay out separate cross columns and link each entry to its actual drawing |
+| Dart `lib/src/contact_image_layout.dart`, Widget `test/contact_image_test.dart` | `crates/openecraft-core/src/render.rs` · `contact_image_origin`, `draw_contact_image`, `crates/openecraft-core/src/render/tests.rs` · `the_contact_image_of_a_turned_coil_stays_clear_of_its_pins`, `the_contact_image_stays_upright_and_its_rows_keep_clear_of_each_other` | Keep rows upright and size them to the symbol and text |
+| Dart `lib/src/contact_image_layout.dart`, Widget `test/contact_image_test.dart` | `crates/openecraft-core/src/render/tests.rs` · `the_contact_image_of_an_overload_relay_stays_clear_of_its_conductors`, `the_contact_image_of_a_coil_keeps_wide_designations_clear_of_its_outgoing_wire` | Leave room for all poles, wires and mapped designations |
+| Dart `lib/src/contact_image_layout.dart`, Widget `test/contact_image_test.dart`, `test/project_export_navigation_test.dart` | `crates/openecraft-core/src/render/contact_cross.rs` · `origin`, `draw`, `crates/openecraft-core/src/render/contact_cross/tests.rs` · `a_cross_lists_the_references_below_the_contacts_without_connection_points`, `a_cross_stays_clear_of_the_conductors_of_its_symbol` | Lay out separate cross columns and link each entry to its actual drawing |
 | Widget `test/contact_image_test.dart` | `crates/openecraft-core/src/render/tests.rs` · `a_main_function_set_to_never_draws_no_contact_image`, `other_main_functions_draw_a_contact_image_of_their_contacts_if_the_project_says_so`, `the_arrangement_entry_of_the_contact_image_changes_its_drawing` | Enable the drawing explicitly per main occurrence and leave its caption separate |
 | Widget `test/contact_image_test.dart` | `crates/openecraft-core/src/render/tests.rs` · `a_contact_image_placed_by_hand_is_drawn_there`, `contact_images_can_be_drawn_at_the_bottom_of_the_page` | Check a manual anchor and the usable lower edge |
 | Widget `test/contact_image_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` · `contact_image_is_dragged_into_place` | Drag and reset the image without moving the device |
@@ -238,7 +247,7 @@ of the row.
 | `lib/src/continuation_text.dart` | `crates/openecraft-model/src/frame.rs` | Frame columns and outside positions from `column_at` |
 | `lib/src/resolver.dart`, `lib/src/model.dart` | `crates/openecraft-design/src/potentials.rs` | Explicit wire cross-sections and inheritance through markers from `runs` and `net_values` |
 | `lib/src/continuations.dart`, app `lib/widgets/continuation_editor.dart` | `crates/openecraft-api/src/builtin/drawing.rs` | Selection edits and placement validation from `place_interruption_texts` |
-| App `lib/services/continuation_layout.dart`, `lib/services/schematic_annotations.dart` | `crates/openecraft-core/src/render/interruption.rs` | Side and vertical placement from `side_places`, `turned_places` and `interruption_places` |
+| App `lib/services/schematic_annotations.dart`, Dart `lib/src/continuation_layout.dart`, `lib/src/printed_annotations.dart`, `lib/src/printed_sheet.dart` | `crates/openecraft-core/src/render/interruption.rs` | Side and vertical placement from `side_places`, `turned_places` and `interruption_places` |
 | App `lib/editor/schematic_canvas.dart`, `lib/services/project_export.dart` | `crates/openecraft-core/src/render/interruption.rs` | Per-target links, rotated text and hit areas from `draw_xref`, `put_text` and `interruption_text_bounds` |
 | `test/continuations_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs`, `crates/openecraft-analysis/tests/it/design_crate/index.rs` | Chain ends, direction overrides, missing and multiple arrivals |
 | `test/continuations_test.dart` | `crates/openecraft-analysis/tests/it/index.rs`, `crates/openecraft-analysis/tests/it/design_crate/netlist.rs` | Drawing order, unmatched pairs and equal labels in different scopes |
@@ -251,7 +260,7 @@ of the row.
 | Widget `test/export_print_test.dart` | `crates/openecraft-pdf/src/pdf/tests.rs` | Unicode bookmarks and text, compressed page streams, shared fonts, images and transparency masks, cubic paths and print colours |
 | Widget `test/export_print_test.dart` | `crates/openecraft-core/src/plotstyle/tests.rs`, `crates/openecraft-core/src/svg/tests.rs`, `crates/openecraft-analysis/tests/it/svg.rs` | Stroke weights, layer pens, preserved fills, grayscale and monochrome output, rotated bitmap bounds, paths, pin labels and plain text |
 | Widget `test/export_selection_test.dart` | `crates/openecraft-core/src/page_select/tests.rs` | Reversed and mixed ranges, duplicate and hyphenated numbers, structure paths, document codes and ambiguous selections |
-| Widget `test/project_export_navigation_test.dart` | `crates/openecraft-pdf/src/pdf/tests.rs` | Links and destinations limited to selected sheets in project order |
+| Widget `test/project_export_navigation_test.dart`, `test/pdf_drawing.dart` | `crates/openecraft-pdf/src/pdf/tests.rs` | Links and destinations limited to selected sheets in project order |
 | Widget `test/project_export_navigation_test.dart`, `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/tests.rs` | Placed and rotated text with matching link rectangles |
 | `test/potentials_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/potentials.rs` (73, 196, 309, 325, 342, 364, 381, 399) | Names across feed-through terminals and main poles, independent poles, renamed pins, auxiliary contacts, protective conductors and conflicting names |
 | Widget `test/potentials_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/potentials.rs` (292), `crates/openecraft-core/src/render/potential/tests.rs` (60, 100, 117) | Showing the source, keeping names clear of rotated glyphs, the frame and neighbouring conductors |

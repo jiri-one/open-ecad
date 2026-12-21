@@ -180,7 +180,7 @@ void main() {
     ], () => 'Lock');
     final before = app.project;
     await _select(tester);
-    expect(find.text(Msg.lockedSheetEdit.render()), findsOneWidget);
+    expect(find.text(Msg.lockedSheetPrint('01').render()), findsOneWidget);
     final confirm = find.widgetWithText(FilledButton, l10n.articleReplace);
     expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
     await _tap(tester, find.text(l10n.cancel));

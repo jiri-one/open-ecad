@@ -81,6 +81,7 @@ Finder field(String label) => find.byWidgetPredicate(
 
 Future<void> click(WidgetTester tester, String text) async {
   await tester.ensureVisible(find.text(text).last);
+  await tester.pumpAndSettle();
   await tester.tap(find.text(text).last);
   await tester.pumpAndSettle();
 }

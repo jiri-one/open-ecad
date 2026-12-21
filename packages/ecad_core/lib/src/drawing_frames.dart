@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as raster;
@@ -7,9 +8,12 @@ import 'package:image/image.dart' as raster;
 import 'graphics.dart' show validatedPngBytes;
 
 import 'model.dart';
+import 'print_metrics.dart';
+import 'print_text.dart';
 import 'resolver.dart';
 
 part 'frame_grid.dart';
+part 'frame_text.dart';
 
 abstract final class FrameLimits {
   static const templates = 128;
@@ -1002,6 +1006,7 @@ class FrameGeometry {
     this.logo,
     List<FrameStroke> strokesMm = const [],
     this.grid,
+    this.zoneError,
     List<FrameField> zoneLabelSlots = const [],
     List<FrameField> titleFieldSlots = const [],
   }) : strokesMm = List.unmodifiable(strokesMm),
@@ -1012,10 +1017,35 @@ class FrameGeometry {
   final FrameLogo? logo;
   final List<FrameStroke> strokesMm;
   final FrameGrid? grid;
+  final EcadException? zoneError;
   final List<FrameField> zoneLabelSlots, titleFieldSlots;
+  Iterable<FrameField> get slots => zoneLabelSlots.followedBy(titleFieldSlots);
+  late final _matches = {
+    for (final slot in slots) slot: _token.allMatches(slot.text).toList(),
+  };
+  late final _inherited = Expando<Map<(FrameField, double?), FrameTextSpec>>();
+  late final Set<String> bindings = Set.unmodifiable({
+    for (final group in _matches.values)
+      for (final match in group) match[1]!,
+  });
+
+  // One over-budget slot suppresses all text, including unrelated fields.
+  late final _mayOverflow = _matches.entries.any(
+    (e) => e.key.text.length + e.value.length * 8192 > FrameLimits.templateText,
+  );
+  Iterable<FrameField> _affected(Set<String> keys) =>
+      _mayOverflow
+          ? slots
+          : titleFieldSlots.where(
+            (s) => _matches[s]!.any((m) => keys.contains(m[1])),
+          );
 }
 
-FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
+FrameGeometry layoutFrameGeometry(
+  SizeMm paperSizeMm,
+  ResolvedFrame? frame, {
+  bool allowZoneOverflow = false,
+}) {
   if (!_positive(paperSizeMm.width) || !_positive(paperSizeMm.height))
     _fail(Msg.invalidFramePaperSize);
   final paper = RectMm(
@@ -1091,15 +1121,17 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
     }
   }
   final grid = frame.zones ? FrameGrid._(border, frame) : null;
+  EcadException? zoneError;
   if (grid != null) {
     final z = t.zones;
     void label(String id, String text, RectMm box) {
-      // Noto Sans advances digits by 572 units per em and capitals by at most 930.
-      final advance = int.tryParse(text) == null ? .93 : .572;
       const minimum = FrameLimits.minZoneFontMm;
-      if (text.length * advance * minimum > box.width + 1e-9 ||
-          1.2 * minimum > box.height + 1e-9) {
-        _fail(Msg.frameCoordinateZonesAreTooSmall);
+      if (!_TextMetrics(minimum, false).fits([text], box)) {
+        zoneError = const EcadException(
+          Msg.frameCoordinateZonesAreTooSmall,
+          code: 'invalid_frame_layout',
+        );
+        if (!allowZoneOverflow) throw zoneError!;
       }
       labels.add(
         FrameField(
@@ -1184,6 +1216,7 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
     strokesMm: strokes,
     grid: grid,
     zoneLabelSlots: labels,
+    zoneError: zoneError,
     titleFieldSlots:
         title == null
             ? const []
@@ -1238,42 +1271,79 @@ class FrameLayout {
     : texts = List.unmodifiable(texts);
   final FrameGeometry geometry;
   final List<FrameTextSpec> texts;
+  late final List<PrintedFrameField> fields = List.unmodifiable(
+    texts.map(_printField),
+  );
+  bool sameTextAs(FrameLayout other) {
+    if (texts.length == other.texts.length) {
+      var equal = true;
+      for (var i = 0; i < texts.length; i++) {
+        final a = texts[i], b = other.texts[i];
+        if (!identical(a.slot, b.slot)) {
+          equal = false;
+          break;
+        }
+        if (a.text != b.text &&
+            !sameJson(_printField(a).lines, _printField(b).lines)) {
+          if (texts.length == 1) return false;
+          equal = false;
+          break;
+        }
+      }
+      if (equal) return true;
+    }
+    return sameJson(_lines, other._lines);
+  }
+
+  late final _lines = [
+    for (final (index, field) in fields.indexed)
+      for (final line in field.lines)
+        (texts[index].rectMm.topLeft, texts[index].rectMm.bottomRight, line),
+  ];
 }
 
 final _sheetOrder = Expando<Map<String, int>>();
+
+String boundDocumentField(
+  Map<String, String> fields,
+  String key,
+  String language,
+) {
+  final value = fields[key];
+  if (key == 'issueDate' &&
+      value != null &&
+      RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
+    final date = DateTime.tryParse('${value}T00:00:00Z');
+    if (date != null && date.toIso8601String().startsWith(value)) {
+      return Msg.calendarDate(date.year, date.month, date.day).render(language);
+    }
+  }
+  return value ?? '';
+}
 
 FrameLayout bindFrame(
   FrameGeometry geometry,
   EcadProject project,
   Sheet sheet,
-  FramePageContext pageContext,
-) {
+  FramePageContext pageContext, {
+  Set<String>? onlyBindings,
+}) {
+  if (geometry.zoneError case final error?) throw error;
   pageContext.validate();
   validateDocumentFields(project.documentFields);
   validateDocumentFields(sheet.documentFields);
-  final document = {...project.documentFields, ...sheet.documentFields};
+  late final document = {...project.documentFields, ...sheet.documentFields};
   final scale = sheet.mountingView?.scaleDenominator;
   if (scale != null && !_positive(scale, ProjectLimits.maxCoordinate)) {
     _fail(Msg.invalidMountingScaleForFrameBinding, 'invalid_frame_context');
   }
   final language = project.documentLanguage;
-  final issueDate = document['issueDate'];
-  if (issueDate != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(issueDate)) {
-    final date = DateTime.tryParse('${issueDate}T00:00:00Z');
-    if (date != null && date.toIso8601String().startsWith(issueDate)) {
-      document['issueDate'] = Msg.calendarDate(
-        date.year,
-        date.month,
-        date.day,
-      ).render(language);
-    }
-  }
   final grid = geometry.grid;
-  final order =
+  late final order =
       _sheetOrder[project] ??= {
         for (final (i, s) in project.pages.indexed) s.id: i,
       };
-  final index = order[sheet.id];
+  late final index = order[sheet.id];
   String neighbour(int delta) {
     if (index == null ||
         index + delta < 0 ||
@@ -1282,40 +1352,57 @@ FrameLayout bindFrame(
     return fullPageDesignation(project.pages[index + delta]);
   }
 
-  final bindings = <String, String>{
-    'caption.project': Msg.projectCaption.render(language),
-    'caption.sheet': Msg.sheetCaption.render(language),
-    'project.name': project.name,
-    'project.description': project.description,
-    'project.sheetCount': '${project.pages.length}',
-    'sheet.previous': neighbour(-1),
-    'sheet.next': neighbour(1),
-    'sheet.structure': sheet.structure.prefix,
-    'frame.firstColumn': grid?.column(0) ?? '',
-    'frame.lastColumn': grid == null ? '' : grid.column(grid.columns - 1),
-    'frame.columnCount': grid?.columns.toString() ?? '',
-    'frame.rowCount': grid?.rows.toString() ?? '',
-    'sheet.name': sheet.name,
-    'sheet.number': sheet.number,
-    'sheet.designation': fullPageDesignation(sheet),
-    'sheet.documentCode': sheet.documentCode,
-    'sheet.type':
-        project.profileOf(sheet)?.name ?? sheet.type.title.render(language),
-    'page.number': pageContext.number,
-    'page.index': '${pageContext.documentIndex}',
-    'page.count': '${pageContext.documentCount}',
-    'page.inSheet': '${pageContext.sheetPageIndex}',
-    'page.sheetCount': '${pageContext.sheetPageCount}',
-    'view.scale':
-        scale == null
-            ? ''
-            : '1:${Languages.decimal((scale == scale.roundToDouble() ? scale.toInt() : scale).toString(), project.documentLanguage)}',
+  String binding(String key) => switch (key) {
+    'caption.project' => Msg.projectCaption.render(language),
+    'caption.sheet' => Msg.sheetCaption.render(language),
+    'project.name' => project.name,
+    'project.description' => project.description,
+    'project.sheetCount' => '${project.pages.length}',
+    'sheet.previous' => neighbour(-1),
+    'sheet.next' => neighbour(1),
+    'sheet.structure' => sheet.structure.prefix,
+    'frame.firstColumn' => grid?.column(0) ?? '',
+    'frame.lastColumn' => grid == null ? '' : grid.column(grid.columns - 1),
+    'frame.columnCount' => grid?.columns.toString() ?? '',
+    'frame.rowCount' => grid?.rows.toString() ?? '',
+    'sheet.name' => sheet.name,
+    'sheet.number' => sheet.number,
+    'sheet.designation' => fullPageDesignation(sheet),
+    'sheet.documentCode' => sheet.documentCode,
+    'sheet.type' =>
+      project.profileOf(sheet)?.name ?? sheet.type.title.render(language),
+    'page.number' => pageContext.number,
+    'page.index' => '${pageContext.documentIndex}',
+    'page.count' => '${pageContext.documentCount}',
+    'page.inSheet' => '${pageContext.sheetPageIndex}',
+    'page.sheetCount' => '${pageContext.sheetPageCount}',
+    'view.scale' =>
+      scale == null
+          ? ''
+          : '1:${Languages.decimal((scale == scale.roundToDouble() ? scale.toInt() : scale).toString(), project.documentLanguage)}',
+    _ => boundDocumentField(document, key.substring(9), language),
   };
   final texts = <FrameTextSpec>[];
-  for (final slot in [
-    ...geometry.zoneLabelSlots,
-    ...geometry.titleFieldSlots,
-  ]) {
+  late final inherited = geometry._inherited[project] ??= {};
+  final slots =
+      onlyBindings == null ? geometry.slots : geometry._affected(onlyBindings);
+  for (final slot in slots) {
+    final matches = geometry._matches[slot]!;
+    final shared =
+        matches.isNotEmpty &&
+        matches.every((match) {
+          final key = match[1]!;
+          return key.startsWith('project.') ||
+              key.startsWith('caption.') ||
+              key == 'view.scale' ||
+              (key.startsWith('document.') &&
+                  !sheet.documentFields.containsKey(key.substring(9)));
+        });
+    final cached = shared ? inherited[(slot, scale)] : null;
+    if (cached != null) {
+      texts.add(cached);
+      continue;
+    }
     validateFrameText(slot.text);
     final buffer = StringBuffer();
     var offset = 0;
@@ -1325,18 +1412,15 @@ FrameLayout bindFrame(
       buffer.write(value);
     }
 
-    for (final match in _token.allMatches(slot.text)) {
+    for (final match in matches) {
       append(slot.text.substring(offset, match.start));
-      final key = match[1]!;
-      append(
-        key.startsWith('document.')
-            ? document[key.substring(9)] ?? ''
-            : bindings[key]!,
-      );
+      append(binding(match[1]!));
       offset = match.end;
     }
     append(slot.text.substring(offset));
-    texts.add(FrameTextSpec(slot: slot, text: buffer.toString()));
+    final spec = FrameTextSpec(slot: slot, text: buffer.toString());
+    if (shared) inherited[(slot, scale)] = spec;
+    texts.add(spec);
   }
   return FrameLayout(geometry: geometry, texts: texts);
 }
@@ -1356,6 +1440,23 @@ RectUnits frameContentUnits(Sheet sheet, FrameGeometry geometry) {
 
 void validateProjectFrames(EcadProject project) {
   for (final _ in validateFrameSteps(project)) {}
+}
+
+final _frameText = Expando<int>();
+
+int _fieldSize(Map<String, String> values) =>
+    values.entries.fold<int>(0, (n, e) => n + e.key.length + e.value.length);
+
+void _checkFieldSize(int size) {
+  if (size > FrameLimits.projectText)
+    _fail(Msg.projectFrameTextBudgetExceeded, 'limit_exceeded');
+}
+
+void validateSharedFields(EcadProject project) {
+  final fixed = _frameText[project.drawingKey];
+  if (fixed == null) return validateProjectFrames(project);
+  validateDocumentFields(project.documentFields);
+  _checkFieldSize(fixed + _fieldSize(project.documentFields));
 }
 
 Iterable<void> validateFrameSteps(EcadProject project) sync* {
@@ -1393,12 +1494,8 @@ Iterable<void> validateFrameSteps(EcadProject project) sync* {
 
   void fields(Map<String, String> values) {
     validateDocumentFields(values);
-    size += values.entries.fold<int>(
-      0,
-      (n, e) => n + e.key.length + e.value.length,
-    );
-    if (size > FrameLimits.projectText)
-      _fail(Msg.projectFrameTextBudgetExceeded, 'limit_exceeded');
+    size += _fieldSize(values);
+    _checkFieldSize(size);
   }
 
   choice(project.defaultFrame, projectDefault: true);
@@ -1407,7 +1504,12 @@ Iterable<void> validateFrameSteps(EcadProject project) sync* {
     choice(sheet.frame);
     fields(sheet.documentFields);
     try {
-      layoutFrameGeometry(sheet.paperSizeMm, resolveSheetFrame(project, sheet));
+      // Keep older sheets editable when their smallest zone label no longer fits.
+      layoutFrameGeometry(
+        sheet.paperSizeMm,
+        resolveSheetFrame(project, sheet),
+        allowZoneOverflow: true,
+      );
     } on EcadException catch (error) {
       throw EcadException(
         Msg.sheetError(sheet.id, error.text),
@@ -1416,6 +1518,7 @@ Iterable<void> validateFrameSteps(EcadProject project) sync* {
     }
     yield null;
   }
+  _frameText[project.drawingKey] = size - _fieldSize(project.documentFields);
 }
 
 T _enum<T extends Enum>(Map<String, Object?> m, String key, List<T> values) {

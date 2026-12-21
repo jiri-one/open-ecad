@@ -27,7 +27,7 @@ abstract final class ProjectTemplates {
     final pages = project.pages.toList();
     for (final (i, page) in project.pages.indexed) {
       if (!page.locked) continue;
-      final number = numberOnUnlock(project, page, tree: tree);
+      final number = numberForTemplate(project, page, tree: tree);
       pages[i] = page.copyWith(locked: false, number: number);
       if (number != page.number) project = project.copyWith(pages: pages);
     }

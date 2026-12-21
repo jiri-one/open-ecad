@@ -39,6 +39,8 @@ SOURCE_SUFFIXES = {
 PRODUCT_ASSETS = {
     'assets/brand/open-ecad.svg',
     'assets/fonts/NotoSans-Regular.ttf', 'assets/fonts/NotoSans-SemiBold.ttf',
+    'assets/fonts/EcadSymbols.ttf', 'assets/fonts/EcadMath.ttf',
+    'assets/fonts/EcadSigns.ttf',
     'windows/runner/resources/app_icon.ico', 'web/favicon.png',
 } | {
     f'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_{size}.png'

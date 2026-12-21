@@ -5,6 +5,7 @@ import 'commands.dart';
 import 'engine.dart';
 import 'model.dart';
 import 'resolver.dart';
+import 'schematic_delta.dart';
 import 'sheet_routing.dart';
 
 enum PreviewState { proposed, rejected, unverified }
@@ -152,6 +153,9 @@ class PreviewNets {
   static final _cache = Expando<PreviewNets>();
   factory PreviewNets(EcadProject project) =>
       _cache[project] ??= PreviewNets._(ConnectivityIndex.forEditing(project));
+
+  PreviewNets.forSheet(ProjectResolver resolver, Sheet sheet)
+    : this._(SchematicIndex.previewNetwork(resolver, sheet));
 
   PreviewNets._(this._index) {
     final owners = <ElectricalNode, String>{};
