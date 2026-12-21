@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'batched_sort.dart';
 import 'bom.dart';
-import 'catalog.dart';
 import 'link_index.dart';
 import 'model.dart';
 import 'physical_connections.dart';
@@ -12,8 +12,6 @@ import 'validation.dart';
 import 'wire_numbering.dart';
 import 'wire_properties.dart';
 
-typedef WiringPointId = ({String terminalId, String? sideId});
-
 typedef WiringAddress =
     ({
       WireEndpoint ref,
@@ -21,13 +19,13 @@ typedef WiringAddress =
       String? designation,
       String? label,
       WiringPointId? pointId,
-      String? address,
+      String address,
       ContinuationLink? link,
       int leads,
     });
 
 extension WiringAddressText on WiringAddress {
-  String? get text => address ?? link?.label;
+  String get text => address;
 }
 
 enum MarkingKind { device, strip, terminal, wireEnd, cable }
@@ -86,6 +84,7 @@ final class RouteProperty<T extends Object> {
 final class WiringConnection {
   WiringConnection._(
     this.target,
+    this.order,
     this.netId,
     this.potential,
     this.from,
@@ -102,6 +101,7 @@ final class WiringConnection {
       ]);
 
   final WireNumberTarget target;
+  final int order;
   final String netId;
   final NetPotential? potential;
   final WiringAddress? from, to;
@@ -181,146 +181,6 @@ final class WiringNet {
   });
 }
 
-typedef ContactOccurrence = ({Sheet sheet, Device device, ResolvedPort port});
-
-final class _ContactSide {
-  _ContactSide(this.id, this.label, {this.unassigned = false});
-  final String id, label;
-  final bool unassigned;
-  late final String address;
-  final occurrences = <ContactOccurrence>[];
-}
-
-final class _PhysicalContacts {
-  final byTerminal = <String, Map<String, _ContactSide>>{};
-  final pinOnly = <String, _ContactSide>{};
-  final byRef = <TerminalRef, _ContactSide>{};
-  final designations = <String, String>{};
-  final pinAddresses = <String, String>{};
-
-  void declare(Component c, ComponentTerminal terminal, DeviceKind? kind) {
-    final sides = byTerminal[terminal.id] ??= {};
-    if (kind == null || kind == DeviceKind.terminal) return;
-    final symbol = definitionFor(kind);
-    if (!symbol.isFeedthrough) return;
-    for (final (i, port) in symbol.ports.indexed) {
-      final label =
-          c.terminal?.connectionPoints[port.id] ??
-          (kind == DeviceKind.plugPair
-              ? '${terminal.designation}.${i + 1}'
-              : port.label);
-      sides.putIfAbsent(port.id, () => _ContactSide(port.id, label));
-    }
-  }
-
-  void collect(Component component, ContactOccurrence occurrence) {
-    final port = occurrence.port;
-    final terminal = component.electrical!.terminalById(port.node.terminalId!)!;
-    declare(component, terminal, occurrence.device.kind);
-    if (occurrence.device.symbol is TerminalSymbolSpec) {
-      final id = port.ref.portId;
-      byTerminal[terminal.id]!.putIfAbsent(
-        id,
-        () => _ContactSide(id, port.label),
-      );
-    }
-  }
-
-  void attach(Component component, ContactOccurrence occurrence) {
-    final port = occurrence.port;
-    final terminal = component.electrical!.terminalById(port.node.terminalId!)!;
-    final sides = byTerminal[terminal.id]!;
-    final _ContactSide side;
-    if (occurrence.device.symbol is PortBlockSpec &&
-        (component.terminal != null || sides.keys.any((id) => id.isNotEmpty))) {
-      // A drawing port does not identify a physical side, even when their IDs match.
-      side =
-          pinOnly[terminal.id] ??= _ContactSide(
-            '',
-            component.terminal == null ? terminal.designation : '',
-            unassigned: true,
-          );
-    } else {
-      side =
-          sides[port.ref.portId] ??
-          (sides[''] ??= _ContactSide('', terminal.designation));
-    }
-    side.occurrences.add(occurrence);
-    byRef[port.ref] = side;
-  }
-
-  Iterable<void> assignAddresses(ProjectResolver resolver) sync* {
-    final project = resolver.project;
-    final used = <String>{};
-    String unique(String address) {
-      if (used.add(address)) return address;
-      for (var n = 2; ; n++) {
-        final next = '$address [$n]';
-        if (used.add(next)) return next;
-      }
-    }
-
-    for (final component in project.components) {
-      final model = component.electrical;
-      if (model == null) continue;
-      final functions = {
-        if (component.terminal != null)
-          for (final f in model.functions) f.terminalIds.single: f.id,
-      };
-      for (final terminal in model.terminals) {
-        final id = terminal.id;
-        final base =
-            designations[id] = resolver.fullDesignation(
-              component,
-              functionId: functions[id],
-            );
-        final sides = byTerminal[id] ??= {};
-        if (sides.isEmpty)
-          sides[''] = _ContactSide(
-            '',
-            component.terminal == null ? terminal.designation : '',
-          );
-        final ordered =
-            sides.length == 1
-                ? sides.values
-                : (sides.values.toList()..sort((a, b) => a.id.compareTo(b.id)));
-        for (final side in ordered) {
-          side.address = unique(
-            side.label.isEmpty ? base : '$base:${side.label}',
-          );
-        }
-        yield null;
-      }
-    }
-    final language = project.documentLanguage;
-    final unknown = Msg.reportUnassignedSide.render(language);
-    for (final id in designations.keys) {
-      final side = pinOnly[id];
-      if (side == null) continue;
-      final device = designations[id]!;
-      final base = side.label.isEmpty ? device : '$device:${side.label}';
-      side.address = unique('$base [$unknown]');
-      yield null;
-    }
-    for (final component in project.components) {
-      final connector = Connector.of(component);
-      if (connector == null) {
-        yield null;
-        continue;
-      }
-      for (final pin in connector.pins) {
-        final t = pin.terminal;
-        final label = '${designations[t.id]}:${t.designation}';
-        pinAddresses[t.id] =
-            used.contains(label) && !byTerminal[t.id]!.containsKey('')
-                ? unique('$label [${Msg.reportPin.render(language)}]')
-                : label;
-        yield null;
-      }
-    }
-  }
-}
-
 enum WiringContactState { connected, free, undetermined }
 
 final class WiringContact {
@@ -333,7 +193,7 @@ final class WiringContact {
     this.address,
     this.netId,
     this.potential,
-    List<ContactOccurrence> occurrences,
+    Iterable<ContactOccurrence> occurrences,
     Iterable<WiringEnd> ends,
     this.pinOccurrences,
     this.pinEnds,
@@ -413,7 +273,7 @@ final class WiringReports {
   static final _cache = Expando<WiringReports>();
   final EcadProject _project;
   late final _graph = ConnectivityIndex.build(_project);
-  late final _resolver = _graph.resolver;
+  late final _resolver = ProjectResolver(_project);
   late final _potentials = PotentialIndex(_project);
   late final _numbering = WireNumbering(_project);
   late final _properties = WirePropertyIndex.forPaths(
@@ -422,90 +282,34 @@ final class WiringReports {
   );
   late final _links = LinkIndex(_project);
   late final _checks = ContactChecks(_project);
-  _PhysicalContacts? _physical;
-  final _leads = <String, int>{};
+  late final _physical = _resolver.addresses;
 
-  Iterable<void> _prepareContacts() sync* {
-    if (_physical != null) return;
-    final physical = _PhysicalContacts();
-    for (final component in _project.components) {
-      final model = component.electrical;
-      if (model == null) continue;
-      for (final f in model.functions) {
-        if (f.terminalIds.length != 1) continue;
-        physical.declare(
-          component,
-          model.terminalById(f.terminalIds.single)!,
-          f.symbolKind,
-        );
-      }
-      yield null;
-    }
-    final occurrences = <ContactOccurrence>[];
-    final leads = <String, int>{};
-    for (final sheet in _project.pages) {
-      if (!_project.analyses(sheet)) continue;
-      for (final device in sheet.devices) {
-        if (device.mode != OccurrenceMode.wiring) continue;
-        final component = _resolver.components[device.componentId]!;
-        for (final port in _resolver.ports(device)) {
-          final occurrence = (sheet: sheet, device: device, port: port);
-          physical.collect(component, occurrence);
-          occurrences.add(occurrence);
-        }
-      }
-      for (final wire in _resolver.wires(sheet)) {
-        for (final end in [wire.from, wire.to]) {
-          if (end is CornerRef)
-            leads[end.cornerId] = (leads[end.cornerId] ?? 0) + 1;
-        }
-      }
-      yield null;
-    }
-    for (final occurrence in occurrences) {
-      physical.attach(
-        _resolver.components[occurrence.device.componentId]!,
-        occurrence,
-      );
-      yield null;
-    }
-    yield* physical.assignAddresses(_resolver);
-    _physical = physical;
-    _leads.addAll(leads);
-  }
-
-  String pinAddress(ComponentTerminal terminal) {
-    for (final _ in _prepareContacts()) {}
-    return _physical!.pinAddresses[terminal.id]!;
-  }
+  String pinAddress(ComponentTerminal terminal) =>
+      _physical.terminal(terminal.id);
 
   WiringAddress? _address(WireEndpoint? ref) {
     if (ref == null) return null;
     final node = _graph.portNodes[ref]!;
-    final point = _physical!.byRef[ref];
+    final point = _physical.point(ref);
     return (
       ref: ref,
       node: node,
-      designation: _physical!.designations[node.terminalId],
+      designation:
+          node.terminalId == null ? null : _physical.device(node.terminalId!),
       label: point?.label,
-      pointId:
-          point == null
-              ? null
-              : (
-                terminalId: node.terminalId!,
-                sideId: point.unassigned ? null : point.id,
-              ),
-      address: point?.address,
+      pointId: point?.identity,
+      address: _physical.endpoint(ref)!,
       link: _resolver.links[node.linkId],
-      leads: ref is CornerRef ? _leads[ref.cornerId]! : 0,
+      leads: ref is CornerRef ? _physical.leads(ref.cornerId) : 0,
     );
   }
 
-  WiringConnection _connection(WireNumberTarget target) {
+  WiringConnection _connection(WireNumberTarget target, int order) {
     final path = target.path;
     final netId = _graph.netId(_graph.portNodes[path.steps.first.from])!;
     return WiringConnection._(
       target,
+      order,
       netId,
       _potentials.forNet(netId),
       _address(path.from),
@@ -527,20 +331,28 @@ final class WiringReports {
     if (_connections != null) return;
     yield* _numbering.prepare();
     yield* ConnectivityIndex.prepare(_project);
-    yield* _prepareContacts();
+    yield* _resolver.prepareAddresses();
     yield* _properties.prepare();
     yield* _potentials.prepareConflicts();
     final rows = <WiringConnection>[];
+    final ends = <WiringEnd>[];
     for (final t in _numbering.targets) {
-      rows.add(_connection(t));
+      final row = _connection(t, rows.length);
+      rows.add(row);
+      ends.addAll(row.ends);
       yield null;
     }
     _connections ??= List.unmodifiable(rows);
+    _ends ??= List.unmodifiable(ends);
   }
 
-  late final List<WiringEnd> ends = List.unmodifiable(
-    connections.expand((c) => c.ends),
-  );
+  List<WiringEnd>? _ends;
+  List<WiringEnd> get ends {
+    if (_ends == null) {
+      for (final _ in prepareConnections()) {}
+    }
+    return _ends!;
+  }
 
   late final _bom = buildBom(_project);
 
@@ -572,7 +384,7 @@ final class WiringReports {
           yield MarkingSource._(
             MarkingKind.terminal,
             tier.node.id,
-            tier.key,
+            _resolver.printedTerminalKey(body.component, tier.function.id),
             source: _bom.componentsById[body.id],
             tier: tier,
           );
@@ -661,7 +473,13 @@ final class WiringReports {
     _nets ??= List.unmodifiable(rows);
   }
 
-  late final List<WiringContact> contacts = _buildContacts();
+  List<WiringContact>? _contactsList;
+  List<WiringContact> get contacts {
+    if (_contactsList == null) {
+      for (final _ in prepareContacts()) {}
+    }
+    return _contactsList!;
+  }
 
   bool _installed(Component c) =>
       c.usage == ComponentUsage.installed &&
@@ -674,8 +492,18 @@ final class WiringReports {
     Map<WireEndpoint, List<WiringEnd>> byRef,
   ) sync* {
     final node = ElectricalNode.terminal(component.id, terminal.id);
-    final physical = _physical!;
-    final pin = physical.pinOnly[terminal.id];
+    final pin = _physical.unassigned(terminal.id);
+    List<WiringEnd> endsFor(Iterable<ContactOccurrence> occurrences) {
+      final result = [for (final o in occurrences) ...?byRef[o.port.ref]];
+      if (result.length > 1) {
+        result.sort((a, b) {
+          final order = a.connection.order.compareTo(b.connection.order);
+          return order != 0 ? order : a.key.compareTo(b.key);
+        });
+      }
+      return result;
+    }
+
     final pinOccurrences =
         pin == null
             ? const <ContactOccurrence>[]
@@ -683,35 +511,32 @@ final class WiringReports {
     final pinEnds =
         pin == null
             ? const <WiringEnd>[]
-            : List<WiringEnd>.unmodifiable([
-              for (final occurrence in pinOccurrences)
-                ...?byRef[occurrence.port.ref],
-            ]);
-    for (final side in physical.byTerminal[terminal.id]!.values) {
+            : List<WiringEnd>.unmodifiable(endsFor(pinOccurrences));
+    for (final side in _physical.sides(terminal.id)) {
       yield WiringContact._(
         component,
-        physical.designations[terminal.id]!,
+        _physical.device(terminal.id),
         terminal,
-        side.id,
+        side.identity.sideId!,
         side.label,
         side.address,
         _graph.netId(node),
         _potentials.atTerminal(terminal.id),
         side.occurrences,
-        [
-          for (final occurrence in side.occurrences)
-            ...?byRef[occurrence.port.ref],
-        ],
+        endsFor(side.occurrences),
         pinOccurrences,
         pinEnds,
       );
     }
   }
 
-  List<WiringContact> _buildContacts() {
+  Iterable<void> prepareContacts() sync* {
+    if (_contactsList != null) return;
+    yield* prepareConnections();
     final byRef = <WireEndpoint, List<WiringEnd>>{};
     for (final end in ends) {
       (byRef[end.point.ref] ??= []).add(end);
+      yield null;
     }
     final rows = <WiringContact>[];
     for (final component in _project.components) {
@@ -719,9 +544,10 @@ final class WiringReports {
       if (model == null || !_installed(component)) continue;
       for (final terminal in model.terminals) {
         rows.addAll(_contactsFor(component, terminal, byRef));
+        yield null;
       }
     }
-    rows.sort((a, b) {
+    yield* sortInSteps(rows, (a, b) {
       final device = naturalCompare(a.designation, b.designation);
       if (device != 0) return device;
       final label = naturalCompare(a.label, b.label);
@@ -729,21 +555,26 @@ final class WiringReports {
       final terminal = a.terminalId.compareTo(b.terminalId);
       return terminal != 0 ? terminal : a.portId.compareTo(b.portId);
     });
-    return List.unmodifiable(rows);
-  }
 
-  late final _contactsByTerminal = _indexContacts();
-
-  Map<String, List<WiringContact>> _indexContacts() {
     final result = <String, List<WiringContact>>{};
-    for (final contact in contacts) {
+    for (final contact in rows) {
       (result[contact.terminalId] ??= []).add(contact);
+      yield null;
     }
-    return result;
+    _contactsByTerminal ??= result;
+    _contactsList ??= List.unmodifiable(rows);
   }
 
-  List<WiringContact> _contacts(String id) =>
-      List.unmodifiable(_contactsByTerminal[id] ?? const <WiringContact>[]);
+  Map<String, List<WiringContact>>? _contactsByTerminal;
+
+  List<WiringContact> _contacts(String id) {
+    if (_contactsByTerminal == null) {
+      for (final _ in prepareContacts()) {}
+    }
+    return List.unmodifiable(
+      _contactsByTerminal![id] ?? const <WiringContact>[],
+    );
+  }
 
   late final List<TerminalStripLayout> strips =
       TerminalStripIndex(_project).layouts;
@@ -777,10 +608,7 @@ final class WiringReports {
             position: i + 1,
             body: body,
             tier: tier,
-            designation: _resolver.fullDesignation(
-              body.component,
-              functionId: tier.function.id,
-            ),
+            designation: _physical.terminal(id),
             contacts: _contacts(id),
             bridges: List<WiringBridge>.unmodifiable(bridges[id] ?? const []),
             potential: potential,

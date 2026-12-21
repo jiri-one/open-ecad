@@ -14,6 +14,8 @@ import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/project_persistence.dart';
+import 'package:open_ecad/services/report_batch_native.dart'
+    if (dart.library.js_interop) 'package:open_ecad/services/report_batch_browser.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/widgets/sheet_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -365,6 +367,66 @@ void main() {
       },
       timeout: const Timeout(Duration(seconds: 120)),
     );
+  }
+
+  for (final kind in [
+    BomReportKind.connectionPoints,
+    BomReportKind.mountingMaterials,
+  ]) {
+    test('a 300-sheet ${kind.name} report yields between batches', () async {
+      final p = _supply();
+      final project = p.copyWith(
+        components: [
+          ...p.components,
+          Component(
+            id: 'material',
+            kind: ComponentKind.material,
+            description: 'Installed part',
+            quantity: const Quantity.pieces(1),
+          ),
+        ],
+        pages: [
+          ...p.pages.take(300),
+          p.pages.last.copyWith(report: BomTableSpec(kind: kind)),
+        ],
+      );
+      final editor = EditorDocument();
+      addTearDown(editor.dispose);
+      await _responsive(kind.name, () async {
+        final ready = Completer<void>();
+        expect(editor.read(project, ready.complete), isNull);
+        await ready.future;
+      });
+      final data =
+          editor.read(project, () => fail('cached'))!.reports['report']!.data;
+      if (kind == BomReportKind.connectionPoints) {
+        expect(data.rows, hasLength(2400));
+        expect(data.rows.first.cells.first, '-XP1:1');
+        expect(data.rows.last.cells.first, '-XP2400:1');
+      } else {
+        expect(data.rows.single.cells.first, 'Installed part');
+      }
+      if (const bool.fromEnvironment('ECAD_REPORT_TIMINGS')) {
+        final copy = project.copyWith(revision: project.revision + 1);
+        for (final _ in prepareProjectValidation(copy)) {}
+        final steps = prepareWiringTable(copy, kind).iterator;
+        final clock = Stopwatch()..start();
+        var last = 0, longest = 0;
+        while (true) {
+          final start = clock.elapsedMicroseconds;
+          final more = steps.moveNext();
+          final now = clock.elapsedMicroseconds;
+          if (now - start > longest) longest = now - start;
+          if (!more) break;
+          if (now - last >= 5000) {
+            await nextReportBatch();
+            last = clock.elapsedMicroseconds;
+          }
+        }
+        debugPrint('${kind.name} longest table step ${longest / 1000}ms');
+        expect(longest, lessThan(100000));
+      }
+    }, timeout: const Timeout(Duration(seconds: 120)));
   }
 
   test('changing a 300-sheet report cancels a running table job', () async {

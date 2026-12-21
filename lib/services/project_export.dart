@@ -449,6 +449,21 @@ class _PageRenderer {
     flush();
   }
 
+  String _portLabelsSvg(SchematicLayout layout, Device device) {
+    final labels = layout.ports[device.id]!;
+    final buffer = StringBuffer();
+    for (final label in labels) {
+      final r = label.bounds;
+      final lines = label.text.split('\n');
+      for (var i = 0; i < lines.length; i++) {
+        buffer.writeln(
+          '<text x="${_n(r.left)}" y="${_n(label.baselines[i])}" font-size="9" fill="$_symbol">${_xml(lines[i])}</text>',
+        );
+      }
+    }
+    return buffer.toString();
+  }
+
   String _deviceSvg(
     ProjectResolver resolver,
     Device device,
@@ -477,6 +492,7 @@ class _PageRenderer {
             '${terminal.arms.map((a) => '<line x1="${_n(a.start.x)}" y1="${_n(a.start.y)}" x2="${_n(a.end.x)}" y2="${_n(a.end.y)}"/>').join()}'
             '<circle cx="${_n(terminal.center.x)}" cy="${_n(terminal.center.y)}" r="${_n(terminal.radius)}" fill="#ffffff"/>'
             '</g>$texts'
+            '${_portLabelsSvg(layout, device)}'
             '${_deviceReferencesSvg(layout, device)}';
       case BuiltinSymbolSpec():
         buffer.write(
@@ -491,22 +507,13 @@ class _PageRenderer {
         );
     }
     buffer.writeln('</g>');
-    final labels = layout.ports[device.id]!;
     for (final p
         in resolver.ports(device).map((port) => port.geometry.point).toSet()) {
       buffer.writeln(
         '<circle cx="${_n(p.x)}" cy="${_n(p.y)}" r="2.4" fill="#ffffff" stroke="$_symbol" stroke-width="${_width(1)}"/>',
       );
     }
-    for (final label in labels) {
-      final r = label.bounds;
-      final lines = label.text.split('\n');
-      for (var i = 0; i < lines.length; i++) {
-        buffer.writeln(
-          '<text x="${_n(r.left)}" y="${_n(label.baselines[i])}" font-size="9" fill="$_symbol">${_xml(lines[i])}</text>',
-        );
-      }
-    }
+    buffer.write(_portLabelsSvg(layout, device));
     for (final line in layout.captionLines[device.id]!) {
       buffer.writeln(
         '<text x="${_n(line.bounds.left)}" y="${_n(line.baseline)}" font-size="${_n(line.size)}"${line.bold ? ' font-weight="600"' : ' fill="$_muted"'}>${_xml(line.text)}</text>',

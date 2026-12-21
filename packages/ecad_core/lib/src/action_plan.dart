@@ -427,19 +427,9 @@ class _CommandBuilder {
     final names = <({String value, bool corner})>{};
     for (final member in index.net(node)) {
       if (member.linkId case final id?) {
-        names.add((
-          value: resolver.project.continuationLinkById(id)!.label,
-          corner: false,
-        ));
-      } else if (member.componentId case final id?) {
-        final component = resolver.components[id]!;
-        final terminal =
-            component.electrical!.terminalById(member.terminalId!)!;
-        names.add((
-          value:
-              '${resolver.fullDesignation(component)}:${terminal.designation}',
-          corner: false,
-        ));
+        names.add((value: resolver.addresses.continuation(id)!, corner: false));
+      } else if (member.terminalId case final id?) {
+        names.add((value: resolver.addresses.terminal(id), corner: false));
       } else {
         names.add((value: member.cornerId!, corner: true));
       }

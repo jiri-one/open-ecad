@@ -3,6 +3,8 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
+import 'batched_sort.dart';
+import 'bom.dart' show naturalCompare;
 import 'catalog.dart';
 import 'continuations.dart';
 import 'autoconnect.dart';
@@ -10,6 +12,8 @@ import 'model.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
 import 'wire_properties.dart';
+
+part 'connection_addresses.dart';
 
 class ElectricalNode {
   const ElectricalNode.terminal(String componentId, String terminalId)
@@ -50,17 +54,21 @@ Iterable<String> boundTerminals(Device device) => switch (device.symbol) {
 };
 
 class ResolvedPort {
-  const ResolvedPort({
+  ResolvedPort._(
+    this._resolver, {
     required this.ref,
     required this.node,
-    required this.label,
+    required this.rawLabel,
     required this.signal,
     required this.geometry,
     required this.connectable,
   });
   final TerminalRef ref;
   final ElectricalNode node;
-  final String label;
+  final ProjectResolver _resolver;
+  final String rawLabel;
+  String get label => _resolver.addresses.point(ref)?.label ?? rawLabel;
+  String get address => _resolver.addresses.endpoint(ref) ?? rawLabel;
   final String signal;
   final WireTerminal geometry;
   final bool connectable;
@@ -156,6 +164,18 @@ class ProjectResolver {
               referenceKey(component.designation ?? '')
           : '${_strips[component.terminal!.stripId]?.reference.key}:${referenceKey(component.terminal!.number)}';
 
+  String printedTerminalKey(Component component, String functionId) {
+    final t =
+        component.electrical
+            ?.functionById(functionId)
+            ?.terminalIds
+            .singleOrNull;
+    if (t == null) return terminalKey(component, functionId);
+    final full = addresses.terminal(t);
+    final prefix = '${terminalStripLabel(component)}:';
+    return full.startsWith(prefix) ? full.substring(prefix.length) : full;
+  }
+
   String terminalStripLabel(Component component) =>
       _strips[component.terminal?.stripId]?.reference.full ??
       fullDesignation(component);
@@ -209,10 +229,11 @@ class ProjectResolver {
             : component?.electrical?.terminalById(terminalId);
     final geometry = WireRouter.terminal(device, portId);
     if (terminal == null || geometry == null) return null;
-    return ResolvedPort(
+    return ResolvedPort._(
+      this,
       ref: TerminalRef(deviceId: device.id, portId: portId),
       node: ElectricalNode.terminal(device.componentId, terminal.id),
-      label:
+      rawLabel:
           component!.terminal?.connectionPoints[portId] ?? terminal.designation,
       signal: terminal.signal,
       geometry: geometry,
@@ -228,7 +249,6 @@ class ProjectResolver {
   List<({ResolvedPort port, String text, PinLabel options})> pinLabels(
     Device device,
   ) {
-    if (device.symbol is TerminalSymbolSpec) return const [];
     final groups = <Vec2, List<ResolvedPort>>{};
     for (final port in ports(device)) {
       (groups[port.geometry.point] ??= []).add(port);
@@ -267,41 +287,19 @@ class ProjectResolver {
         for (final link in project.continuationLinks) link.id: link,
       });
 
-  static String _portKey(String label) =>
-      label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
-
-  // An unplaced component still owns its printed port addresses.
-  Set<String> _fullPortOwners(String text) {
-    if (!text.contains(':')) return const {};
-    final printed = referenceKey(text);
-    final target = _portKey(text);
-    final exact = <String>{};
-    final aliases = <String>{};
-    for (final component in components.values) {
-      final names =
-          component.terminal == null
-              ? [fullDesignation(component)]
-              : [
-                for (final f in component.electrical!.functions)
-                  fullDesignation(component, functionId: f.id),
-              ];
-      final labels =
-          component.terminal?.connectionPoints.values ??
-          component.electrical?.terminals.map((t) => t.designation);
-      if (labels == null) continue;
-      for (final name in names) {
-        if (name.isEmpty || !target.startsWith(_portKey('$name:'))) continue;
-        for (final label in labels) {
-          final address = '$name:$label';
-          if (referenceKey(address) == printed) {
-            exact.add(component.id);
-          } else if (_portKey(address) == target) {
-            aliases.add(component.id);
-          }
-        }
-      }
+  static final _addresses = Expando<ConnectionAddresses>();
+  ConnectionAddresses get addresses {
+    if (_addresses[project] == null) {
+      for (final _ in prepareAddresses()) {}
     }
-    return exact.isEmpty ? aliases : exact;
+    return _addresses[project]!;
+  }
+
+  Iterable<void> prepareAddresses() sync* {
+    if (_addresses[project] != null) return;
+    final value = ConnectionAddresses._(this);
+    yield* value._build();
+    _addresses[project] ??= value;
   }
 
   WireEndpoint endpointByDesignation(
@@ -309,44 +307,9 @@ class ProjectResolver {
     String text, {
     bool forNet = false,
   }) {
-    final target = _portKey(text);
-    final owners = forNet ? _fullPortOwners(text) : const <String>{};
-    final matches = <WireEndpoint>{};
-    for (final sheet
-        in sheetId == null ? project.pages : [requireSheet(sheetId)]) {
-      if (forNet && !project.analyses(sheet)) continue;
-      for (final device in sheet.devices) {
-        if (device.mode != OccurrenceMode.wiring) continue;
-        if (owners.isNotEmpty && !owners.contains(device.componentId)) continue;
-        final component = components[device.componentId]!;
-        final names = {
-          fullDesignation(component, functionId: device.functionId),
-          if (owners.isEmpty)
-            relativeDesignation(
-              component,
-              sheet.structure,
-              functionId: device.functionId,
-            ),
-        };
-        for (final port in ports(device)) {
-          if (names.any(
-            (name) =>
-                _portKey('$name:${port.label}') == target ||
-                (owners.isEmpty &&
-                    _portKey('$name:${port.ref.portId}') == target),
-          )) {
-            matches.add(port.ref);
-          }
-        }
-      }
-      for (final marker in sheet.continuations) {
-        if (_portKey(links[marker.linkId]!.label) == target) {
-          matches.add(ContinuationRef(markerId: marker.id));
-        }
-      }
-    }
-    if (matches.isEmpty ||
-        (owners.isNotEmpty && !matches.any((m) => m is TerminalRef))) {
+    if (sheetId != null) requireSheet(sheetId);
+    final matches = addresses._matching(text, sheetId, forNet);
+    if (matches.isEmpty) {
       throw EcadException(Msg.portNotOnSheet(text), code: 'invalid_port');
     }
     if (matches.length == 1) return matches.single;

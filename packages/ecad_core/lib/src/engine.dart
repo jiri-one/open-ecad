@@ -151,6 +151,12 @@ class ProjectEngine {
                     layout.placements.any((p) => placementChanged(p, views)))
               layout.id,
       };
+      bool pinsChanged(Device device) {
+        final a = before.pinLabels(device), b = after.pinLabels(device);
+        return a.length != b.length ||
+            a.indexed.any((e) => e.$2.text != b[e.$1].text);
+      }
+
       bool deviceTextChanged(Device device) {
         final id = device.componentId;
         final old = before.components[id], next = after.components[id];
@@ -158,19 +164,15 @@ class ProjectEngine {
         if (device.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
           return old.terminal == null ||
               next.terminal == null ||
-              before.terminalKey(old, device.functionId) !=
-                  after.terminalKey(next, device.functionId) ||
+              before.printedTerminalKey(old, device.functionId) !=
+                  after.printedTerminalKey(next, device.functionId) ||
+              pinsChanged(device) ||
               !hideStripLabel &&
                   before.terminalStripLabel(old) !=
                       after.terminalStripLabel(next);
         }
         final article = before.articles[old.articleId];
         final replacement = after.articles[next.articleId];
-        if (identical(old, next) &&
-            identical(article, replacement) &&
-            (old.terminal == null ||
-                identical(_project.terminalStrips, candidate.terminalStrips)))
-          return false;
         final language = _project.documentLanguage;
         if (before.fullDesignation(old, functionId: device.functionId) !=
                 after.fullDesignation(next, functionId: device.functionId) ||
@@ -179,9 +181,7 @@ class ProjectEngine {
                 deviceSubtitle(device, next, replacement, language) ||
             before.embeddedAddress(device) != after.embeddedAddress(device))
           return true;
-        final a = before.pinLabels(device), b = after.pinLabels(device);
-        return a.length != b.length ||
-            a.indexed.any((e) => e.$2.text != b[e.$1].text);
+        return pinsChanged(device);
       }
 
       for (final page in _project.pages) {

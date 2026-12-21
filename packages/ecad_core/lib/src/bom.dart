@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'article_relations.dart';
+import 'batched_sort.dart';
 import 'catalog.dart';
 import 'model.dart';
 import 'potentials.dart';
@@ -143,13 +144,24 @@ class BomProjection {
 
   List<ArticleRequirement> _breakdown(Iterable<Component> components) =>
       List.unmodifiable(
-        ArticleRelations(_project).requirements(components)..sort((a, b) {
-          final order = _compareArticles(a.article, b.article);
-          if (order != 0) return order;
-          final id = a.article.id.compareTo(b.article.id);
-          return id != 0 ? id : a.role.index.compareTo(b.role.index);
-        }),
+        ArticleRelations(_project).requirements(components)
+          ..sort(_compareRequirements),
       );
+}
+
+int _compareRequirements(ArticleRequirement a, ArticleRequirement b) {
+  final order = _compareArticles(a.article, b.article);
+  if (order != 0) return order;
+  final id = a.article.id.compareTo(b.article.id);
+  return id != 0 ? id : a.role.index.compareTo(b.role.index);
+}
+
+int _compareComponents(ProjectResolver resolver, Component a, Component b) {
+  final order = naturalCompare(
+    resolver.fullDesignation(a),
+    resolver.fullDesignation(b),
+  );
+  return order != 0 ? order : a.id.compareTo(b.id);
 }
 
 class _Total {
@@ -301,13 +313,7 @@ BomProjection _buildBom(EcadProject project) {
       ),
     );
   }
-  rows.sort((a, b) {
-    final order = naturalCompare(
-      resolver.fullDesignation(a.component),
-      resolver.fullDesignation(b.component),
-    );
-    return order != 0 ? order : a.component.id.compareTo(b.component.id);
-  });
+  rows.sort((a, b) => _compareComponents(resolver, a.component, b.component));
   return BomProjection._(
     project,
     articles: _groupArticles(resolver, project.components),

@@ -2,6 +2,7 @@
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'address_scene.dart';
 import 'support.dart';
 
 enum _Pair { symbol, block, matchingId, unplaced }
@@ -282,17 +283,39 @@ Object? _potentialId(NetPotential? p) =>
 Map<Object, Object?> _identities(EcadProject p) {
   final reports = WiringReports(p);
   final facts = <Object, Object?>{};
-  final addresses = <String, WiringPointId>{};
+  final resolver = ProjectResolver(p);
+  final tools = ProjectReadTools(p);
+  final addresses = <String, Object>{};
   final contacts = {for (final c in reports.contacts) c.pointId: c};
   expect(contacts, hasLength(reports.contacts.length));
-  void register(String text, WiringPointId point) {
+  void register(String text, Object point) {
     expect(addresses.putIfAbsent(text, () => point), point, reason: text);
     expect(facts.putIfAbsent(('address', point), () => text), text);
   }
 
-  Map<String, List<String>> cells(BomReportKind kind) => {
-    for (final row in buildWiringTable(p, kind).rows) row.sourceKey: row.cells,
-  };
+  final tables = <BomReportKind, Map<String, List<String>>>{};
+  for (final kind in BomReportKind.wiringReports) {
+    final table = buildWiringTable(p, kind);
+    final rows = table.rows;
+    final serialized = [for (final row in rows) row.toJson()];
+    facts[('rows', kind)] = serialized;
+    final read = tools.call('list_report_rows', {'kind': kind.name});
+    expect(read['items'], serialized, reason: kind.name);
+    final csv = reportCsv(table.columns, rows);
+    facts[('csv', kind)] = csv;
+    final parsed = RegExp(r'"((?:[^"]|"")*)"(?=,|\r\n)')
+        .allMatches(csv)
+        .map(
+          (m) => m[1]!
+              .replaceAll('""', '"')
+              .replaceFirst(RegExp(r"^'(?=[=+@\-\t\r\n])"), ''),
+        );
+    expect(parsed, [...table.columns, for (final row in rows) ...row.cells]);
+    tables[kind] = {for (final row in rows) row.sourceKey: row.cells};
+    expect(tables[kind], hasLength(rows.length));
+  }
+  Map<String, List<String>> cells(BomReportKind kind) => tables[kind]!;
+  final labels = cells(BomReportKind.labels);
   final points = cells(BomReportKind.connectionPoints);
   final wires = cells(BomReportKind.wiring);
   final nets = cells(BomReportKind.potentials);
@@ -304,10 +327,47 @@ Map<Object, Object?> _identities(EcadProject p) {
     for (final end in wire.ends) {
       final point = end.point;
       ends.add(point.pointId ?? point.node.id);
+      final printed = row[end.side == WireSide.from ? 0 : 1];
+      expect(printed, point.text);
+      final identity = point.pointId ?? point.link?.id ?? point.ref;
+      register(printed, identity);
+      final label = labels['label:wireEnd:${end.key}:${wire.id}']!;
+      expect(label[1], end.opposite.text);
+      expect(label[2], printed);
+      final sheet = end.section.sheet;
+      expect(
+        resolver.addresses.occurrences(printed),
+        contains((sheet, point.ref)),
+      );
+      final found = resolver.endpointByDesignation(
+        sheet.id,
+        printed,
+        forNet: true,
+      );
+      expect(
+        resolver.addresses.point(found)?.identity ??
+            resolver.nodeFor(sheet, found)?.linkId ??
+            found,
+        identity,
+      );
+      expect(
+        tools.call('get_net', {'designation': printed})['items'],
+        tools.call('get_net', {'endpoint': point.ref.toJson()})['items'],
+      );
       if (point.pointId case final id?) {
-        final printed = row[end.side == WireSide.from ? 0 : 1];
-        expect(printed, point.text);
-        register(printed, id);
+        final matches =
+            PropertySearch(
+              printed,
+            ).preview(resolver, p.documentLanguage).matches;
+        expect(matches.map((m) => m.property.endpoint), contains(point.ref));
+        final ref = point.ref as TerminalRef;
+        final device = sheet.deviceById(ref.deviceId)!;
+        final port = resolver.port(device, ref.portId)!;
+        expect(port.address, printed);
+        expect(
+          resolver.pinLabels(device).map((l) => l.text),
+          contains(contains(port.label)),
+        );
         (endIds[id] ??= {}).add((
           wire.id,
           end.opposite.pointId ?? end.opposite.node.id,
@@ -336,8 +396,7 @@ Map<Object, Object?> _identities(EcadProject p) {
           end.connection.id,
           end.opposite.pointId ?? end.opposite.node.id,
         ));
-        if (end.opposite.pointId != null)
-          expect(row[2], contains(end.opposite.text!));
+        expect(row[2], contains(end.opposite.text));
       }
       if (ids.isNotEmpty) connected.add(target);
       expect(ids, endIds[target] ?? const <(String, Object)>{});
@@ -355,6 +414,9 @@ Map<Object, Object?> _identities(EcadProject p) {
       ('pin', pin.pin.terminal.id, pin.contacts, pin.potential),
   ]) {
     final row = terminals['${tier.$1}:${tier.$2}']!;
+    final single = tier.$3.where((c) => c.portId.isEmpty).singleOrNull;
+    register(row.first, single?.pointId ?? ('terminal', tier.$2));
+    if (single != null) expect(row.first, single.address);
     final ids = {for (final c in tier.$3) c.pointId};
     expect(
       ids,
@@ -364,8 +426,7 @@ Map<Object, Object?> _identities(EcadProject p) {
       expect(c, same(contacts[c.pointId]));
       expect(_potentialId(c.potential), _potentialId(tier.$4));
       for (final end in [...c.ends, ...c.pinEnds]) {
-        if (end.opposite.text != null)
-          expect(row[3], contains(end.opposite.text!));
+        expect(row[3], contains(end.opposite.text));
       }
     }
     facts[(tier.$1, tier.$2)] = [_potentialId(tier.$4), ids];
@@ -387,7 +448,7 @@ Map<Object, Object?> _identities(EcadProject p) {
     }
     final printed = {
       for (final a in row[3].split(', '))
-        if (addresses[a] case final id?) id,
+        if (addresses[a] case final WiringPointId id) id,
     };
     expect(printed, ids);
     facts[('net', n.netId)] = [_potentialId(n.potential), ids];
@@ -416,97 +477,82 @@ void _everyOrder(EcadProject project) {
   }
 }
 
-Device _blockView(Device original, {String? id}) => original.copyWith(
-  id: id,
-  symbol: PortBlockSpec(
-    width: 80,
-    height: 40,
-    ports: [
-      BlockPort(
-        id: 'block_port',
-        terminalId:
-            terminalIdFor(original, geometryFor(original).ports.first.id)!,
-        side: PortSide.left,
-        fraction: .5,
-      ),
-    ],
-  ),
-);
-
-Sheet _feed(
-  String id,
-  String number,
-  Device device,
-  String port, {
-  required String link,
-}) => Sheet(
-  id: id,
-  number: number,
-  name: id,
-  devices: [device],
-  continuations: [
-    ContinuationMarker(
-      id: 'marker_$id',
-      linkId: link,
-      glyph: ContinuationGlyph.potential,
-      position: const Vec2(120, 300),
-    ),
-  ],
-  wires: [
-    Wire(
-      id: 'lead_$id',
-      from: ContinuationRef(markerId: 'marker_$id'),
-      to: TerminalRef(deviceId: device.id, portId: port),
-    ),
-  ],
-);
-
 List<List<String>> _cells(EcadProject project, BomReportKind kind) =>
     buildWiringTable(project, kind).rows.map((row) => row.cells).toList();
 
 void main() {
+  for (final language in ['cs', 'en']) {
+    for (final variant in AddressCase.values) {
+      test(
+        'printed addresses, cells and reverse lookup in $language, ${variant.name}',
+        () {
+          final project = addressScene(variant, language);
+          requireValidProject(project);
+          _everyOrder(project);
+          final contacts = _cells(project, BomReportKind.connectionPoints);
+          final pins = _cells(project, BomReportKind.terminals);
+          switch (variant) {
+            case AddressCase.block:
+              const ref = TerminalRef(deviceId: 'first', portId: 'in');
+              final resolver = ProjectResolver(project);
+              expect(resolver.endpointByDesignation(null, '-XP:1.1'), ref);
+              expect(
+                resolver.endpointByDesignation(null, '-XP:1.1', forNet: true),
+                ref,
+              );
+              expect(
+                resolver
+                    .pinLabels(project.pages.first.devices.single)
+                    .map((p) => p.text),
+                containsAll(['1.1', '1.2']),
+              );
+            case AddressCase.suffix:
+              final literal = '-XP:1.1 [${Msg.reportPin.render(language)}]';
+              expect(pins.map((r) => r.first).toSet(), hasLength(3));
+              expect(pins.singleWhere((r) => r[5] == '12 V').first, literal);
+              expect(
+                pins.singleWhere((r) => r[5] == '5 V').first,
+                '$literal [2]',
+              );
+            case AddressCase.single:
+              final byPin = {for (final row in pins) row[5]: row.first};
+              expect(byPin, {for (final row in contacts) row[3]: row.first});
+              expect(byPin.values.toSet(), {'-XP:1:1', '-XP:1:1 [2]'});
+              expect(
+                _cells(
+                  project.copyWith(
+                    components: project.components.reversed.toList(),
+                  ),
+                  BomReportKind.terminals,
+                ),
+                pins,
+              );
+            case AddressCase.scope:
+              final labels = _cells(project, BomReportKind.labels);
+              expect(
+                {
+                  for (final row in labels)
+                    if (row[2].startsWith('-X')) row[2]: row[1],
+                },
+                {'-XA:1': '24 V [A]', '-XB:1': '24 V [B]'},
+              );
+            case AddressCase.repeated:
+              expect(contacts.map((c) => c[4]), everyElement('1, 10, 20'));
+              expect(pins.single[3], contains('24 V, Service'));
+              final engine = ProjectEngine(project)..execute([
+                ReorderSheets(['symbol_sheet', 'locked', 'normal']),
+              ]);
+              expect(_identities(engine.project), _identities(project));
+          }
+        },
+      );
+    }
+  }
+
   test(
     'a connector pin and a side with the same designation remain distinct',
     () {
-      final first = createBuiltinComponent(
-        componentId: 'connector',
-        deviceId: 'first',
-        kind: DeviceKind.plugPair,
-        designation: '-XP',
-        position: const Vec2(480, 300),
-      );
-      final second = createBuiltinComponent(
-        componentId: 'connector',
-        deviceId: 'second',
-        kind: DeviceKind.plugPair,
-        designation: '-XP',
-        position: const Vec2(480, 300),
-      );
-      final connector = Connector.of(first.component)!;
-      final component =
-          connector
-              .insertPin(second.component.electrical!, designation: '1.1')
-              .component;
-      final project = EcadProject(
-        id: 'connector_example',
-        name: 'Connector example',
-        documentLanguage: 'en',
-        components: [component],
-        continuationLinks: const [
-          ContinuationLink(id: 'supply24', label: '24 V'),
-          ContinuationLink(id: 'supply5', label: '5 V'),
-        ],
-        pages: [
-          _feed('one', '1', first.device, 'in', link: 'supply24'),
-          _feed(
-            'two',
-            '2',
-            _blockView(second.device),
-            'block_port',
-            link: 'supply5',
-          ),
-        ],
-      );
+      final project = addressScene(AddressCase.block, 'en');
       requireValidProject(project);
       final points = _cells(project, BomReportKind.connectionPoints);
       final wiring = _cells(project, BomReportKind.wiring);
@@ -541,10 +587,10 @@ void main() {
         name: 'Symbol',
         devices: [clamp],
       );
-      final block = _feed(
+      final block = suppliedSheet(
         'block',
         '2',
-        _blockView(clamp, id: 'block_view'),
+        blockOccurrence(clamp, id: 'block_view'),
         'block_port',
         link: 'supply',
       );
@@ -594,10 +640,10 @@ void main() {
         components: [clamp.component],
         continuationLinks: const [ContinuationLink(id: 'supply', label: 'N')],
         pages: [
-          _feed(
+          suppliedSheet(
             'block',
             '1',
-            _blockView(clamp.device),
+            blockOccurrence(clamp.device),
             'block_port',
             link: 'supply',
           ),
@@ -687,10 +733,10 @@ void main() {
           () {
             final p = _model(view, bridge, false, paired);
             final upper = p.pages.first.deviceById('upper')!;
-            final other = _feed(
+            final other = suppliedSheet(
               'block',
               '3',
-              _blockView(upper, id: 'upperBlock'),
+              blockOccurrence(upper, id: 'upperBlock'),
               'block_port',
               link: bridge ? 'supply' : 'low',
             );
@@ -702,6 +748,7 @@ void main() {
               pages: [...p.pages, other],
             );
             _everyOrder(project);
+            _everyOrder(project.copyWith(documentLanguage: 'cs'));
             final reports = WiringReports(project);
             final levels =
                 reports.terminals
@@ -731,6 +778,7 @@ void main() {
                 ],
               );
               _everyOrder(duplicateName);
+              _everyOrder(duplicateName.copyWith(documentLanguage: 'cs'));
               final sources = WiringReports(duplicateName).nets
                   .where((n) => n.potential != null)
                   .map((n) => n.potential!.source.linkId);

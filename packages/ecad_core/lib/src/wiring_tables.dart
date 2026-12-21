@@ -46,6 +46,12 @@ Iterable<WiringTable?> prepareWiringTable(
       yield null;
     }
   }
+  if (kind == BomReportKind.connectionPoints ||
+      kind == BomReportKind.terminals) {
+    for (final _ in builder.reports.prepareContacts()) {
+      yield null;
+    }
+  }
   if (kind == BomReportKind.potentials) {
     for (final _ in builder.reports.prepareNets()) {
       yield null;
@@ -69,8 +75,6 @@ enum _WiringValue {
   automatic(Msg.reportAutomatic),
   drawn(Msg.reportDrawn),
   mixed(Msg.reportMixed),
-  junction(Msg.reportJunction),
-  openEnd(Msg.reportOpenEnd),
   incompatible(Msg.reportContactConflict),
   loop(Msg.reportLoop),
   conflict(Msg.reportConflict),
@@ -90,7 +94,6 @@ final class _WiringTableBuilder {
   final EcadProject project;
   late final resolver = ProjectResolver(project);
   late final reports = WiringReports(project);
-  late final bom = buildBom(project);
   String get language => project.documentLanguage;
 
   String _text(CoreText value) => value.render(language);
@@ -203,24 +206,17 @@ final class _WiringTableBuilder {
           ].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
 
   String _sheets(Iterable<Sheet> sheets) =>
-      sheets.toSet().map(fullPageDesignation).join(', ');
-  String _address(WiringAddress? point) {
-    if (point == null) return _cell(_WiringValue.loop);
-    final link = point.link;
-    if (link != null && link.scope.isNotEmpty)
-      return '${link.label} [${link.scope}]';
-    if (point.ref case CornerRef(:final cornerId, :final portId)) {
-      final kind =
-          point.leads < 2 ? _WiringValue.openEnd : _WiringValue.junction;
-      return '${_cell(kind)} ($cornerId:$portId)';
-    }
-    return point.text!;
-  }
+      (sheets.toSet().toList()..sort(comparePrintedSheets))
+          .map(fullPageDesignation)
+          .join(', ');
+
+  String _address(WiringAddress? point) =>
+      point?.text ?? _cell(_WiringValue.loop);
 
   String _potential(NetPotential? potential, {bool scope = true}) {
     if (potential == null) return '';
     String name(PotentialSource s) =>
-        scope && s.scope.isNotEmpty ? '${s.name} [${s.scope}]' : s.name;
+        scope ? resolver.addresses.continuation(s.linkId)! : s.name;
     final value = name(potential.source);
     if (potential.conflict case final other?) {
       return '${_cell(_WiringValue.conflict)} · $value / ${name(other)}';
@@ -438,10 +434,7 @@ final class _WiringTableBuilder {
           end != null
               ? _address(end.point)
               : tier != null
-              ? resolver.fullDesignation(
-                part!.component,
-                functionId: tier.function.id,
-              )
+              ? resolver.addresses.terminal(tier.node.id)
               : part?.component.description ?? '';
       yield _row(
         'label:${row.kind.name}:${end?.key ?? ''}:${row.sourceId}',
@@ -468,17 +461,30 @@ final class _WiringTableBuilder {
     }
   }
 
-  Iterable<ReportRow> _materials() sync* {
-    final installation = bom.installation;
-    final cables = {
-      for (final row in installation.cables) row.source.component.id: row,
-    };
+  Iterable<ReportRow?> _sortRows<T>(List<T> rows, Comparator<T> compare) sync* {
+    for (final _ in sortInSteps(rows, compare)) {
+      yield null;
+    }
+  }
+
+  Iterable<ReportRow?> _materials() sync* {
+    final materials = <Component>[];
+    for (final c in project.components) {
+      if (c.kind == ComponentKind.material) materials.add(c);
+      yield null;
+    }
+    yield* _sortRows(materials, (a, b) => _compareComponents(resolver, a, b));
+
+    String? target(CableEnd? end) {
+      if (end == null) return null;
+      final c = resolver.components[end.componentId];
+      return c == null ? end.externalTarget : resolver.fullDesignation(c);
+    }
+
     String unit(QuantityUnit unit) =>
         unit == QuantityUnit.piece ? _text(Msg.pcs) : 'm';
-    for (final row in bom.components) {
-      final c = row.component;
-      if (c.kind != ComponentKind.material) continue;
-      final cable = cables[c.id];
+    for (final c in materials) {
+      final cable = c.cable;
       yield _row(
         'material:${c.id}',
         [c.id],
@@ -487,20 +493,28 @@ final class _WiringTableBuilder {
             resolver.fullDesignation(c),
             c.description,
           ].where((s) => s.isNotEmpty).join(' · '),
-          _article(row.article),
+          _article(resolver.articles[c.articleId]),
           _text(
             c.usage == ComponentUsage.installed ? Msg.installed : Msg.spare,
           ),
           _quantityCell(c.quantity.amount, language),
           unit(c.quantity.unit),
-          cable?.cable.type ?? '',
-          cable?.cable.coreCount.toString() ?? '',
-          cable?.from.designation ?? '',
-          cable?.to.designation ?? '',
+          cable?.type ?? '',
+          cable?.coreCount.toString() ?? '',
+          target(cable?.from) ?? '',
+          target(cable?.to) ?? '',
         ],
       );
     }
-    for (final part in installation.installedParts) {
+    final parts = <ArticleRequirement>[];
+    for (final part in ArticleRelations(project).requirementSteps(
+      project.components.where((c) => c.usage == ComponentUsage.installed),
+    )) {
+      if (part != null) parts.add(part);
+      yield null;
+    }
+    yield* _sortRows(parts, _compareRequirements);
+    for (final part in parts) {
       final role =
           part.role == ArticlePartRole.requiredAccessory
               ? Msg.partRequiredAccessory

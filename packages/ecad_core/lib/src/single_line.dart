@@ -163,7 +163,7 @@ final class SingleLineIndex {
         if (target.nets.root(first.node) == target.nets.root(entry.key)) {
           continue;
         }
-        final a = _name(_resolver, first), b = _name(_resolver, entry.value);
+        final a = first.address, b = entry.value.address;
         issues.add(
           LineViewIssue._(
             missingMulti ? 'missing_multi' : 'missing_single',
@@ -230,11 +230,6 @@ final class SingleLineIndex {
 
   SingleLinePreview preview(String sheetId) =>
       _projectSheet(this, _resolver.requireSheet(sheetId));
-}
-
-String _name(ProjectResolver resolver, ResolvedPort p) {
-  final component = resolver.components[p.node.componentId]!;
-  return '${resolver.fullDesignation(component)}:${p.label}';
 }
 
 class _Sets<T extends Object> {
@@ -321,9 +316,9 @@ class _Circuit {
         final issue = LineViewIssue._(
           'pole_count',
           Msg.linePoleCount(
-            _name(resolver, a.first),
+            a.first.address,
             a.length,
-            _name(resolver, mismatch.first),
+            mismatch.first.address,
             mismatch.length,
           ),
           owners[a.first.ref.deviceId]!,

@@ -27,8 +27,8 @@ class ContinuationText {
 
   bool sameReferences(Sheet sheet, ContinuationText other) {
     for (final marker in sheet.continuations) {
-      if (resolver.links[marker.linkId]?.label !=
-          other.resolver.links[marker.linkId]?.label)
+      if (resolver.addresses.continuation(marker.linkId) !=
+          other.resolver.addresses.continuation(marker.linkId))
         return false;
       final before = resolver.continuations.drawingTargets(marker);
       final after = other.resolver.continuations.drawingTargets(marker);
@@ -67,7 +67,7 @@ class ContinuationText {
                 'ref' => ref,
                 'page' => sheet.number,
                 'column' => column(target),
-                'label' => resolver.links[marker.linkId]?.label ?? '',
+                'label' => resolver.addresses.continuation(marker.linkId) ?? '',
                 'device' =>
                   component == null
                       ? ''

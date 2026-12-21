@@ -72,6 +72,7 @@ final class LinkReport {
           'functionId': pin.function.id,
           'terminalId': id,
           'pin': name,
+          'address': links.resolver.addresses.terminal(id),
           'position': i + 1,
           'wiringOccurrences': uses[i].wiringOccurrences,
           'referenceOccurrences': uses[i].referenceOccurrences,

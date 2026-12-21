@@ -401,7 +401,7 @@ class SchematicLayout {
           _placeTerminalLabel(
             occupied,
             d.position,
-            resolver.terminalKey(component, d.functionId),
+            resolver.printedTerminalKey(component, d.functionId),
             manual: _center(d.transform, d.labels.number!),
           );
         }
@@ -440,7 +440,7 @@ class SchematicLayout {
         ], marker.referenceAngle);
       }
 
-      final name = resolver.links[marker.linkId]?.label ?? '';
+      final name = resolver.addresses.continuation(marker.linkId) ?? '';
       placements.add(
         _MarkerPlacement(
           marker,
@@ -674,7 +674,7 @@ Map<String, List<SchematicTextLine>> _layoutTerminals(
         _placeTerminalLabel(
           occupied,
           device.position,
-          resolver.terminalKey(component, device.functionId),
+          resolver.printedTerminalKey(component, device.functionId),
           manual:
               device.labels.number == null
                   ? null

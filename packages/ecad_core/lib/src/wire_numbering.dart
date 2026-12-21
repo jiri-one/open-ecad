@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'bom.dart' show naturalCompare;
+import 'resolver.dart' show comparePrintedSheets;
 import 'model.dart';
 import 'physical_connections.dart';
 import 'sheet_routing.dart';
@@ -88,14 +88,7 @@ final class WireNumbering {
     };
     final groups = <(String, String), List<ContinuationRef>>{};
     final endpoints = <ContinuationRef, WireNumberTarget?>{};
-    final sheets =
-        project.pages.toList()..sort((a, b) {
-          final label = naturalCompare(
-            fullPageDesignation(a),
-            fullPageDesignation(b),
-          );
-          return label != 0 ? label : a.id.compareTo(b.id);
-        });
+    final sheets = project.pages.toList()..sort(comparePrintedSheets);
     for (final sheet in sheets) {
       if (!project.analyses(sheet)) continue;
       for (final m in sheet.continuations) {

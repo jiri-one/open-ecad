@@ -3613,8 +3613,8 @@ class _Scene {
           ? ''
           : resolver!.fullDesignation(component(d)!, functionId: d.functionId);
   String subtitle(Device d) => component(d)?.description ?? '';
-  String portLabel(Device d, String id) =>
-      project == null ? id : (resolver!.port(d, id)?.label ?? id);
+  String portAddress(Device d, String id) =>
+      resolver?.port(d, id)?.address ?? id;
   final Map<String, Device> devices = {};
   late final selection = SelectionIndex(graphics: drawings.selection);
   final Map<String, List<DeviceCrossReference>> references = {};
@@ -4631,7 +4631,7 @@ class _SchematicPainter extends CustomPainter {
         if (highlighted) {
           _label(
             canvas,
-            '${scene.label(device)}:${scene.portLabel(device, port.id)}',
+            scene.portAddress(device, port.id),
             point + Offset(9 / zoom, -15 / zoom),
             color: palette.selection,
             background: palette.paper,

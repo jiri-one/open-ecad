@@ -233,7 +233,6 @@ final class LinkIndex {
   Iterable<String> get terminals => _ends.keys;
   BridgeEnd end(String terminalId) => _ends[terminalId]!;
 
-  final _address = <BridgeEnd, String>{};
   late final Map<String, Connector> connectors = Map.unmodifiable({
     for (final c in project.components)
       if (Connector.of(c) case final connector?) c.id: connector,
@@ -255,7 +254,6 @@ final class LinkIndex {
       );
     }
     _ends[end.terminalId] = end;
-    _address[end] = resolver.fullDesignation(c, functionId: f.id);
     return c;
   }
 
@@ -265,11 +263,12 @@ final class LinkIndex {
   }
 
   String address(BridgeEnd end) =>
-      _address[end] ??
-      (throw const EcadException(
-        Msg.invalidBridgeEnds,
-        code: 'invalid_bridge_ends',
-      ));
+      _ends[end.terminalId] == end
+          ? resolver.addresses.terminal(end.terminalId)
+          : throw const EcadException(
+            Msg.invalidBridgeEnds,
+            code: 'invalid_bridge_ends',
+          );
   Connector? counterpart(String id) => _peers[id];
   List<PinMismatch> get missing => List.unmodifiable(_missing);
 

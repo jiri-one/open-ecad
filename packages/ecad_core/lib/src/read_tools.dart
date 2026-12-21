@@ -1006,7 +1006,6 @@ class ProjectReadTools {
     for (final sheet in sheets) {
       if (net != null && !project.analyses(sheet)) continue;
       for (final device in sheet.devices) {
-        final designation = _designation(device);
         for (final p in _resolver.ports(device)) {
           if (net != null && (!p.connectable || !net.contains(p.node)))
             continue;
@@ -1016,7 +1015,7 @@ class ProjectReadTools {
             geometry: p.geometry,
             symbol: p,
             linkId: null,
-            designation: '$designation:${p.label}',
+            designation: p.address,
           );
         }
       }
@@ -1031,7 +1030,7 @@ class ProjectReadTools {
           geometry: routing.ports[ref]!,
           symbol: null,
           linkId: marker.linkId,
-          designation: _resolver.links[marker.linkId]!.label,
+          designation: _resolver.addresses.endpoint(ref),
         );
       }
       for (final corner in sheet.corners) {
@@ -1045,7 +1044,7 @@ class ProjectReadTools {
             geometry: routing.ports[ref]!,
             symbol: null,
             linkId: null,
-            designation: null,
+            designation: _resolver.addresses.endpoint(ref),
           );
         }
       }
@@ -1064,8 +1063,8 @@ typedef _Port =
     });
 
 int _comparePorts(_Port a, _Port b) {
-  if (a.designation == null && b.designation != null) return 1;
-  if (b.designation == null && a.designation != null) return -1;
+  if (a.ref is CornerRef && b.ref is! CornerRef) return 1;
+  if (b.ref is CornerRef && a.ref is! CornerRef) return -1;
   final order = (a.designation ?? '').compareTo(b.designation ?? '');
   return order != 0 ? order : a.ref.orderKey.compareTo(b.ref.orderKey);
 }

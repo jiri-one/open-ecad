@@ -42,6 +42,7 @@ final class DevicePropertyValue {
     this.unit,
     this.article,
     this.occurrence,
+    this.endpoint,
   });
 
   final Component component;
@@ -50,6 +51,7 @@ final class DevicePropertyValue {
   final PropertyUnit? unit;
   final Article? article;
   final DeviceOccurrence? occurrence;
+  final TerminalRef? endpoint;
 
   PropertyType get type => switch (unit) {
     null => PropertyType.text,
@@ -250,6 +252,27 @@ final class PropertySearch {
     if (replace != null) {
       for (final id in lockedComponentIds(resolver.project)) {
         locked.add(id);
+        yield null;
+      }
+    }
+    if ((key == null || key == DeviceProperty.designation) &&
+        text.contains(':')) {
+      for (final _ in resolver.prepareAddresses()) {
+        yield null;
+      }
+      for (final (sheet, ref) in resolver.addresses.occurrences(text)) {
+        if (ref is! TerminalRef) continue;
+        final name = resolver.addresses.endpoint(ref)!;
+        if ((caseSensitive ? name : foldForSearch(name)) != needle) continue;
+        final device = sheet.deviceById(ref.deviceId)!;
+        final property = DevicePropertyValue._(
+          resolver.components[device.componentId]!,
+          DeviceProperty.designation,
+          name,
+          occurrence: (sheet: sheet, device: device),
+          endpoint: ref,
+        );
+        results.add(PropertyMatch._(property, false, null));
         yield null;
       }
     }
