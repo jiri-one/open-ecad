@@ -19,7 +19,8 @@ TextMeasure measureGraphicText(String text, bool bold, double size) {
       text: text.isEmpty ? ' ' : text,
       style: TextStyle(
         fontFamily: 'NotoSans',
-        fontFeatures: printFeatures,
+        fontFeatures: ExportFonts.features,
+        fontFamilyFallback: ExportFonts.fallback,
         fontSize: size,
         fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
         height: 1,

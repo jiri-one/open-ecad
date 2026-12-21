@@ -545,7 +545,11 @@ void main() {
     final locked = ProjectEngine(cabinetProject(locked: true));
     expect(
       () => locked.execute([
-        UpdateMountingLayout(l.copyWith(rails: [benchRail(y: 100)])),
+        UpdateMountingLayout(
+          locked.project.mountingLayouts.single.copyWith(
+            rails: [benchRail(y: 100)],
+          ),
+        ),
       ]),
       fails('locked_sheet'),
     );
@@ -991,11 +995,15 @@ void main() {
         e.undo();
       }
       final locked = ProjectEngine(cabinetProject(locked: true));
+      locked.execute([UpdateMountingLayout(l.copyWith(usableDepthMm: 64))]);
+      expect(locked.project.mountingLayouts.single.usableDepthMm, 64);
       expect(
         () => locked.execute([
-          UpdateMountingLayout(l.copyWith(usableDepthMm: 64)),
+          UpdateMountingLayout(
+            l.copyWith(marginsMm: const MountingMargins(left: 4)),
+          ),
         ]),
-        throwsA(isA<EcadException>()),
+        fails('locked_sheet'),
       );
     },
   );

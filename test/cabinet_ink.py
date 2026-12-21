@@ -37,29 +37,32 @@ def svg_layer(svg, *, strokes=False):
     ET.register_namespace("", ns)
     root = ET.fromstring(svg)
     keep = {f"{{{ns}}}{name}" for name in ("svg", "g", "text", "tspan", "style")}
+    lettering = {e for e in root.iter() if e.get("role") == "img" or e.tag == f"{{{ns}}}text"}
+    glyphs = {child for e in lettering for child in e.iter()}
     for element in root.iter():
         if strokes:
-            element[:] = [child for child in element if child.tag != f"{{{ns}}}text"]
-            continue
-        element[:] = [child for child in element if child.tag in keep]
-        for attr in ("clip-path", "mask", "filter"):
-            element.attrib.pop(attr, None)
+            element[:] = [child for child in element if child not in lettering]
+        elif element not in glyphs:
+            element[:] = [child for child in element if child.tag in keep]
+            for attr in ("clip-path", "mask", "filter"):
+                element.attrib.pop(attr, None)
     return ET.tostring(root, encoding="utf-8")
 
 
 def pdf_layer(page, *, strokes=False):
-    operators = rb"(?<!\S)(BT\s.*?\sET|W\*?|[fFbB]\*?|S|s)(?!\S)"
+    # Outlined glyphs follow their invisible ActualText run in separate graphics states.
+    lettering = rb"BT\b(?:[^Q]*? 3 Tr [^Q]*?\bET Q Q q [^qQ]*? f Q(?: q [^qQ]*? f Q)*|.*?\bET)"
+    operators = rb"(?<!\S)(" + lettering + rb"|W\*?|[fFbB]\*?|S|s)(?!\S)"
+    def isolate(m):
+        if m[0].startswith(b"BT"):
+            if not strokes:
+                return m[0]
+            return b" Q Q " if m[0].endswith(b" Q") else b""
+        return m[0] if strokes else b"n"
+
     for xref in page.get_contents():
         content = page.parent.xref_stream(xref)
-        if strokes:
-            page.parent.update_stream(xref, re.sub(
-                rb"(?<!\S)BT\s.*?\sET(?!\S)", b"", content, flags=re.S,
-            ))
-            continue
-        page.parent.update_stream(xref, re.sub(
-            operators, lambda m: m[0] if m[0].startswith(b"BT") else b"n", content,
-            flags=re.S,
-        ))
+        page.parent.update_stream(xref, re.sub(operators, isolate, content, flags=re.S))
     return page.get_pixmap(matrix=MATRIX, colorspace=GRAY)
 
 
@@ -154,23 +157,31 @@ def svg_page(svg, sheet):
     return ET.tostring(sheet, encoding="utf-8")
 
 
+def svg_rows(sheet):
+    return [s.strip() for node in sheet.iter() if node.tag.rsplit("}", 1)[-1] in ("text", "foreignObject")
+            for s in "".join(node.itertext()).splitlines()]
+
+
+def pdf_rows(page):
+    return [s.strip() for raw in re.findall(rb"/ActualText <feff([0-9a-f]+)>", page.read_contents())
+            for s in bytes.fromhex(raw.decode()).decode("utf-16-be").splitlines()]
+
+
 def audit_pair(svg, pdf, reference, geometry, cases):
     original = {}
     boxes = {}
     for i, (page, case, sheet) in enumerate(zip(pdf, cases, sheets, strict=True)):
         source = svg_page(svg, sheet)
-        svg_rows = ["".join(e.itertext()) for e in sheet.iterfind(".//{*}text")]
-        pdf_rows = []
-        for span in page.get_texttrace():
-            text = "".join(chr(c[0]) for c in span["chars"])
-            pdf_rows.append(text)
-            if not i:
+        if not i:
+            for span in page.get_texttrace():
+                text = "".join(chr(c[0]) for c in span["chars"])
                 boxes[text] = span["bbox"]
+            boxes.update(case.get("boxes", {}))
 
         for fmt, rows, actual, text, drawing in [
-            ("SVG", svg_rows, render_svg(source), render_svg(svg_layer(source)),
+            ("SVG", svg_rows(sheet), render_svg(source), render_svg(svg_layer(source)),
              render_svg(svg_layer(source, strokes=True))),
-            ("PDF", pdf_rows, page.get_pixmap(matrix=MATRIX, colorspace=GRAY),
+            ("PDF", pdf_rows(page), page.get_pixmap(matrix=MATRIX, colorspace=GRAY),
              pdf_layer(reference[i]), pdf_layer(geometry[i], strokes=True)),
         ]:
             for name in case["visible"]:
@@ -207,9 +218,8 @@ def audit_pair(svg, pdf, reference, geometry, cases):
 
 def audit_visible(svg, pdf, cases):
     expected = Counter(s for c in cases if not c["removed"] for s in c["rows"])
-    svg_rows = Counter("".join(e.itertext()) for e in sheets[-1].iterfind(".//{*}text"))
-    pdf_rows = Counter("".join(chr(c[0]) for c in s["chars"]) for s in pdf[-1].get_texttrace())
-    assert svg_rows == pdf_rows == expected, (svg_rows, pdf_rows, expected)
+    svg_text, pdf_text = Counter(svg_rows(sheets[-1])), Counter(pdf_rows(pdf[-1]))
+    assert svg_text == pdf_text == expected, (svg_text, pdf_text, expected)
 
     for fmt in ("SVG", "PDF"):
         pages = ([render_svg(svg_page(svg, sheet)) for sheet in sheets] if fmt == "SVG" else
@@ -271,10 +281,7 @@ with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf, \
     for i, (page, regions) in enumerate(zip(pdf, header["pages"], strict=True)):
         if regions.get("allText"):
             rows = Counter(text for text, _ in regions["rows"])
-            svg_rows = Counter("".join(e.itertext()) for e in sheets[i].iterfind(".//{*}text"))
-            pdf_rows = Counter("".join(chr(c[0]) for c in span["chars"])
-                               for span in page.get_texttrace() if span["chars"])
-            for kind, actual in [("SVG", svg_rows), ("PDF", pdf_rows)]:
+            for kind, actual in [("SVG", Counter(svg_rows(sheets[i]))), ("PDF", Counter(pdf_rows(page)))]:
                 assert rows == actual, (kind, i, "text mismatch", rows-actual, actual-rows)
         check_pixels(svg, expected, strokes, offset, f"SVG {i+1}", regions, header["blank"])
         check_pixels(page.get_pixmap(matrix=MATRIX, colorspace=GRAY), pdf_layer(reference[i]),

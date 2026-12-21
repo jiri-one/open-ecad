@@ -148,7 +148,7 @@ final class ArticleRelations {
     if (_totals[id] == 0) return const [];
     final seed = _Demand()..add(BigInt.from(count ?? 0), count == null);
     return [
-      for (final row in _expand({id: seed}))
+      for (final row in _expand({id: seed}).whereType<ArticleRequirement>())
         (
           articleId: row.article.id,
           role: row.role,
@@ -157,40 +157,47 @@ final class ArticleRelations {
     ];
   }
 
-  List<ArticleRequirement> requirements(Iterable<Component> components) {
+  List<ArticleRequirement> requirements(Iterable<Component> components) =>
+      requirementSteps(components).whereType<ArticleRequirement>().toList();
+
+  Iterable<ArticleRequirement?> requirementSteps(
+    Iterable<Component> components,
+  ) sync* {
     final amounts = <String, _Demand>{};
     for (final c in components) {
+      yield null;
       final id = c.articleId;
       if (id == null || c.auxiliaryOnly || _totals[id] == 0) continue;
       final n = c.quantity.baseUnits;
       checkQuantity(id, n);
       (amounts[id] ??= _Demand()).add(BigInt.from(n ?? 0), n == null);
     }
-    return _expand(amounts);
+    yield* _expand(amounts);
   }
 
-  List<ArticleRequirement> _expand(Map<String, _Demand> amounts) {
-    if (amounts.isEmpty) return [];
+  Iterable<ArticleRequirement?> _expand(Map<String, _Demand> amounts) sync* {
+    if (amounts.isEmpty) return;
     final rows = <(String, ArticlePartRole), _Demand>{};
     // Propagate the combined demand only once, even for shared subassemblies.
     for (final key in _totals.keys.toList().reversed) {
+      yield null;
       final parent = amounts[key];
       if (parent == null) continue;
       for (final part in _byId[key]!.composition.parts) {
+        yield null;
         final n = parent.known * BigInt.from(part.count);
         final target = part.articleId;
         (amounts[target] ??= _Demand()).add(n, parent.incomplete);
         (rows[(target, part.role)] ??= _Demand()).add(n, parent.incomplete);
       }
     }
-    return [
-      for (final MapEntry(key: (target, role), value: n) in rows.entries)
-        (
-          article: _byId[target]!,
-          role: role,
-          knownPieces: n.known,
-          incomplete: n.incomplete,
-        ),
-    ];
+    for (final MapEntry(key: (target, role), value: n) in rows.entries) {
+      yield (
+        article: _byId[target]!,
+        role: role,
+        knownPieces: n.known,
+        incomplete: n.incomplete,
+      );
+    }
   }
 }

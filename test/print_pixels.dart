@@ -6,6 +6,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:xml/xml.dart';
 
+Iterable<String> printedRows(String svg) => XmlDocument.parse(svg).descendants
+    .whereType<XmlElement>()
+    .where((e) => e.name.local == 'text' || e.name.local == 'foreignObject')
+    .expand((e) => e.innerText.split(drawingLineBreak))
+    .map((s) => s.trim());
+
 void expectPrintedSymbol(String svg, DeviceKind kind) {
   final symbol = ProjectExportService.symbolSvg(kind);
   final definition = definitionFor(kind);

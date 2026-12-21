@@ -52,6 +52,17 @@ EcadProject navigationProject({bool ambiguous = false, bool missing = false}) {
     ],
     components: [
       relay.component.copyWith(
+        electrical:
+            ambiguous
+                ? relay.component.electrical!.copyWith(
+                  functions: [
+                    ...relay.component.electrical!.functions,
+                    relay.component.electrical!.functions.single.copyWith(
+                      id: 'aux_function',
+                    ),
+                  ],
+                )
+                : relay.component.electrical,
         mountingSizeOverrideMm: const DimensionsMm(width: 40, height: 60),
       ),
       for (final terminal in terminals)
@@ -102,6 +113,7 @@ EcadProject navigationProject({bool ambiguous = false, bool missing = false}) {
         devices: [
           relay.device.copyWith(
             id: 'aux',
+            functionId: ambiguous ? 'aux_function' : relay.device.functionId,
             position: const Vec2(300, 200),
             mode: ambiguous ? OccurrenceMode.wiring : OccurrenceMode.reference,
           ),
@@ -200,7 +212,6 @@ Offset _navigationPoint(WidgetTester tester, EditorController app) {
   final layout = layoutReport(app.project, app.sheet);
   final page = layout.pages.first;
   final target = layoutReportNavigationLinks(
-    app.resolver,
     layout,
     page,
   ).singleWhere((link) => link.target.device.id == 'symbol-2');
@@ -226,7 +237,6 @@ void main() {
       final page = layout.pages.first;
       expect(
         layoutReportNavigationLinks(
-          app.resolver,
           layout,
           page,
         ).where((l) => l.target.device.componentId == 'relay'),
@@ -620,7 +630,6 @@ void main() {
       final before = app.project;
       final layout = layoutReport(app.project, app.sheet);
       final link = layoutReportNavigationLinks(
-        app.resolver,
         layout,
         layout.pages.first,
       ).singleWhere((l) => l.target.device.id == 'symbol-2');

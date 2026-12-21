@@ -93,7 +93,12 @@ void checkSchematicChanges(
 }
 
 bool _preservesWiring(EcadCommand command) => switch (command) {
-  ReorderSheets() || RefreshLineView() => true,
+  SetReferenceSettings() ||
+  SetReferenceOverrides() ||
+  SetMainFunction() ||
+  SetPreferredOccurrence() ||
+  ReorderSheets() ||
+  RefreshLineView() => true,
   AddSheet(:final sheet, :final electricalLinks) =>
     electricalLinks.isEmpty &&
         sheet.wires.isEmpty &&

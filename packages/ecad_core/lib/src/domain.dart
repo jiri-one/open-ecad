@@ -17,6 +17,62 @@ enum ProcurementSource { purchase, available, included }
 
 enum OccurrenceMode { wiring, reference }
 
+enum ReferenceOrder { drawing, definition, number }
+
+class ReferenceSettings {
+  const ReferenceSettings({
+    this.order = ReferenceOrder.drawing,
+    this.firstOnly = false,
+    this.includeDrafts = true,
+    this.showReferences = true,
+    this.automaticContactImages = false,
+  });
+  final ReferenceOrder order;
+  final bool firstOnly;
+  final bool includeDrafts;
+  final bool showReferences;
+  final bool automaticContactImages;
+
+  Map<String, Object?> toJson() => {
+    if (order != ReferenceOrder.drawing) 'order': order.name,
+    if (firstOnly) 'firstOnly': true,
+    if (!includeDrafts) 'includeDrafts': false,
+    if (!showReferences) 'showReferences': false,
+    if (automaticContactImages) 'automaticContactImages': true,
+  };
+
+  factory ReferenceSettings.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaReferenceSettings,
+      allowed: const {
+        'order',
+        'firstOnly',
+        'includeDrafts',
+        'showReferences',
+        'automaticContactImages',
+      },
+    );
+    return ReferenceSettings(
+      order:
+          map.containsKey('order')
+              ? jsonEnum(map, 'order', ReferenceOrder.values)
+              : ReferenceOrder.drawing,
+      firstOnly: jsonBool(map, 'firstOnly', fallback: false),
+      includeDrafts: jsonBool(map, 'includeDrafts', fallback: true),
+      showReferences: jsonBool(map, 'showReferences', fallback: true),
+      automaticContactImages: jsonBool(
+        map,
+        'automaticContactImages',
+        fallback: false,
+      ),
+    );
+  }
+}
+
+bool? _optionalBool(Map<String, Object?> map, String field) =>
+    map.containsKey(field) ? jsonBool(map, field) : null;
+
 enum PortSide { left, right, top, bottom }
 
 class SymbolTransform {
@@ -552,6 +608,7 @@ class ComponentFunction {
     required this.id,
     required String name,
     this.terminalLevel,
+    this.showReferences,
     List<String> terminalIds = const [],
   }) : _name = name,
        _symbolName = null,
@@ -561,19 +618,22 @@ class ComponentFunction {
     required String id,
     required DeviceKind? kind,
     int? terminalLevel,
+    bool? showReferences,
     List<String> terminalIds = const [],
   }) : this._namedSymbol(
          id,
          kind?.name ?? 'portBlock',
          terminalIds,
          terminalLevel,
+         showReferences,
        );
 
   ComponentFunction._namedSymbol(
     this.id,
     this._symbolName,
     List<String> terminalIds,
-    this.terminalLevel, [
+    this.terminalLevel,
+    this.showReferences, [
     this._name,
   ]) : terminalIds = List.unmodifiable(terminalIds);
 
@@ -589,6 +649,7 @@ class ComponentFunction {
           : null;
   final List<String> terminalIds;
   final int? terminalLevel;
+  final bool? showReferences;
   int get level => terminalLevel ?? 1;
 
   String get name => nameFor(Languages.current);
@@ -606,6 +667,7 @@ class ComponentFunction {
     String? name,
     List<String>? terminalIds,
     Object? terminalLevel = unchanged,
+    Object? showReferences = unchanged,
     DeviceKind? symbolKind,
   }) {
     return ComponentFunction._namedSymbol(
@@ -615,6 +677,9 @@ class ComponentFunction {
       identical(terminalLevel, unchanged)
           ? this.terminalLevel
           : terminalLevel as int?,
+      identical(showReferences, unchanged)
+          ? this.showReferences
+          : showReferences as bool?,
       name ?? _name,
     );
   }
@@ -625,6 +690,7 @@ class ComponentFunction {
     if (_symbolName != null) 'symbolName': _symbolName,
     'terminalIds': terminalIds,
     if (terminalLevel != null) 'terminalLevel': terminalLevel,
+    if (showReferences != null) 'showReferences': showReferences,
   };
   factory ComponentFunction.fromJson(Object? value) {
     final map = jsonObject(
@@ -636,6 +702,7 @@ class ComponentFunction {
         'symbolName',
         'terminalIds',
         'terminalLevel',
+        'showReferences',
       },
     );
     final id = jsonString(map, 'id', max: 128);
@@ -655,6 +722,7 @@ class ComponentFunction {
         jsonString(map, 'symbolName', max: 128),
         terminalIds,
         level,
+        _optionalBool(map, 'showReferences'),
         map.containsKey('name') ? jsonString(map, 'name', max: 200) : null,
       );
     }
@@ -663,6 +731,7 @@ class ComponentFunction {
       name: jsonString(map, 'name', max: 200),
       terminalIds: terminalIds,
       terminalLevel: level,
+      showReferences: _optionalBool(map, 'showReferences'),
     );
   }
 }
@@ -747,6 +816,8 @@ class Component {
     String? designation,
     this.designationClass,
     this.designationProtected = false,
+    this.showReferences,
+    this.automaticContactImages,
     this.reference,
     this.terminal,
     this.cable,
@@ -766,6 +837,8 @@ class Component {
   final String? _legacyDesignation;
   final SymbolFunction? designationClass;
   final bool designationProtected;
+  final bool? showReferences;
+  final bool? automaticContactImages;
   String? get legacyDesignation => _legacyDesignation;
   String? get designation => reference?.full ?? _legacyDesignation;
   final ComponentReference? reference;
@@ -787,6 +860,8 @@ class Component {
     Object? designation = unchanged,
     Object? designationClass = unchanged,
     bool? designationProtected,
+    Object? showReferences = unchanged,
+    Object? automaticContactImages = unchanged,
     Object? reference = unchanged,
     Object? terminal = unchanged,
     Object? cable = unchanged,
@@ -808,6 +883,14 @@ class Component {
             ? this.designationClass
             : designationClass as SymbolFunction?,
     designationProtected: designationProtected ?? this.designationProtected,
+    showReferences:
+        identical(showReferences, unchanged)
+            ? this.showReferences
+            : showReferences as bool?,
+    automaticContactImages:
+        identical(automaticContactImages, unchanged)
+            ? this.automaticContactImages
+            : automaticContactImages as bool?,
     designation:
         identical(designation, unchanged)
             ? _legacyDesignation
@@ -848,6 +931,9 @@ class Component {
     if (_legacyDesignation != null) 'designation': _legacyDesignation,
     if (designationClass != null) 'designationClass': designationClass!.name,
     if (designationProtected) 'designationProtected': true,
+    if (showReferences != null) 'showReferences': showReferences,
+    if (automaticContactImages != null)
+      'automaticContactImages': automaticContactImages,
     if (reference != null) 'reference': reference!.toJson(),
     if (terminal != null) 'terminal': terminal!.toJson(),
     if (cable != null) 'cable': cable!.toJson(),
@@ -873,6 +959,8 @@ class Component {
         'designation',
         'designationClass',
         'designationProtected',
+        'showReferences',
+        'automaticContactImages',
         'reference',
         'terminal',
         'cable',
@@ -895,6 +983,8 @@ class Component {
           map.containsKey('designationClass')
               ? jsonEnum(map, 'designationClass', DesignationProfile.classes)
               : null,
+      showReferences: _optionalBool(map, 'showReferences'),
+      automaticContactImages: _optionalBool(map, 'automaticContactImages'),
       designationProtected: jsonBool(
         map,
         'designationProtected',
@@ -1972,11 +2062,13 @@ class DeviceLabels {
     : caption = null,
       number = null,
       contactImage = null,
+      automaticImageAnchor = null,
       pins = const {};
   DeviceLabels({
     this.caption,
     this.number,
     this.contactImage,
+    this.automaticImageAnchor,
     Map<String, PinLabel> pins = const {},
   }) : pins = Map.unmodifiable({
          for (final e in pins.entries)
@@ -1985,14 +2077,27 @@ class DeviceLabels {
   final Vec2? caption;
   final Vec2? number;
   final ContactImageSettings? contactImage;
+  final Vec2? automaticImageAnchor;
+  Vec2? get imageAnchor => contactImage?.anchor ?? automaticImageAnchor;
   final Map<String, PinLabel> pins;
   bool get automatic =>
-      caption == null && number == null && contactImage == null && pins.isEmpty;
+      caption == null &&
+      number == null &&
+      contactImage == null &&
+      automaticImageAnchor == null &&
+      pins.isEmpty;
+
+  DeviceLabels positionImage(ContactImageSettings? settings, Vec2? anchor) =>
+      copyWith(
+        contactImage: settings?.copyWith(anchor: anchor),
+        automaticImageAnchor: settings == null ? anchor : null,
+      );
 
   DeviceLabels copyWith({
     Object? caption = unchanged,
     Object? number = unchanged,
     Object? contactImage = unchanged,
+    Object? automaticImageAnchor = unchanged,
     Map<String, PinLabel>? pins,
   }) => DeviceLabels(
     caption: identical(caption, unchanged) ? this.caption : caption as Vec2?,
@@ -2001,6 +2106,10 @@ class DeviceLabels {
         identical(contactImage, unchanged)
             ? this.contactImage
             : contactImage as ContactImageSettings?,
+    automaticImageAnchor:
+        identical(automaticImageAnchor, unchanged)
+            ? this.automaticImageAnchor
+            : automaticImageAnchor as Vec2?,
     pins: pins ?? this.pins,
   );
 
@@ -2008,6 +2117,8 @@ class DeviceLabels {
     if (caption != null) 'caption': caption!.toJson(),
     if (number != null) 'number': number!.toJson(),
     if (contactImage != null) 'contactImage': contactImage!.toJson(),
+    if (automaticImageAnchor != null)
+      'automaticImageAnchor': automaticImageAnchor!.toJson(),
     if (pins.isNotEmpty)
       'pins': pins.map((key, label) => MapEntry(key, label.toJson())),
   };
@@ -2015,7 +2126,13 @@ class DeviceLabels {
     final map = jsonObject(
       value,
       Msg.schemaLabels,
-      allowed: const {'caption', 'number', 'pins', 'contactImage'},
+      allowed: const {
+        'caption',
+        'number',
+        'pins',
+        'contactImage',
+        'automaticImageAnchor',
+      },
     );
     final pins = jsonObject(map['pins'] ?? const {}, Msg.schemaLabels);
     if (pins.length > 256) {
@@ -2027,6 +2144,10 @@ class DeviceLabels {
       contactImage:
           map.containsKey('contactImage')
               ? ContactImageSettings.fromJson(map['contactImage'])
+              : null,
+      automaticImageAnchor:
+          map.containsKey('automaticImageAnchor')
+              ? Vec2.fromJson(map['automaticImageAnchor'])
               : null,
       pins: pins.map((key, value) => MapEntry(key, PinLabel.fromJson(value))),
     );
@@ -2067,7 +2188,9 @@ class Device {
     this.manualPorts = const ManualPorts.none(),
     this.mode = OccurrenceMode.wiring,
     this.isMainFunction = false,
-  });
+    bool preferred = false,
+    this.showReferences,
+  }) : preferred = isMainFunction || preferred;
   final String id;
   final String componentId;
   final String functionId;
@@ -2081,6 +2204,8 @@ class Device {
       SymbolTransform(origin: position, rotation: rotation, mirrored: mirrored);
   final OccurrenceMode mode;
   final bool isMainFunction;
+  final bool preferred;
+  final bool? showReferences;
   Device copyWith({
     String? id,
     String? componentId,
@@ -2093,6 +2218,8 @@ class Device {
     ManualPorts? manualPorts,
     OccurrenceMode? mode,
     bool? isMainFunction,
+    bool? preferred,
+    Object? showReferences = unchanged,
   }) => Device(
     id: id ?? this.id,
     componentId: componentId ?? this.componentId,
@@ -2105,6 +2232,13 @@ class Device {
     manualPorts: manualPorts ?? this.manualPorts,
     mode: mode ?? this.mode,
     isMainFunction: isMainFunction ?? this.isMainFunction,
+    preferred:
+        preferred ??
+        (this.preferred && (isMainFunction != false || !this.isMainFunction)),
+    showReferences:
+        identical(showReferences, unchanged)
+            ? this.showReferences
+            : showReferences as bool?,
   );
   Map<String, Object?> toJson() => {
     'id': id,
@@ -2118,6 +2252,8 @@ class Device {
     if (manualPorts.ids.isNotEmpty) 'manualPorts': manualPorts.ids.toList(),
     'mode': mode.name,
     'isMainFunction': isMainFunction,
+    if (preferred && !isMainFunction) 'preferred': true,
+    if (showReferences != null) 'showReferences': showReferences,
   };
   factory Device.fromJson(Object? value) {
     final map = jsonObject(
@@ -2135,6 +2271,8 @@ class Device {
         'manualPorts',
         'mode',
         'isMainFunction',
+        'preferred',
+        'showReferences',
       },
     );
     return Device(
@@ -2152,6 +2290,8 @@ class Device {
               : const DeviceLabels.automatic(),
       mode: jsonEnum(map, 'mode', OccurrenceMode.values),
       isMainFunction: jsonBool(map, 'isMainFunction', fallback: false),
+      preferred: jsonBool(map, 'preferred', fallback: false),
+      showReferences: _optionalBool(map, 'showReferences'),
     );
   }
   DeviceKind? get kind => switch (symbol) {

@@ -74,6 +74,7 @@ class PrintDrawing {
   void replay(
     void Function(String) emit, {
     required String Function(String) encodeImage,
+    required String Function(PrintText) renderText,
     void Function(PrintImage)? image,
     void Function(PrintLink)? link,
   }) {
@@ -96,7 +97,14 @@ class PrintDrawing {
         }
         continue;
       }
-      buffer.write(image == null ? c.svg : c.pdf ?? c.svg);
+      if (c.text case final label?) {
+        buffer
+          ..write(label.prefix)
+          ..write(renderText(label.row))
+          ..write(label.suffix);
+      } else {
+        buffer.write(image == null ? c.svg : c.pdf ?? c.svg);
+      }
     }
     flush();
   }
@@ -227,8 +235,82 @@ class _Glyph {
   }
 }
 
+class PrintText {
+  PrintText(
+    String text,
+    this.size,
+    this.x,
+    this.y, {
+    required this.bold,
+    this.centered = false,
+    this.symbol = false,
+    this.fill,
+    this.data = '',
+    this.width,
+    this.run,
+    this.graphic,
+  }) : source = graphic?.source ?? run?.source ?? printSource(text);
+  final String source, data;
+  final double size, x, y;
+  final double? width;
+  final bool bold, centered, symbol;
+  final String? fill;
+  final PrintedRun? run;
+  final vectors.GraphicTextLayout? graphic;
+  late final line = run ?? PrintedRun(source, size, bold);
+  double get glyphSize => run?.glyphSize ?? size;
+  late final left = centered ? x - (width ?? line.width) / 2 : x;
+  late final clusters =
+      graphic?.clusters ??
+      [
+        for (final (:cluster, :x) in line.clusters)
+          (cluster: cluster, origin: Offset(left + x, y)),
+      ];
+
+  Iterable<({Rect box, int? code})> ink() sync* {
+    final fonts = ExportFonts.loaded;
+    if (fonts == null) {
+      final box = line.ink.toRect().shift(Offset(left, y));
+      if (!box.isEmpty) yield (box: box, code: null);
+      return;
+    }
+    Rect box(int code, Offset origin) {
+      final font = fonts.face(code, bold).font;
+      final info = font.glyphInfoMap[font.charToGlyphIndexMap[code] ?? 0]!;
+      return Rect.fromLTRB(
+        info.left * glyphSize,
+        -info.bottom * glyphSize,
+        info.right * glyphSize,
+        -info.top * glyphSize,
+      ).shift(origin);
+    }
+
+    for (final (:cluster, :origin) in clusters) {
+      final code = cluster.base.runes.first;
+      final b = box(code, origin);
+      if (!b.isEmpty) yield (box: b, code: code);
+      if (!cluster.composite) continue;
+      for (final mark in fonts.marks(cluster, bold)) {
+        final b = box(mark.code, origin + mark.offset * glyphSize);
+        if (!b.isEmpty) yield (box: b, code: mark.code);
+      }
+    }
+  }
+}
+
 class _Lettering {
-  _Lettering(this.id, this.glyphs, {this.clip, this.size, required this.light});
+  _Lettering(
+    this.id,
+    this.row,
+    this.glyphs, {
+    this.clip,
+    this.size,
+    required this.light,
+    required this.prefix,
+    required this.suffix,
+  });
+  final PrintText row;
+  final String prefix, suffix;
   final bool light;
   final String id;
   final List<_Glyph> glyphs;
@@ -364,7 +446,10 @@ extension _PrintMarks on _PrintComposer {
     double? length,
     bool centered = false,
     bool light = false,
-    String attributes = '',
+    String? fill,
+    bool symbol = false,
+    PrintedRun? run,
+    vectors.GraphicTextLayout? graphic,
     String data = '',
     String prefix = '',
     String suffix = '',
@@ -375,56 +460,34 @@ extension _PrintMarks on _PrintComposer {
     double? sizeHint,
   }) {
     if (text.isEmpty || length == 0) return;
-    final PrintRun run;
-    if (ExportFonts.loaded == null) {
-      final metrics = measureGraphicText(text, bold, size);
-      run = PrintRun.fallback(
-        metrics.width,
-        Rect.fromLTWH(0, -metrics.ascent, metrics.width, metrics.lineHeight),
-      );
-    } else {
-      run = PrintRun(text, bold, size);
-    }
-    final ratio = length == null || run.width == 0 ? 1.0 : length / run.width;
-    final start = centered ? x - run.width / 2 : x;
+    final row = PrintText(
+      text,
+      size,
+      x,
+      baseline,
+      bold: bold,
+      centered: centered,
+      symbol: symbol,
+      fill: fill,
+      data: data,
+      width: length,
+      run: run,
+      graphic: graphic,
+    );
     final letter = _Lettering(
       key.$1,
+      row,
       [
-        for (final (i, box) in run.boxes.indexed)
-          _Glyph(
-            place.box(
-              Rect.fromLTRB(
-                start + box.left * ratio,
-                baseline + box.top,
-                start + box.right * ratio,
-                baseline + box.bottom,
-              ),
-            ),
-            run.runes[i],
-            bold,
-          ),
+        for (final (:box, :code) in row.ink())
+          _Glyph(place.box(box), code, bold),
       ],
       clip: clip,
       size: fixed ? null : sizeHint ?? size,
       light: light,
+      prefix: prefix,
+      suffix: suffix,
     );
-    final adjust =
-        length == null
-            ? ''
-            : ' textLength="${_n(length)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve"';
-    final tag =
-        '<text$data x="${_n(x)}" y="${_n(baseline)}" font-size="${_n(size)}"$attributes$adjust>${_xml(text)}</text>';
-    final scaled =
-        ratio == 1
-            ? tag
-            : '<g transform="translate(${_n(x)} 0) scale(${_n(ratio)} 1) translate(${_n(-x)} 0)">$tag</g>';
-    drawing._add(
-      '$prefix$tag$suffix',
-      pdf: ratio == 1 ? null : '$prefix$scaled$suffix',
-      key: key,
-      text: letter,
-      link: link,
-    );
+    drawing._add('', key: key, text: letter, link: link);
   }
 
   void _label(
@@ -444,8 +507,7 @@ extension _PrintMarks on _PrintComposer {
       length: label.bounds.width,
       bold: label.bold,
       fixed: fixed,
-      attributes:
-          '${label.bold ? ' font-weight="600"' : ''}${ink == null ? '' : ' fill="$ink"'}',
+      fill: ink,
     );
   }
 }

@@ -233,13 +233,19 @@ void main() {
         final collision = cabinet ? 'HIDDEN-FIXED-01' : 'IIII 7';
         final kept = cabinet ? 'IIII 7' : 'HIDDEN-FIXED-01';
         final omitted = ['WWWW', 'J', collision];
+        final rows = printedRows(svg).toList();
         for (final text in [...omitted, value]) {
           expect(
-            '>$text</text>'.allMatches(svg),
+            rows.where((row) => row == text),
             hasLength(text == value ? 2 : 1),
           );
         }
         if (Platform.environment['ECAD_PDF_PYTHON'] == null) return;
+        final reference = p.pages.first;
+        final j = GraphicTextLayout(reference.graphics.first).rows.last.bounds;
+        final toPoints = SheetTransform(reference).toPdfPoints;
+        final a = toPoints(Vec2(j.left, j.top)),
+            b = toPoints(Vec2(j.right, j.bottom));
         await checkPrintPixels(
           pdf: await exporter.pdf(p, options: options),
           svg: svg,
@@ -247,6 +253,9 @@ void main() {
             {
               'audit': true,
               'visible': [value, kept, ...omitted],
+              'boxes': {
+                'J': [a.x, a.y, b.x, b.y],
+              },
             },
             {
               'audit': true,

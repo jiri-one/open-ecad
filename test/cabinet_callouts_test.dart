@@ -260,7 +260,7 @@ class _Drawing {
           final y =
               _number(t, 'y') -
               painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-          final x = _number(t, 'x');
+          final x = _values(t.getAttribute('x')!).first;
           final bounds =
               vertical
                   ? Rect.fromLTWH(
@@ -982,6 +982,13 @@ void _checkIds(EcadProject project, String svg) {
     final guides = CabinetGuides.forSheet(resolver, source.sheet);
     var frameIndex = 0;
     for (final node in page.descendants.whereType<XmlElement>()) {
+      if (node.name.local == 'use') {
+        final id = node.getAttribute('href')!.substring(1);
+        final target = ids[id]!;
+        expect(target.name.local, 'path');
+        expect(target.ancestors, contains(page));
+        used.add(id);
+      }
       for (final attr in node.attributes) {
         for (final ref in RegExp(r'url\(#([^)]+)\)').allMatches(attr.value)) {
           final id = ref[1]!;

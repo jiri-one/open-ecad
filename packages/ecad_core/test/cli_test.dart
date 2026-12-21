@@ -637,6 +637,36 @@ void main() {
     },
   );
 
+  test('apply cannot rewrite a title block on an issued sheet', () async {
+    final demo = DemoProject.create();
+    final locked = demo.copyWith(
+      pages: [demo.pages.first.copyWith(locked: true), ...demo.pages.skip(1)],
+    );
+    final input = jsonEncode(locked);
+    await projectFile.writeAsString(input);
+    final commands = File('${directory.path}/commands.json');
+    await commands.writeAsString(
+      jsonEncode([
+        SetProjectDocumentFields({'drawingRevision': 'NEW'}),
+      ]),
+    );
+    for (final language in ['cs', 'en']) {
+      final result = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        projectFile.path,
+      ], language: language);
+      expect(result.exitCode, 2);
+      expect(result.stderr, contains('locked_sheet'));
+      expect(
+        result.stderr,
+        contains(Msg.lockedSheetPrint('01').render(language)),
+      );
+      expect(await projectFile.readAsString(), input);
+    }
+  });
+
   test(
     'apply writes a single revision and rejects stale edits without changing output',
     () async {

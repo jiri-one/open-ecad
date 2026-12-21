@@ -352,6 +352,7 @@ void main() {
       ('list_functions', component),
       ('list_occurrences', component),
       ('list_cross_references', {'deviceId': 'dev_coil'}),
+      ('list_reference_rows', {'deviceId': 'dev_coil'}),
       ('list_mounting_layouts', {}),
       ('list_mounting_zones', {'layoutId': 'layout_demo'}),
       ('list_din_rails', {'layoutId': 'layout_demo'}),

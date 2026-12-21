@@ -56,7 +56,21 @@ void main() {
     final original = ProjectResolver(p).contactRows(source).first;
     final power = p.pages.last.deviceById('dev_power')!;
     final symbol = power.symbol as BuiltinSymbolSpec;
+    final component = p.components.single;
+    final model = component.electrical!;
     final engine = ProjectEngine(p)..execute([
+      UpdateComponent(
+        component.copyWith(
+          electrical: model.copyWith(
+            functions: [
+              for (final f in model.functions)
+                f.id == power.functionId
+                    ? f.copyWith(symbolKind: DeviceKind.main3Nc)
+                    : f,
+            ],
+          ),
+        ),
+      ),
       UpdateDevice(
         'signals',
         power.copyWith(
@@ -105,13 +119,16 @@ void main() {
           'signals',
           device.copyWith(position: const Vec2(600, 350)),
         ),
-        if (form == ContactImageForm.mirror) swap,
       ]) {
         expect(() => engine.execute([command]), failsWith('locked_sheet'));
         expect(engine.project, same(locked));
         expect(engine.undoHistory, hasLength(1));
       }
-      if (form == ContactImageForm.cross) engine.execute([swap]);
+      engine.execute([swap]);
+      final row = ProjectResolver(engine.project)
+          .contactRows(p.pages.first.devices.single)
+          .singleWhere((r) => r.functionId == 'open');
+      expect((row.left, row.right), ('13', '14'));
       engine.execute([
         UpdateDevice(
           'signals',
@@ -198,27 +215,27 @@ void main() {
     },
   );
 
-  test(
-    'the cross shares changeovers, excludes reserves and drops the unused power column',
-    () {
-      final p = contactProject();
-      final rows = ProjectResolver(p).contactRows(p.pages.first.devices.single);
-      List<List<String>> columns(List<ContactRow> rows) => [
-        for (final column in contactColumns(rows))
-          [for (final row in column.rows) row.functionId],
-      ];
-      expect(columns(rows), [
-        ['power'],
-        ['open', 'change'],
-        ['closed', 'change'],
-      ]);
-      expect(columns(rows.sublist(1)), [
-        ['open', 'change'],
-        ['closed', 'change'],
-      ]);
-      expect(columns([rows.last]), isEmpty);
-    },
-  );
+  test('the cross shares changeovers and appends reserves without links', () {
+    final p = contactProject();
+    final rows = ProjectResolver(p).contactRows(p.pages.first.devices.single);
+    List<List<String>> columns(List<ContactRow> rows) => [
+      for (final column in contactColumns(rows))
+        [for (final row in column.rows) row.functionId],
+    ];
+    expect(columns(rows), [
+      ['power'],
+      ['open', 'change'],
+      ['closed', 'change', 'reserve'],
+    ]);
+    expect(columns(rows.sublist(1)), [
+      ['open', 'change'],
+      ['closed', 'change', 'reserve'],
+    ]);
+    expect(columns([rows.last]), [
+      <String>[],
+      ['reserve'],
+    ]);
+  });
 
   test(
     'explicit placement, form, reset and readback are single reversible edits',
@@ -291,6 +308,20 @@ void main() {
     final project = contactProject();
     final engine = ProjectEngine(project);
     final source = project.pages.first.devices.single;
+    for (final labels in [
+      DeviceLabels(automaticImageAnchor: const Vec2(0, double.nan)),
+      DeviceLabels(
+        automaticImageAnchor: Vec2.zero,
+        contactImage: const ContactImageSettings(),
+      ),
+    ]) {
+      expect(
+        () => engine.execute([
+          UpdateDevice('control', source.copyWith(labels: labels)),
+        ], expectedRevision: 0),
+        failsWith('invalid_label'),
+      );
+    }
     expect(
       () => engine.execute([
         UpdateDevice(

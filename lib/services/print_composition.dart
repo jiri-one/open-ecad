@@ -76,8 +76,7 @@ class _PrintComposer {
         fixed: true,
         prefix: '<g clip-path="url(#$id)">',
         suffix: '</g>',
-        attributes:
-            ' font-family="Noto Sans" font-weight="${row.bold ? 600 : 400}"',
+        run: row.run,
       );
     }
     drawing._add('</g>');
@@ -286,8 +285,8 @@ class _PrintComposer {
         place: _paper,
         bold: t.bold,
         fixed: true,
-        attributes:
-            ' font-family="Noto Sans" font-weight="${t.bold ? 600 : 400}" fill="${resources.ink(_color(t.color))}"',
+        run: t.run,
+        fill: resources.ink(_color(t.color)),
       );
     }
   }
@@ -380,7 +379,7 @@ class _PrintComposer {
               9,
               label.bounds.left,
               label.baselines[i],
-              attributes: ' fill="$_symbol"',
+              fill: _symbol,
             );
           }
         }
@@ -403,7 +402,7 @@ class _PrintComposer {
           8.5,
           l.bounds.left,
           l.baseline,
-          attributes: ' fill="$_symbol"',
+          fill: _symbol,
         );
       }
     }
@@ -533,8 +532,8 @@ class _PrintComposer {
               centered: centered,
               place: place,
               fixed: true,
-              attributes:
-                  ' text-anchor="${centered ? 'middle' : 'start'}" fill="$_symbol" stroke="none"',
+              symbol: true,
+              fill: _symbol,
             );
           }
       }
@@ -638,10 +637,9 @@ class _PrintComposer {
 
     yield* guidesLayer(false);
     drawing._add('<g clip-path="url(#$clipId)">');
-    final placements = <String, MountingPlacement>{};
+    final mounting = page.printed.mounting;
     for (final placement in guides.visible) {
       yield null;
-      placements[placement.id] = placement;
       final size = resolver.dimensionsFor(
         resolver.components[placement.componentId]!,
       );
@@ -678,8 +676,7 @@ class _PrintComposer {
       yield null;
       final id = a.placementId;
       final key = (id, 'mounting-label');
-      final placement = placements[id]!;
-      final target = resolver.schematicOccurrence(placement.componentId);
+      final target = mounting.items[id]!.target;
       if (target != null) {
         drawing._add(
           '',
@@ -705,10 +702,7 @@ class _PrintComposer {
     yield* guidesLayer(true);
     yield* guidesLayer(true, outside: true);
     if (view.showSurfaceDimensions) {
-      final caption = mountingSurfaceCaption(
-        layout,
-        resolver.project.documentLanguage,
-      );
+      final caption = mounting.caption!;
       final painter = reportTextPainter(caption, mountingCaptionSize);
       final baseline =
           viewport.y +
@@ -848,35 +842,32 @@ class _PrintComposer {
           ],
         );
       case DrawingKind.text:
-        final layout = GraphicTextLayout(g);
-        if (layout.rows.isEmpty) break;
+        final layout = vectors.GraphicTextLayout(g);
         final place = _Placement(
           _at(g.position),
           g.rotation,
-          layout.scaleX,
-          layout.scaleY,
+          layout.scale.dx,
+          layout.scale.dy,
         );
         drawing._add(
           '<g transform="scale(${_n(place.sx)} ${_n(place.sy)})">',
           key: key,
         );
         final ink = _textInk(g);
-        for (final row in layout.rows) {
-          _row(
-            key,
-            row.text,
-            g.fontSize,
-            row.left,
-            row.baseline,
-            place: place,
-            bold: g.bold,
-            length: row.width,
-            light: _Palette._tone(ink) >= 128,
-            sizeHint: g.height / g.text.split('\n').length,
-            attributes:
-                ' font-family="Noto Sans" font-weight="${g.bold ? '600' : '400'}" fill="$ink"',
-          );
-        }
+        _row(
+          key,
+          g.text,
+          g.fontSize,
+          0,
+          layout.baseline,
+          place: place,
+          bold: g.bold,
+          length: layout.width,
+          graphic: layout,
+          light: _Palette._tone(ink) >= 128,
+          sizeHint: g.height / g.text.split('\n').length,
+          fill: ink,
+        );
         drawing._add('</g>', key: key);
       case DrawingKind.image:
         throw StateError(g.kind.name);
@@ -939,7 +930,11 @@ String _symbolPath(SymbolPath shape, String ink) {
 String _symbolCircle(SymbolCircle shape, String ink) =>
     '<circle cx="${_n(shape.center.x)}" cy="${_n(shape.center.y)}" r="${_n(shape.radius)}"${shape.filled ? ' fill="$ink"' : ''}/>';
 
-String symbolPrint(List<SymbolPrimitive> graphics, String ink) {
+String symbolPrint(
+  List<SymbolPrimitive> graphics,
+  String ink,
+  String Function(PrintText) render,
+) {
   final buffer = StringBuffer();
   for (final shape in graphics) {
     switch (shape) {
@@ -957,13 +952,33 @@ String symbolPrint(List<SymbolPrimitive> graphics, String ink) {
           buffer.write('<g fill="$ink" stroke="none">');
           for (final row in rows) {
             buffer.write(
-              '<text x="${_n(row.bounds.left)}" y="${_n(row.baseline)}" font-size="${_n(row.size)}" textLength="${_n(row.bounds.width)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve">${_xml(row.text)}</text>',
+              render(
+                PrintText(
+                  row.text,
+                  row.size,
+                  row.bounds.left,
+                  row.baseline,
+                  bold: row.bold,
+                  width: row.bounds.width,
+                ),
+              ),
             );
           }
           buffer.write('</g>');
         } else {
           buffer.write(
-            '<text x="${_n(position.x)}" y="${_n(shape.baseline)}" font-size="${_n(size)}" text-anchor="${centered ? 'middle' : 'start'}" fill="$ink" stroke="none">${_xml(text)}</text>',
+            render(
+              PrintText(
+                text,
+                size,
+                position.x,
+                shape.baseline,
+                bold: false,
+                centered: centered,
+                symbol: true,
+                fill: ink,
+              ),
+            ),
           );
         }
     }

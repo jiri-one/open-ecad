@@ -34,10 +34,10 @@ RectUnits defaultMountingViewport(
 }
 
 String mountingSurfaceCaption(MountingLayout layout, String language) =>
-    translations(language).surfaceMm(
+    Msg.surfaceMm(
       localDecimal(layout.widthMm.toString(), language),
       localDecimal(layout.heightMm.toString(), language),
-    );
+    ).render(language);
 
 class MountingAnnotation {
   const MountingAnnotation({

@@ -212,7 +212,8 @@ void main() {
     }
     final composed = '${'č' * 40} A';
     expect(wrapSchematicText(composed, 42), [composed]);
-    expect(wrapSchematicText('${'c\u030c' * 40} A', 42), [composed]);
+    final decomposed = '${'c\u030c' * 40} A';
+    expect(wrapSchematicText(decomposed, 42), [decomposed]);
     expect(wrapSchematicText('${'😀' * 40} A', 42), ['${'😀' * 40} A']);
     expect(wrapSchematicText('abcdefg h', 4), ['abcd', 'efg', 'h']);
     expect(wrapSchematicText('abcdef h', 4), ['abcd', 'ef h']);
@@ -659,7 +660,7 @@ void main() {
       final svg = export.svg(project, options: thick);
       final pdf = _pdfPage(await export.pdf(project, options: thick));
       final texts = RegExp(
-        r'<text x="([-\d.]+)" y="([-\d.]+)" font-size="([\d.]+)"[^>]*textLength="([\d.]+)"[^>]*>([^<]+)</text>',
+        r'<text x="([-\d.]+)[^"]*" y="([-\d.]+)" font-size="([\d.]+)"[^>]*textLength="([\d.]+)"[^>]*>([^<]+)</text>',
       ).allMatches(svg);
       final positions = RegExp(
         r'1 0 -?0 -1 ([-\d.]+) ([-\d.]+) cm [\d. ]+rg BT /F\d+ ([\d.]+) Tf',
@@ -831,7 +832,7 @@ void main() {
       final pdf = _pdfPage(await export.pdf(project));
       final texts =
           RegExp(
-            r'<text x="([^"]+)" y="([^"]+)" font-size="(12|9)"[^>]*>([^<]*)</text>',
+            r'<text x="([^ "]+)[^"]*" y="([^"]+)" font-size="(12|9)"[^>]*>([^<]*)</text>',
           ).allMatches(svg).toList();
       final matrices =
           RegExp(

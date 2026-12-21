@@ -7,6 +7,8 @@ import 'dart:typed_data' show BytesBuilder;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/services.dart';
+import 'print_glyphs.dart';
+import 'drawing_text.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -60,13 +62,22 @@ class ProjectExportService {
       ..writeln(_svgStart(width, height, unit: 'mm'))
       ..writeln('<title>${_xml(project.name)}</title>')
       ..writeln('<desc>${_xml(project.description)}</desc>')
+      ..writeln(ExportFonts.svgTextStyle)
       ..writeln(ExportFonts.loaded?.svgStyle ?? '');
     var offset = 0.0;
     for (final page in pages) {
       buffer.writeln(
         '<svg data-sheet="${_xml(page.sheet.id)}" data-page="${_xml(page.number)}" x="0" y="${_n(offset)}" width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" viewBox="0 0 ${_n(page.sizeMm.width)} ${_n(page.sizeMm.height)}">',
       );
-      page.drawing.replay(buffer.write, encodeImage: resources.svgImage);
+      page.drawing.replay(
+        buffer.write,
+        encodeImage: resources.svgImage,
+        renderText:
+            _VectorText(
+              null,
+              '${page.sheet.id}-${page.report?.index ?? 0}',
+            ).call,
+      );
       buffer.writeln('</svg>');
       offset += page.sizeMm.height;
       yield null;
@@ -104,7 +115,6 @@ class ProjectExportService {
     final fonts = await ExportFonts.load();
     final slice = Stopwatch()..start();
     final layout = await _prepare(project, slice, ids, options);
-    final resolver = ProjectResolver(project);
     final pages = _pages(layout, ids);
     final destinations = <String, Map<String, Vec2>>{};
     final targetIds = <String>{};
@@ -123,17 +133,16 @@ class ProjectExportService {
         slice.reset();
       }
     }
-    final regular = pw.Font.ttf(fonts.regular);
-    final bold = pw.Font.ttf(fonts.bold);
+    final regular = PositionedPdfFont(fonts.regular);
+    final bold = PositionedPdfFont(fonts.bold);
     final document = pw.Document(
-      title: project.name,
-      subject: project.description,
+      title: visibleDrawingText(project.name),
+      subject: visibleDrawingText(project.description),
       creator: 'Open ECAD',
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
     );
     final resources = _PrintResources(options, document.document);
-    final context = pw.Context(document: document.document);
-    final regularPdf = regular.getFont(context);
+    final pdfFonts = _PdfFonts(document.document, fonts, regular, bold);
     for (final page in pages) {
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
@@ -143,21 +152,18 @@ class ProjectExportService {
         page.sizeMm.width * PdfPageFormat.mm,
         page.sizeMm.height * PdfPageFormat.mm,
       );
-      final links = _PdfPageLinks(page.sheet, regularPdf, targetIds);
+      final links = _PdfPageLinks(page.sheet, targetIds);
       if (page.report case final report?) {
         final reportLayout = layout.reports[page.sheet.id]!;
-        for (final link in layoutReportNavigationLinks(
-          resolver,
-          reportLayout,
-          report,
-        )) {
+        for (final link in layoutReportNavigationLinks(reportLayout, report)) {
           links.add(link.target.device.id, link.bounds, paperMm: true);
         }
       }
       await resources.prepare(page);
-      final layers = _PdfLayers(resources, format, regular, bold);
+      final layers = _PdfLayers(resources, format, pdfFonts);
       page.drawing.replay(
         layers.vectors,
+        renderText: _VectorText(pdfFonts).call,
         encodeImage: resources.svgImage,
         image:
             (b) => layers.image(
@@ -172,13 +178,7 @@ class ProjectExportService {
           if (link.reference case final run?) {
             links.addReference(link.target, run);
           } else if (link.line case final l?) {
-            links.addText(
-              link.target,
-              l.text,
-              l.bounds.left,
-              l.baseline,
-              l.size,
-            );
+            links.add(link.target, l.bounds);
           } else {
             links.add(link.target, link.bounds!);
           }
@@ -192,16 +192,18 @@ class ProjectExportService {
           context.document.outline.add(
             SheetBookmark(
               context.document,
-              title: '${page.number} · ${page.sheet.name}',
+              title: visibleDrawingText('${page.number} · ${page.sheet.name}'),
               dest: context.page,
             ),
           );
+          pdfFonts.attach(context.page);
           links.attach(context, destinations[page.sheet.id] ?? const {});
           return layers.build();
         },
       );
       output.generate(document);
       output.postProcess(document);
+      pdfFonts.endPage();
     }
     return document.document.save();
   }
@@ -305,8 +307,11 @@ class ProjectExportService {
         extension: 'csv',
       );
 
-  static String symbolSvg(DeviceKind kind) =>
-      symbolPrint(definitionFor(kind).graphics, '#26374d');
+  static String symbolSvg(DeviceKind kind) => symbolPrint(
+    definitionFor(kind).graphics,
+    '#26374d',
+    _VectorText(null).call,
+  );
 }
 
 String _svgStart(double width, double height, {String unit = ''}) {
@@ -316,19 +321,21 @@ String _svgStart(double width, double height, {String unit = ''}) {
 
 String _n(num value) =>
     value.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '');
-String _xml(String value) => value
-    .replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'), '')
+String _xml(String value) => _escapeXml(visibleDrawingText(value));
+String _escapeXml(String value) => value
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;');
+    .replaceAll("'", '&apos;')
+    .replaceAll('\r', '&#13;')
+    .replaceAll('\n', '&#10;')
+    .replaceAll('\t', '&#9;');
 
 class _PdfPageLinks {
-  _PdfPageLinks(this.sheet, this.font, this.targetIds);
+  _PdfPageLinks(this.sheet, this.targetIds);
 
   final Sheet sheet;
-  final PdfFont font;
   final Set<String> targetIds;
   final _links = <({String destination, Rect bounds, bool paperMm})>[];
 
@@ -361,25 +368,6 @@ class _PdfPageLinks {
               : Rect.fromLTRB(u, low, u + step, high);
       add(id, strip.shift(run.center));
     }
-  }
-
-  void addText(
-    String destination,
-    String text,
-    double x,
-    double baseline,
-    double size,
-  ) {
-    final metrics = font.stringMetrics(text) * size;
-    add(
-      destination,
-      Rect.fromLTRB(
-        x + math.min(0, metrics.left),
-        baseline - metrics.bottom,
-        x + math.max(metrics.advanceWidth, metrics.right),
-        baseline - metrics.top,
-      ).inflate(0.5),
-    );
   }
 
   void add(String destination, Rect bounds, {bool paperMm = false}) {

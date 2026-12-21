@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'clipboard_service_test.dart' show capture, prepare;
 import 'continuation_fixtures.dart' show continuationProject;
+import 'export_print_test.dart' show svgWithJoinedSpans;
 import 'localization_test.dart' show pdfText;
 import 'mirror_test.dart' show mountEditor, screenPoint;
 
@@ -512,7 +513,10 @@ void main() {
     for (final (language, caption) in [('en', '44.0 cm'), ('cs', '44,0 cm')]) {
       Languages.current = language == 'en' ? 'cs' : 'en';
       final translated = document.copyWith(documentLanguage: language);
-      expect(export.svg(translated), contains(caption));
+      expect(
+        svgWithJoinedSpans(export.svg(translated)),
+        contains('>$caption</text>'),
+      );
       final bytes = await export.pdf(translated);
       if (Platform.environment['ECAD_PDF_PYTHON'] case final python?) {
         expect(await pdfText(bytes, python), contains(caption));

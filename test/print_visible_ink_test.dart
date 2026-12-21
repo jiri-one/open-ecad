@@ -10,7 +10,7 @@ import 'package:image/image.dart' as raster;
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/export_options.dart';
-import 'package:open_ecad/services/graphic_text.dart';
+import 'package:open_ecad/services/drawing_text.dart';
 import 'package:open_ecad/services/project_export.dart';
 
 import 'print_pixels.dart';
@@ -96,21 +96,22 @@ typedef _Letter = ({Vec2 center, double w, double h});
 
 Iterable<_Letter> _letters(DrawingElement note) sync* {
   final layout = GraphicTextLayout(note);
-  for (final row in layout.rows) {
-    final run = PrintRun(row.text, note.bold, note.fontSize);
-    final sx = layout.scaleX * row.width / run.width;
-    for (final b in run.boxes) {
-      yield (
-        center: note.toSheet(
-          Vec2(
-            row.left * layout.scaleX + b.center.dx * sx,
-            (row.baseline + b.center.dy) * layout.scaleY,
-          ),
-        ),
-        w: b.width * sx,
-        h: b.height * layout.scaleY,
-      );
-    }
+  final row = PrintText(
+    note.text,
+    note.fontSize,
+    0,
+    layout.baseline,
+    bold: note.bold,
+    graphic: layout,
+  );
+  for (final (:box, code: _) in row.ink()) {
+    yield (
+      center: note.toSheet(
+        Vec2(box.center.dx * layout.scale.dx, box.center.dy * layout.scale.dy),
+      ),
+      w: box.width * layout.scale.dx,
+      h: box.height * layout.scale.dy,
+    );
   }
 }
 

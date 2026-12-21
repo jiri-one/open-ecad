@@ -380,6 +380,34 @@ sealed class EcadCommand {
           max: ProjectLimits.maxDevices,
         ).map((id) => jsonString({'id': id}, 'id', max: 128));
         return MirrorDevices(sheetId(), ids);
+      case 'setReferenceSettings':
+        fields({'settings'});
+        return SetReferenceSettings(
+          ReferenceSettings.fromJson(map['settings']),
+        );
+      case 'setReferenceOverrides':
+        fields({
+          'componentId',
+          'functionId',
+          'componentText',
+          'functionText',
+          'automaticContactImages',
+        });
+        bool? flag(String key) =>
+            map.containsKey(key) ? jsonBool(map, key) : null;
+        return SetReferenceOverrides(
+          jsonString(map, 'componentId', max: 128),
+          jsonString(map, 'functionId', max: 128),
+          componentText: flag('componentText'),
+          functionText: flag('functionText'),
+          automaticContactImages: flag('automaticContactImages'),
+        );
+      case 'setPreferredOccurrence':
+        fields({'sheetId', 'deviceId'});
+        return SetPreferredOccurrence(
+          sheetId(),
+          jsonString(map, 'deviceId', max: 128),
+        );
       case 'setMainFunction':
         fields({'sheetId', 'deviceId'});
         return SetMainFunction(
@@ -893,6 +921,50 @@ class MirrorDevices extends EcadCommand {
     'type': 'mirrorDevices',
     'sheetId': sheetId,
     'ids': ids,
+  };
+}
+
+class SetReferenceSettings extends EcadCommand {
+  const SetReferenceSettings(this.settings);
+  final ReferenceSettings settings;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setReferenceSettings',
+    'settings': settings.toJson(),
+  };
+}
+
+class SetReferenceOverrides extends EcadCommand {
+  const SetReferenceOverrides(
+    this.componentId,
+    this.functionId, {
+    this.componentText,
+    this.functionText,
+    this.automaticContactImages,
+  });
+  final String componentId, functionId;
+  final bool? componentText, functionText, automaticContactImages;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setReferenceOverrides',
+    'componentId': componentId,
+    'functionId': functionId,
+    if (componentText != null) 'componentText': componentText,
+    if (functionText != null) 'functionText': functionText,
+    if (automaticContactImages != null)
+      'automaticContactImages': automaticContactImages,
+  };
+}
+
+class SetPreferredOccurrence extends EcadCommand {
+  const SetPreferredOccurrence(this.sheetId, this.deviceId);
+  final String sheetId;
+  final String deviceId;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setPreferredOccurrence',
+    'sheetId': sheetId,
+    'deviceId': deviceId,
   };
 }
 
