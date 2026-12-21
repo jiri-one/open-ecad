@@ -63,8 +63,21 @@ final class WireNumberPlan {
 final class WireNumbering {
   factory WireNumbering(EcadProject project) =>
       _cache[project] ??= WireNumbering._(project);
-  WireNumbering._(this.project);
+  WireNumbering._(this.project, {bool includeDrafts = false})
+    : _includeDrafts = includeDrafts;
+  final bool _includeDrafts;
+  // Reports filter drafts. An issued number still belongs to the physical path.
+  late final WireNumbering _ledger =
+      !_includeDrafts &&
+              project.pages.any(
+                (s) => s.type.electrical && !project.analyses(s),
+              )
+          ? WireNumbering._(project, includeDrafts: true)
+          : this;
+  final _prepared = Expando<EcadProject>();
   static final _cache = Expando<WireNumbering>();
+  static final _local =
+      Expando<((FrameTemplate?, int?), List<WireNumberTarget>)>();
 
   static const maxInputs = 1000;
   static const maxDigits = 12;
@@ -101,42 +114,61 @@ final class WireNumbering {
     final endpoints = <ContinuationRef, WireNumberTarget?>{};
     final sheets = project.pages.toList()..sort(comparePrintedSheets);
     for (final sheet in sheets) {
-      if (!project.analyses(sheet)) continue;
+      if (!(_includeDrafts ? sheet.type.electrical : project.analyses(sheet)))
+        continue;
       for (final m in sheet.continuations) {
         if (m.pairGroup == null || !paired.contains(m.linkId)) continue;
         (groups[(m.linkId, m.pairGroup!)] ??= []).add(
           ContinuationRef(markerId: m.id),
         );
       }
-      final rows = <WireNumberTarget>[];
-      final ports = SheetRouting(sheet).ports;
-      yield null;
-      yield* PhysicalConnections.prepare(sheet);
-      for (final path in PhysicalConnections(sheet).connections) {
-        final ends =
-            path.closed
-                ? path.steps.expand((step) => [step.from, step.to])
-                : [path.from!, path.to!];
-        WireNumberTarget? first;
-        var work = 0;
-        for (final end in ends) {
-          if (++work % 128 == 0) yield null;
-          final point = ports[end]?.point;
-          if (point == null) {
-            throw EcadException(
-              Msg.missingId(end.ownerId),
-              code: 'missing_endpoint',
+      final frame = resolveSheetFrame(project, sheet);
+      final key =
+          frame?.zones == true
+              ? (frame!.template, frame.columnOffset)
+              : (null, null);
+      final cached = _local[sheet];
+      final List<WireNumberTarget> rows;
+      if (cached != null && cached.$1 == key) {
+        rows = cached.$2;
+      } else {
+        rows = [];
+        final ports = SheetRouting(sheet).ports;
+        yield null;
+        yield* PhysicalConnections.prepare(sheet);
+        for (final path in PhysicalConnections(sheet).connections) {
+          final ends =
+              path.closed
+                  ? path.steps.expand((step) => [step.from, step.to])
+                  : [path.from!, path.to!];
+          WireNumberTarget? first;
+          var work = 0;
+          for (final end in ends) {
+            if (++work % 128 == 0) yield null;
+            final point = ports[end]?.point;
+            if (point == null) {
+              throw EcadException(
+                Msg.missingId(end.ownerId),
+                code: 'missing_endpoint',
+              );
+            }
+            final row = WireNumberTarget._(
+              sheet,
+              path,
+              point,
+              frameAddress(project, sheet, point, clamp: false),
             );
+            if (first == null || _compare(row, first) < 0) first = row;
           }
-          final row = WireNumberTarget._(
-            sheet,
-            path,
-            point,
-            frameAddress(project, sheet, point, clamp: false),
-          );
-          if (first == null || _compare(row, first) < 0) first = row;
+          rows.add(first!);
+          yield null;
         }
-        rows.add(first!);
+        rows.sort(_compare);
+        _local[sheet] = (key, rows);
+      }
+      for (final first in rows) {
+        final path = first.path;
+        var work = 0;
         for (final end in [path.from, path.to]) {
           if (end is ContinuationRef) {
             // A second lead on either marker makes it a branch.
@@ -149,7 +181,7 @@ final class WireNumbering {
         }
         yield null;
       }
-      targets.addAll(rows..sort(_compare));
+      targets.addAll(rows);
       yield null;
     }
     final links = <WireEndpoint, ContinuationRef>{};
@@ -238,7 +270,8 @@ final class WireNumbering {
         in project.wireNumbers?.bindings ?? const <WireNumberBinding>[])
       if (targetFor(record.wireId) case final target?) target: record,
   };
-  WireNumberBinding? bindingFor(String wireId) => _assigned[targetFor(wireId)];
+  WireNumberBinding? bindingFor(String wireId) =>
+      _ledger._assigned[_ledger.targetFor(wireId)];
   late final _labels = () {
     final bySheet =
         <String, List<({WireRunPart part, WireNumberBinding binding})>>{};
@@ -250,16 +283,20 @@ final class WireNumbering {
     return bySheet;
   }();
 
-  bool hasNumbersOnSheet(String sheetId) => _labels.containsKey(sheetId);
+  bool hasNumbersOnSheet(String sheetId) =>
+      _ledger._labels.containsKey(sheetId);
 
   Iterable<({WireRunPart part, WireNumberBinding binding})> labelsForSheet(
     String sheetId,
   ) sync* {
     if (project.wireNumbers?.visible != true) return;
-    yield* _labels[sheetId] ?? const [];
+    yield* _ledger._labels[sheetId] ?? const [];
   }
 
-  late final _graph = ConnectivityIndex.build(project);
+  late final _graph =
+      _includeDrafts
+          ? ConnectivityIndex.forEditing(project)
+          : ConnectivityIndex.build(project);
   String _net(WireNumberTarget t) =>
       _graph.netId(_graph.portNodes[t.path.steps.first.from])!;
   late final _potentials = PotentialIndex(project);
@@ -328,56 +365,167 @@ final class WireNumbering {
   }
 
   Iterable<WireNumberPlan?> _proposal(RenumberWires command) sync* {
-    final pool = _NumberPool(this, command.series);
+    final book = project.wireNumbers;
+    final physical = _ledger;
+    final pool = _NumberPool(
+      physical,
+      command.series,
+      move: book?.pendingMove,
+      pending: book?.pendingReservations ?? const [],
+    );
     if (command.fixed.length > maxInputs)
       throw const EcadException(Msg.wireNumberLimit, code: 'limit_exceeded');
-    for (final _ in prepare()) {
+    for (final _ in physical.prepare()) {
       yield null;
     }
-    final pinned = <WireNumberTarget, String>{};
+    if (book != null && physical._assigned.keys.any((t) => t.locked)) {
+      for (final number in book.series.reserved) {
+        if (!pool.reserved.contains(wireNumberKey(number))) throw _numberLocked;
+      }
+      for (final range in book.series.ranges) {
+        final i = pool._rangeIndex(range.first);
+        if (i == command.series.ranges.length ||
+            command.series.ranges[i].first > range.first ||
+            command.series.ranges[i].last < range.last)
+          throw _numberLocked;
+      }
+    }
+    final pinned = <WireNumberTarget, FixedWireNumber>{};
+    bool excluded(WireNumberTarget t) =>
+        physical._includeDrafts && t.sheets.any((s) => !project.analyses(s));
     for (final pin in command.fixed) {
-      final target = _byWire![pin.wireId];
-      if (target == null)
+      final target = physical.targetFor(pin.wireId);
+      if (target == null ||
+          excluded(target) && physical._assigned[target]?.fixed != true)
         throw EcadException(Msg.missingId(pin.wireId), code: 'missing_wire');
       if (pinned.containsKey(target))
         throw const EcadException(
           Msg.duplicateWireNumberTarget,
           code: 'duplicate_wire_target',
         );
-      pinned[target] = pin.number;
+      pinned[target] = pin;
     }
-    for (final t in targets) {
-      if (t.locked) {
-        final existing = _assigned[t];
-        if (pinned[t] != (existing?.fixed == true ? existing!.number : null))
+    for (final t in physical.targets) {
+      final existing = physical._assigned[t];
+      final label = pinned[t]?.number;
+      if (t.locked || excluded(t)) {
+        if ((!excluded(t) || label != null) &&
+            label != (existing?.fixed == true ? existing!.number : null)) {
           throw _numberLocked;
-        if (existing != null) pool.claim(t, existing.number, existing.fixed);
-      } else if (pinned[t] case final label?) {
-        pool.claim(t, label, true);
+        }
+        if (existing != null)
+          pool.claim(t, existing.number, existing.fixed, retained: true);
+      } else if (label != null) {
+        pool.claim(t, label, true, retained: existing?.number == label);
       }
       yield null;
     }
+    var next = book?.nextId ?? 1;
     final rows = <WireNumberAssignment>[];
-    for (final target in targets) {
-      final old = _assigned[target];
+    final bindings = <WireNumberBinding>[];
+    for (final target in physical.targets) {
+      final old = physical._assigned[target];
       final manual = pinned[target];
+      final frozen = target.locked || excluded(target);
       final number =
-          target.locked ? old?.number ?? '' : manual ?? pool.allocate(target);
-      rows.add((target: target, number: number, fixed: manual != null));
+          frozen ? old?.number ?? '' : manual?.number ?? pool.allocate(target);
+      final fixed = frozen ? old?.fixed ?? false : manual != null;
+      if (!excluded(target))
+        rows.add((target: target, number: number, fixed: fixed));
+      if (number.isNotEmpty) {
+        final anchor =
+            frozen
+                ? old!.wireId
+                : manual?.wireId ?? old?.wireId ?? target.firstWireId;
+        bindings.add(
+          old != null &&
+                  old.wireId == anchor &&
+                  old.number == number &&
+                  old.fixed == fixed
+              ? old
+              : WireNumberBinding(
+                id: old?.id ?? next++,
+                wireId: anchor,
+                number: number,
+                fixed: fixed,
+                from: target.path.from,
+                to: target.path.to,
+                offsets: old?.offsets ?? const {},
+              ),
+        );
+      }
       yield null;
     }
+    final updated = _issueBook(
+      command.series,
+      bindings,
+      next,
+      book?.visible ?? true,
+      book?.pendingMove,
+      book?.pendingReservations ?? const [],
+    );
+    final candidate = EcadProject.sheetRevision(
+      project,
+      project.revision + 1,
+      wireNumbers: updated,
+    );
+    final index = WireNumbering(candidate)._ledger;
+    index._targets = physical._targets;
+    index._byWire = physical._byWire;
+    for (final _ in index.validateSteps()) {
+      yield null;
+    }
+    for (final _ in prepareProjectFileSize(candidate)) {
+      yield null;
+    }
+    _prepared[command] = candidate;
     yield WireNumberPlan._(project, command, rows);
   }
 
+  Iterable<void> prepareIssuance() => _ledger.prepare();
+  Iterable<WireNumberTarget> get issueTargets =>
+      _ledger.targets.where((t) => t.sheets.every(project.analyses));
+
+  bool _validated = false;
   void validate() {
+    for (final _ in validateSteps()) {}
+  }
+
+  Iterable<void> validateSteps() sync* {
+    if (_ledger != this) {
+      yield* _ledger.validateSteps();
+      return;
+    }
     final book = project.wireNumbers;
-    if (book == null) return;
-    final pool = _NumberPool(this, book.series);
+    if (book == null || _validated) return;
+    yield* prepare();
+    final pool = _NumberPool(
+      this,
+      book.series,
+      move: book.pendingMove,
+      pending: book.pendingReservations,
+    );
     final ids = <int>{};
     if (book.nextId < 1 ||
         book.nextId > ProjectLimits.maxRevision ||
         book.bindings.length != _assigned.length)
       throw invalidWireBinding;
+    final used = <String>{};
+    if (book.pendingMove case final move?) {
+      if (move.projectId != project.id ||
+          move.fragmentId.isEmpty ||
+          move.bindings.isEmpty)
+        throw invalidWireBinding;
+      for (final b in move.bindings) {
+        if (b.id <= 0 ||
+            b.id >= book.nextId ||
+            !ids.add(b.id) ||
+            b.wireId.isEmpty ||
+            targetFor(b.wireId) != null)
+          throw invalidWireBinding;
+        used.add(wireNumberKey(b.number));
+      }
+    }
     for (final entry in _assigned.entries) {
       final t = entry.key, b = entry.value;
       if (b.id <= 0 ||
@@ -398,62 +546,72 @@ final class WireNumbering {
             throw invalidWireBinding;
         }
       }
-      pool.claim(t, b.number, b.fixed);
+      pool.claim(t, b.number, b.fixed, retained: true);
+      used.add(wireNumberKey(b.number));
+      yield null;
     }
+    if (book.pendingReservations.any((n) => !used.contains(wireNumberKey(n))))
+      throw invalidWireBinding;
     if (book.bindings.where((b) => b.fixed).length > maxInputs)
       throw invalidWireBinding;
+    _validated = true;
   }
 
-  WireNumberBook? apply(EcadCommand command) {
+  EcadProject withBook(WireNumberBook book) {
+    final result = EcadProject.sheetRevision(
+      project,
+      project.revision,
+      wireNumbers: book,
+    );
+    final next = WireNumbering(result)._ledger;
+    next._targets = _ledger._targets;
+    next._byWire = _ledger._byWire;
+    next.validate();
+    return result;
+  }
+
+  EcadProject apply(EcadCommand command) {
+    if (command is RenumberWires) {
+      if (command.projectId != project.id ||
+          command.baseRevision != project.revision) {
+        throw const EcadException(
+          Msg.schematicPreviewChanged,
+          code: 'stale_preview',
+        );
+      }
+      if (_prepared[command] == null) _proposal(command).last;
+      return _prepared[command]!;
+    }
+    final next = EcadProject.sheetRevision(
+      project,
+      project.revision + 1,
+      wireNumbers: _ledger._edit(command),
+    );
+    final index = WireNumbering(next)._ledger;
+    index._targets = _ledger._targets;
+    index._byWire = _ledger._byWire;
+    index.validate();
+    return next;
+  }
+
+  WireNumberBook? _edit(EcadCommand command) {
     final book = project.wireNumbers;
     switch (command) {
-      case RenumberWires():
-        if (command.projectId != project.id ||
-            command.baseRevision != project.revision) {
-          throw const EcadException(
-            Msg.schematicPreviewChanged,
-            code: 'stale_preview',
-          );
-        }
-        final rows = _proposal(command).last!.rowsFor(project);
-        final anchors = {
-          for (final pin in command.fixed) targetFor(pin.wireId)!: pin.wireId,
-        };
-        var next = book?.nextId ?? 1;
-        final bindings = <WireNumberBinding>[];
-        for (final row in rows) {
-          final t = row.target;
-          final old = _assigned[t];
-          if (t.locked) {
-            if (old != null) bindings.add(old);
-            continue;
-          }
-          bindings.add(
-            WireNumberBinding(
-              id: old?.id ?? next++,
-              wireId: anchors[t] ?? old?.wireId ?? t.firstWireId,
-              number: row.number,
-              fixed: row.fixed,
-              from: t.path.from,
-              to: t.path.to,
-              offsets: old?.offsets ?? const {},
-            ),
-          );
-        }
-        return WireNumberBook(
-          series: command.series,
-          nextId: next,
-          bindings: bindings,
-          visible: book?.visible ?? true,
+      case EndWireMove():
+        if (book == null || book.pendingMove == null) throw invalidWireBinding;
+        return _issueBook(
+          book.series,
+          book.bindings,
+          book.nextId,
+          book.visible,
+          null,
+          book.pendingReservations,
         );
       case ClearWireNumbers():
         if (_assigned.keys.any((t) => t.locked)) throw _numberLocked;
         return null;
       case SetWireNumberVisibility():
         if (book == null) throw invalidWireBinding;
-        if (book.visible != command.visible &&
-            _assigned.keys.any((t) => t.locked))
-          throw _numberLocked;
         return book.copyWith(visible: command.visible);
       case MoveWireNumber():
         final target = targetFor(command.wireId);

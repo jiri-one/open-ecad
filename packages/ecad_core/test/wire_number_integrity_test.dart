@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:test/test.dart';
+
+import 'numbered_scene.dart';
+import 'support.dart';
+
+WireNumberReview _review(ProjectEngine engine, List<EcadCommand> commands) {
+  final before = engine.project;
+  try {
+    engine.execute(commands);
+  } on WireNumberReview catch (review) {
+    expect(engine.project, same(before));
+    return review;
+  }
+  fail('Expected a wire-number decision');
+}
+
+void main() {
+  test('a removed parallel path cannot replace an independent binding', () {
+    const a = TerminalRef(deviceId: 'a', portId: 'port');
+    const b = TerminalRef(deviceId: 'b', portId: 'port');
+    final p = syntheticProject(
+      id: 'parallel',
+      name: 'Parallel',
+      pages: [
+        Sheet(
+          id: 'sheet',
+          number: '1',
+          name: 'Parallel conductors',
+          devices: [
+            block('a', const Vec2(120, 220), PortSide.right),
+            block('b', const Vec2(620, 220), PortSide.left),
+          ],
+          corners: const [
+            ConnectionCorner(
+              id: 'left',
+              position: Vec2(210, 430),
+              orientation: CornerOrientation.bottomLeft,
+            ),
+            ConnectionCorner(
+              id: 'right',
+              position: Vec2(530, 430),
+              orientation: CornerOrientation.bottomRight,
+            ),
+          ],
+          wires: [
+            Wire(id: 'straight', from: a, to: b),
+            Wire(
+              id: 'detour1',
+              from: a,
+              to: const CornerRef(cornerId: 'left', portId: 'a'),
+            ),
+            Wire(
+              id: 'detour2',
+              from: const CornerRef(cornerId: 'left', portId: 'b'),
+              to: const CornerRef(cornerId: 'right', portId: 'a'),
+            ),
+            Wire(
+              id: 'detour3',
+              from: const CornerRef(cornerId: 'right', portId: 'b'),
+              to: b,
+            ),
+          ],
+        ),
+      ],
+    );
+    final e = ProjectEngine(p)..execute([
+      WireNumbering(
+        p,
+      ).preview(fixed: [(wireId: 'straight', number: 'F7')]).command,
+    ]);
+    final old = WireNumbering(e.project);
+    final detour = old.bindingFor('detour1')!;
+    const commands = [DeleteWire('sheet', 'straight')];
+    final review = _review(e, commands);
+    expect(review.changes.single.kind, WireNumberChangeKind.removed);
+    expect(
+      review.changes.single.previous.single,
+      same(old.bindingFor('straight')),
+    );
+    e.execute(commands, wireApproval: review.approve([0]));
+    expect(e.project.wireNumbers!.series.reserved, ['F7']);
+    expect(e.project.wireNumbers!.bindings.single.toJson(), detour.toJson());
+    e.undo();
+    expect(e.project.sameContent(old.project), isTrue);
+    e.redo();
+    expect(e.project.wireNumbers!.bindings.single.toJson(), detour.toJson());
+  });
+
+  test(
+    'a new partner requires confirmation even with one fixed and one automatic number',
+    () {
+      final p = pairedBook();
+      final engine = ProjectEngine(p)..execute([
+        WireNumbering(p).preview(fixed: [(wireId: 'w1', number: 'F7')]).command,
+      ]);
+      final original = WireNumbering(engine.project).bindingFor('w1')!;
+      final edit = [
+        UpdateContinuationMarker(
+          'sheet1',
+          p.pages[1].continuations.single.copyWith(pairGroup: 'spare'),
+        ),
+      ];
+      final review = _review(engine, edit);
+      final decision = review.changes.single;
+      expect(decision.kind, WireNumberChangeKind.reconnected);
+      expect(decision.previous.single.id, original.id);
+      expect(
+        decision.targets.single.sheets.map((s) => s.id),
+        unorderedEquals(['sheet1', 'sheet2']),
+      );
+      engine.execute(edit, wireApproval: review.approve([0]));
+      final next = WireNumbering(engine.project);
+      expect(next.bindingFor('w1'), same(next.bindingFor('w2')));
+      expect(next.bindingFor('w2')!.id, original.id);
+      expect(next.bindingFor('w2')!.number, 'F7');
+      expect(next.bindingFor('w0')!.number, '1');
+    },
+  );
+
+  test(
+    'paired paths occupy every sheet when issuing and validating a series',
+    () {
+      final p = pairedBook(spareOnSecond: true);
+      final engine = ProjectEngine(p)..execute([
+        WireNumbering(p).preview(scope: WireNumberScope.sheet).command,
+      ]);
+      final index = WireNumbering(engine.project);
+      expect(index.bindingFor('w0'), same(index.bindingFor('w1')));
+      expect(index.labelsForSheet('sheet1').map((i) => i.binding.number), [
+        '1',
+        '2',
+      ]);
+      final json =
+          jsonDecode(jsonEncode(engine.project)) as Map<String, dynamic>;
+      requireValidProject(EcadProject.fromJson(json));
+      json['wireNumbers']['bindings'][1]['number'] = '01';
+      expect(
+        () => requireValidProject(EcadProject.fromJson(json)),
+        throwsA(isA<EcadException>()),
+      );
+    },
+  );
+
+  test(
+    'a locked sheet protects bindings and reservations independently from visibility',
+    () {
+      final p = DemoProject.create();
+      final engine =
+          ProjectEngine(p)
+            ..execute([
+              WireNumbering(p)
+                  .preview(
+                    start: 7,
+                    reserved: ['7'],
+                    ranges: [const WireNumberRange(8, 9)],
+                  )
+                  .command,
+            ])
+            ..execute([const MoveWireNumber('wire_coil', Vec2(12, -5))])
+            ..execute([SetSheetLocked(p.pages.first.id, true)]);
+      final index = WireNumbering(engine.project);
+      final old = index.bindingFor('wire_coil')!;
+      expect(old.number, '10');
+      final locked = throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'locked_sheet'),
+      );
+      expect(() => index.preview(reserved: []), locked);
+      expect(() => index.preview(ranges: []), locked);
+      expect(() => engine.execute([const ClearWireNumbers()]), locked);
+      expect(
+        () => engine.execute([const MoveWireNumber('wire_coil', Vec2.zero)]),
+        locked,
+      );
+      for (final visible in [false, true]) {
+        engine.execute([SetWireNumberVisibility(visible)]);
+        final next = WireNumbering(engine.project);
+        expect(next.bindingFor('wire_coil')!.toJson(), old.toJson());
+        expect(next.labelsForSheet(p.pages.first.id).isNotEmpty, visible);
+      }
+    },
+  );
+
+  test(
+    'reservation becomes permanent when the last shared binding is released',
+    () {
+      final p = terminalProject(const {
+        'a': Vec2(200, 100),
+        'b': Vec2(200, 300),
+        'c': Vec2(200, 500),
+      });
+      final engine = ProjectEngine(p)..execute([
+        WireNumbering(p)
+            .preview(
+              fixed: [
+                for (final t in WireNumbering(p).targets)
+                  (wireId: t.firstWireId, number: 'F7'),
+              ],
+            )
+            .command,
+      ]);
+      final edit = [
+        DeleteDevices('sheet', {'c'}),
+      ];
+      final review = _review(engine, edit);
+      expect(review.changes.single.stillUsed, isTrue);
+      engine.execute(edit, wireApproval: review.approve([0]));
+      final book = engine.project.wireNumbers!;
+      expect(book.bindings.single.number, 'F7');
+      expect(book.series.reserved, isEmpty);
+      expect(book.pendingReservations, ['F7']);
+      final reloaded = ProjectEngine(
+        EcadProject.fromJson(jsonDecode(jsonEncode(engine.project))),
+      );
+      final last = [
+        DeleteDevices('sheet', {'a'}),
+      ];
+      final release = _review(reloaded, last);
+      expect(release.changes.single.stillUsed, isFalse);
+      reloaded.execute(last, wireApproval: release.approve([1]));
+      expect(reloaded.project.wireNumbers!.series.reserved, ['F7']);
+      expect(reloaded.project.wireNumbers!.pendingReservations, isEmpty);
+      reloaded.undo();
+      expect(reloaded.project.sameContent(engine.project), isTrue);
+    },
+  );
+
+  test(
+    'draft filtering affects reports and issuance but preserves existing bindings',
+    () {
+      final p = DemoProject.create();
+      final engine = ProjectEngine(p)..execute([
+        WireNumbering(
+          p,
+        ).preview(fixed: [(wireId: 'wire_coil', number: 'F7')]).command,
+      ]);
+      final old = WireNumbering(engine.project).bindingFor('wire_coil')!;
+      engine.execute([
+        const DefineSheetProfile(
+          SheetProfile(
+            id: 'draft',
+            name: 'Draft',
+            base: SheetType.multiLine,
+            analysed: false,
+          ),
+        ),
+        const AssignSheetProfile('sheet_control', 'draft'),
+      ]);
+      final draft = WireNumbering(engine.project);
+      expect(draft.targetFor('wire_coil'), isNull);
+      expect(draft.labelsForSheet('sheet_control').single.binding.number, 'F7');
+      final proposal = draft.preview(start: 7, fixed: []);
+      expect(
+        proposal.rowsFor(engine.project).map((r) => r.target.firstWireId),
+        isNot(contains('wire_coil')),
+      );
+      engine.execute([proposal.command]);
+      expect(engine.project.wireNumbers!.series.reserved, isEmpty);
+      engine.execute([const AssignSheetProfile('sheet_control', '')]);
+      expect(
+        WireNumbering(engine.project).bindingFor('wire_coil')!.toJson(),
+        old.toJson(),
+      );
+    },
+  );
+
+  test('a placement conflict takes precedence over a number review', () {
+    const a = TerminalRef(deviceId: 'a', portId: 'bottom');
+    const b = TerminalRef(deviceId: 'b', portId: 'top');
+    final p = terminalProject(const {'a': Vec2(200, 100), 'b': Vec2(200, 400)});
+    final e = ProjectEngine(p)..execute([WireNumbering(p).preview().command]);
+    final clamp = createTerminalComponent(
+      componentId: 'middle',
+      deviceId: 'x',
+      stripId: 'strip',
+      number: '3',
+      position: const Vec2(200, 250),
+    );
+    final commands = [
+      AddComponent(clamp.component),
+      InsertIntoWire('sheet', from: a, to: b, device: clamp.device),
+    ];
+    var placementChecks = 0;
+    final preview = SchematicPreview(
+      e.project,
+      'sheet',
+      commands,
+      checkPlacement: (_, _, _) {
+        placementChecks++;
+        throw const EcadException(Msg.occupied, code: 'symbol_overlap');
+      },
+    );
+    expect(preview.state, PreviewState.rejected);
+    expect(preview.problem!.code, 'symbol_overlap');
+    expect(preview.added, isNotEmpty);
+    expect(placementChecks, 1);
+    expect(
+      () => preview.commit(e),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'symbol_overlap'),
+      ),
+    );
+    expect(placementChecks, 1);
+    expect(e.project.pages.single.devices, hasLength(2));
+  });
+}

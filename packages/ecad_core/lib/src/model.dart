@@ -1400,7 +1400,7 @@ class EcadProject {
     }
     return _sameJson(_metadata(), other._metadata()) &&
         (identical(wireNumbers, other.wireNumbers) ||
-            _sameJson(wireNumbers?.toJson(), other.wireNumbers?.toJson())) &&
+            wireNumbers?._sameContent(other.wireNumbers) == true) &&
         pageSeparator == other.pageSeparator &&
         _sameItems(sections, other.sections, (s) => s.toJson()) &&
         _sameItems(sheetProfiles, other.sheetProfiles, (p) => p.toJson()) &&

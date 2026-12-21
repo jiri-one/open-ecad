@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:ecad_core/ecad_core.dart';
 
 import 'schematic_placement.dart';
@@ -27,6 +28,7 @@ class SchematicFragment extends SchematicSelection {
   final String sessionId, instanceId, sourceSheetId;
   final int generation;
   final bool cut;
+  late final moveId = sha256.convert(utf8.encode(encode())).toString();
 
   static SchematicFragment capture({
     required EcadProject project,
@@ -391,7 +393,9 @@ class SchematicFragment extends SchematicSelection {
       project,
       target,
       sameDocument: local && !cut,
-      move: local && move,
+      move:
+          move &&
+          (local || cut && WireNumberTransfer.resume(project, moveId) != null),
     );
   }
 }

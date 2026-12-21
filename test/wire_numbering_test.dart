@@ -64,52 +64,171 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   if (!kIsWeb) setUpAll(ExportFonts.load);
 
-  testWidgets(
-    'a split keeps the insertion preview and selects the new terminal after approval',
-    (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      final p = junction.scene(crossing: false);
-      final engine = ProjectEngine(p)..execute([
-        WireNumbering(
-          p,
-        ).preview(fixed: [(wireId: 'rail', number: 'TW09')]).command,
-      ]);
-      final app = await mountEditor(tester, engine.project);
-      app.setTerminalTool({PortSide.left, PortSide.right}, strip: null);
-      await tester.pumpAndSettle();
-      expect(
-        app.previewWireInsertion(DeviceKind.terminal, junction.center)?.id,
-        'rail',
+  test(
+    '300-sheet numbering confirmation and colour edits yield to the next event',
+    () async {
+      final p = EcadProject(
+        id: 'scale',
+        name: 'Wiring',
+        continuationLinks: [
+          for (var n = 0; n < 48; n++)
+            ContinuationLink(id: 'l$n', label: 'L$n'),
+        ],
+        pages: [
+          for (var i = 0; i < 300; i++)
+            Sheet(
+              id: 's$i',
+              number: '${i + 1}',
+              name: 'Sheet',
+              continuations: [
+                for (var n = 0; n < 48; n++)
+                  ContinuationMarker(
+                    id: 'm${i}_$n',
+                    linkId: 'l$n',
+                    position: Vec2(
+                      (n.isEven ? 100.0 : 490.0) + (n ~/ 24) * 650,
+                      100 + (n ~/ 2 % 12) * 56.0,
+                    ),
+                    direction: n.isEven ? PortSide.right : PortSide.left,
+                  ),
+              ],
+              wires: [
+                for (var n = 0; n < 48; n += 2)
+                  Wire(
+                    id: 'w${i}_$n',
+                    from: ContinuationRef(markerId: 'm${i}_$n'),
+                    to: ContinuationRef(markerId: 'm${i}_${n + 1}'),
+                  ),
+              ],
+            ),
+        ],
       );
-      app.placeTerminal(junction.center);
-      await tester.pumpAndSettle();
-      expect(app.project, same(engine.project));
-      expect(
-        find.text(l10n.wireNumberSplit),
-        findsOneWidget,
-        reason: app.status,
-      );
-      await tester.tap(find.widgetWithText(FilledButton, l10n.apply));
-      await tester.pumpAndSettle();
-      expect(app.sheet.devices, hasLength(4), reason: app.status);
-      expect(app.selectedIds.single, app.sheet.devices.last.id);
-      expect(
-        app.project.wireNumbers!.bindings.map((v) => v.number),
-        unorderedEquals(['TW09', '1']),
-      );
-      app.undo();
-      await tester.pumpAndSettle();
-      expect(app.project.sameContent(engine.project), isTrue);
+      final numbered = ProjectEngine(p), plain = ProjectEngine(p);
+      final proposal = WireNumbering(p).preview();
+      expect(proposal.rowsFor(p), hasLength(7200));
+      Future<int> gap(ProjectEngine engine, EcadCommand command) async {
+        final time = Stopwatch()..start();
+        final next = Completer<int>();
+        Timer.run(() => next.complete(time.elapsedMicroseconds));
+        engine.execute([command]);
+        return next.future;
+      }
+
+      final confirmation = await gap(numbered, proposal.command);
+      Future<List<int>> edits(ProjectEngine engine) async {
+        final book = engine.project.wireNumbers;
+        final times = <int>[];
+        for (var i = 0; i < 6; i++) {
+          final w = engine.project.pages.first.wires.first;
+          times.add(
+            await gap(
+              engine,
+              UpdateWire('s0', w.copyWith(colorCode: i.isEven ? 'BU' : 'BN')),
+            ),
+          );
+          expect(engine.project.wireNumbers, same(book));
+        }
+        return times;
+      }
+
+      final plainGaps = await edits(plain),
+          numberedGaps = await edits(numbered);
+      expect(numbered.project.wireNumbers!.bindings, hasLength(7200));
+      if (const bool.fromEnvironment('ECAD_REPORT_TIMINGS')) {
+        debugPrint(
+          'Event delay (us) plain=$plainGaps numbered=$numberedGaps apply=$confirmation',
+        );
+        expect([
+          confirmation,
+          ...plainGaps,
+          ...numberedGaps,
+        ], everyElement(lessThan(100000)));
+      }
     },
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 
+  for (final blocked in [false, true]) {
+    testWidgets(
+      blocked
+          ? 'a split blocked by a caption never opens a number review'
+          : 'a split keeps the insertion preview and selects the new terminal after approval',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final base = junction.scene(crossing: false);
+        final sheet = base.pages.single;
+        final p = base.copyWith(
+          pages: [
+            sheet.copyWith(
+              devices: [
+                for (final d in sheet.devices)
+                  d.copyWith(
+                    labels: DeviceLabels(
+                      caption:
+                          blocked && d.id == 'north'
+                              ? const Vec2(0, 140)
+                              : const Vec2(0, -50),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        );
+        final engine = ProjectEngine(p)..execute([
+          WireNumbering(
+            p,
+          ).preview(fixed: [(wireId: 'rail', number: 'TW09')]).command,
+        ]);
+        final app = await mountEditor(tester, engine.project);
+        app.setTerminalTool({PortSide.left, PortSide.right}, strip: null);
+        await tester.pumpAndSettle();
+        if (blocked) {
+          expect(
+            app.previewWireInsertion(DeviceKind.terminal, junction.center),
+            isNull,
+          );
+          app.placeTerminal(junction.center);
+          await tester.pumpAndSettle();
+          expect(find.text(l10n.wireNumberSplit), findsNothing);
+          expect(app.project, same(engine.project));
+          expect(app.undoHistory, isEmpty);
+          return;
+        }
+        expect(
+          app.previewWireInsertion(DeviceKind.terminal, junction.center)?.id,
+          'rail',
+        );
+        app.placeTerminal(junction.center);
+        await tester.pumpAndSettle();
+        expect(app.project, same(engine.project));
+        expect(
+          find.text(l10n.wireNumberSplit),
+          findsOneWidget,
+          reason: app.status,
+        );
+        await tester.tap(find.widgetWithText(FilledButton, l10n.apply));
+        await tester.pumpAndSettle();
+        expect(app.sheet.devices, hasLength(4), reason: app.status);
+        expect(app.selectedIds.single, app.sheet.devices.last.id);
+        expect(
+          app.project.wireNumbers!.bindings.map((v) => v.number),
+          unorderedEquals(['TW09', '1']),
+        );
+        app.undo();
+        await tester.pumpAndSettle();
+        expect(app.project.sameContent(engine.project), isTrue);
+      },
+    );
+  }
   testWidgets('settings hide saved labels in a single undo step', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
     final p = junction.scene(crossing: false);
-    final engine = ProjectEngine(p)
-      ..execute([WireNumbering(p).preview().command]);
+    final engine =
+        ProjectEngine(p)
+          ..execute([WireNumbering(p).preview().command])
+          ..execute([SetSheetLocked(p.pages.single.id, true)]);
     final app = await mountEditor(tester, engine.project);
     await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
@@ -264,6 +383,71 @@ void main() {
     },
   );
 
+  for (final full in [false, true]) {
+    test('wire text stays on paper or stops export, full=$full', () async {
+      final p = junction.scene(crossing: false);
+      final sheet = p.pages.single.copyWith(showFrame: false);
+      final paper = schematicContent(p, sheet);
+      final width = full ? paper.width : 68.0;
+      final x = full ? paper.left : 266.0;
+      final bar = DrawingElement(
+        id: 'bar',
+        kind: DrawingKind.path,
+        position: Vec2(x, paper.top),
+        width: width,
+        height: paper.height,
+        fill: '#d8d8d8',
+        path: [
+          PathSegment(verb: PathVerb.moveTo, points: [Vec2.zero]),
+          PathSegment(verb: PathVerb.lineTo, points: [Vec2(width, 0)]),
+          PathSegment(
+            verb: PathVerb.lineTo,
+            points: [Vec2(width, paper.height)],
+          ),
+          PathSegment(verb: PathVerb.lineTo, points: [Vec2(0, paper.height)]),
+          PathSegment(verb: PathVerb.close),
+        ],
+      );
+      final source = p.copyWith(
+        pages: [
+          sheet.copyWith(graphics: [bar]),
+        ],
+      );
+      final engine = ProjectEngine(source)..execute([
+        WireNumbering(
+          source,
+        ).preview(fixed: [(wireId: 'rail', number: 'TW09')]).command,
+      ]);
+      final project = engine.project;
+      final layout = SchematicLayout(
+        ProjectResolver(project),
+        project.pages.single,
+      );
+      final bounds = layout.wireNumbers.values.single.bounds;
+      expect(paper.intersect(bounds), bounds);
+      final exporter = ProjectExportService();
+      if (full) {
+        expect(layout.unplacedWireNumbers, contains('rail'));
+        expect(() => exporter.svg(project), throwsFormatException);
+        if (!kIsWeb) {
+          await expectLater(exporter.pdf(project), throwsFormatException);
+        }
+        return;
+      }
+      expect(layout.unplacedWireNumbers, isEmpty);
+      expect(bounds.right <= x || bounds.left >= x + width, isTrue);
+      expect(exporter.svg(project), contains('>TW09</text>'));
+      if (!kIsWeb && Platform.environment['ECAD_PDF_PYTHON'] != null) {
+        expect(
+          await pdfText(
+            await exporter.pdf(project),
+            Platform.environment['ECAD_PDF_PYTHON']!,
+          ),
+          contains('TW09'),
+        );
+      }
+    });
+  }
   test(
     'paired wires print twice, move independently and hide together',
     () async {

@@ -1818,10 +1818,10 @@ class EditorController extends ChangeNotifier {
         final transfer = WireNumberTransfer.capture(
           project,
           fragment.objectIds,
+          fragment.moveId,
         );
         void keepCut() {
-          _pendingCut = text;
-          _pendingNumbers = transfer;
+          _pendingCut = transfer == null ? text : null;
         }
 
         if (executeEdit(
@@ -1893,10 +1893,15 @@ class EditorController extends ChangeNotifier {
         return;
       }
       final originalIds = fragment.objectIds;
+      final transfer =
+          fragment.cut
+              ? WireNumberTransfer.resume(project, fragment.moveId)
+              : null;
       final move =
-          local &&
-          _pendingCut != null &&
-          fragment.encode() == _pendingCut &&
+          (transfer != null ||
+              local &&
+                  _pendingCut != null &&
+                  fragment.encode() == _pendingCut) &&
           fragment.data.components.every(
             (c) => project.componentById(c.id) != null,
           ) &&
@@ -1930,6 +1935,7 @@ class EditorController extends ChangeNotifier {
           (!local || fragment.sourceSheetId != sheetId) &&
           (previous == null || previous.isEmpty);
       _movingCut = move;
+      _pendingNumbers = move ? transfer : null;
       _pasteCurrent = current;
       _pastePreview = placement;
       if (inPlace || firstOnAnotherSheet) {

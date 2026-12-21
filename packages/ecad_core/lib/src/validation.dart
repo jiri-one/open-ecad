@@ -615,9 +615,7 @@ class _Validation {
     if (project.wireNumbers != null &&
         !diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
       try {
-        final index = WireNumbering(project);
-        yield* index.prepare();
-        index.validate();
+        yield* WireNumbering(project).validateSteps();
       } on EcadException catch (e) {
         add(e.code, e.text);
       }

@@ -52,7 +52,7 @@ class _WireNumbersState extends State<_WireNumbers> {
   late final selectedIndex =
       widget.selected == null
           ? 0
-          : numbering.targets.indexWhere(
+          : targets.indexWhere(
             (t) => t.path.steps.any(
               (step) => step.wire.id == widget.selected!.steps.first.wire.id,
             ),
@@ -80,13 +80,13 @@ class _WireNumbersState extends State<_WireNumbers> {
   }
 
   Iterable<void> _calculate() sync* {
-    yield* numbering.prepare();
-    targets = numbering.targets;
+    yield* numbering.prepareIssuance();
+    targets = numbering.issueTargets.toList();
     if (!initialized) {
-      for (final b in book?.bindings ?? const <WireNumberBinding>[]) {
-        if (b.fixed) {
-          fixed[numbering.targetFor(b.wireId)!.firstWireId] = b.number;
-        }
+      for (final target in targets) {
+        final b = numbering.bindingFor(target.firstWireId);
+        if (b != null && b.fixed) fixed[target.firstWireId] = b.number;
+        yield null;
       }
       initialized = true;
     }
@@ -543,7 +543,9 @@ Future<WireNumberApproval?> reviewWireNumbers(
                 };
                 final alternatives = switch (change.kind) {
                   WireNumberChangeKind.removed => [
-                    l10n.wireNumberReserve,
+                    change.stillUsed
+                        ? l10n.wireNumberReserveLater
+                        : l10n.wireNumberReserve,
                     l10n.wireNumberRelease,
                   ],
                   WireNumberChangeKind.reconnected => const <String>[],

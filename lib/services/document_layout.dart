@@ -223,6 +223,14 @@ DocumentPage _documentPage(
   report: report,
   prepareFrame: () {
     try {
+      final missingNumber =
+          sheet.type.electrical &&
+          project.wireNumbers?.visible == true &&
+          WireNumbering(project).hasNumbersOnSheet(sheet.id) &&
+          SchematicLayout(
+            ProjectResolver(project),
+            sheet,
+          ).unplacedWireNumbers.isNotEmpty;
       return (
         frame: prepareFrameLayout(
           bindFrame(
@@ -239,7 +247,7 @@ DocumentPage _documentPage(
             ),
           ),
         ),
-        error: error,
+        error: error ?? (missingNumber ? () => l10n.wireNumberNoSpace : null),
       );
     } on EcadException catch (failure) {
       return (

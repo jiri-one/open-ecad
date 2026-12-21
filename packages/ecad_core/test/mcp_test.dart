@@ -1136,6 +1136,46 @@ void main() {
   );
 
   test(
+    'preview_actions returns the deletion and its wire-number decision',
+    () async {
+      final p = DemoProject.create().copyWith(revision: 6);
+      final engine = ProjectEngine(p)..execute([
+        WireNumbering(
+          p,
+        ).preview(fixed: [(wireId: 'wire_coil', number: 'F7')]).command,
+      ]);
+      final source = jsonEncode(engine.project);
+      await file.writeAsString(source);
+      final client = await start();
+      final result = await client.call('preview_actions', {
+        'baseRevision': engine.project.revision,
+        'sheetId': 'sheet_control',
+        'selectedDeviceIds': ['dev_coil'],
+        'actions': [
+          {'op': 'delete_selected'},
+        ],
+      });
+      expect(result['valid'], isTrue);
+      expect(result['requiresConfirmation'], isTrue);
+      expect(result['newRevision'], engine.project.revision + 1);
+      expect(
+        (result['affected'] as List).cast<Json>().map((v) => v['id']),
+        containsAll(['dev_coil', 'wire_coil']),
+      );
+      final change = (result['wireNumberReview'] as List).cast<Json>().single;
+      expect(change['kind'], 'removed');
+      expect(
+        (change['previous'] as List).single,
+        WireNumbering(engine.project).bindingFor('wire_coil')!.toJson(),
+      );
+      expect(change['choices'], ['reserve', 'release']);
+      expect(change['targets'], isEmpty);
+      await client.close();
+      expect(await file.readAsString(), source);
+    },
+  );
+
+  test(
     'preview_actions simulates one transaction without changing the snapshot or file',
     () async {
       await file.writeAsString(

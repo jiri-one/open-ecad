@@ -70,6 +70,56 @@ void main() {
   const rail = {'west', 'east', 'rail'};
 
   test(
+    'a cut keeps its binding across reopening and consumes the move once',
+    () async {
+      final original = issued();
+      final app = open(original)..select(rail);
+      await app.copySelectionToClipboard(cut: true);
+      expect(text, isNot(contains('TW09')));
+      final saved = EcadProject.fromJson(jsonDecode(jsonEncode(app.project)));
+      expect(saved.sameContent(app.project), isTrue);
+      final reopened = open(saved);
+      final move = saved.wireNumbers!.pendingMove!;
+      expect(move.bindings.single.number, 'TW09');
+      await reopened.beginClipboardPaste(inPlace: true);
+      final book = reopened.project.wireNumbers!;
+      expect(
+        book.bindings.single.toJson(),
+        original.wireNumbers!.bindings.single.toJson(),
+        reason: reopened.status,
+      );
+      expect(book.pendingMove, isNull);
+      expect(
+        WireNumberTransfer.resume(reopened.project, move.fragmentId),
+        isNull,
+      );
+      reopened.undo();
+      expect(reopened.project.sameContent(saved), isTrue);
+      reopened.redo();
+      expect(reopened.project.wireNumbers!.bindings.single.fixed, isTrue);
+      expect(reopened.project.wireNumbers!.pendingMove, isNull);
+    },
+  );
+
+  test(
+    'replacing clipboard data permits an explicit release without a permanent reservation',
+    () async {
+      final app = open(issued())..select(rail);
+      await app.copySelectionToClipboard(cut: true);
+      app.select({'north'});
+      await app.copySelectionToClipboard();
+      expect(text, isNot(contains('"cut":true')));
+      final pending = app.project;
+      expect(pending.wireNumbers!.pendingMove!.bindings.single.number, 'TW09');
+      app.executeEdit([const EndWireMove()], () => l10n.wireEndMove);
+      expect(app.project.wireNumbers!.pendingMove, isNull);
+      expect(app.project.wireNumbers!.series.reserved, isEmpty);
+      app.undo();
+      expect(app.project.sameContent(pending), isTrue);
+    },
+  );
+
+  test(
     'moving a numbered path through the clipboard keeps its identity only once',
     () async {
       final original = issued();
@@ -77,7 +127,11 @@ void main() {
       final issuedNumber = original.wireNumbers!.bindings.single;
       await app.copySelectionToClipboard(cut: true);
       expect(app.project.wireNumbers!.bindings, isEmpty, reason: app.status);
-      expect(app.project.wireNumbers!.series.reserved, ['TW09']);
+      expect(app.project.wireNumbers!.series.reserved, isEmpty);
+      expect(
+        app.project.wireNumbers!.pendingMove!.bindings.single.number,
+        'TW09',
+      );
       expect(text, isNot(contains('TW09')));
       await app.beginClipboardPaste(inPlace: true);
       expect(

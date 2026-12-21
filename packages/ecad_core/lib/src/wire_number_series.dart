@@ -25,8 +25,45 @@ String _checkedKey(String number) {
   return wireNumberKey(number);
 }
 
+WireNumberBook _issueBook(
+  WireNumberSeries series,
+  List<WireNumberBinding> bindings,
+  int nextId,
+  bool visible,
+  PendingWireMove? move,
+  Iterable<String> pending,
+) {
+  final held = <String>[];
+  if (pending.isNotEmpty) {
+    final used = {
+      for (final b in bindings) wireNumberKey(b.number),
+      if (move != null)
+        for (final b in move.bindings) wireNumberKey(b.number),
+    };
+    final reserved = [...series.reserved];
+    for (final value in pending) {
+      (used.contains(wireNumberKey(value)) ? held : reserved).add(value);
+    }
+    if (reserved.length != series.reserved.length)
+      series = series.withReservations(reserved);
+  }
+  return WireNumberBook(
+    series: series,
+    bindings: bindings,
+    nextId: nextId,
+    visible: visible,
+    pendingMove: move,
+    pendingReservations: held,
+  );
+}
+
 final class _NumberPool {
-  _NumberPool(this.owner, this.series) {
+  _NumberPool(
+    this.owner,
+    this.series, {
+    PendingWireMove? move,
+    Iterable<String> pending = const [],
+  }) {
     final s = series;
     if (s.start < 1 || s.start > 1000000 || s.step < 1 || s.step > 1000000) {
       throw const EcadException(
@@ -65,11 +102,23 @@ final class _NumberPool {
     for (final number in s.reserved) {
       if (!reserved.add(_checkedKey(number))) _inUse(number);
     }
+    for (final value in pending) {
+      final key = _checkedKey(value);
+      if (reserved.contains(key) || !held.add(key)) _inUse(value);
+    }
+    if (move != null) {
+      for (final b in move.bindings) {
+        final key = _checkedKey(b.number);
+        if (reserved.contains(key)) _inUse(b.number);
+        held.add(key);
+      }
+    }
   }
 
   final WireNumbering owner;
   final WireNumberSeries series;
   final reserved = <String>{};
+  final held = <String>{};
   final used =
       <
         (String, String),
@@ -77,19 +126,22 @@ final class _NumberPool {
       >{};
   final counters = <String, int>{};
 
-  String _group(WireNumberTarget t) {
+  Iterable<String> _groups(WireNumberTarget t) {
     switch (series.scope) {
       case WireNumberScope.project:
-        return '';
+        return const [''];
       case WireNumberScope.sheet:
-        return t.sheet.id;
+        return {t.sheet.id, for (final s in t.sheets) s.id};
       case WireNumberScope.structure:
-        return t.sheet.structure.key;
+        return {
+          t.sheet.structure.key,
+          for (final s in t.sheets) s.structure.key,
+        };
       case WireNumberScope.potentialKind:
         final p = owner._potentials.forNet(owner._net(t));
-        if (p == null) return 'unknown';
-        if (p.conflict != null) return 'conflict';
-        return p.source.protective ? 'protective' : 'supply';
+        if (p == null) return const ['unknown'];
+        if (p.conflict != null) return const ['conflict'];
+        return [p.source.protective ? 'protective' : 'supply'];
     }
   }
 
@@ -99,18 +151,28 @@ final class _NumberPool {
         code: 'wire_number_in_use',
       );
 
-  void claim(WireNumberTarget t, String number, bool fixed) {
+  void claim(
+    WireNumberTarget t,
+    String number,
+    bool fixed, {
+    bool retained = false,
+  }) {
     final key = _checkedKey(number);
-    if (reserved.contains(key) || _inReservedRange(t, key)) _inUse(number);
-    final slot = (_group(t), key);
-    final previous = used[slot];
-    if (previous != null &&
-        (!fixed ||
-            !previous.fixed ||
-            previous.number != number ||
-            owner._net(previous.target) != owner._net(t)))
+    if (reserved.contains(key) ||
+        !retained && held.contains(key) ||
+        _inReservedRange(t, key))
       _inUse(number);
-    used[slot] = (number: number, target: t, fixed: fixed);
+    for (final group in _groups(t)) {
+      final slot = (group, key);
+      final previous = used[slot];
+      if (previous != null &&
+          (!fixed ||
+              !previous.fixed ||
+              previous.number != number ||
+              owner._net(previous.target) != owner._net(t)))
+        _inUse(number);
+      used[slot] = (number: number, target: t, fixed: fixed);
+    }
   }
 
   int _rangeIndex(int n) {
@@ -180,15 +242,21 @@ final class _NumberPool {
   }
 
   String allocate(WireNumberTarget t) {
-    final group = _group(t);
+    final groups = _groups(t);
+    final group = groups.first;
     final affixes = _affixes(t);
     while (true) {
       final n = _availableCounter(counters[group] ?? series.start);
       counters[group] = n + series.step;
       final number = _format(affixes, n);
       final key = _checkedKey(number);
-      if (reserved.contains(key) || used.containsKey((group, key))) continue;
-      used[(group, key)] = (number: number, target: t, fixed: false);
+      if (reserved.contains(key) ||
+          held.contains(key) ||
+          groups.any((g) => used.containsKey((g, key))))
+        continue;
+      for (final g in groups) {
+        used[(g, key)] = (number: number, target: t, fixed: false);
+      }
       return number;
     }
   }

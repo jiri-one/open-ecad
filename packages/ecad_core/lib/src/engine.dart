@@ -79,6 +79,28 @@ EcadProject? _preparedResult(EcadProject project, List<EcadCommand> commands) {
   return prepared.result;
 }
 
+bool _onlyWireProperties(EcadProject project, List<EcadCommand> commands) {
+  for (final c in commands) {
+    if (c is! UpdateWire) return false;
+    final w = c.wire;
+    final previous =
+        project
+            .sheetById(c.sheetId)
+            ?.wires
+            .where((v) => v.id == w.id)
+            .firstOrNull;
+    if (previous == null ||
+        previous.from != w.from ||
+        previous.to != w.to ||
+        previous.fromLeadLimit != w.fromLeadLimit ||
+        previous.toLeadLimit != w.toLeadLimit ||
+        previous.waypoints.length != w.waypoints.length ||
+        previous.waypoints.indexed.any((e) => e.$2 != w.waypoints[e.$1]))
+      return false;
+  }
+  return true;
+}
+
 class _HistoryEntry {
   // Keep the shared records without retaining per-project caches for every undo step.
   _HistoryEntry(EcadProject source, this.renderLabel, this.local)
@@ -173,15 +195,17 @@ class ProjectEngine {
       requireRevision(_project, operation.baseRevision);
       commands = expandComponentOperation(_project, operation);
     }
-    final local = switch (commands) {
-      [UpdateSheet(:final sheet)] =>
-        _project.sheetById(sheet.id)?.sameDrawingAndMetadata(sheet) == true,
-      _ => commands.every(isSchematicEdit),
-    };
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command, _index);
     }
+    final local =
+        draft.numbersOnly ||
+        switch (commands) {
+          [UpdateSheet(:final sheet)] =>
+            _project.sheetById(sheet.id)?.sameDrawingAndMetadata(sheet) == true,
+          _ => commands.every(isSchematicEdit),
+        };
     var candidate =
         draft.renumbered ??
         _preparedResult(_project, commands) ??
@@ -273,7 +297,10 @@ class ProjectEngine {
         throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
       }
     }
+    final propertiesOnly = _onlyWireProperties(_project, commands);
     final follow =
+        !propertiesOnly &&
+        !draft.numbersOnly &&
         (_project.wireNumbers != null || draft.numberPastedWires) &&
         identical(candidate.wireNumbers, _project.wireNumbers);
     if (follow)
@@ -282,8 +309,11 @@ class ProjectEngine {
         candidate.revision,
         wireNumbers: null,
       );
-    final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
-    requireValidEdit(candidate, delta);
+    final delta =
+        local && !draft.numbersOnly
+            ? SchematicDelta(_index(), _project, candidate)
+            : null;
+    if (!draft.numbersOnly) requireValidEdit(candidate, delta);
     if (!local &&
         (!_project.electricalLinks.isEmpty ||
             !candidate.electricalLinks.isEmpty)) {
@@ -314,42 +344,43 @@ class ProjectEngine {
         throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
       }
     }
+    WireNumberReview? pending;
     if (follow) {
-      final numbers = followWireNumbers(
-        _project,
-        candidate,
-        splits: {
-          for (final split in draft.wireSplits)
-            split.original.id: [split.first.id, split.second.id],
-          for (final cut in draft.cornerCuts)
-            cut.original.id: cut.branches.map((w) => w.id).toList(),
-        },
-        approval: wireApproval,
-        cut: cutNumbers,
-        paste: pasteNumbers,
-      );
-      candidate = EcadProject.sheetRevision(
-        candidate,
-        candidate.revision,
-        wireNumbers: numbers,
-      );
-      WireNumbering(candidate).validate();
+      try {
+        final numbers = followWireNumbers(
+          _project,
+          candidate,
+          splits: {
+            for (final split in draft.wireSplits)
+              split.original.id: [split.first.id, split.second.id],
+            for (final cut in draft.cornerCuts)
+              cut.original.id: cut.branches.map((w) => w.id).toList(),
+          },
+          approval: wireApproval,
+          cut: cutNumbers,
+          paste: pasteNumbers,
+        );
+        candidate = WireNumbering(candidate).withBook(numbers);
+      } on WireNumberReview catch (review) {
+        pending = review;
+      }
     }
     requireProjectFileSize(candidate);
     SchematicConnections.validateCopies(candidate, commands);
     validateCandidate?.call(candidate);
-    checkSchematicChanges(
-      _project,
-      candidate,
-      commands,
-      draft.cornerCuts,
-      draft.wireSplits,
-      draft.renamedPorts,
-      draft.explicitWires,
-      draft.junction,
-      delta: delta,
-    );
-    // Nothing observable changes until every command and the final graph pass.
+    if (!propertiesOnly && !draft.numbersOnly)
+      checkSchematicChanges(
+        _project,
+        candidate,
+        commands,
+        draft.cornerCuts,
+        draft.wireSplits,
+        draft.renamedPorts,
+        draft.explicitWires,
+        draft.junction,
+        delta: delta,
+      );
+    if (pending != null) throw pending;
     _undo.add(
       _HistoryEntry(
         _project,
@@ -360,7 +391,7 @@ class ProjectEngine {
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
     if (delta == null) {
-      _schematic = null;
+      if (!draft.numbersOnly) _schematic = null;
     } else {
       delta.commit();
     }
@@ -471,6 +502,7 @@ class _Draft {
   final renamedPorts = <String, Map<String, String>>{};
   JunctionResult? junction;
   EcadProject? renumbered;
+  bool numbersOnly = false;
   bool numberPastedWires = false;
 
   // A repeated sheet ID addresses its first sheet until validation rejects it.
@@ -668,6 +700,7 @@ class _Draft {
           );
         numberPastedWires = true;
       case RenumberWires() ||
+          EndWireMove() ||
           SetWireNumberVisibility() ||
           MoveWireNumber() ||
           ClearWireNumbers():
@@ -676,11 +709,8 @@ class _Draft {
             Msg.invalidNumberingTarget,
             code: 'invalid_command',
           );
-        renumbered = EcadProject.sheetRevision(
-          _project,
-          _project.revision + 1,
-          wireNumbers: WireNumbering(_project).apply(command),
-        );
+        renumbered = WireNumbering(_project).apply(command);
+        numbersOnly = true;
       case RenumberDevices():
         // Other edits could take a number reserved in the preview.
         if (batch || command.projectId != _project.id) {

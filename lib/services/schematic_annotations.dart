@@ -223,6 +223,7 @@ class SchematicLayout {
   final captionAreas = <String, Rect>{};
   final captionLines = <String, List<SchematicTextLine>>{};
   final wireNumbers = <String, SchematicTextLine>{};
+  final unplacedWireNumbers = <String>{};
   final references = <String, List<DeviceCrossReference>>{};
   final contactImages = <String, ContactImageLayout>{};
   final markerLabels = <String, ContinuationCrossReference>{};
@@ -597,6 +598,18 @@ class SchematicLayout {
       }
     }
     if (numbers) {
+      final title =
+          layoutFrameGeometry(
+            sheet.paperSizeMm,
+            resolveSheetFrame(resolver.project, sheet),
+          ).titleBlockRectMm;
+      if (title != null) {
+        final transform = SheetTransform(sheet);
+        final a = transform.fromPaperMm(title.topLeft),
+            b = transform.fromPaperMm(title.bottomRight);
+        final area = Rect.fromLTRB(a.x, a.y, b.x, b.y);
+        occupied.insert(area, area);
+      }
       for (final item in WireNumbering(
         resolver.project,
       ).labelsForSheet(sheet.id)) {
@@ -614,20 +627,24 @@ class SchematicLayout {
           width: line.bounds.width,
           height: line.bounds.height,
         );
-        final placement = _placeText(
+        final automatic = _wireText(
           occupied,
           paper,
           preferred,
           preferred.shift(gap * 2),
-          keepInside: true,
         );
-        final automatic = preferred.shift(placement);
         final offset = item.binding.offsets[id] ?? Vec2.zero;
-        final bounds = automatic.shift(Offset(offset.x, offset.y));
-        if (offset != Vec2.zero) {
-          occupied.remove(automatic);
-          occupied.insert(bounds, bounds);
+        final requested = (automatic ?? preferred).shift(
+          Offset(offset.x, offset.y),
+        );
+        final bounds = _insidePaper(requested, paper);
+        if (automatic == null && offset == Vec2.zero ||
+            requested != bounds ||
+            bounds.width > paper.width ||
+            bounds.height > paper.height) {
+          unplacedWireNumbers.add(id);
         }
+        occupied.insert(bounds, bounds);
         wireNumbers[id] = measure.line(
           line.text,
           bounds.left,
@@ -651,6 +668,63 @@ class SchematicLayout {
   }
 }
 
+Rect _insidePaper(Rect area, Rect paper) => area.translate(
+  math.max(paper.left - area.left, math.min(0, paper.right - area.right)),
+  math.max(paper.top - area.top, math.min(0, paper.bottom - area.bottom)),
+);
+
+Rect? _wireText(
+  SpatialIndex<Rect> occupied,
+  Rect paper,
+  Rect first,
+  Rect other,
+) {
+  if (first.width > paper.width || first.height > paper.height) return null;
+  final start = _insidePaper(first, paper);
+  for (final candidate in [start, _insidePaper(other, paper)]) {
+    if (occupied.query(candidate.inflate(1)).isEmpty) return candidate;
+  }
+  // An obstacle may span the full height of a sheet. Try its sides as well.
+  final columns = [start.left];
+  final tried = {start.left};
+  Rect? best;
+  var distance = double.infinity;
+  for (var i = 0; i < columns.length; i++) {
+    final dx = columns[i] - start.left;
+    if (dx * dx >= distance) continue;
+    for (final up in [true, false]) {
+      var cursor = start.translate(dx, 0);
+      while (cursor.top >= paper.top && cursor.bottom <= paper.bottom) {
+        final d = (cursor.topLeft - start.topLeft).distanceSquared;
+        if (d >= distance) break;
+        final hits = occupied.query(cursor.inflate(1));
+        if (hits.isEmpty) {
+          best = cursor;
+          distance = d;
+          break;
+        }
+        for (final hit in hits) {
+          for (final x in [hit.left - start.width - 1, hit.right + 1]) {
+            if (x >= paper.left &&
+                x + start.width <= paper.right &&
+                tried.add(x)) {
+              columns.add(x);
+            }
+          }
+        }
+        final dy =
+            up
+                ? hits.map((r) => r.top).reduce(math.min) - cursor.bottom - 1
+                : hits.map((r) => r.bottom).reduce(math.max) - cursor.top + 1;
+        final next = cursor.translate(0, dy);
+        if (next.top == cursor.top) break;
+        cursor = next;
+      }
+    }
+  }
+  return best;
+}
+
 Offset _placeText(
   SpatialIndex<Rect> occupied,
   Rect paper,
@@ -666,10 +740,7 @@ Offset _placeText(
 
   Rect start(Rect r) {
     if (!keepInside || fits(r)) return r;
-    return r.translate(
-      math.max(paper.left - r.left, math.min(0, paper.right - r.right)),
-      math.max(paper.top - r.top, math.min(0, paper.bottom - r.bottom)),
-    );
+    return _insidePaper(r, paper);
   }
 
   Rect place(Rect area, Rect other) {

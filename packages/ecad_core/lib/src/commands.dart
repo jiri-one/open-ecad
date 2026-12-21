@@ -55,6 +55,9 @@ sealed class EcadCommand {
       case 'clearWireNumbers':
         fields({});
         return const ClearWireNumbers();
+      case 'endWireMove':
+        fields({});
+        return const EndWireMove();
       case 'numberPastedWires':
         fields({});
         return const NumberPastedWires();
@@ -1567,6 +1570,12 @@ final class ClearWireNumbers extends EcadCommand {
   const ClearWireNumbers();
   @override
   Map<String, Object> toJson() => {'type': 'clearWireNumbers'};
+}
+
+final class EndWireMove extends EcadCommand {
+  const EndWireMove();
+  @override
+  Map<String, Object> toJson() => {'type': 'endWireMove'};
 }
 
 final class NumberPastedWires extends EcadCommand {

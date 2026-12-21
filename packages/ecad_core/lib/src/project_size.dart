@@ -24,6 +24,12 @@ Iterable<void> prepareProjectFileSize(EcadProject project) sync* {
       measure._bytes[component] ??= measure._size(component.toJson());
       yield null;
     }
+    if (project.wireNumbers case final book?) {
+      for (final b in book.bindings) {
+        measure._bytes[b] ??= measure._size(b.toJson());
+        yield null;
+      }
+    }
     for (final sheet in project.pages) {
       measure._bytes[sheet] ??= measure._measure(
         (items) => sheet._json(items, expand: measure._exact),

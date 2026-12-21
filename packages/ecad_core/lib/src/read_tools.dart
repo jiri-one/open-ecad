@@ -993,6 +993,11 @@ class ProjectReadTools {
       ...identity,
       'valid': true,
       'newRevision': preview.revision,
+      'requiresConfirmation': preview.review != null,
+      'wireNumberReview': [
+        if (preview.review case final review?)
+          for (final change in review.changes) change.toJson(),
+      ],
       'sheetId': preview.sheetId,
       'createdIds': created,
       'affected': affected,

@@ -2140,6 +2140,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             app.toggleGrid();
           case 'wireSeries':
             showWireNumbering(context, app, null);
+          case 'endWireMove':
+            app.executeEdit([const EndWireMove()], () => l10n.wireEndMove);
           case 'wireNumbers':
             if (app.project.wireNumbers case final book?) {
               app.executeEdit([
@@ -2175,16 +2177,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               CheckedPopupMenuItem(
                 value: 'wireNumbers',
                 checked: book.visible,
-                enabled:
-                    !app.readOnly &&
-                    !book.bindings.any(
-                      (b) =>
-                          WireNumbering(
-                            app.project,
-                          ).targetFor(b.wireId)?.locked ==
-                          true,
-                    ),
+                enabled: !app.readOnly,
                 child: Text(l10n.wireShowNumbers),
+              ),
+            if (!app.readOnly && app.project.wireNumbers?.pendingMove != null)
+              PopupMenuItem(
+                value: 'endWireMove',
+                child: Text(l10n.wireEndMove),
               ),
             const PopupMenuDivider(),
             for (final appearance in EcadAppearance.values)

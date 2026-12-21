@@ -6,12 +6,20 @@ import 'autoconnect.dart';
 import 'engine.dart';
 import 'findings.dart';
 import 'model.dart';
+import 'wire_numbering.dart';
 
 typedef AffectedObject =
     ({String id, String type, String change, String? sheetId});
 
 class ActionPreview {
-  ActionPreview._(this.sheetId, this.result, this.delta, this.affected);
+  ActionPreview._(
+    this.sheetId,
+    this.result,
+    this.delta,
+    this.affected,
+    this.review,
+  );
+  final WireNumberReview? review;
   final String sheetId;
   final EcadProject result;
   int get revision => result.revision;
@@ -24,6 +32,7 @@ class ActionPreview {
     result,
     delta,
     List<AffectedObject>.unmodifiable(affected),
+    review,
   );
 
   static Iterable<ActionPreview?> steps(
@@ -55,11 +64,21 @@ class ActionPreview {
         code: 'history_unavailable',
       );
     }
+    WireNumberReview? review;
     if (plan.commands.isNotEmpty) {
-      engine.execute(plan.commands, expectedRevision: baseRevision);
+      try {
+        engine.execute(plan.commands, expectedRevision: baseRevision);
+      } on WireNumberReview catch (pending) {
+        review = pending;
+      }
       yield null;
     }
-    yield* compare(project, engine.project, sheet.id);
+    yield* compare(
+      project,
+      review?.candidate ?? engine.project,
+      sheet.id,
+      review: review,
+    );
   }
 
   static Sheet requireSelection(
@@ -85,8 +104,9 @@ class ActionPreview {
   static Iterable<ActionPreview?> compare(
     EcadProject project,
     EcadProject next,
-    String sheetId,
-  ) sync* {
+    String sheetId, {
+    WireNumberReview? review,
+  }) sync* {
     final before = ProjectFindings(project);
     yield null;
     final after = identical(project, next) ? before : ProjectFindings(next);
@@ -97,6 +117,7 @@ class ActionPreview {
         next,
         after.changesSince(before),
         _changes(project, next, sheetId),
+        review,
       );
     } on OverlapLimitExceeded catch (error) {
       throw EcadException(

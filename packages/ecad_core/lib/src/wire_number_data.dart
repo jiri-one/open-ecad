@@ -189,6 +189,40 @@ final class WireNumberBinding {
   }
 }
 
+final class PendingWireMove {
+  PendingWireMove(
+    this.projectId,
+    this.fragmentId,
+    List<WireNumberBinding> bindings,
+  ) : bindings = List.unmodifiable(bindings);
+
+  final String projectId, fragmentId;
+  final List<WireNumberBinding> bindings;
+
+  Map<String, Object> toJson() => {
+    'projectId': projectId,
+    'fragmentId': fragmentId,
+    'bindings': bindings.map((b) => b.toJson()).toList(),
+  };
+
+  factory PendingWireMove.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaWireBook,
+      allowed: const {'projectId', 'fragmentId', 'bindings'},
+    );
+    return PendingWireMove(
+      jsonString(map, 'projectId'),
+      jsonString(map, 'fragmentId'),
+      jsonList(
+        map,
+        'bindings',
+        max: ProjectLimits.maxWires + ProjectLimits.maxPorts,
+      ).map(WireNumberBinding.fromJson).toList(),
+    );
+  }
+}
+
 final class WireNumberBook {
   factory WireNumberBook.empty() =>
       WireNumberBook(series: WireNumberSeries(), nextId: 1, bindings: const []);
@@ -197,34 +231,71 @@ final class WireNumberBook {
     required this.nextId,
     required List<WireNumberBinding> bindings,
     this.visible = true,
-  }) : bindings = List.unmodifiable(bindings);
+    this.pendingMove,
+    List<String> pendingReservations = const [],
+  }) : bindings = List.unmodifiable(bindings),
+       pendingReservations = List.unmodifiable(pendingReservations);
   final WireNumberSeries series;
   final int nextId;
   final bool visible;
   final List<WireNumberBinding> bindings;
-  WireNumberBook copyWith({bool? visible, List<WireNumberBinding>? bindings}) =>
-      WireNumberBook(
-        series: series,
-        nextId: nextId,
-        visible: visible ?? this.visible,
-        bindings: bindings ?? this.bindings,
-      );
+  final PendingWireMove? pendingMove;
+  final List<String> pendingReservations;
+  bool _sameContent(WireNumberBook? other) =>
+      other != null &&
+      nextId == other.nextId &&
+      visible == other.visible &&
+      _sameJson(series.toJson(), other.series.toJson()) &&
+      _sameJson(pendingReservations, other.pendingReservations) &&
+      _sameJson(pendingMove?.toJson(), other.pendingMove?.toJson()) &&
+      _sameItems(bindings, other.bindings, (b) => b.toJson());
+  WireNumberBook copyWith({
+    bool? visible,
+    List<WireNumberBinding>? bindings,
+    bool endMove = false,
+  }) => WireNumberBook(
+    series: series,
+    nextId: nextId,
+    visible: visible ?? this.visible,
+    bindings: bindings ?? this.bindings,
+    pendingMove: endMove ? null : pendingMove,
+    pendingReservations: pendingReservations,
+  );
   Map<String, Object> toJson({JsonRecords records = encodeRecords}) => {
     'series': series.toJson(),
     'nextId': nextId,
     'visible': visible,
     'bindings': records(bindings, (v) => v.toJson()),
+    if (pendingMove case final move?) 'pendingMove': move.toJson(),
+    if (pendingReservations.isNotEmpty)
+      'pendingReservations': pendingReservations,
   };
   factory WireNumberBook.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaWireBook,
-      allowed: const {'series', 'nextId', 'visible', 'bindings'},
+      allowed: const {
+        'series',
+        'nextId',
+        'visible',
+        'bindings',
+        'pendingMove',
+        'pendingReservations',
+      },
     );
     return WireNumberBook(
       series: WireNumberSeries.fromJson(map['series']),
       nextId: jsonInteger(map, 'nextId'),
       visible: jsonBool(map, 'visible'),
+      pendingMove:
+          map.containsKey('pendingMove')
+              ? PendingWireMove.fromJson(map['pendingMove'])
+              : null,
+      pendingReservations: [
+        if (map.containsKey('pendingReservations'))
+          for (final value in jsonList(map, 'pendingReservations', max: 1000))
+            if (value is String) value else throw invalidWireBinding,
+      ],
       bindings:
           jsonList(
             map,

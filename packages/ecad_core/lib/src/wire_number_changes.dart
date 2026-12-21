@@ -45,10 +45,32 @@ final class WireNumberChange {
   WireNumberChange._(
     this.kind,
     Iterable<WireNumberBinding> old,
-    Iterable<WireNumberTarget> targets,
-  ) : previous = List.unmodifiable(old),
-      targets = List.unmodifiable(targets);
+    Iterable<WireNumberTarget> targets, {
+    this.stillUsed = false,
+  }) : previous = List.unmodifiable(old),
+       targets = List.unmodifiable(targets);
   final WireNumberChangeKind kind;
+  final bool stillUsed;
+  Map<String, Object> toJson() => {
+    'kind': kind.name,
+    'previous': [for (final b in previous) b.toJson()],
+    'targets': [
+      for (final t in targets)
+        {
+          'wireId': t.firstWireId,
+          'sheetIds': [for (final sheet in t.sheets) sheet.id],
+          if (t.path.from case final end?) 'from': end.toJson(),
+          if (t.path.to case final end?) 'to': end.toJson(),
+        },
+    ],
+    'choices': switch (kind) {
+      WireNumberChangeKind.removed => ['reserve', 'release'],
+      WireNumberChangeKind.reconnected => ['confirm'],
+      WireNumberChangeKind.split => [for (final t in targets) t.firstWireId],
+      WireNumberChangeKind.merged => [for (final b in previous) b.id],
+    },
+    'stillUsed': stillUsed,
+  };
   final List<WireNumberBinding> previous;
   final List<WireNumberTarget> targets;
   int get choices => switch (kind) {
@@ -60,6 +82,7 @@ final class WireNumberChange {
 
   bool _matches(WireNumberChange other) {
     if (kind != other.kind ||
+        stillUsed != other.stillUsed ||
         previous.length != other.previous.length ||
         targets.length != other.targets.length)
       return false;
@@ -103,21 +126,39 @@ final class WireNumberApproval {
 }
 
 final class WireNumberTransfer {
-  WireNumberTransfer._(this._source, this._items);
+  WireNumberTransfer._(this._source, this._move);
   final EcadProject _source;
-  final Map<WireNumberTarget, WireNumberBinding> _items;
+  final PendingWireMove _move;
 
-  static WireNumberTransfer? capture(EcadProject project, Set<String> owners) {
+  static WireNumberTransfer? capture(
+    EcadProject project,
+    Set<String> owners,
+    String fragmentId,
+  ) {
     if (project.wireNumbers == null) return null;
-    final items = <WireNumberTarget, WireNumberBinding>{
-      for (final entry in WireNumbering(project)._assigned.entries)
+    final items = [
+      for (final entry in WireNumbering(project)._ledger._assigned.entries)
         if (entry.key.path.steps.every(
           (s) =>
               owners.contains(s.from.ownerId) && owners.contains(s.to.ownerId),
         ))
-          entry.key: entry.value,
-    };
-    return items.isEmpty ? null : WireNumberTransfer._(project, items);
+          entry.value,
+    ];
+    return items.isEmpty
+        ? null
+        : WireNumberTransfer._(
+          project,
+          PendingWireMove(project.id, fragmentId, items),
+        );
+  }
+
+  static WireNumberTransfer? resume(EcadProject project, String fragmentId) {
+    final move = project.wireNumbers?.pendingMove;
+    if (move == null ||
+        move.projectId != project.id ||
+        move.fragmentId != fragmentId)
+      return null;
+    return WireNumberTransfer._(project, move);
   }
 }
 
@@ -138,8 +179,14 @@ final class _WireChanges {
   final WireNumberTransfer? cut, paste;
   final changes = <WireNumberChange>[];
   final assignments = <WireNumberTarget, List<_Origin>>{};
-  final reconnect = <WireNumberTarget>{};
-  final reserved = <String, String>{};
+  final reconnect = <int>{};
+  final removed = <WireNumberBinding>[];
+  late final cutting = {
+    if (cut != null)
+      for (final b in cut!._move.bindings) b.id,
+  };
+  late final source = ProjectResolver(before.project);
+  late final destination = ProjectResolver(after.project);
   final byEnd = <WireEndpoint, List<WireNumberTarget>>{};
 
   int _choose(WireNumberChange change) {
@@ -158,36 +205,55 @@ final class _WireChanges {
   }
 
   bool _sameEnds(WireNumberTarget old, WireNumberTarget t) {
+    if (identical(old, t)) return true;
     final a = old.path, b = t.path;
     if (a.closed || b.closed) return a.closed && b.closed;
     if (!(a.from == b.from && a.to == b.to || a.from == b.to && a.to == b.from))
       return false;
-    for (final ref in [a.from, a.to]) {
-      final source =
-          paste?._items.containsKey(old) == true
-              ? WireNumbering(paste!._source)
-              : before;
-      if (source._graph.portNodes[ref] != after._graph.portNodes[ref])
+    for (final ref in [a.from!, a.to!]) {
+      final left = a.from == ref ? old.parts.first.sheet : old.parts.last.sheet;
+      final right = b.from == ref ? t.parts.first.sheet : t.parts.last.sheet;
+      if (!identical(left, right) &&
+          source.nodeFor(left, ref) != destination.nodeFor(right, ref))
         return false;
     }
     return true;
   }
 
+  bool _newRoute(WireNumberTarget t) =>
+      t.path.steps.every((s) => before.targetFor(s.wire.id) == null);
+
   Iterable<WireNumberTarget> _successors(WireNumberTarget old) sync* {
+    var tracked = false;
     for (final step in old.path.steps) {
       final id = step.wire.id;
-      if (after.targetFor(id) case final t?) yield t;
+      if (after.targetFor(id) case final t?) {
+        tracked = true;
+        yield t;
+      }
       for (final child in splits[id] ?? const <String>[]) {
-        if (after.targetFor(child) case final t?) yield t;
+        if (after.targetFor(child) case final t?) {
+          tracked = true;
+          yield t;
+        }
       }
     }
-    if (old.path.closed) return;
+    if (old.path.closed || tracked) return;
     final from = byEnd[old.path.from] ?? const <WireNumberTarget>[];
     final to = byEnd[old.path.to] ?? const <WireNumberTarget>[];
+    // Only a freshly derived or materialized path can replace a missing segment by its ends.
     for (final t in from) {
-      if (_sameEnds(old, t)) yield t;
+      if (_newRoute(t) &&
+          _sameEnds(old, t) &&
+          (old.path.steps.any((s) => s.wire.isAutomatic) ||
+              t.path.steps.any((s) => s.wire.isAutomatic)))
+        yield t;
     }
-    if (from.length == 1 && to.length == 1 && from.single != to.single) {
+    if (from.length == 1 &&
+        to.length == 1 &&
+        from.single != to.single &&
+        _newRoute(from.single) &&
+        _newRoute(to.single)) {
       final a = from.single.path, b = to.single.path;
       final middleA = a.from == old.path.from ? a.to : a.from;
       final middleB = b.from == old.path.to ? b.to : b.from;
@@ -222,14 +288,21 @@ final class _WireChanges {
     return options.where(contains).singleOrNull;
   }
 
-  void _follow(_Origin origin, {bool moving = false}) {
+  void _follow(_Origin origin) {
     final old = origin.target, b = origin.binding;
+    if (cutting.contains(b.id)) {
+      if (old.locked || after.targetFor(b.wireId) != null)
+        throw invalidWireBinding;
+      return;
+    }
     final successors = _successors(old).toSet();
-    if (successors.isEmpty && !old.path.closed && !moving) {
+    if (successors.isEmpty && !old.path.closed) {
       // Removing a feed-through replaces both automatic segment IDs.
       for (final end in [old.path.from, old.path.to]) {
         final t = byEnd[end]?.singleOrNull;
-        if (t != null && before.targetFor(t.firstWireId) == null)
+        if (t != null &&
+            _newRoute(t) &&
+            t.path.steps.any((s) => s.wire.isAutomatic))
           successors.add(t);
       }
     }
@@ -242,28 +315,22 @@ final class _WireChanges {
     if (choice == null) {
       if (old.locked) throw _numberLocked;
       if (successors.isEmpty) {
-        if (moving) throw invalidWireBinding;
-        if (cut?._items.containsKey(old) == true ||
-            _choose(
-                  WireNumberChange._(WireNumberChangeKind.removed, [
-                    b,
-                  ], const []),
-                ) ==
-                0) {
-          reserved[wireNumberKey(b.number)] = b.number;
-        }
+        removed.add(b);
         return;
       }
       if (successors.length == 1) {
         choice = successors.single;
-        reconnect.add(choice);
+        reconnect.add(b.id);
       } else {
         final options = successors.toList();
+        final match = _anchored(origin, options);
         choice =
-            _anchored(origin, options) ??
+            match ??
             options[_choose(
               WireNumberChange._(WireNumberChangeKind.split, [b], options),
             )];
+        if (match != null && (old.parts.length > 1 || choice.parts.length > 1))
+          reconnect.add(b.id);
       }
     }
     if (choice.parts.any(
@@ -275,6 +342,12 @@ final class _WireChanges {
 
   WireNumberBinding _bind(_Origin origin, WireNumberTarget target) {
     final b = origin.binding;
+    if (identical(origin.target, target) ||
+        b.offsets.isEmpty &&
+            b.from == target.path.from &&
+            b.to == target.path.to &&
+            after.targetFor(b.wireId) == target)
+      return b;
     final offsets = <String, Vec2>{};
     for (final p in origin.target.parts) {
       final offset = b.offsets[p.path.steps.first.wire.id];
@@ -303,36 +376,63 @@ final class _WireChanges {
   WireNumberBook run() {
     final book = before.project.wireNumbers ?? WireNumberBook.empty();
     if (cut != null && !identical(cut!._source, before.project) ||
-        paste != null && paste!._source.id != before.project.id)
+        paste != null &&
+            (!identical(paste!._source, before.project) ||
+                !identical(paste!._move, book.pendingMove)))
       throw invalidWireBinding;
-    for (final number in book.series.reserved) {
-      reserved[wireNumberKey(number)] = number;
-    }
+    final move = cut?._move ?? (paste == null ? book.pendingMove : null);
+    final retained = <WireNumberTarget, WireNumberBinding>{};
     for (final t in after.targets) {
+      final old = before.targetFor(t.firstWireId);
+      if (identical(old, t)) {
+        if (before._assigned[t] case final b?) retained[t] = b;
+        continue;
+      }
       for (final end in [t.path.from, t.path.to]) {
         if (end != null) (byEnd[end] ??= []).add(t);
       }
     }
     for (final entry in before._assigned.entries) {
-      _follow((target: entry.key, binding: entry.value));
+      if (!retained.containsKey(entry.key))
+        _follow((target: entry.key, binding: entry.value));
     }
-    if (paste case final move?) {
-      for (final entry in move._items.entries) {
-        reserved.remove(wireNumberKey(entry.value.number));
-        _follow((target: entry.key, binding: entry.value), moving: true);
+    if (paste case final transfer?) {
+      for (final b in transfer._move.bindings) {
+        final t = after.targetFor(b.wireId);
+        if (t == null ||
+            t.locked ||
+            !_newRoute(t) ||
+            retained.containsKey(t) ||
+            assignments.containsKey(t) ||
+            !(t.path.from == b.from && t.path.to == b.to ||
+                t.path.to == b.from && t.path.from == b.to))
+          throw invalidWireBinding;
+        retained[t] =
+            t.path.from == b.from
+                ? b
+                : WireNumberBinding(
+                  id: b.id,
+                  wireId: b.wireId,
+                  number: b.number,
+                  fixed: b.fixed,
+                  from: t.path.from,
+                  to: t.path.to,
+                  offsets: b.offsets,
+                );
       }
     }
-    final retained = <WireNumberTarget, WireNumberBinding>{};
     for (final entry in assignments.entries) {
       final t = entry.key;
       final options = entry.value;
       var selected = options.first;
+      var confirmed = false;
       if (options.length > 1) {
         if (t.locked || options.any((o) => o.target.locked))
           throw _numberLocked;
         final fixed = options.where((o) => o.binding.fixed).toList();
         if (fixed.isNotEmpty) {
           final labels = fixed.map((o) => o.binding.number).toSet();
+          confirmed = labels.length > 1;
           selected =
               labels.length == 1
                   ? fixed.first
@@ -344,7 +444,12 @@ final class _WireChanges {
                     ),
                   )];
         }
-      } else if (reconnect.contains(t)) {
+      }
+      if (!confirmed &&
+          reconnect.contains(selected.binding.id) &&
+          (options.length == 1 ||
+              selected.binding.fixed &&
+                  (selected.target.parts.length > 1 || t.parts.length > 1))) {
         _choose(
           WireNumberChange._(
             WireNumberChangeKind.reconnected,
@@ -355,7 +460,29 @@ final class _WireChanges {
       }
       final b = _bind(selected, t);
       retained[t] = b;
-      reserved.remove(wireNumberKey(b.number));
+    }
+    final pending = {
+      for (final value in book.pendingReservations) wireNumberKey(value): value,
+    };
+    if (removed.isNotEmpty) {
+      final inUse = {
+        for (final b in retained.values) wireNumberKey(b.number),
+        if (move != null)
+          for (final b in move.bindings) wireNumberKey(b.number),
+      };
+      for (final b in removed) {
+        final key = wireNumberKey(b.number);
+        if (_choose(
+              WireNumberChange._(
+                WireNumberChangeKind.removed,
+                [b],
+                const [],
+                stillUsed: inUse.contains(key),
+              ),
+            ) ==
+            0)
+          pending[key] = b.number;
+      }
     }
     if (changes.isNotEmpty && approval == null)
       throw WireNumberReview._(before.project, after.project, changes);
@@ -364,18 +491,22 @@ final class _WireChanges {
         Msg.schematicPreviewChanged,
         code: 'stale_preview',
       );
-    final series = book.series.withReservations(reserved.values.toList());
-    final pool = _NumberPool(after, series);
+    final pool = _NumberPool(
+      after,
+      book.series,
+      move: move,
+      pending: pending.values,
+    );
     for (final entry in retained.entries) {
       final b = entry.value;
-      pool.claim(entry.key, b.number, b.fixed);
+      pool.claim(entry.key, b.number, b.fixed, retained: true);
     }
     var next = book.nextId;
     final result = <WireNumberBinding>[];
     for (final t in after.targets) {
       if (retained[t] case final b?) {
         result.add(b);
-      } else if (!t.locked) {
+      } else if (!t.locked && t.sheets.every(after.project.analyses)) {
         final old = before.targetFor(t.firstWireId);
         if (old != null &&
             !before._assigned.containsKey(old) &&
@@ -393,11 +524,13 @@ final class _WireChanges {
         );
       }
     }
-    return WireNumberBook(
-      series: series,
-      nextId: next,
-      visible: book.visible,
-      bindings: result,
+    return _issueBook(
+      book.series,
+      result,
+      next,
+      book.visible,
+      move,
+      pending.values,
     );
   }
 }
@@ -411,8 +544,8 @@ WireNumberBook followWireNumbers(
   WireNumberTransfer? paste,
 }) =>
     _WireChanges(
-      WireNumbering(before),
-      WireNumbering(after),
+      WireNumbering(before)._ledger,
+      WireNumbering(after)._ledger,
       splits,
       approval,
       cut,
