@@ -150,6 +150,37 @@ void main() {
     );
   }
 
+  test('preview can pause between devices and between graphic routes', () {
+    final base = feederViews(multi: false);
+    final source = base.pages.single;
+    int drawingSteps(Sheet sheet) {
+      // Stop before candidate validation can contribute unrelated steps.
+      final project = base.copyWith(
+        pages: [sheet],
+        revision: ProjectLimits.maxRevision,
+      );
+      requireValidProject(project);
+      final steps = SingleLineIndex(project).previewSteps(sheet.id);
+      var count = 0;
+      expect(() {
+        for (final step in steps) {
+          expect(step, isNull);
+          count++;
+        }
+      }, failsWith('limit_exceeded'));
+      return count;
+    }
+
+    final disconnected = drawingSteps(source.copyWith(wires: const []));
+    expect(disconnected, greaterThanOrEqualTo(source.devices.length));
+    final routes = SingleLineIndex(base).preview(source.id).sheet.graphics;
+    expect(routes, hasLength(6));
+    expect(
+      drawingSteps(source),
+      greaterThanOrEqualTo(disconnected + routes.length),
+    );
+  });
+
   test('a sliced preview reuses only the exact source and sheet order', () {
     final base = feederViews(multi: false);
     final source = base.pages.single;

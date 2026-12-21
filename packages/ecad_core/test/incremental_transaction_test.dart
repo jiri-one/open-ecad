@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'contact_image_fixture.dart' as contacts;
 import 'junction_scene.dart' as junction;
 import 'support.dart';
 
@@ -16,9 +17,8 @@ const _draft = SheetProfile(
   analysed: false,
 );
 
-EcadProject _atFileLimit() {
+EcadProject _atFileLimit(EcadProject project) {
   const copies = 6;
-  final project = junction.scene(crossing: false);
   EcadProject withDocument(int bytes) {
     final document = SheetDocument('note.txt', Uint8List(bytes));
     final page = Sheet(
@@ -167,8 +167,39 @@ void main() {
     expect(other.reads, 0);
   });
 
+  test('a locked contact image takes priority over the projection size', () {
+    final base = contacts.contactProject();
+    final coil = base.pages.first, source = base.pages.last;
+    final other = Sheet(
+      id: 'other_sheet',
+      name: 'Other',
+      number: '7',
+      locked: true,
+    );
+    final commands = SingleLineIndex(base).preview(source.id).commands;
+    final full = _atFileLimit(
+      base.copyWith(pages: [other, coil.copyWith(locked: true), source]),
+    );
+    for (final (project, code) in [
+      (full, 'locked_sheet'),
+      (full.copyWith(pages: [other, coil, source]), 'limit_exceeded'),
+      (full.copyWith(pages: base.pages), 'limit_exceeded'),
+    ]) {
+      requireProjectFileSize(project);
+      final engine = ProjectEngine(project);
+      expect(_attempt(engine, commands), code);
+      final preview = SingleLineIndex(project);
+      expect(
+        () => preview.preview(source.id),
+        throwsA(isA<EcadException>().having((e) => e.code, 'code', code)),
+      );
+      expect(engine.project, same(project));
+      expect(engine.canUndo, isFalse);
+    }
+  });
+
   test('a longer revision cannot overflow the file on edit, undo or redo', () {
-    final full = _atFileLimit();
+    final full = _atFileLimit(junction.scene(crossing: false));
     final sheet = full.pages.single;
     final wire = sheet.wires.single;
     final add = AddWire(sheet.id, wire);
