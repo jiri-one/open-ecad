@@ -244,7 +244,8 @@ Future<void> _responsive(String label, Future<void> Function() work) async {
       debugPrint(
         '$label max gap ${gap / 1000}ms, first ${first! / 1000}ms, ${clock.elapsedMilliseconds}ms total, $events events',
       );
-      expect(gap, lessThan(label == 'drawing' ? 100000 : 125000));
+      final limit = label == 'drawing' || label == 'template' ? 100000 : 125000;
+      expect(gap, lessThan(limit));
     }
   } finally {
     timer.cancel();

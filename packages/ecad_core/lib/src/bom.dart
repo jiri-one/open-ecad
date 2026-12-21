@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'article_relations.dart';
 import 'batched_sort.dart';
+import 'catalog.dart';
 import 'model.dart';
 import 'potentials.dart';
 import 'printed_text.dart';
@@ -842,6 +843,14 @@ Iterable<ReportData?> _prepareTable(
   if (reports[key] case final data?) {
     yield data.forRevision(project, sheet);
     return;
+  }
+  // The first marker body would otherwise load the whole symbol catalog.
+  if (project.pages.any(
+    (p) => p.devices.isNotEmpty || wiring && p.continuations.isNotEmpty,
+  )) {
+    for (final _ in SymbolCatalog.prepare()) {
+      yield null;
+    }
   }
   for (final _ in _prepareBom(project)) {
     yield null;
