@@ -3,6 +3,8 @@ library;
 
 export 'src/assistant_actions.dart';
 export 'src/article_catalog.dart';
+export 'src/article_assignment.dart';
+export 'src/article_relations.dart';
 export 'src/action_plan.dart';
 export 'src/action_placement.dart' show ActionPlacement;
 export 'src/schematic_selection.dart'
@@ -20,6 +22,7 @@ export 'src/continuations.dart';
 export 'src/continuation_text.dart';
 export 'src/demo.dart';
 export 'src/device_numbering.dart';
+export 'src/device_properties.dart';
 export 'src/drawing_frames.dart';
 export 'src/edit_history.dart';
 export 'src/engine.dart';

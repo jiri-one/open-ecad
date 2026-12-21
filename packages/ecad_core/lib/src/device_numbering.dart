@@ -95,28 +95,20 @@ final class DeviceNumbering {
   Iterable<void> prepare() sync* {
     if (_candidates != null) return;
     final locked = <String>{};
-    final layouts = <String>{};
+    for (final id in lockedComponentIds(project)) {
+      locked.add(id);
+      yield null;
+    }
     final occurrences = <String, List<DeviceOccurrence>>{};
     for (final sheet in project.pages) {
       for (final device in sheet.devices) {
-        if (sheet.locked) locked.add(device.componentId);
         (occurrences[device.componentId] ??= []).add((
           sheet: sheet,
           device: device,
         ));
         yield null;
       }
-      if (sheet.locked && sheet.mountingView != null)
-        layouts.add(sheet.mountingView!.layoutId);
       yield null;
-    }
-    for (final layout in project.mountingLayouts) {
-      if (!layouts.contains(layout.id)) continue;
-      if (layout.surfaceComponentId case final id?) locked.add(id);
-      for (final placement in layout.placements) {
-        locked.add(placement.componentId);
-        yield null;
-      }
     }
 
     // Leading zeros may encode a format we cannot reproduce.

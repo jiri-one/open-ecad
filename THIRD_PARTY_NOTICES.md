@@ -17,6 +17,7 @@ are recorded in `pubspec.lock`, `packages/ecad_core/pubspec.lock` and
 | `window_manager`, `screen_retriever` and platform implementations | MIT, LeanFlutter contributors; desktop window controls |
 | `crypto`, `http`, `web` and Dart package dependencies | Their package licenses, included in Flutter license assets |
 | `pdf` | Apache-2.0, David PHAM-VAN and contributors |
+| `unorm_dart` | MIT, Yasuhiro Shimizu. Unicode normalization for schematic labels |
 | `image` | MIT, Brendan Duncan and contributors; PNG validation in the core and normalization for PDF export |
 | Noto Sans Regular and SemiBold | SIL Open Font License 1.1, The Noto Project Authors; complete notice in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt) |
 | Optional standalone PDF converter: PyMuPDF / MuPDF | GNU AGPL-3.0 or a commercial license from Artifex; pinned separately in `scripts/import_pdf_requirements.txt`. Not linked into the Flutter app. See [PyMuPDF licensing](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright). |
@@ -63,8 +64,8 @@ requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
-references, main occurrence selection, structure, device numbering, terminal
-numbering, port blocks, function queries, article catalogue, drawing and
+references, main occurrence selection, structure, device numbering, properties, terminal
+numbering, port blocks, function queries, article catalogue, assignments, drawing and
 export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic data. Core file
@@ -73,6 +74,10 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `test/device_properties_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/properties.rs` (232), `crates/openecraft-core/src/search/tests.rs` (5–48, 98) | Inherited values, per-axis overrides, Unicode and whole-word search, shared components and locked sheets |
+| `test/article_assignment_test.dart` | `cli/src/tools/devices/tests.rs` (38), `crates/openecraft-api/src/builtin/devices/tests.rs` (222, 506), `crates/openecraft-model/src/parts/tests.rs` (44, 124, 226, 242) | One undo step for assignment, retaining quantities, pins and repeated views, unused function templates and required accessories on replacement |
+| `test/article_assignment_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` (1146, 1162), `crates/openecraft-analysis/tests/it/model_crate/parts.rs` (200), `crates/openecraft-model/src/parts/tests.rs` (266, 284) | Missing accessories, nested and shared quantities, deep assemblies and rejection of cycles without including the incoming path |
+| Widget `test/article_assignment_test.dart` | `cli/src/tools/devices/tests.rs` (38), `crates/openecraft-api/src/builtin/devices/tests.rs` (506) | Confirm an assignment with required parts in one undo step |
 | `lib/src/single_line.dart`, `lib/src/single_line_projection.dart` | `crates/openecraft-core/src/singleline.rs` · `single_of`, `multi_of`, `devices`, `single_line_conductors`, `problems`, `to_singleline`, `to_multiline` | Compare physical terminal identities and project reference occurrences without changing wiring |
 | `test/single_line_fixture.dart`, `test/single_line_test.dart` | `crates/openecraft-core/src/singleline/tests.rs` · `single_line_project`, `every_single_line_symbol_maps_onto_a_power_symbol_and_back`, `single_line_symbols_on_overview_pages_belong_to_the_devices`, `single_line_symbols_of_an_analysed_page_type_are_linked` | Synthetic feeder, symbol pairs and analysed views |
 | `test/single_line_test.dart` | `crates/openecraft-core/src/singleline/tests.rs` · `a_single_line_wire_on_stacked_poles_stands_for_one_conductor_per_pole`, `differences_between_both_representations_are_reported` | Compare each pole separately, including missing and mismatched connections |
@@ -225,6 +230,7 @@ the repository root.
 | Widget `test/connection_corner_ui_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` (1129, 1162, 1216, 1240), `crates/openecraft-core/src/render/tests.rs` (1956) | Aligning a tee to a wire and a free pin, rotating the placement tool and matching preview arms to endpoints |
 | Widget `test/connection_corner_ui_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` (996), `crates/openecraft-design/src/netlist/junctions/tests.rs` (513) | Invalid arm choices and cycling through distinct orientations with stable identity |
 | Widget `test/connection_rendering_test.dart` | `crates/openecraft-core/src/render/jumps/tests.rs` (19, 34, 42, 70, 77), `crates/openecraft-core/src/render/tests.rs` (1892) | Wire selection, graphic crossing styles, adjacent gaps and junction dots on straight arms |
+| Widget `test/connection_rendering_test.dart` | `crates/openecraft-core/src/render/tests.rs` (1418), `crates/openecraft-analysis/tests/it/model_crate/props_layout.rs` (646) | Shared caption bounds, manual placement and matching coordinates in SVG and PDF |
 | `test/routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (489), `crates/openecraft-api/src/builtin/drawing/tests.rs` (1928, 1941, 1986) | Fixed symbol origins, quarter turns, restored wires and unaffected neighbours |
 | `test/routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (452, 471, 531) | Separate jogs, repeated moves and a branch sliding past a foreign endpoint |
 | `test/symbols_test.dart` | `crates/openecraft-base/src/geom/tests.rs` (21) | Inverse transforms for mirrored and rotated symbols |

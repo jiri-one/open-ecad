@@ -326,6 +326,15 @@ class ProjectReadTools {
             if (r.packsToPurchase != null) 'packsToPurchase': r.packsToPurchase,
           },
         );
+      case 'list_article_parts':
+        return page(
+          _queries.articleParts(args['articleId'] as String, window: window),
+          (r) => {
+            'articleId': r.articleId,
+            'role': r.role.name,
+            'count': r.count,
+          },
+        );
       case 'list_functions':
         final start = args['terminalOffset'] as int? ?? 0;
         return page(

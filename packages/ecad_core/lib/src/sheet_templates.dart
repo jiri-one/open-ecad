@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:math' as math;
+import 'article_relations.dart';
 import 'commands.dart';
 import 'schematic_selection.dart';
 import 'graphics.dart';
@@ -49,7 +50,7 @@ abstract final class SheetTemplates {
         ],
       },
     );
-    final articles = components.map((c) => c.articleId).toSet();
+    final articles = ArticleRelations(project).usedBy(components);
     final strips = components.map((c) => c.terminal?.stripId).toSet();
     final links = sheet.continuations.map((m) => m.linkId).toSet();
     return SheetTemplate(
@@ -183,8 +184,8 @@ abstract final class SheetTemplates {
           wires: drawing.wires,
         ),
         copied: true,
-        articles: copy.dependencies.whereType<AddArticle>().map(
-          (c) => c.article,
+        articles: copy.dependencies.whereType<AddArticles>().expand(
+          (c) => c.articles,
         ),
         components: copy.preview.components,
         terminalStrips: copy.dependencies.whereType<AddTerminalStrip>().map(

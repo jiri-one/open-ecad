@@ -1,10 +1,12 @@
-import 'dart:async';
-
 import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
+import 'article_details.dart';
+import 'article_search.dart';
+export 'article_details.dart' show assignArticle, replaceArticle;
 import 'device_numbering.dart';
+import 'property_search.dart';
 import 'sheet_document_files.dart';
 import 'single_line.dart';
 import 'occurrence_dialog.dart';
@@ -40,8 +42,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
   ArticleFilter _filter = const ArticleFilter();
   late String _session = widget.app.documentSessionId;
   ArticleCatalog? _catalog;
-  List<Article>? _items;
-  Timer? _pending;
+  late final _matches = ArticleSearch(setState);
 
   @override
   void initState() {
@@ -69,7 +70,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
 
   @override
   void dispose() {
-    _pending?.cancel();
+    _matches.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -80,27 +81,12 @@ class _InventoryPanelState extends State<InventoryPanel> {
   });
 
   void _refreshArticles() {
-    _pending?.cancel();
-    _pending = null;
-    _items = null;
     _catalog = widget.articles ? ArticleCatalog(widget.app.project) : null;
-    final catalog = _catalog;
-    if (catalog == null) return;
-    final scan = catalog.searchSteps(_filter).iterator;
-    final found = <Article>[];
-    void advance() {
-      final clock = Stopwatch()..start();
-      while (scan.moveNext()) {
-        if (scan.current case final item?) found.add(item);
-        if (clock.elapsedMicroseconds < 3000) continue;
-        _pending = Timer(Duration.zero, () => setState(advance));
-        return;
-      }
-      _pending = null;
-      _items = found;
+    if (_catalog case final catalog?) {
+      _matches.start(catalog, _filter);
+    } else {
+      _matches.cancel();
     }
-
-    advance();
   }
 
   @override
@@ -133,6 +119,14 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   onPressed: () => showDeviceNumbering(context, app),
                   icon: const Icon(Icons.format_list_numbered, size: 16),
                   label: Text(l10n.renumberDevices),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: OutlinedButton.icon(
+                  onPressed: () => showPropertySearch(context, app),
+                  icon: const Icon(Icons.search, size: 16),
+                  label: Text(l10n.findProperties),
                 ),
               ),
               Padding(
@@ -196,6 +190,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
                             ),
                         trailing: PopupMenuButton<String>(
                           onSelected: (v) {
+                            if (v == 'article') {
+                              replaceArticle(context, app, row.component);
+                            }
                             if (v == 'show') {
                               showOccurrenceDialog(
                                 context,
@@ -238,6 +235,14 @@ class _InventoryPanelState extends State<InventoryPanel> {
                           },
                           itemBuilder:
                               (_) => [
+                                PopupMenuItem(
+                                  value: 'article',
+                                  child: Text(
+                                    row.article == null
+                                        ? l10n.articleAssign
+                                        : l10n.articleReplace,
+                                  ),
+                                ),
                                 if (row.component.kind ==
                                         ComponentKind.physical &&
                                     row.component.usage !=
@@ -281,6 +286,24 @@ class _InventoryPanelState extends State<InventoryPanel> {
                         ),
                       ),
                       children: [
+                        if (row.article?.composition.parts.isNotEmpty == true)
+                          Builder(
+                            builder:
+                                (_) => Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  child: ArticleBreakdown(
+                                    resolver: app.resolver,
+                                    parts: ArticleRelations(
+                                      app.project,
+                                    ).partsFor(
+                                      row.article!.id,
+                                      count: row.component.quantity.baseUnits,
+                                    ),
+                                  ),
+                                ),
+                          ),
                         for (final occurrence in row.occurrences)
                           ListTile(
                             dense: true,
@@ -320,7 +343,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
 
   Widget _articles(EditorController app) {
     final catalog = _catalog!;
-    final items = _items;
+    final items = _matches.results;
     final rows = {
       if (items != null)
         for (final row in app.bom.articles) row.articleId: row,
@@ -436,6 +459,11 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   if (packs != null) l10n.articlePackCount(packs),
                   if (article.attachments.files.isNotEmpty)
                     l10n.articleFileCount(article.attachments.files.length),
+                  if (!article.composition.isEmpty)
+                    l10n.articleContents(
+                      article.composition.functions.length,
+                      article.composition.parts.length,
+                    ),
                 ];
                 return ListTile(
                   key: ValueKey(article.id),
@@ -459,6 +487,14 @@ class _InventoryPanelState extends State<InventoryPanel> {
                         assignArticle(context, app, article);
                       }
                       if (v == 'delete') {
+                        if (app.project.articles.any(
+                          (other) => other.composition.parts.any(
+                            (p) => p.articleId == article.id,
+                          ),
+                        )) {
+                          app.reportLocalized(() => l10n.articlePartInUse);
+                          return;
+                        }
                         if (app.project.components.any(
                           (c) => c.articleId == article.id,
                         )) {
@@ -729,6 +765,8 @@ class _ArticleDialogState extends State<_ArticleDialog> {
   );
   late ArticleAttachments attachments =
       widget.article?.attachments ?? const ArticleAttachments.empty();
+  late ArticleComposition composition =
+      widget.article?.composition ?? const ArticleComposition.empty();
   bool picking = false;
   String? error;
   String value(_Field key) => fields[key]!.text.trim();
@@ -797,6 +835,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
                 ? null
                 : Quantity.parse(unit, amount.replaceAll(',', '.')),
         attachments: attachments,
+        composition: composition,
       );
       if (widget.app.saveArticle(article)) {
         Navigator.pop(context);
@@ -831,7 +870,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
             DropdownMenuItem(value: u, child: Text(unitLabel(u))),
         ],
         onChanged:
-            packSize.text.trim().isEmpty
+            packSize.text.trim().isEmpty && composition.isEmpty
                 ? (v) => setState(() => unit = v!)
                 : null,
       ),
@@ -841,6 +880,15 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         onChanged: (_) => setState(() {}),
       ),
       Text(l10n.blankDimensionsRemainUnknownChangesAffectAll),
+      if (unit == QuantityUnit.piece)
+        ArticleCompositionEditor(
+          project: widget.app.project,
+          ownerId: widget.article?.id,
+          value: composition,
+          onChanged: (next) {
+            if (mounted) setState(() => composition = next);
+          },
+        ),
       for (final file in attachments.files)
         Row(
           children: [
@@ -972,7 +1020,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
     super.dispose();
   }
 
-  void save() {
+  Future<void> save() async {
     try {
       if (!widget.app.isDocumentCurrent(widget.generation)) {
         throw FormatException(l10n.originalProjectIsNoLongerOpen);
@@ -984,9 +1032,21 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       if (widget.wasExisting && current == null) {
         throw FormatException(l10n.originalComponentNoLongerExists);
       }
+      if (widget.wasExisting &&
+          current?.articleId != widget.component?.articleId) {
+        throw const EcadException(Msg.articleAssignmentChanged);
+      }
       if (kind == ComponentKind.physical && value(_Field.designation).isEmpty) {
         throw FormatException(l10n.enterAPhysicalDeviceDesignation);
       }
+      final dimensions =
+          kind == ComponentKind.physical
+              ? DimensionsMm(
+                width: dimension(value(_Field.widthMmOverride)),
+                height: dimension(value(_Field.heightMmOverride)),
+                depth: dimension(value(_Field.depthMmOverride)),
+              )
+              : null;
       final component = Component(
         id: widget.component?.id ?? newId('component'),
         kind: kind,
@@ -1032,15 +1092,29 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         note: value(_Field.note),
         electrical: current?.electrical,
         mountingSizeOverrideMm:
-            kind == ComponentKind.physical
-                ? DimensionsMm(
-                  width: dimension(value(_Field.widthMmOverride)),
-                  height: dimension(value(_Field.heightMmOverride)),
-                  depth: dimension(value(_Field.depthMmOverride)),
-                )
-                : null,
+            dimensions?.width == null &&
+                    dimensions?.height == null &&
+                    dimensions?.depth == null
+                ? null
+                : dimensions,
       );
-      if (widget.app.saveComponent(component)) {
+      if (current != null && current.articleId != component.articleId) {
+        final article =
+            articleId == null
+                ? null
+                : widget.app.project.articleById(articleId!);
+        if (articleId != null && article == null) {
+          throw const EcadException(Msg.articleAssignmentChanged);
+        }
+        final committed = await assignArticle(
+          context,
+          widget.app,
+          article,
+          component: current,
+          draft: component,
+        );
+        if (mounted && committed) Navigator.pop(context);
+      } else if (widget.app.saveComponent(component)) {
         Navigator.pop(context);
       } else {
         setState(() => error = widget.app.status);
@@ -1048,6 +1122,42 @@ class _ComponentDialogState extends State<_ComponentDialog> {
     } catch (e) {
       setState(() => error = errorText(e));
     }
+  }
+
+  Iterable<Widget> _dimensionFields() sync* {
+    final id = articleId;
+    final size =
+        id == null ? null : widget.app.project.articleById(id)?.dimensionsMm;
+    yield _dimensionField(_Field.widthMmOverride, size?.width);
+    yield _dimensionField(_Field.heightMmOverride, size?.height);
+    yield _dimensionField(_Field.depthMmOverride, size?.depth);
+  }
+
+  Widget _dimensionField(_Field name, double? inherited) {
+    final controller = fields[name]!;
+    return ListenableBuilder(
+      listenable: controller,
+      builder:
+          (_, _) => TextField(
+            key: ValueKey(name.name),
+            controller: controller,
+            decoration: InputDecoration(
+              labelText: name.label,
+              helperText:
+                  inherited == null
+                      ? null
+                      : l10n.fromArticleMm(decimal(inherited)),
+              suffixIcon:
+                  controller.text.isEmpty
+                      ? null
+                      : IconButton(
+                        tooltip: l10n.removeDimensionOverride,
+                        onPressed: controller.clear,
+                        icon: const Icon(Icons.restore),
+                      ),
+            ),
+          ),
+    );
   }
 
   @override
@@ -1150,7 +1260,9 @@ class _ComponentDialogState extends State<_ComponentDialog> {
           DropdownMenuItem(value: '', child: Text(l10n.unassignedArticle)),
           for (final a in widget.app.project.articles.where(
             (a) =>
-                kind == ComponentKind.material || a.unit == QuantityUnit.piece,
+                kind == ComponentKind.physical
+                    ? a.unit == QuantityUnit.piece
+                    : !widget.wasExisting || a.unit == unit,
           ))
             DropdownMenuItem(
               value: a.id,
@@ -1244,14 +1356,10 @@ class _ComponentDialogState extends State<_ComponentDialog> {
           ],
           onChanged: (v) => included = v,
         ),
-      if (kind == ComponentKind.physical)
-        for (final name in [
-          _Field.location,
-          _Field.widthMmOverride,
-          _Field.heightMmOverride,
-          _Field.depthMmOverride,
-        ])
-          formField(name.label, fields[name]!),
+      if (kind == ComponentKind.physical) ...[
+        formField(l10n.location, fields[_Field.location]!),
+        ..._dimensionFields(),
+      ],
       formField(l10n.note, fields[_Field.note]!),
       Text(l10n.allOccurrencesShareTheDesignationAndArticle),
     ],
@@ -1274,7 +1382,7 @@ Widget editorDialog(
   required String title,
   required List<Widget> children,
   String? error,
-  required VoidCallback save,
+  required VoidCallback? save,
   String? saveLabel,
 }) => AlertDialog(
   title: Text(title),
@@ -1304,67 +1412,3 @@ Widget editorDialog(
     FilledButton(onPressed: save, child: Text(saveLabel ?? l10n.save)),
   ],
 );
-
-Future<void> assignArticle(
-  BuildContext context,
-  EditorController app,
-  Article article,
-) async {
-  final generation = app.documentGeneration;
-  String? id;
-  String? error;
-  await showDialog<void>(
-    context: context,
-    builder:
-        (ctx) => StatefulBuilder(
-          builder:
-              (ctx, refresh) => editorDialog(
-                ctx,
-                title: l10n.assign(article.name),
-                children: [
-                  DropdownButtonFormField<String>(
-                    itemHeight: null,
-                    isExpanded: true,
-                    decoration: InputDecoration(labelText: l10n.component),
-                    items: [
-                      for (final c in app.project.components.where(
-                        (c) => c.quantity.unit == article.unit,
-                      ))
-                        DropdownMenuItem(
-                          value: c.id,
-                          child: Text(
-                            app.resolver.fullDesignation(c).isEmpty
-                                ? c.description
-                                : app.resolver.fullDesignation(c),
-                          ),
-                        ),
-                    ],
-                    onChanged: (v) => id = v,
-                  ),
-                ],
-                error: error,
-                save: () {
-                  if (!app.isDocumentCurrent(generation)) {
-                    refresh(() => error = l10n.originalProjectIsNoLongerOpen);
-                    return;
-                  }
-                  final component = app.project.componentById(id ?? '');
-                  if (component == null ||
-                      app.project.articleById(article.id) == null) {
-                    refresh(
-                      () => error = l10n.chooseAnExistingComponentAndArticle,
-                    );
-                    return;
-                  }
-                  if (app.saveComponent(
-                    component.copyWith(articleId: article.id),
-                  )) {
-                    Navigator.pop(ctx);
-                  } else {
-                    refresh(() => error = app.status);
-                  }
-                },
-              ),
-        ),
-  );
-}

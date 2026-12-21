@@ -92,6 +92,26 @@ void main() {
     },
   );
 
+  test('links inside a contact image do not collide with their own image', () {
+    final project = contactProject();
+    final sheet = project.pages.first;
+    expect(_image(project).references, isNotEmpty);
+    final issues = checkReadability(
+      ProjectResolver(project),
+      sheet,
+      layoutFrameGeometry(sheet.paperSizeMm, resolveSheetFrame(project, sheet)),
+    );
+    expect(
+      issues.where(
+        (issue) =>
+            issue.kind == ReadabilityKind.overlap &&
+            issue.item == 'dev_coil' &&
+            issue.other == 'dev_coil',
+      ),
+      isEmpty,
+    );
+  });
+
   test('the bottom row uses the nearest free space beside a junction', () {
     final p = contactProject(
       image: const ContactImageSettings(place: ContactImagePlace.bottom),
@@ -500,6 +520,10 @@ void main() {
         await tap(find.byKey(const ValueKey('contact-image-form')));
         await tap(find.text(l10n.contactImageCross).last);
         await tap(find.byKey(const ValueKey('contact-image-bottom')));
+        await tester.ensureVisible(find.text(l10n.applyProperties));
+        await tap(find.text(l10n.articleAssign));
+        expect(find.text(l10n.applyBeforeArticleChange), findsOneWidget);
+        expect(find.byType(AlertDialog), findsNothing);
         expect(app.project, same(p));
         await tap(find.text(l10n.applyProperties));
         final settings = app.sheet.devices.single.labels.contactImage!;

@@ -184,7 +184,12 @@ class SchematicFragment extends SchematicSelection {
     final data = EcadProject(
       id: newId('clipboard'),
       name: l10n.clipboard,
-      articles: read('articles', Article.fromJson),
+      articles:
+          jsonList(
+            map,
+            'articles',
+            max: ProjectLimits.maxArticles,
+          ).map(Article.fromJson).toList(),
       components: read('components', Component.fromJson),
       terminalStrips: read('strips', TerminalStrip.fromJson),
       continuationFormat: jsonString(
@@ -298,7 +303,7 @@ class SchematicFragment extends SchematicSelection {
         ]) ||
         !exact(
           data.articles.map((v) => v.id),
-          data.components.map((v) => v.articleId),
+          ArticleRelations(data).usedBy(data.components),
         ) ||
         !exact(
           data.terminalStrips.map((v) => v.id),

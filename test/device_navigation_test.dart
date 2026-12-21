@@ -13,6 +13,7 @@ import 'package:open_ecad/app/workspace_controller.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
+import 'package:open_ecad/widgets/property_search.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'function_reference_fixture.dart';
@@ -141,6 +142,47 @@ Future<void> _middleClick(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'a property search reveals an off-screen result on the current sheet',
+    (tester) async {
+      final project = _project();
+      final app = EditorController(
+        initialProject: project.copyWith(
+          components: [
+            project.components.single.copyWith(description: 'Pump 1'),
+          ],
+        ),
+        persistence: _MemoryPersistence(),
+      );
+      await _mount(tester, app);
+      final canvas = find.byType(SchematicCanvas);
+      final pan = await tester.startGesture(
+        tester.getCenter(canvas),
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await pan.moveBy(const Offset(1600, 1000));
+      await pan.up();
+      await tester.pumpAndSettle();
+      const point = Offset(1000, 750);
+      expect(app.viewport.worldViewport!.contains(point), isFalse);
+      showPropertySearch(tester.element(canvas), app);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('property-query')),
+        'Pump 1',
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pump 1').last);
+      await tester.pumpAndSettle();
+      expect(app.selectedIds, {'source'});
+      expect(app.viewport.worldViewport!.contains(point), isTrue);
+      expect(app.canUndo, isFalse);
+      await _finish(tester);
+    },
+  );
 
   testWidgets(
     'properties omit a nonexistent zone and still focus the occurrence',

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 import 'model.dart';
+export 'article_composition.dart';
 
 const unchanged = Object();
 
@@ -312,6 +313,7 @@ class Article {
     this.sourceUrl,
     this.packSize,
     this.attachments = const ArticleAttachments.empty(),
+    this.composition = const ArticleComposition.empty(),
   });
   final String id;
   final String name;
@@ -324,6 +326,7 @@ class Article {
   final String? sourceUrl;
   final Quantity? packSize;
   final ArticleAttachments attachments;
+  final ArticleComposition composition;
 
   bool get missingManufacturer => (manufacturer ?? '').trim().isEmpty;
   bool get missingPartNumber => (partNumber ?? '').trim().isEmpty;
@@ -351,6 +354,7 @@ class Article {
     Object? sourceUrl = unchanged,
     Object? packSize = unchanged,
     ArticleAttachments? attachments,
+    ArticleComposition? composition,
   }) => Article(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -374,6 +378,7 @@ class Article {
     packSize:
         identical(packSize, unchanged) ? this.packSize : packSize as Quantity?,
     attachments: attachments ?? this.attachments,
+    composition: composition ?? this.composition,
   );
   Map<String, Object?> toJson({JsonRecords records = encodeRecords}) => {
     'id': id,
@@ -386,6 +391,7 @@ class Article {
     'note': note,
     if (sourceUrl != null) 'sourceUrl': sourceUrl,
     if (packSize != null) 'packSize': packSize!.toJson(),
+    if (!composition.isEmpty) 'composition': composition.toJson(),
     if (attachments.files.isNotEmpty)
       'attachments': records(attachments.files, (file) => file.toJson()),
   };
@@ -405,6 +411,7 @@ class Article {
         'sourceUrl',
         'packSize',
         'attachments',
+        'composition',
       },
     );
     return Article(
@@ -431,6 +438,10 @@ class Article {
               : jsonString(map, 'sourceUrl', max: 2048),
       packSize:
           map['packSize'] == null ? null : Quantity.fromJson(map['packSize']),
+      composition:
+          map.containsKey('composition')
+              ? ArticleComposition.fromJson(map['composition'])
+              : const ArticleComposition.empty(),
       attachments:
           map.containsKey('attachments')
               ? ArticleAttachments(
@@ -837,7 +848,12 @@ class Component {
           map['designation'] == null
               ? null
               : jsonString(map, 'designation', max: 64),
-      description: jsonString(map, 'description', max: 8192, fallback: ''),
+      description: jsonString(
+        map,
+        'description',
+        max: ProjectLimits.maxComponentDescription,
+        fallback: '',
+      ),
       articleId:
           map['articleId'] == null
               ? null
@@ -846,7 +862,12 @@ class Component {
       quantity: Quantity.fromJson(map['quantity']),
       usage: jsonEnum(map, 'usage', ComponentUsage.values),
       procurement: Procurement.fromJson(map['procurement']),
-      location: jsonString(map, 'location', max: 200, fallback: ''),
+      location: jsonString(
+        map,
+        'location',
+        max: ProjectLimits.maxComponentLocation,
+        fallback: '',
+      ),
       electrical:
           map['electrical'] == null
               ? null

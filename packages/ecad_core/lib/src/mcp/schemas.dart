@@ -556,6 +556,16 @@ final tools = {
       ),
     ),
     Tool(
+      'list_article_parts',
+      'Expand one piece of the article into required accessories and assembly members. Counts include nested requirements, grouped by article ID and role. These are separate from procurement totals.',
+      required: {'articleId': _lookupId},
+      item: _object({
+        'articleId': _id,
+        'role': _enum(ArticlePartRole.values),
+        'count': _integer,
+      }),
+    ),
+    Tool(
       'list_functions',
       'List the electrical functions of a component in definition order with their terminal IDs and counts of wiring and reference occurrences across all sheets, including drafts. Set represented to false to find functions with no occurrence. To continue a long terminal list, keep offset and pass nextTerminalOffset as terminalOffset for that function.',
       required: {'componentId': _lookupId},

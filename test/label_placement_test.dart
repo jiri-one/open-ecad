@@ -458,7 +458,7 @@ void main() {
         ],
       );
       final app = await mountEditor(tester, project);
-      List<TerminalLabel> labels() => _layout(app.project).terminals['x']!;
+      List<SchematicTextLine> labels() => _layout(app.project).terminals['x']!;
       Offset screen(Offset at) => screenPoint(tester, app, _point(at));
       final caption = labels().first.bounds;
       expect(caption.center, const Offset(560, 345));

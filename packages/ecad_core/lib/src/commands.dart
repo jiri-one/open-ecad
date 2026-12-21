@@ -99,6 +99,15 @@ sealed class EcadCommand {
       case 'addArticle':
         fields({'article'});
         return AddArticle(Article.fromJson(map['article']));
+      case 'addArticles':
+        fields({'articles'});
+        return AddArticles(
+          jsonList(
+            map,
+            'articles',
+            max: ProjectLimits.maxArticles,
+          ).map(Article.fromJson),
+        );
       case 'updateArticle':
         fields({'article'});
         return UpdateArticle(Article.fromJson(map['article']));
@@ -1123,6 +1132,25 @@ class AddArticle extends EcadCommand {
   Map<String, Object?> toJson() => {
     'type': 'addArticle',
     'article': article.toJson(),
+  };
+}
+
+class AddArticles extends EcadCommand {
+  AddArticles(Iterable<Article> values) : articles = List.unmodifiable(values) {
+    if (articles.isEmpty || articles.length > ProjectLimits.maxArticles) {
+      throw const EcadException(
+        Msg.projectExceedsDomainCollectionLimits,
+        code: 'limit_exceeded',
+      );
+    }
+  }
+
+  final List<Article> articles;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'addArticles',
+    'articles': articles.map((item) => item.toJson()).toList(),
   };
 }
 

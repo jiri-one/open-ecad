@@ -2246,7 +2246,6 @@
     }
   },
   "component": "Component",
-  "chooseAnExistingComponentAndArticle": "Choose an existing component and article.",
   "couldNotLoadSettingsTryAgain": "Could not load settings. Try again.",
   "keyboardShortcutsLabel": "Keyboard shortcuts",
   "resetAll": "Reset all",
@@ -3147,5 +3146,92 @@
   "sheetProfileAnalysis": "Include in electrical checks and nets",
   "sheetProfileGraphics": "Allow graphics only",
   "sheetProfileScope": "Changing a type updates all sheets that use it. Removing it restores their base type.",
-  "sheetProfileRemove": "Remove type from project"
+  "sheetProfileRemove": "Remove type from project",
+  "findProperties": "Find properties",
+  "allProperties": "All properties",
+  "propertyFindHint": "To replace text, choose Description or Location. A change affects all occurrences of the component.",
+  "propertyCase": "Match case and accents",
+  "propertyWholeWord": "Whole words",
+  "propertyReplace": "Replace text",
+  "propertyReplacement": "Replace with",
+  "propertyRemoveMatch": "Delete matching text",
+  "propertyHits": "Matches · {count}",
+  "@propertyHits": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "propertyLocked": "Skipped because a sheet is locked",
+  "propertyStale": "The project changed. Reopen the property search.",
+  "propertyReplaced": "Replaced text in component properties",
+  "fromArticleMm": "Article dimension · {value} mm",
+  "@fromArticleMm": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeDimensionOverride": "Remove override",
+  "articleComposition": "Functions and parts",
+  "articleAddTemplate": "Add function template",
+  "articleFunctionTemplate": "Function template",
+  "articleAddPart": "Add accessory or assembly member",
+  "articleRequiredAccessory": "Required accessory",
+  "articleAssemblyMember": "Assembly member",
+  "articleRemoveEntry": "Remove entry",
+  "articleReplace": "Replace part",
+  "articleAssign": "Assign article",
+  "articlePartPicker": "Select article",
+  "articleRole": "Role",
+  "articlePiecesPerUnit": "Pieces per unit",
+  "articlePortName": "Terminal for port {port}",
+  "@articlePortName": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "articleReserve": "Unused function templates",
+  "articleAddUnused": "Add unused templates as free functions",
+  "articleDerivedParts": "Required parts",
+  "articleDerivedHint": "Quantities include nested parts. The bill of materials and purchase totals use recorded components only.",
+  "articleChangeHint": "All occurrences keep their functions, terminals and connections.",
+  "articlePartInUse": "Another article requires this part. Remove the reference first.",
+  "articleContents": "{functions} functions · {parts} parts",
+  "@articleContents": {
+    "placeholders": {
+      "functions": {
+        "type": "int"
+      },
+      "parts": {
+        "type": "int"
+      }
+    }
+  },
+  "articleSearchTitle": "Search by name, code or manufacturer",
+  "articleRoleEntry": "{role} · {count} pcs",
+  "@articleRoleEntry": {
+    "placeholders": {
+      "role": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "applyBeforeArticleChange": "Apply the property changes before assigning an article.",
+  "articleUnassign": "Unassign part",
+  "articleReserveProblem": "Assign without adding unused functions. {reason}",
+  "@articleReserveProblem": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  }
 }
