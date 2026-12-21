@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'catalog.dart';
 import 'link_index.dart';
+import 'line_wiring.dart';
 import 'model.dart';
 import 'resolver.dart';
 
@@ -158,7 +159,14 @@ final class PotentialIndex {
     }
   }
 
-  _Page _page(Sheet sheet) => _pages[sheet] ??= _Page(_resolver, sheet);
+  late final _lines = LineWiring(_resolver.project);
+  final _localPages = <Sheet, _Page>{};
+
+  // A different sheet can determine which drawing supplies the conductors.
+  _Page _page(Sheet sheet) =>
+      _lines.changes(sheet)
+          ? _localPages[sheet] ??= _Page(_resolver, sheet, _lines)
+          : _pages[sheet] ??= _Page(_resolver, sheet, _lines);
 
   Iterable<_Point> _points(String id) sync* {
     if (_locations[id] case final first?) yield _page(first).points[id]!;
@@ -277,9 +285,9 @@ class _Page {
   final ports = <WireEndpoint, ElectricalNode>{};
   final points = <String, _Point>{};
 
-  _Page(ProjectResolver resolver, Sheet sheet) {
+  _Page(ProjectResolver resolver, Sheet sheet, LineWiring lines) {
     final wires = <Wire>[];
-    ConnectivityIndex.collectSheet(resolver, sheet, ports, wires);
+    ConnectivityIndex.collectSheet(resolver, sheet, ports, wires, lines: lines);
     for (final node in ports.values) {
       points[node.id] ??= _Point(node, sheet.id);
     }

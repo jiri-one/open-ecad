@@ -41,6 +41,7 @@ class ReportPrint {
         !identical(sheet, source.sheet) ||
         !sameJson(content.toJson(), source.content.toJson()) ||
         !identical(data.columns, source.data.columns) ||
+        data.diagramNote != source.data.diagramNote ||
         data.rows.length != source.data.rows.length)
       return;
     var change = -1;
@@ -74,7 +75,10 @@ class ReportPrint {
   String _summary() {
     final kind = data.spec.kind;
     if (kind == BomReportKind.wiring)
-      return Msg.wiringReportHint.render(_project.documentLanguage);
+      return [
+        Msg.wiringReportHint.render(_project.documentLanguage),
+        if (data.diagramNote case final note?) note,
+      ].join(' ');
     if (kind == BomReportKind.terminals)
       return Msg.terminalsReportHint.render(_project.documentLanguage);
     if (kind == BomReportKind.connectionPoints)
@@ -403,7 +407,17 @@ class _ReportBuilder {
       BomReportKind.articles => [12, 15, 30, 7, 8, 8, 10, 9, 9],
       BomReportKind.components => [19, 17, 8, 7, 9, 11, 11, 10, 9, 19],
       BomReportKind.breakdown => [17, 20, 34, 21, 14],
-      BomReportKind.wiring => [19, 19, 10, 14, 11, 10, 15, 11],
+      BomReportKind.wiring => [
+        19,
+        19,
+        10,
+        14,
+        11,
+        10,
+        15,
+        11,
+        if (data.columns.length == 9) 12,
+      ],
       BomReportKind.terminals => [17, 8, 8, 27, 21, 14, 14, 17],
       BomReportKind.connectionPoints => [20, 15, 34, 17, 14],
       BomReportKind.potentials => [17, 13, 14, 40, 16],

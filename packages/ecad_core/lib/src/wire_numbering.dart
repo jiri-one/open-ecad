@@ -28,6 +28,9 @@ final class WireNumberTarget {
     for (final part in parts) part.sheet,
   });
   final String firstWireId;
+
+  WireNumberTarget withPath(PhysicalConnection changed) =>
+      WireNumberTarget._(sheet, changed, position, address);
 }
 
 typedef WireNumberAssignment =

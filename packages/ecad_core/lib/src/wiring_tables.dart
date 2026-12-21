@@ -8,6 +8,8 @@ final class WiringTable {
     this.language,
     Iterable<String> columns,
     Iterable<ReportRow> rows,
+    this.totalDiagramLengthMm,
+    this.diagramNote,
   ) : columns = List.unmodifiable(columns),
       rows = List.unmodifiable(rows);
 
@@ -15,11 +17,16 @@ final class WiringTable {
   final String language;
   final List<String> columns;
   final List<ReportRow> rows;
+  final double? totalDiagramLengthMm;
+  final String? diagramNote;
 
   Map<String, Object> get header => {
     'kind': kind.name,
     'language': language,
     'columns': columns,
+    if (diagramNote != null) 'diagramNote': diagramNote!,
+    if (totalDiagramLengthMm != null)
+      'totalDiagramLengthMm': totalDiagramLengthMm!,
   };
 }
 
@@ -57,17 +64,37 @@ Iterable<WiringTable?> prepareWiringTable(
       yield null;
     }
   }
+  final lengths =
+      kind == BomReportKind.wiring && builder.reports.hasGroupedWires;
+  if (lengths) {
+    for (final _ in builder.reports.prepareDiagramLengths()) {
+      yield null;
+    }
+  }
   final (columns, rows) = builder.build(kind);
   final prepared = <ReportRow>[];
   for (final row in rows) {
     if (row != null) prepared.add(row);
     yield null;
   }
+  final total = lengths ? builder.reports.totalDiagramLengthMm : null;
+  final note =
+      !lengths
+          ? null
+          : total != null
+          ? Msg.reportDiagramTotal(
+            Languages.decimal(total.toStringAsFixed(2), builder.language),
+          )
+          : builder.reports.incompleteWiring
+          ? Msg.reportWiringIncomplete
+          : Msg.reportMissingLengths;
   yield tables[kind] ??= WiringTable._(
     kind,
     builder.language,
     columns,
     prepared,
+    total,
+    note?.render(builder.language),
   );
 }
 
@@ -112,6 +139,7 @@ final class _WiringTableBuilder {
           Msg.reportColour,
           Msg.reportWireClass,
           Msg.reportOrigin,
+          if (reports.hasGroupedWires) Msg.reportDiagramLength,
         ],
         _wiring(),
       ),
@@ -252,7 +280,7 @@ final class _WiringTableBuilder {
                   : _WiringValue.drawn
               : _WiringValue.automatic;
       yield _row(
-        'wire:${row.id}',
+        row.expanded ? 'pole:${row.id}' : 'wire:${row.id}',
         row.ends.map((e) => e.point.node.componentId),
         [
           _address(row.from),
@@ -263,6 +291,14 @@ final class _WiringTableBuilder {
           _property(row.colours),
           _property(row.classes),
           _cell(origin),
+          if (reports.hasGroupedWires)
+            switch (row.diagramLengthMm) {
+              final length? => Languages.decimal(
+                length.toStringAsFixed(2),
+                language,
+              ),
+              null => '',
+            },
         ],
       );
     }

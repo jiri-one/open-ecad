@@ -760,6 +760,7 @@ final tools = {
         'language': _string,
         'columns': {'type': 'array', 'items': _string},
       },
+      optionalResult: {'totalDiagramLengthMm': _number, 'diagramNote': _string},
       item: _object(
         {
           'sourceKey': _string,
@@ -1281,7 +1282,11 @@ final tools = {
     ),
     Tool(
       'list_single_line',
-      'Compare feeder functions on analysed single-line and multi-line sheets. Paired means both views exist. Reference symbols contribute no wires.',
+      'Compare feeder functions on analysed single-line and multi-line sheets. Reference symbols contribute no wires. Where grouped conductors overlap multi-line wiring, preview set_wiring_priority with singleLine, multiLine or unset. Unset excludes both conflicting drawings.',
+      result: {
+        'wiringPriority': _enum(WiringPriority.values),
+        'hasWiringOverlap': _bool,
+      },
       item: _object(
         {
           'componentId': _id,

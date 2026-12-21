@@ -229,6 +229,7 @@ List<EcadCommand> blockCommandSamples(EcadProject project) {
     ),
     UpdateComponent(c),
     DeleteComponent(c.id),
+    SetWiringPriority(project.wiringPriority),
     SetContinuationFormat(project.continuationFormat),
     AddContinuationLink(link),
     UpdateContinuationLink(link),

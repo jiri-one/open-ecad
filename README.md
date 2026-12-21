@@ -861,9 +861,20 @@ occurrence and field number. Adjust wrapping, scale or position to fit.
 Open a schematic and choose **Devices → Compare schematics**. The list pairs
 power functions by component and function ID across sheets included in
 electrical analysis. Select a sheet to jump to the symbol. A discrepancy
-points to the physical terminals involved. A line between two groups of
-stacked ports represents one conductor per pole in the comparison. The
-groups must have the same size and the order of the ports matters.
+points to the physical terminals involved.
+
+On a single-line sheet, draw a wire between two groups of ports that share
+a point on each block. The networks and the wiring report pair the poles
+in block order. Each pair gets its own conductor. Unequal groups trigger a
+warning and the connection is omitted. Separate ports still work individually.
+For grouped wiring the report also shows each route's length on the drawing
+in millimetres. A blank cell means the route could not be verified. Use
+measured installation lengths when ordering wire.
+
+If a multi-line diagram also wires the same groups of terminals, select
+the project's wiring priority in **Compare schematics**. Until you choose,
+the conflicting conductors are excluded from analysis and reports. The
+setting leaves unrelated connections and both original drawings intact.
 
 Preview the opposite diagram. Use **+** and **−** to zoom, the arrow keys
 to pan and **Home** to fit the sheet. Choose **Create sheet** to add the
@@ -888,6 +899,10 @@ read-only MCP tools are `list_single_line`, `preview_line_view` and
 `list_line_differences`. Pass the overview's `sheetId` to the last tool.
 Simulate a refresh with `preview_actions`, the same `sheetId`, the current
 `baseRevision` and the single action `{"op":"refresh_line_view"}`.
+Check `hasWiringOverlap` and `wiringPriority` with `list_single_line`. Use
+`{"op":"set_wiring_priority","priority":"singleLine"}` in a preview to
+select the single-line diagram, `multiLine` to select the multi-line diagram
+or `unset` to clear the priority.
 
 ## Continuation links
 

@@ -821,9 +821,20 @@ a číslo pole. Upravte zalomení, měřítko nebo polohu.
 Otevřete schéma a zvolte **Přístroje → Porovnat schémata**. Seznam páruje
 silové funkce podle ID kusu a funkce na listech zahrnutých do elektrické
 analýzy. Kliknutím na list přejdete na značku. U rozdílů uvidíte dotčené
-fyzické svorky. Spoj mezi dvěma skupinami portů ve společných bodech se
-při porovnání rozvine na jeden vodič pro každý pól. Počty portů v obou
-skupinách se musí shodovat a záleží na jejich pořadí.
+fyzické svorky.
+
+Na jednopólovém listu propojte jednou čárou dva sdružené body na blocích.
+V sítích a ve výkazu **Zapojení** vznikne pro každý pár pólů jeden vodič
+podle pořadí portů v blocích. Při různém počtu pólů se spoj vynechá
+a kontrola projektu ohlásí neshodu. Samostatné vývody fungují jako dosud.
+U projektu se sdruženými vodiči výkaz uvádí i délku každé trasy na výkrese
+v milimetrech. Když trasu nelze ověřit, pole zůstane prázdné. Pro objednání
+vodičů použijte skutečné montážní délky.
+
+Pokud stejné skupiny svorek spojuje i vícepólové schéma, vyberte v okně
+**Porovnat schémata** přednost zapojení pro projekt. Do té doby se dotčené
+vodiče nezapočítají do sítí ani do výkazů. Ostatní spoje i obě kresby
+zůstanou beze změny.
 
 V náhledu druhého zobrazení upravíte měřítko klávesami **+** a **−**.
 Šipkami posunete výřez a klávesou **Home** zobrazíte celý list. Volbou
@@ -848,6 +859,11 @@ pro návrh obnovy. V MCP slouží ke čtení `list_single_line`, `preview_line_v
 a `list_line_differences`. Poslednímu nástroji předejte `sheetId` přehledu.
 Obnovu můžete simulovat přes `preview_actions` se stejným `sheetId`, aktuální
 `baseRevision` a jedinou akcí `{"op":"refresh_line_view"}`.
+V odpovědi `list_single_line` najdete souběh zapojení v `hasWiringOverlap`
+a přednost ve `wiringPriority`. Akcí
+`{"op":"set_wiring_priority","priority":"singleLine"}` v náhledu vyberete
+jednopólové schéma. Hodnota `multiLine` vybere vícepólové schéma a `unset`
+přednost zruší.
 
 ## Pokračovací odkazy
 

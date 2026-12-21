@@ -11,6 +11,7 @@ import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
 import 'function_placement.dart';
+import 'line_wiring.dart';
 import 'model.dart';
 import 'potentials.dart';
 import 'pdf_glyph_check.dart';
@@ -1047,7 +1048,7 @@ class _Validation {
           !sheet.devices.any((d) => components.contains(d.componentId)))
         continue;
       final used = {
-        for (final w in resolver.wires(sheet)) ...[w.from, w.to],
+        for (final w in LineWiring(project).wires(sheet)) ...[w.from, w.to],
       };
       for (final device in sheet.devices) {
         if (device.mode != OccurrenceMode.wiring ||
@@ -1577,6 +1578,28 @@ class _Validation {
       if (index != null) continuations = index;
       yield null;
     }
+    yield* LineWiring.prepare(project);
+    final lines = LineWiring(project);
+    if (project.wiringPriority == WiringPriority.unset) {
+      for (final entry in lines.overlaps) {
+        add(
+          'wiring_priority_required',
+          Msg.wiringPriorityRequired,
+          warning: true,
+          sheetId: entry.value.id,
+          wireId: entry.key.id,
+        );
+      }
+    }
+    for (final entry in lines.mismatches) {
+      add(
+        'pole_count',
+        Msg.wiringPoleMismatch,
+        warning: true,
+        sheetId: entry.value.id,
+        wireId: entry.key.id,
+      );
+    }
     final wired = <String>{};
     final sheets = <_SheetWiring>[];
     final analysed = project.pages.where(project.analyses);
@@ -1769,7 +1792,8 @@ class _SheetWiring {
     Sheet sheet,
     ProjectResolver resolver,
   ) sync* {
-    final last = _cache[sheet];
+    final lines = LineWiring(resolver.project);
+    final last = lines.changes(sheet) ? null : _cache[sheet];
     // Terminal names can change without replacing a sheet.
     if (last != null &&
         last.parts.entries.every(
@@ -1779,16 +1803,17 @@ class _SheetWiring {
       return;
     }
     final result = _SheetWiring();
-    yield* result._collect(sheet, resolver);
-    _cache[sheet] = result;
+    yield* result._collect(sheet, resolver, lines);
+    if (!lines.changes(sheet)) _cache[sheet] = result;
     yield result;
   }
 
   Iterable<_SheetWiring?> _collect(
     Sheet sheet,
     ProjectResolver resolver,
+    LineWiring lines,
   ) sync* {
-    for (final wire in resolver.wires(sheet)) {
+    for (final wire in lines.wires(sheet)) {
       used.add(wire.from);
       used.add(wire.to);
     }

@@ -1463,7 +1463,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         for (final port in geometryFor(device).ports) {
           final position = _portPosition(device, port.id, _previewPositions);
           hits.add(
-            TerminalRef(deviceId: id, portId: port.id),
+            widget.sheet.wiringPoint(
+              TerminalRef(deviceId: id, portId: port.id),
+            ),
             (position - point).distance,
           );
         }

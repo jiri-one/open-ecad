@@ -12,6 +12,7 @@ import 'graphics.dart';
 import 'terminal_symbol_geometry.dart';
 import 'continuations.dart';
 import 'autoconnect.dart';
+import 'line_wiring.dart';
 import 'model.dart';
 import 'printed_text.dart';
 import 'print_text.dart';
@@ -1348,9 +1349,15 @@ class ConnectivityIndex {
 
   static final _drawings = Expando<ConnectivityIndex>();
 
+  static bool _separateDrawings(EcadProject project) =>
+      project.sheetProfiles.isNotEmpty ||
+      project.pages.any(
+        (s) => s.type == SheetType.singleLine && s.wires.isNotEmpty,
+      );
+
   // Switching a sheet to draft must not bypass connection checks during edits.
   factory ConnectivityIndex.forEditing(EcadProject project) {
-    if (project.sheetProfiles.isEmpty) return ConnectivityIndex.build(project);
+    if (!_separateDrawings(project)) return ConnectivityIndex.build(project);
     if (_drawings[project] == null) {
       for (final _ in prepare(project, includeDrafts: true)) {}
     }
@@ -1361,19 +1368,21 @@ class ConnectivityIndex {
     EcadProject project, {
     bool includeDrafts = false,
   }) sync* {
-    includeDrafts = includeDrafts && project.sheetProfiles.isNotEmpty;
+    includeDrafts = includeDrafts && _separateDrawings(project);
     final cache = includeDrafts ? _drawings : _cache;
     if (cache[project] case final known?) {
       yield* known._prepareNetIds();
       return;
     }
     final resolver = ProjectResolver(project);
+    if (!includeDrafts) yield* LineWiring.prepare(project);
+    final lines = includeDrafts ? null : LineWiring(project);
     final nodes = <WireEndpoint, ElectricalNode>{};
     final wires = <Wire>[];
     for (final sheet in project.pages) {
       if (!includeDrafts && !project.analyses(sheet)) continue;
       yield* AutoConnect.prepare(sheet);
-      yield* _collect(resolver, sheet, nodes, wires);
+      yield* _collect(resolver, sheet, nodes, wires, lines);
       yield null;
     }
     for (final index in _join(resolver, nodes, wires)) {
@@ -1388,9 +1397,10 @@ class ConnectivityIndex {
     ProjectResolver resolver,
     Sheet sheet,
     Map<WireEndpoint, ElectricalNode> nodes,
-    List<Wire> wires,
-  ) {
-    for (final _ in _collect(resolver, sheet, nodes, wires)) {}
+    List<Wire> wires, {
+    LineWiring? lines,
+  }) {
+    for (final _ in _collect(resolver, sheet, nodes, wires, lines)) {}
   }
 
   static Iterable<void> _collect(
@@ -1398,6 +1408,7 @@ class ConnectivityIndex {
     Sheet sheet,
     Map<WireEndpoint, ElectricalNode> nodes,
     List<Wire> wires,
+    LineWiring? lines,
   ) sync* {
     var work = 0;
     for (final device in sheet.devices) {
@@ -1420,7 +1431,7 @@ class ConnectivityIndex {
         )] = ElectricalNode.corner(corner.id);
       }
     }
-    wires.addAll(resolver.wires(sheet));
+    wires.addAll(lines?.wires(sheet) ?? resolver.wires(sheet));
   }
 
   factory ConnectivityIndex.fromWiring(

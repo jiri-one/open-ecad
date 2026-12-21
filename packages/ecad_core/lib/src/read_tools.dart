@@ -953,6 +953,8 @@ class ProjectReadTools {
           },
         );
       case 'list_single_line':
+        result['wiringPriority'] = project.wiringPriority.name;
+        result['hasWiringOverlap'] = _lineViews!.hasWiringOverlap;
         return page(
           QueryPage.fromRows(project, window, _lineViews!.rows),
           (r) => r.toJson(),
