@@ -1,5 +1,9 @@
 {
   "@@locale": "en",
+  "componentEditInvalid": "Choose a valid component and confirm this operation separately.",
+  "componentRemovalBlocked": "Resolve dependent components, cables, mounting surfaces, bridges or connectors before deleting this component.",
+  "functionTransferInvalid": "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",
+  "functionTransferConnected": "Disconnect the source and destination terminals before transferring the function.",
   "linkSupplyConflict": "Cannot join {nameA} ({roleA} {linkA}, marker {markerA}) and {nameB} ({roleB} {linkB}, marker {markerB}).",
   "@linkSupplyConflict": {
     "placeholders": {

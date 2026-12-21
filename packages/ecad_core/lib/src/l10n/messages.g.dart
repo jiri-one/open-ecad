@@ -3,6 +3,12 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const componentEditInvalid = CoreText._('componentEditInvalid');
+  static const componentRemovalBlocked = CoreText._('componentRemovalBlocked');
+  static const functionTransferInvalid = CoreText._('functionTransferInvalid');
+  static const functionTransferConnected = CoreText._(
+    'functionTransferConnected',
+  );
   static CoreText linkSupplyConflict(
     String nameA,
     CoreText roleA,
@@ -1302,6 +1308,14 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'componentEditInvalid':
+        "Vyberte platný kus a potvrďte tuto operaci samostatně.",
+    'componentRemovalBlocked':
+        "Před smazáním kusu vyřešte vazby na další kusy, kabely, montážní plochy, můstky a konektory.",
+    'functionTransferInvalid':
+        "Vyberte jiný kus a každé zdrojové svorce přiřaďte jinou existující svorku. Zkontrolujte hlavní výskyt a patra svorek.",
+    'functionTransferConnected':
+        "Před přenosem funkce odpojte zdrojové i cílové svorky.",
     'linkSupplyConflict':
         "Nelze spojit {nameA} ({roleA} {linkA}, značka {markerA}) a {nameB} ({roleB} {linkB}, značka {markerB}).",
     'linkProtectiveSource': "ochranný zdroj",
@@ -2212,6 +2226,14 @@ const _messages = {
     'pc': "ks",
   },
   'en': {
+    'componentEditInvalid':
+        "Choose a valid component and confirm this operation separately.",
+    'componentRemovalBlocked':
+        "Resolve dependent components, cables, mounting surfaces, bridges or connectors before deleting this component.",
+    'functionTransferInvalid':
+        "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",
+    'functionTransferConnected':
+        "Disconnect the source and destination terminals before transferring the function.",
     'linkSupplyConflict':
         "Cannot join {nameA} ({roleA} {linkA}, marker {markerA}) and {nameB} ({roleB} {linkB}, marker {markerB}).",
     'linkProtectiveSource': "protective source",

@@ -184,6 +184,30 @@ sealed class EcadCommand {
       case 'updateComponent':
         fields({'component'});
         return UpdateComponent(Component.fromJson(map['component']));
+      case 'removeWholeComponent':
+        fields({'projectId', 'baseRevision', 'componentId'});
+        return RemoveWholeComponent(
+          jsonString(map, 'projectId', max: 128),
+          jsonInteger(map, 'baseRevision'),
+          jsonString(map, 'componentId', max: 128),
+        );
+      case 'transferFunction':
+        fields({
+          'projectId',
+          'baseRevision',
+          'componentId',
+          'functionId',
+          'targetId',
+          'terminals',
+        });
+        return TransferFunction(
+          jsonString(map, 'projectId', max: 128),
+          jsonInteger(map, 'baseRevision'),
+          jsonString(map, 'componentId', max: 128),
+          functionId: jsonString(map, 'functionId', max: 128),
+          targetId: jsonString(map, 'targetId', max: 128),
+          terminals: jsonStringMap(map['terminals'], 256),
+        );
       case 'deleteComponent':
         fields({'componentId'});
         return DeleteComponent(jsonString(map, 'componentId', max: 128));
@@ -1356,6 +1380,53 @@ class UpdateComponent extends EcadCommand {
   Map<String, Object?> toJson() => {
     'type': 'updateComponent',
     'component': component.toJson(),
+  };
+}
+
+sealed class ComponentOperation extends EcadCommand {
+  const ComponentOperation(this.projectId, this.baseRevision, this.componentId);
+  final String projectId, componentId;
+  final int baseRevision;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'projectId': projectId,
+    'baseRevision': baseRevision,
+    'componentId': componentId,
+  };
+}
+
+final class RemoveWholeComponent extends ComponentOperation {
+  const RemoveWholeComponent(
+    super.projectId,
+    super.baseRevision,
+    super.componentId,
+  );
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    'type': 'removeWholeComponent',
+  };
+}
+
+final class TransferFunction extends ComponentOperation {
+  TransferFunction(
+    super.projectId,
+    super.baseRevision,
+    super.componentId, {
+    required this.functionId,
+    required this.targetId,
+    required Map<String, String> terminals,
+  }) : terminals = Map.unmodifiable(terminals);
+  final String functionId, targetId;
+  final Map<String, String> terminals;
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    'type': 'transferFunction',
+    'functionId': functionId,
+    'targetId': targetId,
+    'terminals': terminals,
   };
 }
 

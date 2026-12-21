@@ -468,6 +468,10 @@ class ProjectResolver {
     ];
   }
 
+  List<DeviceOccurrence> occurrencesOf(String componentId) => List.unmodifiable(
+    _occurrences[componentId] ?? const <DeviceOccurrence>[],
+  );
+
   bool componentInUse(String componentId) =>
       sheets.values.any(
         (sheet) => sheet.devices.any((d) => d.componentId == componentId),
@@ -477,12 +481,22 @@ class ProjectResolver {
             layout.surfaceComponentId == componentId ||
             layout.placements.any((p) => p.componentId == componentId),
       ) ||
-      components.values.any(
-        (c) =>
-            c.procurement.includedInComponentId == componentId ||
-            (c.cable?.from.references(componentId) ?? false) ||
-            (c.cable?.to.references(componentId) ?? false),
-      );
+      hasDependentComponents(componentId) ||
+      hasElectricalLinks(componentId);
+
+  bool hasElectricalLinks(String id) =>
+      project.electricalLinks.bridges.any((b) => b.touches(id)) ||
+      project.electricalLinks.pairs.any((p) => p.other(id) != null);
+
+  bool hasDependentComponents(String componentId) => components.values.any(
+    (c) =>
+        c.procurement.includedInComponentId == componentId ||
+        (c.cable?.from.references(componentId) ?? false) ||
+        (c.cable?.to.references(componentId) ?? false),
+  );
+
+  bool canNavigateToComponent(String id) =>
+      (_occurrences[id]?.length ?? 0) > 1 || schematicOccurrence(id) != null;
 
   DeviceOccurrence? schematicOccurrence(
     String componentId, {

@@ -7,6 +7,7 @@ import 'article_search.dart';
 import 'cable_fields.dart';
 export 'article_details.dart' show assignArticle, replaceArticle;
 import 'device_numbering.dart';
+import 'component_operations.dart';
 import 'property_search.dart';
 import 'sheet_document_files.dart';
 import 'single_line.dart';
@@ -278,6 +279,28 @@ class _InventoryPanelState extends State<InventoryPanel> {
                               if (copy == null) return;
                               editComponent(context, app, component: copy);
                             }
+                            switch (v) {
+                              case 'deleteAll':
+                                confirmComponentRemoval(
+                                  context,
+                                  app,
+                                  row.component,
+                                );
+                              case 'transfer':
+                                showFunctionTransfer(
+                                  context,
+                                  app,
+                                  row.component,
+                                );
+                              case 'navigate':
+                                navigateToComponent(
+                                  context,
+                                  app,
+                                  row.component.id,
+                                );
+                              case 'mounting':
+                                navigateToMounting(context, app, row);
+                            }
                             if (v == 'delete') {
                               if (app.resolver.componentInUse(
                                 row.component.id,
@@ -322,6 +345,30 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                     child: Text(l10n.placeInMountingLayout),
                                   ),
                                 ],
+                                if (app.resolver.canNavigateToComponent(
+                                  row.component.id,
+                                ))
+                                  PopupMenuItem(
+                                    value: 'navigate',
+                                    child: Text(l10n.chooseSchematicOccurrence),
+                                  ),
+                                if (row.placementId != null &&
+                                    row.mountingSheetIds.isNotEmpty)
+                                  PopupMenuItem(
+                                    value: 'mounting',
+                                    child: Text(l10n.chooseMountingView),
+                                  ),
+                                if (row.component.terminal == null &&
+                                    row
+                                            .component
+                                            .electrical
+                                            ?.functions
+                                            .isNotEmpty ==
+                                        true)
+                                  PopupMenuItem(
+                                    value: 'transfer',
+                                    child: Text(l10n.transferFunction),
+                                  ),
                                 for (final id in {
                                   ...row.occurrences.map((o) => o.sheetId),
                                   ...row.mountingSheetIds,
@@ -347,6 +394,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                 PopupMenuItem(
                                   value: 'delete',
                                   child: Text(l10n.deleteUnusedComponent),
+                                ),
+                                PopupMenuItem(
+                                  value: 'deleteAll',
+                                  child: Text(l10n.deleteWholeComponent),
                                 ),
                               ],
                         ),

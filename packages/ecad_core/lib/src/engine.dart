@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'commands.dart';
+import 'component_edits.dart';
 import 'contact_image.dart';
 import 'continuation_text.dart';
 import 'corner_wiring.dart';
@@ -150,6 +151,16 @@ class ProjectEngine {
         Msg.transactionLabelExceedsTheFormatLimits,
         code: 'invalid_command',
       );
+    }
+    if (commands case [final ComponentOperation operation]) {
+      if (operation.projectId != _project.id) {
+        throw const EcadException(
+          Msg.componentEditInvalid,
+          code: 'invalid_command',
+        );
+      }
+      requireRevision(_project, operation.baseRevision);
+      commands = expandComponentOperation(_project, operation);
     }
     final local = switch (commands) {
       [UpdateSheet(:final sheet)] =>
@@ -615,6 +626,11 @@ class _Draft {
         renumbered = DeviceNumberingPreview.resolve(_project, command);
       case UpdateComponent():
         _replace(_components, command.component, command.component.id);
+      case ComponentOperation():
+        throw const EcadException(
+          Msg.componentEditInvalid,
+          code: 'invalid_command',
+        );
       case DeleteComponent():
         _bridges.removeWhere((b) => b.touches(command.componentId));
         _pairs.removeWhere((p) => p.other(command.componentId) != null);
