@@ -33,11 +33,18 @@ RectUnits defaultMountingViewport(
   );
 }
 
-String mountingSurfaceCaption(MountingLayout layout, String language) =>
-    Msg.surfaceMm(
-      localDecimal(layout.widthMm.toString(), language),
-      localDecimal(layout.heightMm.toString(), language),
-    ).render(language);
+String mountingViewTitle(MountingProjection projection, String language) => [
+  projection.label.render(language),
+  if (projection.holesOnly) translations(language).drillDatum,
+].join(' · ');
+
+String mountingSurfaceCaption(
+  MountingLayout layout,
+  String language, [
+  MountingProjection projection = MountingProjection.front,
+]) {
+  return PrintedMounting.surfaceCaption(layout, language, projection);
+}
 
 class MountingAnnotation {
   const MountingAnnotation({

@@ -150,14 +150,18 @@ osazení při chybějících údajích provází upozornění.
 
 Tažením za volnou část lišty nebo úpravou počátku osy posunete i její osazení.
 Přesun celé řady se kontroluje a vrací společně. Při odebrání osazené lišty
-potvrďte odpojení přístrojů a uložte úpravy plochy. Přístroje zůstanou na místě.
+potvrďte odpojení přístrojů a uložte úpravy plochy. Jestliže jste v témže
+dialogu nejdřív posunuli lištu, přístroje i ponechané otvory zůstanou
+v posunuté poloze. Jedním krokem Zpět vrátíte i posun.
 Pokud přístroj vyžaduje určitý profil, kontrola po odpojení upozorní na
 neověřenou kompatibilitu.
 
 Při návrhu místa se kontroluje obrys přístroje včetně odstupů, rezervované
 konce lišty a známá hloubka sestavy. Odstupy se otáčejí s přístrojem. Mezera
 mezi sousedy musí vyhovět oběma požadavkům. Do hloubky se započítává výška
-profilu nad deskou, hloubka přístroje a volné místo před ním.
+profilu nad deskou, hloubka přístroje a volné místo před ním. U otvorů
+rozhoduje vzdálenost mezi skutečnými kruhovými a obdélníkovými obrysy.
+Návrh i ruční přesun používají shodnou kontrolu odstupů.
 
 Návrh upřednostní hranu podle vstupu kabelu a u zdrojů tepla vyšší polohu.
 Přímý svislý průmět nad známým zdrojem tepla vynechá pro citlivé přístroje.
@@ -165,3 +169,88 @@ Při ručním osazení upozorní na citlivý přístroj nad zdrojem, vzdáleněj
 hranu nebo nepotvrzený směr vstupu. Polohy měňte vždy podle skutečných
 podmínek ve skříni. Kompatibilitu příslušenství, proudění vzduchu a tepelnou
 bilanci musí autor ověřit při návrhu a přejímce.
+
+## Vrtací výkres, pohled zezadu a kóty
+
+Pro stejnou desku zvolte na dalších listech tutéž plochu. Pohled zezadu
+zrcadlí výřez vodorovně. Středy se ukládají ve fyzických milimetrech
+od levého horního rohu přední strany. Na vrtacím výkresu a ve výpisu
+otvorů se Y měří zdola. Otvor na desce vysoké 240 mm se středem 85 mm
+odshora má proto v obou vrtacích pohledech Y 155 mm.
+
+U kruhového otvoru zadejte průměr, u obdélníkového výřezu oba rozměry.
+U pevného otvoru se souřadnice vztahují k ploše. U otvoru s vazbou na
+přístroj se měří od jeho středu, u lišty nebo přípojnice od počátku osy.
+Místní osa X směřuje před otočením doprava a Y dolů. Při posunu nebo
+otočení dílu se s ním změní poloha i orientace otvoru. Potřebné odstupy
+od okraje a ostatních otvorů zadejte podle údajů výrobce. Otvor včetně
+odstupu musí zůstat v použitelné části plochy. Při odebrání lišty nebo
+přípojnice můžete otvory ponechat v poslední poloze, odebrat je s dílem
+nebo se vrátit do úprav.
+
+Vrtací výkres uvádí referenční roh přední strany. Obrys a středový křížek
+každého otvoru zůstanou v kresbě i při překrytí. Hranice výřezu a papíru
+je oříznou ve skutečné poloze. Překrytí otvorů nebo nedodržení zadaného
+odstupu hlásí kontrola projektu jako konstrukční chybu. Při kontrole
+vychází ze skutečných rozměrů a poloh otvorů. U husté skupiny otvorů
+může být vedle výřezu zvětšený detail s čísly v kružnicích. Zachovává
+vzájemnou polohu a zrcadlení otvorů. Detail je bez měřítka. Ke každému
+číslu najdete rozměry a souřadnice v řádku H v legendě nebo v dialogu
+**Mechanika a bilance**. Zde najdete také kóty (M) a přípojnice (B).
+
+Když se do výkresu nevejde popisek nebo úplná kóta, upozornění
+uvede dotčený prvek a důvod vynechání.
+
+Pro přenos celé mechanické kresby zrušte výběr a stiskněte Ctrl+C.
+Užší výběr osazení se přenese s příslušnými lištami a otvory. Na listu
+cílové plochy vložte kopii pomocí Ctrl+V. Ověřte polohu v milimetrech
+od počátku cílové plochy. Rozměry plochy, skříň a pohled zůstanou původní.
+U kopie dílu dodaného se skříní nebo deskou se použije odpovídající
+komponenta cílové plochy. Pro jinou sestavu musí její složení zahrnovat
+dostatečný počet volných kusů příslušného artiklu. Chybí-li tato vazba,
+vložení se zastaví před první změnou projektu. Při přenosu mezi projekty
+se konec kabelu na skříni nebo desce přiřadí odpovídajícímu dílu cílové
+plochy, i když původně vedl na jinou plochu. V rámci projektu zůstane
+konec na jiné ploše připojený k původnímu dílu. Pokud díl chybí nebo vazba
+není jednoznačná, vložení se zastaví a zpráva uvede kabel i dotčený konec.
+Vložení má stejný limit 500 prvků jako schránka pro schéma. Vrátíte ho
+jedním krokem Zpět.
+
+Kóta měří vodorovnou nebo svislou vzdálenost, případně délku spojnice
+dvou bodů. Při přesunu přístroje zůstávají body kóty na zadaném místě.
+Při souběhu se kótovací čáry odsadí. Jestliže by se hodnota dala přiřadit
+více čarám, vyhledejte číslo kóty v legendě s oběma měřenými body.
+Když se nevejde celá čára včetně pomocných tahů, obou koncových
+značek a hodnoty či odkazu, výkres kótu vynechá. Upozornění uvádí
+číslo kóty M a důvod. Zkontrolujte výřez, měřítko a polohu ostatních prvků.
+Při malém výřezu nebo hustém osazení ověřte rozměry v dialogu
+**Mechanika a bilance** a pro tisk zvolte dostatečně velké měřítko.
+
+## Přípojnice, hmotnost a vnitřní ztráty
+
+Zadejte počátek osy každého přímého pásu, jeho směr, délku, šířku, známou
+tloušťku a předepsaný odstup. Materiál přiřaďte odděleně od lišt a kabelů.
+Označení vodiče slouží k rozlišení pásů. Elektrické propojení musí být
+uvedeno v zapojení. Kontrola polohy neověřuje proudovou zatížitelnost,
+uchycení ani izolační vzdálenosti pro konkrétní provozní podmínky.
+
+Hmotnost artiklu uveďte za celý kus včetně jeho součástí, u metráže za
+jeden metr. Do bilance vstupují přiřazená skříň a desky, osazené kusy
+a délky řezů lišt a přípojnic. Plochy propojené stejnou skříní sdílejí
+bilanci. Samostatná plocha má vlastní součet. Volné zásoby, zbytky balení
+a další pohledy na stejnou plochu jej nezvětšují.
+
+Pokud zadaná hmotnost sestavy zahrnuje například montážní desku, uveďte
+desku ve složení artiklu jako člen sestavy. V inventáři ji současně označte
+jako součást dodávky konkrétní skříně. Rozpis pak ukáže, která sestava
+zahrnuje hmotnost dílu. Zahrnuje-li deska další díly, zadejte i jejich
+vazby. Hmotnost celé skříně pak pokrývá také tyto díly, i když samostatnou
+hmotnost desky neznáte. Kusovník zohlední počet kusů uvedený ve složení.
+Příslušenství se počítá samostatně. Známou nulovou hmotnost zadejte
+jako 0 kg, neznámou ponechte prázdnou.
+
+U přístrojů a přípojnic patří do ztrát pouze teplo uvolněné uvnitř skříně.
+Pro pás se zadává ztráta celého řezu ve wattech. Nulu uvádějte jen při
+známé nulové ztrátě. Chybějící údaje zůstanou v rozpisu označené a v součtu
+se zobrazí jen známá část. Kontrola citlivých přístrojů zahrnuje i prostor
+přímo nad pásem se zadanou kladnou ztrátou.

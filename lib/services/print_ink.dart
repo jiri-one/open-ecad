@@ -29,6 +29,8 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
   final outside = <String>{}, inTitle = <String>{};
   final sizes = <String, double>{};
   final audit = _VisibleInk(paper, transform.mmPerUnit, schedule);
+  final issues = <ReadabilityIssue>[];
+  final measures = <String, List<_Shape>>{};
   var paint = 0;
   void check(String id, Rect rect) {
     if (!encloses(usable, rect)) outside.add(id);
@@ -37,6 +39,9 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
   for (final cmd in drawing._commands) {
     yield null;
     for (final mark in cmd.ink) {
+      if (cmd.key case (final id, 'measure')) {
+        (measures[id] ??= []).add(mark);
+      }
       if (mark.bounds.isEmpty) continue;
       if (cmd.key case final key?) audit.keyedMarks.add(key);
       audit.ink.insert((order: paint++, mark: mark, key: cmd.key), mark.bounds);
@@ -64,19 +69,59 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
   }
   _checkMountingBounds(page._resolver, sheet, page.guides, check);
 
+  final layout = page.guides?.layout;
+  final indices = <String, String>{};
+  if (layout != null) {
+    yield* _auditMeasures(
+      sheet,
+      layout,
+      drawing,
+      paper,
+      audit.ink,
+      measures,
+      indices,
+      issues,
+    );
+  }
   yield* audit.resolve(drawing._omitted);
+  for (final MapEntry(key: key, value: issue) in audit.removed.entries) {
+    final index = indices[key.$1];
+    if (index == null) {
+      issues.add(issue);
+    } else {
+      final value = switch ((key.$2, issue.kind)) {
+        ('measure', ReadabilityKind.clipped) => Msg.mountMeasureClipped,
+        ('measure', _) => Msg.mountMeasureOverlap,
+        _ => Msg.mountHoleKeyMissing,
+      };
+      issues.add(
+        ReadabilityIssue(
+          ReadabilityKind.omitted,
+          key.$1,
+          other: fullPageDesignation(sheet),
+          omission: Msg.mountNumberedOmission(index, value),
+          removed: true,
+        ),
+      );
+    }
+  }
   yield List.unmodifiable([
     for (final d in page.warnings)
       ReadabilityIssue(
         ReadabilityKind.omitted,
-        d.deviceId ?? d.markerId ?? d.componentId ?? d.railId ?? d.layoutId!,
+        d.deviceId ??
+            d.markerId ??
+            d.componentId ??
+            d.railId ??
+            d.mechanicalId ??
+            d.layoutId!,
         other: fullPageDesignation(sheet),
         omission: d.text,
       ),
     for (final id in outside.difference(inTitle))
       ReadabilityIssue(ReadabilityKind.outside, id),
     for (final id in inTitle) ReadabilityIssue(ReadabilityKind.titleBlock, id),
-    ...audit.removed.values,
+    ...issues,
     for (final e in sizes.entries)
       if (e.value < 8)
         ReadabilityIssue(
@@ -316,5 +361,69 @@ class _VisibleInk {
         }
       }
     }
+  }
+}
+
+Iterable<List<ReadabilityIssue>?> _auditMeasures(
+  Sheet sheet,
+  MountingLayout layout,
+  PrintDrawing drawing,
+  Rect paper,
+  SpatialIndex<_PaintedMark> ink,
+  Map<String, List<_Shape>> measures,
+  Map<String, String> indices,
+  List<ReadabilityIssue> issues,
+) sync* {
+  final anchors = <String, Set<String>>{};
+  final bars = <(Vec2, Vec2), Set<String>>{};
+  for (final b in layout.busbars) {
+    yield null;
+    (bars[(b.startMm, b.endMm)] ??= {}).add(b.id);
+    (bars[(b.endMm, b.startMm)] ??= {}).add(b.id);
+  }
+  for (final (i, h) in layout.openings.indexed) {
+    indices[h.id] = 'H${i + 1}';
+  }
+  for (final (i, m) in layout.measures.indexed) {
+    indices[m.id] = 'M${i + 1}';
+    // Extensions may start on the ends of the bar whose length they show.
+    if (bars[(m.fromMm, m.toMm)] case final owners?) {
+      anchors[m.id] = owners;
+    }
+  }
+  for (final entry in measures.entries) {
+    final id = entry.key;
+    final key = (id, 'measure');
+    if (drawing._omitted.contains(key)) continue;
+    CoreText? problem;
+    for (final mark in entry.value) {
+      yield null;
+      if (!encloses(paper, mark.raw) || !encloses(mark.bounds, mark.raw)) {
+        problem = Msg.mountMeasureClipped;
+        break;
+      }
+      for (final hit in ink.scan(mark.bounds)) {
+        if (hit.mark.id == id ||
+            drawing._omitted.contains(hit.key) ||
+            anchors[id]?.contains(hit.mark.id) == true) {
+          continue;
+        }
+        if (!mark.contacts(hit.mark)) continue;
+        problem = Msg.mountMeasureOverlap;
+        break;
+      }
+      if (problem != null) break;
+    }
+    if (problem == null) continue;
+    drawing._omitted.add(key);
+    issues.add(
+      ReadabilityIssue(
+        ReadabilityKind.omitted,
+        id,
+        other: fullPageDesignation(sheet),
+        omission: Msg.mountNumberedOmission(indices[id]!, problem),
+        removed: true,
+      ),
+    );
   }
 }

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 class LayoutDiagnostics extends StatelessWidget {
   const LayoutDiagnostics(this.messages, {super.key});
-  final List<String> messages;
+  final Iterable<String> messages;
 
   @override
   Widget build(BuildContext context) =>
@@ -19,26 +19,30 @@ class LayoutDiagnostics extends StatelessWidget {
           );
 }
 
-Future<void> showLayoutWarnings(BuildContext context, List<String> messages) =>
-    showDialog<void>(
-      context: context,
-      builder:
-          (context) => AlertDialog(
-            title: Text(l10n.layoutWarnings),
-            content: SizedBox(
-              width: 520,
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: messages.length,
-                itemBuilder: (_, i) => Text(messages[i]),
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(l10n.close),
-              ),
-            ],
-          ),
+Future<void> showLayoutWarnings(
+  BuildContext context,
+  Iterable<String> messages,
+) => showDialog<void>(
+  context: context,
+  builder: (context) {
+    final list = messages.toList(growable: false);
+    return AlertDialog(
+      title: Text(l10n.layoutWarnings),
+      content: SizedBox(
+        width: 520,
+        child: ListView.separated(
+          shrinkWrap: true,
+          itemCount: list.length,
+          itemBuilder: (_, i) => Text(list[i]),
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.close),
+        ),
+      ],
     );
+  },
+);

@@ -321,6 +321,8 @@ Future<void> editMountingView(
         }.entries)
       e.key: TextEditingController(text: e.value),
   };
+  var projection = view?.projection ?? MountingProjection.front;
+  var showMeasures = view?.showMeasures ?? true;
   bool surfaceDimensions = view?.showSurfaceDimensions ?? true,
       componentDimensions = view?.showComponentDimensions ?? false;
   double n(_Field key) => parseDecimal(fields[key]!.text);
@@ -359,8 +361,26 @@ Future<void> editMountingView(
                           );
                         }),
                   ),
+                  DropdownButtonFormField<MountingProjection>(
+                    initialValue: projection,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: l10n.viewDirection),
+                    items: [
+                      for (final option in MountingProjection.values)
+                        DropdownMenuItem(
+                          value: option,
+                          child: Text(option.label.render()),
+                        ),
+                    ],
+                    onChanged: (v) => refresh(() => projection = v!),
+                  ),
                   for (final f in fields.entries)
                     formField(f.key.label, f.value),
+                  CheckboxListTile(
+                    value: showMeasures,
+                    onChanged: (v) => refresh(() => showMeasures = v!),
+                    title: Text(l10n.showMountingMeasures),
+                  ),
                   CheckboxListTile(
                     value: surfaceDimensions,
                     onChanged: (v) => refresh(() => surfaceDimensions = v!),
@@ -390,6 +410,8 @@ Future<void> editMountingView(
                         width: n(_Field.viewportWidth),
                         height: n(_Field.viewportHeight),
                       ),
+                      projection: projection,
+                      showMeasures: showMeasures,
                       surfaceDimensions: surfaceDimensions,
                       componentDimensions: componentDimensions,
                     )) {

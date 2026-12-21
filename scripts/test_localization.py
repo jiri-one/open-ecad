@@ -37,7 +37,7 @@ EXPRESSION = re.compile(
     r'(?P<string>#)|(?P<ref>(?<![\w.])\w+\b)')
 PHRASE = re.compile(r'\b[A-Za-z]{2,}[ \t]+[A-Za-z]{2,}\b')
 WORD = re.compile(r'[A-Za-z]{2,}')
-UNIT = re.compile(r'(?:[cmk]?m[²³]?|[mkM]?(?:A|V|W|Hz|Ω|VA|Ah|Wh)|°C|px)')
+UNIT = re.compile(r'(?:[cmk]?m[²³]?|kg|[mkM]?(?:A|V|W|Hz|Ω|VA|Ah|Wh)|°C|px)')
 SINGLE = re.compile(r'^[A-Z][a-z]+[ .!?:…]*$')
 CORE = 'packages/ecad_core/lib/src/'
 SHARED = {
@@ -365,6 +365,8 @@ class LocalizationTest(unittest.TestCase):
                 self.assertEqual(list(literals(path, f"InputDecoration({name}: 'metres')")),
                                  [(1, 'metres')])
                 self.assertEqual(list(literals(path, f"InputDecoration({name}: 'mm²')")), [])
+        self.assertEqual(list(literals(path, "Text('kg')")), [])
+        self.assertTrue(list(literals(path, "Text('Mass in kg')")))
         self.assertEqual(list(literals(path, "Text('${localDecimal(value.toStringAsFixed(2))} mm²')")), [])
         self.assertEqual(list(literals(path, """Text("${area ? 'mm²' : 'mm'}")""")), [])
         self.assertEqual(list(literals(path, "Text('${value.toStringAsFixed(2)} mm²')")),

@@ -144,7 +144,9 @@ class DocumentPage {
       yield l10n.objectsOutsideTheUsableFrameAreaCheck(_outside);
     }
     for (final issue in readability) {
-      if (issue.kind != ReadabilityKind.outside &&
+      if (issue.kind == ReadabilityKind.omitted && issue.removed) {
+        yield issue.message;
+      } else if (issue.kind != ReadabilityKind.outside &&
           issue.kind != ReadabilityKind.omitted) {
         yield l10n.sheet(number, issue.message);
       }
@@ -171,7 +173,9 @@ class DocumentPage {
       yield null;
     }
     for (final issue in readability) {
-      if (issue.kind == ReadabilityKind.omitted) messages.add(issue.message);
+      if (issue.kind == ReadabilityKind.omitted && !issue.removed) {
+        messages.add(issue.message);
+      }
       yield null;
     }
     if (language == Languages.current) {
@@ -294,7 +298,7 @@ DocumentLayout layoutDocument(
   ExportOptions options = const ExportOptions(),
 }) {
   options.resolve(project, null);
-  requireValidProject(project);
+  for (final _ in validateProjectStructure(project, forPrinting: true)) {}
   return _previewFor(project, options) ??
       _layoutDocument(
         project,
@@ -324,7 +328,7 @@ Iterable<DocumentLayout?> prepareExportLayout(
     yield preview;
     return;
   }
-  yield* validateProjectStructure(project).map((_) => null);
+  yield* validateProjectStructure(project, forPrinting: true).map((_) => null);
   for (final layout in _layoutDocument(
     project,
     minimumWidthMm: options.minimumWidthMm,
@@ -416,13 +420,17 @@ void _checkMountingBounds(
     if (layout != null) {
       final p = t.toSheet(Vec2.zero),
           q = t.toSheet(Vec2(layout.widthMm, layout.heightMm));
-      check(layout.id, Rect.fromLTRB(p.x, p.y, q.x, q.y));
+      check(layout.id, Rect.fromPoints(Offset(p.x, p.y), Offset(q.x, q.y)));
       for (final annotation in guides!.annotations) {
         check(annotation.placementId, annotation.bounds);
       }
       if (view.showSurfaceDimensions) {
         final label = reportTextPainter(
-          mountingSurfaceCaption(layout, resolver.project.documentLanguage),
+          mountingSurfaceCaption(
+            layout,
+            resolver.project.documentLanguage,
+            view.projection,
+          ),
           mountingCaptionSize,
         );
         check(

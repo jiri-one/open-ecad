@@ -214,11 +214,14 @@ osazení. Vazba na lištu míří na konkrétní řez. `CabinetAnalysis` odečí
 od profilu sjednocení obsazených úseků a koncové rezervy. Při návrhu
 hledá přípustné polohy středu podle rozměrů a otočení kusu, zadaného typu
 lišty, nepřístupných zón a výškových mezí. Výška nad podlahou se počítá od
-dolní hrany plochy. Návrh nemění projekt.
+dolní hrany plochy. Zakázaný úsek pro dvojici otvorů vzniká průnikem
+osy posunu s obrysem rozšířeným o druhý tvar a předepsaný odstup.
+Výslednou polohu ověří stejná kontrola jako ruční přesun. Návrh nemění projekt.
 
 `UpdateMountingLayout.resolve` posune původní osazení o změnu počátku lišty.
 Smazání obsazené lišty vyžaduje `detachRemovedRails` a zachová souřadnice
-přístrojů. Náhled i příkaz používají stejný výpočet. Potvrzení nahradí plochu
+přístrojů z posledního náhledu. Dialog odvozuje pevné polohy otvorů
+i odpojených přístrojů ze stejné upravené lišty. Potvrzení nahradí plochu
 jedním příkazem a ověří zámky všech jejích pohledů. Kontrola překryvu lišt
 udržuje při průchodu podél osy X aktivní intervaly v ose Y. Pro výpočet
 volné délky se obrysy a zóny řadí podle osy kolmé k liště.
@@ -233,6 +236,40 @@ označuje odpovídající řádek legendy. Na chybějící značky, texty a pře
 přes okraj papíru upozorní kontrola projektu pro každý výřez zvlášť.
 Při tažení se přepočítají popisky přesouvaných lišt a lišt, do kterých
 zasahovaly nebo nově zasahují přístroje s odstupy.
+
+Pohled `MountingView` nese měřítko, výřez, směr a viditelnost kót.
+`MountingTransform` zrcadlí souřadnice ve výřezu při kresbě i při převodu
+polohy ukazatele zpět do mm. `MountingGeometry` převádí místní polohy otvorů
+a natáčí jejich rozměry podle vlastníka. Vrtací pohled sdílí otvory s čelním
+pohledem. Skryté přístroje nelze vybrat a v kusovníku na ně z vrtacího
+pohledu nevedou odkazy. Rozvržení zohledňuje otvory a tahy kót před
+volbou místa pro popisky. Při tažení zachová index nepohyblivých překážek
+a kresbu vzdálených textů. Nové polohy počítá pro otvory přesunutých
+vlastníků a dotčené popisky. Po potvrzení si list může ponechat pevné
+tahy a možné polohy popisků. Rozvržení znovu ověří jejich obsazení
+ve stejném pořadí jako při první kresbě. Změna geometrie, pohledu, písma,
+jazyka nebo šířky tahu vynutí nový výpočet.
+
+Souběžné kótovací čáry se rozdělují podle směru a vzdálenosti od počátku.
+Hodnota musí být nejblíže vlastní čáře. Obrysy a křížky otvorů jsou pevnou
+geometrií. Popisky a kóty jim uvolní místo. Překrytí otvorů a jejich odstupy
+ověřuje jádro v mm. Tato konstrukční chyba nebrání tisku obou otvorů.
+Zvětšený detail bez měřítka zachovává vzájemné polohy čísel otvorů.
+
+`CabinetTotals` seskupuje plochy podle ID skříně. Započítává zadanou
+hmotnost celých kusů a řezů a vnitřní ztráty osazení a pásů. Při chybějících
+údajích vrátí známou část a konkrétní položky k doplnění. Kusovník i bilance
+používají `ArticleRelations.includedPieces`. Počty zahrnutých kusů omezuje
+složení artiklu dodávající komponenty. Průchod k nadřazené sestavě se známou
+hmotností pokračuje i přes členy bez vlastní hmotnosti. Kóty a mechanické
+vazby otvorů se přenášejí v příkazu plochy. Šablona a schránka používají
+stejné přemapování ID vlastníků, osazení, řezů a otvorů. Schránka přidává
+zkopírované prvky na cílovou plochu se zachováním jejího ID a pohledů.
+Vazbu na dodávající skříň nebo desku převede na existující komponentu cíle.
+Nedoloženou změnu dodávající sestavy odmítne kódem `mounting_supply_conflict`.
+Schránka nese i roli skříně nebo desky u konců kabelů z jiných ploch.
+Před kopírováním se ověří jednoznačné přiřazení k existujícím dílům.
+Při chybě `mounting_cable_conflict` zpráva určí kabel a dotčený konec.
 
 Rámečky mají společný model v jádru. Projekt ukládá definice šablon, výchozí
 volbu a údaje pro razítko; list dědí nastavení, vybírá vlastní šablonu nebo
@@ -273,7 +310,9 @@ a umístění zvlášť. Stejnou hodnotu používají kresba, zámek a kontrola 
 textu propojeného bloku. Přístroj mimo výřez do porovnání popisků nevstupuje.
 U montážního výřezu se porovnávají i obrysy odstupů, značky přívodů odvozené
 z kabelů a poloha názvu na volném úseku lišty. Úprava údaje o využitelné hloubce
-sama o sobě kresbu nemění.
+sama o sobě kresbu nemění. Ve vrtacím pohledu se posuzuje výsledná poloha
+otvoru včetně posunu nebo otočení jeho nositele. Skryté přístroje, přípojnice
+a vypnuté kóty samy změně nebrání.
 
 Změna odstupu kresby může ovlivnit umístění textu, obrazu kontaktů nebo
 celého výkazu. Rám se porovnává podle tahů, loga a vysázených řádků.
@@ -700,7 +739,9 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   a výskyty kusu (`list_functions`, `list_occurrences`, `list_cross_references`,
   `list_reference_rows`, `list_mounting` včetně označení, rozměrů před
   otočením a vstupu kabelu), plochy, nepřístupné zóny a lišty
-  (`list_mounting_layouts`, `list_mounting_zones`, `list_din_rails`)
+  (`list_mounting_layouts`, `list_mounting_zones`, `list_din_rails`), otvory,
+  přípojnice, kóty a bilanci (`list_drilling`, `list_busbars`,
+  `list_mounting_dimensions`, `list_cabinet_items`)
   a zapojení (`list_terminals`,
   `list_wiring_ports`, `list_net_terminals`, `list_net_wires`, `list_continuations`).
   Hodnota `netId` platí pro daný stav projektu. Nezapojený fyzický vývod ji nemá.

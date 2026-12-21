@@ -7,6 +7,8 @@ import '../l10n/language.dart';
 import 'frame_settings_draft.dart';
 import 'inventory.dart';
 
+part 'mechanics_editor.dart';
+
 String _mm(num? v) =>
     v == null
         ? ''
@@ -261,11 +263,20 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
   late String? plate = original.surfaceComponentId,
       box = original.enclosureComponentId;
   late final rails = original.rails.toList();
+  late List<MountingOpening> openings = original.openings;
   late final zones = original.keepoutsMm.toList();
-  bool detachConfirmed = false;
+  final detached = <String, MountingPlacement>{};
+  List<MountingPlacement> get placements => [
+    for (final p in original.placements) detached[p.id] ?? p,
+  ];
   MountingLayout get geometry => UpdateMountingLayout(
-    original.copyWith(rails: rails, keepoutsMm: zones),
-    detachRemovedRails: detachConfirmed,
+    original.copyWith(
+      rails: rails,
+      placements: placements,
+      keepoutsMm: zones,
+      openings: openings,
+    ),
+    detachRemovedRails: detached.isNotEmpty,
   ).resolve(original);
   late final placed = {
     for (final l in source.guard.project.mountingLayouts)
@@ -285,9 +296,11 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
       surfaceComponentId: plate,
       enclosureComponentId: box,
       rails: profiles ?? rails,
+      placements: placements,
+      openings: openings,
       keepoutsMm: areas ?? zones,
     ),
-    detachRemovedRails: detachConfirmed,
+    detachRemovedRails: detached.isNotEmpty,
   );
 
   void check(UpdateMountingLayout command) =>
@@ -328,7 +341,9 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
   }
 
   Future<void> remove(DinRail rail) async {
-    final count = original.placements.where((p) => p.railId == rail.id).length;
+    final draft = geometry;
+    final mountedItems = draft.placements.where((p) => p.railId == rail.id);
+    final count = mountedItems.length;
     final occupied = count > 0;
     if (occupied) {
       final confirmed = await showDialog<bool>(
@@ -344,9 +359,18 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
       );
       if (!mounted || confirmed != true) return;
     }
+    var next = openings;
+    if (openings.any((h) => h.ownerId == rail.id)) {
+      final keep = await _keepOpenings(context, l10n.railOpenings(rail.name));
+      if (!mounted || keep == null) return;
+      next = MountingGeometry(draft).withoutOwner(rail.id, keep: keep);
+    }
     attempt(
       () => setState(() {
-        detachConfirmed |= occupied;
+        openings = next;
+        for (final p in mountedItems) {
+          detached[p.id] = p.copyWith(railId: null);
+        }
         rails.remove(rail);
         error = null;
       }),

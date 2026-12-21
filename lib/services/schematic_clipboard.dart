@@ -18,7 +18,10 @@ class SchematicFragment extends SchematicSelection {
     super.data,
     super.anchor, {
     required super.pairs,
-  });
+    required Set<String> cableEnclosures,
+    required Set<String> cableSurfaces,
+  }) : _cableEnclosures = Set.unmodifiable(cableEnclosures),
+       _cableSurfaces = Set.unmodifiable(cableSurfaces);
 
   static const begin = 'OPEN_ECAD_FRAGMENT/1\n';
   static const end = '\nEND_OPEN_ECAD_FRAGMENT';
@@ -27,6 +30,14 @@ class SchematicFragment extends SchematicSelection {
   final String sessionId, instanceId, sourceSheetId;
   final int generation;
   final bool cut;
+  final Set<String> _cableEnclosures, _cableSurfaces;
+
+  static Set<String> _cableTargets(EcadProject data) => {
+    for (final c in data.components)
+      if (c.cable case final cable?)
+        for (final end in [cable.from, cable.to])
+          if (end.componentId case final id?) id,
+  };
 
   static SchematicFragment capture({
     required EcadProject project,
@@ -37,12 +48,14 @@ class SchematicFragment extends SchematicSelection {
     required int generation,
     bool cut = false,
   }) {
-    final selection = _capture(
-      project,
-      sheet,
-      selectedIds,
-      includeSuppliers: cut,
-    );
+    final view = sheet.mountingView;
+    if (view != null && cut) {
+      throw LocalizedFormatException(() => l10n.copyMountingOnly);
+    }
+    final selection =
+        view == null
+            ? _capture(project, sheet, selectedIds, includeSuppliers: cut)
+            : _captureMounting(project, view, selectedIds);
     final data = selection.data;
     if (cut) {
       final crosses = selection.sheet.corners.where(
@@ -68,6 +81,15 @@ class SchematicFragment extends SchematicSelection {
         );
       }
     }
+    final ends = _cableTargets(data);
+    Set<String> supports(String? Function(MountingLayout) role) =>
+        view == null || ends.isEmpty
+            ? const {}
+            : project.mountingLayouts
+                .map(role)
+                .whereType<String>()
+                .where(ends.contains)
+                .toSet();
     final fragment = SchematicFragment._(
       sessionId,
       generation,
@@ -79,6 +101,8 @@ class SchematicFragment extends SchematicSelection {
       ),
       selection.anchor,
       pairs: selection.pairs,
+      cableEnclosures: supports((l) => l.enclosureComponentId),
+      cableSurfaces: supports((l) => l.surfaceComponentId),
     );
     fragment._validate();
     return decode(fragment.encode());
@@ -99,6 +123,11 @@ class SchematicFragment extends SchematicSelection {
       'session': sessionId,
       'generation': generation,
       'anchor': anchor.toJson(),
+      if (data.mountingLayouts.isNotEmpty) ...{
+        'mountingLayout': data.mountingLayouts.single.toJson(),
+        'cableEnclosures': _cableEnclosures.toList(),
+        'cableSurfaces': _cableSurfaces.toList(),
+      },
       if (sheet.blocks.isNotEmpty)
         'blocks': sheet.blocks.map((b) => b.toJson()).toList(),
       if (data.blockDefinitions.isNotEmpty)
@@ -175,6 +204,9 @@ class SchematicFragment extends SchematicSelection {
         'session',
         'generation',
         'anchor',
+        'mountingLayout',
+        'cableEnclosures',
+        'cableSurfaces',
         'blocks',
         'blockDefinitions',
         'customSymbols',
@@ -203,8 +235,13 @@ class SchematicFragment extends SchematicSelection {
         () => l10n.invalidDocumentGenerationOnClipboard,
       );
     }
+    final layout =
+        map.containsKey('mountingLayout')
+            ? MountingLayout.fromJson(map['mountingLayout'])
+            : null;
     final data =
         EcadProject(
+          mountingLayouts: [if (layout != null) layout],
           id: newId('clipboard'),
           propertyBook:
               map.containsKey('propertyBook')
@@ -241,11 +278,14 @@ class SchematicFragment extends SchematicSelection {
             Sheet(
               id: jsonString(map, 'fragment', max: 128),
               name: l10n.clipboard,
+              mountingView: layout == null ? null : _fragmentView(layout.id),
               number: '1',
               type:
                   map.containsKey('sheetType')
                       ? jsonSheetType(map, 'sheetType')
-                      : SheetType.multiLine,
+                      : layout == null
+                      ? SheetType.multiLine
+                      : SheetType.cabinetLayout,
               lineSourceId:
                   map.containsKey('lineSourceId')
                       ? jsonString(map, 'lineSourceId', max: 128)
@@ -276,6 +316,21 @@ class SchematicFragment extends SchematicSelection {
         code: 'invalid_schema',
       );
     }
+    final ends = _cableTargets(data);
+    Set<String> supports(String key) {
+      if (layout == null && !map.containsKey(key)) return const {};
+      final values = jsonList(map, key, max: ends.length);
+      final ids = values.whereType<String>().toSet();
+      if (layout == null ||
+          ids.length != values.length ||
+          !ends.containsAll(ids)) {
+        throw LocalizedFormatException(
+          () => l10n.clipboardContainsUnrelatedDependenciesOrPrivateNotes,
+        );
+      }
+      return ids;
+    }
+
     final fragment = SchematicFragment._(
       jsonString(map, 'session', max: 128),
       generation,
@@ -284,6 +339,8 @@ class SchematicFragment extends SchematicSelection {
       jsonBool(map, 'cut', fallback: false),
       data,
       Vec2.fromJson(map['anchor']),
+      cableEnclosures: supports('cableEnclosures'),
+      cableSurfaces: supports('cableSurfaces'),
       pairs: {for (final id in pairs.keys) id: jsonString(pairs, id, max: 128)},
     );
     fragment._validate();
@@ -291,12 +348,20 @@ class SchematicFragment extends SchematicSelection {
   }
 
   void _validate() {
-    final total =
+    final schematic =
         sheet.devices.length +
         sheet.continuations.length +
         sheet.corners.length +
         sheet.graphics.length +
         sheet.wires.length;
+    final layout = data.mountingLayouts.firstOrNull;
+    if (layout != null &&
+        (cut || schematic != 0 || layout.keepoutsMm.isNotEmpty)) {
+      throw LocalizedFormatException(
+        () => l10n.clipboardContainsUnrelatedDependenciesOrPrivateNotes,
+      );
+    }
+    final total = schematic + (layout?.itemCount ?? 0);
     if (total == 0 || total > maxObjects) {
       throw LocalizedFormatException(
         () => l10n.clipboardSupports1To500ObjectsIncluding,
@@ -362,11 +427,14 @@ class SchematicFragment extends SchematicSelection {
           SchematicSelection.selectedComponents(
             data,
             sheet.devices,
-            includeSuppliers: cut,
-            requiredComponents: SchematicSelection.blockComponents(
-              data,
-              sheet.blocks,
-            ),
+            includeSuppliers: cut || layout != null,
+            requiredComponents: {
+              ...SchematicSelection.blockComponents(data, sheet.blocks),
+              if (layout != null) ...[
+                ...layout.stockIds,
+                for (final p in layout.placements) p.componentId,
+              ],
+            },
           ).map((c) => c.id),
         ) ||
         !exact(
@@ -412,6 +480,9 @@ class SchematicFragment extends SchematicSelection {
     required bool sameDocument,
     Map<String, String> propertyMapping = const {},
   }) {
+    if (data.mountingLayouts.isNotEmpty) {
+      throw LocalizedFormatException(() => l10n.copyMountingOnly);
+    }
     final copy = prepareBlock(
       project,
       target,
@@ -439,6 +510,43 @@ class SchematicFragment extends SchematicSelection {
     Map<String, String> propertyMapping = const {},
   }) {
     final local = belongsTo(sessionId, instanceId, generation);
+    if (data.mountingLayouts.isNotEmpty) {
+      final destination = project.mountingLayoutById(
+        target.mountingView?.layoutId ?? '',
+      );
+      if (destination == null || move) {
+        throw LocalizedFormatException(() => l10n.copyMountingOnly);
+      }
+      final copy = prepareMountingCopy(
+        project,
+        target,
+        destination,
+        sameDocument: local,
+        propertyMapping: propertyMapping,
+        cableEnclosures: _cableEnclosures,
+        cableSurfaces: _cableSurfaces,
+      );
+      final items = copy.preview.mountingLayouts.single;
+      final merged = destination.copyWith(
+        rails: [...destination.rails, ...items.rails],
+        placements: [...destination.placements, ...items.placements],
+        openings: [...destination.openings, ...items.openings],
+        busbars: [...destination.busbars, ...items.busbars],
+        measures: [...destination.measures, ...items.measures],
+      );
+      return ClipboardPlacement._(
+        copy.preview,
+        anchor,
+        [
+          for (final command in copy.dependencies)
+            if (command is! AddMountingLayout) command,
+          UpdateMountingLayout(merged),
+        ],
+        {for (final p in items.placements) p.id},
+        copy.destination,
+        target,
+      );
+    }
     return _prepare(
       this,
       project,
@@ -553,6 +661,115 @@ List<EcadCommand> duplicateSchematicSelection(
   return copy.commandsAt(copy.anchor + offset);
 }
 
+MountingView _fragmentView(String id) => MountingView(
+  layoutId: id,
+  viewport: const RectUnits(x: 40, y: 40, width: 100, height: 100),
+);
+
+SchematicSelection _captureMounting(
+  EcadProject project,
+  MountingView view,
+  Set<String> selected,
+) {
+  final source = project.mountingLayoutById(view.layoutId)!;
+  final all =
+      selected.isEmpty ||
+      selected.contains(source.id) ||
+      (source.placements.isNotEmpty &&
+          source.placements.every((p) => selected.contains(p.id)));
+  final ids = {
+    ...selected,
+    for (final h in source.openings)
+      if (selected.contains(h.id) && h.ownerId != null) h.ownerId!,
+  };
+  final placements =
+      source.placements.where((p) => all || ids.contains(p.id)).toList();
+  ids.addAll(placements.map((p) => p.railId).whereType<String>());
+  final layout = MountingLayout(
+    id: source.id,
+    name: l10n.clipboard,
+    widthMm: source.widthMm,
+    heightMm: source.heightMm,
+    placements: placements,
+    rails: [
+      for (final r in source.rails)
+        if (all || ids.contains(r.id)) r,
+    ],
+    busbars: [
+      for (final b in source.busbars)
+        if (all || ids.contains(b.id)) b,
+    ],
+    openings: [
+      for (final h in source.openings)
+        if (all || ids.contains(h.id) || ids.contains(h.ownerId)) h,
+    ],
+    measures: [
+      for (final m in source.measures)
+        if (all || ids.contains(m.id)) m,
+    ],
+  );
+  final page = Sheet(
+    id: newId('fragment'),
+    name: l10n.clipboard,
+    number: '1',
+    type: SheetType.cabinetLayout,
+    mountingView: _fragmentView(layout.id),
+    frame: const FrameChoice.none(),
+  );
+  final data =
+      SheetTemplates.capture(
+        project.copyWith(
+          mountingLayouts: [
+            for (final l in project.mountingLayouts)
+              if (l.id == layout.id) layout else l,
+          ],
+        ),
+        page,
+        l10n.clipboard,
+      ).content;
+  final remainingStock = {
+    if (!all) ...[
+      for (final r in source.rails)
+        if (!ids.contains(r.id)) r.materialComponentId,
+      for (final b in source.busbars)
+        if (!ids.contains(b.id)) b.materialComponentId,
+    ],
+  };
+  final suppliers = data.components.map((c) => c.id).toSet();
+  return SchematicSelection(
+    data.copyWith(
+      mountingLayouts: [
+        layout.copyWith(
+          enclosureComponentId:
+              suppliers.contains(source.enclosureComponentId)
+                  ? source.enclosureComponentId
+                  : null,
+          surfaceComponentId:
+              suppliers.contains(source.surfaceComponentId)
+                  ? source.surfaceComponentId
+                  : null,
+        ),
+      ],
+      articles: [
+        for (final a in data.articles)
+          a.copyWith(
+            note: '',
+            sourceUrl: null,
+            attachments: const ArticleAttachments.empty(),
+          ),
+      ],
+      components: [
+        for (final c in data.components)
+          if (remainingStock.contains(c.id))
+            c.copyWith(quantity: const Quantity.millimetres(null))
+          else
+            c,
+      ],
+    ),
+    Vec2.zero,
+  );
+}
+
 SchematicSelection _capture(
   EcadProject project,
   Sheet sheet,
@@ -664,6 +881,7 @@ class ClipboardPlacement {
 
   final BlockWiring? block;
   bool get isBlock => block != null;
+  bool get isMounting => _target.mountingView != null;
   final EcadProject _destination;
   final Sheet _target;
   Vec2? _position;
@@ -713,6 +931,7 @@ class ClipboardPlacement {
     if (!position.x.isFinite || !position.y.isFinite) {
       throw LocalizedFormatException(() => l10n.invalidPastePosition);
     }
+    if (isMounting) return dependencies;
     final sheet = preview.pages.single;
     final delta = position - anchor;
     if (!_connections.preservesBlock(delta)) {

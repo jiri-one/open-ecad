@@ -583,7 +583,7 @@ class _PrintComposer {
     final layout = resolver.layouts[view.layoutId]!;
     final transform = MountingTransform(sheet, view);
     final scale = transform.unitsPerMm;
-    final origin = transform.toSheet(Vec2.zero);
+    final origin = transform.surfaceOrigin(layout);
     final viewport = view.viewport;
     final guides = page.guides!;
     final window = guides.printWindow;
@@ -613,6 +613,21 @@ class _PrintComposer {
     Iterable<void> guidesLayer(bool entries, {bool outside = false}) sync* {
       if (!outside) {
         drawing._add('<g clip-path="url(#$clipId)">');
+        if (entries) {
+          for (final hole in guides.circles) {
+            yield null;
+            drawing._add(
+              '<circle data-opening="${_xml(hole.id)}" cx="${_n(hole.center.dx)}" cy="${_n(hole.center.dy)}" r="${_n(hole.radius)}" fill="none" stroke="$_symbol" stroke-width="${_n(_width(.9))}"/>',
+              ink: _circle(
+                hole.id,
+                hole.center,
+                hole.radius,
+                _width(.9),
+                clip: window,
+              ),
+            );
+          }
+        }
         for (final l in guides.lines) {
           if (foregroundGuide(l.kind) != entries) continue;
           yield null;
@@ -622,6 +637,10 @@ class _PrintComposer {
           final paths = l.dashed ? guides.dashes(l) : [(l.a, l.b)];
           drawing._add(
             '<path data-${l.kind}="${_xml(l.id)}"${markClip(extra)} d="M ${_n(l.a.dx)} ${_n(l.a.dy)} L ${_n(l.b.dx)} ${_n(l.b.dy)}" fill="none" stroke="${entries ? _symbol : _muted}" stroke-width="${_n(_width(.9))}"$dash/>',
+            key:
+                l.kind.startsWith('measure-') || l.kind == 'opening-leader'
+                    ? (l.id, l.kind)
+                    : null,
             ink: [
               for (final (a, b) in paths)
                 _stroke(l.id, a, b, _width(.9), clip: clip),
@@ -637,6 +656,14 @@ class _PrintComposer {
         yield null;
         final key = (l.id, l.kind);
         final ink = entries ? _symbol : _muted;
+        if (l.backed) {
+          final r = l.bounds;
+          drawing._add(
+            '<rect x="${_n(r.left)}" y="${_n(r.top)}" width="${_n(r.width)}" height="${_n(r.height)}" fill="#ffffff"/>',
+            key: key,
+            ink: [_box(l.id, _Quad.axis(r), fill: true)],
+          );
+        }
         if (l.ring case final r?) {
           final center = l.bounds.center, extra = guides.markClip(l.kind, l.id);
           drawing._add(

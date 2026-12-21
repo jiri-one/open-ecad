@@ -455,16 +455,20 @@ Iterable<void> _prepareBom(EcadProject project) sync* {
       final bounds = resolver.mountingBounds(p)!;
       visiblePlacements[p.componentId] = [
         for (final sheet in views[layout.id] ?? <Sheet>[])
-          if (visibleInMountingView(bounds, sheet)) sheet.id,
+          if (!sheet.mountingView!.projection.holesOnly &&
+              visibleInMountingView(bounds, sheet))
+            sheet.id,
       ];
     }
   }
   final surfaceViews = <String, List<String>>{};
   for (final layout in project.mountingLayouts) {
-    void include(String id, RectUnits bounds) {
+    void include(String id, RectUnits bounds, {bool support = false}) {
       surfaceViews.putIfAbsent(id, () => []).addAll([
         for (final sheet in views[layout.id] ?? <Sheet>[])
-          if (visibleInMountingView(bounds, sheet)) sheet.id,
+          if ((support || !sheet.mountingView!.projection.holesOnly) &&
+              visibleInMountingView(bounds, sheet))
+            sheet.id,
       ]);
     }
 
@@ -476,7 +480,11 @@ Iterable<void> _prepareBom(EcadProject project) sync* {
       include(
         id,
         RectUnits(x: 0, y: 0, width: layout.widthMm, height: layout.heightMm),
+        support: true,
       );
+    }
+    for (final b in layout.busbars) {
+      if (b.materialComponentId case final id?) include(id, b.bounds);
     }
     for (final r in layout.rails) {
       if (r.materialComponentId case final id?) include(id, r.bounds);

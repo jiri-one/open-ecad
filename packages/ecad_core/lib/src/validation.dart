@@ -20,6 +20,7 @@ import 'schematic_delta.dart';
 import 'sheet_routing.dart';
 
 part 'cabinet_checks.dart';
+part 'mechanical_checks.dart';
 
 enum DiagnosticSeverity { info, warning, error }
 
@@ -42,6 +43,7 @@ class Diagnostic {
     this.sourceKey,
     this.layoutId,
     this.railId,
+    this.mechanicalId,
     String? orderKey,
   }) : _orderKey =
            orderKey ??
@@ -49,6 +51,7 @@ class Diagnostic {
            markerId ??
            componentId ??
            articleId ??
+           mechanicalId ??
            railId ??
            layoutId ??
            '';
@@ -72,6 +75,7 @@ class Diagnostic {
   final String? sourceKey;
   final String? layoutId;
   final String? railId;
+  final String? mechanicalId;
 
   Map<String, Object?> toJson() => {
     'severity': severity.name,
@@ -93,6 +97,7 @@ class Diagnostic {
     if (potential != null) 'potential': potential!.toJson(),
     if (layoutId != null) 'layoutId': layoutId,
     if (railId != null) 'railId': railId,
+    if (mechanicalId != null) 'mechanicalId': mechanicalId,
   };
   @override
   String toString() => '${severity.name}: $message';
@@ -206,6 +211,7 @@ class _Validation {
     NetPotential? potential,
     String? layoutId,
     String? railId,
+    String? mechanicalId,
     String? orderKey,
   }) {
     diagnostics.add(
@@ -227,6 +233,7 @@ class _Validation {
         potential: potential,
         layoutId: layoutId,
         railId: railId,
+        mechanicalId: mechanicalId,
         orderKey: orderKey,
       ),
     );
@@ -400,14 +407,7 @@ class _Validation {
             },
           ),
         ) ||
-        project.mountingLayouts.fold<int>(
-              0,
-              (n, l) =>
-                  n +
-                  l.placements.length +
-                  l.rails.length +
-                  l.keepoutsMm.length,
-            ) >
+        project.mountingLayouts.fold<int>(0, (n, l) => n + l.itemCount) >
             ProjectLimits.maxDevices ||
         project.pages.fold<int>(0, (n, s) => n + s.corners.length) >
             ProjectLimits.maxDevices ||
@@ -675,6 +675,8 @@ class _Validation {
         Msg.articleTextExceedsFormatLimits,
         articleId: a.id,
       );
+    if (a.massKg != null && !_distance(a.massKg!))
+      add('invalid_mass', Msg.invalidMass, articleId: a.id);
     if (!dimensions(a.dimensionsMm))
       add(
         'invalid_dimensions',
@@ -1874,7 +1876,10 @@ void requireValidProject(EcadProject project) {
   for (final _ in validateProjectStructure(project)) {}
 }
 
-Iterable<void> validateProjectStructure(EcadProject project) sync* {
+Iterable<void> validateProjectStructure(
+  EcadProject project, {
+  bool forPrinting = false,
+}) sync* {
   if (_validEdits[project] == true || _validated[project] != null) return;
   var diagnostics = _checks[project]?.diagnostics;
   if (diagnostics == null) {
@@ -1885,6 +1890,11 @@ Iterable<void> validateProjectStructure(EcadProject project) sync* {
   final errors =
       diagnostics.where((d) => d.severity == DiagnosticSeverity.error).toList();
   if (errors.isNotEmpty) {
+    if (forPrinting) {
+      errors.removeWhere((d) => d.code == 'mounting_opening_overlap');
+      // A printable drawing may still be invalid for editing.
+      if (errors.isEmpty) return;
+    }
     throw EcadException(
       errors.take(6).map((e) => e.text).reduce(Msg.combined),
       code: errors.first.code,

@@ -260,7 +260,36 @@ Changing `startMm` translates the rail's placements in the same transaction.
 Leave their centres unchanged in the command or include the resolved centres.
 To remove an occupied rail, confirm the operation and set `detachRemovedRails`
 to `true` on `updateMountingLayout`. Keep the placements in the layout. Their
-centres stay fixed and the command clears their rail references.
+centres stay fixed and the command clears their rail references. If the rail
+was moved before removal, pass the final centres with the placements already
+detached and resolve any retained openings at the same position.
+
+A sheet's `mountingView.projection` can be `front`, `rear`, `drilling` or
+`rearDrilling`. Set `showMeasures` to false to hide manual dimensions.
+The crop origin stays in front-face mm in every view. Changing paper scale
+or projection leaves the shared `layout` unchanged.
+
+- `openings` have an `id`, a `centerMm` point and a `widthMm` diameter.
+  Adding `heightMm` makes a rectangular cutout. An optional `ownerId`
+  places the opening relative to a device centre, rail start or bar start.
+  The local coordinates rotate with the owner. `list_drilling` returns the
+  finished centre from the lower left of the front face.
+- `busbars` have an `id`, `conductor` label, `startMm`, `axis`, `lengthMm`
+  and `widthMm`. Supply `thicknessMm`, `lossWatts` and `materialComponentId`
+  only when known. A straight bar uses separate installed stock from rails.
+  Both bars and openings accept an explicit edge clearance `clearanceMm`.
+- `measures` specify `id`, `fromMm`, `toMm`, `axis` (`horizontal`, `vertical`
+  or `aligned`) and signed `offsetMm`. `list_mounting_dimensions` and
+  `list_busbars` use the front face's upper left as origin.
+- `massKg` on an article covers one complete piece or one metre. In
+  `list_mounting_layouts`, `cabinetTotals` always contains known subtotals
+  and counts of missing values. A complete `massKg` or `lossWatts` is
+  returned only when all corresponding entries are known.
+  Pass `layoutId` to `list_cabinet_items` for the individual contributions.
+  A supplier covers the declared number of `assemblyMember` pieces linked to
+  it by `includedInComponentId`. A known assembly mass also covers nested
+  members through intermediate suppliers with no separate mass. Power losses
+  remain separate contributions.
 
 For symbol library edits, symbol replacements and linked block operations,
 `apply` requires `--expected-revision` or `expectedRevision` in the transaction.

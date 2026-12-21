@@ -246,6 +246,8 @@ For a structurally valid project, use these additional tools.
 | What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For all other occurrences, including drafts and hidden targets, call `list_cross_references` with the symbol’s `deviceId`. |
 | Which references appear on the drawing? | Call `list_reference_rows` with `deviceId`. Text targets come first, followed by contact rows (`mirror` or `cross`). Each linked row gives the exact `sheetId`, `deviceId` and `reference` in the document language. Unused contacts have no destination. |
+| Which holes, dimensions and bars are on a surface? | Pass its `layoutId` to `list_drilling`, `list_mounting_dimensions` or `list_busbars`. |
+| How much does an enclosure weigh and how much heat does it release? | Check `cabinetTotals` in `list_mounting_layouts`. Use `list_cabinet_items` with the same `layoutId` to identify missing values. |
 | How much rail space is free? | Get the `layoutId` from `list_mounting_layouts` and pass it to `list_din_rails`. Each cut reports the total free length, longest span and its start offset in mm. Omit `layoutId` to include all surfaces. |
 | Which areas must stay clear? | Pass the surface’s `layoutId` to `list_mounting_zones` for the positions and dimensions of its restricted areas in mm. |
 | Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
@@ -589,6 +591,49 @@ or edit its start point to move the entire row in one undoable step. A
 collision or insufficient clearance cancels the move. Confirm removal of
 an occupied rail to leave its components in place without the rail. All
 views share the same positions.
+
+### Mechanical views and totals
+
+Choose the front, rear or a drilling layout under **View and scale**. Rear
+views mirror the selected area. The scale and crop apply to this sheet only.
+All views use the same physical positions in millimetres.
+
+Open **Mechanics and totals** to add holes, rectangular cutouts, straight
+busbars and dimensions. Enter positions from the top left of the front face.
+Attach an opening to a device centre or the start of a rail or bar to move
+and rotate it with the part. Drilling coordinates are measured from the
+bottom left of the front face, including on rear views. A dimension measures
+the two specified points on the surface. Match compact references for
+openings (H), dimensions (M) and busbars (B) to the legend or the rows in
+**Mechanics and totals**. On a dense drilling sheet, match the circled
+numbers in the enlarged detail to the legend. Use the listed coordinates
+for drilling. The detail is not to scale. Opening outlines and centre marks
+stay in the drawing, clipped at the crop and paper edges. The project check
+reports overlapping holes and insufficient clearance using their physical
+dimensions. If a label or dimension cannot fit, the export identifies the
+omitted item and the reason.
+
+To copy the mechanical contents, clear the selection and press Ctrl+C.
+Open the destination mounting surface and press Ctrl+V. The copy keeps
+the original coordinates, including the links to the copied owners.
+A part supplied with the enclosure or plate uses the existing supplier
+on the destination surface. When copying between projects, cable ends on
+an enclosure or plate use the corresponding part on the destination
+surface, even if the cable ran to another surface. Within a project,
+ends on other surfaces retain their original targets. A missing or
+ambiguous match stops the paste and identifies the cable and the affected
+end. Check the assembly contents and available quantities before changing
+suppliers.
+
+Record each bar and its conductor separately. Use the manufacturer's dimensions
+and clearances. A conductor label creates no electrical connection. Enter
+the mass of one complete piece or one metre on the article. The totals cover
+all surfaces sharing the enclosure, counting each piece once and using the
+actual cut lengths. For nested assemblies, record the supplying component
+and its included members at each level. The total then uses the complete
+assembly mass even when a member has no separate mass. Enter only internal
+power loss on each placement and bar. Check **Contributors** for missing
+values before using a subtotal.
 
 ## Purchase lists
 

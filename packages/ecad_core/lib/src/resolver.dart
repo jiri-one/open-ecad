@@ -252,7 +252,8 @@ final class SchematicPrint {
   }
 
   PrintedField? mounting(MountingPlacement p, {RectUnits? bounds}) {
-    if (sheet.mountingView == null) return null;
+    final view = sheet.mountingView;
+    if (view == null || view.projection.holesOnly) return null;
     final box = bounds ?? resolver.mountingBounds(p);
     if (box == null || !visibleInMountingView(box, sheet)) return null;
     return PrintedField(
@@ -1155,13 +1156,10 @@ class SheetTransform {
 bool visibleInMountingView(RectUnits boundsMm, Sheet sheet) {
   final view = sheet.mountingView!;
   final transform = MountingTransform(sheet, view);
-  final topLeft = transform.toMountingMm(view.viewport.topLeft);
-  final bottomRight = transform.toMountingMm(
-    Vec2(
-      view.viewport.x + view.viewport.width,
-      view.viewport.y + view.viewport.height,
-    ),
-  );
+  final topLeft = view.originMm;
+  final bottomRight =
+      topLeft +
+      Vec2(view.viewport.width, view.viewport.height) / transform.unitsPerMm;
   const toleranceMm = 1e-8;
   return boundsMm.x < bottomRight.x - toleranceMm &&
       boundsMm.x + boundsMm.width > topLeft.x + toleranceMm &&
@@ -1175,10 +1173,19 @@ class MountingTransform {
   final SheetTransform paper;
   final MountingView view;
   double get unitsPerMm => 1 / (paper.mmPerUnit * view.scaleDenominator);
+  Vec2 _project(Vec2 local) =>
+      view.projection.mirrored
+          ? Vec2(view.viewport.width - local.x, local.y)
+          : local;
   Vec2 toSheet(Vec2 pointMm) =>
-      view.viewport.topLeft + (pointMm - view.originMm) * unitsPerMm;
+      view.viewport.topLeft + _project((pointMm - view.originMm) * unitsPerMm);
   Vec2 toMountingMm(Vec2 point) =>
-      view.originMm + (point - view.viewport.topLeft) / unitsPerMm;
+      view.originMm + _project(point - view.viewport.topLeft) / unitsPerMm;
+  Vec2 boxOrigin(RectUnits box) => toSheet(
+    view.projection.mirrored ? Vec2(box.x + box.width, box.y) : box.topLeft,
+  );
+  Vec2 surfaceOrigin(MountingLayout layout) =>
+      toSheet(view.projection.mirrored ? Vec2(layout.widthMm, 0) : Vec2.zero);
 }
 
 class ConnectivityIndex {

@@ -21,7 +21,7 @@ Iterable<String> projectIds(EcadProject project) sync* {
   }
   for (final layout in project.mountingLayouts) {
     yield layout.id;
-    yield* layout.rails.map((rail) => rail.id);
+    yield* layout.detailIds;
     yield* layout.placements.map((item) => item.id);
   }
   for (final sheet in project.pages) {

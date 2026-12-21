@@ -385,6 +385,114 @@ void main() {
     },
   );
 
+  testWidgets(
+    'removing a shifted rail preserves every draft centre in one edit',
+    (tester) async {
+      final p = cabinetProject();
+      final project = p.copyWith(
+        mountingLayouts: [
+          p.mountingLayouts.single.copyWith(
+            openings: const [
+              MountingOpening(
+                id: 'bolt',
+                ownerId: 'upper',
+                centerMm: Vec2(120, 0),
+                widthMm: 4,
+              ),
+              MountingOpening(
+                id: 'pin',
+                ownerId: 'first',
+                centerMm: Vec2(3, -13),
+                widthMm: 4,
+              ),
+            ],
+          ),
+        ],
+      );
+      final app = await _show(tester, project);
+      await _tap(tester, find.text('Profile upper'));
+      await _enter(tester, l10n.cabinetRailStartY, '77');
+      await _save(tester);
+      await _tap(tester, find.byTooltip(l10n.cabinetRailRemove).first);
+      await _tap(tester, find.text(l10n.cabinetDetach));
+      await _tap(tester, find.text(l10n.keepOpenings));
+      expect(app.project, same(project));
+      await _save(tester);
+      final layout = app.activeLayout!;
+      expect(layout.placements.single.centerMm, const Vec2(80, 77));
+      expect(layout.placements.single.railId, isNull);
+      expect(MountingGeometry(layout).holes.map((h) => h.centerMm), const [
+        Vec2(140, 77),
+        Vec2(83, 64),
+      ]);
+      final saved = app.project;
+      app.undo();
+      expect(app.project.sameContent(project), isTrue);
+      app.redo();
+      expect(app.project.sameContent(saved), isTrue);
+    },
+  );
+
+  for (final occupied in [false, true]) {
+    testWidgets(
+      'rail removal stages the opening decision and has one undo, occupied $occupied',
+      (tester) async {
+        final p = cabinetProject();
+        final rail = occupied ? 'upper' : 'lower';
+        final project = p.copyWith(
+          mountingLayouts: [
+            p.mountingLayouts.single.copyWith(
+              openings: [
+                MountingOpening(
+                  id: 'bolt',
+                  ownerId: rail,
+                  centerMm: const Vec2(120, 0),
+                  widthMm: 4,
+                ),
+              ],
+            ),
+          ],
+        );
+        final app = await _show(tester, project);
+        for (final keep in [null, false, true]) {
+          final buttons = find.byTooltip(l10n.cabinetRailRemove);
+          await _tap(tester, occupied ? buttons.first : buttons.last);
+          if (occupied) await _tap(tester, find.text(l10n.cabinetDetach));
+          await _tap(
+            tester,
+            find
+                .text(
+                  keep == null
+                      ? l10n.cancel
+                      : keep
+                      ? l10n.keepOpenings
+                      : l10n.removeOpenings,
+                )
+                .last,
+          );
+          expect(app.project.sameContent(project), isTrue);
+          if (keep == null) continue;
+          await _save(tester);
+          final layout = app.activeLayout!;
+          expect(layout.rails, hasLength(1));
+          if (occupied) expect(layout.placements.single.railId, isNull);
+          if (keep) {
+            expect(layout.openings.single.ownerId, isNull);
+            expect(
+              layout.openings.single.centerMm,
+              Vec2(140, occupied ? 50 : 190),
+            );
+          } else {
+            expect(layout.openings, isEmpty);
+          }
+          app.undo();
+          expect(app.project.sameContent(project), isTrue);
+          if (!keep) await _tap(tester, find.text('Open'));
+        }
+      },
+    );
+  }
+
   testWidgets('confirmed removal detaches in place only on outer save', (
     tester,
   ) async {
@@ -587,6 +695,12 @@ void main() {
         expect(labels, hasLength(2));
         expect(labels.first.bounds.overlaps(labels.last.bounds), isFalse);
         for (final label in labels) {
+          final top = MountingTransform(
+            sheet,
+            sheet.mountingView!,
+          ).toSheet(const Vec2(20, 41));
+          final profile = Rect.fromLTWH(top.x, top.y, 300, 22.5);
+          expect(label.bounds.overlaps(profile), isFalse);
           expect(
             guides.annotations.any((a) => a.bounds.overlaps(label.bounds)),
             isFalse,

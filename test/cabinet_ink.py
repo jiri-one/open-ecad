@@ -148,6 +148,54 @@ def vectors(page):
     }
 
 
+def check_mechanics(pix, page, marks, window):
+    left, top, right, bottom = window
+    pixels = pix.samples_mv
+    trace = {}
+    for owner, kind, *coords in marks:
+        radius = coords[-1] * ZOOM / 2
+        if kind == "circle":
+            x, y, r, _ = coords
+            steps = max(8, math.ceil(2 * math.pi * r * ZOOM))
+            points = ((x+r*math.cos(2*math.pi*i/steps), y+r*math.sin(2*math.pi*i/steps))
+                      for i in range(steps))
+        else:
+            x, y, x1, y1, _ = coords
+            steps = max(1, math.ceil(math.hypot(x1-x, y1-y) * ZOOM))
+            points = ((x+(x1-x)*i/steps, y+(y1-y)*i/steps) for i in range(steps+1))
+        for a, b in points:
+            if not (left <= a < right and top <= b < bottom):
+                continue
+            cx, cy = a * ZOOM, b * ZOOM
+            seen = False
+            for py in range(math.floor(cy-radius), math.ceil(cy+radius)):
+                for px in range(math.floor(cx-radius), math.ceil(cx+radius)):
+                    if not (0 <= px < pix.width and 0 <= py < pix.height):
+                        continue
+                    idx = py * pix.stride + px
+                    d = math.hypot(px+.5-cx, py+.5-cy)
+                    if d < radius+.6 and pixels[idx] < 218:
+                        seen = True
+                    if d < radius-.15 and pixels[idx] < 173:
+                        prior = trace.setdefault(idx, owner)
+                        assert prior == owner, (page, "overlap", prior, owner, px, py)
+            assert seen, (page, "missing stroke", owner, kind, a, b)
+
+
+def trace_vectors(page, marks):
+    items = vectors(page)
+    for owner, kind, *coords in marks:
+        if kind == "circle":
+            x, y, r, width = coords
+            expected = (x-r, y-r, x+r, y+r, width)
+            paths = items["rings"]
+        else:
+            expected = coords
+            paths = items["lines"]
+        assert any(all(abs(a-b) < .05 for a, b in zip(line, expected, strict=True))
+                   for line in paths), ("missing PDF path", owner, kind, expected)
+
+
 def svg_page(svg, sheet):
     sheet.attrib.pop("y")
     for size in ("width", "height"):
@@ -184,8 +232,8 @@ def audit_pair(svg, pdf, reference, geometry, cases):
             ("PDF", pdf_rows(page), page.get_pixmap(matrix=MATRIX, colorspace=GRAY),
              pdf_layer(reference[i]), pdf_layer(geometry[i], strokes=True)),
         ]:
-            for name in case["visible"]:
-                assert name in rows, (fmt, i, name, rows)
+            missing = Counter(case.get("visible", [])) - Counter(rows)
+            assert not missing, (fmt, i, missing, rows)
             for name in case.get("missing", []):
                 assert name not in rows, (fmt, i, name)
             assert actual.irect == text.irect == drawing.irect
@@ -197,6 +245,11 @@ def audit_pair(svg, pdf, reference, geometry, cases):
             ink = dark(text, 173)
             assert ink and not ink & dark(drawing, 218), (fmt, i, "stroke over text")
             assert not ink & ~dark(actual, 207), (fmt, i, "incomplete text")
+            if "mechanics" in case:
+                if fmt == "PDF":
+                    trace_vectors(page, case["mechanics"])
+                check_mechanics(actual, f"{fmt} {i+1}", case["mechanics"], case["window"])
+                continue
             if not i:
                 original[fmt] = text
                 continue
@@ -264,7 +317,7 @@ if cases := header["pages"][0].get("visibleInk"):
         audit_visible(svg_bytes, pdf, cases)
     print("[]")
     sys.exit(0)
-if header["pages"][0].get("audit"):
+if header["pages"][0].get("audit") or "mechanics" in header["pages"][0]:
     with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf, \
             fitz.open(stream=pdf_bytes, filetype="pdf") as reference, \
             fitz.open(stream=pdf_bytes, filetype="pdf") as geometry:

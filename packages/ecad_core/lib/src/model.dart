@@ -1689,22 +1689,22 @@ class EcadProject {
     }
     for (final raw in rawLayouts) {
       final layout = jsonObject(raw, Msg.schemaMountingLayout);
-      placements +=
-          jsonList(layout, 'placements', max: ProjectLimits.maxDevices).length;
-      placements +=
-          jsonList(
-            layout,
-            'rails',
-            max: ProjectLimits.maxDevices,
-            optional: true,
-          ).length;
-      placements +=
-          jsonList(
-            layout,
-            'keepoutsMm',
-            max: ProjectLimits.maxDevices,
-            optional: true,
-          ).length;
+      for (final key in [
+        'placements',
+        'rails',
+        'keepoutsMm',
+        'openings',
+        'busbars',
+        'measures',
+      ]) {
+        placements +=
+            jsonList(
+              layout,
+              key,
+              max: ProjectLimits.maxDevices,
+              optional: key != 'placements',
+            ).length;
+      }
       if (placements > ProjectLimits.maxDevices)
         throw const EcadException(
           Msg.tooManyMountingPlacements,

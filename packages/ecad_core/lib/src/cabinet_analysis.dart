@@ -5,8 +5,6 @@ import 'model.dart';
 import 'print_metrics.dart';
 import 'resolver.dart';
 
-const mountingTolerance = 1e-8;
-
 bool mountingOverlap(RectUnits a, RectUnits b) =>
     a.x < b.x + b.width - mountingTolerance &&
     b.x < a.x + a.width - mountingTolerance &&
@@ -149,25 +147,40 @@ class CabinetAnalysis {
         (placement: p, box: box, envelope: p.clearanceMm.expand(box)),
   ];
 
-  Iterable<RectUnits> get _obstacles =>
-      layout.keepoutsMm.followedBy(_bodies.map((item) => item.envelope));
+  late final geometry = MountingGeometry(layout);
+  Iterable<RectUnits> get _obstacles sync* {
+    yield* layout.keepoutsMm;
+    for (final body in _bodies) yield body.envelope;
+    for (final bar in layout.busbars) yield bar.envelope;
+    for (final h in geometry.holes) yield h.envelope;
+  }
+
   late final _rows = _Bands(_obstacles, false);
   late final _columns = _Bands(_obstacles, true);
 
-  static Map<String, double> cutLengths(EcadProject project) {
+  static Map<String, double> barLengths(EcadProject project) => _sumCuts(
+    project.mountingLayouts.expand(
+      (l) => l.busbars.map((b) => (b.materialComponentId, b.lengthMm)),
+    ),
+  );
+
+  static Map<String, double> cutLengths(EcadProject project) => _sumCuts(
+    project.mountingLayouts.expand(
+      (l) => l.rails.map((r) => (r.materialComponentId, r.lengthMm)),
+    ),
+  );
+
+  static Map<String, double> _sumCuts(Iterable<(String?, double)> cuts) {
     final lengths = <String, double>{};
     final errors = <String, double>{};
-    for (final l in project.mountingLayouts) {
-      for (final r in l.rails) {
-        if (r.materialComponentId case final id?) {
-          // Accumulated rounding must not turn a matching cut list into surplus.
-          final sum = lengths[id] ?? 0.0;
-          final increment = r.lengthMm - (errors[id] ?? 0);
-          final next = sum + increment;
-          errors[id] = (next - sum) - increment;
-          lengths[id] = next;
-        }
-      }
+    for (final (id, length) in cuts) {
+      if (id == null) continue;
+      // Accumulated rounding must not turn a matching cut list into surplus.
+      final sum = lengths[id] ?? 0.0;
+      final increment = length - (errors[id] ?? 0);
+      final next = sum + increment;
+      errors[id] = (next - sum) - increment;
+      lengths[id] = next;
     }
     return lengths;
   }
@@ -253,6 +266,39 @@ class CabinetAnalysis {
     final size = resolver.mountingBounds(item.copyWith(centerMm: Vec2.zero));
     if (size == null) return null;
     final envelope = item.clearanceMm.expand(size);
+    final movingHoles = [
+      for (final h in layout.openings)
+        if (h.ownerId == item.id)
+          geometry.at(h, (origin: Vec2.zero, rotation: item.rotation)),
+    ];
+    final fixedHoles =
+        geometry.holes.where((h) => h.opening.ownerId != item.id).toList();
+    late final obstacles = [
+      for (final r in layout.rails) (r.bounds, r.bounds),
+      for (final z in layout.keepoutsMm) (z, z),
+      for (final b in layout.busbars) (b.bounds, b.envelope),
+      for (final b in _bodies)
+        if (b.placement.id != item.id) (b.box, b.envelope),
+    ];
+    bool holesFit(Vec2 center) {
+      if (fixedHoles.isNotEmpty) {
+        final body = size.copyWith(x: size.x + center.x, y: size.y + center.y);
+        final reserve = item.clearanceMm.expand(body);
+        if (fixedHoles.any((h) => h.obstructedBy(body, reserve))) return false;
+      }
+      for (final h in movingHoles) {
+        final moved = geometry.at(h.opening, (
+          origin: center,
+          rotation: item.rotation,
+        ));
+        if (!fitsInside(layout.usableArea, moved.envelope) ||
+            fixedHoles.any(moved.overlaps) ||
+            obstacles.any((o) => moved.obstructedBy(o.$1, o.$2)))
+          return false;
+      }
+      return true;
+    }
+
     final needed = item.requirements;
     if (needed.requiresHeight && layout.floorOffsetMm == null) return null;
     final floor = (layout.floorOffsetMm ?? 0) + layout.heightMm;
@@ -312,25 +358,85 @@ class CabinetAnalysis {
       }
       if (low > high + mountingTolerance) continue;
       final blocked = <RailSpan>[];
-      void exclude(RectUnits obstacle, RectUnits moving) {
+      void exclude(RectUnits obstacle, RectUnits moving, [double radius = 0]) {
         final edge = rail.line + rail.across(moving);
-        if (edge >=
-                rail.across(obstacle) +
-                    rail.breadth(obstacle) -
-                    mountingTolerance ||
-            edge + rail.breadth(moving) <=
-                rail.across(obstacle) + mountingTolerance)
-          return;
+        final start = rail.across(obstacle);
+        final separation = math.max(
+          edge - start - rail.breadth(obstacle),
+          start - edge - rail.breadth(moving),
+        );
+        if (separation >= radius - mountingTolerance) return;
+        // A circle cuts a narrower chord at the corners of a rectangle.
+        final reach =
+            separation <= 0
+                ? radius
+                : math.sqrt(radius * radius - separation * separation);
         final base = rail.along(obstacle) - rail.origin - rail.along(moving);
         blocked.add((
-          start: base - rail.length(moving),
-          end: base + rail.length(obstacle),
+          start: base - rail.length(moving) - reach,
+          end: base + rail.length(obstacle) + reach,
         ));
       }
+
+      RectUnits core(DrillingPoint h) =>
+          h.round
+              ? RectUnits(x: h.centerMm.x, y: h.centerMm.y, width: 0, height: 0)
+              : h.bounds;
+      double radius(DrillingPoint h) => h.round ? h.widthMm / 2 : 0;
 
       final footprint = rail.zoneFootprint(envelope, 0);
       for (final zone in layout.keepoutsMm) {
         exclude(zone, footprint);
+      }
+      for (final bar in layout.busbars) {
+        exclude(bar.envelope, size);
+        exclude(bar.bounds, envelope);
+        if (needed.heatSensitive && (bar.lossWatts ?? 0) > 0) {
+          exclude(bar.bounds.copyWith(y: 0, height: bar.bounds.y), size);
+        }
+      }
+      for (final h in fixedHoles) {
+        exclude(
+          h.round ? core(h) : h.envelope,
+          size,
+          h.round ? radius(h) + h.gap : 0,
+        );
+        exclude(core(h), envelope, radius(h));
+      }
+      for (final hole in movingHoles) {
+        final area = hole.envelope;
+        low = math.max(
+          low,
+          rail.along(usable) - rail.origin - rail.along(area),
+        );
+        high = math.min(
+          high,
+          rail.along(usable) +
+              rail.length(usable) -
+              rail.origin -
+              rail.along(area) -
+              rail.length(area),
+        );
+        for (final (body, reserve) in obstacles) {
+          exclude(
+            body,
+            hole.round ? core(hole) : area,
+            hole.round ? radius(hole) + hole.gap : 0,
+          );
+          exclude(reserve, core(hole), radius(hole));
+        }
+        for (final fixed in fixedHoles) {
+          final gap = math.max(hole.gap, fixed.gap);
+          if (fixed.round || hole.round) {
+            exclude(
+              core(fixed),
+              core(hole),
+              radius(fixed) + radius(hole) + gap,
+            );
+          } else {
+            exclude(expandedMm(fixed.bounds, gap), hole.bounds);
+          }
+        }
       }
       for (final other in _bodies) {
         if (other.placement.id == item.id) continue;
@@ -366,7 +472,7 @@ class CabinetAnalysis {
                 ? gap.end
                 : gap.start;
         final point = rail.point(offset);
-        if (best == null || better(point, best, rail.id)) {
+        if ((best == null || better(point, best, rail.id)) && holesFit(point)) {
           best = item.copyWith(centerMm: point, railId: rail.id);
         }
       }

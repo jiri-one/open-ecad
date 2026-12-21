@@ -34,7 +34,11 @@ import '../widgets/continuation_editor.dart';
 import '../widgets/continuation_picker.dart';
 import '../widgets/edit_history.dart';
 import '../widgets/occurrence_dialog.dart'
-    show electricalSheet, showCabinetSetup, showMountPlacementDialog;
+    show
+        electricalSheet,
+        showCabinetSetup,
+        showCabinetMechanics,
+        showMountPlacementDialog;
 import 'continuation_context.dart';
 import 'workspace_controller.dart';
 import '../widgets/assistant_panel.dart';
@@ -1535,6 +1539,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                 l10n.cabinetSetup,
                 () => showCabinetSetup(context, app),
               ),
+            if (app.activeLayout != null)
+              _barButton(
+                Icons.architecture,
+                l10n.cabinetMechanics,
+                () => showCabinetMechanics(context, app),
+              ),
             _barButton(
               Icons.add_box_outlined,
               l10n.placeComponent,
@@ -1898,12 +1908,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             ),
             PopupMenuItem(
               value: 'cut',
-              enabled: app.selectedIds.isNotEmpty,
+              enabled:
+                  app.selectedIds.isNotEmpty && app.sheet.mountingView == null,
               child: Text(actionLabel(l10n.cutSelection, EditorCommand.cut)),
             ),
             PopupMenuItem(
               value: 'copy',
-              enabled: app.selectedIds.isNotEmpty,
+              enabled:
+                  app.selectedIds.isNotEmpty || app.sheet.mountingView != null,
               child: Text(actionLabel(l10n.copySelection, EditorCommand.copy)),
             ),
             PopupMenuItem(
@@ -2095,7 +2107,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       _barButton(
         Icons.content_copy,
         actionLabel(l10n.copySelection, EditorCommand.copy),
-        app.selectedIds.isEmpty ? null : copySelection,
+        app.selectedIds.isEmpty && app.sheet.mountingView == null
+            ? null
+            : copySelection,
       ),
       _barButton(
         Icons.delete_outline,

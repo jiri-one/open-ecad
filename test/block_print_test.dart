@@ -82,16 +82,20 @@ void main() {
         ],
         pages: [
           ...seed.pages,
-          for (final (i, id) in ['front', 'detail', 'crop'].indexed)
+          for (final (i, id) in ['front', 'detail', 'crop', 'drill'].indexed)
             Sheet(
               id: id,
               name: id,
               number: '${i + 2}',
               type: SheetType.cabinetLayout,
-              locked: id == 'crop',
+              locked: id == 'crop' || id == 'drill',
               showFrame: false,
               mountingView: MountingView(
                 layoutId: 'panel',
+                projection:
+                    id == 'drill'
+                        ? MountingProjection.drilling
+                        : MountingProjection.front,
                 originMm: id == 'crop' ? const Vec2(100, 0) : Vec2.zero,
                 viewport: const RectUnits(
                   x: 40,

@@ -15,6 +15,7 @@ extension _CabinetChecks on _Validation {
         if (l.enclosureComponentId case final id?) id,
       ],
     };
+    final railCuts = CabinetAnalysis.cutLengths(project);
     for (final l in project.mountingLayouts) {
       yield null;
       id(l.id);
@@ -314,9 +315,31 @@ extension _CabinetChecks on _Validation {
           warn('distant_cable_entry', Msg.mountEntryDistance);
         }
       }
+      yield* checkMechanics(l, boxes, railCuts);
       yield* _checkNeighbours(l, boxes, blocked);
     }
-    for (final cut in CabinetAnalysis.cutLengths(project).entries) {
+    for (final cut in CabinetAnalysis.barLengths(project).entries) {
+      final stock = resolver.components[cut.key];
+      if (stock == null || !stock.canBeRailStock) continue;
+      final installed = stock.quantity.baseUnits;
+      if (installed == null) {
+        add(
+          'unknown_busbar_stock',
+          Msg.barStockUnknown,
+          componentId: cut.key,
+          warning: true,
+        );
+      } else if (RailStockStatus.compare(cut.value, installed) !=
+          RailStockStatus.exact) {
+        add(
+          'busbar_stock_mismatch',
+          Msg.barStockMismatch(cut.value, installed),
+          componentId: cut.key,
+          warning: true,
+        );
+      }
+    }
+    for (final cut in railCuts.entries) {
       final stock = resolver.components[cut.key];
       if (stock == null || !stock.canBeRailStock) continue;
       final status = RailStockStatus.compare(
@@ -379,26 +402,33 @@ extension _CabinetChecks on _Validation {
   ) sync* {
     var overlap = false;
     final heated = <String>{};
-    void heat(_MountedBox a, _MountedBox b) {
-      if ((a.item.requirements.lossWatts ?? 0) > 0 &&
-          b.item.requirements.heatSensitive &&
-          b.box.y + b.box.height <= a.box.y + mountingTolerance &&
-          b.box.x < a.box.x + a.box.width - mountingTolerance &&
-          a.box.x < b.box.x + b.box.width - mountingTolerance) {
+    void heat(RectUnits source, _MountedBox b) {
+      if (b.item.requirements.heatSensitive &&
+          b.box.y + b.box.height <= source.y + mountingTolerance &&
+          b.box.x < source.x + source.width - mountingTolerance &&
+          source.x < b.box.x + b.box.width - mountingTolerance) {
         heated.add(b.item.componentId);
       }
     }
 
-    boxes.sort((a, b) => a.envelope.x.compareTo(b.envelope.x));
     var comparisons = 0;
+    for (final bar in l.busbars) {
+      if ((bar.lossWatts ?? 0) <= 0) continue;
+      final source = bar.bounds;
+      for (final body in boxes) {
+        if (++comparisons % 2048 == 0) yield null;
+        heat(source, body);
+      }
+    }
+    boxes.sort((a, b) => a.envelope.x.compareTo(b.envelope.x));
     for (final (i, a) in boxes.indexed) {
       for (var j = i + 1; j < boxes.length; j++) {
         if (++comparisons % 2048 == 0) yield null;
         final b = boxes[j];
         if (b.envelope.x >= a.envelope.x + a.envelope.width - mountingTolerance)
           break;
-        heat(a, b);
-        heat(b, a);
+        if ((a.item.requirements.lossWatts ?? 0) > 0) heat(a.box, b);
+        if ((b.item.requirements.lossWatts ?? 0) > 0) heat(b.box, a);
         if (mountingOverlap(a.box, b.box)) {
           overlap = true;
           if (a.item.railId != null) blocked.add(a.item.componentId);

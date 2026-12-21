@@ -10,6 +10,7 @@ import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
 
 import '../packages/ecad_core/test/cabinet_fixture.dart';
+import '../packages/ecad_core/test/mechanics_fixture.dart';
 import '../packages/ecad_core/test/contact_image_fixture.dart';
 import '../packages/ecad_core/test/print_edits.dart';
 import '../packages/ecad_core/test/support.dart' show terminalProject;
@@ -241,6 +242,25 @@ void _checkEngine(
     expect(engine.project, same(original));
     expect(engine.canUndo, isFalse);
   }
+}
+
+Future<void> _checkMountingEdit(
+  EcadProject p,
+  EcadCommand edit,
+  bool visible,
+) async {
+  final page = p.pages.single;
+  final unlocked = ProjectEngine(_replace(p, page.copyWith(locked: false)))
+    ..execute([edit]);
+  final after = _replace(unlocked.project, page);
+  await _compare(p, after, page.id, changed: visible);
+  _checkEngine(
+    p,
+    after,
+    [edit],
+    visible ? [fullPageDesignation(page)] : [],
+    edit.toString(),
+  );
 }
 
 void main() {
@@ -523,21 +543,81 @@ void main() {
           !cropped,
         ),
       ]) {
-        final unlocked = ProjectEngine(
-          _replace(p, page.copyWith(locked: false)),
-        )..execute([edit]);
-        final after = _replace(unlocked.project, page);
-        await _compare(p, after, page.id, changed: visible);
-        _checkEngine(
-          p,
-          after,
-          [edit],
-          visible ? [fullPageDesignation(page)] : [],
-          edit.toString(),
-        );
+        await _checkMountingEdit(p, edit, visible);
       }
     }
   });
+
+  for (final projection in MountingProjection.values) {
+    test(
+      'a locked ${projection.name} view follows the printed holes and bars',
+      () async {
+        final seed = mechanicsProject(projection: projection);
+        final page = seed.pages.first.copyWith(locked: true);
+        final p = seed.copyWith(pages: [page]);
+        final layout = p.mountingLayouts.single;
+        final parts = !projection.holesOnly;
+        final rename = UpdateComponent(
+          p.componentById('one')!.copyWith(designation: '-K91'),
+        );
+        final moved = UpdateMountingLayout(
+          layout.copyWith(
+            placements: [benchItem.copyWith(centerMm: const Vec2(95, 50))],
+          ),
+        );
+        final span = UpdateMountingLayout(layout.copyWith(measures: []));
+        for (final (edit, visible) in <(EcadCommand, bool)>[
+          (rename, parts),
+          (moved, true),
+          (
+            UpdateMountingLayout(
+              layout.copyWith(
+                busbars: [testBar.copyWith(startMm: const Vec2(40, 130))],
+              ),
+            ),
+            true,
+          ),
+          (
+            UpdateMountingLayout(
+              layout.copyWith(
+                busbars: [
+                  Busbar.fromJson({...testBar.toJson(), 'conductor': 'Line B'}),
+                ],
+              ),
+            ),
+            parts,
+          ),
+          (
+            UpdateMountingLayout(
+              layout.copyWith(
+                busbars: [
+                  Busbar.fromJson({...testBar.toJson(), 'lossWatts': 7}),
+                ],
+              ),
+            ),
+            false,
+          ),
+          (span, true),
+        ]) {
+          await _checkMountingEdit(p, edit, visible);
+        }
+        final view = page.mountingView!;
+        final plain = _replace(
+          p,
+          page.copyWith(mountingView: view.copyWith(showMeasures: false)),
+        );
+        await _checkMountingEdit(plain, span, false);
+        final cropped = _replace(
+          p,
+          page.copyWith(
+            mountingView: view.copyWith(originMm: const Vec2(0, 180)),
+          ),
+        );
+        await _checkMountingEdit(cropped, moved, false);
+        await _checkMountingEdit(cropped, span, false);
+      },
+    );
+  }
 
   test('the mounting label and link use the same clipping tolerance', () async {
     final seed = DemoProject.create(language: 'en');

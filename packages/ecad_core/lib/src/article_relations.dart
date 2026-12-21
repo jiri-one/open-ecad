@@ -162,12 +162,43 @@ final class ArticleRelations {
     ];
   }
 
+  Map<String, int> includedPieces(Iterable<Component> components) {
+    final available = <(String, String), int>{};
+    for (final c in components) {
+      final count = c.quantity.baseUnits;
+      final article = _byId[c.articleId];
+      if (c.auxiliaryOnly || article == null || count == null) continue;
+      for (final part in article.composition.parts) {
+        if (part.role == ArticlePartRole.assemblyMember) {
+          available[(c.id, part.articleId)] = count * part.count;
+        }
+      }
+    }
+    final result = <String, int>{};
+    for (final c in components) {
+      if (c.auxiliaryOnly || c.procurement.source != ProcurementSource.included)
+        continue;
+      final parent = c.procurement.includedInComponentId;
+      final id = c.articleId;
+      final n = c.quantity.baseUnits;
+      if (parent == null || id == null || n == null) continue;
+      final key = (parent, id);
+      final left = available[key] ?? 0;
+      if (left <= 0) continue;
+      final covered = n < left ? n : left;
+      available[key] = left - covered;
+      result[c.id] = covered;
+    }
+    return result;
+  }
+
   List<ArticleRequirement> requirements(Iterable<Component> components) =>
       requirementSteps(components).whereType<ArticleRequirement>().toList();
 
   Iterable<ArticleRequirement?> requirementSteps(
     Iterable<Component> components,
   ) sync* {
+    final included = includedPieces(components);
     final amounts = <String, _Demand>{};
     for (final c in components) {
       yield null;
@@ -175,7 +206,9 @@ final class ArticleRelations {
       if (id == null || c.auxiliaryOnly || _totals[id] == 0) continue;
       final n = c.quantity.baseUnits;
       checkQuantity(id, n);
-      (amounts[id] ??= _Demand()).add(BigInt.from(n ?? 0), n == null);
+      final extra = (n ?? 0) - (included[c.id] ?? 0);
+      if (n != null && extra == 0) continue;
+      (amounts[id] ??= _Demand()).add(BigInt.from(extra), n == null);
     }
     yield* _expand(amounts);
   }

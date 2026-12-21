@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:math' as math;
+import 'dart:ui' show Picture, PictureRecorder;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/painting.dart';
 
+import '../editor/spatial_index.dart'
+    show distanceToSegment, encloses, segmentIntersects;
 import '../l10n/language.dart';
 import 'export_fonts.dart';
 import 'export_options.dart';
@@ -12,14 +16,26 @@ import 'print_obstacles.dart';
 import 'report_layout.dart';
 
 part 'cabinet_callouts.dart';
+part 'mechanical_drawing.dart';
+part 'mechanical_ink.dart';
 
-bool foregroundGuide(String kind) =>
+bool _partGuide(String kind) =>
     kind.startsWith('entry-') || kind.startsWith('component-');
 
+bool foregroundGuide(String kind) =>
+    _partGuide(kind) ||
+    kind.startsWith('opening-') ||
+    kind == 'busbar-label' ||
+    kind == 'busbar-legend' ||
+    kind == 'busbar-index' ||
+    kind == 'busbar-marker' ||
+    kind.startsWith('measure-');
+
+typedef GuideCircle = ({String id, Offset center, double radius});
 typedef GuideLine = ({String kind, String id, Offset a, Offset b, bool dashed});
 
 class GuideLabel {
-  const GuideLabel(
+  GuideLabel(
     this.kind,
     this.id,
     this.layout,
@@ -28,12 +44,13 @@ class GuideLabel {
     required this.bounds,
     this.outside = false,
     this.ring,
+    this.backed = false,
   });
   final String kind, id;
   final LabelLayout layout;
   String get text => layout.text;
   final Offset origin;
-  final bool vertical, outside;
+  final bool vertical, outside, backed;
   final Rect bounds;
   final double? ring;
 
@@ -41,15 +58,26 @@ class GuideLabel {
       ring == null
           ? bounds
           : Rect.fromCircle(center: bounds.center, radius: ring! + stroke / 2);
+  Picture? _painted;
+  Color? _colour;
+
+  Picture _picture(Color colour) {
+    if (_painted != null && _colour == colour) return _painted!;
+    _painted?.dispose();
+    final recorder = PictureRecorder();
+    layout.paint(Canvas(recorder), colour);
+    _colour = colour;
+    return _painted = recorder.endRecording();
+  }
 }
 
 class CabinetGuides {
-  CabinetGuides(
+  factory CabinetGuides(
     ProjectResolver resolver,
     MountingLayout layout,
     MountingTransform view, {
     double minimumStroke = 0,
-  }) : this._(resolver, layout, view, null, _strokeLimit(view, minimumStroke));
+  }) => CabinetGuides._(resolver, layout, view, null, minimumStroke);
 
   // Switching print presets must not change which details fit on the sheet.
   static double _strokeLimit(MountingTransform view, double requested) =>
@@ -78,6 +106,7 @@ class CabinetGuides {
     final old = cache[sheet];
     if (old != null &&
         old.minimumStroke == limit &&
+        old._lineWidth == math.max(.9, minimumStroke) &&
         identical(old._fonts, ExportFonts.loaded)) {
       yield old;
       return;
@@ -86,7 +115,7 @@ class CabinetGuides {
       resolver,
       resolver.layouts[view.layoutId]!,
       transform,
-      limit,
+      minimumStroke,
     );
     for (final _ in result._build(null)) {
       yield null;
@@ -101,29 +130,34 @@ class CabinetGuides {
   CabinetGuides._empty(
     this._resolver,
     this.layout,
-    this._view,
-    this.minimumStroke,
-  );
+    MountingTransform view,
+    double minimum,
+  ) : _view = view,
+      minimumStroke = _strokeLimit(view, minimum),
+      _lineWidth = math.max(.9, minimum);
 
-  CabinetGuides._(
-    this._resolver,
-    this.layout,
-    this._view,
+  factory CabinetGuides._(
+    ProjectResolver resolver,
+    MountingLayout layout,
+    MountingTransform view,
     CabinetGuides? original,
-    this.minimumStroke,
+    double minimum,
   ) {
-    for (final _ in _build(original)) {}
+    final guides = CabinetGuides._empty(resolver, layout, view, minimum);
+    for (final _ in guides._build(original)) {}
+    return guides;
   }
 
   Iterable<void> _build(CabinetGuides? original) sync* {
     final viewport = _view.view.viewport;
     final paper = _view.paper.paperBoundsUnits;
-    final window = Rect.fromLTWH(
-      viewport.x,
-      viewport.y,
-      viewport.width,
-      viewport.height,
-    );
+    final window =
+        _viewport = Rect.fromLTWH(
+          viewport.x,
+          viewport.y,
+          viewport.width,
+          viewport.height,
+        );
     _clip = window.intersect(
       Rect.fromLTWH(paper.x, paper.y, paper.width, paper.height),
     );
@@ -133,6 +167,12 @@ class CabinetGuides {
       width: viewport.width / _view.unitsPerMm,
       height: viewport.height / _view.unitsPerMm,
     );
+    if (_view.view.projection.holesOnly) {
+      _background = _DrawingObstacles(this);
+      _metrics = {};
+      yield* _CabinetCallouts(this).layout(null, const []);
+      return;
+    }
     if (!layout.marginsMm.isEmpty) {
       _outline('usable-area', layout.id, layout.usableArea, dashed: true);
     }
@@ -150,6 +190,7 @@ class CabinetGuides {
       final box = same ? original!._bounds[i] : _resolver.mountingBounds(p)!;
       _bounds.add(box);
       if (old != null && !same) {
+        _moved.add(p.id);
         changed.add(old.clearanceMm.expand(original!._bounds[i]));
         changed.add(p.clearanceMm.expand(box));
       }
@@ -181,6 +222,7 @@ class CabinetGuides {
       for (final (i, rail) in layout.rails.indexed) {
         final old = original.layout.rails[i];
         if (!identical(old, rail)) {
+          _moved.add(rail.id);
           changed.addAll([old.bounds, rail.bounds]);
         }
       }
@@ -218,19 +260,38 @@ class CabinetGuides {
   final ProjectResolver _resolver;
   final MountingLayout layout;
   final MountingTransform _view;
-  late final Rect _clip;
+  late final Rect _clip, _viewport;
   late final RectUnits _window;
   final _bounds = <RectUnits>[];
   final _railLabels = <DinRail, GuideLabel?>{};
   final visible = <MountingPlacement>[];
   final _fonts = ExportFonts.loaded;
-  final double minimumStroke;
+  final double minimumStroke, _lineWidth;
   late final _DrawingObstacles _background;
   late final Map<(String, bool, double), LabelLayout> _metrics;
   final annotations = <MountingAnnotation>[];
-  final lines = <GuideLine>[];
-  final labels = <GuideLabel>[];
+  final _lines = <GuideLine>[];
+  final _fixed = <_MechanicalInk>[];
+  List<GuideLine> get lines =>
+      _fixed.isEmpty
+          ? _lines
+          : [..._lines, for (final batch in _fixed) ...batch.lines];
+  List<GuideCircle> get circles =>
+      _fixed.isEmpty
+          ? _circles
+          : [..._circles, for (final batch in _fixed) ...batch.circles];
+  late final _partLines = _lines.where((l) => _partGuide(l.kind)).toList();
+  late final _partLabels = labels.where((l) => _partGuide(l.kind)).toList();
+  late final _side = labels.where((l) => l.kind == 'opening-side').firstOrNull;
+  final _labels = <GuideLabel>[];
+  List<GuideLabel> get labels =>
+      _fixed.isEmpty
+          ? _labels
+          : [..._labels, for (final batch in _fixed) ...batch.labels];
   final warnings = <Diagnostic>[];
+  final _circles = <GuideCircle>[];
+  final _moved = <String>{};
+  late final _MechanicalLayer _mechanics;
   final _bodies = <String, Rect>{};
   final _indices = <String, String>{};
 
@@ -246,6 +307,7 @@ class CabinetGuides {
     CoreText what, {
     String? componentId,
     String? railId,
+    String? mechanicalId,
     String? index,
   }) {
     final view = _view.view;
@@ -257,6 +319,7 @@ class CabinetGuides {
         componentId: componentId,
         layoutId: layout.id,
         railId: railId,
+        mechanicalId: mechanicalId,
         text: Msg.mountViewOmission(
           index == null ? what : Msg.mountNumberedOmission(index, what),
           layout.name,
@@ -271,15 +334,11 @@ class CabinetGuides {
   CabinetGuides forDrag(MountingLayout moved) {
     if (identical(layout, moved)) return this;
     if (layout.placements.length != moved.placements.length ||
-        layout.rails.length != moved.rails.length) {
-      return CabinetGuides(
-        _resolver,
-        moved,
-        _view,
-        minimumStroke: minimumStroke,
-      );
+        !listEquals(layout.rails, moved.rails) ||
+        !_mechanics.fixed._sameAnchors(moved)) {
+      return CabinetGuides(_resolver, moved, _view, minimumStroke: _lineWidth);
     }
-    return CabinetGuides._(_resolver, moved, _view, this, minimumStroke);
+    return CabinetGuides._(_resolver, moved, _view, this, _lineWidth);
   }
 
   Rect _box(RectUnits b) =>
@@ -295,7 +354,7 @@ class CabinetGuides {
   void _line(String kind, String id, Vec2 a, Vec2 b, {bool dashed = false}) {
     final from = _at(a), to = _at(b);
     if (!Rect.fromPoints(from, to).inflate(.5).overlaps(_clip)) return;
-    lines.add((kind: kind, id: id, a: from, b: to, dashed: dashed));
+    _lines.add((kind: kind, id: id, a: from, b: to, dashed: dashed));
   }
 
   void _outline(String kind, String id, RectUnits box, {bool dashed = false}) {
@@ -338,21 +397,34 @@ class CabinetGuides {
     );
   }
 
-  Iterable<(Offset, Offset)> dashes(GuideLine line) sync* {
+  (double, double)? _visibleSpan(GuideLine line, {Rect? window}) {
+    final area = window ?? _clip;
+    if (area.isEmpty) return null;
     final delta = line.b - line.a;
-    final length = delta.distance;
-    if (length == 0) return;
-    final unit = delta / length;
-    var start = 0.0, end = length;
+    if (delta == Offset.zero) return null;
+    var start = 0.0, end = 1.0;
     void clip(double pos, double direction, double low, double high) {
-      if (direction == 0) return;
+      if (direction == 0) {
+        if (pos < low || pos > high) end = -1;
+        return;
+      }
       final a = (low - pos) / direction, b = (high - pos) / direction;
       start = math.max(start, math.min(a, b));
       end = math.min(end, math.max(a, b));
     }
 
-    clip(line.a.dx, unit.dx, _clip.left, _clip.right);
-    clip(line.a.dy, unit.dy, _clip.top, _clip.bottom);
+    clip(line.a.dx, delta.dx, area.left, area.right);
+    clip(line.a.dy, delta.dy, area.top, area.bottom);
+    return start < end ? (start, end) : null;
+  }
+
+  Iterable<(Offset, Offset)> dashes(GuideLine line) sync* {
+    final span = _visibleSpan(line);
+    if (span == null) return;
+    final delta = line.b - line.a;
+    final length = delta.distance;
+    final unit = delta / length;
+    final start = span.$1 * length, end = span.$2 * length;
     // Keep the phase anchored to the uncropped line in SVG and PDF.
     for (var i = (start / 7).floor() * 7.0; i < end; i += 7) {
       final from = math.max(start, i), to = math.min(end, i + 4);
@@ -364,7 +436,32 @@ class CabinetGuides {
     canvas
       ..save()
       ..clipRect(printWindow);
-    final pen = Paint()..strokeWidth = .9;
+    for (final batch in _fixed) {
+      batch.paint(canvas, this, ink, muted, entries);
+    }
+    _paintLines(canvas, ink, muted, entries, _lines, _circles);
+    canvas.restore();
+    paintLabels(canvas, ink, muted, entries: entries);
+  }
+
+  void _paintLines(
+    Canvas canvas,
+    Color ink,
+    Color muted,
+    bool? entries,
+    List<GuideLine> lines,
+    List<GuideCircle> circles,
+  ) {
+    final pen =
+        Paint()
+          ..strokeWidth = .9
+          ..style = PaintingStyle.stroke
+          ..color = ink;
+    if (entries != false) {
+      for (final circle in circles) {
+        canvas.drawCircle(circle.center, circle.radius, pen);
+      }
+    }
     for (final line in lines) {
       final entry = foregroundGuide(line.kind);
       if (entries != null && entries != entry) continue;
@@ -384,8 +481,6 @@ class CabinetGuides {
       }
       if (crop != null) canvas.restore();
     }
-    canvas.restore();
-    paintLabels(canvas, ink, muted, entries: entries);
   }
 
   void paintLabels(
@@ -395,10 +490,27 @@ class CabinetGuides {
     bool? entries,
     bool outside = false,
   }) {
+    for (final batch in _fixed) {
+      batch.paint(canvas, this, ink, muted, entries, outside: outside);
+    }
+    _paintLabels(canvas, ink, muted, entries, outside, _labels);
+  }
+
+  void _paintLabels(
+    Canvas canvas,
+    Color ink,
+    Color muted,
+    bool? entries,
+    bool outside,
+    List<GuideLabel> labels,
+  ) {
     for (final label in labels) {
       if (label.outside != outside) continue;
       final entry = foregroundGuide(label.kind);
       if (entries != null && entries != entry) continue;
+      if (label.backed) {
+        canvas.drawRect(label.bounds, Paint()..color = const Color(0xffffffff));
+      }
       if (label.ring case final radius?) {
         canvas.save();
         if (markClip(label.kind, label.id) case final crop?) {
@@ -417,7 +529,7 @@ class CabinetGuides {
       canvas.save();
       canvas.translate(label.origin.dx, label.origin.dy);
       if (label.vertical) canvas.rotate(-math.pi / 2);
-      label.layout.paint(canvas, entry ? ink : muted);
+      canvas.drawPicture(label._picture(entry ? ink : muted));
       canvas.restore();
     }
   }

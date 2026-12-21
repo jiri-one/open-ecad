@@ -293,6 +293,7 @@ class _Keys {
         layoutId: d.layoutId,
         relatedId:
             relatedId ??
+            d.mechanicalId ??
             d.railId ??
             d.functionId ??
             d.potential?.conflict?.markerId,

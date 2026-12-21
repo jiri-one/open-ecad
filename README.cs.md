@@ -251,6 +251,8 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Všechny ostatní výskyty včetně konceptů a skrytých cílů najde `list_cross_references` podle `deviceId` značky. |
 | Které odkazy jsou na výkresu? | Zavolejte `list_reference_rows` s `deviceId`. Za textovými odkazy následují řádky obrazu kontaktů (`mirror` nebo `cross`). Řádky s cílem obsahují přesné `sheetId`, `deviceId` a text `reference` v jazyce dokumentu. Nepoužité kontakty nemají cíl. |
+| Které otvory, kóty a přípojnice jsou na ploše? | Předejte její `layoutId` nástroji `list_drilling`, `list_mounting_dimensions` nebo `list_busbars`. |
+| Kolik váží skříň a jaké má vnitřní ztráty? | Součty jsou v `cabinetTotals` u `list_mounting_layouts`. Chybějící údaje dohledáte v `list_cabinet_items` se stejným `layoutId`. |
 | Kolik místa zbývá na liště? | Z `list_mounting_layouts` získejte `layoutId` a předejte ho nástroji `list_din_rails`. Pro každý řez zjistíte celkovou volnou délku, nejdelší úsek i jeho začátek v mm. Bez `layoutId` dostanete lišty všech ploch. |
 | Které části plochy musejí zůstat volné? | Předejte `layoutId` nástroji `list_mounting_zones`. Vrátí souřadnice a rozměry nepřístupných zón v mm. |
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
@@ -569,6 +571,41 @@ Tažením za volný úsek lišty nebo změnou jejího počátku přesunete celou
 v jednom kroku. Kolize nebo nedostatečný odstup přesun zruší. Po potvrzení
 smazání osazené lišty zůstanou přístroje na místě bez vazby na lištu. Všechny
 pohledy sdílejí stejné polohy.
+
+### Mechanika a bilance
+
+V dialogu **Pohled a měřítko** vyberte přední nebo zadní pohled či vrtací
+výkres. Pohled zezadu zrcadlí vybraný výřez. Měřítko a výřez platí jen
+pro daný list. Fyzické polohy v milimetrech se změnou pohledu nemění.
+
+V dialogu **Mechanika a bilance** přidejte otvory, obdélníkové výřezy,
+přímé přípojnice a kóty. Polohy zadávejte od levého horního rohu zepředu.
+Otvor vázaný na střed přístroje nebo na začátek lišty či pásu se pohybuje
+a otáčí s dílem. Vrtací souřadnice se uvádějí od levého dolního rohu
+zepředu i při pohledu zezadu. Kóta měří dva zadané body plochy. Čísla
+otvorů (H), kót (M) a přípojnic (B) najdete v legendě a v dialogu
+**Mechanika a bilance**. U hustého vrtacího výkresu vyhledejte čísla
+v kružnicích ve zvětšeném detailu a v legendě. Detail je bez měřítka.
+K vrtání použijte uvedené souřadnice. Když se celá kóta nebo středový
+křížek nevejde do výřezu, přesahuje papír nebo splývá s jinou kresbou,
+výstup vynechá celý prvek. Kontrola projektu uvede list, číslo prvku a důvod.
+
+Chcete-li zkopírovat mechanické prvky plochy, zrušte výběr a stiskněte
+Ctrl+C. Otevřete list cílové montážní plochy a stiskněte Ctrl+V.
+Kopie zachová fyzické souřadnice i vazby na zkopírované díly.
+U součástí dodaných se skříní nebo deskou se vazba přenese na skříň
+nebo desku v cíli. Platí to i pro konce kabelů. Chybí-li odpovídající díl
+nebo je vazba nejednoznačná, vložení se zastaví. Při změně dodávající
+sestavy zkontrolujte před vložením její složení a počty volných kusů.
+
+Každý pás i jeho vodič zadejte zvlášť. Rozměry a odstupy určete podle údajů
+výrobce. Označení vodiče nevytváří elektrický spoj. U artiklu vyplňte
+hmotnost celého kusu nebo jednoho metru. Součet zahrne všechny plochy
+stejné skříně, každý kus jednou a skutečné délky řezů. U vnořených sestav
+vyplňte na každé úrovni složení i dodávající komponentu. Součet pak použije
+hmotnost celé sestavy, i když díl nemá vlastní hmotnost uvedenou. U osazení
+a pásů zadejte pouze vnitřní ztráty. Před použitím neúplného součtu zkontrolujte
+chybějící údaje v části **Položky bilance**.
 
 ## Nákupní seznam
 

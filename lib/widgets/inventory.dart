@@ -987,6 +987,9 @@ class _ArticleDialogState extends State<_ArticleDialog> {
       e.key: TextEditingController(text: e.value),
   };
   late QuantityUnit unit = widget.article?.unit ?? QuantityUnit.piece;
+  late final mass = TextEditingController(
+    text: decimal(widget.article?.massKg),
+  );
   late final packSize = TextEditingController(
     text: decimal(widget.article?.packSize?.amount),
   );
@@ -997,7 +1000,9 @@ class _ArticleDialogState extends State<_ArticleDialog> {
     text: widget.article?.unitPrice?.currency,
   );
   bool get unitFixed =>
-      packSize.text.trim().isNotEmpty || price.text.trim().isNotEmpty;
+      mass.text.trim().isNotEmpty ||
+      packSize.text.trim().isNotEmpty ||
+      price.text.trim().isNotEmpty;
   late ArticleAttachments attachments =
       widget.article?.attachments ?? const ArticleAttachments.empty();
   late ArticleComposition composition =
@@ -1007,6 +1012,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
   String value(_Field key) => fields[key]!.text.trim();
   @override
   void dispose() {
+    mass.dispose();
     packSize.dispose();
     price.dispose();
     currency.dispose();
@@ -1053,6 +1059,12 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         }
       }
       final amount = optionalText(packSize.text);
+      final kg = optionalText(mass.text);
+      final massKg =
+          kg == null ? null : double.tryParse(kg.replaceAll(',', '.'));
+      if (kg != null && (massKg == null || !massKg.isFinite || massKg < 0)) {
+        throw FormatException(Msg.invalidMass.render());
+      }
       final article = Article(
         id: widget.article?.id ?? newId('article'),
         properties: widget.article?.properties ?? const PropertyBag.empty(),
@@ -1061,6 +1073,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         manufacturer: optionalText(value(_Field.manufacturerLabel)),
         partNumber: optionalText(value(_Field.partNumber)),
         specification: value(_Field.specification),
+        massKg: massKg,
         dimensionsMm: DimensionsMm(
           width: dimension(value(_Field.widthMm)),
           height: dimension(value(_Field.heightMm)),
@@ -1118,6 +1131,12 @@ class _ArticleDialogState extends State<_ArticleDialog> {
                 ? (v) => setState(() => unit = v!)
                 : null,
       ),
+      formField(
+        l10n.massPerUnit(unitLabel(unit)),
+        mass,
+        onChanged: (_) => setState(() {}),
+      ),
+      Text(l10n.massPerUnitHint),
       formField(
         l10n.articlePackSize(unitLabel(unit)),
         packSize,

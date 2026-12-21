@@ -371,6 +371,13 @@ class ProjectReadTools {
             'continuations': s.continuations.length,
             'corners': s.corners.length,
             'manualWires': s.wires.length,
+            if (s.mountingView case final v?) ...{
+              'layoutId': v.layoutId,
+              'projection': v.projection.name,
+              'originMm': v.originMm.toJson(),
+              'scaleDenominator': v.scaleDenominator,
+              'showMeasures': v.showMeasures,
+            },
           },
         );
       case 'get_sheet':
@@ -505,6 +512,7 @@ class ProjectReadTools {
             'incomplete': r.incomplete,
             'duplicate': r.duplicate,
             'attachments': r.attachments,
+            if (r.massKg != null) 'massKg': r.massKg,
             if (r.packBaseUnits != null) 'packBaseUnits': r.packBaseUnits,
             if (r.packsToPurchase != null) 'packsToPurchase': r.packsToPurchase,
           },
@@ -597,6 +605,10 @@ class ProjectReadTools {
             'rails': l.rails.length,
             'placements': l.placements.length,
             'zones': l.keepoutsMm.length,
+            'busbars': l.busbars.length,
+            'measures': l.measures.length,
+            'openings': l.openings.length,
+            'cabinetTotals': _queries.cabinetTotals(l.id).toJson(),
             if (l.floorOffsetMm != null) 'floorOffsetMm': l.floorOffsetMm,
             if (l.surfaceComponentId != null)
               'surfaceComponentId': l.surfaceComponentId,
@@ -604,6 +616,41 @@ class ProjectReadTools {
               'enclosureComponentId': l.enclosureComponentId,
             if (l.usableDepthMm != null) 'usableDepthMm': l.usableDepthMm,
           },
+        );
+      case 'list_drilling':
+        return page(
+          _queries.drilling(args['layoutId'] as String, window: window),
+          (h) => {
+            'id': h.id,
+            'xMm': h.centerMm.x,
+            'fromBottomMm': h.fromBottomMm,
+            'widthMm': h.widthMm,
+            'heightMm': h.heightMm,
+            'round': h.round,
+            if (h.opening.ownerId != null) 'ownerId': h.opening.ownerId,
+            if (h.opening.clearanceMm != null)
+              'clearanceMm': h.opening.clearanceMm,
+          },
+        );
+      case 'list_busbars':
+        return page(
+          _queries.busbars(args['layoutId'] as String, window: window),
+          (r) => {
+            ...r.bar.toJson(),
+            'stockStatus': r.stockStatus.name,
+            if (r.requiredStockMm != null) 'requiredStockMm': r.requiredStockMm,
+            if (r.stockMm != null) 'stockMm': r.stockMm,
+          },
+        );
+      case 'list_mounting_dimensions':
+        return page(
+          _queries.measures(args['layoutId'] as String, window: window),
+          (m) => {...m.toJson(), 'lengthMm': m.lengthMm},
+        );
+      case 'list_cabinet_items':
+        return page(
+          _queries.cabinetItems(args['layoutId'] as String, window: window),
+          (item) => item.toJson(),
         );
       case 'list_mounting_zones':
         return page(
