@@ -233,9 +233,21 @@ final class WireNumberBook {
     this.visible = true,
     List<PendingWireMove> pendingMoves = const [],
     List<String> pendingReservations = const [],
-  }) : bindings = List.unmodifiable(bindings),
+  }) : bindings = _ordered(bindings),
        pendingMoves = List.unmodifiable(pendingMoves),
        pendingReservations = List.unmodifiable(pendingReservations);
+  // A local edit and a full rebuild must serialize the same binding order.
+  static List<WireNumberBinding> _ordered(List<WireNumberBinding> values) {
+    for (var i = 1; i < values.length; i++) {
+      if (values[i - 1].id > values[i].id) {
+        return List.unmodifiable(
+          values.toList()..sort((a, b) => a.id.compareTo(b.id)),
+        );
+      }
+    }
+    return List.unmodifiable(values);
+  }
+
   final WireNumberSeries series;
   final int nextId;
   final bool visible;

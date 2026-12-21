@@ -423,7 +423,7 @@ final class _WireChanges {
     );
   }
 
-  WireNumberBook run() {
+  WireNumberBook run({Iterable<String> occupied = const []}) {
     final book = before.project.wireNumbers ?? WireNumberBook.empty();
     if (cut != null && !identical(cut!._source, before.project) ||
         paste != null &&
@@ -570,6 +570,7 @@ final class _WireChanges {
             !before._assigned.containsKey(old) &&
             _sameEnds(old, t))
           continue;
+        if (next == book.nextId) pool.held.addAll(occupied);
         result.add(
           WireNumberBinding(
             id: next++,
@@ -593,19 +594,116 @@ final class _WireChanges {
   }
 }
 
-WireNumberBook followWireNumbers(
+EcadProject followWireNumbers(
   EcadProject before,
   EcadProject after, {
   required Map<String, List<String>> splits,
+  (Sheet, Sheet)? edit,
   WireNumberApproval? approval,
   WireNumberTransfer? cut,
   WireNumberTransfer? paste,
-}) =>
-    _WireChanges(
-      WireNumbering(before)._ledger,
-      WireNumbering(after)._ledger,
-      splits,
-      approval,
-      cut,
-      paste,
-    ).run();
+}) {
+  final old = WireNumbering(before)._ledger;
+  final next = WireNumbering(after)._ledger;
+  if (edit != null && approval == null && cut == null && paste == null) {
+    final local = _followSheet(old, next, edit.$1, edit.$2, splits);
+    if (local != null) return local;
+  }
+  final book = _WireChanges(old, next, splits, approval, cut, paste).run();
+  return next._withBook(book).project;
+}
+
+EcadProject? _followSheet(
+  WireNumbering old,
+  WireNumbering next,
+  Sheet previous,
+  Sheet sheet,
+  Map<String, List<String>> splits,
+) {
+  final book = old.project.wireNumbers;
+  final drawing = old._drawing;
+  // Paired routes, shared fixed numbers and potentials can depend on remote edits.
+  if (book == null ||
+      !old._validated ||
+      drawing == null ||
+      old.project.pages.length == 1 ||
+      previous.id != sheet.id ||
+      previous.structure != sheet.structure ||
+      book.series.scope == WireNumberScope.potentialKind ||
+      book.pendingMoves.isNotEmpty ||
+      book.pendingReservations.isNotEmpty ||
+      previous.continuations.any((m) => m.pairGroup != null) ||
+      sheet.continuations.any((m) => m.pairGroup != null) ||
+      drawing.hasFixed) {
+    return null;
+  }
+
+  final slots = [
+    for (final item in drawing.sheets[sheet.id] ?? const <_LabelEntry>[])
+      item.slot,
+  ];
+  final before = WireNumbering._(
+    old.project,
+    includeDrafts: true,
+    bindings: slots.map((slot) => book.bindings[slot]),
+  );
+  final after = WireNumbering._(next.project, includeDrafts: true);
+  for (final _ in before._prepare([previous])) {}
+  for (final _ in after._prepare([sheet])) {}
+
+  Iterable<String> occupied() sync* {
+    if (book.series.scope == WireNumberScope.sheet) return;
+    for (final page in next.project.pages) {
+      if (page.id == sheet.id ||
+          book.series.scope == WireNumberScope.structure &&
+              page.structure.key != sheet.structure.key) {
+        continue;
+      }
+      for (final item in drawing.sheets[page.id] ?? const <_LabelEntry>[]) {
+        yield item.key;
+      }
+    }
+  }
+
+  final changes = _WireChanges(before, after, splits, null, null, null);
+  final WireNumberBook updated;
+  try {
+    updated = changes.run(occupied: occupied());
+  } on WireNumberReview {
+    // The decision also needs reservations held outside the edited group.
+    return null;
+  }
+  if (updated.bindings.length < slots.length ||
+      slots.indexed.any(
+        (e) => updated.bindings[e.$1].id != book.bindings[e.$2].id,
+      )) {
+    return null;
+  }
+  final checked = after._withBook(updated);
+  final bindings = book.bindings.toList();
+  final labels = _DrawingNumbers();
+  labels.sheets.addAll(drawing.sheets);
+  labels.sheets.remove(sheet.id);
+  labels.wires.addAll(drawing.wires);
+  for (final id in before._byWire!.keys) {
+    labels.wires.remove(id);
+  }
+  for (final (i, binding) in updated.bindings.indexed) {
+    final slot = i < slots.length ? slots[i] : bindings.length;
+    if (slot < bindings.length) {
+      bindings[slot] = binding;
+    } else {
+      bindings.add(binding);
+    }
+    labels.add(checked.targetFor(binding.wireId)!, slot, binding);
+  }
+  final result = EcadProject.sheetRevision(
+    next.project,
+    next.project.revision,
+    wireNumbers: updated.copyWith(bindings: bindings),
+  );
+  WireNumbering(result)._ledger
+    .._drawing = labels
+    .._validated = true;
+  return result;
+}

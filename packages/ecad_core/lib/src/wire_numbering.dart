@@ -66,24 +66,29 @@ String _localAnchor(WireRunPart part) {
   return PhysicalConnections(part.sheet).ofWire(id)!.steps.first.wire.id;
 }
 
-typedef _LabelEntry = ({int slot, String sheetId, String anchor});
+typedef _LabelEntry = ({int slot, String sheetId, String anchor, String key});
 
 final class _DrawingNumbers {
   final wires = <String, _LabelEntry>{};
   final sheets = <String, List<_LabelEntry>>{};
+  bool hasFixed = false;
 
-  void add(WireNumberTarget target, int slot) {
+  String add(WireNumberTarget target, int slot, WireNumberBinding binding) {
+    final key = wireNumberKey(binding.number);
+    hasFixed |= binding.fixed;
     for (final part in target.parts) {
       final item = (
         slot: slot,
         sheetId: part.sheet.id,
         anchor: _localAnchor(part),
+        key: key,
       );
       (sheets[item.sheetId] ??= []).add(item);
       for (final step in part.path.steps) {
         wires[step.wire.id] = item;
       }
     }
+    return key;
   }
 }
 
@@ -96,8 +101,13 @@ bool _validOffset(Vec2 p) =>
 final class WireNumbering {
   factory WireNumbering(EcadProject project) =>
       _cache[project] ??= WireNumbering._(project);
-  WireNumbering._(this.project, {bool includeDrafts = false})
-    : _includeDrafts = includeDrafts;
+  WireNumbering._(
+    this.project, {
+    bool includeDrafts = false,
+    Iterable<WireNumberBinding>? bindings,
+  }) : _includeDrafts = includeDrafts,
+       _bindings = bindings ?? project.wireNumbers?.bindings ?? const [];
+  final Iterable<WireNumberBinding> _bindings;
   final bool _includeDrafts;
   // Reports filter drafts. An issued number still belongs to the physical path.
   late final WireNumbering _ledger =
@@ -138,7 +148,9 @@ final class WireNumbering {
     return _byWire![wireId];
   }
 
-  Iterable<void> prepare() sync* {
+  Iterable<void> prepare() => _prepare(project.pages);
+
+  Iterable<void> _prepare(Iterable<Sheet> pages) sync* {
     if (_targets != null) return;
     final targets = <WireNumberTarget>[];
     final byWire = <String, WireNumberTarget>{};
@@ -148,7 +160,7 @@ final class WireNumbering {
     };
     final groups = <(String, String), List<ContinuationRef>>{};
     final endpoints = <ContinuationRef, WireNumberTarget?>{};
-    final sheets = project.pages.toList()..sort(comparePrintedSheets);
+    final sheets = pages.toList()..sort(comparePrintedSheets);
     for (final sheet in sheets) {
       if (!(_includeDrafts ? sheet.type.electrical : project.analyses(sheet)))
         continue;
@@ -302,8 +314,7 @@ final class WireNumbering {
   }
 
   late final _assigned = {
-    for (final record
-        in project.wireNumbers?.bindings ?? const <WireNumberBinding>[])
+    for (final record in _bindings)
       if (targetFor(record.wireId) case final target?) target: record,
   };
   _DrawingNumbers? _drawing;
@@ -322,7 +333,7 @@ final class WireNumbering {
       final index = _DrawingNumbers();
       for (final (slot, binding) in project.wireNumbers!.bindings.indexed) {
         if (targetFor(binding.wireId) case final target?)
-          index.add(target, slot);
+          index.add(target, slot, binding);
       }
       _drawing = index;
     }
@@ -619,8 +630,7 @@ final class WireNumbering {
         }
       }
       pool.claim(t, b.number, b.fixed, retained: true);
-      drawing.add(t, slot);
-      used.add(wireNumberKey(b.number));
+      used.add(drawing.add(t, slot, b));
       yield null;
     }
     if (book.pendingReservations.any((n) => !used.contains(wireNumberKey(n))))
@@ -633,7 +643,7 @@ final class WireNumbering {
     _validated = true;
   }
 
-  EcadProject withBook(WireNumberBook book) {
+  WireNumbering _withBook(WireNumberBook book) {
     final result = EcadProject.sheetRevision(
       project,
       project.revision,
@@ -643,7 +653,7 @@ final class WireNumbering {
     next._targets = _ledger._targets;
     next._byWire = _ledger._byWire;
     next.validate();
-    return result;
+    return next;
   }
 
   EcadProject apply(EcadCommand command) {

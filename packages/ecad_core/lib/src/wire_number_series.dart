@@ -260,7 +260,10 @@ final class _NumberPool {
       final n = _availableCounter(counters[group] ?? series.start);
       counters[group] = n + series.step;
       final number = _format(affixes, n);
-      final key = _checkedKey(number);
+      final key =
+          affixes.$1.isEmpty && affixes.$2.isEmpty
+              ? n.toString()
+              : _checkedKey(number);
       if (reserved.contains(key) ||
           held.contains(key) ||
           groups.any((g) => used.containsKey((g, key))))

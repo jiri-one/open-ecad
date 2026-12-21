@@ -272,6 +272,95 @@ void main() {
     expect(engine.project.wireNumbers!.toJson(), before.toJson());
   });
 
+  for (final scope in WireNumberScope.values) {
+    test('a sheet edit preserves remote labels and respects $scope', () {
+      final paired = pairedBook();
+      final local = Sheet(
+        id: 'local',
+        number: '0',
+        name: 'Local',
+        structure: StructureContext(
+          functionPath: scope == WireNumberScope.structure ? ['A'] : [],
+        ),
+      );
+      final project = paired.copyWith(
+        pages: [local, ...paired.pages],
+        continuationLinks: [
+          ...paired.continuationLinks,
+          const ContinuationLink(id: 'from', label: 'From'),
+          const ContinuationLink(id: 'to', label: 'To'),
+        ],
+      );
+      final engine = ProjectEngine(project)..execute([
+        WireNumbering(project).preview(scope: scope, reserved: ['2']).command,
+      ]);
+      final initial = WireNumbering(engine.project);
+      final remote = initial.bindingFor('w0');
+      expect(remote, same(initial.bindingFor('w1')));
+      for (var n = 0; n < 3; n++) {
+        final wire = Wire(
+          id: 'added$n',
+          from: ContinuationRef(markerId: 'from$n'),
+          to: ContinuationRef(markerId: 'to$n'),
+        );
+        final y = 100.0 + n * 100;
+        final before = engine.project;
+        final commands = [
+          for (final left in [true, false])
+            AddContinuationMarker(
+              local.id,
+              ContinuationMarker(
+                id: left ? 'from$n' : 'to$n',
+                linkId: left ? 'from' : 'to',
+                position: Vec2(left ? 100 : 400, y),
+                direction: left ? PortSide.right : PortSide.left,
+              ),
+            ),
+          AddWire(local.id, wire),
+        ];
+        final full = ProjectEngine(before)
+          ..execute([UpdateSheet(before.pages.first), ...commands]);
+        engine.execute(commands);
+        final actual = WireNumbering(engine.project);
+        final expected = WireNumbering(full.project);
+        expect(
+          engine.project.wireNumbers!.toJson(),
+          full.project.wireNumbers!.toJson(),
+        );
+        expect(actual.bindingFor('w0'), same(remote));
+        expect(actual.bindingFor('w1'), same(remote));
+        expect(actual.labelsForSheet(local.id), hasLength(n + 1));
+        for (final t in expected.targets) {
+          expect(
+            actual.bindingFor(t.firstWireId)!.toJson(),
+            expected.bindingFor(t.firstWireId)!.toJson(),
+          );
+        }
+        final saved = EcadProject.fromJson(
+          jsonDecode(jsonEncode(engine.project)),
+        );
+        requireValidProject(saved);
+        expect(engine.undo(), isTrue);
+        expect(WireNumbering(engine.project).bindingFor(wire.id), isNull);
+        expect(engine.redo(), isTrue);
+        expect(
+          WireNumbering(engine.project).bindingFor(wire.id)!.toJson(),
+          WireNumbering(saved).bindingFor(wire.id)!.toJson(),
+        );
+        engine.execute([
+          UpdateWire(local.id, wire.copyWith(from: wire.to, to: wire.from)),
+        ]);
+        expect(
+          WireNumbering(engine.project).bindingFor(wire.id)!.id,
+          actual.bindingFor(wire.id)!.id,
+        );
+        requireValidProject(
+          EcadProject.fromJson(jsonDecode(jsonEncode(engine.project))),
+        );
+      }
+    });
+  }
+
   test('a removed parallel path cannot replace an independent binding', () {
     const a = TerminalRef(deviceId: 'a', portId: 'port');
     const b = TerminalRef(deviceId: 'b', portId: 'port');

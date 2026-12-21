@@ -25,7 +25,7 @@ export 'src/continuation_text.dart';
 export 'src/demo.dart';
 export 'src/device_numbering.dart';
 export 'src/device_properties.dart';
-export 'src/wire_numbering.dart';
+export 'src/wire_numbering.dart' hide followWireNumbers;
 export 'src/wire_properties.dart';
 export 'src/wiring_reports.dart';
 export 'src/drawing_frames.dart';

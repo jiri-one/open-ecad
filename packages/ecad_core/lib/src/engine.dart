@@ -358,9 +358,13 @@ class ProjectEngine {
     WireNumberReview? pending;
     if (follow) {
       try {
-        final numbers = followWireNumbers(
+        candidate = followWireNumbers(
           _project,
           candidate,
+          edit:
+              delta != null && delta.changed.length == 1
+                  ? (delta.previous.single, delta.changed.single)
+                  : null,
           splits: {
             for (final split in draft.wireSplits)
               split.original.id: [split.first.id, split.second.id],
@@ -371,7 +375,6 @@ class ProjectEngine {
           cut: cutNumbers,
           paste: pasteNumbers,
         );
-        candidate = WireNumbering(candidate).withBook(numbers);
       } on WireNumberReview catch (review) {
         pending = review;
       }
