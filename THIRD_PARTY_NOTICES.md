@@ -69,9 +69,10 @@ properties, terminal numbering, port blocks, function queries, article
 catalogue, assignments, materials, purchasing, cables, potential, wire numbering,
 drawing and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
-under the MIT license. The Dart tests use synthetic data. Core file
-paths are relative to `packages/ecad_core/`. Widget tests are relative to
-the repository root.
+under the MIT license. The Dart tests use synthetic data. Paths in each
+row start relative to `packages/ecad_core/` unless that prefix is explicit.
+App and Widget mark paths relative to the repository root for the rest
+of the row.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
@@ -160,11 +161,13 @@ the repository root.
 | Widget `test/clipboard_transfer_test.dart`, `test/sheet_context_menu_test.dart` | `crates/openecraft-core/src/transfer/tests.rs` (53, 106–244), `openecraft/src/app/transfer_ui/tests.rs` (31, 63, 197, 223) | Copying sheets between open projects, isolated IDs, locked layers and destination history |
 | Widget `test/clipboard_transfer_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` (1058, 1939–2154), `openecraft/src/app/commands_ui/tests.rs` (43) | Pointer and click placement, positions across sheets and projects, detached contacts and moving main functions |
 | Widget `test/clipboard_transfer_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (315–475, 873), `crates/openecraft-core/src/arrange/tests.rs` (57–87), `openecraft/src/app/arrange_ui/tests.rs` (297) | Free designations, procurement links, grouped copies, quantities and identity across undo and redo |
+| `lib/src/iec_builder.dart`, `lib/src/iec_symbols.dart`, `lib/src/iec_switches.dart`, `lib/src/iec_power.dart` | `crates/openecraft-model/src/symbols.rs`, `crates/openecraft-model/src/symbols/iec.rs` | IEC symbol construction, graphics and connection points |
+| `lib/src/l10n/messages.g.dart` | `crates/openecraft-model/src/symbols.rs`, `crates/openecraft-model/src/symbols/iec.rs` | English symbol names in the generated catalogue |
 | `lib/src/catalog.dart` | `crates/openecraft-model/src/symbols.rs` · `builtin` | Library key lookup |
 | `lib/src/device_kind.dart`, `lib/src/catalog.dart` | `crates/openecraft-model/src/parts.rs` · `kind_of_symbol`, `crates/openecraft-model/src/functions.rs` · `default_for_symbol` | Function classification, pole pairs and switched neutral in the IEC catalogue |
 | `lib/src/catalog.dart` | `crates/openecraft-model/src/symlib.rs` · `usage_counts` | Count occurrences on all sheets |
 | `lib/src/symbol_replacement.dart`, `lib/src/routing.dart` | `crates/openecraft-design/src/ops.rs` · `replace_symbol`, `refuse_replace`, `replacements` | Common choices and connections following their port order |
-| `lib/src/commands.dart`, `lib/src/engine.dart`, `lib/src/symbol_replacement.dart` | `crates/openecraft-design/src/placement_ops.rs` · `replace_symbol`, `crates/openecraft-api/src/builtin/drawing.rs` · `replace_symbol` | Require the same port count when changing a placed symbol |
+| `lib/src/commands.dart`, `lib/src/engine.dart`, `lib/src/symbol_replacement.dart` | `crates/openecraft-design/src/placement_ops.rs` · `replace_symbol`, `crates/openecraft-api/src/builtin/drawing.rs` · `replace_symbol` | Select placements and a replacement symbol, then require the same port count |
 | `lib/src/read_tools.dart`, `lib/src/mcp/schemas.dart` | `crates/openecraft-api/src/builtin/drawing.rs` · `list_symbol_replacements` | Query the choices shared by the selected devices |
 | Widget `lib/widgets/project_panel.dart` | `crates/openecraft-panes/src/app/symbol_editor.rs` · `list_groups`, `builtin_def` | Show used symbols and their counts |
 | Widget `lib/widgets/symbol_replacement.dart`, `lib/widgets/properties_panel.dart` | `crates/openecraft-panes/src/app/replace_symbol.rs` · `targets`, `Picker::shown`, `replace_step` | Filter choices and replace a selection in one step |
@@ -212,13 +215,13 @@ the repository root.
 | Widget `test/drawing_text_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-canvas/src/editor/text_frame/tests.rs` | Repeated text placement, confirmation, cancellation, editing without a redundant undo step |
 | Dart `packages/ecad_core/test/frame_grid_test.dart`, widget `test/frame_grid_test.dart` | `crates/openecraft-model/src/frame/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Reference strips, paper margins and orientation, target columns, project and structure numbering, and mixed frames |
 | Dart `packages/ecad_core/test/title_block_test.dart`, widget `test/title_block_test.dart` | `crates/openecraft-core/src/forms/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Live project, page and grid fields, neighbouring sheets, property overrides, line breaks, width fitting, per-type title blocks, shared references, centred PNG logos, moving images in previews, default image slots and embedded exports |
-| `lib/src/domain.dart`, `lib/src/model.dart` | `crates/openecraft-model/src/model.rs` | Scoped link keys and placement rules from `interruption_key`, `set_text_side` and `set_text_along` |
+| `lib/src/domain.dart` | `crates/openecraft-model/src/model.rs` | Scoped link keys and placement rules from `interruption_key`, `set_text_side` and `set_text_along` |
 | `lib/src/continuations.dart`, `lib/src/project_queries.dart` | `crates/openecraft-design/src/index.rs` | Drawing order, stars, pairs and adjacent sheets from `interruption_targets`, `chain_targets` and `outgoing` |
 | `lib/src/validation.dart`, `lib/src/continuations.dart` | `crates/openecraft-analysis/src/checks.rs` | Chain warnings from `check_interruption_directions` |
-| `lib/src/continuation_text.dart` | `crates/openecraft-design/src/references.rs` | Project and marker formats from `interruption_pattern` and `interruption_text` |
+| `lib/src/model.dart`, `lib/src/continuation_text.dart` | `crates/openecraft-model/src/model.rs`, `crates/openecraft-design/src/references.rs` | Project and marker formats from `interruption_pattern` and `interruption_text` |
 | `lib/src/continuation_text.dart` | `crates/openecraft-design/src/netlist/landing.rs` | Local wire destinations from `landings` |
 | `lib/src/continuation_text.dart` | `crates/openecraft-model/src/frame.rs` | Frame columns and outside positions from `column_at` |
-| `lib/src/resolver.dart`, `lib/src/model.dart` | `crates/openecraft-design/src/potentials.rs` | Wire section inheritance through markers from `runs` and `net_values` |
+| `lib/src/resolver.dart`, `lib/src/model.dart` | `crates/openecraft-design/src/potentials.rs` | Explicit wire cross-sections and inheritance through markers from `runs` and `net_values` |
 | `lib/src/continuations.dart`, app `lib/widgets/continuation_editor.dart` | `crates/openecraft-api/src/builtin/drawing.rs` | Selection edits and placement validation from `place_interruption_texts` |
 | App `lib/services/continuation_layout.dart`, `lib/services/schematic_annotations.dart` | `crates/openecraft-core/src/render/interruption.rs` | Side and vertical placement from `side_places`, `turned_places` and `interruption_places` |
 | App `lib/editor/schematic_canvas.dart`, `lib/services/project_export.dart` | `crates/openecraft-core/src/render/interruption.rs` | Per-target links, rotated text and hit areas from `draw_xref`, `put_text` and `interruption_text_bounds` |

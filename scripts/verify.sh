@@ -6,6 +6,7 @@ set -euo pipefail
 
 ECAD_PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$ECAD_PROJECT_DIR"
+python3 -I scripts/test_notices.py
 python3 -I scripts/test_linux_desktop.py
 ECAD_CARGO="$(command -v cargo || true)"
 if [[ -z "$ECAD_CARGO" && -x "$HOME/.cargo/bin/cargo" ]]; then
