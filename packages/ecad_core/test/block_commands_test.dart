@@ -114,6 +114,7 @@ void main() {
           if (key != 'op')
             key: switch (key) {
               'kind' => 'coil',
+              'template' => <String, Object>{},
               'x' || 'y' => 100,
               _ => 'K1',
             },
