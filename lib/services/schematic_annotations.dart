@@ -6,6 +6,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/painting.dart';
 
+import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
 import 'export_fonts.dart';
 import 'report_layout.dart';
@@ -466,7 +467,16 @@ class SchematicLayout {
       }
     }
     terminals.addAll(_layoutTerminals(resolver, sheet, occupied));
-    automaticImages.forEach(placeImage);
+    if (automaticImages.isNotEmpty) {
+      for (final drawing in sheet.visibleGraphics()) {
+        final visual = DrawingVisual(drawing);
+        for (final area in visual.inkAreas) {
+          occupied.insert(area, area);
+        }
+        visual.dispose();
+      }
+      automaticImages.forEach(placeImage);
+    }
     for (final entry in contactImages.entries) {
       references[entry.key]!.addAll(entry.value.references);
     }

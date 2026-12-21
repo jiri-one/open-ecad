@@ -772,11 +772,11 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _wireStart != null ||
       _temporaryPanPressed ||
       _panZoomActive;
-  bool get _canInteract =>
-      !widget.readOnly &&
+  bool get _canInspect =>
       widget.mode == CanvasMode.select &&
       widget.pastePreview == null &&
       !_hasActiveGesture;
+  bool get _canInteract => !widget.readOnly && _canInspect;
 
   Rect get _paperBounds {
     final bounds = SheetTransform(widget.sheet).paperBoundsUnits;
@@ -786,7 +786,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   Size get _pageSize => _paperBounds.size;
 
   bool get _linkCursor =>
-      _canInteract &&
+      _canInspect &&
       (_hoverReference != null || _hoverContinuationLink != null) &&
       HardwareKeyboard.instance.isControlPressed;
 
@@ -1786,7 +1786,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
     _middleDoubleClick.down(event);
     final reference =
-        _canInteract &&
+        _canInspect &&
                 HardwareKeyboard.instance.isControlPressed &&
                 event.buttons == kPrimaryMouseButton &&
                 widget.onFollowDevice != null
@@ -2585,12 +2585,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       setState(() => _previewPoints(point));
       return;
     }
-    final hoverAllowed =
-        widget.mode == CanvasMode.select &&
-        widget.pastePreview == null &&
-        !_hasActiveGesture;
+    final hoverAllowed = _canInspect;
     final reference =
-        _canInteract && widget.onFollowDevice != null
+        hoverAllowed && widget.onFollowDevice != null
             ? _referenceAt(world)
             : null;
     final continuationLink = _canInteract ? _continuationLinkAt(world) : null;

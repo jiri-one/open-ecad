@@ -189,26 +189,33 @@ ContactImageLayout? _contactImage(
   final bottom =
       settings.place == ContactImagePlace.bottom && paper != Rect.largest;
   final y = bottom ? paper.bottom - size.height - 2 : body.bottom + 10;
-  var right = Offset(captionX(body, ports), y) & size;
+  final x = bottom ? body.center.dx - size.width / 2 : captionX(body, ports);
+  var right = Offset(x, y) & size;
   final left = Offset(body.left - 8 - size.width, y) & size;
-  if (bottom) {
-    final center = Offset(body.center.dx - size.width / 2, y) & size;
-    final available = _bottomSlot(center, paper, occupied);
-    if (available != null) {
-      occupied.insert(available, available);
-      return block.place(device.id, available);
-    }
-  } else if (caption != null &&
+  if (!bottom &&
+      caption != null &&
       right.overlaps(caption) &&
       caption.bottom + 6 + size.height <= paper.bottom) {
     right = right.translate(0, caption.bottom + 6 - right.top);
+  }
+  final available = _freeSlot(right, paper, occupied);
+  if (available != null) {
+    occupied.insert(available, available);
+    return block.place(device.id, available);
   }
   final offset = _placeText(occupied, paper, right, left, keepInside: true);
   return block.place(device.id, right.shift(offset));
 }
 
-Rect? _bottomSlot(Rect area, Rect paper, SpatialIndex<Rect> occupied) {
-  if (area.top < paper.top || area.width > paper.width) return null;
+Rect? _freeSlot(Rect area, Rect paper, SpatialIndex<Rect> occupied) {
+  if (area.height > paper.height || area.width > paper.width) return null;
+  final top = area.top.clamp(paper.top, paper.bottom - area.height);
+  area = area.translate(0, top - area.top);
+  if (area.left >= paper.left &&
+      area.right <= paper.right &&
+      occupied.query(area.inflate(2)).isEmpty) {
+    return area;
+  }
   final strip = Rect.fromLTRB(paper.left, area.top, paper.right, area.bottom);
   final hits =
       occupied.query(strip.inflate(2)).toList()

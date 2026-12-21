@@ -457,6 +457,15 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
   late final designation = TextEditingController(text: initialDesignation);
   late final description = TextEditingController(text: component.description);
   late ContactImageSettings? image = widget.device.labels.contactImage;
+  late final imageX = TextEditingController(text: decimal(image?.anchor?.x));
+  late final imageY = TextEditingController(text: decimal(image?.anchor?.y));
+  bool get manualImage => imageX.text.isNotEmpty || imageY.text.isNotEmpty;
+
+  void resetImagePosition() {
+    imageX.clear();
+    imageY.clear();
+  }
+
   late bool hideStripLabel = switch (widget.device.symbol) {
     TerminalSymbolSpec s => s.hideStripLabel,
     _ => false,
@@ -466,7 +475,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
   LocalizedText? error;
   @override
   void dispose() {
-    for (final c in [designation, description, x, y]) {
+    for (final c in [designation, description, x, y, imageX, imageY]) {
       c.dispose();
     }
     super.dispose();
@@ -475,7 +484,14 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
   void save() {
     try {
       final next = widget.device.copyWith(
-        labels: widget.device.labels.copyWith(contactImage: image),
+        labels: widget.device.labels.copyWith(
+          contactImage: image?.copyWith(
+            anchor:
+                manualImage
+                    ? Vec2(parseDecimal(imageX.text), parseDecimal(imageY.text))
+                    : null,
+          ),
+        ),
         symbol: switch (widget.device.symbol) {
           TerminalSymbolSpec s => s.copyWith(hideStripLabel: hideStripLabel),
           _ => null,
@@ -655,14 +671,25 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
                         bottom!
                             ? ContactImagePlace.bottom
                             : ContactImagePlace.symbol,
-                    anchor: null,
                   );
+                  resetImagePosition();
                 }),
           ),
-          if (settings.anchor != null)
+          for (final (label, controller) in [
+            (l10n.contactImageOffsetX, imageX),
+            (l10n.contactImageOffsetY, imageY),
+          ]) ...[
+            const SizedBox(height: 12),
+            formField(
+              label,
+              controller,
+              hint: l10n.contactImageAutomatic,
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
+          if (manualImage)
             TextButton(
-              onPressed:
-                  () => setState(() => image = settings.copyWith(anchor: null)),
+              onPressed: () => setState(resetImagePosition),
               child: Text(l10n.contactImageReset),
             ),
         ],
@@ -679,7 +706,9 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
               if (designation.text == initialDesignation &&
                   image?.form == saved?.form &&
                   image?.place == saved?.place &&
-                  image?.anchor == saved?.anchor &&
+                  (image == null ||
+                      imageX.text == decimal(saved?.anchor?.x) &&
+                          imageY.text == decimal(saved?.anchor?.y)) &&
                   description.text == component.description &&
                   x.text == decimal(device.position.x) &&
                   y.text == decimal(device.position.y)) {

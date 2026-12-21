@@ -33,6 +33,23 @@ class DrawingVisual {
   Rect get bounds => _extents.bounds;
   Rect get inkBounds => _extents.ink;
 
+  Iterable<Rect> get inkAreas sync* {
+    if (element.opacity == 0 ||
+        element.kind == DrawingKind.text && element.text.trim().isEmpty) {
+      return;
+    }
+    final ink = _ink;
+    if (ink == null || element.fill != null) {
+      yield inkBounds;
+      return;
+    }
+    // The inside of an unfilled frame is still usable.
+    yield* ink.areas;
+    for (final part in _decorations) {
+      yield* part.inkAreas;
+    }
+  }
+
   Rect _searchBounds() {
     if (path == null) return bounds;
     // The control hull plus the maximum miter covers the stroke before flattening.
