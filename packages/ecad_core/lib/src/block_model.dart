@@ -1012,24 +1012,49 @@ extension ProjectBlocks on EcadProject {
   }
 }
 
-Map<String, (Type, String?)> _members(EcadProject project) => {
-  for (final c in project.components) ...{
-    c.id: (Component, null),
-    for (final t in c.electrical?.terminals ?? <ComponentTerminal>[])
-      t.id: (ComponentTerminal, c.id),
-    for (final f in c.electrical?.functions ?? <ComponentFunction>[])
-      f.id: (ComponentFunction, c.id),
-  },
-  for (final link in project.continuationLinks)
-    link.id: (ContinuationLink, null),
-  for (final s in project.pages) ...{
-    for (final d in s.devices) d.id: (Device, s.id),
-    for (final w in s.wires) w.id: (Wire, s.id),
-    for (final g in s.graphics) g.id: (DrawingElement, s.id),
-    for (final m in s.continuations) m.id: (ContinuationMarker, s.id),
-    for (final c in s.corners) c.id: (ConnectionCorner, s.id),
-  },
-};
+Map<String, (Type, String?)> _members(EcadProject project) {
+  final members = <String, (Type, String?)>{};
+  for (final _ in _collectMembers(project, members)) {}
+  return members;
+}
+
+Iterable<void> _collectMembers(
+  EcadProject project,
+  Map<String, (Type, String?)> members,
+) sync* {
+  var count = 0;
+  Iterable<void> add<T extends Object>(
+    List<T> items,
+    String Function(T) id,
+    String? owner,
+  ) sync* {
+    for (final item in items) {
+      members[id(item)] = (T, owner);
+      if (++count % 128 == 0) yield null;
+    }
+  }
+
+  for (final c in project.components) {
+    members[c.id] = (Component, null);
+    if (c.electrical case final e?) {
+      for (final t in e.terminals) {
+        members[t.id] = (ComponentTerminal, c.id);
+      }
+      for (final f in e.functions) {
+        members[f.id] = (ComponentFunction, c.id);
+      }
+    }
+    if (++count % 32 == 0) yield null;
+  }
+  yield* add(project.continuationLinks, (v) => v.id, null);
+  for (final s in project.pages) {
+    yield* add(s.devices, (v) => v.id, s.id);
+    yield* add(s.wires, (v) => v.id, s.id);
+    yield* add(s.graphics, (v) => v.id, s.id);
+    yield* add(s.continuations, (v) => v.id, s.id);
+    yield* add(s.corners, (v) => v.id, s.id);
+  }
+}
 
 Iterable<void> validateBlockSteps(EcadProject project) sync* {
   if (project.blockDefinitions.length > ProjectLimits.maxDevices)
@@ -1059,7 +1084,8 @@ Iterable<void> validateBlockSteps(EcadProject project) sync* {
       families.keys.any(allIds.contains))
     throw invalidBlock;
   yield null;
-  final members = _members(project);
+  final members = <String, (Type, String?)>{};
+  yield* _collectMembers(project, members);
   yield null;
   for (final d in project.latestBlocks.values) {
     if (!names.add(d.nameKey)) throw invalidBlock;
@@ -1071,6 +1097,7 @@ Iterable<void> validateBlockSteps(EcadProject project) sync* {
     if (allIds.contains(e.key) && members[e.key] != e.value) throw invalidBlock;
   }
   for (final page in project.pages) {
+    if (page.blocks.isNotEmpty) yield* AutoConnect.prepare(page);
     index.checkWires(page);
     yield null;
   }

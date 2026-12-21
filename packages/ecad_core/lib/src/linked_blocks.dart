@@ -225,12 +225,12 @@ List<EcadCommand> expandBlock(EcadProject project, BlockOperation command) {
       ];
     case UpdateBlock():
       return [
-        for (final batch in blockUpdateBatches(project, command)) ...batch,
+        for (final batch in blockUpdateBatches(project, command)) ...?batch,
       ];
   }
 }
 
-Iterable<List<EcadCommand>> blockUpdateBatches(
+Iterable<List<EcadCommand>?> blockUpdateBatches(
   EcadProject project,
   UpdateBlock command,
 ) sync* {
@@ -240,15 +240,19 @@ Iterable<List<EcadCommand>> blockUpdateBatches(
     throw invalidBlock;
   var count = 0;
   final selected = command.instances.toSet();
-  final index = {
-    for (final page in project.pages)
-      for (final b in page.blocks)
-        if (selected.contains(b.id)) b.id: (page.id, b),
-  };
+  final index = <String, (String, BlockInstance)>{};
+  for (final page in project.pages) {
+    for (final b in page.blocks) {
+      if (selected.contains(b.id)) index[b.id] = (page.id, b);
+    }
+    yield null;
+  }
   final staging = BlockUpdateDraft(project);
   for (final id in command.instances) {
     final (pageId, instance) = index[id] ?? (throw invalidBlock);
-    final batch = _refresh(
+    final batch = <EcadCommand>[];
+    yield* _refresh(
+      batch,
       staging.project,
       staging.sheet(pageId),
       instance,

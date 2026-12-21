@@ -3,7 +3,6 @@
 import 'dart:async';
 import 'dart:isolate';
 
-import 'bom.dart';
 import 'commands.dart';
 import 'contact_image.dart';
 import 'continuation_text.dart';
@@ -116,46 +115,63 @@ _webBlockUpdate<T>(
   FutureOr<T> Function(EcadProject, EcadProject) describe,
   bool Function()? cancelled,
 ) async {
-  final watch = Stopwatch();
-  Future<void> pause() async {
-    await Future<void>.delayed(Duration.zero);
-    if (cancelled?.call() == true) throw staleBlock;
-    watch
-      ..reset()
-      ..start();
-  }
-
-  Future<void> run(Iterable<void> steps) async {
-    for (final _ in steps) {
-      if (watch.elapsedMicroseconds >= 10000) await pause();
+  final budget = _BlockBudget(cancelled);
+  await budget.pause();
+  await budget.run(validateProjectStructure(source));
+  final batch = <EcadCommand>[];
+  Iterable<void> expand() sync* {
+    for (final part in blockUpdateBatches(source, operation)) {
+      if (part != null) batch.addAll(part);
+      yield null;
     }
   }
 
-  await pause();
-  await run(validateProjectStructure(source));
-  final batch = <EcadCommand>[];
-  for (final part in blockUpdateBatches(source, operation)) {
-    batch.addAll(part);
-    if (watch.elapsedMicroseconds >= 10000) await pause();
-  }
+  await budget.run(expand());
   final commands = List<EcadCommand>.unmodifiable(batch);
   final engine = ProjectEngine(source, prepareIndex: false, historyLimit: 1);
-  await run(
+  await budget.run(
     engine._executeSteps(
       commands,
       expectedRevision: source.revision,
       cooperative: true,
     ),
   );
-  await pause();
-  await run(prepareBom(source));
-  await run(prepareBom(engine.project));
-  await pause();
-  return (
-    commands: commands,
-    result: engine.project,
-    changes: await describe(source, engine.project),
+  await budget.pause();
+  final changes = await runZoned(
+    () => describe(source, engine.project),
+    zoneValues: {_BlockBudget: budget},
   );
+  budget.check();
+  return (commands: commands, result: engine.project, changes: changes);
+}
+
+final class _BlockBudget {
+  _BlockBudget(this.cancelled);
+  final bool Function()? cancelled;
+  final watch = Stopwatch()..start();
+
+  void check() {
+    if (cancelled?.call() == true) throw staleBlock;
+  }
+
+  Future<void> pause() async {
+    await Future<void>.delayed(Duration.zero);
+    check();
+    watch.reset();
+  }
+
+  Future<void> run(Iterable<void> steps) async {
+    for (final _ in steps) {
+      check();
+      if (watch.elapsedMicroseconds >= 6000) await pause();
+    }
+  }
+}
+
+Future<void> runBlockReviewSteps(Iterable<void> steps) async {
+  final budget = Zone.current[_BlockBudget] as _BlockBudget?;
+  if (budget != null) return budget.run(steps);
+  for (final _ in steps) {}
 }
 
 final class BlockUpdateDraft {
@@ -456,6 +472,7 @@ class ProjectEngine {
       draft.explicitWires,
       draft.junction,
       delta: delta,
+      cooperative: cooperative,
     );
     // Nothing observable changes until every command and the final graph pass.
     _commit(

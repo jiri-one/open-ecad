@@ -35,7 +35,8 @@ Object? _merge(String id, Object? base, Object? local, Object? next) {
   throw blockConflict(id);
 }
 
-List<T> _mergeMembers<T>(
+Iterable<Null> _mergeMembers<T>(
+  List<T> result,
   List<T> base,
   List<T> local,
   List<T> next,
@@ -43,11 +44,19 @@ List<T> _mergeMembers<T>(
   _Json Function(T) encode,
   T Function(Object?) decode, {
   T Function(T, T)? localize,
-}) {
-  final original = {for (final item in base) id(item): item};
-  final incoming = {for (final item in next) id(item): item};
-  final result = <T>[];
+}) sync* {
+  final original = <String, T>{}, incoming = <String, T>{};
+  var work = 0;
+  for (final item in base) {
+    original[id(item)] = item;
+    if (++work % 32 == 0) yield null;
+  }
+  for (final item in next) {
+    incoming[id(item)] = item;
+    if (++work % 32 == 0) yield null;
+  }
   for (final item in local) {
+    if (++work % 32 == 0) yield null;
     final key = id(item);
     final from = original.remove(key);
     if (from == null) {
@@ -67,12 +76,12 @@ List<T> _mergeMembers<T>(
       result.add(sameJson(merged, encode(item)) ? item : decode(merged));
   }
   for (final e in original.entries) {
+    if (++work % 32 == 0) yield null;
     final n = incoming.remove(e.key);
     if (n != null && !sameJson(encode(e.value), encode(n)))
       throw blockConflict(e.key);
   }
   result.addAll(incoming.values);
-  return result;
 }
 
 Component _keepTag(Component next, Component local) => next.copyWith(
@@ -85,12 +94,13 @@ Component _keepTag(Component next, Component local) => next.copyWith(
   ),
 );
 
-List<EcadCommand> _refresh(
+Iterable<Null> _refresh(
+  List<EcadCommand> batch,
   EcadProject project,
   Sheet sheet,
   BlockInstance instance,
   UpdateBlock request,
-) {
+) sync* {
   final old = project.blockRevision(instance.revisionId);
   final next = project.latestBlocks[old.variantId]!;
   final pose = instance.transform;
@@ -107,11 +117,13 @@ List<EcadCommand> _refresh(
     renderLanguage: language,
     values: values,
   );
+  yield null;
   final before = projectRevision(
     old,
     instance.values,
     language: instance.language,
   );
+  yield null;
   for (final key in request.defaults) {
     if (request.values.containsKey(key) ||
         !next.parameters.any((p) => p.key == key)) {
@@ -124,9 +136,15 @@ List<EcadCommand> _refresh(
         if (instance.values[p.key] case final v?) p.key: v,
     ...request.values,
   });
+  yield null;
+  for (final _ in AutoConnect.prepare(after.sheet)) {
+    yield null;
+  }
   if (!after.wiring.matches(after.sheet)) throw _wiring;
   final a = before.sheet, b = after.sheet;
-  final devices = _mergeMembers<Device>(
+  final devices = <Device>[];
+  yield* _mergeMembers<Device>(
+    devices,
     a.devices,
     sheet.devices,
     b.devices,
@@ -134,7 +152,9 @@ List<EcadCommand> _refresh(
     (d) => d.toJson(),
     Device.fromJson,
   );
-  final graphics = _mergeMembers<DrawingElement>(
+  final graphics = <DrawingElement>[];
+  yield* _mergeMembers<DrawingElement>(
+    graphics,
     a.graphics,
     sheet.graphics,
     b.graphics,
@@ -142,7 +162,9 @@ List<EcadCommand> _refresh(
     (g) => g.toJson(),
     DrawingElement.fromJson,
   );
-  final markers = _mergeMembers<ContinuationMarker>(
+  final markers = <ContinuationMarker>[];
+  yield* _mergeMembers<ContinuationMarker>(
+    markers,
     a.continuations,
     sheet.continuations,
     b.continuations,
@@ -151,7 +173,9 @@ List<EcadCommand> _refresh(
     ContinuationMarker.fromJson,
     localize: (m, local) => m.copyWith(pairGroup: local.pairGroup),
   );
-  final corners = _mergeMembers<ConnectionCorner>(
+  final corners = <ConnectionCorner>[];
+  yield* _mergeMembers<ConnectionCorner>(
+    corners,
     a.corners,
     sheet.corners,
     b.corners,
@@ -164,7 +188,9 @@ List<EcadCommand> _refresh(
     for (final item in before.preview.components)
       if (originals[item.id] case final c?) c,
   ];
-  final components = _mergeMembers<Component>(
+  final components = <Component>[];
+  yield* _mergeMembers<Component>(
+    components,
     before.preview.components,
     localComponents,
     after.preview.components,
@@ -173,7 +199,9 @@ List<EcadCommand> _refresh(
     Component.fromJson,
     localize: _keepTag,
   );
-  final wires = _mergeMembers<Wire>(
+  final wires = <Wire>[];
+  yield* _mergeMembers<Wire>(
+    wires,
     a.wires,
     sheet.wires,
     b.wires,
@@ -231,17 +259,25 @@ List<EcadCommand> _refresh(
     ).copyWith(from: from, to: to);
   }
 
+  for (var i = 0; i < wires.length; i++) {
+    wires[i] = outside(wires[i]);
+    if (i % 16 == 15) yield null;
+  }
   final updated = sheet.copyWith(
     devices: devices,
     graphics: graphics,
     continuations: markers,
     corners: corners,
-    wires: wires.map(outside).toList(),
+    wires: wires,
     blocks: [
       for (final s in sheet.blocks)
         if (s.id == instance.id) after.instance else s,
     ],
   );
+  yield null;
+  for (final _ in AutoConnect.prepare(updated, previous: sheet)) {
+    yield null;
+  }
   final expected =
       AutoConnect.automaticWires(b).map((w) => w.orderedEnds).toSet();
   final actual =
@@ -279,7 +315,8 @@ List<EcadCommand> _refresh(
         ))
       throw blockConflict(id);
   }
-  return [
+  yield null;
+  batch.addAll([
     for (final command in after.dependencies)
       if (command is InstallSymbol ||
           command is AddArticles ||
@@ -318,5 +355,5 @@ List<EcadCommand> _refresh(
     for (final wire in updated.wires)
       if (existingWires[wire.id]?.joins(wire.from, wire.to) != true)
         UpdateWire(sheet.id, wire),
-  ];
+  ]);
 }

@@ -562,7 +562,7 @@ class _Validation {
     var segments = 0;
     for (final sheet in project.pages) {
       yield null;
-      validateSheet(sheet);
+      yield* validateSheet(sheet);
       if (sheet.document case final doc?) {
         imageChars += doc.encodedLength;
         if (sheet.type != SheetType.form ||
@@ -1126,7 +1126,8 @@ class _Validation {
     }
   }
 
-  void validateSheet(Sheet s) {
+  Iterable<void> validateSheet(Sheet s) sync* {
+    var work = 0;
     final profile = project.profileOf(s);
     if ((s.profileId.isNotEmpty && profile == null) ||
         (profile != null &&
@@ -1218,9 +1219,11 @@ class _Validation {
         );
     }
     for (final d in s.devices) {
+      if (++work % 32 == 0) yield null;
       validateDevice(s, d);
     }
     for (final corner in s.corners) {
+      if (++work % 32 == 0) yield null;
       id(corner.id);
       if (corner.manualPorts.ids.any((id) => !corner.arms.contains(id))) {
         add('invalid_corner_endpoint', Msg.invalidJunction, sheetId: s.id);
@@ -1235,6 +1238,7 @@ class _Validation {
       }
     }
     for (final m in s.continuations) {
+      if (++work % 32 == 0) yield null;
       id(m.id);
       if (m.pairGroup case final group?) {
         if (!ProjectLimits.identifier.hasMatch(group)) {
@@ -1284,6 +1288,7 @@ class _Validation {
     final markerMap = {for (final m in s.continuations) m.id: m};
     final connections = <(WireEndpoint, WireEndpoint), String>{};
     for (final w in s.wires) {
+      if (++work % 32 == 0) yield null;
       id(w.id);
       if (w.crossSectionMm2 case final section? when !positive(section)) {
         add(
@@ -1722,7 +1727,9 @@ bool requiresSymbolRepair(EcadProject project) {
 void requireValidEdit(EcadProject project, SchematicDelta? delta) {
   if (delta != null && delta.withinLimits()) {
     final validation = _Validation(project, checkMain: false);
-    delta.changed.forEach(validation.validateSheet);
+    for (final page in delta.changed) {
+      for (final _ in validation.validateSheet(page)) {}
+    }
     if (!validation.diagnostics.any(
           (d) => d.severity == DiagnosticSeverity.error,
         ) &&

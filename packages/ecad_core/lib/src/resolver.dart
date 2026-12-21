@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'catalog.dart';
@@ -708,11 +709,15 @@ class ConnectivityIndex {
     final wires = <Wire>[];
     for (final sheet in project.pages) {
       if (!includeDrafts && !project.analyses(sheet)) continue;
-      collectSheet(resolver, sheet, nodes, wires);
+      yield* AutoConnect.prepare(sheet);
+      yield* _collect(resolver, sheet, nodes, wires);
       yield null;
     }
-    cache[project] ??= ConnectivityIndex.fromWiring(resolver, nodes, wires);
-    yield null;
+    for (final index in _join(resolver, nodes, wires)) {
+      if (cache[project] != null) return;
+      if (index != null) cache[project] = index;
+      yield null;
+    }
   }
 
   static void collectSheet(
@@ -721,7 +726,18 @@ class ConnectivityIndex {
     Map<WireEndpoint, ElectricalNode> nodes,
     List<Wire> wires,
   ) {
+    for (final _ in _collect(resolver, sheet, nodes, wires)) {}
+  }
+
+  static Iterable<void> _collect(
+    ProjectResolver resolver,
+    Sheet sheet,
+    Map<WireEndpoint, ElectricalNode> nodes,
+    List<Wire> wires,
+  ) sync* {
+    var work = 0;
     for (final device in sheet.devices) {
+      if (++work % 32 == 0) yield null;
       if (device.mode != OccurrenceMode.wiring) continue;
       for (final port in resolver.ports(device)) {
         nodes[port.ref] = port.node;
@@ -748,7 +764,20 @@ class ConnectivityIndex {
     Map<WireEndpoint, ElectricalNode> nodes,
     List<Wire> wires,
   ) {
-    final parent = {for (final node in nodes.values) node: node};
+    return _join(resolver, Map.of(nodes), List.of(wires)).last!;
+  }
+
+  static Iterable<ConnectivityIndex?> _join(
+    ProjectResolver resolver,
+    Map<WireEndpoint, ElectricalNode> nodes,
+    List<Wire> wires,
+  ) sync* {
+    var work = 0;
+    final parent = <ElectricalNode, ElectricalNode>{};
+    for (final node in nodes.values) {
+      parent[node] = node;
+      if (++work % 128 == 0) yield null;
+    }
     ElectricalNode root(ElectricalNode node) {
       var current = node;
       while (parent[current] != current) {
@@ -760,27 +789,43 @@ class ConnectivityIndex {
 
     final wired = <ElectricalNode>{};
     for (final wire in wires) {
+      if (++work % 128 == 0) yield null;
       final a = nodes[wire.from], b = nodes[wire.to];
       if (a == null || b == null) continue;
       parent[root(a)] = root(b);
       wired.addAll([a, b]);
     }
-    return ConnectivityIndex._(
+    for (final node in parent.keys) {
+      parent[node] = root(node);
+      if (++work % 128 == 0) yield null;
+    }
+    yield ConnectivityIndex._(
       resolver,
-      Map.unmodifiable(nodes),
-      List.unmodifiable(wires),
-      {for (final node in parent.keys) node: root(node)},
-      Set.unmodifiable(wired),
+      UnmodifiableMapView(nodes),
+      UnmodifiableListView(wires),
+      parent,
+      UnmodifiableSetView(wired),
     );
   }
 
-  // One representative per net avoids comparing all pairs in a large net.
   Iterable<(WireEndpoint, WireEndpoint)> disconnectedBy(
+    ConnectivityIndex other,
+    Iterable<WireEndpoint> ports,
+  ) =>
+      disconnectionSteps(
+        other,
+        ports,
+      ).whereType<(WireEndpoint, WireEndpoint)>();
+
+  // One representative per net avoids comparing all pairs in a large net.
+  Iterable<(WireEndpoint, WireEndpoint)?> disconnectionSteps(
     ConnectivityIndex other,
     Iterable<WireEndpoint> ports,
   ) sync* {
     final representatives = <ElectricalNode, WireEndpoint>{};
+    var work = 0;
     for (final port in ports) {
+      if (++work % 64 == 0) yield null;
       final net = _roots[portNodes[port]];
       final next = other.portNodes[port];
       if (net == null || next == null) continue;

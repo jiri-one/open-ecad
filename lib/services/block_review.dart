@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'dart:convert';
-
 import 'package:ecad_core/ecad_core.dart';
 
 import '../l10n/language.dart';
 
 final class BlockReview {
   BlockReview._(EcadProject before, EcadProject after)
-    : changed = !identical(before, after),
-      materials = bomChanges(before, after).toList();
+    : changed = !identical(before, after);
 
   factory BlockReview(EcadProject before, EcadProject after) {
     final result = BlockReview._(before, after);
@@ -20,22 +17,20 @@ final class BlockReview {
     EcadProject before,
     EcadProject after,
   ) async {
-    final watch = Stopwatch()..start();
     final result = BlockReview._(before, after);
-    for (final _ in result._compare(before, after)) {
-      if (watch.elapsedMicroseconds >= 10000) {
-        await Future<void>.delayed(Duration.zero);
-        watch.reset();
-      }
-    }
+    await runBlockReviewSteps(result._compare(before, after));
     return result;
   }
 
   final bool changed;
-  final List<BomChange> materials;
+  final materials = <BomChange>[];
   final members = <String>[], drawing = <String>[];
 
   Iterable<void> _compare(EcadProject before, EcadProject after) sync* {
+    for (final row in bomChangeSteps(before, after)) {
+      if (row != null) materials.add(row);
+      yield null;
+    }
     final a = ProjectResolver(before), b = ProjectResolver(after);
     String member(Component? c, ProjectResolver resolver) =>
         c == null
@@ -61,7 +56,11 @@ final class BlockReview {
       final previous = a.sheets[page.id];
       if (previous == null || identical(previous, page)) continue;
       final old = _Drawing(previous, a), next = _Drawing(page, b);
+      yield* old.prepare();
+      yield* next.prepare();
+      var work = 0;
       for (final id in {...old.objects.keys, ...next.objects.keys}) {
+        if (++work % 32 == 0) yield null;
         final from = old.objects[id], to = next.objects[id];
         final routeChanged =
             from is Wire &&
@@ -135,7 +134,18 @@ final class BlockReview {
 }
 
 bool _same(Object? a, Object? b) =>
-    identical(a, b) || jsonEncode(a) == jsonEncode(b);
+    identical(a, b) || sameJson(_fields(a), _fields(b));
+
+Object? _fields(Object? item) => switch (item) {
+  Device d => d.toJson(),
+  Component c => c.toJson(),
+  CustomSymbol s => s.toJson(),
+  DrawingElement g => g.toJson(),
+  ConnectionCorner c => c.toJson(),
+  ContinuationMarker m => m.toJson(),
+  Wire w => w.toJson(),
+  _ => item,
+};
 
 String _format(Object? v) => switch (v) {
   null || '' => '—',
@@ -150,13 +160,26 @@ class _Drawing {
   _Drawing(this.sheet, this.resolver);
   final Sheet sheet;
   final ProjectResolver resolver;
-  late final objects = <String, Object>{
-    for (final d in sheet.devices) d.id: d,
-    for (final g in sheet.graphics) g.id: g,
-    for (final c in sheet.corners) c.id: c,
-    for (final m in sheet.continuations) m.id: m,
-    for (final w in AutoConnect.wires(sheet)) w.id: w,
-  };
+  final objects = <String, Object>{};
+  Iterable<void> prepare() sync* {
+    yield* routing.prepareRoutes();
+    Iterable<void> add<T extends Object>(
+      List<T> items,
+      String Function(T) id,
+    ) sync* {
+      for (final item in items) {
+        objects[id(item)] = item;
+        if (objects.length % 64 == 0) yield null;
+      }
+    }
+
+    yield* add(sheet.devices, (d) => d.id);
+    yield* add(sheet.graphics, (g) => g.id);
+    yield* add(sheet.corners, (c) => c.id);
+    yield* add(sheet.continuations, (m) => m.id);
+    yield* add(AutoConnect.wires(sheet), (w) => w.id);
+  }
+
   late final routing = SheetRouting(sheet);
   List<Vec2> route(Wire w) => routing.route(w).points;
 

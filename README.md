@@ -706,10 +706,15 @@ free pin that you want to connect from outside. Connect those pins with the
 wire tool after placement. Each insertion gets new object IDs and available
 designations. The original drawing stays independent.
 
-Use `${VOLTAGE}` in a component description or a drawing text object.
-Set a type and an optional default for each parameter. Article and terminal
-signal parameters use a specific component or terminal as their target.
-Check the bill of materials before placing or updating a block.
+Define a parameter, choose its type and optionally set a default. In the
+template editor, insert the parameter into a component description or drawing
+text. A placeholder such as `${VOLTAGE}` appears as a separate control. Typing
+or pasting those same characters leaves them as ordinary text. Article and
+terminal signal parameters use a specific component or terminal as their target.
+
+You can enter decimal numbers with a comma or a point and an optional exponent.
+Clearing optional text leaves it empty. Use the reset button to restore the
+default. Check the bill of materials before placing or updating a block.
 
 Choose **Save instance as a new revision** to publish edits within the project.
 Include extra objects by selecting them together with a member of the block.
@@ -726,8 +731,8 @@ Review all decisions before applying the revision.
 
 A `preview_actions` request for `save_block` reports `block_text_conflict`
 when this decision is pending. In the editor, choose **Review block text**
-after the local `Try` command. Neither the assistant nor MCP can supply the
-decision.
+after the local `Try` command. Only the editor can confirm each choice. The
+CLI, MCP and assistant can report conflicts and propose changes.
 
 Use **Update block** to bring a copy up to date or **Update all instances**
 to review changes across sheets. Local placement, designations and parameter
@@ -736,10 +741,12 @@ to retain the drawing as ordinary objects. If an occupied pin changed, confirm
 the new connection explicitly. Removing a variant offers to detach all its
 instances in the same undo step. Export a variant as an `.oecadblock` file to
 share it with another project. File changes take effect only after import.
-Copying a sheet or a complete block brings along its pinned revision. If the
-target already has that variant, its active revision stays unchanged.
-Copying the same revision again reuses its local ID, even after an ID
-collision. Only the active revisions reserve names.
+Copying a sheet or a complete block brings along its pinned revision and,
+for a new variant, its current definition. If the target already has that
+variant, its active revision stays unchanged. Repeating an import reuses
+the local ID, even after adopting a matching name or resolving an ID
+collision. Only active revisions reserve names. Import as a new family
+to make an independent copy.
 
 **Ctrl+D** duplicates the selection without changing the clipboard. If placing
 the copy to the right would connect it to the original, the editor tries

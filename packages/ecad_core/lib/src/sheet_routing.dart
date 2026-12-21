@@ -172,30 +172,76 @@ class SheetRouting {
   final WireTerminal? _pointer;
   Set<String> get reused => _changes?.reused ?? const {};
   final Sheet _sheet;
-  late final ports = Map<WireEndpoint, WireTerminal>.unmodifiable({
-    for (final device in _sheet.devices)
-      if (device.mode == OccurrenceMode.wiring)
-        for (final port in geometryFor(device).ports)
-          TerminalRef(deviceId: device.id, portId: port.id):
-              WireRouter.terminal(device, port.id)!,
-    for (final marker in _sheet.continuations)
-      ContinuationRef(markerId: marker.id): WireTerminal(
+  late final _geometry = _buildGeometry().iterator;
+  late final _pins = <WireEndpoint, WireTerminal>{};
+  late final _boxes = <String, RouteBox>{};
+  late final ports = _ready(prepareGeometry(), UnmodifiableMapView(_pins));
+  late final bodies = _ready(prepareGeometry(), UnmodifiableMapView(_boxes));
+  late final _indexSteps = _fillIndex(_indexData).iterator;
+  late final _indexData = _Obstacles();
+  late final _obstacles = _ready(prepareObstacles(), _indexData);
+
+  T _ready<T>(Iterable<Null> steps, T result) {
+    for (final _ in steps) {}
+    return result;
+  }
+
+  Iterable<Null> prepareGeometry() sync* {
+    while (_geometry.moveNext()) {
+      yield null;
+    }
+  }
+
+  Iterable<Null> _buildGeometry() sync* {
+    var work = 0;
+    for (final device in _sheet.devices) {
+      _boxes[device.id] = WireRouter.body(device);
+      if (device.mode == OccurrenceMode.wiring) {
+        for (final port in geometryFor(device).ports) {
+          _pins[TerminalRef(deviceId: device.id, portId: port.id)] =
+              WireRouter.terminal(device, port.id)!;
+          if (++work % 64 == 0) yield null;
+        }
+      }
+      if (++work % 64 == 0) yield null;
+    }
+    for (final marker in _sheet.continuations) {
+      _boxes[marker.id] = WireRouter.markerBody(marker);
+      _pins[ContinuationRef(markerId: marker.id)] = WireTerminal(
         marker.position,
         direction: sideDirection(marker.direction),
-      ),
-    for (final corner in _sheet.corners)
-      for (final port in corner.arms)
-        CornerRef(cornerId: corner.id, portId: port): WireTerminal(
+      );
+      if (++work % 64 == 0) yield null;
+    }
+    for (final corner in _sheet.corners) {
+      for (final port in corner.arms) {
+        _pins[CornerRef(cornerId: corner.id, portId: port)] = WireTerminal(
           corner.portPosition(port)!,
           direction: corner.direction(port)!,
-        ),
-  });
-  late final bodies = Map<String, RouteBox>.unmodifiable({
-    for (final device in _sheet.devices) device.id: WireRouter.body(device),
-    for (final marker in _sheet.continuations)
-      marker.id: WireRouter.markerBody(marker),
-  });
-  late final _obstacles = _index();
+        );
+      }
+      if (++work % 64 == 0) yield null;
+    }
+  }
+
+  Iterable<Null> prepareObstacles() sync* {
+    yield* prepareGeometry();
+    while (_indexSteps.moveNext()) {
+      yield null;
+    }
+  }
+
+  Iterable<void> prepareRoutes() sync* {
+    yield* AutoConnect.prepare(_sheet);
+    if (_sheet.wires.isEmpty && _automatic.isEmpty) return;
+    yield* prepareObstacles();
+    while (_steps.moveNext()) {
+      final (wire, route) = _steps.current;
+      _routes[wire] = route;
+      yield null;
+    }
+  }
+
   List<Wire> get _automatic =>
       _changes?.region?.automatic(_sheet) ?? AutoConnect.automaticWires(_sheet);
   _MoveIndex? _moveIndex;
@@ -224,13 +270,20 @@ class SheetRouting {
 
   _Obstacles _index() {
     final index = _Obstacles();
+    return _ready(_fillIndex(index), index);
+  }
+
+  Iterable<Null> _fillIndex(_Obstacles index) sync* {
+    var work = 0;
     for (final entry in bodies.entries) {
       index.bodies.add(entry.value, entry.key);
+      if (++work % 64 == 0) yield null;
     }
     for (final entry in ports.entries) {
       final point = entry.value.point;
       index.pins.add(_bounds(point, point), entry.key);
       index.exits.add(entry.value.leadEnd);
+      if (++work % 64 == 0) yield null;
     }
     for (final corner in _sheet.corners) {
       for (final id in corner.arms) {
@@ -239,8 +292,8 @@ class SheetRouting {
           CornerRef(cornerId: corner.id, portId: id),
         );
       }
+      if (++work % 64 == 0) yield null;
     }
-    return index;
   }
 
   Iterable<(Wire, WireRoute)> _plan() sync* {

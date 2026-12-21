@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'article_relations.dart';
+import 'batch_sort.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'validation.dart';
@@ -208,23 +209,70 @@ final _projections = Expando<BomProjection>();
 
 typedef BomChange = ({BomArticleRow row, String before, String after});
 
-Iterable<BomChange> bomChanges(EcadProject before, EcadProject after) sync* {
+Iterable<BomChange> bomChanges(EcadProject before, EcadProject after) =>
+    bomChangeSteps(before, after).whereType<BomChange>();
+
+void _addToBill(
+  Map<String, _ArticleRow> grouped,
+  Component c,
+  Article? article,
+  String label,
+) {
+  if (c.auxiliaryOnly) return;
+  final key =
+      article == null
+          ? 'component:${c.id}'
+          : 'article:${article.id}:${c.quantity.unit.name}';
+  grouped
+      .putIfAbsent(key, () => _ArticleRow(key, article, c.quantity.unit))
+      .add(c, label);
+}
+
+Iterable<BomChange?> bomChangeSteps(
+  EcadProject before,
+  EcadProject after,
+) sync* {
   if (identical(before, after)) return;
-  final old = {for (final row in buildBom(before).articles) row.rowKey: row};
-  final next = {for (final row in buildBom(after).articles) row.rowKey: row};
-  String amount(BomArticleRow? row) =>
-      row == null ? '0' : row.requiredTotal.display(row.unit);
+  final old = <String, _ArticleRow>{}, next = <String, _ArticleRow>{};
+  var work = 0;
+  for (final (project, rows) in [(before, old), (after, next)]) {
+    for (final _ in validateProjectStructure(project)) {
+      yield null;
+    }
+    final resolver = ProjectResolver(project);
+    for (final c in project.components) {
+      _addToBill(
+        rows,
+        c,
+        resolver.articles[c.articleId],
+        resolver.fullDesignation(c),
+      );
+      if (++work % 32 == 0) yield null;
+    }
+  }
+  String amount(_ArticleRow? row) =>
+      row == null ? '0' : row.total.build().display(row.unit);
+  final previousRows = <BomChange>[], addedRows = <BomChange>[];
   for (final key in {...old.keys, ...next.keys}) {
+    if (++work % 32 == 0) yield null;
     final previous = old[key], current = next[key];
     if (previous != null &&
         current != null &&
         previous.unit == current.unit &&
-        previous.requiredTotal.knownBaseUnits ==
-            current.requiredTotal.knownBaseUnits &&
-        previous.requiredTotal.isKnown == current.requiredTotal.isKnown)
+        previous.total.known == current.total.known &&
+        previous.total.unknown.isEmpty == current.total.unknown.isEmpty)
       continue;
     final a = amount(previous), b = amount(current);
-    if (a != b) yield (row: next[key] ?? old[key]!, before: a, after: b);
+    if (a == b) continue;
+    (previous == null ? addedRows : previousRows).add((
+      row: (current ?? previous!).build(),
+      before: a,
+      after: b,
+    ));
+  }
+  for (final changes in [previousRows, addedRows]) {
+    yield* sortInBatches(changes, (a, b) => _compareRows(a.row, b.row));
+    yield* changes;
   }
 }
 
@@ -295,15 +343,7 @@ Iterable<void> prepareBom(EcadProject project) sync* {
   for (final c in project.components) {
     final label = labels[c.id] = resolver.fullDesignation(c);
     final article = articles[c.articleId];
-    if (!c.auxiliaryOnly) {
-      final key =
-          article == null
-              ? 'component:${c.id}'
-              : 'article:${article.id}:${c.quantity.unit.name}';
-      grouped
-          .putIfAbsent(key, () => _ArticleRow(key, article, c.quantity.unit))
-          .add(c, label);
-    }
+    _addToBill(grouped, c, article, label);
     final placement = placements[c.id];
     rows.add(
       ComponentRow(
@@ -337,18 +377,7 @@ Iterable<void> prepareBom(EcadProject project) sync* {
     result.add(row.build());
     yield null;
   }
-  result.sort((a, b) {
-    if (a.article == null && b.article != null) return 1;
-    if (a.article != null && b.article == null) return -1;
-    final item = _compareArticles(a.article, b.article);
-    if (item != 0) return item;
-    final order = naturalCompare(
-      a.designations.join(','),
-      b.designations.join(','),
-    );
-    if (order != 0) return order;
-    return a.rowKey.compareTo(b.rowKey);
-  });
+  result.sort(_compareRows);
   yield null;
   _projections[project] ??= BomProjection._(
     project,
@@ -356,6 +385,19 @@ Iterable<void> prepareBom(EcadProject project) sync* {
     components: rows,
     diagnostics: diagnostics,
   );
+}
+
+int _compareRows(BomArticleRow a, BomArticleRow b) {
+  if (a.article == null && b.article != null) return 1;
+  if (a.article != null && b.article == null) return -1;
+  final item = _compareArticles(a.article, b.article);
+  if (item != 0) return item;
+  final order = naturalCompare(
+    a.designations.join(','),
+    b.designations.join(','),
+  );
+  if (order != 0) return order;
+  return a.rowKey.compareTo(b.rowKey);
 }
 
 int _compareArticles(Article? a, Article? b) {

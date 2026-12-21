@@ -25,6 +25,8 @@ Iterable<void> prepareProjectFileSize(EcadProject project) sync* {
       yield null;
     }
     for (final sheet in project.pages) {
+      if (measure._bytes[sheet] != null) continue;
+      yield* measure._prepareSheet(sheet);
       measure._bytes[sheet] ??= measure._measure(
         (items) => sheet._json(items, expand: measure._exact),
       );
@@ -71,6 +73,35 @@ class _FileSize {
       if (total > ProjectLimits.maxFileBytes) break;
     }
     return total;
+  }
+
+  Iterable<void> _prepareSheet(Sheet sheet) sync* {
+    final batches = <Iterable<void>>[];
+    List<Object?> items<T extends Object>(
+      List<T> values,
+      Map<String, Object?> Function(T) encode,
+    ) {
+      if (values.length > 64 && _bytes[values] == null) {
+        Iterable<void> measure() sync* {
+          var total = 0;
+          for (var start = 0; start < values.length; start += 64) {
+            if (_bytes[values] != null) return;
+            final end = math.min(start + 64, values.length);
+            total += _records(values.sublist(start, end), encode) + 1;
+            yield null;
+          }
+          _bytes[values] ??= total - 1;
+        }
+
+        batches.add(measure());
+      }
+      return const [];
+    }
+
+    sheet._json(items, expand: _exact);
+    for (final batch in batches) {
+      yield* batch;
+    }
   }
 
   int _measure(Map<String, Object?> Function(JsonRecords) fields) {

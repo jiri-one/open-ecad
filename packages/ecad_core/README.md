@@ -207,9 +207,20 @@ To update selected occurrences as part of the same transaction, include one
 `basedOn` with the current revision ID when replacing a variant. When importing
 a pinned revision of that variant, set `historical` to true and pass the same
 `basedOn` to leave the active revision unchanged. The combination of
-`familyId`, `variantId` and `sourceRevisionId` identifies a transferred
-revision. When `sourceRevisionId` is absent, use `revisionId`. Instances
-always refer to the local `revisionId`.
+`sourceFamilyId`, `sourceVariantId` and `sourceRevisionId` identifies a
+transferred revision. Each omitted field defaults to the corresponding
+local ID. Instances refer to the local `revisionId`.
+
+The definition's `templates` object maps stable member keys to structured
+text. For example, ${"literals":["Pump "," V"],"parameters":["V"]}` inserts
+one value between two literal spans. Unbound descriptions and labels are
+literal, including any text that looks like a placeholder.
+
+Use decimal strings for numeric defaults and values, including in CLI,
+MCP and assistant requests. For example, `"12,0"` and `"1.2e1"` both become
+`"12"`. The absolute value must be zero or between `5e-324` and
+`9007199254740990` inclusive. A JSON number can lose precision before
+validation and is rejected.
 
 Send each operation below as the only command in a revision-checked transaction.
 
@@ -217,15 +228,13 @@ Send each operation below as the only command in a revision-checked transaction.
   `mirrored` and a `values` object keyed by parameter name.
 - `saveBlock` takes `sheetId` and `instanceId`. Optional `members` lists extra
   drawing object IDs to include in the new revision. Each local change to
-  parameterised text needs a separate decision. List the component or graphic
-  ID in `preserveText` to keep the original template and leave the edit local,
-  or in `literalText` to publish fixed text. To edit the surrounding words,
-  use `templates`, a map from member ID to a template with the same tokens in
-  the same order. Supply only one decision per ID. These fields are available
-  to the editor and CLI. MCP and assistant actions reject them.
+  parameterised text needs a separate decision in the editor. A pending
+  decision raises `block_text_conflict`. Confirmation is bound to the project,
+  revision, instance and field and cannot be supplied in JSON.
 - `updateBlock` takes an array of `instances` and optional `values` and `ports`
   maps. Use `ports` to confirm a new interface key for an occupied pin.
-  Set an optional article value to `""` to clear it. List parameter keys in
+  Omit a key to keep its current value. Set optional text or an optional
+  article value to `""` to clear it. List parameter keys in
   `defaults` to restore the current definition's defaults on existing instances.
 
 `detachBlock` removes the link for one `sheetId` and `instanceId`. `deleteBlock`
