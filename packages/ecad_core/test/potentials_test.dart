@@ -17,6 +17,83 @@ Iterable<Diagnostic> _conflicts(EcadProject p) =>
     validateProject(p).where((d) => d.code == 'potential_conflict');
 
 void main() {
+  test(
+    'a conflict identifies both remote sources, excluding a namesake on another net',
+    () {
+      Sheet feed(String id, String group) => Sheet(
+        id: 'sheet$id',
+        number: id,
+        name: 'Supply $id',
+        continuations: [
+          ContinuationMarker(
+            id: 'source$id',
+            linkId: 'link$id',
+            position: const Vec2(200, 220),
+            direction: PortSide.right,
+            glyph: ContinuationGlyph.potential,
+          ),
+          ContinuationMarker(
+            id: 'exit$id',
+            linkId: group,
+            position: const Vec2(420, 220),
+          ),
+        ],
+        wires: [
+          Wire(
+            id: 'wire$id',
+            from: ContinuationRef(markerId: 'source$id'),
+            to: ContinuationRef(markerId: 'exit$id'),
+          ),
+        ],
+      );
+      final project = EcadProject(
+        id: 'project',
+        name: 'Conflict',
+        pages: [
+          feed('1', 'shared'),
+          feed('2', 'shared'),
+          feed('3', 'independent'),
+        ],
+        continuationLinks: const [
+          ContinuationLink(id: 'shared', label: 'Bus'),
+          ContinuationLink(id: 'independent', label: 'Other'),
+          ContinuationLink(id: 'link1', label: 'First'),
+          ContinuationLink(id: 'link2', label: 'Second', scope: 'East'),
+          ContinuationLink(id: 'link3', label: 'Second', scope: 'West'),
+        ],
+      );
+      final diagnostic = _conflicts(project).single;
+      final finding =
+          ProjectQueries(
+            project,
+          ).findings(code: 'potential_conflict').items.single;
+      final result = ProjectReadTools(
+        project,
+      ).call('list_findings', {'code': 'potential_conflict'});
+      final row = (result['items'] as List).single as Map;
+      final value =
+          PotentialIndex(project).ofWire(project.pages.first.wires.single)!;
+      expect(finding.potential, value);
+      expect(finding.key.relatedId, 'source2');
+      for (final entry in [diagnostic.toJson(), row]) {
+        final result = entry['potential'] as Map;
+        expect(result, value.toJson());
+        for (final (key, id) in [('source', '1'), ('conflict', '2')]) {
+          final marker = result[key] as Map;
+          expect(
+            (marker['sheetId'], marker['linkId'], marker['markerId']),
+            ('sheet$id', 'link$id', 'source$id'),
+          );
+        }
+        expect(result['conflict']['scope'], 'East');
+      }
+      for (final language in ['cs', 'en']) {
+        expect(finding.text.render(language), contains('First'));
+        expect(finding.text.render(language), contains('Second'));
+      }
+    },
+  );
+
   test('only the attached marker supplies a name, even on a shared link', () {
     final base = potentialChain([], glyph: ContinuationGlyph.arrow);
     final sheet = base.pages.single;

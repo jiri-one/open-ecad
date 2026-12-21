@@ -245,6 +245,7 @@ final _diagnostic = _object(
     'functionId': _string,
     'articleId': _string,
     'markerId': _string,
+    'potential': _potential,
     'layoutId': _string,
   },
 );
@@ -282,12 +283,15 @@ final _findingKey = _object(
     'relatedId': _id,
   },
 );
-final _finding = _object({
-  'key': _findingKey,
-  'code': _string,
-  'severity': _severity.schema,
-  'message': _string,
-}, _location);
+final _finding = _object(
+  {
+    'key': _findingKey,
+    'code': _string,
+    'severity': _severity.schema,
+    'message': _string,
+  },
+  {..._location, 'potential': _potential},
+);
 final _actions = InputField({
   'type': 'array',
   'minItems': 1,

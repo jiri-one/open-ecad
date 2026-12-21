@@ -926,6 +926,7 @@ void main() {
         'code': 'potential_conflict',
       });
       expect(issues.single['key']['wireId'], 'wire2');
+      expect(issues.single['potential'], tie);
       await client.close();
     },
   );

@@ -17,8 +17,27 @@ typedef PotentialSource =
 typedef NetPotential =
     ({PotentialSource source, PotentialSource? conflict, int distance});
 
-extension PotentialName on NetPotential {
+extension PotentialSourceData on PotentialSource {
+  Map<String, Object> toJson() => {
+    'netId': netId,
+    'sheetId': sheetId,
+    'markerId': markerId,
+    'linkId': linkId,
+    'name': name,
+    'scope': scope,
+    'protective': protective,
+  };
+}
+
+extension PotentialData on NetPotential {
   String? get name => conflict == null ? source.name : null;
+
+  Map<String, Object> toJson() => {
+    if (name case final label?) 'name': label,
+    'source': source.toJson(),
+    'distance': distance,
+    if (conflict case final other?) 'conflict': other.toJson(),
+  };
 }
 
 final class PotentialIndex {
