@@ -18,6 +18,8 @@ import 'document_layout.dart';
 import 'export_images.dart';
 import 'export_pdf_objects.dart';
 import 'export_fonts.dart';
+import 'print_glyphs.dart';
+import 'drawing_text.dart';
 import 'export_options.dart';
 import 'frame_layout.dart';
 import 'project_persistence.dart';
@@ -698,7 +700,7 @@ class _PageRenderer {
     for (final text in page.texts) {
       buffer.writeln(
         _text(
-          text.text,
+          text.source,
           text.x,
           text.baseline,
           text.fontSize,
@@ -822,31 +824,16 @@ class _PageRenderer {
           );
           final textInk = _textInk(element);
           for (var i = 0; i < lines.length; i++) {
-            // Explicit indentation survives whitespace trimming by the PDF parser.
-            final leading = RegExp(r'^\s*').stringMatch(lines[i]) ?? '';
-            final content = lines[i].trim();
-            if (content.isEmpty) continue;
-            final advance =
-                _measureFlutterText(
-                  leading,
-                  element.bold,
-                  element.fontSize,
-                ).width;
-            final contentWidth =
-                _measureFlutterText(
-                  content,
-                  element.bold,
-                  element.fontSize,
-                ).width;
+            if (lines[i].isEmpty) continue;
             buffer.writeln(
               _text(
-                content,
-                advance,
+                lines[i],
+                0,
                 measurements[i].ascent + i * lineHeight,
                 element.fontSize,
                 fill: textInk,
                 bold: element.bold,
-                width: contentWidth,
+                width: measurements[i].width,
                 fit: true,
               ),
             );
@@ -867,20 +854,14 @@ class _PageRenderer {
   }
 
   static _TextMeasure _measureFlutterText(String text, bool bold, double size) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: printedText(text.isEmpty ? ' ' : text),
-        style: TextStyle(
-          fontFamily: 'NotoSans',
-          fontFamilyFallback: ExportFonts.fallback,
-          fontFeatures: ExportFonts.features,
-          fontSize: size,
-          fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-          height: 1,
-          leadingDistribution: TextLeadingDistribution.proportional,
-        ),
+    final painter = DrawingTextPainter(
+      text.isEmpty ? ' ' : text,
+      TextStyle(
+        fontSize: size,
+        fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+        height: 1,
+        leadingDistribution: TextLeadingDistribution.proportional,
       ),
-      textDirection: TextDirection.ltr,
     )..layout();
     final result = _TextMeasure(
       text.isEmpty ? 0 : painter.width,

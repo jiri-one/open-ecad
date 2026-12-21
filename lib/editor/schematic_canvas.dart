@@ -18,7 +18,7 @@ import 'drawing_grip_editor.dart';
 import 'drawing_scene.dart';
 import 'layout_diagnostics.dart';
 import '../services/document_layout.dart';
-import '../services/export_fonts.dart';
+import '../services/drawing_text.dart';
 import '../services/frame_layout.dart';
 import 'drawing_cursor.dart';
 import 'middle_button_double_click.dart';
@@ -4802,21 +4802,15 @@ abstract final class _TextLayouts {
       _cache[key] = existing;
       return existing;
     }
-    final painter = TextPainter(
-      text: TextSpan(
-        text: printedText(text),
-        style: TextStyle(
-          color: color,
-          fontSize: size,
-          fontFamily: 'NotoSans',
-          fontFamilyFallback: ExportFonts.fallback,
-          fontFeatures: ExportFonts.features,
-          fontWeight: weight,
-          letterSpacing: spacing,
-          height: 1.25,
-        ),
+    final painter = DrawingTextPainter(
+      text,
+      TextStyle(
+        color: color,
+        fontSize: size,
+        fontWeight: weight,
+        letterSpacing: spacing,
+        height: 1.25,
       ),
-      textDirection: TextDirection.ltr,
     )..layout();
     _cache[key] = painter;
     if (_cache.length > _capacity) {

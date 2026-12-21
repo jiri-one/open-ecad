@@ -208,7 +208,8 @@ void main() {
     }
     final composed = '${'č' * 40} A';
     expect(wrapSchematicText(composed, 42), [composed]);
-    expect(wrapSchematicText('${'c\u030c' * 40} A', 42), [composed]);
+    final decomposed = '${'c\u030c' * 40} A';
+    expect(wrapSchematicText(decomposed, 42), [decomposed]);
     expect(wrapSchematicText('${'😀' * 40} A', 42), ['${'😀' * 40} A']);
     expect(wrapSchematicText('abcdefg h', 4), ['abcd', 'efg', 'h']);
     expect(wrapSchematicText('abcdef h', 4), ['abcd', 'ef h']);

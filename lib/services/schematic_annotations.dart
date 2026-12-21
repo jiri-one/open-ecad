@@ -7,7 +7,6 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
-import 'package:unorm_dart/unorm_dart.dart' show nfc;
 
 import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
@@ -857,8 +856,7 @@ List<PortAnnotation> _placePorts(
       result.add(fixed);
       continue;
     }
-    final printable = printedText(label);
-    final painter = reportTextPainter(printable, 9)..layout(maxWidth: 180);
+    final painter = reportTextPainter(label, 9)..layout(maxWidth: 180);
     final metrics = painter.computeLineMetrics();
     final lines = [
       for (final line in metrics)
@@ -869,7 +867,7 @@ List<PortAnnotation> _placePorts(
         ),
     ];
     final wrapped = lines
-        .map((line) => printable.substring(line.start, line.end).trim())
+        .map((line) => painter.sourceFor(line).trim())
         .join('\n');
     final width = painter.width;
     final height = painter.height + 2;
@@ -949,7 +947,7 @@ List<String> wrapSchematicText(String text, int width) {
   final lines = <String>[];
   var line = '';
   var used = 0;
-  for (final word in nfc(visibleDrawingText(text)).split(RegExp(r'\s+'))) {
+  for (final word in visibleDrawingText(text).split(RegExp(r'[ \t\n\r]+'))) {
     if (word.isEmpty) continue;
     final length = word.characters.length;
     if (used > 0 && used + length + 1 > width) {

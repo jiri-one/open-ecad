@@ -423,10 +423,16 @@ tělesa značek, ramena rohů a jednotlivé úseky ručních i automatických vo
 Kolem nich umístí čísla vývodů, popisky a odkazy. Při kolizi zkusí volnou
 stranu nebo nejbližší volnou výšku. Každý řádek popisu přístroje má společný
 text v jazyce dokumentu, velikost písma, účaří a změřené hranice. Zalomení
-počítá grafémy po normalizaci do NFC a nemění uložený text. Ruční
+počítá celé grafémy a zachovává původní zápis. Ruční
 kotva posouvá celý blok podle jeho středu. Kontrola čitelnosti pracuje
 se stejnými řádky. Rozložení se ukládá pro danou verzi celého
 projektu, protože i změna komponenty nebo výskytu na jiném listu mění texty.
+
+Plátno, PDF i SVG sázejí text bez párového vyrovnání a ligatur. Pro každý
+grafém použijí jeden glyf v NFC, pokud ho přibalené písmo obsahuje. U složených
+znaků umístí znaménka podle kotev písma nebo obrysů glyfů a kontrola označí
+příslušný objekt. Výkazy zalamují text po náhradě chybějících znaků. PDF
+v `ActualText` a hledatelná vrstva SVG zachovají původní zápis viditelného textu.
 
 Editor i asistent používají `SchematicOccupancy`. Automatické vložení vyzkouší
 polohu kurzoru a pak body mřížky po řádcích uvnitř pracovní části listu.

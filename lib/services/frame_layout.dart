@@ -4,10 +4,10 @@ import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
-import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter/painting.dart';
 
 import 'export_fonts.dart';
+import 'drawing_text.dart';
 
 class PreparedFrameLayout {
   PreparedFrameLayout(
@@ -108,21 +108,14 @@ class PreparedFrameLine {
 }
 
 TextPainter _painterFor(String text, double size, bool bold, Color color) =>
-    TextPainter(
-      text: TextSpan(
-        text: printedText(text),
-        style: TextStyle(
-          fontFamily: 'NotoSans',
-          fontFamilyFallback: ExportFonts.fallback,
-          fontFeatures: ExportFonts.features,
-          fontSize: size,
-          fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-          color: color,
-          height: 1.2,
-        ),
+    DrawingTextPainter(
+      text,
+      TextStyle(
+        fontSize: size,
+        fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+        color: color,
+        height: 1.2,
       ),
-      textDirection: TextDirection.ltr,
-      textScaler: TextScaler.noScaling,
     )..layout();
 
 final _lineBreak = RegExp(r'\r\n|[\r\n\u2028\u2029]');
@@ -149,7 +142,7 @@ class _TextMetrics {
       widths.putIfAbsent(text, () => _measure(text, (p) => p.width));
 
   String ellipsize(String text, double available) {
-    final chars = text.characters.toList();
+    final chars = printClusters(text).map((c) => c.source).toList();
     var low = 0, high = chars.length;
     while (low < high) {
       final mid = (low + high + 1) ~/ 2;
@@ -168,7 +161,7 @@ class _TextMetrics {
     for (final paragraph in text.split(_lineBreak)) {
       var line = '';
       for (var word in paragraph
-          .split(RegExp(r'\s+'))
+          .split(RegExp(r'[ \t]+'))
           .where((w) => w.isNotEmpty)) {
         final next = line.isEmpty ? word : '$line $word';
         if (width(next) <= available) {
@@ -178,7 +171,7 @@ class _TextMetrics {
         if (line.isNotEmpty) result.add(line);
         if (result.length >= limit) return result;
         while (word.isNotEmpty && width(word) > available) {
-          final chars = word.characters.toList();
+          final chars = printClusters(word).map((c) => c.source).toList();
           var low = 1, high = chars.length;
           while (low < high) {
             final mid = (low + high + 1) ~/ 2;

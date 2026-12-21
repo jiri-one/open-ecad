@@ -3,7 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../services/export_fonts.dart';
+import '../services/drawing_text.dart';
 import '../l10n/language.dart';
 
 Future<DrawingElement?> editDrawingText(
@@ -56,19 +56,13 @@ Future<DrawingElement?> editDrawingText(
     },
   );
   if (text == null || !inserting && text == graphic.text) return null;
-  final painter = TextPainter(
-    text: TextSpan(
-      text: printedText(text),
-      style: TextStyle(
-        fontFamily: 'NotoSans',
-        fontFamilyFallback: ExportFonts.fallback,
-        fontFeatures: ExportFonts.features,
-        fontSize: graphic.fontSize,
-        fontWeight: graphic.bold ? FontWeight.w600 : FontWeight.w400,
-        height: 1,
-      ),
+  final painter = DrawingTextPainter(
+    text,
+    TextStyle(
+      fontSize: graphic.fontSize,
+      fontWeight: graphic.bold ? FontWeight.w600 : FontWeight.w400,
+      height: 1,
     ),
-    textDirection: TextDirection.ltr,
   )..layout();
   final size = painter.size;
   painter.dispose();

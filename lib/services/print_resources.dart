@@ -166,49 +166,34 @@ class _PdfFonts {
       run = [];
     }
 
-    for (final cluster in line.clusters) {
-      final origin = Offset(cluster.x, line.y);
-      int? base, previous;
-      var last = origin;
-      final baseFamily = assets.symbolFamily[cluster.text.runes.first];
-      String? actualText = cluster.text.runes.length > 1 ? cluster.text : null;
-      for (final code in cluster.text.runes) {
-        final next = assets.symbolFamily[code];
-        final face =
-            assets.symbolGlyphs[next] ??
-            (line.bold ? assets.boldGlyphs : assets.normalGlyphs);
-        final font = face.font;
-        final glyph = font.charToGlyphIndexMap[code]!;
-        var at = origin;
-        if (base == null) {
-          base = glyph;
-        } else if (baseFamily == next) {
-          final stacked =
-              previous == null
-                  ? null
-                  : face.attachment(previous, glyph, stacking: true);
-          if (stacked != null) {
-            at = last + stacked * line.size;
-          } else if (face.attachment(base, glyph, stacking: false)
-              case final delta?) {
-            at = origin + delta * line.size;
-          }
-          previous = glyph;
-          last = at;
-        }
-        if (font.glyphSizes[glyph] == 0 && code != 32) continue;
-        if (next != family) flush();
-        if (run.isEmpty) {
-          start = at.dx;
-          family = next;
-        }
-        run.add((
-          code: code,
-          xEm: (at.dx - start) / line.size,
-          rise: line.y - at.dy,
-          actualText: actualText,
-        ));
-        if (actualText != null) actualText = '';
+    void add(int code, Offset at, String? actualText) {
+      final next = assets.symbolFamily[code];
+      if (next != family) flush();
+      if (run.isEmpty) {
+        start = at.dx;
+        family = next;
+      }
+      run.add((
+        code: code,
+        xEm: (at.dx - start) / line.size,
+        rise: line.y - at.dy,
+        actualText: actualText,
+      ));
+    }
+
+    for (final (:cluster, :x) in line.clusters) {
+      final origin = Offset(x, line.y);
+      final base = cluster.base;
+      // The PDF subsetter only synthesizes an empty outline for ASCII space.
+      final blank = base != ' ' && _space.hasMatch(base);
+      add(
+        blank ? 32 : base.runes.first,
+        origin,
+        blank || cluster.source != base ? cluster.source : null,
+      );
+      if (!cluster.composite) continue;
+      for (final mark in assets.marks(cluster, line.bold)) {
+        add(mark.code, origin + mark.offset * line.size, '');
       }
     }
     flush();
@@ -216,17 +201,37 @@ class _PdfFonts {
   }
 }
 
-typedef _Cluster = ({String text, double x});
+final _space = RegExp(r'\p{Zs}', unicode: true);
 
 class _PrintLine {
   _PrintLine(
-    String text,
+    List<PrintCluster> input,
     double x,
     this.y,
     this.size,
     this.bold,
     bool centered,
   ) {
+    final bases = input.map((c) => c.base).join();
+    final paragraph = _layout(bases, ExportFonts.features);
+    try {
+      final left = centered ? x - paragraph.longestLine / 2 : x;
+      var i = 0;
+      for (final cluster in input) {
+        final info = paragraph.getGlyphInfoAt(i);
+        if (info == null) break;
+        clusters.add((
+          cluster: cluster,
+          x: left + info.graphemeClusterLayoutBounds.left,
+        ));
+        i += cluster.base.length;
+      }
+    } finally {
+      paragraph.dispose();
+    }
+  }
+
+  ui.Paragraph _layout(String text, List<ui.FontFeature>? features) {
     final builder =
         ui.ParagraphBuilder(
             ui.ParagraphStyle(textDirection: ui.TextDirection.ltr),
@@ -235,34 +240,41 @@ class _PrintLine {
             ui.TextStyle(
               fontFamily: 'NotoSans',
               fontFamilyFallback: ExportFonts.fallback,
-              fontFeatures: ExportFonts.features,
+              fontFeatures: features,
               fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
               fontSize: size,
             ),
           )
           ..addText(text);
-    final paragraph = builder.build();
+    return builder.build()
+      ..layout(const ui.ParagraphConstraints(width: double.infinity));
+  }
+
+  // Some SVG readers ignore both font-kerning and lists of x coordinates.
+  bool needsSpans(String source) {
+    if (clusters.length < 2) return false;
+    final native = _layout(source, null);
     try {
-      paragraph.layout(const ui.ParagraphConstraints(width: double.infinity));
-      final left = centered ? x - paragraph.longestLine / 2 : x;
-      for (var i = 0; i < text.length;) {
-        final info = paragraph.getGlyphInfoAt(i);
-        if (info == null) break;
-        final end = info.graphemeClusterCodeUnitRange.end;
-        clusters.add((
-          text: text.substring(i, end),
-          x: left + info.graphemeClusterLayoutBounds.left,
-        ));
-        i = end;
+      var index = 0;
+      for (final (:cluster, :x) in clusters) {
+        final info = native.getGlyphInfoAt(index);
+        if (info == null ||
+            (info.graphemeClusterLayoutBounds.left - (x - clusters.first.x))
+                    .abs() >
+                0.0001) {
+          return true;
+        }
+        index += cluster.base.length;
       }
+      return false;
     } finally {
-      paragraph.dispose();
+      native.dispose();
     }
   }
 
   final double y, size;
   final bool bold;
-  final clusters = <_Cluster>[];
+  final clusters = <({PrintCluster cluster, double x})>[];
 }
 
 class _VectorText {
@@ -287,10 +299,13 @@ class _VectorText {
         '${bold ? ' font-weight="600"' : ''}'
         '${fill != null ? ' fill="$fill"' : ''}'
         '${symbol ? ' stroke="none"' : ''}';
-    final value = printedText(text).replaceAll(RegExp(r'[\t\n\r]'), ' ');
-    if (value.isEmpty) return '';
+    final source = visibleDrawingText(
+      text,
+    ).replaceAll(RegExp(r'[\t\n\r]'), ' ');
+    if (source.isEmpty) return '';
+    final input = printClusters(source).toList();
     final fonts = pdf?.assets ?? ExportFonts.loaded;
-    late final line = _PrintLine(value, x, y, size, bold, centered);
+    late final line = _PrintLine(input, x, y, size, bold, centered);
     if (pdf case final renderer?) return renderer.line(line, style);
     final family =
         standalone || fit ? ' font-family="${ExportFonts.svgFamily}"' : '';
@@ -302,46 +317,63 @@ class _VectorText {
         centered || symbol
             ? ' text-anchor="${centered ? 'middle' : 'start'}"'
             : '';
-    String svgText(String content, String positions, {bool whole = false}) =>
-        '<text$data x="$positions" y="${_n(y)}"$family font-size="${_n(size)}"$style${whole ? '$anchor$length' : ' xml:space="preserve"'}>${_xml(content)}</text>';
-    if (fonts == null) return svgText(value, _n(x), whole: true);
+    String svgText(String content, String positions) =>
+        '<text$data x="$positions" y="${_n(y)}"$family font-size="${_n(size)}"$style$anchor$length>${_xml(content)}</text>';
+    String withAlternative(String alternative, String drawing) =>
+        '<g role="img" aria-label="${_xml(source)}">'
+        '<g opacity="0">$alternative</g>'
+        '<g aria-hidden="true">$drawing</g></g>';
+    if (fonts == null) {
+      final displayed = input.map((c) => c.text).join();
+      final drawing = svgText(displayed, _n(x));
+      return source == displayed
+          ? drawing
+          : withAlternative(svgText(source, _n(x)), drawing);
+    }
+    final plain = input.every(
+      (c) =>
+          c.source == c.base &&
+          !fonts.symbolFamily.containsKey(c.text.runes.first),
+    );
+    final positions =
+        plain && !centered
+            ? line.clusters.map((c) => _n(c.x)).join(' ')
+            : _n(x);
+    final alternative = svgText(source, positions);
+    if (plain && !line.needsSpans(source)) return alternative;
+
     final out = StringBuffer(), run = StringBuffer();
-    final positions = <String>[];
     void flush() {
       if (run.isEmpty) return;
-      out.write(svgText(run.toString(), positions.join(' ')));
+      out.write(
+        '<text y="${_n(y)}"$family font-size="${_n(size)}"$style xml:space="preserve">$run</text>',
+      );
       run.clear();
-      positions.clear();
     }
 
-    for (final cluster in line.clusters) {
+    void outline(PrintGlyphs face, int glyph, Offset at) {
+      final scale = size / face.font.unitsPerEm;
+      out.write(
+        '<path d="${face.path(glyph)}" stroke="none"${fill == null ? '' : ' fill="$fill"'} transform="translate(${_n(at.dx)} ${_n(at.dy)}) scale(${_n(scale)} ${_n(-scale)})"/>',
+      );
+    }
+
+    for (final (:cluster, :x) in line.clusters) {
       final code = cluster.text.runes.first;
       final face = fonts.symbolGlyphs[fonts.symbolFamily[code]];
       if (face != null) {
         flush();
-        final glyph = face.font.charToGlyphIndexMap[code]!;
-        final scale = size / face.font.unitsPerEm;
-        out.write(
-          '<path d="${face.path(glyph)}" stroke="none"${fill == null ? '' : ' fill="$fill"'} transform="translate(${_n(cluster.x)} ${_n(y)}) scale(${_n(scale)} ${_n(-scale)})"/>',
-        );
-      } else if (cluster.text.runes.length > 1) {
-        // An x per scalar would break a base and its combining marks apart.
-        flush();
-        out.write(svgText(cluster.text, _n(cluster.x)));
+        outline(face, face.font.charToGlyphIndexMap[code]!, Offset(x, y));
       } else {
-        run.write(cluster.text);
-        positions.add(_n(cluster.x));
+        run.write('<tspan x="${_n(x)}">${_xml(cluster.base)}</tspan>');
+      }
+      if (!cluster.composite) continue;
+      flush();
+      for (final mark in fonts.marks(cluster, bold)) {
+        outline(mark.face, mark.glyph, Offset(x, y) + mark.offset * size);
       }
     }
-    if (out.isEmpty && value == text) {
-      return svgText(
-        value,
-        centered ? _n(x) : positions.join(' '),
-        whole: true,
-      );
-    }
     flush();
-    // Text inside a hidden group remains searchable even without the symbol fonts.
-    return '<g><g visibility="hidden">${svgText(text, _n(x), whole: true)}</g>$out</g>';
+    return withAlternative(alternative, out.toString());
   }
 }

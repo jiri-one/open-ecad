@@ -229,19 +229,14 @@ void paintMountingAnnotations(
     canvas.save();
     canvas.translate(a.textOrigin.dx, a.textOrigin.dy);
     if (a.rotated) canvas.rotate(-math.pi / 2);
-    final painter = reportTextPainter(a.text, mountingLabelSize, bold: true);
-    painter.text = TextSpan(
-      text: a.text,
-      style: (painter.text! as TextSpan).style!.copyWith(
-        decoration:
-            a.placementId == activePlacementId
-                ? TextDecoration.underline
-                : null,
-        color:
-            a.placementId == activePlacementId ? const Color(0xff1976d2) : ink,
-      ),
+    final active = a.placementId == activePlacementId;
+    final painter = reportTextPainter(
+      a.text,
+      mountingLabelSize,
+      bold: true,
+      color: active ? const Color(0xff1976d2) : ink,
+      underline: active,
     );
-    painter.layout();
     painter.paint(canvas, Offset.zero);
     painter.dispose();
     canvas.restore();

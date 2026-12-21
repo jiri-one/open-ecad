@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../services/export_fonts.dart';
+import '../services/drawing_text.dart';
 import 'spatial_index.dart';
 
 part 'drawing_ink.dart';
@@ -217,23 +217,17 @@ class DrawingVisual {
         if (_textPainter == null || textColor != _textColor) {
           _textPainter?.dispose();
           _textColor = textColor;
-          _textPainter = TextPainter(
-            text: TextSpan(
-              text: printedText(element.text),
-              style: TextStyle(
-                fontFamily: 'NotoSans',
-                fontFamilyFallback: ExportFonts.fallback,
-                fontFeatures: ExportFonts.features,
-                fontSize: element.fontSize,
-                fontWeight: element.bold ? FontWeight.w600 : FontWeight.w400,
-                color: textColor,
-                // PDF texttrace boxes use one em for their height. Using the
-                // font's extra line leading here would shrink every glyph.
-                height: 1,
-                leadingDistribution: TextLeadingDistribution.proportional,
-              ),
+          _textPainter = DrawingTextPainter(
+            element.text,
+            TextStyle(
+              fontSize: element.fontSize,
+              fontWeight: element.bold ? FontWeight.w600 : FontWeight.w400,
+              color: textColor,
+              // PDF texttrace boxes use one em for their height. Using the
+              // font's extra line leading here would shrink every glyph.
+              height: 1,
+              leadingDistribution: TextLeadingDistribution.proportional,
             ),
-            textDirection: TextDirection.ltr,
           )..layout();
         }
         final layout = _textPainter!;

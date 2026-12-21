@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'drawing_graphics.dart';
 import 'layout_diagnostics.dart';
 import '../services/document_layout.dart';
-import '../services/export_fonts.dart';
+import '../services/drawing_text.dart';
 import '../services/frame_layout.dart';
 import '../app/theme.dart';
 import 'drawing_cursor.dart';
@@ -723,19 +723,13 @@ class _MountingPainter extends CustomPainter {
   final String? movingId;
   final Vec2? preview;
   void text(Canvas canvas, String text, Offset at, {double size = 11}) {
-    final p = TextPainter(
-      text: TextSpan(
-        text: printedText(text),
-        style: TextStyle(
-          color: EcadColors.forAppearance(app.appearance).canvasPalette.ink,
-          fontSize: size,
-          fontFamily: 'NotoSans',
-          fontFamilyFallback: ExportFonts.fallback,
-          fontFeatures: ExportFonts.features,
-          height: 1.25,
-        ),
+    final p = DrawingTextPainter(
+      text,
+      TextStyle(
+        color: EcadColors.forAppearance(app.appearance).canvasPalette.ink,
+        fontSize: size,
+        height: 1.25,
       ),
-      textDirection: TextDirection.ltr,
     )..layout();
     p.paint(canvas, at);
     p.dispose();

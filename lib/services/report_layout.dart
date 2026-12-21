@@ -5,9 +5,9 @@ import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/painting.dart';
-import 'package:flutter/widgets.dart' show StringCharacters;
 
 import 'export_fonts.dart';
+import 'drawing_text.dart';
 import 'frame_layout.dart';
 
 const reportInk = Color(0xff1e293b);
@@ -15,27 +15,27 @@ const reportMuted = Color(0xff526276);
 const reportGrid = Color(0xffbdc7d3);
 const reportHeader = Color(0xffedf1f5);
 
-TextPainter reportTextPainter(String text, double size, {bool bold = false}) =>
-    TextPainter(
-      text: TextSpan(
-        text: printedText(text),
-        style: TextStyle(
-          fontFamily: 'NotoSans',
-          fontFamilyFallback: ExportFonts.fallback,
-          fontFeatures: ExportFonts.features,
-          fontSize: size,
-          fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-          color: reportInk,
-          height: 1.25,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-      textScaler: TextScaler.noScaling,
-    )..layout();
+DrawingTextPainter reportTextPainter(
+  String text,
+  double size, {
+  bool bold = false,
+  Color color = reportInk,
+  bool underline = false,
+}) => DrawingTextPainter(
+  text,
+  TextStyle(
+    fontSize: size,
+    fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+    color: color,
+    decoration: underline ? TextDecoration.underline : null,
+    height: 1.25,
+  ),
+)..layout();
 
 class ReportText {
   const ReportText({
     required this.text,
+    required this.source,
     required this.x,
     required this.baseline,
     required this.width,
@@ -44,7 +44,7 @@ class ReportText {
     this.bold = false,
     this.color = reportInk,
   });
-  final String text;
+  final String text, source;
   final double x, baseline, width, ascent, fontSize;
   final bool bold;
   final Color color;
@@ -234,25 +234,14 @@ void paintReportPage(
     );
   }
   for (final text in page.texts) {
+    final active = activeLink?.contains(Offset(text.x, text.baseline)) == true;
     final painter = reportTextPainter(
       text.text,
       text.fontSize,
       bold: text.bold,
+      color: active ? const Color(0xff1976d2) : ink ?? text.color,
+      underline: active,
     );
-    painter.text = TextSpan(
-      text: printedText(text.text),
-      style: (painter.text! as TextSpan).style!.copyWith(
-        color:
-            activeLink?.contains(Offset(text.x, text.baseline)) == true
-                ? const Color(0xff1976d2)
-                : ink ?? text.color,
-        decoration:
-            activeLink?.contains(Offset(text.x, text.baseline)) == true
-                ? TextDecoration.underline
-                : null,
-      ),
-    );
-    painter.layout();
     painter.paint(canvas, Offset(text.x, text.baseline - text.ascent));
     painter.dispose();
   }
@@ -273,7 +262,7 @@ class _Metrics {
     for (final paragraph in visibleDrawingText(text).split('\n')) {
       var line = '';
       for (var word in paragraph
-          .split(RegExp(r'\s+'))
+          .split(RegExp(r'[ \t\r]+'))
           .where((s) => s.isNotEmpty)) {
         final next = line.isEmpty ? word : '$line $word';
         if (width(next, size, bold) <= available) {
@@ -283,22 +272,27 @@ class _Metrics {
         if (line.isNotEmpty) lines.add(line);
         line = '';
         while (width(word, size, bold) > available) {
-          final clusters = word.characters.toList();
+          final clusters = printClusters(word).toList();
           var low = 1, high = clusters.length;
           while (low < high) {
             final mid = (low + high + 1) ~/ 2;
-            if (width(clusters.take(mid).join(), size, bold) <= available) {
+            if (width(
+                  clusters.take(mid).map((c) => c.text).join(),
+                  size,
+                  bold,
+                ) <=
+                available) {
               low = mid;
             } else {
               high = mid - 1;
             }
           }
-          final part = clusters.take(low).join();
+          final part = clusters.take(low).map((c) => c.source).join();
           if (width(part, size, bold) > available) {
             throw LocalizedFormatException(() => l10n.reportColumnIsTooNarrow);
           }
           lines.add(part);
-          word = clusters.skip(low).join();
+          word = clusters.skip(low).map((c) => c.source).join();
         }
         line = word;
       }
@@ -349,11 +343,13 @@ class _ReportBuilder {
     Color color = reportInk,
   }) {
     if (value.isEmpty) return;
-    final p = reportTextPainter(value, fontSize, bold: bold);
+    final printable = printedText(value);
+    final p = reportTextPainter(printable, fontSize, bold: bold);
     final ascent = p.computeDistanceToActualBaseline(TextBaseline.alphabetic);
     page.texts.add(
       ReportText(
-        text: value,
+        text: printable,
+        source: value,
         x: x,
         baseline: top + ascent,
         width: p.width,

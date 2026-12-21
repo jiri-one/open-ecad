@@ -9,6 +9,7 @@ import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/mounting_annotations.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/widgets/diagnostic_text.dart';
 import 'package:pdf/pdf.dart' show TtfParser;
 
@@ -188,7 +189,56 @@ void main() {
       final bytes = await exporter.pdf(project);
       expect(exporter.svg(project), contains('🧪🧪💡'));
       if (python != null) {
-        expect(await _inspectPdf(bytes, python), contains('���'));
+        expect(await _inspectPdf(bytes, python), contains('🧪🧪💡'));
+      }
+    },
+  );
+
+  test(
+    'a report wraps substituted glyphs and retains the original cell',
+    () async {
+      const location = 'क्ष्ण्य';
+      final sheet = Sheet(
+        id: 'report',
+        name: 'Report',
+        number: '1',
+        type: SheetType.billOfMaterials,
+        report: const BomTableSpec(kind: BomReportKind.components),
+        paperSizeMm: const SizeMm(width: 210, height: 190),
+        showFrame: false,
+      );
+      final project = EcadProject(
+        id: 'components',
+        name: 'Parts',
+        documentLanguage: 'en',
+        components: [
+          Component(id: 'c', designation: '-K1', location: location),
+        ],
+        pages: [sheet],
+      );
+      final warnings = validateProject(
+        project,
+      ).where((d) => d.code == 'pdf_missing_glyph');
+      expect(warnings.single.parameters['character'], location);
+      final cells = layoutReport(
+        project,
+        sheet,
+      ).pages.single.texts.where((t) => location.contains(t.source));
+      expect(cells.map((t) => t.text).join(), '�' * 7);
+      final fragments = cells.map((t) => t.source);
+      expect(fragments.length, greaterThan(1));
+      expect(fragments.join(), location);
+      final svg = exporter.svg(project);
+      for (final fragment in fragments) {
+        expect(svg, contains('aria-label="$fragment"'));
+      }
+      final pdf = await exporter.pdf(project);
+      expect(pdf, isNotEmpty);
+      if (python != null) {
+        final text = await _inspectPdf(pdf, python);
+        for (final fragment in fragments) {
+          expect(text, contains(fragment));
+        }
       }
     },
   );

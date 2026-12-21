@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:typed_data';
-import 'dart:ui' show Offset;
+import 'dart:ui' show Offset, Path, Rect;
 
 import 'package:pdf/pdf.dart' show TtfParser;
 
@@ -10,6 +10,12 @@ class PrintGlyphs {
   final TtfParser font;
   ByteData get _data => font.bytes;
   final _paths = <int, String>{};
+  final _marks = <int, Path>{};
+
+  Rect bounds(int glyph) {
+    final box = font.glyphInfoMap[glyph]!;
+    return Rect.fromLTRB(box.left, -box.bottom, box.right, -box.top);
+  }
 
   // Paragraph exposes a single box for a whole cluster. The relative positions
   // inside it come from the bundled typeface's mark attachment anchors.
@@ -64,11 +70,17 @@ class PrintGlyphs {
 
   String path(int glyph) => _paths.putIfAbsent(glyph, () {
     final result = StringBuffer();
-    _outline(result, glyph, 0, 0);
+    _outline(result, null, glyph, 0, 0);
     return result.toString();
   });
 
-  void _outline(StringBuffer out, int glyph, int dx, int dy) {
+  Path markPath(int glyph) => _marks.putIfAbsent(glyph, () {
+    final result = Path();
+    _outline(null, result, glyph, 0, 0);
+    return result;
+  });
+
+  void _outline(StringBuffer? out, Path? path, int glyph, int dx, int dy) {
     if (font.glyphSizes[glyph] == 0) return;
     var pos = font.tableOffsets['glyf']! + font.glyphOffsets[glyph];
     final contours = _data.getInt16(pos);
@@ -91,7 +103,7 @@ class PrintGlyphs {
         // The bundled symbol subsets only contain translated components.
         assert(flags & 0xca == 2);
         int delta() => flags.isOdd ? signed() : _data.getInt8(pos++);
-        _outline(out, child, dx + delta(), dy + delta());
+        _outline(out, path, child, dx + delta(), dy + delta());
       } while (flags & 32 != 0);
       return;
     }
@@ -122,9 +134,15 @@ class PrintGlyphs {
 
     final x = coordinates(dx, 2, 16);
     final y = coordinates(dy, 4, 32);
-    String point(int i) => '${x[i]} ${y[i]}';
-    String midpoint(int i, int j) =>
-        '${(x[i] + x[j]) / 2} ${(y[i] + y[j]) / 2}';
+    Offset point(int i) => Offset(x[i].toDouble(), y[i].toDouble());
+    Offset midpoint(int i, int j) => (point(i) + point(j)) / 2;
+    String coords(Offset p) => '${p.dx} ${p.dy}';
+    void curve(int control, Offset end) {
+      final c = point(control);
+      out?.write('Q${coords(c)} ${coords(end)}');
+      path?.quadraticBezierTo(c.dx, c.dy, end.dx, end.dy);
+    }
+
     var first = 0;
     for (final end in ends) {
       // Adjacent off-curve points imply a midpoint on the quadratic curve.
@@ -134,23 +152,28 @@ class PrintGlyphs {
               : flags[end].isOdd
               ? point(end)
               : midpoint(first, end);
-      out.write('M$start');
+      out?.write('M${coords(start)}');
+      path?.moveTo(start.dx, start.dy);
       var control = -1;
       for (var i = flags[first].isOdd ? first + 1 : first; i <= end; i++) {
         if (flags[i].isOdd) {
-          out.write(
-            control < 0 ? 'L${point(i)}' : 'Q${point(control)} ${point(i)}',
-          );
+          if (control < 0) {
+            out?.write('L${coords(point(i))}');
+            path?.lineTo(x[i].toDouble(), y[i].toDouble());
+          } else {
+            curve(control, point(i));
+          }
           control = -1;
         } else {
           if (control >= 0) {
-            out.write('Q${point(control)} ${midpoint(control, i)}');
+            curve(control, midpoint(control, i));
           }
           control = i;
         }
       }
-      if (control >= 0) out.write('Q${point(control)} $start');
-      out.write('Z');
+      if (control >= 0) curve(control, start);
+      out?.write('Z');
+      path?.close();
       first = end + 1;
     }
   }
