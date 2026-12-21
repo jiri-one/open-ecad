@@ -1625,6 +1625,9 @@ void main() {
 
   test('tool strings count Unicode characters and exclude NUL', () async {
     final client = await start();
+    for (final name in ['list_components', 'get_net']) {
+      await client.call(name, {'designation': '\u0085'}, 'invalid_schema');
+    }
     await client.call('get_net', {'designation': '😀' * 4096}, 'invalid_port');
     await client.call('get_net', {
       'designation': '😀' * 4097,

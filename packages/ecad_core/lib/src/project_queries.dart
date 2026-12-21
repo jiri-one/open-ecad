@@ -224,12 +224,17 @@ class ProjectQueries {
     bool? represented,
     QueryWindow window = const QueryWindow(),
   }) {
+    final key = designation == null ? null : referenceKey(designation);
+    if (key == '') {
+      throw const EcadException(
+        Msg.designationRequired,
+        code: 'invalid_schema',
+      );
+    }
     final rows = _components.values.where((row) {
       final c = row.component;
       return (componentId == null || c.id == componentId) &&
-          (designation == null ||
-              referenceKey(_resolver.fullDesignation(c)) ==
-                  referenceKey(designation)) &&
+          (key == null || referenceKey(_resolver.fullDesignation(c)) == key) &&
           (stripId == null || c.terminal?.stripId == stripId) &&
           (terminalNumber == null || c.terminal?.number == terminalNumber) &&
           (articleId == null || c.articleId == articleId) &&

@@ -29,7 +29,7 @@ class SchematicPreview {
     Sheet? next;
     EcadException? error;
     try {
-      ProjectEngine(_source).execute(
+      ProjectEngine(_source, prepareIndex: false).execute(
         this.commands,
         validateCandidate: (candidate) {
           // A refused merge or split still needs both sets of edges for display.

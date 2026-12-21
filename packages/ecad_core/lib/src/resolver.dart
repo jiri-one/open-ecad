@@ -67,20 +67,22 @@ typedef FunctionUse =
     });
 
 class ProjectResolver {
-  ProjectResolver(this.project)
-    : articles = Map.unmodifiable({for (final a in project.articles) a.id: a}),
-      components = Map.unmodifiable({
-        for (final c in project.components) c.id: c,
-      }),
-      layouts = Map.unmodifiable({
-        for (final l in project.mountingLayouts) l.id: l,
-      }),
-      sheets = Map.unmodifiable({for (final s in project.pages) s.id: s});
+  ProjectResolver(this.project);
   final EcadProject project;
-  final Map<String, Article> articles;
-  final Map<String, Component> components;
-  final Map<String, MountingLayout> layouts;
-  final Map<String, Sheet> sheets;
+  static final _components = Expando<Map<String, Component>>();
+  late final Map<String, Article> articles = Map.unmodifiable({
+    for (final a in project.articles) a.id: a,
+  });
+  late final Map<String, Component> components =
+      _components[project.components] ??= Map.unmodifiable({
+        for (final c in project.components) c.id: c,
+      });
+  late final Map<String, MountingLayout> layouts = Map.unmodifiable({
+    for (final l in project.mountingLayouts) l.id: l,
+  });
+  late final Map<String, Sheet> sheets = Map.unmodifiable({
+    for (final s in project.pages) s.id: s,
+  });
   late final _strips = {for (final s in project.terminalStrips) s.id: s};
 
   StructureContext contextFor(Component component) =>
@@ -176,46 +178,79 @@ class ProjectResolver {
 
   Sheet requireSheet(String id) => sheets[id] ?? (throw missingSheet(id));
 
-  late final links = {
-    for (final link in project.continuationLinks) link.id: link,
-  };
+  static final _links = Expando<Map<String, ContinuationLink>>();
+  late final Map<String, ContinuationLink> links =
+      _links[project.continuationLinks] ??= Map.unmodifiable({
+        for (final link in project.continuationLinks) link.id: link,
+      });
+
+  static String _portKey(String label) =>
+      label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
+
+  // An unplaced component still owns its printed port addresses.
+  Set<String> _fullPortOwners(String text) {
+    if (!text.contains(':')) return const {};
+    final printed = referenceKey(text);
+    final target = _portKey(text);
+    final exact = <String>{};
+    final aliases = <String>{};
+    for (final component in components.values) {
+      final name = fullDesignation(component);
+      if (name.isEmpty || !target.startsWith(_portKey('$name:'))) continue;
+      final labels =
+          component.terminal?.connectionPoints.values ??
+          component.electrical?.terminals.map((t) => t.designation);
+      if (labels == null) continue;
+      for (final label in labels) {
+        final address = '$name:$label';
+        if (referenceKey(address) == printed) {
+          exact.add(component.id);
+        } else if (_portKey(address) == target) {
+          aliases.add(component.id);
+        }
+      }
+    }
+    return exact.isEmpty ? aliases : exact;
+  }
 
   WireEndpoint endpointByDesignation(
     String? sheetId,
     String text, {
     bool forNet = false,
   }) {
-    String key(String label) =>
-        label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
-    final target = key(text);
+    final target = _portKey(text);
+    final owners = forNet ? _fullPortOwners(text) : const <String>{};
     final matches = <WireEndpoint>{};
     for (final sheet
         in sheetId == null ? project.pages : [requireSheet(sheetId)]) {
       if (forNet && !project.analyses(sheet)) continue;
       for (final device in sheet.devices) {
         if (device.mode != OccurrenceMode.wiring) continue;
+        if (owners.isNotEmpty && !owners.contains(device.componentId)) continue;
         final component = components[device.componentId]!;
         final names = {
           fullDesignation(component),
-          relativeDesignation(component, sheet.structure),
+          if (owners.isEmpty) relativeDesignation(component, sheet.structure),
         };
         for (final port in ports(device)) {
           if (names.any(
             (name) =>
-                key('$name:${port.label}') == target ||
-                key('$name:${port.ref.portId}') == target,
+                _portKey('$name:${port.label}') == target ||
+                (owners.isEmpty &&
+                    _portKey('$name:${port.ref.portId}') == target),
           )) {
             matches.add(port.ref);
           }
         }
       }
       for (final marker in sheet.continuations) {
-        if (key(links[marker.linkId]!.label) == target) {
+        if (_portKey(links[marker.linkId]!.label) == target) {
           matches.add(ContinuationRef(markerId: marker.id));
         }
       }
     }
-    if (matches.isEmpty) {
+    if (matches.isEmpty ||
+        (owners.isNotEmpty && !matches.any((m) => m is TerminalRef))) {
       throw EcadException(Msg.portNotOnSheet(text), code: 'invalid_port');
     }
     if (matches.length == 1) return matches.single;
@@ -533,28 +568,37 @@ class ConnectivityIndex {
     final wires = <Wire>[];
     for (final sheet in project.pages) {
       if (!includeDrafts && !project.analyses(sheet)) continue;
-      for (final device in sheet.devices) {
-        if (device.mode != OccurrenceMode.wiring) continue;
-        for (final port in resolver.ports(device)) {
-          nodes[port.ref] = port.node;
-        }
-      }
-      for (final marker in sheet.continuations) {
-        nodes[ContinuationRef(markerId: marker.id)] = ElectricalNode.link(
-          marker.linkId,
-        );
-      }
-      for (final corner in sheet.corners) {
-        for (final id in corner.arms) {
-          nodes[CornerRef(
-            cornerId: corner.id,
-            portId: id,
-          )] = ElectricalNode.corner(corner.id);
-        }
-      }
-      wires.addAll(resolver.wires(sheet));
+      collectSheet(resolver, sheet, nodes, wires);
     }
     return ConnectivityIndex.fromWiring(resolver, nodes, wires);
+  }
+
+  static void collectSheet(
+    ProjectResolver resolver,
+    Sheet sheet,
+    Map<WireEndpoint, ElectricalNode> nodes,
+    List<Wire> wires,
+  ) {
+    for (final device in sheet.devices) {
+      if (device.mode != OccurrenceMode.wiring) continue;
+      for (final port in resolver.ports(device)) {
+        nodes[port.ref] = port.node;
+      }
+    }
+    for (final marker in sheet.continuations) {
+      nodes[ContinuationRef(markerId: marker.id)] = ElectricalNode.link(
+        marker.linkId,
+      );
+    }
+    for (final corner in sheet.corners) {
+      for (final id in corner.arms) {
+        nodes[CornerRef(
+          cornerId: corner.id,
+          portId: id,
+        )] = ElectricalNode.corner(corner.id);
+      }
+    }
+    wires.addAll(resolver.wires(sheet));
   }
 
   factory ConnectivityIndex.fromWiring(

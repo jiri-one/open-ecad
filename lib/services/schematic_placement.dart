@@ -228,16 +228,39 @@ class SchematicOccupancy {
     return false;
   }
 
-  bool blocksMove(Map<String, Vec2> positions, {Wire? into}) {
+  bool blocksMove(
+    Map<String, Vec2> positions, {
+    Wire? into,
+    Map<String, List<Rect>>? rotated,
+  }) {
     final moving = positions.keys.toSet();
+    final selected = rotated == null ? null : SpatialIndex<String>();
     for (final entry in positions.entries) {
       final id = entry.key;
       final origin = _origins[id];
       if (origin == null) continue;
       final delta = entry.value - origin;
-      for (final rect in layout.bodies[id]!) {
+      for (final rect in rotated?[id] ?? layout.bodies[id]!) {
+        final body = rect.translate(delta.x, delta.y);
+        if (selected != null) {
+          for (final other in selected.query(
+            body.deflate(AutoConnect.tolerance),
+          )) {
+            if (other == id ||
+                _corners.contains(id) && _corners.contains(other)) {
+              continue;
+            }
+            if (layout.bodies[id]!.any(
+              (a) => layout.bodies[other]!.any(a.overlaps),
+            )) {
+              continue;
+            }
+            return true;
+          }
+          selected.insert(id, body);
+        }
         if (_blocksBody(
-          rect.translate(delta.x, delta.y),
+          body,
           moving: moving,
           corner: _corners.contains(id) ? id : null,
           insertion: into == null ? null : (into.from, into.to),

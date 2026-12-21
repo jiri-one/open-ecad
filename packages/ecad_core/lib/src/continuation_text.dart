@@ -12,16 +12,14 @@ class ContinuationText {
   final ProjectResolver resolver;
   final _landings = <Sheet, Map<String, TerminalRef>>{};
 
-  final _addresses = <ContinuationTarget, FrameAddress?>{};
-  FrameAddress? _address(ContinuationTarget target) => _addresses.putIfAbsent(
-    target,
-    () => frameAddress(
-      resolver.project,
-      target.sheet,
-      target.marker.position,
-      clamp: false,
-    ),
-  );
+  final _addresses = Expando<FrameAddress>();
+  FrameAddress? _address(ContinuationTarget target) =>
+      _addresses[target] ??= frameAddress(
+        resolver.project,
+        target.sheet,
+        target.marker.position,
+        clamp: false,
+      );
 
   String column(ContinuationTarget target) =>
       _address(target)?.column.toString() ?? '';

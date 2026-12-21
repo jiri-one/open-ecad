@@ -64,6 +64,7 @@ class DrawingScene {
     required double scale,
     required DrawingImageCache images,
     required Map<String, Vec2> positions,
+    Map<String, DrawingVisual>? turned,
     String? previewId,
   }) {
     if (graphics.isEmpty) return;
@@ -76,7 +77,7 @@ class DrawingScene {
     void draw(Canvas target, Iterable<String> ids) {
       for (final id in ids) {
         if (id == hidden) continue;
-        final visual = graphics[id]!;
+        final visual = turned?[id] ?? graphics[id]!;
         visual.paint(
           target,
           ink: ink,

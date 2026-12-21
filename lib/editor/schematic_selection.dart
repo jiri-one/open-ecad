@@ -5,6 +5,7 @@ import 'package:ecad_core/ecad_core.dart';
 
 import '../services/report_layout.dart' show reportTextPainter;
 import '../services/schematic_annotations.dart';
+import '../services/wire_strokes.dart';
 import 'drawing_graphics.dart';
 import 'spatial_index.dart';
 
@@ -90,6 +91,8 @@ class SelectionIndex {
     Map<String, Vec2> positions,
     MovePreview? move, {
     DrawingVisual? graphic,
+    SelectionIndex? rotated,
+    Sheet? sheet,
   }) {
     final overlay = SelectionIndex._preview(this, {
       ...positions.keys,
@@ -98,17 +101,28 @@ class SelectionIndex {
     });
     if (graphic != null) overlay.addGraphic(graphic);
     for (final MapEntry(key: id, value: position) in positions.entries) {
-      final target = this[id];
+      final target = rotated?[id] ?? this[id];
       if (target?.origin != null) overlay._add(target!.moved(position));
     }
     if (move != null) {
+      final jumps = sheet == null ? null : WireJumps.forMove(sheet, move);
       for (final MapEntry(key: wire, value: route) in move.changedRoutes) {
         overlay._hidden.add(wire.id);
         overlay.addWire(
           wire.id,
           route.points.map(_offset).toList(),
           route.conflict,
+          strokes: jumps?[wire.id],
         );
+      }
+      if (jumps != null) {
+        for (final id in jumps.changed) {
+          if (!overlay._hidden.add(id)) continue;
+          final points = _targets[id]?.route;
+          if (points != null) {
+            overlay.addWire(id, points, null, strokes: jumps[id]);
+          }
+        }
       }
     }
     return overlay;
