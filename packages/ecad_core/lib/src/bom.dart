@@ -4,6 +4,7 @@ import 'model.dart';
 import 'resolver.dart';
 import 'validation.dart';
 
+part 'installation_reports.dart';
 part 'purchase.dart';
 
 class QuantityTotal {
@@ -128,14 +129,20 @@ class BomProjection {
   final List<ComponentRow> components;
   final List<Diagnostic> diagnostics;
   late final PurchaseSummary purchase = PurchaseSummary._(articles);
-  late final List<ArticleRequirement> breakdown = List.unmodifiable(
-    ArticleRelations(_project).requirements(_project.components)..sort((a, b) {
-      final order = _compareArticles(a.article, b.article);
-      if (order != 0) return order;
-      final id = a.article.id.compareTo(b.article.id);
-      return id != 0 ? id : a.role.index.compareTo(b.role.index);
-    }),
+  late final InstallationReports installation = InstallationReports._(this);
+  late final List<ArticleRequirement> breakdown = _breakdown(
+    _project.components,
   );
+
+  List<ArticleRequirement> _breakdown(Iterable<Component> components) =>
+      List.unmodifiable(
+        ArticleRelations(_project).requirements(components)..sort((a, b) {
+          final order = _compareArticles(a.article, b.article);
+          if (order != 0) return order;
+          final id = a.article.id.compareTo(b.article.id);
+          return id != 0 ? id : a.role.index.compareTo(b.role.index);
+        }),
+      );
 }
 
 class _Total {
@@ -260,19 +267,9 @@ BomProjection _buildBom(EcadProject project) {
             sheet.id,
       ]);
   }
-  final grouped = <String, _ArticleRow>{};
   final rows = <ComponentRow>[];
   for (final c in project.components) {
     final article = articles[c.articleId];
-    if (!c.auxiliaryOnly) {
-      final key =
-          article == null
-              ? 'component:${c.id}'
-              : 'article:${article.id}:${c.quantity.unit.name}';
-      grouped
-          .putIfAbsent(key, () => _ArticleRow(key, article, c.quantity.unit))
-          .add(c, resolver.fullDesignation(c));
-    }
     final placement = placements[c.id];
     rows.add(
       ComponentRow(
@@ -299,25 +296,43 @@ BomProjection _buildBom(EcadProject project) {
     );
     return order != 0 ? order : a.component.id.compareTo(b.component.id);
   });
-  final result =
-      grouped.values.map((r) => r.build()).toList()..sort((a, b) {
-        if (a.article == null && b.article != null) return 1;
-        if (a.article != null && b.article == null) return -1;
-        final item = _compareArticles(a.article, b.article);
-        if (item != 0) return item;
-        final order = naturalCompare(
-          a.designations.join(','),
-          b.designations.join(','),
-        );
-        if (order != 0) return order;
-        return a.rowKey.compareTo(b.rowKey);
-      });
   return BomProjection._(
     project,
-    articles: result,
+    articles: _groupArticles(resolver, project.components),
     components: rows,
     diagnostics: diagnostics,
   );
+}
+
+List<BomArticleRow> _groupArticles(
+  ProjectResolver resolver,
+  Iterable<Component> components,
+) {
+  final grouped = <String, _ArticleRow>{};
+  for (final c in components) {
+    final article = resolver.articles[c.articleId];
+    if (!c.auxiliaryOnly) {
+      final key =
+          article == null
+              ? 'component:${c.id}'
+              : 'article:${article.id}:${c.quantity.unit.name}';
+      grouped
+          .putIfAbsent(key, () => _ArticleRow(key, article, c.quantity.unit))
+          .add(c, resolver.fullDesignation(c));
+    }
+  }
+  return grouped.values.map((r) => r.build()).toList()..sort((a, b) {
+    if (a.article == null && b.article != null) return 1;
+    if (a.article != null && b.article == null) return -1;
+    final item = _compareArticles(a.article, b.article);
+    if (item != 0) return item;
+    final order = naturalCompare(
+      a.designations.join(','),
+      b.designations.join(','),
+    );
+    if (order != 0) return order;
+    return a.rowKey.compareTo(b.rowKey);
+  });
 }
 
 int _compareArticles(Article? a, Article? b) {
