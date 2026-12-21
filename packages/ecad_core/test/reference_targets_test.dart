@@ -3,6 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
 import 'contact_image_fixture.dart';
+import 'wire_insertion_test.dart' show failsWith;
 
 Device _alternate(Device contact) {
   final terminals = (contact.symbol as BuiltinSymbolSpec).bindings;
@@ -289,6 +290,45 @@ void main() {
       );
     },
   );
+
+  test('rebinding a main view transfers preference in one reversible edit', () {
+    final p = contactProject(image: null);
+    final coil = p.pages.first.devices.single;
+    final open = p.pages.last.deviceById('dev_open')!;
+    final next = coil.copyWith(
+      functionId: open.functionId,
+      symbol: _alternate(open).symbol,
+      preferred: false,
+    );
+    for (final command in [
+      UpdateDevice('control', next),
+      UpdateDevices('control', [next]),
+    ]) {
+      final engine = ProjectEngine(p);
+      engine.execute(const [
+        SetPreferredOccurrence('signals', 'dev_open'),
+      ], expectedRevision: 0);
+      final before = engine.project;
+      engine.execute([command], expectedRevision: 1);
+      final resolver = ProjectResolver(engine.project);
+      final preferred = resolver.preferredOccurrence('relay', 'open');
+      expect(preferred, resolver.mainOccurrence('relay'));
+      expect(preferred!.device.id, coil.id);
+      expect(engine.project.pages.last.deviceById(open.id)!.preferred, isFalse);
+      expect(engine.undoHistory, hasLength(2));
+      engine.undo();
+      expect(engine.project.sameContent(before), isTrue);
+      engine.execute(const [
+        SetSheetLocked('signals', true),
+      ], expectedRevision: 3);
+      final locked = engine.project;
+      expect(
+        () => engine.execute([command], expectedRevision: 4),
+        failsWith('locked_sheet'),
+      );
+      expect(engine.project, same(locked));
+    }
+  });
 
   test('an old locked sheet number stays nonempty and unambiguous', () {
     final p = contactProject(image: null);

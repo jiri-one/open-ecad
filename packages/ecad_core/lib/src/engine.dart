@@ -877,10 +877,9 @@ class _Draft {
           (d) => d.copyWith(mirrored: !d.mirrored),
         );
       case UpdateDevice():
-        final sheet = _sheet(command.sheetId);
-        _requireDevices(sheet.devices, [command.device.id]);
-        sheet.requireDisconnectedTerminalPorts([command.device]);
-        sheet.changeDevices([command.device.id], (_) => command.device);
+        _updateDevices(command.sheetId, [command.device]);
+      case UpdateDevices():
+        _updateDevices(command.sheetId, command.devices);
       case SetReferenceOverrides():
         final component = _components.last(command.componentId);
         if (component == null)
@@ -919,48 +918,9 @@ class _Draft {
         final sheet = _sheet(sheetId);
         _requireDevices(sheet.devices, [deviceId]);
         final target = sheet.devices.last(deviceId)!;
-        final views = <(String, Device)>[];
-        for (final (index, page) in _pages.indexed) {
-          for (final d in _edited[index]?.devices.toList() ?? page.devices) {
-            if (d.componentId == target.componentId) views.add((page.id, d));
-          }
-        }
-        final main =
-            command is SetMainFunction ||
-            views.any(
-              (entry) =>
-                  entry.$2.functionId == target.functionId &&
-                  entry.$2.isMainFunction,
-            );
-        for (final (pageId, d) in views) {
-          final selected = d.id == deviceId;
-          final isMain = main ? selected : d.isMainFunction;
-          final preferred =
-              d.functionId == target.functionId ? selected : d.preferred;
-          if (isMain == d.isMainFunction && preferred == d.preferred) continue;
-          _sheet(pageId).devices.update(
-            [d.id],
-            (device) =>
-                device.copyWith(isMainFunction: isMain, preferred: preferred),
-          );
-        }
-      case UpdateDevices():
-        final sheet = _sheet(command.sheetId);
-        final replacements = {
-          for (final device in command.devices) device.id: device,
-        };
-        if (replacements.length != command.devices.length) {
-          throw const EcadException(
-            Msg.updateRequiresDistinctDeviceIds,
-            code: 'invalid_command',
-          );
-        }
-        _requireDevices(sheet.devices, replacements.keys);
-        sheet.requireDisconnectedTerminalPorts(command.devices);
-        sheet.changeDevices(
-          replacements.keys,
-          (device) => replacements[device.id]!,
-        );
+        _setPreferred({
+          target.componentId: target,
+        }, promote: command is SetMainFunction);
       case DeleteDevices():
         final sheet = _sheet(command.sheetId);
         _requireDevices(sheet.devices, command.ids);
@@ -1125,6 +1085,60 @@ class _Draft {
       throw EcadException(
         Msg.structureBranchMissing(aspect.label(prefix)),
         code: 'missing_structure_branch',
+      );
+    }
+  }
+
+  void _updateDevices(String sheetId, List<Device> devices) {
+    final sheet = _sheet(sheetId);
+    final replacements = {for (final device in devices) device.id: device};
+    if (replacements.length != devices.length) {
+      throw const EcadException(
+        Msg.updateRequiresDistinctDeviceIds,
+        code: 'invalid_command',
+      );
+    }
+    _requireDevices(sheet.devices, replacements.keys);
+    sheet.requireDisconnectedTerminalPorts(devices);
+    final rebound = <String, Device>{};
+    sheet.changeDevices(replacements.keys, (device) {
+      final next = replacements[device.id]!;
+      if (device.isMainFunction &&
+          next.isMainFunction &&
+          device.componentId == next.componentId &&
+          device.functionId != next.functionId) {
+        rebound[next.componentId] = next;
+      }
+      return next;
+    });
+    if (rebound.isNotEmpty) _setPreferred(rebound);
+  }
+
+  void _setPreferred(Map<String, Device> targets, {bool promote = false}) {
+    final views = <(String, Device)>[];
+    final main = <String>{};
+    for (final (index, page) in _pages.indexed) {
+      for (final d in _edited[index]?.devices.toList() ?? page.devices) {
+        final target = targets[d.componentId];
+        if (target == null) continue;
+        views.add((page.id, d));
+        if (d.isMainFunction && d.functionId == target.functionId) {
+          main.add(d.componentId);
+        }
+      }
+    }
+    for (final (pageId, d) in views) {
+      final target = targets[d.componentId]!;
+      final selected = d.id == target.id;
+      final isMain =
+          promote || main.contains(d.componentId) ? selected : d.isMainFunction;
+      final preferred =
+          d.functionId == target.functionId ? selected : d.preferred;
+      if (isMain == d.isMainFunction && preferred == d.preferred) continue;
+      _sheet(pageId).devices.update(
+        [d.id],
+        (device) =>
+            device.copyWith(isMainFunction: isMain, preferred: preferred),
       );
     }
   }

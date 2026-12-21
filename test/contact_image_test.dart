@@ -13,6 +13,7 @@ import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
+import 'package:open_ecad/widgets/occurrence_dialog.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -666,6 +667,64 @@ void main() {
       },
     );
   }
+
+  testWidgets('rebinding a main view transfers preference with the binding', (
+    tester,
+  ) async {
+    final seed = contactProject(image: null);
+    final engine = ProjectEngine(seed);
+    engine.execute(const [
+      SetPreferredOccurrence('signals', 'dev_open'),
+    ], expectedRevision: 0);
+    final initial = engine.project;
+    final app = await mountEditor(tester, initial);
+    final source = app.sheet.devices.single;
+    Future<void> tap(Finder item) async {
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> bind() async {
+      showOccurrenceDialog(
+        tester.element(find.byType(Scaffold).first),
+        app,
+        replace: source,
+      );
+      await tester.pumpAndSettle();
+      await tap(find.byKey(const ValueKey('relay-coil')));
+      await tap(find.textContaining('13, 14').last);
+      for (final (i, pin) in definitionFor(source.kind!).ports.indexed) {
+        await tap(find.byKey(ValueKey('relay-open-${pin.id}')));
+        await tap(find.text('${13 + i}').last);
+      }
+    }
+
+    await bind();
+    await tap(find.widgetWithText(FilledButton, l10n.apply));
+    expect(
+      find.text(l10n.assignOccurrenceToComponent),
+      findsNothing,
+      reason: app.status,
+    );
+    expect(app.sheet.devices.single.functionId, 'open');
+    expect(app.project.pages.last.deviceById('dev_open')!.preferred, isFalse);
+    expect(
+      app.resolver.preferredOccurrence('relay', 'open')!.device.id,
+      source.id,
+    );
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    await tester.pumpAndSettle();
+    expect(app.project.sameContent(initial), isTrue);
+    await bind();
+    app.renameSheet('Renamed');
+    await tap(find.widgetWithText(FilledButton, l10n.apply));
+    expect(find.text(l10n.assignOccurrenceToComponent), findsOneWidget);
+    expect(app.sheet.devices.single.functionId, 'coil');
+    expect(app.project.pages.last.deviceById('dev_open')!.preferred, isTrue);
+  });
 
   testWidgets('a cross of unplaced functions has labels and no navigation', (
     tester,
