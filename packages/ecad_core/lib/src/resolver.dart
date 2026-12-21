@@ -176,7 +176,10 @@ final class SchematicPrint {
   final Sheet sheet;
   final _devices = <Device, List<PrintedField>>{};
 
-  _DevicePrintInputs deviceInputs(Device d) {
+  bool sameDeviceInputs(Device d, SchematicPrint other, Device next) =>
+      _deviceInputs(d) == other._deviceInputs(next);
+
+  _DevicePrintInputs _deviceInputs(Device d) {
     final component = resolver.components[d.componentId];
     return (
       d,
@@ -188,19 +191,33 @@ final class SchematicPrint {
     );
   }
 
-  PrintedField? graphic(DrawingElement g) =>
-      g.kind == DrawingKind.text && sheet.printsGraphic(g)
-          ? PrintedField(PrintedFieldKind.graphic, g.id, g.text)
-          : null;
+  String? _graphicText(DrawingElement g) =>
+      g.kind == DrawingKind.text && sheet.printsGraphic(g) ? g.text : null;
+
+  bool sameGraphicInputs(DrawingElement g, SchematicPrint other) =>
+      _graphicText(g) == other._graphicText(g);
+
+  PrintedField? graphic(DrawingElement g) {
+    final text = _graphicText(g);
+    return text == null
+        ? null
+        : PrintedField(PrintedFieldKind.graphic, g.id, text);
+  }
+
+  PrintedField? address(Device d) =>
+      device(
+        d,
+      ).where((field) => field.kind == PrintedFieldKind.address).firstOrNull;
 
   List<PrintedField> device(Device d) =>
-      _devices[d] ??= List.unmodifiable(_fields(deviceInputs(d)));
+      _devices[d] ??= List.unmodifiable(_fields(_deviceInputs(d)));
 
   Iterable<PrintedPin> pins(Device d) =>
       device(d).map((field) => field.pin).nonNulls;
 
-  Iterable<PrintedField> _fields(_DevicePrintInputs inputs) sync* {
-    final (d, c, article, language, _, first) = inputs;
+  // A new dependency must participate in both rendering and cache invalidation.
+  static Iterable<PrintedField> _fields(_DevicePrintInputs inputs) sync* {
+    final (d, c, article, language, strip, first) = inputs;
     PrintedField caption(PrintedFieldKind kind, String text) =>
         PrintedField(kind, d.componentId, text, deviceId: d.id);
     if (d.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
@@ -208,18 +225,18 @@ final class SchematicPrint {
       if (!hideStripLabel && (first == true || d.labels.caption != null)) {
         yield caption(
           PrintedFieldKind.designation,
-          resolver.terminalStripLabel(c),
+          ProjectResolver._stripLabel(c, strip),
         );
       }
       yield caption(
         PrintedFieldKind.number,
-        resolver.terminalKey(c, d.functionId),
+        ProjectResolver._terminalKey(c, d.functionId),
       );
       return;
     }
     yield caption(
       PrintedFieldKind.designation,
-      c == null ? '' : resolver.fullDesignation(c, functionId: d.functionId),
+      c == null ? '' : ProjectResolver._designation(c, strip, d.functionId),
     );
     final subtitle =
         c == null
@@ -246,7 +263,7 @@ final class SchematicPrint {
           lines: List.unmodifiable(lines),
         );
     }
-    for (final pin in resolver.pinLabels(d)) {
+    for (final pin in ProjectResolver._pinLabels(d, c)) {
       yield PrintedField(
         PrintedFieldKind.pin,
         pin.port.node.terminalId!,
@@ -255,7 +272,7 @@ final class SchematicPrint {
         pin: pin,
       );
     }
-    if (resolver.embeddedAddress(d) case final address?) {
+    if (ProjectResolver._address(d, c) case final address?) {
       yield caption(PrintedFieldKind.address, address);
     }
   }
@@ -324,7 +341,10 @@ class ProjectResolver {
           : _strips[component.terminal!.stripId]?.reference.context ??
               const StructureContext.empty();
 
-  String terminalKey(Component component, String? functionId) {
+  String terminalKey(Component component, String? functionId) =>
+      _terminalKey(component, functionId);
+
+  static String _terminalKey(Component component, String? functionId) {
     final level =
         functionId == null
             ? 1
@@ -332,11 +352,16 @@ class ProjectResolver {
     return component.terminal!.key(level);
   }
 
-  String fullDesignation(Component component, {String? functionId}) {
-    final terminal = component.terminal;
-    if (terminal == null) return component.designation ?? '';
-    final strip = _strips[terminal.stripId];
-    return '${strip?.reference.full ?? '?'}:${terminalKey(component, functionId)}';
+  String fullDesignation(Component component, {String? functionId}) =>
+      _designation(component, _strips[component.terminal?.stripId], functionId);
+
+  static String _designation(
+    Component component,
+    TerminalStrip? strip,
+    String? functionId,
+  ) {
+    if (component.terminal == null) return component.designation ?? '';
+    return '${strip?.reference.full ?? '?'}:${_terminalKey(component, functionId)}';
   }
 
   String relativeDesignation(
@@ -360,8 +385,10 @@ class ProjectResolver {
           : '${_strips[component.terminal!.stripId]?.reference.key}:${referenceKey(component.terminal!.number)}';
 
   String terminalStripLabel(Component component) =>
-      _strips[component.terminal?.stripId]?.reference.full ??
-      fullDesignation(component);
+      _stripLabel(component, _strips[component.terminal?.stripId]);
+
+  static String _stripLabel(Component component, TerminalStrip? strip) =>
+      strip?.reference.full ?? _designation(component, strip, null);
 
   DimensionsMm dimensionsFor(Component component) {
     final own = component.mountingSizeOverrideMm;
@@ -373,15 +400,19 @@ class ProjectResolver {
     );
   }
 
-  String? embeddedAddress(Device device) {
+  String? embeddedAddress(Device device) =>
+      _address(device, components[device.componentId]);
+
+  static String? _address(Device device, Component? component) {
     if (device.kind == null) return null;
     final definition = device.symbolDrawing;
     if (definition.category != SymbolCategory.plc ||
-        definition.ports.length != 1) {
+        definition.ports.length != 1 ||
+        !definition.graphics.any((shape) => shape is SymbolText)) {
       return null;
     }
     final pin = definition.ports.single;
-    return port(device, pin.id)?.label ?? pin.label;
+    return _port(device, component, pin.id)?.label ?? pin.label;
   }
 
   List<SymbolPrimitive> builtinGraphics(
@@ -392,11 +423,7 @@ class ProjectResolver {
     final address =
         printed == null
             ? embeddedAddress(device)
-            : printed
-                .device(device)
-                .where((f) => f.kind == PrintedFieldKind.address)
-                .firstOrNull
-                ?.text;
+            : printed.address(device)?.text;
     if (address == null || address == definition.ports.single.label)
       return definition.graphics;
     return [
@@ -413,9 +440,15 @@ class ProjectResolver {
     ];
   }
 
-  ResolvedPort? port(Device device, String portId) {
+  ResolvedPort? port(Device device, String portId) =>
+      _port(device, components[device.componentId], portId);
+
+  static ResolvedPort? _port(
+    Device device,
+    Component? component,
+    String portId,
+  ) {
     final terminalId = terminalIdFor(device, portId);
-    final component = components[device.componentId];
     final terminal =
         terminalId == null
             ? null
@@ -433,15 +466,25 @@ class ProjectResolver {
     );
   }
 
-  List<ResolvedPort> ports(Device device) => List.unmodifiable([
-    for (final p in geometryFor(device).ports)
-      if (port(device, p.id) case final resolved?) resolved,
-  ]);
+  List<ResolvedPort> ports(Device device) =>
+      List.unmodifiable(_ports(device, components[device.componentId]));
 
-  List<PrintedPin> pinLabels(Device device) {
+  static Iterable<ResolvedPort> _ports(
+    Device device,
+    Component? component,
+  ) sync* {
+    for (final p in geometryFor(device).ports) {
+      if (_port(device, component, p.id) case final resolved?) yield resolved;
+    }
+  }
+
+  List<PrintedPin> pinLabels(Device device) =>
+      _pinLabels(device, components[device.componentId]);
+
+  static List<PrintedPin> _pinLabels(Device device, Component? component) {
     if (device.symbol is TerminalSymbolSpec) return const [];
     final groups = <Vec2, List<ResolvedPort>>{};
-    for (final port in ports(device)) {
+    for (final port in _ports(device, component)) {
       (groups[port.geometry.point] ??= []).add(port);
     }
     final defaults = {

@@ -196,15 +196,10 @@ final class _FieldInputs {
         devices.length != other.devices.length)
       return false;
     if (label case final g?) {
-      if (!identical(
-        printed.sheet.drawingLayer(g.layerId),
-        other.printed.sheet.drawingLayer(g.layerId),
-      ))
-        return false;
+      if (!printed.sameGraphicInputs(g, other.printed)) return false;
     }
     for (final (i, d) in devices.indexed) {
-      if (printed.deviceInputs(d) !=
-          other.printed.deviceInputs(other.devices[i]))
+      if (!printed.sameDeviceInputs(d, other.printed, other.devices[i]))
         return false;
     }
     return true;

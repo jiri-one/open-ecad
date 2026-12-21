@@ -26,6 +26,40 @@ final class BlockReview {
   final materials = <BomChange>[];
   final members = <String>[], drawing = <String>[];
 
+  final _members = <String>{};
+  bool _valuesOnly = true;
+
+  bool onlyParameterValues(
+    BlockInstance instance,
+    List<BlockTextEffect> effects,
+  ) =>
+      _valuesOnly &&
+      instance.ids.values.toSet().containsAll(_members) &&
+      effects.every(
+        (effect) =>
+            effect.kind == BlockTextEffectKind.output &&
+            effect.instanceId == instance.id &&
+            effect.templateId == null,
+      );
+
+  bool _componentValues(Component from, Component to) {
+    final signals = {
+      for (final t in to.electrical?.terminals ?? const <ComponentTerminal>[])
+        t.id: t.signal,
+    };
+    final expected = from.copyWith(
+      description: to.description,
+      articleId: to.articleId,
+      electrical: from.electrical?.copyWith(
+        terminals: [
+          for (final t in from.electrical!.terminals)
+            t.copyWith(signal: signals[t.id]),
+        ],
+      ),
+    );
+    return _same(expected, to);
+  }
+
   Iterable<void> _compare(EcadProject before, EcadProject after) sync* {
     for (final row in bomChangeSteps(before, after)) {
       if (row != null) materials.add(row);
@@ -47,12 +81,21 @@ final class BlockReview {
     for (final id in {...a.components.keys, ...b.components.keys}) {
       final old = a.components[id], next = b.components[id];
       if (!_same(old, next)) {
+        _members.add(id);
+        if (old == null || next == null || !_componentValues(old, next)) {
+          _valuesOnly = false;
+        }
         members.add('${member(old, a)} → ${member(next, b)}');
       }
       yield null;
     }
     for (final page in after.pages) {
       yield null;
+      if (_valuesOnly && _members.isNotEmpty) {
+        for (final d in page.devices) {
+          if (_members.contains(d.componentId)) _members.add(d.id);
+        }
+      }
       final previous = a.sheets[page.id];
       if (previous == null || identical(previous, page)) continue;
       final old = _Drawing(previous, a), next = _Drawing(page, b);
@@ -67,6 +110,13 @@ final class BlockReview {
             to is Wire &&
             !_same(old.route(from), next.route(to));
         if (!routeChanged && _same(from, to)) continue;
+        if (from is DrawingElement &&
+            to is DrawingElement &&
+            _same(from.copyWith(text: to.text), to)) {
+          _members.add(id);
+        } else {
+          _valuesOnly = false;
+        }
         final left = old.describe(from), right = next.describe(to);
         final changes = <String>[];
         void field(String label, Object? x, Object? y) {

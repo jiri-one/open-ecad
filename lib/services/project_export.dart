@@ -472,6 +472,7 @@ class _PageRenderer {
               device.transform,
             ),
             _symbol,
+            field: layout.printed.address(device),
           ),
         );
       case PortBlockSpec(:final width, :final height):
@@ -846,7 +847,11 @@ class _PageRenderer {
     return result;
   }
 
-  static String _graphicsSvg(List<SymbolPrimitive> graphics, String ink) {
+  static String _graphicsSvg(
+    List<SymbolPrimitive> graphics,
+    String ink, {
+    PrintedField? field,
+  }) {
     final buffer = StringBuffer();
     for (final shape in graphics) {
       switch (shape) {
@@ -868,7 +873,7 @@ class _PageRenderer {
           :final centered,
         ):
           buffer.write(
-            '<text x="${_n(position.x)}" y="${_n(shape.baseline)}" text-anchor="${centered ? 'middle' : 'start'}" fill="$ink" stroke="none" font-size="${_n(size)}">${_xml(text)}</text>',
+            '<text x="${_n(position.x)}" y="${_n(shape.baseline)}" text-anchor="${centered ? 'middle' : 'start'}" fill="$ink" stroke="none" font-size="${_n(size)}"${field == null ? '' : ' data-field="${field.kind.name}"'}>${_xml(text)}</text>',
           );
       }
     }
