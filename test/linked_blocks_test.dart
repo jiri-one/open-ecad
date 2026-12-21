@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -128,7 +129,153 @@ EcadProject _manySheets(int count) {
   );
 }
 
+SchematicFragment _fragment(EcadProject project, Sheet page) =>
+    SchematicFragment.decode(
+      SchematicFragment.capture(
+        project: project,
+        sheet: page,
+        selectedIds: {page.devices.single.id},
+        sessionId: 'session',
+        instanceId: 'app',
+        generation: 0,
+      ).encode(),
+    );
+
 void main() {
+  test(
+    'sheet and clipboard transfers keep sibling revisions in either order',
+    () {
+      final first = _placed();
+      final a = first.blockDefinitions.single;
+      final b = a.revise();
+      final engine = ProjectEngine(first);
+      engine.execute([
+        DefineBlock(b, basedOn: a.revisionId),
+        AddSheet(Sheet(id: 't', number: '2', name: 'Other')),
+      ]);
+      engine.execute([
+        InsertBlock(
+          't',
+          b.revisionId,
+          const SymbolTransform(origin: Vec2(200, 200)),
+        ),
+      ]);
+      final source = engine.project;
+      for (final order in [source.pages, source.pages.reversed]) {
+        final app = EditorController(
+          initialProject: _blank(),
+          autosaveEnabled: false,
+        );
+        addTearDown(app.dispose);
+        final clip = ProjectEngine(_blank());
+        final active = order.first.blocks.single.revisionId;
+        for (final (i, sheet) in order.indexed) {
+          expect(
+            app.copySheetFrom(source, sheet.id),
+            isTrue,
+            reason: app.status,
+          );
+          final copy = _fragment(source, sheet).prepare(
+            project: clip.project,
+            target: clip.project.pages.single,
+            sessionId: 'new',
+            instanceId: 'app',
+            generation: 0,
+          );
+          clip.execute(copy.commandsAt(Vec2(200.0 + i * 300, 300)));
+          for (final result in [app.project, clip.project]) {
+            expect(result.blockDefinitions, hasLength(i + 1));
+            expect(
+              result.pages.last.blocks.last.revisionId,
+              sheet.blocks.single.revisionId,
+            );
+            expect(result.latestBlocks[a.variantId]!.revisionId, active);
+            requireValidProject(result);
+          }
+        }
+        app.undo();
+        clip.undo();
+        for (final result in [app.project, clip.project]) {
+          expect(result.blockDefinitions.single.revisionId, active);
+        }
+      }
+    },
+  );
+
+  test(
+    'a transferred revision and its instances share a fresh ID on catalogue collision',
+    () {
+      final original = _placed();
+      final id = original.blockDefinitions.single.revisionId;
+      final target = _blank().copyWith(
+        articles: [Article(id: id, name: 'Other', unit: QuantityUnit.piece)],
+      );
+      final app = EditorController(
+        initialProject: target,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      expect(app.copySheetFrom(original, 's'), isTrue, reason: app.status);
+      final imported = app.project.blockDefinitions.single;
+      expect(imported.revisionId, isNot(id));
+      expect(app.sheet.blocks.single.revisionId, imported.revisionId);
+      expect(app.project.articleById(id)!.name, 'Other');
+      app.undo();
+      expect(app.project.sameContent(target), isTrue);
+    },
+  );
+
+  testWidgets(
+    'a cut restores its deleted definition together with the original instance',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      var text = '';
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData')
+          text = (call.arguments as Map)['text'] as String;
+        if (call.method == 'Clipboard.getData') return {'text': text};
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final source = _placed();
+      final app = EditorController(
+        initialProject: source,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      app.selectAll();
+      await app.copySelectionToClipboard(cut: true);
+      expect(app.sheet.blocks, isEmpty, reason: app.status);
+      expect(
+        app.executeEdit([
+          DeleteBlock(source.blockDefinitions.single.variantId),
+        ], () => l10n.libraryRemove),
+        isTrue,
+        reason: app.status,
+      );
+      final before = app.project;
+      expect(before.blockDefinitions, isEmpty);
+      await app.beginClipboardPaste(inPlace: true);
+      expect(app.sheet.blocks, hasLength(1), reason: app.status);
+      expect(
+        app.sheet.blocks.single.toJson(),
+        source.pages.single.blocks.single.toJson(),
+      );
+      expect(
+        app.project.blockDefinitions.single.same(
+          source.blockDefinitions.single.portable,
+        ),
+        isTrue,
+      );
+      app.undo();
+      expect(app.project.sameContent(before), isTrue);
+    },
+  );
+
   testWidgets(
     'a disputed binding defaults to keeping the template through review',
     (tester) async {

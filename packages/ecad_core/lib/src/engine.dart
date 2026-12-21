@@ -578,6 +578,11 @@ class _Draft {
         }
         if (local != null && local.familyId != definition.familyId)
           throw invalidBlock;
+        if (command.historical) {
+          if (local == null) throw staleBlock;
+          _blocks.insert(_blocks.indexOf(local), definition);
+          break;
+        }
         if (_blocks.any(
           (d) =>
               d.variantId != definition.variantId &&

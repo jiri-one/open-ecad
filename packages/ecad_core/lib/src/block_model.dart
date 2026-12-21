@@ -438,6 +438,15 @@ final class BlockInstance {
   final SymbolTransform transform;
   final Map<String, String> ids;
   final Map<String, Object> values;
+  BlockInstance copyWith({String? revisionId, Map<String, Object>? values}) =>
+      BlockInstance(
+        id: id,
+        revisionId: revisionId ?? this.revisionId,
+        transform: transform,
+        language: language,
+        ids: ids,
+        values: values ?? this.values,
+      );
   BlockInstance transformed(SymbolTransform delta) => BlockInstance(
     id: id,
     revisionId: revisionId,

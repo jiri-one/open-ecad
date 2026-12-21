@@ -25,9 +25,10 @@ sealed class EcadCommand {
         jsonObject(value, Msg.schemaCommand, allowed: {'type', ...names});
     switch (type) {
       case 'defineBlock':
-        fields({'definition', 'basedOn'});
+        fields({'definition', 'basedOn', 'historical'});
         return DefineBlock(
           BlockDefinition.fromJson(map['definition']),
+          historical: jsonBool(map, 'historical', fallback: false),
           basedOn:
               map.containsKey('basedOn')
                   ? jsonString(map, 'basedOn', max: 128)
@@ -1979,12 +1980,14 @@ class SetSheetDocumentFields extends EcadCommand {
 }
 
 final class DefineBlock extends EcadCommand {
-  const DefineBlock(this.definition, {this.basedOn});
+  const DefineBlock(this.definition, {this.basedOn, this.historical = false});
+  final bool historical;
   final BlockDefinition definition;
   final String? basedOn;
   @override
   Map<String, Object?> toJson() => {
     'type': 'defineBlock',
+    if (historical) 'historical': true,
     'definition': definition.toJson(),
     if (basedOn != null) 'basedOn': basedOn,
   };

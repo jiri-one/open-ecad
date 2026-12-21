@@ -9,6 +9,7 @@ import 'commands.dart';
 import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
+import 'project_ids.dart';
 import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
@@ -20,6 +21,57 @@ typedef SchematicCopy =
       List<EcadCommand> dependencies,
       Set<String> selectedIds,
     });
+
+final class _BlockTransfer {
+  final commands = <DefineBlock>[];
+  final definitions = <BlockDefinition>[];
+  final _ids = <String, String>{};
+  String revision(String id) => _ids[id] ?? id;
+
+  _BlockTransfer(EcadProject project, List<BlockDefinition> incoming) {
+    if (incoming.isEmpty) return;
+    final active = project.latestBlocks;
+    final installed = {
+      for (final d in project.blockDefinitions) d.revisionId: d,
+    };
+    final reserved = {
+      ...projectIds(project),
+      for (final d in project.blockDefinitions) ...[d.familyId, d.variantId],
+      for (final s in project.pages)
+        for (final b in s.blocks) ...b.ids.values,
+    };
+    final previous = <String, String>{};
+    for (final d in incoming) {
+      final match = installed[d.revisionId];
+      if (match != null && match.portable.same(d.portable)) {
+        definitions.add(d);
+        continue;
+      }
+      final current = active[d.variantId];
+      if (match != null ||
+          current != null && current.familyId != d.familyId ||
+          current == null && project.blockConflictFor(d) != null) {
+        throw EcadException(
+          Msg.blockNameConflict(d.name),
+          code: 'block_name_conflict',
+        );
+      }
+      final imported = reserved.contains(d.revisionId) ? d.revise() : d;
+      _ids[d.revisionId] = imported.revisionId;
+      reserved.add(imported.revisionId);
+      definitions.add(imported);
+      // A pasted occurrence pins its own revision without changing the target's active one.
+      commands.add(
+        DefineBlock(
+          imported,
+          basedOn: current?.revisionId ?? previous[d.variantId],
+          historical: current != null,
+        ),
+      );
+      previous[d.variantId] = imported.revisionId;
+    }
+  }
+}
 
 class SchematicSelection {
   SchematicSelection(
@@ -520,8 +572,12 @@ class SchematicSelection {
 
   SchematicCopy prepareMove(EcadProject project, Sheet target) {
     _requireTarget(target);
+    final transfer = _BlockTransfer(project, data.blockDefinitions);
     final moved = target.copyWith(
-      blocks: sheet.blocks,
+      blocks: [
+        for (final b in sheet.blocks)
+          b.copyWith(revisionId: transfer.revision(b.revisionId)),
+      ],
       devices: sheet.devices,
       continuations: sheet.continuations,
       corners: sheet.corners,
@@ -530,8 +586,11 @@ class SchematicSelection {
     );
     _checkDependencies(project, moved);
     return (
-      preview: project.copyWith(pages: [moved]),
-      dependencies: const <EcadCommand>[],
+      preview: project.copyWith(
+        pages: [moved],
+        blockDefinitions: transfer.definitions,
+      ),
+      dependencies: transfer.commands,
       selectedIds: objectIds,
     );
   }
@@ -561,22 +620,8 @@ class SchematicSelection {
             when imported.add(s.key) && project.symbolConflict(s) == null)
           InstallSymbol(s, conflict: LibraryConflict.keep),
     ];
-    final incomingRevisions = <String, String>{};
-    for (final d in data.blockDefinitions) {
-      final match =
-          project.blockDefinitions
-              .where((item) => item.revisionId == d.revisionId)
-              .firstOrNull;
-      if (match != null && match.portable.same(d.portable)) continue;
-      if (match != null || project.blockConflictFor(d) != null) {
-        throw EcadException(
-          Msg.blockNameConflict(d.name),
-          code: 'block_name_conflict',
-        );
-      }
-      commands.add(DefineBlock(d, basedOn: incomingRevisions[d.variantId]));
-      incomingRevisions[d.variantId] = d.revisionId;
-    }
+    final transfer = _BlockTransfer(project, data.blockDefinitions);
+    commands.addAll(transfer.commands);
     final articles = <Article>[];
     final articleIds = mappedArticles ?? <String, String>{};
     String articleKey(Article a) =>
@@ -857,7 +902,7 @@ class SchematicSelection {
       };
       return BlockInstance(
         id: newId('instance'),
-        revisionId: b.revisionId,
+        revisionId: transfer.revision(b.revisionId),
         transform: b.transform,
         language: b.language,
         ids: b.ids.map((k, id) => MapEntry(k, mapped[id] ?? newId('deleted'))),
@@ -929,7 +974,7 @@ class SchematicSelection {
     );
     final preview = EcadProject(
       id: 'clipboard-preview',
-      blockDefinitions: data.blockDefinitions,
+      blockDefinitions: transfer.definitions,
       customSymbols: data.customSymbols,
       name: Msg.clipboard.render(),
       components: components,
