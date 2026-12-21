@@ -559,6 +559,8 @@ class Wire {
   }
 }
 
+enum WiringPriority { unset, singleLine, multiLine }
+
 enum SheetType {
   multiLine(Msg.multiLineSchematic),
   singleLine(Msg.singleLineSchematic),
@@ -774,6 +776,35 @@ class Sheet {
       }
     }
   }
+
+  late final _poles = _groupedPins();
+
+  Map<TerminalRef, List<TerminalRef>> _groupedPins() {
+    if (type != SheetType.singleLine) return const {};
+    final result = <TerminalRef, List<TerminalRef>>{};
+    for (final d in devices) {
+      if (d.mode != OccurrenceMode.wiring) continue;
+      if (d.symbol case PortBlockSpec(:final ports)) {
+        final groups = <(PortSide, double), List<TerminalRef>>{};
+        for (final p in ports) {
+          (groups[p.location] ??= []).add(
+            TerminalRef(deviceId: d.id, portId: p.id),
+          );
+        }
+        for (final group in groups.values) {
+          if (group.length < 2) continue;
+          final pins = List<TerminalRef>.unmodifiable(group);
+          for (final pin in pins) {
+            result[pin] = pins;
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  List<TerminalRef>? groupedPins(WireEndpoint? pin) => _poles[pin];
+  WireEndpoint wiringPoint(WireEndpoint pin) => groupedPins(pin)?.first ?? pin;
 
   Device? deviceById(String id) {
     for (final device in devices) {
@@ -1245,6 +1276,7 @@ class EcadProject {
     this.propertyBook = const PropertyBook.empty(),
     this.designationProfile = const DesignationProfile.defaults(),
     this.referenceSettings = const ReferenceSettings(),
+    this.wiringPriority = WiringPriority.unset,
     this.continuationFormat = defaultContinuationFormat,
     List<ContinuationLink> continuationLinks = const [],
     this.electricalLinks = const ElectricalLinks.empty(),
@@ -1355,6 +1387,7 @@ class EcadProject {
        propertyBook = propertyBook ?? source.propertyBook,
        designationProfile = source.designationProfile,
        referenceSettings = referenceSettings ?? source.referenceSettings,
+       wiringPriority = source.wiringPriority,
        continuationFormat = source.continuationFormat,
        continuationLinks = source.continuationLinks,
        electricalLinks = source.electricalLinks,
@@ -1428,6 +1461,7 @@ class EcadProject {
   final String pageSeparator;
   final List<Article> articles;
   final List<Component> components;
+  final WiringPriority wiringPriority;
   final String continuationFormat;
   final PropertyBook propertyBook;
   final DesignationProfile designationProfile;
@@ -1474,6 +1508,7 @@ class EcadProject {
     PropertyBook? propertyBook,
     DesignationProfile? designationProfile,
     ReferenceSettings? referenceSettings,
+    WiringPriority? wiringPriority,
     String? continuationFormat,
     List<ContinuationLink>? continuationLinks,
     ElectricalLinks? electricalLinks,
@@ -1502,6 +1537,7 @@ class EcadProject {
     propertyBook: propertyBook ?? this.propertyBook,
     designationProfile: designationProfile ?? this.designationProfile,
     referenceSettings: referenceSettings ?? this.referenceSettings,
+    wiringPriority: wiringPriority ?? this.wiringPriority,
     continuationFormat: continuationFormat ?? this.continuationFormat,
     continuationLinks: continuationLinks ?? this.continuationLinks,
     electricalLinks: electricalLinks ?? this.electricalLinks,
@@ -1567,6 +1603,8 @@ class EcadProject {
     'designationProfile': designationProfile.toJson(),
     if (referenceSettings.toJson() case final settings when settings.isNotEmpty)
       'referenceSettings': settings,
+    if (wiringPriority != WiringPriority.unset)
+      'wiringPriority': wiringPriority.name,
     if (continuationFormat != defaultContinuationFormat)
       'continuationFormat': continuationFormat,
     'documentLanguage': documentLanguage,
@@ -1640,6 +1678,7 @@ class EcadProject {
         'propertyBook',
         'designationProfile',
         'referenceSettings',
+        'wiringPriority',
         'continuationFormat',
         'continuationLinks',
         'electricalLinks',
@@ -1931,6 +1970,10 @@ class EcadProject {
           map.containsKey('designationProfile')
               ? DesignationProfile.fromJson(map['designationProfile'])
               : const DesignationProfile.defaults(),
+      wiringPriority:
+          map.containsKey('wiringPriority')
+              ? jsonEnum(map, 'wiringPriority', WiringPriority.values)
+              : WiringPriority.unset,
       continuationFormat: jsonString(
         map,
         'continuationFormat',

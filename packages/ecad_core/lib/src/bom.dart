@@ -3,7 +3,6 @@ import 'article_relations.dart';
 import 'batched_sort.dart';
 import 'cabinet_analysis.dart';
 import 'cabinet_routing.dart';
-import 'sheet_routing.dart';
 import 'model.dart';
 import 'potentials.dart';
 import 'printed_text.dart';
@@ -711,6 +710,7 @@ class ReportData {
     this._source, {
     required this.sheetId,
     required this.spec,
+    this.diagramNote,
     required List<String> columns,
     required List<ReportRow> rows,
   }) : columns = List.unmodifiable(columns),
@@ -719,18 +719,21 @@ class ReportData {
   ReportData._forSheet(ReportData data, Sheet sheet, this.sourceRevision)
     : sheetId = sheet.id,
       spec = sheet.report!,
+      diagramNote = data.diagramNote,
       _source = data._source,
       columns = data.columns,
       rows = data.rows;
   ReportData._reuse(this._source, ReportData old, this.rows)
     : sheetId = old.sheetId,
       spec = old.spec,
+      diagramNote = old.diagramNote,
       sourceRevision = _source.sourceRevision,
       columns = old.columns;
   final BomProjection _source;
   final int sourceRevision;
   final String sheetId;
   final BomTableSpec spec;
+  final String? diagramNote;
   final List<String> columns;
   final List<ReportRow> rows;
   List<Diagnostic> get diagnostics => _source.diagnostics;
@@ -790,6 +793,7 @@ Iterable<ReportData?> prepareReport(
           sheetId: sheet.id,
           spec: spec,
           columns: table.columns,
+          diagramNote: table.diagramNote,
           rows: table.rows,
         );
       }

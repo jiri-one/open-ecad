@@ -8,6 +8,8 @@ final class WiringTable {
     this.language,
     Iterable<String> columns,
     Iterable<ReportRow> rows,
+    this.totalDiagramLengthMm,
+    this.diagramNote,
   ) : columns = List.unmodifiable(columns),
       rows = List.unmodifiable(rows);
 
@@ -15,11 +17,16 @@ final class WiringTable {
   final String language;
   final List<String> columns;
   final List<ReportRow> rows;
+  final double? totalDiagramLengthMm;
+  final String? diagramNote;
 
   Map<String, Object> get header => {
     'kind': kind.name,
     'language': language,
     'columns': columns,
+    if (diagramNote != null) 'diagramNote': diagramNote!,
+    if (totalDiagramLengthMm != null)
+      'totalDiagramLengthMm': totalDiagramLengthMm!,
   };
 }
 
@@ -50,16 +57,6 @@ Iterable<WiringTable?> prepareWiringTable(
     for (final _ in builder.routing.prepare()) {
       yield null;
     }
-    final prepared = <Sheet>{};
-    for (final wire in builder.reports.connections) {
-      if (builder.routing.routes.containsKey(wire.id)) continue;
-      for (final sheet in wire.target.sheets) {
-        if (!prepared.add(sheet)) continue;
-        for (final _ in SheetRouting(sheet).prepareRoutes()) {
-          yield null;
-        }
-      }
-    }
   }
   if (kind == BomReportKind.connectionPoints ||
       kind == BomReportKind.terminals) {
@@ -72,17 +69,39 @@ Iterable<WiringTable?> prepareWiringTable(
       yield null;
     }
   }
+  final lengths =
+      kind == BomReportKind.wiring && builder.reports.hasGroupedWires;
+  if (kind == BomReportKind.wiring) {
+    for (final _ in builder.reports.prepareDiagramLengths(
+      skip: lengths ? null : builder.routing.routes.keys.toSet(),
+    )) {
+      yield null;
+    }
+  }
   final (columns, rows) = builder.build(kind);
   final prepared = <ReportRow>[];
   for (final row in rows) {
     if (row != null) prepared.add(row);
     yield null;
   }
+  final total = lengths ? builder.reports.totalDiagramLengthMm : null;
+  final note =
+      !lengths
+          ? null
+          : total != null
+          ? Msg.reportDiagramTotal(
+            Languages.decimal(total.toStringAsFixed(2), builder.language),
+          )
+          : builder.reports.incompleteWiring
+          ? Msg.reportWiringIncomplete
+          : Msg.reportMissingLengths;
   yield tables[kind] ??= WiringTable._(
     kind,
     builder.language,
     columns,
     prepared,
+    total,
+    note?.render(builder.language),
   );
 }
 
@@ -162,6 +181,7 @@ final class _WiringTableBuilder {
             Msg.reportWireNumberKind,
           ],
           Msg.reportWireLength,
+          if (reports.hasGroupedWires) Msg.reportDiagramLength,
         ],
         _wiring(),
       ),
@@ -385,13 +405,8 @@ final class _WiringTableBuilder {
     String mm(double length) =>
         Languages.decimal(length.toStringAsFixed(1), language);
     if (routing.routes[wire.id] case final route?) return mm(route.lengthMm);
-    var estimate = 0.0;
-    for (final s in wire.sections) {
-      estimate +=
-          polylineMm(resolver.wirePath(s.sheet, s.step.wire)) *
-          SheetTransform(s.sheet).mmPerUnit;
-    }
-    return _text(Msg.reportEstimate(mm(estimate)));
+    final estimate = wire.diagramLengthMm;
+    return estimate == null ? '' : _text(Msg.reportEstimate(mm(estimate)));
   }
 
   Iterable<ReportRow> _wiring() sync* {
@@ -403,7 +418,7 @@ final class _WiringTableBuilder {
                   : _WiringValue.drawn
               : _WiringValue.automatic;
       yield _row(
-        'wire:${row.id}',
+        row.expanded ? 'pole:${row.id}' : 'wire:${row.id}',
         row.ends.map((e) => e.point.node.componentId),
         [
           _address(row.from),
@@ -422,6 +437,14 @@ final class _WiringTableBuilder {
               '',
           ],
           _length(row),
+          if (reports.hasGroupedWires)
+            switch (row.diagramLengthMm) {
+              final length? => Languages.decimal(
+                length.toStringAsFixed(2),
+                language,
+              ),
+              null => '',
+            },
         ],
       );
     }

@@ -1400,7 +1400,8 @@ class SheetTypeClassifierTests(unittest.TestCase):
 
     def test_generic_title_words(self):
         self.assertTypes('cabinetLayout', [
-            'Výstavba rozvaděče', 'VÝSTAVBA ROZVADĚČŮ', 'Rozmístění přístrojů',
+            'Výstavba rozváděče', 'VÝSTAVBA ROZVÁDĚČŮ', 'Výstavba rozvaděče',
+            'Rozmístění přístrojů',
             'Montážní deska B', 'Cabinet layout', 'Panel layout – door',
             'Schaltschrankaufbau'])
         self.assertTypes('singleLine', [
@@ -1408,7 +1409,7 @@ class SheetTypeClassifierTests(unittest.TestCase):
             'Rozvodnice – 1P', 'Zásuvkové okruhy (1P)', 'Single-line diagram',
             'Übersicht einpolig'])
         self.assertTypes('multiLine', [
-            'Vícepólové schéma', 'Multi-line schematic', 'Multiline',
+            'Vícepólové schéma', 'Multi-line diagram', 'Multiline',
             'Mehrpoliger Stromlaufplan'])
         self.assertTypes('form', [
             'Formulář', 'Kusovník', 'Seznam svorek', 'Obsah', 'Titulní list',
@@ -1418,7 +1419,7 @@ class SheetTypeClassifierTests(unittest.TestCase):
         self.assertTypes(None, [
             '', 'Page 4', 'Ovládání ventilátoru', 'Schéma zapojení',
             'Jistič 1P', 'Q-1P', 'Obsahuje rezervu', 'Jednopólové a '
-            'vícepólové schéma', 'Seznam a výstavba rozvaděče',
+            'vícepólové schéma', 'Seznam a výstavba rozváděče',
             'Kusovník – 1P'])
 
 
@@ -1438,7 +1439,7 @@ class SheetTypeImportTests(ConverterTestCase):
     def test_types_only_confidently_named_pages(self):
         pdf = self.titled_pdf([
             'Rozmístění přístrojů', 'Přívod dílny - 1P', 'Ovládání čerpadla',
-            'Seznam svorek', 'Seznam a výstavba rozvaděče'])
+            'Seznam svorek', 'Seznam a výstavba rozváděče'])
         project, report, _, _ = self.convert(pdf)
         self.assertEqual([page.get('type') for page in project['pages']],
                          ['cabinetLayout', 'singleLine', 'multiLine', 'form', 'multiLine'])

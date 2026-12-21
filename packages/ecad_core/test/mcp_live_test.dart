@@ -612,9 +612,12 @@ void main() {
     setUpAll(cli.compile);
     tearDownAll(cli.dispose);
 
-    Future<_Client> start(String code) async {
+    Future<_Client> start(String code, {String? language}) async {
       final process = await cli.start(
-        ['mcp'],
+        [
+          'mcp',
+          if (language != null) ...['--lang', language],
+        ],
         environment: {'OPEN_ECAD_PAIR_CODE': code},
       );
       final client = _Client(process);
@@ -660,9 +663,17 @@ void main() {
       final host = McpHost(createSession: () => session, changed: () {});
       addTearDown(host.close);
       await host.start();
-      final client = await start(host.code!);
+      final client = await start(host.code!, language: 'cs');
       final listed = await client.send('tools/list');
       final tools = (listed['result']['tools'] as List).cast<Json>();
+      for (final (name, message) in [
+        ('editor_status', Msg.editorStatusHelp),
+        ('propose_actions', Msg.proposeActionsHelp),
+        ('proposal_status', Msg.proposalStatusHelp),
+      ]) {
+        final tool = tools.singleWhere((t) => t['name'] == name);
+        expect(tool['description'], message.render('cs'));
+      }
       const refresh = {'op': 'refresh_line_view'};
       for (final name in ['preview_actions', 'propose_actions']) {
         final tool = tools.singleWhere((t) => t['name'] == name);

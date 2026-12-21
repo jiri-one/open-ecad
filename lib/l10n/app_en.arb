@@ -300,7 +300,10 @@
       }
     }
   },
-  "lineExplanation": "The views share devices, functions and terminals. The single-line diagram represents several conductors with one line. Generated lines show the current connections and do not update when wiring changes.",
+  "lineWiringPriority": "Project wiring priority for overlapping diagrams",
+  "linePriorityUnset": "No priority",
+  "linePriorityChanged": "Wiring priority changed",
+  "lineExplanation": "Both representations share devices, functions and terminals. In a single-line representation, one line stands for several conductors. The device pole count stays the same. Generated lines do not update when wiring changes.",
   "lineCompareSource": "Differences from the source sheet",
   "lineCurrent": "The overview matches the source sheet.",
   "lineRefreshHint": "Refresh only the derived lines. Symbols, labels and manual drawings stay in place. Add or correct functions manually.",
@@ -3029,8 +3032,8 @@
   },
   "occurrencesAndWiresOnThisSheetWill": "Occurrences and wires on this sheet will be removed. Physical components and the shared mounting surface stay in the project. You can undo this change.",
   "deleteSheetLabel": "Delete sheet",
-  "circuitsWithAllWiresAndDeviceTerminals": "Circuits with all wires and device terminals",
-  "label1pASingleLineRepresentsMultipleConductors": "1P · a single line represents multiple conductors",
+  "circuitsWithAllWiresAndDeviceTerminals": "Multi-line representation · each conductor shown separately",
+  "label1pASingleLineRepresentsMultipleConductors": "Single-line representation · one line for several conductors",
   "physicalPlacementInMmAndSharedMounting": "Physical placement in mm and shared mounting views",
   "tablesAndListsFilledInManually": "Tables and lists filled in manually",
   "liveBillOfMaterialsOrComponentList": "Live bill of materials or component list from the project",
@@ -3620,7 +3623,7 @@
       }
     }
   },
-"protectedDesignationNotice": "The designation {name} is protected against renumbering.",
+  "protectedDesignationNotice": "The designation {name} is protected against renumbering.",
   "@protectedDesignationNotice": {
     "placeholders": {
       "name": {

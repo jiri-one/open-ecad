@@ -297,7 +297,7 @@ class SheetRouting {
 
   Iterable<_Obstacles?> _buildIndex() sync* {
     yield* prepareGeometry();
-    final index = _Obstacles();
+    final index = _Obstacles(_sheet);
     var work = 0;
     for (final entry in bodies.entries) {
       index.bodies.add(entry.value, entry.key);
@@ -399,8 +399,8 @@ class SheetRouting {
     return ports.entries.any(
       (other) =>
           other.key != except &&
-          other.key != ref &&
-          other.value.point.distanceSquaredTo(point) <= 1e-12,
+          other.value.point.distanceSquaredTo(point) <= 1e-12 &&
+          _sheet.wiringPoint(other.key) != _sheet.wiringPoint(ref),
     );
   }
 

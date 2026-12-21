@@ -36,6 +36,13 @@ abstract final class Msg {
   static const reportCrossSection = CoreText._('reportCrossSection');
   static const reportColour = CoreText._('reportColour');
   static const reportWireClass = CoreText._('reportWireClass');
+  static const wiringPriorityRequired = CoreText._('wiringPriorityRequired');
+  static const wiringPoleMismatch = CoreText._('wiringPoleMismatch');
+  static const reportDiagramLength = CoreText._('reportDiagramLength');
+  static CoreText reportDiagramTotal(String length) =>
+      CoreText._('reportDiagramTotal', {'length': length});
+  static const reportWiringIncomplete = CoreText._('reportWiringIncomplete');
+  static const reportMissingLengths = CoreText._('reportMissingLengths');
   static const reportOrigin = CoreText._('reportOrigin');
   static const reportDrawn = CoreText._('reportDrawn');
   static const reportAutomatic = CoreText._('reportAutomatic');
@@ -1587,7 +1594,72 @@ abstract final class Msg {
         'sheet': sheet,
         'field': field,
       });
+  static const projectInfoHelp = CoreText._('projectInfoHelp');
+  static const listSheetsHelp = CoreText._('listSheetsHelp');
+  static const getSheetHelp = CoreText._('getSheetHelp');
+  static const listPortsHelp = CoreText._('listPortsHelp');
+  static const getNetHelp = CoreText._('getNetHelp');
+  static const listFindingsHelp = CoreText._('listFindingsHelp');
+  static const listTerminalBridgesHelp = CoreText._('listTerminalBridgesHelp');
+  static const listConnectorPinsHelp = CoreText._('listConnectorPinsHelp');
+  static const listTerminalStripsHelp = CoreText._('listTerminalStripsHelp');
+  static const listTerminalLevelsHelp = CoreText._('listTerminalLevelsHelp');
+  static const listReportRowsHelp = CoreText._('listReportRowsHelp');
   static const listPropertiesHelp = CoreText._('listPropertiesHelp');
+  static const listComponentsHelp = CoreText._('listComponentsHelp');
+  static const listBomItemsHelp = CoreText._('listBomItemsHelp');
+  static const listBomPartsHelp = CoreText._('listBomPartsHelp');
+  static const listArticlesHelp = CoreText._('listArticlesHelp');
+  static const listArticlePartsHelp = CoreText._('listArticlePartsHelp');
+  static const listFunctionsHelp = CoreText._('listFunctionsHelp');
+  static const listOccurrencesHelp = CoreText._('listOccurrencesHelp');
+  static const listCrossReferencesHelp = CoreText._('listCrossReferencesHelp');
+  static const listReferenceRowsHelp = CoreText._('listReferenceRowsHelp');
+  static const listMountingLayoutsHelp = CoreText._('listMountingLayoutsHelp');
+  static const listMountingZonesHelp = CoreText._('listMountingZonesHelp');
+  static const listDrillingHelp = CoreText._('listDrillingHelp');
+  static const listDuctsHelp = CoreText._('listDuctsHelp');
+  static const listCabinetRoutesHelp = CoreText._('listCabinetRoutesHelp');
+  static const listCabinetIssuesHelp = CoreText._('listCabinetIssuesHelp');
+  static const listBusbarsHelp = CoreText._('listBusbarsHelp');
+  static const listMountingDimensionsHelp = CoreText._(
+    'listMountingDimensionsHelp',
+  );
+  static const listCabinetItemsHelp = CoreText._('listCabinetItemsHelp');
+  static const listDinRailsHelp = CoreText._('listDinRailsHelp');
+  static const listMountingHelp = CoreText._('listMountingHelp');
+  static const listTerminalsHelp = CoreText._('listTerminalsHelp');
+  static const listWiringPortsHelp = CoreText._('listWiringPortsHelp');
+  static const listNetTerminalsHelp = CoreText._('listNetTerminalsHelp');
+  static const listNetWiresHelp = CoreText._('listNetWiresHelp');
+  static const listPhysicalConnectionsHelp = CoreText._(
+    'listPhysicalConnectionsHelp',
+  );
+  static const listConnectionTargetsHelp = CoreText._(
+    'listConnectionTargetsHelp',
+  );
+  static const listContinuationsHelp = CoreText._('listContinuationsHelp');
+  static const previewWireNumberingHelp = CoreText._(
+    'previewWireNumberingHelp',
+  );
+  static const listSingleLineHelp = CoreText._('listSingleLineHelp');
+  static const listLineDifferencesHelp = CoreText._('listLineDifferencesHelp');
+  static const previewLineViewHelp = CoreText._('previewLineViewHelp');
+  static const previewDeviceNumberingHelp = CoreText._(
+    'previewDeviceNumberingHelp',
+  );
+  static const listBlocksHelp = CoreText._('listBlocksHelp');
+  static const listBlockInstancesHelp = CoreText._('listBlockInstancesHelp');
+  static const listSymbolsHelp = CoreText._('listSymbolsHelp');
+  static const listSymbolReplacementsHelp = CoreText._(
+    'listSymbolReplacementsHelp',
+  );
+  static const validateHelp = CoreText._('validateHelp');
+  static const describeActionsHelp = CoreText._('describeActionsHelp');
+  static const previewActionsHelp = CoreText._('previewActionsHelp');
+  static const editorStatusHelp = CoreText._('editorStatusHelp');
+  static const proposeActionsHelp = CoreText._('proposeActionsHelp');
+  static const proposalStatusHelp = CoreText._('proposalStatusHelp');
   static const documentCharacters = CoreText._('documentCharacters');
   static CoreText captionCharacters(String sheet, String device) =>
       CoreText._('captionCharacters', {'sheet': sheet, 'device': device});
@@ -1857,6 +1929,17 @@ const _messages = {
     'reportCrossSection': "Průřez (mm²)",
     'reportColour': "Barva",
     'reportWireClass': "Třída vodiče",
+    'wiringPriorityRequired':
+        "Zapojení je na obou typech listů. V porovnání zobrazení zvolte přednost. Do té doby se dotčené vodiče nezapočítají.",
+    'wiringPoleMismatch':
+        "Počty pólů se liší. Spoj není zahrnut do sítí ani do výkazů.",
+    'reportDiagramLength': "Délka na výkrese [mm]",
+    'reportDiagramTotal':
+        "Celková délka vodičů na výkrese je {length} mm. Montážní délky změřte zvlášť.",
+    'reportWiringIncomplete':
+        "Některé spoje jsou vynechané. Zkontrolujte počty pólů a přednost zapojení.",
+    'reportMissingLengths':
+        "U neověřených tras zůstává délka na výkrese prázdná.",
     'reportOrigin': "Původ",
     'reportDrawn': "Ručně",
     'reportAutomatic': "Automaticky",
@@ -2000,12 +2083,12 @@ const _messages = {
     'terminalReserveCount': "Zadejte počet osazených rezerv od 1 do 1000.",
     'terminalLevelInUse':
         "Nejprve odstraňte značky tohoto patra. Tělo svorky musí mít alespoň jedno patro.",
-    'singleLineOnly': "Jen jednopólově",
-    'linePaired': "Obě zobrazení",
-    'lineMultiOnly': "Jen vícepólově",
+    'singleLineOnly': "Jen v jednočarovém znázornění",
+    'linePaired': "Obě znázornění",
+    'lineMultiOnly': "Jen ve vícečarovém znázornění",
     'lineMismatch': "Odlišné značky nebo svorky",
-    'lineMissingMulti': "Ve vícepólovém schématu chybí spojení {a} – {b}.",
-    'lineMissingSingle': "V jednopólovém schématu chybí spojení {a} – {b}.",
+    'lineMissingMulti': "Ve vícečarovém znázornění chybí spojení {a} – {b}.",
+    'lineMissingSingle': "V jednočarovém znázornění chybí spojení {a} – {b}.",
     'linePoleCount': "Počty pólů se liší mezi {a} ({first}) a {b} ({second}).",
     'lineCreated': "Vytvořen list {page} · Značky {symbols} · Čáry {lines}",
     'schemaLineEnds': "konce spojnice",
@@ -2035,10 +2118,11 @@ const _messages = {
     'lineRefreshAlone': "Obnovu spojnic zadejte jako samostatnou akci.",
     'lineStale': "Projekt se změnil. Otevřete náhled znovu.",
     'lineNotAnalysed': "Vyberte list schématu zahrnutý do elektrické analýzy.",
-    'lineNothing': "Pro druhé zobrazení nezbývá žádná další silová funkce.",
+    'lineNothing': "Pro druhé znázornění nezbývá žádná další silová funkce.",
     'lineAmbiguous':
         "Přístroj {device} byl vynechán. Přiřazení svorek je neúplné nebo nejednoznačné.",
-    'lineIncomplete': "Některé póly u {pin} nelze sdružit do jediné čáry.",
+    'lineIncomplete':
+        "U vývodu {pin} nelze všechny vodiče znázornit jednou čarou.",
     'lineRoute': "Mezi těmito značkami nelze zakreslit oddělené čáry.",
     'mainFunctionSuffix': " (H)",
     'lockedDrawingLayer': "Objekty skryté nebo zamčené vrstvy nelze měnit.",
@@ -2155,9 +2239,9 @@ const _messages = {
     'invalidTitleBlockLineIn':
         "Neplatná čára popisového pole v šabloně „{id}“.",
     'invalidFrameFieldId':
-        "Neplatné nebo duplicitní ID pole „{fieldId}“ v šabloně „{templateId}“.",
+        "Neplatné nebo duplicitní ID položky „{fieldId}“ v šabloně „{templateId}“.",
     'invalidFrameFieldGeometry':
-        "Neplatná geometrie pole „{templateId}/{fieldId}“.",
+        "Neplatná geometrie položky „{templateId}/{fieldId}“.",
     'frameTemplateTextBudgetExceeded':
         "Šablona rámečku obsahuje příliš mnoho textu.",
     'unsupportedFrameTemplateFormat': "Nepodporovaný formát šablony rámečku.",
@@ -2165,10 +2249,10 @@ const _messages = {
     'frameTextExceedsItsBudget': "Rámeček obsahuje příliš mnoho textu.",
     'unknownFrameBinding': "Neznámá vazba rámečku „{key}“.",
     'malformedFrameBinding': "Chybný zápis vazby rámečku.",
-    'tooManyDocumentFields': "Příliš mnoho polí dokumentace.",
-    'invalidDocumentField': "Neplatné pole dokumentace „{key}“.",
+    'tooManyDocumentFields': "Příliš mnoho údajů dokumentace.",
+    'invalidDocumentField': "Neplatný údaj dokumentace „{key}“.",
     'documentFieldTextBudgetExceeded':
-        "Pole dokumentace obsahují příliš mnoho textu.",
+        "Údaje dokumentace obsahují příliš mnoho textu.",
     'unknownFrameTemplate': "Neznámá šablona rámečku „{templateId}“.",
     'duplicateFrameTemplate': "Duplicitní šablona rámečku „{templateId}“.",
     'invalidFramePaperSize': "Neplatný formát papíru pro rámeček.",
@@ -2184,7 +2268,7 @@ const _messages = {
     'invalidMountingScaleForFrameBinding':
         "Neplatné měřítko montáže pro vazbu rámečku.",
     'boundFrameFieldExceedsTextBudget':
-        "Pole rámečku „{id}“ po dosazení obsahuje příliš mnoho textu.",
+        "Položka „{id}“ po dosazení obsahuje příliš mnoho textu.",
     'frameGeometryMustMatchTheTargetSheet':
         "Geometrie rámečku musí odpovídat papíru cílového listu.",
     'tooManyFrameTemplates': "Příliš mnoho šablon rámečků.",
@@ -2648,7 +2732,7 @@ const _messages = {
     'schemaFrameMargins': "okraje rámečku",
     'schemaFrameLine': "čára rámečku",
     'schemaFrameZones': "zóny rámečku",
-    'schemaFrameField': "pole rámečku",
+    'schemaFrameField': "položka popisového pole",
     'schemaTitleBlock': "popisové pole",
     'schemaFrameTemplate': "šablona rámečku",
     'schemaFrameTemplateEnvelope': "obal šablony rámečku",
@@ -2675,11 +2759,11 @@ const _messages = {
     'schemaBindings': "vazby",
     'schemaTransaction': "transakce",
     'schemaPositions': "polohy",
-    'newSchematic': "Nové schéma",
+    'newSchematic': "Nové vícepólové schéma",
     'newSingleLineSchematic': "Nové jednopólové schéma",
     'newCabinetLayout': "Nová výstavba rozváděče",
     'newForm': "Nový formulář",
-    'firstSchematic': "První schéma",
+    'firstSchematic': "První vícepólové schéma",
     'newProject': "Nový projekt",
     'pdfPageName': "Strana {number}",
     'missingSymbolLead': "V bodě ({x}, {y}) chybí vývod značky.",
@@ -2817,7 +2901,7 @@ const _messages = {
     'templatePower': "Silový obvod",
     'templateControl': "Ovládací obvod",
     'templateFormPortrait': "Formulář · A4 na výšku",
-    'templateDiagramLandscape': "Schéma · A3 na šířku",
+    'templateDiagramLandscape': "Vícepólové schéma · A3 na šířku",
     'invalidSheetDocument':
         "Vyberte dokument s platným názvem o velikosti nejvýše 16 MiB.",
     'schemaSheetDocument': "přiložený dokument",
@@ -2934,8 +3018,114 @@ const _messages = {
         "Zkontrolujte pole popisu, posun, měřítko, vrstvu a šířku zalomení.",
     'captionOutsidePaper':
         "Pole č. {field} v popisu výskytu {device} na listu {sheet} přesahuje okraj papíru. Při tisku se celé vynechá. Upravte zalomení, velikost nebo polohu.",
+    'projectInfoHelp':
+        "Vrátí identifikaci snímku projektu pro čtení a počty uložených objektů.",
+    'listSheetsHelp':
+        "Vypíše listy v pořadí výkresu a jejich rozměry v jednotkách listu. U propojených přehledů přidá lineSourceId, u montážních pohledů nastavení projekce.",
+    'getSheetHelp':
+        "Vypíše postupně přístroje, pokračovací značky, rohy, vodiče a úsečky. Úsečky na vyhodnocovaných listech uvádí v pořadí kresby. Pro mark_cable použijte ID úsečky jako graphicId. Přístroje řadí podle úplného označení a značky podle popisu. Při shodě rozhoduje ID. Rohy a vodiče řadí podle ID. Trasy zahrnují i automatické spoje. U vodičů uvádí místní i výsledné hodnoty a jejich zdroje. Souřadnice jsou v jednotkách listu.",
+    'listPortsHelp':
+        "Vypíše připojovací body přístrojů, pokračovacích značek a rohů, případně jen na jednom listu. Řadí je podle úplného označení a pak ID bodu. Rohy bez označení jsou poslední. Nástroji get_net předejte připojitelný bod endpoint nebo označení designation.",
+    'getNetHelp':
+        "Vypíše body jedné elektrické sítě napříč listy. Zadejte endpoint, designation nebo wireNumber. Označení může patřit vývodu, pokračovací značce či tištěnému číslu vodiče. Jen pro čísla použijte wireNumber, případně spolu se sheetId nebo series (ID projektu, ID listu, předpona struktury nebo skupina potenciálu). Výsledek wireMatch obsahuje místní wireIds. Úplné označení vývodu má přednost před místním i u neumístěného přístroje. Pro místní označení určete sheetId, pro číslo patra svorky stripId. Při nejednoznačnosti najdete body v candidates a shody čísel vodičů ve wireCandidates. Pořadí určuje úplné označení a pak ID bodu. Rohy bez označení jsou poslední.",
+    'listFindingsHelp':
+        "Vypíše aktuální závady projektu s platnou strukturou. Nejdřív uvede závady celého projektu, pak závady listů v pořadí výkresu. Ve skupině rozhoduje kód, stálá ID v klíči a aktuální ID. Když je pro dva vodiče volná jediná trasa, dostane no_route pozdější vodič v pořadí dokumentu. Filtry se kombinují před stránkováním. Mezi revizemi porovnávejte strukturovaný klíč key včetně opakování. Poloha se může měnit nezávisle. Pro chyby struktury použijte validate.",
+    'listTerminalBridgesHelp':
+        "Vypíše jednotlivá propojení můstky v pořadí řetězce. U každého uvede obě propojená izolovaná patra. Ochranné kontakty zkontrolujte ručně.",
+    'listConnectorPinsHelp':
+        "Vypíše kontakty konektoru ve fyzickém pořadí včetně neumístěných kontaktů. Pokud na protějšku chybí odpovídající kontakt, vynechá counterpartTerminalId.",
+    'listTerminalStripsHelp':
+        "Vypíše fyzické svorkovnice včetně prázdných. Do šířky započítá jen známé šířky těles. Kontakty počítá podle zapojovacích značek na listech zahrnutých do analýzy.",
+    'listTerminalLevelsHelp':
+        "Vypíše izolovaná patra v pořadí svorkovnice. Každé componentId označuje jedno fyzické těleso, i když se jeho šířka nebo artikl opakuje u více pater. Počet kontaktů odpovídá počtu fyzických konců vodičů.",
+    'listReportRowsHelp':
+        "Přečte výkaz zapojení, svorek, připojovacích míst, potenciálů, štítků, montážního materiálu, kabelů nebo žil bez přidání listu. Buňky odpovídají sloupcům v jazyce dokumentu. Štítky obsahují text k tisku. Pro objednání použijte jen evidovaná množství. Materiál a díly sestav se mohou překrývat. Pokud řádek obsahuje nextPartOffset, zopakujte dotaz se stejnou hodnotou offset a hodnotou nextPartOffset v partOffset. Připojte další componentIds a spojte části buněk po sloupcích. Jakmile nextPartOffset ve výsledku chybí, pokračujte podle nextOffset.",
     'listPropertiesHelp':
         "Čte sdílené vlastní vlastnosti kusu. Pro hodnoty výskytu zadejte sheetId i deviceId. U chybějících hodnot se pole value vynechá. Změnu povolených vlastností kusu navrhněte samostatně pomocí set_property nebo reset_property. Použijte logické hodnoty a celá čísla JSON. Desetinné hodnoty zadávejte jako řetězce s volitelnou jednotkou.",
+    'listComponentsHelp':
+        "Vyhledá komponenty podle úplného označení, svorkovnice a čísla svorky, artiklu nebo řádku kusovníku. Volba cable nastavená na true vypíše kabely s typem, počtem žil, konci, přiřazením žil a stíněním. Bez cores jsou žíly volné a číslované od 1. Výchozí číslo otvoru je 1. Konce a průchodky dohledáte podle componentId. Kabel a přístroj mohou mít stejné označení. Filtr represented rozliší kusy se zobrazením v kresbě či montáži a bez něj. Pomocné kopie bez hlavní funkce mají auxiliaryOnly nastavené na true a chybí jim rowKey kusovníku. Pro další dotazy použijte componentId.",
+    'listBomItemsHelp':
+        "Vypíše řádky kusovníku v kusech nebo milimetrech. Množství k nákupu nezahrnuje zásoby ani položky dodávané v jiném kusu. Objednané množství a přebytek počítá pro celá balení. Při neznámé potřebě obě hodnoty vynechá. Filtrovat lze podle toho, zda je zobrazen alespoň jeden kus. Hodnotu rowKey předejte nástroji list_components.",
+    'listBomPartsHelp':
+        "Vypíše díly sestav a povinné příslušenství za celý projekt odděleně od nákupu. Hodnota knownPieces je přesný zápis celého čísla v desítkové soustavě jako řetězec. U neúplného řádku je část potřebného množství neznámá.",
+    'listArticlesHelp':
+        "Vypíše artikly podle objednacího kódu. Slova nebo masky pro celé pole (* a ?) v query lze kombinovat s přesnými filtry manufacturer a partNumber bez rozlišení velikosti písmen. Pro nepoužité artikly nastavte assigned na false. Údaj packBaseUnits uvádí počet kusů nebo milimetrů, massKg deklarovanou hmotnost celého kusu nebo jednoho metru a attachments počet příloh.",
+    'listArticlePartsHelp':
+        "Rozepíše jeden kus artiklu na povinné příslušenství a díly sestavy. Počty zahrnují i vnořené požadavky a jsou seskupené podle ID artiklu a role. Do součtů k nákupu se nepřidávají.",
+    'listFunctionsHelp':
+        "Vypíše elektrické funkce kusu v pořadí definice s ID vývodů a počty zapojovacích a odkazových výskytů na všech listech včetně konceptů. Pro funkce bez výskytu nastavte represented na false. U dlouhého seznamu vývodů zachovejte offset a pro danou funkci předejte nextTerminalOffset jako terminalOffset.",
+    'listOccurrencesHelp':
+        "Vypíše výskyty kusu ve schématech včetně odkazových značek. Jeden výskyt lze vynechat.",
+    'listCrossReferencesHelp':
+        "Vypíše ostatní výskyty kusu včetně konceptů a skrytých odkazů. Hlavní výskyt je první, další následují v pořadí projektu. Hodnota isPreferred označuje přednostní výskyt dané funkce. Pro viditelné texty a obrazy kontaktů použijte list_reference_rows.",
+    'listReferenceRowsHelp':
+        "Přečte viditelné odkazy u přístroje v jazyce dokumentu. Za textovými odkazy následují řádky obrazu kontaktů. Řádky typu mirror obsahují označení vývodů. Nepoužité kontakty nemají deviceId, sheetId ani reference. Přepínací kontakt v kříži má jeden řádek společný pro oba sloupce.",
+    'listMountingLayoutsHelp':
+        "Vypíše každou montážní plochu rozváděče jednou. Uvede ID skříně a desky, okraje a využitelnou hloubku v milimetrech.",
+    'listMountingZonesHelp':
+        "Vypíše nepřístupné obdélníkové zóny na montážní ploše. Souřadnice jsou v mm od levého horního rohu.",
+    'listDrillingHelp':
+        "Vypíše každý fyzický otvor jednou. Polohu středu uvádí v mm od levého dolního rohu při pohledu zepředu. U kruhového otvoru udává widthMm průměr.",
+    'listDuctsHelp':
+        "Vypíše řezy kanálů a zaplnění na montážní ploše. Souřadnice v mm se měří od levého horního rohu přední strany. Kabel se známým vnějším průměrem se počítá jednou, jinak se sčítají průřezy jednotlivých vodičů. Počet chybějících průřezů uvádí unknownCount.",
+    'listCabinetRoutesHelp':
+        "Vypíše montážní trasy vodičů a žil na zadané ploše. Souřadnice každé části jsou v mm od levého horního rohu její plochy. Celková délka zahrnuje jednu rezervu a případnou smyčku ke dveřím.",
+    'listCabinetIssuesHelp':
+        "Vypíše upozornění na zaplnění a chyby tras na montážní ploše. U chyb je uveden připojovací bod na schématu.",
+    'listBusbarsHelp':
+        "Vypíše řezy přípojnic v mm od levého horního rohu. Do součtů za materiál zahrne všechny řezy stejné položky inventáře na všech plochách. Z mechanického umístění nelze odvodit elektrické propojení.",
+    'listMountingDimensionsHelp':
+        "Vypíše naměřené délky a koncové body kót v mm ve skutečné velikosti. Souřadnice se měří od levého horního rohu plochy.",
+    'listCabinetItemsHelp':
+        "Vypíše komponenty a řezy materiálu započtené do bilance rozváděče na všech plochách téže skříně. Chybějící hmotnost nebo vnitřní ztráty přístrojů a přípojnic zůstávají neznámé.",
+    'listDinRailsHelp':
+        "Vypíše řezy lišt DIN v mm. Volná délka nezahrnuje rezervy na koncích ani obsazené úseky profilu. Údaj longestStartMm určuje začátek nejdelšího volného úseku od počátku lišty. Součty za materiál zahrnují všechny řezy stejné položky inventáře.",
+    'listMountingHelp':
+        "Vypíše umístění kusu i mimo viditelné výřezy. Souřadnice středu a rozměry před otočením jsou v milimetrech, otočení ve stupních. Směr přívodu entry zohledňuje i vnější kabely s neurčeným vstupem.",
+    'listTerminalsHelp':
+        "Vypíše fyzické vývody komponenty. U zapojených vývodů vrátí netId pro dotazy list_net_terminals a list_net_wires nad tímto snímkem.",
+    'listWiringPortsHelp':
+        "Vypíše připojovací body značek daného kusu nebo jednoho jeho vývodu. Hodnota wired platí pro jednotlivý bod. Údaj endpoint předejte nástroji get_net.",
+    'listNetTerminalsHelp':
+        "Vypíše fyzické vývody jedné sítě napříč listy. Výchozí vývod lze vynechat pomocí exceptTerminalId.",
+    'listNetWiresHelp':
+        "Vypíše ruční i automatické vodiče sítě s konci, uzly a zdroji vlastností. Místní hodnota má u každého údaje přednost před převzatou. Při nevyřešeném rozporu výsledná hodnota chybí. Vzdálenost od zdroje potenciálu udává počet překonaných pólů. Při rozporu se uvedou oba zdroje bez výsledného názvu. Filtr terminalId omezí výpis na vodiče přímo připojené k vývodu.",
+    'listPhysicalConnectionsHelp':
+        "Vypíše fyzické spoje na listech zahrnutých do analýzy po jednom řádku na vodič. Filtr wireId vybere celou trasu. Filtr terminalId vybere trasy končící na daném kontaktu bez přechodu přes můstek nebo pár konektorů. Řádky seskupte podle firstWireId a seřaďte podle stepIndex od nuly. Uzavřená smyčka nemá vnější konce. Každý řádek obsahuje dostupné vlastnosti vodiče a ID jejich zdrojů.",
+    'listConnectionTargetsHelp':
+        "Sleduje oba konce vodiče přes místní větvení až k prvnímu vývodu přístroje nebo pokračovací značce na každé větvi. Stranu určuje uložený směr vodiče. Použijte wireId z list_net_wires nebo list_physical_connections.",
+    'listContinuationsHelp':
+        "Vypíše pokračovací značky, případně jen pro jednu síť pokračovacích odkazů. Podle fromMarkerId najde nastavené protějšky ve stejném rozsahu. Hodnota wired se týká jen dané značky. Zdrojem jsou pouze připojené značky potenciálu nebo země na listech zahrnutých do analýzy.",
+    'previewWireNumberingHelp':
+        "Ukáže náhled čísel fyzických spojů bez uložení. Vynechané volby zachovají nastavení projektu a pevná čísla. Seznam fixed nahradí všechna pevná čísla. Seznam fields musí obsahovat jeden čítač counter, pro řadu po listech také „sheet“. Položka group je povinná jen pro structure a potentialKind, jinde je zakázaná. Při změně scope se vynechaný seznam fields obnoví podle nové řady. Čísla jsou jedinečná v celém projektu kromě výslovně sdílených pevných čísel v jedné síti. Rozsahy ranges rezervují hodnoty čítače včetně obou mezí. Při porovnání čísel se ignoruje velikost písmen a úvodní nuly. Filtr sheetId omezuje jen výsledek. Listy propojí jen výslovné dvojice bez větvení. Vodič firstWireId patří na list sheetId. U zamčeného vodiče bez čísla se vrací prázdné číslo.",
+    'listSingleLineHelp':
+        "Porovná silové funkce v jednočarovém a vícečarovém znázornění na listech zahrnutých do analýzy. Stav paired znamená, že funkce má obě znázornění. Odkazové značky nepřidávají vodiče. Když se sdružené vodiče překrývají s vícečarovým zapojením, zvolte přednost náhledem set_wiring_priority s hodnotou singleLine, multiLine nebo unset. Hodnota unset vyřadí obě kolidující kresby.",
+    'listLineDifferencesHelp':
+        "Porovná elektrické spoje v obou znázorněních. Po zadání sheetId propojeného přehledu vypíše změny funkcí a spojnic vůči zdrojovému listu i upozornění na přiřazení vývodů. Konce before patří přehledu, after zdroji. Pro náhled obnovy odvozených spojnic zadejte do preview_actions pouze refresh_line_view.",
+    'previewLineViewHelp':
+        "Z jednopólového schématu připraví náhled vícepólového schématu a naopak. Spočítá odkazové značky a čáry kresby bez elektrické funkce. Vypíše vynechané nebo neúplné spoje. Změny neukládá.",
+    'previewDeviceNumberingHelp':
+        "Ukáže náhled změn označení v pořadí výkresu podle struktury a písmen. Kusy s hlavním výskytem jen jako odkaz vyberte výslovně pomocí componentIds. Chráněné a zamčené kusy se vynechají. Volba convertProfile použije uložené výjimky pro třídy. Výchozí hodnota aboveMaximum se řídí nastavením projektu.",
+    'listBlocksHelp':
+        "Vypíše aktuální varianty bloků, ID revizí a parametry s jejich typy. ID revize použijte pro insert_block v preview_actions.",
+    'listBlockInstancesHelp':
+        "Vypíše propojené výskyty bloků a vývody jejich rozhraní. Hodnoty instanceId a sheetId předejte v samostatném náhledu akce update_block, save_block nebo detach_block.",
+    'listSymbolsHelp':
+        "Vypíše značky IEC v pořadí knihovny s počty použití. Filtrujte podle knihovního klíče nebo pomocí usedOnly omezte výpis na vložené značky. V příkazu použijte hodnotu kind.",
+    'listSymbolReplacementsHelp':
+        "Vypíše značky slučitelné se všemi vybranými přístroji na listu. Umístění a trasy vodičů se ověří při provedení změny.",
+    'validateHelp':
+        "Ověří celistvost dokumentu a propojení. Kontrola neposuzuje elektrickou bezpečnost, shodu s normami ani rozvržení tisku.",
+    'describeActionsHelp':
+        "Vrátí schémata akcí asistenta editoru. Samostatnou akci zadejte jako jedinou v dávce. Na montážním listu vloží set_duct nový kanál, s ductId upraví zadaný kanál. Vyberte metráž a zadejte počátek osy v mm. Kanál odebere delete_duct. Rezervu, pant a smyčku nastaví set_cabinet_wiring. U set_cable_cores se pozice počítají od 1 a prázdné wireId uvolní žílu. Nevyplněné hodnoty se nemění. Pro simulaci dávky bez uložení použijte preview_actions.",
+    'previewActionsHelp':
+        "Simuluje jednu nedělitelnou dávku akcí z describe_actions nad snímkem pro čtení. Zadejte jeho baseRevision. Při block_text_conflict je nutné samostatné rozhodnutí v editoru. Bez sheetId se použije první list. Pro práci s výběrem předejte selectedDeviceIds z daného listu. Akce validate se spouští samostatně a nemění revizi. Kroky Zpět a Znovu vyžadují historii editoru. Má-li requiresConfirmation hodnotu true, obsahuje wireNumberReview vazby, možné cíle a volby pro editor. ID jsou předběžná. Limit pro structuredContent v UTF-8 je 256 KiB a pro celou odpověď JSON-RPC včetně textové kopie 1 MiB. Změny se neukládají.",
+    'editorStatusHelp':
+        "Požádá o spárování a ověří potvrzení v editoru. Po připojení vrátí documentId, sessionId, revision a now (čas v milisekundách od začátku unixové epochy).",
+    'proposeActionsHelp':
+        "Předloží uživateli v editoru jednu dávku ke kontrole. Akce refresh_line_view, mark_cable, set_cable_cores a změny vedení v rozváděči zadejte jednotlivě. Změny může použít pouze uživatel. Zadejte jedinečné requestId, čas issuedAt z editor_status.now s platností dvě minuty, aktuální revizi, list a výslovný výběr. Při opakování pošlete stejný požadavek se stejným ID nebo použijte proposal_status.",
+    'proposalStatusHelp':
+        "Ověří výsledek dřívějšího návrhu v tomto dokumentu a relaci.",
     'documentCharacters': "Text obsahuje znak, který nelze vytisknout.",
     'captionCharacters':
         "Popis na listu {sheet} u výskytu {device} obsahuje znak, který nelze vytisknout.",
@@ -3232,6 +3422,16 @@ const _messages = {
     'reportCrossSection': "Cross-section (mm²)",
     'reportColour': "Colour",
     'reportWireClass': "Wire class",
+    'wiringPriorityRequired':
+        "Both diagram types show this connection. Choose a wiring priority in the diagram comparison. The affected conductors are excluded until then.",
+    'wiringPoleMismatch':
+        "Pole counts differ. This connection is excluded from networks and reports.",
+    'reportDiagramLength': "Drawing length [mm]",
+    'reportDiagramTotal':
+        "Total conductor length on the drawing is {length} mm. Measure installation lengths separately.",
+    'reportWiringIncomplete':
+        "Some connections are excluded. Check the pole counts and the wiring priority.",
+    'reportMissingLengths': "Drawing lengths are blank for unverified routes.",
     'reportOrigin': "Origin",
     'reportDrawn': "Drawn",
     'reportAutomatic': "Automatic",
@@ -3374,12 +3574,14 @@ const _messages = {
     'terminalReserveCount': "Enter between 1 and 1000 installed reserves.",
     'terminalLevelInUse':
         "Remove the symbols of the level first. A terminal body must retain at least one level.",
-    'singleLineOnly': "Single-line only",
-    'linePaired': "Both views",
-    'lineMultiOnly': "Multi-line only",
+    'singleLineOnly': "Single-line representation only",
+    'linePaired': "Both representations",
+    'lineMultiOnly': "Multi-line representation only",
     'lineMismatch': "Different symbols or terminals",
-    'lineMissingMulti': "{a} – {b} is missing in the multi-line diagram.",
-    'lineMissingSingle': "{a} – {b} is missing in the single-line diagram.",
+    'lineMissingMulti':
+        "The connection {a} – {b} is missing in the multi-line representation.",
+    'lineMissingSingle':
+        "The connection {a} – {b} is missing in the single-line representation.",
     'linePoleCount':
         "Pole counts differ between {a} ({first}) and {b} ({second}).",
     'lineCreated': "Created sheet {page} · Symbols {symbols} · Lines {lines}",
@@ -3412,11 +3614,11 @@ const _messages = {
     'lineNotAnalysed':
         "Choose a schematic sheet included in electrical analysis.",
     'lineNothing':
-        "No additional power functions to show on the other diagram.",
+        "No additional power functions to show in the other representation.",
     'lineAmbiguous':
         "Skipped {device}. Its terminal mapping is incomplete or ambiguous.",
     'lineIncomplete':
-        "Some poles at {pin} cannot be grouped into a single line.",
+        "The conductors at {pin} cannot all be shown as a single line.",
     'lineRoute': "Cannot draw separate lines between these symbols.",
     'mainFunctionSuffix': " (M)",
     'lockedDrawingLayer':
@@ -3535,9 +3737,9 @@ const _messages = {
     'tooManyTitleBlockItemsIn': "Too many title block items in \"{id}\".",
     'invalidTitleBlockLineIn': "Invalid title block line in \"{id}\".",
     'invalidFrameFieldId':
-        "Invalid or duplicate frame field ID \"{fieldId}\" in \"{templateId}\".",
+        "Invalid or duplicate title block field ID \"{fieldId}\" in \"{templateId}\".",
     'invalidFrameFieldGeometry':
-        "Invalid frame field geometry \"{templateId}/{fieldId}\".",
+        "Invalid title block field geometry \"{templateId}/{fieldId}\".",
     'frameTemplateTextBudgetExceeded': "Frame template text budget exceeded.",
     'unsupportedFrameTemplateFormat': "Unsupported frame template format.",
     'frameDefinitionIsTooLarge': "Frame definition is too large.",
@@ -4023,7 +4225,7 @@ const _messages = {
     'schemaFrameMargins': "frame margins",
     'schemaFrameLine': "frame line",
     'schemaFrameZones': "frame zones",
-    'schemaFrameField': "frame field",
+    'schemaFrameField': "title block field",
     'schemaTitleBlock': "title block",
     'schemaFrameTemplate': "frame template",
     'schemaFrameTemplateEnvelope': "frame template envelope",
@@ -4050,11 +4252,11 @@ const _messages = {
     'schemaBindings': "bindings",
     'schemaTransaction': "transaction",
     'schemaPositions': "positions",
-    'newSchematic': "New schematic",
+    'newSchematic': "New multi-line diagram",
     'newSingleLineSchematic': "New single-line diagram",
     'newCabinetLayout': "New cabinet layout",
     'newForm': "New form",
-    'firstSchematic': "First schematic",
+    'firstSchematic': "First multi-line diagram",
     'newProject': "New project",
     'pdfPageName': "Page {number}",
     'missingSymbolLead': "Missing symbol lead at ({x}, {y}).",
@@ -4191,7 +4393,7 @@ const _messages = {
     'templatePower': "Power circuit",
     'templateControl': "Control circuit",
     'templateFormPortrait': "Form · A4 portrait",
-    'templateDiagramLandscape': "Schematic · A3 landscape",
+    'templateDiagramLandscape': "Multi-line diagram · A3 landscape",
     'invalidSheetDocument':
         "Choose a document up to 16 MiB with a valid file name.",
     'schemaSheetDocument': "attached document",
@@ -4312,8 +4514,114 @@ const _messages = {
         "Check the caption fields, offsets, scale, layer and wrapping width.",
     'captionOutsidePaper':
         "Caption field {field} for {device} on sheet {sheet} extends beyond the paper and will be omitted from the printout. Adjust wrapping, size or position.",
+    'projectInfoHelp':
+        "Identify the read-only snapshot and count stored objects.",
+    'listSheetsHelp':
+        "List sheets in drawing order with dimensions in sheet units, lineSourceId for linked overviews and projection settings for mounting views.",
+    'getSheetHelp':
+        "Read devices, continuation markers, corners, wires and straight lines in that order. Lines on analysed sheets appear in drawing order. Use the line id as graphicId in mark_cable. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Wire fields give local values, effective values and their sources. Coordinates are in sheet units.",
+    'listPortsHelp':
+        "List device, continuation and corner ports, optionally on one sheet. Ports sort by full designation and then endpoint ID, with unnamed corners last. Use a connectable endpoint or designation with get_net.",
+    'getNetHelp':
+        "List all ports on the same electrical net across sheets. Select by endpoint, designation or wireNumber. A designation can match a port, continuation or printed wire number. Use wireNumber for numbers only, optionally with sheetId or series (project ID, sheet ID, structure prefix or potential group). The wireMatch result includes local wireIds. A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. Use sheetId to scope a local port or stripId for a tier number. Ambiguous designations return endpoints in candidates and wire matches in wireCandidates. Sort by full designation, then endpoint ID, with unnamed corners last.",
+    'listFindingsHelp':
+        "List current findings on a structurally valid project. Project-wide findings come first, then sheets in drawing order. Each group sorts by code, stable key IDs and current IDs. When wires compete for the only available route, the later wire in document order gets no_route. Filters combine before paging. Compare the structured key across revisions, preserving duplicates. Location fields may change independently. Use validate for structural errors.",
+    'listTerminalBridgesHelp':
+        "List actual bridge edges in chain order with their two isolated levels. Protective contacts require a manual check.",
+    'listConnectorPinsHelp':
+        "List connector contacts in physical order, including unplaced contacts. A counterpart without a matching pin has no counterpartTerminalId.",
+    'listTerminalStripsHelp':
+        "List physical terminal strips including empty strips. Width sums known body widths only. Contact counts use wiring symbols on analysed sheets.",
+    'listTerminalLevelsHelp':
+        "List isolated levels in strip order. Each componentId represents one physical body, even if its width or article appears on several levels. Contacts count physical wire ends.",
+    'listReportRowsHelp':
+        "Read a wiring, terminal, connection point, potential, label, mounting material, cable or cable core report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.",
     'listPropertiesHelp':
         "Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.",
+    'listComponentsHelp':
+        "Find components by full designation, strip and terminal number, article or BOM row. Set cable to true for type, count, ends, core assignments and shield. Without cores, all positions are free and numbered from 1. Gland holes default to 1. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.",
+    'listBomItemsHelp':
+        "List bill of materials rows in pieces or millimetres. Purchase quantities exclude stock and included items. Order and surplus include whole packs and are omitted for unknown demand. Filter on whether any component is represented. Pass rowKey to list_components.",
+    'listBomPartsHelp':
+        "List project-wide assembly members and required accessories, separate from procurement. knownPieces is an exact decimal integer string. An incomplete row has additional unknown demand.",
+    'listArticlesHelp':
+        "List catalogue articles by part number. Combine query words or whole-field masks (* and ?) with exact case-insensitive manufacturer and partNumber filters. Set assigned to false for unused articles. packBaseUnits counts pieces or millimetres. massKg is the declared mass of a complete piece or one metre. attachments is a count.",
+    'listArticlePartsHelp':
+        "Expand one piece of the article into required accessories and assembly members. Counts include nested requirements, grouped by article ID and role. These are separate from procurement totals.",
+    'listFunctionsHelp':
+        "List the electrical functions of a component in definition order with their terminal IDs and counts of wiring and reference occurrences across all sheets, including drafts. Set represented to false to find functions with no occurrence. To continue a long terminal list, keep offset and pass nextTerminalOffset as terminalOffset for that function.",
+    'listOccurrencesHelp':
+        "List schematic occurrences of a component, including reference symbols. Optionally omit one device.",
+    'listCrossReferencesHelp':
+        "List every other occurrence of this component, including drafts and hidden references. Main first, then the project order. isPreferred identifies the preferred occurrence of its function. For visible text and contact images use list_reference_rows.",
+    'listReferenceRowsHelp':
+        "Read the visible references at a device in document language. Text targets precede contact image rows. Mirror rows include terminal labels. Unused contacts have no deviceId, sheetId or reference. A changeover in a cross has one row shared by both columns.",
+    'listMountingLayoutsHelp':
+        "List physical mounting surfaces once, with enclosure and plate IDs, margins and usable depth in millimetres.",
+    'listMountingZonesHelp':
+        "List the restricted rectangles on a mounting surface in mm, from the top left.",
+    'listDrillingHelp':
+        "List physical openings once, by centre in mm from the lower left of the front face. A round opening has its diameter in widthMm.",
+    'listDuctsHelp':
+        "List duct cuts and fill on a mounting surface. Dimensions are in mm from the front upper left. Fill counts each cable with a known outside diameter once, otherwise individual conductor areas. Unknown areas are excluded and counted in unknownCount.",
+    'listCabinetRoutesHelp':
+        "List physical wire and core routes touching this mounting surface. Each leg uses local mm from the top left. Total length includes the reserve and any door loop once.",
+    'listCabinetIssuesHelp':
+        "List wiring and duct fill warnings for a mounting surface. Routing failures identify the connection point on the source schematic.",
+    'listBusbarsHelp':
+        "List busbar cuts in mm from the top left. Stock totals include all cuts of the same inventory item across all surfaces. Mechanical placement does not imply electrical connectivity.",
+    'listMountingDimensionsHelp':
+        "List measured lengths and dimension endpoints in physical mm from the top left of the surface.",
+    'listCabinetItemsHelp':
+        "List components and cuts contributing to the switchgear assembly totals across all surfaces of the same enclosure. Missing mass or internal losses of devices and busbars remain unknown.",
+    'listDinRailsHelp':
+        "List DIN rail cuts in mm. Free length excludes end reserves and occupied profile spans. longestStartMm is an offset along the rail. Stock totals refer to all cuts of the same inventory item.",
+    'listMountingHelp':
+        "List placements even outside visible views. Centers and unrotated dimensions use millimetres, rotation uses degrees. Entry includes unresolved external cables.",
+    'listTerminalsHelp':
+        "List physical terminals of a component. Wired terminals have a netId for list_net_terminals and list_net_wires in this snapshot.",
+    'listWiringPortsHelp':
+        "List connectable symbol ports for a component or one of its terminals. wired describes the individual port. Pass endpoint to get_net.",
+    'listNetTerminalsHelp':
+        "List physical terminals on a net across sheets. Use exceptTerminalId to omit the starting terminal.",
+    'listNetWiresHelp':
+        "List manual and automatic wires on a net with endpoints, nodes and property sources. Local values override connected values per field. Unresolved conflicts omit the effective value. Potential distance counts pole pairs from the source. Conflicts report two sources and omit the resolved name. terminalId restricts the result to wires directly touching that terminal.",
+    'listPhysicalConnectionsHelp':
+        "List physical connections on analysed sheets, one row per wire. A wireId selects its whole path. A terminalId selects paths ending at that contact, without crossing a bridge or connector pair. Group by firstWireId and order by zero-based stepIndex. A closed ring has no outer endpoints. Each row includes available wire properties and their source IDs.",
+    'listConnectionTargetsHelp':
+        "Follow both sides of a wire through local branches to each first device pin or continuation marker. Side refers to the stored wire direction. Use a wireId from list_net_wires or list_physical_connections.",
+    'listContinuationsHelp':
+        "List continuation markers, optionally for one link. fromMarkerId finds the configured counterparts in the same scope. wired is local to the marker. Only connected potential or earth markers on analysed sheets supply a source.",
+    'previewWireNumberingHelp':
+        "Preview physical wire numbers without saving. Omitted options retain the project settings and fixed numbers. A fixed list replaces all fixed assignments. Fields must include one counter, sheet for sheet scope, and group only and always for structure or potentialKind. Changing scope resets omitted fields. Numbers are unique project-wide except explicit fixed sharing in one net. Ranges reserve inclusive counter values. Case and leading zeroes do not distinguish numbers. A sheetId filters results only. Only explicit pairs without branches join sheets. firstWireId belongs to sheetId. A locked wire without a number returns an empty number.",
+    'listSingleLineHelp':
+        "Compare feeder functions in single-line and multi-line representations on analysed sheets. A paired status means both representations exist. Reference symbols contribute no wires. Where grouped conductors overlap multi-line wiring, preview set_wiring_priority with singleLine, multiLine or unset. Unset excludes both conflicting drawings.",
+    'listLineDifferencesHelp':
+        "Compare electrical connections across the two representations. With a linked overview sheetId, list function and line changes against its source and mapping warnings. The before endpoints refer to the overview, after endpoints to the source. Preview refresh_line_view alone in preview_actions to update derived lines.",
+    'previewLineViewHelp':
+        "Preview a multi-line diagram from a single-line diagram or vice versa. Count reference symbols and non-electrical drawing lines and list skipped or incomplete connections. No changes are saved.",
+    'previewDeviceNumberingHelp':
+        "Preview changed designations in drawing order by structure and letters. Select componentIds explicitly for reference-only mains. Protected and locked components are excluded. convertProfile applies saved class overrides. aboveMaximum defaults to the project preference.",
+    'listBlocksHelp':
+        "List current block variants, revision IDs and typed parameters. Use the revision ID with insert_block in preview_actions.",
+    'listBlockInstancesHelp':
+        "List linked instances and their interface pins. Pass instanceId and sheetId to a single update_block, save_block or detach_block preview.",
+    'listSymbolsHelp':
+        "List IEC symbols in library order with usage counts. Filter by library key or set usedOnly for placed symbols. kind is the command value.",
+    'listSymbolReplacementsHelp':
+        "List compatible symbols for all selected devices on a sheet. Placement and routing checks run when the edit is applied.",
+    'validateHelp':
+        "Check document integrity and connectivity. Electrical safety, compliance and print layout are outside this check.",
+    'describeActionsHelp':
+        "Read the editor assistant’s action schemas. Supply standalone actions alone. On a mounting sheet use set_duct with stock in metres and the axis start in mm. Omit ductId to insert, pass it to replace. Use delete_duct to remove a cut and set_cabinet_wiring to set a door hinge, loop and reserve. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. Use preview_actions to simulate a batch without saving.",
+    'previewActionsHelp':
+        "Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. When requiresConfirmation is true, wireNumberReview lists bindings, possible targets and choices for the editor. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.",
+    'editorStatusHelp':
+        "Request pairing and check editor confirmation. Once connected, read documentId, sessionId, revision and now (Unix milliseconds).",
+    'proposeActionsHelp':
+        "Submit one batch for user review in the editor. Submit refresh_line_view, mark_cable, set_cable_cores and cabinet wiring actions individually. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
+    'proposalStatusHelp':
+        "Check the outcome of an earlier proposal in this document and session.",
     'documentCharacters':
         "The text contains a character that cannot be printed.",
     'captionCharacters':

@@ -60,6 +60,27 @@ void main() {
     }
   });
 
+  test('sheet types and built-in templates use the document terminology', () {
+    for (final (language, single, multi, cabinet) in [
+      ('cs', 'Jednopólové schéma', 'Vícepólové schéma', 'Rozváděč'),
+      ('en', 'Single-line diagram', 'Multi-line diagram', 'Distribution board'),
+    ]) {
+      expect(SheetType.singleLine.title.render(language), single);
+      expect(SheetType.multiLine.title.render(language), multi);
+      final diagram = SheetTemplates.builtins(
+        language,
+      ).singleWhere((t) => t.sheet.type == SheetType.multiLine);
+      expect(diagram.name, startsWith(multi));
+      final board = ProjectTemplates.builtins(
+        language,
+      ).singleWhere((p) => p.name == cabinet);
+      final overview = board.pages.singleWhere(
+        (p) => p.type == SheetType.singleLine,
+      );
+      expect(overview.name, single);
+    }
+  });
+
   test(
     'templates save only referenced dependencies, survive command replay and never nest',
     () {

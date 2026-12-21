@@ -3,10 +3,12 @@
 import 'batched_sort.dart';
 import 'bom.dart';
 import 'link_index.dart';
+import 'line_wiring.dart';
 import 'model.dart';
 import 'physical_connections.dart';
 import 'potentials.dart';
 import 'resolver.dart';
+import 'sheet_routing.dart';
 import 'terminal_strips.dart';
 import 'validation.dart';
 import 'wire_numbering.dart';
@@ -84,6 +86,7 @@ final class RouteProperty<T extends Object> {
 final class WiringConnection {
   WiringConnection._(
     this.target,
+    this._drawing,
     this.order,
     this.netId,
     this.potential,
@@ -102,15 +105,43 @@ final class WiringConnection {
       ]);
 
   final WireNumberTarget target;
+  final WireNumberTarget _drawing;
+  bool get expanded => !identical(target, _drawing);
+  late final double? diagramLengthMm = _length();
+
+  double? _length() {
+    var total = 0.0;
+    for (final part in _drawing.parts) {
+      final routing = SheetRouting(part.sheet);
+      final scale = SheetTransform(part.sheet).mmPerUnit;
+      for (final step in part.path.steps) {
+        final route = routing.route(step.wire);
+        if (route.problem != null ||
+            route.selfOverlap != null ||
+            route.points.isEmpty)
+          return null;
+        for (var i = 1; i < route.points.length; i++) {
+          total += route.points[i].distanceTo(route.points[i - 1]) * scale;
+        }
+      }
+    }
+    return total;
+  }
+
   final int order;
   final WireNumberBinding? binding;
   final String netId;
   final NetPotential? potential;
   final WiringAddress? from, to;
   final List<WireSection> sections;
-  late final String id = sections
-      .map((s) => s.step.wire.id)
-      .reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
+  late final String id =
+      expanded
+          ? Uri.encodeComponent(
+            '${_drawing.firstWireId}\u0000${from!.node.id}\u0000${to!.node.id}',
+          )
+          : sections
+              .map((s) => s.step.wire.id)
+              .reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
   Sheet get sheet => target.sheet;
   bool get drawn => sections.any((s) => !s.step.wire.isAutomatic);
   bool get automatic => sections.any((s) => s.step.wire.isAutomatic);
@@ -275,9 +306,35 @@ final class WiringReports {
   static final _cache = Expando<WiringReports>();
   final EcadProject _project;
   late final _graph = ConnectivityIndex.build(_project);
+  late final _lines = LineWiring(_project);
+  bool get hasGroupedWires => _lines.hasGroups;
+  bool get incompleteWiring => _lines.incomplete;
+
+  Iterable<void> prepareDiagramLengths({Set<String>? skip}) sync* {
+    final prepared = <Sheet>{};
+    for (final row in connections) {
+      if (skip?.contains(row.id) == true) continue;
+      for (final sheet in row.target.sheets) {
+        if (prepared.add(sheet)) yield* SheetRouting(sheet).prepareRoutes();
+      }
+      yield null;
+    }
+  }
+
+  double? get totalDiagramLengthMm {
+    if (_lines.incomplete) return null;
+    var total = 0.0;
+    for (final row in connections) {
+      final length = row.diagramLengthMm;
+      if (length == null) return null;
+      total += length;
+    }
+    return total;
+  }
+
   late final _resolver = ProjectResolver(_project);
   late final _potentials = PotentialIndex(_project);
-  late final _numbering = WireNumbering(_project);
+  late final _numbering = _lines.numbering;
   late final _properties = WirePropertyIndex.forPaths(
     _project,
     (id) => _numbering.targetFor(id)?.firstWireId,
@@ -306,11 +363,17 @@ final class WiringReports {
     );
   }
 
-  WiringConnection _connection(WireNumberTarget target, int order) {
-    final path = target.path;
+  WiringConnection _connection(
+    WireNumberTarget source,
+    PhysicalConnection path,
+    int order,
+  ) {
+    final target =
+        identical(source.path, path) ? source : source.withPath(path);
     final netId = _graph.netId(_graph.portNodes[path.steps.first.from])!;
     return WiringConnection._(
       target,
+      source,
       order,
       netId,
       _potentials.forNet(netId),
@@ -332,6 +395,7 @@ final class WiringReports {
 
   Iterable<void> prepareConnections() sync* {
     if (_connections != null) return;
+    yield* LineWiring.prepare(_project);
     yield* _numbering.prepare();
     yield* ConnectivityIndex.prepare(_project);
     yield* _resolver.prepareAddresses();
@@ -340,10 +404,12 @@ final class WiringReports {
     final rows = <WiringConnection>[];
     final ends = <WiringEnd>[];
     for (final t in _numbering.targets) {
-      final row = _connection(t, rows.length);
-      rows.add(row);
-      ends.addAll(row.ends);
-      yield null;
+      for (final path in _lines.paths(t.path)) {
+        final row = _connection(t, path, rows.length);
+        rows.add(row);
+        ends.addAll(row.ends);
+        yield null;
+      }
     }
     _connections ??= List.unmodifiable(rows);
     _ends ??= List.unmodifiable(ends);

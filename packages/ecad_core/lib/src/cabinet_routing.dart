@@ -95,7 +95,7 @@ final class DuctFill {
     'areaMm2': item.areaMm2,
     'usedMm2': usedMm2,
     'count': count,
-    'unknown': unknown,
+    'unknownCount': unknown,
     'percent': percent,
     'full': full,
   };

@@ -249,9 +249,9 @@ void main() {
     test('new projects and later edits survive immediate restart', () async {
       final first = EditorController();
       await first.initialize();
-      first.renameProject('Rozvaděč A');
+      first.renameProject('Rozváděč A');
       final second = await restart(first);
-      expect(second.project.name, 'Rozvaděč A');
+      expect(second.project.name, 'Rozváděč A');
       expect(second.dirty, isFalse);
       expect(second.fileName, isNull);
       second.renameProject('Změna po obnovení');
