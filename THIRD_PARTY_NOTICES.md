@@ -20,8 +20,8 @@ are recorded in `pubspec.lock`, `packages/ecad_core/pubspec.lock` and
 | `unorm_dart` | MIT, Yasuhiro Shimizu. Unicode normalization for schematic labels |
 | `image` | MIT, Brendan Duncan and contributors; PNG validation in the core and normalization for PDF export |
 | Noto Sans Regular and SemiBold | SIL Open Font License 1.1, The Noto Project Authors; complete notice in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt) |
-| EcadSymbols and EcadSigns | Subsets of [Noto Sans Symbols (v2.003) and Noto Sans Symbols 2 (v2.008)](https://github.com/notofonts/symbols), Copyright 2022 The Noto Project Authors, [SIL Open Font License 1.1](assets/fonts/LICENSE.txt) |
-| EcadMath | Subset of [Noto Sans Math (v3.000)](https://github.com/notofonts/math), Copyright 2022 Google LLC. All Rights Reserved. [SIL Open Font License 1.1](assets/fonts/LICENSE.txt) |
+| EcadSymbols and EcadSigns | Subsets of [Noto Sans Symbols 2.003](https://github.com/notofonts/symbols/blob/NotoSansSymbols-v2.003/OFL.txt) and [Noto Sans Symbols 2 version 2.008](https://github.com/notofonts/symbols/blob/NotoSansSymbols2-v2.008/OFL.txt), Copyright 2022 The Noto Project Authors, [SIL Open Font License 1.1](assets/fonts/LICENSE.txt) |
+| EcadMath | Subset of [Noto Sans Math 3.000](https://github.com/notofonts/math/blob/NotoSansMath-v3.000/OFL.txt), Copyright 2022 The Noto Project Authors (https://github.com/notofonts/math). Copyright 2022 Google LLC. All Rights Reserved. [SIL Open Font License 1.1](assets/fonts/LICENSE.txt) |
 | Optional standalone PDF converter: PyMuPDF / MuPDF | GNU AGPL-3.0 or a commercial license from Artifex; pinned separately in `scripts/import_pdf_requirements.txt`. Not linked into the Flutter app. See [PyMuPDF licensing](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright). |
 
 Noto Sans Regular and SemiBold are unmodified. The three fallback fonts
