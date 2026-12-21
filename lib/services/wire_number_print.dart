@@ -26,7 +26,7 @@ Future<List<ReadabilityIssue>> prepareWireNumberIssues(
           continue;
         }
         yield* SchematicLayout.prepare(
-          page._resolver,
+          ProjectResolver(project),
           page.sheet,
           printing: true,
         );
@@ -61,8 +61,7 @@ _NumberPrint _printWireNumbers(
     issues: <ReadabilityIssue>[],
   );
   final sheet = drawing._sheet;
-  if (drawing._resolver.project.wireNumbers?.visible != true ||
-      !sheet.type.electrical) {
+  if (drawing.printed.wireNumbers.isEmpty || !sheet.type.electrical) {
     return empty;
   }
   final layout = drawing.layout;
@@ -77,7 +76,7 @@ _NumberPrint _printWireNumbers(
     final start = Offset(line.bounds.left, line.baseline);
     final run = ink.run(line.text, line.bold, line.size);
     candidates[entry.key] = [
-      for (final box in run.boxes) ink.watch(box.shift(start)),
+      for (final box in run.glyphBoxes) ink.watch(box.toRect().shift(start)),
     ];
   }
   ink.draw(drawing, frame);
@@ -144,7 +143,7 @@ class _NumberInk {
   final SheetTransform transform;
   final ExportOptions options;
   final _glyphs = SpatialIndex<_NumberGlyph>(cellSize: 32);
-  final _runs = <(String, bool, double), PrintRun>{};
+  final _runs = <(String, bool, double), PrintedRun>{};
   double width(double value) =>
       math.max(value, options.minimumWidthMm / transform.mmPerUnit);
   static Offset _at(Vec2 point) => Offset(point.x, point.y);
@@ -155,15 +154,11 @@ class _NumberInk {
     return glyph;
   }
 
-  PrintRun run(String text, bool bold, double size) =>
-      _runs.putIfAbsent((text, bold, size), () {
-        if (ExportFonts.loaded != null) return PrintRun(text, bold, size);
-        final metrics = measureGraphicText(text, bold, size);
-        return PrintRun.fallback(
-          metrics.width,
-          Rect.fromLTWH(0, -metrics.ascent, metrics.width, metrics.lineHeight),
-        );
-      });
+  PrintedRun run(String text, bool bold, double size) => _runs.putIfAbsent((
+    text,
+    bold,
+    size,
+  ), () => PrintedRun(printSource(text), size, bold));
 
   void paint(Path path, {bool erase = false}) {
     for (final g in _glyphs.query(path.getBounds())) {
@@ -232,7 +227,7 @@ class _NumberInk {
     final ratio =
         length == null || metrics.width == 0 ? 1.0 : length / metrics.width;
     final start = centered ? x - metrics.width / 2 : x;
-    for (final box in metrics.boxes) {
+    for (final box in metrics.glyphBoxes) {
       final r = Rect.fromLTRB(
         start + box.left * ratio,
         baseline + box.top,
@@ -394,7 +389,7 @@ class _NumberInk {
         layout.captionLines[id]!.forEach(line);
     }
     for (final p in layout.ports[id]!) {
-      for (final (i, text) in p.text.split('\n').indexed) {
+      for (final (i, text) in p.text.split(drawingLineBreak).indexed) {
         _text(text, p.bounds.left, p.baselines[i], 9);
       }
     }
@@ -443,9 +438,7 @@ class _NumberInk {
             final stroke = visual.printedStroke();
             if (stroke != null &&
                 _glyphs.query(stroke.searchBounds).isNotEmpty) {
-              for (final piece in stroke.strokeOutlines()) {
-                paint(piece, erase: white);
-              }
+              stroke.paintStroke((piece) => paint(piece, erase: white));
             }
             if (!identical(visual, stroke)) stroke?.dispose();
             visual.dispose();
@@ -453,20 +446,20 @@ class _NumberInk {
         }
       case DrawingKind.text:
         final layout = item.text;
-        for (final row in layout.rows) {
+        final place = _place(
+          _at(g.position),
+          g.rotation,
+          layout.scale.dx,
+          layout.scale.dy,
+        );
+        for (final (:cluster, :origin) in layout.clusters) {
           _text(
-            row.text,
-            row.left,
-            row.baseline,
+            cluster.text,
+            origin.dx,
+            origin.dy,
             g.fontSize,
             bold: g.bold,
-            length: row.width,
-            place: _place(
-              _at(g.position),
-              g.rotation,
-              layout.scaleX,
-              layout.scaleY,
-            ),
+            place: place,
           );
         }
       case DrawingKind.image:

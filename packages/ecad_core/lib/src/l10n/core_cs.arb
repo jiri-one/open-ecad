@@ -67,6 +67,122 @@
   "reportCable": "Kabel",
   "reportCableType": "Typ kabelu",
   "reportCores": "Počet žil",
+  "wiringReport": "Zapojení",
+  "wiringReportHint": "Jeden řádek na fyzický vodič. Přes listy pokračují jen výslovné páry značek bez odbočení.",
+  "terminalsReport": "Svorky",
+  "terminalsReportHint": "Pořadí odpovídá svorkovnici. Každé patro má vlastní řádek. Piny konektorů jsou uvedené za svorkami.",
+  "connectionPointsReport": "Připojovací místa",
+  "connectionPointsReportHint": "Přímé cíle vodičů na zapojovacích značkách včetně volných připojovacích míst.",
+  "potentialsReport": "Potenciály",
+  "potentialsReportHint": "Každá elektrická síť má vlastní řádek. Shodné názvy potenciálů sítě neslučují.",
+  "labelsReport": "Štítky",
+  "labelsReportHint": "Texty pro tisk štítků. Počet řádků neurčuje objednávané množství.",
+  "mountingMaterialsReport": "Montážní materiál",
+  "mountingMaterialsReportHint": "Zadaný materiál a samostatný rozpis dílů osazených sestav se mohou překrývat. Množství nesčítejte.",
+  "printedDesignationConflict": "Více položek má při tisku stejné označení „{name}“. Tato položka se tiskne jako „{printed}“.",
+  "pdfMissingGlyph": "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) není v přibalených písmech. Na plátně, v PDF a SVG se zobrazí �.",
+  "@pdfMissingGlyph": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "character": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "compositePrintGlyph": "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) se skládá z více glyfů. Poloha znamének může být přibližná.",
+  "@compositePrintGlyph": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "character": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "ignoredPrintControl": "List {sheet}, objekt {objectId} — řídicí znak {codePoint} se při zobrazení a tisku vynechá. Pořadí nebo tvar znaků se může lišit od zadaného textu.",
+  "@ignoredPrintControl": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidPrintCharacter": "List {sheet}, objekt {objectId} — znak {codePoint} se při zobrazení a tisku nahradí znakem �.",
+  "@invalidPrintCharacter": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "orphanPrintMark": "List {sheet}, objekt {objectId} — znaménko {codePoint} bez základního znaku se při zobrazení a tisku nahradí znakem �.",
+  "@orphanPrintMark": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "reportColumnIsTooNarrow": "Sloupec výkazu je příliš úzký.",
+  "componentList": "Seznam komponent",
+  "theUsableFrameAreaIsTooSmall": "Využitelná plocha rámečku je pro výkaz příliš malá.",
+  "noItems": "Žádné položky.",
+  "rowContinued": "Řádek {index} - pokračování",
+  "rowContinuesOnTheNextPage": "Řádek {index} pokračuje na další straně",
+  "purchaseReport": "Nákupní seznam",
+  "partsBreakdown": "Díly sestav a příslušenství",
+  "purchasePackHint": "Zobrazeny jsou jen položky k nákupu. Počet celých balení vychází ze součtu za artikl.",
+  "noTargetLabel": "bez cíle",
+  "seePrefix": "viz ",
+  "surfaceMm": "Plocha {width} × {height} mm",
+  "lockedSheetPrint": "Změna by ovlivnila tisk zamčených listů ({sheets}). Nejdřív je odemkněte.",
+  "printReference": "Odkaz",
+  "reportBreakdownHint": "Rozpis vychází ze složení zapsaných artiklů. Do nákupního seznamu žádné položky nepřidává.",
+  "reportSummary": "Neúplné artikly: {incomplete} · Bez artiklu: {withoutArticle} · Neurčená množství: {unknown}",
+  "schemaReferenceSettings": "Nastavení křížových odkazů",
+  "duplicatePreferredOccurrence": "Funkce může mít jen jeden přednostní výskyt.",
+  "mcpUnavailable": "Editor je odpojený nebo vypršela platnost párovacího kódu.",
+  "mcpConfirm": "Nejprve potvrďte připojení v editoru.",
+  "mcpWrongSession": "Požadavek patří jinému dokumentu nebo jiné relaci.",
+  "mcpBusy": "Editor pracuje nebo čeká na jiný návrh. Zkuste to později.",
+  "mcpExpired": "Platnost návrhu vypršela. Použijte nové ID požadavku a aktuální čas.",
+  "mcpDuplicate": "Toto ID požadavku již patří jinému návrhu.",
+  "mcpMissing": "V této relaci není návrh s tímto ID.",
+  "mcpLimit": "Příliš mnoho požadavků. Počkejte minutu nebo začněte novou relaci.",
+  "mcpEditOnly": "Návrh musí obsahovat pouze akce úprav.",
   "linkSupplyConflict": "Nelze spojit {nameA} ({roleA} {linkA}, značka {markerA}) a {nameB} ({roleB} {linkB}, značka {markerB}).",
   "linkProtectiveSource": "ochranný zdroj",
   "linkOrdinarySource": "zdroj",
@@ -102,6 +218,25 @@
   "lineMissingSingle": "V jednopólovém schématu chybí spojení {a} – {b}.",
   "linePoleCount": "Počty pólů se liší mezi {a} ({first}) a {b} ({second}).",
   "lineCreated": "Vytvořen list {page} · Značky {symbols} · Čáry {lines}",
+  "schemaLineEnds": "konce spojnice",
+  "invalidLineEnds": "Zkontrolujte konce odvozené spojnice.",
+  "lineUnlinked": "Tento přehled nemá vazbu na zdrojový list.",
+  "lineInvalidSource": "Neplatná vazba na zdrojový list {id}. List byl odstraněn nebo má jiný typ.",
+  "lineUnchanged": "Žádná spojnice nevyžaduje obnovu.",
+  "lineRefreshed": "Obnoveny spojnice na listu {page} · Změny {count}",
+  "lineFunctionAdded": "Přidaná funkce · {name}",
+  "lineFunctionRemoved": "Odebraná funkce · {name}",
+  "lineFunctionChanged": "Změněná značka nebo přiřazení svorek · {name}",
+  "lineDeletedSymbol": "Odstraněná značka ({id})",
+  "lineConnectorAdded": "Přidaná spojnice · {first} – {second}",
+  "lineConnectorRemoved": "Odebraná spojnice · {first} – {second}",
+  "lineConflict": "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Přepojení na {newFirst} – {newSecond} vyřešte ručně.",
+  "lineRetained": "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Zkontrolujte její konce ručně.",
+  "lineSeparateNets": "Spojnice {first} – {second} v přehledu propojuje svorky, které jsou ve zdroji oddělené.",
+  "lineConnectorChanged": "Změněná spojnice · {first} – {second} → {newFirst} – {newSecond}",
+  "linePathChanged": "Změněná trasa spojnice · {first} – {second}",
+  "lineNeedsSymbol": "Přidaná spojnice · {first} – {second} · Nejprve vložte nebo opravte značku.",
+  "lineRefreshAlone": "Obnovu spojnic zadejte jako samostatnou akci.",
   "lineStale": "Projekt se změnil. Otevřete náhled znovu.",
   "lineNotAnalysed": "Vyberte list schématu zahrnutý do elektrické analýzy.",
   "lineNothing": "Pro druhé zobrazení nezbývá žádná další silová funkce.",
@@ -313,7 +448,6 @@
   "projectExceedsDomainCollectionLimits": "Projekt překračuje povolený počet položek.",
   "terminalStripReferenceIsInvalid": "Neplatný odkaz na svorkovnici.",
   "terminalStripDesignationIsRepeated": "Označení svorkovnice „{designation}“ se opakuje.",
-  "printedDesignationConflict": "Více položek má při tisku stejné označení „{name}“. Tato položka se tiskne jako „{printed}“.",
   "componentDesignationIsRepeated": "Označení komponenty „{designation}“ se opakuje.",
   "includedSupplyReferencesFormACycle": "Odkazy na součást dodávky tvoří kruh.",
   "continuationRequiresABoundedLabel": "Vyplňte název pokračování v povolené délce.",
@@ -434,12 +568,15 @@
   "sheets": "Listy",
   "components": "Komponenty",
   "description": "Popis",
-  "cliUsage": "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+  "cliUsage": "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
   "info": "Informace",
   "warning": "Varování",
   "error": "Chyba",
   "invalidJson": "Neplatný vstup JSON.",
   "fileError": "Operace se souborem selhala.",
+  "cliFileConflict": "Soubor se od načtení změnil nebo už není dostupný. Načtěte projekt znovu.",
+  "fileLockUnavailable": "Soubor projektu nelze zamknout. Uložte kopii na jiné místo.",
+  "fileLockTimeout": "Časový limit pro získání zámku souboru vypršel. Zkuste projekt uložit znovu.",
   "pasteWiringConflict": "Vložení na toto místo by změnilo zapojení. Zvolte volné místo.",
   "blockWiringChanged": "Změnilo by se vnitřní zapojení bloku. Zvolte jinou orientaci nebo polohu.",
   "continuationPairTooLarge": "Ve stejné síti mohou do jedné dvojice patřit nejvýše dvě značky pokračování.",
@@ -720,15 +857,6 @@
   "invalidCableTarget": "Konec kabelu musí odkazovat na instalovaný přístroj. Zkontrolujte položku „{id}“.",
   "invalidCableGland": "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“.",
   "pc": "ks",
-  "mcpUnavailable": "Editor je odpojený nebo vypršela platnost párovacího kódu.",
-  "mcpConfirm": "Nejprve potvrďte připojení v editoru.",
-  "mcpWrongSession": "Požadavek patří jinému dokumentu nebo jiné relaci.",
-  "mcpBusy": "Editor pracuje nebo čeká na jiný návrh. Zkuste to později.",
-  "mcpExpired": "Platnost návrhu vypršela. Použijte nové ID požadavku a aktuální čas.",
-  "mcpDuplicate": "Toto ID požadavku již patří jinému návrhu.",
-  "mcpMissing": "V této relaci není návrh s tímto ID.",
-  "mcpLimit": "Příliš mnoho požadavků. Počkejte minutu nebo začněte novou relaci.",
-  "mcpEditOnly": "Návrh musí obsahovat pouze akce úprav.",
   "schemaDesignationProfile": "profil označování",
   "invalidDesignationProfile": "Použijte podporovanou verzi návrhu profilu a pro každou třídu jedno až šestnáct písmen A–Z.",
   "sharedFunctionTerminal": "Funkce {first} a {second} sdílejí svorku {terminalId}.",
@@ -738,27 +866,5 @@
   "componentEditInvalid": "Vyberte platný kus a potvrďte tuto operaci samostatně.",
   "componentRemovalBlocked": "Před smazáním kusu vyřešte vazby na další kusy, kabely, montážní plochy, můstky a konektory.",
   "functionTransferInvalid": "Vyberte jiný kus a každé zdrojové svorce přiřaďte jinou existující svorku. Zkontrolujte hlavní výskyt a patra svorek.",
-  "functionTransferConnected": "Před přenosem funkce odpojte zdrojové i cílové svorky.",
-  "schemaLineEnds": "konce spojnice",
-  "invalidLineEnds": "Zkontrolujte konce odvozené spojnice.",
-  "lineUnlinked": "Tento přehled nemá vazbu na zdrojový list.",
-  "lineInvalidSource": "Neplatná vazba na zdrojový list {id}. List byl odstraněn nebo má jiný typ.",
-  "lineUnchanged": "Žádná spojnice nevyžaduje obnovu.",
-  "lineRefreshed": "Obnoveny spojnice na listu {page} · Změny {count}",
-  "lineFunctionAdded": "Přidaná funkce · {name}",
-  "lineFunctionRemoved": "Odebraná funkce · {name}",
-  "lineFunctionChanged": "Změněná značka nebo přiřazení svorek · {name}",
-  "lineDeletedSymbol": "Odstraněná značka ({id})",
-  "lineConnectorAdded": "Přidaná spojnice · {first} – {second}",
-  "lineConnectorRemoved": "Odebraná spojnice · {first} – {second}",
-  "lineConflict": "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Přepojení na {newFirst} – {newSecond} vyřešte ručně.",
-  "lineRetained": "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Zkontrolujte její konce ručně.",
-  "lineSeparateNets": "Spojnice {first} – {second} v přehledu propojuje svorky, které jsou ve zdroji oddělené.",
-  "lineConnectorChanged": "Změněná spojnice · {first} – {second} → {newFirst} – {newSecond}",
-  "linePathChanged": "Změněná trasa spojnice · {first} – {second}",
-  "lineNeedsSymbol": "Přidaná spojnice · {first} – {second} · Nejprve vložte nebo opravte značku.",
-  "lineRefreshAlone": "Obnovu spojnic zadejte jako samostatnou akci.",
-  "cliFileConflict": "Soubor se od načtení změnil nebo už není dostupný. Načtěte projekt znovu.",
-  "fileLockUnavailable": "Soubor projektu nelze zamknout. Uložte kopii na jiné místo.",
-  "fileLockTimeout": "Časový limit pro získání zámku souboru vypršel. Zkuste projekt uložit znovu."
+  "functionTransferConnected": "Před přenosem funkce odpojte zdrojové i cílové svorky."
 }

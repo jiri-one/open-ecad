@@ -256,7 +256,7 @@ class _ReportViewState extends State<ReportView> {
     _links =
         reportComponentLinks(layout, page)
             .where(
-              (link) => app.resolver.canNavigateToComponent(link.componentId),
+              (link) => layout.printed.navigation(link.componentId).isNotEmpty,
             )
             .toList();
     if (!_canNavigate) _clearHover();

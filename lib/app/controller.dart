@@ -1939,7 +1939,7 @@ class EditorController extends ChangeNotifier {
       _pasteCurrent = current;
       _pastePreview = placement;
       if (inPlace || firstOnAnotherSheet) {
-        if (fitsDrawingArea(project, sheet, placement.preview, Vec2.zero)) {
+        if (placement.previewAt(placement.anchor).fitsDrawingArea) {
           if (placeClipboard(placement.anchor)) return;
           if (inPlace || !current()) {
             cancelClipboardPreview(notify: true);

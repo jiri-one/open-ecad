@@ -67,6 +67,13 @@ void main() {
           EcadProject.fromJson(
             jsonDecode(jsonEncode(saved)),
           ).sheetTemplates.single;
+      expect(doc.insertSheetTemplate(template), isFalse);
+      expect(doc.project, same(saved));
+      expect(
+        doc.status,
+        contains(Msg.lockedSheetPrint(source.number).render()),
+      );
+      doc.toggleSheetLock(source.id);
       step(() => doc.insertSheetTemplate(template), l10n.sheetTemplateInserted);
       final copy = doc.project.pages[1];
       final part = copy.devices.single;

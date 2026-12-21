@@ -617,14 +617,14 @@ class SectionTree {
   }
 }
 
-bool _sameScope(Sheet page, Sheet template) =>
+bool samePageScope(Sheet page, Sheet template) =>
     page.sectionId == template.sectionId && _sameDocument(page, template);
 
 Sheet lastInSheetFamily(EcadProject project, Sheet template) {
   final tree = SectionTree(project.sections, project.pageSeparator);
   final parent = tree.familyNumber(template);
   return project.pages.lastWhere(
-    (p) => _sameScope(p, template) && tree.familyNumber(p) == parent,
+    (p) => samePageScope(p, template) && tree.familyNumber(p) == parent,
   );
 }
 
@@ -638,7 +638,7 @@ String _letters(int index) {
   return value;
 }
 
-String numberOnUnlock(EcadProject project, Sheet page, {SectionTree? tree}) {
+String numberForTemplate(EcadProject project, Sheet page, {SectionTree? tree}) {
   if (page.sectionId.isEmpty) return page.number;
   tree ??= SectionTree(project.sections, project.pageSeparator);
   final prefix = tree.prefix(page.sectionId);
@@ -706,7 +706,7 @@ String nextPageNumber(
   var width = subpage || section.isNotEmpty ? 1 : 2;
   var letters = subpage && project.sections.isNotEmpty;
   for (final page in project.pages) {
-    if (!_sameScope(page, template) || !page.number.startsWith(prefix))
+    if (!samePageScope(page, template) || !page.number.startsWith(prefix))
       continue;
     final suffix = page.number.substring(prefix.length);
     final digits = numeric.stringMatch(suffix);

@@ -188,9 +188,9 @@ class DrawingGeometry {
   DrawingGeometry map(Vec2 Function(Vec2) f) =>
       copyWith(points: points.map(f).toList());
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({JsonRecords records = encodeRecords}) => {
     'shape': shape.name,
-    'points': points.map((p) => p.toJson()).toList(),
+    'points': records(points, (p) => p.toJson()),
     if (clockwise) 'clockwise': true,
     if (startArrow != DrawingArrow.none) 'startArrow': startArrow.name,
     if (endArrow != DrawingArrow.none) 'endArrow': endArrow.name,

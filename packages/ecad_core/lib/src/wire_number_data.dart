@@ -290,8 +290,8 @@ final class WireNumberBook {
       other != null &&
       nextId == other.nextId &&
       visible == other.visible &&
-      _sameJson(series.toJson(), other.series.toJson()) &&
-      _sameJson(pendingReservations, other.pendingReservations) &&
+      sameJson(series.toJson(), other.series.toJson()) &&
+      sameJson(pendingReservations, other.pendingReservations) &&
       _sameItems(pendingMoves, other.pendingMoves, (m) => m.toJson()) &&
       _sameItems(bindings, other.bindings, (b) => b.toJson());
   WireNumberBook copyWith({bool? visible, List<WireNumberBinding>? bindings}) =>

@@ -30,18 +30,121 @@
   "wireNumberMerge": "Které číslo má zůstat po spojení?",
   "exportReportCsv": "Exportovat aktuální výkaz do CSV…",
   "preparingCsv": "Připravuji CSV…",
-  "wiringReport": "Zapojení",
-  "terminalsReport": "Svorky",
-  "connectionPointsReport": "Připojovací místa",
-  "potentialsReport": "Potenciály",
-  "labelsReport": "Štítky",
-  "mountingMaterialsReport": "Montážní materiál",
-  "wiringReportHint": "Jeden řádek na fyzický vodič. Přes listy pokračují jen výslovné páry značek bez odbočení.",
-  "terminalsReportHint": "Pořadí odpovídá svorkovnici. Každé patro má vlastní řádek. Piny konektorů jsou uvedené za svorkami.",
-  "connectionPointsReportHint": "Přímé cíle vodičů na zapojovacích značkách včetně volných připojovacích míst.",
-  "potentialsReportHint": "Každá elektrická síť má vlastní řádek. Shodné názvy potenciálů sítě neslučují.",
-  "labelsReportHint": "Texty pro tisk štítků. Počet řádků neurčuje objednávané množství.",
-  "mountingMaterialsReportHint": "Zadaný materiál a samostatný rozpis dílů osazených sestav se mohou překrývat. Množství nesčítejte.",
+  "referenceSettings": "Křížové odkazy a obraz kontaktů",
+  "referenceOrder": "Řazení za hlavním výskytem",
+  "referenceOrderDrawing": "Podle listu a polohy",
+  "referenceOrderDefinition": "Podle pořadí funkcí v definici",
+  "referenceOrderNumber": "Podle čísla první svorky",
+  "referenceFirstOnly": "Jen první výskyt každé funkce pro každý druh zobrazení",
+  "referenceIncludeDrafts": "Zahrnout cíle na listech konceptů",
+  "showTextReferences": "Zobrazovat textové odkazy",
+  "automaticContactImages": "Automaticky zobrazovat obraz kontaktů u cívek a nadproudových relé",
+  "imageAtComponent": "Automatický obraz kontaktů u tohoto přístroje",
+  "customContactImage": "Vlastní nastavení automatického obrazu kontaktů",
+  "referenceComponent": "Textové odkazy u tohoto přístroje",
+  "referenceFunction": "Textové odkazy u této funkce",
+  "referenceOccurrence": "Textové odkazy u tohoto výskytu",
+  "referenceInherited": "Dědit ({value})",
+  "preferredOccurrence": "Přednostní výskyt této funkce",
+  "automaticOccurrence": "Automatický výběr",
+  "preferredMainHint": "Změnou přednostního výskytu se přesune i hlavní cíl odkazů na tento přístroj.",
+  "applyBeforeReferenceSettings": "Před nastavením odkazů použijte změny vlastností.",
+  "referenceSettingsChanged": "Křížové odkazy a obraz kontaktů byly upraveny",
+  "mcpTitle": "Externí asistent přes MCP",
+  "mcpDocument": "Dokument {name} · {id}",
+  "@mcpDocument": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDesktop": "Živé připojení MCP je dostupné v desktopovém editoru pro Linux a Windows.",
+  "mcpAccess": "Spárovaný klient smí číst tento dokument včetně neuložených úprav a předkládat návrhy. O každé změně rozhodujete zvlášť.",
+  "mcpPair": "Vytvořit párovací kód",
+  "mcpWindowsCommand": "Ve složce s rozbaleným editorem spusťte samostatný server příkazem .\\open_ecad_cli.exe mcp",
+  "mcpSourceCommand": "V adresáři packages/ecad_core spusťte jednou dart pub get. Server spustíte příkazem dart bin/open_ecad.dart mcp",
+  "mcpCode": "Při spuštění předejte serveru kód v proměnné prostředí OPEN_ECAD_PAIR_CODE. Kód můžete použít jednou během dvou minut. Nevkládejte ho do zadání ani do konfiguračních souborů.",
+  "mcpConnect": "Povolit tohoto klienta",
+  "mcpClient": "Jméno klienta uvedené žadatelem • {client} · PID {pid}",
+  "@mcpClient": {
+    "placeholders": {
+      "client": {
+        "type": "String"
+      },
+      "pid": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpWait": "Připojeno. Můžete zavřít dialog a pokračovat v kreslení.",
+  "mcpDisconnect": "Odpojit a zrušit spárování",
+  "mcpUnavailable": "Soukromý místní kanál se nepodařilo otevřít.",
+  "mcpReview": "Prohlédnout návrh MCP",
+  "mcpReviewFirst": "Nejprve posuďte nebo zamítněte čekající návrh MCP.",
+  "mcpReject": "Zamítnout návrh",
+  "mcpEdit": "Použít návrh MCP",
+  "mcpStale": "Tento návrh už není k dispozici.",
+  "mcpRevision": "List {sheet} · revize {revision} · požadavek {request}",
+  "@mcpRevision": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "revision": {
+        "type": "int"
+      },
+      "request": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpTotals": "Dotčeno objektů {count} · smazání {deleted} · změn spojů {wires}",
+  "@mcpTotals": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "deleted": {
+        "type": "int"
+      },
+      "wires": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpFindings": "Nové závady {added} · vyřešené {resolved} · beze změny {same}",
+  "@mcpFindings": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "resolved": {
+        "type": "int"
+      },
+      "same": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpUncompared": "Závady nelze porovnat.",
+  "mcpNew": "Nová závada",
+  "mcpResolved": "Vyřešená závada",
+  "mcpCreated": "Vytvořit",
+  "mcpUpdated": "Změnit",
+  "mcpDeleted": "Smazat",
+  "mcpStrip": "Svorkovnice",
+  "mcpLink": "Spoj pokračování",
+  "mcpFunction": "Funkce",
+  "mcpDevice": "Značka",
+  "mcpMarker": "Značka pokračování",
+  "mcpAutomatic": "Automatický vodič",
+  "mcpBefore": "Před úpravou",
+  "mcpAfter": "Po úpravě",
+  "mcpBusy": "Pro posouzení změny dokončete probíhající operaci.",
   "electricalLinksTitle": "Můstky a konektory",
   "terminalBridges": "Můstky svorek",
   "connectorPairs": "Konektory",
@@ -673,7 +776,6 @@
   "aShortcutCanOnlyBelongToOne": "Jedna zkratka nesmí patřit více příkazům.",
   "couldNotSaveKeyboardShortcuts": "Klávesové zkratky se nepodařilo uložit.",
   "surface00Mm": "Plocha 0 × 0 mm",
-  "surfaceMm": "Plocha {width} × {height} mm",
   "inferredSheetTypes": "Typ listu je odhadnutý z názvu stránky v záložkách PDF u {classified} z {total, plural, one{1 listu} other{{total} listů}}. Ostatní mají výchozí typ {value}. Typ lze změnit ve vlastnostech listu.",
   "labelImport": "Import · {value}",
   "currentProject": "Aktuální projekt · {value}",
@@ -714,15 +816,7 @@
   "couldNotDeleteProject": "Projekt se nepodařilo odstranit.",
   "ollamaAddressMustBeAnHttpS": "Adresa Ollama musí být HTTP(S) URL bez hesla, dotazu a fragmentu.",
   "enterAValidOllamaModelName": "Vyplňte platný název modelu Ollama.",
-  "incompleteArticlesNoArticleUnspecifiedQuantities": "Neúplné artikly: {incomplete} · Bez artiklu: {withoutArticle} · Neurčená množství: {unknown}",
-  "reportColumnIsTooNarrow": "Sloupec výkazu je příliš úzký.",
-  "componentList": "Seznam komponent",
   "theUsableFrameAreaIsTooSmall": "Využitelná plocha rámečku je pro výkaz příliš malá.",
-  "noItems": "Žádné položky.",
-  "rowContinued": "Řádek {index} - pokračování",
-  "rowContinuesOnTheNextPage": "Řádek {index} pokračuje na další straně",
-  "noTargetLabel": "bez cíle",
-  "reference": "Odkaz",
   "alsoSelectTheParentComponentThatIncludes": "Vyberte také nadřazený kus zahrnuté komponenty.",
   "selectionExceedsThe2MibClipboardLimit": "Výběr překračuje limit schránky 2 MiB.",
   "clipboardDoesNotContainASupportedOpen": "Schránka neobsahuje podporovaný výběr Open ECAD (verze 1).",
@@ -1427,7 +1521,6 @@
   "spareUsage": "rezerva",
   "installedUsage": "instalace",
   "gridSpacing": "10 jednotek",
-  "seePrefix": "viz ",
   "templateCopy": "{template} – kopie",
   "articleCopy": "{value} — kopie",
   "orderKeyHint": "naprZakazka",
@@ -1713,9 +1806,7 @@
   "articleUnitPrice": "Cena za {unit}",
   "articleCurrency": "Kód měny",
   "articlePriceHint": "Neznáte-li cenu, nechte obě pole prázdná.",
-  "partsBreakdownHint": "Rozpis vychází ze složení zapsaných artiklů. Do nákupního seznamu žádné položky nepřidává.",
   "purchaseIncomplete": "Neúplné množství",
-  "purchasePackHint": "Zobrazeny jsou jen položky k nákupu. Počet celých balení vychází ze součtu za artikl.",
   "newCable": "Nový kabel",
   "editCable": "Upravit kabel",
   "copyCable": "Nový kabel stejného typu",
@@ -1742,102 +1833,7 @@
   "ollamaResponseLimit": "Odpověď modelu překročila limit 64 KiB.",
   "ollamaInvalidText": "Model vrátil neplatný text návrhu.",
   "drawingUnitCount": "{size, plural, one{1 jednotka výkresu} few{{size} jednotky výkresu} many{{size} jednotky výkresu} other{{size} jednotek výkresu}}",
-  "mcpTitle": "Externí asistent přes MCP",
-  "mcpDocument": "Dokument {name} · {id}",
-  "@mcpDocument": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "id": {
-        "type": "String"
-      }
-    }
-  },
-  "mcpDesktop": "Živé připojení MCP je dostupné v desktopovém editoru pro Linux a Windows.",
-  "mcpAccess": "Spárovaný klient smí číst tento dokument včetně neuložených úprav a předkládat návrhy. O každé změně rozhodujete zvlášť.",
-  "mcpPair": "Vytvořit párovací kód",
-  "mcpWindowsCommand": "Ve složce s rozbaleným editorem spusťte samostatný server příkazem .\\open_ecad_cli.exe mcp",
-  "mcpSourceCommand": "V adresáři packages/ecad_core spusťte jednou dart pub get. Server spustíte příkazem dart bin/open_ecad.dart mcp",
-  "mcpCode": "Při spuštění předejte serveru kód v proměnné prostředí OPEN_ECAD_PAIR_CODE. Kód můžete použít jednou během dvou minut. Nevkládejte ho do zadání ani do konfiguračních souborů.",
-  "mcpConnect": "Povolit tohoto klienta",
-  "mcpClient": "Jméno klienta uvedené žadatelem • {client} · PID {pid}",
-  "@mcpClient": {
-    "placeholders": {
-      "client": {
-        "type": "String"
-      },
-      "pid": {
-        "type": "int"
-      }
-    }
-  },
-  "mcpWait": "Připojeno. Můžete zavřít dialog a pokračovat v kreslení.",
-  "mcpDisconnect": "Odpojit a zrušit spárování",
-  "mcpUnavailable": "Soukromý místní kanál se nepodařilo otevřít.",
-  "mcpReview": "Prohlédnout návrh MCP",
-  "mcpReviewFirst": "Nejprve posuďte nebo zamítněte čekající návrh MCP.",
-  "mcpReject": "Zamítnout návrh",
-  "mcpEdit": "Použít návrh MCP",
-  "mcpStale": "Tento návrh už není k dispozici.",
-  "mcpRevision": "List {sheet} · revize {revision} · požadavek {request}",
-  "@mcpRevision": {
-    "placeholders": {
-      "sheet": {
-        "type": "String"
-      },
-      "revision": {
-        "type": "int"
-      },
-      "request": {
-        "type": "String"
-      }
-    }
-  },
-  "mcpTotals": "Dotčeno objektů {count} · smazání {deleted} · změn spojů {wires}",
-  "@mcpTotals": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "deleted": {
-        "type": "int"
-      },
-      "wires": {
-        "type": "int"
-      }
-    }
-  },
-  "mcpFindings": "Nové závady {added} · vyřešené {resolved} · beze změny {same}",
-  "@mcpFindings": {
-    "placeholders": {
-      "added": {
-        "type": "int"
-      },
-      "resolved": {
-        "type": "int"
-      },
-      "same": {
-        "type": "int"
-      }
-    }
-  },
-  "mcpUncompared": "Závady nelze porovnat.",
-  "mcpNew": "Nová závada",
-  "mcpResolved": "Vyřešená závada",
-  "mcpCreated": "Vytvořit",
-  "mcpUpdated": "Změnit",
-  "mcpDeleted": "Smazat",
-  "mcpStrip": "Svorkovnice",
-  "mcpLink": "Spoj pokračování",
-  "mcpFunction": "Funkce",
-  "mcpDevice": "Značka",
-  "mcpMarker": "Značka pokračování",
-  "mcpAutomatic": "Automatický vodič",
-  "mcpBefore": "Před úpravou",
-  "mcpAfter": "Po úpravě",
-  "mcpBusy": "Pro posouzení změny dokončete probíhající operaci.",
-  "protectedDesignationNotice": "Označení {name} je chráněné před přečíslováním.",
+"protectedDesignationNotice": "Označení {name} je chráněné před přečíslováním.",
   "removedFunctionCount": "Počet odstraňovaných funkcí: {count}",
   "removedArticleAssignment": "Zruší se přiřazení artiklu {name}.",
   "functionTypePreview": "Funkce {name} · {before} → {after}",

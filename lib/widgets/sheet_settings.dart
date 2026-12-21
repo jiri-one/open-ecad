@@ -3,7 +3,6 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../services/mounting_annotations.dart';
-import '../services/report_layout.dart';
 import '../services/document_layout.dart';
 import 'inventory.dart';
 import 'structure_fields.dart';

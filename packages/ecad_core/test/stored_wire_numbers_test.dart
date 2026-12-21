@@ -333,6 +333,29 @@ void main() {
     },
   );
 
+  test(
+    'a locked wiring report protects printed numbers on editable sheets',
+    () {
+      final p = DemoProject.create();
+      final list = Sheet(
+        id: 'wire_list',
+        number: 'W',
+        name: 'Wiring',
+        type: SheetType.billOfMaterials,
+        report: BomTableSpec(kind: BomReportKind.wiring),
+        showFrame: false,
+      );
+      final engine = ProjectEngine(p.copyWith(pages: [...p.pages, list]));
+      engine.execute([WireNumbering(engine.project).preview().command]);
+      engine.execute([SetSheetLocked(list.id, true)]);
+      final plan = WireNumbering(engine.project).preview(start: 20);
+      expect(() => engine.execute([plan.command]), _fails('locked_sheet'));
+      engine.execute([const SetWireNumberVisibility(false)]);
+      expect(engine.undo(), isTrue);
+      expect(engine.project.wireNumbers!.visible, isTrue);
+    },
+  );
+
   test('one counter per sheet, structure or potential type', () {
     final p = EcadProject(
       id: 'p',

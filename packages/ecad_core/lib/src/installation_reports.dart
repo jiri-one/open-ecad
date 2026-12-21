@@ -45,8 +45,10 @@ final class InstallationReports {
   );
 
   // Accessories may already have their own material rows. Never add the two totals.
-  late final List<ArticleRequirement> installedParts = _bom._breakdown(
-    _project.components.where((c) => c.usage == ComponentUsage.installed),
+  late final List<ArticleRequirement> installedParts = List.unmodifiable(
+    ArticleRelations(_project).requirements(
+      _project.components.where((c) => c.usage == ComponentUsage.installed),
+    )..sort(_compareRequirements),
   );
 
   late final List<CableRow> cables = List.unmodifiable([

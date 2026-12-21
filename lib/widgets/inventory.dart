@@ -1278,6 +1278,8 @@ class _ComponentDialogState extends State<_ComponentDialog> {
             kind == ComponentKind.physical ? designationClass : null,
         designationProtected:
             kind == ComponentKind.physical && designationProtected,
+        showReferences: current?.showReferences,
+        automaticContactImages: current?.automaticContactImages,
         designation:
             structured || stripId != null
                 ? widget.isCable

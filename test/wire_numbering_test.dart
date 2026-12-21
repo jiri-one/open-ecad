@@ -909,7 +909,10 @@ void main() {
           if (expected != null) {
             final match =
                 RegExp('data-wire-number="rail" x="([^"]+)"').firstMatch(svg)!;
-            expect(double.parse(match[1]!), closeTo(expected.left, .01));
+            expect(
+              double.parse(match[1]!.split(' ').first),
+              closeTo(expected.left, .01),
+            );
           }
           if (!kIsWeb && Platform.environment['ECAD_PDF_PYTHON'] != null) {
             final text = await pdfText(

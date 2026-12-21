@@ -26,23 +26,6 @@ class ContinuationText {
   String column(ContinuationTarget target) =>
       _address(target)?.column.toString() ?? '';
 
-  bool sameReferences(Sheet sheet, ContinuationText other) {
-    for (final marker in sheet.continuations) {
-      if (resolver.addresses.continuation(marker.linkId) !=
-          other.resolver.addresses.continuation(marker.linkId))
-        return false;
-      final before = resolver.continuations.drawingTargets(marker);
-      final after = other.resolver.continuations.drawingTargets(marker);
-      if (before.length != after.length) return false;
-      for (final (i, target) in before.indexed) {
-        if (reference(sheet, marker, target) !=
-            other.reference(sheet, marker, after[i]))
-          return false;
-      }
-    }
-    return true;
-  }
-
   String reference(
     Sheet source,
     ContinuationMarker marker,

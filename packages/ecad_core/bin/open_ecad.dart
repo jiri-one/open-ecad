@@ -177,6 +177,15 @@ Future<int> _run(List<String> arguments) async {
         'rows': table.rows.map((row) => row.toJson()).toList(),
       });
       return 0;
+    case 'references':
+      if (args.length != 2) _usageError();
+      final project = EcadProject.fromJson(await _readJson(args.first));
+      requireValidProject(project);
+      await _writeJson({
+        'revision': project.revision,
+        'items': ProjectQueries(project).referenceRows(args.last).toList(),
+      });
+      return 0;
     case 'terminal-strips':
       if (args.length != 1) _usageError();
       final project = EcadProject.fromJson(await _readJson(args.single));

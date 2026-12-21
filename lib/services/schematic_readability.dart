@@ -68,11 +68,30 @@ List<ReadabilityIssue> checkReadability(
   ProjectResolver resolver,
   Sheet sheet,
   FrameGeometry frame, {
-  List<ReadabilityIssue>? wireIssues,
+  double clearance = 1,
+  double minimum = 8,
+  double floor = 5,
+}) => List.unmodifiable([
+  if (resolver.project.wireNumbers?.visible == true &&
+      identical(resolver.sheets[sheet.id], sheet))
+    ...layoutDocument(resolver.project).firstPageFor(sheet.id).wireNumberIssues,
+  ..._checkPrinted(
+    PrintedDocument(resolver.project).sheet(sheet),
+    frame,
+    clearance: clearance,
+    minimum: minimum,
+    floor: floor,
+  ),
+]);
+
+List<ReadabilityIssue> _checkPrinted(
+  PrintedSheet printed,
+  FrameGeometry frame, {
   double clearance = 1,
   double minimum = 8,
   double floor = 5,
 }) {
+  final sheet = printed.sheet;
   final area = frameContentUnits(sheet, frame);
   const epsilon = 1e-7;
   final content = Rect.fromLTWH(
@@ -123,7 +142,7 @@ List<ReadabilityIssue> checkReadability(
     ink.insert(_Ink(id, rect, kind, path: path), rect);
   }
 
-  final layout = SchematicLayout(resolver, sheet, printing: true);
+  final layout = SchematicLayout.printed(printed, printing: true);
   for (final entry in layout.bodies.entries) {
     for (final rect in entry.value) {
       check(entry.key, rect);
@@ -188,7 +207,7 @@ List<ReadabilityIssue> checkReadability(
       obstacle(route.key.id, segment, ReadabilityKind.line);
     }
   }
-  _checkMountingBounds(resolver, sheet, check);
+  _checkMountingBounds(printed, check);
   for (final g in sheet.visibleGraphics(printing: true)) {
     if (g.opacity == 0) continue;
     final visual = DrawingVisual(g);
@@ -198,7 +217,7 @@ List<ReadabilityIssue> checkReadability(
           g.id,
           'text',
           visual.inkBounds,
-          g.height / g.text.split('\n').length,
+          g.height / g.text.split(drawingLineBreak).length,
         );
       }
       visual.dispose();
@@ -236,11 +255,6 @@ List<ReadabilityIssue> checkReadability(
     visual.dispose();
   }
   return List.unmodifiable([
-    if (layout.wireNumbers.isNotEmpty)
-      ...wireIssues ??
-          layoutDocument(
-            resolver.project,
-          ).firstPageFor(sheet.id)._numbers.issues,
     for (final id in outside.difference(inTitle))
       ReadabilityIssue(ReadabilityKind.outside, id),
     for (final id in inTitle) ReadabilityIssue(ReadabilityKind.titleBlock, id),

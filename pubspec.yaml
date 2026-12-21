@@ -44,3 +44,12 @@ flutter:
         - asset: assets/fonts/NotoSans-Regular.ttf
         - asset: assets/fonts/NotoSans-SemiBold.ttf
           weight: 600
+    - family: EcadSymbols
+      fonts:
+        - asset: assets/fonts/EcadSymbols.ttf
+    - family: EcadMath
+      fonts:
+        - asset: assets/fonts/EcadMath.ttf
+    - family: EcadSigns
+      fonts:
+        - asset: assets/fonts/EcadSigns.ttf

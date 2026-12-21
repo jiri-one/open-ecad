@@ -260,7 +260,10 @@ void main() {
         expect(run.size, painter.size);
         expect(
           run.baseline,
-          painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+          closeTo(
+            painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+            1e-6,
+          ),
         );
         painter.dispose();
         final hit =

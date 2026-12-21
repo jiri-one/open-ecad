@@ -14,7 +14,10 @@ SemanticsHandle? _webSemantics;
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
-  await InterfacePreferences.initializeLanguage();
+  await Future.wait([
+    InterfacePreferences.initializeLanguage(),
+    ExportFonts.load(),
+  ]);
   await DesktopWindow.initialize();
   if (kIsWeb) _webSemantics ??= SemanticsBinding.instance.ensureSemantics();
   final options = StartupOptions.parse(args, isWeb: kIsWeb);
@@ -23,7 +26,6 @@ Future<void> main(List<String> args) async {
     startupProjectPath: options.projectPath,
     startupError: options.error,
   );
-  await ExportFonts.load();
   runApp(OpenEcadApp(controller: controller));
   unawaited(initialization);
 }

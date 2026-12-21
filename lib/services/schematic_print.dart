@@ -21,15 +21,11 @@ class PrintedGraphic {
 }
 
 class PrintedDevice {
-  PrintedDevice._(this.device, this._resolver);
-  final Device device;
-  final ProjectResolver _resolver;
-  late final symbol = orientSymbol(
-    _resolver.builtinGraphics(device),
-    device.transform,
-  );
-  late final ports =
-      _resolver.ports(device).map((port) => port.geometry.point).toSet();
+  PrintedDevice._(this.source);
+  final PrintedSymbol source;
+  Device get device => source.device;
+  late final symbol = orientSymbol(source.graphics, device.transform);
+  late final ports = source.ports.map((port) => port.geometry.point).toSet();
   late final terminal = TerminalSymbolGeometry(
     sides: (device.symbol as TerminalSymbolSpec).sides,
     center: device.position,
@@ -39,16 +35,16 @@ class PrintedDevice {
 }
 
 class SchematicPrint {
-  SchematicPrint._(this._resolver, this._sheet);
-  final ProjectResolver _resolver;
-  final Sheet _sheet;
-  late final layout = SchematicLayout(_resolver, _sheet, printing: true);
+  SchematicPrint._(this.printed);
+  final PrintedSheet printed;
+  Sheet get _sheet => printed.sheet;
+  late final layout = SchematicLayout.printed(printed, printing: true);
   late final _graphics = [
     for (final g in _sheet.visibleGraphics(printing: true))
-      ...PrintedGraphic._parts(g, _resolver.project.documentLanguage),
+      ...PrintedGraphic._parts(g, printed.language),
   ];
   late final _devices = [
-    for (final d in _sheet.devices) PrintedDevice._(d, _resolver),
+    for (final d in printed.symbols.values) PrintedDevice._(d),
   ];
   late final _jumps = WireJumps.forSheet(_sheet);
   late final _wires = [

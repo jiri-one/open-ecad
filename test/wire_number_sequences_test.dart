@@ -25,7 +25,9 @@ EcadProject _initial() {
     components: [...pair.components, ...rail.components, ...ends.components],
     terminalStrips: ends.terminalStrips,
     pages: [
-      ...pair.pages,
+      // The locked sheet must not print a page count or position that changes during the sequence.
+      for (final page in pair.pages)
+        page.id == 'sheet1' ? page.copyWith(showFrame: false) : page,
       rail.pages.single.copyWith(number: '4'),
       ends.pages.single.copyWith(number: '5'),
     ],

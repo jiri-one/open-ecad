@@ -444,9 +444,12 @@ final class WireNumbering {
       _ledger._drawingNumbers.sheets.containsKey(sheetId);
 
   Iterable<({WireRunPart part, WireNumberBinding binding})> labelsForSheet(
-    String sheetId,
-  ) sync* {
-    if (project.wireNumbers?.visible != true) return;
+    String sheetId, {
+    bool includeHidden = false,
+  }) sync* {
+    if (project.wireNumbers == null ||
+        !includeHidden && !project.wireNumbers!.visible)
+      return;
     final drawing = _ledger._drawingNumbers;
     final entries = drawing.sheets[sheetId];
     if (entries == null) return;

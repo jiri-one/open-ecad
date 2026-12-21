@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/services/document_session.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/project_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -119,6 +122,33 @@ class _CountedSheet extends Sheet {
   }
 }
 
+class _CountedList<T> extends UnmodifiableListView<T> {
+  _CountedList(super.source);
+  int reads = 0;
+
+  @override
+  T operator [](int index) {
+    reads++;
+    return super[index];
+  }
+}
+
+class _Polygon extends DrawingGeometry {
+  _Polygon(this.vertices) : super(DrawingShape.polygon, vertices);
+  final _CountedList<Vec2> vertices;
+
+  @override
+  List<Vec2> get points => vertices;
+}
+
+class _Function extends ComponentFunction {
+  _Function(String id, this.ids) : super(id: id, name: id, terminalIds: ids);
+  final _CountedList<String> ids;
+
+  @override
+  List<String> get terminalIds => ids;
+}
+
 class _ObservedPersistence extends ProjectPersistence {
   _ObservedPersistence() : super(storage: createProjectStorage());
   final revisions = <int>[];
@@ -134,7 +164,7 @@ class _ObservedPersistence extends ProjectPersistence {
   }
 }
 
-EcadProject _largeProject() {
+EcadProject _largeProject({bool titleBlock = true}) {
   final document = SheetDocument('Notes.txt', utf8.encode('Žluťoučký ' * 5000));
   final attachment = Sheet(
     id: 'notes',
@@ -252,12 +282,97 @@ EcadProject _largeProject() {
           ),
         ],
       ),
-      attachment.copyWith(locked: true),
+      attachment.copyWith(
+        locked: true,
+        frame: FrameChoice.inherit(titleBlock: titleBlock),
+      ),
     ],
   );
 }
 
+Future<void> _interruptEncoding(
+  EcadProject project,
+  _CountedList<Object> items,
+  int expectedReads,
+) async {
+  final persistence = _ObservedPersistence();
+  items.reads = 0;
+  persistence.warmRecords(project, () => items.reads == 0);
+  await SchedulerBinding.instance.scheduleTask(() {}, Priority.idle - 1);
+  expect(items.reads, inExclusiveRange(0, expectedReads));
+  expect(persistence.revisions, isEmpty);
+
+  items.reads = 0;
+  persistence.warmRecords(project, () => true);
+  await SchedulerBinding.instance.scheduleTask(() {}, Priority.idle - 1);
+  expect(items.reads, expectedReads);
+  final encoded = await persistence.prepareProject(project);
+  expect(items.reads, expectedReads);
+  expect(encoded.source, persistence.encode(project));
+  expect(encoded.bytes, utf8.encode(encoded.source));
+}
+
 void _workingCopies() {
+  test('idle work can stop inside a single polygon', () async {
+    final points = _CountedList([
+      const Vec2(0, -0.0),
+      const Vec2(1e-8, .25),
+      for (var i = 2; i < ProjectLimits.maxPathSegments - 2; i++)
+        Vec2(i / 11, (i % 71).toDouble()),
+    ]);
+    final polygon = drawingFromPoints('outline', _Polygon(points));
+    final project = EcadProject(
+      id: 'drawing',
+      name: 'Plan',
+      pages: [
+        Sheet(id: 's', name: 'Plan', number: '1', graphics: [polygon]),
+      ],
+    );
+    await _interruptEncoding(project, points, points.length);
+  }, skip: !kIsWeb);
+
+  test('idle work can stop inside nested lists of one component', () async {
+    final ids = _CountedList([for (var i = 0; i < 256; i++) 't$i']);
+    final model = ElectricalModel(
+      terminals: [
+        for (final id in ids) ComponentTerminal(id: id, designation: id),
+      ],
+      functions: [for (var i = 0; i < 64; i++) _Function('f$i', ids)],
+    );
+    final project = EcadProject(
+      id: 'drawing',
+      name: 'Plan',
+      components: [Component(id: 'c', designation: '-X1', electrical: model)],
+      pages: [Sheet(id: 's', name: 'Plan', number: '1')],
+    );
+    await _interruptEncoding(project, ids, ids.length * model.functions.length);
+  }, skip: !kIsWeb);
+
+  test('idle encoding prepares only the current open document', () async {
+    final old = _CountedSheet('old'), closed = _CountedSheet('closed');
+    final first = _CountedSheet('first'), other = _CountedSheet('other');
+    EcadProject project(List<Sheet> sheets) =>
+        EcadProject(id: 'drawing', name: 'Plan', pages: sheets);
+    final persistence = _ObservedPersistence();
+    final session = DocumentSession(project([old]), persistence: persistence);
+    session.replace(project([first, other]));
+    final before = (old.encodings, other.encodings);
+    await SchedulerBinding.instance.scheduleTask(() {}, Priority.idle - 1);
+    expect(old.encodings, before.$1);
+    expect(other.encodings, before.$2 + 1);
+    expect(persistence.revisions, isEmpty);
+    session.engine.execute([UpdateSheet(first.copyWith(name: 'Changed'))]);
+    final count = other.encodings;
+    final encoded = await persistence.prepareProject(session.project);
+    expect(other.encodings, count);
+    expect(encoded.source, persistence.encode(session.project));
+    session.replace(project([closed]));
+    session.dispose();
+    final last = closed.encodings;
+    await SchedulerBinding.instance.scheduleTask(() {}, Priority.idle - 1);
+    expect(closed.encodings, last);
+  }, skip: !kIsWeb);
+
   test(
     'web encoding reuses unchanged sheets and drops superseded versions',
     () async {
@@ -322,12 +437,25 @@ void _workingCopies() {
     skip: !kIsWeb,
   );
 
+  test('a locked attachment protects the printed project name', () {
+    final project = _largeProject();
+    final editor = EditorController(
+      initialProject: project,
+      autosaveEnabled: false,
+    );
+    addTearDown(editor.dispose);
+    expect(editor.execute([const RenameProject('First')], 'First'), isFalse);
+    expect(editor.status, Msg.lockedSheetPrint('2').render());
+    expect(editor.project, same(project));
+    expect(editor.canUndo, isFalse);
+  });
+
   test(
     'rapid edits and history during a save end at the last revision',
     () async {
       final persistence = _ObservedPersistence();
       final editor = EditorController(
-        initialProject: _largeProject(),
+        initialProject: _largeProject(titleBlock: false),
         persistence: persistence,
       );
       addTearDown(editor.dispose);

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/print_layout.dart' show PrintedRun;
+import 'package:open_ecad/editor/spatial_index.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as raster;
@@ -51,8 +53,8 @@ SchematicTextLine _label(EcadProject p) =>
     ).wireNumbers['rail']!;
 
 List<Rect> _glyphs(SchematicTextLine line) => [
-  for (final box in PrintRun(line.text, false, line.size).boxes)
-    box.shift(Offset(line.bounds.left, line.baseline)),
+  for (final box in PrintedRun(line.text, line.size, false).glyphBoxes)
+    box.toRect().shift(Offset(line.bounds.left, line.baseline)),
 ];
 
 DrawingElement _bar(Rect r, {String color = '#272727', double opacity = 1}) =>

@@ -118,7 +118,12 @@ bool _explicitAdditions(List<EcadCommand> commands, SchematicDelta? delta) {
 }
 
 bool _preservesWiring(EcadCommand command) => switch (command) {
-  ReorderSheets() || RefreshLineView() => true,
+  SetReferenceSettings() ||
+  SetReferenceOverrides() ||
+  SetMainFunction() ||
+  SetPreferredOccurrence() ||
+  ReorderSheets() ||
+  RefreshLineView() => true,
   AddSheet(:final sheet, :final electricalLinks) =>
     electricalLinks.isEmpty &&
         sheet.wires.isEmpty &&
