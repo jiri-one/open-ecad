@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:typed_data';
-import 'dart:ui' show Offset, Path, Rect;
+import 'dart:ui' show Offset, Path;
 
 import 'package:pdf/pdf.dart' show TtfParser;
 
@@ -10,63 +10,7 @@ class PrintGlyphs {
   final TtfParser font;
   ByteData get _data => font.bytes;
   final _paths = <int, String>{};
-  final _marks = <int, Path>{};
-
-  Rect bounds(int glyph) {
-    final box = font.glyphInfoMap[glyph]!;
-    return Rect.fromLTRB(box.left, -box.bottom, box.right, -box.top);
-  }
-
-  // Paragraph exposes a single box for a whole cluster. The relative positions
-  // inside it come from the bundled typeface's mark attachment anchors.
-  Offset? attachment(int base, int mark, {required bool stacking}) {
-    final gpos = font.tableOffsets['GPOS'];
-    if (gpos == null) return null;
-    final u16 = _data.getUint16;
-    final list = gpos + u16(gpos + 8);
-    for (var i = 0; i < u16(list); i++) {
-      final lookup = list + u16(list + 2 + i * 2);
-      if (u16(lookup) != (stacking ? 6 : 4)) continue;
-      for (var j = 0; j < u16(lookup + 4); j++) {
-        final table = lookup + u16(lookup + 6 + j * 2);
-        final m = _coverage(table + u16(table + 2), mark);
-        if (m < 0) continue;
-        final b = _coverage(table + u16(table + 4), base);
-        if (b < 0) continue;
-        final marks = table + u16(table + 8);
-        final bases = table + u16(table + 10);
-        final record = marks + 2 + m * 4;
-        final anchor = u16(bases + 2 + 2 * (b * u16(table + 6) + u16(record)));
-        if (anchor == 0) continue;
-        Offset point(int p) => Offset(
-          _data.getInt16(p + 2).toDouble(),
-          -_data.getInt16(p + 4).toDouble(),
-        );
-        return (point(bases + anchor) - point(marks + u16(record + 2))) /
-            font.unitsPerEm.toDouble();
-      }
-    }
-    return null;
-  }
-
-  int _coverage(int table, int glyph) {
-    final u16 = _data.getUint16;
-    final ranges = u16(table) == 2;
-    var low = 0, high = u16(table + 2);
-    while (low < high) {
-      final mid = (low + high) ~/ 2;
-      final p = table + 4 + mid * (ranges ? 6 : 2);
-      final start = u16(p);
-      if (glyph < start) {
-        high = mid;
-      } else if (glyph > (ranges ? u16(p + 2) : start)) {
-        low = mid + 1;
-      } else {
-        return ranges ? u16(p + 4) + glyph - start : mid;
-      }
-    }
-    return -1;
-  }
+  final _pathsForCanvas = <int, Path>{};
 
   String path(int glyph) => _paths.putIfAbsent(glyph, () {
     final result = StringBuffer();
@@ -74,7 +18,7 @@ class PrintGlyphs {
     return result.toString();
   });
 
-  Path markPath(int glyph) => _marks.putIfAbsent(glyph, () {
+  Path canvasPath(int glyph) => _pathsForCanvas.putIfAbsent(glyph, () {
     final result = Path();
     _outline(null, result, glyph, 0, 0);
     return result;
@@ -100,7 +44,7 @@ class PrintGlyphs {
       do {
         flags = word();
         final child = word();
-        // The bundled symbol subsets only contain translated components.
+        // The bundled fonts only use translated components.
         assert(flags & 0xca == 2);
         int delta() => flags.isOdd ? signed() : _data.getInt8(pos++);
         _outline(out, path, child, dx + delta(), dy + delta());

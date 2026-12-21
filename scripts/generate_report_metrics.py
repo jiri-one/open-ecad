@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
+import base64
+import struct
+import textwrap
 from pathlib import Path
+
 from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -8,30 +12,52 @@ FONTS = ROOT / 'assets/fonts'
 TARGET = ROOT / 'packages/ecad_core/lib/src/report_metrics.g.dart'
 
 
-def advances(weight):
-    font = TTFont(FONTS / f'NotoSans-{weight}.ttf')
+def metrics(font):
     assert font['head'].unitsPerEm == 1000
-    widths = {code: font['hmtx'][glyph][0] for code, glyph in font.getBestCmap().items()}
-    return font['hhea'].ascent, font['hhea'].descent, widths
+    values = {}
+    for code, name in font.getBestCmap().items():
+        glyph = font['glyf'][name]
+        bounds = ((glyph.xMin, -glyph.yMax, glyph.xMax, -glyph.yMin)
+                  if glyph.numberOfContours else (0, 0, 0, 0))
+        values[code] = (font['hmtx'][name][0], *bounds)
+    return values
+
+
+def attachments(font, stacking):
+    codes = {name: code for code, name in font.getBestCmap().items()}
+    for lookup in font['GPOS'].table.LookupList.Lookup:
+        if lookup.LookupType != (6 if stacking else 4):
+            continue
+        for table in lookup.SubTable:
+            assert table.Format == 1 and table.ClassCount == 1
+            if stacking:
+                marks, bases = table.Mark1Coverage, table.Mark2Coverage
+                records = table.Mark1Array.MarkRecord
+                anchors = [r.Mark2Anchor[0] for r in table.Mark2Array.Mark2Record]
+            else:
+                marks, bases = table.MarkCoverage, table.BaseCoverage
+                records = table.MarkArray.MarkRecord
+                anchors = [r.BaseAnchor[0] for r in table.BaseArray.BaseRecord]
+
+            def pairs(coverage, points):
+                return sorted((codes[name], point.XCoordinate, -point.YCoordinate)
+                              for name, point in zip(coverage.glyphs, points, strict=True)
+                              if name in codes and point is not None)
+
+            yield pairs(marks, [r.MarkAnchor for r in records]), pairs(bases, anchors)
 
 
 def generate():
-    ascent, descent, normal = advances('Regular')
-    bold_ascent, bold_descent, bold = advances('SemiBold')
-    assert (ascent, descent) == (bold_ascent, bold_descent)
+    fonts = [TTFont(FONTS / f'NotoSans-{weight}.ttf') for weight in ('Regular', 'SemiBold')]
+    normal, bold = map(metrics, fonts)
     assert normal.keys() == bold.keys()
     for family in ('EcadSymbols', 'EcadMath', 'EcadSigns'):
-        font = TTFont(FONTS / f'{family}.ttf')
-        assert font['head'].unitsPerEm == 1000
-        for code, glyph in font.getBestCmap().items():
+        for code, value in metrics(TTFont(FONTS / f'{family}.ttf')).items():
             if code != 32:
                 assert code not in normal
-                normal[code] = bold[code] = font['hmtx'][glyph][0]
-    assert max(max(normal.values()), max(bold.values())) < 4096
-    blocks = {}
-    for code, width in sorted(normal.items()):
-        block = blocks.setdefault(code // 64, [-1] * 64)
-        block[code % 64] = width * 4096 + bold[code]
+                normal[code] = bold[code] = value
+    ascent, descent = fonts[0]['hhea'].ascent, fonts[0]['hhea'].descent
+    assert (ascent, descent) == (fonts[1]['hhea'].ascent, fonts[1]['hhea'].descent)
     lines = [
         '// SPDX-License-Identifier: OFL-1.1',
         '// Noto Sans and supplemental fonts, assets/fonts/LICENSE.txt',
@@ -42,14 +68,30 @@ def generate():
         f'const _descent = {descent};',
         '',
         '// dart format off',
-        'const _advances = <int, List<int>>{',
+        'const _blocks = <int, int>{',
     ]
-    for key, block in blocks.items():
-        lines.append(f'  {key}: [')
-        for start in range(0, 64, 8):
-            lines.append('    ' + ', '.join(map(str, block[start:start + 8])) + ',')
-        lines.append('  ],')
-    lines.extend(['};', '// dart format on', ''])
+    data = bytearray()
+    for block in sorted({code // 64 for code in normal}):
+        lines.append(f'  {block}: {len(data)},')
+        for code in range(block * 64, block * 64 + 64):
+            for face in (normal, bold):
+                data.extend(struct.pack('>5h', *face.get(code, (-1, 0, 0, 0, 0))))
+    lines.extend(['};', '', 'const _attachments = <(bool, bool), List<(int, int, int)>>{'])
+    for weight, font in zip(('false', 'true'), fonts):
+        for stacking in (False, True):
+            lines.append(f'  ({weight}, {str(stacking).lower()}): [')
+            for marks, bases in attachments(font, stacking):
+                offsets = [len(data)]
+                for pairs in (marks, bases):
+                    for row in pairs:
+                        data.extend(struct.pack('>Ihh', *row))
+                    offsets.append(len(data))
+                lines.append(f'    {tuple(offsets)},')
+            lines.append('  ],')
+    lines.extend(['};', '', 'const _fontData ='])
+    lines.extend(f"    '{s}'" for s in textwrap.wrap(base64.b64encode(data).decode('ascii'), 96))
+    lines[-1] += ';'
+    lines.extend(['// dart format on', ''])
     TARGET.write_text('\n'.join(lines), encoding='utf-8')
 
 

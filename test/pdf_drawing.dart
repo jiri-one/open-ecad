@@ -112,7 +112,9 @@ class PdfDrawing {
     );
     var font = '';
     final drawing = stream.replaceAllMapped(
-      RegExp(r'/(F\d+)\s|<([0-9a-fA-F]+)>|/(\w+) Do'),
+      RegExp(
+        r'/(F\d+)\s|<([0-9a-fA-F]+)>|/(\w+) Do|/ActualText\s*<[\da-fA-F]+>',
+      ),
       (match) {
         if (match[1] case final key?) {
           font = key;
@@ -124,6 +126,7 @@ class PdfDrawing {
           );
           return _image(image);
         }
+        if (match[2] == null) return match[0]!;
         final codes = match[2]!.toLowerCase();
         expect(codes.length % 4, 0);
         final chars = [

@@ -4,6 +4,7 @@ part of 'drawing_frames.dart';
 typedef PrintedFrameLine =
     ({
       String text,
+      PrintedRun run,
       double left,
       double top,
       double baseline,
@@ -14,15 +15,34 @@ typedef PrintedFrameLine =
 typedef PrintedFrameField = ({List<PrintedFrameLine> lines, bool overflow});
 
 class _TextMetrics {
-  const _TextMetrics(this.size, this.bold);
+  _TextMetrics(this.size, this.bold);
+  final _runs = <String, PrintedRun>{};
   final double size;
   final bool bold;
   double get height => math.max(1, (size * 1.2).roundToDouble());
-  double width(String text) => frameTextWidth(text, size, bold);
+  PrintedRun run(String text) =>
+      _runs.putIfAbsent(text, () => PrintedRun(text, size, bold));
+  double width(String text) => run(text).requiredWidth;
+
+  double? top(List<String> lines, RectMm box) {
+    var low = box.y, high = box.bottom - lines.length * height;
+    final ascent = frameTextAscent(size);
+    for (final (i, text) in lines.indexed) {
+      final ink = run(text).ink;
+      if (ink.isEmpty) continue;
+      final baseline = i * height + ascent;
+      low = math.max(low, box.y - ink.top - baseline);
+      high = math.min(high, box.bottom - ink.bottom - baseline);
+    }
+    if (high + 1e-6 < low) return null;
+    final middle = box.y + (box.height - lines.length * height) / 2;
+    return middle.clamp(low, math.max(low, high)).toDouble();
+  }
 
   bool fits(List<String> lines, RectMm box) =>
       lines.length * height <= box.height + 1e-6 &&
-      lines.every((s) => width(s) <= box.width + 1e-6);
+      lines.every((s) => width(s) <= box.width + 1e-6) &&
+      top(lines, box) != null;
 
   String ellipsize(String text, double available) {
     final chars = printClusters(text).map((c) => c.source).toList();
@@ -44,7 +64,7 @@ class _TextMetrics {
     for (final paragraph in text.split(drawingLineBreak)) {
       var line = '';
       for (var word in paragraph
-          .split(RegExp(r'[ \t]+'))
+          .split(RegExp(r' +'))
           .where((w) => w.isNotEmpty)) {
         final next = line.isEmpty ? word : '$line $word';
         if (width(next) <= available) {
@@ -89,7 +109,7 @@ PrintedFrameField _printField(FrameTextSpec field) {
 }
 
 PrintedFrameField _layoutField(FrameTextSpec field) {
-  final text = visibleDrawingText(field.text);
+  final text = printSource(field.text);
   if (text.isEmpty) return (lines: const [], overflow: false);
   final lines = <PrintedFrameLine>[];
   var overflow = false;
@@ -125,20 +145,30 @@ PrintedFrameField _layoutField(FrameTextSpec field) {
     wrapped = wrapped.take(capacity).toList();
     wrapped[wrapped.length - 1] = metrics.ellipsize(wrapped.last, box.width);
   }
-  final top =
-      box.y + math.max(0, (box.height - wrapped.length * metrics.height) / 2);
+  final top = metrics.top(wrapped, box) ?? box.y;
   for (var i = 0; i < wrapped.length; i++) {
     final value = wrapped[i];
-    final left =
+    final run = metrics.run(value);
+    final aligned =
         box.x +
         switch (field.align) {
           FrameTextAlign.left => 0.0,
-          FrameTextAlign.center => (box.width - metrics.width(value)) / 2,
-          FrameTextAlign.right => box.width - metrics.width(value),
+          FrameTextAlign.center => (box.width - run.width) / 2,
+          FrameTextAlign.right => box.width - run.width,
         };
+    final left =
+        run.ink.isEmpty || run.ink.width > box.width
+            ? aligned
+            : aligned
+                .clamp(
+                  box.x - run.ink.left,
+                  math.max(box.x - run.ink.left, box.right - run.ink.right),
+                )
+                .toDouble();
     final y = top + i * metrics.height;
     lines.add((
       text: value,
+      run: run,
       left: left,
       top: y,
       baseline: y + frameTextAscent(fontSize),

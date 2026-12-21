@@ -1126,7 +1126,7 @@ FrameGeometry layoutFrameGeometry(
     final z = t.zones;
     void label(String id, String text, RectMm box) {
       const minimum = FrameLimits.minZoneFontMm;
-      if (!const _TextMetrics(minimum, false).fits([text], box)) {
+      if (!_TextMetrics(minimum, false).fits([text], box)) {
         zoneError = const EcadException(
           Msg.frameCoordinateZonesAreTooSmall,
           code: 'invalid_frame_layout',

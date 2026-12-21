@@ -2,6 +2,7 @@
 import '../l10n/language.dart';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/print_layout.dart' show PrintedRun, frameTextAscent;
 import 'package:flutter/painting.dart';
 
 import 'export_fonts.dart';
@@ -33,7 +34,7 @@ DrawingTextPainter reportTextPainter(
 class ReportText {
   const ReportText({
     required this.text,
-    required this.source,
+    required this.run,
     required this.x,
     required this.baseline,
     required this.width,
@@ -42,7 +43,9 @@ class ReportText {
     this.bold = false,
     this.color = reportInk,
   });
-  final String text, source;
+  final String text;
+  final PrintedRun run;
+  String get source => run.source;
   final double x, baseline, width, ascent, fontSize;
   final bool bold;
   final Color color;
@@ -156,22 +159,13 @@ ReportPage _preparePage(PrintedReportPage page) {
 ReportPage _measurePage(PrintedReportPage page) {
   Rect rect(RectMm box) => Rect.fromLTWH(box.x, box.y, box.width, box.height);
   ReportText measure(PrintedReportText item) {
-    final painter = reportTextPainter(
-      item.text,
-      item.fontSize,
-      bold: item.bold,
-    );
-    final ascent = painter.computeDistanceToActualBaseline(
-      TextBaseline.alphabetic,
-    );
-    final width = painter.width;
-    painter.dispose();
+    final ascent = frameTextAscent(item.fontSize, height: 1.25);
     return ReportText(
-      text: printedText(item.text),
-      source: item.text,
+      text: item.run.clusters.map((c) => c.cluster.text).join(),
+      run: item.run,
       x: item.x,
       baseline: item.top + ascent,
-      width: width,
+      width: item.run.width,
       ascent: ascent,
       fontSize: item.fontSize,
       bold: item.bold,
@@ -232,14 +226,12 @@ void paintReportPage(
   }
   for (final text in page.texts) {
     final active = activeLink?.contains(Offset(text.x, text.baseline)) == true;
-    final painter = reportTextPainter(
-      text.text,
-      text.fontSize,
-      bold: text.bold,
-      color: active ? const Color(0xff1976d2) : ink ?? text.color,
+    paintPrintedRun(
+      canvas,
+      text.run,
+      Offset(text.x, text.baseline),
+      active ? const Color(0xff1976d2) : ink ?? text.color,
       underline: active,
     );
-    painter.paint(canvas, Offset(text.x, text.baseline - text.ascent));
-    painter.dispose();
   }
 }

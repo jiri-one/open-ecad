@@ -64,17 +64,33 @@ class CompressedPdfImage extends PdfObjectStream implements PdfImage {
   PdfImageOrientation get orientation => PdfImageOrientation.topLeft;
 }
 
-typedef PrintedGlyph =
-    ({int code, double xEm, double rise, String? actualText});
+typedef PrintedGlyph = ({int code, double xEm, PdfTtfFont? fallback});
+typedef _PrintedText =
+    ({
+      String source,
+      double size,
+      double? outlineWidth,
+      List<PrintedGlyph> glyphs,
+    });
 
 class PositionedPdfFont extends pw.TtfFont {
   PositionedPdfFont(super.data);
-  final _runs = <List<PrintedGlyph>>[];
+  final _runs = <_PrintedText>[];
 
   // The SVG intermediary both trims spaces and ignores per-character x values.
-  String register(List<PrintedGlyph> glyphs) {
+  String register(
+    String source,
+    double size,
+    List<PrintedGlyph> glyphs,
+    double? outlineWidth,
+  ) {
     final id = _runs.length;
-    _runs.add(glyphs);
+    _runs.add((
+      source: source,
+      size: size,
+      glyphs: glyphs,
+      outlineWidth: outlineWidth,
+    ));
     return id.toString();
   }
 
@@ -87,71 +103,74 @@ class PositionedPdfFont extends pw.TtfFont {
 
 class _PositionedFont extends PdfTtfFont {
   _PositionedFont(super.document, super.bytes, this.runs);
-  final List<List<PrintedGlyph>> runs;
-  static final _space = RegExp(r'\p{Zs}', unicode: true);
+  final List<_PrintedText> runs;
 
   @override
   PdfFontMetrics stringMetrics(String s, {double letterSpacing = 0}) =>
-      super.stringMetrics(
-        String.fromCharCodes(runs[int.parse(s)].map((g) => g.code)),
-        letterSpacing: letterSpacing,
-      );
+      runs[int.parse(s)].glyphs.isEmpty
+          ? PdfFontMetrics.zero
+          : PdfFontMetrics.append(
+            runs[int.parse(s)].glyphs.map(
+              (g) => (g.fallback ?? this).glyphMetrics(g.code),
+            ),
+            letterSpacing: letterSpacing,
+          );
 
   @override
   void putText(PdfStream stream, String text) {
     final run = runs[int.parse(text)];
-    var cursor = 0, rise = 0.0;
+    // Readers infer spaces between spans. Keep even font changes inside one span.
+    final hex =
+        run.source.codeUnits
+            .map((n) => n.toRadixString(16).padLeft(4, '0'))
+            .join();
+    stream.putString(']TJ /Span << /ActualText <feff$hex> >> BDC [');
+    if (run.outlineWidth case final width?) {
+      // MuPDF inserts breaks at displaced glyphs and repeats matching suffixes.
+      final count = run.source.runes.length;
+      final scale = 100 * (width > 0 ? width : run.size) / (run.size * count);
+      stream.putString(']TJ 3 Tr ${scale.toStringAsFixed(6)} Tz [');
+      super.putText(
+        stream,
+        (run.source.endsWith('\ufffc') ? '\ufffd' : '\ufffc') * count,
+      );
+      stream.putString(']TJ 100 Tz 0 Tr EMC [');
+      return;
+    }
+    var cursor = 0;
+    PdfTtfFont font = this;
     final buffer = StringBuffer();
     void flush() {
-      if (buffer.isNotEmpty) super.putText(stream, buffer.toString());
+      if (buffer.isEmpty) return;
+      if (font == this) {
+        super.putText(stream, buffer.toString());
+      } else {
+        font.putText(stream, buffer.toString());
+      }
       buffer.clear();
     }
 
-    int advance(int code) => (1000 * glyphMetrics(code).advanceWidth).toInt();
-    late final spaceWidth = advance(32);
-    for (final glyph in run) {
+    int advance(int code) =>
+        (1000 * font.glyphMetrics(code).advanceWidth).toInt();
+    for (final glyph in run.glyphs) {
+      final next = glyph.fallback ?? this;
+      if (next != font) {
+        flush();
+        font = next;
+        stream.putString(
+          ']TJ ${font.name} ${run.size.toStringAsFixed(6)} Tf [',
+        );
+      }
       // PDF advances by the truncated widths in the font's W array, in 1/1000 em.
       final x = (1000 * glyph.xEm).round();
-      if (glyph.rise != rise) {
-        flush();
-        rise = glyph.rise;
-        stream.putString(']TJ\n${rise.toStringAsFixed(6)} Ts [');
-      }
       if (x != cursor) {
         flush();
         stream.putString(' ${cursor - x} ');
       }
-      final width = advance(glyph.code);
-      final blank =
-          glyph.code > 32 && _space.hasMatch(String.fromCharCode(glyph.code));
-      final actual =
-          glyph.actualText ?? (blank ? String.fromCharCode(glyph.code) : null);
-      if (actual != null) {
-        // Readers can infer a space or a line break between displaced accents.
-        flush();
-        final hex =
-            actual.codeUnits
-                .map((n) => n.toRadixString(16).padLeft(4, '0'))
-                .join();
-        stream.putString(']TJ /Span << /ActualText <feff$hex> >> BDC ');
-        if (blank) {
-          // The subsetter needs ASCII space, but a shorter advance suggests an extra space.
-          final scale = (100 * width / spaceWidth).toStringAsFixed(6);
-          stream.putString('$scale Tz [');
-          super.putText(stream, ' ');
-          stream.putString(']TJ 100 Tz');
-        } else {
-          stream.putString('[');
-          super.putText(stream, String.fromCharCode(glyph.code));
-          stream.putString(']TJ');
-        }
-        stream.putString('\nEMC [');
-      } else {
-        buffer.writeCharCode(glyph.code);
-      }
-      cursor = x + width;
+      buffer.writeCharCode(glyph.code);
+      cursor = x + advance(glyph.code);
     }
     flush();
-    if (rise != 0) stream.putString(']TJ 0 Ts [');
+    stream.putString(']TJ EMC [');
   }
 }

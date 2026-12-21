@@ -29,7 +29,7 @@ contain selected symbols, arrows and mathematical operators. To reproduce
 the renamed subsets and character coverage table, run
 `python3 scripts/subset_print_fonts.py /usr/share/fonts/noto` with fontTools
 4.69.1 and the regular TTF files from `noto-fonts` 2026.12.01.
-The advance widths in `packages/ecad_core/lib/src/report_metrics.g.dart`
+The advance widths, ink bounds and mark anchors in `packages/ecad_core/lib/src/report_metrics.g.dart`
 come from the five bundled fonts under the same license. Regenerate them
 with `python3 scripts/generate_report_metrics.py`. The application uses local fonts only.
 

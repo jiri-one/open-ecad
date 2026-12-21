@@ -22,6 +22,9 @@ import 'package:pdf/pdf.dart';
 import '../packages/ecad_core/test/support.dart'
     show syntheticProject, syntheticDevice;
 
+String svgWithJoinedSpans(String svg) =>
+    svg.replaceAll(RegExp(r'</?tspan\b[^>]*>'), '');
+
 final _pixels = base64Encode(
   raster.encodePng(
     raster.Image(width: 8, height: 8, numChannels: 4)
@@ -177,7 +180,10 @@ void main() {
       ('PANEL', '#000000'),
       ('PAPER', '#000000'),
     ]) {
-      expect(svg, matches(RegExp('fill="$colour"[^>]*>$label</text>')));
+      expect(
+        svgWithJoinedSpans(svg),
+        matches(RegExp('fill="$colour"[^>]*>$label</text>')),
+      );
     }
     final python = Platform.environment['ECAD_PDF_PYTHON'];
     if (python != null) {
@@ -339,7 +345,7 @@ void main() {
     );
     expect(svg, contains('stroke-dasharray="8 4"'));
     expect(svg, contains('translate(205 80) rotate(0)'));
-    expect(svg, contains('>Vodič #00ff00</text>'));
+    expect(svgWithJoinedSpans(svg), contains('>Vodič #00ff00</text>'));
     expect(svg, isNot(contains('Missing-')));
     expect(svg, isNot(contains('<a ')));
   });
@@ -510,7 +516,7 @@ void main() {
       final before = jsonEncode(project.toJson());
       final svg = service.svg(project, options: options);
       expect(svg, contains('stroke-width="0.7"'));
-      expect(svg, contains('>Vodič #00ff00</text>'));
+      expect(svgWithJoinedSpans(svg), contains('>Vodič #00ff00</text>'));
       expect(svg, isNot(contains('Missing-')));
       expect(
         svg,

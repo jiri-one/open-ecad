@@ -267,12 +267,10 @@ void main() {
       ],
     );
     final svg = exporter.svg(project);
-    for (final line in ['A', 'B', 'C', 'D']) {
-      expect(svg, contains('>$line</text>'));
-    }
+    expect(svg, contains('>A\u2028B\u2029C&#13;&#10;D</div>'));
     final pdf = await exporter.pdf(project);
     if (python != null) {
-      expect((await _inspectPdf(pdf, python)).trim(), 'A\nB\nC\nD');
+      expect((await _inspectPdf(pdf, python)).trim(), 'A\u2028B\u2029C\r\nD');
     }
   });
 

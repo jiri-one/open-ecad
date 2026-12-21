@@ -194,7 +194,7 @@ List<ReadabilityIssue> _checkPrinted(
           g.id,
           'text',
           visual.inkBounds,
-          g.height / g.text.split('\n').length,
+          g.height / g.text.split(drawingLineBreak).length,
         );
       }
       visual.dispose();

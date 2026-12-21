@@ -216,12 +216,11 @@ se doplňují z povolených vazeb na projekt, list a fyzickou stránku; revize
 výkresu je editovatelný údaj nezávislý na revizi transakcí.
 
 Rozvržení nejprve vyhradí pracovní oblast a rozstránkuje reporty, potom doplní
-čísla a celkový počet fyzických stránek. Jádro změří popisky zón podle šířek
-znaků Noto Sans se zaokrouhlením velikosti písma i posunů jednotlivých znaků.
-Stejné měření použije pro výkazy i pro zalomení, zmenšení a zkrácení textů
-razítka. Aby se posuny sčítaly stejně i při kreslení, tisk dokumentu nepoužívá
-párové vyrovnání, automatické ligatury ani kontextové náhrady. Plátno, SVG a PDF
-převezmou hotové řádky včetně polohy a velikosti písma. Pokud se popisek zóny
+čísla a celkový počet fyzických stránek. Jádro pro zóny, výkazy a razítko
+vypočítá polohy glyfů a meze jejich obrysů podle metrik přibalených písem.
+Při zalomení, zmenšení a zkrácení textu počítá i s přesahem obrysu přes
+okraj znaku. Plátno, SVG a PDF přebírají hotové řádky včetně poloh shluků
+a velikosti písma zaokrouhlené dolů na 1/64 jednotky. Pokud se popisek zóny
 nevejde ani při nejmenším písmu, uložený list lze otevřít s náhradním rámem
 a diagnostikou. Před vydáním a exportem se rám musí opravit.
 
@@ -483,11 +482,18 @@ kotva posouvá celý blok podle jeho středu. Kontrola čitelnosti pracuje
 se stejnými řádky. Rozložení se ukládá pro danou verzi celého
 projektu, protože i změna komponenty nebo výskytu na jiném listu mění texty.
 
-Plátno, PDF i SVG sázejí text bez párového vyrovnání a ligatur. Pro každý
-grafém použijí jeden glyf v NFC, pokud ho přibalené písmo obsahuje. U složených
-znaků umístí znaménka podle kotev písma nebo obrysů glyfů a kontrola označí
-příslušný objekt. Výkazy zalamují text po náhradě chybějících znaků. PDF
-v `ActualText` a hledatelná vrstva SVG zachovají původní zápis viditelného textu.
+Sazba rozlišuje pevné konce řádků LF, CR, CRLF, U+2028 a U+2029.
+Víceřádkový grafický popisek má jediné rozvržení a měřítko pro celé
+textové pole. Při kreslení se nepoužívá párové vyrovnání, automatické
+ligatury ani kontextové náhrady. Pokud písmo obsahuje glyf pro celý grafém
+v NFC, použije se tento glyf. U ostatních složených znaků se znaménka
+umístí podle kotev písma nebo obrysů glyfů. Osamocené znaménko se vykreslí
+jako náhradní znak a kontrola označí příslušný objekt.
+
+PDF v `ActualText` a jediná hledatelná vrstva SVG uchovávají původní
+platný text včetně tabulátorů a řídicích znaků formátování. Tam, kde by
+interpret změnil sazbu nebo po částech přečetl jiný text, se kreslí obrysy
+a výběr textu zajišťuje průhledný originál.
 
 Náhled schránky přidá posunuté objekty a jejich závislosti do pracovní
 kopie cílového projektu. Odkazy, obrazy kontaktů i rozměry textů proto

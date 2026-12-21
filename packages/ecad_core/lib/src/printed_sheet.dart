@@ -35,33 +35,33 @@ List<String> wrapSchematicText(String text, int width) {
   if (width < 1) throw RangeError.range(width, 1, null, 'width');
   if (text.isEmpty) return const [];
   final lines = <String>[];
-  var line = '';
-  var used = 0;
-  for (final word in visibleDrawingText(
-    text,
-  ).split(RegExp(r'[ \t\n\r\u2028\u2029]+'))) {
-    if (word.isEmpty) continue;
-    final length = word.characters.length;
-    if (used > 0 && used + length + 1 > width) {
-      lines.add(line);
-      line = '';
-      used = 0;
-    }
-    if (length > width) {
-      final chars = word.characters.toList();
-      var start = 0;
-      while (length - start > width) {
-        lines.add(chars.getRange(start, start + width).join());
-        start += width;
+  for (final paragraph in printSource(text).split(drawingLineBreak)) {
+    var line = '';
+    var used = 0;
+    for (final word in paragraph.split(RegExp(r' +'))) {
+      if (word.isEmpty) continue;
+      final length = word.characters.length;
+      if (used > 0 && used + length + 1 > width) {
+        lines.add(line);
+        line = '';
+        used = 0;
       }
-      line = chars.skip(start).join();
-      used = length - start;
-    } else {
-      used += length + (used == 0 ? 0 : 1);
-      line = line.isEmpty ? word : '$line $word';
+      if (length > width) {
+        final chars = word.characters.toList();
+        var start = 0;
+        while (length - start > width) {
+          lines.add(chars.getRange(start, start + width).join());
+          start += width;
+        }
+        line = chars.skip(start).join();
+        used = length - start;
+      } else {
+        used += length + (used == 0 ? 0 : 1);
+        line = line.isEmpty ? word : '$line $word';
+      }
     }
+    if (line.isNotEmpty || paragraph.isEmpty) lines.add(line);
   }
-  if (line.isNotEmpty) lines.add(line);
   return lines;
 }
 

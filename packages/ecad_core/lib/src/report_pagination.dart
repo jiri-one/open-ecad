@@ -101,6 +101,7 @@ class ReportPrint {
 typedef PrintedReportText =
     ({
       String text,
+      PrintedRun run,
       double x,
       double top,
       double fontSize,
@@ -155,19 +156,21 @@ class PrintedReportPage {
 }
 
 class _Metrics {
-  final _widths = <(String, double, bool), double>{};
-  double width(String text, double size, bool bold) => _widths.putIfAbsent((
-    text,
-    size,
-    bold,
-  ), () => frameTextWidth(text, size, bold));
+  final _runs = <(String, double, bool), PrintedRun>{};
+  PrintedRun run(String text, double size, bool bold) =>
+      _runs.putIfAbsent((text, size, bold), () => PrintedRun(text, size, bold));
+
+  double width(String text, double size, bool bold) {
+    final line = run(text, size, bold);
+    return math.max(line.width, line.ink.right) - math.min(0, line.ink.left);
+  }
 
   List<String> wrap(String text, double available, double size, bool bold) {
     final lines = <String>[];
-    for (final paragraph in visibleDrawingText(text).split(drawingLineBreak)) {
+    for (final paragraph in printSource(text).split(drawingLineBreak)) {
       var line = '';
       for (var word in paragraph
-          .split(RegExp(r'[ \t]+'))
+          .split(RegExp(r' +'))
           .where((s) => s.isNotEmpty)) {
         final next = line.isEmpty ? word : '$line $word';
         if (width(next, size, bold) <= available) {
@@ -253,9 +256,11 @@ class _ReportBuilder {
     bool muted = false,
   }) {
     if (value.isEmpty) return;
+    final run = metrics.run(value, fontSize, bold);
     page.texts.add((
       text: value,
-      x: x,
+      run: run,
+      x: x - math.min(0, run.ink.left),
       top: top,
       fontSize: fontSize,
       bold: bold,

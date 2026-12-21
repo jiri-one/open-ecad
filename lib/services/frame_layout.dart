@@ -3,7 +3,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:ecad_core/print_layout.dart' show frameTextWidth;
+import 'package:ecad_core/print_layout.dart' show PrintedRun;
 import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 import 'package:flutter/painting.dart';
 
@@ -80,7 +80,7 @@ class _FrameImage extends ChangeNotifier {
 class PreparedFrameLine {
   PreparedFrameLine({
     required this.slotIndex,
-    required this.width,
+    required this.run,
     required this.text,
     required this.clip,
     required this.offset,
@@ -93,31 +93,14 @@ class PreparedFrameLine {
   final String text;
   final Rect clip;
   final Offset offset;
-  final double baseline, fontSize, width;
+  final PrintedRun run;
+  final double baseline, fontSize;
   final bool bold;
-  Color? _color;
-  TextPainter? _painter;
+  double get width => run.width;
 
-  void paint(Canvas canvas, Color color) {
-    if (_color != color) {
-      _painter?.dispose();
-      _painter = _painterFor(text, fontSize, bold, color);
-      _color = color;
-    }
-    _painter!.paint(canvas, offset);
-  }
+  void paint(Canvas canvas, Color color) =>
+      paintPrintedRun(canvas, run, Offset(offset.dx, baseline), color);
 }
-
-TextPainter _painterFor(String text, double size, bool bold, Color color) =>
-    DrawingTextPainter(
-      text,
-      TextStyle(
-        fontSize: size,
-        fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-        color: color,
-        height: 1.2,
-      ),
-    )..layout();
 
 PreparedFrameLayout prepareFrameLayout(FrameLayout frame) {
   final lines = <PreparedFrameLine>[];
@@ -132,7 +115,7 @@ PreparedFrameLayout prepareFrameLayout(FrameLayout frame) {
         PreparedFrameLine(
           slotIndex: index,
           text: line.text,
-          width: frameTextWidth(line.text, line.fontSize, line.bold),
+          run: line.run,
           clip: clip,
           offset: Offset(line.left, line.top),
           baseline: line.baseline,

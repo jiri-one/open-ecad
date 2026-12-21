@@ -620,7 +620,7 @@ List<PortAnnotation> detachedPorts(ProjectResolver resolver, Device device) =>
 
 const _pinSize = 9.0, _maxPinWidth = 180.0;
 Iterable<String> _pinLines(String label) sync* {
-  for (var line in visibleDrawingText(label).split(drawingLineBreak)) {
+  for (var line in printSource(label).split(drawingLineBreak)) {
     if (frameTextWidth(line, _pinSize, false) <= _maxPinWidth) {
       yield line.trim();
       continue;
@@ -630,7 +630,7 @@ Iterable<String> _pinLines(String label) sync* {
       var width = 0.0;
       for (final cluster in printClusters(line)) {
         final char = cluster.source;
-        width += frameTextWidth(char, _pinSize, false);
+        width += frameTextWidth(cluster.base, _pinSize, false);
         if (width > _maxPinWidth && end > 0) break;
         end += char.length;
         if (char.trim().isEmpty || char == '-') split = end;
@@ -663,10 +663,7 @@ List<PortAnnotation> _placePorts(
     final wrapped = lines.join('\n');
     final width = math.min(
       _maxPinWidth,
-      label
-          .split('\n')
-          .map((s) => frameTextWidth(s, _pinSize, false))
-          .reduce(math.max),
+      lines.map((s) => frameTextWidth(s, _pinSize, false)).reduce(math.max),
     );
     final lineHeight = (_pinSize * 1.25).roundToDouble();
     final height = lines.length * lineHeight + 2;

@@ -2,11 +2,11 @@
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import '../l10n/language.dart';
 import 'dart:convert';
-import 'dart:ui' as ui;
 import 'dart:math' as math;
 import 'dart:typed_data' show BytesBuilder;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/print_layout.dart' show PrintedRun;
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
@@ -135,7 +135,7 @@ class ProjectExportService {
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
     );
     final resources = _PrintResources(options, document.document);
-    final pdfFonts = _PdfFonts(fonts, regular, bold);
+    final pdfFonts = _PdfFonts(document.document, fonts, regular, bold);
     for (final page in pages) {
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
@@ -172,6 +172,7 @@ class ProjectExportService {
               dest: context.page,
             ),
           );
+          pdfFonts.attach(context.page);
           links.attach(context, destinations[page.sheet.id] ?? const {});
           return layers.build();
         },
@@ -292,7 +293,8 @@ class _PageRenderer {
   final _PrintResources resources;
   final DocumentPage page;
   final _PdfLayers? layers;
-  late final _text = _VectorText(layers?.fonts);
+  late final _pageKey = '${page.sheet.id}-${page.report?.index ?? 0}';
+  late final _text = _VectorText(layers?.fonts, _pageKey);
   final _PdfPageLinks? links;
   late final _transform = SheetTransform(page.sheet);
   late final _ink = resources.ink('#1e293b');
@@ -318,7 +320,7 @@ class _PageRenderer {
     }
     frame += frameLayoutSvg(
       page.frame,
-      idPrefix: '${sheet.id}-${page.report?.index ?? 0}',
+      idPrefix: _pageKey,
       textOnly: separateLogo,
       ink: _ink,
       minimumWidthMm: minimum,
@@ -331,7 +333,7 @@ class _PageRenderer {
             line.fontSize,
             bold: line.bold,
             width: line.width,
-            standalone: true,
+            run: line.run,
           ),
     );
     if (page.report case final report?) {
@@ -477,7 +479,7 @@ class _PageRenderer {
     }
     for (final label in labels) {
       final r = label.bounds;
-      final lines = label.text.split('\n');
+      final lines = label.text.split(drawingLineBreak);
       for (var i = 0; i < lines.length; i++) {
         buffer.writeln(
           _text(
@@ -687,7 +689,7 @@ class _PageRenderer {
           bold: text.bold,
           width: text.width,
           fill: resources.ink(_color(text.color)),
-          standalone: true,
+          run: text.run,
         ),
       );
     }
@@ -788,38 +790,25 @@ class _PageRenderer {
           '${element.dash.isEmpty ? '' : ' stroke-dasharray="${element.dash.map(_n).join(' ')}"'}/>',
         );
       case DrawingKind.text:
-        final lines = visibleDrawingText(element.text).split(drawingLineBreak);
-        final measurements = [
-          for (final line in lines)
-            _measureFlutterText(line, element.bold, element.fontSize),
-        ];
-        final naturalWidth = measurements.fold<double>(
-          0,
-          (value, item) => math.max(value, item.width),
-        );
-        final lineHeight = measurements.first.lineHeight;
-        if (naturalWidth > 0 && lineHeight > 0) {
-          buffer.writeln(
-            '<g transform="scale(${_n(element.width / naturalWidth)} ${_n(element.height / (lineHeight * lines.length))})">',
-          );
-          final textInk = _textInk(element);
-          for (var i = 0; i < lines.length; i++) {
-            if (lines[i].isEmpty) continue;
-            buffer.writeln(
-              _text(
-                lines[i],
-                0,
-                measurements[i].ascent + i * lineHeight,
-                element.fontSize,
-                fill: textInk,
-                bold: element.bold,
-                width: measurements[i].width,
-                fit: true,
-              ),
-            );
-          }
-          buffer.writeln('</g>');
-        }
+        final layout = GraphicTextLayout(element);
+        buffer
+          ..writeln(
+            '<g transform="scale(${_n(layout.scale.dx)} ${_n(layout.scale.dy)})">',
+          )
+          ..writeln(
+            _text(
+              element.text,
+              0,
+              layout.baseline,
+              element.fontSize,
+              fill: _textInk(element),
+              bold: element.bold,
+              width: layout.width,
+              fit: layout.width > 0,
+              graphic: layout,
+            ),
+          )
+          ..writeln('</g>');
       case DrawingKind.image:
         buffer.writeln(
           '<image x="0" y="0" width="${_n(element.width)}" height="${_n(element.height)}" '
@@ -833,30 +822,12 @@ class _PageRenderer {
     return buffer.toString();
   }
 
-  static _TextMeasure _measureFlutterText(String text, bool bold, double size) {
-    final painter = DrawingTextPainter(
-      text.isEmpty ? ' ' : text,
-      TextStyle(
-        fontSize: size,
-        fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-        height: 1,
-        leadingDistribution: TextLeadingDistribution.proportional,
-      ),
-    )..layout();
-    final result = _TextMeasure(
-      text.isEmpty ? 0 : painter.width,
-      painter.height,
-      painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
-    );
-    painter.dispose();
-    return result;
-  }
-
   static String _graphicsSvg(
     List<SymbolPrimitive> graphics,
     String ink, [
-    _VectorText renderText = const _VectorText(null),
+    _VectorText? renderText,
   ]) {
+    renderText ??= _VectorText(null);
     final buffer = StringBuffer();
     for (final shape in graphics) {
       switch (shape) {
@@ -907,19 +878,16 @@ String _svgStart(double width, double height, {String unit = ''}) {
 
 String _n(num value) =>
     value.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '');
-String _xml(String value) => visibleDrawingText(value)
+String _xml(String value) => _escapeXml(visibleDrawingText(value));
+String _escapeXml(String value) => value
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;');
-
-class _TextMeasure {
-  const _TextMeasure(this.width, this.lineHeight, this.ascent);
-  final double width;
-  final double lineHeight;
-  final double ascent;
-}
+    .replaceAll("'", '&apos;')
+    .replaceAll('\r', '&#13;')
+    .replaceAll('\n', '&#10;')
+    .replaceAll('\t', '&#9;');
 
 class _PdfPageLinks {
   _PdfPageLinks(this.sheet, this.targetIds);

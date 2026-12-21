@@ -45,8 +45,6 @@ class DrawingVisual {
   }
 
   Path? path;
-  TextPainter? _textPainter;
-  Color? _textColor;
   // Built on the first paint and reused while panning and zooming.
   late final _DashedStroke _dashed = _DashedStroke(path!, element);
 
@@ -163,30 +161,7 @@ class DrawingVisual {
         }
       case DrawingKind.text:
         final textColor = color(element.fill ?? element.stroke ?? '#000000');
-        if (_textPainter == null || textColor != _textColor) {
-          _textPainter?.dispose();
-          _textColor = textColor;
-          _textPainter = DrawingTextPainter(
-            element.text,
-            TextStyle(
-              fontSize: element.fontSize,
-              fontWeight: element.bold ? FontWeight.w600 : FontWeight.w400,
-              color: textColor,
-              // PDF texttrace boxes use one em for their height. Using the
-              // font's extra line leading here would shrink every glyph.
-              height: 1,
-              leadingDistribution: TextLeadingDistribution.proportional,
-            ),
-          )..layout();
-        }
-        final layout = _textPainter!;
-        if (layout.width > 0 && layout.height > 0) {
-          canvas.scale(
-            element.width / layout.width,
-            element.height / layout.height,
-          );
-          layout.paint(canvas, Offset.zero);
-        }
+        GraphicTextLayout(element, color: textColor).paint(canvas);
       case DrawingKind.image:
         final destination = Rect.fromLTWH(0, 0, element.width, element.height);
         if (image != null) {
@@ -234,7 +209,6 @@ class DrawingVisual {
   }
 
   void dispose() {
-    _textPainter?.dispose();
     for (final part in _decorations) {
       part.dispose();
     }

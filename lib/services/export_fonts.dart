@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:ui' show FontFeature, Offset;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/print_layout.dart' show printMarks;
 import 'package:flutter/services.dart';
 
 import 'print_glyphs.dart';
@@ -31,51 +32,26 @@ class ExportFonts {
         if (glyph.key != 32 && glyph.value != 0) glyph.key: entry.key,
   };
 
-  PrintGlyphs _face(int code, bool bold) =>
+  PrintGlyphs face(int code, bool bold) =>
       symbolGlyphs[symbolFamily[code]] ?? (bold ? boldGlyphs : normalGlyphs);
 
   Iterable<({int code, PrintGlyphs face, int glyph, Offset offset})> marks(
     PrintCluster cluster,
     bool bold,
   ) sync* {
-    final codes = cluster.text.runes;
-    final baseFace = _face(codes.first, bold);
-    final base = baseFace.font.charToGlyphIndexMap[codes.first]!;
-    var bounds = baseFace.bounds(base);
-    PrintGlyphs? previousFace;
-    var previous = 0;
-    var last = Offset.zero;
-    for (final code in codes.skip(1)) {
-      final font = _face(code, bold);
-      final glyph = font.font.charToGlyphIndexMap[code]!;
-      final box = font.bounds(glyph);
-      Offset? offset;
-      if (font == previousFace) {
-        final stacked = font.attachment(previous, glyph, stacking: true);
-        if (stacked != null) offset = last + stacked;
-      }
-      if (font == baseFace) {
-        offset ??= font.attachment(base, glyph, stacking: false);
-      }
-      // Different typefaces have no common anchors. Keep marks clear of the ink.
-      offset ??= Offset(
-        bounds.center.dx - box.center.dx,
-        box.top >= 0
-            ? bounds.bottom + .04 - box.top
-            : box.bottom <= 0
-            ? bounds.top - .04 - box.bottom
-            : bounds.center.dy - box.center.dy,
+    for (final (:code, :offset) in printMarks(cluster, bold)) {
+      final font = face(code, bold);
+      yield (
+        code: code,
+        face: font,
+        glyph: font.font.charToGlyphIndexMap[code]!,
+        offset: Offset(offset.x, offset.y),
       );
-      yield (code: code, face: font, glyph: glyph, offset: offset);
-      bounds = bounds.expandToInclude(box.shift(offset));
-      previousFace = font;
-      previous = glyph;
-      last = offset;
     }
   }
 
   static final svgTextStyle =
-      '<style>text{font-kerning:none;font-variant-ligatures:none;'
+      '<style>text{white-space:pre;font-kerning:none;font-variant-ligatures:none;'
       'font-feature-settings:${features.map((f) => '"${f.feature}" ${f.value}').join(',')}}</style>';
   static Future<ExportFonts>? _pending;
   static ExportFonts? _loaded;
