@@ -238,6 +238,21 @@ void main() {
     },
   );
 
+  test('caption whitespace survives wrapping and XML escaping', () async {
+    await ExportFonts.load();
+    final p = _project([CaptionEntry('text', wrap: 4)], value: ' A   <  ');
+    final page = p.pages.first;
+    expect(_layout(p, 0).printableLines('dev_coil').map((l) => l.text), [
+      ' A  ',
+      ' <  ',
+    ]);
+    final export = ProjectExportService();
+    final svg = export.svg(p, sheetId: page.id);
+    expect(svg, contains('xml:space="preserve"> A  </text>'));
+    expect(svg, contains('xml:space="preserve"> &lt;  </text>'));
+    expect(await export.pdf(p, sheetId: page.id), isNotEmpty);
+  });
+
   test(
     'overlong values cannot disappear past the paper edge in SVG or PDF',
     () async {

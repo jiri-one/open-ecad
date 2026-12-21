@@ -470,7 +470,7 @@ class _PageRenderer {
                 ]
                 .map(
                   (label) =>
-                      '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="${_n(label.size)}"${label.bold ? ' font-weight="600"' : ''}>${_xml(label.text)}</text>',
+                      '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="${_n(label.size)}"${label.bold ? ' font-weight="600"' : ''} xml:space="preserve">${_xml(label.text)}</text>',
                 )
                 .join();
         return '<g data-device="${_xml(device.id)}" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" fill="none">'
@@ -509,7 +509,7 @@ class _PageRenderer {
     }
     for (final line in layout.printableLines(device.id)) {
       buffer.writeln(
-        '<text x="${_n(line.bounds.left)}" y="${_n(line.baseline)}" font-size="${_n(line.size)}"${line.bold ? ' font-weight="600"' : ' fill="$_muted"'}>${_xml(line.text)}</text>',
+        '<text x="${_n(line.bounds.left)}" y="${_n(line.baseline)}" font-size="${_n(line.size)}"${line.bold ? ' font-weight="600"' : ' fill="$_muted"'} xml:space="preserve">${_xml(line.text)}</text>',
       );
     }
     buffer.write(_deviceReferencesSvg(layout, device));
