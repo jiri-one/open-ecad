@@ -48,7 +48,10 @@ class ReadabilityIssue {
     ReadabilityKind.overlap => l10n.labelOverlap(item, other!),
     ReadabilityKind.near => l10n.labelTooClose(item, other!),
     ReadabilityKind.frameLine => l10n.textOnFrameLine(item),
-    ReadabilityKind.line => l10n.labelOnLine(item, other!),
+    ReadabilityKind.line =>
+      removed
+          ? l10n.printLineInGlyph(item, other!)
+          : l10n.labelOnLine(item, other!),
     ReadabilityKind.symbol => l10n.labelOnSymbol(item, other!),
     ReadabilityKind.titleBlock => l10n.labelInTitleBlock(item),
     ReadabilityKind.outside => l10n.objectsOutsideTheUsableFrameAreaCheck(1),

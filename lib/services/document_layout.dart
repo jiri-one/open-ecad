@@ -10,8 +10,10 @@ import '../editor/spatial_index.dart';
 import 'cabinet_guides.dart';
 import 'export_fonts.dart';
 import 'export_options.dart';
-import 'export_images.dart' show printLuma;
+import 'export_images.dart' show printLuma, PrintBitmap;
 import 'frame_layout.dart';
+import 'print_bitmap_native.dart'
+    if (dart.library.js_interop) 'print_bitmap_web.dart';
 import 'graphic_text.dart';
 import 'mounting_annotations.dart';
 import 'report_layout.dart';
@@ -78,7 +80,7 @@ class DocumentPage {
     return _readability!;
   }
 
-  Iterable<void> _prepareReadability() sync* {
+  Iterable<void> _prepareReadability([_ScheduleImage? schedule]) sync* {
     if (_readability != null) return;
     if (_schematic == null) {
       for (final layout in SchematicLayout.prepare(
@@ -105,7 +107,7 @@ class DocumentPage {
     final composer = _PrintComposer(this);
     yield* composer.compose();
     final list = composer.drawing;
-    for (final step in _auditPrint(this, list)) {
+    for (final step in _auditPrint(this, list, schedule)) {
       if (_readability != null) return;
       if (step != null) {
         _drawing = list;
@@ -149,10 +151,10 @@ class DocumentPage {
     return _diagnostics[Languages.current]!;
   }
 
-  Iterable<void> _prepareDiagnostics() sync* {
+  Iterable<void> _prepareDiagnostics([_ScheduleImage? schedule]) sync* {
     final language = Languages.current;
     if (_diagnostics.containsKey(language)) return;
-    yield* _prepareReadability();
+    yield* _prepareReadability(schedule);
     final messages = <String>[];
     for (final message in layoutMessages) {
       messages.add(message);
@@ -237,6 +239,7 @@ final class ExportPreview extends ExportOptions {
     );
     final warnings = <String>[];
     late DocumentLayout document;
+    Future<void>? pending;
     Iterable<void> steps() sync* {
       for (final layout in prepareExportLayout(project, options: settings)) {
         if (layout != null) document = layout;
@@ -244,7 +247,7 @@ final class ExportPreview extends ExportOptions {
       }
       for (final page in document.pages) {
         if (ids != null && !ids.contains(page.sheet.id)) continue;
-        yield* page._prepareDiagnostics();
+        yield* page._prepareDiagnostics((task) => pending = task);
         warnings.addAll(page.diagnostics);
         yield null;
       }
@@ -252,6 +255,11 @@ final class ExportPreview extends ExportOptions {
 
     final timer = Stopwatch()..start();
     for (final _ in steps()) {
+      if (pending case final task?) {
+        await task;
+        pending = null;
+        if (cancelled()) return null;
+      }
       if (timer.elapsedMicroseconds < 3000) continue;
       await Future<void>.delayed(Duration.zero);
       if (cancelled()) return null;

@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/painting.dart';
 import 'package:pdf/pdf.dart' show TtfParser, PdfFontMetrics;
 
+part 'print_glyph.dart';
+
 const printFeatures = [
   FontFeature.disable('kern'),
   FontFeature.disable('liga'),
@@ -19,6 +21,24 @@ class ExportFonts {
   PdfFontMetrics metrics(int rune, bool bold) {
     final font = bold ? _strong : _base;
     return font.glyphInfoMap[font.charToGlyphIndexMap[rune] ?? 0]!;
+  }
+
+  final _outlines = <(bool, int), Path>{};
+
+  bool inkAt(int rune, bool bold, double x, double y) {
+    final font = bold ? _strong : _base;
+    final index = font.charToGlyphIndexMap[rune] ?? 0;
+    final path = _outlines.putIfAbsent((
+      bold,
+      index,
+    ), () => _outline(font, index));
+    final box = font.glyphInfoMap[index]!;
+    return path.contains(
+      Offset(
+        (box.left + x * (box.right - box.left)) * font.unitsPerEm,
+        (box.bottom - y * (box.bottom - box.top)) * font.unitsPerEm,
+      ),
+    );
   }
 
   final ByteData regular, bold;
@@ -79,6 +99,7 @@ class ExportFonts {
 class PrintRun {
   PrintRun.fallback(this.width, Rect ink) {
     boxes.add(ink);
+    runes.add(null);
   }
 
   PrintRun(String value, bool bold, double size) {
@@ -87,6 +108,7 @@ class PrintRun {
     for (final rune in value.runes) {
       final info = fonts.metrics(rune, bold);
       if (info.right > info.left && info.bottom > info.top) {
+        runes.add(rune);
         boxes.add(
           Rect.fromLTRB(
             width + info.left * size,
@@ -102,4 +124,5 @@ class PrintRun {
 
   double width = 0;
   final boxes = <Rect>[];
+  final runes = <int?>[];
 }

@@ -1964,6 +1964,7 @@
   "massIncludedIn": "Hmotnost je zahrnuta v sestavě {part}",
   "copyMountingOnly": "Montážní prvky lze kopírovat a vložit v původních souřadnicích na vybranou montážní plochu.",
   "printOmission": "Prvek je vynechaný. {reason}",
-  "printCovered": "Text {item} zakrývá výplň objektu {other}.",
+  "printLineInGlyph": "Čára objektu {other} zasahuje do znaku v textu {item}.",
+  "printCovered": "Do znaku v textu {item} zasahuje výplň nebo obrázek objektu {other}.",
   "printClipped": "Text {item} by se ořízl na hranici tiskové plochy."
 }

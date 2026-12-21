@@ -1047,7 +1047,9 @@ layers excluded from printing.
 The export button becomes available when the print check finishes. Click
 the warning icon beside it to see which labels may overlap or be omitted.
 If a line crosses a title block field or a note, use the sheet number and
-field or note ID to locate it. Try a narrower stroke or move the text.
+field or note ID to locate it. A line inside the opening of a letter such
+as O can change its meaning. The check takes transparent images and masking
+fills into account. Try a narrower stroke or move the text.
 
 The Dart class `ProjectExportService` can also export a BOM report to CSV.
 The app has no CSV menu item yet.

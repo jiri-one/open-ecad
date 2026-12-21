@@ -290,10 +290,16 @@ Náhled úprav rámečku používá data sestav z původního snímku a znovu po
 jejich stránkování při změně pracovní oblasti.
 
 Dialog exportu po krocích ověří projekt, připraví rozvržení a zkontroluje
-čitelnost vybraných stránek. Porovnává jednotlivé řádky včetně polí razítka
-a pevných poznámek s tahy o výsledné tiskové šířce. Změna voleb přeruší
-předchozí výpočet. Potvrdit lze až hotový náhled. PDF i SVG použijí jeho
-rozvržení, pokud se nezměnil snímek projektu ani načtená písma.
+čitelnost vybraných stránek. Změna voleb přeruší předchozí výpočet. Potvrdit
+lze až hotový náhled. PDF i SVG přehrají jeho tiskové příkazy, pokud se
+nezměnil snímek projektu ani načtená písma.
+
+Prostorový index vybere okolí každého řádku. V průniku s otočenými mezemi
+znaku se po 0,02 mm na papíře skládají viditelné tahy, výplně, texty a pixely
+obrázků včetně průhlednosti. Čára uvnitř písmene O může změnit jeho význam
+i bez dotyku s obrysem. Zakrytí pozdější světlou výplní proto kontrola naopak
+ověřuje přímo na obrysu písma. Řádky jednoho prvku se posuzují společně.
+Po vynechání prvku s vlastní kresbou se kontrola opakuje nad zbytkem stránky.
 
 Panel závad po potvrzení změny počká 120 ms a ověří, že neprobíhá gesto.
 Kontrola ve Flutteru postupně prochází stejné kroky jako synchronní

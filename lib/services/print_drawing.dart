@@ -159,6 +159,14 @@ class _Quad {
   Offset local(Offset p) => Offset(_dot(p - center, x), _dot(p - center, y));
   Rect get rect => Rect.fromLTRB(-w, -h, w, h);
 
+  bool includes(Offset p) {
+    final u = local(p);
+    return u.dx.abs() <= w && u.dy.abs() <= h;
+  }
+
+  _Quad inflate(double distance) =>
+      _Quad(center, x, w + distance, h + distance);
+
   bool meets(_Quad other) {
     if (!bounds.overlaps(other.bounds)) return false;
     if (x.dy == 0 && other.x.dy == 0) return true;
@@ -191,7 +199,11 @@ class _Shape {
     this.id,
     this.kind,
     Rect bounds,
-    this.touches, {
+    this.touches,
+    this.includes, {
+    this.opacity = 1,
+    this.darkFill = false,
+    this.bitmap,
     Rect? clip,
     this.contains,
     this.box,
@@ -217,19 +229,43 @@ class _Shape {
   }
 
   final bool Function(_Quad) touches;
+  final bool Function(Offset) includes;
+  final bool darkFill;
+  final double opacity;
+  final (String, _Quad)? bitmap;
   final bool Function(_Quad)? contains;
   bool covers(_Quad g) =>
       contains != null && encloses(bounds, g.bounds) && contains!(g);
 }
 
+class _Glyph {
+  _Glyph(this.box, this.rune, this.bold);
+  final _Quad box;
+  final int? rune;
+  final bool bold;
+
+  bool inkAt(Offset point) {
+    final p = box.local(point);
+    if (p.dx.abs() > box.w || p.dy.abs() > box.h) return false;
+    return rune == null ||
+        ExportFonts.loaded!.inkAt(
+          rune!,
+          bold,
+          .5 + p.dx / (2 * box.w),
+          .5 + p.dy / (2 * box.h),
+        );
+  }
+}
+
 class _Lettering {
-  _Lettering(this.id, this.glyphs, {this.clip, this.size});
+  _Lettering(this.id, this.glyphs, {this.clip, this.size, required this.light});
+  final bool light;
   final String id;
-  final List<_Quad> glyphs;
+  final List<_Glyph> glyphs;
   final Rect? clip;
   final double? size;
   late final Rect bounds = glyphs
-      .map((g) => g.bounds)
+      .map((g) => g.box.bounds)
       .reduce((a, b) => a.expandToInclude(b));
 }
 
@@ -245,6 +281,7 @@ extension _PrintMarks on _PrintComposer {
     fill ? ReadabilityKind.covered : kind,
     box.bounds,
     box.meets,
+    box.includes,
     box: box,
     clip: clip,
     contains: fill ? box.enclosesQuad : null,
@@ -268,6 +305,10 @@ extension _PrintMarks on _PrintComposer {
       kind,
       Rect.fromPoints(a, b).inflate(width / 2),
       (q) => box.meets(q) || q.ring(a, 0, width) || q.ring(b, 0, width),
+      (p) =>
+          box.includes(p) ||
+          (p - a).distance <= width / 2 ||
+          (p - b).distance <= width / 2,
       clip: clip,
     );
   }
@@ -317,6 +358,7 @@ extension _PrintMarks on _PrintComposer {
     double width, {
     Rect? clip,
     bool fill = false,
+    bool darkFill = false,
     ReadabilityKind kind = ReadabilityKind.line,
   }) {
     final bounds = Rect.fromCircle(center: center, radius: radius + width / 2);
@@ -327,6 +369,8 @@ extension _PrintMarks on _PrintComposer {
           ReadabilityKind.covered,
           bounds,
           (q) => q.ring(center, 0, 2 * radius),
+          (p) => (p - center).distance <= radius,
+          darkFill: darkFill,
           clip: clip,
         ),
       if (width > 0)
@@ -335,6 +379,7 @@ extension _PrintMarks on _PrintComposer {
           kind,
           bounds,
           (q) => q.ring(center, radius, width),
+          (p) => ((p - center).distance - radius).abs() <= width / 2,
           circle: (center, radius, width),
           clip: clip,
         ),
@@ -350,6 +395,7 @@ extension _PrintMarks on _PrintComposer {
     bool bold = false,
     double? length,
     bool centered = false,
+    bool light = false,
     String attributes = '',
     String data = '',
     String prefix = '',
@@ -376,18 +422,23 @@ extension _PrintMarks on _PrintComposer {
     final letter = _Lettering(
       key.$1,
       [
-        for (final box in run.boxes)
-          place.box(
-            Rect.fromLTRB(
-              start + box.left * ratio,
-              baseline + box.top,
-              start + box.right * ratio,
-              baseline + box.bottom,
+        for (final (i, box) in run.boxes.indexed)
+          _Glyph(
+            place.box(
+              Rect.fromLTRB(
+                start + box.left * ratio,
+                baseline + box.top,
+                start + box.right * ratio,
+                baseline + box.bottom,
+              ),
             ),
+            run.runes[i],
+            bold,
           ),
       ],
       clip: clip,
       size: fixed ? null : sizeHint ?? size,
+      light: light,
     );
     final adjust =
         length == null

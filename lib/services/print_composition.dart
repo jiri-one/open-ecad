@@ -134,7 +134,7 @@ class _PrintComposer {
         final p = corner.position;
         drawing._add(
           '<circle data-junction="${_xml(corner.id)}" cx="${_n(p.x)}" cy="${_n(p.y)}" r="${_n(r)}" fill="$_symbol"/>',
-          ink: _circle(corner.id, _at(p), r, 0, fill: true),
+          ink: _circle(corner.id, _at(p), r, 0, fill: true, darkFill: true),
         );
       }
     }
@@ -220,7 +220,18 @@ class _PrintComposer {
         rotation: rotation,
         opacity: opacity,
       ),
-      ink: [if (opacity > 0) _box(id, box, fill: true)],
+      ink: [
+        if (opacity > 0)
+          _Shape(
+            id,
+            ReadabilityKind.covered,
+            box.bounds,
+            box.meets,
+            box.includes,
+            bitmap: (data, box),
+            opacity: opacity,
+          ),
+      ],
     );
   }
 
@@ -496,6 +507,7 @@ class _PrintComposer {
               radius,
               width,
               fill: filled,
+              darkFill: filled,
               kind: ReadabilityKind.symbol,
             ),
           );
@@ -531,19 +543,26 @@ class _PrintComposer {
 
   _Shape _polygon(String id, List<Offset> points) {
     final path = Path()..addPolygon(points, true);
-    return _Shape(id, ReadabilityKind.covered, path.getBounds(), (q) {
-      if (path.contains(q.center)) return true;
-      for (var i = 0; i < points.length; i++) {
-        if (segmentIntersects(
-          q.local(points[i]),
-          q.local(points[(i + 1) % points.length]),
-          q.rect,
-        )) {
-          return true;
+    return _Shape(
+      id,
+      ReadabilityKind.covered,
+      path.getBounds(),
+      (q) {
+        if (path.contains(q.center)) return true;
+        for (var i = 0; i < points.length; i++) {
+          if (segmentIntersects(
+            q.local(points[i]),
+            q.local(points[(i + 1) % points.length]),
+            q.rect,
+          )) {
+            return true;
+          }
         }
-      }
-      return false;
-    });
+        return false;
+      },
+      path.contains,
+      darkFill: true,
+    );
   }
 
   Iterable<void> _mounting() sync* {
@@ -844,11 +863,17 @@ class _PrintComposer {
           pdf: width == 0 ? tag : null,
           ink: [
             if (g.fill != null)
-              _path(id, DrawingVisual(body.copyWith(stroke: null)), true),
+              _path(
+                id,
+                DrawingVisual(body.copyWith(stroke: null)),
+                true,
+                opacity,
+                darkFill: _Palette._tone(fill) < 128,
+              ),
             if (g.stroke != null)
               if (DrawingVisual(body.copyWith(fill: null)).printedStroke()
                   case final visual?)
-                _path(id, visual, false),
+                _path(id, visual, false, opacity),
           ],
         );
       case DrawingKind.text:
@@ -875,6 +900,7 @@ class _PrintComposer {
             place: place,
             bold: g.bold,
             length: row.width,
+            light: _Palette._tone(ink) >= 128,
             sizeHint: g.height / g.text.split('\n').length,
             attributes:
                 ' font-family="Noto Sans" font-weight="${g.bold ? '600' : '400'}" fill="$ink"',
@@ -890,7 +916,13 @@ class _PrintComposer {
     }
   }
 
-  _Shape _path(String id, DrawingVisual visual, bool fill) {
+  _Shape _path(
+    String id,
+    DrawingVisual visual,
+    bool fill,
+    double opacity, {
+    bool darkFill = false,
+  }) {
     final g = visual.element;
     final rotated = <double, DrawingVisual>{};
     bool hit(_Quad quad) {
@@ -914,6 +946,9 @@ class _PrintComposer {
       fill ? ReadabilityKind.covered : ReadabilityKind.line,
       visual.inkBounds,
       hit,
+      (p) => visual.hitTest(p, 0),
+      darkFill: darkFill,
+      opacity: opacity,
     );
   }
 }
