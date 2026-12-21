@@ -68,6 +68,12 @@ void _roundTrip(EcadProject p, bool collision) {
     final port = resolver.addresses.endpoint(wire.to)!;
     expect(label, isNotEmpty);
     expect(svg, contains('>$label</text>'));
+    final items =
+        tools.call('get_sheet', {'sheetId': sheet.id})['items'] as List;
+    expect(
+      items.singleWhere((e) => e['type'] == 'continuation')['label'],
+      label,
+    );
     check(label, wire.from);
     owner[label] = wire.from;
     owner[port] = wire.to;
@@ -195,6 +201,11 @@ void main() {
         final svg = ProjectExportService().svg(p);
         expect(svg, contains('>$label</text>'));
         expect(svg, contains('>1</text>'));
+        final tools = ProjectReadTools(p);
+        final strips = tools.call('list_terminal_strips')['items'] as List;
+        expect(strips.single['designation'], label);
+        final levels = tools.call('list_terminal_levels')['items'] as List;
+        expect(levels.single['key'], '1');
         final labels = _csvRows(p, BomReportKind.labels).toList();
         expect(labels.map((r) => r[1]), containsAll([label, '1']));
         expect(labels.singleWhere((r) => r[2] == '$label:1')[1], '1');

@@ -530,6 +530,58 @@ void main() {
       }
     },
   );
+  test('an unfinished marker stays unnamed until a label is entered', () {
+    final base = addressScene(AddressCase.scope, 'en');
+    final draft = base.copyWith(
+      continuationLinks: [
+        const ContinuationLink(id: 'high', label: ''),
+        base.continuationLinks.last,
+      ],
+    );
+    expect(ProjectResolver(draft).addresses.continuation('high'), isNull);
+  });
+  test('a printed name or another structure can reserve a short address', () {
+    final base = relativeReference('en', collision: false);
+    final second = base.pages[1];
+    final context = StructureContext(functionPath: ['B']);
+    final structured = base.copyWith(
+      components: [
+        base.components.first,
+        base.components.last.copyWith(
+          designation: null,
+          reference: ComponentReference(
+            context: context,
+            localDesignation: 'XA',
+          ),
+        ),
+      ],
+      pages: [
+        base.pages.first,
+        second.copyWith(structure: context),
+        base.pages.last,
+      ],
+    );
+    final named = base.copyWith(
+      continuationLinks: [
+        base.continuationLinks.first,
+        const ContinuationLink(id: 'low', label: '-XA:1'),
+      ],
+    );
+    for (final p in [structured, named]) {
+      requireValidProject(p);
+      final resolver = ProjectResolver(p);
+      final source = p.pages.last;
+      final marker = source.continuations.single;
+      final label = ContinuationText(
+        resolver,
+      ).reference(source, marker, resolver.continuationTargets(marker).single);
+      expect(label, '=A-XA:1');
+      expect(
+        resolver.endpointByDesignation(null, label, forNet: true).ownerId,
+        'symbol_a',
+      );
+    }
+  });
   for (final language in ['cs', 'en']) {
     test(
       'preview conflict sources identify their own revision in $language',

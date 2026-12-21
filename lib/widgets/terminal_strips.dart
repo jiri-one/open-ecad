@@ -102,7 +102,7 @@ class _StripDialogState extends State<_StripDialog> {
                   title: l10n.terminalAddReserves,
                   error: error,
                   children: [
-                    Text(layout.strip.reference.full),
+                    Text(layout.designation),
                     Text(l10n.terminalReserveHelp),
                     TextFormField(
                       key: const ValueKey('reserve-count'),
@@ -173,7 +173,7 @@ class _StripDialogState extends State<_StripDialog> {
               context,
               title: l10n.terminalRenumber,
               children: [
-                Text(layout.strip.reference.full),
+                Text(layout.designation),
                 Text(l10n.terminalOrderHint),
                 SizedBox(
                   height: 200,
@@ -210,10 +210,7 @@ class _StripDialogState extends State<_StripDialog> {
             for (final s in index.layouts)
               DropdownMenuItem(
                 value: s.strip.id,
-                child: Text(
-                  s.strip.reference.full,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: Text(s.designation, overflow: TextOverflow.ellipsis),
               ),
           ],
           onChanged:

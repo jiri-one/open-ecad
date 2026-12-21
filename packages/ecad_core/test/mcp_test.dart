@@ -55,13 +55,14 @@ const _reads = <String, Json>{
 };
 
 class _Client {
-  _Client(this.process)
+  _Client(this.process, this.revision)
     : lines = StreamIterator(
         process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
       ),
       errors = process.stderr.transform(utf8.decoder).join();
 
   final Process process;
+  final int revision;
   final StreamIterator<String> lines;
   final Future<String> errors;
   int sequence = 0;
@@ -114,7 +115,7 @@ class _Client {
     outputs!.check(name, data);
     expect(jsonDecode(result['content'][0]['text'] as String), data);
     expect(data['code'], error);
-    expect(data['revision'], 7);
+    expect(data['revision'], revision);
     expect(data['documentId'], 'project_demo');
     session ??= data['sessionId'] as String;
     expect(data['sessionId'], session);
@@ -176,7 +177,7 @@ void main() {
   });
   tearDown(() => directory.delete(recursive: true));
 
-  Future<_Client> start({String? language = 'en'}) async {
+  Future<_Client> start({String? language = 'en', int revision = 7}) async {
     final process = await cli.start(
       [
         'mcp',
@@ -188,7 +189,7 @@ void main() {
     addTearDown(() async {
       if (process.kill()) await process.exitCode;
     });
-    return _Client(process);
+    return _Client(process, revision);
   }
 
   test(
@@ -358,9 +359,10 @@ void main() {
     );
     final engine = ProjectEngine(p)..execute(plan.commands);
     await client.close();
-    final after = engine.project.copyWith(revision: 7);
+    final after = engine.project;
+    expect(preview['newRevision'], after.revision);
     await file.writeAsString(jsonEncode(after));
-    final result = await start();
+    final result = await start(revision: after.revision);
     final ids = <String>{};
     for (final item in preview['introduced'] as List) {
       final potential = item['potential'];

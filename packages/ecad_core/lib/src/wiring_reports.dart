@@ -378,17 +378,13 @@ final class WiringReports {
     }
     for (final layout in strips) {
       final strip = layout.strip;
-      yield MarkingSource._(
-        MarkingKind.strip,
-        strip.id,
-        _physical.stripLabel(strip),
-      );
+      yield MarkingSource._(MarkingKind.strip, strip.id, layout.designation);
       for (final body in layout.bodies) {
         for (final tier in body.levels) {
           yield MarkingSource._(
             MarkingKind.terminal,
             tier.node.id,
-            _resolver.printedTerminalKey(body.component, tier.function.id),
+            tier.key,
             source: _bom.componentsById[body.id],
             tier: tier,
           );

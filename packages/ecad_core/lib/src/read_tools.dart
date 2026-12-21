@@ -166,6 +166,11 @@ class ProjectReadTools {
     final sheetId = args['sheetId'] as String?;
     final sheet = sheetId == null ? null : _resolver.requireSheet(sheetId);
     var needProperties = readProperties;
+    if (name == 'get_sheet' ||
+        name == 'list_terminal_strips' ||
+        name == 'list_terminal_levels') {
+      yield* _resolver.prepareAddresses().map((_) => null);
+    }
     if (name == 'get_sheet') {
       final offset = args['offset'] as int;
       final end = offset + (args['limit'] as int);
@@ -987,17 +992,17 @@ class ProjectReadTools {
         'mirrored': d.mirrored,
       };
     }
+    String markerLabel(ContinuationMarker marker) =>
+        _resolver.addresses.continuation(marker.linkId) ?? '';
     final markers = [...sheet.continuations]..sort((a, b) {
-      final label = _resolver.links[a.linkId]!.label.compareTo(
-        _resolver.links[b.linkId]!.label,
-      );
+      final label = markerLabel(a).compareTo(markerLabel(b));
       return label != 0 ? label : a.id.compareTo(b.id);
     });
     for (final m in markers) {
       yield () => {
         'type': 'continuation',
         ...m.toJson(),
-        'label': _resolver.links[m.linkId]!.label,
+        'label': markerLabel(m),
         'scope': _resolver.links[m.linkId]!.scope,
         'mode': _resolver.links[m.linkId]!.mode.name,
       };
