@@ -28,6 +28,7 @@ const _reads = <String, Json>{
   'list_components': {},
   'list_bom_items': {},
   'list_articles': {},
+  'list_article_parts': {'articleId': 'article_relay'},
   'list_functions': _component,
   'list_occurrences': _component,
   'list_cross_references': {'deviceId': 'dev_coil'},
@@ -274,6 +275,27 @@ void main() {
   test(
     'initialize and page through every project collection without writing',
     () async {
+      project = project.copyWith(
+        articles: [
+          project.articles.first.copyWith(
+            composition: ArticleComposition(
+              parts: const [
+                ArticlePart(
+                  articleId: 'fixture',
+                  role: ArticlePartRole.requiredAccessory,
+                ),
+              ],
+            ),
+          ),
+          ...project.articles.skip(1),
+          const Article(
+            id: 'fixture',
+            name: 'Test fixture',
+            unit: QuantityUnit.piece,
+          ),
+        ],
+      );
+      await file.writeAsString(jsonEncode(project));
       final before = await file.readAsBytes();
       final modified = await file.lastModified();
       final client = await start();

@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'package:characters/characters.dart';
+
+import 'commands.dart';
+import 'model.dart';
+import 'resolver.dart';
+import 'search_text.dart';
+
+enum DeviceProperty {
+  designation,
+  description,
+  location,
+  quantity,
+  articleName,
+  manufacturer,
+  partNumber,
+  specification,
+  width,
+  height,
+  depth,
+  sheet,
+  rotation;
+
+  int? get replacementLimit => switch (this) {
+    description => ProjectLimits.maxComponentDescription,
+    location => ProjectLimits.maxComponentLocation,
+    _ => null,
+  };
+}
+
+enum PropertyUnit { piece, metre, millimetre, degree }
+
+enum PropertyType { text, integer, decimal }
+
+enum PropertySource { component, article, occurrence }
+
+final class DevicePropertyValue {
+  const DevicePropertyValue._(
+    this.component,
+    this.key,
+    this.value, {
+    this.unit,
+    this.article,
+    this.occurrence,
+  });
+
+  final Component component;
+  final DeviceProperty key;
+  final Object value;
+  final PropertyUnit? unit;
+  final Article? article;
+  final DeviceOccurrence? occurrence;
+
+  PropertyType get type => switch (unit) {
+    null => PropertyType.text,
+    PropertyUnit.piece => PropertyType.integer,
+    _ => PropertyType.decimal,
+  };
+
+  PropertySource get source =>
+      occurrence != null
+          ? PropertySource.occurrence
+          : article != null
+          ? PropertySource.article
+          : PropertySource.component;
+
+  String display(String language) {
+    if (value is String) return value as String;
+    final number = Languages.decimal(
+      value.toString().replaceFirst(RegExp(r'\.0$'), ''),
+      language,
+    );
+    return switch (unit!) {
+      PropertyUnit.piece => '$number ${Msg.pcs.render(language)}',
+      PropertyUnit.metre => '$number m',
+      PropertyUnit.millimetre => '$number mm',
+      PropertyUnit.degree => '$number°',
+    };
+  }
+}
+
+extension DeviceProperties on ProjectResolver {
+  Iterable<DevicePropertyValue> properties({DeviceProperty? key}) sync* {
+    bool include(DeviceProperty field) => key == null || key == field;
+    if (key != DeviceProperty.sheet && key != DeviceProperty.rotation) {
+      for (final c in project.components) {
+        final article = articles[c.articleId];
+        for (final (field, text, owner) in [
+          if (include(DeviceProperty.designation))
+            (DeviceProperty.designation, fullDesignation(c), null),
+          (DeviceProperty.description, c.description, null),
+          (DeviceProperty.location, c.location, null),
+          if (article != null) ...[
+            (DeviceProperty.articleName, article.name, article),
+            (DeviceProperty.manufacturer, article.manufacturer, article),
+            (DeviceProperty.partNumber, article.partNumber, article),
+            (DeviceProperty.specification, article.specification, article),
+          ],
+        ]) {
+          if (include(field) && text != null && text.isNotEmpty) {
+            yield DevicePropertyValue._(c, field, text, article: owner);
+          }
+        }
+        final quantity = c.quantity;
+        if (include(DeviceProperty.quantity) && quantity.baseUnits != null) {
+          final pieces = quantity.unit == QuantityUnit.piece;
+          yield DevicePropertyValue._(
+            c,
+            DeviceProperty.quantity,
+            pieces ? quantity.baseUnits! : quantity.baseUnits! / 1000,
+            unit: pieces ? PropertyUnit.piece : PropertyUnit.metre,
+          );
+        }
+        if (!include(DeviceProperty.width) &&
+            !include(DeviceProperty.height) &&
+            !include(DeviceProperty.depth)) {
+          continue;
+        }
+        final own = c.mountingSizeOverrideMm;
+        final size = dimensionsFor(c);
+        for (final (field, amount, override) in [
+          (DeviceProperty.width, size.width, own?.width),
+          (DeviceProperty.height, size.height, own?.height),
+          (DeviceProperty.depth, size.depth, own?.depth),
+        ]) {
+          if (include(field) && amount != null) {
+            yield DevicePropertyValue._(
+              c,
+              field,
+              amount,
+              unit: PropertyUnit.millimetre,
+              article: override == null ? article : null,
+            );
+          }
+        }
+      }
+    }
+    if (!include(DeviceProperty.sheet) && !include(DeviceProperty.rotation))
+      return;
+    for (final sheet in project.pages) {
+      for (final device in sheet.devices) {
+        final c = components[device.componentId]!;
+        final occurrence = (sheet: sheet, device: device);
+        if (include(DeviceProperty.sheet)) {
+          yield DevicePropertyValue._(
+            c,
+            DeviceProperty.sheet,
+            fullPageDesignation(sheet),
+            occurrence: occurrence,
+          );
+        }
+        if (include(DeviceProperty.rotation)) {
+          yield DevicePropertyValue._(
+            c,
+            DeviceProperty.rotation,
+            device.rotation,
+            unit: PropertyUnit.degree,
+            occurrence: occurrence,
+          );
+        }
+      }
+    }
+  }
+}
+
+final class PropertyMatch {
+  const PropertyMatch._(this.property, this.locked, this.replacement);
+
+  final DevicePropertyValue property;
+  final bool locked;
+  final String? replacement;
+}
+
+final class PropertyPreview {
+  PropertyPreview._(this._project, List<PropertyMatch> matches)
+    : matches = List.unmodifiable(matches);
+
+  final EcadProject _project;
+  final List<PropertyMatch> matches;
+
+  List<UpdateComponent> commandsFor(
+    EcadProject current, {
+    Set<String> skip = const {},
+  }) {
+    if (!identical(_project, current)) {
+      throw const EcadException(
+        Msg.schematicPreviewChanged,
+        code: 'stale_preview',
+      );
+    }
+    final commands = <UpdateComponent>[];
+    for (final match in matches) {
+      final c = match.property.component;
+      final next = match.replacement;
+      if (next == null || skip.contains(c.id)) continue;
+      commands.add(
+        UpdateComponent(
+          match.property.key == DeviceProperty.description
+              ? c.copyWith(description: next)
+              : c.copyWith(location: next),
+        ),
+      );
+    }
+    return commands;
+  }
+}
+
+final class PropertySearch {
+  PropertySearch(
+    this.text, {
+    this.key,
+    this.caseSensitive = false,
+    this.wholeWord = false,
+    this.replacement,
+  });
+
+  final String text;
+  final DeviceProperty? key;
+  final bool caseSensitive;
+  final bool wholeWord;
+  final String? replacement;
+
+  PropertyPreview preview(ProjectResolver resolver, String language) =>
+      previewSteps(resolver, language).last!;
+
+  Iterable<PropertyPreview?> previewSteps(
+    ProjectResolver resolver,
+    String language,
+  ) sync* {
+    final results = <PropertyMatch>[];
+    if (text.isEmpty || text.length > ProjectLimits.maxComponentDescription) {
+      yield PropertyPreview._(resolver.project, results);
+      return;
+    }
+    final needle = caseSensitive ? text : foldForSearch(text);
+    if (needle.isEmpty) {
+      yield PropertyPreview._(resolver.project, results);
+      return;
+    }
+    final literal = RegExp.escape(needle);
+    const word = r'[\p{L}\p{M}\p{N}_]';
+    final pattern = RegExp(
+      wholeWord ? '(?<!$word)(?=$literal(?!$word))' : '(?=$literal)',
+      unicode: true,
+    );
+    final limit = key?.replacementLimit;
+    final replace = limit == null ? null : replacement;
+    final locked = <String>{};
+    if (replace != null) {
+      for (final id in lockedComponentIds(resolver.project)) {
+        locked.add(id);
+        yield null;
+      }
+    }
+    var changes = 0;
+    for (final property in resolver.properties(key: key)) {
+      yield null;
+      final original = property.display(language);
+      final hits = _ranges(original, pattern, needle.length).iterator;
+      if (!hits.moveNext()) continue;
+      final blocked = locked.contains(property.component.id);
+      String? after;
+      if (replace != null && !blocked) {
+        final next = _replace(original, hits, replace, limit!);
+        if (next != original) {
+          if (++changes > ProjectLimits.maxCommands) {
+            throw EcadException(
+              Msg.proposalExceedsTheLimitOfChanges(ProjectLimits.maxCommands),
+              code: 'limit_exceeded',
+            );
+          }
+          after = next;
+        }
+      }
+      results.add(PropertyMatch._(property, blocked, after));
+    }
+    yield PropertyPreview._(resolver.project, results);
+  }
+
+  static final _nonAscii = RegExp(r'[^\x00-\x7f]');
+
+  Iterable<(int, int)> _ranges(
+    String original,
+    RegExp pattern,
+    int length,
+  ) sync* {
+    final value = caseSensitive ? original : foldForSearch(original);
+    late final needsMapping = !caseSensitive && _nonAscii.hasMatch(original);
+    Map<int, int>? offsets;
+    var next = 0;
+    for (final match in pattern.allMatches(value)) {
+      final start = match.start;
+      if (start < next) continue;
+      final end = start + length;
+      if (offsets == null && needsMapping) {
+        // Folding can remove a mark or expand ß. Only replace complete graphemes.
+        offsets = {0: 0};
+        var source = 0, folded = 0;
+        for (final cluster in original.characters) {
+          source += cluster.length;
+          folded += foldForSearch(cluster).length;
+          offsets[folded] = source;
+        }
+      }
+      if (offsets == null) {
+        yield (start, end);
+      } else {
+        final from = offsets[start], to = offsets[end];
+        if (from == null || to == null) continue;
+        yield (from, to);
+      }
+      next = end;
+    }
+  }
+
+  String _replace(
+    String original,
+    Iterator<(int, int)> hits,
+    String replacement,
+    int limit,
+  ) {
+    const invalid = EcadException(
+      Msg.componentTextIsInvalidOrItsDesignation,
+      code: 'invalid_metadata',
+    );
+    if (replacement.length > limit || replacement.contains('\u0000'))
+      throw invalid;
+    // Repeated matches could expand a valid input far beyond the field limit.
+    final result = StringBuffer();
+    var offset = 0;
+    do {
+      final (start, end) = hits.current;
+      result
+        ..write(original.substring(offset, start))
+        ..write(replacement);
+      if (result.length > limit) throw invalid;
+      offset = end;
+    } while (hits.moveNext());
+    result.write(original.substring(offset));
+    if (result.length > limit) throw invalid;
+    return result.toString();
+  }
+}

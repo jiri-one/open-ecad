@@ -3517,8 +3517,6 @@ class _Scene {
           : symbolsOnly
           ? SchematicLayout.symbols(resolver!, sheet)
           : SchematicLayout(resolver!, sheet);
-  late final terminalLabels =
-      layout?.terminals ?? const <String, List<TerminalLabel>>{};
   late final DocumentPage? documentPage =
       project == null ? null : layoutDocument(project!).firstPageFor(sheet.id);
   late final PreparedFrameLayout frame =
@@ -4457,51 +4455,22 @@ class _SchematicPainter extends CustomPainter {
     // full detail regardless of zoom.
     if (zoom >= 0.45 || selected) {
       final ink = selected ? palette.selection : palette.ink;
-      if (device.symbol is TerminalSymbolSpec) {
-        for (final label
-            in scene.terminalLabels[device.id] ?? const <TerminalLabel>[]) {
-          _label(
-            canvas,
-            label.text,
-            label.bounds.topLeft +
-                (position - _offset(device.position)) +
-                _labelShift(
-                  device.id,
-                  label.bold ? LabelPart.caption : LabelPart.number,
-                ),
-            color: ink,
-            size: label.size,
-            weight: label.bold ? FontWeight.w600 : FontWeight.w400,
-          );
-        }
-      } else {
-        final origin =
-            (scene.layout?.captions[device.id]?.topLeft ??
-                SchematicCaptions.origin(
-                  originalBounds.deflate(4),
-                  annotations,
-                )) +
-            position +
-            _labelShift(device.id, LabelPart.caption) -
-            _offset(device.position);
+      final terminal = device.symbol is TerminalSymbolSpec;
+      final layout = scene.layout ?? scene.occupancy.layout;
+      final lines = terminal ? layout.terminals : layout.captionLines;
+      for (final line in lines[device.id] ?? const <SchematicTextLine>[]) {
         _label(
           canvas,
-          scene.label(device),
-          origin,
-          color: ink,
-          size: 11,
-          weight: FontWeight.w600,
-        );
-        _label(
-          canvas,
-          SchematicCaptions.subtitle(
-            device.kind,
-            scene.subtitle(device),
-            scene.project?.documentLanguage,
-          ),
-          origin + SchematicCaptions.detailOffset,
-          color: palette.muted,
-          size: 8.5,
+          line.text,
+          line.bounds.topLeft +
+              (position - _offset(device.position)) +
+              _labelShift(
+                device.id,
+                terminal && !line.bold ? LabelPart.number : LabelPart.caption,
+              ),
+          color: line.bold || terminal ? ink : palette.muted,
+          size: line.size,
+          weight: line.bold ? FontWeight.w600 : FontWeight.w400,
         );
       }
       if (scene.layout?.contactImages[device.id] case final image?) {

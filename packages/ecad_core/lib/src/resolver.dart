@@ -65,6 +65,24 @@ class ResolvedPort {
 
 typedef DeviceOccurrence = ({Sheet sheet, Device device});
 
+Iterable<String> lockedComponentIds(EcadProject project) sync* {
+  final layouts = <String>{};
+  for (final sheet in project.pages) {
+    if (!sheet.locked) continue;
+    for (final device in sheet.devices) {
+      yield device.componentId;
+    }
+    if (sheet.mountingView case final view?) layouts.add(view.layoutId);
+  }
+  for (final layout in project.mountingLayouts) {
+    if (!layouts.contains(layout.id)) continue;
+    if (layout.surfaceComponentId case final id?) yield id;
+    for (final placement in layout.placements) {
+      yield placement.componentId;
+    }
+  }
+}
+
 typedef FunctionUse =
     ({
       String componentId,
@@ -77,9 +95,11 @@ class ProjectResolver {
   ProjectResolver(this.project);
   final EcadProject project;
   static final _components = Expando<Map<String, Component>>();
-  late final Map<String, Article> articles = Map.unmodifiable({
-    for (final a in project.articles) a.id: a,
-  });
+  static final _articles = Expando<Map<String, Article>>();
+  late final Map<String, Article> articles =
+      _articles[project.articles] ??= Map.unmodifiable({
+        for (final a in project.articles) a.id: a,
+      });
   late final Map<String, Component> components =
       _components[project.components] ??= Map.unmodifiable({
         for (final c in project.components) c.id: c,

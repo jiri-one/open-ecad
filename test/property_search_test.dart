@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/widgets/inventory.dart';
+
+Future<EditorController> _open(
+  WidgetTester tester, {
+  String language = 'en',
+  bool locked = false,
+}) async {
+  final old = Languages.current;
+  Languages.current = language;
+  addTearDown(() => Languages.current = old);
+  await tester.binding.setSurfaceSize(const Size(1000, 900));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  final demo = DemoProject.create(language: language);
+  final project = demo.copyWith(
+    pages: [
+      for (final page in demo.pages)
+        if (locked && page.id == 'sheet_contact')
+          page.copyWith(locked: true)
+        else
+          page,
+    ],
+    components: [
+      demo.components.first.copyWith(
+        description: 'Pump 1',
+        mountingSizeOverrideMm: const DimensionsMm(width: 46, height: 85),
+      ),
+      const Component(id: 'spare', designation: 'P2', description: 'Pump 2'),
+      ...demo.components.skip(1),
+    ],
+  );
+  final app = EditorController(initialProject: project, autosaveEnabled: false);
+  addTearDown(app.dispose);
+  await tester.pumpWidget(
+    MaterialApp(home: Scaffold(body: InventoryPanel(app: app))),
+  );
+  return app;
+}
+
+Future<void> _tap(WidgetTester tester, String label) async {
+  final target = find.text(label).last;
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _input(WidgetTester tester, String key, String text) async {
+  await tester.enterText(find.byKey(ValueKey('property-$key')), text);
+  await tester.pump(const Duration(milliseconds: 200));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _prepare(WidgetTester tester) async {
+  await _tap(tester, l10n.findProperties);
+  await _tap(tester, l10n.allProperties);
+  await _tap(tester, l10n.descriptionLabel);
+  await _input(tester, 'query', 'pump');
+  await _tap(tester, l10n.propertyReplace);
+  await _input(tester, 'replacement', 'Fan');
+}
+
+void main() {
+  for (final language in ['cs', 'en']) {
+    testWidgets(
+      'preview text edits, opt out and undo in one step ($language)',
+      (tester) async {
+        final app = await _open(tester, language: language);
+        final before = app.project;
+        await _prepare(tester);
+        expect(app.project, same(before));
+        expect(find.text('Pump 1 → Fan 1'), findsOneWidget);
+        await _tap(tester, 'Pump 2 → Fan 2');
+        expect(
+          find.textContaining(l10n.changesOneHistoryStep(1)),
+          findsOneWidget,
+        );
+        await _tap(tester, l10n.applyChanges);
+        expect(app.project.components.first.description, 'Fan 1');
+        expect(app.project.components[1].description, 'Pump 2');
+        expect(app.undoLabel, l10n.propertyReplaced);
+        app.undo();
+        expect(app.project.sameContent(before), isTrue);
+        expect(app.canUndo, isFalse);
+      },
+    );
+  }
+
+  testWidgets('editing only the replacement keeps skipped components', (
+    tester,
+  ) async {
+    final app = await _open(tester);
+    await _prepare(tester);
+    await _tap(tester, 'Pump 2 → Fan 2');
+    await _input(tester, 'replacement', 'Pump');
+    expect(find.textContaining(l10n.changesOneHistoryStep(0)), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, l10n.applyChanges),
+          )
+          .onPressed,
+      isNull,
+    );
+    await _input(tester, 'replacement', 'Heater');
+    expect(find.textContaining(l10n.changesOneHistoryStep(1)), findsOneWidget);
+    await _tap(tester, l10n.applyChanges);
+    expect(app.project.components.first.description, 'Heater 1');
+    expect(app.project.components[1].description, 'Pump 2');
+    app.undo();
+    expect(app.project.components.first.description, 'Pump 1');
+    app.redo();
+    expect(app.project.components[1].description, 'Pump 2');
+  });
+
+  testWidgets('a locked occurrence protects the shared component', (
+    tester,
+  ) async {
+    final app = await _open(tester, locked: true);
+    await _prepare(tester);
+    expect(find.textContaining(l10n.propertyLocked), findsOneWidget);
+    await _tap(tester, l10n.applyChanges);
+    expect(app.project.components.first.description, 'Pump 1');
+    expect(app.project.components[1].description, 'Fan 2');
+  });
+
+  testWidgets('changing the query invalidates pending changes immediately', (
+    tester,
+  ) async {
+    final app = await _open(tester);
+    final before = app.project;
+    await _prepare(tester);
+    final field = find.byKey(const ValueKey('property-query'));
+    await tester.enterText(field, 'Pump 2');
+    await tester.pump();
+    expect(find.text('Pump 1 → Fan 1'), findsNothing);
+    final apply = find.widgetWithText(FilledButton, l10n.applyChanges);
+    expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+    await _input(tester, 'query', 'Pump 1');
+    expect(find.text('Pump 1 → Fan'), findsOneWidget);
+    expect(find.text('Pump 2 → Fan'), findsNothing);
+    await _tap(tester, l10n.close);
+    expect(app.project, same(before));
+    expect(app.canUndo, isFalse);
+  });
+
+  testWidgets('outdated previews cannot apply over an intervening edit', (
+    tester,
+  ) async {
+    final app = await _open(tester);
+    await _prepare(tester);
+    app.saveComponent(
+      app.project.components.first.copyWith(description: 'Heater'),
+    );
+    await _tap(tester, l10n.applyChanges);
+    expect(find.text(l10n.propertyStale), findsOneWidget);
+    expect(app.project.components.first.description, 'Heater');
+    expect(app.project.components[1].description, 'Pump 2');
+    expect(app.undoHistory, hasLength(1));
+  });
+
+  testWidgets('article values lead to the main occurrence without editing', (
+    tester,
+  ) async {
+    final app = await _open(tester);
+    app.setSheet('sheet_contact');
+    await _tap(tester, l10n.findProperties);
+    await _input(tester, 'query', 'demo-1');
+    expect(find.textContaining(l10n.articleLabel), findsWidgets);
+    expect(find.text(l10n.propertyReplace), findsNothing);
+    await _tap(tester, 'DEMO-1');
+    expect(app.activeSheetId, 'sheet_control');
+    expect(app.selectedIds, {'dev_coil'});
+    expect(app.canUndo, isFalse);
+  });
+
+  testWidgets(
+    'reset a single mounting dimension and leave the other override',
+    (tester) async {
+      final app = await _open(tester, language: 'cs');
+      final before = app.project;
+      editComponent(
+        tester.element(find.byType(Scaffold)),
+        app,
+        component: before.components.first,
+      );
+      await tester.pumpAndSettle();
+      final field = find.byKey(const ValueKey('widthMmOverride'));
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.fromArticleMm(decimal(48.0))), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: field,
+          matching: find.byTooltip(l10n.removeDimensionOverride),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, l10n.save);
+      final component = app.project.components.first;
+      expect(component.mountingSizeOverrideMm?.width, isNull);
+      expect(app.resolver.dimensionsFor(component).width, 48);
+      expect(app.resolver.dimensionsFor(component).height, 85);
+      app.undo();
+      expect(app.project.sameContent(before), isTrue);
+    },
+  );
+}

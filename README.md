@@ -223,6 +223,7 @@ For a structurally valid project, use these additional tools.
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
 | How do I find a contact copied on its own? | `list_components` returns `auxiliaryOnly: true` and omits `rowKey` until an article is assigned. |
 | Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
+| What does one unit of an article require? | Pass `articleId` to `list_article_parts` to get required accessories and assembly members, including nested quantities. |
 
 Project-wide findings come first, followed by sheets in drawing order.
 Within each group, findings sort by code, key IDs and then current object IDs.
@@ -388,6 +389,18 @@ metres. The catalogue shows the number of whole packs for the known quantity
 to purchase. For example, 13 pieces in packs of six require three packs.
 The BOM still lists 13 pieces. The project embeds the attached files.
 
+For an article measured in pieces, open **Functions and parts**. A function
+template specifies a symbol and its terminal designations in port order.
+Add required accessories or assembly members with a count per unit.
+The editor rejects circular references.
+
+Choose **Replace part** in device properties or the component menu. The preview
+totals the parts in nested assemblies. This breakdown is separate from the
+BOM and purchase totals, which use recorded components. Replacement preserves
+quantities, terminals and connections across all views and rejects incompatible
+templates. You can add unused templates as free functions when confirming.
+Undo restores the whole change in one step.
+
 ## Device references
 
 Hover over a device in the schematic or cabinet layout to see its designation,
@@ -422,6 +435,25 @@ reserve that designation, or limit the preview to the current sheet. Only
 structured codes such as `K7` with a main wiring view are eligible. Literal
 names, padded numbers, terminals and devices with locked views keep their
 designations. **Apply changes** records one undo step.
+
+## Device properties and captions
+
+In **Devices**, choose **Find properties** to search one field or all
+built-in fields. The search ignores case and Czech accents by default.
+Choose **Match case and accents** for exact text or restrict the search to
+whole words. Results show the value with its unit and the source of the value
+(component, article or occurrence). Select a result to jump to the drawing
+if the component has a symbol.
+
+Choose **Description** or **Location** and turn on **Replace text**. Leave
+the replacement blank to delete the matching text. Review the changes and
+clear any components to skip. Editing the replacement keeps those choices.
+Each change affects all occurrences. A locked sheet or mounting view protects
+the whole component. **Apply changes** saves the selection in one undo step.
+
+When editing a component, use **Remove override** on a dimension to follow
+the article again. Other dimensions keep their overrides. The canvas, SVG
+and PDF use the same caption lines and positions, including manual placement.
 
 ## Continuation links
 

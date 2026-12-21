@@ -655,6 +655,26 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
     final app = widget.controller, device = widget.device;
     final function = component.electrical!.functionById(device.functionId)!;
     final contacts = app.resolver.contactRows(device);
+    bool ready(LocalizedText message) {
+      final saved = device.labels.contactImage;
+      if (designation.text == initialDesignation &&
+          image?.form == saved?.form &&
+          image?.place == saved?.place &&
+          (image == null ||
+              imageX.text == decimal(saved?.anchor?.x) &&
+                  imageY.text == decimal(saved?.anchor?.y)) &&
+          description.text == component.description &&
+          x.text == decimal(device.position.x) &&
+          y.text == decimal(device.position.y) &&
+          (device.symbol is! TerminalSymbolSpec ||
+              hideStripLabel ==
+                  (device.symbol as TerminalSymbolSpec).hideStripLabel)) {
+        return true;
+      }
+      setState(() => error = message);
+      return false;
+    }
+
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
@@ -825,36 +845,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
           ReplaceSymbolButton(
             controller: app,
             devices: [device],
-            beforeOpen: () {
-              final saved = device.labels.contactImage;
-              if (designation.text == initialDesignation &&
-                  image?.form == saved?.form &&
-                  image?.place == saved?.place &&
-                  (image == null ||
-                      imageX.text == decimal(saved?.anchor?.x) &&
-                          imageY.text == decimal(saved?.anchor?.y)) &&
-                  description.text == component.description &&
-                  x.text == decimal(device.position.x) &&
-                  y.text == decimal(device.position.y)) {
-                return true;
-              }
-              setState(() => error = () => l10n.applyBeforeReplacing);
-              return false;
-            },
-          ),
-        OutlinedButton(
-          onPressed: () => editComponent(context, app, component: component),
-          child: Text(l10n.componentArticleAndAvailability),
-        ),
-        if (component.articleId case final id?)
-          TextButton(
-            onPressed:
-                () => editArticle(
-                  context,
-                  app,
-                  article: app.project.articleById(id),
-                ),
-            child: Text(l10n.editAssignedArticle),
+            beforeOpen: () => ready(() => l10n.applyBeforeReplacing),
           ),
         OutlinedButton(
           onPressed: () => editPorts(context, app, device),
@@ -874,6 +865,32 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
               }
             },
             child: Text(l10n.terminalDirections14),
+          ),
+        OutlinedButton(
+          onPressed: () => editComponent(context, app, component: component),
+          child: Text(l10n.componentArticleAndAvailability),
+        ),
+        OutlinedButton(
+          onPressed: () {
+            if (ready(() => l10n.applyBeforeArticleChange)) {
+              replaceArticle(context, app, component);
+            }
+          },
+          child: Text(
+            component.articleId == null
+                ? l10n.articleAssign
+                : l10n.articleReplace,
+          ),
+        ),
+        if (component.articleId case final id?)
+          TextButton(
+            onPressed:
+                () => editArticle(
+                  context,
+                  app,
+                  article: app.project.articleById(id),
+                ),
+            child: Text(l10n.editAssignedArticle),
           ),
         OutlinedButton(
           onPressed: () => showOccurrenceDialog(context, app, replace: device),

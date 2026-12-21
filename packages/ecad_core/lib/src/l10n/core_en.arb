@@ -1503,5 +1503,44 @@
       "second": { "type": "String" }
     }
   },
-  "templateBoardLocation": "+DB1"
+  "templateBoardLocation": "+DB1",
+  "schemaArticleComposition": "article composition",
+  "schemaArticleTemplate": "article function template",
+  "schemaArticlePart": "article part",
+  "invalidArticleTemplate": "Use up to 64 functions with distinct ordered terminal lists matching their symbols and up to 256 terminals per article.",
+  "articlePiecesOnly": "Function templates, assemblies and accessories require articles measured in pieces.",
+  "invalidArticlePart": "Choose up to 256 distinct articles with a positive whole number of pieces each.",
+  "missingArticlePart": "Article {owner} requires missing article {part}.",
+  "@missingArticlePart": {
+    "placeholders": {
+      "owner": {
+        "type": "String"
+      },
+      "part": {
+        "type": "String"
+      }
+    }
+  },
+  "articleCycle": "Cycle in assembly or accessories: {path}.",
+  "@articleCycle": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "articlePartOverflow": "The expanded part count exceeds the exact integer limit.",
+  "incompatibleArticleFunction": "Article {article} does not match function {functionId} or its terminal order.",
+  "@incompatibleArticleFunction": {
+    "placeholders": {
+      "article": {
+        "type": "String"
+      },
+      "functionId": {
+        "type": "String"
+      }
+    }
+  },
+  "articleReserveUnavailable": "Free functions can only be added to installed physical components outside a terminal strip.",
+  "articleAssignmentChanged": "The assignment has changed. Open the preview again."
 }

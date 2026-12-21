@@ -1154,6 +1154,32 @@ abstract final class Msg {
   static CoreText potentialConflict(String first, String second) =>
       CoreText._('potentialConflict', {'first': first, 'second': second});
   static const templateBoardLocation = CoreText._('templateBoardLocation');
+  static const schemaArticleComposition = CoreText._(
+    'schemaArticleComposition',
+  );
+  static const schemaArticleTemplate = CoreText._('schemaArticleTemplate');
+  static const schemaArticlePart = CoreText._('schemaArticlePart');
+  static const invalidArticleTemplate = CoreText._('invalidArticleTemplate');
+  static const articlePiecesOnly = CoreText._('articlePiecesOnly');
+  static const invalidArticlePart = CoreText._('invalidArticlePart');
+  static CoreText missingArticlePart(String owner, String part) =>
+      CoreText._('missingArticlePart', {'owner': owner, 'part': part});
+  static CoreText articleCycle(String path) =>
+      CoreText._('articleCycle', {'path': path});
+  static const articlePartOverflow = CoreText._('articlePartOverflow');
+  static CoreText incompatibleArticleFunction(
+    String article,
+    String functionId,
+  ) => CoreText._('incompatibleArticleFunction', {
+    'article': article,
+    'functionId': functionId,
+  });
+  static const articleReserveUnavailable = CoreText._(
+    'articleReserveUnavailable',
+  );
+  static const articleAssignmentChanged = CoreText._(
+    'articleAssignmentChanged',
+  );
 }
 
 const _messages = {
@@ -1944,6 +1970,24 @@ const _messages = {
     'potentialConflict':
         "Konflikt potenciálů „{first}“ a „{second}“ na jedné síti.",
     'templateBoardLocation': "+DB1",
+    'schemaArticleComposition': "složení artiklu",
+    'schemaArticleTemplate': "šablona funkce artiklu",
+    'schemaArticlePart': "součást artiklu",
+    'invalidArticleTemplate':
+        "Zadejte nejvýše 64 funkcí s různými seznamy vývodů v pořadí podle značky a nejvýše 256 vývodů na artikl.",
+    'articlePiecesOnly':
+        "Šablony funkcí, sestavy a příslušenství vyžadují artikly v kusech.",
+    'invalidArticlePart':
+        "Vyberte nejvýše 256 různých artiklů a u každého kladný celý počet kusů.",
+    'missingArticlePart': "Artikl {owner} vyžaduje chybějící artikl {part}.",
+    'articleCycle': "Cyklus v sestavě nebo příslušenství: {path}.",
+    'articlePartOverflow':
+        "Součet kusů po rozpisu přesahuje mez přesných celých čísel.",
+    'incompatibleArticleFunction':
+        "Artikl {article} neodpovídá funkci {functionId} nebo pořadí jejích vývodů.",
+    'articleReserveUnavailable':
+        "Volné funkce lze doplnit jen k instalovaným fyzickým komponentám mimo svorkovnici.",
+    'articleAssignmentChanged': "Přiřazení se změnilo. Otevřete náhled znovu.",
   },
   'en': {
     'mainFunctionSuffix': " (M)",
@@ -2729,6 +2773,25 @@ const _messages = {
     'potentialConflict':
         "Potential conflict between “{first}” and “{second}” on the same net.",
     'templateBoardLocation': "+DB1",
+    'schemaArticleComposition': "article composition",
+    'schemaArticleTemplate': "article function template",
+    'schemaArticlePart': "article part",
+    'invalidArticleTemplate':
+        "Use up to 64 functions with distinct ordered terminal lists matching their symbols and up to 256 terminals per article.",
+    'articlePiecesOnly':
+        "Function templates, assemblies and accessories require articles measured in pieces.",
+    'invalidArticlePart':
+        "Choose up to 256 distinct articles with a positive whole number of pieces each.",
+    'missingArticlePart': "Article {owner} requires missing article {part}.",
+    'articleCycle': "Cycle in assembly or accessories: {path}.",
+    'articlePartOverflow':
+        "The expanded part count exceeds the exact integer limit.",
+    'incompatibleArticleFunction':
+        "Article {article} does not match function {functionId} or its terminal order.",
+    'articleReserveUnavailable':
+        "Free functions can only be added to installed physical components outside a terminal strip.",
+    'articleAssignmentChanged':
+        "The assignment has changed. Open the preview again.",
   },
 };
 const _symbols = {

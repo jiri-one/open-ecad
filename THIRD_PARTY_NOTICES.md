@@ -17,6 +17,7 @@ are recorded in `pubspec.lock`, `packages/ecad_core/pubspec.lock` and
 | `window_manager`, `screen_retriever` and platform implementations | MIT, LeanFlutter contributors; desktop window controls |
 | `crypto`, `http`, `web` and Dart package dependencies | Their package licenses, included in Flutter license assets |
 | `pdf` | Apache-2.0, David PHAM-VAN and contributors |
+| `unorm_dart` | MIT, Yasuhiro Shimizu. Unicode normalization for schematic labels |
 | `image` | MIT, Brendan Duncan and contributors; PNG validation in the core and normalization for PDF export |
 | Noto Sans Regular and SemiBold | SIL Open Font License 1.1, The Noto Project Authors; complete notice in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt) |
 | Optional standalone PDF converter: PyMuPDF / MuPDF | GNU AGPL-3.0 or a commercial license from Artifex; pinned separately in `scripts/import_pdf_requirements.txt`. Not linked into the Flutter app. See [PyMuPDF licensing](https://pymupdf.readthedocs.io/en/latest/about.html#license-and-copyright). |
@@ -63,9 +64,9 @@ requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
-references, main occurrence selection, structure, device numbering, terminal
-numbering, port blocks, function queries, article catalogue, potential,
-drawing and export test scenarios are
+references, main occurrence selection, structure, device numbering,
+properties, terminal numbering, port blocks, function queries, article
+catalogue, assignments, potential, drawing and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic data. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -73,6 +74,10 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `test/device_properties_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/properties.rs` (232), `crates/openecraft-core/src/search/tests.rs` (5–48, 98) | Inherited values, per-axis overrides, Unicode and whole-word search, shared components and locked sheets |
+| `test/article_assignment_test.dart` | `cli/src/tools/devices/tests.rs` (38), `crates/openecraft-api/src/builtin/devices/tests.rs` (222, 506), `crates/openecraft-model/src/parts/tests.rs` (44, 124, 226, 242) | One undo step for assignment, retaining quantities, pins and repeated views, unused function templates and required accessories on replacement |
+| `test/article_assignment_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` (1146, 1162), `crates/openecraft-analysis/tests/it/model_crate/parts.rs` (200), `crates/openecraft-model/src/parts/tests.rs` (266, 284) | Missing accessories, nested and shared quantities, deep assemblies and rejection of cycles without including the incoming path |
+| Widget `test/article_assignment_test.dart` | `cli/src/tools/devices/tests.rs` (38), `crates/openecraft-api/src/builtin/devices/tests.rs` (506) | Confirm an assignment with required parts in one undo step |
 | Widget `lib/services/contact_image_layout.dart`, `test/contact_image_test.dart` | `crates/openecraft-core/src/render.rs` · `contact_image_origin`, `draw_contact_image`, `crates/openecraft-core/src/render/tests.rs` · `the_contact_image_of_a_turned_coil_stays_clear_of_its_pins`, `the_contact_image_stays_upright_and_its_rows_keep_clear_of_each_other` | Keep rows upright and size them to the symbol and text |
 | Widget `lib/services/contact_image_layout.dart`, `test/contact_image_test.dart` | `crates/openecraft-core/src/render/tests.rs` · `the_contact_image_of_an_overload_relay_stays_clear_of_its_conductors`, `the_contact_image_of_a_coil_keeps_wide_designations_clear_of_its_outgoing_wire` | Leave room for all poles, wires and mapped designations |
 | Widget `lib/services/contact_image_layout.dart`, `test/contact_image_test.dart`, `test/project_export_navigation_test.dart` | `crates/openecraft-core/src/render/contact_cross.rs` · `origin`, `draw`, `crates/openecraft-core/src/render/contact_cross/tests.rs` · `a_cross_lists_the_references_below_the_contacts_without_connection_points`, `a_cross_stays_clear_of_the_conductors_of_its_symbol` | Lay out separate cross columns and link each entry to its actual drawing |
@@ -219,6 +224,7 @@ the repository root.
 | Widget `test/connection_corner_ui_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` (1129, 1162, 1216, 1240), `crates/openecraft-core/src/render/tests.rs` (1956) | Aligning a tee to a wire and a free pin, rotating the placement tool and matching preview arms to endpoints |
 | Widget `test/connection_corner_ui_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` (996), `crates/openecraft-design/src/netlist/junctions/tests.rs` (513) | Invalid arm choices and cycling through distinct orientations with stable identity |
 | Widget `test/connection_rendering_test.dart` | `crates/openecraft-core/src/render/jumps/tests.rs` (19, 34, 42, 70, 77), `crates/openecraft-core/src/render/tests.rs` (1892) | Wire selection, graphic crossing styles, adjacent gaps and junction dots on straight arms |
+| Widget `test/connection_rendering_test.dart` | `crates/openecraft-core/src/render/tests.rs` (1418), `crates/openecraft-analysis/tests/it/model_crate/props_layout.rs` (646) | Shared caption bounds, manual placement and matching coordinates in SVG and PDF |
 | `test/routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (489), `crates/openecraft-api/src/builtin/drawing/tests.rs` (1928, 1941, 1986) | Fixed symbol origins, quarter turns, restored wires and unaffected neighbours |
 | `test/routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (452, 471, 531) | Separate jogs, repeated moves and a branch sliding past a foreign endpoint |
 | `test/symbols_test.dart` | `crates/openecraft-base/src/geom/tests.rs` (21) | Inverse transforms for mirrored and rotated symbols |

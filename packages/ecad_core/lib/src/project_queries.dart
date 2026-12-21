@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'article_catalog.dart';
+import 'article_relations.dart';
 import 'bom.dart';
 import 'findings.dart';
 import 'model.dart';
@@ -366,6 +367,17 @@ class ProjectQueries {
           }),
     );
   }
+
+  QueryPage<ArticlePartTotal> articleParts(
+    String articleId, {
+    QueryWindow window = const QueryWindow(),
+  }) => QueryPage.fromRows(
+    _project,
+    window,
+    _project.articleById(articleId) == null
+        ? const <ArticlePartTotal>[]
+        : ArticleRelations(_project).partsFor(articleId),
+  );
 
   SchematicOccurrence _occurrence(DeviceOccurrence item) {
     final device = item.device;

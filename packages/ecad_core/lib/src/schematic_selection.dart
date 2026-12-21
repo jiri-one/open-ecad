@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'autoconnect.dart';
+import 'article_relations.dart';
 import 'catalog.dart';
 import 'commands.dart';
 import 'continuations.dart';
@@ -152,7 +153,7 @@ class SchematicSelection {
       devices,
       includeSuppliers: includeSuppliers,
     );
-    final articleIds = components.map((c) => c.articleId).toSet();
+    final articleIds = ArticleRelations(project).usedBy(components);
     final stripIds = components.map((c) => c.terminal?.stripId).toSet();
     final linkIds = markers.map((m) => m.linkId).toSet();
     final pairs = <String, String>{};
@@ -395,29 +396,40 @@ class SchematicSelection {
     final articleIds = <String, String>{};
     String articleKey(Article a) =>
         jsonEncode(_cleanArticle(a).copyWith(id: '').toJson());
-    final catalogue = <String, String>{};
+    final catalogue = <String, List<String>>{};
+    final available = ProjectResolver(project).articles;
+    final selected = <String, Article>{};
     if (!sameDocument && data.articles.isNotEmpty) {
-      for (final item in project.articles) {
-        catalogue.putIfAbsent(articleKey(item), () => item.id);
+      // Pop equal parts in insertion order so a second paste finds the same parent.
+      for (final item in project.articles.reversed) {
+        (catalogue[articleKey(item)] ??= []).add(item.id);
       }
     }
-    for (final a in data.articles) {
-      final existing = project.articleById(a.id);
+    for (final source in ArticleRelations(data).dependenciesFirst) {
+      final a = source.copyWith(
+        composition: source.composition.remap(articleIds),
+      );
+      final existing = available[a.id];
+      final candidates = sameDocument ? null : catalogue[articleKey(a)];
       final match =
           sameDocument
               ? (existing != null && articleKey(existing) == articleKey(a)
                   ? existing.id
                   : null)
-              : catalogue[articleKey(a)];
+              : candidates == null || candidates.isEmpty
+              ? null
+              : candidates.removeLast();
       if (match != null) {
         articleIds[a.id] = match;
+        selected[match] = available[match]!;
       } else {
         final copy = a.copyWith(id: newId('article'));
+        selected[copy.id] = copy;
         articles.add(copy);
-        commands.add(AddArticle(copy));
         articleIds[a.id] = copy.id;
       }
     }
+    if (articles.isNotEmpty) commands.add(AddArticles(articles));
     final components = <Component>[];
     final strips = <TerminalStrip>[];
     final componentIds = {
@@ -669,10 +681,7 @@ class SchematicSelection {
       id: 'clipboard-preview',
       name: Msg.clipboard.render(),
       components: components,
-      articles: [
-        for (final id in articleIds.values.toSet())
-          project.articleById(id) ?? articles.firstWhere((a) => a.id == id),
-      ],
+      articles: selected.values.toList(),
       terminalStrips: targetStrips.values.toList(),
       continuationFormat: project.continuationFormat,
       continuationLinks: [

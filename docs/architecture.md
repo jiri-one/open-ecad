@@ -48,6 +48,22 @@ známý nákup nahoru. Na součty v kusovníku to nemá vliv. Artiklu patří a�
 `SheetDocument` na 16 MiB na soubor, společný limit obrázků a dokumentů
 v projektu a limit 128 MiB na celý soubor projektu.
 
+Volitelné `Article.composition` kusového artiklu obsahuje nejvýše 64 šablon
+funkcí s 256 různými vývody a až 256 přímých odkazů na jiné kusové artikly.
+`ArticleFit` porovnává seznamy označení v pořadí vývodů, druh funkce, pokud
+je známý, a vazby portů katalogových značek. Každá funkce spotřebuje jednu
+šablonu bez ohledu na počet výskytů. Bez šablon se kontroluje jen běžná
+kompatibilita komponenty. Při výslovném doplnění volných funkcí se stejná
+označení sdílejí. `ArticleAssignment` připraví jediný `UpdateComponent`
+a odmítne zastaralý náhled.
+
+`ArticleRelations` ověřuje platnost odkazů, nepřítomnost cyklů
+a rozsah celých počtů. Rozpis sčítá nároky podle cílového ID a úlohy
+v bezprostřední sestavě. Násobí je množstvím komponenty. Neznámé množství
+zůstává neznámé. Samostatné komponenty a jejich způsob nákupu se nemění.
+Schránka a šablony listů přenášejí i nepřímo použité artikly. Kopie mezi
+projekty nejprve přiřadí ID dílům, potom sestavám.
+
 `StructureContext` ukládá explicitní cesty funkčního (`=`), místního (`+`)
 a nadřazeného produktového (`-`) aspektu. Místní označení komponenty je zvlášť
 v `ComponentReference`; číslo listu a volitelný kód dokumentu jsou také samostatné.
@@ -340,10 +356,24 @@ výsledek smí použít jen stejný příkaz nad totožným snímkem. Všechny z
 se zapíšou v jediné transakci. Čítače se neukládají.
 Nástroj MCP `preview_device_numbering` stránkuje změny téhož výpočtu.
 
+`ProjectResolver.properties` čte vestavěné vlastnosti z kusu, přiřazeného
+artiklu a jednotlivých výskytů. Hodnota nese typ, jednotku a zdroj. U rozměrů
+se zdroj určuje pro každou osu zvlášť. I výjimka shodná s rozměrem artiklu
+zůstává hodnotou kusu až do odstranění. `PropertySearch.previewSteps` umožňuje
+editoru přerušit hledání při změně dotazu. Výchozí hledání sdílí s katalogem
+`foldForSearch`. Náhrada převádí hranice shod zpět na celé grafémy původního
+textu, takže ostatní znaky zůstanou beze změny. Náhled vydá příkazy
+`UpdateComponent` pouze pro popis nebo umístění v téže verzi projektu.
+Sdílený kus se mění jednou a chrání ho zámek kteréhokoli výskytu či montáže.
+
 Plátno, SVG a PDF používají společné rozložení `SchematicLayout`. Rezervuje
 tělesa značek, ramena rohů a jednotlivé úseky ručních i automatických vodičů.
 Kolem nich umístí čísla vývodů, popisky a odkazy. Při kolizi zkusí volnou
-stranu nebo nejbližší volnou výšku. Rozložení se ukládá pro danou verzi celého
+stranu nebo nejbližší volnou výšku. Každý řádek popisu přístroje má společný
+text v jazyce dokumentu, velikost písma, účaří a změřené hranice. Zalomení
+počítá grafémy po normalizaci do NFC a nemění uložený text. Ruční
+kotva posouvá celý blok podle jeho středu. Kontrola čitelnosti pracuje
+se stejnými řádky. Rozložení se ukládá pro danou verzi celého
 projektu, protože i změna komponenty nebo výskytu na jiném listu mění texty.
 
 Editor i asistent používají `SchematicOccupancy`. Automatické vložení vyzkouší
@@ -522,6 +552,9 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `incomplete`, `duplicate` a `assigned` před stránkováním. Výstup obsahuje
   počet příloh bez názvů a obsahu, případnou velikost balení v kusech nebo mm
   (`packBaseUnits`) a odhad počtu balení k nákupu (`packsToPurchase`).
+- `list_article_parts` přijímá `articleId` a vrací stránkovaný rozpis pro jeden
+  kus. Každá položka má ID dílu, počet a úlohu `requiredAccessory` nebo
+  `assemblyMember`. Zahrnuje i díly vnořených sestav.
 - `describe_actions` popisuje akce asistenta včetně `connect` a
   `insert_into_wire`.
 - `preview_actions` vyžaduje `baseRevision` a `actions`. Volitelné `sheetId`
