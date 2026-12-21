@@ -333,11 +333,11 @@
   "terminalEditStale": "The terminal strip changed. Open the preview again.",
   "terminalReserveCount": "Enter between 1 and 1000 installed reserves.",
   "terminalLevelInUse": "Remove the symbols of the level first. A terminal body must retain at least one level.",
-  "singleLineOnly": "Single-line only",
-  "linePaired": "Both views",
-  "lineMultiOnly": "Multi-line only",
+  "singleLineOnly": "Single-line representation only",
+  "linePaired": "Both representations",
+  "lineMultiOnly": "Multi-line representation only",
   "lineMismatch": "Different symbols or terminals",
-  "lineMissingMulti": "{a} – {b} is missing in the multi-line diagram.",
+  "lineMissingMulti": "The connection {a} – {b} is missing in the multi-line representation.",
   "@lineMissingMulti": {
     "placeholders": {
       "a": {
@@ -348,7 +348,7 @@
       }
     }
   },
-  "lineMissingSingle": "{a} – {b} is missing in the single-line diagram.",
+  "lineMissingSingle": "The connection {a} – {b} is missing in the single-line representation.",
   "@lineMissingSingle": {
     "placeholders": {
       "a": {
@@ -548,7 +548,7 @@
   "lineRefreshAlone": "Preview the line refresh as a separate action.",
   "lineStale": "The project has changed. Open the preview again.",
   "lineNotAnalysed": "Choose a schematic sheet included in electrical analysis.",
-  "lineNothing": "No additional power functions to show on the other diagram.",
+  "lineNothing": "No additional power functions to show in the other representation.",
   "lineAmbiguous": "Skipped {device}. Its terminal mapping is incomplete or ambiguous.",
   "@lineAmbiguous": {
     "placeholders": {
@@ -557,7 +557,7 @@
       }
     }
   },
-  "lineIncomplete": "Some poles at {pin} cannot be grouped into a single line.",
+  "lineIncomplete": "The conductors at {pin} cannot all be shown as a single line.",
   "@lineIncomplete": {
     "placeholders": {
       "pin": {
@@ -783,7 +783,7 @@
       }
     }
   },
-  "invalidFrameFieldId": "Invalid or duplicate frame field ID \"{fieldId}\" in \"{templateId}\".",
+  "invalidFrameFieldId": "Invalid or duplicate title block field ID \"{fieldId}\" in \"{templateId}\".",
   "@invalidFrameFieldId": {
     "placeholders": {
       "fieldId": {
@@ -794,7 +794,7 @@
       }
     }
   },
-  "invalidFrameFieldGeometry": "Invalid frame field geometry \"{templateId}/{fieldId}\".",
+  "invalidFrameFieldGeometry": "Invalid title block field geometry \"{templateId}/{fieldId}\".",
   "@invalidFrameFieldGeometry": {
     "placeholders": {
       "templateId": {
@@ -1876,7 +1876,7 @@
   "schemaFrameMargins": "frame margins",
   "schemaFrameLine": "frame line",
   "schemaFrameZones": "frame zones",
-  "schemaFrameField": "frame field",
+  "schemaFrameField": "title block field",
   "schemaTitleBlock": "title block",
   "schemaFrameTemplate": "frame template",
   "schemaFrameTemplateEnvelope": "frame template envelope",
@@ -1903,11 +1903,11 @@
   "schemaBindings": "bindings",
   "schemaTransaction": "transaction",
   "schemaPositions": "positions",
-  "newSchematic": "New schematic",
+  "newSchematic": "New multi-line diagram",
   "newSingleLineSchematic": "New single-line diagram",
   "newCabinetLayout": "New cabinet layout",
   "newForm": "New form",
-  "firstSchematic": "First schematic",
+  "firstSchematic": "First multi-line diagram",
   "newProject": "New project",
   "pdfPageName": "Page {number}",
   "@pdfPageName": {
@@ -2053,7 +2053,7 @@
   "templatePower": "Power circuit",
   "templateControl": "Control circuit",
   "templateFormPortrait": "Form · A4 portrait",
-  "templateDiagramLandscape": "Schematic · A3 landscape",
+  "templateDiagramLandscape": "Multi-line diagram · A3 landscape",
   "invalidSheetDocument": "Choose a document up to 16 MiB with a valid file name.",
   "schemaSheetDocument": "attached document",
   "invalidSheetProfile": "Choose a unique type name and a matching base type. A graphics-only sheet cannot contain electrical objects.",

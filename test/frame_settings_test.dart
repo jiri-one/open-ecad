@@ -157,7 +157,7 @@ void main() {
       final draft = FrameSettingsDraft(engine.project, sheetId: 's1');
       expect(draft.commands(), isEmpty);
       final copy = draft.copyForSelection(FrameTemplates.builtin);
-      draft.replace(copy.copyWith(name: 'Vlastní razítko'));
+      draft.replace(copy.copyWith(name: 'Vlastní popisové pole'));
       draft.fields['drawingRevision'] = 'A';
       engine.execute(draft.commands());
       expect(engine.project.frameTemplates, hasLength(2));
@@ -166,7 +166,7 @@ void main() {
           engine.project,
           engine.project.pages.first,
         )!.template.name,
-        'Vlastní razítko',
+        'Vlastní popisové pole',
       );
       expect(
         resolveSheetFrame(

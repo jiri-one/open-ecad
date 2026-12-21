@@ -29,7 +29,7 @@ installed separately.
 
 - Open several projects and sheets in tabs. Organise devices by function,
   location and product, as in `=function+location-product`.
-- Draw multi-line and single-line schematics. The library groups symbols into
+- Draw multi-line and single-line diagrams. The library groups symbols into
   14 categories. It includes relay coils and contacts, sensors, circuit breakers,
   residual current devices, motor starters, transformers, terminals, PLC inputs
   and outputs, and electronic components.
@@ -897,6 +897,10 @@ edge, SVG and PDF omit the whole field. A warning identifies the sheet,
 occurrence and field number. Adjust wrapping, scale or position to fit.
 
 ## Single-line and multi-line diagrams
+
+On a **Single-line diagram** sheet, one line represents several conductors.
+On a **Multi-line diagram** sheet, each conductor has its own line. A three-pole
+circuit breaker still has three poles in either representation.
 
 Open a schematic and choose **Devices → Compare schematics**. The list pairs
 power functions by component and function ID across sheets included in

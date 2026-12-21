@@ -61,6 +61,7 @@ CZECH_ASCII = re.compile(
     r'\b(?:zmena|polohy|poloha|zmenit|ulozit|zrusit|nastaveni|otevrit|pridat|odebrat|zavrit|'
     r'pouzit|zobrazit|vybrat|odstranit|smazat|kopirovat|vlozit|chyba|soubor|projekt|projektu|'
     r'vlastnosti|vodic|vrstva|vykaz|predchozi|dalsi|nazev|sirka|vyska|polozku|neznamy|strana)\b', re.I)
+OBSOLETE_CS = re.compile(r'razíte?k|rozvaděč|(?:jedno|více)čarov\w*\s+schém\w*', re.I)
 PLURAL = re.compile(r'\{(\w+)\s*,\s*plural\s*,')
 BRANCH = re.compile(r'\s*(\w+|=\d+)\s*\{')
 DECIMAL = re.compile(r'(?<!\.toInt\(\))\.toString\(\s*\)|\.toStringAs(?:Fixed|Precision)\((?!\s*0\s*\))')
@@ -188,6 +189,8 @@ def plural_branches(value, start):
 
 
 def check_translation(name, key, en, cs, parameters):
+    if match := OBSOLETE_CS.search(cs):
+        raise ValueError(f'Obsolete Czech term: {match[0]}')
     if en.strip() == cs.strip() and SHARED[name].get(key) != en:
         raise ValueError('Untranslated text')
     czech = re.sub(r'\{\w+\}|\bOpen ECAD\b', '', cs)
@@ -317,6 +320,13 @@ def literals(path, source):
 
 
 class LocalizationTest(unittest.TestCase):
+    def test_czech_documentation_terms(self):
+        for path in ('README.cs.md', 'docs/architecture.md', 'docs/cabinet-layout.md',
+                     'docs/pdf-import.md', 'docs/testing.md', 'docs/windows-native-build.md'):
+            with self.subTest(path=path):
+                text = (ROOT / path).read_text(encoding='utf-8')
+                self.assertEqual(OBSOLETE_CS.findall(text), [])
+
     def test_catalogue_consistency(self):
         generator = runpy.run_path(str(ROOT / 'scripts/generate_messages.py'))
         for name in ('app', 'core', 'symbols'):
@@ -330,6 +340,10 @@ class LocalizationTest(unittest.TestCase):
 
     def test_bad_catalogue_values(self):
         for en, cs in (
+            ('Title block fields', 'Pole razítka'),
+            ('Cabinet layout', 'Výstavba ROZVADĚČE'),
+            ('Single-line diagram', 'Jednočarové schéma'),
+            ('Multi-line diagram', 'Vícečarové schéma'),
             ('Save', 'Save'),
             ('Save project', 'Uložit project'),
             ('Show settings', 'Zobrazit settings'),

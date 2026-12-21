@@ -1943,12 +1943,12 @@ const _messages = {
     'terminalReserveCount': "Zadejte počet osazených rezerv od 1 do 1000.",
     'terminalLevelInUse':
         "Nejprve odstraňte značky tohoto patra. Tělo svorky musí mít alespoň jedno patro.",
-    'singleLineOnly': "Jen jednopólově",
-    'linePaired': "Obě zobrazení",
-    'lineMultiOnly': "Jen vícepólově",
+    'singleLineOnly': "Jen v jednočarovém znázornění",
+    'linePaired': "Obě znázornění",
+    'lineMultiOnly': "Jen ve vícečarovém znázornění",
     'lineMismatch': "Odlišné značky nebo svorky",
-    'lineMissingMulti': "Ve vícepólovém schématu chybí spojení {a} – {b}.",
-    'lineMissingSingle': "V jednopólovém schématu chybí spojení {a} – {b}.",
+    'lineMissingMulti': "Ve vícečarovém znázornění chybí spojení {a} – {b}.",
+    'lineMissingSingle': "V jednočarovém znázornění chybí spojení {a} – {b}.",
     'linePoleCount': "Počty pólů se liší mezi {a} ({first}) a {b} ({second}).",
     'lineCreated': "Vytvořen list {page} · Značky {symbols} · Čáry {lines}",
     'schemaLineEnds': "konce spojnice",
@@ -1978,10 +1978,11 @@ const _messages = {
     'lineRefreshAlone': "Obnovu spojnic zadejte jako samostatnou akci.",
     'lineStale': "Projekt se změnil. Otevřete náhled znovu.",
     'lineNotAnalysed': "Vyberte list schématu zahrnutý do elektrické analýzy.",
-    'lineNothing': "Pro druhé zobrazení nezbývá žádná další silová funkce.",
+    'lineNothing': "Pro druhé znázornění nezbývá žádná další silová funkce.",
     'lineAmbiguous':
         "Přístroj {device} byl vynechán. Přiřazení svorek je neúplné nebo nejednoznačné.",
-    'lineIncomplete': "Některé póly u {pin} nelze sdružit do jediné čáry.",
+    'lineIncomplete':
+        "U vývodu {pin} nelze všechny vodiče znázornit jednou čarou.",
     'lineRoute': "Mezi těmito značkami nelze zakreslit oddělené čáry.",
     'mainFunctionSuffix': " (H)",
     'lockedDrawingLayer': "Objekty skryté nebo zamčené vrstvy nelze měnit.",
@@ -2098,9 +2099,9 @@ const _messages = {
     'invalidTitleBlockLineIn':
         "Neplatná čára popisového pole v šabloně „{id}“.",
     'invalidFrameFieldId':
-        "Neplatné nebo duplicitní ID pole „{fieldId}“ v šabloně „{templateId}“.",
+        "Neplatné nebo duplicitní ID položky „{fieldId}“ v šabloně „{templateId}“.",
     'invalidFrameFieldGeometry':
-        "Neplatná geometrie pole „{templateId}/{fieldId}“.",
+        "Neplatná geometrie položky „{templateId}/{fieldId}“.",
     'frameTemplateTextBudgetExceeded':
         "Šablona rámečku obsahuje příliš mnoho textu.",
     'unsupportedFrameTemplateFormat': "Nepodporovaný formát šablony rámečku.",
@@ -2108,10 +2109,10 @@ const _messages = {
     'frameTextExceedsItsBudget': "Rámeček obsahuje příliš mnoho textu.",
     'unknownFrameBinding': "Neznámá vazba rámečku „{key}“.",
     'malformedFrameBinding': "Chybný zápis vazby rámečku.",
-    'tooManyDocumentFields': "Příliš mnoho polí dokumentace.",
-    'invalidDocumentField': "Neplatné pole dokumentace „{key}“.",
+    'tooManyDocumentFields': "Příliš mnoho údajů dokumentace.",
+    'invalidDocumentField': "Neplatný údaj dokumentace „{key}“.",
     'documentFieldTextBudgetExceeded':
-        "Pole dokumentace obsahují příliš mnoho textu.",
+        "Údaje dokumentace obsahují příliš mnoho textu.",
     'unknownFrameTemplate': "Neznámá šablona rámečku „{templateId}“.",
     'duplicateFrameTemplate': "Duplicitní šablona rámečku „{templateId}“.",
     'invalidFramePaperSize': "Neplatný formát papíru pro rámeček.",
@@ -2127,7 +2128,7 @@ const _messages = {
     'invalidMountingScaleForFrameBinding':
         "Neplatné měřítko montáže pro vazbu rámečku.",
     'boundFrameFieldExceedsTextBudget':
-        "Pole rámečku „{id}“ po dosazení obsahuje příliš mnoho textu.",
+        "Položka „{id}“ po dosazení obsahuje příliš mnoho textu.",
     'frameGeometryMustMatchTheTargetSheet':
         "Geometrie rámečku musí odpovídat papíru cílového listu.",
     'tooManyFrameTemplates': "Příliš mnoho šablon rámečků.",
@@ -2591,7 +2592,7 @@ const _messages = {
     'schemaFrameMargins': "okraje rámečku",
     'schemaFrameLine': "čára rámečku",
     'schemaFrameZones': "zóny rámečku",
-    'schemaFrameField': "pole rámečku",
+    'schemaFrameField': "položka popisového pole",
     'schemaTitleBlock': "popisové pole",
     'schemaFrameTemplate': "šablona rámečku",
     'schemaFrameTemplateEnvelope': "obal šablony rámečku",
@@ -2618,11 +2619,11 @@ const _messages = {
     'schemaBindings': "vazby",
     'schemaTransaction': "transakce",
     'schemaPositions': "polohy",
-    'newSchematic': "Nové schéma",
+    'newSchematic': "Nové vícepólové schéma",
     'newSingleLineSchematic': "Nové jednopólové schéma",
     'newCabinetLayout': "Nová výstavba rozváděče",
     'newForm': "Nový formulář",
-    'firstSchematic': "První schéma",
+    'firstSchematic': "První vícepólové schéma",
     'newProject': "Nový projekt",
     'pdfPageName': "Strana {number}",
     'missingSymbolLead': "V bodě ({x}, {y}) chybí vývod značky.",
@@ -2760,7 +2761,7 @@ const _messages = {
     'templatePower': "Silový obvod",
     'templateControl': "Ovládací obvod",
     'templateFormPortrait': "Formulář · A4 na výšku",
-    'templateDiagramLandscape': "Schéma · A3 na šířku",
+    'templateDiagramLandscape': "Vícepólové schéma · A3 na šířku",
     'invalidSheetDocument':
         "Vyberte dokument s platným názvem o velikosti nejvýše 16 MiB.",
     'schemaSheetDocument': "přiložený dokument",
@@ -3247,12 +3248,14 @@ const _messages = {
     'terminalReserveCount': "Enter between 1 and 1000 installed reserves.",
     'terminalLevelInUse':
         "Remove the symbols of the level first. A terminal body must retain at least one level.",
-    'singleLineOnly': "Single-line only",
-    'linePaired': "Both views",
-    'lineMultiOnly': "Multi-line only",
+    'singleLineOnly': "Single-line representation only",
+    'linePaired': "Both representations",
+    'lineMultiOnly': "Multi-line representation only",
     'lineMismatch': "Different symbols or terminals",
-    'lineMissingMulti': "{a} – {b} is missing in the multi-line diagram.",
-    'lineMissingSingle': "{a} – {b} is missing in the single-line diagram.",
+    'lineMissingMulti':
+        "The connection {a} – {b} is missing in the multi-line representation.",
+    'lineMissingSingle':
+        "The connection {a} – {b} is missing in the single-line representation.",
     'linePoleCount':
         "Pole counts differ between {a} ({first}) and {b} ({second}).",
     'lineCreated': "Created sheet {page} · Symbols {symbols} · Lines {lines}",
@@ -3285,11 +3288,11 @@ const _messages = {
     'lineNotAnalysed':
         "Choose a schematic sheet included in electrical analysis.",
     'lineNothing':
-        "No additional power functions to show on the other diagram.",
+        "No additional power functions to show in the other representation.",
     'lineAmbiguous':
         "Skipped {device}. Its terminal mapping is incomplete or ambiguous.",
     'lineIncomplete':
-        "Some poles at {pin} cannot be grouped into a single line.",
+        "The conductors at {pin} cannot all be shown as a single line.",
     'lineRoute': "Cannot draw separate lines between these symbols.",
     'mainFunctionSuffix': " (M)",
     'lockedDrawingLayer':
@@ -3408,9 +3411,9 @@ const _messages = {
     'tooManyTitleBlockItemsIn': "Too many title block items in \"{id}\".",
     'invalidTitleBlockLineIn': "Invalid title block line in \"{id}\".",
     'invalidFrameFieldId':
-        "Invalid or duplicate frame field ID \"{fieldId}\" in \"{templateId}\".",
+        "Invalid or duplicate title block field ID \"{fieldId}\" in \"{templateId}\".",
     'invalidFrameFieldGeometry':
-        "Invalid frame field geometry \"{templateId}/{fieldId}\".",
+        "Invalid title block field geometry \"{templateId}/{fieldId}\".",
     'frameTemplateTextBudgetExceeded': "Frame template text budget exceeded.",
     'unsupportedFrameTemplateFormat': "Unsupported frame template format.",
     'frameDefinitionIsTooLarge': "Frame definition is too large.",
@@ -3896,7 +3899,7 @@ const _messages = {
     'schemaFrameMargins': "frame margins",
     'schemaFrameLine': "frame line",
     'schemaFrameZones': "frame zones",
-    'schemaFrameField': "frame field",
+    'schemaFrameField': "title block field",
     'schemaTitleBlock': "title block",
     'schemaFrameTemplate': "frame template",
     'schemaFrameTemplateEnvelope': "frame template envelope",
@@ -3923,11 +3926,11 @@ const _messages = {
     'schemaBindings': "bindings",
     'schemaTransaction': "transaction",
     'schemaPositions': "positions",
-    'newSchematic': "New schematic",
+    'newSchematic': "New multi-line diagram",
     'newSingleLineSchematic': "New single-line diagram",
     'newCabinetLayout': "New cabinet layout",
     'newForm': "New form",
-    'firstSchematic': "First schematic",
+    'firstSchematic': "First multi-line diagram",
     'newProject': "New project",
     'pdfPageName': "Page {number}",
     'missingSymbolLead': "Missing symbol lead at ({x}, {y}).",
@@ -4064,7 +4067,7 @@ const _messages = {
     'templatePower': "Power circuit",
     'templateControl': "Control circuit",
     'templateFormPortrait': "Form · A4 portrait",
-    'templateDiagramLandscape': "Schematic · A3 landscape",
+    'templateDiagramLandscape': "Multi-line diagram · A3 landscape",
     'invalidSheetDocument':
         "Choose a document up to 16 MiB with a valid file name.",
     'schemaSheetDocument': "attached document",

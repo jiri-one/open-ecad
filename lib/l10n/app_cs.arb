@@ -196,7 +196,7 @@
   "compareLineViews": "Porovnat schémata",
   "lineDialogTitle": "Jednopólová a vícepólová schémata",
   "lineSourceSheet": "Zdrojový list {name}",
-  "lineExplanation": "Zobrazení sdílejí přístroje, funkce a svorky. V jednočarovém znázornění zastupuje jedna čára více vodičů. Vytvořené čáry zachycují současné spoje. Při změně zapojení se samy neupraví.",
+  "lineExplanation": "Obě znázornění sdílejí přístroje, funkce a svorky. V jednočarovém znázornění zastupuje jedna čára více vodičů. Počet pólů přístroje se nemění. Při změně zapojení se vytvořené spojnice samy neupraví.",
   "lineCompareSource": "Rozdíly proti zdrojovému listu",
   "lineCurrent": "Přehled odpovídá zdrojovému listu.",
   "lineRefreshHint": "Obnoví se jen odvozené spojnice. Značky, popisky a ruční kresba zůstanou na místě. Funkce doplňte nebo opravte ručně.",
@@ -1479,8 +1479,8 @@
   "deleteSheetWithDetails": "Odstranit list {sheet}?",
   "occurrencesAndWiresOnThisSheetWill": "Zobrazení a vodiče tohoto listu budou odstraněny. Fyzické komponenty i sdílená montážní plocha zůstávají v projektu. Změnu lze vrátit.",
   "deleteSheetLabel": "Odstranit list",
-  "circuitsWithAllWiresAndDeviceTerminals": "Obvody se všemi vodiči a vývody přístrojů",
-  "label1pASingleLineRepresentsMultipleConductors": "1P · jedna čára zastupuje více vodičů",
+  "circuitsWithAllWiresAndDeviceTerminals": "Vícečarové znázornění · každý vodič zvlášť",
+  "label1pASingleLineRepresentsMultipleConductors": "Jednočarové znázornění · jedna čára pro více vodičů",
   "physicalPlacementInMmAndSharedMounting": "Fyzické umístění v mm a sdílené montážní pohledy",
   "tablesAndListsFilledInManually": "Tabulky a seznamy vyplňované ručně",
   "liveBillOfMaterialsOrComponentList": "Živý kusovník nebo seznam komponent z projektu",
@@ -1700,7 +1700,7 @@
   "projectTemplateSaved": "Šablona projektu uložena místně",
   "projectTemplateDeleted": "Šablona projektu smazána",
   "confirmDeleteTemplate": "Trvale smazat tuto místní šablonu projektu?",
-  "templateSaveHelp": "Na tomto zařízení se uloží všechny listy a kusy. Zápis {example} v názvech listů, textech či polích dokumentu si při založení projektu vyžádá hodnotu.",
+  "templateSaveHelp": "Na tomto zařízení se uloží všechny listy a kusy. Zápis {example} v názvech listů, textech či údajích dokumentu si při založení projektu vyžádá hodnotu.",
   "@templateSaveHelp": {
     "placeholders": {
       "example": {
