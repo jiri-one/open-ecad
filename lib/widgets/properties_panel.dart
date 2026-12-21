@@ -649,8 +649,10 @@ class _DeviceInspectorState extends State<_DeviceInspector>
   late final designation = TextEditingController(text: initialDesignation);
   late final description = TextEditingController(text: component.description);
   late ContactImageSettings? image = widget.device.labels.contactImage;
-  late final imageX = coordinate(widget.device.labels.contactImage?.anchor?.x);
-  late final imageY = coordinate(widget.device.labels.contactImage?.anchor?.y);
+  late final imageX = coordinate(widget.device.labels.imageAnchor?.x);
+  late final imageY = coordinate(widget.device.labels.imageAnchor?.y);
+  bool get automaticImage =>
+      widget.controller.resolver.automaticImageFor(widget.device);
   bool get manualImage => imageX.text.isNotEmpty || imageY.text.isNotEmpty;
 
   void resetImagePosition() {
@@ -678,15 +680,20 @@ class _DeviceInspectorState extends State<_DeviceInspector>
       return;
     }
     try {
+      final labels = widget.device.labels;
       final next = widget.device.copyWith(
-        labels: widget.device.labels.copyWith(
-          contactImage: image?.copyWith(
-            anchor:
-                manualImage
-                    ? Vec2(parseDecimal(imageX.text), parseDecimal(imageY.text))
-                    : null,
-          ),
-        ),
+        labels:
+            image == null && !automaticImage
+                ? labels.copyWith(contactImage: null)
+                : labels.positionImage(
+                  image,
+                  manualImage
+                      ? Vec2(
+                        parseDecimal(imageX.text),
+                        parseDecimal(imageY.text),
+                      )
+                      : null,
+                ),
         symbol: switch (widget.device.symbol) {
           TerminalSymbolSpec s => s.copyWith(hideStripLabel: hideStripLabel),
           _ => null,
@@ -736,7 +743,6 @@ class _DeviceInspectorState extends State<_DeviceInspector>
     final resolver = app.resolver;
     final contacts = resolver.contactRows(device);
     final main = resolver.mainOccurrence(component.id);
-    final automaticImage = resolver.automaticImageFor(device);
     final mountingRow =
         app.bom.components
             .where(
@@ -752,7 +758,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
           level == function.level &&
           image?.form == saved?.form &&
           image?.place == saved?.place &&
-          (image == null ||
+          (image == null && !automaticImage ||
               coordinateUnchanged(imageX) && coordinateUnchanged(imageY)) &&
           description.text == component.description &&
           coordinateUnchanged(x) &&
@@ -940,6 +946,8 @@ class _DeviceInspectorState extends State<_DeviceInspector>
                   resetImagePosition();
                 }),
           ),
+        ],
+        if (image != null || automaticImage && contacts.isNotEmpty) ...[
           for (final (label, controller) in [
             (l10n.contactImageOffsetX, imageX),
             (l10n.contactImageOffsetY, imageY),

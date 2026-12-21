@@ -175,6 +175,41 @@ void main() {
     expect(corner.paths.expand(strokeAreas).any(shifted.overlaps), isFalse);
   });
 
+  test('automatic text references avoid visible free drawing strokes', () {
+    final seed = contactProject(image: null);
+    final sheet = seed.pages.first;
+    List<DeviceCrossReference> links(EcadProject project) =>
+        _layout(project).references['dev_coil']!;
+    final original = links(seed).first;
+    final box = original.bounds;
+    final line = drawingFromPoints(
+      'stroke',
+      DrawingGeometry(DrawingShape.line, [
+        Vec2(box.left - 10, box.center.dy),
+        Vec2(box.right + 10, box.center.dy),
+      ]),
+    ).copyWith(strokeWidth: 3);
+    final ink = DrawingVisual(line);
+    addTearDown(ink.dispose);
+    final engine = ProjectEngine(seed);
+    for (final opacity in [1.0, 0.0]) {
+      final graphic = line.copyWith(opacity: opacity);
+      engine.execute([
+        AddGraphics(sheet.id, [graphic]),
+      ], expectedRevision: engine.project.revision);
+      final moved = links(engine.project);
+      expect(moved.first.target.device.id, original.target.device.id);
+      if (opacity == 0) {
+        expect(moved.first.bounds, box);
+      } else {
+        for (final link in moved) {
+          expect(ink.inkAreas.any(link.bounds.overlaps), isFalse);
+        }
+      }
+      engine.undo();
+    }
+  });
+
   for (final place in ContactImagePlace.values) {
     test(
       'automatic ${place.name} images avoid visible drawing strokes',
@@ -755,6 +790,84 @@ void main() {
       ['power', 'open', 'closed', 'change', 'reserve'],
     );
     expect(app.undoHistory, hasLength(1));
+  });
+
+  test(
+    'moving and resetting an automatic image preserve inherited visibility',
+    () {
+      final project = contactProject(image: null).copyWith(
+        referenceSettings: const ReferenceSettings(
+          automaticContactImages: true,
+        ),
+      );
+      final engine = ProjectEngine(project);
+      SchematicLabel image() => _layout(engine.project)
+          .editableLabels('dev_coil')
+          .singleWhere((label) => label.part == LabelPart.contactImage);
+      Sheet page() => engine.project.pages.first;
+      void change(EcadCommand command) =>
+          engine.execute([command], expectedRevision: engine.project.revision);
+      const hide = SetReferenceOverrides(
+        'relay',
+        'coil',
+        automaticContactImages: false,
+      );
+      const center = Offset(735, 440);
+      change(image().move(page(), center));
+      expect(image().hasAnchor(page()), isTrue);
+      expect(page().devices.single.labels.contactImage, isNull);
+      final saved = EcadProject.fromJson(
+        jsonDecode(jsonEncode(engine.project)),
+      );
+      expect(saved.sameContent(engine.project), isTrue);
+      expect(_image(saved).bounds.center, center);
+      change(hide);
+      expect(_layout(engine.project).contactImages, isEmpty);
+      engine.undo();
+      expect(_image(engine.project).bounds.center, center);
+      change(image().move(page(), null));
+      expect(image().hasAnchor(page()), isFalse);
+      expect(engine.project.sameContent(project), isTrue);
+      change(hide);
+      expect(_layout(engine.project).contactImages, isEmpty);
+      engine.undo();
+      engine.undo();
+      expect(_image(engine.project).bounds.center, center);
+    },
+  );
+
+  testWidgets('a keyboard reset keeps automatic visibility', (tester) async {
+    final p = contactProject(image: null).copyWith(
+      referenceSettings: const ReferenceSettings(automaticContactImages: true),
+    );
+    final app = await mountEditor(tester, p);
+    app.select({'dev_coil'});
+    app.setPanel(SidePanel.properties);
+    await tester.pumpAndSettle();
+    Future<void> tap(String text) async {
+      final item = find.text(text);
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+
+    for (final (label, value) in [
+      (l10n.contactImageOffsetX, '235'),
+      (l10n.contactImageOffsetY, '150'),
+    ]) {
+      final item = find.widgetWithText(TextField, label);
+      await tester.ensureVisible(item);
+      await tester.enterText(item, value);
+      await tester.pumpAndSettle();
+    }
+    await tap(l10n.applyProperties);
+    expect(_image(app.project).bounds.center, const Offset(695, 370));
+    expect(app.sheet.devices.single.labels.contactImage, isNull);
+    await tap(l10n.contactImageReset);
+    await tap(l10n.applyProperties);
+    expect(app.project.sameContent(p), isTrue);
+    expect(app.undoHistory, hasLength(2));
   });
 
   testWidgets(

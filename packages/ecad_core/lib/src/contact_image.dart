@@ -57,7 +57,9 @@ extension ContactImages on ProjectResolver {
   ContactImageSettings? imageSettings(Device d) {
     if (!isMainFunction(d) || d.symbol is TerminalSymbolSpec) return null;
     if (d.labels.contactImage case final settings?) return settings;
-    return automaticImageFor(d) ? const ContactImageSettings() : null;
+    return automaticImageFor(d)
+        ? ContactImageSettings(anchor: d.labels.automaticImageAnchor)
+        : null;
   }
 
   bool automaticImageFor(Device d) {

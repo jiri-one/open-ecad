@@ -572,18 +572,20 @@ Within the same section and structure, links show the local sheet number
 plus the document code if it differs. A sheet number stays intact if shortening
 it would make it empty or ambiguous. Elsewhere links show the full designation.
 The address includes the drawing zone, or X/Y coordinates when zones are off.
-**(M)** marks the
-main occurrence. Hold **Ctrl** to underline a link and **Ctrl+click** to open
-the sheet, centre the view and select the target at the current zoom. The
-properties panel retains the full list even if you hide the text. A component,
-function or individual occurrence may override inherited text visibility.
+**(M)** marks the main occurrence. Hold **Ctrl** to underline a link and
+**Ctrl+click** to open the sheet, centre the view and select the target at
+the current zoom. The properties panel retains the full list even if you hide
+the text. A component, function or individual occurrence may override
+inherited text visibility.
 
 Automatic contact images at main coils and overload relays are off by default.
 Enable them for the project or override the setting on a component. An image
 links each contact function to its preferred occurrence. Only those targets
 leave the text list. Hiding text leaves the image visible. Both **Rows with
 pin labels** and **Cross with references** show unused contacts at the end in
-function order, without links. Neither form changes terminal numbers.
+function order, without links. Neither form changes terminal numbers. You can
+drag an automatic image or reset its position while keeping the inherited
+visibility setting.
 
 **Ctrl+click** a placement in a mounting view or a designation in a component
 report to jump to the chosen main occurrence or the only wiring occurrence

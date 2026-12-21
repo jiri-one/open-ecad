@@ -48,7 +48,7 @@ class SchematicLabel {
     return switch (part) {
       LabelPart.caption => device!.labels.caption != null,
       LabelPart.number => device!.labels.number != null,
-      LabelPart.contactImage => device!.labels.contactImage?.anchor != null,
+      LabelPart.contactImage => device!.labels.imageAnchor != null,
       LabelPart.pin => device!.labels.pins[portId]?.anchor != null,
       LabelPart.name => sheet.continuationById(owner)!.nameAnchor != null,
       LabelPart.reference =>
@@ -84,10 +84,7 @@ class SchematicLabel {
       return UpdateDevice(
         sheet.id,
         device.copyWith(
-          labels: labels.copyWith(
-            contactImage: (labels.contactImage ?? const ContactImageSettings())
-                .copyWith(anchor: anchor),
-          ),
+          labels: labels.positionImage(labels.contactImage, anchor),
         ),
       );
     }
@@ -479,6 +476,16 @@ class SchematicLayout {
     for (final placement in placements) {
       markerLabels[placement.marker.id] = placement.place(occupied, paper);
     }
+    if (automaticImages.isNotEmpty ||
+        displays.values.any((d) => d.text.isNotEmpty)) {
+      for (final drawing in sheet.visibleGraphics()) {
+        final visual = DrawingVisual(drawing);
+        for (final area in visual.inkAreas) {
+          occupied.insert(area, area);
+        }
+        visual.dispose();
+      }
+    }
     for (final d in devices.values) {
       if (!captions.containsKey(d.id)) placeCaption(d);
     }
@@ -500,16 +507,7 @@ class SchematicLayout {
       }
     }
     terminals.addAll(_layoutTerminals(resolver, sheet, occupied));
-    if (automaticImages.isNotEmpty) {
-      for (final drawing in sheet.visibleGraphics()) {
-        final visual = DrawingVisual(drawing);
-        for (final area in visual.inkAreas) {
-          occupied.insert(area, area);
-        }
-        visual.dispose();
-      }
-      automaticImages.forEach(placeImage);
-    }
+    automaticImages.forEach(placeImage);
     for (final entry in contactImages.entries) {
       references[entry.key]!.addAll(entry.value.references);
     }

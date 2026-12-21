@@ -420,9 +420,13 @@ Sdílený kus se mění jednou a chrání ho zámek kteréhokoli výskytu či mo
 
 Plátno, SVG a PDF používají společné rozložení `SchematicLayout`. Rezervuje
 tělesa značek, ramena rohů a jednotlivé úseky ručních i automatických vodičů.
-Kolem nich umístí čísla vývodů, popisky a odkazy. Při kolizi zkusí volnou
-stranu nebo nejbližší volnou výšku. Každý řádek popisu přístroje má společný
-text v jazyce dokumentu, velikost písma, účaří a změřené hranice. Zalomení
+Kolem nich umístí čísla vývodů, popisky a odkazy. Před umístěním textových
+odkazů a obrazů kontaktů započítá také viditelné tahy volné kresby. Kotva
+automatického obrazu `automaticImageAnchor` zachovává dědění viditelnosti.
+Výslovně zapnutý obraz má vlastní nastavení `contactImage`. Obě hodnoty se
+vzájemně vylučují. Při kolizi zkusí rozvržení volnou stranu nebo nejbližší
+volnou výšku. Každý řádek popisu přístroje má společný text v jazyce
+dokumentu, velikost písma, účaří a změřené hranice. Zalomení
 počítá grafémy po normalizaci do NFC a nemění uložený text. Ruční
 kotva posouvá celý blok podle jeho středu. Kontrola čitelnosti pracuje
 se stejnými řádky. Rozložení se ukládá pro danou verzi celého
@@ -592,10 +596,13 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   u netypované funkce rozhoduje použitá značka. `referenceDisplay` rozděluje
   cíle mezi text a obraz podle ID výskytu. Omezení zpětných odkazů u kontaktu
   platí jen pro text. Obě podoby obrazu zahrnují i nepoužité kontakty bez cíle.
-  Výsledek společně používají
-  editor, PDF, SVG, příkaz `references` a dotaz `list_reference_rows`. Skrytý
-  odkaz nevytváří plochu popisku ani aktivní oblast. Zámek listu chrání
-  i viditelné odkazy, jejichž cíl se změnil na jiném listu.
+  Výsledek společně používají editor, PDF, SVG, příkaz `references` a dotaz
+  `list_reference_rows`. Skrytý odkaz nevytváří plochu popisku ani aktivní
+  oblast. Zámek listu chrání
+  i viditelné odkazy, jejichž cíl se změnil na jiném listu. Při místní změně
+  `SchematicDelta` vybere ze zamčených listů jen výskyty dotčených kusů,
+  včetně čistě odkazových zobrazení. Změna nastavení celého projektu vyžaduje
+  kontrolu všech zamčených listů.
   `list_functions` zachovává pořadí funkcí v definici a zvlášť počítá zapojovací
   a odkazová zobrazení na všech listech včetně konceptů. Filtr `represented: false`
   vybere funkce s oběma počty nulovými ještě před stránkováním.

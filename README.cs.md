@@ -570,18 +570,19 @@ další zobrazení. Samostatná kopie má vlastní odkazy.
 Ve stejné sekci a struktuře se uvádí místní číslo listu a při odlišném kódu
 dokumentu také tento kód. Pokud by zkrácením číslo zmizelo nebo by se dalo
 zaměnit s jiným, zůstane celé. Jinde je označení úplné. Adresu doplňuje zóna
-výkresu, při vypnutých zónách
-souřadnice X/Y. **(H)** označuje hlavní výskyt. Podržením **Ctrl** odkaz
-podtrhnete. **Ctrl + kliknutí** otevře cílový list, vycentruje konkrétní zobrazení
-a vybere ho při zachovaném přiblížení. I po skrytí textu zůstává ve vlastnostech
-úplný seznam. Zděděnou viditelnost textu lze změnit u kusu, funkce i výskytu.
+výkresu, při vypnutých zónách souřadnice X/Y. **(H)** označuje hlavní výskyt.
+Podržením **Ctrl** odkaz podtrhnete. **Ctrl + kliknutí** otevře cílový list,
+vycentruje konkrétní zobrazení a vybere ho při zachovaném přiblížení. I po
+skrytí textu zůstává ve vlastnostech úplný seznam. Zděděnou viditelnost textu
+lze změnit u kusu, funkce i výskytu.
 
 Automatický obraz kontaktů u hlavních cívek a nadproudových relé je ve výchozím
 stavu vypnutý. Zapnete ho pro projekt nebo přímo u přístroje, kde lze nastavit
 i výjimku. Obraz odkazuje u každé kontaktní funkce na přednostní výskyt. Z textu
 zmizí jen tyto cíle. Skrytí textu ponechá obraz viditelný. **Řádky s vývody**
 i **Kříž s odkazy** uvádějí na konci nepoužité kontakty v pořadí funkcí bez
-odkazů. Obě podoby zachovávají čísla svorek.
+odkazů. Obě podoby zachovávají čísla svorek. Automatický obraz můžete přesunout
+nebo obnovit jeho výchozí polohu. Viditelnost se dál dědí.
 
 **Ctrl + kliknutí** na umístění v montáži nebo na označení ve výkazu kusů
 otevře zvolený hlavní nebo jediný zapojovací výskyt na vyhodnocovaném listu.

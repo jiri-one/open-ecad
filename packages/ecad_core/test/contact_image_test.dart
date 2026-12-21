@@ -229,7 +229,7 @@ void main() {
       ['closed', 'change', 'reserve'],
     ]);
     expect(columns([rows.last]), [
-      [],
+      <String>[],
       ['reserve'],
     ]);
   });
@@ -305,6 +305,20 @@ void main() {
     final project = contactProject();
     final engine = ProjectEngine(project);
     final source = project.pages.first.devices.single;
+    for (final labels in [
+      DeviceLabels(automaticImageAnchor: const Vec2(0, double.nan)),
+      DeviceLabels(
+        automaticImageAnchor: Vec2.zero,
+        contactImage: const ContactImageSettings(),
+      ),
+    ]) {
+      expect(
+        () => engine.execute([
+          UpdateDevice('control', source.copyWith(labels: labels)),
+        ], expectedRevision: 0),
+        failsWith('invalid_label'),
+      );
+    }
     expect(
       () => engine.execute([
         UpdateDevice(

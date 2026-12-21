@@ -1937,11 +1937,13 @@ class DeviceLabels {
     : caption = null,
       number = null,
       contactImage = null,
+      automaticImageAnchor = null,
       pins = const {};
   DeviceLabels({
     this.caption,
     this.number,
     this.contactImage,
+    this.automaticImageAnchor,
     Map<String, PinLabel> pins = const {},
   }) : pins = Map.unmodifiable({
          for (final e in pins.entries)
@@ -1950,14 +1952,27 @@ class DeviceLabels {
   final Vec2? caption;
   final Vec2? number;
   final ContactImageSettings? contactImage;
+  final Vec2? automaticImageAnchor;
+  Vec2? get imageAnchor => contactImage?.anchor ?? automaticImageAnchor;
   final Map<String, PinLabel> pins;
   bool get automatic =>
-      caption == null && number == null && contactImage == null && pins.isEmpty;
+      caption == null &&
+      number == null &&
+      contactImage == null &&
+      automaticImageAnchor == null &&
+      pins.isEmpty;
+
+  DeviceLabels positionImage(ContactImageSettings? settings, Vec2? anchor) =>
+      copyWith(
+        contactImage: settings?.copyWith(anchor: anchor),
+        automaticImageAnchor: settings == null ? anchor : null,
+      );
 
   DeviceLabels copyWith({
     Object? caption = unchanged,
     Object? number = unchanged,
     Object? contactImage = unchanged,
+    Object? automaticImageAnchor = unchanged,
     Map<String, PinLabel>? pins,
   }) => DeviceLabels(
     caption: identical(caption, unchanged) ? this.caption : caption as Vec2?,
@@ -1966,6 +1981,10 @@ class DeviceLabels {
         identical(contactImage, unchanged)
             ? this.contactImage
             : contactImage as ContactImageSettings?,
+    automaticImageAnchor:
+        identical(automaticImageAnchor, unchanged)
+            ? this.automaticImageAnchor
+            : automaticImageAnchor as Vec2?,
     pins: pins ?? this.pins,
   );
 
@@ -1973,6 +1992,8 @@ class DeviceLabels {
     if (caption != null) 'caption': caption!.toJson(),
     if (number != null) 'number': number!.toJson(),
     if (contactImage != null) 'contactImage': contactImage!.toJson(),
+    if (automaticImageAnchor != null)
+      'automaticImageAnchor': automaticImageAnchor!.toJson(),
     if (pins.isNotEmpty)
       'pins': pins.map((key, label) => MapEntry(key, label.toJson())),
   };
@@ -1980,7 +2001,13 @@ class DeviceLabels {
     final map = jsonObject(
       value,
       Msg.schemaLabels,
-      allowed: const {'caption', 'number', 'pins', 'contactImage'},
+      allowed: const {
+        'caption',
+        'number',
+        'pins',
+        'contactImage',
+        'automaticImageAnchor',
+      },
     );
     final pins = jsonObject(map['pins'] ?? const {}, Msg.schemaLabels);
     if (pins.length > 256) {
@@ -1992,6 +2019,10 @@ class DeviceLabels {
       contactImage:
           map.containsKey('contactImage')
               ? ContactImageSettings.fromJson(map['contactImage'])
+              : null,
+      automaticImageAnchor:
+          map.containsKey('automaticImageAnchor')
+              ? Vec2.fromJson(map['automaticImageAnchor'])
               : null,
       pins: pins.map((key, value) => MapEntry(key, PinLabel.fromJson(value))),
     );

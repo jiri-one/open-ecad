@@ -198,7 +198,9 @@ ContactImageLayout? _contactImage(
   final left = Offset(body.left - 8 - size.width, y) & size;
   if (!bottom &&
       caption != null &&
-      right.overlaps(caption) &&
+      right.top < caption.bottom &&
+      right.bottom > caption.top &&
+      (device.labels.caption == null || right.overlaps(caption)) &&
       caption.bottom + 6 + size.height <= paper.bottom) {
     right = right.translate(0, caption.bottom + 6 - right.top);
   }
