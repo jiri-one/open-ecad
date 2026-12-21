@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'address_scene.dart';
 import 'cli_support.dart';
 import 'single_line_fixture.dart';
 import 'support.dart';
@@ -52,6 +53,35 @@ void main() {
       expect(csv.exitCode, 0, reason: csv.stderr.toString());
       expect(csv.stdout, contains("'=part\u0085tag"));
       expect(csv.stdout, reportCsv(table.columns, table.rows));
+    },
+  );
+
+  test(
+    'printed sides and scoped targets reach CSV in both languages',
+    () async {
+      for (final language in ['cs', 'en']) {
+        for (final (variant, kind) in [
+          (AddressCase.scope, BomReportKind.labels),
+          (AddressCase.suffix, BomReportKind.terminals),
+          (AddressCase.block, BomReportKind.wiring),
+        ]) {
+          final p = addressScene(variant, language);
+          await projectFile.writeAsString(jsonEncode(p));
+          final table = buildWiringTable(p, kind);
+          final result = await run([
+            'report',
+            projectFile.path,
+            kind.name,
+            '--csv',
+          ]);
+          expect(result.exitCode, 0, reason: result.stderr.toString());
+          expect(result.stdout, reportCsv(table.columns, table.rows));
+          if (variant == AddressCase.scope) {
+            expect(result.stdout, contains('24 V [A]'));
+            expect(result.stdout, contains('24 V [B]'));
+          }
+        }
+      }
     },
   );
 

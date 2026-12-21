@@ -462,6 +462,12 @@ combine all views of each physical contact. Potentials include contacts
 linked by bridges and mated connectors. Labels provide text for printing. Use recorded quantities for ordering.
 Material rows and the breakdown of installed assemblies can overlap.
 
+Use the address printed in **Connection points** to find a pin in the
+drawing or query its net with `get_net`. Each side of a paired connector
+has its own address. A block can identify the pin without specifying a
+side. The drawing and reports then mark that side as undetermined.
+Wire-end labels include the scope of the target, for example `24 V [A]`.
+
 Read the same rows without creating a sheet using the CLI or the built-in
 assistant.
 

@@ -461,6 +461,11 @@ výskyty téhož kontaktu. Potenciály zahrnují i kontakty propojené můstky a
 konektorů. Štítky poskytují texty pro tisk. Při objednávání vycházejte ze zadaných
 množství. Řádky materiálu a rozpis dílů osazených sestav se mohou překrývat.
 
+Adresu z výkazu **Připojovací místa** lze vyhledat ve výkresu nebo použít
+v dotazu `get_net`. U dvojice konektorů má každá strana pinu vlastní adresu.
+Pokud blok určuje pouze pin, ve výkresu i ve výkazu se zobrazí neurčená
+strana. Štítek konce vodiče zahrnuje i rozsah cíle, například `24 V [A]`.
+
 Stejné řádky získáte bez vytvoření listu z příkazové řádky nebo přes
 vestavěného asistenta.
 

@@ -625,16 +625,20 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   Nadlimitní řádek MCP pokračuje se stejným `offset` a hodnotou
   `nextPartOffset` předanou jako `partOffset`. ID se připojí za sebe,
   každá buňka se složí ze svých textových částí.
-- Výkazy spojují připojovací místa podle ID vývodu a strany. Nejdřív se
-  seberou strany doložené katalogem a značkami na všech listech, pak se
-  k nim přiřadí vodiče. Blok může určit pouze pin konektoru nebo patro
-  svorky. Takové připojení má v adrese „strana neurčena“ a patří k celému
-  vývodu. Každá jeho strana bez přímého zapojení má stav „Neurčeno“.
+- `ProjectResolver.addresses` sdílí mezi kresbou, hledáním a výkazy
+  jeden registr pro snímek projektu. Připojovací místo má ID vývodu a strany.
+  Katalog a značky určují strany před přiřazením výskytů a vodičů. Blok
+  může určit pouze pin konektoru nebo patro svorky. Takové připojení má
+  v adrese „strana neurčena“ a patří k celému vývodu. Každá jeho strana
+  bez přímého zapojení má stav „Neurčeno“.
   U dvojice konektorů doplňuje adresu strany její pořadí v katalogu.
-  Pokud se s touto adresou shoduje označení dalšího pinu, ve výkazu
-  Svorky se k jeho označení připojí „Pin konektoru“.
-  Můstky a protikusy propojují
-  potenciály, přímá zapojení zůstávají u příslušných kontaktů. Klíč
+  Registr nejdřív obsadí všechny přirozené adresy. Shody rozhodne podle
+  druhu místa a stálého ID, potom doplní přípony do volných adres.
+  Jednostranný pin sdílí adresu svého kontaktu. Text protějšího konce
+  zahrnuje rozsah pokračování. Seznam listů řadí úplné označení listu a ID,
+  cíle se řadí podle pořadí vodičů a ID konce.
+  Můstky a protikusy propojují potenciály, přímá zapojení zůstávají
+  u příslušných kontaktů. Klíč
   potenciálu vychází z nejmenšího ID propojených sítí.
   Průřez, barva a třída se přebírají jen mezi úseky téhož vodiče.
   U každé vlastnosti se zvlášť eviduje shoda, úplnost a zdroje rozporu.
@@ -643,7 +647,9 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 - U velkých projektů vykreslí `EditorDocument` rám ihned. Pořadí a počet
   fyzických stran se doplní až po stránkování. Na desktopu počítá řádky
   pracovní izolát. Na webu probíhá kontrola projektu i sestavení řádků
-  po dávkách i uvnitř jedné rozsáhlé sítě. Při změně snímku se výpočet
+  po dávkách i uvnitř jedné rozsáhlé sítě a při řazení kontaktů.
+  Montážní materiál vychází přímo z řádků materiálu, konců kabelů a rozpadu
+  osazených dílů. Při změně snímku se výpočet
   bez dalších odběratelů zruší. Nový výkaz může začít hned.
   Při přepnutí pohledu nebo exportu CSV se rozpracovaná tabulka pro
   stejný snímek a list dopočítá pouze jednou. Kódování CSV běží na

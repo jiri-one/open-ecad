@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'address_scene.dart';
 import 'cable_fixture.dart';
 import 'cli_support.dart';
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
@@ -272,6 +273,36 @@ void main() {
       }, 'invalid_schema');
       expect(ids, row.componentIds);
       expect(cells, row.cells);
+      await client.close();
+    },
+  );
+
+  test(
+    'the printed connector side selects the same net in the schematic and the report',
+    () async {
+      final p = addressScene(
+        AddressCase.block,
+        'en',
+      ).copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(p));
+      final client = await start();
+      final rows = await client.pages('list_report_rows', {
+        'kind': 'connectionPoints',
+      });
+      final cells = rows
+          .map((r) => r['cells'] as List)
+          .singleWhere((r) => r[2] == '24 V');
+      expect(cells.first, '-XP:1.1');
+      const ref = TerminalRef(deviceId: 'first', portId: 'in');
+      final byName = await client.pages('get_net', {
+        'designation': cells.first,
+      });
+      expect(byName, await client.pages('get_net', {'endpoint': ref.toJson()}));
+      expect(
+        byName.map((p) => p['designation']),
+        containsAll(['-XP:1.1', '24 V']),
+      );
+      expect(byName.map((p) => p['designation']), isNot(contains('5 V')));
       await client.close();
     },
   );
