@@ -1355,13 +1355,13 @@ class MountingLayout {
     heightMm: heightMm ?? this.heightMm,
     placements: placements ?? this.placements,
   );
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({JsonRecords records = encodeRecords}) => {
     'id': id,
     'name': name,
     if (surfaceComponentId != null) 'surfaceComponentId': surfaceComponentId,
     'widthMm': widthMm,
     'heightMm': heightMm,
-    'placements': placements.map((v) => v.toJson()).toList(),
+    'placements': records(placements, (v) => v.toJson()),
   };
   factory MountingLayout.fromJson(Object? value) {
     final map = jsonObject(

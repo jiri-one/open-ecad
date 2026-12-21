@@ -37,6 +37,14 @@ celá struktura a místní název. Nový kus jednou převezme kontext listu; dal
 výskyt ani pozdější změna struktury listu jeho označení nemění. Resolver poskytuje
 plná a relativní označení pro stromy, popisky, mezilistové odkazy, hover a reporty.
 
+`RenameStructureBranch` porovnává celé úrovně v jednom aspektu napříč
+projektem. Před potvrzením dialog spočítá i neumístěné kusy a svorky podle
+ID svorkovnice. Zápis vyžaduje stejnou revizi. Příkaz odmítne přesun pod
+sebe i sloučení s jinou větví, kterou používá třeba jen jeden potomek.
+Jádro ověřuje jedinečnost tištěných tvarů po celé dávce. Kontroluje zvlášť
+listy a společně označení kusů, svorek i svorkovnic. Při kolizi zůstane
+zachovaný původní projekt i obě části historie.
+
 `SymbolCatalog` poskytuje pro každý `DeviceKind` lokalizovaný název, kategorii,
 písmeno pro číslování, rozměry, připojovací body a kresbu IEC 60617.
 `iec_builder.dart` převádí zdrojový rastr 4 mm na 10 jednotek schématu.

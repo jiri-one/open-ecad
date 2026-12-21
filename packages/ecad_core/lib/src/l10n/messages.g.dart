@@ -266,6 +266,11 @@ abstract final class Msg {
   static CoreText drawingElementAlreadyExists(String id) =>
       CoreText._('drawingElementAlreadyExists', {'id': id});
   static const invalidStructurePath = CoreText._('invalidStructurePath');
+  static const designationRequired = CoreText._('designationRequired');
+  static CoreText structureBranchMissing(String branch) =>
+      CoreText._('structureBranchMissing', {'branch': branch});
+  static CoreText structureBranchExists(String branch) =>
+      CoreText._('structureBranchExists', {'branch': branch});
   static CoreText existingId(String id) => CoreText._('existingId', {'id': id});
   static CoreText missingId(String id) => CoreText._('missingId', {'id': id});
   static const atLeastOneDeviceIdIsRequired = CoreText._(
@@ -467,9 +472,10 @@ abstract final class Msg {
   static const terminalStripReferenceIsInvalid = CoreText._(
     'terminalStripReferenceIsInvalid',
   );
-  static const terminalStripDesignationIsRepeated = CoreText._(
-    'terminalStripDesignationIsRepeated',
-  );
+  static CoreText terminalStripDesignationIsRepeated(String designation) =>
+      CoreText._('terminalStripDesignationIsRepeated', {
+        'designation': designation,
+      });
   static CoreText componentDesignationIsRepeated(String designation) =>
       CoreText._('componentDesignationIsRepeated', {
         'designation': designation,
@@ -1279,6 +1285,10 @@ const _messages = {
         "Přidejte grafické prvky v rámci limitu projektu.",
     'drawingElementAlreadyExists': "Grafický prvek {id} už existuje.",
     'invalidStructurePath': "Neplatná cesta ve struktuře.",
+    'designationRequired': "Zadejte úplné označení komponenty.",
+    'structureBranchMissing': "Větev „{branch}“ už ve struktuře není.",
+    'structureBranchExists':
+        "Větev „{branch}“ už ve struktuře existuje. Zadejte jiný kód.",
     'existingId': "Identifikátor {id} už existuje.",
     'missingId': "Identifikátor {id} neexistuje.",
     'atLeastOneDeviceIdIsRequired': "Uveďte alespoň jedno ID přístroje.",
@@ -1392,7 +1402,8 @@ const _messages = {
     'projectExceedsDomainCollectionLimits':
         "Projekt překračuje povolený počet položek.",
     'terminalStripReferenceIsInvalid': "Neplatný odkaz na svorkovnici.",
-    'terminalStripDesignationIsRepeated': "Označení svorkovnice se opakuje.",
+    'terminalStripDesignationIsRepeated':
+        "Označení svorkovnice „{designation}“ se opakuje.",
     'componentDesignationIsRepeated':
         "Označení komponenty „{designation}“ se opakuje.",
     'includedSupplyReferencesFormACycle':
@@ -2030,6 +2041,11 @@ const _messages = {
         "Add requires drawing elements within the project limit.",
     'drawingElementAlreadyExists': "Drawing element {id} already exists.",
     'invalidStructurePath': "Invalid structure path.",
+    'designationRequired': "Enter the full component designation.",
+    'structureBranchMissing':
+        "Branch “{branch}” no longer exists in the structure.",
+    'structureBranchExists':
+        "Branch “{branch}” already exists in the structure. Enter a different code.",
     'existingId': "Identifier {id} already exists.",
     'missingId': "Identifier {id} does not exist.",
     'atLeastOneDeviceIdIsRequired': "At least one device ID is required.",
@@ -2145,7 +2161,7 @@ const _messages = {
         "Project exceeds domain collection limits.",
     'terminalStripReferenceIsInvalid': "Terminal strip reference is invalid.",
     'terminalStripDesignationIsRepeated':
-        "Terminal strip designation is repeated.",
+        "Terminal strip designation \"{designation}\" is repeated.",
     'componentDesignationIsRepeated':
         "Component designation \"{designation}\" is repeated.",
     'includedSupplyReferencesFormACycle':

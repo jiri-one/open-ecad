@@ -588,7 +588,10 @@ Když zavřete projekt v editoru nebo okno desktopové aplikace, editor počká
 na dokončení zápisů. Při chybě můžete pokračovat v úpravách, vytvořit kopii
 nebo projekt zavřít se ztrátou neuložených změn. **Před zavřením karty
 prohlížeče** počkejte, až stavový řádek potvrdí uložení každého upraveného
-projektu. Zavření karty může zápis přerušit.
+projektu. Během zápisu editor požádá prohlížeč o potvrzení zavření karty.
+Prohlížeč může tuto výzvu potlačit. Pokud při obnově místní kopie editor
+najde záznam o nedokončeném uložení novější revize, upozorní vás ve stavovém
+řádku. Před pokračováním zkontrolujte poslední úpravy.
 
 Při běžné chybě zápisu místní kopie se editor přesto pokusí uložit změny do
 zdrojového souboru. Pokud místní kopie zůstane neaktuální, upozorní vás.

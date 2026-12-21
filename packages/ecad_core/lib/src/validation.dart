@@ -4,6 +4,7 @@ import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'resolver.dart';
+import 'schematic_delta.dart';
 import 'sheet_routing.dart';
 
 enum DiagnosticSeverity { info, warning, error }
@@ -89,6 +90,7 @@ List<Diagnostic> validateProject(EcadProject project) {
 
 final _projectDiagnostics = Expando<List<Diagnostic>>();
 final _validated = Expando<List<Diagnostic>>();
+final _validEdits = Expando<bool>();
 
 Iterable<void> prepareProjectValidation(EcadProject project) sync* {
   if (_projectDiagnostics[project] != null) return;
@@ -107,7 +109,9 @@ Iterable<void> prepareProjectValidation(EcadProject project) sync* {
 }
 
 class _Validation {
-  _Validation(this.project) : resolver = ProjectResolver(project);
+  _Validation(this.project, {this.checkMain = true})
+    : resolver = ProjectResolver(project);
+  final bool checkMain;
   final EcadProject project;
   final ProjectResolver resolver;
   final diagnostics = <Diagnostic>[];
@@ -348,7 +352,10 @@ class _Validation {
         add('invalid_structure', Msg.terminalStripReferenceIsInvalid);
       }
       if (!designations.add(referenceKey(strip.reference.full))) {
-        add('duplicate_designation', Msg.terminalStripDesignationIsRepeated);
+        add(
+          'duplicate_designation',
+          Msg.terminalStripDesignationIsRepeated(strip.reference.full),
+        );
       }
     }
     for (final component in project.components) {
@@ -406,21 +413,6 @@ class _Validation {
     var imageChars = 0;
     for (final sheet in project.pages) {
       yield null;
-      final profile = project.profileOf(sheet);
-      if ((sheet.profileId.isNotEmpty && profile == null) ||
-          (profile != null &&
-              (profile.base != sheet.type ||
-                  (profile.graphicsOnly &&
-                      (sheet.devices.isNotEmpty ||
-                          sheet.wires.isNotEmpty ||
-                          sheet.corners.isNotEmpty ||
-                          sheet.continuations.isNotEmpty))))) {
-        add(
-          'invalid_sheet_profile',
-          Msg.invalidSheetProfile,
-          sheetId: sheet.id,
-        );
-      }
       validateSheet(sheet);
       if (sheet.document case final doc?) {
         imageChars += doc.encodedLength;
@@ -731,7 +723,8 @@ class _Validation {
     );
 
     id(d.id);
-    if (d.isMainFunction &&
+    if (checkMain &&
+        d.isMainFunction &&
         resolver.mainOccurrence(d.componentId)?.device.id != d.id) {
       issue('duplicate_main_function', Msg.aComponentCanHaveOnlyOneMain);
     }
@@ -866,6 +859,17 @@ class _Validation {
   }
 
   void validateSheet(Sheet s) {
+    final profile = project.profileOf(s);
+    if ((s.profileId.isNotEmpty && profile == null) ||
+        (profile != null &&
+            (profile.base != s.type ||
+                (profile.graphicsOnly &&
+                    (s.devices.isNotEmpty ||
+                        s.wires.isNotEmpty ||
+                        s.corners.isNotEmpty ||
+                        s.continuations.isNotEmpty))))) {
+      add('invalid_sheet_profile', Msg.invalidSheetProfile, sheetId: s.id);
+    }
     id(s.id);
     if (!validStructure(s.structure) ||
         (s.documentCode.isNotEmpty && !validReferenceSegment(s.documentCode))) {
@@ -981,7 +985,7 @@ class _Validation {
           Msg.continuationPositionMustBeFinite,
           markerId: m.id,
         );
-      if (project.continuationLinkById(m.linkId) == null)
+      if (!resolver.links.containsKey(m.linkId))
         add(
           'missing_link',
           Msg.continuationReferencesAnUnknownLink,
@@ -1344,12 +1348,29 @@ bool requiresSymbolRepair(EcadProject project) {
   }
 }
 
+void requireValidEdit(EcadProject project, SchematicDelta? delta) {
+  if (delta != null && delta.withinLimits()) {
+    final validation = _Validation(project, checkMain: false);
+    delta.changed.forEach(validation.validateSheet);
+    if (!validation.diagnostics.any(
+          (d) => d.severity == DiagnosticSeverity.error,
+        ) &&
+        delta.uniqueIds(validation.ids)) {
+      // Only a complete scan can cache diagnostics for the findings panel.
+      _validEdits[project] = true;
+      return;
+    }
+  }
+  // Recover the same diagnostic order and detail for a rejected batch.
+  requireValidProject(project);
+}
+
 void requireValidProject(EcadProject project) {
   for (final _ in validateProjectStructure(project)) {}
 }
 
 Iterable<void> validateProjectStructure(EcadProject project) sync* {
-  if (_validated[project] != null) return;
+  if (_validEdits[project] == true || _validated[project] != null) return;
   var diagnostics = _projectDiagnostics[project];
   if (diagnostics == null) {
     final check = _Validation(project);

@@ -7,6 +7,10 @@ import 'project_storage_native.dart'
     if (dart.library.js_interop) 'project_storage_browser.dart'
     as platform;
 
+export 'project_storage_native.dart'
+    if (dart.library.js_interop) 'project_storage_browser.dart'
+    show WorkingCopyGuard;
+
 abstract class ProjectStorage {
   Future<void> write(
     String id,
