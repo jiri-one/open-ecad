@@ -67,6 +67,18 @@ class SchematicSelection {
     final resolver = ProjectResolver(project);
     final ids = devices.map((d) => d.componentId).toSet();
     final selected = devices.map((d) => d.id).toSet();
+    final occurrences = <String, List<DeviceOccurrence>>{};
+    if (ids.isNotEmpty) {
+      for (final page in project.pages) {
+        for (final device in page.devices) {
+          if (!ids.contains(device.componentId)) continue;
+          (occurrences[device.componentId] ??= []).add((
+            sheet: page,
+            device: device,
+          ));
+        }
+      }
+    }
     final full = {
       ...requiredComponents,
       // Every wired level belongs to the physical terminal even when the main symbol is elsewhere.
@@ -74,8 +86,14 @@ class SchematicSelection {
         if (d.mode == OccurrenceMode.wiring &&
             resolver.components[d.componentId]?.terminal != null)
           d.componentId,
-      for (final id in ids)
-        if (selected.contains(resolver.mainOccurrence(id)?.device.id)) id,
+      for (final MapEntry(key: id, value: views) in occurrences.entries)
+        if (selected.contains(
+          ProjectResolver.chooseMainOccurrence(
+            resolver.components[id],
+            views,
+          ).device.id,
+        ))
+          id,
     };
     // A contact may also own another selected part's supply chain.
     final pending = full.toList();
