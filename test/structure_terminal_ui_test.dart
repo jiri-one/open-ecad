@@ -474,7 +474,7 @@ void main() {
       expect(ascii.decode(pdf!.take(4).toList()), '%PDF');
       await ui.click(tester, 'Další zobrazení tohoto kusu…');
       expect(
-        find.text('Průchozí svorka · jedna vodivá funkce'),
+        find.text('Průchozí svorka · jeden vodivý uzel na patro'),
         findsOneWidget,
       );
       await ui.click(tester, 'Použít');

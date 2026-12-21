@@ -125,7 +125,9 @@ WireHoverEndpointInfo describeWireHoverEndpoint({
     if (component == null) {
       return WireHoverEndpointInfo(label: l10n.missingComponent);
     }
-    final designation = _text(resolver.fullDesignation(component));
+    final designation = _text(
+      resolver.fullDesignation(component, functionId: device.functionId),
+    );
     final port = resolver.port(device, endpoint.portId);
     final terminal =
         port == null

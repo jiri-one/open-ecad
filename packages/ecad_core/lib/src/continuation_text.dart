@@ -24,6 +24,23 @@ class ContinuationText {
   String column(ContinuationTarget target) =>
       _address(target)?.column.toString() ?? '';
 
+  bool sameReferences(Sheet sheet, ContinuationText other) {
+    for (final marker in sheet.continuations) {
+      if (resolver.links[marker.linkId]?.label !=
+          other.resolver.links[marker.linkId]?.label)
+        return false;
+      final before = resolver.continuations.drawingTargets(marker);
+      final after = other.resolver.continuations.drawingTargets(marker);
+      if (before.length != after.length) return false;
+      for (final (i, target) in before.indexed) {
+        if (reference(sheet, marker, target) !=
+            other.reference(sheet, marker, after[i]))
+          return false;
+      }
+    }
+    return true;
+  }
+
   String reference(
     Sheet source,
     ContinuationMarker marker,
@@ -51,13 +68,19 @@ class ContinuationText {
                 'column' => column(target),
                 'label' => resolver.links[marker.linkId]?.label ?? '',
                 'device' =>
-                  component == null ? '' : resolver.fullDesignation(component),
+                  component == null
+                      ? ''
+                      : resolver.fullDesignation(
+                        component,
+                        functionId: device?.functionId,
+                      ),
                 'device.short' =>
                   component == null
                       ? ''
                       : resolver.relativeDesignation(
                         component,
                         source.structure,
+                        functionId: device?.functionId,
                       ),
                 'pin' =>
                   device == null

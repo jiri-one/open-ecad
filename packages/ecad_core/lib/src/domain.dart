@@ -550,6 +550,7 @@ class ComponentFunction {
   ComponentFunction({
     required this.id,
     required String name,
+    this.terminalLevel,
     List<String> terminalIds = const [],
   }) : _name = name,
        _symbolName = null,
@@ -558,13 +559,20 @@ class ComponentFunction {
   ComponentFunction.fromSymbol({
     required String id,
     required DeviceKind? kind,
+    int? terminalLevel,
     List<String> terminalIds = const [],
-  }) : this._namedSymbol(id, kind?.name ?? 'portBlock', terminalIds);
+  }) : this._namedSymbol(
+         id,
+         kind?.name ?? 'portBlock',
+         terminalIds,
+         terminalLevel,
+       );
 
   ComponentFunction._namedSymbol(
     this.id,
     this._symbolName,
     List<String> terminalIds,
+    this.terminalLevel,
   ) : _name = null,
       terminalIds = List.unmodifiable(terminalIds);
 
@@ -579,6 +587,8 @@ class ComponentFunction {
           ? _symbolName
           : null;
   final List<String> terminalIds;
+  final int? terminalLevel;
+  int get level => terminalLevel ?? 1;
 
   String get name => nameFor(Languages.current);
   String nameFor(String language) =>
@@ -594,17 +604,24 @@ class ComponentFunction {
     String? id,
     String? name,
     List<String>? terminalIds,
+    Object? terminalLevel = unchanged,
   }) {
     final literal = name ?? _name;
+    final nextLevel =
+        identical(terminalLevel, unchanged)
+            ? this.terminalLevel
+            : terminalLevel as int?;
     return literal == null
         ? ComponentFunction._namedSymbol(
           id ?? this.id,
           _symbolName,
           terminalIds ?? this.terminalIds,
+          nextLevel,
         )
         : ComponentFunction(
           id: id ?? this.id,
           name: literal,
+          terminalLevel: nextLevel,
           terminalIds: terminalIds ?? this.terminalIds,
         );
   }
@@ -613,14 +630,25 @@ class ComponentFunction {
     'id': id,
     if (_name != null) 'name': _name else 'symbolName': _symbolName,
     'terminalIds': terminalIds,
+    if (terminalLevel != null) 'terminalLevel': terminalLevel,
   };
   factory ComponentFunction.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaComponentFunction,
-      allowed: const {'id', 'name', 'symbolName', 'terminalIds'},
+      allowed: const {
+        'id',
+        'name',
+        'symbolName',
+        'terminalIds',
+        'terminalLevel',
+      },
     );
     final id = jsonString(map, 'id', max: 128);
+    final level =
+        map.containsKey('terminalLevel')
+            ? jsonInteger(map, 'terminalLevel')
+            : null;
     final terminalIds =
         jsonList(
           map,
@@ -638,12 +666,14 @@ class ComponentFunction {
         id,
         jsonString(map, 'symbolName', max: 128),
         terminalIds,
+        level,
       );
     }
     return ComponentFunction(
       id: id,
       name: jsonString(map, 'name', max: 200),
       terminalIds: terminalIds,
+      terminalLevel: level,
     );
   }
 }

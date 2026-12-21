@@ -142,9 +142,14 @@ class TerminalStrip {
 }
 
 class TerminalAssignment {
+  static const maxLevel = 9;
+  static const maxInstalledReserves = 1000;
+
   TerminalAssignment({
     required this.stripId,
     required this.number,
+    this.order,
+    this.installedReserve = false,
     Map<String, String> connectionPoints = const {
       'top': '1',
       'bottom': '2',
@@ -153,30 +158,50 @@ class TerminalAssignment {
     },
   }) : connectionPoints = Map.unmodifiable(connectionPoints);
   final String stripId, number;
+  final int? order;
+  final bool installedReserve;
+  String key(int level) => level == 1 ? number : '$number@$level';
   final Map<String, String> connectionPoints;
   TerminalAssignment copyWith({
     String? stripId,
     String? number,
+    Object? order = unchanged,
+    bool? installedReserve,
     Map<String, String>? connectionPoints,
   }) => TerminalAssignment(
     stripId: stripId ?? this.stripId,
     number: number ?? this.number,
+    order:
+        identical(order, unchanged)
+            ? (stripId == null || stripId == this.stripId ? this.order : null)
+            : order as int?,
+    installedReserve: installedReserve ?? this.installedReserve,
     connectionPoints: connectionPoints ?? this.connectionPoints,
   );
   Map<String, Object?> toJson() => {
     'stripId': stripId,
     'number': number,
+    if (order != null) 'order': order,
+    if (installedReserve) 'installedReserve': true,
     'connectionPoints': connectionPoints,
   };
   factory TerminalAssignment.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaTerminalAssignment,
-      allowed: const {'stripId', 'number', 'connectionPoints'},
+      allowed: const {
+        'stripId',
+        'number',
+        'connectionPoints',
+        'order',
+        'installedReserve',
+      },
     );
     return TerminalAssignment(
       stripId: jsonString(map, 'stripId', max: 128),
       number: jsonString(map, 'number', max: 64),
+      order: map.containsKey('order') ? jsonInteger(map, 'order') : null,
+      installedReserve: jsonBool(map, 'installedReserve', fallback: false),
       connectionPoints: jsonStringMap(map['connectionPoints'], 4),
     );
   }
@@ -264,24 +289,59 @@ class LocalDesignationSequence {
     localDesignation: _take('${context.prefix}-', prefix, preferred),
   );
 
-  String takeTerminal(TerminalStrip strip, {String? preferred}) =>
-      _take('${strip.reference.full}:', '', preferred);
+  String takeTerminal(
+    TerminalStrip strip, {
+    String? preferred,
+    Iterable<int> levels = const [],
+    BigInt? after,
+  }) => _take(
+    '${strip.reference.full}:',
+    '',
+    preferred,
+    levels: levels,
+    after: after,
+  );
 
-  String _take(String scope, String prefix, String? preferred) {
+  String _take(
+    String scope,
+    String prefix,
+    String? preferred, {
+    Iterable<int> levels = const [],
+    BigInt? after,
+  }) {
     if (!_ready) {
       for (final _ in prepare()) {}
     }
-    if (preferred != null && _occupied.add(referenceKey('$scope$preferred'))) {
-      return preferred;
+    final suffixes = [
+      for (final level in levels)
+        if (level > 1) '@$level',
+    ];
+    bool claim(String local, {bool incoming = false}) {
+      final key = referenceKey('$scope$local');
+      bool taken(String name) =>
+          _occupied.contains(name) || !incoming && _incoming.contains(name);
+      if (taken(key) || suffixes.any((s) => taken('$key$s'))) return false;
+      _occupied.add(key);
+      for (final suffix in suffixes) {
+        _occupied.add('$key$suffix');
+      }
+      return true;
+    }
+
+    if (preferred != null && claim(preferred, incoming: true)) return preferred;
+    if (after != null) {
+      var candidate = after + BigInt.one;
+      while (!claim(candidate.toString())) {
+        candidate += BigInt.one;
+      }
+      return candidate.toString();
     }
     final series = referenceKey('$scope$prefix');
     var number = _next[series] ?? start;
     while (true) {
       final local = '$prefix$number';
-      final key = referenceKey('$scope$local');
       number += step;
-      // A replacement must not take another incoming item's free designation.
-      if (!_incoming.contains(key) && _occupied.add(key)) {
+      if (claim(local)) {
         _next[series] = number;
         return local;
       }
@@ -305,9 +365,14 @@ Iterable<String> _occupiedFullDesignations(
     final isCable = component.cable != null;
     if (isCable != cables || excluding.contains(component.id)) continue;
     if (component.terminal case final terminal?) {
-      yield referenceKey(
+      final base = referenceKey(
         '${strips[terminal.stripId]?.reference.full ?? '?'}:${terminal.number}',
       );
+      yield base;
+      for (final f
+          in component.electrical?.functions ?? const <ComponentFunction>[]) {
+        if (f.level > 1) yield '$base@${f.level}';
+      }
     } else if (component.designation case final designation?) {
       final key = referenceKey(designation);
       yield key;

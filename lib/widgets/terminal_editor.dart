@@ -3,6 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import 'inventory.dart';
+import 'frame_settings_draft.dart';
 import 'structure_fields.dart';
 import 'terminal_symbol_dialog.dart';
 
@@ -100,7 +101,7 @@ Future<String?> editTerminalStrip(
   EditorController owner, {
   TerminalStrip? strip,
 }) async {
-  final generation = owner.documentGeneration;
+  final guard = FrameEditGuard(owner);
   final id = strip?.id ?? newId('strip');
   final structure = StructureFieldsController(
     strip?.reference.context ?? owner.sheet.structure,
@@ -136,8 +137,8 @@ Future<String?> editTerminalStrip(
                   Text(l10n.logicalTerminalGroupAddsNoExtraItem),
                 ],
                 save: () {
-                  if (!owner.isDocumentCurrent(generation)) {
-                    refresh(() => error = l10n.originalProjectIsNoLongerOpen);
+                  if (!guard.current) {
+                    refresh(() => error = FrameEditGuard.staleMessage);
                     return;
                   }
                   final next = TerminalStrip(

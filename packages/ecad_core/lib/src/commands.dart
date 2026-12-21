@@ -96,6 +96,30 @@ sealed class EcadCommand {
       case 'updateTerminalStrip':
         fields({'strip'});
         return UpdateTerminalStrip(TerminalStrip.fromJson(map['strip']));
+      case 'arrangeTerminals':
+        fields({'projectId', 'baseRevision', 'stripId', 'assignments'});
+        return ArrangeTerminals(
+          projectId: jsonString(map, 'projectId', max: 128),
+          baseRevision: jsonInteger(map, 'baseRevision'),
+          stripId: jsonString(map, 'stripId', max: 128),
+          assignments: jsonList(
+            map,
+            'assignments',
+            max: ProjectLimits.maxComponents,
+          ).map((value) {
+            final row = jsonObject(
+              value,
+              Msg.schemaCommand,
+              allowed: const {'componentId', 'number', 'order'},
+            );
+            return (
+              componentId: jsonString(row, 'componentId', max: 128),
+              number: jsonString(row, 'number', max: 64),
+              order:
+                  row.containsKey('order') ? jsonInteger(row, 'order') : null,
+            );
+          }),
+        );
       case 'addArticle':
         fields({'article'});
         return AddArticle(Article.fromJson(map['article']));
@@ -1181,6 +1205,37 @@ class AddComponent extends EcadCommand {
   Map<String, Object?> toJson() => {
     'type': 'addComponent',
     'component': component.toJson(),
+  };
+}
+
+typedef TerminalPosition = ({String componentId, String number, int? order});
+
+final class ArrangeTerminals extends EcadCommand {
+  ArrangeTerminals({
+    required this.projectId,
+    required this.baseRevision,
+    required this.stripId,
+    required Iterable<TerminalPosition> assignments,
+  }) : assignments = List.unmodifiable(assignments);
+
+  final String projectId, stripId;
+  final int baseRevision;
+  final List<TerminalPosition> assignments;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'arrangeTerminals',
+    'projectId': projectId,
+    'baseRevision': baseRevision,
+    'stripId': stripId,
+    'assignments': [
+      for (final a in assignments)
+        {
+          'componentId': a.componentId,
+          'number': a.number,
+          if (a.order != null) 'order': a.order,
+        },
+    ],
   };
 }
 

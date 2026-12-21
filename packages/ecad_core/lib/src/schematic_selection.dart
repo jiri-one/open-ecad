@@ -69,6 +69,11 @@ class SchematicSelection {
     final selected = devices.map((d) => d.id).toSet();
     final full = {
       ...requiredComponents,
+      // Every wired level belongs to the physical terminal even when the main symbol is elsewhere.
+      for (final d in devices)
+        if (d.mode == OccurrenceMode.wiring &&
+            resolver.components[d.componentId]?.terminal != null)
+          d.componentId,
       for (final id in ids)
         if (selected.contains(resolver.mainOccurrence(id)?.device.id)) id,
     };
@@ -524,13 +529,24 @@ class SchematicSelection {
       }
       for (final c in data.components) {
         if (c.terminal case final t?) {
-          names.reserveIncoming(
-            targetStrips[t.stripId]!.reference,
-            terminalNumber: t.number,
-          );
+          final reference = targetStrips[t.stripId]!.reference;
+          names.reserveIncoming(reference, terminalNumber: t.number);
+          for (final f in c.electrical!.functions) {
+            if (f.level > 1)
+              names.reserveIncoming(reference, terminalNumber: t.key(f.level));
+          }
         }
       }
     }
+    final occupiedPositions = <(String, int)>{
+      if (data.terminalStrips.isNotEmpty)
+        for (final c in project.components)
+          if (c.terminal case TerminalAssignment(
+            :final stripId,
+            order: final order?,
+          ))
+            (stripId, order),
+    };
     final firstDevices = <String, Device>{};
     for (final d in sheet.devices) {
       firstDevices.putIfAbsent(d.componentId, () => d);
@@ -541,7 +557,16 @@ class SchematicSelection {
         final strip = targetStrips[source.stripId]!;
         terminal = source.copyWith(
           stripId: strip.id,
-          number: names.takeTerminal(strip, preferred: source.number),
+          order:
+              source.order != null &&
+                      occupiedPositions.add((strip.id, source.order!))
+                  ? source.order
+                  : null,
+          number: names.takeTerminal(
+            strip,
+            preferred: source.number,
+            levels: c.electrical!.functions.map((f) => f.level),
+          ),
         );
       }
       final kind = firstDevices[c.id]?.kind;
