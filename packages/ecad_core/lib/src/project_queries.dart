@@ -200,7 +200,7 @@ class ProjectQueries {
   }
 
   late final _index = ConnectivityIndex.build(_project);
-  ProjectResolver get _resolver => _index.resolver;
+  late final _resolver = ProjectResolver(_project);
   late final _devices = {
     for (final s in _project.pages)
       for (final d in s.devices) d.id: (sheet: s, device: d),

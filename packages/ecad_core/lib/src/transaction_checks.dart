@@ -36,6 +36,10 @@ void checkSchematicChanges(
   late final added = {
     for (final c in commands.whereType<AddSheet>()) c.sheet.id: c.sheet,
   };
+  final requested = {
+    for (final command in commands.whereType<Connect>())
+      if (command.wire.waypoints.isEmpty) command.wire,
+  };
   var changed = false;
   for (final sheet in after.pages) {
     final previous = original[sheet.id];
@@ -63,7 +67,16 @@ void checkSchematicChanges(
       _checkBodies(previous, sheet, replaced);
     if (replaced) _checkReplacementPorts(previous, sheet, renamedPorts);
     if (sheet.corners.length > 1) _checkCorners(previous, sheet);
-    _checkRoutes(previous, sheet, cut, renamedPorts, replaced, junction);
+    _checkRoutes(
+      previous,
+      sheet,
+      cut,
+      renamedPorts,
+      replaced,
+      junction,
+      connections,
+      requested,
+    );
   }
   if (changed)
     _checkNets(
@@ -117,6 +130,8 @@ void _checkRoutes(
   Map<String, Map<String, String>> renamedPorts,
   bool replaced,
   JunctionResult? junction,
+  Map<String, Wire> connections,
+  Set<Wire> requested,
 ) {
   if (sheet.wires.isEmpty) return;
   final old = {
@@ -124,18 +139,33 @@ void _checkRoutes(
   };
   final routing = SheetRouting(sheet);
   final turns = previous != null && _turnedSymbol(previous, sheet);
+  final reshaped = <String>{};
+  if (connections.isNotEmpty) {
+    for (final wire in sheet.wires) {
+      final original = old[wire.id];
+      if (original != null &&
+          connections.containsKey(wire.id) &&
+          _sameEnds(original, wire) &&
+          _changedAnchors(original, wire)) {
+        reshaped.add(wire.id);
+      }
+    }
+  }
   for (final wire in sheet.wires) {
     final original = old[wire.id];
     if (original != null &&
         _sameEnds(original, wire) &&
         !renamedPorts.containsKey(wire.from.ownerId) &&
         !renamedPorts.containsKey(wire.to.ownerId)) {
-      // Turning a wide symbol can also obstruct an unrelated route.
-      if (replaced || turns || _changedAnchors(original, wire)) {
-        final conflict = routing.route(wire).conflict;
-        if (conflict != null &&
-            SheetRouting(previous!).route(original).conflict == null) {
-          throw noRouteAt(conflict);
+      if (replaced ||
+          turns ||
+          reshaped.isNotEmpty ||
+          _changedAnchors(original, wire)) {
+        final problem = routing.route(wire).problem;
+        if (problem != null &&
+            (reshaped.contains(wire.id) ||
+                SheetRouting(previous!).route(original).conflict == null)) {
+          throw problem;
         }
       }
       continue;
@@ -147,8 +177,15 @@ void _checkRoutes(
               (s) => s.first.id == wire.id || s.second.id == wire.id,
             ) ==
             true;
+    final converted =
+        previous != null &&
+        requested.contains(wire) &&
+        routing.ports[wire.from]!.point == routing.ports[wire.to]!.point &&
+        AutoConnect.automaticWires(
+          previous,
+        ).any((edge) => _sameEnds(edge, wire));
     for (final (end, other) in [(wire.from, wire.to), (wire.to, wire.from)]) {
-      if (routing.ambiguous(end, except: branch ? other : null)) {
+      if (routing.ambiguous(end, except: branch || converted ? other : null)) {
         final point = routing.ports[end]!.point;
         throw EcadException(
           Msg.severalTerminalsShareThisPointChooseAnother(point.x, point.y),

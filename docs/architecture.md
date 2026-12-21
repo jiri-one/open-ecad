@@ -548,6 +548,16 @@ trasu. Při pohybu pokračovací značky náhled znovu určí cíle dotčených
 odkazů podle nového pořadí a směru značek. Vodorovná značka uchová úhly
 svislých popisů v polích `verticalNameAngle` a `verticalReferenceAngle`.
 
+Ruční úprava vychází z úseku vykreslené trasy. Kolineární kotvy na stejné
+přímce mohou ohraničovat kratší úsek. `WireSegmentDrag` odvodí z původního
+listu a kolmého posunu dvojici bodů, zachová výjezdy i vzdálené lomy.
+Při složení odskoku zruší překryv ramen. `WireEdit.straighten` odstraňuje
+body na přímce a zkracuje volné úseky při zachování zvolené objížďky.
+Obě úpravy se uloží přes `UpdateWire` po kontrole celé trasy.
+`Connect.fromAutomatic` odvodí ID z automatického spoje a při kolizi
+připojí pořadové číslo. `Connect` převádějící stejnou dvojici bez mezibodů
+rezervuje původní přímku před dříve uloženými vodiči.
+
 Počty zanikajících a nových spojů, upozornění na neověřenou trasu i chybu
 přesunu zobrazuje plátno v jazyce rozhraní. Vykřičník je součástí výběru
 vodiče i při prázdné trase. Nejednoznačný zásah ponechá vodiče bez výběru.

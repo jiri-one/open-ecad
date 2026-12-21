@@ -3,6 +3,7 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const mainFunctionSuffix = CoreText._('mainFunctionSuffix');
   static const lockedDrawingLayer = CoreText._('lockedDrawingLayer');
   static const invalidDrawingLayer = CoreText._('invalidDrawingLayer');
   static const invalidDrawingShape = CoreText._('invalidDrawingShape');
@@ -1176,6 +1177,7 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'mainFunctionSuffix': " (H)",
     'lockedDrawingLayer': "Objekty skryté nebo zamčené vrstvy nelze měnit.",
     'invalidDrawingLayer':
         "Vrstvy musí mít jedinečné názvy, platné styly a existující odkazy.",
@@ -1973,6 +1975,7 @@ const _messages = {
     'articleAssignmentChanged': "Přiřazení se změnilo. Otevřete náhled znovu.",
   },
   'en': {
+    'mainFunctionSuffix': " (M)",
     'lockedDrawingLayer':
         "Objects on hidden or locked layers cannot be edited.",
     'invalidDrawingLayer':

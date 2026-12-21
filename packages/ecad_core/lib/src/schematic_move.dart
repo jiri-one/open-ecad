@@ -8,21 +8,34 @@ Sheet moveSchematicSelection(
 }) => _SelectionMove(sheet, positions, quarterTurns).apply(sheet);
 
 class _SelectionMove {
-  _SelectionMove(Sheet sheet, Map<String, Vec2> selected, int quarterTurns)
-    : turn = SymbolTransform(rotation: (quarterTurns % 4) * 90.0),
-      rotated = quarterTurns % 4 == 0 ? const {} : selected.keys.toSet() {
+  _SelectionMove(
+    Sheet sheet,
+    Map<String, Vec2> selected,
+    int quarterTurns, {
+    this.edit,
+  }) : turn = SymbolTransform(rotation: (quarterTurns % 4) * 90.0),
+       rotated = quarterTurns % 4 == 0 ? const {} : selected.keys.toSet() {
     // Following a rail translates its tee without turning the unselected arms.
     final motion = _TeeMove.follow(sheet, selected, turn);
     positions = motion.positions;
     leads = motion.leads;
   }
 
+  final WireEdit? edit;
   final SymbolTransform turn;
   final Set<String> rotated;
   late final Map<String, Vec2> positions;
   late final List<Wire> leads;
 
   Sheet apply(Sheet sheet) {
+    if (edit case final change?) {
+      return sheet.copyWith(
+        wires: [
+          for (final w in sheet.wires)
+            identical(w, change.original) ? change.wire : w,
+        ],
+      );
+    }
     final devices = {for (final d in sheet.devices) d.id: d};
     final markers = {for (final m in sheet.continuations) m.id: m};
     final corners = {for (final c in sheet.corners) c.id: c};
@@ -117,9 +130,10 @@ class MovePreview {
     Map<String, Vec2> positions,
     Device? placement,
     bool offerInsertion,
-    int quarterTurns,
-  ) {
-    final motion = _SelectionMove(sheet, positions, quarterTurns);
+    int quarterTurns, {
+    WireEdit? edit,
+  }) {
+    final motion = _SelectionMove(sheet, positions, quarterTurns, edit: edit);
     if (motion.leads.isNotEmpty) offerInsertion = false;
     final plan = SheetRouting(sheet)..prepareMovePreview();
     final preview = RoutingPreview();
@@ -157,6 +171,12 @@ class MovePreview {
             : sheet.copyWith(devices: [...sheet.devices, placement]);
     final moved = placement == null ? positions.keys.toSet() : {placement.id};
     EcadException? error;
+    if (motion.edit?.wire.validRouteGeometry == false) {
+      error = const EcadException(
+        Msg.wireRouteExceedsFormatLimits,
+        code: 'invalid_geometry',
+      );
+    }
     WireSplit? split;
     if (offerInsertion && moved.length == 1) {
       final device = placement ?? candidate.deviceById(moved.single);
@@ -180,7 +200,10 @@ class MovePreview {
       }
     }
     insertion = split;
-    if (sheet.corners.isNotEmpty && placement == null && split == null) {
+    if (sheet.corners.isNotEmpty &&
+        placement == null &&
+        split == null &&
+        motion.edit == null) {
       try {
         candidate = applyCornerChanges(
           sheet,
@@ -228,12 +251,13 @@ class MovePreview {
       for (final entry in changedRoutes) {
         final conflict = entry.value.conflict;
         if (conflict != null &&
-            !canKeepRouteConflict(
-              SheetRouting(sheet),
-              before[entry.key.id],
-              movedIntoWire:
-                  split != null && placement == null ? moved.single : null,
-            )) {
+            (entry.key == motion.edit?.wire ||
+                !canKeepRouteConflict(
+                  SheetRouting(sheet),
+                  before[entry.key.id],
+                  movedIntoWire:
+                      split != null && placement == null ? moved.single : null,
+                ))) {
           error = entry.value.problem;
           break;
         }
