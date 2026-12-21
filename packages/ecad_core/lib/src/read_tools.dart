@@ -149,7 +149,11 @@ class ProjectReadTools {
     final sheet = sheetId == null ? null : _resolver.requireSheet(sheetId);
     _checkIds(args);
     final window = QueryWindow(offset: offset, limit: limit);
-    Json page<T>(QueryPage<T> source, Json Function(T) encode) {
+    Json page<T>(
+      QueryPage<T> source,
+      Json Function(T) encode, {
+      Json Function(Json row, int bytes)? fitFirst,
+    }) {
       final items = <Json>[];
       // MCP also sends an escaped text copy of the structured result.
       var remaining = _maxResultBytes;
@@ -163,9 +167,19 @@ class ProjectReadTools {
       }
       var next = source.nextOffset;
       for (final item in source.items) {
-        final row = encode(item);
+        var row = encode(item);
         if (items.isNotEmpty && maxPageBytes != null) remaining--;
-        if ((remaining -= utf8.encode(jsonEncode(row)).length) < 0) {
+        var size = utf8.encode(jsonEncode(row)).length;
+        if (items.isEmpty && size > remaining && fitFirst != null) {
+          row = fitFirst(row, remaining);
+          size = utf8.encode(jsonEncode(row)).length;
+          if (source.items.length > 1) next = offset + 1;
+          if (size <= remaining) {
+            items.add(row);
+            break;
+          }
+        }
+        if ((remaining -= size) < 0) {
           if (items.isEmpty) {
             throw const EcadException(
               Msg.resultSizeLimit,
@@ -291,6 +305,47 @@ class ProjectReadTools {
             'articleId': r.articleId,
             if (r.rowKey != null) 'rowKey': r.rowKey,
             'components': r.components,
+          },
+        );
+      case 'list_functions':
+        final start = args['terminalOffset'] as int? ?? 0;
+        return page(
+          _queries.functions(
+            componentId!,
+            represented: represented,
+            window: start == 0 ? window : QueryWindow(offset: offset, limit: 1),
+          ),
+          (r) => {
+            'componentId': r.componentId,
+            'functionId': r.function.id,
+            'name': r.function.name,
+            'terminalIds':
+                start == 0
+                    ? r.function.terminalIds
+                    : r.function.terminalIds.skip(start).toList(),
+            if (start != 0) 'terminalOffset': start,
+            'wiringOccurrences': r.wiringOccurrences,
+            'referenceOccurrences': r.referenceOccurrences,
+          },
+          fitFirst: (row, bytes) {
+            final ids = row['terminalIds'] as List<String>;
+            final part = <String>[];
+            final slice = {
+              ...row,
+              'terminalIds': part,
+              'terminalOffset': start,
+              'nextTerminalOffset': start + ids.length,
+            };
+            var left = bytes - utf8.encode(jsonEncode(slice)).length;
+            for (final id in ids) {
+              left -=
+                  utf8.encode(jsonEncode(id)).length + (part.isEmpty ? 0 : 1);
+              if (left < 0) break;
+              part.add(id);
+            }
+            if (part.isEmpty) return row;
+            slice['nextTerminalOffset'] = start + part.length;
+            return slice;
           },
         );
       case 'list_occurrences':

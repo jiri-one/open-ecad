@@ -1019,6 +1019,7 @@
   "selectAnExistingFunctionAndTheExact": "Vyberte existující funkci a přesný vývod pro každý port.",
   "existingPhysicalComponent": "Existující fyzický kus",
   "electricalFunction": "Elektrická funkce",
+  "functionOccurrences": "Zapojovací zobrazení {wiring} · Odkazy {references}",
   "newFunctionForThisComponent": "Nová funkce tohoto kusu",
   "selectFunction": "Vyberte funkci",
   "terminals": "{value} (počet vývodů: {length})",

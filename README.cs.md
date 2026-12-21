@@ -142,9 +142,12 @@ příkazu pokračujete od první nezobrazené položky ve stejné revizi.
 Pro stránku ve formátu JSON zadejte `Čti`, název nástroje
 z [oddílu o MCP](#server-mcp-jen-pro-čtení) a případně objekt JSON. Například
 `Čti list_findings {"code":"unconnected_port","limit":5}` vypíše nejvýše pět
-nezapojených vývodů. Příkaz `Čti` přijímá až 64 KiB. Odpověď obsahuje celé
-položky do 16 KiB. Pro pokračování předejte `nextOffset` jako `offset`
-a `revision` jako `baseRevision`. Čtení probíhá místně a nevytváří návrh změn.
+nezapojených vývodů. Příkaz `Čti` přijímá až 64 KiB a vrací nejvýše 16 KiB.
+Pro další stránku předejte `nextOffset` jako `offset` a `revision` jako
+`baseRevision`. Pokud funkce ve výpisu `list_functions` obsahuje
+`nextTerminalOffset`, dočtěte nejprve její vývody. Ponechte stejný `offset`
+a předejte tuto hodnotu jako `terminalOffset`. Při přechodu na další funkci
+`terminalOffset` vynechte. Čtení probíhá místně a nevytváří návrh změn.
 
 Chcete-li vyzkoušet úpravu, zjistěte aktuální revizi příkazem `Čti project_info`.
 Pro revizi 7 zadejte
@@ -214,6 +217,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 |---|---|
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
+| Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
 | Co by změnilo přečíslování? | `preview_device_numbering` vrátí původní a navržená úplná označení bez zápisu. Volitelně zadejte `sheetId`, `componentIds`, `start` a `step`. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |

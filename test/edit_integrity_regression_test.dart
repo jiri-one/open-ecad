@@ -1,11 +1,19 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:convert';
+
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/project_persistence.dart';
+import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/widgets/occurrence_dialog.dart';
+
+import 'tooltip_finder.dart';
 
 class _MemoryPersistence extends ProjectPersistence {
   @override
@@ -65,7 +73,7 @@ EcadProject _assembly({bool childFirst = false}) {
   );
 }
 
-EcadProject _sharedTerminalProject() => EcadProject(
+EcadProject _sharedTerminalProject({String designation = 'OLD'}) => EcadProject(
   id: 'project',
   name: 'Synthetic shared electrical terminal',
   components: [
@@ -73,8 +81,8 @@ EcadProject _sharedTerminalProject() => EcadProject(
       id: 'component',
       designation: '-A1',
       electrical: ElectricalModel(
-        terminals: const [
-          ComponentTerminal(id: 'terminal', designation: 'OLD'),
+        terminals: [
+          ComponentTerminal(id: 'terminal', designation: designation),
         ],
         functions: [
           ComponentFunction(
@@ -136,11 +144,109 @@ EcadProject _sharedTerminalProject() => EcadProject(
   continuationLinks: const [ContinuationLink(id: 'link', label: 'SIGNAL')],
 );
 
+EcadProject _poles({bool join = false, bool lock = false}) {
+  const ids = ['a', 'b', 'c', 'd'];
+  final device = Device(
+    id: 'block',
+    componentId: 'piece',
+    functionId: 'function',
+    position: const Vec2(400, 300),
+    symbol: PortBlockSpec(
+      width: 100,
+      height: 140,
+      ports: [
+        for (final id in join ? ['d', 'a', 'b', 'c'] : ids)
+          BlockPort(
+            id: id,
+            terminalId: 'pin_$id',
+            side: PortSide.left,
+            fraction: join && id == 'd' ? .25 : .5,
+          ),
+      ],
+    ),
+    labels: DeviceLabels(pins: const {'a': PinLabel(anchor: Vec2(-120, -30))}),
+  );
+  return EcadProject(
+    id: 'p',
+    name: 'Poles',
+    components: [
+      Component(
+        id: 'piece',
+        designation: '-A2',
+        electrical: ElectricalModel(
+          terminals: [
+            for (final (i, id) in ids.indexed)
+              ComponentTerminal(id: 'pin_$id', designation: '${i + 1}'),
+          ],
+          functions: [
+            ComponentFunction(
+              id: 'function',
+              name: 'Block',
+              terminalIds: [for (final id in ids) 'pin_$id'],
+            ),
+          ],
+        ),
+      ),
+    ],
+    pages: [
+      Sheet(id: 'editable', number: '1', name: 'First', devices: [device]),
+      if (lock)
+        Sheet(
+          id: 'locked',
+          number: '2',
+          name: 'Second',
+          locked: true,
+          devices: [
+            device.copyWith(
+              id: 'copy',
+              mode: OccurrenceMode.reference,
+              labels: DeviceLabels(pins: const {'a': PinLabel(hidden: true)}),
+            ),
+          ],
+        ),
+    ],
+  );
+}
+
 Finder _field(String label) => find.byWidgetPredicate(
   (w) => w is TextField && w.decoration?.labelText == label,
 );
 
-Future<void> _openPorts(WidgetTester tester, EditorController app) async {
+EcadProject _labelledBlock() {
+  final project = _sharedTerminalProject();
+  final sheet = project.pages.single;
+  final device = sheet.devices.single;
+  final block = device.symbol as PortBlockSpec;
+  return project.copyWith(
+    pages: [
+      sheet.copyWith(
+        devices: [
+          device.copyWith(
+            symbol: block.copyWith(
+              ports: [
+                block.ports.first.copyWith(labelSide: PortSide.top),
+                block.ports.last.copyWith(labelSide: PortSide.bottom),
+              ],
+            ),
+            manualPorts: ManualPorts(['left', 'right']),
+            labels: DeviceLabels(
+              pins: const {
+                'left': PinLabel(anchor: Vec2(-35, -20)),
+                'right': PinLabel(side: PortSide.bottom),
+              },
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+Future<void> _openEditor(
+  WidgetTester tester,
+  EditorController app, {
+  bool addOccurrence = false,
+}) async {
   tester.view.physicalSize = const Size(1500, 1500);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -152,7 +258,14 @@ Future<void> _openPorts(WidgetTester tester, EditorController app) async {
           builder:
               (context) => TextButton(
                 onPressed:
-                    () => editPorts(context, app, app.sheet.devices.first),
+                    () =>
+                        addOccurrence
+                            ? showOccurrenceDialog(
+                              context,
+                              app,
+                              component: app.project.components.single,
+                            )
+                            : editPorts(context, app, app.sheet.devices.first),
                 child: const Text('Open'),
               ),
         ),
@@ -171,6 +284,372 @@ Future<void> _save(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final join in [false, true]) {
+    testWidgets(
+      'a shared label stays at its point when a port ${join ? "joins" : "leaves"}',
+      (tester) async {
+        final original = _poles(join: join);
+        final app = _controller(original);
+        final center =
+            layoutPortAnnotations(
+              app.resolver,
+              app.sheet.devices.single,
+            ).singleWhere((l) => l.manual).bounds.center;
+        await _openEditor(tester, app);
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('a')),
+            matching: findTooltip(l10n.removePort),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          _field(l10n.edgeFraction01).first,
+          join ? '0,5' : '0,75',
+        );
+        await _save(tester);
+        final saved = EcadProject.fromJson(jsonDecode(jsonEncode(app.project)));
+        final block = saved.pages.single.devices.single;
+        final labels = layoutPortAnnotations(ProjectResolver(saved), block);
+        final manual = labels.singleWhere((l) => l.manual);
+        expect(manual.bounds.center, center);
+        expect(manual.text, join ? '4/2/3' : '3/4');
+        expect(block.labels.pins.keys, [join ? 'd' : 'c']);
+        if (!join) expect(labels.singleWhere((l) => !l.manual).text, '2');
+        expect(app.undoHistory, hasLength(1));
+        app.undo();
+        expect(app.project.sameContent(original), isTrue);
+        app.redo();
+        expect(app.project.sameContent(saved), isTrue);
+        await tester.pump(const Duration(seconds: 1));
+      },
+    );
+  }
+
+  testWidgets(
+    'a locked copy protects exported text and permits hidden pin changes',
+    (tester) async {
+      final original = _poles(lock: true);
+      final app = _controller(original);
+      String export() =>
+          ProjectExportService().svg(app.project, sheetId: 'locked');
+      final before = export();
+      expect(before, contains('· Block</text>'));
+      await _openEditor(tester, app);
+      await tester.enterText(_field(l10n.functionName), 'Renamed');
+      await tester.tap(find.text(l10n.save));
+      await tester.pumpAndSettle();
+      expect(find.text(Msg.lockedSheetEdit.render()), findsOneWidget);
+      expect(app.project, same(original));
+      expect(app.undoHistory, isEmpty);
+      expect(export(), before);
+      await tester.enterText(_field(l10n.functionName), 'Block');
+      await tester.enterText(_field(l10n.terminalLabel).at(1), 'NEW');
+      await tester.enterText(_field(l10n.signalLabel).first, '24V');
+      await _save(tester);
+      final copy = app.project.pages.last.devices.single;
+      expect(app.resolver.port(copy, 'b')!.label, 'NEW');
+      expect(app.resolver.port(copy, 'a')!.signal, '24V');
+      expect(layoutPortAnnotations(app.resolver, copy), isEmpty);
+      expect(export(), before);
+      expect(app.undoHistory, hasLength(1));
+      app.undo();
+      expect(app.project.sameContent(original), isTrue);
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
+
+  testWidgets('choose an existing function by usage and place its block once', (
+    tester,
+  ) async {
+    final project = _sharedTerminalProject();
+    final piece = project.components.single;
+    final model = piece.electrical!;
+    final extra = model.functions.single.copyWith(id: 'free');
+    final app = _controller(
+      project.copyWith(
+        components: [
+          piece.copyWith(
+            electrical: model.copyWith(functions: [...model.functions, extra]),
+          ),
+        ],
+      ),
+    );
+    await _openEditor(tester, app, addOccurrence: true);
+    final function = find.byWidgetPredicate(
+      (w) =>
+          w is DropdownButtonFormField<String> &&
+          w.decoration.labelText == 'Elektrická funkce',
+    );
+    await tester.tap(function);
+    await tester.pumpAndSettle();
+    expect(find.text('Zapojovací zobrazení 1 · Odkazy 0 · OLD'), findsWidgets);
+    await tester.tap(find.text('Bez výskytu · OLD').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Použít'));
+    await tester.pumpAndSettle();
+    expect(app.sheet.devices, hasLength(2), reason: app.status);
+    final added = app.sheet.devices.last;
+    expect(added.componentId, piece.id);
+    expect(added.functionId, extra.id);
+    expect(added.mode, OccurrenceMode.wiring);
+    expect((added.symbol as PortBlockSpec).ports.single.terminalId, 'terminal');
+    expect(app.project.components.single.electrical!.functions, hasLength(2));
+    expect(app.resolver.functionsOf(piece.id).last.wiringOccurrences, 1);
+    expect(app.sheet.wires.single.to, project.pages.single.wires.single.to);
+    app.undo();
+    expect(app.canUndo, isFalse);
+    expect(app.sheet.devices.single.id, 'device');
+    expect(app.resolver.functionsOf(piece.id).last.wiringOccurrences, 0);
+    app.redo();
+    expect(app.sheet.devices.last.id, added.id);
+  });
+
+  testWidgets('adding a port keeps the other pins and their wire in place', (
+    tester,
+  ) async {
+    final original = _labelledBlock();
+    final app = _controller(original);
+    await _openEditor(tester, app);
+    await tester.enterText(_field('Vývod').first, 'X9');
+    await tester.tap(find.text('Přidat vývod / port'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(_field('Vývod').last).controller!.text,
+      'X10',
+    );
+    await _save(tester);
+    final device = app.sheet.devices.single;
+    final block = device.symbol as PortBlockSpec;
+    final before = original.pages.single.devices.single;
+    final old = before.symbol as PortBlockSpec;
+    expect(block.height, old.height);
+    expect(
+      block.ports.take(2).map((p) => p.toJson()),
+      old.ports.map((p) => p.toJson()),
+    );
+    expect(block.ports.last.fraction, .25);
+    expect(device.labels.toJson(), before.labels.toJson());
+    expect(device.manualPorts.ids, before.manualPorts.ids);
+    expect(app.sheet.wires.single, same(original.pages.single.wires.single));
+    final saved = EcadProject.fromJson(jsonDecode(jsonEncode(app.project)));
+    final ports = ProjectResolver(
+      saved,
+    ).ports(saved.pages.single.devices.single);
+    expect(ports.map((p) => p.label), ['X9', 'X9', 'X10']);
+    expect(ports.map((p) => p.node).toSet(), hasLength(2));
+    expect(ProjectExportService().svg(saved), contains('>X10</text>'));
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    expect(app.project.sameContent(original), isTrue);
+    app.redo();
+    expect(app.project.sameContent(saved), isTrue);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets(
+    'a replacement terminal leaves the old designation available to its original owner',
+    (tester) async {
+      final source = _sharedTerminalProject(designation: 'X9');
+      final project = source.copyWith(
+        pages: [source.pages.single.copyWith(wires: [])],
+      );
+      final app = _controller(project);
+      await _openEditor(tester, app);
+      await tester.tap(findTooltip('Odstranit port').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(_field('Vývod'), 'X8');
+      final binding = find.byWidgetPredicate(
+        (w) =>
+            w is DropdownButtonFormField<String> &&
+            w.decoration.labelText == 'Identita vývodu',
+      );
+      await tester.tap(binding);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nový vývod').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(_field('Vývod')).controller!.text, 'X10');
+      await _save(tester);
+      final device = app.sheet.devices.single;
+      final terminal = (device.symbol as PortBlockSpec).ports.single.terminalId;
+      final electrical = app.componentFor(device).electrical!;
+      expect(electrical.terminalById('terminal')!.designation, 'X9');
+      expect(electrical.terminalById(terminal)!.designation, 'X10');
+      app.undo();
+      expect(app.project.sameContent(project), isTrue);
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
+
+  testWidgets('removing a wired port refuses the whole edit', (tester) async {
+    final original = _labelledBlock();
+    final app = _controller(original);
+    await _openEditor(tester, app);
+    await tester.enterText(_field('Vývod').first, 'EDIT');
+    await tester.tap(findTooltip('Odstranit port').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Uložit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Funkce a skutečné vývody'), findsOneWidget);
+    expect(app.project, same(original));
+    expect(app.canUndo, isFalse);
+    await tester.tap(find.text('Zrušit'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('removing a free port clears only its local settings', (
+    tester,
+  ) async {
+    final project = _labelledBlock();
+    final app = _controller(project);
+    await _openEditor(tester, app);
+    await tester.tap(findTooltip('Odstranit port').last);
+    await tester.pumpAndSettle();
+    await _save(tester);
+    final device = app.sheet.devices.single;
+    expect(device.manualPorts.ids, {'left'});
+    expect(device.labels.pins.keys, ['left']);
+    expect(device.labels.pins['left']!.anchor, const Vec2(-35, -20));
+    expect(
+      (device.symbol as PortBlockSpec).ports.single.labelSide,
+      PortSide.top,
+    );
+    expect(
+      app.componentFor(device).electrical!.terminals.single.id,
+      'terminal',
+    );
+    expect(
+      app.sheet.wires.single.to,
+      const TerminalRef(deviceId: 'device', portId: 'left'),
+    );
+    app.undo();
+    expect(app.project.sameContent(project), isTrue);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('removing a shared label owner keeps the wired pin anchored', (
+    tester,
+  ) async {
+    final seed = _sharedTerminalProject();
+    final component = seed.components.single;
+    final electrical = component.electrical!;
+    final sheet = seed.pages.single;
+    final device = sheet.devices.single;
+    final block = device.symbol as PortBlockSpec;
+    const label = PinLabel(anchor: Vec2(-35, -20), side: PortSide.top);
+    final original = seed.copyWith(
+      components: [
+        component.copyWith(
+          electrical: electrical.copyWith(
+            terminals: [
+              ...electrical.terminals,
+              const ComponentTerminal(id: 'extra', designation: 'A2'),
+            ],
+            functions: [
+              electrical.functions.single.copyWith(
+                terminalIds: ['terminal', 'extra'],
+              ),
+            ],
+          ),
+        ),
+      ],
+      pages: [
+        sheet.copyWith(
+          devices: [
+            device.copyWith(
+              symbol: block.copyWith(
+                ports: [
+                  block.ports.last.copyWith(
+                    side: PortSide.left,
+                    terminalId: 'extra',
+                  ),
+                  block.ports.first,
+                ],
+              ),
+              labels: DeviceLabels(pins: const {'right': label}),
+              manualPorts: ManualPorts(['left', 'right']),
+            ),
+          ],
+        ),
+      ],
+    );
+    final app = _controller(original);
+    expect(app.sheet.devices.single.pinLabelId('left'), 'right');
+    await _openEditor(tester, app);
+    await tester.tap(findTooltip('Odstranit port').first);
+    await tester.pumpAndSettle();
+    await _save(tester);
+    final saved = EcadProject.fromJson(jsonDecode(jsonEncode(app.project)));
+    final survivor = saved.pages.single.devices.single;
+    expect(survivor.labels.pins.keys, ['left']);
+    expect(survivor.labels.pins['left']!.toJson(), label.toJson());
+    expect(survivor.manualPorts.ids, {'left'});
+    expect(ProjectResolver(saved).ports(survivor).single.label, 'OLD');
+    expect(saved.pages.single.wires.single.to, sheet.wires.single.to);
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    expect(app.project.sameContent(original), isTrue);
+    app.redo();
+    expect(app.project.sameContent(saved), isTrue);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('an invalid fraction identifies the affected port', (
+    tester,
+  ) async {
+    final original = _labelledBlock();
+    final app = _controller(original);
+    await _openEditor(tester, app);
+    for (final value in ['abc', 'NaN', 'Infinity']) {
+      await tester.enterText(_field(l10n.edgeFraction01).last, value);
+      await tester.tap(find.text('Uložit'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(Msg.invalidBlockPortPosition('right').render()),
+        findsOneWidget,
+      );
+      expect(app.project, same(original));
+      expect(app.canUndo, isFalse);
+    }
+    await tester.enterText(_field(l10n.edgeFraction01).last, '0,75');
+    await _save(tester);
+    expect(
+      (app.sheet.devices.single.symbol as PortBlockSpec).ports.last.fraction,
+      .75,
+    );
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a stale block editor cannot overwrite a more recent change', (
+    tester,
+  ) async {
+    final app = _controller(_labelledBlock());
+    await _openEditor(tester, app);
+    await tester.enterText(_field('Šířka bloku'), '180');
+    final device = app.sheet.devices.single;
+    final symbol = device.symbol as PortBlockSpec;
+    expect(
+      app.execute([
+        UpdateDevice(
+          app.sheet.id,
+          device.copyWith(symbol: symbol.copyWith(width: 120)),
+        ),
+      ], 'Resize'),
+      isTrue,
+    );
+    final current = app.project;
+    await tester.tap(find.text('Uložit'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Funkce nebo zobrazení se změnily. Otevřete editor znovu.'),
+      findsOneWidget,
+    );
+    expect(app.project, same(current));
+    expect(app.undoHistory, hasLength(1));
+    await tester.tap(find.text('Zrušit'));
+    await tester.pumpAndSettle();
+  });
 
   for (final childFirst in [false, true]) {
     test(
@@ -319,7 +798,7 @@ void main() {
       (tester) async {
         final app = _controller(_sharedTerminalProject());
         final originalWire = app.sheet.wires.single;
-        await _openPorts(tester, app);
+        await _openEditor(tester, app);
         await tester.enterText(_field('Vývod').at(alias), 'NEW');
         await tester.enterText(_field('Signál').at(alias), '24V');
         for (var index = 0; index < 2; index++) {
@@ -409,7 +888,7 @@ void main() {
           ],
         ),
       );
-      await _openPorts(tester, app);
+      await _openEditor(tester, app);
       await tester.enterText(_field('Vývod').first, 'NEW');
       await tester.enterText(_field('Signál').first, '24V');
       final binding =
@@ -469,7 +948,7 @@ void main() {
           ],
         ),
       );
-      await _openPorts(tester, app);
+      await _openEditor(tester, app);
       final fields = _field('Vývod');
       expect(fields, findsNWidgets(2));
       final unchanged = tester.widget<TextField>(fields.last).controller!.text;

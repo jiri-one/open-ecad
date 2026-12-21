@@ -2263,6 +2263,17 @@
   "selectAnExistingFunctionAndTheExact": "Select an existing function and the exact terminal for each port.",
   "existingPhysicalComponent": "Existing physical component",
   "electricalFunction": "Electrical function",
+  "functionOccurrences": "Wiring {wiring} · References {references}",
+  "@functionOccurrences": {
+    "placeholders": {
+      "wiring": {
+        "type": "int"
+      },
+      "references": {
+        "type": "int"
+      }
+    }
+  },
   "newFunctionForThisComponent": "New function for this component",
   "selectFunction": "Select function",
   "terminals": "{value} (terminals: {length})",

@@ -141,9 +141,12 @@ suggested command to continue from the first omitted item in the same revision.
 For a JSON page, type `Read` followed by a tool name from the
 [MCP section](#read-only-mcp-server) and an optional JSON object. For example,
 `Read list_findings {"code":"unconnected_port","limit":5}` lists up to five
-unconnected pins. A `Read` command accepts up to 64 KiB. Replies fit whole
-items in 16 KiB. To continue, pass `nextOffset` as `offset` and `revision`
-as `baseRevision`. Reads run locally without creating a change proposal.
+unconnected pins. A `Read` command accepts up to 64 KiB and returns up to
+16 KiB. For the next page, pass `nextOffset` as `offset` and `revision`
+as `baseRevision`. If a function in `list_functions` has a `nextTerminalOffset`,
+finish reading its terminal IDs first. Keep the same `offset` and pass that
+value as `terminalOffset`. Omit `terminalOffset` when moving to the next
+function. Reads run locally without creating a change proposal.
 
 To simulate an edit, get the current revision with `Read project_info`.
 For revision 7, try
@@ -211,6 +214,7 @@ For a structurally valid project, use these additional tools.
 |---|---|
 | What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
+| Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
 | What would renumbering change? | `preview_device_numbering` lists the old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
