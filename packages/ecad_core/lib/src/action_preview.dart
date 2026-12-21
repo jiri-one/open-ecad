@@ -113,6 +113,9 @@ Iterable<AffectedObject> _changes(
         },
       for (final device in sheet.devices)
         device.id: (type: 'device', value: device, sheetId: sheetId),
+      for (final graphic in sheet.graphics)
+        if (graphic.lineEnds != null)
+          graphic.id: (type: 'graphic', value: graphic, sheetId: sheetId),
       for (final marker in sheet.continuations)
         marker.id: (type: 'continuation', value: marker, sheetId: sheetId),
       for (final wire in AutoConnect.wires(sheet))

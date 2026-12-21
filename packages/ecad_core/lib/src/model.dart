@@ -637,6 +637,7 @@ class Sheet {
     Map<String, String> documentFields = const {},
     this.document,
     this.sourcePage,
+    this.lineSourceId,
     this.paperSizeMm = SizeMm.a3Landscape,
     this.mountingView,
     this.report,
@@ -690,6 +691,10 @@ class Sheet {
   bool get showFrame => frame.mode != FrameMode.none;
   final SheetDocument? document;
   final int? sourcePage;
+  final String? lineSourceId;
+  bool acceptsLineSource(Sheet source) =>
+      type.electrical && source.type.electrical && type != source.type;
+
   final SizeMm paperSizeMm;
   final MountingView? mountingView;
   final BomTableSpec? report;
@@ -772,6 +777,7 @@ class Sheet {
     Map<String, String>? documentFields,
     SheetDocument? document,
     Object? sourcePage = _unchangedSourcePage,
+    Object? lineSourceId = unchanged,
     SizeMm? paperSizeMm,
     Object? mountingView = unchanged,
     Object? report = unchanged,
@@ -812,6 +818,10 @@ class Sheet {
         identical(sourcePage, _unchangedSourcePage)
             ? this.sourcePage
             : sourcePage as int?,
+    lineSourceId:
+        identical(lineSourceId, unchanged)
+            ? this.lineSourceId
+            : lineSourceId as String?,
     paperSizeMm: paperSizeMm ?? this.paperSizeMm,
     mountingView:
         identical(mountingView, unchanged)
@@ -865,6 +875,7 @@ class Sheet {
     'documentFields': documentFields,
     if (document != null) 'document': expand ? document!.toJson() : document,
     if (sourcePage != null) 'sourcePage': sourcePage,
+    if (lineSourceId != null) 'lineSourceId': lineSourceId,
     'paperSizeMm': expand ? paperSizeMm.toJson() : paperSizeMm,
     if (mountingView != null)
       'mountingView': expand ? mountingView!.toJson() : mountingView,
@@ -915,6 +926,7 @@ class Sheet {
         'documentFields',
         'document',
         'sourcePage',
+        'lineSourceId',
         'paperSizeMm',
         'mountingView',
         'report',
@@ -966,6 +978,10 @@ class Sheet {
               ? SheetDocument.fromJson(map['document'])
               : null,
       type: jsonSheetType(map, 'type'),
+      lineSourceId:
+          map.containsKey('lineSourceId')
+              ? jsonString(map, 'lineSourceId', max: 128)
+              : null,
       paperSizeMm: SizeMm.fromJson(map['paperSizeMm']),
       mountingView:
           map['mountingView'] == null
@@ -1255,6 +1271,25 @@ class EcadProject {
       _profiles[page.profileId.isEmpty ? page.type.name : page.profileId];
   bool analyses(Sheet page) =>
       page.type.electrical && (profileOf(page)?.analysed ?? true);
+
+  Sheet lineSource(Sheet page) {
+    final id = page.lineSourceId;
+    if (id == null) {
+      throw const EcadException(Msg.lineUnlinked, code: 'unlinked_view');
+    }
+    final source = sheetById(id);
+    if (source == null || !page.acceptsLineSource(source)) {
+      throw EcadException(
+        Msg.lineInvalidSource(id),
+        code: 'invalid_line_source',
+      );
+    }
+    if (!analyses(source) || !analyses(page)) {
+      throw const EcadException(Msg.lineNotAnalysed, code: 'not_analysed');
+    }
+    return source;
+  }
+
   String typeLabel(Sheet page) => profileOf(page)?.name ?? page.type.label;
 
   final List<SheetTemplate> sheetTemplates;

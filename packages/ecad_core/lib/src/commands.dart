@@ -369,6 +369,34 @@ sealed class EcadCommand {
           );
         }
         return DeleteDevices(sheetId(), ids);
+      case 'refreshLineView':
+        fields({
+          'projectId',
+          'baseRevision',
+          'sheetId',
+          'sourceId',
+          'added',
+          'updated',
+          'removed',
+        });
+        Iterable<DrawingElement> lines(String key) => jsonList(
+          map,
+          key,
+          max: ProjectLimits.maxGraphics,
+        ).map(DrawingElement.fromJson);
+        return RefreshLineView(
+          projectId: jsonString(map, 'projectId', max: 128),
+          baseRevision: jsonInteger(map, 'baseRevision'),
+          sheetId: sheetId(),
+          sourceId: jsonString(map, 'sourceId', max: 128),
+          added: lines('added'),
+          updated: lines('updated'),
+          removed: jsonList(
+            map,
+            'removed',
+            max: ProjectLimits.maxGraphics,
+          ).map((id) => jsonString({'id': id}, 'id', max: 128)),
+        );
       case 'addGraphics':
         fields({'sheetId', 'graphics'});
         final graphics = jsonList(
@@ -1028,6 +1056,39 @@ class Connect extends AddWire {
     'to': wire.to.toJson(),
     if (wire.waypoints.isNotEmpty)
       'via': wire.waypoints.map((p) => p.toJson()).toList(),
+  };
+}
+
+final class RefreshLineView extends EcadCommand {
+  RefreshLineView({
+    required this.projectId,
+    required this.baseRevision,
+    required this.sheetId,
+    required this.sourceId,
+    required Iterable<DrawingElement> added,
+    required Iterable<DrawingElement> updated,
+    required Iterable<String> removed,
+  }) : added = List.unmodifiable(added),
+       updated = List.unmodifiable(updated),
+       removed = List.unmodifiable(removed);
+
+  final String projectId, sheetId, sourceId;
+  final int baseRevision;
+  final List<DrawingElement> added, updated;
+  final List<String> removed;
+
+  int get count => added.length + updated.length + removed.length;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'refreshLineView',
+    'projectId': projectId,
+    'baseRevision': baseRevision,
+    'sheetId': sheetId,
+    'sourceId': sourceId,
+    'added': [for (final g in added) g.toJson()],
+    'updated': [for (final g in updated) g.toJson()],
+    'removed': removed,
   };
 }
 

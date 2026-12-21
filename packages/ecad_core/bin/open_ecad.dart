@@ -161,19 +161,38 @@ Future<int> _run(List<String> arguments) async {
       });
       return 0;
     case 'single-line':
-      if (args.length != 1 && !(args.length == 3 && args[1] == '--preview')) {
+      if (args.length != 1 &&
+          !(args.length == 3 &&
+              const {'--preview', '--diff', '--refresh'}.contains(args[1]))) {
         _usageError();
       }
       final project = EcadProject.fromJson(await _readJson(args.first));
       requireValidProject(project);
       final views = SingleLineIndex(project);
-      final view = args.length == 3 ? views.preview(args.last) : null;
+      final operation = args.elementAtOrNull(1);
+      final comparison =
+          operation == '--diff' || operation == '--refresh'
+              ? views.compare(args.last)
+              : null;
+      final view = switch (operation) {
+        '--preview' => views.preview(args.last),
+        '--refresh' => comparison!.preview(),
+        _ => null,
+      };
       await _writeJson('-', {
         'revision': project.revision,
         'views': views.rows,
-        'differences': views.differences,
+        'differences': comparison?.differences ?? views.differences,
+        if (comparison != null) ...{
+          'sheetId': comparison.sheet.id,
+          'lineSourceId': comparison.source.id,
+          'canRefresh': comparison.canRefresh,
+          'refreshCount': comparison.count,
+          'issues': comparison.issues,
+          if (comparison.problem case final e?) 'problem': e.toJson(),
+        },
         if (view != null) ...{
-          'issues': view.issues,
+          if (comparison == null) 'issues': view.issues,
           'transaction': {
             'expectedRevision': project.revision,
             'label': view.label.render(),

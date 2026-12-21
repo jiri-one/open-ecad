@@ -9,6 +9,7 @@ import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/single_line_fixture.dart';
@@ -31,6 +32,163 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+    'clipboard remaps complete linked lines and detaches incomplete copies',
+    () {
+      final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+      final view = p.pages.last;
+      final target = Sheet(
+        id: 'empty',
+        name: 'Empty',
+        number: '5',
+        type: view.type,
+      );
+      final project = p.copyWith(pages: [...p.pages, target]);
+      SchematicFragment fragment(Set<String> ids) => SchematicFragment.capture(
+        project: project,
+        sheet: view,
+        selectedIds: ids,
+        sessionId: 'session',
+        instanceId: 'instance',
+        generation: 1,
+      );
+      final copy = fragment({
+        for (final d in view.devices) d.id,
+        for (final g in view.graphics) g.id,
+      });
+      expect(copy.sheet.lineSourceId, 'm');
+      final placement = copy.prepare(
+        project: project,
+        target: target,
+        sessionId: 'session',
+        instanceId: 'instance',
+        generation: 1,
+      );
+      final engine = ProjectEngine(project)
+        ..execute(placement.commandsAt(placement.anchor + const Vec2(30, 40)));
+      final pasted = engine.project.pages.last;
+      expect(pasted.lineSourceId, 'm');
+      expect(pasted.graphics.first.lineEnds!.to.deviceId, pasted.devices[1].id);
+      expect(
+        pasted.graphics.first.lineEnds!.from.deviceId,
+        pasted.devices.first.id,
+      );
+      expect(pasted.devices.first.id, isNot(view.devices.first.id));
+      expect(engine.project.components, p.components);
+      expect(
+        SingleLineIndex(engine.project).compare(pasted.id).differences,
+        isEmpty,
+      );
+      final partial = fragment({view.devices.first.id, view.graphics.first.id});
+      expect(partial.sheet.graphics.single.lineEnds, isNull);
+      final foreign =
+          copy
+              .prepare(
+                project: project,
+                target: target,
+                sessionId: 'different',
+                instanceId: 'instance',
+                generation: 1,
+              )
+              .preview
+              .pages
+              .single;
+      expect(foreign.lineSourceId, isNull);
+      expect(foreign.graphics.first.lineEnds, isNull);
+      expect(
+        foreign.devices.first.componentId,
+        isNot(view.devices.first.componentId),
+      );
+    },
+  );
+
+  for (final language in ['cs', 'en']) {
+    testWidgets('a linked drawing refreshes only on confirmation ($language)', (
+      tester,
+    ) async {
+      final original = Languages.current;
+      addTearDown(() => Languages.current = original);
+      Languages.current = language;
+      final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+      final view = p.pages.last.copyWith(
+        graphics: p.pages.last.graphics.skip(1).toList(),
+      );
+      final before = p.copyWith(pages: [view, p.pages.first]);
+      final app = await _open(tester, before);
+      final change =
+          SingleLineIndex(before).compare(view.id).differences.single;
+      expect(find.text(change.text.render()), findsOneWidget);
+      expect(find.text(l10n.lineCreateView), findsNothing);
+      await _tap(tester, find.text(l10n.linePreviewRefresh));
+      final canvas = tester.widget<SchematicCanvas>(
+        find.byKey(const ValueKey('line-view-preview')),
+      );
+      expect(canvas.readOnly, isTrue);
+      expect(canvas.sheet.graphics, hasLength(2));
+      expect(app.sheet.graphics, hasLength(1));
+      await _tap(tester, find.text(l10n.lineBack));
+      expect(app.undoHistory, isEmpty);
+      await _tap(tester, find.text(l10n.linePreviewRefresh));
+      await _tap(tester, find.text(l10n.lineRefresh));
+      expect(app.sheet.id, view.id);
+      expect(app.sheet.graphics, hasLength(2));
+      expect(
+        app.undoHistory.single.label,
+        Msg.lineRefreshed(view.number, 1).render(),
+      );
+      await _tap(tester, find.byKey(const ValueKey('compare-line-views')));
+      expect(find.text(l10n.lineCurrent), findsOneWidget);
+      expect(find.text(l10n.linePreviewRefresh), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      app.undo();
+      await tester.pumpAndSettle();
+      expect(app.project.sameContent(before), isTrue);
+    });
+  }
+
+  testWidgets('a detached overview offers no refresh', (tester) async {
+    final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+    final view = p.pages.last.copyWith(lineSourceId: null, graphics: []);
+    final app = await _open(tester, p.copyWith(pages: [view, p.pages.first]));
+    expect(find.text(l10n.linePreviewRefresh), findsNothing);
+    expect(find.text(l10n.linePreviewMulti), findsOneWidget);
+    expect(app.undoHistory, isEmpty);
+  });
+
+  testWidgets(
+    'a deleted source is identified by its stored id without a substitute',
+    (tester) async {
+      final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+      final app = await _open(
+        tester,
+        p.copyWith(pages: [p.pages.last, p.pages.first.copyWith(id: 'other')]),
+      );
+      expect(find.text(Msg.lineInvalidSource('m').render()), findsOneWidget);
+      expect(find.text(l10n.linePreviewRefresh), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(app.undoHistory, isEmpty);
+    },
+  );
+
+  testWidgets('a stale linked preview cannot replace drawing lines', (
+    tester,
+  ) async {
+    final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+    final app = await _open(
+      tester,
+      p.copyWith(pages: [p.pages.last.copyWith(graphics: []), p.pages.first]),
+    );
+    await _tap(tester, find.text(l10n.linePreviewRefresh));
+    expect(app.execute([const SetSheetLocked('m', true)], 'Lock'), isTrue);
+    final edited = app.project;
+    await _tap(tester, find.text(l10n.lineRefresh));
+    expect(find.text(Msg.lineStale.render()), findsOneWidget);
+    expect(app.project, same(edited));
+    expect(app.sheet.graphics, isEmpty);
+    expect(app.undoHistory, hasLength(1));
+  });
 
   testWidgets('comparison paints its controls before building the index', (
     tester,

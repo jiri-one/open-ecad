@@ -74,6 +74,31 @@ abstract final class Msg {
         'symbols': symbols,
         'lines': lines,
       });
+  static const schemaLineEnds = CoreText._('schemaLineEnds');
+  static const invalidLineEnds = CoreText._('invalidLineEnds');
+  static const lineUnlinked = CoreText._('lineUnlinked');
+  static CoreText lineInvalidSource(String id) =>
+      CoreText._('lineInvalidSource', {'id': id});
+  static const lineUnchanged = CoreText._('lineUnchanged');
+  static CoreText lineRefreshed(String page, int count) =>
+      CoreText._('lineRefreshed', {'page': page, 'count': count});
+  static CoreText lineFunctionAdded(String name) =>
+      CoreText._('lineFunctionAdded', {'name': name});
+  static CoreText lineFunctionRemoved(String name) =>
+      CoreText._('lineFunctionRemoved', {'name': name});
+  static CoreText lineFunctionChanged(String name) =>
+      CoreText._('lineFunctionChanged', {'name': name});
+  static CoreText lineConnectorAdded(String ends) =>
+      CoreText._('lineConnectorAdded', {'ends': ends});
+  static CoreText lineConnectorRemoved(String ends) =>
+      CoreText._('lineConnectorRemoved', {'ends': ends});
+  static CoreText lineConnectorChanged(String previous, String next) =>
+      CoreText._('lineConnectorChanged', {'previous': previous, 'next': next});
+  static CoreText linePathChanged(String ends) =>
+      CoreText._('linePathChanged', {'ends': ends});
+  static CoreText lineNeedsSymbol(String ends) =>
+      CoreText._('lineNeedsSymbol', {'ends': ends});
+  static const lineRefreshAlone = CoreText._('lineRefreshAlone');
   static const lineStale = CoreText._('lineStale');
   static const lineNotAnalysed = CoreText._('lineNotAnalysed');
   static const lineNothing = CoreText._('lineNothing');
@@ -1351,6 +1376,23 @@ const _messages = {
     'lineMissingSingle': "V jednopólovém schématu chybí spojení {a} – {b}.",
     'linePoleCount': "Počty pólů se liší mezi {a} ({first}) a {b} ({second}).",
     'lineCreated': "Vytvořen list {page} · Značky {symbols} · Čáry {lines}",
+    'schemaLineEnds': "konce spojnice",
+    'invalidLineEnds': "Zkontrolujte konce odvozené spojnice.",
+    'lineUnlinked': "Tento přehled nemá vazbu na zdrojový list.",
+    'lineInvalidSource':
+        "Neplatná vazba na zdrojový list {id}. List byl odstraněn nebo má jiný typ.",
+    'lineUnchanged': "Žádná spojnice nevyžaduje obnovu.",
+    'lineRefreshed': "Obnoveny spojnice na listu {page} · Změny {count}",
+    'lineFunctionAdded': "Přidaná funkce · {name}",
+    'lineFunctionRemoved': "Odebraná funkce · {name}",
+    'lineFunctionChanged': "Změněná značka nebo přiřazení svorek · {name}",
+    'lineConnectorAdded': "Přidaná spojnice · {ends}",
+    'lineConnectorRemoved': "Odebraná spojnice · {ends}",
+    'lineConnectorChanged': "Změněná spojnice · {previous} → {next}",
+    'linePathChanged': "Změněná trasa spojnice · {ends}",
+    'lineNeedsSymbol':
+        "Přidaná spojnice · {ends} · Nejprve vložte nebo opravte značku.",
+    'lineRefreshAlone': "Obnovu spojnic zadejte jako samostatnou akci.",
     'lineStale': "Projekt se změnil. Otevřete náhled znovu.",
     'lineNotAnalysed': "Vyberte list schématu zahrnutý do elektrické analýzy.",
     'lineNothing': "Pro druhé zobrazení nezbývá žádná další silová funkce.",
@@ -1853,7 +1895,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -2260,6 +2302,23 @@ const _messages = {
     'linePoleCount':
         "Pole counts differ between {a} ({first}) and {b} ({second}).",
     'lineCreated': "Created sheet {page} · Symbols {symbols} · Lines {lines}",
+    'schemaLineEnds': "drawing line endpoints",
+    'invalidLineEnds': "Check the endpoints of the derived line.",
+    'lineUnlinked': "This overview has no source sheet link.",
+    'lineInvalidSource':
+        "Invalid link to source sheet {id}. The sheet was deleted or its type changed.",
+    'lineUnchanged': "There are no drawing lines to refresh.",
+    'lineRefreshed': "Refreshed lines on sheet {page} · Changes {count}",
+    'lineFunctionAdded': "Added function · {name}",
+    'lineFunctionRemoved': "Removed function · {name}",
+    'lineFunctionChanged': "Changed symbol or terminal mapping · {name}",
+    'lineConnectorAdded': "Added line · {ends}",
+    'lineConnectorRemoved': "Removed line · {ends}",
+    'lineConnectorChanged': "Changed line · {previous} → {next}",
+    'linePathChanged': "Changed route · {ends}",
+    'lineNeedsSymbol':
+        "Added line · {ends} · Place or correct the symbol first.",
+    'lineRefreshAlone': "Preview the line refresh as a separate action.",
     'lineStale': "The project has changed. Open the preview again.",
     'lineNotAnalysed':
         "Choose a schematic sheet included in electrical analysis.",
@@ -2767,7 +2826,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",

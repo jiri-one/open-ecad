@@ -59,6 +59,21 @@ exceed the sheet count; it is limited to 1,000,000.
 Graphics remain separate from electrical devices and connections.
 Imported drawing paths and text do not establish electrical connectivity.
 
+An overview created by `single-line --preview` stores an optional
+`lineSourceId` on its sheet. Each derived path has `lineEnds` with
+`from` and `to` references to local device and port IDs. Same-document
+copies remap those IDs and keep the original physical functions. A path
+copied without both symbols becomes an ordinary drawing. A copy to
+another document drops the link to avoid resolving unrelated IDs.
+
+Use `single-line project.oecad --diff <overview-id>` or MCP
+`list_line_differences` with the overview's `sheetId`. For a line change,
+`before` refers to the overview and `after` to the source sheet. The
+`--refresh <overview-id>` preview returns a standalone `refreshLineView`
+transaction for `apply`. The command checks the project ID, revision,
+source link and locks. MCP simulates it with the standalone
+`refresh_line_view` action in `preview_actions`.
+
 A sheet `type` is `multiLine`, `singleLine`, `cabinetLayout`, `form`, or
 `billOfMaterials`. Saving always writes it. Unclassified PDF pages use
 `multiLine`, which says nothing about their electrical content. Unknown types

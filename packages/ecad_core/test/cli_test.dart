@@ -104,6 +104,61 @@ void main() {
   );
 
   test(
+    'read linked differences, then apply only the previewed drawing changes',
+    () async {
+      final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+      final view = p.pages.last;
+      final project = p.copyWith(
+        pages: [p.pages.first, view.copyWith(graphics: [])],
+      );
+      await projectFile.writeAsString(jsonEncode(project));
+      final read = await run([
+        'single-line',
+        projectFile.path,
+        '--diff',
+        view.id,
+      ], language: 'cs');
+      expect(read.exitCode, 0, reason: read.stderr.toString());
+      final diff = jsonDecode(read.stdout as String);
+      expect(diff['canRefresh'], isTrue);
+      expect(diff['refreshCount'], 2);
+      expect(diff['differences'][0]['message'], contains('Přidaná spojnice'));
+      expect(diff['lineSourceId'], 'm');
+      expect(diff, isNot(contains('transaction')));
+      final preview = await run([
+        'single-line',
+        projectFile.path,
+        '--refresh',
+        view.id,
+      ]);
+      expect(preview.exitCode, 0, reason: preview.stderr.toString());
+      final edit = jsonDecode(preview.stdout as String)['transaction'];
+      expect(edit['expectedRevision'], project.revision);
+      final commands = File('${directory.path}/commands.json');
+      await commands.writeAsString(jsonEncode(edit));
+      final output = File('${directory.path}/updated.oecad');
+      final result = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+      ]);
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      final after = EcadProject.fromJson(
+        jsonDecode(await output.readAsString()),
+      );
+      expect(after.revision, project.revision + 1);
+      expect(after.pages.last.graphics, hasLength(2));
+      expect(SingleLineIndex(after).compare(view.id).differences, isEmpty);
+      expect(
+        (await run(['apply', output.path, commands.path])).stderr,
+        contains('stale_revision'),
+      );
+      expect(await projectFile.readAsString(), jsonEncode(project));
+    },
+  );
+
+  test(
     'sample and validate produce machine-readable portable projects',
     () async {
       final sample = await run(['sample']);

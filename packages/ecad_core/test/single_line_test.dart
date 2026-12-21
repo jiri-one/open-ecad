@@ -146,6 +146,20 @@ void main() {
         expect(view.sheet.graphics, hasLength(single ? 6 : 2));
         expect(view.issues, isEmpty);
         expect(view.result.pages.last, same(p.pages.last));
+        final linked = LineComparison.prepare(view.result, view.sheet.id).last!;
+        expect(linked.differences, isEmpty);
+        final cut = view.result.copyWith(
+          pages: [
+            ...view.result.pages.take(2),
+            view.result.pages.last.copyWith(wires: []),
+          ],
+        );
+        final diff = LineComparison.prepare(cut, view.sheet.id).last!;
+        expect(diff.count, single ? 3 : 1);
+        expect(
+          diff.differences.map((d) => d.code),
+          everyElement('connector_removed'),
+        );
       },
     );
   }

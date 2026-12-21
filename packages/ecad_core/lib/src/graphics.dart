@@ -66,6 +66,34 @@ class PathSegment {
 
 const _unchanged = Object();
 
+final class LineEnds {
+  const LineEnds(this.from, this.to);
+  final TerminalRef from, to;
+
+  LineEnds? remap(Map<String, String> devices) {
+    final a = devices[from.deviceId], b = devices[to.deviceId];
+    if (a == null || b == null) return null;
+    return LineEnds(
+      TerminalRef(deviceId: a, portId: from.portId),
+      TerminalRef(deviceId: b, portId: to.portId),
+    );
+  }
+
+  Map<String, Object?> toJson() => {'from': from.toJson(), 'to': to.toJson()};
+
+  factory LineEnds.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaLineEnds,
+      allowed: const {'from', 'to'},
+    );
+    return LineEnds(
+      TerminalRef.fromJson(map['from']),
+      TerminalRef.fromJson(map['to']),
+    );
+  }
+}
+
 /// Native editable geometry in sheet units, with a top-left local origin.
 /// Rotation is clockwise on screen around [position], not the bounds center.
 /// Images contain raw base64 PNG bytes; references to external files or URLs
@@ -80,6 +108,7 @@ class DrawingElement {
     this.rotation = 0,
     this.layerId = '',
     this.geometry,
+    this.lineEnds,
     List<PathSegment> path = const [],
     this.stroke,
     this.fill,
@@ -104,6 +133,7 @@ class DrawingElement {
   final double rotation;
   final String layerId;
   final DrawingGeometry? geometry;
+  final LineEnds? lineEnds;
   final List<PathSegment> path;
   final String? stroke;
   final String? fill;
@@ -136,6 +166,7 @@ class DrawingElement {
     double? rotation,
     String? layerId,
     DrawingGeometry? geometry,
+    Object? lineEnds = _unchanged,
     List<PathSegment>? path,
     Object? stroke = _unchanged,
     Object? fill = _unchanged,
@@ -159,6 +190,10 @@ class DrawingElement {
       rotation: rotation ?? this.rotation,
       layerId: layerId ?? this.layerId,
       geometry: geometry ?? (path == null ? this.geometry : null),
+      lineEnds:
+          identical(lineEnds, _unchanged)
+              ? this.lineEnds
+              : lineEnds as LineEnds?,
       path: path ?? this.path,
       stroke: identical(stroke, _unchanged) ? this.stroke : stroke as String?,
       fill: identical(fill, _unchanged) ? this.fill : fill as String?,
@@ -188,6 +223,7 @@ class DrawingElement {
     'height': height,
     if (layerId.isNotEmpty) 'layerId': layerId,
     if (rotation != 0) 'rotation': rotation,
+    if (lineEnds != null) 'lineEnds': lineEnds!.toJson(),
     if (geometry != null)
       'geometry': geometry!.toJson()
     else if (kind == DrawingKind.path || path.isNotEmpty)
@@ -220,6 +256,7 @@ class DrawingElement {
         'rotation',
         'layerId',
         'geometry',
+        'lineEnds',
         'path',
         'stroke',
         'fill',
@@ -252,6 +289,10 @@ class DrawingElement {
       );
     }
     final element = DrawingElement(
+      lineEnds:
+          map.containsKey('lineEnds')
+              ? LineEnds.fromJson(map['lineEnds'])
+              : null,
       geometry:
           map['geometry'] == null
               ? null
@@ -318,6 +359,17 @@ EcadException? _drawingValidationError(DrawingElement element) {
   bool bounded(double n) =>
       n.isFinite && n.abs() <= ProjectLimits.maxCoordinate;
   bool point(Vec2 p) => bounded(p.x) && bounded(p.y);
+  if (element.lineEnds case final ends?) {
+    if (element.kind != DrawingKind.path ||
+        ends.from == ends.to ||
+        [ends.from, ends.to].any(
+          (end) =>
+              !ProjectLimits.identifier.hasMatch(end.deviceId) ||
+              !ProjectLimits.identifier.hasMatch(end.portId),
+        )) {
+      return error(Msg.invalidLineEnds, 'invalid_line_ends');
+    }
+  }
   if (!point(element.position) ||
       !bounded(element.rotation) ||
       !bounded(element.width) ||

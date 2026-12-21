@@ -439,6 +439,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     DeleteDevices() => l10n.removeSelectedDevices,
     MoveDevices() => l10n.moveDevicesLabel,
     AddGraphics() => l10n.insertGraphics,
+    RefreshLineView() => l10n.lineRefresh,
     UpdateGraphic() => l10n.editGraphics,
     UpdateGraphics() => l10n.editGraphics,
     MoveGraphics() => l10n.moveGraphics,

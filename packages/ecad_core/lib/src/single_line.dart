@@ -10,6 +10,7 @@ import 'resolver.dart';
 import 'sheet_routing.dart';
 
 part 'single_line_projection.dart';
+part 'single_line_comparison.dart';
 
 enum LineViewStatus {
   planned(Msg.singleLineOnly),
@@ -48,15 +49,32 @@ final class LineView {
 }
 
 final class LineViewIssue {
-  LineViewIssue._(this.code, this.text, this.sheetId, this.deviceId);
+  LineViewIssue._(
+    this.code,
+    this.text,
+    this.sheetId,
+    this.deviceId, {
+    this.componentId,
+    this.functionId,
+    this.graphicId,
+    this.before,
+    this.after,
+  });
   final String code;
   final CoreText text;
   final String sheetId, deviceId;
+  final String? componentId, functionId, graphicId;
+  final LineEnds? before, after;
   Map<String, Object> toJson() => {
     'code': code,
     'message': text.render(),
     'sheetId': sheetId,
     'deviceId': deviceId,
+    if (componentId != null) 'componentId': componentId!,
+    if (functionId != null) 'functionId': functionId!,
+    if (graphicId != null) 'graphicId': graphicId!,
+    if (before != null) 'before': before!.toJson(),
+    if (after != null) 'after': after!.toJson(),
   };
 }
 
@@ -233,6 +251,19 @@ final class SingleLineIndex {
 
   Iterable<SingleLinePreview?> previewSteps(String sheetId) =>
       _projectSheet(this, _resolver.requireSheet(sheetId));
+
+  LineComparison compare(String sheetId) => compareSteps(sheetId).last!;
+
+  Iterable<LineComparison?> compareSteps(String sheetId) {
+    final sheet = _resolver.requireSheet(sheetId);
+    final source = project.lineSource(sheet);
+    return _compareSheet(
+      _resolver,
+      sheet,
+      source,
+      source.type == SheetType.multiLine ? _multi : _single,
+    );
+  }
 }
 
 String _name(ProjectResolver resolver, ResolvedPort p) {
@@ -294,6 +325,7 @@ class _Circuit {
         yield null;
       }
       for (final c in sheet.corners) {
+        yield null;
         for (final port in c.arms) {
           endpoints[CornerRef(
             cornerId: c.id,
@@ -302,12 +334,15 @@ class _Circuit {
         }
       }
       for (final m in sheet.continuations) {
+        yield null;
         endpoints[ContinuationRef(markerId: m.id)] = ElectricalNode.link(
           m.linkId,
         );
       }
+      yield* AutoConnect.prepare(sheet);
       for (final w in resolver.wires(sheet)) {
         drawing.join(endpoints[w.from]!, endpoints[w.to]!);
+        yield null;
       }
       yield null;
     }
@@ -340,6 +375,7 @@ class _Circuit {
         continue;
       }
       for (final b in group.skip(1)) {
+        yield null;
         for (final (i, start) in a.indexed) {
           if (start.node == b[i].node) continue;
           nets.join(start.node, b[i].node);
