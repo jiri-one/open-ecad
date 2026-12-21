@@ -23,6 +23,7 @@ import 'symbol_replacement.dart';
 import 'transaction_checks.dart';
 import 'validation.dart';
 import 'wire_insertion.dart';
+import 'wire_numbering.dart';
 
 void requireRevision(EcadProject project, int? expectedRevision) {
   if (expectedRevision != null && expectedRevision != project.revision) {
@@ -143,6 +144,9 @@ class ProjectEngine {
     String Function()? renderLabel,
     int? expectedRevision,
     void Function(EcadProject)? validateCandidate,
+    WireNumberApproval? wireApproval,
+    WireNumberTransfer? cutNumbers,
+    WireNumberTransfer? pasteNumbers,
   }) {
     if (readOnly) requireValidProject(_project);
     requireRevision(_project, expectedRevision);
@@ -178,7 +182,7 @@ class ProjectEngine {
     for (final command in commands) {
       draft.apply(command, _index);
     }
-    final candidate =
+    var candidate =
         draft.renumbered ??
         _preparedResult(_project, commands) ??
         draft.build(_project.revision + 1, local: local);
@@ -269,6 +273,15 @@ class ProjectEngine {
         throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
       }
     }
+    final follow =
+        (_project.wireNumbers != null || draft.numberPastedWires) &&
+        identical(candidate.wireNumbers, _project.wireNumbers);
+    if (follow)
+      candidate = EcadProject.sheetRevision(
+        candidate,
+        candidate.revision,
+        wireNumbers: null,
+      );
     final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
     requireValidEdit(candidate, delta);
     if (!local &&
@@ -300,6 +313,27 @@ class ProjectEngine {
           !oldText.sameReferences(page, newText)) {
         throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
       }
+    }
+    if (follow) {
+      final numbers = followWireNumbers(
+        _project,
+        candidate,
+        splits: {
+          for (final split in draft.wireSplits)
+            split.original.id: [split.first.id, split.second.id],
+          for (final cut in draft.cornerCuts)
+            cut.original.id: cut.branches.map((w) => w.id).toList(),
+        },
+        approval: wireApproval,
+        cut: cutNumbers,
+        paste: pasteNumbers,
+      );
+      candidate = EcadProject.sheetRevision(
+        candidate,
+        candidate.revision,
+        wireNumbers: numbers,
+      );
+      WireNumbering(candidate).validate();
     }
     requireProjectFileSize(candidate);
     SchematicConnections.validateCopies(candidate, commands);
@@ -437,6 +471,7 @@ class _Draft {
   final renamedPorts = <String, Map<String, String>>{};
   JunctionResult? junction;
   EcadProject? renumbered;
+  bool numberPastedWires = false;
 
   // A repeated sheet ID addresses its first sheet until validation rejects it.
   final _pageIndex = <String, int>{};
@@ -625,6 +660,27 @@ class _Draft {
         _add(_components, command.component, command.component.id);
       case SetDesignationProfile():
         _designationProfile = command.profile;
+      case NumberPastedWires():
+        if (!batch)
+          throw const EcadException(
+            Msg.invalidNumberingTarget,
+            code: 'invalid_command',
+          );
+        numberPastedWires = true;
+      case RenumberWires() ||
+          SetWireNumberVisibility() ||
+          MoveWireNumber() ||
+          ClearWireNumbers():
+        if (batch)
+          throw const EcadException(
+            Msg.invalidNumberingTarget,
+            code: 'invalid_command',
+          );
+        renumbered = EcadProject.sheetRevision(
+          _project,
+          _project.revision + 1,
+          wireNumbers: WireNumbering(_project).apply(command),
+        );
       case RenumberDevices():
         // Other edits could take a number reserved in the preview.
         if (batch || command.projectId != _project.id) {

@@ -94,6 +94,7 @@ class SchematicFragment extends SchematicSelection {
         'sheetType': sheet.type.name,
       },
       if (cut) 'cut': true,
+      if (data.wireNumbers != null) 'numbered': true,
       'session': sessionId,
       'generation': generation,
       'anchor': anchor.toJson(),
@@ -162,6 +163,7 @@ class SchematicFragment extends SchematicSelection {
         'lineSourceId',
         'sheetType',
         'cut',
+        'numbered',
         'session',
         'generation',
         'anchor',
@@ -192,6 +194,10 @@ class SchematicFragment extends SchematicSelection {
     }
     final data = EcadProject(
       id: newId('clipboard'),
+      wireNumbers:
+          jsonBool(map, 'numbered', fallback: false)
+              ? WireNumberBook.empty()
+              : null,
       name: l10n.clipboard,
       articles:
           jsonList(

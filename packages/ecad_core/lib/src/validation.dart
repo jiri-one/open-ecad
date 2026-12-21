@@ -14,6 +14,7 @@ import 'link_index.dart';
 import 'resolver.dart';
 import 'schematic_delta.dart';
 import 'sheet_routing.dart';
+import 'wire_numbering.dart';
 
 enum DiagnosticSeverity { info, warning, error }
 
@@ -611,6 +612,16 @@ class _Validation {
       }
     }
     validateBlockWiring(project.pages);
+    if (project.wireNumbers != null &&
+        !diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
+      try {
+        final index = WireNumbering(project);
+        yield* index.prepare();
+        index.validate();
+      } on EcadException catch (e) {
+        add(e.code, e.text);
+      }
+    }
     for (final report in project.pages.where((s) => s.report != null)) {
       for (final sheet in project.pages) {
         if (sheet.id != report.id && isReportContinuation(report, sheet))

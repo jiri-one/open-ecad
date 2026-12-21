@@ -1,0 +1,236 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+part of 'model.dart';
+
+enum WireNumberScope { project, structure, sheet, potentialKind }
+
+enum WireNumberField { sheet, column, counter }
+
+typedef FixedWireNumber = ({String wireId, String number});
+
+const invalidWireBinding = EcadException(
+  Msg.wireBindingInvalid,
+  code: 'invalid_wire_binding',
+);
+const invalidWireRange = EcadException(
+  Msg.wireRangeInvalid,
+  code: 'invalid_wire_range',
+);
+
+final class WireNumberRange {
+  const WireNumberRange(this.first, this.last);
+  final int first, last;
+  static const maximum = 999999999999;
+  Map<String, Object> toJson() => {'first': first, 'last': last};
+  factory WireNumberRange.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaWireRange,
+      allowed: const {'first', 'last'},
+    );
+    return WireNumberRange(
+      jsonInteger(map, 'first', max: maximum),
+      jsonInteger(map, 'last', max: maximum),
+    );
+  }
+}
+
+final class WireNumberSeries {
+  WireNumberSeries({
+    this.start = 1,
+    this.step = 1,
+    this.digits = 1,
+    this.prefix = '',
+    this.scope = WireNumberScope.project,
+    this.separator = '-',
+    List<WireNumberField> fields = const [WireNumberField.counter],
+    List<String> reserved = const [],
+    List<WireNumberRange> ranges = const [],
+  }) : fields = List.unmodifiable(fields),
+       reserved = List.unmodifiable(reserved),
+       ranges = List.unmodifiable(
+         ranges.toList()..sort((a, b) => a.first.compareTo(b.first)),
+       );
+
+  final int start, step, digits;
+  final String prefix, separator;
+  final WireNumberScope scope;
+  final List<WireNumberField> fields;
+  final List<String> reserved;
+  final List<WireNumberRange> ranges;
+
+  WireNumberSeries withReservations(List<String> labels) => WireNumberSeries(
+    start: start,
+    step: step,
+    digits: digits,
+    prefix: prefix,
+    scope: scope,
+    separator: separator,
+    fields: fields,
+    reserved: labels,
+    ranges: ranges,
+  );
+
+  Map<String, Object> toJson() => {
+    'start': start,
+    'step': step,
+    'digits': digits,
+    'prefix': prefix,
+    'scope': scope.name,
+    'fields': fields.map((f) => f.name).toList(),
+    'separator': separator,
+    'reserved': reserved,
+    'ranges': ranges.map((r) => r.toJson()).toList(),
+  };
+  factory WireNumberSeries.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaWireSeries,
+      allowed: const {
+        'start',
+        'step',
+        'digits',
+        'prefix',
+        'scope',
+        'fields',
+        'separator',
+        'reserved',
+        'ranges',
+      },
+    );
+    return WireNumberSeries(
+      start: jsonInteger(map, 'start'),
+      step: jsonInteger(map, 'step'),
+      digits: jsonInteger(map, 'digits'),
+      prefix: jsonString(map, 'prefix'),
+      scope: jsonEnum(map, 'scope', WireNumberScope.values),
+      fields: [
+        for (final f in jsonList(map, 'fields', max: 3))
+          WireNumberField.values.where((v) => v.name == f).firstOrNull ??
+              (throw invalidWireBinding),
+      ],
+      separator: jsonString(map, 'separator'),
+      reserved: [
+        for (final s in jsonList(map, 'reserved', max: 1000))
+          if (s is String) s else throw invalidWireBinding,
+      ],
+      ranges:
+          jsonList(
+            map,
+            'ranges',
+            max: 1000,
+          ).map(WireNumberRange.fromJson).toList(),
+    );
+  }
+}
+
+final class WireNumberBinding {
+  WireNumberBinding({
+    required this.id,
+    required this.wireId,
+    required this.number,
+    required this.fixed,
+    required this.from,
+    required this.to,
+    Map<String, Vec2> offsets = const {},
+  }) : offsets = Map.unmodifiable(offsets);
+  final int id;
+  final String wireId, number;
+  final bool fixed;
+  final WireEndpoint? from, to;
+  final Map<String, Vec2> offsets;
+  WireNumberBinding withOffsets(Map<String, Vec2> values) => WireNumberBinding(
+    id: id,
+    wireId: wireId,
+    number: number,
+    fixed: fixed,
+    from: from,
+    to: to,
+    offsets: values,
+  );
+  Map<String, Object> toJson() => {
+    'id': id,
+    'wireId': wireId,
+    'number': number,
+    'fixed': fixed,
+    if (from != null) 'from': from!.toJson(),
+    if (to != null) 'to': to!.toJson(),
+    if (offsets.isNotEmpty)
+      'offsets': offsets.map((key, p) => MapEntry(key, p.toJson())),
+  };
+  factory WireNumberBinding.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaWireBinding,
+      allowed: const {
+        'id',
+        'wireId',
+        'number',
+        'fixed',
+        'from',
+        'to',
+        'offsets',
+      },
+    );
+    return WireNumberBinding(
+      id: jsonInteger(map, 'id'),
+      wireId: jsonString(map, 'wireId', max: 533),
+      number: jsonString(map, 'number', max: 128),
+      fixed: jsonBool(map, 'fixed'),
+      from: map.containsKey('from') ? WireEndpoint.fromJson(map['from']) : null,
+      to: map.containsKey('to') ? WireEndpoint.fromJson(map['to']) : null,
+      offsets:
+          map.containsKey('offsets')
+              ? jsonObject(
+                map['offsets'],
+                Msg.schemaWireBinding,
+              ).map((key, p) => MapEntry(key, Vec2.fromJson(p)))
+              : const {},
+    );
+  }
+}
+
+final class WireNumberBook {
+  factory WireNumberBook.empty() =>
+      WireNumberBook(series: WireNumberSeries(), nextId: 1, bindings: const []);
+  WireNumberBook({
+    required this.series,
+    required this.nextId,
+    required List<WireNumberBinding> bindings,
+    this.visible = true,
+  }) : bindings = List.unmodifiable(bindings);
+  final WireNumberSeries series;
+  final int nextId;
+  final bool visible;
+  final List<WireNumberBinding> bindings;
+  WireNumberBook copyWith({bool? visible, List<WireNumberBinding>? bindings}) =>
+      WireNumberBook(
+        series: series,
+        nextId: nextId,
+        visible: visible ?? this.visible,
+        bindings: bindings ?? this.bindings,
+      );
+  Map<String, Object> toJson({JsonRecords records = encodeRecords}) => {
+    'series': series.toJson(),
+    'nextId': nextId,
+    'visible': visible,
+    'bindings': records(bindings, (v) => v.toJson()),
+  };
+  factory WireNumberBook.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaWireBook,
+      allowed: const {'series', 'nextId', 'visible', 'bindings'},
+    );
+    return WireNumberBook(
+      series: WireNumberSeries.fromJson(map['series']),
+      nextId: jsonInteger(map, 'nextId'),
+      visible: jsonBool(map, 'visible'),
+      bindings:
+          jsonList(
+            map,
+            'bindings',
+            max: ProjectLimits.maxWires + ProjectLimits.maxPorts,
+          ).map(WireNumberBinding.fromJson).toList(),
+    );
+  }
+}

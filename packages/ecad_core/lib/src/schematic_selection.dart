@@ -13,6 +13,7 @@ import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
 import 'validation.dart';
+import 'wire_numbering.dart';
 
 typedef SchematicCopy =
     ({
@@ -251,6 +252,16 @@ class SchematicSelection {
       EcadProject(
         id: newId('clipboard'),
         name: Msg.clipboard.render(),
+        wireNumbers:
+            project.wireNumbers != null &&
+                    AutoConnect.wires(sheet).any(
+                      (w) =>
+                          ids.contains(w.from.ownerId) &&
+                          ids.contains(w.to.ownerId) &&
+                          WireNumbering(project).bindingFor(w.id) != null,
+                    )
+                ? WireNumberBook.empty()
+                : null,
         components: components,
         articles:
             project.articles
@@ -370,6 +381,7 @@ class SchematicSelection {
     // The source anchor can still be occupied until the user picks a destination.
     requireValidProject(
       project.copyWith(
+        wireNumbers: null,
         pages: [
           for (final page in project.pages)
             if (page.id == incoming.id)
@@ -440,7 +452,7 @@ class SchematicSelection {
     );
     _checkDependencies(project, moved);
     return (
-      preview: project.copyWith(pages: [moved]),
+      preview: project.copyWith(pages: [moved], wireNumbers: null),
       dependencies: [
         if (link != null && target.lineSourceId == null)
           UpdateSheet(target.copyWith(lineSourceId: link)),
@@ -471,7 +483,10 @@ class SchematicSelection {
   }) {
     final view = wholeSheet ? sheet.mountingView : null;
     _requireTarget(target, view: view);
-    final commands = <EcadCommand>[];
+    final commands = <EcadCommand>[
+      if (data.wireNumbers != null && project.wireNumbers == null)
+        const NumberPastedWires(),
+    ];
     final lineSource =
         !sameDocument
             ? null

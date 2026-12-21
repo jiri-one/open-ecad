@@ -195,6 +195,7 @@ abstract final class SheetTemplates {
     );
     final drawing = copy.preview.pages.single;
     return [
+      ...copy.dependencies.whereType<NumberPastedWires>(),
       ...copy.dependencies.whereType<AddMountingLayout>(),
       AddSheet(
         target.copyWith(

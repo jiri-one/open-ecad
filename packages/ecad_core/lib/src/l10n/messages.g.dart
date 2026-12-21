@@ -10,6 +10,21 @@ abstract final class Msg {
   static const reportPartInvalid = CoreText._('reportPartInvalid');
   static const reportOpenEnd = CoreText._('reportOpenEnd');
   static const reportContactConflict = CoreText._('reportContactConflict');
+  static const schemaWireSeries = CoreText._('schemaWireSeries');
+  static const schemaWireBook = CoreText._('schemaWireBook');
+  static const schemaWireRange = CoreText._('schemaWireRange');
+  static const schemaWireBinding = CoreText._('schemaWireBinding');
+  static const wireBindingInvalid = CoreText._('wireBindingInvalid');
+  static const wireFormatInvalid = CoreText._('wireFormatInvalid');
+  static const wireRangeInvalid = CoreText._('wireRangeInvalid');
+  static const wireNumberReviewRequired = CoreText._(
+    'wireNumberReviewRequired',
+  );
+  static const wireNumberColumnMissing = CoreText._('wireNumberColumnMissing');
+  static const reportWireNumber = CoreText._('reportWireNumber');
+  static const reportWireNumberKind = CoreText._('reportWireNumberKind');
+  static const reportNumberFixed = CoreText._('reportNumberFixed');
+  static const reportNumberAssigned = CoreText._('reportNumberAssigned');
   static const invalidReportKind = CoreText._('invalidReportKind');
   static const reportProtective = CoreText._('reportProtective');
   static const reportFrom = CoreText._('reportFrom');
@@ -1455,6 +1470,23 @@ const _messages = {
     'reportPartInvalid': "Pokračování neodpovídá tomuto řádku výkazu.",
     'reportOpenEnd': "Volný konec",
     'reportContactConflict': "Neslučitelné kontakty",
+    'schemaWireSeries': "číselná řada vodičů",
+    'schemaWireBook': "uložená čísla vodičů",
+    'schemaWireRange': "rozsah čítače",
+    'schemaWireBinding': "číslo fyzického vodiče",
+    'wireBindingInvalid':
+        "Číslo vodiče neodpovídá jeho trase. Zkontrolujte vývody a umístění čísla.",
+    'wireFormatInvalid':
+        "Použijte právě jeden čítač, nanejvýš jeden list a sloupec a oddělovač do 8 znaků.",
+    'wireRangeInvalid':
+        "Rozsah čítače musí být od 1 do 999 999 999 999. Rozsahy se nesmí překrývat.",
+    'wireNumberReviewRequired': "Před úpravou potvrďte změny čísel vodičů.",
+    'wireNumberColumnMissing':
+        "Pro číslování podle sloupce musí mít každý vodič adresu v rámečku.",
+    'reportWireNumber': "Číslo vodiče",
+    'reportWireNumberKind': "Druh čísla",
+    'reportNumberFixed': "Pevné",
+    'reportNumberAssigned': "Z řady",
     'invalidReportKind': "Neznámý druh výkazu.",
     'reportProtective': "Ochranný kontakt (PE)",
     'reportFrom': "Odkud",
@@ -2476,6 +2508,24 @@ const _messages = {
     'reportPartInvalid': "The cursor does not match this report row.",
     'reportOpenEnd': "Open end",
     'reportContactConflict': "Incompatible contacts",
+    'schemaWireSeries': "wire numbering series",
+    'schemaWireBook': "stored wire numbers",
+    'schemaWireRange': "counter range",
+    'schemaWireBinding': "physical wire number",
+    'wireBindingInvalid':
+        "The wire number does not match its path. Check the endpoints and label position.",
+    'wireFormatInvalid':
+        "Use one counter, at most one sheet and column, and up to 8 separator characters.",
+    'wireRangeInvalid':
+        "Counter ranges must be between 1 and 999,999,999,999 and must not overlap.",
+    'wireNumberReviewRequired':
+        "Review changes to the wire numbers before editing.",
+    'wireNumberColumnMissing':
+        "Column numbering requires a frame address for each wire.",
+    'reportWireNumber': "Wire number",
+    'reportWireNumberKind': "Number type",
+    'reportNumberFixed': "Fixed",
+    'reportNumberAssigned': "Assigned",
     'invalidReportKind': "Unknown report kind.",
     'reportProtective': "Protective contact (PE)",
     'reportFrom': "From",

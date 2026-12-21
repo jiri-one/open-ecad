@@ -24,6 +24,40 @@ sealed class EcadCommand {
     void fields(Set<String> names) =>
         jsonObject(value, Msg.schemaCommand, allowed: {'type', ...names});
     switch (type) {
+      case 'renumberWires':
+        fields({'projectId', 'baseRevision', 'series', 'fixed'});
+        FixedWireNumber pin(Object? item) {
+          final row = jsonObject(
+            item,
+            Msg.schemaFixedWireNumber,
+            allowed: const {'wireId', 'number'},
+          );
+          return (
+            wireId: jsonString(row, 'wireId', max: 533),
+            number: jsonString(row, 'number', max: 128),
+          );
+        }
+        return RenumberWires(
+          projectId: jsonString(map, 'projectId', max: 128),
+          baseRevision: jsonInteger(map, 'baseRevision'),
+          series: WireNumberSeries.fromJson(map['series']),
+          fixed: jsonList(map, 'fixed', max: 1000).map(pin),
+        );
+      case 'setWireNumberVisibility':
+        fields({'visible'});
+        return SetWireNumberVisibility(jsonBool(map, 'visible'));
+      case 'moveWireNumber':
+        fields({'wireId', 'offset'});
+        return MoveWireNumber(
+          jsonString(map, 'wireId', max: 533),
+          Vec2.fromJson(map['offset']),
+        );
+      case 'clearWireNumbers':
+        fields({});
+        return const ClearWireNumbers();
+      case 'numberPastedWires':
+        fields({});
+        return const NumberPastedWires();
       case 'defineSheetProfile':
         fields({'profile'});
         return DefineSheetProfile(SheetProfile.fromJson(map['profile']));
@@ -1482,6 +1516,63 @@ final class SetDesignationProfile extends EcadCommand {
     'type': 'setDesignationProfile',
     'profile': profile.toJson(),
   };
+}
+
+final class RenumberWires extends EcadCommand {
+  RenumberWires({
+    required this.projectId,
+    required this.baseRevision,
+    required this.series,
+    required Iterable<FixedWireNumber> fixed,
+  }) : fixed = List.unmodifiable(fixed);
+  final String projectId;
+  final int baseRevision;
+  final WireNumberSeries series;
+  final List<FixedWireNumber> fixed;
+  @override
+  Map<String, Object> toJson() => {
+    'type': 'renumberWires',
+    'projectId': projectId,
+    'baseRevision': baseRevision,
+    'series': series.toJson(),
+    'fixed': [
+      for (final f in fixed) {'wireId': f.wireId, 'number': f.number},
+    ],
+  };
+}
+
+final class SetWireNumberVisibility extends EcadCommand {
+  const SetWireNumberVisibility(this.visible);
+  final bool visible;
+  @override
+  Map<String, Object> toJson() => {
+    'type': 'setWireNumberVisibility',
+    'visible': visible,
+  };
+}
+
+final class MoveWireNumber extends EcadCommand {
+  const MoveWireNumber(this.wireId, this.offset);
+  final String wireId;
+  final Vec2 offset;
+  @override
+  Map<String, Object> toJson() => {
+    'type': 'moveWireNumber',
+    'wireId': wireId,
+    'offset': offset.toJson(),
+  };
+}
+
+final class ClearWireNumbers extends EcadCommand {
+  const ClearWireNumbers();
+  @override
+  Map<String, Object> toJson() => {'type': 'clearWireNumbers'};
+}
+
+final class NumberPastedWires extends EcadCommand {
+  const NumberPastedWires();
+  @override
+  Map<String, Object> toJson() => {'type': 'numberPastedWires'};
 }
 
 final class RenumberDevices extends EcadCommand {

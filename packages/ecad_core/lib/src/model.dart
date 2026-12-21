@@ -20,6 +20,7 @@ export 'drawing_frames.dart';
 export 'structure.dart';
 
 part 'project_size.dart';
+part 'wire_number_data.dart';
 
 typedef JsonRecords =
     Object Function<T extends Object>(
@@ -1167,6 +1168,7 @@ class EcadProject {
     this.continuationFormat = defaultContinuationFormat,
     List<ContinuationLink> continuationLinks = const [],
     this.electricalLinks = const ElectricalLinks.empty(),
+    this.wireNumbers,
     List<TerminalStrip> terminalStrips = const [],
     List<MountingLayout> mountingLayouts = const [],
   }) : documentLanguage = documentLanguage ?? Languages.current,
@@ -1229,6 +1231,7 @@ class EcadProject {
     EcadProject source,
     this.revision, {
     List<Sheet>? pages,
+    Object? wireNumbers = unchanged,
   }) : id = source.id,
        name = source.name,
        automaticName = source.automaticName,
@@ -1247,6 +1250,10 @@ class EcadProject {
        continuationFormat = source.continuationFormat,
        continuationLinks = source.continuationLinks,
        electricalLinks = source.electricalLinks,
+       wireNumbers =
+           identical(wireNumbers, unchanged)
+               ? source.wireNumbers
+               : wireNumbers as WireNumberBook?,
        terminalStrips = source.terminalStrips,
        mountingLayouts = source.mountingLayouts,
        pages =
@@ -1312,6 +1319,7 @@ class EcadProject {
   final DesignationProfile designationProfile;
   final List<ContinuationLink> continuationLinks;
   final ElectricalLinks electricalLinks;
+  final WireNumberBook? wireNumbers;
   final List<TerminalStrip> terminalStrips;
   TerminalStrip? terminalStripById(String id) =>
       findById(terminalStrips, id, (s) => s.id);
@@ -1350,6 +1358,7 @@ class EcadProject {
     String? continuationFormat,
     List<ContinuationLink>? continuationLinks,
     ElectricalLinks? electricalLinks,
+    Object? wireNumbers = unchanged,
     List<TerminalStrip>? terminalStrips,
     List<MountingLayout>? mountingLayouts,
   }) => EcadProject(
@@ -1373,6 +1382,10 @@ class EcadProject {
     continuationFormat: continuationFormat ?? this.continuationFormat,
     continuationLinks: continuationLinks ?? this.continuationLinks,
     electricalLinks: electricalLinks ?? this.electricalLinks,
+    wireNumbers:
+        identical(wireNumbers, unchanged)
+            ? this.wireNumbers
+            : wireNumbers as WireNumberBook?,
     terminalStrips: terminalStrips ?? this.terminalStrips,
     mountingLayouts: mountingLayouts ?? this.mountingLayouts,
   );
@@ -1386,6 +1399,8 @@ class EcadProject {
         return false;
     }
     return _sameJson(_metadata(), other._metadata()) &&
+        (identical(wireNumbers, other.wireNumbers) ||
+            _sameJson(wireNumbers?.toJson(), other.wireNumbers?.toJson())) &&
         pageSeparator == other.pageSeparator &&
         _sameItems(sections, other.sections, (s) => s.toJson()) &&
         _sameItems(sheetProfiles, other.sheetProfiles, (p) => p.toJson()) &&
@@ -1442,6 +1457,8 @@ class EcadProject {
     'continuationLinks': items(continuationLinks, (v) => v.toJson()),
     if (!electricalLinks.isEmpty)
       'electricalLinks': electricalLinks.toJson(records: items),
+    if (wireNumbers case final book?)
+      'wireNumbers': book.toJson(records: items),
     if (terminalStrips.isNotEmpty)
       'terminalStrips': items(terminalStrips, (v) => v.toJson()),
     'mountingLayouts': items(mountingLayouts, (v) => v.toJson(records: nested)),
@@ -1485,6 +1502,7 @@ class EcadProject {
         'continuationFormat',
         'continuationLinks',
         'electricalLinks',
+        'wireNumbers',
         'terminalStrips',
         'mountingLayouts',
       },
@@ -1745,6 +1763,10 @@ class EcadProject {
         max: 200,
       ),
       continuationLinks: rawLinks.map(ContinuationLink.fromJson).toList(),
+      wireNumbers:
+          map.containsKey('wireNumbers')
+              ? WireNumberBook.fromJson(map['wireNumbers'])
+              : null,
       electricalLinks:
           map.containsKey('electricalLinks')
               ? ElectricalLinks.fromJson(map['electricalLinks'])
