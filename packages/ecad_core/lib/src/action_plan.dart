@@ -14,7 +14,7 @@ class ActionPlan {
   final List<EcadCommand> commands;
   final List<String Function()> netChanges;
   String? get standalone =>
-      commands.isEmpty && AssistantActions.standalone.contains(operations.first)
+      AssistantActions.editorOnly.contains(operations.first)
           ? operations.first
           : null;
 
@@ -71,7 +71,7 @@ class ActionPlan {
     );
     for (final fields in actions) {
       final op = fields['op'] as String;
-      if (AssistantActions.standalone.contains(op)) continue;
+      if (AssistantActions.editorOnly.contains(op)) continue;
       switch (op) {
         case 'connect':
           builder.connect(

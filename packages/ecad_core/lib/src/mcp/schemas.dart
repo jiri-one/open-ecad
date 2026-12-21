@@ -1109,7 +1109,7 @@ final liveTools = {
     ),
     Tool(
       'propose_actions',
-      'Submit one batch for user review in the editor. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.',
+      'Submit one batch for user review in the editor. Supply refresh_line_view alone. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.',
       live: true,
       required: {
         ..._requestFields,
@@ -1122,7 +1122,7 @@ final liveTools = {
           'items': {
             'oneOf': [
               for (final entry in AssistantActions.schemas.entries)
-                if (!AssistantActions.standalone.contains(entry.key))
+                if (!AssistantActions.editorOnly.contains(entry.key))
                   entry.value,
             ],
           },

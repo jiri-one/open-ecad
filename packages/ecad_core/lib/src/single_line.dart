@@ -354,18 +354,37 @@ class _Circuit {
     for (final group in groups.values) {
       yield null;
       final a = group.first;
-      final mismatch = group.where((b) => b.length != a.length).firstOrNull;
-      if (mismatch != null) {
+      if (group.any((b) => b.length != a.length)) {
+        int compare(ResolvedPort x, ResolvedPort y) {
+          final left = x.ref, right = y.ref;
+          final sheet = owners[left.deviceId]!.compareTo(
+            owners[right.deviceId]!,
+          );
+          if (sheet != 0) return sheet;
+          final device = left.deviceId.compareTo(right.deviceId);
+          return device != 0 ? device : left.portId.compareTo(right.portId);
+        }
+
+        // Sorting the ports themselves would change the phase order.
+        final ends = [
+          for (final ports in group)
+            (
+              port: ports.reduce((x, y) => compare(x, y) <= 0 ? x : y),
+              count: ports.length,
+            ),
+        ]..sort((x, y) => compare(x.port, y.port));
+        final first = ends.first;
+        final other = ends.firstWhere((b) => b.count != first.count);
         final issue = LineViewIssue._(
           'pole_count',
           Msg.linePoleCount(
-            _name(resolver, a.first),
-            a.length,
-            _name(resolver, mismatch.first),
-            mismatch.length,
+            _name(resolver, first.port),
+            first.count,
+            _name(resolver, other.port),
+            other.count,
           ),
-          owners[a.first.ref.deviceId]!,
-          a.first.ref.deviceId,
+          owners[first.port.ref.deviceId]!,
+          first.port.ref.deviceId,
         );
         issues.add(issue);
         for (final id

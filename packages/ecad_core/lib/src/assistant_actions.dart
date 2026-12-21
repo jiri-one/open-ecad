@@ -5,7 +5,8 @@ import 'model.dart';
 abstract final class AssistantActions {
   static const maxActions = 20;
   static const maxCommands = 100;
-  static const standalone = {'undo', 'redo', 'validate', 'refresh_line_view'};
+  static const editorOnly = {'undo', 'redo', 'validate'};
+  static const standalone = {...editorOnly, 'refresh_line_view'};
 
   static InputField _withMessage(
     InputField field,
