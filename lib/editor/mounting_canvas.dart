@@ -474,12 +474,13 @@ class _MountingCanvasState extends State<MountingCanvas> {
     }
     final sheet = app.sheet;
     final documentPage = layoutDocument(app.project).firstPageFor(sheet.id);
+    final warnings = {
+      ...documentPage.warnings,
+      if (layout != null) ...diagnostics.where((d) => d.layoutId == layout.id),
+    };
     final messages = [
-      ...documentPage.diagnostics,
-      if (layout != null)
-        ...diagnostics
-            .where((d) => d.layoutId == layout.id)
-            .map((d) => diagnosticText(app.project, d)),
+      ...documentPage.layoutMessages,
+      for (final warning in warnings) diagnosticText(app.project, warning),
     ];
     final bounds = SheetTransform(sheet).paperBoundsUnits;
     final palette = EcadColors.forAppearance(app.appearance).canvasPalette;
@@ -494,10 +495,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
         );
     final transform = MountingTransform(sheet, view);
     if (layout != null) {
-      _guides ??= CabinetGuides.forSheet(_resolver!, sheet);
-      messages.addAll(
-        _guides!.warnings.map((d) => diagnosticText(app.project, d)),
-      );
+      _guides ??= documentPage.guides;
     }
     return Column(
       children: [

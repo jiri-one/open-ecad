@@ -62,16 +62,27 @@ class DocumentPage {
   late final _prepared = _prepareFrame();
   PreparedFrameLayout get frame => _prepared.frame;
   String? get layoutError => _prepared.error?.call();
+  Iterable<String> get layoutMessages sync* {
+    if (layoutError case final error?) yield error;
+    if (frame.overflowFieldIds.isNotEmpty) {
+      yield l10n.textExceedsTheFrameField(frame.overflowFieldIds.join(', '));
+    }
+    if (_outside > 0)
+      yield l10n.objectsOutsideTheUsableFrameAreaCheck(_outside);
+    for (final issue in readability) {
+      if (issue.kind != ReadabilityKind.outside &&
+          issue.kind != ReadabilityKind.omitted)
+        yield issue.message;
+    }
+  }
+
   final _diagnostics = <String, List<String>>{};
   List<String> get diagnostics => _diagnostics.putIfAbsent(
     Languages.current,
     () => List.unmodifiable([
-      if (layoutError case final error?) error,
-      if (frame.overflowFieldIds.isNotEmpty)
-        l10n.textExceedsTheFrameField(frame.overflowFieldIds.join(', ')),
-      if (_outside > 0) l10n.objectsOutsideTheUsableFrameAreaCheck(_outside),
+      ...layoutMessages,
       for (final issue in readability)
-        if (issue.kind != ReadabilityKind.outside) issue.message,
+        if (issue.kind == ReadabilityKind.omitted) issue.message,
     ]),
   );
   String get number => report?.number ?? fullPageDesignation(sheet);
