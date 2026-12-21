@@ -93,11 +93,13 @@ final class PotentialIndex {
       _cache[project] ??= PotentialIndex._(ProjectResolver(project));
 
   PotentialIndex._(this._resolver, [ContactGraph? contacts])
-    : _contacts =
+    : _temporary = contacts != null,
+      _contacts =
           contacts ??
           (_resolver.project.electricalLinks.isEmpty
               ? ContactGraph.empty
               : LinkIndex(_resolver.project).contacts);
+  final bool _temporary;
   final ContactGraph _contacts;
   final ProjectResolver _resolver;
   late final _hasSources = _resolver.project.pages.any(
@@ -292,12 +294,13 @@ class _Region {
   final sources = <String, PotentialSource>{};
   final conflicts = <PotentialConflict>[];
 
+  final mixedProtection = <String, (PotentialSource, PotentialSource)>{};
   final ContactGraph contacts;
   bool matches(PotentialIndex index) {
-    if (!identical(contacts, index._contacts)) return false;
     // A shared terminal or link can acquire or lose a remote occurrence.
     var count = 0;
     for (final id in ids) {
+      if (!contacts.sameAt(index._contacts, id)) return false;
       for (final point in index._points(id)) {
         if (!identical(point.last, this)) return false;
         count++;
@@ -375,6 +378,10 @@ class _Region {
                 const {'pe', 'pen'}.contains(link.key.$2),
           );
           sources[marker.id] = source;
+          // The preferred name alone cannot distinguish a protective and a regular feed.
+          final first = layer[net]?.source;
+          if (first != null && first.protective != source.protective)
+            mixedProtection[net] = (first, source);
           _offer(layer, net, source, 0);
         }
       }
@@ -385,6 +392,7 @@ class _Region {
           byNet[entry.value] = value;
       }
     }
+    if (index._temporary) return;
     for (final point in points) {
       point.last = this;
     }
@@ -504,6 +512,12 @@ final class ContactChecks {
       inspect(group, index.end(id).componentId, id);
       final p = potentials.atTerminal(id);
       if (p != null) (p.source.protective ? _protective : _ordinary).add(group);
+      final region = potentials._known[id];
+      if (region?.mixedProtection[region.netOf[id]] case final pair?) {
+        _mixed[group] = pair;
+        _protective.add(group);
+        _ordinary.add(group);
+      }
     }
     final groups = _group.values.toSet();
     for (final node in graph.wiredNodes) {
@@ -515,11 +529,34 @@ final class ContactChecks {
   }
   final LinkIndex index;
   final PotentialIndex potentials;
+  final _mixed = <String, (PotentialSource, PotentialSource)>{};
   final _group = <String, String>{};
   final _protective = <String>{}, _ordinary = <String>{};
   bool protective(String id) => _protective.contains(_group[id]);
+  CoreText incompatibility(String id) {
+    final mixed = _mixed[_group[id]];
+    return mixed == null
+        ? Msg.linkPotentialConflict
+        : _conflict(mixed.$1, mixed.$2);
+  }
+
   bool incompatible(String id) =>
       protective(id) && _ordinary.contains(_group[id]);
+}
+
+CoreText _conflict(PotentialSource a, PotentialSource b) {
+  CoreText role(PotentialSource s) =>
+      s.protective ? Msg.linkProtectiveSource : Msg.linkOrdinarySource;
+  return Msg.linkSupplyConflict(
+    a.name,
+    role(a),
+    a.linkId,
+    a.markerId,
+    b.name,
+    role(b),
+    b.linkId,
+    b.markerId,
+  );
 }
 
 void requireCompatibleLinks(EcadProject before, EcadProject candidate) {
@@ -531,7 +568,7 @@ void requireCompatibleLinks(EcadProject before, EcadProject candidate) {
           : LinkIndex(before).contacts;
   final added = {
     for (final id in next.terminals)
-      if (next.neighbors(id).any((b) => !old.joins(id, b))) id,
+      if (next.neighbors(id).any((b) => !old.keeps(next, id, b))) id,
   };
   if (added.isEmpty) return;
   final checks = ContactChecks(candidate);
@@ -541,20 +578,27 @@ void requireCompatibleLinks(EcadProject before, EcadProject candidate) {
     checks.index.resolver,
     next.retainedIn(old),
   );
-  final names = <String, String>{};
+  Never reject(CoreText message) =>
+      throw EcadException(message, code: 'link_potential_conflict');
+  final supplies = <String, PotentialSource>{};
   for (final id in next.terminals) {
     final group = checks._group[id]!;
     if (!changed.contains(group)) continue;
-    final p = baseline.atTerminal(id);
-    final name = p?.source.name.toLowerCase();
-    if (checks.incompatible(id) ||
-        checks.potentials.atTerminal(id)?.conflict != null ||
-        p?.conflict != null ||
-        name != null && names.putIfAbsent(group, () => name) != name) {
-      throw const EcadException(
-        Msg.linkPotentialConflict,
-        code: 'link_potential_conflict',
-      );
-    }
+    final after = checks.potentials.atTerminal(id);
+    if (after != null && after.conflict != null)
+      reject(_conflict(after.source, after.conflict!));
+    if (checks._mixed.containsKey(group)) reject(checks.incompatibility(id));
+    final prior = baseline.atTerminal(id);
+    if (prior == null) continue;
+    if (prior.conflict != null)
+      reject(_conflict(prior.source, prior.conflict!));
+    final source = prior.source;
+    final first = supplies.putIfAbsent(group, () => source);
+    if (first.protective != source.protective ||
+        first.name.toLowerCase() != source.name.toLowerCase())
+      reject(_conflict(first, source));
+  }
+  for (final id in added) {
+    if (checks.incompatible(id)) reject(checks.incompatibility(id));
   }
 }

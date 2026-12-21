@@ -1,5 +1,8 @@
 {
   "@@locale": "cs",
+  "linkSupplyConflict": "Nelze spojit {nameA} ({roleA} {linkA}, značka {markerA}) a {nameB} ({roleB} {linkB}, značka {markerB}).",
+  "linkProtectiveSource": "ochranný zdroj",
+  "linkOrdinarySource": "zdroj",
   "schemaBridgeEnd": "konec můstku",
   "schemaTerminalBridge": "můstek svorek",
   "schemaConnectorPair": "pár konektorů",

@@ -1485,7 +1485,7 @@ class _Validation {
         if (checks.incompatible(id))
           add(
             'incompatible_protective_contact',
-            Msg.linkPotentialConflict,
+            checks.incompatibility(id),
             warning: true,
             componentId: c.id,
           );

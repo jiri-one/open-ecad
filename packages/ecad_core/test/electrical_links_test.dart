@@ -106,6 +106,7 @@ EcadCommand _command(EcadCommand c) =>
     EcadCommand.fromJson(jsonDecode(jsonEncode(c.toJson())));
 
 void main() {
+  _linkChecks();
   test(
     'changing a mate drops its former potential before checking the new supply',
     () {
@@ -872,6 +873,254 @@ void main() {
       e.execute([const UnpairConnector('M')]);
       expect(value(1), isNull);
       expect(value(3), isNull);
+    },
+  );
+}
+
+EcadProject _sides({
+  bool pair = false,
+  String? second,
+  bool protective = false,
+}) {
+  final base = contactProject();
+  final sheet = base.pages.single;
+  final parts = pair ? base.components.skip(2) : base.components.take(2);
+  final devices = pair ? sheet.devices.skip(2) : sheet.devices.take(2);
+  final project = _feed(
+    base.copyWith(
+      components: parts.toList(),
+      pages: [sheet.copyWith(devices: devices.toList())],
+    ),
+    ['L', second],
+  );
+  final drawing = project.pages.single;
+  return project.copyWith(
+    pages: [
+      for (var i = 0; i < 2; i++)
+        Sheet(
+          id: 'page$i',
+          name: 'Page $i',
+          number: '${i + 1}',
+          devices: [drawing.devices[i]],
+          continuations: [
+            i == 0 && protective
+                ? drawing.continuations.first.copyWith(
+                  glyph: ContinuationGlyph.earth,
+                )
+                : drawing.continuations[i],
+          ],
+          wires: [drawing.wires[i]],
+        ),
+    ],
+  );
+}
+
+void _linkChecks() {
+  test('a reference on a locked sheet leaves the actual contact editable', () {
+    final p = contactProject();
+    final page = p.pages.single;
+    final reference = page.devices.last.copyWith(
+      id: 'drawing',
+      mode: OccurrenceMode.reference,
+    );
+    final project = p.copyWith(
+      pages: [
+        page,
+        Sheet(
+          id: 'reference',
+          number: '2',
+          name: 'Reference',
+          locked: true,
+          devices: [reference],
+        ),
+      ],
+    );
+    final e = ProjectEngine(project)
+      ..execute([const PairConnectors(ConnectorPair('M', 'F'))]);
+    expect(LinkIndex(e.project).counterpart('F')!.id, 'M');
+  });
+
+  test(
+    'changing a pin label cannot indirectly disconnect the locked counterpart',
+    () {
+      final p = _sides(pair: true);
+      final e = ProjectEngine(p)
+        ..execute([const PairConnectors(ConnectorPair('M', 'F'))]);
+      e.execute([const SetSheetLocked('page1', true)]);
+      final c = p.components.first;
+      final model = c.electrical!;
+      final update = UpdateComponent(
+        c.copyWith(
+          electrical: model.copyWith(
+            terminals: [model.terminals.single.copyWith(designation: '2')],
+          ),
+        ),
+      );
+      expect(() => e.execute([update]), throwsA(_code('locked_sheet')));
+      expect(LinkIndex(e.project).missing, isEmpty);
+    },
+  );
+
+  test(
+    'a reused terminal ID on a different body denotes a new bridge contact',
+    () {
+      final p = _sides(second: 'N');
+      final page = p.pages.last;
+      final initial = p.copyWith(
+        pages: [p.pages.first, page.copyWith(devices: [], wires: [])],
+      );
+      final a = _end(initial, 0), b = _end(initial, 1);
+      final engine = ProjectEngine(initial)
+        ..execute([AddTerminalBridge(TerminalBridge(a, b))]);
+      final before = engine.project;
+      final replacement = p.components.last.copyWith(id: 'replacement');
+      expect(
+        () => engine.execute([
+          DeleteComponent(b.componentId),
+          AddComponent(replacement),
+          AddDevice(
+            page.id,
+            page.devices.single.copyWith(componentId: replacement.id),
+          ),
+          AddWire(page.id, page.wires.single),
+          AddTerminalBridge(
+            TerminalBridge(a, BridgeEnd(replacement.id, b.terminalId)),
+          ),
+        ]),
+        throwsA(_code('link_potential_conflict')),
+      );
+      expect(engine.project, same(before));
+      engine.undo();
+      expect(engine.project.sameContent(initial), isTrue);
+    },
+  );
+
+  for (final pair in [false, true]) {
+    final kind = pair ? 'connector' : 'bridge';
+    EcadCommand join(EcadProject p) =>
+        pair
+            ? const PairConnectors(ConnectorPair('M', 'F'))
+            : AddTerminalBridge(TerminalBridge(_end(p, 0), _end(p, 1)));
+    EcadCommand remove(EcadProject p) =>
+        pair
+            ? const UnpairConnector('M')
+            : RemoveTerminalBridge(TerminalBridge(_end(p, 0), _end(p, 1)));
+
+    test('a locked wiring occurrence protects either side of a $kind', () {
+      final p = _sides(pair: pair);
+      final engine = ProjectEngine(p);
+      const lock = SetSheetLocked('page1', true);
+      engine.execute([lock]);
+      final locked = engine.project;
+      expect(() => engine.execute([join(p)]), throwsA(_code('locked_sheet')));
+      expect(engine.project, same(locked));
+      engine.undo();
+      engine.execute([join(p)]);
+      engine.execute([lock]);
+      final connected = engine.project;
+      final wire = p.pages.last.wires.single;
+      expect(PotentialIndex(connected).ofWire(wire)?.name, 'L');
+      expect(() => engine.execute([remove(p)]), throwsA(_code('locked_sheet')));
+      expect(engine.project, same(connected));
+      expect(PotentialIndex(engine.project).ofWire(wire)?.name, 'L');
+    });
+
+    for (final pe in [true, false]) {
+      test(
+        '$kind rejects distinct supplies and names both sources in both languages (PE $pe)',
+        () {
+          final p = _sides(pair: pair, second: pe ? 'L' : 'N', protective: pe);
+          final engine = ProjectEngine(p);
+          try {
+            engine.execute([join(p)]);
+            fail('Expected rejection');
+          } on EcadException catch (e) {
+            expect(e.code, 'link_potential_conflict');
+            for (final id in ['link0', 'link1', 'm0', 'm1']) {
+              expect(e.parameters.values, contains(id));
+              for (final lang in ['en', 'cs'])
+                expect(e.text.render(lang), contains(id));
+            }
+            if (pe) {
+              expect(e.text.render('cs'), contains('ochranný'));
+              expect(e.text.render('en'), contains('protective'));
+            }
+          }
+          expect(engine.project, same(p));
+          expect(engine.canUndo, isFalse);
+        },
+      );
+    }
+
+    test(
+      'a saved $kind with same-named ordinary and protective supplies retains the warning',
+      () {
+        final p = _sides(pair: pair, second: 'L');
+        final engine = ProjectEngine(p)..execute([join(p)]);
+        final marker = p.pages.first.continuations.single;
+        final edited = marker.copyWith(glyph: ContinuationGlyph.earth);
+        engine.execute([UpdateContinuationMarker('page0', edited)]);
+        final checks = ContactChecks(engine.project);
+        expect(checks.incompatible(_end(p, 1).terminalId), isTrue);
+        final issue = validateProject(
+          engine.project,
+        ).firstWhere((d) => d.code == 'incompatible_protective_contact');
+        expect(
+          issue.parameters.values,
+          containsAll(['m0', 'm1', 'link0', 'link1']),
+        );
+        engine.undo();
+        expect(
+          ContactChecks(engine.project).incompatible(_end(p, 1).terminalId),
+          isFalse,
+        );
+      },
+    );
+  }
+
+  test('a lock on another isolated level does not block a bridge', () {
+    final e = ProjectEngine(_sides());
+    final first = e.project.components.first,
+        second = e.project.components.last;
+    e.execute(
+      TerminalStripIndex(
+        e.project,
+      ).addLevel(second.id, 2).commandsFor(e.project),
+    );
+    e.execute([const SetSheetLocked('page1', true)]);
+    final edge = TerminalBridge(
+      _end(e.project, 0),
+      _end(e.project, 1, upper: true),
+    );
+    e.execute([AddTerminalBridge(edge)]);
+    expect(LinkIndex(e.project).chains.single.ends.first.componentId, first.id);
+    expect(
+      PotentialIndex(e.project).ofWire(e.project.pages.last.wires.single),
+      isNull,
+    );
+  });
+
+  test(
+    'metadata and remote link changes reuse unchanged potential regions',
+    () {
+      final p = _feed(_strip(4), ['L', null, 'N', null]);
+      final e = ProjectEngine(p)
+        ..execute([AddTerminalBridge(TerminalBridge(_end(p, 0), _end(p, 1)))]);
+      final linked = e.project;
+      final index = PotentialIndex(linked);
+      final wires = p.pages.single.wires;
+      final first = index.ofWire(wires[1])!, other = index.ofWire(wires[2])!;
+      final metadata = linked.copyWith(description: 'Changed');
+      expect(PotentialIndex(metadata).ofWire(wires[1]), same(first));
+      expect(PotentialIndex(metadata).ofWire(wires[2]), same(other));
+      final next = ProjectEngine(metadata)
+        ..execute([AddTerminalBridge(TerminalBridge(_end(p, 2), _end(p, 3)))]);
+      expect(PotentialIndex(next.project).ofWire(wires[1]), same(first));
+      expect(PotentialIndex(next.project).ofWire(wires[3])?.name, 'N');
+      next.execute([
+        RemoveTerminalBridge(TerminalBridge(_end(p, 0), _end(p, 1))),
+      ]);
+      expect(PotentialIndex(next.project).ofWire(wires[1]), isNull);
     },
   );
 }

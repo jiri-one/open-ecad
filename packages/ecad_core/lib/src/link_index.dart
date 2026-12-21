@@ -228,7 +228,7 @@ final class LinkIndex {
   final _paths = <({List<BridgeEnd> ends, List<TerminalBridge> bridges})>[];
   final _peers = <String, Connector>{};
   final _missing = <PinMismatch>[];
-  final contacts = ContactGraph._();
+  late final contacts = ContactGraph._(_ends);
   final _ends = <String, BridgeEnd>{};
   Iterable<String> get terminals => _ends.keys;
   BridgeEnd end(String terminalId) => _ends[terminalId]!;
@@ -273,6 +273,21 @@ final class LinkIndex {
   Connector? counterpart(String id) => _peers[id];
   List<PinMismatch> get missing => List.unmodifiable(_missing);
 
+  bool sameConnection(LinkIndex other, String componentId, String terminalId) {
+    if (counterpart(componentId)?.id != other.counterpart(componentId)?.id ||
+        !contacts.sameAt(other.contacts, terminalId))
+      return false;
+    final end = BridgeEnd(componentId, terminalId);
+    final edges = _incident[end] ?? const <TerminalBridge>[];
+    final after = other._incident[end] ?? const <TerminalBridge>[];
+    return edges.length == after.length &&
+        edges.every(
+          (edge) => after.any(
+            (b) => b.kind == edge.kind && b.other(end) == edge.other(end),
+          ),
+        );
+  }
+
   late final List<BridgeChain> chains = _number();
   List<BridgeChain> _number() {
     if (_paths.isEmpty) return const [];
@@ -316,8 +331,9 @@ final class LinkIndex {
 }
 
 final class ContactGraph {
-  ContactGraph._();
-  static final empty = ContactGraph._();
+  ContactGraph._(this._ends);
+  final Map<String, BridgeEnd> _ends;
+  static final empty = ContactGraph._(const {});
   final _joined = <String, Set<String>>{};
   Iterable<String> get terminals => _joined.keys;
   Iterable<String> neighbors(String id) sync* {
@@ -325,11 +341,25 @@ final class ContactGraph {
   }
 
   bool joins(String a, String b) => _joined[a]?.contains(b) ?? false;
+  bool keeps(ContactGraph other, String id, String peer) =>
+      joins(id, peer) &&
+      _ends[id] == other._ends[id] &&
+      _ends[peer] == other._ends[peer];
+
+  bool sameAt(ContactGraph other, String id) {
+    if (identical(this, other)) return true;
+    final a = _joined[id], b = other._joined[id];
+    if (a == null || b == null) return a == b;
+    return a.length == b.length &&
+        a.every((peer) => other.keeps(this, id, peer));
+  }
+
   ContactGraph retainedIn(ContactGraph other) {
-    final retained = ContactGraph._();
+    final retained = ContactGraph._(_ends);
     for (final id in terminals) {
       for (final peer in neighbors(id)) {
-        if (other.joins(id, peer)) (retained._joined[id] ??= {}).add(peer);
+        if (other.keeps(this, id, peer))
+          (retained._joined[id] ??= {}).add(peer);
       }
     }
     return retained;

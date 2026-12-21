@@ -204,7 +204,27 @@ class ProjectEngine {
     }
     final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
     requireValidEdit(candidate, delta);
-    if (!local) requireCompatibleLinks(_project, candidate);
+    if (!local &&
+        (!_project.electricalLinks.isEmpty ||
+            !candidate.electricalLinks.isEmpty)) {
+      late final oldLinks = LinkIndex(_project);
+      late final newLinks = LinkIndex(candidate);
+      for (final page in _project.pages) {
+        if (!page.locked) continue;
+        for (final device in page.devices) {
+          if (device.mode != OccurrenceMode.wiring) continue;
+          for (final id in boundTerminals(device)) {
+            if (!oldLinks.sameConnection(newLinks, device.componentId, id)) {
+              throw const EcadException(
+                Msg.lockedSheetEdit,
+                code: 'locked_sheet',
+              );
+            }
+          }
+        }
+      }
+      requireCompatibleLinks(_project, candidate);
+    }
     late final oldText = ContinuationText(ProjectResolver(_project));
     late final newText = ContinuationText(ProjectResolver(candidate));
     for (final page in _project.pages) {

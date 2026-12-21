@@ -33,6 +33,34 @@ void main() {
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('a remote locked wiring occurrence also blocks editor actions', (
+    tester,
+  ) async {
+    final p = contactProject();
+    final page = p.pages.single, devices = page.devices;
+    final source = p.copyWith(
+      pages: [
+        page.copyWith(devices: [devices[0], devices[2]]),
+        Sheet(
+          id: 'locked',
+          number: '2',
+          name: 'Locked',
+          locked: true,
+          devices: [devices[1], devices[3]],
+        ),
+      ],
+    );
+    final app = await mountEditor(tester, source);
+    await _tap(tester, find.text(l10n.devices).first);
+    await _tap(tester, _key('electrical-links'));
+    await _tap(tester, _key('add-bridge'));
+    expect(app.project.electricalLinks.isEmpty, isTrue);
+    expect(find.textContaining(Msg.lockedSheetEdit.render()), findsWidgets);
+    await _tap(tester, find.text(l10n.connectorPairs));
+    await _tap(tester, _key('pair-connectors'));
+    expect(app.project.electricalLinks.isEmpty, isTrue);
+    expect(find.textContaining(Msg.lockedSheetEdit.render()), findsWidgets);
+  });
   testWidgets(
     'new pins are numbered separately on each side and paired again by designation',
     (tester) async {

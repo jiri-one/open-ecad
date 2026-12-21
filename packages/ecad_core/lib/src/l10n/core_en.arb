@@ -1,5 +1,36 @@
 {
   "@@locale": "en",
+  "linkSupplyConflict": "Cannot join {nameA} ({roleA} {linkA}, marker {markerA}) and {nameB} ({roleB} {linkB}, marker {markerB}).",
+  "@linkSupplyConflict": {
+    "placeholders": {
+      "nameA": {
+        "type": "String"
+      },
+      "roleA": {
+        "type": "CoreText"
+      },
+      "linkA": {
+        "type": "String"
+      },
+      "markerA": {
+        "type": "String"
+      },
+      "nameB": {
+        "type": "String"
+      },
+      "roleB": {
+        "type": "CoreText"
+      },
+      "linkB": {
+        "type": "String"
+      },
+      "markerB": {
+        "type": "String"
+      }
+    }
+  },
+  "linkProtectiveSource": "protective source",
+  "linkOrdinarySource": "source",
   "schemaBridgeEnd": "bridge endpoint",
   "schemaTerminalBridge": "terminal bridge",
   "schemaConnectorPair": "connector pair",

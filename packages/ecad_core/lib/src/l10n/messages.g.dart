@@ -3,6 +3,27 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static CoreText linkSupplyConflict(
+    String nameA,
+    CoreText roleA,
+    String linkA,
+    String markerA,
+    String nameB,
+    CoreText roleB,
+    String linkB,
+    String markerB,
+  ) => CoreText._('linkSupplyConflict', {
+    'nameA': nameA,
+    'roleA': roleA,
+    'linkA': linkA,
+    'markerA': markerA,
+    'nameB': nameB,
+    'roleB': roleB,
+    'linkB': linkB,
+    'markerB': markerB,
+  });
+  static const linkProtectiveSource = CoreText._('linkProtectiveSource');
+  static const linkOrdinarySource = CoreText._('linkOrdinarySource');
   static const schemaBridgeEnd = CoreText._('schemaBridgeEnd');
   static const schemaTerminalBridge = CoreText._('schemaTerminalBridge');
   static const schemaConnectorPair = CoreText._('schemaConnectorPair');
@@ -1278,6 +1299,10 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'linkSupplyConflict':
+        "Nelze spojit {nameA} ({roleA} {linkA}, značka {markerA}) a {nameB} ({roleB} {linkB}, značka {markerB}).",
+    'linkProtectiveSource': "ochranný zdroj",
+    'linkOrdinarySource': "zdroj",
     'schemaBridgeEnd': "konec můstku",
     'schemaTerminalBridge': "můstek svorek",
     'schemaConnectorPair': "pár konektorů",
@@ -2177,6 +2202,10 @@ const _messages = {
         "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“.",
   },
   'en': {
+    'linkSupplyConflict':
+        "Cannot join {nameA} ({roleA} {linkA}, marker {markerA}) and {nameB} ({roleB} {linkB}, marker {markerB}).",
+    'linkProtectiveSource': "protective source",
+    'linkOrdinarySource': "source",
     'schemaBridgeEnd': "bridge endpoint",
     'schemaTerminalBridge': "terminal bridge",
     'schemaConnectorPair': "connector pair",

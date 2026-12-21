@@ -207,7 +207,7 @@ class _LinksDialogState extends State<_LinksDialog> {
           ),
         if (checks.incompatible(id))
           Text(
-            Msg.linkPotentialConflict.render(),
+            checks.incompatibility(id).render(),
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
       ],
