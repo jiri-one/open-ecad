@@ -145,16 +145,20 @@ def vectors(page):
     }
 
 
+def svg_page(svg, sheet):
+    sheet.attrib.pop("y")
+    for size in ("width", "height"):
+        sheet.set(size, sheet.get(size) + "mm")
+    for style in ET.fromstring(svg).findall("{*}style"):
+        sheet.insert(0, style)
+    return ET.tostring(sheet, encoding="utf-8")
+
+
 def audit_pair(svg, pdf, reference, geometry, cases):
     original = {}
     boxes = {}
     for i, (page, case, sheet) in enumerate(zip(pdf, cases, sheets, strict=True)):
-        sheet.attrib.pop("y")
-        for size in ("width", "height"):
-            sheet.set(size, sheet.get(size) + "mm")
-        for style in ET.fromstring(svg).findall("{*}style"):
-            sheet.insert(0, style)
-        source = ET.tostring(sheet, encoding="utf-8")
+        source = svg_page(svg, sheet)
         svg_rows = ["".join(e.itertext()) for e in sheet.iterfind(".//{*}text")]
         pdf_rows = []
         for span in page.get_texttrace():
@@ -201,11 +205,55 @@ def audit_pair(svg, pdf, reference, geometry, cases):
                 assert hits >= 2, (fmt, name, "unjustified omission", hits)
 
 
+def audit_visible(svg, pdf, cases):
+    expected = Counter(s for c in cases if not c["removed"] for s in c["rows"])
+    svg_rows = Counter("".join(e.itertext()) for e in sheets[-1].iterfind(".//{*}text"))
+    pdf_rows = Counter("".join(chr(c[0]) for c in s["chars"]) for s in pdf[-1].get_texttrace())
+    assert svg_rows == pdf_rows == expected, (svg_rows, pdf_rows, expected)
+
+    for fmt in ("SVG", "PDF"):
+        pages = ([render_svg(svg_page(svg, sheet)) for sheet in sheets] if fmt == "SVG" else
+                 [page.get_pixmap(matrix=MATRIX, colorspace=GRAY) for page in pdf])
+        assert all(pix.irect == pages[0].irect for pix in pages)
+        reference, foreign, mask, result = [pix.samples_mv for pix in pages]
+        stride = pages[0].stride
+        for case in cases:
+            angle = math.radians(case["angle"])
+            u, v = math.cos(angle), math.sin(angle)
+            stroke = covered = ink = 0
+            for glyph in case["glyphs"]:
+                x, y, w, h = [n * ZOOM for n in glyph]
+                a, b = (abs(u)*w + abs(v)*h)/2, (abs(v)*w + abs(u)*h)/2
+                for j in range(math.floor(y-b), math.ceil(y+b)):
+                    for i in range(math.floor(x-a), math.ceil(x+a)):
+                        dx, dy = i+.5-x, j+.5-y
+                        if abs(dx*u+dy*v) > w/2 or abs(dy*u-dx*v) > h/2:
+                            continue
+                        k = j * stride + i
+                        stroke += foreign[k] < 210
+                        if reference[k] < 173:
+                            ink += 1
+                            # Paint above a letter also shows up against black paper.
+                            covered += mask[k] > 45
+                            if case["removed"]:
+                                assert abs(result[k]-foreign[k]) < 10, (fmt, case["id"], "partial")
+                            else:
+                                assert result[k] < 205, (fmt, case["id"], "clipped")
+            assert ink and (stroke+covered >= 2) == case["removed"], (
+                fmt, case["id"], stroke, covered, ink,
+            )
+
+
 source = sys.stdin.buffer
 header = json.loads(source.readline())
 pdf_bytes = source.read(header["length"])
 svg_bytes = source.read()
 sheets = ET.fromstring(svg_bytes).findall("{*}svg")
+if cases := header["pages"][0].get("visibleInk"):
+    with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf:
+        audit_visible(svg_bytes, pdf, cases)
+    print("[]")
+    sys.exit(0)
 if header["pages"][0].get("audit"):
     with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf, \
             fitz.open(stream=pdf_bytes, filetype="pdf") as reference, \

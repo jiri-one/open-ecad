@@ -3990,7 +3990,18 @@
       }
     }
   },
-  "printCovered": "Text {item} is covered by the fill of {other}.",
+  "printLineInGlyph": "A line from {other} crosses into a character in text {item}.",
+  "@printLineInGlyph": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "printCovered": "A fill or image in {other} overlaps a character in text {item}.",
   "@printCovered": {
     "placeholders": {
       "item": {
