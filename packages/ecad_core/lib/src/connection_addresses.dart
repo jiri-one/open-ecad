@@ -57,13 +57,14 @@ final class ConnectionAddresses {
   final _issued = <String, _Address>{};
   final _portOwners = <String, List<_Address>>{};
   final _aliases = <String, List<_AddressHit>>{};
-  final _markerAliases = <String, List<_AddressHit>>{};
+  final _markerAliases = <String, List<(_Address, String)>>{};
   final _short = <_Address, (StructureContext, String)>{};
 
   Iterable<PhysicalPoint> sides(String id) => _sides[id]!.values;
   PhysicalPoint? unassigned(String id) => _unknown[id];
   PhysicalPoint? point(WireEndpoint ref) => _ports[ref];
   String device(String id) => _devices[id]!;
+  String componentName(String id) => _names[id]?.text ?? '';
   String terminal(String id) => _terminals[id]!.text;
   String? endpoint(WireEndpoint ref) => _endpoints[ref]?.text;
   String? continuation(String id) => _links[id]?.text;
@@ -214,7 +215,12 @@ final class ConnectionAddresses {
       return;
     }
     yield* _aliases[_portKey(text)] ?? const [];
-    yield* _markerAliases[_labelKey(text)] ?? const [];
+    for (final (owner, label)
+        in _markerAliases[_labelKey(text)] ?? const <(_Address, String)>[]) {
+      for (final (sheetId, ref) in owner.refs) {
+        yield (owner: owner, text: label, sheetId: sheetId, ref: ref);
+      }
+    }
   }
 
   List<_AddressHit> _lookup(
@@ -295,12 +301,18 @@ final class ConnectionAddresses {
   }
 
   Iterable<void> _build() sync* {
-    final project = _resolver.project;
-    final language = project.documentLanguage;
-    final unknown = Msg.reportUnassignedSide.render(language);
-    final pin = Msg.reportPin.render(language);
     final other = <_Address>[];
-    for (final c in project.components) {
+    final occurrences = <ContactOccurrence>[];
+    yield* _declareComponents();
+    yield* _collectSites(occurrences, other);
+    yield* _bindSites(occurrences);
+    yield* _allocateNames();
+    yield* _allocateContacts(other);
+    yield* _indexSites(occurrences);
+  }
+
+  Iterable<void> _declareComponents() sync* {
+    for (final c in _resolver.project.components) {
       if (c.terminal == null && (c.designation?.isNotEmpty ?? false)) {
         _names[c.id] = _Address(
           c.id,
@@ -320,11 +332,21 @@ final class ConnectionAddresses {
       }
       yield null;
     }
-    final scoped = {
-      for (final link in project.continuationLinks)
-        if (link.scope.isNotEmpty && link.label.trim().isNotEmpty)
-          printedTextKey(link.label),
-    };
+  }
+
+  Iterable<void> _collectSites(
+    List<ContactOccurrence> occurrences,
+    List<_Address> other,
+  ) sync* {
+    final project = _resolver.project;
+    final language = project.documentLanguage;
+    final scoped = <String>{};
+    for (final link in project.continuationLinks) {
+      if (link.scope.isNotEmpty && link.label.trim().isNotEmpty) {
+        scoped.add(printedTextKey(link.label));
+      }
+      yield null;
+    }
     for (final link in project.continuationLinks) {
       if (link.label.trim().isEmpty) continue;
       final scope =
@@ -334,10 +356,13 @@ final class ConnectionAddresses {
       final a = _Address('link:${link.id}', scopedName(link.label, scope));
       other.add(a);
       _links[link.id] = a;
+      for (final key in {_labelKey(link.label), _labelKey(a.natural)}) {
+        (_markerAliases[key] ??= []).add((a, link.label));
+      }
       yield null;
     }
-    final occurrences = <ContactOccurrence>[];
     final sheets = project.pages.toList();
+    yield null;
     yield* sortInSteps(sheets, comparePrintedSheets);
     for (final sheet in sheets) {
       final devices = sheet.devices.toList();
@@ -350,7 +375,7 @@ final class ConnectionAddresses {
       for (final device in devices) {
         final c = _resolver.components[device.componentId];
         if (c == null) continue;
-        for (final port in _resolver.ports(device)) {
+        for (final port in _resolver._resolvedPorts(device)) {
           final id = port.node.terminalId!;
           final t = c.electrical!.terminalById(id)!;
           _declare(c, t, device.kind);
@@ -362,31 +387,25 @@ final class ConnectionAddresses {
             );
           }
           occurrences.add((sheet: sheet, device: device, port: port));
+          yield null;
         }
-        yield null;
       }
       for (final marker in sheet.continuations) {
         final a = _links[marker.linkId];
         if (a == null) continue;
         final ref = ContinuationRef(markerId: marker.id);
         a.refs.add((sheet.id, ref));
-        final label = _resolver.links[marker.linkId]!.label;
-        for (final key in {_labelKey(label), _labelKey(a.natural)}) {
-          (_markerAliases[key] ??= []).add((
-            owner: a,
-            text: label,
-            sheetId: sheet.id,
-            ref: ref,
-          ));
-        }
         _endpoints[ref] = a;
+        yield null;
       }
       if (sheet.corners.isNotEmpty) {
+        yield* AutoConnect.prepare(sheet);
         for (final wire in _resolver.wires(sheet)) {
           for (final ref in [wire.from, wire.to]) {
             if (ref is CornerRef)
               _leads[ref.cornerId] = leads(ref.cornerId) + 1;
           }
+          yield null;
         }
         for (final corner in sheet.corners) {
           final kind =
@@ -406,7 +425,10 @@ final class ConnectionAddresses {
       }
       yield null;
     }
+  }
 
+  Iterable<void> _bindSites(List<ContactOccurrence> occurrences) sync* {
+    final project = _resolver.project;
     for (final occurrence in occurrences) {
       final (:sheet, :device, :port) = occurrence;
       final id = port.node.terminalId!;
@@ -433,7 +455,10 @@ final class ConnectionAddresses {
         point._occurrences.add(occurrence);
       yield null;
     }
+  }
 
+  Iterable<void> _allocateNames() sync* {
+    final project = _resolver.project;
     for (final strip in project.terminalStrips) {
       _strips[strip.id] = _Address(strip.id, strip.reference.full);
       yield null;
@@ -442,7 +467,10 @@ final class ConnectionAddresses {
     final groups = <String, List<_Address>>{};
     for (final c in project.components) {
       final stripId = c.terminal?.stripId;
-      if (stripId == null || !_strips.containsKey(stripId)) continue;
+      if (stripId == null || !_strips.containsKey(stripId)) {
+        yield null;
+        continue;
+      }
       for (final f in c.electrical!.functions) {
         final id = f.terminalIds.single;
         final number = _Address(id, _resolver.terminalKey(c, f.id));
@@ -465,6 +493,14 @@ final class ConnectionAddresses {
       }
     }
     yield* _allocate(_terminals.values, _issued);
+  }
+
+  Iterable<void> _allocateContacts(List<_Address> other) sync* {
+    final project = _resolver.project;
+    final language = project.documentLanguage;
+    final unknown = Msg.reportUnassignedSide.render(language);
+    final pin = Msg.reportPin.render(language);
+    yield null;
     final ports = <_Address>[];
     for (final c in project.components) {
       final model = c.electrical;
@@ -549,6 +585,9 @@ final class ConnectionAddresses {
       }
       yield null;
     }
+  }
+
+  Iterable<void> _indexSites(List<ContactOccurrence> occurrences) sync* {
     for (final occurrence in occurrences) {
       final port = occurrence.port;
       final address = _ports[port.ref]!._assigned;
@@ -579,7 +618,11 @@ final class ConnectionAddresses {
       return true;
     }
 
-    final ordered = requests.toList();
+    final ordered = <_Address>[];
+    for (final item in requests) {
+      ordered.add(item);
+      if (ordered.length % 32 == 0) yield null;
+    }
     yield* sortInSteps(ordered, (a, b) {
       if (a.secondary != b.secondary) return a.secondary ? 1 : -1;
       if ((a.qualifier == null) != (b.qualifier == null)) {

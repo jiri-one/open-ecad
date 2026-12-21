@@ -116,6 +116,24 @@ class ProjectResolver {
   final EcadProject project;
   static final _components = Expando<Map<String, Component>>();
   static final _articles = Expando<Map<String, Article>>();
+  static final _pages = Expando<Map<String, Sheet>>();
+  Iterable<void> prepareSheetIndex() =>
+      _prepareIndex(project.pages, _pages, (s) => s.id);
+
+  static Iterable<void> _prepareIndex<T>(
+    List<T> items,
+    Expando<Map<String, T>> cache,
+    String Function(T) key,
+  ) sync* {
+    if (cache[items] != null) return;
+    final values = <String, T>{};
+    for (final item in items) {
+      values[key(item)] = item;
+      if (values.length % 32 == 0) yield null;
+    }
+    cache[items] ??= UnmodifiableMapView(values);
+  }
+
   late final Map<String, Article> articles =
       _articles[project.articles] ??= Map.unmodifiable({
         for (final a in project.articles) a.id: a,
@@ -127,9 +145,10 @@ class ProjectResolver {
   late final Map<String, MountingLayout> layouts = Map.unmodifiable({
     for (final l in project.mountingLayouts) l.id: l,
   });
-  late final Map<String, Sheet> sheets = Map.unmodifiable({
-    for (final s in project.pages) s.id: s,
-  });
+  late final Map<String, Sheet> sheets =
+      _pages[project.pages] ??= Map.unmodifiable({
+        for (final s in project.pages) s.id: s,
+      });
   late final _strips = {for (final s in project.terminalStrips) s.id: s};
 
   StructureContext contextFor(Component component) =>
@@ -187,7 +206,7 @@ class ProjectResolver {
     if (component.terminal == null) {
       if (!identical(components[component.id], component))
         return sourceDesignation(component);
-      return addresses._names[component.id]?.text ?? '';
+      return addresses.componentName(component.id);
     }
     final model = component.electrical;
     final function =
@@ -269,10 +288,14 @@ class ProjectResolver {
     );
   }
 
-  List<ResolvedPort> ports(Device device) => List.unmodifiable([
-    for (final p in geometryFor(device).ports)
-      if (port(device, p.id) case final resolved?) resolved,
-  ]);
+  Iterable<ResolvedPort> _resolvedPorts(Device device) sync* {
+    for (final p in geometryFor(device).ports) {
+      if (port(device, p.id) case final resolved?) yield resolved;
+    }
+  }
+
+  List<ResolvedPort> ports(Device device) =>
+      List.unmodifiable(_resolvedPorts(device));
 
   List<({ResolvedPort port, String text, PinLabel options})> pinLabels(
     Device device,
@@ -335,7 +358,11 @@ class ProjectResolver {
 
   Iterable<void> _buildAddresses() sync* {
     try {
+      yield* _prepareIndex(project.components, _components, (c) => c.id);
+      yield* prepareSheetIndex();
+      yield* _prepareIndex(project.continuationLinks, _links, (l) => l.id);
       final value = ConnectionAddresses._(this);
+      yield null;
       yield* value._build();
       _addresses[project] = value;
     } finally {
@@ -418,8 +445,14 @@ class ProjectResolver {
   }();
 
   Iterable<void> prepareDrawing() sync* {
-    yield* prepareAddresses();
-    yield* _prepareOccurrences();
+    if (!addressesReady) {
+      yield* prepareAddresses();
+      yield null;
+    }
+    if (_views[project.pages] == null) {
+      yield* _prepareOccurrences();
+      yield null;
+    }
     for (final step in ContinuationIndex.prepare(project)) {
       if (step == null) yield null;
     }

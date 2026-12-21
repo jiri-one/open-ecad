@@ -63,6 +63,7 @@ class ContinuationText {
     yield null;
     final ref =
         fullPageDesignation(sheet) + (zone == null ? '' : ' · ${zone.label}');
+    yield null;
     late final landing =
         _landings.putIfAbsent(sheet, () => _trace(sheet))[target.marker.id];
     late final device =
@@ -76,6 +77,10 @@ class ContinuationText {
         landing == null
             ? ''
             : resolver.addresses.relativePort(landing, source) ?? '';
+    if (format == '{ref}') {
+      yield printedText(ref);
+      return;
+    }
     final text = printedText(
       format.replaceAllMapped(_field, (match) {
         final value = switch (match[2]) {

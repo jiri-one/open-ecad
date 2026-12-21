@@ -221,11 +221,11 @@ EcadProject _supply({bool bridge = false}) {
 
 Future<void> _responsive(String label, Future<void> Function() work) async {
   final clock = Stopwatch()..start();
-  var handled = false;
-  Timer.run(() => handled = true);
+  int? first;
+  Timer.run(() => first = clock.elapsedMicroseconds);
   var last = 0, gap = 0, events = 0;
   void sample() {
-    final now = clock.elapsedMilliseconds;
+    final now = clock.elapsedMicroseconds;
     if (now - last > gap) gap = now - last;
     last = now;
   }
@@ -237,12 +237,12 @@ Future<void> _responsive(String label, Future<void> Function() work) async {
   try {
     await work();
     sample();
-    expect(handled, isTrue, reason: label);
+    expect(first, isNotNull, reason: label);
     if (const bool.fromEnvironment('ECAD_REPORT_TIMINGS')) {
       debugPrint(
-        '$label max gap ${gap}ms, ${clock.elapsedMilliseconds}ms total, $events events',
+        '$label max gap ${gap / 1000}ms, first ${first! / 1000}ms, ${clock.elapsedMilliseconds}ms total, $events events',
       );
-      expect(gap, lessThan(label == 'drawing' ? 100 : 125));
+      expect(gap, lessThan(label == 'drawing' ? 100000 : 125000));
     }
   } finally {
     timer.cancel();
@@ -281,19 +281,23 @@ void main() {
   test(
     'a 300-sheet drawing prepares addresses before its first layout',
     () async {
-      final project = _supply();
+      final book = _supply();
+      final project = book.copyWith(pages: book.pages.take(300).toList());
       for (final p in [project, project.copyWith(revision: 1)]) {
         final resolver = ProjectResolver(p);
         expect(resolver.addressesReady, isFalse);
         final watch = Stopwatch();
-        var checks = 0, longest = 0, registry = 0;
+        final slices = <int>[];
+        var longest = 0, registry = 0, layoutMax = 0;
         void sample() {
           final elapsed = watch.elapsedMicroseconds;
-          if (!resolver.addressesReady && elapsed > registry) {
+          if (resolver.addressesReady) {
+            if (elapsed > layoutMax) layoutMax = elapsed;
+          } else if (elapsed > registry) {
             registry = elapsed;
           }
           if (elapsed > longest) longest = elapsed;
-          checks++;
+          slices.add(elapsed);
         }
 
         await _responsive('drawing', () async {
@@ -317,8 +321,11 @@ void main() {
           expect(layout.ports['view0']!.single.port.address, '-XP1:1');
           expect(prepareDrawing(p, p.pages.first, current: () => true), isNull);
           if (const bool.fromEnvironment('ECAD_REPORT_TIMINGS')) {
+            slices.sort();
+            final slow = slices.where((s) => s > 16000);
+            final p95 = slices[(slices.length * .95).ceil() - 1];
             debugPrint(
-              'Drawing ${p.revision}, registry ${registry / 1000}ms, all batches ${longest / 1000}ms across $checks batches, layout read ${elapsed / 1000}ms',
+              'Drawing ${p.revision}, registry ${registry / 1000}ms, layout ${layoutMax / 1000}ms, all batches ${longest / 1000}ms across ${slices.length} batches, p95 ${p95 / 1000}ms, over 16ms ${slow.length}, layout read ${elapsed / 1000}ms',
             );
             expect(longest, lessThan(100000));
           }

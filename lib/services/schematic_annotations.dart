@@ -164,6 +164,7 @@ class SchematicLayout {
     ProjectResolver resolver,
     Sheet sheet,
   ) sync* {
+    yield* resolver.prepareSheetIndex().map((_) => null);
     final cache =
         identical(resolver.sheets[sheet.id], sheet)
             ? _cache[resolver.project] ??= {}
@@ -177,6 +178,7 @@ class SchematicLayout {
       yield* SymbolCatalog.prepare().map((_) => null);
       yield* resolver.prepareDrawing().map((_) => null);
     }
+    yield null;
     final layout = SchematicLayout._empty();
     yield* layout._build(resolver, sheet).map((_) => null);
     cache?[sheet.id] = layout;
@@ -290,8 +292,11 @@ class SchematicLayout {
     for (final area in bodies.values.expand((areas) => areas)) {
       occupied.insert(area, area);
     }
+    yield null;
     if (!symbolsOnly) {
       final routing = SheetRouting(sheet);
+      yield* AutoConnect.prepare(sheet);
+      yield null;
       for (final wire in resolver.wires(sheet)) {
         late final List<Vec2> path;
         for (final route in routing.routeSteps(wire)) {
@@ -309,6 +314,7 @@ class SchematicLayout {
         preview != null || identical(resolver.sheets[sheet.id], sheet)
             ? schematicContent(resolver.project, preview?.sheet ?? sheet)
             : Rect.largest;
+    yield null;
     final measure = _CaptionMetrics();
     void placeCaption(Device d) {
       final body = bodies[d.id]!.single;

@@ -254,7 +254,7 @@ DocumentPage _documentPage(
 );
 
 const _batchMicros = 5000;
-const _drawingBatchMicros = 3000;
+const _drawingBatchMicros = 1800;
 
 Future<void>? prepareDrawing(
   EcadProject project,
@@ -262,8 +262,8 @@ Future<void>? prepareDrawing(
   required bool Function() current,
   Future<void> Function() yieldControl = nextReportBatch,
 }) {
-  final steps =
-      SchematicLayout.prepare(ProjectResolver(project), sheet).iterator;
+  final resolver = ProjectResolver(project);
+  final steps = SchematicLayout.prepare(resolver, sheet).iterator;
   final batched = _needsBatches(project);
   bool advance() {
     final clock = Stopwatch()..start();
@@ -273,7 +273,11 @@ Future<void>? prepareDrawing(
     return false;
   }
 
-  if (advance()) return null;
+  final cold =
+      batched &&
+      !resolver.addressesReady &&
+      (sheet.devices.isNotEmpty || sheet.continuations.isNotEmpty);
+  if (!cold && advance()) return null;
   Future<void> finish() async {
     do {
       await yieldControl();
