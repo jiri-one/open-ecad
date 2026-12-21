@@ -310,6 +310,7 @@ class SchematicLayout {
         }
       }
       final refs = _references(
+        measure,
         resolver,
         sheet,
         d,
@@ -374,6 +375,7 @@ class SchematicLayout {
 
     void placeImage(Device d) {
       final image = _contactImage(
+        measure,
         resolver,
         sheet,
         d,
@@ -586,7 +588,21 @@ SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
 }
 
 class _CaptionMetrics {
-  final _sizes = <(String, bool), ({Size size, double ascent})>{};
+  final _sizes = <(String, double, bool), ({Size size, double ascent})>{};
+
+  ({Size size, double ascent}) metrics(
+    String text,
+    double size, {
+    bool bold = false,
+  }) => _sizes.putIfAbsent((text, size, bold), () {
+    final painter = reportTextPainter(text, size, bold: bold);
+    final result = (
+      size: painter.size,
+      ascent: painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+    );
+    painter.dispose();
+    return result;
+  });
 
   SchematicTextLine line(
     String text,
@@ -595,20 +611,10 @@ class _CaptionMetrics {
     bool bold = false,
   }) {
     final size = bold ? 12.0 : 9.0;
-    final metrics = _sizes.putIfAbsent((text, bold), () {
-      final painter = reportTextPainter(text, size, bold: bold);
-      final result = (
-        size: painter.size,
-        ascent: painter.computeDistanceToActualBaseline(
-          TextBaseline.alphabetic,
-        ),
-      );
-      painter.dispose();
-      return result;
-    });
+    final values = metrics(text, size, bold: bold);
     return (
       text: text,
-      bounds: Offset(x, baseline - metrics.ascent) & metrics.size,
+      bounds: Offset(x, baseline - values.ascent) & values.size,
       baseline: baseline,
       size: size,
       bold: bold,
@@ -800,6 +806,7 @@ List<DeviceCrossReference> layoutDeviceCrossReferences(
 }
 
 List<DeviceCrossReference> _references(
+  _CaptionMetrics measure,
   ProjectResolver resolver,
   Sheet sheet,
   Device device,
@@ -828,10 +835,9 @@ List<DeviceCrossReference> _references(
             ? translations(language).seePrefix
             : '';
     for (final line in wrapSchematicText('$prefix$text', 42)) {
-      final painter = reportTextPainter(line, 8.5);
-      final rect = Rect.fromLTWH(x, y, painter.width, painter.height);
-      final baseline = y + painter.computeLineMetrics().first.baseline;
-      painter.dispose();
+      final metrics = measure.metrics(line, 8.5);
+      final rect = Offset(x, y) & metrics.size;
+      final baseline = y + metrics.ascent;
       y = rect.bottom + 3;
       result.add(DeviceCrossReference(device.id, target, line, rect, baseline));
     }

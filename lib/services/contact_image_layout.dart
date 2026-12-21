@@ -13,20 +13,13 @@ class ContactImageLayout {
 }
 
 class _ContactText {
-  _ContactText(String text, {this.target}) {
+  _ContactText(_CaptionMetrics measure, String text, {this.target}) {
     for (final line in wrapSchematicText(text, 32)) {
-      final painter = reportTextPainter(line, 8.5);
-      final box = Offset(0, height) & painter.size;
-      lines.add((
-        text: line,
-        bounds: box,
-        baseline:
-            height +
-            painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
-      ));
+      final metrics = measure.metrics(line, 8.5);
+      final box = Offset(0, height) & metrics.size;
+      lines.add((text: line, bounds: box, baseline: height + metrics.ascent));
       width = math.max(width, box.width);
       height = box.bottom + 2;
-      painter.dispose();
     }
   }
 
@@ -36,7 +29,8 @@ class _ContactText {
 }
 
 class _ContactBlock {
-  _ContactBlock(this.resolver, this.sheet);
+  _ContactBlock(this.measure, this.resolver, this.sheet);
+  final _CaptionMetrics measure;
   final Sheet sheet;
 
   final ProjectResolver resolver;
@@ -47,8 +41,12 @@ class _ContactBlock {
   _ContactText reference(ContactRow row) {
     final target = row.target;
     return target == null
-        ? _ContactText(translations(resolver.project.documentLanguage).spare)
+        ? _ContactText(
+          measure,
+          translations(resolver.project.documentLanguage).spare,
+        )
         : _ContactText(
+          measure,
           resolver.referenceText(target, from: sheet),
           target: target,
         );
@@ -78,8 +76,8 @@ class _ContactBlock {
       for (final row in rows)
         (
           row.symbol,
-          _ContactText(row.left),
-          _ContactText(row.right),
+          _ContactText(measure, row.left),
+          _ContactText(measure, row.right),
           reference(row),
         ),
     ];
@@ -160,6 +158,7 @@ class _ContactBlock {
 }
 
 ContactImageLayout? _contactImage(
+  _CaptionMetrics measure,
   ProjectResolver resolver,
   Sheet sheet,
   Device device,
@@ -172,7 +171,7 @@ ContactImageLayout? _contactImage(
 ) {
   final settings = display.image!;
   final rows = display.contacts;
-  final block = _ContactBlock(resolver, sheet);
+  final block = _ContactBlock(measure, resolver, sheet);
   switch (settings.form) {
     case ContactImageForm.mirror:
       block.mirror(rows);

@@ -404,7 +404,10 @@ class ProjectResolver {
     return [for (final device in devices) (sheet: sheet, device: device)];
   }
 
-  late final Map<String, List<DeviceOccurrence>> _occurrences = () {
+  static final _byProject = Expando<Map<String, List<DeviceOccurrence>>>();
+  late final _occurrences = _byProject[project] ??= _indexOccurrences();
+
+  Map<String, List<DeviceOccurrence>> _indexOccurrences() {
     final result = <String, List<DeviceOccurrence>>{};
     for (final sheet in project.pages) {
       final items = _bySheet[sheet] ??= _sortedOccurrences(sheet);
@@ -413,7 +416,7 @@ class ProjectResolver {
       }
     }
     return result;
-  }();
+  }
 
   final _mainOccurrences = <String, DeviceOccurrence>{};
 

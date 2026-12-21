@@ -733,9 +733,10 @@ class _DeviceInspectorState extends State<_DeviceInspector>
   Widget build(BuildContext context) {
     final app = widget.controller, device = widget.device;
     final function = component.electrical!.functionById(device.functionId)!;
-    final contacts = app.resolver.contactRows(device);
-    final main = app.resolver.mainOccurrence(component.id);
-    final automaticImage = app.resolver.automaticImageFor(device);
+    final resolver = app.resolver;
+    final contacts = resolver.contactRows(device);
+    final main = resolver.mainOccurrence(component.id);
+    final automaticImage = resolver.automaticImageFor(device);
     final mountingRow =
         app.bom.components
             .where(
@@ -769,10 +770,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
       padding: const EdgeInsets.all(18),
       children: [
         Text(
-          app.resolver.fullDesignation(
-            component,
-            functionId: device.functionId,
-          ),
+          resolver.fullDesignation(component, functionId: device.functionId),
           style: Theme.of(context).textTheme.titleMedium,
         ),
         Text(function.name),
@@ -781,7 +779,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
         ) when definitionFor(kind).label != function.name)
           Text(l10n.drawnWithSymbol(definitionFor(kind).label)),
         Text(
-          app.resolver.isMainFunction(device)
+          resolver.isMainFunction(device)
               ? l10n.mainFunction
               : l10n.auxiliaryFunction,
           key: const ValueKey('device-function-role'),
@@ -795,7 +793,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
               app.navigateToDevice(main.sheet.id, main.device.id);
             },
             child: Text(
-              l10n.mainOccurrenceAt(occurrenceAddress(app.resolver, main)),
+              l10n.mainOccurrenceAt(occurrenceAddress(resolver, main)),
             ),
           ),
         if (!device.isMainFunction)
@@ -806,7 +804,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
           ),
         Text(
           l10n.onThisSheet(
-            app.resolver.relativeDesignation(
+            resolver.relativeDesignation(
               component,
               app.project.sheetById(widget.sheetId)!.structure,
               functionId: device.functionId,
@@ -856,7 +854,6 @@ class _DeviceInspectorState extends State<_DeviceInspector>
                 if (ModalRoute.of(context) is DialogRoute) {
                   Navigator.pop(context);
                 }
-                final resolver = app.resolver;
                 final strip = component.terminal!.stripId;
                 app.cancelTool();
                 app.select({
@@ -1047,7 +1044,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
               ),
           child: Text(l10n.anotherViewOfThisComponent),
         ),
-        for (final port in app.resolver.ports(device))
+        for (final port in resolver.ports(device))
           ListTile(
             dense: true,
             title: Text('${port.label} · ${port.signal}'),
@@ -1055,7 +1052,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
               port.connectable ? l10n.wiringTerminal : l10n.referenceTerminal,
             ),
           ),
-        for (final occurrence in app.resolver.otherOccurrences(device))
+        for (final occurrence in resolver.otherOccurrences(device))
           TextButton(
             onPressed: () {
               if (ModalRoute.of(context) is DialogRoute) Navigator.pop(context);
@@ -1063,13 +1060,12 @@ class _DeviceInspectorState extends State<_DeviceInspector>
             },
             child: Text(
               l10n.occurrenceDetails(
-                app.resolver.isMainFunction(occurrence.device)
+                resolver.isMainFunction(occurrence.device)
                     ? l10n.main
                     : l10n.auxiliary,
                 [
                   fullPageDesignation(occurrence.sheet),
-                  if (app.resolver.occurrenceZone(occurrence)
-                      case final address?)
+                  if (resolver.occurrenceZone(occurrence) case final address?)
                     address.label,
                 ].join(' · '),
                 occurrence.sheet.name,

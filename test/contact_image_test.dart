@@ -68,6 +68,46 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test(
+    '500 sheets lay out only the visible page after changing references',
+    () {
+      final p = relaySheets(250, 4);
+      final engine = ProjectEngine(p);
+      expect(_layout(p).contactImages, isEmpty);
+      final times = <int>[];
+      for (var run = 0; run < 6; run++) {
+        final clock = Stopwatch()..start();
+        engine.execute(const [
+          SetReferenceSettings(
+            ReferenceSettings(
+              order: ReferenceOrder.number,
+              automaticContactImages: true,
+            ),
+          ),
+        ], expectedRevision: engine.project.revision);
+        final layout = _layout(engine.project);
+        times.add(clock.elapsedMicroseconds);
+        expect(layout.contactImages, hasLength(4));
+        for (final device in p.pages.first.devices) {
+          expect(layout.contactImages[device.id]!.references, hasLength(4));
+          expect(
+            layout.references[device.id]!
+                .where((r) => !r.contactImage)
+                .map((r) => r.target.device.id),
+            ['${device.componentId}_dev_other'],
+          );
+        }
+        engine.undo();
+      }
+      final warm = times.skip(1).toList()..sort();
+      expect(
+        warm[2],
+        lessThan(250000),
+        reason: 'Microseconds for one update and layout: $times',
+      );
+    },
+  );
+
+  test(
     'a clipboard round trip keeps the manual image with the copied contact set',
     () {
       const image = ContactImageSettings(
