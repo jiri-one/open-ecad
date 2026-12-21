@@ -31,6 +31,7 @@ String _label(DeviceProperty? key) => switch (key) {
   DeviceProperty.depth => l10n.depthMm,
   DeviceProperty.sheet => l10n.sheetNumber,
   DeviceProperty.rotation => l10n.rotation,
+  DeviceProperty.wireNumber => l10n.wireNumberSearch,
 };
 
 typedef _SearchRow =
@@ -46,6 +47,7 @@ class _PropertySearchDialog extends StatefulWidget {
 class _PropertySearchDialogState extends State<_PropertySearchDialog> {
   late final resolver = ProjectResolver(widget.guard.project);
   DeviceProperty? key;
+  String? wireSheetId;
   String query = '', replacement = '';
   bool caseSensitive = false, wholeWord = false, replacing = false;
   final skip = <String>{};
@@ -73,6 +75,7 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
     final search = PropertySearch(
       query,
       key: key,
+      wireSheetId: wireSheetId,
       wholeWord: wholeWord,
       caseSensitive: caseSensitive,
       replacement: replacing ? replacement : null,
@@ -149,10 +152,26 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
         onChanged:
             (field) => _change(() {
               key = field;
+              wireSheetId = null;
               replacing = false;
               replacement = '';
             }),
       ),
+      if (key == DeviceProperty.wireNumber)
+        DropdownButtonFormField<String>(
+          isExpanded: true,
+          hint: Text(l10n.exportAll),
+          items: [
+            DropdownMenuItem(child: Text(l10n.exportAll)),
+            for (final sheet in resolver.project.pages)
+              if (WireNumbering(resolver.project).hasNumbersOnSheet(sheet.id))
+                DropdownMenuItem(
+                  value: sheet.id,
+                  child: Text(fullPageDesignation(sheet)),
+                ),
+          ],
+          onChanged: (id) => _change(() => wireSheetId = id),
+        ),
       TextField(
         key: const ValueKey('property-query'),
         autofocus: true,
@@ -217,12 +236,21 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
               : resolver.mainOccurrence(component.id));
       final target = (
         occurrence?.sheet.id ?? property.endpointSheet?.id,
-        occurrence?.device.id ?? property.endpoint?.ownerId ?? component!.id,
+        occurrence?.device.id ??
+            property.wire?.wireId ??
+            property.endpoint?.ownerId ??
+            component!.id,
         unplaced,
       );
       if (!targets.add(target)) continue;
       String title;
-      if (component == null) {
+      if (property.wire case final wire?) {
+        title = [
+          l10n.wireNumberSearch,
+          fullPageDesignation(wire.sheet),
+          wire.wireId,
+        ].join(' · ');
+      } else if (component == null) {
         title = fullPageDesignation(property.endpointSheet!);
       } else {
         final designation =
@@ -263,7 +291,7 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
     final component = property.component;
     if (component == null) {
       final sheet = property.endpointSheet!;
-      final ref = property.endpoint!;
+      final wire = property.wire;
       return ListTile(
         contentPadding: EdgeInsets.zero,
         title: title,
@@ -271,9 +299,15 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
         onTap: () {
           if (!_current()) return;
           Navigator.pop(context);
-          widget.guard.app
-            ..navigateToEndpoint(sheet.id, ref)
-            ..setPanel(SidePanel.properties);
+          final app = widget.guard.app;
+          if (wire == null) {
+            app.navigateToEndpoint(sheet.id, property.endpoint!);
+          } else {
+            app
+              ..setSheet(sheet.id)
+              ..select({wire.wireId});
+          }
+          app.setPanel(SidePanel.properties);
         },
       );
     }

@@ -181,6 +181,20 @@ class _PrintComposer {
         );
       }
     }
+    for (final entry in schematic.wireNumbers.entries) {
+      yield null;
+      final line = entry.value;
+      _row(
+        (entry.key, 'wireNumber'),
+        line.text,
+        line.size,
+        line.bounds.left,
+        line.baseline,
+        data: ' data-wire-number="${_xml(entry.key)}"',
+        fixed: true,
+        fill: _symbol,
+      );
+    }
     drawing._add('</g></g>');
     for (final p in _panels.query(
       _paper
@@ -578,7 +592,7 @@ class _PrintComposer {
         return false;
       },
       path.contains,
-      darkFill: true,
+      tone: PrintTone.dark,
     );
   }
 
@@ -883,7 +897,7 @@ class _PrintComposer {
                 DrawingVisual(body.copyWith(stroke: null)),
                 true,
                 opacity,
-                darkFill: _Palette._tone(fill) < 128,
+                tone: _Palette._background(fill),
               ),
             if (g.stroke != null)
               if (DrawingVisual(body.copyWith(fill: null)).printedStroke()
@@ -933,7 +947,7 @@ class _PrintComposer {
     DrawingVisual visual,
     bool fill,
     double opacity, {
-    bool darkFill = false,
+    PrintTone tone = PrintTone.white,
   }) {
     final g = visual.element;
     final rotated = <double, DrawingVisual>{};
@@ -959,7 +973,7 @@ class _PrintComposer {
       visual.inkBounds,
       hit,
       (p) => visual.hitTest(p, 0),
-      darkFill: darkFill,
+      tone: tone,
       opacity: opacity,
     );
   }
@@ -1046,6 +1060,11 @@ class _Palette {
   static int _tone(String colour) {
     final rgb = int.parse(colour.substring(1), radix: 16);
     return printLuma(rgb >> 16, (rgb >> 8) & 255, rgb & 255);
+  }
+
+  static PrintTone _background(String colour) {
+    final rgb = int.parse(colour.substring(1), radix: 16);
+    return PrintTone.of(rgb >> 16, (rgb >> 8) & 255, rgb & 255);
   }
 
   String ink(String colour) => switch (mode) {

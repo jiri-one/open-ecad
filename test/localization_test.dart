@@ -39,15 +39,19 @@ String _visibleText(WidgetTester tester) => tester
     .map((w) => w.data ?? w.textSpan?.toPlainText() ?? '')
     .join('\n');
 
-Future<String> pdfText(Uint8List bytes, String python) async {
+Future<String> pdfText(Uint8List bytes, String python) async =>
+    (await pdfPageTexts(bytes, python)).join('\n');
+
+Future<List<String>> pdfPageTexts(Uint8List bytes, String python) async {
   final process = await Process.start(python, [
     '-I',
     '-c',
     '''
+import json
 import sys
 import pymupdf
 doc = pymupdf.open(stream=sys.stdin.buffer.read(), filetype="pdf")
-sys.stdout.buffer.write("\\n".join(page.get_text() for page in doc).encode())
+print(json.dumps([page.get_text() for page in doc]))
 ''',
   ]);
   final text = process.stdout.transform(utf8.decoder).join();
@@ -55,7 +59,7 @@ sys.stdout.buffer.write("\\n".join(page.get_text() for page in doc).encode())
   process.stdin.add(bytes);
   await process.stdin.close();
   expect(await process.exitCode, 0, reason: await error);
-  return text;
+  return (jsonDecode(await text) as List).cast<String>();
 }
 
 class _FailingPersistence extends ProjectPersistence {

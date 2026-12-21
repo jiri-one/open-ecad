@@ -16,6 +16,7 @@ import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
 import 'validation.dart';
+import 'wire_numbering.dart';
 
 typedef SchematicCopy =
     ({
@@ -462,6 +463,16 @@ class SchematicSelection {
           devices,
         ),
         name: Msg.clipboard.render(),
+        wireNumbers:
+            project.wireNumbers != null &&
+                    AutoConnect.wires(sheet).any(
+                      (w) =>
+                          ids.contains(w.from.ownerId) &&
+                          ids.contains(w.to.ownerId) &&
+                          WireNumbering(project).bindingFor(w.id) != null,
+                    )
+                ? WireNumberBook.empty()
+                : null,
         blockDefinitions: definitions,
         customSymbols: selectedSymbols(project, devices),
         components: components,
@@ -619,6 +630,7 @@ class SchematicSelection {
       EcadProject.sheetRevision(
         project,
         project.revision,
+        wireNumbers: null,
         pages: [
           for (final page in project.pages)
             if (page.id == incoming.id)
@@ -805,6 +817,7 @@ class SchematicSelection {
     return (
       preview: next.copyWith(
         pages: [moved],
+        wireNumbers: null,
         blockDefinitions: blockTransfer.definitions,
       ),
       destination: next,
@@ -1063,6 +1076,8 @@ class SchematicSelection {
     final properties = fields.resolve(propertyMapping);
     final imported = <String>{};
     final commands = <EcadCommand>[
+      if (data.wireNumbers != null && project.wireNumbers == null)
+        const NumberPastedWires(),
       for (final s in data.customSymbols)
         if (imported.add(s.key) && project.symbolConflict(s) == null)
           InstallSymbol(s, conflict: LibraryConflict.keep),

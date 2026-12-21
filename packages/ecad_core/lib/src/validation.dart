@@ -19,6 +19,7 @@ import 'link_index.dart';
 import 'resolver.dart';
 import 'schematic_delta.dart';
 import 'sheet_routing.dart';
+import 'wire_numbering.dart';
 
 part 'cabinet_checks.dart';
 part 'mechanical_checks.dart';
@@ -132,6 +133,10 @@ final _validEdits = Expando<bool>();
 
 EcadProject historyRevision(EcadProject source, int revision) {
   final copy = EcadProject.sheetRevision(source, revision);
+  ProjectResolver(copy).reuseWiringSites(source);
+  if (source.wireNumbers != null) {
+    WireNumbering(copy).reuseWireProperties(source);
+  }
   if (revision >= 0 &&
       revision <= ProjectLimits.maxRevision &&
       (_validEdits[source] == true || _validated[source] != null)) {
@@ -681,6 +686,14 @@ class _Validation {
       }
     }
     validateBlockWiring(project.pages);
+    if (project.wireNumbers != null &&
+        !diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
+      try {
+        yield* WireNumbering(project).validateSteps();
+      } on EcadException catch (e) {
+        add(e.code, e.text);
+      }
+    }
     for (final report in project.pages.where((s) => s.report != null)) {
       for (final sheet in project.pages) {
         if (sheet.id != report.id && isReportContinuation(report, sheet))

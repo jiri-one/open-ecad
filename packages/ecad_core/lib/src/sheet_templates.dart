@@ -7,6 +7,7 @@ import 'schematic_selection.dart';
 import 'graphics.dart';
 import 'frame_graphics.dart';
 import 'model.dart';
+import 'wire_numbering.dart';
 import 'property_transfer.dart';
 
 abstract final class SheetTemplates {
@@ -89,6 +90,11 @@ abstract final class SheetTemplates {
           sheet.devices,
         ),
         name: name.trim(),
+        wireNumbers:
+            project.wireNumbers != null &&
+                    WireNumbering(project).hasNumbersOnSheet(sheet.id)
+                ? WireNumberBook.empty()
+                : null,
         documentLanguage: project.documentLanguage,
         continuationFormat: project.continuationFormat,
         sheetProfiles: [
@@ -244,6 +250,7 @@ abstract final class SheetTemplates {
     );
     final drawing = copy.preview.pages.single;
     return [
+      ...copy.dependencies.whereType<NumberPastedWires>(),
       ...copy.dependencies.whereType<SetPropertyBook>(),
       ...copy.dependencies.whereType<InstallSymbol>(),
       ...copy.dependencies.whereType<DefineBlock>(),

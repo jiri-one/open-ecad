@@ -29,6 +29,7 @@ String describeBlockEffect(BlockTextEffect effect) {
         PrintedFieldKind.subtitle => l10n.blockDeviceSubtitle,
         PrintedFieldKind.address => l10n.blockDeviceAddress,
         PrintedFieldKind.number => l10n.terminalNumber,
+        PrintedFieldKind.wireNumber => l10n.wireNumberSearch,
         PrintedFieldKind.caption =>
           '${l10n.captionField} ${field.captionNumber}',
         PrintedFieldKind.pin => l10n.symbolPinLabel,

@@ -601,10 +601,14 @@ Systémovou schránku nečte ani nemění. Pro ruční duplikaci platí limit j�
 1000 příkazů na transakci, pro návrh asistenta 100 příkazů.
 
 Při vyjmutí smí editor smazat výběr až po potvrzení zápisu do schránky.
-Před smazáním znovu ověří dokument, revizi, list a výběr. Pouze stejná
-instance dokumentu s přesně stejným obsahem schránky může jednou znovu
-použít původní ID. Při kopii bez hlavního výskytu označuje `auxiliaryOnly`
-pomocný výskyt bez nákupního požadavku. Přiřazením artiklu příznak zanikne.
+Před smazáním znovu ověří dokument, revizi, list a výběr. Původní ID
+může znovu použít stejná instance dokumentu s nezměněným obsahem schránky.
+Při každém vyjmutí celých očíslovaných tras se do `wireNumbers.pendingMoves`
+uloží přesun s ID projektu a otiskem fragmentu včetně jeho jednorázového ID.
+Vložení spotřebuje jen odpovídající přesun i po opětovném otevření souboru.
+Při kopii bez
+hlavního výskytu označuje `auxiliaryOnly` pomocný výskyt bez nákupního
+požadavku. Přiřazením artiklu příznak zanikne.
 `DesignationAllocator` rezervuje volná označení celé dávky před přečíslováním
 kolizí. Všechny kroky vícenásobné kopie projdou jako jedna transakce.
 
@@ -721,8 +725,13 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 - `list_sheets` vrátí pořadí a rozměry listů. `get_sheet` pro `sheetId`
   vypíše přístroje, pokračovací značky, rohy a vodiče včetně automatických.
   `waypoints` jsou uložené body, `route` je trasa z `SheetRouting` v jednotkách listu.
-- `list_ports` lze omezit na `sheetId`. Do `get_net` předejte buď `endpoint`
-  z připojitelného vývodu, nebo `designation`, například `-Q1:2`. Volitelný
+- `list_ports` lze omezit na `sheetId`. Do `get_net` předejte `endpoint`
+  z připojitelného vývodu, `wireNumber` nebo `designation`, například `-Q1:2`.
+  Číslo vodiče lze omezit na list nebo řadu `series` (ID projektu, ID listu,
+  předpona struktury nebo druh potenciálu). Výsledek `wireMatch` obsahuje
+  ID úseku s popiskem a `wireIds` všech místních úseků. Při shodě obecného
+  označení s číslem i adresou vrací `ambiguous_port` s kandidáty obou druhů
+  (`wireCandidates` a `candidates`). Volitelný
   `sheetId` určuje list, ze kterého čtete odkaz. Přednost má místní vývod,
   včetně jeho ID. Pokud na tomto listu není, lze dohledat tištěný odkaz na
   protějším listu pokračování. Zkratka se tiskne jen při jednoznačném
@@ -827,13 +836,52 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   Bere se dřívější z obou konců, u okruhu ze všech ramen. Před prvním
   automatickým číslem se rezervují všechna pevná čísla i čísla do zásoby.
   Změna projektu zneplatní celý náhled, protože po řezu může ID úseku
-  zůstat u jiných konců. Návrh trvá jen po dobu dialogu nebo čtecího dotazu.
+  zůstat u jiných konců. Příkaz `RenumberWires` použije ověřený výsledek
+  pouze pro stejný příkaz a snímek. Po deserializaci návrh znovu spočítá.
+  V `wireNumbers` ukládá společnou řadu, rezervace,
+  viditelnost a vazby vodičů se stálým číselným ID. Každá vazba rozlišuje
+  pevné číslo od přiděleného a zná oba konce, úsek kotvy a místní posuny
+  popisků. Automatické spoje se nadále odvozují z polohy vývodů.
+  Pro řadu podle druhu potenciálu se vyhodnocují i fyzické trasy na
+  listech vyřazených z analýzy. Nová čísla se na nich nevydávají.
+- Při úpravě projektu `followWireNumbers` sleduje úseky a elektrické konce.
+  Při řezu rozhoduje poloha kotvy na původní trase. Nejasný řez, změnu
+  vývodu, sloučení vazeb a zánik čísla potvrzuje uživatel nad návrhem
+  `WireNumberReview`. U všech původních čísel vidí cílové trasy a proveditelné
+  volby. Nezvolená čísla se rezervují, pokud je výslovně neuvolní.
+  Nové vodiče dostávají volná čísla. Shoda obou konců nestačí k převzetí
+  čísla jiné souběžné trasy.
+  Vazby vyřazené z analýzy zůstávají v knize do další změny samotné trasy.
+  Při úpravě vlastností bez změny geometrie zůstává stejná kniha i index
+  popisků. Geometrie se načte z aktuálního listu.
+- Rezervace sdíleného čísla v `pendingReservations` přejde mezi trvalé
+  rezervace po uvolnění poslední vazby. Vyjmutí ukládá vazby v `pendingMove`
+  do dokončení přesunu nebo uvolnění příkazem `EndWireMove`. Schránka
+  nese pouze příznak číslované předlohy a vlastní kresbu bez čísel.
+- Automatická poloha čísla se hledá v ploše výkresu mimo razítko i překážky.
+  Ruční posun se měří od středu nejdelšího úseku místní trasy. Hodnota
+  `null` v příkazu `moveWireNumber` obnoví automatické umístění.
+  Kontrola čitelnosti i export vynechávají netisknutelnou grafiku.
+  Číslo mimo výkres nebo v kolizi se v tisku vynechá celé. Upozornění
+  uvádí list, ID vodiče, číslo a důvod.
+- Čtecí dotazy na úseky a náhled uvádějí u číslovaného vodiče `conductorId`,
+  `storedNumber` a `storedFixed`. Položky `fields` skládají číslo z čítače
+  a volitelně listu, skupiny a sloupce. Řada po listech vyžaduje `sheet`.
+  Řada podle struktury nebo druhu potenciálu vyžaduje `group`. Skupinu
+  tvoří předpona struktury (`S0` pro prázdnou) nebo druh potenciálu
+  (`P` napájení, `PE` ochranný, `U` neurčený, `X` rozpor).
+  `ranges` rezervuje uzavřené intervaly čítače. Tištěný tvar obsadí číslo
+  v celém projektu. Jen na stejné síti lze výslovně sdílet shodné pevné číslo.
   `preview_wire_numbering` filtruje podle kteréhokoli listu z `sheetIds`
   a stránkuje až hotovou řadu. Poloha, rámová adresa a `firstWireId` se
   vztahují k témuž listu `sheetId`. Konce mají vlastní `fromSheetId` a `toSheetId`.
   Začátek i krok jsou v rozmezí 1 až 1 000 000, minimální počet číslic 1 až 12.
   Předpona má nejvýše 32 znaků, pevné a rezervované hodnoty 1 až 64 znaků
-  bez mezer, čárek a řídicích znaků. Každý seznam má nejvýše 1 000 položek.
+  z latinky, číslic 0–9, mezer a oddělovačů `. + - _ / = : ( ) [ ] # @ %`.
+  Uložení sjednotí text na NFC, ořízne okraje a sloučí mezery. Při porovnání
+  se ignoruje velikost písmen i úvodní nuly v každé skupině číslic. Písmena
+  se shodným obrysem v tiskovém písmu sdílejí klíč s registrem adres.
+  Lze zadat nejvýše 1 000 pevných čísel a 1 000 rezervací včetně rozsahů.
 - `buildWiringTable` vytváří řádky pro šest druhů výkazů. Stejné řádky
   používá `buildReport` u listu, příkaz `report` a stránkovaný dotaz
   `list_report_rows`. Obě čtecí rozhraní fungují i bez listu. Ukládá se
@@ -915,7 +963,10 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 Samostatné `validate` revizi nemění. `undo` a `redo` vrátí `history_unavailable`.
 Při odmítnutí má výsledek `valid: false`. Při úspěchu nese `valid: true`,
 původní `revision`, výslednou `newRevision`, dočasná `createdIds` a rozdíl
-objektů `affected` včetně změn vodičů. `ProjectFindings.changesSince` dodá
+objektů `affected` včetně změn vodičů. Pokud změna žádá potvrzení čísel,
+`requiresConfirmation` má hodnotu `true` a `wireNumberReview` uvádí původní
+vazby, cíle a volby. Rozhodnutí přijímá editor proti původnímu snímku.
+`ProjectFindings.changesSince` dodá
 `introduced`, `resolved` a počet `persisting`. Opakování může vytvořit jiná ID,
 proto se výsledek nestránkuje. Limit 256 KiB se počítá pro `structuredContent`
 v UTF-8. Celá odpověď JSON-RPC zahrnuje i kopii v `content[0].text` a má limit

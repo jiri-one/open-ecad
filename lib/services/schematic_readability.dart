@@ -12,6 +12,8 @@ enum ReadabilityKind {
   outside,
   small,
   belowFloor,
+  wireNumber,
+  wireNumberOutside,
   covered,
   clipped,
 }
@@ -22,12 +24,13 @@ class ReadabilityIssue {
     this.item, {
     this.other,
     this.size,
+    this.sheetNumber,
     this.omission,
     this.removed = false,
   });
   final ReadabilityKind kind;
   final String item;
-  final String? other;
+  final String? other, sheetNumber;
   final double? size;
   final CoreText? omission;
   final bool removed;
@@ -37,13 +40,27 @@ class ReadabilityIssue {
           ? DiagnosticSeverity.error
           : DiagnosticSeverity.warning;
 
-  String get message => removed ? l10n.printOmission(_reason) : _reason;
+  bool get isWireNumber =>
+      kind == ReadabilityKind.wireNumber ||
+      kind == ReadabilityKind.wireNumberOutside;
+  String get message =>
+      removed && !isWireNumber ? l10n.printOmission(_reason) : _reason;
   String get _reason => switch (kind) {
     ReadabilityKind.covered => l10n.printCovered(item, other!),
     ReadabilityKind.clipped => l10n.printClipped(item),
     ReadabilityKind.omitted => l10n.sheet(
       other!,
       '$item · ${omission!.render()}',
+    ),
+    ReadabilityKind.wireNumber => l10n.wireNumberNoSpace(
+      sheetNumber!,
+      item,
+      other!,
+    ),
+    ReadabilityKind.wireNumberOutside => l10n.wireNumberOutside(
+      sheetNumber!,
+      item,
+      other!,
     ),
     ReadabilityKind.overlap => l10n.labelOverlap(item, other!),
     ReadabilityKind.near => l10n.labelTooClose(item, other!),
@@ -89,14 +106,22 @@ List<ReadabilityIssue> checkReadability(
   double floor = 5,
 }) =>
     page?.readability ??
-    _readabilitySteps(
-      resolver,
-      sheet,
-      frame,
-      clearance: clearance,
-      minimum: minimum,
-      floor: floor,
-    ).last!;
+    List.unmodifiable([
+      if (resolver.project.wireNumbers?.visible == true &&
+          identical(resolver.sheets[sheet.id], sheet))
+        ...layoutDocument(resolver.project)
+            .firstPageFor(sheet.id)
+            .readability
+            .where((issue) => issue.isWireNumber),
+      ..._readabilitySteps(
+        resolver,
+        sheet,
+        frame,
+        clearance: clearance,
+        minimum: minimum,
+        floor: floor,
+      ).last!,
+    ]);
 
 Iterable<List<ReadabilityIssue>?> _readabilitySteps(
   ProjectResolver resolver,
@@ -157,7 +182,7 @@ Iterable<List<ReadabilityIssue>?> _readabilitySteps(
     ink.insert(_Ink(id, rect, kind, test: path?.intersects), rect);
   }
 
-  final layout = SchematicLayout(resolver, sheet);
+  final layout = SchematicLayout(resolver, sheet, printing: true);
   final guides =
       sheet.mountingView == null
           ? null

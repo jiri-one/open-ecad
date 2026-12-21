@@ -80,7 +80,12 @@ final class PrintedAnnotations {
   final cableLabels = <(String, String), SchematicTextLine>{};
   final omittedCableLabels = <(String, String)>[];
 
+  final wireNumbers = <String, SchematicTextLine>{};
+
   Iterable<Vec2> get positions sync* {
+    for (final label in wireNumbers.values) {
+      yield label.bounds.topLeft;
+    }
     for (final labels in ports.values) {
       for (final label in labels) {
         if (label.text.isNotEmpty) yield label.bounds.topLeft;
@@ -435,7 +440,9 @@ final class PrintedAnnotations {
     final cableMarks =
         !symbolsOnly &&
         sheet.graphics.any((g) => g.cableId != null && sheet.printsGraphic(g));
-    if (cableMarks ||
+    final numbers = !symbolsOnly && printed.wireNumbers.isNotEmpty;
+    if (numbers ||
+        cableMarks ||
         automaticImages.isNotEmpty ||
         symbols.values.any((d) => d.references.isNotEmpty)) {
       for (final drawing in sheet.visibleGraphics(printing: true)) {
@@ -467,18 +474,30 @@ final class PrintedAnnotations {
     }
     terminals.addAll(_layoutTerminals(printed, occupied));
     automaticImages.forEach(placeImage);
+    if (numbers || cableMarks) {
+      final title = printed.geometry.titleBlockRectMm;
+      if (title != null) {
+        final transform = SheetTransform(sheet);
+        final a = transform.fromPaperMm(title.topLeft),
+            b = transform.fromPaperMm(title.bottomRight);
+        final area = LayoutRect.fromLTRB(a.x, a.y, b.x, b.y);
+        occupied.insert(area, area);
+      }
+      for (final item in printed.wireNumbers) {
+        final (:line, :unplaced) = placeWireNumber(
+          item,
+          printed.measurementKey,
+          paper,
+          occupied.query,
+        );
+        if (!unplaced) occupied.insert(line.bounds, line.bounds);
+        wireNumbers[item.id] = line;
+      }
+    }
     for (final entry in contactImages.entries) {
       references[entry.key]!.addAll(entry.value.references);
     }
     if (cableMarks) {
-      if (printed.geometry.titleBlockRectMm case final title?) {
-        final transform = SheetTransform(sheet);
-        final rect = LayoutRect.fromPoints(
-          transform.fromPaperMm(title.topLeft),
-          transform.fromPaperMm(title.bottomRight),
-        );
-        occupied.insert(rect, rect);
-      }
       for (final label in printed.cableTexts) {
         final key = (label.line.id, label.id);
         final size = label.cable ? 11.0 : 9.0;
@@ -544,6 +563,112 @@ final class PrintedAnnotations {
       }
     }
   }
+}
+
+({SchematicTextLine line, bool unplaced}) placeWireNumber(
+  PrintedWireNumber item,
+  Object measurementKey,
+  LayoutRect paper,
+  Iterable<LayoutRect> Function(LayoutRect) query,
+) {
+  final measure = _CaptionMetrics.forKey(measurementKey);
+  final anchor = item.anchor;
+  var unplaced = false;
+  final line = measure.line(item.text, 0, 0, PrintedFieldKind.wireNumber);
+  final center = anchor.point;
+  final gap =
+      anchor.horizontal
+          ? Vec2(0, line.bounds.height / 2 + 4)
+          : Vec2(line.bounds.width / 2 + 4, 0);
+  final preferred = LayoutRect.fromCenter(
+    center: center - gap,
+    width: line.bounds.width,
+    height: line.bounds.height,
+  );
+  final offset = item.offset;
+  final LayoutRect bounds;
+  if (offset == null) {
+    final automatic = _wireText(
+      query,
+      paper,
+      preferred,
+      preferred.shift(gap * 2),
+    );
+    unplaced = automatic == null;
+    bounds = automatic ?? _insidePaper(preferred, paper);
+  } else {
+    bounds = LayoutRect.fromCenter(
+      center: center + offset,
+      width: line.bounds.width,
+      height: line.bounds.height,
+    );
+  }
+  return (
+    unplaced: unplaced,
+    line: measure.line(
+      line.text,
+      bounds.left,
+      bounds.top - line.bounds.top,
+      line.field,
+    ),
+  );
+}
+
+LayoutRect _insidePaper(LayoutRect area, LayoutRect paper) => area.translate(
+  math.max(paper.left - area.left, math.min(0, paper.right - area.right)),
+  math.max(paper.top - area.top, math.min(0, paper.bottom - area.bottom)),
+);
+
+LayoutRect? _wireText(
+  Iterable<LayoutRect> Function(LayoutRect) query,
+  LayoutRect paper,
+  LayoutRect first,
+  LayoutRect other,
+) {
+  if (first.width > paper.width || first.height > paper.height) return null;
+  final start = _insidePaper(first, paper);
+  for (final candidate in [start, _insidePaper(other, paper)]) {
+    if (query(candidate.inflate(1)).isEmpty) return candidate;
+  }
+  // An obstacle may span the full height of a sheet. Try its sides as well.
+  final columns = [start.left];
+  final tried = {start.left};
+  LayoutRect? best;
+  var distance = double.infinity;
+  for (var i = 0; i < columns.length; i++) {
+    final dx = columns[i] - start.left;
+    if (dx * dx >= distance) continue;
+    for (final up in [true, false]) {
+      var cursor = start.translate(dx, 0);
+      while (cursor.top >= paper.top && cursor.bottom <= paper.bottom) {
+        final d = (cursor.topLeft - start.topLeft).lengthSquared;
+        if (d >= distance) break;
+        final hits = query(cursor.inflate(1));
+        if (hits.isEmpty) {
+          best = cursor;
+          distance = d;
+          break;
+        }
+        for (final hit in hits) {
+          for (final x in [hit.left - start.width - 1, hit.right + 1]) {
+            if (x >= paper.left &&
+                x + start.width <= paper.right &&
+                tried.add(x)) {
+              columns.add(x);
+            }
+          }
+        }
+        final dy =
+            up
+                ? hits.map((r) => r.top).reduce(math.min) - cursor.bottom - 1
+                : hits.map((r) => r.bottom).reduce(math.max) - cursor.top + 1;
+        final next = cursor.translate(0, dy);
+        if (next.top == cursor.top) break;
+        cursor = next;
+      }
+    }
+  }
+  return best;
 }
 
 Vec2 _placeText(

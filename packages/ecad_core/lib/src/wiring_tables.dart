@@ -140,6 +140,10 @@ final class _WiringTableBuilder {
           Msg.reportColour,
           Msg.reportWireClass,
           Msg.reportOrigin,
+          if (project.wireNumbers != null) ...[
+            Msg.reportWireNumber,
+            Msg.reportWireNumberKind,
+          ],
         ],
         _wiring(),
       ),
@@ -378,13 +382,26 @@ final class _WiringTableBuilder {
           _property(row.colours),
           _property(row.classes),
           _cell(origin),
+          if (project.wireNumbers != null) ...[
+            row.binding?.number ?? '',
+            if (row.binding case final b?)
+              _text(b.fixed ? Msg.reportNumberFixed : Msg.reportNumberAssigned)
+            else
+              '',
+          ],
         ],
       );
     }
   }
 
-  String _targets(List<WiringEnd> ends) =>
-      ends.map((e) => _address(e.opposite)).join(', ');
+  String _targets(List<WiringEnd> ends) => ends
+      .map(
+        (e) => [
+          _address(e.opposite),
+          if (e.connection.binding case final b?) '(${b.number})',
+        ].join(' '),
+      )
+      .join(', ');
 
   String _side(WiringContact contact) => switch (contact.state) {
     WiringContactState.connected => _targets(contact.ends),
@@ -533,7 +550,8 @@ final class _WiringTableBuilder {
 
   Iterable<ReportRow> _labels() sync* {
     for (final row in reports.markings()) {
-      if (row.text == null || row.text!.isEmpty) continue;
+      final label = row.number ?? row.text;
+      if (label == null || label.isEmpty) continue;
       final type = switch (row.kind) {
         MarkingKind.device => Msg.reportDevice,
         MarkingKind.strip => Msg.reportStrip,
@@ -555,7 +573,7 @@ final class _WiringTableBuilder {
         [part?.component.id],
         [
           _text(type),
-          row.text!,
+          label,
           source,
           if (end != null)
             fullPageDesignation(end.section.sheet)

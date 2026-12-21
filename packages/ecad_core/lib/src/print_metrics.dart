@@ -115,6 +115,26 @@ final class PrintedRun {
   late final _layout = _position();
   double get width => _layout.width;
   LayoutRect get ink => _layout.ink;
+  Iterable<LayoutRect> get glyphBoxes sync* {
+    for (final (:cluster, :x) in clusters) {
+      final box = _bounds(_glyph(cluster.base.runes.first, bold));
+      if (!box.isEmpty) yield _place(box, x);
+      if (cluster.composite) {
+        for (final mark in printMarks(cluster, bold)) {
+          final ink = _bounds(_glyph(mark.code, bold));
+          if (!ink.isEmpty) yield _place(ink.shift(mark.offset), x);
+        }
+      }
+    }
+  }
+
+  LayoutRect _place(LayoutRect box, double x) => LayoutRect.fromLTRB(
+    x + box.left * glyphSize,
+    box.top * glyphSize,
+    x + box.right * glyphSize,
+    box.bottom * glyphSize,
+  );
+
   double get requiredWidth => math.max(width, ink.width);
   List<({PrintCluster cluster, double x})> get clusters => _layout.clusters;
 
@@ -130,12 +150,7 @@ final class PrintedRun {
     LayoutRect? ink;
     void include(LayoutRect box, double x) {
       if (box.isEmpty) return;
-      final actual = LayoutRect.fromLTRB(
-        x + box.left * glyphSize,
-        box.top * glyphSize,
-        x + box.right * glyphSize,
-        box.bottom * glyphSize,
-      );
+      final actual = _place(box, x);
       ink = ink?.expandToInclude(actual) ?? actual;
     }
 

@@ -20,6 +20,7 @@ import '../widgets/interface_settings_dialog.dart';
 import '../widgets/keyboard_shortcuts_dialog.dart';
 import '../widgets/sheet_context_menu.dart';
 import '../widgets/sheet_settings.dart';
+import '../widgets/wire_numbering.dart';
 import '../widgets/templates.dart';
 import '../editor/mounting_canvas.dart';
 import '../widgets/report_view.dart';
@@ -999,6 +1000,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         canvasOwner.isDocumentCurrent(canvasGeneration) &&
         canvasOwner.project.revision == canvasRevision &&
         canvasOwner.activeSheetId == canvasSheetId;
+
+    canvasOwner.reviewNumbers = (review) async {
+      if (!canvasContextCurrent()) return null;
+      final approval = await reviewWireNumbers(context, review);
+      return canvasContextCurrent() ? approval : null;
+    };
 
     void followDevice(String sourceId, DeviceOccurrence target) {
       if (!canvasContextCurrent()) return;
@@ -2138,6 +2145,27 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     ],
   };
 
+  CheckedPopupMenuItem<String> _wireVisibilityItem(WireNumberBook book) {
+    final locked = WireNumbering(app.project).visibilityLocked;
+    return CheckedPopupMenuItem(
+      value: 'wireNumbers',
+      checked: book.visible,
+      enabled: !app.readOnly && !locked,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l10n.wireShowNumbers),
+          if (locked)
+            Text(
+              l10n.wireVisibilityLocked,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _settingsMenu() => SizedBox(
     width: 30,
     height: 30,
@@ -2161,6 +2189,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             showDrawingCursorDialog(context, preferences: drawingCursor);
           case 'grid':
             app.toggleGrid();
+          case 'wireSeries':
+            showWireNumbering(context, app, null);
+          case 'endWireMove':
+            app.executeEdit([const EndWireMove()], () => l10n.wireEndMove);
+          case 'wireNumbers':
+            if (app.project.wireNumbers case final book?) {
+              app.executeEdit([
+                SetWireNumberVisibility(!book.visible),
+              ], () => l10n.wireShowNumbers);
+            }
           default:
             app.setAppearance(EcadAppearance.values.byName(value));
         }
@@ -2181,6 +2219,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               checked: app.showGrid,
               child: Text(l10n.showGrid),
             ),
+            if (!app.readOnly)
+              PopupMenuItem(
+                value: 'wireSeries',
+                child: Text(l10n.wireNumberPreview),
+              ),
+            if (app.project.wireNumbers case final book?)
+              _wireVisibilityItem(book),
+            if (!app.readOnly &&
+                app.project.wireNumbers?.pendingMoves.isNotEmpty == true)
+              PopupMenuItem(
+                value: 'endWireMove',
+                child: Text(l10n.wireEndMove),
+              ),
             const PopupMenuDivider(),
             for (final appearance in EcadAppearance.values)
               CheckedPopupMenuItem(

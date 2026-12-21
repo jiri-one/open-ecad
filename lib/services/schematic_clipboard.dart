@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:ecad_core/ecad_core.dart';
 
 import 'schematic_placement.dart';
@@ -30,6 +31,7 @@ class SchematicFragment extends SchematicSelection {
   final String sessionId, instanceId, sourceSheetId;
   final int generation;
   final bool cut;
+  late final moveId = sha256.convert(utf8.encode(encode())).toString();
   final Set<String> _cableEnclosures, _cableSurfaces;
 
   static Set<String> _cableTargets(EcadProject data) => {
@@ -120,6 +122,7 @@ class SchematicFragment extends SchematicSelection {
         'sheetType': sheet.type.name,
       },
       if (cut) 'cut': true,
+      if (data.wireNumbers != null) 'numbered': true,
       'session': sessionId,
       'generation': generation,
       'anchor': anchor.toJson(),
@@ -201,6 +204,7 @@ class SchematicFragment extends SchematicSelection {
         'lineSourceId',
         'sheetType',
         'cut',
+        'numbered',
         'session',
         'generation',
         'anchor',
@@ -243,6 +247,10 @@ class SchematicFragment extends SchematicSelection {
         EcadProject(
           mountingLayouts: [if (layout != null) layout],
           id: newId('clipboard'),
+          wireNumbers:
+              jsonBool(map, 'numbered', fallback: false)
+                  ? WireNumberBook.empty()
+                  : null,
           propertyBook:
               map.containsKey('propertyBook')
                   ? PropertyBook.fromJson(map['propertyBook'])
@@ -554,7 +562,9 @@ class SchematicFragment extends SchematicSelection {
       project,
       target,
       sameDocument: local && !cut,
-      move: local && move,
+      move:
+          move &&
+          (local || cut && WireNumberTransfer.resume(project, moveId) != null),
       cableTargets: cableTargets,
       propertyMapping: propertyMapping,
     );
