@@ -848,7 +848,11 @@ class _Validation {
         issue('invalid_port', Msg.missingManualPort(portId));
     }
     final labels = d.labels;
+    final image = labels.contactImage;
     if (labels.caption != null && !point(labels.caption!) ||
+        image != null &&
+            (d.symbol is TerminalSymbolSpec ||
+                image.anchor != null && !point(image.anchor!)) ||
         labels.number != null &&
             (d.symbol is! TerminalSymbolSpec || !point(labels.number!)) ||
         labels.pins.entries.any(

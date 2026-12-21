@@ -9,6 +9,7 @@ export 'src/schematic_selection.dart'
 export 'src/catalog.dart';
 export 'src/l10n/messages.dart';
 export 'src/commands.dart';
+export 'src/contact_image.dart';
 export 'src/junctions.dart' show JunctionPlacement;
 export 'src/continuations.dart';
 export 'src/continuation_text.dart';
