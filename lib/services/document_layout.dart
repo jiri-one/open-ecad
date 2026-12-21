@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:isolate';
+
 import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/foundation.dart' show compute, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show compute, kIsWeb, visibleForTesting;
 import 'package:flutter/painting.dart';
 
 import '../editor/drawing_graphics.dart';
@@ -9,6 +12,8 @@ import '../editor/spatial_index.dart';
 import 'export_fonts.dart';
 import 'frame_layout.dart';
 import 'mounting_annotations.dart';
+import 'report_batch_native.dart'
+    if (dart.library.js_interop) 'report_batch_browser.dart';
 import 'report_layout.dart';
 import 'schematic_annotations.dart';
 
@@ -241,36 +246,105 @@ DocumentPage _documentPage(
   inspect: inspect,
 );
 
-Future<T> _inBatches<T extends Object>(Iterable<T?> steps) async {
+const _batchMicros = 5000;
+
+class _TableCancelled implements Exception {
+  const _TableCancelled();
+}
+
+Future<T> _inBatches<T extends Object>(
+  Iterable<T?> steps, {
+  _TableJob? job,
+}) async {
   final slice = Stopwatch()..start();
   for (final result in steps) {
     if (result != null) return result;
-    if (slice.elapsedMicroseconds < 3000) continue;
-    await Future<void>.delayed(Duration.zero);
+    if (slice.elapsedMicroseconds < _batchMicros) continue;
+    await nextReportBatch();
+    if (job?.cancelled ?? false) throw const _TableCancelled();
     slice.reset();
   }
   throw StateError(Msg.invalidReportKind.render());
 }
 
-Map<String, ReportData> _reportData(EcadProject project) => {
-  for (final sheet in project.pages)
-    if (sheet.report != null) sheet.id: buildReport(project, sheet),
-};
+typedef _Tables = Map<String, ReportData>;
 
-final _tables = Expando<Future<Map<String, ReportData>>>();
+_Tables _reportData((EcadProject, SendPort) input) {
+  input.$2.send(Isolate.current);
+  return {
+    for (final sheet in input.$1.pages)
+      if (sheet.report != null) sheet.id: buildReport(input.$1, sheet),
+  };
+}
 
-Future<Map<String, ReportData>> _prepareTables(EcadProject project) =>
-    _tables[project] ??=
-        kIsWeb ? _webTables(project) : compute(_reportData, project);
+final _tables = Expando<_TableJob>();
 
-Future<Map<String, ReportData>> _webTables(EcadProject project) async {
-  final data = <String, ReportData>{};
-  for (final sheet in project.pages) {
-    if (sheet.report != null) {
-      data[sheet.id] = await _inBatches(prepareReport(project, sheet));
+class _TableJob {
+  _TableJob._(this.project);
+
+  static _TableJob acquire(EcadProject project) {
+    final job = _tables[project] ??= _TableJob._(project);
+    job._readers++;
+    return job;
+  }
+
+  final EcadProject project;
+  late final Future<_Tables> result = _run();
+  Isolate? _worker;
+  int _readers = 0;
+  bool _finished = false;
+  bool cancelled = false;
+
+  void release() {
+    if (--_readers > 0 || _finished) return;
+    cancelled = true;
+    _tables[project] = null;
+    _worker?.kill(priority: Isolate.immediate);
+  }
+
+  Future<_Tables> _run() async {
+    try {
+      if (!kIsWeb) return await _nativeTables();
+      final data = <String, ReportData>{};
+      for (final sheet in project.pages) {
+        if (sheet.report == null) continue;
+        data[sheet.id] = await _inBatches(
+          prepareReport(project, sheet),
+          job: this,
+        );
+      }
+      return data;
+    } catch (error) {
+      if (cancelled) throw const _TableCancelled();
+      if (identical(_tables[project], this)) _tables[project] = null;
+      rethrow;
+    } finally {
+      _finished = true;
     }
   }
-  return data;
+
+  Future<_Tables> _nativeTables() async {
+    final port = ReceivePort();
+    port.listen((message) {
+      _worker = message as Isolate;
+      if (cancelled) _worker!.kill(priority: Isolate.immediate);
+    });
+    try {
+      return await compute(_reportData, (project, port.sendPort));
+    } finally {
+      port.close();
+      _worker = null;
+    }
+  }
+}
+
+Future<_Tables> _prepareTables(EcadProject project) async {
+  final job = _TableJob.acquire(project);
+  try {
+    return await job.result;
+  } finally {
+    job.release();
+  }
 }
 
 final _batchReports = Expando<bool>();
@@ -319,10 +393,26 @@ class EditorDocument {
   int _generation = 0;
   DocumentPage? _provisional;
   Future<void>? _pending;
+  _TableJob? _job;
+  @visibleForTesting
+  Future<bool>? get tablePreparation => _job?.result.then(
+    (_) => true,
+    onError: (Object error) {
+      if (error is _TableCancelled) return false;
+      throw error;
+    },
+  );
   Object? _failure;
 
-  void dispose() {
+  void _detach() {
     _generation++;
+    _job?.release();
+    _job = null;
+    _pending = null;
+  }
+
+  void dispose() {
+    _detach();
     _project = null;
     _provisional = null;
   }
@@ -330,7 +420,7 @@ class EditorDocument {
   DocumentLayout? read(EcadProject project, VoidCallback onReady) {
     final changed = !identical(project, _project);
     if (changed) {
-      _generation++;
+      _detach();
       _project = project;
       _provisional = null;
       _failure = null;
@@ -343,9 +433,7 @@ class EditorDocument {
       return layoutDocument(project);
     }
     if (_failure case final failure?) throw failure;
-    if (changed || _pending == null) {
-      _pending = _prepare(project, onReady, _pending);
-    }
+    _pending ??= _prepare(project, onReady);
     return null;
   }
 
@@ -370,29 +458,30 @@ class EditorDocument {
     );
   }
 
-  Future<void> _prepare(
-    EcadProject project,
-    VoidCallback onReady,
-    Future<void>? previous,
-  ) async {
+  Future<void> _prepare(EcadProject project, VoidCallback onReady) async {
     final generation = _generation;
-    await previous;
     // Let the provisional frame reach the screen before loading symbols.
     await Future<void>.delayed(Duration.zero);
     if (generation != _generation) return;
     try {
-      final tables = await _prepareTables(project);
+      final job = _job = _TableJob.acquire(project);
+      final tables = await job.result;
       if (generation != _generation) return;
       final clock = Stopwatch()..start();
       for (final _ in _layoutDocument(project, data: tables)) {
-        if (clock.elapsedMicroseconds < 3000) continue;
-        await Future<void>.delayed(Duration.zero);
+        if (clock.elapsedMicroseconds < _batchMicros) continue;
+        await nextReportBatch();
         if (generation != _generation) return;
         clock.reset();
       }
     } catch (failure) {
       if (generation != _generation) return;
       _failure = failure;
+    } finally {
+      if (generation == _generation) {
+        _job?.release();
+        _job = null;
+      }
     }
     if (generation != _generation) return;
     _pending = null;

@@ -305,14 +305,23 @@ void paintReportPage(
 }
 
 class _Metrics {
-  final _widths = <(String, double, bool), double>{};
+  final _sizes = <(String, double, bool), ({double width, double ascent})>{};
+  ({double width, double ascent}) measure(
+    String text,
+    double size,
+    bool bold,
+  ) => _sizes.putIfAbsent((text, size, bold), () {
+    final p = reportTextPainter(text, size, bold: bold);
+    final result = (
+      width: p.width,
+      ascent: p.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+    );
+    p.dispose();
+    return result;
+  });
+
   double width(String text, double size, bool bold) =>
-      _widths.putIfAbsent((text, size, bold), () {
-        final p = reportTextPainter(text, size, bold: bold);
-        final width = p.width;
-        p.dispose();
-        return width;
-      });
+      measure(text, size, bold).width;
 
   List<String> wrap(String text, double available, double size, bool bold) {
     final lines = <String>[];
@@ -333,7 +342,7 @@ class _Metrics {
       for (var word in paragraph
           .split(RegExp(r'\s+'))
           .where((s) => s.isNotEmpty)) {
-        if (++words % 32 == 0) yield null;
+        if (++words % 8 == 0) yield null;
         final next = line.isEmpty ? word : '$line $word';
         if (width(next, size, bold) <= available) {
           line = next;
@@ -408,21 +417,19 @@ class _ReportBuilder {
     Color color = reportInk,
   }) {
     if (value.isEmpty) return;
-    final p = reportTextPainter(value, fontSize, bold: bold);
-    final ascent = p.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    final size = metrics.measure(value, fontSize, bold);
     page.texts.add(
       ReportText(
         text: value,
         x: x,
-        baseline: top + ascent,
-        width: p.width,
-        ascent: ascent,
+        baseline: top + size.ascent,
+        width: size.width,
+        ascent: size.ascent,
         fontSize: fontSize,
         bold: bold,
         color: color,
       ),
     );
-    p.dispose();
   }
 
   void newPage({bool table = true}) {
@@ -530,6 +537,7 @@ class _ReportBuilder {
       data.spec.title.isEmpty ? sheet.name : data.spec.title,
       bold: true,
     );
+    yield null;
     paragraph(data.spec.note);
     paragraph(summary);
     yield null;
@@ -537,6 +545,7 @@ class _ReportBuilder {
       paragraph(translations(language).purchasePackHint);
     }
     header();
+    yield null;
     if (data.rows.isEmpty) paragraph(translations(language).noItems);
     for (var index = 0; index < data.rows.length; index++) {
       final row = data.rows[index];

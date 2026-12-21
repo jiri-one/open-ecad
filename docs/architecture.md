@@ -618,22 +618,30 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   používá `buildReport` u listu, příkaz `report` a stránkovaný dotaz
   `list_report_rows`. Obě čtecí rozhraní fungují i bez listu. Ukládá se
   jen nastavení výkazu. Řádek nese klíč zdroje, ID komponent a buňky
-  podle pořadí sloupců. Volba `--csv` v CLI zachovává jazyk dokumentace.
+  podle pořadí sloupců. Klíč vodiče vychází z nejmenšího ID jeho úseků,
+  u štítku se připojí ID skutečného konce. Přesun listu do jiného oddílu
+  může změnit pořadí řádků a začátek číslování, klíče zůstanou stejné.
+  Volba `--csv` v CLI zachovává jazyk dokumentace.
   Nadlimitní řádek MCP pokračuje se stejným `offset` a hodnotou
   `nextPartOffset` předanou jako `partOffset`. ID se připojí za sebe,
   každá buňka se složí ze svých textových částí.
 - Výkazy sdílejí identitu fyzických kontaktů. Známé strany svorky určuje
   její funkce i bez značky. U dvojice konektorů se číslo vývodu doplní
-  o stranu podle pořadí kontaktů v katalogu. Můstky a protikusy propojují
+  o stranu podle pořadí kontaktů v katalogu. Blok určuje pouze pin.
+  Pokud je zapojený přes blok, výkaz uvede cíl u pinu a u stran
+  bez přímého zapojení zobrazí „Neurčeno“. Můstky a protikusy propojují
   potenciály, přímá zapojení zůstávají u příslušných kontaktů. Klíč
   potenciálu vychází z nejmenšího ID propojených sítí.
   Průřez, barva a třída se přebírají jen mezi úseky téhož vodiče.
   U každé vlastnosti se zvlášť eviduje shoda, úplnost a zdroje rozporu.
+  Známá místní hodnota má přednost. Odlišný údaj odjinud se vypíše
+  za ní, rozporné úseky jednoho vodiče mají stav „Rozpor“.
 - U velkých projektů vykreslí `EditorDocument` rám ihned. Pořadí a počet
   fyzických stran se doplní až po stránkování. Na desktopu počítá řádky
   pracovní izolát. Na webu probíhá kontrola projektu i sestavení řádků
-  po dávkách. Stránkování mezi dávkami předává řízení a přebírá se
-  pouze výsledek pro aktuální snímek. Export CSV výkazů zapojení sdílí
+  po dávkách i uvnitř jedné rozsáhlé sítě. Při změně snímku se výpočet
+  bez dalších odběratelů zruší. Nový výkaz může začít hned.
+  Export CSV výkazů zapojení sdílí
   data se stránkováním pro tentýž snímek a list. Kódování CSV běží na
   desktopu v izolátu a na webu po dávkách.
 - `list_articles` aplikuje filtry `query`, `manufacturer`, `partNumber`, `unit`,

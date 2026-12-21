@@ -126,6 +126,69 @@ EcadProject _book([int count = 300]) => EcadProject(
   ],
 );
 
+EcadProject _supply() {
+  final parts = [
+    for (var i = 0; i < 2400; i++)
+      createBuiltinComponent(
+        componentId: 'load$i',
+        deviceId: 'view$i',
+        designation: '-XP${i + 1}',
+        kind: DeviceKind.plugM,
+        position: Vec2(495, 100 + (i % 8) * 60.0),
+      ),
+  ];
+  final port = definitionFor(DeviceKind.plugM).ports.single.id;
+  final sheets = <Sheet>[];
+  for (var start = 0; start < parts.length; start += 8) {
+    final devices = parts.getRange(start, start + 8).map((part) => part.device);
+    sheets.add(
+      Sheet(
+        id: 's$start',
+        name: 'Supply',
+        number: 'S${start ~/ 8}',
+        devices: devices.toList(),
+        continuations: [
+          for (final device in devices)
+            ContinuationMarker(
+              id: 'm${device.id}',
+              linkId: 'supply',
+              position: Vec2(100, device.position.y),
+              direction: PortSide.right,
+              glyph:
+                  identical(device, parts.first.device)
+                      ? ContinuationGlyph.potential
+                      : ContinuationGlyph.arrow,
+            ),
+        ],
+        wires: [
+          for (final device in devices)
+            Wire(
+              id: 'w${device.id}',
+              from: ContinuationRef(markerId: 'm${device.id}'),
+              to: TerminalRef(deviceId: device.id, portId: port),
+            ),
+        ],
+      ),
+    );
+  }
+  return EcadProject(
+    id: 'supplyBook',
+    name: 'Supply',
+    components: [for (final part in parts) part.component],
+    continuationLinks: const [ContinuationLink(id: 'supply', label: '24 V')],
+    pages: [
+      ...sheets,
+      Sheet(
+        id: 'report',
+        number: 'R',
+        name: 'Supply',
+        type: SheetType.billOfMaterials,
+        report: const BomTableSpec(kind: BomReportKind.potentials),
+      ),
+    ],
+  );
+}
+
 Future<void> _responsive(String label, Future<void> Function() work) async {
   final clock = Stopwatch()..start();
   var handled = false;
@@ -252,6 +315,78 @@ void main() {
       );
     },
   );
+
+  test(
+    'a 300-sheet potential with 2400 pins yields within its only row',
+    () async {
+      final project = _supply();
+      final editor = EditorDocument();
+      addTearDown(editor.dispose);
+      await _responsive('supply', () async {
+        final ready = Completer<void>();
+        expect(editor.read(project, ready.complete), isNull);
+        await ready.future;
+      });
+      final report =
+          editor.read(project, () => fail('cached'))!.reports['report']!;
+      final row = report.data.rows.single;
+      expect(row.cells.first, '24 V');
+      expect(row.componentIds, hasLength(2400));
+      expect(row.cells[3].split(', '), hasLength(2401));
+      expect(report.pages.length, greaterThan(1));
+    },
+    timeout: const Timeout(Duration(seconds: 120)),
+  );
+
+  test('changing a 300-sheet report cancels a running table job', () async {
+    final old = _book();
+    final updated = old.copyWith(
+      revision: 1,
+      components: [
+        Component(
+          id: 'part',
+          kind: ComponentKind.material,
+          description: 'Field part',
+          quantity: const Quantity.pieces(1),
+        ),
+      ],
+      pages: [
+        ...old.pages.take(300),
+        old.pages.last.copyWith(
+          report: const BomTableSpec(kind: BomReportKind.mountingMaterials),
+        ),
+      ],
+    );
+    final editor = EditorDocument();
+    addTearDown(editor.dispose);
+    expect(editor.read(old, () => fail('stale layout')), isNull);
+    await Future<void>.delayed(Duration(milliseconds: kIsWeb ? 150 : 25));
+    final previous = editor.tablePreparation!;
+    final ready = Completer<void>();
+    await _responsive('revision', () async {
+      expect(editor.read(updated, ready.complete), isNull);
+      expect(await previous, isFalse);
+      await ready.future;
+    });
+    final data =
+        editor.read(updated, () => fail('cached'))!.reports['wiring']!.data;
+    expect(data.sourceRevision, 1);
+    expect(data.rows.single.cells.first, 'Field part');
+  });
+
+  test('disposing the editor preserves a pending CSV reader', () async {
+    final p = _book(36);
+    final editor = EditorDocument();
+    expect(editor.read(p, () => fail('disposed')), isNull);
+    await Future<void>.delayed(Duration.zero);
+    final previous = editor.tablePreparation!;
+    final csv = prepareCsvData(p, p.pages.last);
+    editor.dispose();
+    expect(await previous, isTrue);
+    final result = await csv;
+    expect(result.rows, hasLength(288));
+    expect(await prepareCsvData(p, p.pages.last), same(result));
+  });
 
   testWidgets('back restores the page once the revised report is ready', (
     tester,
