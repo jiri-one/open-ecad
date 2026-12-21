@@ -167,6 +167,27 @@ EcadProject _largeProject() {
         packSize: const Quantity.millimetres(625),
         attachments: ArticleAttachments([document]),
       ),
+      Article(
+        id: 'relay',
+        name: 'Test relay',
+        unit: QuantityUnit.piece,
+        composition: ArticleComposition(
+          functions: [
+            ArticleFunctionTemplate(DeviceKind.coil, ['A1', 'A2']),
+          ],
+          parts: const [
+            ArticlePart(
+              articleId: 'holder',
+              role: ArticlePartRole.requiredAccessory,
+            ),
+          ],
+        ),
+      ),
+      const Article(
+        id: 'holder',
+        name: 'Test holder',
+        unit: QuantityUnit.piece,
+      ),
     ],
     sections: const [SheetSection(id: 'group', name: 'Group', number: '4')],
     sheetProfiles: const [

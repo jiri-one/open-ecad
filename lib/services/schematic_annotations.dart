@@ -5,11 +5,15 @@ import 'dart:math' as math;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
+import 'package:unorm_dart/unorm_dart.dart' show nfc;
 
+import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
 import 'export_fonts.dart';
 import 'report_layout.dart';
 
+part 'contact_image_layout.dart';
 part 'continuation_layout.dart';
 
 class PortAnnotation {
@@ -29,7 +33,7 @@ class PortAnnotation {
   final bool manual;
 }
 
-enum LabelPart { caption, pin, number, name, reference }
+enum LabelPart { caption, pin, number, name, reference, contactImage }
 
 class SchematicLabel {
   const SchematicLabel(this.owner, this.part, this.bounds, {this.portId});
@@ -43,6 +47,7 @@ class SchematicLabel {
     return switch (part) {
       LabelPart.caption => device!.labels.caption != null,
       LabelPart.number => device!.labels.number != null,
+      LabelPart.contactImage => device!.labels.contactImage?.anchor != null,
       LabelPart.pin => device!.labels.pins[portId]?.anchor != null,
       LabelPart.name => sheet.continuationById(owner)!.nameAnchor != null,
       LabelPart.reference =>
@@ -70,8 +75,21 @@ class SchematicLabel {
       );
     }
     final device = sheet.deviceById(owner)!;
-    final anchor = local(device.transform);
     final labels = device.labels;
+    if (part == LabelPart.contactImage) {
+      // The image stays upright even when its device turns.
+      final anchor =
+          center == null ? null : Vec2(center.dx, center.dy) - device.position;
+      return UpdateDevice(
+        sheet.id,
+        device.copyWith(
+          labels: labels.copyWith(
+            contactImage: labels.contactImage!.copyWith(anchor: anchor),
+          ),
+        ),
+      );
+    }
+    final anchor = local(device.transform);
     if (part == LabelPart.pin) {
       return editPin(sheet, (p) => p.copyWith(anchor: anchor));
     }
@@ -153,15 +171,18 @@ class SchematicLayout {
   final routes = <Wire, List<Vec2>>{};
   final ports = <String, List<PortAnnotation>>{};
   final captions = <String, Rect>{};
-  final exportCaptionOrigins = <String, Offset>{};
   final captionAreas = <String, Rect>{};
-  final captionLines = <String, List<(Rect, double)>>{};
+  final captionLines = <String, List<SchematicTextLine>>{};
   final references = <String, List<DeviceCrossReference>>{};
+  final contactImages = <String, ContactImageLayout>{};
   final markerLabels = <String, ContinuationCrossReference>{};
-  final terminals = <String, List<TerminalLabel>>{};
+  final terminals = <String, List<SchematicTextLine>>{};
   final labels = SpatialIndex<SchematicLabel>();
 
   Iterable<SchematicLabel> editableLabels(String id) sync* {
+    if (contactImages[id] case final image?) {
+      yield SchematicLabel(id, LabelPart.contactImage, image.bounds);
+    }
     if (captions[id] case final bounds?) {
       yield SchematicLabel(id, LabelPart.caption, bounds);
     }
@@ -173,7 +194,7 @@ class SchematicLayout {
         portId: l.port.ref.portId,
       );
     }
-    for (final l in terminals[id] ?? const <TerminalLabel>[]) {
+    for (final l in terminals[id] ?? const <SchematicTextLine>[]) {
       yield SchematicLabel(
         id,
         l.bold ? LabelPart.caption : LabelPart.number,
@@ -196,7 +217,8 @@ class SchematicLayout {
       yield port.bounds;
     }
     if (captionAreas[id] case final area?) yield area;
-    for (final label in terminals[id] ?? const <TerminalLabel>[]) {
+    if (contactImages[id] case final image?) yield image.bounds;
+    for (final label in terminals[id] ?? const <SchematicTextLine>[]) {
       yield label.bounds;
     }
   }
@@ -246,43 +268,52 @@ class SchematicLayout {
         preview != null || identical(resolver.sheets[sheet.id], sheet)
             ? schematicContent(resolver.project, preview?.sheet ?? sheet)
             : Rect.largest;
-    final measure = SchematicCaptions();
+    final measure = _CaptionMetrics();
     void placeCaption(Device d) {
       final body = bodies[d.id]!.single;
       final labels = ports[d.id] ?? const <PortAnnotation>[];
       final component = resolver.components[d.componentId];
       final terminal = d.symbol is TerminalSymbolSpec;
-      final refs = _references(resolver, d, labels);
+      final x = captionX(body, labels);
+      final lines = <SchematicTextLine>[];
+      if (!terminal) {
+        final details =
+            component == null
+                ? [
+                  d.kind == null
+                      ? translations(language).genericBlock
+                      : definitionFor(d.kind!).labelFor(language),
+                ]
+                : deviceCaptionDetails(
+                  d,
+                  component,
+                  resolver.articles[component.articleId],
+                  language,
+                );
+        lines.add(
+          measure.line(
+            component == null ? '' : resolver.fullDesignation(component),
+            x,
+            d.position.y - 5,
+            bold: true,
+          ),
+        );
+        for (final (i, text) in details.indexed) {
+          lines.add(measure.line(text, x, d.position.y + 11 + i * 13));
+        }
+      }
+      final refs = _references(resolver, d, x, lines.lastOrNull?.bounds.bottom);
       if (terminal && refs.isEmpty) return;
-      final lines = measure.lines(
-        body,
-        d.kind,
-        component?.description ?? '',
-        component == null ? '' : resolver.fullDesignation(component),
-        labels,
-        language,
+      final caption =
+          terminal
+              ? Rect.zero
+              : lines
+                  .map((l) => l.bounds)
+                  .reduce((a, b) => a.expandToInclude(b));
+      final area = refs.fold<Rect>(
+        terminal ? refs.first.bounds : caption,
+        (rect, reference) => rect.expandToInclude(reference.bounds),
       );
-      final caption = lines.reduce((a, b) => a.expandToInclude(b));
-      final output =
-          !terminal && component != null
-              ? _exportCaptionBounds(resolver, d, body, labels).toList()
-              : const <Rect>[];
-      // Export wraps a different set of lines around the same manual center.
-      final exportShift =
-          d.labels.caption == null || output.isEmpty
-              ? Offset.zero
-              : caption.center -
-                  output.reduce((a, b) => a.expandToInclude(b)).center;
-      final ink = <(Rect, double)>[
-        if (!terminal) ...[
-          (lines.first, 11),
-          (lines.last, 8.5),
-          for (final (i, r) in output.indexed)
-            (r.shift(exportShift), i == 0 ? 12.0 : 9.0),
-        ],
-        for (final r in refs) (r.bounds, 8.5),
-      ];
-      final area = ink.map((l) => l.$1).reduce((a, b) => a.expandToInclude(b));
       final left = labels.fold(
         body.left - 16,
         (x, l) => math.min(x, l.bounds.left - 12),
@@ -303,12 +334,17 @@ class SchematicLayout {
       }
       if (!terminal) {
         captions[d.id] = caption.shift(offset);
-        exportCaptionOrigins[d.id] =
-            Offset(caption.left, d.position.y) + offset + exportShift;
+        captionLines[d.id] = [
+          for (final line in lines)
+            (
+              text: line.text,
+              bounds: line.bounds.shift(offset),
+              baseline: line.baseline + offset.dy,
+              size: line.size,
+              bold: line.bold,
+            ),
+        ];
       }
-      captionLines[d.id] = [
-        for (final (line, size) in ink) (line.shift(offset), size),
-      ];
       captionAreas[d.id] = area.shift(offset);
       references[d.id] = [
         for (final r in refs)
@@ -322,9 +358,30 @@ class SchematicLayout {
       ];
     }
 
+    void placeImage(Device d) {
+      final image = _contactImage(
+        resolver,
+        d,
+        bodies[d.id]!.single,
+        ports[d.id] ?? const [],
+        captionAreas[d.id],
+        paper,
+        occupied,
+      );
+      if (image != null) contactImages[d.id] = image;
+    }
+
     // A later device's fixed text must also constrain earlier automatic labels.
     final pinned = <TerminalRef, PortAnnotation>{};
+    final automaticImages = <Device>[];
     for (final d in devices.values) {
+      if (d.labels.contactImage case final settings?) {
+        if (settings.anchor == null) {
+          automaticImages.add(d);
+        } else {
+          placeImage(d);
+        }
+      }
       if (d.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
         final component = resolver.components[d.componentId];
         if (component == null) continue;
@@ -425,6 +482,19 @@ class SchematicLayout {
       }
     }
     terminals.addAll(_layoutTerminals(resolver, sheet, occupied));
+    if (automaticImages.isNotEmpty) {
+      for (final drawing in sheet.visibleGraphics()) {
+        final visual = DrawingVisual(drawing);
+        for (final area in visual.inkAreas) {
+          occupied.insert(area, area);
+        }
+        visual.dispose();
+      }
+      automaticImages.forEach(placeImage);
+    }
+    for (final entry in contactImages.entries) {
+      references[entry.key]!.addAll(entry.value.references);
+    }
     for (final id in [...devices.keys, ...markers.keys]) {
       for (final label in editableLabels(id)) {
         labels.insert(label, label.bounds);
@@ -508,95 +578,48 @@ SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
   return sheet == null ? null : SchematicLayout(resolver, sheet);
 }
 
-class SchematicCaptions {
-  final _sizes = <(String, bool), Size>{};
+class _CaptionMetrics {
+  final _sizes = <(String, bool), ({Size size, double ascent})>{};
 
-  Size _measure(String text, bool bold) => _sizes.putIfAbsent((text, bold), () {
-    final painter = reportTextPainter(text, bold ? 11 : 8.5, bold: bold);
-    final size = painter.size;
-    painter.dispose();
-    return size;
-  });
-
-  static Offset origin(Rect body, [List<PortAnnotation> ports = const []]) =>
-      Offset(captionX(body, ports), body.center.dy - 17);
-  static const detailOffset = Offset(0, 18);
-
-  static String subtitle(
-    DeviceKind? kind,
-    String description, [
-    String? language,
-  ]) {
-    if (description.isNotEmpty) return description;
-    final locale = language ?? Languages.current;
-    return kind == null
-        ? translations(locale).genericBlock
-        : definitionFor(kind).labelFor(locale);
-  }
-
-  List<Rect> lines(
-    Rect body,
-    DeviceKind? kind,
-    String description,
-    String label, [
-    List<PortAnnotation> ports = const [],
-    String? language,
-  ]) {
-    final start = origin(body, ports);
-    final name = _measure(label, true);
-    final detail = _measure(subtitle(kind, description, language), false);
-    return [start & name, (start + detailOffset) & detail];
-  }
-
-  Rect bounds(
-    Rect body,
-    DeviceKind? kind,
-    String description,
-    String label, [
-    List<PortAnnotation> ports = const [],
-    String? language,
-  ]) => lines(
-    body,
-    kind,
-    description,
-    label,
-    ports,
-    language,
-  ).reduce((a, b) => a.expandToInclude(b));
-
-  Rect forDevice(
-    Rect body,
-    Device device,
-    ProjectResolver? resolver,
-    List<PortAnnotation> ports,
-  ) {
-    if (resolver != null) {
-      final placed = _deviceLayout(resolver, device)?.captions[device.id];
-      if (placed != null) return placed;
-    }
-    final component = resolver?.components[device.componentId];
-    return bounds(
-      body,
-      device.kind,
-      component?.description ?? '',
-      component == null ? '' : resolver!.fullDesignation(component),
-      ports,
-      resolver?.project.documentLanguage,
+  SchematicTextLine line(
+    String text,
+    double x,
+    double baseline, {
+    bool bold = false,
+  }) {
+    final size = bold ? 12.0 : 9.0;
+    final metrics = _sizes.putIfAbsent((text, bold), () {
+      final painter = reportTextPainter(text, size, bold: bold);
+      final result = (
+        size: painter.size,
+        ascent: painter.computeDistanceToActualBaseline(
+          TextBaseline.alphabetic,
+        ),
+      );
+      painter.dispose();
+      return result;
+    });
+    return (
+      text: text,
+      bounds: Offset(x, baseline - metrics.ascent) & metrics.size,
+      baseline: baseline,
+      size: size,
+      bold: bold,
     );
   }
 }
 
-typedef TerminalLabel =
+typedef SchematicTextLine =
     ({String text, Rect bounds, double baseline, double size, bool bold});
 
-Map<String, List<TerminalLabel>> layoutTerminalLabels(
+Map<String, List<SchematicTextLine>> layoutTerminalLabels(
   ProjectResolver resolver,
   Sheet sheet,
 ) {
   return SchematicLayout(resolver, sheet).terminals;
 }
 
-Map<String, List<TerminalLabel>> _layoutTerminals(
+Map<String, List<SchematicTextLine>> _layoutTerminals(
   ProjectResolver resolver,
   Sheet sheet,
   SpatialIndex<Rect> occupied,
@@ -613,7 +636,7 @@ Map<String, List<TerminalLabel>> _layoutTerminals(
     }
   }
   if (rows.isEmpty) return const {};
-  final result = <String, List<TerminalLabel>>{};
+  final result = <String, List<SchematicTextLine>>{};
   for (final entry in rows.entries) {
     final vertical = entry.key.$1;
     double along(Device d) => vertical ? d.position.y : d.position.x;
@@ -660,7 +683,7 @@ Map<String, List<TerminalLabel>> _layoutTerminals(
   return result;
 }
 
-TerminalLabel _placeTerminalLabel(
+SchematicTextLine _placeTerminalLabel(
   SpatialIndex<Rect> occupied,
   Vec2 center,
   String text, {
@@ -712,7 +735,7 @@ double captionX(Rect body, List<PortAnnotation> ports) => ports.fold<double>(
   (x, p) => p.manual ? x : math.max(x, p.bounds.right + 12),
 );
 
-List<String> exportCaptionLines(
+List<String> deviceCaptionDetails(
   Device device,
   Component component,
   Article? article,
@@ -730,66 +753,16 @@ List<String> exportCaptionLines(
   ];
 }
 
-Rect _textBounds(
-  String text,
-  double x,
-  double y,
-  double size, {
-  bool bold = false,
-  bool baseline = false,
-}) {
-  final painter = reportTextPainter(text, size, bold: bold);
-  final top =
-      baseline
-          ? y - painter.computeDistanceToActualBaseline(TextBaseline.alphabetic)
-          : y;
-  final bounds = Rect.fromLTWH(x, top, painter.width, painter.height);
-  painter.dispose();
-  return bounds;
-}
-
-Iterable<Rect> _exportCaptionBounds(
-  ProjectResolver resolver,
-  Device device,
-  Rect body,
-  List<PortAnnotation> ports,
-) sync* {
-  final component = resolver.components[device.componentId]!;
-  final designation = resolver.fullDesignation(component);
-  final x = captionX(body, ports);
-  yield _textBounds(
-    designation,
-    x,
-    device.position.y - 5,
-    12,
-    bold: true,
-    baseline: true,
-  );
-  final lines = exportCaptionLines(
-    device,
-    component,
-    resolver.articles[component.articleId],
-    resolver.project.documentLanguage,
-  );
-  for (final (i, line) in lines.indexed) {
-    yield _textBounds(
-      line,
-      x,
-      device.position.y + 11 + i * 13,
-      9,
-      baseline: true,
-    );
-  }
-}
-
 class DeviceCrossReference {
   const DeviceCrossReference(
     this.sourceId,
     this.target,
     this.text,
     this.bounds,
-    this.baseline,
-  );
+    this.baseline, {
+    this.contactImage = false,
+  });
+  final bool contactImage;
   final String sourceId;
   final DeviceOccurrence target;
   final String text;
@@ -822,7 +795,8 @@ List<DeviceCrossReference> layoutDeviceCrossReferences(
 List<DeviceCrossReference> _references(
   ProjectResolver resolver,
   Device device,
-  List<PortAnnotation> ports,
+  double captionLeft,
+  double? captionBottom,
 ) {
   final targets = resolver.otherOccurrences(device);
   if (targets.isEmpty) return const [];
@@ -835,24 +809,8 @@ List<DeviceCrossReference> _references(
             mirrored: device.mirrored,
           ).labelLayout()
           : null;
-  final x =
-      terminal?.designationOrigin.x ?? captionX(symbolBounds(device), ports);
-  final component = resolver.components[device.componentId]!;
-  var y =
-      terminal == null
-          ? device.position.y +
-              2 +
-              13 *
-                  math.max(
-                    1,
-                    exportCaptionLines(
-                      device,
-                      component,
-                      resolver.articles[component.articleId],
-                      resolver.project.documentLanguage,
-                    ).length,
-                  )
-          : terminal.numberOrigin.y + 14;
+  final x = terminal?.designationOrigin.x ?? captionLeft;
+  var y = terminal == null ? captionBottom! + 3 : terminal.numberOrigin.y + 14;
   final language = resolver.project.documentLanguage;
   final result = <DeviceCrossReference>[];
   for (final target in targets) {
@@ -982,24 +940,30 @@ List<PortAnnotation> _placePorts(
 String schematicKindName(DeviceKind kind) => definitionFor(kind).label;
 
 List<String> wrapSchematicText(String text, int width) {
+  if (width < 1) throw RangeError.range(width, 1, null, 'width');
   if (text.isEmpty) return const [];
   final lines = <String>[];
   var line = '';
-  for (final word in text.split(RegExp(r'\s+'))) {
-    if (line.length + word.length + 1 > width && line.isNotEmpty) {
+  var used = 0;
+  for (final word in nfc(text).split(RegExp(r'\s+'))) {
+    if (word.isEmpty) continue;
+    final length = word.characters.length;
+    if (used > 0 && used + length + 1 > width) {
       lines.add(line);
       line = '';
+      used = 0;
     }
-    if (word.length > width) {
-      if (line.isNotEmpty) {
-        lines.add(line);
-        line = '';
+    if (length > width) {
+      final chars = word.characters.toList();
+      var start = 0;
+      while (length - start > width) {
+        lines.add(chars.getRange(start, start + width).join());
+        start += width;
       }
-      for (var start = 0; start < word.length; start += width) {
-        final end = math.min(start + width, word.length);
-        lines.add(word.substring(start, end));
-      }
+      line = chars.skip(start).join();
+      used = length - start;
     } else {
+      used += length + (used == 0 ? 0 : 1);
       line = line.isEmpty ? word : '$line $word';
     }
   }

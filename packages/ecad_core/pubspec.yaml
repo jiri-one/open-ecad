@@ -5,6 +5,7 @@ publish_to: none
 environment:
   sdk: '>=3.7.0 <4.0.0'
 dependencies:
+  characters: ^1.4.1
   crypto: ^3.0.7
   image: ^4.5.4
   intl: ^0.20.3

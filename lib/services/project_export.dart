@@ -429,8 +429,6 @@ class _PageRenderer {
     Device device,
     SchematicLayout layout,
   ) {
-    final component = resolver.components[device.componentId]!;
-    final article = resolver.articles[component.articleId];
     final buffer =
         StringBuffer()..writeln(
           '<g data-device="${_xml(device.id)}" transform="translate(${_n(device.position.x)} ${_n(device.position.y)})" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" stroke-linecap="round" stroke-linejoin="round" fill="none">',
@@ -469,9 +467,6 @@ class _PageRenderer {
     }
     buffer.writeln('</g>');
     final labels = layout.ports[device.id]!;
-    final caption = layout.exportCaptionOrigins[device.id]!;
-    final labelX = caption.dx;
-    final labelY = caption.dy;
     for (final p
         in resolver.ports(device).map((port) => port.geometry.point).toSet()) {
       buffer.writeln(
@@ -487,18 +482,9 @@ class _PageRenderer {
         );
       }
     }
-    buffer.writeln(
-      '<text x="${_n(labelX)}" y="${_n(labelY - 5)}" font-size="12" font-weight="600">${_xml(resolver.fullDesignation(component))}</text>',
-    );
-    final lines = exportCaptionLines(
-      device,
-      component,
-      article,
-      resolver.project.documentLanguage,
-    );
-    for (var i = 0; i < lines.length; i++) {
+    for (final line in layout.captionLines[device.id]!) {
       buffer.writeln(
-        '<text x="${_n(labelX)}" y="${_n(labelY + 11 + i * 13)}" font-size="9" fill="$_muted">${_xml(lines[i])}</text>',
+        '<text x="${_n(line.bounds.left)}" y="${_n(line.baseline)}" font-size="${_n(line.size)}"${line.bold ? ' font-weight="600"' : ' fill="$_muted"'}>${_xml(line.text)}</text>',
       );
     }
     buffer.write(_deviceReferencesSvg(layout, device));
@@ -507,6 +493,18 @@ class _PageRenderer {
 
   String _deviceReferencesSvg(SchematicLayout layout, Device device) {
     final buffer = StringBuffer();
+    if (layout.contactImages[device.id] case final image?) {
+      buffer.writeln(
+        '<g data-contact-image="${_xml(device.id)}" transform="translate(${_n(image.bounds.left)} ${_n(image.bounds.top)})" fill="none" stroke="$_symbol" stroke-linecap="round" stroke-linejoin="round" stroke-width="${_width(SymbolDefinition.strokeWidth)}">',
+      );
+      buffer.writeln(_graphicsSvg(image.graphics, _symbol));
+      buffer.writeln('</g>');
+      for (final label in image.labels) {
+        buffer.writeln(
+          '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="8.5" fill="$_symbol">${_xml(label.text)}</text>',
+        );
+      }
+    }
     for (final reference
         in layout.references[device.id] ?? const <DeviceCrossReference>[]) {
       links?.addText(

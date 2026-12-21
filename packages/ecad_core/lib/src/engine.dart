@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'commands.dart';
+import 'contact_image.dart';
 import 'corner_wiring.dart';
 import 'junctions.dart';
 import 'autoconnect.dart';
@@ -118,12 +119,28 @@ class ProjectEngine {
     if (_project.pages.any((page) => page.locked)) {
       final pages = {for (final page in candidate.pages) page.id: page};
       final layouts = candidate.mountingLayouts.toSet();
-      final changedLayouts = {
-        for (final layout in _project.mountingLayouts)
-          if (!layouts.contains(layout)) layout.id,
+      final lockedLayouts = {
+        for (final page in _project.pages)
+          if (page.locked && page.mountingView != null)
+            page.mountingView!.layoutId,
       };
       late final before = ProjectResolver(_project);
       late final after = ProjectResolver(candidate);
+      bool outlineChanged(MountingPlacement placement) {
+        final old = before.components[placement.componentId];
+        final next = after.components[placement.componentId];
+        if (old == null || next == null) return true;
+        final a = before.dimensionsFor(old), b = after.dimensionsFor(next);
+        return a.width != b.width || a.height != b.height;
+      }
+
+      final changedLayouts = {
+        for (final layout in _project.mountingLayouts)
+          if (lockedLayouts.contains(layout.id) &&
+              (!layouts.contains(layout) ||
+                  !local && layout.placements.any(outlineChanged)))
+            layout.id,
+      };
       bool deviceTextChanged(Device device) {
         final id = device.componentId;
         final old = before.components[id], next = after.components[id];
@@ -157,7 +174,12 @@ class ProjectEngine {
         if (!page.locked) continue;
         if (identical(page, pages[page.id]) &&
             !changedLayouts.contains(page.mountingView?.layoutId) &&
-            (local || !page.devices.any(deviceTextChanged)))
+            (local || !page.devices.any(deviceTextChanged)) &&
+            page.devices.every(
+              (d) =>
+                  d.labels.contactImage == null ||
+                  before.sameContactImage(d, after),
+            ))
           continue;
         if (commands case [
           SetSheetLocked(:final sheetId),
@@ -275,7 +297,9 @@ class _Draft {
   final bool batch;
   String? _name;
   String? _description;
-  late final _articles = _Items(_project.articles, (v) => v.id);
+  _Items<Article>? _changedArticles;
+  _Items<Article> get _articles =>
+      _changedArticles ??= _Items(_project.articles, (v) => v.id);
   late final _components = _Items(_project.components, (v) => v.id);
   late final _links = _Items(_project.continuationLinks, (v) => v.id);
   late final _strips = _Items(_project.terminalStrips, (v) => v.id);
@@ -320,7 +344,7 @@ class _Draft {
       continuationFormat: _continuationFormat,
       documentFields: _documentFields,
       description: _description,
-      articles: _articles.toList(),
+      articles: _changedArticles?.toList(),
       components: _components.toList(),
       continuationLinks: _links.toList(),
       terminalStrips: _strips.toList(),
@@ -384,6 +408,10 @@ class _Draft {
         _replace(_strips, command.strip, command.strip.id);
       case AddArticle():
         _add(_articles, command.article, command.article.id);
+      case AddArticles():
+        for (final article in command.articles) {
+          _add(_articles, article, article.id);
+        }
       case UpdateArticle():
         final previous = _articles.last(command.article.id);
         if (previous != null &&

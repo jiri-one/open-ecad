@@ -18,12 +18,69 @@ import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:pdf/pdf.dart';
 
+import '../packages/ecad_core/test/contact_image_fixture.dart';
 import 'function_reference_fixture.dart';
+import 'localization_test.dart' show pdfText;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   final exporter = ProjectExportService();
+
+  test(
+    'each row and both changeover columns link to the exact PDF occurrence',
+    () async {
+      for (final form in ContactImageForm.values) {
+        final project = contactProject(
+          image: ContactImageSettings(
+            form: form,
+            place: ContactImagePlace.bottom,
+          ),
+        );
+        final sheet = project.pages.first;
+        final layout = SchematicLayout(ProjectResolver(project), sheet);
+        final image = layout.contactImages['dev_coil']!;
+        final pdf = _PdfNavigation(await exporter.pdf(project));
+        final bytes = await exporter.pdf(
+          project,
+          options: const ExportOptions(sheetIds: {'control'}),
+        );
+        final partial = _PdfNavigation(bytes);
+        if (Platform.environment['ECAD_PDF_PYTHON'] case final python?) {
+          final text = await pdfText(bytes, python);
+          expect(text.contains('Spare'), form == ContactImageForm.mirror);
+          expect(text.contains('1 3 5'), form == ContactImageForm.mirror);
+        }
+        final region = _paperRect(sheet, image.bounds);
+        final links = pdf.links.where(
+          (l) => l.page == 0 && region.contains(l.rect.center),
+        );
+        expect(
+          links.map((l) => l.target),
+          unorderedEquals([
+            'dev_power',
+            'dev_open',
+            'dev_closed',
+            'dev_change',
+            if (form == ContactImageForm.cross) 'dev_change',
+          ]),
+        );
+        expect(partial.links.where((l) => region.overlaps(l.rect)), isEmpty);
+        for (final row in image.references) {
+          final center = _paperRect(sheet, row.bounds).center;
+          final hit = links.singleWhere((link) => link.rect.contains(center));
+          expect(hit.target, row.target.device.id);
+          _expectDestination(
+            pdf,
+            hit.target,
+            1,
+            row.target.sheet,
+            row.target.device.position,
+          );
+        }
+      }
+    },
+  );
 
   test('automatic reference rows at sheet edges stay on the PDF', () async {
     final seed = relayViews();

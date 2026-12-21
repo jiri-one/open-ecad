@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
-// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
 import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
@@ -198,7 +198,62 @@ EcadProject _blocked({bool pinned = true}) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('manual captions share a center on canvas, in SVG and in PDF', () async {
+  test('caption wrapping keeps complete graphemes at the boundary', () {
+    final prefix = 'x' * 41;
+    for (final grapheme in ['😀', 'b\u0301']) {
+      expect(wrapSchematicText('$prefix${grapheme}y', 42), [
+        '$prefix$grapheme',
+        'y',
+      ]);
+    }
+    final composed = '${'č' * 40} A';
+    expect(wrapSchematicText(composed, 42), [composed]);
+    expect(wrapSchematicText('${'c\u030c' * 40} A', 42), [composed]);
+    expect(wrapSchematicText('${'😀' * 40} A', 42), ['${'😀' * 40} A']);
+    expect(wrapSchematicText('abcdefg h', 4), ['abcd', 'efg', 'h']);
+    expect(wrapSchematicText('abcdef h', 4), ['abcd', 'ef h']);
+  });
+
+  test(
+    'a moved caption follows article edits and returns to automatic layout',
+    () async {
+      await ExportFonts.load();
+      final engine = ProjectEngine(DemoProject.create(language: 'en'));
+      const id = 'dev_coil';
+      SchematicLayout layout() => SchematicLayout(
+        ProjectResolver(engine.project),
+        engine.project.pages.first,
+      );
+      void move(Offset? center) {
+        final label = layout()
+            .editableLabels(id)
+            .singleWhere((l) => l.part == LabelPart.caption);
+        engine.execute([label.move(engine.project.pages.first, center)]);
+      }
+
+      final original = layout().captionLines[id]!;
+      final article = engine.project.articles.first;
+      expect(original.map((line) => line.text), ['-K1', article.specification]);
+      const anchor = Offset(600, 350);
+      move(anchor);
+      expect(layout().captions[id]!.center, anchor);
+      engine.execute([
+        UpdateArticle(article.copyWith(specification: 'A new value')),
+      ]);
+      final changed = layout();
+      expect(changed.captionLines[id]!.last.text, 'A new value');
+      expect(changed.captions[id]!.center, anchor);
+      expect(
+        changed.references[id]!.first.bounds.top,
+        greaterThan(changed.captions[id]!.bottom),
+      );
+      engine.execute([UpdateArticle(article)]);
+      move(null);
+      expect(layout().captionLines[id], original);
+    },
+  );
+
+  test('canvas, SVG and PDF use every line of the same manual caption', () async {
     await ExportFonts.load();
     final export = ProjectExportService();
     for (final description in [
@@ -237,8 +292,11 @@ void main() {
       expect(center, const Offset(640, 330));
       final lines = [
         '-K1',
-        ...exportCaptionLines(d, seed.component, null, 'en'),
+        seed.component.electrical!.functionById(d.functionId)!.nameFor('en'),
+        ...wrapSchematicText(description, 42),
       ];
+      final placed = layout.captionLines[d.id]!;
+      expect(placed.map((line) => line.text), lines);
       final svg = export.svg(project);
       final pdf = _pdfPage(await export.pdf(project));
       final texts =
@@ -256,6 +314,9 @@ void main() {
         for (final (i, line) in lines.indexed) {
           final match = entries[start + i];
           if (match.groupCount == 4) expect(match[4], line);
+          expect(double.parse(match[1]!), closeTo(placed[i].bounds.left, .001));
+          expect(double.parse(match[2]!), closeTo(placed[i].baseline, .001));
+          expect(double.parse(match[3]!), placed[i].size);
           final painter = reportTextPainter(
             line,
             double.parse(match[3]!),

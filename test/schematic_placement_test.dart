@@ -281,27 +281,31 @@ void main() {
     expect((number.center.dy - 250).abs(), lessThan(20));
   });
 
-  test('the extra description line in PDF and SVG also reserves space', () {
-    final app = _editor();
-    app.placeDevice(DeviceKind.breaker, const Vec2(300, 200));
-    extendDescription(app);
-    final original = app.project;
-    const position = Vec2(360, 230);
-    final body = placementBounds(DeviceKind.terminal, position);
-    final device = app.sheet.devices.single;
-    final caption = SchematicCaptions().forDevice(
-      symbolBounds(device),
-      device,
-      app.resolver,
-      layoutPortAnnotations(app.resolver, device),
-    );
-    expect(caption.overlaps(body), isFalse);
-    final occupancy = SchematicOccupancy(app.sheet, app.resolver);
-    expect(occupancy.blocksInsertion(body), isTrue);
-    app.placeTerminal(position);
-    expect(app.project, same(original));
-    expect(app.status, occupiedMessage);
-  });
+  test(
+    'the wrapped description reserves the same space on screen and in print',
+    () {
+      final app = _editor();
+      app.placeDevice(DeviceKind.breaker, const Vec2(300, 200));
+      extendDescription(app);
+      final original = app.project;
+      const position = Vec2(360, 230);
+      final body = placementBounds(DeviceKind.terminal, position);
+      final device = app.sheet.devices.single;
+      final layout = SchematicLayout(app.resolver, app.sheet);
+      expect(layout.captions[device.id]!.overlaps(body), isTrue);
+      expect(
+        layout.captionLines[device.id]!
+            .skip(2)
+            .any((line) => line.bounds.overlaps(body)),
+        isTrue,
+      );
+      final occupancy = SchematicOccupancy(app.sheet, app.resolver);
+      expect(occupancy.blocksInsertion(body), isTrue);
+      app.placeTerminal(position);
+      expect(app.project, same(original));
+      expect(app.status, occupiedMessage);
+    },
+  );
 
   test('occupied clicks do not consume numbers, strips or undo steps', () {
     final app = _editor();

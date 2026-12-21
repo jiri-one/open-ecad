@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 import 'model.dart';
+export 'article_composition.dart';
 
 const unchanged = Object();
 
@@ -312,6 +313,7 @@ class Article {
     this.sourceUrl,
     this.packSize,
     this.attachments = const ArticleAttachments.empty(),
+    this.composition = const ArticleComposition.empty(),
   });
   final String id;
   final String name;
@@ -324,6 +326,7 @@ class Article {
   final String? sourceUrl;
   final Quantity? packSize;
   final ArticleAttachments attachments;
+  final ArticleComposition composition;
 
   bool get missingManufacturer => (manufacturer ?? '').trim().isEmpty;
   bool get missingPartNumber => (partNumber ?? '').trim().isEmpty;
@@ -351,6 +354,7 @@ class Article {
     Object? sourceUrl = unchanged,
     Object? packSize = unchanged,
     ArticleAttachments? attachments,
+    ArticleComposition? composition,
   }) => Article(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -374,6 +378,7 @@ class Article {
     packSize:
         identical(packSize, unchanged) ? this.packSize : packSize as Quantity?,
     attachments: attachments ?? this.attachments,
+    composition: composition ?? this.composition,
   );
   Map<String, Object?> toJson({JsonRecords records = encodeRecords}) => {
     'id': id,
@@ -386,6 +391,7 @@ class Article {
     'note': note,
     if (sourceUrl != null) 'sourceUrl': sourceUrl,
     if (packSize != null) 'packSize': packSize!.toJson(),
+    if (!composition.isEmpty) 'composition': composition.toJson(),
     if (attachments.files.isNotEmpty)
       'attachments': records(attachments.files, (file) => file.toJson()),
   };
@@ -405,6 +411,7 @@ class Article {
         'sourceUrl',
         'packSize',
         'attachments',
+        'composition',
       },
     );
     return Article(
@@ -431,6 +438,10 @@ class Article {
               : jsonString(map, 'sourceUrl', max: 2048),
       packSize:
           map['packSize'] == null ? null : Quantity.fromJson(map['packSize']),
+      composition:
+          map.containsKey('composition')
+              ? ArticleComposition.fromJson(map['composition'])
+              : const ArticleComposition.empty(),
       attachments:
           map.containsKey('attachments')
               ? ArticleAttachments(
@@ -545,8 +556,9 @@ class ComponentFunction {
   final String id;
   final String? _name;
   final String? _symbolName;
-  SymbolFunction? get functionKind =>
-      _symbolName == null ? null : DeviceKind.fromName(_symbolName)?.function;
+  DeviceKind? get symbolKind =>
+      _symbolName == null ? null : DeviceKind.fromName(_symbolName);
+  SymbolFunction? get functionKind => symbolKind?.function;
   String? get missingSymbol =>
       _symbolName != null && _symbolName != 'portBlock' && functionKind == null
           ? _symbolName
@@ -836,7 +848,12 @@ class Component {
           map['designation'] == null
               ? null
               : jsonString(map, 'designation', max: 64),
-      description: jsonString(map, 'description', max: 8192, fallback: ''),
+      description: jsonString(
+        map,
+        'description',
+        max: ProjectLimits.maxComponentDescription,
+        fallback: '',
+      ),
       articleId:
           map['articleId'] == null
               ? null
@@ -845,7 +862,12 @@ class Component {
       quantity: Quantity.fromJson(map['quantity']),
       usage: jsonEnum(map, 'usage', ComponentUsage.values),
       procurement: Procurement.fromJson(map['procurement']),
-      location: jsonString(map, 'location', max: 200, fallback: ''),
+      location: jsonString(
+        map,
+        'location',
+        max: ProjectLimits.maxComponentLocation,
+        fallback: '',
+      ),
       electrical:
           map['electrical'] == null
               ? null
@@ -1690,14 +1712,67 @@ class PinLabel {
   }
 }
 
+enum ContactImageForm { mirror, cross }
+
+enum ContactImagePlace { symbol, bottom }
+
+class ContactImageSettings {
+  const ContactImageSettings({
+    this.form = ContactImageForm.mirror,
+    this.place = ContactImagePlace.symbol,
+    this.anchor,
+  });
+
+  final ContactImageForm form;
+  final ContactImagePlace place;
+  final Vec2? anchor;
+
+  ContactImageSettings copyWith({
+    ContactImageForm? form,
+    ContactImagePlace? place,
+    Object? anchor = unchanged,
+  }) => ContactImageSettings(
+    form: form ?? this.form,
+    place: place ?? this.place,
+    anchor: identical(anchor, unchanged) ? this.anchor : anchor as Vec2?,
+  );
+
+  Map<String, Object?> toJson() => {
+    if (form != ContactImageForm.mirror) 'form': form.name,
+    if (place != ContactImagePlace.symbol) 'place': place.name,
+    if (anchor != null) 'anchor': anchor!.toJson(),
+  };
+
+  factory ContactImageSettings.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaLabels,
+      allowed: const {'form', 'place', 'anchor'},
+    );
+    return ContactImageSettings(
+      form:
+          map.containsKey('form')
+              ? jsonEnum(map, 'form', ContactImageForm.values)
+              : ContactImageForm.mirror,
+      place:
+          map.containsKey('place')
+              ? jsonEnum(map, 'place', ContactImagePlace.values)
+              : ContactImagePlace.symbol,
+      anchor: map.containsKey('anchor') ? Vec2.fromJson(map['anchor']) : null,
+    );
+  }
+}
+
 class DeviceLabels {
   const DeviceLabels.automatic()
     : caption = null,
       number = null,
+      contactImage = null,
       pins = const {};
   DeviceLabels({
     this.caption,
     this.number,
+    this.contactImage,
     Map<String, PinLabel> pins = const {},
   }) : pins = Map.unmodifiable({
          for (final e in pins.entries)
@@ -1705,22 +1780,30 @@ class DeviceLabels {
        });
   final Vec2? caption;
   final Vec2? number;
+  final ContactImageSettings? contactImage;
   final Map<String, PinLabel> pins;
-  bool get automatic => caption == null && number == null && pins.isEmpty;
+  bool get automatic =>
+      caption == null && number == null && contactImage == null && pins.isEmpty;
 
   DeviceLabels copyWith({
     Object? caption = unchanged,
     Object? number = unchanged,
+    Object? contactImage = unchanged,
     Map<String, PinLabel>? pins,
   }) => DeviceLabels(
     caption: identical(caption, unchanged) ? this.caption : caption as Vec2?,
     number: identical(number, unchanged) ? this.number : number as Vec2?,
+    contactImage:
+        identical(contactImage, unchanged)
+            ? this.contactImage
+            : contactImage as ContactImageSettings?,
     pins: pins ?? this.pins,
   );
 
   Map<String, Object?> toJson() => {
     if (caption != null) 'caption': caption!.toJson(),
     if (number != null) 'number': number!.toJson(),
+    if (contactImage != null) 'contactImage': contactImage!.toJson(),
     if (pins.isNotEmpty)
       'pins': pins.map((key, label) => MapEntry(key, label.toJson())),
   };
@@ -1728,7 +1811,7 @@ class DeviceLabels {
     final map = jsonObject(
       value,
       Msg.schemaLabels,
-      allowed: const {'caption', 'number', 'pins'},
+      allowed: const {'caption', 'number', 'pins', 'contactImage'},
     );
     final pins = jsonObject(map['pins'] ?? const {}, Msg.schemaLabels);
     if (pins.length > 256) {
@@ -1737,6 +1820,10 @@ class DeviceLabels {
     return DeviceLabels(
       caption: map['caption'] == null ? null : Vec2.fromJson(map['caption']),
       number: map['number'] == null ? null : Vec2.fromJson(map['number']),
+      contactImage:
+          map.containsKey('contactImage')
+              ? ContactImageSettings.fromJson(map['contactImage'])
+              : null,
       pins: pins.map((key, value) => MapEntry(key, PinLabel.fromJson(value))),
     );
   }
