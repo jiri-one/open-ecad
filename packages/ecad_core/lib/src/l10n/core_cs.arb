@@ -58,6 +58,7 @@
   "lineConnectorRemoved": "Odebraná spojnice · {first} – {second}",
   "lineConflict": "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Přepojení na {newFirst} – {newSecond} vyřešte ručně.",
   "lineRetained": "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Zkontrolujte její konce ručně.",
+  "lineSeparateNets": "Spojnice {first} – {second} v přehledu propojuje svorky, které jsou ve zdroji oddělené.",
   "lineConnectorChanged": "Změněná spojnice · {first} – {second} → {newFirst} – {newSecond}",
   "linePathChanged": "Změněná trasa spojnice · {first} – {second}",
   "lineNeedsSymbol": "Přidaná spojnice · {first} – {second} · Nejprve vložte nebo opravte značku.",

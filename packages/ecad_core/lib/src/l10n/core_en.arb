@@ -267,6 +267,17 @@
       }
     }
   },
+  "lineSeparateNets": "The line {first} – {second} in the overview connects terminals that are separate in the source.",
+  "@lineSeparateNets": {
+    "placeholders": {
+      "first": {
+        "type": "Object"
+      },
+      "second": {
+        "type": "Object"
+      }
+    }
+  },
   "lineConnectorChanged": "Changed line · {first} – {second} → {newFirst} – {newSecond}",
   "@lineConnectorChanged": {
     "placeholders": {

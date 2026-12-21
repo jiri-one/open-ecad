@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:collection';
+
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'commands.dart';
@@ -297,6 +299,14 @@ class _Circuit {
   final issues = <LineViewIssue>[];
   final issuesBySheet = <String, List<LineViewIssue>>{};
 
+  int _comparePorts(ResolvedPort x, ResolvedPort y) {
+    final left = x.ref, right = y.ref;
+    final sheet = owners[left.deviceId]!.compareTo(owners[right.deviceId]!);
+    if (sheet != 0) return sheet;
+    final device = left.deviceId.compareTo(right.deviceId);
+    return device != 0 ? device : left.portId.compareTo(right.portId);
+  }
+
   Iterable<void> build(
     ProjectResolver resolver,
     Iterable<Sheet> sheets,
@@ -351,28 +361,21 @@ class _Circuit {
       (groups[drawing.root(entry.key)] ??= []).add(entry.value);
       yield null;
     }
+    final mismatches = SplayTreeMap<ResolvedPort, (LineViewIssue, Set<String>)>(
+      _comparePorts,
+    );
     for (final group in groups.values) {
       yield null;
       final a = group.first;
       if (group.any((b) => b.length != a.length)) {
-        int compare(ResolvedPort x, ResolvedPort y) {
-          final left = x.ref, right = y.ref;
-          final sheet = owners[left.deviceId]!.compareTo(
-            owners[right.deviceId]!,
-          );
-          if (sheet != 0) return sheet;
-          final device = left.deviceId.compareTo(right.deviceId);
-          return device != 0 ? device : left.portId.compareTo(right.portId);
-        }
-
         // Sorting the ports themselves would change the phase order.
         final ends = [
           for (final ports in group)
             (
-              port: ports.reduce((x, y) => compare(x, y) <= 0 ? x : y),
+              port: ports.reduce((x, y) => _comparePorts(x, y) <= 0 ? x : y),
               count: ports.length,
             ),
-        ]..sort((x, y) => compare(x.port, y.port));
+        ]..sort((x, y) => _comparePorts(x.port, y.port));
         final first = ends.first;
         final other = ends.firstWhere((b) => b.count != first.count);
         final issue = LineViewIssue._(
@@ -386,11 +389,10 @@ class _Circuit {
           owners[first.port.ref.deviceId]!,
           first.port.ref.deviceId,
         );
-        issues.add(issue);
-        for (final id
-            in group.map((p) => owners[p.first.ref.deviceId]!).toSet()) {
-          (issuesBySheet[id] ??= []).add(issue);
-        }
+        mismatches[first.port] = (
+          issue,
+          {for (final p in group) owners[p.first.ref.deviceId]!},
+        );
         continue;
       }
       for (final b in group.skip(1)) {
@@ -401,6 +403,13 @@ class _Circuit {
           conductors.add((from: start, to: b[i]));
         }
       }
+    }
+    for (final (issue, sheetIds) in mismatches.values) {
+      issues.add(issue);
+      for (final id in sheetIds) {
+        (issuesBySheet[id] ??= []).add(issue);
+      }
+      yield null;
     }
   }
 }

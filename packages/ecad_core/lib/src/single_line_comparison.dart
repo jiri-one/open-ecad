@@ -75,12 +75,13 @@ final class LineComparison {
     }
     final trial = ProjectEngine(project, prepareIndex: false)
       ..execute(commands, expectedRevision: project.revision);
+    final replaced = {for (final line in _command.before) line.id};
     yield SingleLinePreview._(
       project,
       trial.project.sheetById(sheet.id)!,
       commands,
       trial.project,
-      issues,
+      List.unmodifiable(issues.where((i) => !replaced.contains(i.graphicId))),
       refreshed: count,
     );
   }
@@ -248,14 +249,34 @@ Iterable<LineComparison?> _compareSheet(
     }
   }
 
+  final groups = <TerminalRef, List<ResolvedPort>>{};
+  List<ResolvedPort> poles(TerminalRef end) => groups.putIfAbsent(end, () {
+    final d = devices[end.deviceId];
+    if (d == null) return const [];
+    final id = d.pinLabelId(end.portId);
+    return [
+      for (final p in resolver.ports(d))
+        if (d.pinLabelId(p.ref.portId) == id) p,
+    ];
+  });
+
   Object pin(TerminalRef end) {
     final d = devices[end.deviceId];
     if (d == null) return Msg.lineDeletedSymbol(end.deviceId);
-    final labels = [
-      for (final p in resolver.ports(d))
-        if (d.pinLabelId(p.ref.portId) == end.portId) p.label,
-    ];
+    final labels = poles(end).map((p) => p.label);
     return '${name(d)}:${labels.isEmpty ? end.portId : labels.join('/')}';
+  }
+
+  bool crossesNets(LineEnds line) {
+    final a = poles(line.from), b = poles(line.to);
+    if (a.isEmpty || b.isEmpty) return false;
+    if (a.length != b.length) return true;
+    for (final (i, start) in a.indexed) {
+      if (circuit.nets.root(start.node) != circuit.nets.root(b[i].node)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   void connector(
@@ -267,14 +288,19 @@ Iterable<LineComparison?> _compareSheet(
     final before = old?.lineEnds;
     final after =
         next == null ? null : LineEnds(origins[next.from]!, origins[next.to]!);
+    final conflict = code == 'connector_conflict';
+    final local = conflict || after == null;
     final target =
-        after?.from ??
-        (devices.containsKey(before!.from.deviceId) ? before.from : before.to);
-    (code == 'connector_conflict' ? issues : changes).add(
+        local
+            ? (devices.containsKey(before!.from.deviceId)
+                ? before.from
+                : before.to)
+            : after.from;
+    (conflict ? issues : changes).add(
       LineViewIssue._(
         code,
         text,
-        after == null ? sheet.id : source.id,
+        local ? sheet.id : source.id,
         target.deviceId,
         graphicId: old?.id,
         before: before,
@@ -373,25 +399,34 @@ Iterable<LineComparison?> _compareSheet(
     }
     pairs.add(ends);
   }
-  for (final g in blocked.values) {
-    yield null;
-    if (reported.contains(g.id)) continue;
-    final old = g.lineEnds!;
-    connector(
-      'connector_conflict',
-      Msg.lineRetained(pin(old.from), pin(old.to)),
-      g,
-      null,
-    );
-  }
+  final retained = {for (final g in blocked.values) g.id};
   final remaining = <String, DrawingElement>{};
   final exact = <(TerminalRef, TerminalRef), DrawingElement>{};
   for (final g in sheet.graphics) {
-    if (g.lineEnds case final e? when !protected(e.from) && !protected(e.to)) {
-      remaining[g.id] = g;
-      exact.putIfAbsent((e.from, e.to), () => g);
-    }
     yield null;
+    final e = g.lineEnds;
+    if (e == null) continue;
+    // Every path between separate source nets crosses at least one such edge.
+    if (!reported.contains(g.id)) {
+      if (crossesNets(e)) {
+        connector(
+          'connector_conflict',
+          Msg.lineSeparateNets(pin(e.from), pin(e.to)),
+          g,
+          null,
+        );
+      } else if (retained.contains(g.id)) {
+        connector(
+          'connector_conflict',
+          Msg.lineRetained(pin(e.from), pin(e.to)),
+          g,
+          null,
+        );
+      }
+    }
+    if (protected(e.from) || protected(e.to)) continue;
+    remaining[g.id] = g;
+    exact.putIfAbsent((e.from, e.to), () => g);
   }
   final matches = <LineEnds, DrawingElement>{};
   final unmatched = <TerminalRef, int>{};

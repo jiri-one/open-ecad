@@ -116,6 +116,8 @@ abstract final class Msg {
   });
   static CoreText lineRetained(Object first, Object second) =>
       CoreText._('lineRetained', {'first': first, 'second': second});
+  static CoreText lineSeparateNets(Object first, Object second) =>
+      CoreText._('lineSeparateNets', {'first': first, 'second': second});
   static CoreText lineConnectorChanged(
     Object first,
     Object second,
@@ -1468,6 +1470,8 @@ const _messages = {
         "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Přepojení na {newFirst} – {newSecond} vyřešte ručně.",
     'lineRetained':
         "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Zkontrolujte její konce ručně.",
+    'lineSeparateNets':
+        "Spojnice {first} – {second} v přehledu propojuje svorky, které jsou ve zdroji oddělené.",
     'lineConnectorChanged':
         "Změněná spojnice · {first} – {second} → {newFirst} – {newSecond}",
     'linePathChanged': "Změněná trasa spojnice · {first} – {second}",
@@ -2434,6 +2438,8 @@ const _messages = {
         "The original line {first} – {second} has an ambiguous mapping. Check it before reconnecting {newFirst} – {newSecond} manually.",
     'lineRetained':
         "The original line {first} – {second} was kept because the mapping is ambiguous. Check its endpoints manually.",
+    'lineSeparateNets':
+        "The line {first} – {second} in the overview connects terminals that are separate in the source.",
     'lineConnectorChanged':
         "Changed line · {first} – {second} → {newFirst} – {newSecond}",
     'linePathChanged': "Changed route · {first} – {second}",

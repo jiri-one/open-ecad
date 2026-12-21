@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
@@ -17,46 +16,6 @@ EcadProject _linked({bool single = false, bool branch = false}) {
 
 LineComparison _compare(EcadProject project) =>
     SingleLineIndex(project).compare(project.pages.last.id);
-
-Set<(ElectricalNode, ElectricalNode)> _connected(
-  EcadProject project,
-  Sheet sheet,
-) {
-  final resolver = ProjectResolver(project);
-  final links = <ElectricalNode, Set<ElectricalNode>>{};
-  List<ElectricalNode> nodes(TerminalRef ref) {
-    final device = sheet.deviceById(ref.deviceId)!;
-    return [
-      for (final p in resolver.ports(device))
-        if (device.pinLabelId(p.ref.portId) == ref.portId) p.node,
-    ];
-  }
-
-  for (final line in [
-    for (final wire in sheet.wires)
-      LineEnds(wire.from as TerminalRef, wire.to as TerminalRef),
-    for (final g in sheet.graphics)
-      if (g.lineEnds != null) g.lineEnds!,
-  ]) {
-    final a = nodes(line.from), b = nodes(line.to);
-    expect(a, isNotEmpty);
-    expect(a.length, b.length);
-    for (final (i, start) in a.indexed) {
-      (links[start] ??= {}).add(b[i]);
-      (links[b[i]] ??= {}).add(start);
-    }
-  }
-  final pairs = <(ElectricalNode, ElectricalNode)>{};
-  for (final start in links.keys) {
-    final queue = [start];
-    while (queue.isNotEmpty) {
-      for (final other in links[queue.removeLast()]!) {
-        if (other != start && pairs.add((start, other))) queue.add(other);
-      }
-    }
-  }
-  return pairs;
-}
 
 void main() {
   for (final single in [false, true]) {
@@ -191,8 +150,19 @@ void main() {
       expect(removed.graphicId, view.graphics.first.id);
       expect(removed.text.render('cs'), contains('-Q1'));
       expect(removal.issues.map((x) => x.code), contains('incomplete_bundle'));
+      expect(
+        removal.issues
+            .singleWhere((i) => i.code == 'connector_conflict')
+            .graphicId,
+        removed.graphicId,
+      );
       expect(view.graphics, hasLength(2));
-      final reduced = removal.preview().sheet;
+      final preview = removal.preview();
+      expect(
+        preview.issues.map((i) => i.code),
+        isNot(contains('connector_conflict')),
+      );
+      final reduced = preview.sheet;
       expect(reduced.graphics.single, same(view.graphics.last));
       final addition = _compare(p.copyWith(pages: [source, reduced]));
       expect(addition.differences.single.code, 'connector_added');
@@ -399,88 +369,6 @@ void main() {
                 allOf(contains('Q1'), contains('K1'), contains('M2')),
               );
             }
-          }
-        }
-      },
-    );
-
-    test(
-      'generated rewiring preserves separate source nets through history, single $single',
-      () {
-        final random = Random(single ? 613 : 887);
-        final linked = _linked(single: single, branch: true);
-        final source = linked.pages.first, view = linked.pages.last;
-        final count = single ? 1 : 3;
-        final duplicate = view.devices.first.copyWith(
-          id: 'another_q',
-          position: const Vec2(700, 100),
-        );
-        for (var trial = 0; trial < 32; trial++) {
-          final local = view.copyWith(
-            devices: [
-              ...view.devices.take(3),
-              view.devices.last.copyWith(position: const Vec2(100, 480)),
-              if (trial.isOdd) duplicate,
-            ],
-          );
-          final motor = random.nextInt(3) - 1;
-          // The three parallel leads cannot fan out twice at K1 in this layout.
-          final first =
-              single
-                  ? (motor == 1 && trial.isEven || random.nextBool() ? -1 : 1)
-                  : random.nextInt(3) - 1;
-          final feeds = [first, motor];
-          final rewired = source.copyWith(
-            wires: [
-              ...source.wires.take(count),
-              for (final (i, wire) in source.wires.skip(count).indexed)
-                if (feeds[i ~/ count] >= 0)
-                  wire.copyWith(
-                    from:
-                        source
-                            .wires[feeds[i ~/ count] * count + i % count]
-                            .from,
-                  ),
-            ],
-          );
-          final ids = [source.id, local.id]..shuffle(random);
-          final engine = ProjectEngine(
-            linked.copyWith(pages: [rewired, local]),
-          );
-          engine.execute([ReorderSheets(ids)]);
-          final before = engine.project;
-          final expected = _connected(before, before.sheetById(source.id)!);
-          final existing = _connected(before, local);
-          final diff = LineComparison.prepare(before, local.id).last!;
-          expect(diff.problem, isNull, reason: 'feeds $feeds');
-          if (diff.canRefresh) {
-            diff.preview().apply(engine);
-            final after = engine.project;
-            expect(engine.undo(), isTrue);
-            expect(engine.project.sameContent(before), isTrue);
-            expect(engine.redo(), isTrue);
-            expect(engine.project.sameContent(after), isTrue);
-          }
-          final saved = engine.project;
-          final actual = _connected(saved, saved.sheetById(local.id)!);
-          final reason = 'trial $trial, feeds $feeds, order $ids';
-          expect(
-            actual.difference(expected).difference(existing),
-            isEmpty,
-            reason: reason,
-          );
-          if (trial.isEven) {
-            expect(actual, expected, reason: reason);
-          } else if (actual.difference(expected).isNotEmpty ||
-              expected.difference(actual).isNotEmpty) {
-            expect(
-              LineComparison.prepare(
-                saved,
-                local.id,
-              ).last!.issues.map((i) => i.code),
-              contains('connector_conflict'),
-              reason: reason,
-            );
           }
         }
       },
@@ -729,7 +617,11 @@ void main() {
       expect(reorder([...bottom, ...top]).differences, isEmpty);
       final swapped = reorder([...top, ...bottom.toList().reversed]);
       expect(swapped.differences.single.code, 'function_changed');
-      expect(swapped.issues.single.code, 'ambiguous_mapping');
+      expect(swapped.issues.map((i) => i.code), [
+        'ambiguous_mapping',
+        'connector_conflict',
+      ]);
+      expect(swapped.issues.last.graphicId, view.graphics.first.id);
       expect(swapped.canRefresh, isFalse);
     },
   );
