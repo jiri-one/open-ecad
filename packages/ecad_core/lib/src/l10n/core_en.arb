@@ -340,11 +340,11 @@
   "terminalEditStale": "The terminal strip changed. Open the preview again.",
   "terminalReserveCount": "Enter between 1 and 1000 installed reserves.",
   "terminalLevelInUse": "Remove the symbols of the level first. A terminal body must retain at least one level.",
-  "singleLineOnly": "Single-line only",
-  "linePaired": "Both views",
-  "lineMultiOnly": "Multi-line only",
+  "singleLineOnly": "Single-line representation only",
+  "linePaired": "Both representations",
+  "lineMultiOnly": "Multi-line representation only",
   "lineMismatch": "Different symbols or terminals",
-  "lineMissingMulti": "{a} – {b} is missing in the multi-line diagram.",
+  "lineMissingMulti": "The connection {a} – {b} is missing in the multi-line representation.",
   "@lineMissingMulti": {
     "placeholders": {
       "a": {
@@ -355,7 +355,7 @@
       }
     }
   },
-  "lineMissingSingle": "{a} – {b} is missing in the single-line diagram.",
+  "lineMissingSingle": "The connection {a} – {b} is missing in the single-line representation.",
   "@lineMissingSingle": {
     "placeholders": {
       "a": {
@@ -555,7 +555,7 @@
   "lineRefreshAlone": "Preview the line refresh as a separate action.",
   "lineStale": "The project has changed. Open the preview again.",
   "lineNotAnalysed": "Choose a schematic sheet included in electrical analysis.",
-  "lineNothing": "No additional power functions to show on the other diagram.",
+  "lineNothing": "No additional power functions to show in the other representation.",
   "lineAmbiguous": "Skipped {device}. Its terminal mapping is incomplete or ambiguous.",
   "@lineAmbiguous": {
     "placeholders": {
@@ -564,7 +564,7 @@
       }
     }
   },
-  "lineIncomplete": "Some poles at {pin} cannot be grouped into a single line.",
+  "lineIncomplete": "The conductors at {pin} cannot all be shown as a single line.",
   "@lineIncomplete": {
     "placeholders": {
       "pin": {
@@ -790,7 +790,7 @@
       }
     }
   },
-  "invalidFrameFieldId": "Invalid or duplicate frame field ID \"{fieldId}\" in \"{templateId}\".",
+  "invalidFrameFieldId": "Invalid or duplicate title block field ID \"{fieldId}\" in \"{templateId}\".",
   "@invalidFrameFieldId": {
     "placeholders": {
       "fieldId": {
@@ -801,7 +801,7 @@
       }
     }
   },
-  "invalidFrameFieldGeometry": "Invalid frame field geometry \"{templateId}/{fieldId}\".",
+  "invalidFrameFieldGeometry": "Invalid title block field geometry \"{templateId}/{fieldId}\".",
   "@invalidFrameFieldGeometry": {
     "placeholders": {
       "templateId": {
@@ -1883,7 +1883,7 @@
   "schemaFrameMargins": "frame margins",
   "schemaFrameLine": "frame line",
   "schemaFrameZones": "frame zones",
-  "schemaFrameField": "frame field",
+  "schemaFrameField": "title block field",
   "schemaTitleBlock": "title block",
   "schemaFrameTemplate": "frame template",
   "schemaFrameTemplateEnvelope": "frame template envelope",
@@ -1910,11 +1910,11 @@
   "schemaBindings": "bindings",
   "schemaTransaction": "transaction",
   "schemaPositions": "positions",
-  "newSchematic": "New schematic",
+  "newSchematic": "New multi-line diagram",
   "newSingleLineSchematic": "New single-line diagram",
   "newCabinetLayout": "New cabinet layout",
   "newForm": "New form",
-  "firstSchematic": "First schematic",
+  "firstSchematic": "First multi-line diagram",
   "newProject": "New project",
   "pdfPageName": "Page {number}",
   "@pdfPageName": {
@@ -2060,7 +2060,7 @@
   "templatePower": "Power circuit",
   "templateControl": "Control circuit",
   "templateFormPortrait": "Form · A4 portrait",
-  "templateDiagramLandscape": "Schematic · A3 landscape",
+  "templateDiagramLandscape": "Multi-line diagram · A3 landscape",
   "invalidSheetDocument": "Choose a document up to 16 MiB with a valid file name.",
   "schemaSheetDocument": "attached document",
   "invalidSheetProfile": "Choose a unique type name and a matching base type. A graphics-only sheet cannot contain electrical objects.",
@@ -2259,7 +2259,57 @@
       }
     }
   },
+  "projectInfoHelp": "Identify the read-only snapshot and count stored objects.",
+  "listSheetsHelp": "List sheets in drawing order with dimensions in sheet units, lineSourceId for linked overviews and projection settings for mounting views.",
+  "getSheetHelp": "Read devices, continuation markers, corners and wires in that order. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Wire fields give local values, effective values and their sources. Coordinates are in sheet units.",
+  "listPortsHelp": "List device, continuation and corner ports, optionally on one sheet. Ports sort by full designation and then endpoint ID, with unnamed corners last. Use a connectable endpoint or designation with get_net.",
+  "getNetHelp": "List all ports on the same electrical net across sheets. Select by endpoint, designation or wireNumber. A designation can match a port, continuation or printed wire number. Use wireNumber for numbers only, optionally with sheetId or series (project ID, sheet ID, structure prefix or potential group). The wireMatch result includes local wireIds. A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. Use sheetId to scope a local port or stripId for a tier number. Ambiguous designations return endpoints in candidates and wire matches in wireCandidates. Sort by full designation, then endpoint ID, with unnamed corners last.",
+  "listFindingsHelp": "List current findings on a structurally valid project. Project-wide findings come first, then sheets in drawing order. Each group sorts by code, stable key IDs and current IDs. When wires compete for the only available route, the later wire in document order gets no_route. Filters combine before paging. Compare the structured key across revisions, preserving duplicates. Location fields may change independently. Use validate for structural errors.",
+  "listTerminalBridgesHelp": "List actual bridge edges in chain order with their two isolated levels. Protective contacts require a manual check.",
+  "listConnectorPinsHelp": "List connector contacts in physical order, including unplaced contacts. A counterpart without a matching pin has no counterpartTerminalId.",
+  "listTerminalStripsHelp": "List physical terminal strips including empty strips. Width sums known body widths only. Contact counts use wiring symbols on analysed sheets.",
+  "listTerminalLevelsHelp": "List isolated levels in strip order. Each componentId represents one physical body, even if its width or article appears on several levels. Contacts count physical wire ends.",
+  "listReportRowsHelp": "Read a wiring, terminal, connection point, potential, label or mounting material report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.",
   "listPropertiesHelp": "Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.",
+  "listComponentsHelp": "Find components by full designation, strip and terminal number, article or BOM row. Set cable to true to list cables with their type, core count and ends. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.",
+  "listBomItemsHelp": "List bill of materials rows in pieces or millimetres. Purchase quantities exclude stock and included items. Order and surplus include whole packs and are omitted for unknown demand. Filter on whether any component is represented. Pass rowKey to list_components.",
+  "listBomPartsHelp": "List project-wide assembly members and required accessories, separate from procurement. knownPieces is an exact decimal integer string. An incomplete row has additional unknown demand.",
+  "listArticlesHelp": "List catalogue articles by part number. Combine query words or whole-field masks (* and ?) with exact case-insensitive manufacturer and partNumber filters. Set assigned to false for unused articles. packBaseUnits counts pieces or millimetres. massKg is the declared mass of a complete piece or one metre. attachments is a count.",
+  "listArticlePartsHelp": "Expand one piece of the article into required accessories and assembly members. Counts include nested requirements, grouped by article ID and role. These are separate from procurement totals.",
+  "listFunctionsHelp": "List the electrical functions of a component in definition order with their terminal IDs and counts of wiring and reference occurrences across all sheets, including drafts. Set represented to false to find functions with no occurrence. To continue a long terminal list, keep offset and pass nextTerminalOffset as terminalOffset for that function.",
+  "listOccurrencesHelp": "List schematic occurrences of a component, including reference symbols. Optionally omit one device.",
+  "listCrossReferencesHelp": "List every other occurrence of this component, including drafts and hidden references. Main first, then the project order. isPreferred identifies the preferred occurrence of its function. For visible text and contact images use list_reference_rows.",
+  "listReferenceRowsHelp": "Read the visible references at a device in document language. Text targets precede contact image rows. Mirror rows include terminal labels. Unused contacts have no deviceId, sheetId or reference. A changeover in a cross has one row shared by both columns.",
+  "listMountingLayoutsHelp": "List physical mounting surfaces once, with enclosure and plate IDs, margins and usable depth in millimetres.",
+  "listMountingZonesHelp": "List the restricted rectangles on a mounting surface in mm, from the top left.",
+  "listDrillingHelp": "List physical openings once, by centre in mm from the lower left of the front face. A round opening has its diameter in widthMm.",
+  "listBusbarsHelp": "List busbar cuts in mm from the top left. Stock totals include all cuts of the same inventory item across all surfaces. Mechanical placement does not imply electrical connectivity.",
+  "listMountingDimensionsHelp": "List measured lengths and dimension endpoints in physical mm from the top left of the surface.",
+  "listCabinetItemsHelp": "List components and cuts contributing to the switchgear assembly totals across all surfaces of the same enclosure. Missing mass or internal losses of devices and busbars remain unknown.",
+  "listDinRailsHelp": "List DIN rail cuts in mm. Free length excludes end reserves and occupied profile spans. longestStartMm is an offset along the rail. Stock totals refer to all cuts of the same inventory item.",
+  "listMountingHelp": "List placements even outside visible views. Centers and unrotated dimensions use millimetres, rotation uses degrees. Entry includes unresolved external cables.",
+  "listTerminalsHelp": "List physical terminals of a component. Wired terminals have a netId for list_net_terminals and list_net_wires in this snapshot.",
+  "listWiringPortsHelp": "List connectable symbol ports for a component or one of its terminals. wired describes the individual port. Pass endpoint to get_net.",
+  "listNetTerminalsHelp": "List physical terminals on a net across sheets. Use exceptTerminalId to omit the starting terminal.",
+  "listNetWiresHelp": "List manual and automatic wires on a net with endpoints, nodes and property sources. Local values override connected values per field. Unresolved conflicts omit the effective value. Potential distance counts pole pairs from the source. Conflicts report two sources and omit the resolved name. terminalId restricts the result to wires directly touching that terminal.",
+  "listPhysicalConnectionsHelp": "List physical connections on analysed sheets, one row per wire. A wireId selects its whole path. A terminalId selects paths ending at that contact, without crossing a bridge or connector pair. Group by firstWireId and order by zero-based stepIndex. A closed ring has no outer endpoints. Each row includes available wire properties and their source IDs.",
+  "listConnectionTargetsHelp": "Follow both sides of a wire through local branches to each first device pin or continuation marker. Side refers to the stored wire direction. Use a wireId from list_net_wires or list_physical_connections.",
+  "listContinuationsHelp": "List continuation markers, optionally for one link. fromMarkerId finds the configured counterparts in the same scope. wired is local to the marker. Only connected potential or earth markers on analysed sheets supply a source.",
+  "previewWireNumberingHelp": "Preview physical wire numbers without saving. Omitted options retain the project settings and fixed numbers. A fixed list replaces all fixed assignments. Fields must include one counter, sheet for sheet scope, and group only and always for structure or potentialKind. Changing scope resets omitted fields. Numbers are unique project-wide except explicit fixed sharing in one net. Ranges reserve inclusive counter values. Case and leading zeroes do not distinguish numbers. A sheetId filters results only. Only explicit pairs without branches join sheets. firstWireId belongs to sheetId. A locked wire without a number returns an empty number.",
+  "listSingleLineHelp": "Compare feeder functions in single-line and multi-line representations on analysed sheets. A paired status means both representations exist. Reference symbols contribute no wires. Where grouped conductors overlap multi-line wiring, preview set_wiring_priority with singleLine, multiLine or unset. Unset excludes both conflicting drawings.",
+  "listLineDifferencesHelp": "Compare electrical connections across the two representations. With a linked overview sheetId, list function and line changes against its source and mapping warnings. The before endpoints refer to the overview, after endpoints to the source. Preview refresh_line_view alone in preview_actions to update derived lines.",
+  "previewLineViewHelp": "Preview a multi-line diagram from a single-line diagram or vice versa. Count reference symbols and non-electrical drawing lines and list skipped or incomplete connections. No changes are saved.",
+  "previewDeviceNumberingHelp": "Preview changed designations in drawing order by structure and letters. Select componentIds explicitly for reference-only mains. Protected and locked components are excluded. convertProfile applies saved class overrides. aboveMaximum defaults to the project preference.",
+  "listBlocksHelp": "List current block variants, revision IDs and typed parameters. Use the revision ID with insert_block in preview_actions.",
+  "listBlockInstancesHelp": "List linked instances and their interface pins. Pass instanceId and sheetId to a single update_block, save_block or detach_block preview.",
+  "listSymbolsHelp": "List IEC symbols in library order with usage counts. Filter by library key or set usedOnly for placed symbols. kind is the command value.",
+  "listSymbolReplacementsHelp": "List compatible symbols for all selected devices on a sheet. Placement and routing checks run when the edit is applied.",
+  "validateHelp": "Check document integrity and connectivity. Electrical safety, compliance and print layout are outside this check.",
+  "describeActionsHelp": "Read the editor assistant’s action schemas. Standalone actions must be supplied alone. Use preview_actions to simulate a batch without saving.",
+  "previewActionsHelp": "Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. When requiresConfirmation is true, wireNumberReview lists bindings, possible targets and choices for the editor. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.",
+  "editorStatusHelp": "Request pairing and check editor confirmation. Once connected, read documentId, sessionId, revision and now (Unix milliseconds).",
+  "proposeActionsHelp": "Submit one batch for user review in the editor. Supply refresh_line_view alone. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
+  "proposalStatusHelp": "Check the outcome of an earlier proposal in this document and session.",
   "documentCharacters": "The text contains a character that cannot be printed.",
   "captionCharacters": "The caption on sheet {sheet} at occurrence {device} contains a character that cannot be printed.",
   "@captionCharacters": {

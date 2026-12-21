@@ -36,10 +36,10 @@ se otevře náhled, ve kterém má každá stránka vlastní volbu:
 
 - **Zachovat původní vzhled** ponechá všechny objekty a nepřidá další rámeček.
 - **Použít naši šablonu** nabídne rámečky importu i aktuálního projektu. V náhledu
-  označte původní rámeček a razítko k odstranění. Výběr lze vrátit nebo vymazat;
-  při překryvu pomůže seznam objektů. Zbývající grafika se rovnoměrně přizpůsobí
-  pracovní oblasti nové šablony. Nemá-li stránka původní rámeček, lze pokračovat
-  bez označení objektů.
+  označte původní rámeček a popisové pole k odstranění. Výběr lze vrátit nebo
+  vymazat. Při překryvu pomůže seznam objektů. Zbývající grafika se rovnoměrně
+  přizpůsobí pracovní oblasti nové šablony. Nemá-li stránka původní rámeček,
+  lze pokračovat bez označení objektů.
 
 Následuje kontrola výsledku všech stránek. Do výběru se lze vrátit bez opakovaného
 zmenšování grafiky; přijetí otevře celý import jako nový projekt. Potom jej uložte
@@ -82,11 +82,12 @@ identifikaci zdroje SHA-256 a upozornění na nepřevedené vlastnosti.
   záruku pixelově totožného výstupu.
 - Odkazy a záložky PDF nejsou elektrické vazby. Dokument může obsahovat informace
   užitečné pro další rekonstrukci, ale tento import z nich nevytváří netlist.
-- Typ listu se odhaduje jen z názvu stránky ve stromu záložek podle obecných slov,
-  například „výstavba rozvaděče“, „jednopólové“, koncové „- 1P“, „kusovník“
-  nebo „seznam“. Název bez takového slova nebo se slovy více typů zůstane bez
-  odhadu a list dostane výchozí typ vícepólové schéma. Zpráva o importu uvádí
-  počet odhadnutých listů; typ lze kdykoli změnit ve vlastnostech listu.
+- Typ listu se odhaduje jen z názvu stránky ve stromu záložek podle výrazů jako
+  „výstavba rozváděče“, „jednopólové schéma“, „kusovník“ nebo „seznam“.
+  Koncové „- 1P“ nebo „(1P)“ označuje jednopólové schéma. V názvu „Jistič 1P“
+  jde o počet pólů přístroje. Při nejasném názvu se použije výchozí typ
+  **Vícepólové schéma**. Zpráva o importu uvádí počet odhadnutých listů.
+  Typ lze kdykoli změnit ve vlastnostech listu.
 - Obecné PDF s maskami, složitým ořezáváním nebo jinými nepodporovanými prvky
   vyžaduje kontrolu zprávy a vizuální srovnání. Naskenované PDF zůstane obrázkem;
   tento převodník neobsahuje OCR ani rozpoznávání symbolů.

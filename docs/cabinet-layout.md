@@ -1,4 +1,4 @@
-# Zásady výstavby rozvaděče
+# Zásady výstavby rozváděče
 
 Montážní dispozice vychází ze směru přívodů kabelů a ze ztrátového tepla
 přístrojů. Samotné vměstnání obrysů na DIN lišty nestačí.
@@ -9,9 +9,9 @@ Nový montážní list dědí rámeček projektu. Open ECAD pro něj nejdřív z
 A4 na šířku. Pokud se rámeček nevejde, zkusí A3 na šířku a pak rozměry
 existujících listů. Velikost výkresu při této volbě neposuzuje.
 
-Pro montážní výkres použijte obdélníkový rámeček s razítkem. Když se výstavba
-v potřebném měřítku nevejde, zvolte větší normalizovaný formát nebo rozdělte
-pohled do více listů. Obrys montážní desky kreslete uvnitř rámečku.
+Pro montážní výkres použijte obdélníkový rámeček s popisovým polem. Když se
+výstavba v potřebném měřítku nevejde, zvolte větší normalizovaný formát nebo
+rozdělte pohled do více listů. Obrys montážní desky kreslete uvnitř rámečku.
 
 ## Svorkovnice u vstupů kabelů
 
@@ -91,7 +91,7 @@ nad zdrojem tepla. Citlivou elektroniku proto neumisťujte nad výrazně topíc�
 přístroj do jeho proudu teplého vzduchu. Při více zdrojích tepla posuzujte
 jejich vzájemnou polohu i cestu vzduchu k horní části skříně.
 
-Vycházejte ze ztrát uvnitř skříně. Výkon dodávaný z rozvaděče vnějším
+Vycházejte ze ztrát uvnitř skříně. Výkon dodávaný z rozváděče vnějším
 spotřebičům není celý jeho tepelnou ztrátou. U elektroniky zohledněte vlastní
 odběr, u měničů ztráty při předpokládaném zatížení a u spínacích přístrojů
 například ztráty cívek a kontaktů. Neznámé ztráty označte a ověřte měřením.

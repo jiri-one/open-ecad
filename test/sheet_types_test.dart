@@ -50,7 +50,7 @@ void main() {
 
       app.addSheet();
       expect(app.sheet.type, SheetType.multiLine);
-      expect(app.sheet.name, 'Nové schéma');
+      expect(app.sheet.name, 'Nové vícepólové schéma');
       expect(app.sheet.graphics, isEmpty);
 
       app.addSheet(type: SheetType.cabinetLayout, name: '  Skříň B  ');
@@ -291,7 +291,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(findTooltip('Přidat list').last);
       await tester.pumpAndSettle();
-      expect(_inDialog('Nové schéma'), findsOneWidget);
+      expect(_inDialog('Nové vícepólové schéma'), findsOneWidget);
       await tester.tap(_inDialog(SheetType.cabinetLayout.label));
       await tester.pumpAndSettle();
       expect(_inDialog('Vložit prázdnou tabulku'), findsNothing);

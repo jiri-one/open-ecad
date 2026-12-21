@@ -3,7 +3,7 @@
 [English](README.md) · **Čeština**
 
 Open ECAD je editor s otevřeným zdrojovým kódem pro elektroprojektanty, kteří
-kreslí elektrická schémata a navrhují výstavbu rozvaděčů podle norem IEC a EN.
+kreslí elektrická schémata a navrhují výstavbu rozváděčů podle norem IEC a EN.
 Projekt se zaměřuje na evropský trh, nejdřív na Česko, Německo, Polsko,
 Slovensko a Rakousko.
 
@@ -37,7 +37,7 @@ se instaluje zvlášť.
 - Propojte vývody, přidejte lomové body a pokračujte se sítí na jiném listu.
   Přístroje můžete přesouvat a otáčet i s vodiči. Do schématu můžete dokreslit
   čáry, obdélníky a texty.
-- Ve výstavbě rozvaděče rozmístěte přístroje ručně na společnou montážní plochu.
+- Ve výstavbě rozváděče rozmístěte přístroje ručně na společnou montážní plochu.
   Rozměry a polohy jsou v milimetrech. Stejnou výstavbu můžete zobrazit na více
   listech v různém měřítku.
 - Přiřaďte komponentám artikly. Relé může mít na jednom listu cívku, na dalším
@@ -45,8 +45,8 @@ se instaluje zvlášť.
 - Založte formulář s prázdnou tabulkou nebo přidejte list kusovníku. Materiálový
   přehled, seznam komponent, rozpis sestav i nákupní seznam se při úpravách
   projektu průběžně aktualizují a podle potřeby rozdělí na více stránek.
-- Nastavte rámeček a razítko pro projekt nebo pro jednotlivé listy. Všechny
-  listy nebo vlastní výběr můžete exportovat do PDF i SVG.
+- Nastavte rámeček a popisové pole pro projekt nebo pro jednotlivé listy.
+  Všechny listy nebo vlastní výběr můžete exportovat do PDF i SVG.
 - Kliknutím na počty chyb a upozornění ve stavovém řádku otevřete panel závad.
   Závady můžete filtrovat podle závažnosti nebo aktuálního listu. Kliknutím na
   závadu najdete příslušný objekt nebo otevřete jeho editor. Panel označí nové
@@ -61,7 +61,7 @@ listu najdete cívku relé, na druhém kontakt a referenční zobrazení cívky.
 Na dalších třech listech je výstavba a dva živé přehledy. Některé vývody
 jsou záměrně nezapojené a část materiálu neurčená.
 
-[Zásady výstavby rozvaděče](docs/cabinet-layout.md) popisují, jak zohlednit
+[Zásady výstavby rozváděče](docs/cabinet-layout.md) popisují, jak zohlednit
 směr přívodů kabelů, ztrátové teplo a potřebné odstupy, jak seskupit svorky
 a zkontrolovat počty dílů.
 
@@ -78,7 +78,7 @@ karty, nastavení panelů, výběr, přiblížení i posun výkresu.
 
 Nový projekt převezme jazyk rozhraní. Pro změnu v jednom projektu klikněte na
 složku vedle jeho názvu a zvolte **Rámečky a údaje projektu… → Jazyk
-dokumentace**. Změní se výchozí názvy projektu a listů, popisky razítka,
+dokumentace**. Změní se výchozí názvy projektu a listů, popisky v popisovém poli,
 křížové odkazy, názvy typů listů, hlavičky výkazů a formát čísel a dat ve
 výkresech i v exportech PDF a SVG. Šest výkazů zapojení používá jazyk dokumentace
 i v CSV. Ostatní CSV mají přeložené hlavičky, stálé kódy a čísla s desetinnou
@@ -228,8 +228,9 @@ V rozbaleném balíku pro Windows příkaz `.\open_ecad_cli.exe mcp projekt.oeca
 zpřístupní jeden uložený projekt přes stdio. Pro spuštění ze zdrojů jednou
 spusťte `dart pub get` v adresáři `packages/ecad_core` a upravte obě absolutní
 cesty v této konfiguraci klienta.
-Popisy nástrojů a schémata jsou anglicky. Jazyk chybových hlášení se řídí
-nastavením CLI (prostředí nebo `--lang cs|en`). Kódy chyb zůstávají stejné.
+Popisy nástrojů i chybová hlášení se řídí jazykem CLI (prostředí nebo
+`--lang cs|en`). Názvy nástrojů, schémata parametrů a výsledků i kódy chyb
+zůstávají v obou jazycích stejné.
 
 ```json
 {
@@ -253,7 +254,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Všechny ostatní výskyty včetně konceptů a skrytých cílů najde `list_cross_references` podle `deviceId` značky. |
 | Které odkazy jsou na výkresu? | Zavolejte `list_reference_rows` s `deviceId`. Za textovými odkazy následují řádky obrazu kontaktů (`mirror` nebo `cross`). Řádky s cílem obsahují přesné `sheetId`, `deviceId` a text `reference` v jazyce dokumentu. Nepoužité kontakty nemají cíl. |
 | Které otvory, kóty a přípojnice jsou na ploše? | Předejte její `layoutId` nástroji `list_drilling`, `list_mounting_dimensions` nebo `list_busbars`. |
-| Kolik váží skříň a jaké má vnitřní ztráty? | Součty jsou v `cabinetTotals` u `list_mounting_layouts`. Chybějící údaje dohledáte v `list_cabinet_items` se stejným `layoutId`. |
+| Kolik váží rozváděč a jaké má vnitřní ztráty? | Součty jsou v `cabinetTotals` u `list_mounting_layouts`. Chybějící údaje dohledáte v `list_cabinet_items` se stejným `layoutId`. |
 | Kolik místa zbývá na liště? | Z `list_mounting_layouts` získejte `layoutId` a předejte ho nástroji `list_din_rails`. Pro každý řez zjistíte celkovou volnou délku, nejdelší úsek i jeho začátek v mm. Bez `layoutId` dostanete lišty všech ploch. |
 | Které části plochy musejí zůstat volné? | Předejte `layoutId` nástroji `list_mounting_zones`. Vrátí souřadnice a rozměry nepřístupných zón v mm. |
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
@@ -602,7 +603,7 @@ týkají vybrané položky. Volba **Nový kabel stejného typu** převezme typ,
 počet žil a artikl. Délku a konce vyplníte pro nový kabel zvlášť. Zadání
 konců nezmění zapojení vodičů.
 
-## Osazení rozvaděče
+## Osazení rozváděče
 
 Na montážním listu nastavte rozměry plochy přes **Pohled a měřítko**.
 V dialogu **Skříň a DIN lišty** můžete přiřadit skříň a desku z inventáře.
@@ -844,6 +845,10 @@ a číslo pole. Upravte zalomení, měřítko nebo polohu.
 
 ## Jednopólová a vícepólová schémata
 
+Na listu **Jednopólové schéma** zastupuje jedna čára více vodičů. Na listu
+**Vícepólové schéma** se každý vodič kreslí zvlášť. Třípólový jistič má
+v jednočarovém i vícečarovém znázornění stále tři póly.
+
 Otevřete schéma a zvolte **Přístroje → Porovnat schémata**. Seznam páruje
 silové funkce podle ID kusu a funkce na listech zahrnutých do elektrické
 analýzy. Kliknutím na list přejdete na značku. U rozdílů uvidíte dotčené
@@ -862,7 +867,7 @@ Pokud stejné skupiny svorek spojuje i vícepólové schéma, vyberte v okně
 vodiče nezapočítají do sítí ani do výkazů. Ostatní spoje i obě kresby
 zůstanou beze změny.
 
-V náhledu druhého zobrazení upravíte měřítko klávesami **+** a **−**.
+V náhledu druhého znázornění upravíte měřítko klávesami **+** a **−**.
 Šipkami posunete výřez a klávesou **Home** zobrazíte celý list. Volbou
 **Vytvořit list** přidáte chybějící funkce z aktuálního listu v jednom
 kroku historie. Nové značky odkazují na stejné kusy, funkce, popisy a svorky.
@@ -1046,7 +1051,8 @@ nebo smažete. Kopie získá nová ID objektů a označení kusů. Při kopírov
 nebo vložení šablony dostanou značky se společným pokračovacím odkazem nový
 společný odkaz. Zkopírovaný obvod zůstane oddělený od původního. Každou úpravu
 listu vrátíte jedním krokem. Před změnou kresby, čísla nebo sdíleného montážního
-rozložení list odemkněte. Zámek chrání také tištěná pole, odkazy a výkazy.
+rozložení list odemkněte. Zámek chrání také tištěné položky popisového pole,
+odkazy a výkazy.
 Pokud změna zasáhne víc zamčených listů, editor je vypíše. Po odemčení zůstane
 listu vydané číslo. Podle potřeby listy přečíslujte samostatně. Pokud zamčený
 rámeček uvádí celkový počet stran, můžete jiné výkazy upravovat, dokud se tento
@@ -1079,7 +1085,7 @@ odděleně od historie úprav.
   jeho nastavení elektrických kontrol. Z montážní šablony vznikne samostatné
   rozložení s uloženými součástmi a jejich polohami.
 - Příkaz **Soubor → Uložit jako šablonu projektu…** uloží celý výkres místně.
-  V názvech listů, textech kresby a polích dokumentu použijte `${PROJECT}` pro
+  V názvech listů, textech kresby a údajích dokumentu použijte `${PROJECT}` pro
   název nového projektu a třeba `${LINE}` pro hodnotu zadávanou při založení.
   Volbou **Soubor → Nový projekt ze šablony…** založíte samostatný projekt
   s odemčenými listy a novým datem vydání. Šablona rozváděče vypíše zadané
@@ -1102,15 +1108,15 @@ jednomu z vybraných typů. Zkontrolujte počet nalezených listů. **Použít f
 přenese výsledek do stromu, **Zrušit** ponechá předchozí filtr. Křížek zruší
 i rychlé hledání.
 
-### Rámečky a razítka
+### Rámečky a popisová pole
 
 Pod ikonou složky u projektu otevřete **Rámečky a údaje projektu…**. Pro jeden
 list zvolte **Rámeček a údaje listu…** v jeho nabídce nebo vlastnostech.
 List může dědit rámeček projektu, použít jinou šablonu nebo zůstat bez rámečku.
-Okraj rámečku, razítko a souřadnicové zóny můžete zapínat samostatně.
+Okraj rámečku, popisové pole a souřadnicové zóny můžete zapínat samostatně.
 
 Na kartě **Šablony** můžete šablony vytvářet, kopírovat a upravovat. Nastavte
-okraje a čáry, přetáhněte pole razítka myší nebo zadejte přesné rozměry.
+okraje a čáry. Položky popisového pole přetáhněte myší nebo zadejte přesné rozměry.
 Upravte písmo, text a vazby na údaje projektu či stránky. Změna sdílené šablony
 ovlivní všechny listy, které ji používají. Pro jediný list zvolte **Vytvořit
 a použít samostatnou kopii**. Mezi projekty přenesete šablonu jako soubor
@@ -1197,9 +1203,9 @@ Vynechají skryté vrstvy a vrstvy s vypnutým tiskem.
 
 Po dokončení kontroly lze export potvrdit. Kliknutím na ikonu upozornění
 vedle potvrzovacího tlačítka zjistíte, které popisky se mohou překrýt
-nebo vynechat. Pokud čára zasahuje do textu razítka či poznámky, najdete
-místo podle čísla listu a identifikátoru pole nebo poznámky. Zkuste tenčí
-čáru nebo text posuňte.
+nebo vynechat. Pokud čára zasahuje do textu v popisovém poli či poznámce,
+najdete místo podle čísla listu a identifikátoru položky nebo poznámky.
+Zkuste tenčí čáru nebo text posuňte.
 
 Otevřete list výkazu a zvolte **Soubor → Exportovat aktuální výkaz do CSV…**.
 Stejnou akci najdete v paletě příkazů. CSV uzavírá každou buňku do uvozovek
