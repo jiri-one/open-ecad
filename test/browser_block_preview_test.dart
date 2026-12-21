@@ -156,8 +156,9 @@ Future<void> _drawingEdit(EcadProject source, bool layers) async {
         },
         zoneSpecification: ZoneSpecification(
           createTimer: (_, parent, zone, duration, body) {
-            if (duration != Duration.zero)
+            if (duration != Duration.zero) {
               return parent.createTimer(zone, duration, body);
+            }
             work.add(watch.elapsedMicroseconds - resumed);
             return parent.createTimer(zone, duration, () {
               resumed = watch.elapsedMicroseconds;
@@ -439,10 +440,11 @@ void main() {
 
         if (restore) {
           await tester.enterText(find.byType(TextFormField).first, '63');
-          await review();
-          expect(find.textContaining(l10n.blockRestoreText), findsNothing);
+          expect(find.text(l10n.libraryChanges), findsNothing);
           await tap(find.text(l10n.apply));
+          expect(find.text(l10n.blockReview), findsNothing);
           expect(app.sheet.blocks.single.values['V'], '63');
+          expect(app.undoHistory, hasLength(1));
           expect(app.project.components.single.description, 'Pump 48 V');
           app.undo();
           await tester.pumpAndSettle();

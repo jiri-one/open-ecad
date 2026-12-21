@@ -276,9 +276,15 @@ while that member still has the recorded value.
 Creating, changing, publishing or removing an override and attaching,
 changing or removing a binding require editor confirmation. So does any
 change to a printed block field, including its appearance or disappearance.
-The engine compares the actual members before and after the entire transaction,
-including undo and redo. An absent member can retain its override for a later
-refresh without counting as a field on the sheet.
+The engine compares the exported text before and after the entire transaction,
+including undo and redo. Descriptions, article subtitles and individual pin
+labels have separate identities. A drawing label prints only when it exists,
+its layer is visible and printable, and its opacity is positive.
+
+Removing a label preserves its local value or inheritance. Restoring it with
+different text also creates a local override. Applying parameters to a current
+instance confirms their expansion in that instance. Changes to other instances,
+bindings, inheritance, revisions, members or connections still open a review.
 CLI, MCP and assistant requests cannot supply this confirmation and return
 `block_editor_required` when it is missing.
 

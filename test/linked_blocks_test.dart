@@ -2115,14 +2115,12 @@ void main() {
       final app = await _openLibrary(tester, initial);
       await _tap(tester, find.byTooltip(l10n.blockRefresh));
       await tester.enterText(find.byType(TextFormField).first, '');
-      await _tap(tester, find.text(l10n.libraryChanges));
       await _tap(tester, find.text(l10n.apply));
       expect(app.sheet.blocks.single.values['V'], '');
       expect(app.project.components.single.description, 'Pump  V');
       await _tap(tester, find.byTooltip(l10n.linkedBlocks));
       await _tap(tester, find.byTooltip(l10n.blockRefresh).last);
       await _tap(tester, find.byTooltip(l10n.blockUseDefault));
-      await _tap(tester, find.text(l10n.libraryChanges));
       await _tap(tester, find.text(l10n.apply));
       expect(app.sheet.blocks.single.values['V'], 'DEFAULT');
       await _tap(tester, find.byTooltip(l10n.linkedBlocks));
@@ -2156,6 +2154,43 @@ void main() {
     },
   );
 
+  testWidgets('Apply expands the current instance values in one step', (
+    tester,
+  ) async {
+    final initial = placedTextBlock().project;
+    final app = await _openLibrary(tester, initial);
+    await _tap(tester, find.byTooltip(l10n.blockRefresh));
+    await tester.enterText(find.byType(TextFormField).first, '27');
+    expect(find.text(l10n.libraryChanges), findsNothing);
+    await _tap(tester, find.text(l10n.apply));
+    await _waitForReview(tester);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.blockReview), findsNothing);
+    expect(app.sheet.blocks.single.values['V'], '27');
+    expect(app.project.components.single.description, 'Pump 27 V');
+    expect(app.sheet.graphics.single.text, 'Voltage [27]');
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    expect(app.project.sameContent(initial), isTrue);
+  });
+
+  testWidgets(
+    'restoring inheritance still requires review on the current revision',
+    (tester) async {
+      final initial = _editText(placedTextBlock().project, null, 'Local');
+      final app = await _openLibrary(tester, initial);
+      await _tap(tester, find.byTooltip(l10n.blockRefresh));
+      await _tap(tester, find.text(l10n.blockRestoreText));
+      await _tap(tester, find.text(l10n.libraryChanges));
+      await _waitForReview(tester);
+      expect(find.text(l10n.blockReview), findsOneWidget);
+      expect(app.project, same(initial));
+      await _tap(tester, find.text(l10n.apply));
+      expect(app.sheet.blocks.single.textStates['label'], isNull);
+      expect(app.undoHistory, hasLength(1));
+    },
+  );
+
   testWidgets('decimal underflow stops the form before a preview', (
     tester,
   ) async {
@@ -2164,7 +2199,7 @@ void main() {
     await _tap(tester, find.byTooltip(l10n.blockRefresh));
     final input = find.byType(TextFormField).first;
     await tester.enterText(input, '1,25e-325');
-    await _tap(tester, find.text(l10n.libraryChanges));
+    await _tap(tester, find.text(l10n.apply));
     expect(
       find.text(
         Msg.blockDecimalInvalid('${ProjectLimits.maxRevision}').render(),
@@ -2173,7 +2208,6 @@ void main() {
     );
     expect(app.project, same(initial));
     await tester.enterText(input, '1,25000000000000000001');
-    await _tap(tester, find.text(l10n.libraryChanges));
     await _tap(tester, find.text(l10n.apply));
     expect(app.sheet.blocks.single.values['V'], '1.25000000000000000001');
   });

@@ -365,6 +365,39 @@ class _BlocksState extends State<_Blocks> {
     });
   }
 
+  bool get editingValues =>
+      instance != null &&
+      proposed != null &&
+      instance!.revisionId == proposed!.revisionId &&
+      proposed!.parameters.isNotEmpty &&
+      restoreText.isEmpty &&
+      remap.isEmpty;
+
+  void showResult(
+    EcadCommand operation,
+    List<EcadCommand> commands,
+    BlockReview changes,
+    List<BlockTextEffect> effects,
+    LocalizedText action,
+    List<String> info,
+  ) {
+    if (editingValues &&
+        operation is UpdateBlock &&
+        operation.instances.length == 1 &&
+        operation.instances.single == instance!.id &&
+        commands.every((c) => c is UpdateSheet || c is UpdateComponent) &&
+        changes.onlyParameterValues(instance!, effects)) {
+      apply(commands, action);
+      return;
+    }
+    setState(() {
+      preview = changes;
+      pending = operation is SaveBlock ? [operation] : commands;
+      label = action;
+      details = [...info, ...effects.map(_describeEffect)];
+    });
+  }
+
   void check(
     List<EcadCommand> commands,
     LocalizedText action, {
@@ -391,22 +424,23 @@ class _BlocksState extends State<_Blocks> {
       confirmTextBinding(op, conflict, action, info);
       return;
     }
-    final effects = <String>[];
+    final effects = <BlockTextEffect>[];
     final engine = ProjectEngine(project, prepareIndex: false)..execute(
       batch,
       expectedRevision: project.revision,
       confirmBlockText: (effect) {
-        effects.add(_describeEffect(effect));
+        effects.add(effect);
         return effect.confirm();
       },
     );
-    final changes = BlockReview(project, engine.project);
-    setState(() {
-      preview = changes;
-      pending = op is SaveBlock ? commands : batch;
-      label = action;
-      details = [...info, ...effects];
-    });
+    showResult(
+      op,
+      batch,
+      BlockReview(project, engine.project),
+      effects,
+      action,
+      info,
+    );
   }
 
   Future<void> checkBatch(
@@ -426,12 +460,14 @@ class _BlocksState extends State<_Blocks> {
       );
       if (!active()) return;
       attempt(
-        () => setState(() {
-          preview = result.changes;
-          pending = result.commands;
-          label = action;
-          details = [...info, ...result.effects.map(_describeEffect)];
-        }),
+        () => showResult(
+          op,
+          result.commands,
+          result.changes,
+          result.effects,
+          action,
+          info,
+        ),
       );
     } catch (e) {
       if (active()) attempt(() => showError(e));
@@ -526,16 +562,23 @@ class _BlocksState extends State<_Blocks> {
     if (placement case final insert?) {
       Navigator.pop(context);
       app.beginLinkedBlock(insert);
-    } else if (app.confirmBlockEdit(
-      pending!,
-      label!,
+    } else {
+      apply(pending!, label!);
+    }
+  });
+
+  void apply(List<EcadCommand> commands, LocalizedText action) {
+    if (app.confirmBlockEdit(
+      commands,
+      action,
       expectedRevision: project.revision,
     )) {
       Navigator.pop(context);
     } else {
       setState(() => error = app.statusText);
     }
-  });
+  }
+
   void start({BlockDefinition? d, bool variantCopy = false}) {
     attempt(() {
       if (d == null && page.locked) {
@@ -1024,13 +1067,13 @@ class _BlocksState extends State<_Blocks> {
                 for (final p in d.pins.entries)
                   p.key: '${p.key} · ${endpoint(d.source.data, p.value)}',
               },
-              (v) {
+              (v) => setState(() {
                 if (v == '') {
                   remap.remove(e.key);
                 } else {
                   remap[e.key] = v!;
                 }
-              },
+              }),
             )
         else
           for (final e in d.pins.entries)
@@ -1330,7 +1373,7 @@ class _BlocksState extends State<_Blocks> {
         ] else if (!first)
           FilledButton(
             onPressed: source != null ? define : simulate,
-            child: Text(l10n.libraryChanges),
+            child: Text(editingValues ? l10n.apply : l10n.libraryChanges),
           ),
       ],
     );
