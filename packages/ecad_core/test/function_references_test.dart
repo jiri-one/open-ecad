@@ -9,6 +9,34 @@ EcadProject _reload(EcadProject project) =>
     EcadProject.fromJson(jsonDecode(jsonEncode(project)));
 
 void main() {
+  test('a contact on the outer frame edge keeps its zone', () {
+    final demo = DemoProject.create(language: 'en');
+    final first = demo.pages.first;
+    final second = demo.pages[1];
+    final contact = second.devices.first;
+    final template = FrameTemplates.builtin.copyWith(
+      marginsMm: const FrameMargins(top: 9.9),
+    );
+    for (final (y, expected) in [
+      (26.0, '02 · A2'),
+      (26 - 1e-6, '02'),
+      (26 + 1e-6, '02 · A2'),
+    ]) {
+      final project = demo.copyWith(
+        pages: [
+          first,
+          second.copyWith(devices: [contact.copyWith(position: Vec2(200, y))]),
+        ],
+        frameTemplates: [template],
+      );
+      expect(
+        ProjectResolver(project).crossReferences(first.devices.single),
+        expected,
+        reason: 'y=$y',
+      );
+    }
+  });
+
   test(
     'the target frame, language and page designation belong to the document',
     () {

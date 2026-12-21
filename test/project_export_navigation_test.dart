@@ -25,6 +25,42 @@ void main() {
   setUpAll(ExportFonts.load);
   final exporter = ProjectExportService();
 
+  test('automatic reference rows at sheet edges stay on the PDF', () async {
+    final seed = relayViews();
+    final first = seed.pages.first;
+    for (final point in const [
+      Vec2(460, 750),
+      Vec2(1060, 750),
+      Vec2(1060, 40),
+      Vec2(60, 40),
+    ]) {
+      final coil = first.devices.single.copyWith(
+        position: point,
+        labels: const DeviceLabels.automatic(),
+      );
+      final sheet = first.copyWith(devices: [coil]);
+      final project = seed.copyWith(pages: [sheet, ...seed.pages.skip(1)]);
+      requireValidProject(project);
+      expect(frameAddress(project, sheet, point, clamp: false), isNotNull);
+      final layout = SchematicLayout(ProjectResolver(project), sheet);
+      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final links = pdf.links.where((l) => l.page == 0);
+      expect(
+        links.map((l) => l.target),
+        unorderedEquals(['dev_contact', 'other', 'copy1', 'copy2']),
+      );
+      final caption = layout.captionAreas[coil.id]!;
+      final content = schematicContent(project, sheet).inflate(1e-6);
+      expect(content.intersect(caption), caption);
+      expect(caption.overlaps(symbolBounds(coil)), isFalse);
+      for (final row in layout.references[coil.id]!) {
+        final center = _paperRect(sheet, row.bounds).center;
+        final hit = links.singleWhere((link) => link.rect.contains(center));
+        expect(hit.target, row.target.device.id);
+      }
+    }
+  });
+
   test(
     'each wrapped function row keeps its own PDF destination across transforms',
     () async {

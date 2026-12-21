@@ -295,6 +295,7 @@ class SchematicLayout {
                 paper,
                 area,
                 area.translate(left - area.right, 0),
+                keepInside: refs.isNotEmpty,
               )
               : _center(d.transform, anchor) - caption.center;
       if (anchor != null && !terminal) {
@@ -435,15 +436,25 @@ class SchematicLayout {
 Offset _placeText(
   SpatialIndex<Rect> occupied,
   Rect paper,
-  Rect area,
-  Rect other,
-) {
-  Rect place() {
-    bool fits(Rect r) =>
-        r.left >= paper.left &&
-        r.right <= paper.right &&
-        r.top >= paper.top &&
-        r.bottom <= paper.bottom;
+  Rect preferred,
+  Rect alternate, {
+  bool keepInside = false,
+}) {
+  bool fits(Rect r) =>
+      r.left >= paper.left &&
+      r.right <= paper.right &&
+      r.top >= paper.top &&
+      r.bottom <= paper.bottom;
+
+  Rect start(Rect r) {
+    if (!keepInside || fits(r)) return r;
+    return r.translate(
+      math.max(paper.left - r.left, math.min(0, paper.right - r.right)),
+      math.max(paper.top - r.top, math.min(0, paper.bottom - r.bottom)),
+    );
+  }
+
+  Rect place(Rect area, Rect other) {
     final hits = occupied.query(area.inflate(1));
     if (hits.isEmpty) return area;
     if (fits(other) && occupied.query(other.inflate(1)).isEmpty) {
@@ -473,9 +484,14 @@ Offset _placeText(
     return area.top - above.top <= below.top - area.top ? above : below;
   }
 
-  final result = place();
+  final first = start(preferred), second = start(alternate);
+  var result = place(first, second);
+  if (keepInside && !fits(result)) {
+    final other = place(second, first);
+    if (fits(other)) result = other;
+  }
   occupied.insert(result, result);
-  return result.topLeft - area.topLeft;
+  return result.topLeft - preferred.topLeft;
 }
 
 SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
