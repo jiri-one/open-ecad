@@ -215,6 +215,7 @@ For a structurally valid project, use these additional tools.
 | What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
 | Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
+| Which contacts are linked? | Use `list_terminal_bridges` for both ends of each bridge and `list_connector_pins` for matching contacts. Pass either `terminalId` to `list_physical_connections` to trace wiring on that side. |
 | How full is a terminal strip? | Use `list_terminal_strips` for bodies, installed reserves and known widths. Pass its `stripId` to `list_terminal_levels` for each level's node, contact labels and wire ends. |
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
 | Where does a potential come from? | In `list_net_wires` and `list_physical_connections`, check `potential.source` for the originating marker and `distance` for the pole count. On conflict, `conflict` identifies the second source and the resolved name is absent. |
@@ -317,6 +318,18 @@ strip order leaves drawing and mounting positions unchanged.
 An installed reserve counts in the BOM even without a drawing symbol. Mark
 loose purchase spares separately. Contact counts use wiring symbols on
 analysed sheets. Known widths exclude missing dimensions and accessories.
+
+Open **Devices → Bridges and connectors** to join two levels on separate
+bodies of one strip. Disconnect an edge to split a chain. Bypass an inner
+member to connect its neighbours explicitly. A copy keeps only bridges
+whose two levels you selected.
+
+Pair a plug with a socket to connect contacts with matching designations.
+Pairing releases former counterparts. Missing contacts remain open. Bridges
+and paired contacts carry potential while each wiring run keeps its own
+cross-section. Check part compatibility and ratings separately. For PE,
+also verify protective contacts and bonding. The `terminal-strips` CLI
+report includes both bridges and connector pins.
 
 For adjustable feed-through terminals, the strip designation appears once at
 the start of each continuous row, including in PDF and SVG. To hide it,

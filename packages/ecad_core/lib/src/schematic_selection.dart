@@ -229,6 +229,14 @@ class SchematicSelection {
                 .where((a) => articleIds.contains(a.id))
                 .map(_cleanArticle)
                 .toList(),
+        electricalLinks: project.electricalLinks.selected(
+          components,
+          terminals: {
+            for (final device in devices)
+              if (device.mode == OccurrenceMode.wiring)
+                ...boundTerminals(device),
+          },
+        ),
         terminalStrips:
             project.terminalStrips
                 .where((s) => stripIds.contains(s.id))
@@ -614,6 +622,9 @@ class SchematicSelection {
       components.add(copy);
       commands.add(AddComponent(copy));
     }
+    final electricalLinks = data.electricalLinks.remap(componentIds, terminals);
+    commands.addAll(electricalLinks.bridges.map(AddTerminalBridge.new));
+    commands.addAll(electricalLinks.pairs.map(PairConnectors.new));
     MountingLayout? layout;
     if (view != null) {
       final original = data.mountingLayoutById(view.layoutId)!;
@@ -729,6 +740,7 @@ class SchematicSelection {
       name: Msg.clipboard.render(),
       components: components,
       articles: selected.values.toList(),
+      electricalLinks: electricalLinks,
       terminalStrips: targetStrips.values.toList(),
       continuationFormat: project.continuationFormat,
       continuationLinks: [
@@ -742,6 +754,7 @@ class SchematicSelection {
     _checkDependencies(
       project.copyWith(
         components: [...project.components, ...components],
+        electricalLinks: project.electricalLinks.plus(electricalLinks),
         terminalStrips: [...project.terminalStrips, ...strips],
         articles: [...project.articles, ...articles],
         continuationLinks: [...project.continuationLinks, ...links],

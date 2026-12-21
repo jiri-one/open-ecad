@@ -633,6 +633,7 @@ class ProjectQueries {
   QueryPage<PhysicalWire> physicalConnections({
     String? sheetId,
     String? netId,
+    String? terminalId,
     String? wireId,
     QueryWindow window = const QueryWindow(),
   }) {
@@ -670,6 +671,10 @@ class ProjectQueries {
         if (netId != null && id != netId) continue;
         final fromNode = _index.portNodes[path.from],
             toNode = _index.portNodes[path.to];
+        if (terminalId != null &&
+            fromNode?.terminalId != terminalId &&
+            toNode?.terminalId != terminalId)
+          continue;
         for (final (i, step) in path.steps.indexed) {
           yield (
             netId: id,

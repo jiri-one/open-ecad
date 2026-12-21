@@ -5,6 +5,7 @@ import 'contact_image.dart';
 import 'continuation_text.dart';
 import 'corner_wiring.dart';
 import 'junctions.dart';
+import 'link_index.dart';
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'device_numbering.dart';
@@ -12,6 +13,7 @@ import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'resolver.dart';
+import 'potentials.dart';
 import 'routing.dart';
 import 'schematic_delta.dart';
 import 'schematic_selection.dart';
@@ -202,6 +204,27 @@ class ProjectEngine {
     }
     final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
     requireValidEdit(candidate, delta);
+    if (!local &&
+        (!_project.electricalLinks.isEmpty ||
+            !candidate.electricalLinks.isEmpty)) {
+      late final oldLinks = LinkIndex(_project);
+      late final newLinks = LinkIndex(candidate);
+      for (final page in _project.pages) {
+        if (!page.locked) continue;
+        for (final device in page.devices) {
+          if (device.mode != OccurrenceMode.wiring) continue;
+          for (final id in boundTerminals(device)) {
+            if (!oldLinks.sameConnection(newLinks, device.componentId, id)) {
+              throw const EcadException(
+                Msg.lockedSheetEdit,
+                code: 'locked_sheet',
+              );
+            }
+          }
+        }
+      }
+      requireCompatibleLinks(_project, candidate);
+    }
     late final oldText = ContinuationText(ProjectResolver(_project));
     late final newText = ContinuationText(ProjectResolver(candidate));
     for (final page in _project.pages) {
@@ -323,6 +346,8 @@ class _Draft {
       _changedArticles ??= _Items(_project.articles, (v) => v.id);
   late final _components = _Items(_project.components, (v) => v.id);
   late final _links = _Items(_project.continuationLinks, (v) => v.id);
+  late final _bridges = _project.electricalLinks.bridges.toList();
+  late final _pairs = _project.electricalLinks.pairs.toList();
   late final _strips = _Items(_project.terminalStrips, (v) => v.id);
   late final _layouts = _Items(_project.mountingLayouts, (v) => v.id);
   late final _profiles = _Items(_project.sheetProfiles, (v) => v.id);
@@ -368,6 +393,10 @@ class _Draft {
       articles: _changedArticles?.toList(),
       components: _components.toList(),
       continuationLinks: _links.toList(),
+      electricalLinks:
+          _bridges.isEmpty && _pairs.isEmpty
+              ? const ElectricalLinks.empty()
+              : ElectricalLinks(bridges: _bridges, pairs: _pairs),
       terminalStrips: _strips.toList(),
       mountingLayouts: _layouts.toList(),
       revision: revision,
@@ -423,6 +452,54 @@ class _Draft {
         _sheet(command.sheetId).documentFields = command.fields;
       case RenameStructureBranch():
         _renameStructureBranch(command);
+      case AddTerminalBridge():
+        _bridges.add(command.bridge);
+      case RemoveTerminalBridge():
+        final bridge = command.bridge;
+        final at = _bridges.indexWhere(
+          (b) => b.other(bridge.a) == bridge.b && b.kind == bridge.kind,
+        );
+        if (at < 0)
+          throw const EcadException(
+            Msg.invalidBridgeEnds,
+            code: 'missing_bridge',
+          );
+        _bridges.removeAt(at);
+      case BypassBridgeMember():
+        final end = command.end;
+        final edges = _bridges.where((b) => b.other(end) != null).toList();
+        if (edges.length != 2 || edges.first.kind != edges.last.kind)
+          throw const EcadException(
+            Msg.invalidBypass,
+            code: 'invalid_bridge_bypass',
+          );
+        _bridges.removeWhere((b) => b.other(end) != null);
+        _bridges.add(
+          TerminalBridge(
+            edges.first.other(end)!,
+            edges.last.other(end)!,
+            kind: edges.first.kind,
+          ),
+        );
+      case PairConnectors():
+        final pair = command.pair;
+        if (_pairs.any(
+          (p) => p.plugId == pair.plugId && p.socketId == pair.socketId,
+        ))
+          break;
+        _pairs.removeWhere(
+          (p) => p.other(pair.plugId) != null || p.other(pair.socketId) != null,
+        );
+        _pairs.add(pair);
+      case UnpairConnector():
+        final component = _components.last(command.componentId);
+        final kind = component == null ? null : Connector.of(component)?.kind;
+        if (kind != DeviceKind.plugM && kind != DeviceKind.plugF)
+          throw const EcadException(
+            Msg.invalidConnector,
+            code: 'invalid_connector',
+          );
+        _pairs.removeWhere((p) => p.other(command.componentId) != null);
       case AddTerminalStrip():
         _add(_strips, command.strip, command.strip.id);
       case UpdateTerminalStrip():
@@ -487,6 +564,8 @@ class _Draft {
       case UpdateComponent():
         _replace(_components, command.component, command.component.id);
       case DeleteComponent():
+        _bridges.removeWhere((b) => b.touches(command.componentId));
+        _pairs.removeWhere((p) => p.other(command.componentId) != null);
         _remove(_components, command.componentId);
       case SetContinuationFormat():
         _continuationFormat = command.format;
@@ -627,6 +706,8 @@ class _Draft {
         for (final article in command.articles) {
           _add(_articles, article, article.id);
         }
+        _bridges.addAll(command.electricalLinks.bridges);
+        _pairs.addAll(command.electricalLinks.pairs);
         for (final strip in command.terminalStrips) {
           _add(_strips, strip, strip.id);
         }

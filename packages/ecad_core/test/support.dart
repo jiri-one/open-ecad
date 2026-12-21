@@ -298,3 +298,38 @@ EcadProject wiredPoles({bool automatic = false, bool anchored = true}) {
     ],
   );
 }
+
+EcadProject contactProject({bool linked = false}) {
+  final p = terminalProject(const {'a': Vec2(200, 300), 'b': Vec2(500, 300)});
+  final plugs = [
+    for (final (id, kind) in [('M', DeviceKind.plugM), ('F', DeviceKind.plugF)])
+      createBuiltinComponent(
+        componentId: id,
+        deviceId: 'pin$id',
+        kind: kind,
+        designation: '-$id',
+        position: Vec2(id == 'M' ? 600 : 700, 300),
+      ),
+  ];
+  final parts = [...p.components, for (final pair in plugs) pair.component];
+  BridgeEnd end(Component c) =>
+      BridgeEnd(c.id, c.electrical!.terminals.single.id);
+  return p.copyWith(
+    components: parts,
+    pages: [
+      p.pages.single.copyWith(
+        devices: [
+          ...p.pages.single.devices,
+          for (final pair in plugs) pair.device,
+        ],
+      ),
+    ],
+    electricalLinks:
+        linked
+            ? ElectricalLinks(
+              bridges: [TerminalBridge(end(parts[0]), end(parts[1]))],
+              pairs: const [ConnectorPair('M', 'F')],
+            )
+            : null,
+  );
+}

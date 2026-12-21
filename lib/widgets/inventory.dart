@@ -15,6 +15,7 @@ import 'structure_fields.dart';
 import 'structure_tree.dart';
 import 'terminal_editor.dart';
 import 'terminal_strips.dart';
+import 'electrical_links.dart';
 
 String unitLabel(QuantityUnit unit) =>
     unit == QuantityUnit.piece ? l10n.pieces : 'm';
@@ -164,6 +165,18 @@ class _InventoryPanelState extends State<InventoryPanel> {
                           : () => showTerminalStrips(context, app),
                   icon: const Icon(Icons.view_week_outlined, size: 16),
                   label: Text(l10n.terminalStrips),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: OutlinedButton.icon(
+                  key: const ValueKey('electrical-links'),
+                  onPressed:
+                      app.showingProposal || app.readOnly
+                          ? null
+                          : () => showElectricalLinks(context, app),
+                  icon: const Icon(Icons.link, size: 16),
+                  label: Text(l10n.electricalLinksTitle),
                 ),
               ),
               StructureTree<ComponentRow>(

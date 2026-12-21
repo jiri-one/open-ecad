@@ -112,6 +112,11 @@ final _symbol = _object(
   {'poles': _integer, 'overcurrentPoles': _integer, 'switchedNeutral': _bool},
 );
 
+final _bridgeEnd = _object({
+  'componentId': _id,
+  'terminalId': _id,
+  'designation': _string,
+});
 final _point = _object({'x': _number, 'y': _number});
 final _points = {'type': 'array', 'items': _point};
 final _endpoint = {
@@ -573,6 +578,48 @@ final tools = {
       item: _finding,
     ),
     Tool(
+      'list_terminal_bridges',
+      'List actual bridge edges in chain order with their two isolated levels. Protective contacts require a manual check.',
+      optional: {'stripId': _lookupId},
+      item: _object(
+        {
+          'stripId': _id,
+          'chain': _integer,
+          'position': _integer,
+          'kind': _string,
+          'a': _bridgeEnd,
+          'b': _bridgeEnd,
+          'protective': _bool,
+        },
+        {'potential': _string},
+      ),
+    ),
+    Tool(
+      'list_connector_pins',
+      'List connector contacts in physical order, including unplaced contacts. A counterpart without a matching pin has no counterpartTerminalId.',
+      optional: {'componentId': _lookupId},
+      item: _object(
+        {
+          'componentId': _id,
+          'designation': _string,
+          'kind': _string,
+          'functionId': _id,
+          'terminalId': _id,
+          'pin': _string,
+          'position': _integer,
+          'wiringOccurrences': _integer,
+          'referenceOccurrences': _integer,
+          'wireEnds': _integer,
+          'protective': _bool,
+        },
+        {
+          'counterpartId': _id,
+          'counterpartTerminalId': _id,
+          'potential': _string,
+        },
+      ),
+    ),
+    Tool(
       'list_terminal_strips',
       'List physical terminal strips including empty strips. Width sums known body widths only. Contact counts use wiring symbols on analysed sheets.',
       item: _object({
@@ -807,8 +854,13 @@ final tools = {
     ),
     Tool(
       'list_physical_connections',
-      'List physical connections on analysed sheets, one row per wire. A wireId selects its whole path. Group by firstWireId and order by zero-based stepIndex. A closed ring has no outer endpoints. Each row includes available wire properties and their source IDs.',
-      optional: {'sheetId': _lookupId, 'netId': _lookupId, 'wireId': _wireId},
+      'List physical connections on analysed sheets, one row per wire. A wireId selects its whole path. A terminalId selects paths ending at that contact, without crossing a bridge or connector pair. Group by firstWireId and order by zero-based stepIndex. A closed ring has no outer endpoints. Each row includes available wire properties and their source IDs.',
+      optional: {
+        'sheetId': _lookupId,
+        'netId': _lookupId,
+        'wireId': _wireId,
+        'terminalId': _lookupId,
+      },
       item: _object(
         {
           'netId': _id,

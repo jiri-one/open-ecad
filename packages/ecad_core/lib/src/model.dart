@@ -10,6 +10,8 @@ import 'graphics.dart';
 import 'drawing_frames.dart';
 import 'domain.dart';
 import 'structure.dart';
+import 'electrical_links.dart';
+export 'electrical_links.dart';
 import 'sheet_document.dart';
 export 'sheet_document.dart';
 export 'device_kind.dart';
@@ -1135,6 +1137,7 @@ class EcadProject {
     List<Component> components = const [],
     this.continuationFormat = defaultContinuationFormat,
     List<ContinuationLink> continuationLinks = const [],
+    this.electricalLinks = const ElectricalLinks.empty(),
     List<TerminalStrip> terminalStrips = const [],
     List<MountingLayout> mountingLayouts = const [],
   }) : documentLanguage = documentLanguage ?? Languages.current,
@@ -1213,6 +1216,7 @@ class EcadProject {
        components = source.components,
        continuationFormat = source.continuationFormat,
        continuationLinks = source.continuationLinks,
+       electricalLinks = source.electricalLinks,
        terminalStrips = source.terminalStrips,
        mountingLayouts = source.mountingLayouts,
        pages =
@@ -1257,6 +1261,7 @@ class EcadProject {
   final List<Component> components;
   final String continuationFormat;
   final List<ContinuationLink> continuationLinks;
+  final ElectricalLinks electricalLinks;
   final List<TerminalStrip> terminalStrips;
   TerminalStrip? terminalStripById(String id) =>
       findById(terminalStrips, id, (s) => s.id);
@@ -1293,6 +1298,7 @@ class EcadProject {
     List<Component>? components,
     String? continuationFormat,
     List<ContinuationLink>? continuationLinks,
+    ElectricalLinks? electricalLinks,
     List<TerminalStrip>? terminalStrips,
     List<MountingLayout>? mountingLayouts,
   }) => EcadProject(
@@ -1314,6 +1320,7 @@ class EcadProject {
     components: components ?? this.components,
     continuationFormat: continuationFormat ?? this.continuationFormat,
     continuationLinks: continuationLinks ?? this.continuationLinks,
+    electricalLinks: electricalLinks ?? this.electricalLinks,
     terminalStrips: terminalStrips ?? this.terminalStrips,
     mountingLayouts: mountingLayouts ?? this.mountingLayouts,
   );
@@ -1338,6 +1345,16 @@ class EcadProject {
           continuationLinks,
           other.continuationLinks,
           (l) => l.toJson(),
+        ) &&
+        _sameItems(
+          electricalLinks.bridges,
+          other.electricalLinks.bridges,
+          (b) => b.toJson(),
+        ) &&
+        _sameItems(
+          electricalLinks.pairs,
+          other.electricalLinks.pairs,
+          (p) => p.toJson(),
         ) &&
         _sameItems(terminalStrips, other.terminalStrips, (s) => s.toJson()) &&
         _sameItems(mountingLayouts, other.mountingLayouts, (l) => l.toJson());
@@ -1370,6 +1387,8 @@ class EcadProject {
     'articles': items(articles, (v) => v.toJson(records: nested)),
     'components': items(components, (v) => v.toJson()),
     'continuationLinks': items(continuationLinks, (v) => v.toJson()),
+    if (!electricalLinks.isEmpty)
+      'electricalLinks': electricalLinks.toJson(records: items),
     if (terminalStrips.isNotEmpty)
       'terminalStrips': items(terminalStrips, (v) => v.toJson()),
     'mountingLayouts': items(mountingLayouts, (v) => v.toJson(records: nested)),
@@ -1411,6 +1430,7 @@ class EcadProject {
         'components',
         'continuationFormat',
         'continuationLinks',
+        'electricalLinks',
         'terminalStrips',
         'mountingLayouts',
       },
@@ -1667,6 +1687,10 @@ class EcadProject {
         max: 200,
       ),
       continuationLinks: rawLinks.map(ContinuationLink.fromJson).toList(),
+      electricalLinks:
+          map.containsKey('electricalLinks')
+              ? ElectricalLinks.fromJson(map['electricalLinks'])
+              : const ElectricalLinks.empty(),
       terminalStrips:
           jsonList(
             map,

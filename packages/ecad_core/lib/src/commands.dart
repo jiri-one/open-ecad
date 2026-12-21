@@ -91,6 +91,21 @@ sealed class EcadCommand {
           path('prefix'),
           path('replacement'),
         );
+      case 'addTerminalBridge':
+        fields({'bridge'});
+        return AddTerminalBridge(TerminalBridge.fromJson(map['bridge']));
+      case 'removeTerminalBridge':
+        fields({'bridge'});
+        return RemoveTerminalBridge(TerminalBridge.fromJson(map['bridge']));
+      case 'bypassBridgeMember':
+        fields({'end'});
+        return BypassBridgeMember(BridgeEnd.fromJson(map['end']));
+      case 'pairConnectors':
+        fields({'pair'});
+        return PairConnectors(ConnectorPair.fromJson(map['pair']));
+      case 'unpairConnector':
+        fields({'componentId'});
+        return UnpairConnector(jsonString(map, 'componentId', max: 128));
       case 'addTerminalStrip':
         fields({'strip'});
         return AddTerminalStrip(TerminalStrip.fromJson(map['strip']));
@@ -581,6 +596,7 @@ sealed class EcadCommand {
           'copied',
           'articles',
           'components',
+          'electricalLinks',
           'terminalStrips',
           'continuationLinks',
         });
@@ -597,6 +613,10 @@ sealed class EcadCommand {
             'components',
             ProjectLimits.maxComponents,
           ).map(Component.fromJson),
+          electricalLinks:
+              map.containsKey('electricalLinks')
+                  ? ElectricalLinks.fromJson(map['electricalLinks'])
+                  : const ElectricalLinks.empty(),
           terminalStrips: items(
             'terminalStrips',
             ProjectLimits.maxComponents,
@@ -639,6 +659,56 @@ class RenameStructureBranch extends EcadCommand {
     'aspect': aspect.name,
     'prefix': prefix,
     'replacement': replacement,
+  };
+}
+
+final class AddTerminalBridge extends EcadCommand {
+  const AddTerminalBridge(this.bridge);
+  final TerminalBridge bridge;
+  @override
+  Map<String, Object> toJson() => {
+    'type': 'addTerminalBridge',
+    'bridge': bridge.toJson(),
+  };
+}
+
+final class RemoveTerminalBridge extends EcadCommand {
+  const RemoveTerminalBridge(this.bridge);
+  final TerminalBridge bridge;
+  @override
+  Map<String, Object> toJson() => {
+    'type': 'removeTerminalBridge',
+    'bridge': bridge.toJson(),
+  };
+}
+
+final class BypassBridgeMember extends EcadCommand {
+  const BypassBridgeMember(this.end);
+  final BridgeEnd end;
+  @override
+  Map<String, Object> toJson() => {
+    'type': 'bypassBridgeMember',
+    'end': end.toJson(),
+  };
+}
+
+final class PairConnectors extends EcadCommand {
+  const PairConnectors(this.pair);
+  final ConnectorPair pair;
+  @override
+  Map<String, Object> toJson() => {
+    'type': 'pairConnectors',
+    'pair': pair.toJson(),
+  };
+}
+
+final class UnpairConnector extends EcadCommand {
+  const UnpairConnector(this.componentId);
+  final String componentId;
+  @override
+  Map<String, Object> toJson() => {
+    'type': 'unpairConnector',
+    'componentId': componentId,
   };
 }
 
@@ -1078,6 +1148,7 @@ class AddSheet extends EcadCommand {
     this.copied = false,
     Iterable<Article> articles = const [],
     Iterable<Component> components = const [],
+    this.electricalLinks = const ElectricalLinks.empty(),
     Iterable<TerminalStrip> terminalStrips = const [],
     Iterable<ContinuationLink> continuationLinks = const [],
   }) : articles = List.unmodifiable(articles),
@@ -1089,6 +1160,7 @@ class AddSheet extends EcadCommand {
   final bool copied;
   final List<Article> articles;
   final List<Component> components;
+  final ElectricalLinks electricalLinks;
   final List<TerminalStrip> terminalStrips;
   final List<ContinuationLink> continuationLinks;
   @override
@@ -1100,6 +1172,7 @@ class AddSheet extends EcadCommand {
       'articles': articles.map((a) => a.toJson()).toList(),
     if (components.isNotEmpty)
       'components': components.map((c) => c.toJson()).toList(),
+    if (!electricalLinks.isEmpty) 'electricalLinks': electricalLinks.toJson(),
     if (terminalStrips.isNotEmpty)
       'terminalStrips': terminalStrips.map((s) => s.toJson()).toList(),
     if (continuationLinks.isNotEmpty)

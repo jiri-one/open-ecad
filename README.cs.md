@@ -218,6 +218,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
+| Které kontakty jsou propojené? | `list_terminal_bridges` vrátí oba konce každého můstku a `list_connector_pins` odpovídající kontakty konektoru. Pro zapojení na vybrané straně předejte její `terminalId` nástroji `list_physical_connections`. |
 | Jak je svorkovnice obsazená? | `list_terminal_strips` vrátí počty těles, osazených rezerv a součet známých šířek. Předejte `stripId` nástroji `list_terminal_levels` pro přehled uzlů, připojovacích míst a konců vodičů na každém patře. |
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
 | Odkud pochází potenciál? | U vodiče ve výpisu `list_net_wires` nebo `list_physical_connections` najdete v `potential.source` výchozí značku a v `distance` počet překonaných pólů. Při konfliktu se místo výsledného jména zobrazí druhý zdroj v `conflict`. |
@@ -324,6 +325,18 @@ Osazená rezerva patří do kusovníku i bez značky na listu. Volné náhradní
 kusy evidujte odděleně. Obsazenost míst se počítá ze zapojovacích značek
 na analyzovaných listech. Součet známých šířek vynechává neznámé rozměry
 i příslušenství.
+
+V nabídce **Přístroje → Můstky a konektory** spojíte dvě patra různých těles
+jedné svorkovnice. Rozpojením můstku rozdělíte řetězec. Volbou vynechání
+vnitřního členu výslovně spojíte jeho sousedy. Do kopie se přenesou jen
+můstky, u kterých jste vybrali obě patra.
+
+Spárováním vidlice a zásuvky se propojí shodně označené kontakty a uvolní
+dřívější protikusy. Kontakty bez protějšku zůstanou rozpojené. Můstky
+i spárované kontakty přenášejí potenciál. Vodiče na každé straně si zachovají
+vlastní průřez. Zvlášť ověřte kompatibilitu a jmenovité hodnoty dílů, u PE
+také ochranné kontakty a pospojení. Příkaz `terminal-strips` vypíše také
+můstky a vývody konektorů.
 
 U průchozích svorek s volitelnými směry se označení svorkovnice zobrazí jednou
 na začátku souvislé řady, a to i v PDF a SVG. Chcete-li ho skrýt, dvojklikem

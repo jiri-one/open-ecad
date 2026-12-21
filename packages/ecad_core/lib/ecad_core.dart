@@ -27,6 +27,8 @@ export 'src/wire_numbering.dart';
 export 'src/wire_properties.dart';
 export 'src/drawing_frames.dart';
 export 'src/edit_history.dart';
+export 'src/link_index.dart';
+export 'src/link_report.dart';
 export 'src/engine.dart';
 export 'src/findings.dart';
 export 'src/graphics.dart';
