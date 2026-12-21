@@ -217,6 +217,8 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 |---|---|
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
+| Které otvory, kóty a přípojnice jsou na ploše? | Předejte její `layoutId` nástroji `list_drilling`, `list_mounting_dimensions` nebo `list_busbars`. |
+| Kolik váží skříň a jaké má vnitřní ztráty? | Součty jsou v `cabinetTotals` u `list_mounting_layouts`. Chybějící údaje dohledáte v `list_cabinet_items` se stejným `layoutId`. |
 | Kolik místa zbývá na liště? | Z `list_mounting_layouts` získejte `layoutId` a předejte ho nástroji `list_din_rails`. Pro každý řez zjistíte celkovou volnou délku, nejdelší úsek i jeho začátek v mm. Bez `layoutId` dostanete lišty všech ploch. |
 | Které části plochy musejí zůstat volné? | Předejte `layoutId` nástroji `list_mounting_zones`. Vrátí souřadnice a rozměry nepřístupných zón v mm. |
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
@@ -527,6 +529,25 @@ Tažením za volný úsek lišty nebo změnou jejího počátku přesunete celou
 v jednom kroku. Kolize nebo nedostatečný odstup přesun zruší. Po potvrzení
 smazání osazené lišty zůstanou přístroje na místě bez vazby na lištu. Všechny
 pohledy sdílejí stejné polohy.
+
+### Mechanika a bilance
+
+V dialogu **Pohled a měřítko** vyberte přední nebo zadní pohled či vrtací
+výkres. Pohled zezadu zrcadlí vybraný výřez. Měřítko a výřez platí jen
+pro daný list. Fyzické polohy v milimetrech se změnou pohledu nemění.
+
+V dialogu **Mechanika a bilance** přidejte otvory, obdélníkové výřezy,
+přímé přípojnice a kóty. Polohy zadávejte od levého horního rohu zepředu.
+Otvor vázaný na střed přístroje nebo na začátek lišty či pásu se pohybuje
+a otáčí s dílem. Vrtací souřadnice se uvádějí od levého dolního rohu
+zepředu i při pohledu zezadu. Kóta měří dva zadané body plochy.
+
+Každý pás i jeho vodič zadejte zvlášť. Rozměry a odstupy určete podle údajů
+výrobce. Označení vodiče nevytváří elektrický spoj. U artiklu vyplňte
+hmotnost celého kusu nebo jednoho metru. Součet zahrne všechny plochy
+stejné skříně, každý kus jednou a skutečné délky řezů. U osazení a pásů
+zadejte pouze vnitřní ztráty. Před použitím neúplného součtu zkontrolujte
+chybějící údaje v části **Položky bilance**.
 
 ## Nákupní seznam
 

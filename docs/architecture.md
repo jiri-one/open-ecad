@@ -234,6 +234,17 @@ přes okraj papíru upozorní kontrola projektu pro každý výřez zvlášť.
 Při tažení se přepočítají popisky přesouvaných lišt a lišt, do kterých
 zasahovaly nebo nově zasahují přístroje s odstupy.
 
+Pohled `MountingView` nese měřítko, výřez, směr a viditelnost kót.
+`MountingTransform` zrcadlí souřadnice ve výřezu při kresbě i při převodu
+polohy ukazatele zpět do mm. `MountingGeometry` převádí místní polohy otvorů
+a natáčí jejich rozměry podle vlastníka. Vrtací pohled sdílí otvory s čelním
+pohledem, ale v kusovníku neuvádí odkazy na skryté přístroje a profily.
+
+`CabinetTotals` seskupuje plochy podle ID skříně. Započítává zadanou
+hmotnost celých kusů a řezů a vnitřní ztráty osazení a pásů. Při chybějících
+údajích vrátí známou část a konkrétní položky k doplnění. Kóty a mechanické
+vazby otvorů se přenášejí v příkazu plochy a v šabloně dostanou nová ID.
+
 Rámečky mají společný model v jádru. Projekt ukládá definice šablon, výchozí
 volbu a údaje pro razítko; list dědí nastavení, vybírá vlastní šablonu nebo
 rámeček výslovně vypíná. Obvod, razítko a souřadnicové zóny lze přepínat
@@ -569,8 +580,10 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 - `ProjectQueries` nad strukturálně platným projektem poskytuje vazby
   kusovníku (`list_articles`, `list_bom_items`, `list_components`), funkce
   a výskyty kusu (`list_functions`, `list_occurrences`, `list_cross_references`,
-  `list_mounting` včetně označení, rozměrů před otočením a vstupu kabelu), plochy, nepřístupné zóny a lišty (`list_mounting_layouts`,
-  `list_mounting_zones`, `list_din_rails`)
+  `list_mounting` včetně označení, rozměrů před otočením a vstupu kabelu),
+  plochy, nepřístupné zóny a lišty (`list_mounting_layouts`,
+  `list_mounting_zones`, `list_din_rails`), otvory, pásy, kóty a bilanci
+  (`list_drilling`, `list_busbars`, `list_mounting_dimensions`, `list_cabinet_items`)
   a zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
   `list_net_wires`, `list_continuations`). Hodnota `netId` platí pro daný
   stav projektu. Nezapojený fyzický vývod ji nemá. Hlavní výskyt určuje

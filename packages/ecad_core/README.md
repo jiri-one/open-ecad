@@ -221,6 +221,29 @@ To remove an occupied rail, confirm the operation and set `detachRemovedRails`
 to `true` on `updateMountingLayout`. Keep the placements in the layout. Their
 centres stay fixed and the command clears their rail references.
 
+A sheet's `mountingView.projection` can be `front`, `rear`, `drilling` or
+`rearDrilling`. Set `showMeasures` to false to hide manual dimensions.
+The crop origin stays in front-face mm in every view. Changing paper scale
+or projection leaves the shared `layout` unchanged.
+
+- `openings` have an `id`, a `centerMm` point and a `widthMm` diameter.
+  Adding `heightMm` makes a rectangular cutout. An optional `ownerId`
+  places the opening relative to a device centre, rail start or bar start.
+  The local coordinates rotate with the owner. `list_drilling` returns the
+  finished centre from the lower left of the front face.
+- `busbars` have an `id`, `conductor` label, `startMm`, `axis`, `lengthMm`
+  and `widthMm`. Supply `thicknessMm`, `lossWatts` and `materialComponentId`
+  only when known. A straight bar uses separate installed stock from rails.
+  Both bars and openings accept an explicit edge clearance `clearanceMm`.
+- `measures` specify `id`, `fromMm`, `toMm`, `axis` (`horizontal`, `vertical`
+  or `aligned`) and signed `offsetMm`. `list_mounting_dimensions` and
+  `list_busbars` use the front face's upper left as origin.
+- `massKg` on an article covers one complete piece or one metre. In
+  `list_mounting_layouts`, `cabinetTotals` always contains known subtotals
+  and counts of missing values. A complete `massKg` or `lossWatts` is
+  returned only when all corresponding entries are known.
+  Pass `layoutId` to `list_cabinet_items` for the individual contributions.
+
 Continuation links have an optional `scope` and a reference `mode` of `all`,
 `star`, `pairs` or `chain`. Markers retain their link ID and use `flow`
 (`automatic`, `incoming`, `outgoing`) independently of port direction.

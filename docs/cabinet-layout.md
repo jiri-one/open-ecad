@@ -165,3 +165,43 @@ Při ručním osazení upozorní na citlivý přístroj nad zdrojem, vzdáleněj
 hranu nebo nepotvrzený směr vstupu. Polohy měňte vždy podle skutečných
 podmínek ve skříni. Kompatibilitu příslušenství, proudění vzduchu a tepelnou
 bilanci musí autor ověřit při návrhu a přejímce.
+
+## Vrtací výkres, pohled zezadu a kóty
+
+Pro stejnou desku zvolte na dalších listech tutéž plochu. Pohled zezadu
+zrcadlí výřez vodorovně. Středy se ukládají ve fyzických milimetrech
+od levého horního rohu přední strany. Na vrtacím výkresu a ve výpisu
+otvorů se Y měří zdola. Otvor na desce vysoké 240 mm se středem 85 mm
+odshora má proto v obou vrtacích pohledech Y 155 mm.
+
+U kruhového otvoru zadejte průměr, u obdélníkového výřezu oba rozměry.
+U pevného otvoru se souřadnice vztahují k ploše. U otvoru s vazbou na
+přístroj se měří od jeho středu, u lišty nebo přípojnice od počátku osy.
+Místní osa X směřuje před otočením doprava a Y dolů. Při posunu nebo
+otočení dílu se s ním změní poloha i orientace otvoru. Potřebné odstupy
+od okraje a ostatních otvorů zadejte podle údajů výrobce.
+
+Kóta měří vodorovnou nebo svislou vzdálenost, případně délku spojnice
+dvou bodů. Při přesunu přístroje zůstávají body kóty na zadaném místě.
+Při malém výřezu nebo hustém osazení ověřte rozměry v dialogu
+**Mechanika a bilance** a pro tisk zvolte dostatečně velké měřítko.
+
+## Přípojnice, hmotnost a vnitřní ztráty
+
+Zadejte počátek osy každého přímého pásu, jeho směr, délku, šířku, známou
+tloušťku a předepsaný odstup. Materiál přiřaďte odděleně od lišt a kabelů.
+Označení vodiče slouží k rozlišení pásů. Elektrické propojení musí být
+uvedeno v zapojení. Kontrola polohy neověřuje proudovou zatížitelnost,
+uchycení ani izolační vzdálenosti pro konkrétní provozní podmínky.
+
+Hmotnost artiklu uveďte za celý kus včetně jeho součástí, u metráže za
+jeden metr. Do bilance vstupují přiřazená skříň a desky, osazené kusy
+a délky řezů lišt a přípojnic. Plochy propojené stejnou skříní sdílejí
+bilanci. Samostatná plocha má vlastní součet. Volné zásoby, zbytky balení
+a další pohledy na stejnou plochu jej nezvětšují.
+
+U přístrojů a přípojnic patří do ztrát pouze teplo uvolněné uvnitř skříně.
+Pro pás se zadává ztráta celého řezu ve wattech. Nulu uvádějte jen při
+známé nulové ztrátě. Chybějící údaje zůstanou v rozpisu označené a v součtu
+se zobrazí jen známá část. Kontrola citlivých přístrojů zahrnuje i prostor
+přímo nad pásem se zadanou kladnou ztrátou.

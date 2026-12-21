@@ -214,6 +214,8 @@ For a structurally valid project, use these additional tools.
 |---|---|
 | What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
+| Which holes, dimensions and bars are on a surface? | Pass its `layoutId` to `list_drilling`, `list_mounting_dimensions` or `list_busbars`. |
+| How much does an enclosure weigh and how much heat does it release? | Check `cabinetTotals` in `list_mounting_layouts`. Use `list_cabinet_items` with the same `layoutId` to identify missing values. |
 | How much rail space is free? | Get the `layoutId` from `list_mounting_layouts` and pass it to `list_din_rails`. Each cut reports the total free length, longest span and its start offset in mm. Omit `layoutId` to include all surfaces. |
 | Which areas must stay clear? | Pass the surface’s `layoutId` to `list_mounting_zones` for the positions and dimensions of its restricted areas in mm. |
 | Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
@@ -534,6 +536,26 @@ or edit its start point to move the entire row in one undoable step. A
 collision or insufficient clearance cancels the move. Confirm removal of
 an occupied rail to leave its components in place without the rail. All
 views share the same positions.
+
+### Mechanical views and totals
+
+Choose the front, rear or a drilling layout under **View and scale**. Rear
+views mirror the selected area. The scale and crop apply to this sheet only.
+All views use the same physical positions in millimetres.
+
+Open **Mechanics and totals** to add holes, rectangular cutouts, straight
+busbars and dimensions. Enter positions from the top left of the front face.
+Attach an opening to a device centre or the start of a rail or bar to move
+and rotate it with the part. Drilling coordinates are measured from the
+bottom left of the front face, including on rear views. A dimension measures
+the two specified points on the surface.
+
+Record each bar and its conductor separately. Use the manufacturer's dimensions
+and clearances. A conductor label creates no electrical connection. Enter
+the mass of one complete piece or one metre on the article. The totals cover
+all surfaces sharing the enclosure, counting each piece once and using the
+actual cut lengths. Enter only internal power loss on each placement and bar.
+Check **Contributors** for missing values before using a subtotal.
 
 ## Purchase lists
 
