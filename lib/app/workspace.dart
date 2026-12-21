@@ -1198,6 +1198,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                       ),
                                                   onConnect: app.connect,
                                                   onDeleteWire: app.deleteWire,
+                                                  onEditWire: app.editWire,
+                                                  onMakeWireManual:
+                                                      app.makeWireManual,
                                                   onEditDevice:
                                                       (id) =>
                                                           showDeviceProperties(

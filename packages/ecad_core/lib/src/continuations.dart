@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'commands.dart';
 import 'model.dart';
+import 'project_ids.dart';
 
 class ContinuationTarget {
   const ContinuationTarget({required this.sheet, required this.marker});
@@ -380,7 +381,7 @@ List<EcadCommand> continuationEditCommands(
   }
   final newIds = {if (createLink) marker.linkId, if (isNewMarker) marker.id};
   if (newIds.isNotEmpty) {
-    for (final id in _projectIds(project)) {
+    for (final id in projectIds(project)) {
       if (newIds.contains(id)) {
         throw EcadException(
           Msg.identifierAlreadyExists(id),
@@ -427,31 +428,3 @@ List<EcadCommand> continuationEditCommands(
 }
 
 final _identifier = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$');
-
-// Port IDs are local to their symbol; only document-wide identities collide.
-Iterable<String> _projectIds(EcadProject project) sync* {
-  yield project.id;
-  yield* project.articles.map((item) => item.id);
-  yield* project.terminalStrips.map((item) => item.id);
-  yield* project.continuationLinks.map((item) => item.id);
-  for (final component in project.components) {
-    yield component.id;
-    final electrical = component.electrical;
-    if (electrical != null) {
-      yield* electrical.terminals.map((item) => item.id);
-      yield* electrical.functions.map((item) => item.id);
-    }
-  }
-  for (final layout in project.mountingLayouts) {
-    yield layout.id;
-    yield* layout.placements.map((item) => item.id);
-  }
-  for (final sheet in project.pages) {
-    yield sheet.id;
-    yield* sheet.devices.map((item) => item.id);
-    yield* sheet.corners.map((item) => item.id);
-    yield* sheet.continuations.map((item) => item.id);
-    yield* sheet.wires.map((item) => item.id);
-    yield* sheet.graphics.map((item) => item.id);
-  }
-}

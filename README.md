@@ -312,6 +312,12 @@ Press **W** for **Wire**. Click the first pin, any bends and the destination
 pin. The preview follows the pointer. **Esc** cancels the unfinished wire.
 One undo removes the completed wire and all its bends.
 
+In **Select** mode, drag a straight section of a manual wire sideways. Both
+pins stay connected. Press **Esc** to cancel. Right-click the wire or open
+**Properties** and choose **Straighten wire** to remove unnecessary bends.
+The wire keeps its chosen detour around obstacles. For an automatic
+connection, choose **Convert to manual wire** before dragging.
+
 Facing pins on a clear horizontal or vertical line can connect automatically.
 Manual wires stay attached when you move or rotate a device. Wires leave pins
 along their outward axes and turn at right angles. Routing assumes 90° rotations.
@@ -344,7 +350,8 @@ Move a device or adjust the bends near the reported coordinates. If several
 pins share a point, the editor asks you to choose another pin. The command-line
 tool reports `ambiguous_port`.
 
-If a move blocks an existing manual wire, it stays connected. A red exclamation
+The editor rejects an edit that would block the new route or skip a bend.
+An existing blocked wire stays connected. A red exclamation
 mark shows the conflict in the schematic, SVG and PDF. Click the mark in the
 editor to select its wire even if no line is visible. If the click also hits
 another mark or the line of a different wire, the editor shows a warning and

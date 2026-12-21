@@ -19,6 +19,7 @@ part 'move_region.dart';
 part 'route_obstacles.dart';
 part 'schematic_move.dart';
 part 'tee_move.dart';
+part 'wire_edit.dart';
 
 class WireRoute {
   const WireRoute._(
