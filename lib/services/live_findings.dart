@@ -151,6 +151,17 @@ class LiveFindings extends ChangeNotifier {
     Iterable<void> evaluate() sync* {
       yield* prepareProjectValidation(project);
       result = FindingsResult._(ProjectFindings(project));
+      final ready = _cached;
+      if (ready != null &&
+          ready.failure == null &&
+          identical(ready.findings.diagnostics, result.findings.diagnostics)) {
+        yield* result.findings.prepareItems();
+        result
+          ..errors = ready.errors
+          ..warnings = ready.warnings
+          ..info = ready.info;
+        return;
+      }
       if (previous != null) yield* prepareProjectValidation(previous);
       yield* result._evaluate(
         cached ?? (previous == null ? null : ProjectFindings(previous)),

@@ -6,6 +6,7 @@ import '../services/mounting_annotations.dart';
 import '../services/report_layout.dart';
 import 'inventory.dart';
 import 'structure_fields.dart';
+import 'structure_areas.dart';
 import 'frame_settings.dart';
 import 'frame_settings_draft.dart';
 
@@ -54,6 +55,7 @@ Future<void> editSheetSettings(
   final guard = FrameEditGuard(app, sheetId: sheet.id);
   final frames = FrameSettingsDraft(app.project, sheetId: sheet.id);
   final structure = StructureFieldsController(sheet.structure);
+  var areas = sheet.structureAreas;
   final fields = {
     for (final e
         in {
@@ -71,6 +73,7 @@ Future<void> editSheetSettings(
   var paper = sheet.paperSizeMm;
   Sheet proposedSheet(Sheet current) => current.copyWith(
     structure: structure.value,
+    structureAreas: areas,
     documentCode: fields[_Field.documentCode]!.text.trim(),
     name: nameEdited ? fields[_Field.sheetName]!.text.trim() : null,
     number: fields[_Field.sheetNumber]!.text.trim(),
@@ -96,6 +99,41 @@ Future<void> editSheetSettings(
   }
 
   String? error;
+  void save(
+    BuildContext ctx,
+    StateSetter refresh, [
+    ApplyStructureSuggestions? adoption,
+  ]) {
+    if (!guard.current ||
+        !app.isDocumentCurrent(generation) ||
+        app.project.sheetById(sheet.id) == null) {
+      refresh(() => error = FrameEditGuard.staleMessage);
+      return;
+    }
+    if (sheet.report != null) {
+      try {
+        final draft = proposedProject();
+        layoutReport(draft, draft.sheetById(sheet.id)!);
+      } on Exception catch (e) {
+        refresh(() => error = errorText(e));
+        return;
+      }
+    }
+    if (app.executeEdit(
+      [
+        UpdateSheet(proposedSheet(app.project.sheetById(sheet.id)!)),
+        ...frames.commands(),
+        if (adoption != null) adoption,
+      ],
+      () => l10n.sheetPropertiesSaved,
+      expectedRevision: guard.project.revision,
+    )) {
+      Navigator.pop(ctx);
+    } else {
+      refresh(() => error = app.status);
+    }
+  }
+
   await showDialog<void>(
     context: context,
     builder:
@@ -129,6 +167,26 @@ Future<void> editSheetSettings(
                         ),
                   ),
                   Text(l10n.changingSheetStructureKeepsExistingPhysicalDevice),
+                  if (app.project.analyses(sheet)) ...[
+                    StructureAreaEditor(
+                      sheet,
+                      areas,
+                      (list) => refresh(() => areas = list),
+                    ),
+                    OutlinedButton(
+                      onPressed: () async {
+                        final command = await confirmStructure(
+                          ctx,
+                          guard.project,
+                          proposedSheet(sheet),
+                        );
+                        if (ctx.mounted && command != null) {
+                          save(ctx, refresh, command);
+                        }
+                      },
+                      child: Text(l10n.adoptStructure),
+                    ),
+                  ],
                   DropdownButtonFormField<String>(
                     itemHeight: null,
                     initialValue:
@@ -225,37 +283,7 @@ Future<void> editSheetSettings(
                     formField(l10n.reportNote, fields[_Field.reportNote]!),
                   ],
                 ],
-                save: () {
-                  if (!guard.current ||
-                      !app.isDocumentCurrent(generation) ||
-                      app.project.sheetById(sheet.id) == null) {
-                    refresh(() => error = FrameEditGuard.staleMessage);
-                    return;
-                  }
-                  if (sheet.report != null) {
-                    try {
-                      final draft = proposedProject();
-                      layoutReport(draft, draft.sheetById(sheet.id)!);
-                    } on Exception catch (e) {
-                      refresh(() => error = errorText(e));
-                      return;
-                    }
-                  }
-                  if (app.executeEdit(
-                    [
-                      UpdateSheet(
-                        proposedSheet(app.project.sheetById(sheet.id)!),
-                      ),
-                      ...frames.commands(),
-                    ],
-                    () => l10n.sheetPropertiesSaved,
-                    expectedRevision: guard.project.revision,
-                  )) {
-                    Navigator.pop(ctx);
-                  } else {
-                    refresh(() => error = app.status);
-                  }
-                },
+                save: () => save(ctx, refresh),
               ),
         ),
   );

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../app/workspace_controller.dart';
 import 'sheet_settings.dart';
+import 'property_mapping.dart';
 import 'sheet_profile.dart';
 import 'sheet_document_files.dart';
 import 'templates.dart';
@@ -236,6 +237,23 @@ class SheetContextMenu extends StatelessWidget {
     );
     if (!context.mounted || choice == null) return;
     final target = choice.app;
+    var mapping = const <String, String>{};
+    if (!source.project.propertyBook.isEmpty) {
+      final captured = SheetTemplates.capture(
+        source.project,
+        sheet,
+        sheet.name,
+      );
+      final transfer = PropertyTransfer(
+        captured.content.propertyBook,
+        choice.project.propertyBook,
+      );
+      if (transfer.conflicts.isNotEmpty) {
+        final selected = await mapProperties(context, transfer);
+        if (!context.mounted || selected == null) return;
+        mapping = selected;
+      }
+    }
     if (owner.navigationGeneration != navigation ||
         !source.current ||
         !choice.current ||
@@ -248,7 +266,11 @@ class SheetContextMenu extends StatelessWidget {
       ).showSnackBar(SnackBar(content: Text(FrameEditGuard.staleMessage)));
       return;
     }
-    if (target.copySheetFrom(source.project, sheet.id)) {
+    if (target.copySheetFrom(
+      source.project,
+      sheet.id,
+      propertyMapping: mapping,
+    )) {
       owner.openSheet(target, target.activeSheetId);
     } else {
       ScaffoldMessenger.of(

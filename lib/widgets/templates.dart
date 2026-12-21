@@ -8,6 +8,7 @@ import '../l10n/language.dart';
 import '../services/project_persistence.dart';
 import 'frame_settings_draft.dart';
 import 'inventory.dart' show editorDialog;
+import 'property_mapping.dart';
 
 Future<void> saveTemplateDialog(
   BuildContext context,
@@ -88,15 +89,38 @@ Future<void> sheetTemplatesDialog(
     builder:
         (ctx) => StatefulBuilder(
           builder: (ctx, refresh) {
-            void apply(SheetTemplate template, {bool delete = false}) {
+            Future<void> apply(
+              SheetTemplate template, {
+              bool delete = false,
+            }) async {
               if (!guard.current) {
                 refresh(() => error = FrameEditGuard.staleMessage);
                 return;
               }
+              var mapping = const <String, String>{};
+              if (!delete) {
+                final transfer = PropertyTransfer(
+                  template.content.propertyBook,
+                  guard.project.propertyBook,
+                  sameDocument: true,
+                );
+                if (transfer.requiresMapping) {
+                  final choice = await mapProperties(ctx, transfer);
+                  if (!ctx.mounted || choice == null) return;
+                  if (!guard.current) {
+                    refresh(() => error = FrameEditGuard.staleMessage);
+                    return;
+                  }
+                  mapping = choice;
+                }
+              }
               final ok =
                   delete
                       ? doc.deleteSheetTemplate(template.id)
-                      : doc.insertSheetTemplate(template);
+                      : doc.insertSheetTemplate(
+                        template,
+                        propertyMapping: mapping,
+                      );
               if (!ok) {
                 refresh(() => error = doc.status);
                 return;

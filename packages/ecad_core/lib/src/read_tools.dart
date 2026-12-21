@@ -17,6 +17,7 @@ import 'model.dart';
 import 'link_report.dart';
 import 'potentials.dart';
 import 'project_queries.dart';
+import 'property_table.dart';
 import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
@@ -417,6 +418,14 @@ class ProjectReadTools {
             stripId == null
                 ? _strips.layouts.expand((s) => s.rows)
                 : _strips.layout(stripId).rows;
+      case 'list_properties':
+        rows = PropertyTable(_resolver)
+            .shared(
+              componentId!,
+              deviceId: args['deviceId'] as String?,
+              sheetId: sheetId,
+            )
+            .map((r) => r.sharedRow());
       case 'list_components':
         return page(
           _queries.components(

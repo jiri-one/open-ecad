@@ -95,14 +95,22 @@ abstract final class ProjectValidator {
 
 /// Checks document integrity and connectivity; does not evaluate electrical
 /// protection, conductor sizing, regulatory compliance, or physical safety.
-List<Diagnostic> validateProject(EcadProject project) {
-  if (_projectDiagnostics[project] == null) {
+List<Diagnostic> validateProject(EcadProject project) =>
+    List.of(diagnosticSnapshot(project));
+
+List<Diagnostic> diagnosticSnapshot(EcadProject project) {
+  final cache = _checks[project] ??= _Checks();
+  if (cache.diagnostics == null) {
     for (final _ in prepareProjectValidation(project)) {}
   }
-  return List.of(_projectDiagnostics[project]!);
+  return cache.diagnostics!;
 }
 
-final _projectDiagnostics = Expando<List<Diagnostic>>();
+final class _Checks {
+  List<Diagnostic>? diagnostics;
+}
+
+final _checks = Expando<_Checks>();
 final _validated = Expando<List<Diagnostic>>();
 final _validEdits = Expando<bool>();
 
@@ -117,7 +125,8 @@ EcadProject historyRevision(EcadProject source, int revision) {
 }
 
 Iterable<void> prepareProjectValidation(EcadProject project) sync* {
-  if (_projectDiagnostics[project] != null) return;
+  final cache = _checks[project] ??= _Checks();
+  if (cache.diagnostics != null) return;
   final check = _Validation(project);
   yield null;
   if (_validated[project] case final cached?) {
@@ -136,7 +145,7 @@ Iterable<void> prepareProjectValidation(EcadProject project) sync* {
     }
     yield* check.orderWarnings();
   }
-  _projectDiagnostics[project] ??= List.unmodifiable(check.diagnostics);
+  cache.diagnostics ??= List.unmodifiable(check.diagnostics);
 }
 
 class _Validation {
@@ -637,6 +646,8 @@ class _Validation {
   }
 
   void validateArticle(Article a) {
+    if (!project.propertyBook.validBag(a.properties, PropertyScope.article))
+      add('invalid_property', Msg.propertyReferenced, articleId: a.id);
     id(a.id);
     if (!text(a.name, 200, required: true) ||
         !text(a.manufacturer ?? '', 200) ||
@@ -728,6 +739,8 @@ class _Validation {
       text(c.note, 8192);
 
   void validateComponent(Component c) {
+    if (!project.propertyBook.validBag(c.properties, PropertyScope.component))
+      add('invalid_property', Msg.propertyReferenced, componentId: c.id);
     if (c.designationClass != null &&
         !DesignationProfile.classes.contains(c.designationClass)) {
       add(
@@ -824,7 +837,8 @@ class _Validation {
       }
     }
     final article = resolver.articles[c.articleId];
-    if (c.articleId != null && article == null)
+    if (c.valueArticleId != null &&
+        !resolver.articles.containsKey(c.valueArticleId))
       add(
         'missing_article',
         Msg.componentReferencesAnUnknownArticle,
@@ -846,8 +860,9 @@ class _Validation {
         }
       }
     }
-    if (c.auxiliaryOnly &&
-        (c.kind != ComponentKind.physical || c.articleId != null)) {
+    if (c.propertyArticleId != null && !c.auxiliaryOnly ||
+        c.auxiliaryOnly &&
+            (c.kind != ComponentKind.physical || c.articleId != null)) {
       add(
         'invalid_auxiliary_component',
         Msg.invalidAuxiliaryComponent,
@@ -1044,6 +1059,17 @@ class _Validation {
   }
 
   void validateDevice(Sheet sheet, Device d) {
+    if (!project.propertyBook.validBag(
+          d.properties,
+          PropertyScope.occurrence,
+        ) ||
+        !project.propertyBook.validLayout(d.captionOverride))
+      add(
+        'invalid_property',
+        Msg.propertyReferenced,
+        deviceId: d.id,
+        sheetId: sheet.id,
+      );
     void issue(String code, CoreText text, {Vec2? position}) => add(
       code,
       text,
@@ -1233,6 +1259,13 @@ class _Validation {
       add('invalid_sheet_profile', Msg.invalidSheetProfile, sheetId: s.id);
     }
     id(s.id);
+    if (s.structureAreas.length > StructureArea.limit)
+      add('limit_exceeded', Msg.invalidStructureArea, sheetId: s.id);
+    for (final area in s.structureAreas) {
+      id(area.id);
+      if (!area.valid)
+        add('invalid_structure_area', Msg.invalidStructureArea, sheetId: s.id);
+    }
     if (s.lineSourceId case final source?) {
       final linked = resolver.sheets[source];
       if (!ProjectLimits.identifier.hasMatch(source)) {
@@ -1832,7 +1865,8 @@ bool requiresSymbolRepair(EcadProject project) {
 
 bool _validAppend(EcadProject project, SchematicIndex index) {
   final sheet = project.pages.last;
-  if (sheet.documentFields.isNotEmpty ||
+  if (sheet.structureAreas.isNotEmpty ||
+      sheet.documentFields.isNotEmpty ||
       sheet.drawingLayers.isNotEmpty ||
       sheet.activeLayerId.isNotEmpty ||
       sheet.sectionId.isNotEmpty ||
@@ -1856,9 +1890,17 @@ bool _validAppend(EcadProject project, SchematicIndex index) {
 void requireValidEdit(
   EcadProject project,
   SchematicDelta? delta, {
+  EcadProject? propertySource,
   Component? textOnly,
   SchematicIndex? append,
 }) {
+  if (propertySource != null) {
+    // Validated caption and value edits cannot alter electrical findings.
+    _validEdits[project] = true;
+    _checks[project] = _checks[propertySource] ??= _Checks();
+    _validated[project] = _validated[propertySource];
+    return;
+  }
   if (textOnly != null && _Validation(project).validComponentText(textOnly) ||
       append != null && _validAppend(project, append)) {
     _validEdits[project] = true;
@@ -1896,7 +1938,7 @@ void requireValidProject(EcadProject project) {
 
 Iterable<void> validateProjectStructure(EcadProject project) sync* {
   if (_validEdits[project] == true || _validated[project] != null) return;
-  var diagnostics = _projectDiagnostics[project];
+  var diagnostics = _checks[project]?.diagnostics;
   if (diagnostics == null) {
     final check = _Validation(project);
     yield* check.structure();

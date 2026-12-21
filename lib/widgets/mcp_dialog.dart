@@ -367,6 +367,28 @@ class _ReviewState extends State<_Review> {
       if (item.change != 'created') before.describe(item),
       if (item.change != 'deleted') after.describe(item),
     }..remove('');
+    if (item.type == 'component') {
+      for (final change in proposal.plan.commands
+          .whereType<WriteProperty>()
+          .where((c) => c.target.objectId == item.id)) {
+        String value(_Labels side) {
+          final reading = PropertyTable(
+            side.resolver,
+          ).read(change.propertyId, change.target);
+          final text = reading.display(Languages.current);
+          return text == null
+              ? l10n.propertyNotSet
+              : text.isEmpty
+              ? l10n.propertyEmpty
+              : text;
+        }
+
+        final spec = before.project.propertyBook.specs[change.propertyId]!;
+        names.add(
+          '${spec.name} · ${value(before)} → ${value(after)} · ${change.value == null ? l10n.propertyReset : l10n.propertyExact}',
+        );
+      }
+    }
     return ('$verb · $type', [...names, item.id].join(' · '));
   }
 }

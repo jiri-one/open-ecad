@@ -151,6 +151,45 @@ sealed class EcadCommand {
           sheetId(),
           decodeDocumentFields(map['fields']),
         );
+      case 'setPropertyBook':
+        fields({'book'});
+        return SetPropertyBook(PropertyBook.fromJson(map['book']));
+      case 'writeProperty':
+        fields({'propertyId', 'scope', 'objectId', 'sheetId', 'value'});
+        return WriteProperty(
+          jsonString(map, 'propertyId', max: 128),
+          PropertyTarget.fromJson(map),
+          map.containsKey('value') ? decodePropertyValue(map['value']) : null,
+        );
+      case 'setCaptionOverride':
+        fields({'sheetId', 'deviceId', 'layout'});
+        return SetCaptionOverride(
+          sheetId(),
+          jsonString(map, 'deviceId', max: 128),
+          map.containsKey('layout')
+              ? CaptionLayout.fromJson(map['layout'])
+              : null,
+        );
+      case 'applyStructureSuggestions':
+        fields({'sheetId', 'choices'});
+        return ApplyStructureSuggestions(sheetId(), {
+          for (final row in jsonList(
+            map,
+            'choices',
+            max: ProjectLimits.maxDevices * 3,
+          ).map(
+            (v) => jsonObject(
+              v,
+              Msg.invalidStructureArea,
+              allowed: const {'componentId', 'aspect', 'areaId'},
+            ),
+          ))
+            (
+              jsonString(row, 'componentId', max: 128),
+              jsonEnum(row, 'aspect', StructureAspect.values),
+            ): jsonString(row, 'areaId', max: 128),
+        });
+      case 'moveStructureBranch':
       case 'renameStructureBranch':
         fields({'aspect', 'prefix', 'replacement'});
         final aspects = StructureAspect.values.where(
@@ -168,6 +207,12 @@ sealed class EcadCommand {
               key,
               max: 16,
             ).map((v) => jsonString({'value': v}, 'value', max: 64)).toList();
+        if (type == 'moveStructureBranch')
+          return MoveStructureBranch(
+            aspects.single,
+            path('prefix'),
+            path('replacement'),
+          );
         return RenameStructureBranch(
           aspects.single,
           path('prefix'),
@@ -857,8 +902,96 @@ sealed class EcadCommand {
   }
 }
 
-class RenameStructureBranch extends EcadCommand {
-  RenameStructureBranch(
+sealed class PropertyEdit extends EcadCommand {
+  const PropertyEdit();
+}
+
+final class SetPropertyBook extends PropertyEdit {
+  const SetPropertyBook(this.book);
+  final PropertyBook book;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setPropertyBook',
+    'book': book.toJson(),
+  };
+}
+
+typedef PropertyTargetKey = (PropertyScope, String, String?);
+
+final class PropertyTarget {
+  const PropertyTarget(this.scope, this.objectId, {this.sheetId});
+  final PropertyScope scope;
+  final String objectId;
+  final String? sheetId;
+  PropertyTargetKey get key => (scope, objectId, sheetId);
+  Map<String, Object?> toJson() => {
+    'scope': scope.name,
+    'objectId': objectId,
+    if (sheetId != null) 'sheetId': sheetId,
+  };
+  factory PropertyTarget.fromJson(Map<String, Object?> m) => PropertyTarget(
+    jsonEnum(m, 'scope', PropertyScope.values),
+    jsonString(m, 'objectId', max: 128),
+    sheetId:
+        m.containsKey('sheetId') ? jsonString(m, 'sheetId', max: 128) : null,
+  );
+}
+
+final class WriteProperty extends PropertyEdit {
+  const WriteProperty(this.propertyId, this.target, this.value);
+  final String propertyId;
+  final PropertyTarget target;
+  final Object? value;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'writeProperty',
+    'propertyId': propertyId,
+    ...target.toJson(),
+    if (value != null) 'value': encodePropertyValue(value!),
+  };
+}
+
+final class SetCaptionOverride extends PropertyEdit {
+  const SetCaptionOverride(this.sheetId, this.deviceId, this.layout);
+  final String sheetId, deviceId;
+  final CaptionLayout? layout;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setCaptionOverride',
+    'sheetId': sheetId,
+    'deviceId': deviceId,
+    if (layout != null) 'layout': layout!.toJson(),
+  };
+}
+
+final class ApplyStructureSuggestions extends EcadCommand {
+  ApplyStructureSuggestions(
+    this.sheetId, [
+    Map<(String, StructureAspect), String> choices = const {},
+  ]) : choices = Map.unmodifiable(choices);
+  final String sheetId;
+  final Map<(String, StructureAspect), String> choices;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'applyStructureSuggestions',
+    'sheetId': sheetId,
+    'choices': [
+      for (final e in choices.entries)
+        {'componentId': e.key.$1, 'aspect': e.key.$2.name, 'areaId': e.value},
+    ],
+  };
+}
+
+final class RenameStructureBranch extends StructureBranchEdit {
+  RenameStructureBranch(super.aspect, super.prefix, super.replacement);
+}
+
+final class MoveStructureBranch extends StructureBranchEdit {
+  MoveStructureBranch(super.aspect, super.prefix, super.replacement);
+}
+
+sealed class StructureBranchEdit extends EcadCommand {
+  StructureBranchEdit(
     this.aspect,
     List<String> prefix,
     List<String> replacement,
@@ -868,7 +1001,10 @@ class RenameStructureBranch extends EcadCommand {
   final List<String> prefix, replacement;
   @override
   Map<String, Object?> toJson() => {
-    'type': 'renameStructureBranch',
+    'type':
+        this is MoveStructureBranch
+            ? 'moveStructureBranch'
+            : 'renameStructureBranch',
     'aspect': aspect.name,
     'prefix': prefix,
     'replacement': replacement,

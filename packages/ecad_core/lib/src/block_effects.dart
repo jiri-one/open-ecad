@@ -225,14 +225,14 @@ final class _BlockPrintIndex {
         _cache[project] != null)
       return;
     final result = _BlockPrintIndex();
-    final resolver = ProjectResolver(project);
+    final document = PrintedDocument(project);
     final definitions = {
       for (final d in project.blockDefinitions) d.revisionId: d,
     };
     var work = 0;
     for (final page in project.pages) {
       if (page.blocks.isEmpty) continue;
-      final printed = SchematicPrint(resolver, page);
+      final printed = document.sheet(page).fields;
       final labels = <String, DrawingElement>{};
       final devices = <String, List<Device>>{};
       for (final g in page.graphics) {
@@ -280,6 +280,8 @@ Iterable<void> _checkBlockEffects(
   void Function(BlockTextEffect) report, {
   String? templateId,
   EcadProject? templateBefore,
+  CaptionChanges? captions,
+  SchematicDelta? local,
 }) sync* {
   final before = templateId == null ? source : templateBefore;
   if (templateId == null) {
@@ -390,10 +392,34 @@ Iterable<void> _checkBlockEffects(
   yield* _BlockPrintIndex.prepare(candidate);
   final originals = _BlockPrintIndex.of(before);
   final updated = _BlockPrintIndex.of(candidate);
+  final affected = <Sheet, bool>{};
+  final localOnly =
+      local != null &&
+      identical(
+        local.before.referenceSettings,
+        local.after.referenceSettings,
+      ) &&
+      identical(local.before.components, local.after.components);
+  late final touched = {
+    for (final page in [...local!.previous, ...local.changed])
+      for (final d in page.devices) d.componentId,
+  };
+  bool readsChanges(Sheet page) {
+    if (captions != null) return captions.onUnchangedSheet(page).isNotEmpty;
+    if (!localOnly || page.continuations.isNotEmpty) return true;
+    return page.devices.any((d) => touched.contains(d.componentId));
+  }
+
   var work = 0;
   for (final entry in updated.entries) {
     if (++work % 16 == 0) yield null;
     final old = originals[entry.key], field = entry.value;
+    final page = field.inputs!.printed.sheet;
+    // A changed caption can displace other fields on the same page.
+    if (old != null &&
+        identical(old.inputs!.printed.sheet, page) &&
+        !affected.putIfAbsent(page, () => readsChanges(page)))
+      continue;
     if (old != null &&
         identical(old.definition, field.definition) &&
         old.inputs!.unchanged(field.inputs!))

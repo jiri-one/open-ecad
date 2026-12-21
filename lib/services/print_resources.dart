@@ -251,6 +251,10 @@ class _VectorText {
       final length =
           fit
               ? ' textLength="${_n(width!)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve"'
+              : source.startsWith(' ') ||
+                  source.endsWith(' ') ||
+                  source.contains('  ')
+              ? ' xml:space="preserve"'
               : '';
       final anchor =
           centered || symbol

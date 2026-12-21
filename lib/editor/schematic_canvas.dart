@@ -4111,6 +4111,28 @@ class _SchematicPainter extends CustomPainter {
         ..style = PaintingStyle.stroke,
     );
     if (showGrid) _drawGrid(canvas, visible.intersect(page));
+    for (final area in scene.sheet.structureAreas) {
+      final rect = Rect.fromPoints(_offset(area.start), _offset(area.end));
+      if (!visible.overlaps(rect)) continue;
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..color = palette.selection.withValues(alpha: 0.6)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1 / zoom,
+      );
+      final title = TextPainter(
+        text: TextSpan(
+          text: area.structure.prefix,
+          style: TextStyle(color: palette.selection, fontSize: 11),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: rect.width);
+      title.paint(canvas, rect.topLeft - Offset(0, title.height));
+      title.dispose();
+    }
     canvas.save();
     canvas.translate(bounds.x, bounds.y);
     canvas.scale(1 / transform.mmPerUnit);
@@ -4482,8 +4504,11 @@ class _SchematicPainter extends CustomPainter {
       final ink = selected ? palette.selection : palette.ink;
       final terminal = device.symbol is TerminalSymbolSpec;
       final layout = scene.layout ?? scene.occupancy.layout;
-      final lines = terminal ? layout.terminals : layout.captionLines;
-      for (final line in lines[device.id] ?? const <SchematicTextLine>[]) {
+      final captions =
+          layout.captionLines[device.id] ?? const <SchematicTextLine>[];
+      final lines =
+          terminal ? [...?layout.terminals[device.id], ...captions] : captions;
+      for (final line in lines) {
         _label(
           canvas,
           line.text,

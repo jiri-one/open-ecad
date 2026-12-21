@@ -9,6 +9,7 @@ final _invalidXmlCharacter = RegExp(
   r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]',
   unicode: true,
 );
+bool validDocumentText(String value) => !_invalidXmlCharacter.hasMatch(value);
 final _format = RegExp(
   r'[\p{Cf}\p{Default_Ignorable_Code_Point}]',
   unicode: true,
