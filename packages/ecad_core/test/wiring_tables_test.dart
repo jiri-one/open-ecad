@@ -20,12 +20,12 @@ Sheet _sheet(BomReportKind kind) => Sheet(
 
 ReportData _csv(EcadProject project, BomReportKind kind) {
   final sheet = _sheet(kind).copyWith(number: 'R');
-  final p = project.copyWith(pages:[...project.pages,sheet]);
-  return buildReport(p,sheet,forCsv:true);
+  final p = project.copyWith(pages: [...project.pages, sheet]);
+  return buildReport(p, sheet, forCsv: true);
 }
 
 void main() {
-  test('wiring sheet kinds use the same rows as a direct read and round trip', () {
+  test('wiring rows agree after a direct read and round trip', () {
     final p = terminalProject(const {'a': Vec2(200, 150), 'b': Vec2(200, 350)});
     final before = jsonEncode(p);
     for (final kind in BomReportKind.wiringReports) {
@@ -87,7 +87,7 @@ void main() {
         allOf(contains('Rozpor'), contains('BN'), contains('BU')),
       );
       expect(row.cells.skip(6), ['Lighting', 'Ručně']);
-      final csv = _csv(p,kind).rows.single;
+      final csv = _csv(p, kind).rows.single;
       expect(csv.cells, row.cells);
       final mixed = propertyRun(
         automatic: true,
@@ -156,7 +156,7 @@ void main() {
       'Bench',
     ]);
     final demo = DemoProject.create(language: 'en');
-    final csv = _csv(demo,kind);
+    final csv = _csv(demo, kind);
     final unknown = csv.rows.singleWhere(
       (r) => r.sourceKey == 'material:material_unknown',
     );
@@ -174,6 +174,30 @@ void main() {
     );
   });
 
+  test('cable CSV translates the shield and every unused core', () {
+    final source = cableProject();
+    final index = CableAssignments(source);
+    final rows = testCable.cable!.editableRows();
+    final edit = index.preview(testCable.id, [
+      rows.first.assign(index.connection('link')),
+      ...rows.skip(1),
+    ], shield: ShieldTermination.both);
+    final e = ProjectEngine(source)..execute(edit.commandsFor(source));
+    for (final (language, shield, free) in [
+      ('cs', 'Na obou koncích', 'Volné'),
+      ('en', 'At both ends', 'Free'),
+    ]) {
+      final p = e.project.copyWith(documentLanguage: language);
+      final cables = _csv(p, BomReportKind.cables).rows;
+      expect(cables.single.cells.last, shield);
+      expect(cables.single.cells[3], '1');
+      final cores = _csv(p, BomReportKind.cableCores).rows;
+      expect(cores, hasLength(4));
+      expect(cores.first.cells[2], isNot(free));
+      expect(cores.skip(1).map((r) => r.cells[2]), everyElement(free));
+    }
+  });
+
   test('CSV uses the document language for all wiring kinds', () {
     for (final source in [
       contactProject(linked: true),
@@ -185,7 +209,7 @@ void main() {
         for (final language in ['cs', 'en']) {
           final p = source.copyWith(documentLanguage: language);
           final table = buildWiringTable(p, kind);
-          final csv = _csv(p,kind);
+          final csv = _csv(p, kind);
           expect(csv.columns, table.columns);
           expect(csv.rows.map((r) => r.cells), table.rows.map((r) => r.cells));
         }
