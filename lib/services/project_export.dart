@@ -43,6 +43,7 @@ class ProjectExportService {
     EcadProject project, {
     String? sheetId,
     ExportOptions options = const ExportOptions(),
+    void Function(CoreText)? onWarning,
   }) {
     final ids = options.resolve(project, sheetId);
     final document = layoutDocument(project)..requireExportable(sheetIds: ids);
@@ -52,6 +53,7 @@ class ProjectExportService {
       project,
       _pages(document, ids),
       _PrintResources(options),
+      onWarning,
     )) {}
     return output.toString();
   }
@@ -61,6 +63,7 @@ class ProjectExportService {
     EcadProject project,
     List<DocumentPage> pages,
     _PrintResources resources,
+    void Function(CoreText)? onWarning,
   ) sync* {
     final width = pages.map((p) => p.sizeMm.width).reduce(math.max);
     final height = pages.fold<double>(0, (h, p) => h + p.sizeMm.height);
@@ -77,6 +80,7 @@ class ProjectExportService {
         '<svg data-sheet="${_xml(page.sheet.id)}" data-page="${_xml(page.number)}" x="0" y="${_n(offset)}" width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" viewBox="0 0 ${_n(page.sizeMm.width)} ${_n(page.sizeMm.height)}">',
       );
       _PageRenderer(resources, page).write(buffer.write);
+      if (onWarning != null) page.captionWarnings.forEach(onWarning);
       buffer.writeln('</svg>');
       offset += page.sizeMm.height;
       yield null;
@@ -104,6 +108,7 @@ class ProjectExportService {
     EcadProject project, {
     String? sheetId,
     ExportOptions options = const ExportOptions(),
+    void Function(CoreText)? onWarning,
   }) async {
     final ids = options.resolve(project, sheetId);
     final fonts = await ExportFonts.load();
@@ -161,6 +166,7 @@ class ProjectExportService {
         layers: layers,
         links: links,
       ).write(layers.vectors);
+      if (onWarning != null) page.captionWarnings.forEach(onWarning);
       // Document.save would render every deferred page in a single event.
       final output = pw.Page(
         pageFormat: format,
@@ -215,6 +221,7 @@ class ProjectExportService {
     EcadProject project, {
     String? sheetId,
     ExportOptions options = const ExportOptions(),
+    void Function(CoreText)? onWarning,
   }) async {
     final ids = options.resolve(project, sheetId);
     await ExportFonts.load();
@@ -227,7 +234,7 @@ class ProjectExportService {
     for (final page in pages) {
       await resources.prepare(page);
     }
-    for (final _ in _writeSvg(output, project, pages, resources)) {
+    for (final _ in _writeSvg(output, project, pages, resources, onWarning)) {
       // Keep UTF-8 conversion inside the page budget.
       bytes.add(utf8.encode(output.toString()));
       output.clear();
@@ -249,8 +256,14 @@ class ProjectExportService {
     EcadProject project, {
     String? sheetId,
     ExportOptions options = const ExportOptions(),
+    void Function(CoreText)? onWarning,
   }) async => _persistence.saveBytes(
-    await pdf(project, sheetId: sheetId, options: options),
+    await pdf(
+      project,
+      sheetId: sheetId,
+      options: options,
+      onWarning: onWarning,
+    ),
     fileName: _fileName(project, sheetId, options, 'pdf'),
     mimeType: 'application/pdf',
     extension: 'pdf',
@@ -484,6 +497,9 @@ class _PageRenderer {
       fill: fill,
       width: line.bounds.width,
     );
+    if (line.captionNumber case final n?) {
+      return '<g data-field="${line.field.name}" data-caption="$n">$text</g>';
+    }
     return '<g data-field="${line.field.name}">$text</g>';
   }
 
@@ -501,7 +517,11 @@ class _PageRenderer {
           quarterTurns: device.rotation ~/ 90,
           mirrored: device.mirrored,
         );
-        final texts = layout.terminals[device.id]!.map(_labelSvg).join();
+        final texts =
+            [
+              ...layout.terminals[device.id]!,
+              ...layout.printableLines(device.id),
+            ].map(_labelSvg).join();
         return '<g data-device="${_xml(device.id)}" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" fill="none">'
             '${terminal.arms.map((a) => '<line x1="${_n(a.start.x)}" y1="${_n(a.start.y)}" x2="${_n(a.end.x)}" y2="${_n(a.end.y)}"/>').join()}'
             '<circle cx="${_n(terminal.center.x)}" cy="${_n(terminal.center.y)}" r="${_n(terminal.radius)}" fill="#ffffff"/>'
@@ -529,7 +549,7 @@ class _PageRenderer {
       );
     }
     buffer.write(_portLabelsSvg(layout, device));
-    for (final line in layout.captionLines[device.id]!) {
+    for (final line in layout.printableLines(device.id)) {
       buffer.writeln(_labelSvg(line, fill: line.bold ? null : _muted));
     }
     buffer.write(_deviceReferencesSvg(layout, device));

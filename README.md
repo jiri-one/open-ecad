@@ -255,6 +255,7 @@ For a structurally valid project, use these additional tools.
 | Where does a wire end? | Use `list_physical_connections` with a `wireId` to follow the whole path on a sheet. Each row represents one wire. Group by `firstWireId` and follow `stepIndex` from zero. At a branch, `list_connection_targets` gives the first device pin or continuation marker on each side of the selected wire. |
 | Where did a wire property come from? | In `get_sheet`, `list_net_wires` or `list_physical_connections`, inspect `propertySources` for the source sheet, wire and value of each field. An unresolved conflict gives two sources and omits the effective value. `get_sheet` also returns the local settings. |
 | Which wire numbers would this series assign? | `preview_wire_numbering` returns one row per physical connection. Pass optional `start`, `step`, `prefix`, `digits`, `fixed` and `reserved`. The `sheetId` filter and pagination apply after numbering. |
+| How do I read a custom property? | Pass `componentId` to `list_properties`. For an occurrence, add `sheetId` and `deviceId`. Only shared definitions are returned. Each assigned value includes its source. |
 | What would renumbering change? | `preview_device_numbering` lists old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. Use `convertProfile: true` for class exceptions and `aboveMaximum` to override the project’s numbering preference. Include a reference-only main explicitly by ID. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. In `preview_actions`, pass `baseRevision`, `sheetId`, `selectedDeviceIds` and one `replace_selected_symbol` action with the returned `key`. For CLI `replaceSymbols`, pass `sheetId`, `ids`, `kind` and a unique `wirePrefix`. A custom drawing also needs `snapshot` from the matching `customSymbols` entry and `ports` for any renamed wired pins. Supply the project revision with `expectedRevision` or `--expected-revision`. |
 | Which blocks can I place? | Use `list_blocks` for variants, revision IDs and parameters. `list_block_instances` lists sheet instances and interface pins. Preview `insert_block`, `update_block`, `save_block` or `detach_block` individually with `preview_actions`. The response includes `bomChanges`. |
@@ -674,7 +675,16 @@ throughout the project. The dialog counts all sheets, components and terminal
 strips on that path, including descendants in other groups. Renaming `+A+R1`
 also changes `+A+R1+Cab` and leaves `+A+R10` alone. An existing target branch
 or a duplicate full designation blocks the entire edit. You can undo a
-successful rename in one step.
+successful rename in one step. Choose **Move branch** to enter a different
+parent, one level per line. Review the old and new designations. A change to
+a designation printed on a locked sheet blocks the entire operation.
+
+In sheet properties, add a rectangular structure area. Saving the sheet keeps
+existing component designations. **Apply the suggested paths once…** uses the
+position of the main wiring symbol. Each aspect uses the manual path first,
+then the innermost area defining it, then the sheet. Choose a source for
+conflicting overlaps. Confirmation saves the sheet and affected components
+in one undo step. Moving a symbol later keeps its designation.
 
 In **Devices**, choose **Renumber devices** to preview new numbers by sheet,
 frame column and position of the main function. Set the first number and
@@ -714,6 +724,47 @@ the whole component. **Apply changes** saves the selection in one undo step.
 When editing a component, use **Remove override** on a dimension to follow
 the article again. Other dimensions keep their overrides. The canvas, SVG
 and PDF use the same caption lines and positions, including manual placement.
+
+### Custom properties
+
+Open **Devices → Custom properties → Definitions**. Choose the object class
+and value type. For length, voltage, current or power, select the display
+unit and zero to three decimal places. Unit conversions must be exact.
+Under **Values**, choose the property and object. A component property can
+inherit its article value and allow an occurrence override. Saving pins even
+a value equal to the default. **Remove override** restores inheritance.
+Empty text and zero both count as values.
+
+**Import values** accepts a JSON array. Each row needs the `propertyId` shown
+in the definition, `objectId`, `scope` (`component`, `article` or `occurrence`)
+and `value`. Add `sheetId` for occurrences. Write integers as whole numbers
+without a decimal point or exponent, in the range ±9,007,199,254,740,991.
+Enter quantities as strings such as `"230 V"`. Use `null` to remove an override.
+Check the preview before applying the changes.
+
+When pasting or inserting a sheet template, map conflicting definitions
+to compatible properties or create separate definitions. New definitions
+start with private MCP access. Existing ones keep their access settings.
+Copying just a secondary symbol keeps its article as a source of property
+values and subtitle text without adding a purchasing requirement.
+
+You can allow MCP reads or enable proposals for a component property. Send `set_property` and
+`reset_property` in a separate proposal with `componentId` and `propertyId`.
+Setting a value also requires `value`. Each proposal awaits approval in the editor.
+
+Use **Caption schemes** to set a default for a symbol type, including
+generic blocks. Check the affected occurrences before applying a scheme.
+When creating a local override, you can reuse a previous manual position
+for the first unanchored field. Each field follows the symbol’s rotation
+and mirroring. When the destination has a custom scheme, a pasted symbol
+keeps its standard caption as a local override. Remove the override to use
+the destination scheme.
+
+Screen-only fields leave printed labels and references in place. If a
+destination layer has different settings, choose a matching layer or
+create one with the original settings. If any line extends past the paper
+edge, SVG and PDF omit the whole field. A warning identifies the sheet,
+occurrence and field number. Adjust wrapping, scale or position to fit.
 
 ## Single-line and multi-line diagrams
 

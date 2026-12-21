@@ -47,11 +47,16 @@ class DocumentPage {
   late final _prepared = _prepareFrame();
   PreparedFrameLayout get frame => _prepared.frame;
   String? get layoutError => _prepared.error?.call();
+  Iterable<CoreText> get captionWarnings =>
+      sheet.devices.isEmpty
+          ? const []
+          : SchematicLayout.printed(printed).captionWarnings;
   final _diagnostics = <String, List<String>>{};
   List<String> get diagnostics => _diagnostics.putIfAbsent(
     Languages.current,
     () => List.unmodifiable([
       if (layoutError case final error?) error,
+      for (final warning in captionWarnings) warning.render(),
       for (final warning in _glyphWarnings().whereType<Diagnostic>())
         warning.message,
       if (frame.overflowFieldIds.isNotEmpty)

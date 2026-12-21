@@ -14,22 +14,24 @@ class LayoutDiagnostics extends StatelessWidget {
             child: IconButton(
               tooltip: null,
               icon: const Icon(Icons.warning_amber_rounded),
-              onPressed:
-                  () => showDialog<void>(
-                    context: context,
-                    builder:
-                        (context) => AlertDialog(
-                          scrollable: true,
-                          title: Text(l10n.layoutWarnings),
-                          content: Text(messages.join('\n\n')),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(context),
-                              child: Text(l10n.close),
-                            ),
-                          ],
-                        ),
-                  ),
+              onPressed: () => showLayoutWarnings(context, messages),
             ),
           );
 }
+
+Future<void> showLayoutWarnings(BuildContext context, List<String> messages) =>
+    showDialog<void>(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            scrollable: true,
+            title: Text(l10n.layoutWarnings),
+            content: Text(messages.join('\n\n')),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(l10n.close),
+              ),
+            ],
+          ),
+    );

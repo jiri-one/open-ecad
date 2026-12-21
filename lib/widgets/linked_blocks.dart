@@ -10,7 +10,7 @@ import '../services/block_review.dart';
 import '../services/library_files.dart';
 import 'inventory.dart';
 
-String _describeEffect(BlockTextEffect effect) {
+String describeBlockEffect(BlockTextEffect effect) {
   final kind = switch (effect.kind) {
     BlockTextEffectKind.restore => l10n.blockRestoreText,
     BlockTextEffectKind.binding => l10n.blockBindingChange,
@@ -29,6 +29,8 @@ String _describeEffect(BlockTextEffect effect) {
         PrintedFieldKind.subtitle => l10n.blockDeviceSubtitle,
         PrintedFieldKind.address => l10n.blockDeviceAddress,
         PrintedFieldKind.number => l10n.terminalNumber,
+        PrintedFieldKind.caption =>
+          '${l10n.captionField} ${field.captionNumber}',
         PrintedFieldKind.pin => l10n.symbolPinLabel,
       },
       if (field.portId case final id?) id,
@@ -61,7 +63,7 @@ BlockEditReview reviewDrawingChanges(
               child: ListView.builder(
                 shrinkWrap: true,
                 itemCount: effects.length,
-                itemBuilder: (_, i) => Text(_describeEffect(effects[i])),
+                itemBuilder: (_, i) => Text(describeBlockEffect(effects[i])),
               ),
             ),
             actions: [
@@ -394,7 +396,7 @@ class _BlocksState extends State<_Blocks> {
       preview = changes;
       pending = operation is SaveBlock ? [operation] : commands;
       label = action;
-      details = [...info, ...effects.map(_describeEffect)];
+      details = [...info, ...effects.map(describeBlockEffect)];
     });
   }
 

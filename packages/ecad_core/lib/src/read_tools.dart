@@ -18,6 +18,7 @@ import 'model.dart';
 import 'link_report.dart';
 import 'potentials.dart';
 import 'project_queries.dart';
+import 'property_table.dart';
 import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
@@ -533,6 +534,14 @@ class ProjectReadTools {
           (row) => start == 0 ? row.toJson() : _reportPart(row, start),
           fitFirst: (_, bytes) => _reportPart(source.items.first, start, bytes),
         );
+      case 'list_properties':
+        rows = PropertyTable(_resolver)
+            .shared(
+              componentId!,
+              deviceId: args['deviceId'] as String?,
+              sheetId: sheetId,
+            )
+            .map((r) => r.sharedRow());
       case 'list_components':
         return page(
           _queries.components(

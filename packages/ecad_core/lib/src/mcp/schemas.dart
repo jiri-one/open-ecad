@@ -466,7 +466,7 @@ const _counts = {
 class Tool {
   Tool(
     this.name,
-    this.description, {
+    this._description, {
     Map<String, InputField> required = const {},
     Map<String, InputField> optional = const {},
     this.live = false,
@@ -488,7 +488,11 @@ class Tool {
        );
 
   final String name;
-  final String description;
+  final Object _description;
+  String get description => switch (_description) {
+    CoreText text => text.render(),
+    final value => value as String,
+  };
   final InputObject input;
   final bool live;
   final Json result;
@@ -745,6 +749,36 @@ final tools = {
           'cells': {'type': 'array', 'items': _string},
         },
         {'partOffset': _integer, 'nextPartOffset': _integer},
+      ),
+    ),
+    Tool(
+      'list_properties',
+      Msg.listPropertiesHelp,
+      required: {'componentId': _lookupId},
+      optional: {'sheetId': _lookupId, 'deviceId': _lookupId},
+      item: _object(
+        {
+          'propertyId': _id,
+          'key': _string,
+          'name': _string,
+          'scope': _string,
+          'type': _string,
+          'proposable': _bool,
+        },
+        {
+          'source': _string,
+          'sourceId': _id,
+          'group': _string,
+          'precision': _integer,
+          'unit': _string,
+          'value': {
+            'oneOf': [
+              _string,
+              _bool,
+              {'type': 'integer'},
+            ],
+          },
+        },
       ),
     ),
     Tool(

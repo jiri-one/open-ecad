@@ -58,6 +58,97 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'custom rows, locks and block approval agree with the exported fields',
+    () {
+      final initial = _setup().project;
+      final page = initial.pages.single;
+      final d = page.devices.single;
+      final e = ProjectEngine(
+        initial.copyWith(
+          pages: [
+            page.copyWith(
+              drawingLayers: const [
+                DrawingLayer(id: 'guide', name: 'Guide', printable: false),
+              ],
+            ),
+          ],
+        ),
+      );
+      final target = PropertyTarget(PropertyScope.component, d.componentId);
+      final book = PropertyBook(
+        specs: [
+          for (final key in ['rating', 'internal'])
+            PropertySpec(
+              id: key,
+              key: key,
+              name: key,
+              scope: PropertyScope.component,
+              type: CustomType.text,
+              defaultValue: 'ABCD',
+            ),
+        ],
+        schemes: [
+          CaptionScheme(
+            id: 'ratings',
+            name: 'Ratings',
+            kind: d.captionKind,
+            layout: CaptionLayout([
+              CaptionEntry('rating', wrap: 2),
+              CaptionEntry('rating', prefix: 'R '),
+              CaptionEntry('internal', layerId: 'guide'),
+              CaptionEntry('internal', visible: false),
+              CaptionEntry('internal', anchor: const Vec2(-5000, 0)),
+            ]),
+          ),
+        ],
+      );
+      final installed = applyWithSvgCheck(e, [SetPropertyBook(book)]);
+      expect(
+        installed.where((v) => v.rendered != null).map((v) => v.rendered),
+        unorderedEquals(['AB CD', 'R ABCD']),
+      );
+      expect(
+        installed
+            .where((v) => v.rendered == null)
+            .map((v) => v.printedField?.kind),
+        unorderedEquals([
+          PrintedFieldKind.designation,
+          PrintedFieldKind.subtitle,
+          PrintedFieldKind.description,
+        ]),
+      );
+      final changes = [WriteProperty('rating', target, 'EFGH')];
+      final preview = previewPropertyEdit(e.project, changes);
+      expect(preview.effects.map((v) => v.printedField?.captionNumber), [1, 2]);
+      final effects = applyWithSvgCheck(e, changes);
+      expect(effects.map((v) => v.rendered), ['EF GH', 'R EFGH']);
+      expect(preview.result.sameContent(e.project), isTrue);
+      checkPrintedFields(e, (approve) => e.undo(confirmBlockText: approve));
+      checkPrintedFields(e, (approve) => e.redo(confirmBlockText: approve));
+      final article = e.project.articleById('partA')!;
+      expect(
+        applyWithSvgCheck(e, [
+          UpdateArticle(article.copyWith(specification: 'Hidden')),
+        ]),
+        isEmpty,
+      );
+      applyWithSvgCheck(e, [SetSheetLocked(page.id, true)]);
+      expect(
+        applyWithSvgCheck(e, [WriteProperty('internal', target, 'Hidden')]),
+        isEmpty,
+      );
+      expect(
+        () => previewPropertyEdit(e.project, [
+          WriteProperty('rating', target, 'Visible'),
+        ]),
+        throwsA(
+          isA<EcadException>().having((v) => v.code, 'code', 'locked_sheet'),
+        ),
+      );
+    },
+  );
+
+  test(
     'the SVG subtitle and pin text follow separate fields and require approval',
     () {
       final e = _setup();

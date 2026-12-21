@@ -28,7 +28,7 @@ Future<void> sendFrame(
   await peer.send(bytes).timeout(const Duration(seconds: 5));
 }
 
-Stream<Json> frames(LocalPeer peer, int limit) async* {
+Stream<Json> frames(LocalPeer peer, int limit, {bool request = false}) async* {
   final buffer = BytesBuilder();
   await for (final bytes in peer.bytes) {
     var start = 0;
@@ -41,7 +41,9 @@ Stream<Json> frames(LocalPeer peer, int limit) async* {
       buffer.add(Uint8List.sublistView(bytes, start, end));
       if (newline >= 0) {
         yield jsonObject(
-          jsonDecode(utf8.decode(buffer.takeBytes())),
+          (request ? decodeEcadJson : jsonDecode)(
+            utf8.decode(buffer.takeBytes()),
+          ),
           Msg.schemaArguments,
         );
       }
@@ -120,6 +122,7 @@ final class McpHost {
       await for (final frame in frames(
         peer,
         ProjectReadTools.maxRequestBytes,
+        request: true,
       )) {
         if (_closed) return;
         if (_client == null) {

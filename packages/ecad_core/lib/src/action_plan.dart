@@ -6,6 +6,7 @@ import 'commands.dart';
 import 'linked_blocks.dart';
 import 'model.dart';
 import 'resolver.dart';
+import 'property_table.dart';
 import 'single_line.dart';
 
 class ActionPlan {
@@ -70,10 +71,27 @@ class ActionPlan {
       insertionPoint,
       placement,
     );
+    const propertyOps = {'set_property', 'reset_property'};
+    final writes = <(String, String)>{};
+    late final table = PropertyTable(ProjectResolver(project));
+    if (actions.any((a) => propertyOps.contains(a['op'])) &&
+        actions.any((a) => !propertyOps.contains(a['op'])))
+      throw restrictedProperty;
     for (final fields in actions) {
       final op = fields['op'] as String;
       if (AssistantActions.editorOnly.contains(op)) continue;
       switch (op) {
+        case 'set_property':
+        case 'reset_property':
+          final id = fields['propertyId'] as String;
+          final target = PropertyTarget(
+            PropertyScope.component,
+            fields['componentId'] as String,
+          );
+          if (!writes.add((id, target.objectId))) throw invalidProperty;
+          builder.commands.add(
+            table.write(id, target, fields['value'], external: true),
+          );
         case 'connect':
           builder.connect(
             fields['from'] as String,
@@ -250,6 +268,7 @@ class _CommandBuilder {
       id: newId('strip'),
       reference: ComponentReference(
         context: sheet.structure,
+        manual: const [],
         localDesignation:
             localDesignation ??
             nextLocalDesignation(_snapshot, sheet.structure, 'X'),
@@ -506,6 +525,7 @@ class _CommandBuilder {
               designation: null,
               reference: ComponentReference(
                 context: sheet.structure,
+                manual: const [],
                 localDesignation: seed.component.designation!,
               ),
             );
@@ -653,10 +673,7 @@ class _CommandBuilder {
       reference:
           old.reference == null
               ? null
-              : ComponentReference(
-                context: old.reference!.context,
-                localDesignation: designation,
-              ),
+              : old.reference!.copyWith(localDesignation: designation),
       terminal: old.terminal?.copyWith(number: designation),
     );
     commands.add(UpdateComponent(updated));

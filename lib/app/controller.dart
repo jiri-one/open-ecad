@@ -1418,6 +1418,7 @@ class EditorController extends ChangeNotifier {
 
   ComponentReference get _nextStripReference => ComponentReference(
     context: sheet.structure,
+    manual: const [],
     localDesignation: nextLocalDesignation(project, sheet.structure, 'X'),
   );
   String get nextStripDesignation => _nextStripReference.full;
@@ -1945,6 +1946,7 @@ class EditorController extends ChangeNotifier {
   }
 
   Future<void> beginClipboardPaste({
+    Future<Map<String, String>?> Function(PropertyTransfer)? resolveProperties,
     bool Function()? isActive,
     bool inPlace = false,
     bool asBlock = false,
@@ -1984,11 +1986,19 @@ class EditorController extends ChangeNotifier {
         _clipboardInstanceId,
         generation,
       );
+      final transfer = fragment.transferTo(project, sheet, sameDocument: local);
+      var mapping = const <String, String>{};
+      if (transfer.requiresMapping && resolveProperties != null) {
+        final choice = await resolveProperties(transfer);
+        if (!current() || choice == null) return;
+        mapping = choice;
+      }
       if (asBlock) {
         final block = fragment.independentBlock(
           project,
           sheet,
           sameDocument: local,
+          propertyMapping: mapping,
         );
         _pasteCurrent = current;
         _pastePreview = block;
@@ -2015,6 +2025,7 @@ class EditorController extends ChangeNotifier {
                 page.continuations.any((m) => originalIds.contains(m.id)),
           );
       final placement = fragment.prepare(
+        propertyMapping: mapping,
         move: move,
         project: project,
         target: sheet,
@@ -2218,6 +2229,7 @@ class EditorController extends ChangeNotifier {
           terminal == null && source.designation != null
               ? ComponentReference(
                 context: sheet.structure,
+                manual: const [],
                 localDesignation: nextLocalDesignation(
                   project,
                   sheet.structure,
@@ -2371,7 +2383,11 @@ class EditorController extends ChangeNotifier {
       !viewport.hasActiveGesture &&
       pastePreview == null;
 
-  bool copySheetFrom(EcadProject origin, String sheetId) {
+  bool copySheetFrom(
+    EcadProject origin,
+    String sheetId, {
+    Map<String, String> propertyMapping = const {},
+  }) {
     final source = origin.sheetById(sheetId);
     if (source == null ||
         source.type == SheetType.cabinetLayout ||
@@ -2381,6 +2397,7 @@ class EditorController extends ChangeNotifier {
     try {
       return _insertTemplate(
         SheetTemplates.capture(origin, source, source.name),
+        propertyMapping: propertyMapping,
         sourceNumber: SheetOrganizer(origin).tree.localNumber(source),
       );
     } on Exception catch (error) {
@@ -2389,9 +2406,16 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  bool insertSheetTemplate(SheetTemplate template) => _insertTemplate(template);
+  bool insertSheetTemplate(
+    SheetTemplate template, {
+    Map<String, String> propertyMapping = const {},
+  }) => _insertTemplate(template, propertyMapping: propertyMapping);
 
-  bool _insertTemplate(SheetTemplate template, {String? sourceNumber}) {
+  bool _insertTemplate(
+    SheetTemplate template, {
+    String? sourceNumber,
+    Map<String, String> propertyMapping = const {},
+  }) {
     try {
       requireValidProject(template.content);
       final source = template.sheet;
@@ -2432,6 +2456,7 @@ class EditorController extends ChangeNotifier {
           target,
           origin: template.content,
           sameDocument: sourceNumber == null,
+          propertyMapping: propertyMapping,
         ),
       );
       final inserted = _insertSheet(
@@ -3090,16 +3115,16 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  Future<void> exportProject({
+  Future<List<CoreText>> exportProject({
     required bool pdf,
     required ExportOptions options,
   }) => _export(
     pdf ? 'PDF' : 'SVG',
     () => pdf ? l10n.preparingPdf : l10n.preparingSvg,
-    () =>
+    (onWarning) =>
         pdf
-            ? exporter.savePdf(project, options: options)
-            : exporter.saveSvg(project, options: options),
+            ? exporter.savePdf(project, options: options, onWarning: onWarning)
+            : exporter.saveSvg(project, options: options, onWarning: onWarning),
   );
 
   bool get canExportReport => !readOnly && !ioBusy && sheet.report != null;
@@ -3111,27 +3136,29 @@ class EditorController extends ChangeNotifier {
     await _export(
       'CSV',
       () => l10n.preparingCsv,
-      () => exporter.saveCsv(snapshot, sheetId: sheetId),
+      (_) => exporter.saveCsv(snapshot, sheetId: sheetId),
     );
   }
 
-  Future<void> _export(
+  Future<List<CoreText>> _export(
     String format,
     LocalizedText preparing,
-    Future<String?> Function() save,
+    Future<String?> Function(void Function(CoreText)) save,
   ) async {
-    if (_disposed || ioBusy) return;
+    if (_disposed || ioBusy) return const [];
     final generation = _documentGeneration;
+    final warnings = <CoreText>[];
     ioBusy = true;
     _setStatus(preparing);
     notifyListeners();
     try {
-      final path = await save();
+      final path = await save(warnings.add);
       if (_isCurrentDocument(generation)) {
         _setStatus(
           () =>
               path == null ? l10n.exportCancelled : l10n.exportComplete(format),
         );
+        if (path != null) return warnings;
       }
     } catch (error) {
       if (_isCurrentDocument(generation)) {
@@ -3141,6 +3168,7 @@ class EditorController extends ChangeNotifier {
       ioBusy = false;
       if (!_disposed) notifyListeners();
     }
+    return const [];
   }
 
   void showDiagnostics() {

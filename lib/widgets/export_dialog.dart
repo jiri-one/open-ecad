@@ -3,6 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
+import '../editor/layout_diagnostics.dart';
 import '../l10n/language.dart';
 import '../services/export_options.dart';
 import 'sheet_organization.dart' show sectionTitle;
@@ -19,7 +20,12 @@ Future<void> showExportDialog(
     builder: (_) => ExportDialog(project: source, current: app.sheet, pdf: pdf),
   );
   if (options != null && context.mounted && identical(source, app.project)) {
-    await app.exportProject(pdf: pdf, options: options);
+    final warnings = await app.exportProject(pdf: pdf, options: options);
+    if (context.mounted && warnings.isNotEmpty) {
+      await showLayoutWarnings(context, [
+        for (final warning in warnings) warning.render(),
+      ]);
+    }
   }
 }
 
