@@ -512,8 +512,12 @@ abstract final class Msg {
   static const articleSourceMustBeAnHttpS = CoreText._(
     'articleSourceMustBeAnHttpS',
   );
-  static CoreText articleLacksManufacturerOrPartNumber(String name) =>
-      CoreText._('articleLacksManufacturerOrPartNumber', {'name': name});
+  static CoreText articleLacksManufacturer(String name) =>
+      CoreText._('articleLacksManufacturer', {'name': name});
+  static CoreText articleLacksPartNumber(String name) =>
+      CoreText._('articleLacksPartNumber', {'name': name});
+  static CoreText articleLacksManufacturerAndPartNumber(String name) =>
+      CoreText._('articleLacksManufacturerAndPartNumber', {'name': name});
   static const componentQuantityMustBePositiveOrUnspecified = CoreText._(
     'componentQuantityMustBePositiveOrUnspecified',
   );
@@ -1439,8 +1443,10 @@ const _messages = {
         "Rozměry artiklu musí být kladná konečná čísla v mm.",
     'articleSourceMustBeAnHttpS':
         "Zdroj artiklu musí být adresa HTTP(S) bez přihlašovacích údajů.",
-    'articleLacksManufacturerOrPartNumber':
-        "Artiklu „{name}“ chybí výrobce nebo objednací označení.",
+    'articleLacksManufacturer': "Artiklu „{name}“ chybí výrobce.",
+    'articleLacksPartNumber': "Artiklu „{name}“ chybí objednací kód.",
+    'articleLacksManufacturerAndPartNumber':
+        "Artiklu „{name}“ chybí výrobce a objednací kód.",
     'componentQuantityMustBePositiveOrUnspecified':
         "Množství komponenty musí být kladné nebo neurčené.",
     'aPhysicalComponentIsExactlyOnePiece':
@@ -2212,8 +2218,10 @@ const _messages = {
         "Article dimensions must be positive finite mm.",
     'articleSourceMustBeAnHttpS':
         "Article source must be an HTTP(S) URL without credentials.",
-    'articleLacksManufacturerOrPartNumber':
-        "Article \"{name}\" lacks manufacturer or part number.",
+    'articleLacksManufacturer': "Article \"{name}\" lacks a manufacturer.",
+    'articleLacksPartNumber': "Article \"{name}\" lacks a part number.",
+    'articleLacksManufacturerAndPartNumber':
+        "Article \"{name}\" lacks both a manufacturer and a part number.",
     'componentQuantityMustBePositiveOrUnspecified':
         "Component quantity must be positive or unspecified.",
     'aPhysicalComponentIsExactlyOnePiece':

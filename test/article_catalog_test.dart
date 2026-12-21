@@ -12,7 +12,11 @@ import 'package:open_ecad/widgets/inventory.dart';
 
 import 'tooltip_finder.dart';
 
-Future<EditorController> _show(WidgetTester tester, String language) async {
+Future<EditorController> _show(
+  WidgetTester tester,
+  String language, {
+  List<Article> extra = const [],
+}) async {
   final before = Languages.current;
   Languages.current = language;
   addTearDown(() => Languages.current = before);
@@ -40,6 +44,7 @@ Future<EditorController> _show(WidgetTester tester, String language) async {
           manufacturer: 'LAB',
         ),
         const Article(id: 'missing', name: 'Čidlo', unit: QuantityUnit.piece),
+        ...extra,
       ],
       components: const [
         Component(
@@ -78,6 +83,43 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets(
+    'a large catalogue drops obsolete searches and handles long suffixes',
+    (tester) async {
+      final repeated = 'a' * 2048;
+      await _show(
+        tester,
+        'en',
+        extra: [
+          for (var i = 0; i < 5000; i++)
+            Article(
+              id: 'item$i',
+              name: 'Test $i',
+              partNumber: 'ZX-${5000 - i}',
+              manufacturer: 'Lab',
+              unit: QuantityUnit.piece,
+              specification: '$repeated $i',
+            ),
+        ],
+      );
+      final input = find.byType(TextField);
+      await tester.enterText(input, 'ZX-4999');
+      await tester.pumpAndSettle();
+      expect(find.text('Test 1'), findsOneWidget);
+      final mask = '*${'a' * 127}b';
+      await tester.enterText(input, mask);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.noMatchingArticles), findsOneWidget);
+      final change = tester.widget<TextField>(input).onChanged!;
+      change('*a?a*a*');
+      change('ZX-4998');
+      await tester.pumpAndSettle();
+      expect(find.text('Test 2'), findsOneWidget);
+      expect(find.text('Test 1'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('manufacturer and unit filters apply together', (tester) async {
     final app = await _show(tester, 'en');
     final manufacturer = ArticleCatalog(app.project).manufacturers.single;

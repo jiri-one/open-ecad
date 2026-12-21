@@ -3,34 +3,54 @@ import 'bom.dart';
 import 'model.dart';
 
 final class ArticlePattern {
-  ArticlePattern(String pattern) : _pattern = pattern.runes.toList();
-  final List<int> _pattern;
-
-  bool matches(String value) {
-    const star = 0x2a, question = 0x3f;
-    if (_pattern.length == 1 && _pattern.first == star) return true;
-    final text = value.runes.toList();
-    var i = 0, j = 0, retry = -1, start = 0;
-    while (i < text.length) {
-      if (j < _pattern.length && _pattern[j] == star) {
-        // Only the latest star can absorb a mismatch in the remaining suffix.
-        retry = ++j;
-        start = i;
-      } else if (j < _pattern.length &&
-          (_pattern[j] == question || _pattern[j] == text[i])) {
-        i++;
-        j++;
-      } else if (retry >= 0) {
-        i = ++start;
-        j = retry;
+  ArticlePattern(String pattern) {
+    final parts = pattern.split('*');
+    if (parts.length == 1 && !pattern.contains('?')) {
+      _literal = pattern;
+      return;
+    }
+    for (final (i, part) in parts.indexed) {
+      if (part.isEmpty) continue;
+      if (part.contains('?')) {
+        // Splitting at stars keeps the regexp free of variable-length repeats.
+        final body = part.split('?').map(RegExp.escape).join('.');
+        _middle.add(
+          RegExp(
+            (i == 0 ? '^' : '') + body + (i == parts.length - 1 ? r'$' : ''),
+            unicode: true,
+            dotAll: true,
+          ),
+        );
+      } else if (i == 0) {
+        _prefix = part;
+      } else if (i == parts.length - 1) {
+        _suffix = part;
       } else {
-        return false;
+        _middle.add(part);
       }
     }
-    while (j < _pattern.length && _pattern[j] == star) {
-      j++;
+  }
+
+  String? _literal;
+  String _prefix = '', _suffix = '';
+  final _middle = <Pattern>[];
+
+  bool matches(String value) {
+    if (_literal != null) return value == _literal;
+    final limit = value.length - _suffix.length;
+    var start = _prefix.length;
+    if (start > limit ||
+        !value.startsWith(_prefix) ||
+        !value.endsWith(_suffix)) {
+      return false;
     }
-    return j == _pattern.length;
+    // The earliest match always leaves the most room for subsequent parts.
+    for (final part in _middle) {
+      final match = part.allMatches(value, start).firstOrNull;
+      if (match == null || match.end > limit) return false;
+      start = match.end;
+    }
+    return true;
   }
 }
 
@@ -110,7 +130,11 @@ final class ArticleCatalog {
 
   static final _searchFields = Expando<List<String>>();
 
-  Iterable<Article> search([ArticleFilter filter = const ArticleFilter()]) {
+  Iterable<Article> search([ArticleFilter filter = const ArticleFilter()]) =>
+      searchSteps(filter).whereType<Article>();
+
+  // Unsuccessful rows must also yield so the editor can pause a long search.
+  Iterable<Article?> searchSteps(ArticleFilter filter) {
     final terms = <bool Function(String)>[];
     for (final word
         in foldForSearch(filter.text).split(RegExp(r'\s+')).toSet()) {
@@ -123,16 +147,16 @@ final class ArticleCatalog {
     }
     final maker = _key(filter.manufacturer);
     final number = _key(filter.partNumber);
-    return _ordered.where((article) {
+    return _ordered.map((article) {
       if (filter.unit != null && article.unit != filter.unit ||
           filter.manufacturer != null && _key(article.manufacturer) != maker ||
           filter.partNumber != null && _key(article.partNumber) != number ||
           filter.incomplete != null && article.complete == filter.incomplete ||
           filter.duplicate != null &&
               isDuplicate(article) != filter.duplicate) {
-        return false;
+        return null;
       }
-      if (terms.isEmpty) return true;
+      if (terms.isEmpty) return article;
       final fields =
           _searchFields[article] ??=
               [
@@ -142,7 +166,7 @@ final class ArticleCatalog {
                 if (article.partNumber case final code?) code.trim(),
                 article.specification,
               ].map(foldForSearch).toList();
-      return terms.every(fields.any);
+      return terms.every(fields.any) ? article : null;
     });
   }
 }
@@ -167,5 +191,7 @@ String foldForSearch(String value) {
   };
   var result = value.toLowerCase();
   accents.forEach((key, value) => result = result.replaceAll(key, value));
-  return result;
+  return result.replaceAll(_combiningAccents, '');
 }
+
+final _combiningAccents = RegExp(r'[\u0301\u030A\u030C]');

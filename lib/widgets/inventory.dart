@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,23 +38,68 @@ class _InventoryPanelState extends State<InventoryPanel> {
   final _search = TextEditingController();
   ArticleFilter _filter = const ArticleFilter();
   late String _session = widget.app.documentSessionId;
+  ArticleCatalog? _catalog;
+  List<Article>? _items;
+  Timer? _pending;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshArticles();
+  }
 
   @override
   void didUpdateWidget(InventoryPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.articles != oldWidget.articles) query = '';
-    if (_session != widget.app.documentSessionId) {
+    final sessionChanged = _session != widget.app.documentSessionId;
+    if (sessionChanged) {
       _session = widget.app.documentSessionId;
       _search.clear();
       _filter = const ArticleFilter();
       query = '';
     }
+    if (sessionChanged ||
+        widget.articles != oldWidget.articles ||
+        widget.articles && _catalog != ArticleCatalog(widget.app.project)) {
+      _refreshArticles();
+    }
   }
 
   @override
   void dispose() {
+    _pending?.cancel();
     _search.dispose();
     super.dispose();
+  }
+
+  void _setFilter(ArticleFilter next) => setState(() {
+    _filter = next;
+    _refreshArticles();
+  });
+
+  void _refreshArticles() {
+    _pending?.cancel();
+    _pending = null;
+    _items = null;
+    _catalog = widget.articles ? ArticleCatalog(widget.app.project) : null;
+    final catalog = _catalog;
+    if (catalog == null) return;
+    final scan = catalog.searchSteps(_filter).iterator;
+    final found = <Article>[];
+    void advance() {
+      final clock = Stopwatch()..start();
+      while (scan.moveNext()) {
+        if (scan.current case final item?) found.add(item);
+        if (clock.elapsedMicroseconds < 3000) continue;
+        _pending = Timer(Duration.zero, () => setState(advance));
+        return;
+      }
+      _pending = null;
+      _items = found;
+    }
+
+    advance();
   }
 
   @override
@@ -257,9 +304,12 @@ class _InventoryPanelState extends State<InventoryPanel> {
   }
 
   Widget _articles(EditorController app) {
-    final catalog = ArticleCatalog(app.project);
-    final items = catalog.search(_filter).toList();
-    final rows = {for (final row in app.bom.articles) row.articleId: row};
+    final catalog = _catalog!;
+    final items = _items;
+    final rows = {
+      if (items != null)
+        for (final row in app.bom.articles) row.articleId: row,
+    };
     final active =
         _filter.manufacturer != null ||
         _filter.unit != null ||
@@ -286,24 +336,22 @@ class _InventoryPanelState extends State<InventoryPanel> {
                             ? IconButton(
                               tooltip: l10n.clearCriteria,
                               icon: const Icon(Icons.close, size: 18),
-                              onPressed:
-                                  () => setState(() {
-                                    _search.clear();
-                                    _filter = const ArticleFilter();
-                                  }),
+                              onPressed: () {
+                                _search.clear();
+                                _setFilter(const ArticleFilter());
+                              },
                             )
                             : null,
                   ),
                   onChanged:
-                      (value) => setState(
-                        () =>
-                            _filter = ArticleFilter(
-                              text: value,
-                              manufacturer: _filter.manufacturer,
-                              unit: _filter.unit,
-                              incomplete: _filter.incomplete,
-                              duplicate: _filter.duplicate,
-                            ),
+                      (value) => _setFilter(
+                        ArticleFilter(
+                          text: value,
+                          manufacturer: _filter.manufacturer,
+                          unit: _filter.unit,
+                          incomplete: _filter.incomplete,
+                          duplicate: _filter.duplicate,
+                        ),
                       ),
                 ),
               ),
@@ -320,108 +368,116 @@ class _InventoryPanelState extends State<InventoryPanel> {
                       next != null &&
                       identical(app, widget.app) &&
                       app.isDocumentCurrent(generation)) {
-                    setState(() => _filter = next);
+                    _setFilter(next);
                   }
                 },
               ),
             ],
           ),
         ),
-        Expanded(
-          child: ListView.builder(
-            itemCount: items.length + 2,
-            itemBuilder: (context, index) {
-              if (index == 0) return _addButton(app);
-              if (index > items.length) {
-                return Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (items.isEmpty)
-                        Text(
-                          app.project.articles.isEmpty
-                              ? l10n.articlesFormAProductCatalogueAssignThem
-                              : l10n.noMatchingArticles,
-                        ),
-                      if (app.status.isNotEmpty)
-                        Text(app.status, style: const TextStyle(fontSize: 12)),
-                    ],
+        if (items == null)
+          const LinearProgressIndicator()
+        else
+          Expanded(
+            child: ListView.builder(
+              itemCount: items.length + 2,
+              itemBuilder: (context, index) {
+                if (index == 0) return _addButton(app);
+                if (index > items.length) {
+                  return Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (items.isEmpty)
+                          Text(
+                            app.project.articles.isEmpty
+                                ? l10n.articlesFormAProductCatalogueAssignThem
+                                : l10n.noMatchingArticles,
+                          ),
+                        if (app.status.isNotEmpty)
+                          Text(
+                            app.status,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                      ],
+                    ),
+                  );
+                }
+                final article = items[index - 1];
+                final pack = article.packSize;
+                final packs = rows[article.id]?.packsToPurchase;
+                final details = [
+                  optionalText(article.manufacturer ?? '') ??
+                      l10n.manufacturerUnspecified,
+                  optionalText(article.partNumber ?? '') ??
+                      l10n.codeUnspecified,
+                  unitLabel(article.unit),
+                  if (catalog.isDuplicate(article)) l10n.articleDuplicate,
+                  if (pack != null)
+                    l10n.articlePack(
+                      '${decimal(pack.amount)} ${unitLabel(pack.unit)}',
+                    ),
+                  if (packs != null) l10n.articlePackCount(packs),
+                  if (article.attachments.files.isNotEmpty)
+                    l10n.articleFileCount(article.attachments.files.length),
+                ];
+                return ListTile(
+                  key: ValueKey(article.id),
+                  dense: true,
+                  title: Text(article.name),
+                  subtitle: Text(details.join(' · ')),
+                  onTap: () => editArticle(context, app, article: article),
+                  trailing: PopupMenuButton<String>(
+                    onSelected: (v) {
+                      if (v == 'copy') {
+                        editArticle(
+                          context,
+                          app,
+                          article: article.copyWith(
+                            id: newId('article'),
+                            name: l10n.articleCopy(article.name),
+                          ),
+                        );
+                      }
+                      if (v == 'assign') {
+                        assignArticle(context, app, article);
+                      }
+                      if (v == 'delete') {
+                        if (app.project.components.any(
+                          (c) => c.articleId == article.id,
+                        )) {
+                          app.reportLocalized(
+                            () =>
+                                l10n.articleAssignedToAComponentUnassignBefore,
+                          );
+                          return;
+                        }
+                        app.executeEdit([
+                          DeleteArticle(article.id),
+                        ], () => l10n.articleRemoved);
+                      }
+                    },
+                    itemBuilder:
+                        (_) => [
+                          PopupMenuItem(
+                            value: 'copy',
+                            child: Text(l10n.copyArticle),
+                          ),
+                          PopupMenuItem(
+                            value: 'assign',
+                            child: Text(l10n.assignToComponent),
+                          ),
+                          PopupMenuItem(
+                            value: 'delete',
+                            child: Text(l10n.deleteUnusedArticle),
+                          ),
+                        ],
                   ),
                 );
-              }
-              final article = items[index - 1];
-              final pack = article.packSize;
-              final packs = rows[article.id]?.packsToPurchase;
-              final details = [
-                optionalText(article.manufacturer ?? '') ??
-                    l10n.manufacturerUnspecified,
-                optionalText(article.partNumber ?? '') ?? l10n.codeUnspecified,
-                unitLabel(article.unit),
-                if (catalog.isDuplicate(article)) l10n.articleDuplicate,
-                if (pack != null)
-                  l10n.articlePack(
-                    '${decimal(pack.amount)} ${unitLabel(pack.unit)}',
-                  ),
-                if (packs != null) l10n.articlePackCount(packs),
-                if (article.attachments.files.isNotEmpty)
-                  l10n.articleFileCount(article.attachments.files.length),
-              ];
-              return ListTile(
-                key: ValueKey(article.id),
-                dense: true,
-                title: Text(article.name),
-                subtitle: Text(details.join(' · ')),
-                onTap: () => editArticle(context, app, article: article),
-                trailing: PopupMenuButton<String>(
-                  onSelected: (v) {
-                    if (v == 'copy') {
-                      editArticle(
-                        context,
-                        app,
-                        article: article.copyWith(
-                          id: newId('article'),
-                          name: l10n.articleCopy(article.name),
-                        ),
-                      );
-                    }
-                    if (v == 'assign') {
-                      assignArticle(context, app, article);
-                    }
-                    if (v == 'delete') {
-                      if (app.project.components.any(
-                        (c) => c.articleId == article.id,
-                      )) {
-                        app.reportLocalized(
-                          () => l10n.articleAssignedToAComponentUnassignBefore,
-                        );
-                        return;
-                      }
-                      app.executeEdit([
-                        DeleteArticle(article.id),
-                      ], () => l10n.articleRemoved);
-                    }
-                  },
-                  itemBuilder:
-                      (_) => [
-                        PopupMenuItem(
-                          value: 'copy',
-                          child: Text(l10n.copyArticle),
-                        ),
-                        PopupMenuItem(
-                          value: 'assign',
-                          child: Text(l10n.assignToComponent),
-                        ),
-                        PopupMenuItem(
-                          value: 'delete',
-                          child: Text(l10n.deleteUnusedArticle),
-                        ),
-                      ],
-                ),
-              );
-            },
+              },
+            ),
           ),
-        ),
       ],
     );
   }

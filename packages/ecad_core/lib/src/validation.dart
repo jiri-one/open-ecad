@@ -541,13 +541,18 @@ class _Validation {
     if (!a.validPackSize) {
       add('invalid_pack_size', Msg.invalidArticlePackSize, articleId: a.id);
     }
-    if (!a.complete)
+    if (!a.complete) {
       add(
         'incomplete_article',
-        Msg.articleLacksManufacturerOrPartNumber(a.name),
+        switch ((a.missingManufacturer, a.missingPartNumber)) {
+          (true, true) => Msg.articleLacksManufacturerAndPartNumber(a.name),
+          (true, false) => Msg.articleLacksManufacturer(a.name),
+          _ => Msg.articleLacksPartNumber(a.name),
+        },
         articleId: a.id,
         warning: true,
       );
+    }
   }
 
   void validateComponent(Component c) {

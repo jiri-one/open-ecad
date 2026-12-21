@@ -325,9 +325,9 @@ class Article {
   final Quantity? packSize;
   final ArticleAttachments attachments;
 
-  bool get complete =>
-      (manufacturer ?? '').trim().isNotEmpty &&
-      (partNumber ?? '').trim().isNotEmpty;
+  bool get missingManufacturer => (manufacturer ?? '').trim().isEmpty;
+  bool get missingPartNumber => (partNumber ?? '').trim().isEmpty;
+  bool get complete => !missingManufacturer && !missingPartNumber;
 
   bool get validPackSize {
     final size = packSize;

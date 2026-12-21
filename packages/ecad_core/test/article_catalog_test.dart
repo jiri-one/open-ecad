@@ -79,6 +79,10 @@ void main() {
       ('x*x', 'xx'),
       ('*xy', 'xxy'),
       ('[.]?', '[.]4'),
+      ('a?*?b*x*y?', 'a🞐2bxxxy\n'),
+      ('a**b*?*c', 'abb🞐c'),
+      ('*?z', 'zz🞐z'),
+      (r'*[?].+$*', r'v[x].+$w'),
     ]) {
       expect(
         ArticlePattern(pattern).matches(text),
@@ -96,6 +100,11 @@ void main() {
       ('x?', 'x'),
       ('*v*', 'xyz'),
       ('x.z', 'xyz'),
+      ('ab*bc', 'abc'),
+      ('a*b?*c', 'abc'),
+      ('?*?', '🞐'),
+      ('?h*', 'aah'),
+      ('*?h', 'hha'),
     ]) {
       expect(
         ArticlePattern(pattern).matches(text),
@@ -110,7 +119,60 @@ void main() {
     expect(ArticlePattern('*').matches(text), isTrue);
     expect(ArticlePattern('*q').matches(text), isFalse);
     expect(ArticlePattern('*p*p*p*p*p*p*p*p*p*q').matches('p' * 5000), isFalse);
+    final suffix = '${'p' * 127}q';
+    expect(ArticlePattern('*$suffix').matches(text), isFalse);
+    expect(ArticlePattern('*$suffix').matches('${text}q'), isTrue);
   });
+
+  test('Czech accents in names and masks match in both Unicode forms', () {
+    const decomposed = 'Sni\u0301mac\u030c';
+    final catalog = ArticleCatalog(
+      _project([
+        _part,
+        _part.copyWith(id: 'nfd', name: decomposed, partNumber: 'ZX.03'),
+      ]),
+    );
+    for (final query in [
+      'SNIMAC',
+      'Snímač',
+      decomposed,
+      '*mac\u030c',
+      'sníma?',
+    ]) {
+      expect(
+        catalog.search(ArticleFilter(text: query)),
+        hasLength(2),
+        reason: query,
+      );
+    }
+    expect(foldForSearch('KU\u030AŇ'), foldForSearch('kůn\u030c'));
+    expect(catalog.search().last.name, decomposed);
+  });
+
+  test(
+    'each incomplete article identifies the missing fields in both languages',
+    () {
+      final project = _project([
+        _part.copyWith(id: 'maker', manufacturer: '  '),
+        _part.copyWith(id: 'code', partNumber: null),
+        _part.copyWith(id: 'both', manufacturer: null, partNumber: ' '),
+      ]);
+      final issues = validateProject(project);
+      expect(issues, hasLength(3));
+      for (final (language, manufacturer, number) in [
+        ('cs', 'výrobce', 'objednací kód'),
+        ('en', 'manufacturer', 'part number'),
+      ]) {
+        for (final issue in issues) {
+          expect(issue.code, 'incomplete_article');
+          final message = issue.text.render(language);
+          expect(message, contains(_part.name));
+          expect(message.contains(manufacturer), issue.articleId != 'code');
+          expect(message.contains(number), issue.articleId != 'maker');
+        }
+      }
+    },
+  );
 
   test(
     'combined filters, distinct manufacturers and exact code preserve leading zeroes',

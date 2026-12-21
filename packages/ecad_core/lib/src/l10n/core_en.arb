@@ -718,8 +718,24 @@
   "articleTextExceedsFormatLimits": "Article text exceeds format limits.",
   "articleDimensionsMustBePositiveFiniteMm": "Article dimensions must be positive finite mm.",
   "articleSourceMustBeAnHttpS": "Article source must be an HTTP(S) URL without credentials.",
-  "articleLacksManufacturerOrPartNumber": "Article \"{name}\" lacks manufacturer or part number.",
-  "@articleLacksManufacturerOrPartNumber": {
+  "articleLacksManufacturer": "Article \"{name}\" lacks a manufacturer.",
+  "@articleLacksManufacturer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "articleLacksPartNumber": "Article \"{name}\" lacks a part number.",
+  "@articleLacksPartNumber": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "articleLacksManufacturerAndPartNumber": "Article \"{name}\" lacks both a manufacturer and a part number.",
+  "@articleLacksManufacturerAndPartNumber": {
     "placeholders": {
       "name": {
         "type": "String"
