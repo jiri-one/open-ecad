@@ -498,11 +498,7 @@ final class ContactChecks {
               .where((f) => f.terminalIds.singleOrNull == id)
               .firstOrNull
               ?.symbolKind;
-      const protection = {'pe', 'pen'};
-      if (kind == DeviceKind.termPe ||
-          protection.contains(referenceKey(t.signal)) ||
-          protection.contains(referenceKey(t.designation)))
-        _protective.add(group);
+      if (declaredProtective(kind, t)) _protective.add(group);
       if (kind == DeviceKind.termN) _ordinary.add(group);
     }
 
@@ -532,6 +528,13 @@ final class ContactChecks {
   final _mixed = <String, (PotentialSource, PotentialSource)>{};
   final _group = <String, String>{};
   final _protective = <String>{}, _ordinary = <String>{};
+  static bool declaredProtective(DeviceKind? kind, ComponentTerminal terminal) {
+    const protection = {'pe', 'pen'};
+    return kind == DeviceKind.termPe ||
+        protection.contains(referenceKey(terminal.signal)) ||
+        protection.contains(referenceKey(terminal.designation));
+  }
+
   bool protective(String id) => _protective.contains(_group[id]);
   CoreText incompatibility(String id) {
     final mixed = _mixed[_group[id]];

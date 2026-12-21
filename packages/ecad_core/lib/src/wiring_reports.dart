@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'bom.dart';
+import 'link_index.dart';
 import 'model.dart';
 import 'physical_connections.dart';
 import 'potentials.dart';
 import 'resolver.dart';
+import 'terminal_strips.dart';
 import 'validation.dart';
 import 'wire_numbering.dart';
 import 'wire_properties.dart';
@@ -127,6 +129,40 @@ final class WiringContact {
   String get signal => _port.signal;
 }
 
+typedef WiringBridge =
+    ({
+      int chain,
+      int position,
+      BridgeKind kind,
+      BridgeEnd opposite,
+      String designation,
+    });
+
+typedef TerminalWiring =
+    ({
+      TerminalStrip strip,
+      int position,
+      TerminalBody body,
+      TerminalTier tier,
+      String designation,
+      List<WiringContact> contacts,
+      List<WiringBridge> bridges,
+      NetPotential? potential,
+      bool protective,
+    });
+
+typedef PinWiring =
+    ({
+      Connector connector,
+      int position,
+      ConnectorPin pin,
+      Connector? counterpart,
+      ConnectorPin? mate,
+      List<WiringContact> contacts,
+      NetPotential? potential,
+      bool protective,
+    });
+
 final class WiringReports {
   factory WiringReports(EcadProject project) =>
       _cache[project] ??= WiringReports._(project);
@@ -141,6 +177,8 @@ final class WiringReports {
   late final _resolver = _graph.resolver;
   late final _potentials = PotentialIndex(_project);
   late final _properties = WirePropertyIndex(_project);
+  late final _links = LinkIndex(_project);
+  late final _checks = ContactChecks(_project);
   late final _ports = <TerminalRef, ContactOccurrence>{
     for (final sheet in _project.pages)
       if (_project.analyses(sheet))
@@ -252,5 +290,103 @@ final class WiringReports {
       return terminal != 0 ? terminal : a.portId.compareTo(b.portId);
     });
     return List.unmodifiable(rows);
+  }
+
+  late final _contactsByTerminal = _indexContacts();
+
+  Map<String, List<WiringContact>> _indexContacts() {
+    final result = <String, List<WiringContact>>{};
+    for (final contact in contacts) {
+      (result[contact.terminalId] ??= []).add(contact);
+    }
+    return result;
+  }
+
+  List<WiringContact> _contacts(String id) =>
+      List.unmodifiable(_contactsByTerminal[id] ?? const <WiringContact>[]);
+
+  bool _protective(
+    ComponentFunction function,
+    ComponentTerminal terminal,
+    NetPotential? potential,
+  ) =>
+      ContactChecks.declaredProtective(function.symbolKind, terminal) ||
+      _checks.protective(terminal.id) ||
+      potential?.source.protective == true;
+
+  late final List<TerminalStripLayout> strips =
+      TerminalStripIndex(_project).layouts;
+  late final List<TerminalWiring> terminals = List.unmodifiable(_terminals());
+
+  Iterable<TerminalWiring> _terminals() sync* {
+    final bridges = <String, List<WiringBridge>>{};
+    for (final chain in _links.chains) {
+      for (final (i, bridge) in chain.bridges.indexed) {
+        void add(BridgeEnd end, BridgeEnd other) {
+          (bridges[end.terminalId] ??= []).add((
+            chain: chain.number,
+            position: i + 1,
+            kind: bridge.kind,
+            opposite: other,
+            designation: _links.address(other),
+          ));
+        }
+
+        add(bridge.a, bridge.b);
+        add(bridge.b, bridge.a);
+      }
+    }
+    for (final layout in strips) {
+      for (final (i, body) in layout.bodies.indexed) {
+        for (final tier in body.levels) {
+          final id = tier.node.id;
+          final potential = _potentials.atTerminal(id);
+          yield (
+            strip: layout.strip,
+            position: i + 1,
+            body: body,
+            tier: tier,
+            designation: _resolver.fullDesignation(
+              body.component,
+              functionId: tier.function.id,
+            ),
+            contacts: _contacts(id),
+            bridges: List<WiringBridge>.unmodifiable(bridges[id] ?? const []),
+            potential: potential,
+            protective: _protective(tier.function, tier.node, potential),
+          );
+        }
+      }
+    }
+  }
+
+  late final List<PinWiring> pins = List.unmodifiable(_pins());
+
+  Iterable<PinWiring> _pins() sync* {
+    final connectors =
+        _links.connectors.values.toList()..sort((a, b) {
+          final name = naturalCompare(
+            _resolver.fullDesignation(a.component),
+            _resolver.fullDesignation(b.component),
+          );
+          return name != 0 ? name : a.id.compareTo(b.id);
+        });
+    for (final connector in connectors) {
+      final peer = _links.counterpart(connector.id);
+      for (final (i, pin) in connector.pins.indexed) {
+        final terminal = pin.terminal;
+        final potential = _potentials.atTerminal(terminal.id);
+        yield (
+          connector: connector,
+          position: i + 1,
+          pin: pin,
+          counterpart: peer,
+          mate: peer?.pin(terminal.designation),
+          contacts: _contacts(terminal.id),
+          potential: potential,
+          protective: _protective(pin.function, terminal, potential),
+        );
+      }
+    }
   }
 }
