@@ -983,7 +983,7 @@
   "articleAttach": "Připojit dokument…",
   "articleDetach": "Odebrat přílohu",
   "articleChanged": "Artikl se mezitím změnil. Zavřete dialog a znovu jej otevřete.",
-  "articleUnitChange": "Před změnou jednotky vymažte velikost balení.",
+  "articleUnitChange": "Před změnou jednotky vymažte velikost balení a jednotkovou cenu.",
   "newArticle": "Nový artikl",
   "newComponentMaterial": "Nový kus / materiál",
   "originalProjectIsNoLongerOpen": "Původní projekt již není otevřen.",
@@ -1597,5 +1597,15 @@
   "wireNumberDigits": "Nejméně číslic",
   "wireNumberReserved": "Rezervovaná čísla oddělená čárkami",
   "wireNumberFixed": "Pevné číslo",
-  "wireNumberAutomatic": "Automaticky"
+  "wireNumberAutomatic": "Automaticky",
+  "purchaseReport": "Nákupní seznam",
+  "partsBreakdown": "Díly sestav a příslušenství",
+  "showPurchasePrices": "Zobrazit ceny a součty podle měn",
+  "purchasePriceHint": "Ceny se objeví také v exportu tohoto listu.",
+  "articleUnitPrice": "Cena za {unit}",
+  "articleCurrency": "Kód měny",
+  "articlePriceHint": "Neznáte-li cenu, nechte obě pole prázdná.",
+  "partsBreakdownHint": "Rozpis vychází ze složení zapsaných artiklů. Do nákupního seznamu žádné položky nepřidává.",
+  "purchaseIncomplete": "Neúplné množství",
+  "purchasePackHint": "Zobrazeny jsou jen položky k nákupu. Počet celých balení vychází ze součtu za artikl."
 }

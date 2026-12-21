@@ -43,8 +43,8 @@ se instaluje zvlášť.
 - Přiřaďte komponentám artikly. Relé může mít na jednom listu cívku, na dalším
   kontakty a ve výstavbě montážní zobrazení. Kusovník ho započítá jen jednou.
 - Založte formulář s prázdnou tabulkou nebo přidejte list kusovníku. Materiálový
-  přehled nebo seznam komponent se při úpravách projektu průběžně aktualizuje
-  a podle potřeby rozdělí na více stránek.
+  přehled, seznam komponent, rozpis sestav i nákupní seznam se při úpravách
+  projektu průběžně aktualizují a podle potřeby rozdělí na více stránek.
 - Nastavte rámeček a razítko pro projekt nebo pro jednotlivé listy. Všechny
   listy nebo vlastní výběr můžete exportovat do PDF i SVG.
 - Kliknutím na počty chyb a upozornění ve stavovém řádku otevřete panel závad.
@@ -228,6 +228,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Jak najdu samostatně zkopírovaný kontakt? | V odpovědi `list_components` má `auxiliaryOnly: true` a chybí mu `rowKey`, dokud nedostane artikl. |
 | Které kusy tvoří řádek kusovníku? | Nástroji `list_components` předejte `rowKey` z `list_bom_items` nebo `articleId` z `list_articles`. |
 | Co potřebuji k jednomu kusu artiklu? | Nástroji `list_article_parts` předejte `articleId`. Dostanete povinné příslušenství a díly sestavy včetně vnořených počtů. |
+| Kolik dílů vyžaduje celý projekt? | Rozpis sestav vrátí `list_bom_parts`. Množství k nákupu, počet balení a přebytek vrátí `list_bom_items`. Oba dotazy vynechávají ceny. |
 
 Nejprve se vypíšou závady celého projektu, pak závady jednotlivých listů
 v pořadí výkresu. V každé skupině rozhoduje kód, ID v klíči a poté aktuální
@@ -425,6 +426,22 @@ Náhled sečte i vnořené díly. Tento rozpis je samostatný. Kusovník a náku
 vycházejí ze zapsaných komponent. Výměna zachová množství, vývody a spoje
 všech výskytů a odmítne nevyhovující šablony. Nepoužité šablony můžete
 při potvrzení doplnit jako volné funkce. Celou změnu vrátíte jedním krokem.
+
+## Nákupní seznam
+
+Ve vlastnostech listu kusovníku zvolte **Nákupní seznam**. Výkaz nejprve
+sečte množství k nákupu za každý artikl a pak ho zaokrouhlí na celá balení.
+Vynechá zásoby a součásti dodané s jinou komponentou. Přebytek z balení
+vede odděleně od náhradních kusů. Volba **Díly sestav a příslušenství** ukáže
+složení zapsaných artiklů bez dalšího započítání do nákupu.
+
+U artiklu můžete zadat cenu za kus nebo metr a třípísmenný kód měny.
+Neznáte-li cenu, nechte obě pole prázdná. Volbou **Zobrazit ceny a součty
+podle měn** zahrnete ceny do nákupního listu a jeho exportů. Výkaz počítá
+cenu z objednávaného množství pro každou měnu zvlášť. Při neúplném množství
+ukáže cenu za pokrytí známé potřeby a označí mezisoučet jako neúplný.
+Soubor projektu obsahuje zadané ceny i při vypnutém zobrazení.
+Šablony projektů i listů ceny vynechávají a jejich zobrazení vypínají.
 
 ## Odkazy u přístrojů
 

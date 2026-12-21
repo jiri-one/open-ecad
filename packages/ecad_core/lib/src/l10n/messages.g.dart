@@ -1218,6 +1218,23 @@ abstract final class Msg {
     'duplicateWireNumberTarget',
   );
   static const schemaFixedWireNumber = CoreText._('schemaFixedWireNumber');
+  static const schemaArticlePrice = CoreText._('schemaArticlePrice');
+  static const invalidArticlePrice = CoreText._('invalidArticlePrice');
+  static const pricesRequirePurchase = CoreText._('pricesRequirePurchase');
+  static const purchasePack = CoreText._('purchasePack');
+  static const purchasePacks = CoreText._('purchasePacks');
+  static const purchaseOrder = CoreText._('purchaseOrder');
+  static const purchaseSurplus = CoreText._('purchaseSurplus');
+  static const purchaseUnitPrice = CoreText._('purchaseUnitPrice');
+  static const purchaseCurrency = CoreText._('purchaseCurrency');
+  static const purchaseAmount = CoreText._('purchaseAmount');
+  static const purchaseSubtotal = CoreText._('purchaseSubtotal');
+  static const purchaseTotal = CoreText._('purchaseTotal');
+  static const purchaseUnpriced = CoreText._('purchaseUnpriced');
+  static const partRole = CoreText._('partRole');
+  static const partRequiredAccessory = CoreText._('partRequiredAccessory');
+  static const partAssemblyMember = CoreText._('partAssemblyMember');
+  static const partCount = CoreText._('partCount');
 }
 
 const _messages = {
@@ -2051,6 +2068,24 @@ const _messages = {
     'duplicateWireNumberTarget':
         "Každému fyzickému spoji přiřaďte pouze jedno pevné číslo.",
     'schemaFixedWireNumber': "pevné číslo vodiče",
+    'schemaArticlePrice': "cena artiklu",
+    'invalidArticlePrice':
+        "Zadejte nezápornou jednotkovou cenu s nejvýše 12 číslicemi před čárkou a 6 za ní a třípísmenný kód měny.",
+    'pricesRequirePurchase': "Ceny se zobrazují pouze v nákupním výkazu.",
+    'purchasePack': "Balení",
+    'purchasePacks': "Počet balení",
+    'purchaseOrder': "Objednat",
+    'purchaseSurplus': "Přebytek",
+    'purchaseUnitPrice': "Cena za jednotku",
+    'purchaseCurrency': "Měna",
+    'purchaseAmount': "Cena",
+    'purchaseSubtotal': "Mezisoučet",
+    'purchaseTotal': "Celkem",
+    'purchaseUnpriced': "Řádky bez ceny",
+    'partRole': "Úloha",
+    'partRequiredAccessory': "Povinné příslušenství",
+    'partAssemblyMember': "Díl sestavy",
+    'partCount': "Potřeba v kusech",
   },
   'en': {
     'singleLineOnly': "Single-line only",
@@ -2884,6 +2919,24 @@ const _messages = {
     'duplicateWireNumberTarget':
         "Set only one fixed number per physical connection.",
     'schemaFixedWireNumber': "fixed wire number",
+    'schemaArticlePrice': "article price",
+    'invalidArticlePrice':
+        "Enter a non-negative unit price with up to 12 whole digits and 6 decimal places, and a three-letter currency code.",
+    'pricesRequirePurchase': "Prices can only be shown on a purchase report.",
+    'purchasePack': "Pack size",
+    'purchasePacks': "Packs",
+    'purchaseOrder': "Order quantity",
+    'purchaseSurplus': "Surplus",
+    'purchaseUnitPrice': "Unit price",
+    'purchaseCurrency': "Currency",
+    'purchaseAmount': "Cost",
+    'purchaseSubtotal': "Subtotal",
+    'purchaseTotal': "Total",
+    'purchaseUnpriced': "Rows without a price",
+    'partRole': "Role",
+    'partRequiredAccessory': "Required accessory",
+    'partAssemblyMember': "Assembly member",
+    'partCount': "Required pieces",
   },
 };
 const _symbols = {

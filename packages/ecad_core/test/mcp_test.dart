@@ -28,6 +28,7 @@ const _reads = <String, Json>{
   'list_findings': {},
   'list_components': {},
   'list_bom_items': {},
+  'list_bom_parts': {},
   'list_articles': {},
   'list_article_parts': {'articleId': 'article_relay'},
   'list_functions': _component,
@@ -1225,6 +1226,64 @@ void main() {
     });
     await client.close();
   });
+
+  test(
+    'order quantities and part counts are available without prices',
+    () async {
+      final article = project.articles.first.copyWith(
+        packSize: const Quantity.pieces(5),
+        unitPrice: ArticlePrice(amount: '874.09', currency: 'CZK'),
+        composition: ArticleComposition(
+          parts: const [
+            ArticlePart(
+              articleId: 'clip',
+              role: ArticlePartRole.requiredAccessory,
+              count: 3,
+            ),
+          ],
+        ),
+      );
+      await file.writeAsString(
+        jsonEncode(
+          project.copyWith(
+            articles: [
+              article,
+              ...project.articles.skip(1),
+              const Article(id: 'clip', name: 'Clip', unit: QuantityUnit.piece),
+            ],
+          ),
+        ),
+      );
+      final client = await start();
+      final items = await client.pages('list_bom_items', {});
+      final order = items.singleWhere((r) => r['articleId'] == article.id);
+      expect(order['purchaseKnownBaseUnits'], 1);
+      expect(order['purchaseUnknownQuantities'], 0);
+      expect(order['packsToPurchase'], 1);
+      expect(order['orderBaseUnits'], 5);
+      expect(order['surplusBaseUnits'], 4);
+      final missing = items.singleWhere((r) => r['articleId'] == null);
+      expect(missing['purchaseUnknownQuantities'], 1);
+      expect(missing.containsKey('orderBaseUnits'), isFalse);
+      final parts = await client.pages('list_bom_parts', {});
+      expect(parts, [
+        {
+          'articleId': 'clip',
+          'role': 'requiredAccessory',
+          'knownPieces': '3',
+          'incomplete': false,
+        },
+      ]);
+      final output = jsonEncode([
+        items,
+        parts,
+        await client.pages('list_articles', {}),
+      ]);
+      expect(output, isNot(contains('874.09')));
+      expect(output, isNot(contains('CZK')));
+      await client.close();
+    },
+  );
 
   test('an auxiliary component can be queried without a BOM row', () async {
     final detached = project.components.first.copyWith(

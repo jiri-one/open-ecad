@@ -3,6 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../services/mounting_annotations.dart';
+import '../services/report_layout.dart';
 import 'inventory.dart';
 import 'structure_fields.dart';
 import 'frame_settings.dart';
@@ -66,6 +67,7 @@ Future<void> editSheetSettings(
   };
   var nameEdited = false;
   var reportKind = sheet.report?.kind ?? BomReportKind.articles;
+  var showPrices = sheet.report?.showPrices ?? false;
   var paper = sheet.paperSizeMm;
   Sheet proposedSheet(Sheet current) => current.copyWith(
     structure: structure.value,
@@ -77,11 +79,22 @@ Future<void> editSheetSettings(
         sheet.type == SheetType.billOfMaterials
             ? BomTableSpec(
               kind: reportKind,
+              showPrices: showPrices,
               title: fields[_Field.reportTitle]!.text.trim(),
               note: fields[_Field.reportNote]!.text.trim(),
             )
             : null,
   );
+  EcadProject proposedProject() {
+    final project = frames.project;
+    return project.copyWith(
+      pages: [
+        for (final page in project.pages)
+          page.id == sheet.id ? proposedSheet(page) : page,
+      ],
+    );
+  }
+
   String? error;
   await showDialog<void>(
     context: context,
@@ -147,12 +160,7 @@ Future<void> editSheetSettings(
                         return;
                       }
                       final staged = FrameSettingsDraft(
-                        frames.project.copyWith(
-                          pages: [
-                            for (final page in frames.project.pages)
-                              page.id == sheet.id ? proposedSheet(page) : page,
-                          ],
-                        ),
+                        proposedProject(),
                         sheetId: sheet.id,
                       );
                       final edited = await editFrameSettings(
@@ -177,6 +185,7 @@ Future<void> editSheetSettings(
                   if (sheet.type == SheetType.billOfMaterials) ...[
                     DropdownButtonFormField<BomReportKind>(
                       itemHeight: null,
+                      isExpanded: true,
                       initialValue: reportKind,
                       decoration: InputDecoration(
                         labelText: l10n.reportContent,
@@ -190,9 +199,28 @@ Future<void> editSheetSettings(
                           value: BomReportKind.components,
                           child: Text(l10n.componentAndOccurrenceList),
                         ),
+                        DropdownMenuItem(
+                          value: BomReportKind.breakdown,
+                          child: Text(l10n.partsBreakdown),
+                        ),
+                        DropdownMenuItem(
+                          value: BomReportKind.purchase,
+                          child: Text(l10n.purchaseReport),
+                        ),
                       ],
-                      onChanged: (v) => reportKind = v!,
+                      onChanged:
+                          (v) => refresh(() {
+                            reportKind = v!;
+                            if (v != BomReportKind.purchase) showPrices = false;
+                          }),
                     ),
+                    if (reportKind == BomReportKind.purchase)
+                      CheckboxListTile(
+                        value: showPrices,
+                        title: Text(l10n.showPurchasePrices),
+                        subtitle: Text(l10n.purchasePriceHint),
+                        onChanged: (v) => refresh(() => showPrices = v!),
+                      ),
                     formField(l10n.reportTitle, fields[_Field.reportTitle]!),
                     formField(l10n.reportNote, fields[_Field.reportNote]!),
                   ],
@@ -203,6 +231,15 @@ Future<void> editSheetSettings(
                       app.project.sheetById(sheet.id) == null) {
                     refresh(() => error = FrameEditGuard.staleMessage);
                     return;
+                  }
+                  if (sheet.report != null) {
+                    try {
+                      final draft = proposedProject();
+                      layoutReport(draft, draft.sheetById(sheet.id)!);
+                    } on Exception catch (e) {
+                      refresh(() => error = errorText(e));
+                      return;
+                    }
                   }
                   if (app.executeEdit(
                     [

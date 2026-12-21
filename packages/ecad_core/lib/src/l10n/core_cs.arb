@@ -595,5 +595,22 @@
   "invalidWireNumber": "Zadejte číslo vodiče o délce 1 až 64 znaků bez mezer, čárek a řídicích znaků.",
   "wireNumberInUse": "Číslo vodiče {number} je obsazené.",
   "duplicateWireNumberTarget": "Každému fyzickému spoji přiřaďte pouze jedno pevné číslo.",
-  "schemaFixedWireNumber": "pevné číslo vodiče"
+  "schemaFixedWireNumber": "pevné číslo vodiče",
+  "schemaArticlePrice": "cena artiklu",
+  "invalidArticlePrice": "Zadejte nezápornou jednotkovou cenu s nejvýše 12 číslicemi před čárkou a 6 za ní a třípísmenný kód měny.",
+  "pricesRequirePurchase": "Ceny se zobrazují pouze v nákupním výkazu.",
+  "purchasePack": "Balení",
+  "purchasePacks": "Počet balení",
+  "purchaseOrder": "Objednat",
+  "purchaseSurplus": "Přebytek",
+  "purchaseUnitPrice": "Cena za jednotku",
+  "purchaseCurrency": "Měna",
+  "purchaseAmount": "Cena",
+  "purchaseSubtotal": "Mezisoučet",
+  "purchaseTotal": "Celkem",
+  "purchaseUnpriced": "Řádky bez ceny",
+  "partRole": "Úloha",
+  "partRequiredAccessory": "Povinné příslušenství",
+  "partAssemblyMember": "Díl sestavy",
+  "partCount": "Potřeba v kusech"
 }

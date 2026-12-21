@@ -4,6 +4,24 @@ import 'model.dart';
 typedef ArticlePartTotal =
     ({String articleId, ArticlePartRole role, int? count});
 
+typedef ArticleRequirement =
+    ({
+      Article article,
+      ArticlePartRole role,
+      BigInt knownPieces,
+      bool incomplete,
+    });
+
+final class _Demand {
+  BigInt known = BigInt.zero;
+  bool incomplete = false;
+
+  void add(BigInt n, bool unknown) {
+    known += n;
+    incomplete |= unknown;
+  }
+}
+
 final class ArticleRelationError extends EcadException {
   const ArticleRelationError(this.articleId, super.text, {required super.code});
 
@@ -128,23 +146,51 @@ final class ArticleRelations {
   List<ArticlePartTotal> partsFor(String id, {int? count = 1}) {
     checkQuantity(id, count);
     if (_totals[id] == 0) return const [];
-    final amounts = {id: count ?? 1};
-    final rows = <(String, ArticlePartRole), int>{};
+    final seed = _Demand()..add(BigInt.from(count ?? 0), count == null);
+    return [
+      for (final row in _expand({id: seed}))
+        (
+          articleId: row.article.id,
+          role: row.role,
+          count: row.incomplete ? null : row.knownPieces.toInt(),
+        ),
+    ];
+  }
+
+  List<ArticleRequirement> requirements(Iterable<Component> components) {
+    final amounts = <String, _Demand>{};
+    for (final c in components) {
+      final id = c.articleId;
+      if (id == null || c.auxiliaryOnly || _totals[id] == 0) continue;
+      final n = c.quantity.baseUnits;
+      checkQuantity(id, n);
+      (amounts[id] ??= _Demand()).add(BigInt.from(n ?? 0), n == null);
+    }
+    return _expand(amounts);
+  }
+
+  List<ArticleRequirement> _expand(Map<String, _Demand> amounts) {
+    if (amounts.isEmpty) return [];
+    final rows = <(String, ArticlePartRole), _Demand>{};
     // Propagate the combined demand only once, even for shared subassemblies.
     for (final key in _totals.keys.toList().reversed) {
       final parent = amounts[key];
       if (parent == null) continue;
       for (final part in _byId[key]!.composition.parts) {
-        final n = parent * part.count;
+        final n = parent.known * BigInt.from(part.count);
         final target = part.articleId;
-        amounts[target] = (amounts[target] ?? 0) + n;
-        final row = (target, part.role);
-        rows[row] = (rows[row] ?? 0) + n;
+        (amounts[target] ??= _Demand()).add(n, parent.incomplete);
+        (rows[(target, part.role)] ??= _Demand()).add(n, parent.incomplete);
       }
     }
     return [
       for (final MapEntry(key: (target, role), value: n) in rows.entries)
-        (articleId: target, role: role, count: count == null ? null : n),
+        (
+          article: _byId[target]!,
+          role: role,
+          knownPieces: n.known,
+          incomplete: n.incomplete,
+        ),
     ];
   }
 }
