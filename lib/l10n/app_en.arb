@@ -1,5 +1,43 @@
 {
   "@@locale": "en",
+  "protectedDesignationNotice": "The designation {name} is protected against renumbering.",
+  "@protectedDesignationNotice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removedFunctionCount": "Number of functions to remove: {count}",
+  "@removedFunctionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "removedArticleAssignment": "The assignment to article {name} will be removed.",
+  "@removedArticleAssignment": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "functionTypePreview": "Function {name} · {before} → {after}",
+  "@functionTypePreview": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
   "designationProfile": "Designation profile",
   "designationProfileDraft": "Version {version} · The standard edition and class list are drafts awaiting approval. Saving the profile keeps existing designations.",
   "@designationProfileDraft": {
@@ -3302,7 +3340,7 @@
   "devicesRenumbered": "Devices renumbered",
   "numberingOutdated": "The project changed. Reopen the numbering preview.",
   "deviceNumberingHint": "Numbering restarts for each structure and letter prefix. Clear a checkbox to keep that device’s current designation.",
-  "noNumberedDevices": "No devices in this scope can be renumbered. Each needs a structured designation such as K1, a main wiring occurrence and unlocked sheets for all occurrences.",
+  "noNumberedDevices": "No devices in this selection can be renumbered.",
   "sheetNumbers": "Sheet numbering…",
   "sheetNumbersChanged": "Sheets renumbered",
   "sheetSeparator": "Section and sheet separator",

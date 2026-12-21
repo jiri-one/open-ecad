@@ -530,14 +530,16 @@ You can also jump from the properties panel. Identical designations on separate
 devices and graphics imported from PDF do not create links.
 
 **Ctrl+click** a placement in a mounting view or a designation in a component
-report to jump to the chosen main occurrence or the only wiring occurrence.
+report to jump to the chosen main occurrence or the only wiring occurrence
+on an analysed sheet. Drafts remain available in the list of targets.
 If several targets remain, choose a function and sheet. **Show in mounting
 layout** in the schematic properties selects the placement. If several views
 show it, choose one of those views.
 
 Deleting a symbol removes its wires and keeps the component, functions, article
 and placement. In **Devices**, **Delete entire component** lists affected
-sheets, wires and placements before confirmation. Resolve dependencies first.
+sheets, wires, placements, functions and the assigned article before confirmation.
+Deleting an unused component requires the same confirmation. Resolve dependencies first.
 One undo restores everything. **Transfer entire function** moves all its
 occurrences to another component. Map each terminal explicitly. Connected
 terminals or an ambiguous mapping block the transfer.
@@ -572,7 +574,10 @@ The standard edition and class list are drafts awaiting approval. By default
 new components use the catalogue letters. Class exceptions apply to new
 insertions. To convert existing designations, select the conversion option in
 the preview and confirm the changes. Set the class and protection flag on the
-component. A secondary contact never changes the class.
+component. A secondary contact never changes the class. Protection applies
+to renumbering and stays with the original component when you make a copy.
+Within one structure, `-K1` and `-k001` reserve the same number. The printed
+designation keeps its original spelling.
 
 ## Device properties and captions
 

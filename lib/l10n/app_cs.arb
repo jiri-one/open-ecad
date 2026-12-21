@@ -1,5 +1,9 @@
 {
   "@@locale": "cs",
+  "protectedDesignationNotice": "Označení {name} je chráněné před přečíslováním.",
+  "removedFunctionCount": "Počet odstraňovaných funkcí: {count}",
+  "removedArticleAssignment": "Zruší se přiřazení artiklu {name}.",
+  "functionTypePreview": "Funkce {name} · {before} → {after}",
   "designationProfile": "Profil označování",
   "designationProfileDraft": "Verze {version} · Edice normy a číselník tříd jsou návrhy ke schválení. Uložením profilu se stávající označení nezmění.",
   "designationEdition": "Navržená edice normy (volitelné)",
@@ -1565,7 +1569,7 @@
   "devicesRenumbered": "Přístroje přečíslovány",
   "numberingOutdated": "Projekt se mezitím změnil. Otevřete náhled přečíslování znovu.",
   "deviceNumberingHint": "Každá struktura a skupina písmen má vlastní číselnou řadu. Zrušte výběr u přístrojů, které si mají ponechat původní označení.",
-  "noNumberedDevices": "V tomto rozsahu nejsou přístroje k přečíslování. Vyžaduje se strukturované označení jako K1, hlavní výskyt v zapojení a odemčené listy všech výskytů.",
+  "noNumberedDevices": "Ve výběru nejsou žádné přístroje, které lze přečíslovat.",
   "sheetNumbers": "Číslování listů…",
   "sheetNumbersChanged": "Listy přečíslovány",
   "sheetSeparator": "Oddělovač sekce a listu",

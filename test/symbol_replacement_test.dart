@@ -155,6 +155,18 @@ void main() {
       await tester.tap(find.text(l10n.changeFunctionType));
       await tester.pumpAndSettle();
       expect(find.text(l10n.functionTypeHint), findsOneWidget);
+      final original = before.componentById('ca')!.electrical!.functions.single;
+      final next = original.copyWith(symbolKind: DeviceKind.lamp);
+      expect(
+        find.textContaining(
+          l10n.functionTypePreview(
+            '${original.name} → ${next.name}',
+            original.functionKind!.text.render(),
+            next.functionKind!.text.render(),
+          ),
+        ),
+        findsOneWidget,
+      );
       expect(app.project, same(before));
       await tester.tap(find.text(l10n.replaceSelected));
       await tester.pumpAndSettle();

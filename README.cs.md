@@ -527,13 +527,15 @@ na něj můžete i z panelu vlastností. Shodné označení různých kusů ani 
 importovaná z PDF odkazy nevytvoří.
 
 **Ctrl + kliknutí** na umístění v montáži nebo na označení ve výkazu kusů
-otevře zvolený hlavní nebo jediný zapojovací výskyt. Při více možnostech
+otevře zvolený hlavní nebo jediný zapojovací výskyt na vyhodnocovaném listu.
+Koncepty zůstávají v seznamu cílů. Při více možnostech
 vyberte funkci a list. Volba **Ukázat v montáži** ve vlastnostech značky
 zvýrazní umístění kusu. Pokud ho ukazuje více pohledů, vyberte jeden z nich.
 
 Smazáním značky zmizí i její vodiče, kus s funkcemi, artiklem a montáží zůstane.
 Na kartě **Přístroje** volba **Smazat celý kus** před potvrzením vypíše
-dotčené listy, vodiče a montážní umístění. Nejdříve vyřešte závislosti.
+dotčené listy, vodiče, montážní umístění, počet funkcí a přiřazený artikl.
+Stejné potvrzení vyžaduje i odstranění nepoužitého kusu. Nejdříve vyřešte závislosti.
 Jediný krok Zpět vše obnoví. Volba **Přenést celou funkci** přesune na jiný
 kus všechny její výskyty. Každou svorku přiřaďte výslovně. Zapojené svorky
 nebo nejednoznačné přiřazení přenos zablokují.
@@ -561,7 +563,9 @@ profil. Edice normy a číselník tříd jsou návrhy ke schválení. Nové kusy
 standardně dostanou písmena z katalogu. Výjimky pro třídy platí pro nová
 vložení. Pro převod stávajících označení zapněte příslušnou volbu v náhledu
 a změny potvrďte. Třídu a ochranu označení nastavte na kusu. Vedlejší kontakt
-třídu nezmění.
+třídu nezmění. Ochrana platí pro přečíslování a při kopírování zůstává
+jen na původním kusu. V jedné struktuře rezervují `-K1` a `-k001` stejné
+číslo. Na výkresu zůstává původní zápis označení.
 
 ## Vlastnosti a popisy přístrojů
 

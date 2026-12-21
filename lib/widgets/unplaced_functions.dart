@@ -16,6 +16,34 @@ String _label(FunctionPlacement? placement) => switch (placement) {
   FunctionPlacement.template => l10n.unusedFunctionTemplate,
 };
 
+typedef FunctionRows = Map<FunctionPlacement?, List<FunctionEntry>>;
+
+Future<FunctionRows?> prepareFunctionRows(
+  ProjectResolver resolver, {
+  required bool includeReserves,
+  required bool Function() active,
+}) async {
+  final rows = <FunctionPlacement?, List<FunctionEntry>>{null: []};
+  final clock = Stopwatch()..start();
+  var count = 0;
+  for (final entry in resolver.unplacedFunctionSteps(
+    includeReserves: includeReserves,
+  )) {
+    if (entry != null) {
+      rows[null]!.add(entry);
+      if (entry.placement != FunctionPlacement.template) {
+        (rows[entry.placement] ??= []).add(entry);
+      }
+    }
+    if (++count < 8192 && clock.elapsedMicroseconds < 2500) continue;
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+    if (!active()) return null;
+    count = 0;
+    clock.reset();
+  }
+  return active() ? rows : null;
+}
+
 Future<void> showUnplacedFunctions(
   BuildContext context,
   EditorController app,
@@ -25,17 +53,25 @@ Future<void> showUnplacedFunctions(
   final resolver = app.resolver;
   FunctionPlacement? filter;
   var reserves = false;
-  final entries = resolver.unplacedFunctions().toList();
-  late final all = resolver.unplacedFunctions(includeReserves: true).toList();
+  final cache = <bool, Future<FunctionRows?>>{};
   final selection = await showDialog<FunctionEntry>(
     context: context,
     builder:
         (context) => StatefulBuilder(
           builder: (context, change) {
-            final rows =
-                (reserves ? all : entries)
-                    .where((e) => filter == null || filter == e.placement)
-                    .toList();
+            final route = ModalRoute.of(context);
+            final future = cache.putIfAbsent(
+              reserves,
+              () => prepareFunctionRows(
+                resolver,
+                includeReserves: reserves,
+                active:
+                    () =>
+                        context.mounted &&
+                        route?.isActive == true &&
+                        guard.current,
+              ),
+            );
             return AlertDialog(
               title: Text(l10n.unplacedFunctions),
               content: SizedBox(
@@ -73,8 +109,24 @@ Future<void> showUnplacedFunctions(
                       onChanged: (v) => change(() => reserves = v!),
                     ),
                     Expanded(
-                      child:
-                          rows.isEmpty
+                      child: FutureBuilder<FunctionRows?>(
+                        future: future,
+                        builder: (context, snapshot) {
+                          if (snapshot.connectionState !=
+                              ConnectionState.done) {
+                            return const Center(
+                              child: CircularProgressIndicator(),
+                            );
+                          }
+                          if (snapshot.hasError) {
+                            return Text(errorText(snapshot.error!));
+                          }
+                          if (!snapshot.hasData || !guard.current) {
+                            return Text(FrameEditGuard.staleMessage);
+                          }
+                          final rows =
+                              snapshot.data![filter] ?? const <FunctionEntry>[];
+                          return rows.isEmpty
                               ? Center(child: Text(l10n.noUnplacedFunctions))
                               : ListView.builder(
                                 itemCount: rows.length,
@@ -113,7 +165,9 @@ Future<void> showUnplacedFunctions(
                                     onTap: () => Navigator.pop(context, row),
                                   );
                                 },
-                              ),
+                              );
+                        },
+                      ),
                     ),
                   ],
                 ),

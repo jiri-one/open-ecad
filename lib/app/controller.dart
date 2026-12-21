@@ -1912,6 +1912,7 @@ class EditorController extends ChangeNotifier {
     }
     final copy = source.copyWith(
       id: newId('component'),
+      designationProtected: false,
       designation: null,
       reference:
           terminal == null && source.designation != null

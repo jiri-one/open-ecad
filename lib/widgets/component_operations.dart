@@ -42,6 +42,16 @@ Future<void> confirmComponentRemoval(
                         },
                 children: [
                   Text(l10n.removeComponentQuestion(name)),
+                  if (component.designationProtected)
+                    Text(l10n.protectedDesignationNotice(name)),
+                  Text(
+                    l10n.removedFunctionCount(
+                      component.electrical?.functions.length ?? 0,
+                    ),
+                  ),
+                  if (app.resolver.articles[component.articleId]
+                      case final article?)
+                    Text(l10n.removedArticleAssignment(article.name)),
                   for (final row in rows)
                     Text(
                       l10n.removeSheetImpact(
@@ -118,6 +128,12 @@ Future<void> showFunctionTransfer(
                         },
                 children: [
                   Text(resolver.fullDesignation(source)),
+                  if (source.designationProtected)
+                    Text(
+                      l10n.protectedDesignationNotice(
+                        resolver.fullDesignation(source),
+                      ),
+                    ),
                   Text(l10n.transferFunctionHint),
                   DropdownButtonFormField<ComponentFunction>(
                     isExpanded: true,
@@ -162,6 +178,12 @@ Future<void> showFunctionTransfer(
                           error = null;
                         }),
                   ),
+                  if (target?.designationProtected == true)
+                    Text(
+                      l10n.protectedDesignationNotice(
+                        resolver.fullDesignation(target!),
+                      ),
+                    ),
                   if (target != null)
                     for (final id in function?.terminalIds ?? <String>[])
                       DropdownButtonFormField<String>(
@@ -252,6 +274,7 @@ Future<void> navigateToComponent(
             [
               model?.functionById(d.functionId)?.name ?? d.functionId,
               occurrenceAddress(resolver, item),
+              if (!resolver.project.analyses(item.sheet)) l10n.onlyDrafts,
               d.mode == OccurrenceMode.wiring
                   ? l10n.wiringOccurrence
                   : l10n.referenceOccurrenceNoWires,

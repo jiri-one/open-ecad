@@ -337,9 +337,11 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                 );
                                 return;
                               }
-                              app.executeEdit([
-                                DeleteComponent(row.component.id),
-                              ], () => l10n.componentRemoved);
+                              confirmComponentRemoval(
+                                context,
+                                app,
+                                row.component,
+                              );
                             }
                             if (v.startsWith('goto:')) {
                               final id = v.substring(5);

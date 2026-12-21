@@ -323,14 +323,20 @@ void main() {
     expect(app.canUndo, isFalse);
   });
 
-  testWidgets('an opaque project explains why no devices are eligible', (
-    tester,
-  ) async {
-    final app = await _open(tester, 'en', literalOnly: true);
-    expect(find.text(l10n.noNumberedDevices), findsOneWidget);
-    await _tap(tester, l10n.cancel);
-    expect(app.canUndo, isFalse);
-  });
+  for (final (language, message) in [
+    ('cs', 'Ve výběru nejsou žádné přístroje, které lze přečíslovat.'),
+    ('en', 'No devices in this selection can be renumbered.'),
+  ]) {
+    testWidgets(
+      'the empty preview describes only the current selection ($language)',
+      (tester) async {
+        final app = await _open(tester, language, literalOnly: true);
+        expect(find.text(message), findsOneWidget);
+        await _tap(tester, l10n.cancel);
+        expect(app.canUndo, isFalse);
+      },
+    );
+  }
 
   testWidgets(
     'a replacement document can reuse the same project ID and revision',

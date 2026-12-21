@@ -173,11 +173,22 @@ Future<void> _chooseReplacement(
                           final model =
                               project.componentById(d.componentId)!.electrical!;
                           final symbol = d.symbol as BuiltinSymbolSpec;
+                          final function = model.functionById(d.functionId)!;
                           return Text(
                             [
                               fullPageDesignation(item.sheet),
                               d.id,
                               '${definitionFor(symbol.kind).label} → ${definitionFor(target!).label}',
+                              if (plan.functionChanges[d.functionId]
+                                  case final next?)
+                                l10n.functionTypePreview(
+                                  function.name == next.name
+                                      ? function.name
+                                      : '${function.name} → ${next.name}',
+                                  function.functionKind?.text.render() ??
+                                      l10n.genericBlock,
+                                  next.functionKind!.text.render(),
+                                ),
                               for (final e in item.ports.entries)
                                 '${e.key} → ${e.value} (${model.terminalById(symbol.bindings[e.key]!)!.designation})',
                             ].join(' · '),
