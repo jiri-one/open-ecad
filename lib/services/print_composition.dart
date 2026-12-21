@@ -377,20 +377,20 @@ class _PrintComposer {
             ),
           );
         }
-        for (final label in layout.ports[id]!) {
-          drawing._add('<g data-pin="${_xml(label.port.ref.portId)}">');
-          for (final (i, line) in label.text.split('\n').indexed) {
-            _row(
-              (id, 'pin.${label.port.ref.portId}'),
-              line,
-              9,
-              label.bounds.left,
-              label.baselines[i],
-              fill: _symbol,
-            );
-          }
-          drawing._add('</g>');
-        }
+    }
+    for (final label in layout.ports[id]!) {
+      drawing._add('<g data-pin="${_xml(label.port.ref.portId)}">');
+      for (final (i, line) in label.text.split('\n').indexed) {
+        _row(
+          (id, 'pin.${label.port.ref.portId}'),
+          line,
+          9,
+          label.bounds.left,
+          label.baselines[i],
+          fill: _symbol,
+        );
+      }
+      drawing._add('</g>');
     }
     for (final l in layout.printableLines(id)) {
       _label(

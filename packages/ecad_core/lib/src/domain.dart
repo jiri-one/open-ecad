@@ -119,7 +119,34 @@ class SymbolTransform {
 
 enum ContinuationGlyph { arrow, earth, potential }
 
-enum BomReportKind { articles, components, breakdown, purchase }
+enum BomReportKind {
+  articles,
+  components,
+  breakdown,
+  purchase,
+  wiring,
+  terminals,
+  connectionPoints,
+  potentials,
+  labels,
+  mountingMaterials;
+
+  static const wiringReports = [
+    wiring,
+    terminals,
+    connectionPoints,
+    potentials,
+    labels,
+    mountingMaterials,
+  ];
+
+  static BomReportKind parseWiringReport(Object? value) {
+    for (final kind in wiringReports) {
+      if (kind.name == value) return kind;
+    }
+    throw const EcadException(Msg.invalidReportKind, code: 'invalid_schema');
+  }
+}
 
 T jsonEnum<T extends Enum>(
   Map<String, Object?> map,

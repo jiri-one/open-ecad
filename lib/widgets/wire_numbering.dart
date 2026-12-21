@@ -40,7 +40,9 @@ class _WireNumbersState extends State<_WireNumbers> {
   List<WireNumberAssignment>? rows;
   int generation = 0;
   late final selectedIndex = numbering.targets.indexWhere(
-    (t) => t.path == widget.selected,
+    (t) => t.path.steps.any(
+      (step) => step.wire.id == widget.selected.steps.first.wire.id,
+    ),
   );
 
   @override
@@ -161,19 +163,24 @@ class _WireNumbersState extends State<_WireNumbers> {
     final id = target.firstWireId;
     final path = target.path;
     final row = rows?[i];
-    String label(WireEndpoint endpoint) =>
+    String label(Sheet sheet, WireEndpoint endpoint) =>
         describeWireHoverEndpoint(
           resolver: resolver,
-          sheet: target.sheet,
+          sheet: sheet,
           endpoint: endpoint,
         ).label;
     final title =
         path.closed
             ? l10n.closedWireLoop
-            : [label(path.from!), label(path.to!)].join(' → ');
+            : [
+              label(target.parts.first.sheet, path.from!),
+              label(target.parts.last.sheet, path.to!),
+            ].join(' → ');
     final location = [
       fullPageDesignation(target.sheet),
       if (target.address case final address?) address.label,
+      for (final sheet in target.sheets)
+        if (sheet != target.sheet) fullPageDesignation(sheet),
     ].join(' · ');
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,

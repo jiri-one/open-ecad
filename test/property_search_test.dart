@@ -5,11 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/widgets/inventory.dart';
+import 'package:open_ecad/widgets/terminal_editor.dart';
+
+import '../packages/ecad_core/test/address_scene.dart';
 
 Future<EditorController> _open(
   WidgetTester tester, {
   String language = 'en',
   bool locked = false,
+  EcadProject? initial,
   bool showFrame = true,
 }) async {
   final old = Languages.current;
@@ -35,7 +39,10 @@ Future<EditorController> _open(
       ...demo.components.skip(1),
     ],
   );
-  final app = EditorController(initialProject: project, autosaveEnabled: false);
+  final app = EditorController(
+    initialProject: initial ?? project,
+    autosaveEnabled: false,
+  );
   addTearDown(app.dispose);
   await tester.pumpWidget(
     MaterialApp(home: Scaffold(body: InventoryPanel(app: app))),
@@ -66,7 +73,160 @@ Future<void> _prepare(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a strip choice stays on its captured revision through undo', (
+    tester,
+  ) async {
+    final app = await _open(tester, initial: blockReference('en'));
+    final strip = TerminalStrip(
+      id: 'extra',
+      reference: ComponentReference(localDesignation: 'X9'),
+    );
+    expect(
+      app.executeEdit([AddTerminalStrip(strip)], () => l10n.terminalStripSaved),
+      isTrue,
+    );
+    final done = chooseTerminalTool(
+      tester.element(find.byType(InventoryPanel)),
+      app,
+    );
+    await tester.pumpAndSettle();
+    final selector = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(DropdownButtonFormField<String>),
+    );
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    app.undo();
+    final before = app.project;
+    expect(before.terminalStripById(strip.id), isNull);
+    await _tap(tester, '-X9');
+    expect(tester.takeException(), isNull);
+    await _tap(tester, l10n.save);
+    await done;
+    expect(app.status, l10n.projectOrSheetChangedSelectTheTerminal);
+    expect(app.project, same(before));
+    expect(app.insertionStrip?.id, isNot(strip.id));
+  });
+
   for (final language in ['cs', 'en']) {
+    testWidgets(
+      'unplaced terminal level from label CSV has no drawing link in $language',
+      (tester) async {
+        final base = blockReference(language);
+        final project = base.copyWith(
+          pages: [base.pages.first],
+          continuationLinks: [base.continuationLinks.first],
+        );
+        final labels = buildWiringTable(project, BomReportKind.labels);
+        final cells = reportCsv(labels.columns, labels.rows)
+            .split('\r\n')
+            .singleWhere((line) => line.contains(',"1@2",'))
+            .split('","');
+        expect(cells[2], "'-X1:1@2");
+        final app = await _open(tester, language: language, initial: project);
+        await _tap(tester, l10n.findProperties);
+        final row = find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byType(ListTile),
+        );
+        for (final query in [cells[1], cells[2]]) {
+          await _input(tester, 'query', query);
+          final tile = tester.widget<ListTile>(row);
+          final title = (tile.title as Text).data!;
+          expect(title, startsWith('-X1:1@2 ·'));
+          expect(title, contains(l10n.noOccurrencesLabel));
+          expect(tile.onTap, isNull);
+          await tester.tap(row);
+          await tester.pumpAndSettle();
+          expect(row, findsOneWidget);
+          expect(app.selectedIds, isEmpty);
+        }
+        await _input(tester, 'query', "'-X1:1");
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(app.selectedIds, {'upper'});
+      },
+    );
+    testWidgets(
+      'one distinct search choice per terminal level or marker in $language',
+      (tester) async {
+        final base = blockReference(language);
+        final sheet = base.pages.first;
+        final project = base.copyWith(
+          continuationLinks: const [
+            ContinuationLink(id: 'shared', label: 'Supply'),
+          ],
+          pages: [
+            sheet.copyWith(
+              devices: [
+                sheet.devices.single,
+                base.pages[1].devices.single.copyWith(
+                  position: const Vec2(480, 460),
+                ),
+              ],
+              continuations: [
+                for (final i in [1, 2])
+                  ContinuationMarker(
+                    id: 'marker$i',
+                    linkId: 'shared',
+                    position: Vec2(120, 100.0 * i),
+                  ),
+              ],
+              wires: const [],
+            ),
+          ],
+        );
+        final app = await _open(tester, language: language, initial: project);
+        final rows = find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byType(ListTile),
+        );
+        for (final query in ['-X1', 'Supply']) {
+          await _tap(tester, l10n.findProperties);
+          await _input(tester, 'query', query);
+          final choices = tester.widgetList<ListTile>(rows).toList();
+          expect(choices, hasLength(2));
+          final titles =
+              choices
+                  .map((row) => printedTextKey((row.title as Text).data!))
+                  .toSet();
+          expect(titles, hasLength(2));
+          if (query == '-X1') {
+            expect(
+              titles,
+              containsAll([startsWith('-x1:1 ·'), startsWith('-x1:1@2 ·')]),
+            );
+            await tester.tap(find.textContaining('-X1:1@2 ·').last);
+            await tester.pumpAndSettle();
+            expect(app.selectedIds, {'lower'});
+          } else {
+            await _tap(tester, l10n.close);
+          }
+        }
+      },
+    );
+    testWidgets(
+      'a printed pin and a continuation lead to their own sheets ($language)',
+      (tester) async {
+        final app = await _open(
+          tester,
+          language: language,
+          initial: addressScene(AddressCase.suffix, language),
+        );
+        final pin = '-XP:1.1 [${Msg.reportPin.render(language)}] [2]';
+        for (final (label, sheet, id) in [
+          (pin, 'middle', 'second'),
+          ('12 V', 'last', 'marker_last'),
+        ]) {
+          await _tap(tester, l10n.findProperties);
+          await _input(tester, 'query', label.replaceAll(' ', '  '));
+          await _tap(tester, label);
+          expect(app.activeSheetId, sheet);
+          expect(app.selectedIds, {id});
+          expect(app.canUndo, isFalse);
+        }
+      },
+    );
     testWidgets(
       'preview text edits, opt out and undo in one step ($language)',
       (tester) async {

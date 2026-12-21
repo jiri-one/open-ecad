@@ -1237,9 +1237,11 @@ class FramePageContext {
     required this.documentCount,
     this.sheetPageIndex = 1,
     this.sheetPageCount = 1,
+    this.paginationPending = false,
   });
   final String number;
   final int documentIndex, documentCount, sheetPageIndex, sheetPageCount;
+  final bool paginationPending;
   void validate() {
     if (!_text(number, 1024) ||
         documentIndex < 1 ||
@@ -1372,8 +1374,10 @@ FrameLayout bindFrame(
     'sheet.type' =>
       project.profileOf(sheet)?.name ?? sheet.type.title.render(language),
     'page.number' => pageContext.number,
-    'page.index' => '${pageContext.documentIndex}',
-    'page.count' => '${pageContext.documentCount}',
+    'page.index' =>
+      pageContext.paginationPending ? '…' : '${pageContext.documentIndex}',
+    'page.count' =>
+      pageContext.paginationPending ? '…' : '${pageContext.documentCount}',
     'page.inSheet' => '${pageContext.sheetPageIndex}',
     'page.sheetCount' => '${pageContext.sheetPageCount}',
     'view.scale' =>

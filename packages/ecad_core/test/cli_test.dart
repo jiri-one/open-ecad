@@ -9,6 +9,7 @@ import 'package:ecad_core/project_file_lock.dart'
     show windowsProjectPath, withProjectFileLock;
 import 'package:test/test.dart';
 
+import 'address_scene.dart';
 import 'block_command_fixture.dart';
 import 'cli_support.dart';
 import 'save_process.dart';
@@ -35,6 +36,83 @@ void main() {
 
   Future<ProcessResult> run(List<String> args, {String language = 'en'}) =>
       cli.run(['--lang', language, ...args]);
+
+  test(
+    'redirected report CSV preserves control characters and formula protection',
+    () async {
+      final base = DemoProject.create();
+      final p = base.copyWith(
+        components: [
+          for (final c in base.components)
+            if (c.id == 'material_run')
+              c.copyWith(description: '=part\u0085tag')
+            else
+              c,
+        ],
+      );
+      await projectFile.writeAsString(jsonEncode(p));
+      const kind = BomReportKind.mountingMaterials;
+      final table = buildWiringTable(p, kind);
+      final csv = await run(['report', projectFile.path, kind.name, '--csv']);
+      expect(csv.exitCode, 0, reason: csv.stderr.toString());
+      expect(csv.stdout, contains("'=part\u0085tag"));
+      expect(csv.stdout, reportCsv(table.columns, table.rows));
+    },
+  );
+
+  test(
+    'printed sides and scoped targets reach CSV in both languages',
+    () async {
+      for (final language in ['cs', 'en']) {
+        for (final (variant, kind) in [
+          (AddressCase.scope, BomReportKind.labels),
+          (AddressCase.suffix, BomReportKind.terminals),
+          (AddressCase.block, BomReportKind.wiring),
+        ]) {
+          final p = addressScene(variant, language);
+          await projectFile.writeAsString(jsonEncode(p));
+          final table = buildWiringTable(p, kind);
+          final result = await run([
+            'report',
+            projectFile.path,
+            kind.name,
+            '--csv',
+          ]);
+          expect(result.exitCode, 0, reason: result.stderr.toString());
+          expect(result.stdout, reportCsv(table.columns, table.rows));
+          if (variant == AddressCase.scope) {
+            expect(result.stdout, contains('24 V [A]'));
+            expect(result.stdout, contains('24 V [B]'));
+          }
+        }
+      }
+    },
+  );
+
+  test(
+    'report reads every wiring table without writing to the project',
+    () async {
+      final p = contactProject(linked: true).copyWith(documentLanguage: 'cs');
+      final before = jsonEncode(p);
+      await projectFile.writeAsString(before);
+      for (final kind in BomReportKind.wiringReports) {
+        final result = await run(['report', projectFile.path, kind.name]);
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+        final table = buildWiringTable(p, kind);
+        final csv = await run(['report', projectFile.path, kind.name, '--csv']);
+        expect(csv.exitCode, 0, reason: csv.stderr.toString());
+        expect(csv.stdout, reportCsv(table.columns, table.rows));
+        expect(jsonDecode(result.stdout as String), {
+          'documentId': p.id,
+          'revision': p.revision,
+          ...table.header,
+          'rows': [for (final row in table.rows) row.toJson()],
+        });
+      }
+      expect((await run(['report', projectFile.path, 'unknown'])).exitCode, 2);
+      expect(await projectFile.readAsString(), before);
+    },
+  );
 
   test(
     'apply cannot change a printed part, signal or label visibility',

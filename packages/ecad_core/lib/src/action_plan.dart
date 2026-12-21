@@ -418,8 +418,16 @@ class _CommandBuilder {
     }
     final resolver = ProjectResolver(_snapshot);
     final current = resolver.sheets[sheet.id]!;
-    final from = resolver.endpointByDesignation(sheet.id, target.$1),
-        to = resolver.endpointByDesignation(sheet.id, target.$2);
+    final from = resolver.endpointByDesignation(
+          sheet.id,
+          target.$1,
+          localOnly: true,
+        ),
+        to = resolver.endpointByDesignation(
+          sheet.id,
+          target.$2,
+          localOnly: true,
+        );
     final cut = placement.insertIntoWire(
       resolver,
       current,
@@ -535,19 +543,9 @@ class _CommandBuilder {
     final names = <({String value, bool corner})>{};
     for (final member in index.net(node)) {
       if (member.linkId case final id?) {
-        names.add((
-          value: resolver.project.continuationLinkById(id)!.label,
-          corner: false,
-        ));
-      } else if (member.componentId case final id?) {
-        final component = resolver.components[id]!;
-        final terminal =
-            component.electrical!.terminalById(member.terminalId!)!;
-        names.add((
-          value:
-              '${resolver.fullDesignation(component)}:${terminal.designation}',
-          corner: false,
-        ));
+        names.add((value: resolver.addresses.continuation(id)!, corner: false));
+      } else if (member.terminalId case final id?) {
+        names.add((value: resolver.addresses.terminal(id), corner: false));
       } else {
         names.add((value: member.cornerId!, corner: true));
       }
@@ -563,8 +561,8 @@ class _CommandBuilder {
   void connect(String from, String to, List<Vec2> via) {
     final current = _snapshot;
     final resolver = ProjectResolver(current);
-    final a = resolver.endpointByDesignation(sheet.id, from);
-    final b = resolver.endpointByDesignation(sheet.id, to);
+    final a = resolver.endpointByDesignation(sheet.id, from, localOnly: true);
+    final b = resolver.endpointByDesignation(sheet.id, to, localOnly: true);
     final index = ConnectivityIndex.forEditing(current);
     final first = index.portNodes[a]!, second = index.portNodes[b]!;
     final left = _describeNet(index, resolver, first);

@@ -184,7 +184,8 @@ final class SingleLineIndex {
         if (target.nets.root(first.node) == target.nets.root(entry.key)) {
           continue;
         }
-        final a = _name(_resolver, first), b = _name(_resolver, entry.value);
+        yield* _resolver.prepareAddresses();
+        final a = first.address, b = entry.value.address;
         issues.add(
           LineViewIssue._(
             missingMulti ? 'missing_multi' : 'missing_single',
@@ -266,11 +267,6 @@ final class SingleLineIndex {
       source.type == SheetType.multiLine ? _multi : _single,
     );
   }
-}
-
-String _name(ProjectResolver resolver, ResolvedPort p) {
-  final component = resolver.components[p.node.componentId]!;
-  return '${resolver.fullDesignation(component)}:${p.label}';
 }
 
 class _Sets<T extends Object> {
@@ -378,12 +374,13 @@ class _Circuit {
         ]..sort((x, y) => _comparePorts(x.port, y.port));
         final first = ends.first;
         final other = ends.firstWhere((b) => b.count != first.count);
+        yield* resolver.prepareAddresses();
         final issue = LineViewIssue._(
           'pole_count',
           Msg.linePoleCount(
-            _name(resolver, first.port),
+            first.port.address,
             first.count,
-            _name(resolver, other.port),
+            other.port.address,
             other.count,
           ),
           owners[first.port.ref.deviceId]!,

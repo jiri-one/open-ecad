@@ -129,17 +129,20 @@ WireHoverEndpointInfo describeWireHoverEndpoint({
       resolver.fullDesignation(component, functionId: device.functionId),
     );
     final port = resolver.port(device, endpoint.portId);
-    final terminal =
+    final fallback =
         port == null
             ? l10n.terminalNotFound
-            : _text(port.label) ?? l10n.unnamedTerminal;
+            : _text(port.rawLabel) ?? l10n.unnamedTerminal;
     final function = _text(
       component.electrical?.functionById(device.functionId)?.name,
     );
     final signal = _text(port?.signal);
     final description = _text(component.description);
     return WireHoverEndpointInfo(
-      label: '${designation ?? l10n.deviceWithoutDesignation}:$terminal',
+      label:
+          designation == null || port == null || _text(port.rawLabel) == null
+              ? '${designation ?? l10n.deviceWithoutDesignation}:$fallback'
+              : port.address,
       detail: _detail([
         if (designation == null && description != null)
           l10n.description(description),
@@ -157,7 +160,7 @@ WireHoverEndpointInfo describeWireHoverEndpoint({
       return WireHoverEndpointInfo(label: l10n.missingContinuation);
     }
     final link = resolver.project.continuationLinkById(marker.linkId);
-    final name = _text(link?.label);
+    final name = _text(resolver.addresses.continuation(marker.linkId));
     final targets =
         <String, Sheet>{
           for (final target in ContinuationIndex(

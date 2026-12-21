@@ -137,7 +137,7 @@ class McpProtocol {
           await _broker?.pair(source);
           result = {
             'tools': [
-              for (final t in tools.values) t.toJson(),
+              for (final t in tools.values) t.toJson(editor: _broker != null),
               if (_broker != null)
                 for (final t in liveTools.values) t.toJson(),
             ],

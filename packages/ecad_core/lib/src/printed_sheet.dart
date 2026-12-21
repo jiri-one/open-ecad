@@ -15,7 +15,14 @@ import 'report_pagination.dart';
 import 'resolver.dart';
 
 final class PrintedDocument {
-  factory PrintedDocument(EcadProject project, {EcadProject? reportSource}) {
+  factory PrintedDocument(
+    EcadProject project, {
+    EcadProject? reportSource,
+    Map<String, ReportData>? reports,
+  }) {
+    if (reports != null) {
+      return PrintedDocument._(project, _Drawings(project, project, reports));
+    }
     if (reportSource != null &&
         reportSource.documentLanguage == project.documentLanguage) {
       return PrintedDocument._(project, _Drawings(project, reportSource));
@@ -81,7 +88,8 @@ void reusePrintedReports(
 typedef _Pagination = ({Map<String, int> starts, int count});
 
 class _Drawings {
-  _Drawings(this.project, this.reportSource);
+  _Drawings(this.project, this.reportSource, [this.reports]);
+  final Map<String, ReportData>? reports;
   final EcadProject project, reportSource;
   late final resolver = ProjectResolver(project);
   late final formatter = ContinuationText(resolver);
@@ -151,10 +159,19 @@ final class PrintedSheet {
   PrintedMounting get mounting => _drawing.mounting;
   PrintedMounting withPlacements(List<MountingPlacement> placements) =>
       PrintedMounting._(_drawing, placements);
-  late final ReportData? report = _drawing.report?.data.forRevision(
-    _document._reportSource,
-    sheet,
-  );
+  late final ReportData? report =
+      _document._drawings.reports?[sheet.id] ??
+      _drawing.report?.data.forRevision(_document._reportSource, sheet);
+  Iterable<void> prepareReportPages() sync* {
+    if (_drawing.report case final print?) {
+      try {
+        yield* print.prepare();
+      } on EcadException {
+        // The normal page check supplies the layout error.
+      }
+    }
+  }
+
   List<PrintedReportPage> get reportPages => _drawing.report!.pages;
   EcadException? get reportError => _drawing.failure;
   int get physicalCount => _drawing.count;
@@ -321,12 +338,13 @@ class _Drawing {
               : ReportPrint(
                 document.project,
                 sheet,
-                buildReport(
-                  document.reportSource,
-                  identical(document.project, document.reportSource)
-                      ? sheet
-                      : document.reportSource.sheetById(sheet.id)!,
-                ),
+                document.reports?[sheet.id] ??
+                    buildReport(
+                      document.reportSource,
+                      identical(document.project, document.reportSource)
+                          ? sheet
+                          : document.reportSource.sheetById(sheet.id)!,
+                    ),
                 geometry.contentRectMm,
               );
   late final EcadException? failure = _reportFailure();
@@ -503,8 +521,8 @@ final class PrintedSymbol {
       if (device.kind != null)
         for (final shape in graphics.whereType<SymbolText>())
           (shape.text, shape.size, shape.position, shape.centered),
-      for (final pin in pins) pin.text,
     ],
+    for (final pin in pins) pin.text,
     for (final ref in references) (_target(ref.target), ref.line),
     if (display.image case final image?) ...[
       image.toJson(),
@@ -524,11 +542,33 @@ final class PrintedMarker {
   PrintedMarker._(this._drawing, this.marker);
   final _Drawing _drawing;
   final ContinuationMarker marker;
-  late final name = _drawing.resolver.links[marker.linkId]?.label ?? '';
-  late final List<PrintedMarkerLine> references = preview(
-    _drawing.resolver.continuations,
-    (t) => t,
-  );
+  late final name =
+      _drawing.resolver.addresses.continuation(marker.linkId) ?? '';
+  List<PrintedMarkerLine>? _references;
+  List<PrintedMarkerLine> get references {
+    for (final _ in prepareReferences()) {}
+    return _references!;
+  }
+
+  Iterable<void> prepareReferences() sync* {
+    if (_references != null) return;
+    final result = <PrintedMarkerLine>[];
+    final targets = _drawing.resolver.continuations.drawingTargets(marker);
+    if (targets.isEmpty)
+      result.add((Msg.noTargetLabel.render(_drawing.language), null));
+    for (final target in targets) {
+      for (final line in _drawing.document.formatter.referenceSteps(
+        _drawing.sheet,
+        marker,
+        target,
+      )) {
+        if (line != null) result.add((line, target));
+        yield null;
+      }
+    }
+    _references ??= List.unmodifiable(result);
+  }
+
   List<PrintedMarkerLine> preview(
     ContinuationIndex links,
     ContinuationTarget Function(ContinuationTarget) current,

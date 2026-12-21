@@ -7,11 +7,13 @@ import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'address_scene.dart';
 import 'cabinet_fixture.dart';
 import 'mechanics_fixture.dart';
 import 'cable_fixture.dart';
 import 'block_command_fixture.dart';
 import 'cli_support.dart';
+import 'mcp_outputs.dart';
 import 'contact_image_fixture.dart' as contacts;
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'potential_scene.dart';
@@ -36,6 +38,7 @@ const _reads = <String, Json>{
   'list_connector_pins': {},
   'list_terminal_strips': {},
   'list_terminal_levels': {},
+  'list_report_rows': {'kind': 'wiring'},
   'list_properties': _component,
   'list_components': {},
   'list_bom_items': {},
@@ -65,18 +68,20 @@ const _reads = <String, Json>{
 };
 
 class _Client {
-  _Client(this.process)
+  _Client(this.process, this.revision)
     : lines = StreamIterator(
         process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
       ),
       errors = process.stderr.transform(utf8.decoder).join();
 
   final Process process;
+  final int revision;
   final StreamIterator<String> lines;
   final Future<String> errors;
   int sequence = 0;
   bool modern = true;
   String? session;
+  McpOutputs? outputs;
 
   Future<Json> receive() async {
     expect(await lines.moveNext().timeout(const Duration(seconds: 15)), isTrue);
@@ -119,9 +124,11 @@ class _Client {
     final result = await send('tools/call', {'name': name, 'arguments': args});
     expect(result['isError'], error != null, reason: result.toString());
     final data = result['structuredContent'] as Json;
+    outputs ??= McpOutputs((await send('tools/list'))['tools'] as List);
+    outputs!.check(name, data);
     expect(jsonDecode(result['content'][0]['text'] as String), data);
     expect(data['code'], error);
-    expect(data['revision'], 7);
+    expect(data['revision'], revision);
     expect(data['documentId'], 'project_demo');
     session ??= data['sessionId'] as String;
     expect(data['sessionId'], session);
@@ -183,7 +190,11 @@ void main() {
   });
   tearDown(() => directory.delete(recursive: true));
 
-  Future<_Client> start({String? language = 'en', File? input}) async {
+  Future<_Client> start({
+    String? language = 'en',
+    int revision = 7,
+    File? input,
+  }) async {
     final process = await cli.start(
       [
         'mcp',
@@ -195,7 +206,7 @@ void main() {
     addTearDown(() async {
       if (process.kill()) await process.exitCode;
     });
-    return _Client(process);
+    return _Client(process, revision);
   }
 
   test('MCP cannot approve the printed part and signal', () async {
@@ -224,6 +235,490 @@ void main() {
     }
     await client.close();
   });
+
+  test(
+    'each advertised tool returns data matching its output schema',
+    () async {
+      final client = await start();
+      final listed = await client.send('tools/list');
+      final schemas = client.outputs = McpOutputs(listed['tools'] as List);
+      const sheet = {'sheetId': 'sheet_control'};
+      const examples = <String, Json>{
+        ..._reads,
+        'list_blocks': {},
+        'list_block_instances': {},
+        'project_info': {},
+        'list_sheets': {},
+        'get_sheet': sheet,
+        'list_ports': {},
+        'get_net': {'designation': 'K1:a1'},
+        'list_single_line': {},
+        'list_line_differences': {},
+        'preview_line_view': sheet,
+        'preview_device_numbering': {},
+        'list_symbols': {},
+        'list_symbol_replacements': {
+          ...sheet,
+          'deviceIds': ['dev_coil'],
+        },
+        'validate': {},
+        'describe_actions': {},
+        'preview_actions': {
+          'baseRevision': 7,
+          'actions': [
+            {'op': 'insert_device', 'kind': 'fuse'},
+          ],
+        },
+      };
+      expect(schemas.names, unorderedEquals(examples.keys));
+      for (final entry in examples.entries) {
+        await client.call(
+          entry.key,
+          entry.value,
+          entry.key == 'preview_line_view' ? 'no_projection' : null,
+        );
+        await client.call(entry.key, {
+          ...entry.value,
+          'badField': 0,
+        }, 'invalid_schema');
+      }
+      await client.close();
+    },
+  );
+
+  test(
+    'a potential wider than an MCP page preserves all contacts and component IDs',
+    () async {
+      String owner(int i, int j) => 'part_${'x' * 70}_${i}_$j';
+      final source = syntheticProject(
+        id: 'project_demo',
+        name: 'Network',
+        pages: [
+          for (var i = 0; i < 300; i++)
+            Sheet(
+              id: 'diagram$i',
+              number: '$i',
+              name: 'Diagram',
+              devices: [
+                for (var j = 0; j < 12; j++)
+                  block(owner(i, j), Vec2(100 + j * 70.0, 300), PortSide.top),
+              ],
+              continuations: [
+                ContinuationMarker(
+                  id: 'm$i',
+                  linkId: 'common',
+                  glyph: ContinuationGlyph.potential,
+                  position: const Vec2(100, 100),
+                ),
+              ],
+              wires: [
+                for (var j = 0; j < 12; j++)
+                  Wire(
+                    id: 'w${i}_$j',
+                    from: ContinuationRef(markerId: 'm$i'),
+                    to: TerminalRef(deviceId: owner(i, j), portId: 'port'),
+                  ),
+              ],
+            ),
+        ],
+      );
+      final p = source.copyWith(
+        revision: 7,
+        continuationLinks: const [
+          ContinuationLink(id: 'common', label: '24 V'),
+        ],
+        components: [
+          for (final c in source.components)
+            c.copyWith(
+              designation: '-${'Ž' * 38}${c.id.substring(c.id.length - 8)}',
+            ),
+        ],
+      );
+      final row = buildWiringTable(p, BomReportKind.potentials).rows.single;
+      expect(
+        utf8.encode(jsonEncode(row.toJson())).length,
+        greaterThan(256 * 1024),
+      );
+      await file.writeAsString(jsonEncode(p));
+      final client = await start();
+      final ids = <String>[];
+      final cells = List<String>.filled(row.cells.length, '');
+      int? cursor = 0;
+      var parts = 0;
+      do {
+        final data = await client.call('list_report_rows', {
+          'kind': 'potentials',
+          'limit': 1,
+          'partOffset': cursor,
+        });
+        expect(
+          utf8.encode(jsonEncode(data)).length,
+          lessThanOrEqualTo(256 * 1024),
+        );
+        final part = (data['items'] as List).single as Json;
+        expect(part['sourceKey'], row.sourceKey);
+        expect(part['partOffset'], cursor);
+        ids.addAll((part['componentIds'] as List).cast<String>());
+        for (var i = 0; i < cells.length; i++) {
+          cells[i] += part['cells'][i] as String;
+        }
+        cursor = part['nextPartOffset'] as int?;
+        parts++;
+      } while (cursor != null);
+      expect(parts, greaterThanOrEqualTo(3));
+      await client.call('list_report_rows', {
+        'kind': 'potentials',
+        'partOffset': 10000000,
+      }, 'invalid_schema');
+      expect(ids, row.componentIds);
+      expect(cells, row.cells);
+      await client.close();
+    },
+  );
+
+  test('net choices include the strip of an unplaced tier', () async {
+    final p = unplacedTier('en').copyWith(id: project.id, revision: 7);
+    await file.writeAsString(jsonEncode(p));
+    final client = await start();
+    final result = await client.call('get_net', {
+      'designation': '1',
+    }, 'ambiguous_port');
+    final resolver = ProjectResolver(p);
+    expect(
+      result['candidates'],
+      unorderedEquals([
+        for (final port in resolver.ports(p.pages.single.devices.single))
+          port.ref.toJson(),
+        {
+          'componentId': p.components.last.id,
+          'stripId': p.terminalStrips.last.id,
+          'designation': resolver.fullDesignation(p.components.last),
+        },
+      ]),
+    );
+    await client.close();
+  });
+
+  test('CSV cells and relative labels select their owners over stdio', () async {
+    final base = printedForms('en');
+    final p = base.copyWith(
+      id: project.id,
+      revision: 7,
+      components: [
+        ...base.components.take(2),
+        base.components[2].copyWith(designation: '-X\u00a01'),
+        ...base.components.skip(3),
+      ],
+    );
+    await file.writeAsString(jsonEncode(p));
+    final client = await start();
+    final resolver = ProjectResolver(p);
+    final registry = resolver.addresses;
+    final owner = <String, WireEndpoint>{};
+    final stripByTier = <String, String>{};
+    final candidates = <WireEndpoint>{};
+    for (final sheet in p.pages) {
+      final wire = sheet.wires.single;
+      final device = sheet.devices.single;
+      final component = resolver.components[device.componentId]!;
+      final name = registry.endpoint(wire.from)!;
+      owner[name] = wire.from;
+      if (name == '1') candidates.add(wire.from);
+      for (final port in resolver.ports(device)) {
+        owner[port.address] = port.ref;
+        if (component.terminal != null) candidates.add(port.ref);
+      }
+      if (component.terminal == null) {
+        owner[resolver.fullDesignation(component)] = wire.to;
+      }
+      if (component.terminal case final assignment?) {
+        final strip = p.terminalStripById(assignment.stripId)!;
+        final tier = component.electrical!.terminals.single;
+        owner[registry.stripLabel(strip)] = wire.to;
+        owner[registry.terminal(tier.id)] = wire.to;
+        stripByTier[tier.id] = strip.id;
+      }
+    }
+    final ambiguous = await client.call('get_net', {
+      'designation': '1',
+    }, 'ambiguous_port');
+    expect(
+      (ambiguous['candidates'] as List).map(WireEndpoint.fromJson),
+      unorderedEquals(candidates),
+    );
+    final checked = <String>{};
+    for (final kind in [
+      BomReportKind.labels,
+      BomReportKind.potentials,
+      BomReportKind.terminals,
+      BomReportKind.wiring,
+      BomReportKind.connectionPoints,
+    ]) {
+      final result = await cli.run(['report', file.path, kind.name, '--csv']);
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      final parsed = await Process.run(
+        Platform.isWindows ? 'python' : 'python3',
+        [
+          '-I',
+          '-c',
+          'import csv, io, json, sys\nprint(json.dumps(list(csv.reader(io.StringIO(sys.argv[1])))))',
+          result.stdout as String,
+        ],
+      );
+      expect(parsed.exitCode, 0, reason: parsed.stderr.toString());
+      final csv =
+          (jsonDecode(parsed.stdout as String) as List).skip(1).toList();
+      final rows = buildWiringTable(p, kind).rows;
+      expect(csv, hasLength(rows.length));
+      for (final (i, row) in rows.indexed) {
+        expect(csv[i], row.cells.map(csvCellText).toList());
+        if (row.sourceKey.startsWith('label:terminal:')) {
+          final tier = row.sourceKey.split(':').last;
+          expect(csv[i][1], '1');
+          final found = await client.pages('get_net', {
+            'designation': csv[i][1],
+            'stripId': stripByTier[tier],
+          });
+          expect(
+            found,
+            await client.pages('get_net', {
+              'endpoint': owner[row.cells[2]]!.toJson(),
+            }),
+          );
+        }
+        final columns = switch (kind) {
+          BomReportKind.labels
+              when row.sourceKey.startsWith('label:terminal:') =>
+            [2],
+          BomReportKind.labels
+              when row.sourceKey.startsWith('label:strip:') ||
+                  row.sourceKey.startsWith('label:device:') =>
+            [1],
+          BomReportKind.labels
+              when row.sourceKey.startsWith('label:wireEnd:') =>
+            [1, 2],
+          BomReportKind.potentials => [0],
+          BomReportKind.wiring => [0, 1],
+          BomReportKind.terminals => [0, 5],
+          BomReportKind.connectionPoints => [0, 3],
+          _ => const <int>[],
+        };
+        for (final j in columns) {
+          final label = row.cells[j];
+          if (label.isEmpty || !checked.add(label)) continue;
+          final ref = owner[label]!;
+          final value = csv[i][j] as String;
+          final named = await client.pages('get_net', {
+            'designation': value,
+            if (value == '1') 'sheetId': 'page3',
+          });
+          expect(
+            named,
+            await client.pages('get_net', {'endpoint': ref.toJson()}),
+            reason: value,
+          );
+        }
+      }
+    }
+    expect(checked, unorderedEquals(owner.keys));
+    await client.close();
+  });
+
+  test(
+    'a short name on another sheet permits local lookup by port ID',
+    () async {
+      final p = shortShadow('en').copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(p));
+      final client = await start();
+      final found = await client.pages('get_net', {
+        'designation': '-XA:1',
+        'sheetId': 'second',
+      });
+      expect(found, await client.pages('get_net', {'designation': '=B-XA:2'}));
+      await client.close();
+    },
+  );
+
+  test('preview actions use the resulting source names over stdio', () async {
+    final p = previewConflict(
+      'en',
+      '24  V',
+    ).copyWith(id: project.id, revision: 7);
+    await file.writeAsString(jsonEncode(p));
+    final client = await start();
+    const actions = [
+      {
+        'op': 'insert_device',
+        'kind': 'pot',
+        'designation': '24 V',
+        'x': 680,
+        'y': 220,
+      },
+      {'op': 'connect', 'from': '-XA:1', 'to': '-XB:1'},
+    ];
+    final preview = await client.call('preview_actions', {
+      'baseRevision': 7,
+      'sheetId': 'first',
+      'actions': actions,
+    });
+    final plan = ActionPlan.build(
+      AssistantActions.decodeBatch(actions),
+      project: p,
+      sheetId: 'first',
+    );
+    final engine = ProjectEngine(p)..execute(plan.commands);
+    await client.close();
+    final after = engine.project;
+    expect(preview['newRevision'], after.revision);
+    await file.writeAsString(jsonEncode(after));
+    final result = await start(revision: after.revision);
+    final ids = <String>{};
+    for (final item in preview['introduced'] as List) {
+      final potential = item['potential'];
+      if (potential == null || potential['conflict'] == null) continue;
+      for (final key in ['source', 'conflict']) {
+        final source = potential[key];
+        final marker = source['markerId'] as String;
+        final name = source['name'] as String;
+        ids.add(marker);
+        expect(item['message'], contains(name));
+        expect(
+          ProjectResolver(after).addresses.occurrences(name).single.ref.ownerId,
+          marker,
+        );
+        final named = await result.pages('get_net', {'designation': name});
+        expect(
+          named,
+          await result.pages('get_net', {
+            'endpoint': ContinuationRef(markerId: marker).toJson(),
+          }),
+        );
+      }
+    }
+    expect(ids, {'marker_first', 'marker_second'});
+    await result.close();
+  });
+
+  test(
+    'printed names from the CLI resolve to the same endpoints over stdio',
+    () async {
+      for (final language in ['cs', 'en']) {
+        for (final scene in [
+          ...visibleSources(language).values,
+          blockReference(language),
+          addressScene(AddressCase.suffix, language),
+        ]) {
+          final p = scene.copyWith(id: project.id, revision: 7);
+          await file.writeAsString(jsonEncode(p));
+          final client = await start(language: language);
+          final resolver = ProjectResolver(p);
+          for (final kind in [
+            BomReportKind.potentials,
+            BomReportKind.terminals,
+            BomReportKind.wiring,
+          ]) {
+            final result = await cli.run(['report', file.path, kind.name]);
+            expect(result.exitCode, 0, reason: result.stderr.toString());
+            final rows =
+                (jsonDecode(result.stdout as String) as Json)['rows'] as List;
+            final table = buildWiringTable(p, kind);
+            expect(rows, [for (final row in table.rows) row.toJson()]);
+            final csv = await cli.run([
+              'report',
+              file.path,
+              kind.name,
+              '--csv',
+            ]);
+            expect(csv.stdout, reportCsv(table.columns, table.rows));
+            for (final row in rows) {
+              final cells = row['cells'] as List;
+              for (final text
+                  in cells
+                      .take(kind == BomReportKind.wiring ? 2 : 1)
+                      .cast<String>()) {
+                final named = await client.pages('get_net', {
+                  'designation': text,
+                });
+                expect(named, isNotEmpty);
+                for (final hit in resolver.addresses.occurrences(text)) {
+                  final byId = await client.pages('get_net', {
+                    'endpoint': hit.ref.toJson(),
+                  });
+                  expect(named, byId, reason: text);
+                }
+              }
+            }
+          }
+          await client.close();
+        }
+      }
+    },
+  );
+
+  test(
+    'the printed connector side selects the same net in the schematic and the report',
+    () async {
+      final p = addressScene(
+        AddressCase.block,
+        'en',
+      ).copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(p));
+      final client = await start();
+      final rows = await client.pages('list_report_rows', {
+        'kind': 'connectionPoints',
+      });
+      final cells = rows
+          .map((r) => r['cells'] as List)
+          .singleWhere((r) => r[2] == '24 V');
+      expect(cells.first, '-XP:1.1');
+      const ref = TerminalRef(deviceId: 'first', portId: 'in');
+      final byName = await client.pages('get_net', {
+        'designation': cells.first,
+      });
+      expect(byName, await client.pages('get_net', {'endpoint': ref.toJson()}));
+      expect(
+        byName.map((p) => p['designation']),
+        containsAll(['-XP:1.1', '24 V']),
+      );
+      expect(byName.map((p) => p['designation']), isNot(contains('5 V')));
+      await client.close();
+    },
+  );
+
+  test(
+    'wiring reports page through the same cells as a standalone table',
+    () async {
+      final snapshot = project.copyWith(
+        documentLanguage: 'cs',
+        pages: [
+          for (final sheet in project.pages)
+            if (sheet.report == null) sheet,
+        ],
+      );
+      final before = jsonEncode(snapshot);
+      await file.writeAsString(before);
+      final client = await start();
+      for (final kind in BomReportKind.wiringReports) {
+        final table = buildWiringTable(snapshot, kind);
+        final args = {'kind': kind.name};
+        final first = await client.call('list_report_rows', {
+          ...args,
+          'limit': 1,
+        });
+        expect(first['columns'], table.columns);
+        expect(first['language'], 'cs');
+        expect(first['kind'], kind.name);
+        expect(await client.pages('list_report_rows', args), [
+          for (final row in table.rows) row.toJson(),
+        ]);
+      }
+      await client.call('list_report_rows', {
+        'kind': 'purchase',
+      }, 'invalid_schema');
+      await client.close();
+      expect(await file.readAsString(), before);
+    },
+  );
 
   test(
     'physical details and totals are paged by layout, independent of view',
@@ -364,10 +859,17 @@ void main() {
       expect(selected.single['cable'], testCable.cable!.toJson());
       expect(selected.single['quantity'], testCable.quantity.toJson());
       expect(selected.single['articleId'], 'flex');
-      final namesakes = await client.pages('list_components', {
-        'designation': '-W1',
-      });
-      expect(namesakes, hasLength(2));
+      expect(selected.single['designation'], '-W1 [2]');
+      expect(
+        await client.pages('list_components', {'designation': "'-W1 [2]"}),
+        selected,
+      );
+      expect(
+        (await client.pages('list_components', {
+          'designation': '-W1',
+        })).single['componentId'],
+        'component_W1',
+      );
       expect(
         (await client.pages('list_components', {
           'cable': false,
@@ -1470,7 +1972,7 @@ void main() {
           markers.singleWhere((m) => m['markerId'] == 'start')['source'];
       expect(
         (source['scope'], source['name'], source['protective']),
-        ('A', 'Supply', false),
+        ('A', 'Supply [A]', false),
       );
       for (final wire in wires) {
         final item = items.singleWhere((row) => row['id'] == wire['wireId']);
@@ -1485,7 +1987,7 @@ void main() {
       }
       final tail =
           wires.singleWhere((w) => w['wireId'] == 'wire1')['potential'];
-      expect((tail['name'], tail['distance']), ('Supply', 1));
+      expect((tail['name'], tail['distance']), ('Supply [A]', 1));
       expect(tail['source'], source);
       final tie = wires.singleWhere((w) => w['wireId'] == 'wire2')['potential'];
       expect(tie, isNot(contains('name')));

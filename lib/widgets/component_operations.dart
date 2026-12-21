@@ -12,8 +12,9 @@ Future<void> confirmComponentRemoval(
   Component component,
 ) {
   final guard = FrameEditGuard(app);
-  final plan = ComponentRemoval(app.project, component.id);
-  final name = app.resolver.fullDesignation(component);
+  final resolver = app.resolver;
+  final plan = ComponentRemoval(resolver.project, component.id);
+  final name = resolver.fullDesignation(component);
   final rows = plan.impact.toList();
   String? error;
   return showDialog<void>(
@@ -49,7 +50,7 @@ Future<void> confirmComponentRemoval(
                       component.electrical?.functions.length ?? 0,
                     ),
                   ),
-                  if (app.resolver.articles[component.articleId]
+                  if (resolver.articles[component.articleId]
                       case final article?)
                     Text(l10n.removedArticleAssignment(article.name)),
                   for (final row in rows)

@@ -203,6 +203,7 @@ class SchematicLayout {
     Sheet sheet, {
     double minimumWidthMm = 0,
   }) sync* {
+    yield* resolver.prepareSheetIndex().map((_) => null);
     final layouts =
         minimumWidthMm == 0 && identical(resolver.sheets[sheet.id], sheet)
             ? (_cache[resolver.project] ??= {})
@@ -331,6 +332,19 @@ class SchematicLayout {
   }) sync* {
     final printed = PrintedDocument(resolver.project).sheet(sheet);
     final language = printed.language;
+    if (!symbolsOnly &&
+        preview == null &&
+        (sheet.devices.isNotEmpty || sheet.continuations.isNotEmpty)) {
+      yield* SymbolCatalog.prepare();
+      yield* resolver.prepareDrawing();
+      for (final marker in printed.markers.values) {
+        yield* marker.prepareReferences();
+      }
+      for (final symbol in printed.symbols.values) {
+        symbol.pins;
+        yield null;
+      }
+    }
     final devices = {for (final d in sheet.devices) d.id: d};
     final markers = {for (final m in sheet.continuations) m.id: m};
     final corners = {for (final c in sheet.corners) c.id: c};

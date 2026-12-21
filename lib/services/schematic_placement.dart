@@ -77,22 +77,27 @@ Iterable<_Area> _areas(SchematicLayout layout) sync* {
         rect: rect,
       );
     }
-    if (layout.terminals.containsKey(id)) {
-      yield (
-        id: id,
-        part: _Part.spacing,
-        rect: Rect.fromCenter(
-          center: entry.value.first.center,
-          width: 80,
-          height: 40,
-        ),
-      );
-    }
   }
   for (final route in layout.routes.entries) {
     for (final rect in strokeAreas(route.value)) {
       yield (id: route.key.id, part: _Part.route, rect: rect);
     }
+  }
+}
+
+Iterable<_Area> _placementAreas(Sheet sheet, SchematicLayout layout) sync* {
+  yield* _areas(layout);
+  for (final device in sheet.devices) {
+    if (device.kind != DeviceKind.terminal) continue;
+    yield (
+      id: device.id,
+      part: _Part.spacing,
+      rect: Rect.fromCenter(
+        center: Offset(device.position.x, device.position.y),
+        width: 80,
+        height: 40,
+      ),
+    );
   }
 }
 
@@ -125,9 +130,9 @@ class SchematicPastePreview {
         rect.right <= area.right &&
         rect.top >= area.top &&
         rect.bottom <= area.bottom;
-    return _areas(layout)
-            .where((a) => printed.contains(a.id) && a.part != _Part.spacing)
-            .every((a) => fits(a.rect)) &&
+    return _areas(
+          layout,
+        ).where((a) => printed.contains(a.id)).every((a) => fits(a.rect)) &&
         incoming.graphics.every((g) {
           final visible = sheet.drawingLayer(g.layerId)?.resolve(g) ?? g;
           final visual = DrawingVisual(visible);
@@ -158,7 +163,7 @@ class SchematicOccupancy {
 
   SpatialIndex<_Area> _buildIndex() {
     final index = SpatialIndex<_Area>();
-    for (final area in _areas(layout)) {
+    for (final area in _placementAreas(sheet, layout)) {
       index.insert(area, area.rect);
     }
     return index;
@@ -306,7 +311,7 @@ class SchematicOccupancy {
   Vec2? freePosition(Sheet source, {Vec2? cursor}) {
     final paper = schematicContent(resolver.project, sheet);
     final incoming = SchematicLayout(resolver, source);
-    final areas = _areas(incoming).map((a) => a.rect).toList();
+    final areas = _placementAreas(source, incoming).map((a) => a.rect).toList();
     final box = areas.reduce((a, b) => a.expandToInclude(b)).inflate(6);
     final firstX = ((paper.left - box.left) / 10).ceil() * 10.0;
     final firstY = ((paper.top - box.top) / 10).ceil() * 10.0;
@@ -328,13 +333,11 @@ class SchematicOccupancy {
       ProjectResolver(preview),
       preview.pages.single,
     );
-    final areas =
-        _areas(
-          incoming,
-        ).where((a) => a.part != _Part.spacing).map((a) => a.rect).toList();
+    final areas = _areas(incoming).map((a) => a.rect).toList();
     final paper = schematicContent(resolver.project, sheet);
     final box = areas.reduce((a, b) => a.expandToInclude(b));
-    final right = _areas(
+    final right = _placementAreas(
+      sheet,
       layout,
     ).fold(start + box.left, (x, area) => math.max(x, area.rect.right));
     final offset = _firstFree(

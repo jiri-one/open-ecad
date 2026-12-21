@@ -27,6 +27,11 @@ final class PhysicalConnection {
 
 enum WireSide { from, to }
 
+PhysicalConnection joinPhysicalPaths(
+  Iterable<PhysicalConnection> paths, {
+  required bool closed,
+}) => PhysicalConnection._(paths.expand((p) => p.steps), closed);
+
 typedef PhysicalTarget = ({WireSide side, WireEndpoint endpoint, Wire wire});
 
 final class PhysicalConnections {

@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import 'contact_image_fixture.dart';
 import 'print_edits.dart';
 import 'wire_insertion_test.dart' show failsWith;
+import 'wire_property_scene.dart';
 
 EcadProject _book() => EcadProject(
   id: 'frames',
@@ -208,6 +209,31 @@ void main() {
       expect(() => engine.execute([main]), failsWith('locked_sheet'));
       expect(engine.project, same(before));
     }
+  });
+
+  test('a locked wiring report protects colours on a remote sheet', () {
+    final source = propertyRun();
+    final page = Sheet(
+      id: 'list',
+      name: 'Wiring',
+      number: '2',
+      type: SheetType.billOfMaterials,
+      report: BomTableSpec(kind: BomReportKind.wiring),
+      locked: true,
+      showFrame: false,
+    );
+    final engine = ProjectEngine(
+      source.copyWith(pages: [...source.pages, page]),
+    );
+    final wire = source.pages.single.wires.first;
+    final edit = UpdateWire('sheet', wire.copyWith(colorCode: 'BU'));
+    expect(() => engine.execute([edit]), failsWith('locked_sheet'));
+    engine.execute([const SetSheetLocked('list', false)]);
+    engine.execute([edit]);
+    expect(
+      buildReport(engine.project, engine.project.pages.last).rows.single.cells,
+      contains('BU'),
+    );
   });
 
   test('a locked report protects rows even without a frame', () {

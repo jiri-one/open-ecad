@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'dart:typed_data' show BytesBuilder;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show compute, kIsWeb;
 import 'package:flutter/services.dart';
 import 'print_glyphs.dart';
 import 'drawing_text.dart';
@@ -298,27 +299,49 @@ class ProjectExportService {
       throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
     }
     final data = buildReport(project, sheet, forCsv: true);
-    String cell(String value) {
-      final text =
-          RegExp(r'^[=+@\-\t\r\n]').hasMatch(value) ? "'$value" : value;
-      return '"${text.replaceAll('"', '""')}"';
-    }
-
-    String row(List<String> cells) => cells.map(cell).join(',');
-    return '${[row(data.columns), ...data.rows.map((r) => row(r.cells))].join('\r\n')}\r\n';
+    return reportCsv(data.columns, data.rows);
   }
 
-  Future<String?> saveCsv(EcadProject project, {required String sheetId}) =>
-      _persistence.saveBytes(
-        Uint8List.fromList(
-          utf8.encode('\ufeff${csv(project, sheetId: sheetId)}'),
-        ),
-        fileName: translations(
-          project.documentLanguage,
-        ).bomFile(ProjectPersistence.safeFileName(project.name)),
-        mimeType: 'text/csv',
-        extension: 'csv',
-      );
+  Future<String?> saveCsv(
+    EcadProject project, {
+    required String sheetId,
+  }) async {
+    final sheet = project.sheetById(sheetId);
+    if (sheet == null) {
+      throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
+    }
+    final large = needsReportBatches(project);
+    final data = await prepareCsvData(project, sheet);
+    final bytes =
+        !large
+            ? _csvBytes(data)
+            : kIsWeb
+            ? await _webCsvBytes(data)
+            : await compute(_csvBytes, data);
+    return _persistence.saveBytes(
+      bytes,
+      fileName: translations(
+        project.documentLanguage,
+      ).bomFile(ProjectPersistence.safeFileName(project.name)),
+      mimeType: 'text/csv',
+      extension: 'csv',
+    );
+  }
+
+  static Uint8List _csvBytes(ReportData data) =>
+      utf8.encode('\ufeff${reportCsv(data.columns, data.rows)}');
+
+  static Future<Uint8List> _webCsvBytes(ReportData data) async {
+    final bytes = BytesBuilder(copy: false)..add(utf8.encode('\ufeff'));
+    final slice = Stopwatch()..start();
+    for (final line in reportCsvLines(data.columns, data.rows)) {
+      bytes.add(utf8.encode(line));
+      if (slice.elapsedMicroseconds < 3000) continue;
+      await Future<void>.delayed(Duration.zero);
+      slice.reset();
+    }
+    return bytes.takeBytes();
+  }
 
   static String symbolSvg(DeviceKind kind) => symbolPrint(
     definitionFor(kind).graphics,

@@ -9,6 +9,7 @@ import 'findings.dart';
 import 'model.dart';
 import 'physical_connections.dart';
 import 'potentials.dart';
+import 'printed_text.dart';
 import 'resolver.dart';
 import 'validation.dart';
 import 'wire_properties.dart';
@@ -287,9 +288,7 @@ class ProjectQueries {
       for (final m in s.continuations) m.id: (sheet: s, marker: m),
   };
   late final _bom = buildBom(_project);
-  late final _components = {
-    for (final row in _bom.components) row.component.id: row,
-  };
+  late final _components = _bom.componentsById;
   late final _byComponent = {
     for (final row in _bom.articles)
       for (final id in row.componentIds) id: row,
@@ -316,19 +315,21 @@ class ProjectQueries {
     bool? represented,
     QueryWindow window = const QueryWindow(),
   }) {
-    final key = designation == null ? null : designationKey(designation);
-    if (key == '') {
+    if (designation != null && printedText(designation).isEmpty) {
       throw const EcadException(
         Msg.designationRequired,
         code: 'invalid_schema',
       );
     }
+    final owners =
+        designation == null
+            ? null
+            : _resolver.addresses.componentIds(designation);
     final rows = _components.values.where((row) {
       final c = row.component;
       return (componentId == null || c.id == componentId) &&
           (cable == null || (c.cable != null) == cable) &&
-          (key == null ||
-              designationKey(_resolver.fullDesignation(c)) == key) &&
+          (owners == null || owners.contains(c.id)) &&
           (stripId == null || c.terminal?.stripId == stripId) &&
           (terminalNumber == null || c.terminal?.number == terminalNumber) &&
           (articleId == null || c.articleId == articleId) &&

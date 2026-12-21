@@ -366,10 +366,9 @@ class SheetRouting {
                 ? previous
                 : _check(corridor, previous.points, previous.missedWaypoint);
       } else {
-        simple = _verify(
-          corridor,
-          WireRouter.route(start, end, wire.waypoints),
-        );
+        final path = WireRouter.route(start, end, wire.waypoints);
+        yield null;
+        simple = _verify(corridor, path);
       }
       _trials[wire] = (corridor: corridor, simple: simple);
       if (!identical(trial?.simple, simple))
@@ -485,6 +484,7 @@ class SheetRouting {
         yield null;
       }
     }
+    if (!_routes.containsKey(wire)) yield null;
     yield* _advance(wire);
   }
 

@@ -16,6 +16,7 @@ import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/widgets/property_search.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../packages/ecad_core/test/address_scene.dart';
 import 'function_reference_fixture.dart';
 
 class _MemoryPersistence extends ProjectPersistence {
@@ -153,6 +154,43 @@ Future<void> _middleClick(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('a tier number offers every owner before navigating', (
+    tester,
+  ) async {
+    final app = EditorController(
+      initialProject: printedForms('en'),
+      persistence: _MemoryPersistence(),
+    );
+    await _mount(tester, app);
+    final start = app.activeSheetId;
+    showPropertySearch(tester.element(find.byType(SchematicCanvas)), app);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('property-query')), '1');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    final choices = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byType(ListTile),
+    );
+    expect(choices, findsAtLeast(5));
+    expect(
+      find.descendant(of: choices.first, matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('-X 1:1 · '), findsWidgets);
+    final target = find.textContaining('-X 1 [2]:1 · ').first;
+    expect(target, findsOneWidget);
+    expect(app.activeSheetId, start);
+    expect(app.selectedIds, isEmpty);
+    await tester.ensureVisible(target);
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    expect(app.activeSheetId, 'right');
+    expect(app.selectedIds, {'tier_b'});
+    expect(app.canUndo, isFalse);
+    await _finish(tester);
+  });
 
   testWidgets(
     'a property search reveals an off-screen result on the current sheet',

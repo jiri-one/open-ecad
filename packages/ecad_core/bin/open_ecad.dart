@@ -150,6 +150,33 @@ Future<int> _run(List<String> arguments) async {
         stdout.writeln(Msg.validationSummary(errors).render());
       }
       return errors == 0 ? 0 : 1;
+    case 'report':
+      final csv = args.remove('--csv');
+      if (args.length != 2) _usageError();
+      final kind = BomReportKind.parseWiringReport(args.last);
+      final project = EcadProject.fromJson(await _readJson(args.first));
+      final table = buildWiringTable(project, kind);
+      if (csv) {
+        final output = reportCsv(table.columns, table.rows);
+        stdout.add(
+          utf8.encode(
+            stdout.hasTerminal
+                ? output.replaceAllMapped(
+                  RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]'),
+                  (match) => _plain(match[0]!),
+                )
+                : output,
+          ),
+        );
+        return 0;
+      }
+      await _writeJson({
+        'documentId': project.id,
+        'revision': project.revision,
+        ...table.header,
+        'rows': table.rows.map((row) => row.toJson()).toList(),
+      });
+      return 0;
     case 'references':
       if (args.length != 2) _usageError();
       final project = EcadProject.fromJson(await _readJson(args.first));

@@ -637,8 +637,10 @@ _Drawing _checkDrawing(
     }
 
     final designation =
-        labels.any((t) => t.kind == 'mounting-label' && t.text == name) ||
-        legend.contains(name);
+        labels.any(
+          (t) => t.kind == 'mounting-label' && printedText(t.text) == name,
+        ) ||
+        printedText(legend).contains(name);
     present(designation, 'mounting_designation_omitted');
     final dimensions =
         !view.showComponentDimensions ||

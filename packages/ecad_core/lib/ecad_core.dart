@@ -34,6 +34,7 @@ export 'src/property_table.dart';
 export 'src/property_transfer.dart';
 export 'src/wire_numbering.dart';
 export 'src/wire_properties.dart';
+export 'src/wiring_reports.dart';
 export 'src/drawing_frames.dart';
 export 'src/edit_history.dart';
 export 'src/link_index.dart';
@@ -43,7 +44,7 @@ export 'src/findings.dart';
 export 'src/graphics.dart';
 export 'src/frame_graphics.dart';
 export 'src/model.dart' hide projectFileSizeBound;
-export 'src/physical_connections.dart';
+export 'src/physical_connections.dart' hide joinPhysicalPaths;
 export 'src/potentials.dart' hide reuseWirePotentials;
 export 'src/printed_sheet.dart' hide reusePrintedReports;
 export 'src/report_pagination.dart';
@@ -52,6 +53,7 @@ export 'src/project_templates.dart';
 export 'src/read_tools.dart' show ProjectReadTools;
 export 'src/routing.dart';
 export 'src/search_text.dart';
+export 'src/printed_text.dart';
 export 'src/sheet_coordinates.dart';
 export 'src/sheet_routing.dart' hide PasteWiringIndex;
 export 'src/schematic_preview.dart';
@@ -64,17 +66,18 @@ export 'src/print_text.dart'
         printSource,
         drawingLineBreak,
         visibleDrawingText,
-        printedText;
+        printedGlyphText;
 export 'src/pdf_glyph_check.dart' hide reuseDrawingChecks;
 export 'src/symbol_replacement.dart'
     show symbolReplacements, symbolUpdate, SymbolReplacementPreview;
 export 'src/sheet_templates.dart';
 export 'src/sheet_organizer.dart';
 export 'src/single_line.dart';
+export 'src/structure_report.dart';
 export 'src/validation.dart'
     hide diagnosticSnapshot, historyRevision, requireValidEdit;
 
-export 'src/bom.dart' hide reuseReportData, prepareReport;
+export 'src/bom.dart' hide reuseReportData;
 export 'src/resolver.dart' hide boundTerminals;
 
 export 'src/autoconnect.dart';

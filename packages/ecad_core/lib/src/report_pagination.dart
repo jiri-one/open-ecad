@@ -12,17 +12,27 @@ class ReportPrint {
 
   static final _cache = <String, _TableLayout>{};
   _TableLayout? _layout;
-  List<PrintedReportPage> get pages => (_layout ??= _paginate()).pages;
+  List<PrintedReportPage> get pages {
+    for (final _ in prepare()) {}
+    return _layout!.pages;
+  }
 
   _ReportBuilder get _builder =>
       _ReportBuilder(sheet, data, content, summary, _project.documentLanguage);
 
-  _TableLayout _paginate() {
+  Iterable<void> prepare() sync* {
+    if (_layout != null) return;
     final key = layoutKey;
-    final result = _cache.remove(key) ?? _builder.build();
-    _cache[key] = result;
+    var result = _cache.remove(key);
+    if (result == null) {
+      for (final part in _builder.build()) {
+        if (part != null) result = part;
+        yield null;
+      }
+    }
+    _layout ??= result!;
+    _cache[key] = _layout!;
     if (_cache.length > 32) _cache.remove(_cache.keys.first);
-    return result;
   }
 
   void reuseCells(ReportPrint source) {
@@ -45,11 +55,14 @@ class ReportPrint {
       _layout = old;
       return;
     }
-    _layout = _builder.build(
-      previous: old,
-      changed: change,
-      oldCells: source.data.rows[change].cells,
-    );
+    _layout =
+        _builder
+            .build(
+              previous: old,
+              changed: change,
+              oldCells: source.data.rows[change].cells,
+            )
+            .last!;
   }
 
   final EcadProject _project;
@@ -60,6 +73,18 @@ class ReportPrint {
 
   String _summary() {
     final kind = data.spec.kind;
+    if (kind == BomReportKind.wiring)
+      return Msg.wiringReportHint.render(_project.documentLanguage);
+    if (kind == BomReportKind.terminals)
+      return Msg.terminalsReportHint.render(_project.documentLanguage);
+    if (kind == BomReportKind.connectionPoints)
+      return Msg.connectionPointsReportHint.render(_project.documentLanguage);
+    if (kind == BomReportKind.potentials)
+      return Msg.potentialsReportHint.render(_project.documentLanguage);
+    if (kind == BomReportKind.labels)
+      return Msg.labelsReportHint.render(_project.documentLanguage);
+    if (kind == BomReportKind.mountingMaterials)
+      return Msg.mountingMaterialsReportHint.render(_project.documentLanguage);
     if (kind == BomReportKind.breakdown) {
       return Msg.reportBreakdownHint.render(_project.documentLanguage);
     }
@@ -165,13 +190,22 @@ class _Metrics {
     return math.max(line.width, line.ink.right) - math.min(0, line.ink.left);
   }
 
-  List<String> wrap(String text, double available, double size, bool bold) {
+  List<String> wrap(String text, double available, double size, bool bold) =>
+      wrapSteps(text, available, size, bold).last!;
+
+  Iterable<List<String>?> wrapSteps(
+    String text,
+    double available,
+    double size,
+    bool bold,
+  ) sync* {
     final lines = <String>[];
     for (final paragraph in printSource(text).split(drawingLineBreak)) {
       var line = '';
       for (var word in paragraph
           .split(RegExp(r' +'))
           .where((s) => s.isNotEmpty)) {
+        yield null;
         final next = line.isEmpty ? word : '$line $word';
         if (width(next, size, bold) <= available) {
           line = next;
@@ -204,7 +238,7 @@ class _Metrics {
       }
       lines.add(line);
     }
-    return lines;
+    yield lines;
   }
 }
 
@@ -270,12 +304,7 @@ class _ReportBuilder {
 
   void newPage({bool table = true}) {
     pages.add(_Page());
-    final title = switch (data.spec.kind) {
-      BomReportKind.articles => Msg.billOfMaterials.render(language),
-      BomReportKind.components => Msg.componentList.render(language),
-      BomReportKind.breakdown => Msg.partsBreakdown.render(language),
-      BomReportKind.purchase => Msg.purchaseReport.render(language),
-    };
+    final title = reportKindTitle(data.spec.kind, language);
     text(title, margin, content.y, fontSize: 4.5, bold: true);
     y = tableTop;
     if (table) header();
@@ -365,15 +394,21 @@ class _ReportBuilder {
     return false;
   }
 
-  _TableLayout build({
+  Iterable<_TableLayout?> build({
     _TableLayout? previous,
     int changed = 0,
     List<String>? oldCells,
-  }) {
+  }) sync* {
     final weights = switch (data.spec.kind) {
       BomReportKind.articles => [12, 15, 30, 7, 8, 8, 10, 9, 9],
       BomReportKind.components => [19, 17, 8, 7, 9, 11, 11, 10, 9, 19],
       BomReportKind.breakdown => [17, 20, 34, 21, 14],
+      BomReportKind.wiring => [19, 19, 10, 14, 11, 10, 15, 11],
+      BomReportKind.terminals => [17, 8, 8, 27, 21, 14, 14, 17],
+      BomReportKind.connectionPoints => [20, 15, 34, 17, 14],
+      BomReportKind.potentials => [17, 13, 14, 40, 16],
+      BomReportKind.labels => [16, 25, 24, 13, 22],
+      BomReportKind.mountingMaterials => [20, 21, 14, 10, 8, 14, 8, 13, 13],
       BomReportKind.purchase => [
         12,
         15,
@@ -406,7 +441,8 @@ class _ReportBuilder {
         previous == null ? <List<List<String>>>[] : [...previous.rows];
     if (previous != null && changed > 0) {
       if (!_resume(previous, changed, result)) {
-        return _ReportBuilder(sheet, data, content, summary, language).build();
+        yield* _ReportBuilder(sheet, data, content, summary, language).build();
+        return;
       }
     } else {
       newPage(table: false);
@@ -434,22 +470,29 @@ class _ReportBuilder {
     for (var index = changed; index < data.rows.length; index++) {
       final row = data.rows[index];
       if (previous == null || index == changed) {
-        final measured = [
-          for (var c = 0; c < columns.length; c++)
-            if (previous != null && oldCells![c] == row.cells[c])
-              previous.rows[index][c]
-            else
-              metrics.wrap(
-                row.cells[c],
-                columns[c] - cellInset * 2,
-                size,
-                false,
-              ),
-        ];
+        final measured = <List<String>>[];
+        for (var c = 0; c < columns.length; c++) {
+          if (previous != null && oldCells![c] == row.cells[c]) {
+            measured.add(previous.rows[index][c]);
+          } else {
+            for (final lines in metrics.wrapSteps(
+              row.cells[c],
+              columns[c] - cellInset * 2,
+              size,
+              false,
+            )) {
+              if (lines != null) measured.add(lines);
+              yield null;
+            }
+          }
+        }
         if (previous == null) {
           wrapped.add(measured);
         } else {
-          if (sameJson(measured, previous.rows[index])) return previous;
+          if (sameJson(measured, previous.rows[index])) {
+            yield previous;
+            return;
+          }
           wrapped[index] = measured;
         }
       }
@@ -459,6 +502,7 @@ class _ReportBuilder {
       if (height <= bottom - bodyTop && y + height > bottom) newPage();
       var start = 0;
       while (start < count) {
+        yield null;
         final markerHeight = start > 0 ? 4.0 : 0.0;
         final capacity =
             ((bottom - y - padding * 2 - markerHeight) / lineHeight).floor();
@@ -554,7 +598,7 @@ class _ReportBuilder {
         );
       }
     }
-    return (
+    yield (
       pages: List<PrintedReportPage>.unmodifiable(result),
       rows: wrapped,
       bodyTop: bodyTop,

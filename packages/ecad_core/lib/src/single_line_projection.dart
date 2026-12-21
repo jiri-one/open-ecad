@@ -263,7 +263,7 @@ Iterable<LineEnds?> _connections(
       warn(
         first.deviceId,
         Msg.lineIncomplete(
-          _name(resolver, resolver.port(byId[first.deviceId]!, first.portId)!),
+          resolver.port(byId[first.deviceId]!, first.portId)!.address,
         ),
       );
     }

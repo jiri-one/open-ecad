@@ -80,8 +80,9 @@ Nový projekt převezme jazyk rozhraní. Pro změnu v jednom projektu klikněte 
 složku vedle jeho názvu a zvolte **Rámečky a údaje projektu… → Jazyk
 dokumentace**. Změní se výchozí názvy projektu a listů, popisky razítka,
 křížové odkazy, názvy typů listů, hlavičky výkazů a formát čísel a dat ve
-výkresech i v exportech PDF a SVG. V CSV se překládají pouze hlavičky.
-Čísla mají vždy desetinnou tečku a neobsahují oddělovače tisíců. Změnu můžete
+výkresech i v exportech PDF a SVG. Šest výkazů zapojení používá jazyk dokumentace
+i v CSV. Ostatní CSV mají přeložené hlavičky, stálé kódy a čísla s desetinnou
+tečkou bez oddělovačů tisíců. Změnu můžete
 vrátit zpět. Označení přístrojů, čísla listů a ručně zadané názvy a texty
 zůstanou beze změny.
 
@@ -470,10 +471,12 @@ se převzaté hodnoty přepočítají.
 ### Náhled čísel vodičů
 
 Vyberte vodič a v panelu **Vlastnosti** zvolte **Náhled čísel vodičů**.
-Vybraný spoj uvidíte nahoře. Čísla se přidělují v pořadí listů, pak podle
-sloupce rámu a polohy. Každý fyzický spoj na analyzovaném listu dostane
-jedno číslo, včetně automatických spojů a spojů na zamčených listech.
-Přes roh číslo pokračuje. Na odbočce, vývodu nebo značce pokračování spoj končí.
+Vybraný spoj uvidíte nahoře. Čísla se přidělují podle úplného označení
+listu v přirozeném pořadí, pak podle sloupce rámu a polohy. Přesun listu
+v seznamu pořadí nezmění. Každý fyzický vodič dostane jedno číslo, včetně
+automatických spojů a vodičů na zamčených listech. Přes roh číslo pokračuje.
+Na odbočce nebo vývodu vodič končí. Na další analyzovaný list číslo přechází
+jen u výslovného páru značek, pokud na každé končí právě jeden vodič.
 
 Nastavte předponu, první číslo, krok a nejmenší počet číslic. Pevná čísla
 vyplňte u jednotlivých spojů. Rezervovaná čísla oddělte čárkami. Náhled je
@@ -492,6 +495,45 @@ z aktuálního snímku.
 
 Zavřením dialogu čísla zahodíte. Po řezu, spojení nebo změně vývodu otevřete
 nový náhled.
+
+## Výkazy zapojení
+
+Ve vlastnostech listu kusovníku zvolte **Zapojení**, **Svorky**,
+**Připojovací místa**, **Potenciály**, **Štítky** nebo **Montážní materiál**.
+Výkaz zapojení používá stejné trasy a pořadí jako náhled čísel vodičů.
+Výkaz svorek uvádí každé patro v pořadí svorkovnice a za nimi piny konektorů.
+Připojovací místa zahrnují i vývody instalovaných přístrojů bez značky a spojují
+výskyty téhož kontaktu. Potenciály zahrnují i kontakty propojené můstky a páry
+konektorů. Štítky poskytují texty pro tisk. Při objednávání vycházejte ze zadaných
+množství. Řádky materiálu a rozpis dílů osazených sestav se mohou překrývat.
+
+Adresu z výkazu **Připojovací místa** lze vyhledat ve výkresu nebo použít
+v dotazu `get_net`. U dvojice konektorů má každá strana pinu vlastní adresu.
+Pokud blok určuje pouze pin, ve výkresu i ve výkazu se zobrazí neurčená
+strana. Štítek konce vodiče zahrnuje i rozsah cíle, například `24 V [A]`.
+Adresu můžete vložit přímo z buňky CSV včetně ochranného apostrofu.
+K číslu patra přidejte `stripId` svorkovnice, k místnímu označení vývodu
+`sheetId` listu. Při nejednoznačné shodě dostanete na výběr odpovídající
+připojovací body.
+
+Stejné řádky získáte bez vytvoření listu z příkazové řádky nebo přes
+vestavěného asistenta.
+
+```sh
+dart run ecad_core:open_ecad report projekt.ecad.json wiring
+dart run ecad_core:open_ecad report projekt.ecad.json wiring --csv > zapojeni.csv
+```
+
+```text
+Čti list_report_rows {"kind":"wiring","limit":20}
+```
+
+Obě rozhraní podporují `wiring`, `terminals`, `connectionPoints`, `potentials`,
+`labels` a `mountingMaterials`. Každý řádek obsahuje klíč zdroje, ID komponent
+a buňky v pořadí sloupců. Jazyk výkazu určuje projekt. U dlouhého řádku
+zachovejte `offset` a předejte `nextPartOffset` jako `partOffset`. Připojte další
+ID a spojte text v každém sloupci. Až odpověď vynechá `nextPartOffset`,
+pokračujte pomocí `nextOffset`.
 
 ## Katalog projektu
 
@@ -847,8 +889,10 @@ a poslední zpět.
 Název a odkazy můžete přetáhnout zvlášť. Volba strany zruší obě ruční polohy.
 U svislé značky lze otočit texty podél vodiče. Formát odkazu nastavte pro celý
 projekt nebo pro jednotlivou značku. Výchozí `{ref}` zobrazí plné označení listu
-a dostupný sloupec rámečku. Pomocí `{device}:{pin} {ref}` přidáte i připojený
-přístroj a vývod. **Ctrl + kliknutí** na jednotlivý odkaz otevře příslušnou
+a dostupný sloupec rámečku. Pomocí `{address} {ref}` nebo `{device}:{pin} {ref}`
+přidáte plnou adresu vývodu. K výskytu přejdete zadáním této adresy nebo
+tištěného názvu potenciálu do hledání vlastností.
+**Ctrl + kliknutí** na jednotlivý odkaz otevře příslušnou
 značku. V PDF na odkaz stačí kliknout.
 
 V režimu **Všechny protějšky** se u jedné značky vypíše nejvýše 12 přímých
@@ -1115,8 +1159,9 @@ nebo vynechat. Pokud čára zasahuje do textu razítka či poznámky, najdete
 místo podle čísla listu a identifikátoru pole nebo poznámky. Zkuste tenčí
 čáru nebo text posuňte.
 
-Třída `ProjectExportService` v Dartu umí také
-exportovat sestavu kusovníku do CSV. V nabídce aplikace zatím export CSV chybí.
+Otevřete list výkazu a zvolte **Soubor → Exportovat aktuální výkaz do CSV…**.
+Stejnou akci najdete v paletě příkazů. CSV uzavírá každou buňku do uvozovek
+a chrání text, který by tabulkový program mohl vyhodnotit jako vzorec.
 
 Pro [import PDF](docs/pdf-import.md) nainstalujte volitelný místní převodník
 v Pythonu a v desktopové aplikaci zvolte **Soubor → Importovat PDF jako grafiku…**.

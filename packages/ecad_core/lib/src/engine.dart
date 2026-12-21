@@ -725,7 +725,6 @@ class ProjectEngine {
       delta.commit();
     }
     if (_maintainIndex) PropertyIndex.commit(_project, candidate);
-    ProjectResolver.reuseOccurrences(_project, candidate);
     _project = candidate;
   }
 
@@ -818,7 +817,6 @@ class ProjectEngine {
       _schematic = null;
     }
     if (_maintainIndex) PropertyIndex.commit(_project, candidate);
-    ProjectResolver.reuseOccurrences(_project, candidate);
     _project = candidate;
     return true;
   }

@@ -4,6 +4,7 @@ import 'package:characters/characters.dart';
 import 'commands.dart';
 import 'model.dart';
 import 'resolver.dart';
+import 'printed_text.dart';
 import 'search_text.dart';
 
 enum DeviceProperty {
@@ -42,14 +43,20 @@ final class DevicePropertyValue {
     this.unit,
     this.article,
     this.occurrence,
+    this.endpoint,
+    this.endpointSheet,
+    this.unplacedDesignation,
   });
 
-  final Component component;
+  final Component? component;
   final DeviceProperty key;
   final Object value;
   final PropertyUnit? unit;
   final Article? article;
   final DeviceOccurrence? occurrence;
+  final WireEndpoint? endpoint;
+  final Sheet? endpointSheet;
+  final String? unplacedDesignation;
 
   PropertyType get type => switch (unit) {
     null => PropertyType.text,
@@ -58,7 +65,7 @@ final class DevicePropertyValue {
   };
 
   PropertySource get source =>
-      occurrence != null
+      occurrence != null || endpoint != null
           ? PropertySource.occurrence
           : article != null
           ? PropertySource.article
@@ -193,7 +200,7 @@ final class PropertyPreview {
     for (final match in matches) {
       final c = match.property.component;
       final next = match.replacement;
-      if (next == null || skip.contains(c.id)) continue;
+      if (next == null || c == null || skip.contains(c.id)) continue;
       commands.add(
         UpdateComponent(
           match.property.key == DeviceProperty.description
@@ -253,13 +260,40 @@ final class PropertySearch {
         yield null;
       }
     }
+    var matchedAddress = false;
+    if (key == null || key == DeviceProperty.designation) {
+      for (final _ in resolver.prepareAddresses()) {
+        yield null;
+      }
+      for (final hit in resolver.addresses.search(text)) {
+        final (:sheet, :ref, text: name, :componentId, :unplacedDesignation) =
+            hit;
+        if (caseSensitive && name != printedText(text)) continue;
+        final device =
+            ref is TerminalRef ? sheet!.deviceById(ref.deviceId) : null;
+        matchedAddress = true;
+        final property = DevicePropertyValue._(
+          resolver.components[device?.componentId ?? componentId],
+          DeviceProperty.designation,
+          name,
+          occurrence: device == null ? null : (sheet: sheet!, device: device),
+          endpoint: ref,
+          endpointSheet: sheet,
+          unplacedDesignation: unplacedDesignation,
+        );
+        results.add(PropertyMatch._(property, false, null));
+        yield null;
+      }
+    }
     var changes = 0;
     for (final property in resolver.properties(key: key)) {
       yield null;
+      if (matchedAddress && property.key == DeviceProperty.designation)
+        continue;
       final original = property.display(language);
       final hits = _ranges(original, pattern, needle.length).iterator;
       if (!hits.moveNext()) continue;
-      final blocked = locked.contains(property.component.id);
+      final blocked = locked.contains(property.component?.id);
       String? after;
       if (replace != null && !blocked) {
         final next = _replace(original, hits, replace, limit!);

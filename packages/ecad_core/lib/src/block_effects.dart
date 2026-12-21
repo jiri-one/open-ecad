@@ -191,9 +191,8 @@ final class _FieldInputs {
 
   bool get present => label != null || devices.isNotEmpty || mounted.isNotEmpty;
 
-  bool unchanged(_FieldInputs other) {
-    if (!identical(instance, other.instance) ||
-        printed.sheet.id != other.printed.sheet.id ||
+  bool unchanged(_FieldInputs other, bool sameDevices) {
+    if (printed.sheet.id != other.printed.sheet.id ||
         !identical(label, other.label) ||
         devices.length != other.devices.length ||
         mounted.length != other.mounted.length)
@@ -205,11 +204,14 @@ final class _FieldInputs {
     if (label case final g?) {
       if (!printed.sameGraphicInputs(g, other.printed)) return false;
     }
-    for (final (i, d) in devices.indexed) {
-      if (!printed.sameDeviceInputs(d, other.printed, other.devices[i]))
-        return false;
-    }
-    return true;
+    if (devices.isEmpty) return true;
+    if (!sameDevices) return false;
+    return identical(
+          printed.resolver.project.drawingKey,
+          other.printed.resolver.project.drawingKey,
+        ) ||
+        !devices.any(printed.hasCustomCaption) &&
+            !other.devices.any(other.printed.hasCustomCaption);
   }
 
   Iterable<PrintedField> fields() sync* {
@@ -415,6 +417,10 @@ Iterable<void> _checkBlockEffects(
   yield* _BlockPrintIndex.prepare(candidate);
   final originals = _BlockPrintIndex.of(before);
   final updated = _BlockPrintIndex.of(candidate);
+  late final sameDevices =
+      before != null &&
+      candidate != null &&
+      SchematicPrint.sameDeviceInputs(before, candidate);
   final affected = <Sheet, bool>{};
   final localOnly =
       local != null &&
@@ -429,7 +435,8 @@ Iterable<void> _checkBlockEffects(
   };
   bool readsChanges(Sheet page) {
     if (captions != null) return captions.onUnchangedSheet(page).isNotEmpty;
-    if (!localOnly || page.continuations.isNotEmpty) return true;
+    if (!localOnly || !sameDevices || page.continuations.isNotEmpty)
+      return true;
     return page.devices.any((d) => touched.contains(d.componentId));
   }
 
@@ -447,7 +454,9 @@ Iterable<void> _checkBlockEffects(
       continue;
     if (old != null &&
         identical(old.definition, field.definition) &&
-        old.inputs!.unchanged(field.inputs!))
+        old.member == field.member &&
+        old.local == field.local &&
+        old.inputs!.unchanged(field.inputs!, sameDevices))
       continue;
     if (old != null &&
         (old.sheet != field.sheet || old.member != field.member)) {

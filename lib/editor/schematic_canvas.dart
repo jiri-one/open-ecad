@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import '../l10n/language.dart';
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data' show Float32List;
 import 'dart:ui' as ui;
@@ -226,27 +227,58 @@ class SchematicViewportController extends ChangeNotifier {
     final ticket = ++_request;
     _pendingView = target;
     open(target.sheetId);
-    void restore() {
-      if (ticket != _request) return;
-      _pendingView = null;
-      if (currentView?.sheetId != target.sheetId) return;
-      if (_externalRestore != null) {
-        _externalRestore!(target);
-      } else {
-        _canvas?._restoreView(target);
-      }
-      notifyListeners();
-    }
-
     if (!waitingForCanvas &&
         current.sheetId == target.sheetId &&
         (_externalView?.call() ?? _canvas?._currentView)?.sheetId ==
             target.sheetId) {
-      restore();
+      _restorePending(ticket);
     } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) => restore());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _restorePending(ticket),
+      );
       WidgetsBinding.instance.ensureVisualUpdate();
     }
+  }
+
+  void afterLayout(VoidCallback callback) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_canvas?._scene.pending ?? false) {
+        afterLayout(callback);
+      } else {
+        callback();
+      }
+    });
+  }
+
+  void _restorePending(int ticket) {
+    final target = _pendingView;
+    if (ticket != _request || target == null) return;
+    if (_canvas?._scene.pending ?? false) {
+      afterLayout(() => _restorePending(ticket));
+      return;
+    }
+    final attached = _externalView?.call() ?? _canvas?._currentView;
+    if (attached == null && _externalRestore != null) return;
+    _pendingView = null;
+    if (attached?.sheetId != target.sheetId) return;
+    if (_externalRestore != null) {
+      _externalRestore!(target);
+    } else {
+      _canvas?._restoreView(target);
+    }
+    notifyListeners();
+  }
+
+  void reportLayoutReady(Object owner, String sheetId, {bool failed = false}) {
+    if (_navigationOwner != owner || _pendingView?.sheetId != sheetId) return;
+    if (failed) {
+      _pendingView = null;
+      return;
+    }
+    final ticket = _request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_navigationOwner == owner) _restorePending(ticket);
+    });
   }
 
   void leaveSheet(String id) {
@@ -630,6 +662,47 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   final FocusNode _focus = FocusNode(debugLabel: l10n.schematicCanvas);
   final DrawingImageCache _images = DrawingImageCache();
   late _Scene _scene;
+  final _document = EditorDocument();
+
+  void _updateScene([DrawingScene? drawings]) {
+    final project = widget.project, sheet = widget.sheet;
+    bool current() =>
+        mounted &&
+        identical(widget.project, project) &&
+        identical(widget.sheet, sheet);
+    final waiting =
+        project == null || sheet.devices.isEmpty && sheet.continuations.isEmpty
+            ? null
+            : prepareDrawing(project, sheet, current: current);
+    if (waiting == null) {
+      _scene = _Scene(sheet, project, drawings: drawings);
+    } else {
+      final pending = _scene = _Scene.pending(sheet, project, drawings);
+      unawaited(
+        waiting.then((_) {
+          if (!current() || !identical(pending, _scene)) return;
+          setState(() {
+            _scene = _Scene(sheet, project, drawings: pending.drawings);
+            _updateFrame();
+            _scheduleStats();
+          });
+        }),
+      );
+    }
+    _updateFrame();
+  }
+
+  void _updateFrame() {
+    final project = widget.project;
+    if (project == null) {
+      _document.dispose();
+      return;
+    }
+    _scene.documentPage = _document.page(project, widget.sheet, () {
+      if (mounted) setState(_updateFrame);
+    });
+  }
+
   _Scene? _pasteScene;
   Size _viewport = Size.zero;
   Offset _pan = Offset.zero;
@@ -797,6 +870,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _temporaryPanPressed ||
       _panZoomActive;
   bool get _canInspect =>
+      !_scene.pending &&
       widget.mode == CanvasMode.select &&
       widget.pastePreview == null &&
       !_hasActiveGesture;
@@ -864,7 +938,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _scene = _Scene(widget.sheet, widget.project);
+    _updateScene();
     _images.addListener(_imagesChanged);
     _updatePasteScene();
     widget.controller._canvas = this;
@@ -914,7 +988,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     if (!identical(oldWidget.sheet, widget.sheet) ||
         !identical(oldWidget.project, widget.project)) {
       _cancelGesture();
-      _scene = _Scene(widget.sheet, widget.project, drawings: _scene.drawings);
+      _updateScene(_scene.drawings);
       _images.update(widget.sheet.graphics);
       if (oldWidget.sheet.width != widget.sheet.width ||
           oldWidget.sheet.height != widget.sheet.height ||
@@ -965,6 +1039,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _cancelGesture();
     if (widget.controller._canvas == this) widget.controller._canvas = null;
     _focus.dispose();
+    _document.dispose();
     _scene.dispose();
     _pasteScene?.dispose();
     _images.dispose();
@@ -1184,7 +1259,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _statsScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _statsScheduled = false;
-      if (!mounted) return;
+      if (!mounted || _scene.pending) return;
       final area = _worldViewport.inflate(60);
       final visible =
           _scene.index.query(area).length + _scene.drawings.query(area).length;
@@ -3030,6 +3105,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
 
   @override
   Widget build(BuildContext context) {
+    if (_scene.pending) return const Center(child: CircularProgressIndicator());
     return LayoutBuilder(
       builder: (context, constraints) {
         final nextSize = constraints.biggest;
@@ -3416,14 +3492,28 @@ Offset _portPosition(
 typedef _ContinuationHit = ({String source, ContinuationTarget? target});
 
 class _Scene {
+  _Scene.pending(this.sheet, this.project, DrawingScene? drawings)
+    : drawings = drawings ?? DrawingScene(),
+      baseline = null,
+      paste = null,
+      pending = true {
+    nets = null;
+  }
+  final bool pending;
+
   _Scene(
     this.sheet,
     this.project, {
     DrawingScene? drawings,
     this.baseline,
     this.paste,
-  }) : drawings = drawings ?? DrawingScene() {
-    this.drawings.update(sheet, language: printed?.language);
+    String? drawingLanguage,
+  }) : pending = false,
+       drawings = drawings ?? DrawingScene() {
+    this.drawings.update(
+      sheet,
+      language: drawingLanguage ?? project?.documentLanguage,
+    );
     corners.addAll({for (final c in sheet.corners) c.id: c});
     for (final c in corners.values) {
       selection.addCorner(c, dot: sheet.teeDot);
@@ -3556,13 +3646,11 @@ class _Scene {
           : symbolsOnly
           ? SchematicLayout.symbols(resolver!, sheet)
           : SchematicLayout(resolver!, sheet));
-  late final DocumentPage? documentPage =
-      project == null ? null : layoutDocument(project!).firstPageFor(sheet.id);
-  late final PreparedFrameLayout frame =
-      documentPage?.frame ??
-      prepareFrameLayout(
-        PrintedDocument(_standaloneProject).sheet(sheet).frame(0).layout,
-      );
+  DocumentPage? documentPage;
+  PreparedFrameLayout get frame => documentPage?.frame ?? _standaloneFrame;
+  late final _standaloneFrame = prepareFrameLayout(
+    PrintedDocument(_standaloneProject).sheet(sheet).frame(0).layout,
+  );
   late final EcadProject _standaloneProject = EcadProject(
     id: 'canvas',
     name: '',
@@ -3574,8 +3662,8 @@ class _Scene {
           ? ''
           : resolver!.fullDesignation(component(d)!, functionId: d.functionId);
   String subtitle(Device d) => component(d)?.description ?? '';
-  String portLabel(Device d, String id) =>
-      project == null ? id : (resolver!.port(d, id)?.label ?? id);
+  String portAddress(Device d, String id) =>
+      resolver?.port(d, id)?.address ?? id;
   final Map<String, Device> devices = {};
   late final selection = SelectionIndex(graphics: drawings.selection);
   final Map<String, List<DeviceCrossReference>> references = {};
@@ -4615,7 +4703,7 @@ class _SchematicPainter extends CustomPainter {
         if (highlighted) {
           _label(
             canvas,
-            '${scene.label(device)}:${scene.portLabel(device, port.id)}',
+            scene.portAddress(device, port.id),
             point + Offset(9 / zoom, -15 / zoom),
             color: palette.selection,
             background: palette.paper,

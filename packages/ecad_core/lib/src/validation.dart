@@ -77,7 +77,7 @@ class Diagnostic {
   final String? railId;
   final String? mechanicalId;
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson([ConnectionAddresses? addresses]) => {
     'severity': severity.name,
     'code': code,
     'messageKey': text.key,
@@ -94,7 +94,7 @@ class Diagnostic {
     if (functionId != null) 'functionId': functionId,
     if (articleId != null) 'articleId': articleId,
     if (markerId != null) 'markerId': markerId,
-    if (potential != null) 'potential': potential!.toJson(),
+    if (potential != null) 'potential': potential!.toJson(addresses),
     if (layoutId != null) 'layoutId': layoutId,
     if (railId != null) 'railId': railId,
     if (mechanicalId != null) 'mechanicalId': mechanicalId,
@@ -500,7 +500,7 @@ class _Validation {
         for (final f
             in component.electrical?.functions ?? const <ComponentFunction>[]) {
           if (f.level == 1) continue;
-          final key = resolver.fullDesignation(component, functionId: f.id);
+          final key = resolver.sourceDesignation(component, functionId: f.id);
           if (!designations.add(designationKey(key))) {
             add(
               'duplicate_designation',
@@ -510,7 +510,7 @@ class _Validation {
           }
         }
       }
-      final designation = designationKey(resolver.fullDesignation(component));
+      final designation = designationKey(resolver.sourceDesignation(component));
       if (component.cable case final cable?) {
         _validateCable(component, cable);
         final key =
@@ -520,7 +520,9 @@ class _Validation {
         if (designation.isNotEmpty && !cableNames.add(key)) {
           add(
             'duplicate_cable_designation',
-            Msg.duplicateCableDesignation(resolver.fullDesignation(component)),
+            Msg.duplicateCableDesignation(
+              resolver.sourceDesignation(component),
+            ),
             componentId: component.id,
           );
         }
@@ -532,7 +534,7 @@ class _Validation {
         add(
           'duplicate_designation',
           Msg.componentDesignationIsRepeated(
-            resolver.fullDesignation(component),
+            resolver.sourceDesignation(component),
           ),
           componentId: component.id,
         );
@@ -814,7 +816,7 @@ class _Validation {
         if (!levels.add(f.level)) {
           add(
             'duplicate_terminal_level',
-            Msg.duplicateTerminalLevel(resolver.fullDesignation(c), f.level),
+            Msg.duplicateTerminalLevel(resolver.sourceDesignation(c), f.level),
             componentId: c.id,
             functionId: f.id,
           );
@@ -826,7 +828,7 @@ class _Validation {
             !levels.contains(f.level - 1)) {
           add(
             'missing_terminal_level',
-            Msg.missingTerminalLevel(f.level, resolver.fullDesignation(c)),
+            Msg.missingTerminalLevel(f.level, resolver.sourceDesignation(c)),
             componentId: c.id,
             functionId: f.id,
             warning: true,
@@ -1554,8 +1556,27 @@ class _Validation {
   }
 
   Iterable<void> connectivityWarnings() sync* {
+    yield* resolver.prepareAddresses();
+    for (final conflict in resolver.addresses.conflicts) {
+      final ref = conflict.ref;
+      add(
+        'printed_designation_conflict',
+        Msg.printedDesignationConflict(conflict.name, conflict.printed),
+        warning: true,
+        sheetId: conflict.sheetId,
+        componentId: conflict.componentId,
+        deviceId: ref is TerminalRef ? ref.deviceId : null,
+        markerId: ref is ContinuationRef ? ref.markerId : null,
+        orderKey: conflict.printed,
+      );
+      yield null;
+    }
     final firstDevice = <String, String>{};
-    final continuations = ContinuationIndex.forAnalysis(project);
+    late ContinuationIndex continuations;
+    for (final index in ContinuationIndex.prepare(project, forAnalysis: true)) {
+      if (index != null) continuations = index;
+      yield null;
+    }
     final wired = <String>{};
     final sheets = <_SheetWiring>[];
     final analysed = project.pages.where(project.analyses);
@@ -1581,6 +1602,7 @@ class _Validation {
     yield* potentials.prepareConflicts();
     final bridgedReserves = <String>{};
     if (!project.electricalLinks.isEmpty) {
+      yield* ConnectivityIndex.prepare(project);
       final checks = ContactChecks(project);
       final links = checks.index;
 
@@ -1615,11 +1637,15 @@ class _Validation {
           );
       }
     }
+    if (potentials.conflicts.isNotEmpty) yield* resolver.prepareAddresses();
     for (final issue in potentials.conflicts) {
       final p = issue.potential;
       add(
         'potential_conflict',
-        Msg.potentialConflict(p.source.name, p.conflict!.name),
+        Msg.potentialConflict(
+          p.source.printedName(resolver.addresses),
+          p.conflict!.printedName(resolver.addresses),
+        ),
         warning: true,
         sheetId: issue.sheetId,
         markerId: issue.markerId,
@@ -1632,6 +1658,7 @@ class _Validation {
       final routing = SheetRouting(sheet);
       for (final wire in sheet.wires) {
         final route = routing.route(wire);
+        yield null;
         if (route.conflict case final point?) {
           add(
             route.unverified ? unverifiedRouteCode : noRouteCode,

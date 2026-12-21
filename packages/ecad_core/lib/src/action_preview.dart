@@ -14,13 +14,14 @@ typedef AffectedObject =
 class ActionPreview {
   ActionPreview._(
     this.sheetId,
-    this.revision,
+    this.result,
     this.delta,
     this.affected,
     this.materials,
   );
   final String sheetId;
-  final int revision;
+  final EcadProject result;
+  int get revision => result.revision;
   final FindingDelta delta;
   final Iterable<AffectedObject> affected;
   final Iterable<BomChange> materials;
@@ -28,7 +29,7 @@ class ActionPreview {
   // A lazy iterator cannot cross isolate boundaries.
   ActionPreview materialized() => ActionPreview._(
     sheetId,
-    revision,
+    result,
     delta,
     List<AffectedObject>.unmodifiable(affected),
     List<BomChange>.unmodifiable(materials),
@@ -102,7 +103,7 @@ class ActionPreview {
       yield null;
       yield ActionPreview._(
         sheetId,
-        next.revision,
+        next,
         after.changesSince(before),
         _changes(project, next, sheetId),
         bomChanges(project, next),

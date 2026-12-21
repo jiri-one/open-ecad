@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'article_relations.dart';
+import 'batched_sort.dart';
 import 'model.dart';
+import 'potentials.dart';
+import 'printed_text.dart';
 import 'resolver.dart';
 import 'validation.dart';
+import 'wiring_reports.dart';
 
+part 'installation_reports.dart';
 part 'purchase.dart';
+part 'wiring_tables.dart';
 
 class QuantityTotal {
   QuantityTotal({
@@ -145,6 +151,10 @@ class BomProjection {
   int get sourceRevision => _project.revision;
   final List<BomArticleRow> articles;
   final List<ComponentRow> components;
+  late final Map<String, ComponentRow> componentsById = Map.unmodifiable({
+    for (final row in components) row.component.id: row,
+  });
+  late final InstallationReports installation = InstallationReports._(this);
   // Checking printable characters reads the report cells before validation ends.
   late final List<Diagnostic> diagnostics = List.unmodifiable(
     validateProject(_project),
@@ -177,14 +187,21 @@ class BomProjection {
       if (row != null) rows.add(row);
       yield null;
     }
-    yield* _sortRows(rows, (a, b) {
-      final order = _compareArticles(a.article, b.article);
-      if (order != 0) return order;
-      final id = a.article.id.compareTo(b.article.id);
-      return id != 0 ? id : a.role.index.compareTo(b.role.index);
-    });
+    yield* _sortRows(rows, _compareRequirements);
     _breakdown ??= List.unmodifiable(rows);
   }
+}
+
+int _compareRequirements(ArticleRequirement a, ArticleRequirement b) {
+  final order = _compareArticles(a.article, b.article);
+  if (order != 0) return order;
+  final id = a.article.id.compareTo(b.article.id);
+  return id != 0 ? id : a.role.index.compareTo(b.role.index);
+}
+
+int _compareComponents(Map<String, String> labels, Component a, Component b) {
+  final order = naturalCompare(labels[a.id]!, labels[b.id]!);
+  return order != 0 ? order : a.id.compareTo(b.id);
 }
 
 class _Total {
@@ -356,6 +373,8 @@ void reuseReportData(EcadProject before, EcadProject after, Component? edit) {
   final resolver = ProjectResolver(after);
   for (final entry in cached.entries) {
     final data = entry.value;
+    if (edit != null && BomReportKind.wiringReports.contains(data.spec.kind))
+      continue;
     var rows = data.rows;
     if (edit != null && !edit.auxiliaryOnly) {
       final kind = data.spec.kind;
@@ -430,6 +449,7 @@ Iterable<void> _prepareBom(EcadProject project) sync* {
   if (_projections[project] != null) return;
   yield* validateProjectStructure(project);
   final resolver = ProjectResolver(project);
+  yield* resolver.prepareAddresses();
   final articles = resolver.articles;
   final components = resolver.components;
   final occurrences = <String, List<({String sheetId, String deviceId})>>{};
@@ -518,25 +538,51 @@ Iterable<void> _prepareBom(EcadProject project) sync* {
     );
     yield null;
   }
-  yield* _sortRows(rows, (a, b) {
-    final order = naturalCompare(
-      labels[a.component.id]!,
-      labels[b.component.id]!,
-    );
-    return order != 0 ? order : a.component.id.compareTo(b.component.id);
-  });
+  yield* _sortRows(
+    rows,
+    (a, b) => _compareComponents(labels, a.component, b.component),
+  );
   final result = <BomArticleRow>[];
-  for (final row in grouped.values) {
-    yield null;
-    yield* row.sortMembers();
-    result.add(row.build());
-  }
-  yield* _sortRows(result, _compareRows);
+  yield* _finishGroups(grouped.values, result);
   _projections[project] ??= BomProjection._(
     project,
     articles: result,
     components: rows,
   );
+}
+
+List<BomArticleRow> _groupArticles(
+  ProjectResolver resolver,
+  Iterable<Component> components,
+) {
+  final grouped = <String, _ArticleRow>{};
+  for (final c in components) {
+    final article = resolver.articles[c.articleId];
+    if (!c.auxiliaryOnly) {
+      final key =
+          article == null
+              ? 'component:${c.id}'
+              : 'article:${article.id}:${c.quantity.unit.name}';
+      grouped
+          .putIfAbsent(key, () => _ArticleRow(key, article, c.quantity.unit))
+          .add(c, resolver.fullDesignation(c));
+    }
+  }
+  final result = <BomArticleRow>[];
+  for (final _ in _finishGroups(grouped.values, result)) {}
+  return result;
+}
+
+Iterable<void> _finishGroups(
+  Iterable<_ArticleRow> groups,
+  List<BomArticleRow> result,
+) sync* {
+  for (final row in groups) {
+    yield null;
+    yield* row.sortMembers();
+    result.add(row.build());
+  }
+  yield* _sortRows(result, _compareRows);
 }
 
 int _compareRows(BomArticleRow a, BomArticleRow b) {
@@ -600,6 +646,21 @@ int naturalCompare(String a, String b) {
   return (left.length - i).compareTo(right.length - j);
 }
 
+String reportKindTitle(BomReportKind kind, String language) => switch (kind) {
+  BomReportKind.articles => Msg.billOfMaterials.render(language),
+  BomReportKind.components => Msg.componentList.render(language),
+  BomReportKind.breakdown => Msg.partsBreakdown.render(language),
+  BomReportKind.wiring => Msg.wiringReport.render(language),
+  BomReportKind.terminals => Msg.terminalsReport.render(language),
+  BomReportKind.connectionPoints => Msg.connectionPointsReport.render(language),
+  BomReportKind.potentials => Msg.potentialsReport.render(language),
+  BomReportKind.labels => Msg.labelsReport.render(language),
+  BomReportKind.mountingMaterials => Msg.mountingMaterialsReport.render(
+    language,
+  ),
+  BomReportKind.purchase => Msg.purchaseReport.render(language),
+};
+
 class ReportRow {
   ReportRow({
     required this.sourceKey,
@@ -610,6 +671,31 @@ class ReportRow {
   final String sourceKey;
   final List<String> componentIds;
   final List<String> cells;
+
+  Map<String, Object> toJson() => {
+    'sourceKey': sourceKey,
+    'componentIds': componentIds,
+    'cells': cells,
+  };
+}
+
+String reportCsv(List<String> columns, Iterable<ReportRow> rows) =>
+    reportCsvLines(columns, rows).join();
+
+Iterable<String> reportCsvLines(
+  List<String> columns,
+  Iterable<ReportRow> rows,
+) sync* {
+  String cell(String value) {
+    final text = csvCellText(value);
+    return '"${text.replaceAll('"', '""')}"';
+  }
+
+  String line(List<String> cells) => cells.map(cell).join(',');
+  yield '${line(columns)}\r\n';
+  for (final row in rows) {
+    yield '${line(row.cells)}\r\n';
+  }
 }
 
 class ReportData {
@@ -674,7 +760,8 @@ Iterable<ReportData?> prepareReport(
       Msg.reportSheetMustBelongToThisProject,
       code: 'invalid_report',
     );
-  final key = (spec.kind, spec.showPrices, forCsv);
+  final wiring = BomReportKind.wiringReports.contains(spec.kind);
+  final key = (spec.kind, spec.showPrices, forCsv && !wiring);
   final reports = _reportData[project] ??= {};
   if (reports[key] case final data?) {
     yield data.forRevision(project, sheet);
@@ -685,6 +772,22 @@ Iterable<ReportData?> prepareReport(
   }
   final language = project.documentLanguage;
   final bom = buildBom(project);
+  if (wiring) {
+    for (final table in prepareWiringTable(project, spec.kind)) {
+      if (table == null) {
+        yield null;
+      } else {
+        yield reports[key] = ReportData._(
+          bom,
+          sheetId: sheet.id,
+          spec: spec,
+          columns: table.columns,
+          rows: table.rows,
+        );
+      }
+    }
+    return;
+  }
   final resolver = ProjectResolver(project);
   final articleReport = spec.kind == BomReportKind.articles;
   String total(QuantityTotal value, QuantityUnit unit) {

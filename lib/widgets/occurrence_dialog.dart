@@ -15,6 +15,7 @@ Future<void> showOccurrenceDialog(
   String? sheetId,
   String? functionId,
 }) {
+  final initial = app.resolver;
   final targetSheetId =
       replace == null
           ? (sheetId ?? app.sheet.id)
@@ -26,6 +27,7 @@ Future<void> showOccurrenceDialog(
     app,
     (generation) => _OccurrenceDialog(
       app,
+      initial,
       component,
       replace,
       targetSheetId,
@@ -38,6 +40,7 @@ Future<void> showOccurrenceDialog(
 class _OccurrenceDialog extends StatefulWidget {
   const _OccurrenceDialog(
     this.app,
+    this.resolver,
     this.component,
     this.replace,
     this.sheetId,
@@ -45,6 +48,7 @@ class _OccurrenceDialog extends StatefulWidget {
     this.functionId,
   );
   final EditorController app;
+  final ProjectResolver resolver;
   final Component? component;
   final Device? replace;
   final String sheetId;
@@ -63,11 +67,11 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
   String? error;
   final bindings = <String, String>{};
   Set<String>? blockTerminals;
-  late final EcadProject initialProject;
+  ProjectResolver get resolver => widget.resolver;
+  EcadProject get initialProject => resolver.project;
   @override
   void initState() {
     super.initState();
-    initialProject = widget.app.project;
     if (widget.replace == null) {
       final selected = widget.component?.electrical?.functionById(
         functionId ?? '',
@@ -81,9 +85,9 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
   }
 
   void _selectTerminal() {
-    final component = widget.app.project.componentById(componentId ?? '');
+    final component = initialProject.componentById(componentId ?? '');
     if (component?.terminal == null) return;
-    final use = widget.app.resolver.functionsOf(component!.id).first;
+    final use = resolver.functionsOf(component!.id).first;
     functionId = use.function.id;
     kind = null;
     mode = _defaultMode(use);
@@ -91,13 +95,13 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
 
   OccurrenceMode _defaultMode(FunctionUse? use) =>
       use != null &&
-              widget.app.resolver
+              resolver
                   .occurrencesOf(use.componentId)
                   .any(
                     (o) =>
                         o.device.functionId == use.function.id &&
                         o.device.mode == OccurrenceMode.wiring &&
-                        widget.app.project.analyses(o.sheet),
+                        initialProject.analyses(o.sheet),
                   )
           ? OccurrenceMode.reference
           : OccurrenceMode.wiring;
@@ -112,7 +116,7 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
               use.referenceOccurrences,
             );
     final details = [
-      if (widget.app.project.componentById(componentId ?? '')?.terminal != null)
+      if (initialProject.componentById(componentId ?? '')?.terminal != null)
         l10n.terminalLevelName(f.level),
       counts,
       if (f.terminalIds.isNotEmpty)
@@ -143,7 +147,6 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
   @override
   Widget build(BuildContext context) {
     final app = widget.app;
-    final resolver = app.resolver;
     final component = resolver.components[componentId];
     final uses =
         component == null
@@ -170,6 +173,12 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
         }
         if (component == null) {
           setState(() => error = l10n.chooseAComponent);
+          return;
+        }
+        if (!identical(initialProject, app.project)) {
+          setState(
+            () => error = l10n.functionsOrOccurrencesChangedReopenTheEditor,
+          );
           return;
         }
         bool success;
@@ -219,12 +228,6 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
             expectedRevision: initialProject.revision,
           );
         } else {
-          if (!identical(initialProject, app.project)) {
-            setState(
-              () => error = l10n.functionsOrOccurrencesChangedReopenTheEditor,
-            );
-            return;
-          }
           success = app.addOccurrence(
             component,
             functionId: functionId,
@@ -255,7 +258,7 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
             labelText: l10n.existingPhysicalComponent,
           ),
           items: [
-            for (final c in app.project.components.where(
+            for (final c in initialProject.components.where(
               (c) =>
                   c.kind == ComponentKind.physical &&
                   c.usage == ComponentUsage.installed,

@@ -209,14 +209,21 @@ List<ReportNavigationLink> layoutReportNavigationLinks(
 final _preparedPages = Expando<({ExportFonts? fonts, ReportPage page})>();
 
 ReportLayout layoutReport(EcadProject project, Sheet sheet) =>
-    prepareReport(PrintedDocument(project).sheet(sheet));
+    preparePrintedReport(PrintedDocument(project).sheet(sheet));
 
-ReportLayout prepareReport(PrintedSheet printed) {
+ReportLayout preparePrintedReport(PrintedSheet printed) =>
+    prepareReportLayout(printed).last!;
+
+Iterable<ReportLayout?> prepareReportLayout(PrintedSheet printed) sync* {
   final report = printed.report!;
   try {
-    return ReportLayout(printed, report, [
-      for (final page in printed.reportPages) _preparePage(page),
-    ]);
+    yield* printed.prepareReportPages().map((_) => null);
+    final pages = <ReportPage>[];
+    for (final page in printed.reportPages) {
+      pages.add(_preparePage(page));
+      yield null;
+    }
+    yield ReportLayout(printed, report, pages);
   } on EcadException catch (error) {
     throw LocalizedFormatException(() => error.message);
   }

@@ -48,7 +48,7 @@ void main() {
     for (final prefix in ['', 'A\n', 'A\r', 'A\r\n', 'A\u2028', 'A\u2029']) {
       final source = '$prefix\ufe0fB';
       expect(printSource(source), source);
-      expect(printedText(source), prefix.isEmpty ? '�B' : 'A\n�B');
+      expect(printedGlyphText(source), prefix.isEmpty ? '�B' : 'A\n�B');
       final warning = _glyphs(_drawing(source)).single;
       expect(warning.parameters['codePoint'], 'U+FE0F');
       expect(warning.message, contains('�'));
@@ -72,7 +72,7 @@ void main() {
   test('an isolated combining mark leaves visible ink and a warning', () {
     const source = '\u0301';
     expect(printSource(source), source);
-    expect(printedText(source), '�');
+    expect(printedGlyphText(source), '�');
     final warning = validateProject(
       _drawing(source),
     ).singleWhere((d) => d.code == 'pdf_orphan_mark');
@@ -159,8 +159,11 @@ void main() {
     'direction controls are omitted, invalid scalars have visible replacements',
     () {
       const text = '1\u202e12−34\u202c ②Z\u200b\u200d\u2060\ufeff\ufe0f';
-      expect(printedText(text), '112−34 ②Z');
-      expect(printedText('🧪\u000b\uffff\ufffe\ud800\n\ufe0f'), '�����\n�');
+      expect(printedGlyphText(text), '112−34 ②Z');
+      expect(
+        printedGlyphText('🧪\u000b\uffff\ufffe\ud800\n\ufe0f'),
+        '�����\n�',
+      );
       final warnings = validateProject(_drawing(text));
       expect(
         warnings

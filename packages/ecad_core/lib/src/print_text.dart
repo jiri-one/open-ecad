@@ -115,7 +115,7 @@ String printBases(String text) =>
         ? text
         : printClusters(text).map((c) => c.base).join();
 
-String printedText(String text) =>
+String printedGlyphText(String text) =>
     _ascii.hasMatch(text)
         ? text
         : printClusters(text).map((c) => c.text).join();

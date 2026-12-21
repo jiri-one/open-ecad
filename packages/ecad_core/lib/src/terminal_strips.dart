@@ -48,10 +48,11 @@ final class TerminalBody {
 }
 
 final class TerminalStripLayout {
-  TerminalStripLayout._(this.strip, List<TerminalBody> bodies)
+  TerminalStripLayout._(this.strip, this.designation, List<TerminalBody> bodies)
     : bodies = List.unmodifiable(_ordered(bodies));
 
   final TerminalStrip strip;
+  final String designation;
   final List<TerminalBody> bodies;
   int get reserves => bodies.where((b) => b.assignment.installedReserve).length;
   int get unknownWidths => bodies.where((b) => b.widthMm == null).length;
@@ -60,7 +61,7 @@ final class TerminalStripLayout {
 
   Map<String, Object> get summary => {
     'stripId': strip.id,
-    'designation': strip.reference.full,
+    'designation': designation,
     'bodies': bodies.length,
     'levels': levels.length,
     'installedReserves': reserves,
@@ -231,7 +232,7 @@ final class TerminalStripIndex {
       return TerminalTier._(
         f,
         c.electrical!.terminalById(f.terminalIds.single)!,
-        c.terminal!.key(f.level),
+        resolver.printedTerminalKey(c, f.id),
         contacts.values.toList()
           ..sort((a, b) => naturalCompare(a.label, b.label)),
         occurrences,
@@ -260,7 +261,11 @@ final class TerminalStripIndex {
           ..sort((a, b) => naturalCompare(a.reference.full, b.reference.full));
     layouts = List.unmodifiable([
       for (final s in strips)
-        TerminalStripLayout._(s, grouped[s.id] ?? <TerminalBody>[]),
+        TerminalStripLayout._(
+          s,
+          resolver.addresses.stripLabel(s),
+          grouped[s.id] ?? <TerminalBody>[],
+        ),
     ]);
   }
 

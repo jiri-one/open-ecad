@@ -44,6 +44,33 @@ Sheet _feed(String id, String group) => Sheet(
 );
 
 void main() {
+  test('a shared supply yields inside a region without partial conflicts', () {
+    const n = 160;
+    final p = EcadProject(
+      id: 'large',
+      name: 'Supply',
+      pages: [for (var i = 1; i <= n; i++) _feed('$i', 'common')],
+      continuationLinks: [
+        for (var i = 1; i <= n; i++)
+          ContinuationLink(id: 'link$i', label: 'Supply $i'),
+        const ContinuationLink(id: 'common', label: 'Shared'),
+      ],
+    );
+    final index = PotentialIndex(p);
+    final steps = index.prepareConflicts().iterator;
+    for (var i = 0; i < n + 4; i++) {
+      expect(steps.moveNext(), isTrue);
+    }
+    final conflict = index.ofWire(p.pages.last.wires.single)!;
+    expect(conflict.conflict, isNotNull);
+    while (steps.moveNext()) {}
+    expect(index.conflicts.single.potential, conflict);
+    expect(index.prepareConflicts(), isEmpty);
+    final other = PotentialIndex(p.copyWith());
+    expect(other.prepareConflicts().length, greaterThan(n + 1));
+    expect(other.conflicts.single.potential, conflict);
+  });
+
   test(
     'changing a cross-section preserves the potential index through undo and redo',
     () {
@@ -271,9 +298,11 @@ void main() {
           PotentialIndex(project).ofWire(project.pages.first.wires.single)!;
       expect(finding.potential, value);
       expect(finding.key.relatedId, 'source2');
-      for (final entry in [diagnostic.toJson(), row]) {
+      final addresses = ProjectResolver(project).addresses;
+      for (final entry in [diagnostic.toJson(addresses), row]) {
         final result = entry['potential'] as Map;
-        expect(result, value.toJson());
+        expect(result, value.toJson(addresses));
+        expect(result['conflict']['name'], 'Second [East]');
         for (final (key, id) in [('source', '1'), ('conflict', '2')]) {
           final marker = result[key] as Map;
           expect(

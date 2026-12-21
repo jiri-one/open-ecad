@@ -482,6 +482,7 @@ class Tool {
     Map<String, InputField> optional = const {},
     this.live = false,
     this.result = const {},
+    this.optionalResult = const {},
     this.error = const {},
     this.optionalError = const {},
     this.item,
@@ -506,11 +507,12 @@ class Tool {
   final InputObject input;
   final bool live;
   final Json result;
+  final Json optionalResult;
   final Json error;
   final Json optionalError;
   final Json? item;
 
-  Json toJson() => {
+  Json toJson({bool editor = false}) => {
     'name': name,
     'description': description,
     'annotations': {
@@ -518,30 +520,53 @@ class Tool {
       'openWorldHint': false,
     },
     'inputSchema': input.schema,
-    if (!live)
-      'outputSchema': {
-        'type': 'object',
-        'oneOf': [
-          _object(
-            {
-              ..._identity,
-              ...result,
-              if (item != null) ...{
-                'items': {'type': 'array', 'items': item, 'maxItems': maxLimit},
-                'offset': _integer,
-                'limit': _integer,
-              },
-            },
-            {if (item != null) 'nextOffset': _integer},
-          ),
-          _object({
+    'outputSchema': {
+      'type': 'object',
+      'oneOf': [
+        _object(
+          {
             ..._identity,
-            ...error,
-            'code': _string,
-            'message': _string,
-          }, optionalError),
-        ],
-      },
+            ...result,
+            if (item != null) ...{
+              'items': {'type': 'array', 'items': item, 'maxItems': maxLimit},
+              'offset': _integer,
+              'limit': _integer,
+            },
+          },
+          {...optionalResult, if (item != null) 'nextOffset': _integer},
+        ),
+        _object(
+          {..._identity, ...error, 'code': _string, 'message': _string},
+          {
+            ...optionalError,
+            if (name == 'get_net')
+              'candidates': {
+                'type': 'array',
+                'items': {
+                  'oneOf': [
+                    _endpoint,
+                    _object(
+                      {'designation': _string},
+                      {'stripId': _id, 'componentId': _id},
+                    ),
+                  ],
+                },
+              },
+          },
+        ),
+        if (editor || live)
+          _object(
+            {'code': _string, 'message': _string},
+            {
+              'status': {'const': 'awaiting_confirmation'},
+            },
+          ),
+        if (name == 'editor_status')
+          _object({
+            'status': {'const': 'awaiting_confirmation'},
+          }),
+      ],
+    },
   };
 }
 
@@ -610,9 +635,10 @@ final tools = {
     ),
     Tool(
       'get_net',
-      'List all ports on the same electrical net across sheets. Select by endpoint or designation (e.g. -Q1:2 or a continuation label). A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. sheetId scopes only the lookup. Sort by full designation, then endpoint ID, with unnamed corners last.',
+      'List all ports on the same electrical net across sheets. Select by endpoint or designation (e.g. -Q1:2 or a continuation label). A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. Use sheetId to scope a local port or stripId for a tier number. Ambiguous designations return candidate endpoints. Sort by full designation, then endpoint ID, with unnamed corners last.',
       optional: {
         'sheetId': _lookupId,
+        'stripId': _lookupId,
         'endpoint': _endpointInput,
         'designation': _designation,
       },
@@ -658,6 +684,7 @@ final tools = {
           'functionId': _id,
           'terminalId': _id,
           'pin': _string,
+          'address': _string,
           'position': _integer,
           'wiringOccurrences': _integer,
           'referenceOccurrences': _integer,
@@ -716,6 +743,30 @@ final tools = {
           },
         },
         {'order': _integer, 'widthMm': _number, 'articleId': _id},
+      ),
+    ),
+    Tool(
+      'list_report_rows',
+      'Read a wiring, terminal, connection point, potential, label or mounting material report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.',
+      optional: {'partOffset': _offset},
+      required: {
+        'kind': InputField(
+          _enum(BomReportKind.wiringReports),
+          (_, value) => BomReportKind.parseWiringReport(value),
+        ),
+      },
+      result: {
+        'kind': _enum(BomReportKind.wiringReports),
+        'language': _string,
+        'columns': {'type': 'array', 'items': _string},
+      },
+      item: _object(
+        {
+          'sourceKey': _string,
+          'componentIds': {'type': 'array', 'items': _id},
+          'cells': {'type': 'array', 'items': _string},
+        },
+        {'partOffset': _integer, 'nextPartOffset': _integer},
       ),
     ),
     Tool(
@@ -1184,7 +1235,7 @@ final tools = {
     ),
     Tool(
       'preview_wire_numbering',
-      'Simulate one project-wide series on analysed sheets, one number per local physical connection. Branches and continuation markers end a path. Identify a fixed number by any wireId on its path. Reserve exact labels before numbering. A sheetId filters the result only. No numbers are saved.',
+      'Simulate one project-wide series on analysed sheets. Only explicitly paired, unbranched markers on different sheets join local paths. Identify a fixed number by any wireId on its path. Reserve exact labels before numbering. A sheetId filters the result only. No numbers are saved.',
       optional: {
         'sheetId': _lookupId,
         'start': _numberingValue,
@@ -1218,7 +1269,14 @@ final tools = {
           'fixed': _bool,
           'position': _point,
         },
-        {'address': _string, 'from': _endpoint, 'to': _endpoint},
+        {
+          'address': _string,
+          'from': _endpoint,
+          'to': _endpoint,
+          'fromSheetId': _id,
+          'toSheetId': _id,
+          'sheetIds': {'type': 'array', 'items': _id},
+        },
       ),
     ),
     Tool(
@@ -1415,17 +1473,42 @@ final _requestFields = {
   'requestId': _lookupId,
 };
 
+const _proposalStatus = {
+  'requestId': _id,
+  'status': {
+    'enum': [
+      'pending',
+      'failed',
+      'applied',
+      'expired',
+      'rejected',
+      'stale_revision',
+    ],
+  },
+};
+const _proposalDetails = {
+  'appliedRevision': _integer,
+  'code': _string,
+  'message': _string,
+};
+
 final liveTools = {
   for (final tool in [
     Tool(
       'editor_status',
       'Request pairing and check editor confirmation. Once connected, read documentId, sessionId, revision and now (Unix milliseconds).',
       live: true,
+      result: {
+        'status': {'const': 'connected'},
+        'now': _integer,
+      },
     ),
     Tool(
       'propose_actions',
       'Submit one batch for user review in the editor. Supply refresh_line_view alone. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.',
       live: true,
+      result: _proposalStatus,
+      optionalResult: _proposalDetails,
       required: {
         ..._requestFields,
         'issuedAt': _revision,
@@ -1448,6 +1531,8 @@ final liveTools = {
       'proposal_status',
       'Check the outcome of an earlier proposal in this document and session.',
       live: true,
+      result: _proposalStatus,
+      optionalResult: _proposalDetails,
       required: _requestFields,
     ),
   ])

@@ -3,6 +3,78 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const reportUnassignedSide = CoreText._('reportUnassignedSide');
+  static const reportSideUnknown = CoreText._('reportSideUnknown');
+  static const reportOtherSource = CoreText._('reportOtherSource');
+  static const reportUnknownSection = CoreText._('reportUnknownSection');
+  static const reportPartInvalid = CoreText._('reportPartInvalid');
+  static const reportOpenEnd = CoreText._('reportOpenEnd');
+  static const reportContactConflict = CoreText._('reportContactConflict');
+  static const invalidReportKind = CoreText._('invalidReportKind');
+  static const reportProtective = CoreText._('reportProtective');
+  static const reportFrom = CoreText._('reportFrom');
+  static const reportTo = CoreText._('reportTo');
+  static const reportPotential = CoreText._('reportPotential');
+  static const reportCrossSection = CoreText._('reportCrossSection');
+  static const reportColour = CoreText._('reportColour');
+  static const reportWireClass = CoreText._('reportWireClass');
+  static const reportOrigin = CoreText._('reportOrigin');
+  static const reportDrawn = CoreText._('reportDrawn');
+  static const reportAutomatic = CoreText._('reportAutomatic');
+  static const reportMixed = CoreText._('reportMixed');
+  static const reportConflict = CoreText._('reportConflict');
+  static const reportJunction = CoreText._('reportJunction');
+  static const reportLoop = CoreText._('reportLoop');
+  static const reportPosition = CoreText._('reportPosition');
+  static const reportTier = CoreText._('reportTier');
+  static const reportContacts = CoreText._('reportContacts');
+  static const reportLinks = CoreText._('reportLinks');
+  static const reportStatus = CoreText._('reportStatus');
+  static const reportReserve = CoreText._('reportReserve');
+  static const reportUnplaced = CoreText._('reportUnplaced');
+  static const reportPin = CoreText._('reportPin');
+  static const reportMissingPin = CoreText._('reportMissingPin');
+  static const reportBridgePlug = CoreText._('reportBridgePlug');
+  static const reportBridgeSaddle = CoreText._('reportBridgeSaddle');
+  static const reportBridgeWire = CoreText._('reportBridgeWire');
+  static const reportBusbar = CoreText._('reportBusbar');
+  static const reportPoint = CoreText._('reportPoint');
+  static const reportSignal = CoreText._('reportSignal');
+  static const reportTargets = CoreText._('reportTargets');
+  static const reportFree = CoreText._('reportFree');
+  static const reportScope = CoreText._('reportScope');
+  static const reportPoints = CoreText._('reportPoints');
+  static const reportSourceSheet = CoreText._('reportSourceSheet');
+  static const reportType = CoreText._('reportType');
+  static const reportLabelText = CoreText._('reportLabelText');
+  static const reportDevice = CoreText._('reportDevice');
+  static const reportStrip = CoreText._('reportStrip');
+  static const reportTerminal = CoreText._('reportTerminal');
+  static const reportWireEnd = CoreText._('reportWireEnd');
+  static const reportCable = CoreText._('reportCable');
+  static const reportCableType = CoreText._('reportCableType');
+  static const reportCores = CoreText._('reportCores');
+  static const wiringReport = CoreText._('wiringReport');
+  static const wiringReportHint = CoreText._('wiringReportHint');
+  static const terminalsReport = CoreText._('terminalsReport');
+  static const terminalsReportHint = CoreText._('terminalsReportHint');
+  static const connectionPointsReport = CoreText._('connectionPointsReport');
+  static const connectionPointsReportHint = CoreText._(
+    'connectionPointsReportHint',
+  );
+  static const potentialsReport = CoreText._('potentialsReport');
+  static const potentialsReportHint = CoreText._('potentialsReportHint');
+  static const labelsReport = CoreText._('labelsReport');
+  static const labelsReportHint = CoreText._('labelsReportHint');
+  static const mountingMaterialsReport = CoreText._('mountingMaterialsReport');
+  static const mountingMaterialsReportHint = CoreText._(
+    'mountingMaterialsReportHint',
+  );
+  static CoreText printedDesignationConflict(String name, String printed) =>
+      CoreText._('printedDesignationConflict', {
+        'name': name,
+        'printed': printed,
+      });
   static CoreText pdfMissingGlyph(
     String sheet,
     String objectId,
@@ -1664,6 +1736,77 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'reportUnassignedSide': "strana neurčena",
+    'reportSideUnknown': "Neurčeno",
+    'reportOtherSource': "Jiný zdroj uvádí",
+    'reportUnknownSection': "Chybí údaj u úseku",
+    'reportPartInvalid': "Pokračování neodpovídá tomuto řádku výkazu.",
+    'reportOpenEnd': "Volný konec",
+    'reportContactConflict': "Neslučitelné kontakty",
+    'invalidReportKind': "Neznámý druh výkazu.",
+    'reportProtective': "Ochranný kontakt (PE)",
+    'reportFrom': "Odkud",
+    'reportTo': "Kam",
+    'reportPotential': "Potenciál",
+    'reportCrossSection': "Průřez (mm²)",
+    'reportColour': "Barva",
+    'reportWireClass': "Třída vodiče",
+    'reportOrigin': "Původ",
+    'reportDrawn': "Ručně",
+    'reportAutomatic': "Automaticky",
+    'reportMixed': "Kombinace",
+    'reportConflict': "Rozpor",
+    'reportJunction': "Odbočka",
+    'reportLoop': "Smyčka",
+    'reportPosition': "Pozice",
+    'reportTier': "Patro",
+    'reportContacts': "Kontakty a cíle",
+    'reportLinks': "Můstky a protikusy",
+    'reportStatus': "Stav",
+    'reportReserve': "Osazená rezerva",
+    'reportUnplaced': "Bez značky",
+    'reportPin': "Pin konektoru",
+    'reportMissingPin': "Chybí protější pin",
+    'reportBridgePlug': "Zásuvný",
+    'reportBridgeSaddle': "Sedlový",
+    'reportBridgeWire': "Drátový",
+    'reportBusbar': "Přípojnice",
+    'reportPoint': "Připojovací místo",
+    'reportSignal': "Signál",
+    'reportTargets': "Přímé cíle",
+    'reportFree': "Volné",
+    'reportScope': "Rozsah",
+    'reportPoints': "Připojovací místa",
+    'reportSourceSheet': "Zdrojový list",
+    'reportType': "Druh",
+    'reportLabelText': "Text štítku",
+    'reportDevice': "Přístroj",
+    'reportStrip': "Svorkovnice",
+    'reportTerminal': "Svorka",
+    'reportWireEnd': "Konec vodiče",
+    'reportCable': "Kabel",
+    'reportCableType': "Typ kabelu",
+    'reportCores': "Počet žil",
+    'wiringReport': "Zapojení",
+    'wiringReportHint':
+        "Jeden řádek na fyzický vodič. Přes listy pokračují jen výslovné páry značek bez odbočení.",
+    'terminalsReport': "Svorky",
+    'terminalsReportHint':
+        "Pořadí odpovídá svorkovnici. Každé patro má vlastní řádek. Piny konektorů jsou uvedené za svorkami.",
+    'connectionPointsReport': "Připojovací místa",
+    'connectionPointsReportHint':
+        "Přímé cíle vodičů na zapojovacích značkách včetně volných připojovacích míst.",
+    'potentialsReport': "Potenciály",
+    'potentialsReportHint':
+        "Každá elektrická síť má vlastní řádek. Shodné názvy potenciálů sítě neslučují.",
+    'labelsReport': "Štítky",
+    'labelsReportHint':
+        "Texty pro tisk štítků. Počet řádků neurčuje objednávané množství.",
+    'mountingMaterialsReport': "Montážní materiál",
+    'mountingMaterialsReportHint':
+        "Zadaný materiál a samostatný rozpis dílů osazených sestav se mohou překrývat. Množství nesčítejte.",
+    'printedDesignationConflict':
+        "Více položek má při tisku stejné označení „{name}“. Tato položka se tiskne jako „{printed}“.",
     'pdfMissingGlyph':
         "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) není v přibalených písmech. Na plátně, v PDF a SVG se zobrazí �.",
     'compositePrintGlyph':
@@ -2286,7 +2429,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -2873,6 +3016,77 @@ const _messages = {
         "Vrtací výkres nemá volné místo pro referenční roh. Ověřte překrytí titulkem.",
   },
   'en': {
+    'reportUnassignedSide': "side undetermined",
+    'reportSideUnknown': "Undetermined",
+    'reportOtherSource': "Another source reports",
+    'reportUnknownSection': "Missing section value",
+    'reportPartInvalid': "The cursor does not match this report row.",
+    'reportOpenEnd': "Open end",
+    'reportContactConflict': "Incompatible contacts",
+    'invalidReportKind': "Unknown report kind.",
+    'reportProtective': "Protective contact (PE)",
+    'reportFrom': "From",
+    'reportTo': "To",
+    'reportPotential': "Potential",
+    'reportCrossSection': "Cross-section (mm²)",
+    'reportColour': "Colour",
+    'reportWireClass': "Wire class",
+    'reportOrigin': "Origin",
+    'reportDrawn': "Drawn",
+    'reportAutomatic': "Automatic",
+    'reportMixed': "Mixed",
+    'reportConflict': "Conflict",
+    'reportJunction': "Junction",
+    'reportLoop': "Loop",
+    'reportPosition': "Position",
+    'reportTier': "Level",
+    'reportContacts': "Contacts and targets",
+    'reportLinks': "Bridges and mates",
+    'reportStatus': "Status",
+    'reportReserve': "Installed reserve",
+    'reportUnplaced': "Unplaced",
+    'reportPin': "Connector pin",
+    'reportMissingPin': "Missing mating pin",
+    'reportBridgePlug': "Plug-in",
+    'reportBridgeSaddle': "Saddle",
+    'reportBridgeWire': "Wire",
+    'reportBusbar': "Busbar",
+    'reportPoint': "Connection point",
+    'reportSignal': "Signal",
+    'reportTargets': "Direct targets",
+    'reportFree': "Free",
+    'reportScope': "Scope",
+    'reportPoints': "Connection points",
+    'reportSourceSheet': "Source sheet",
+    'reportType': "Type",
+    'reportLabelText': "Label text",
+    'reportDevice': "Device",
+    'reportStrip': "Terminal strip",
+    'reportTerminal': "Terminal",
+    'reportWireEnd': "Wire end",
+    'reportCable': "Cable",
+    'reportCableType': "Cable type",
+    'reportCores': "Core count",
+    'wiringReport': "Wiring",
+    'wiringReportHint':
+        "One row per physical wire. Only explicit pairs of markers without branches join sheets.",
+    'terminalsReport': "Terminals",
+    'terminalsReportHint':
+        "Each level has its own row in strip order. Connector pins follow the terminals.",
+    'connectionPointsReport': "Connection points",
+    'connectionPointsReportHint':
+        "Direct wire targets on wiring symbols, including unused connection points.",
+    'potentialsReport': "Potentials",
+    'potentialsReportHint':
+        "Each electrical net has its own row. Equal potential names do not merge nets.",
+    'labelsReport': "Labels",
+    'labelsReportHint':
+        "Text for printing labels. Row counts do not specify order quantities.",
+    'mountingMaterialsReport': "Mounting materials",
+    'mountingMaterialsReportHint':
+        "Recorded materials and the separate breakdown of installed parts can overlap. Do not add their quantities together.",
+    'printedDesignationConflict':
+        "Several items would print as “{name}”. This one is printed as “{printed}”.",
     'pdfMissingGlyph':
         "Sheet {sheet}, object {objectId} — the bundled fonts lack “{character}” ({codePoint}). The canvas, PDF and SVG will display �.",
     'compositePrintGlyph':
@@ -3500,7 +3714,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",

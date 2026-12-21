@@ -162,7 +162,23 @@ extension ContinuationSymbol on ContinuationMarker {
 }
 
 abstract final class SymbolCatalog {
-  static final definitions = _iecSymbols();
+  static final _loading = _iecSymbols().iterator;
+  static List<SymbolDefinition>? _definitions;
+
+  static Iterable<void> prepare() sync* {
+    while (_loading.moveNext()) {
+      if (_loading.current case final ready?) {
+        _definitions = ready;
+      } else {
+        yield null;
+      }
+    }
+  }
+
+  static final definitions = () {
+    for (final _ in prepare()) {}
+    return _definitions!;
+  }();
   static final _byKind = {for (final d in definitions) d.kind: d};
   static final _byKey = {for (final d in definitions) d.kind.key: d};
   static SymbolDefinition? byKey(String key) => _byKey[key];

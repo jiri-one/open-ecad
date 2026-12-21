@@ -23,7 +23,8 @@ Formát v6 odděluje artikl (`Article`), fyzickou komponentu nebo materiál
 funkcí a výskytů; kusovník se počítá z komponent, nikoli ze značek. Materiál může
 mít kusové množství, přesnou metráž nebo neurčené množství. JSON ukládá desetinné
 množství jako řetězec s tečkou; české formuláře a množstevní buňky reportů používají
-čárku. V CSV se překládají pouze hlavičky. Čísla se zapisují s desetinnou
+čárku. CSV šesti výkazů zapojení přebírá lokalizované buňky. Ostatní CSV mají
+přeložené hlavičky a čísla se zapisují s desetinnou
 tečkou bez oddělovačů tisíců. Jednotky, použití a zdroj používají identifikátory
 z JSON. Neurčené množství má prázdnou buňku, částečný součet příponu ` + ?`. Text začínající znakem vzorce nebo tabulátorem či koncem řádku dostane
 v CSV úvodní apostrof, aby jej tabulkový program nevyhodnotil jako vzorec.
@@ -722,7 +723,16 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `waypoints` jsou uložené body, `route` je trasa z `SheetRouting` v jednotkách listu.
 - `list_ports` lze omezit na `sheetId`. Do `get_net` předejte buď `endpoint`
   z připojitelného vývodu, nebo `designation`, například `-Q1:2`. Volitelný
-  `sheetId` zpřesní výběr. Členy sítě určuje `ConnectivityIndex` přes celý projekt.
+  `sheetId` určuje list, ze kterého čtete odkaz. Přednost má místní vývod,
+  včetně jeho ID. Pokud na tomto listu není, lze dohledat tištěný odkaz na
+  protějším listu pokračování. Zkratka se tiskne jen při jednoznačném
+  dohledání cíle. Bez listu se posuzují výskyty ze všech listů.
+  Příkazy upravující zapojení hledají výhradně na upravovaném listu.
+  Číslo patra lze vyhledat
+  společně s `stripId` svorkovnice. Registr rozlišuje i tvary s ochranným
+  apostrofem z CSV. Při více možnostech vrací `ambiguous_port` a seznam
+  připojovacích bodů `candidates`. Členy sítě určuje `ConnectivityIndex`
+  přes celý projekt.
   Výsledek se řadí podle úplného označení a ID bodu, rohy bez označení jsou poslední.
 - `validate` vrací diagnostiku jádra včetně kódů i u strukturálně chybného
   dokumentu. Kontrola sazby pro tisk zůstává v editoru.
@@ -807,16 +817,78 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   hodnoty zůstane výsledek neurčený. `propertySources` v dotazech uvádí
   původ každého pole (`local`, `connected`, `conflict`), ID listu, ID úseku,
   hodnotu a případný druhý zdroj s rozdílnou hodnotou.
-- `WireNumbering` připraví po jedné položce na trasu z `PhysicalConnections`.
-  Pořadí určuje list, sloupec rámu (pokud existuje), Y, X a `firstWireId`.
+- `WireNumbering` a `WiringReports.connections` používají společné pořadí.
+  Trasy z `PhysicalConnections` spojí přes listy, pokud v režimu `pairs`
+  mají právě dvě značky společné `linkId` a vyplněné `pairGroup`, leží na
+  různých analyzovaných listech a na každé z nich končí právě jeden vodič.
+  U řetězu zůstává pozice prvního místního úseku v pořadí číslování.
+  Pořadí určuje úplné označení listu v přirozeném pořadí, při shodě ID listu,
+  pak sloupec rámu (pokud existuje), Y, X a `firstWireId`.
   Bere se dřívější z obou konců, u okruhu ze všech ramen. Před prvním
   automatickým číslem se rezervují všechna pevná čísla i čísla do zásoby.
   Změna projektu zneplatní celý náhled, protože po řezu může ID úseku
   zůstat u jiných konců. Návrh trvá jen po dobu dialogu nebo čtecího dotazu.
-  `preview_wire_numbering` filtruje podle listu a stránkuje až hotovou řadu.
+  `preview_wire_numbering` filtruje podle kteréhokoli listu z `sheetIds`
+  a stránkuje až hotovou řadu. Poloha, rámová adresa a `firstWireId` se
+  vztahují k témuž listu `sheetId`. Konce mají vlastní `fromSheetId` a `toSheetId`.
   Začátek i krok jsou v rozmezí 1 až 1 000 000, minimální počet číslic 1 až 12.
   Předpona má nejvýše 32 znaků, pevné a rezervované hodnoty 1 až 64 znaků
   bez mezer, čárek a řídicích znaků. Každý seznam má nejvýše 1 000 položek.
+- `buildWiringTable` vytváří řádky pro šest druhů výkazů. Stejné řádky
+  používá `buildReport` u listu, příkaz `report` a stránkovaný dotaz
+  `list_report_rows`. Obě čtecí rozhraní fungují i bez listu. Ukládá se
+  jen nastavení výkazu. Řádek nese klíč zdroje, ID komponent a buňky
+  podle pořadí sloupců. Klíč vodiče vychází z nejmenšího ID jeho úseků,
+  u štítku se připojí ID skutečného konce. Přesun listu do jiného oddílu
+  může změnit pořadí řádků a začátek číslování, klíče zůstanou stejné.
+  Volba `--csv` v CLI zachovává jazyk dokumentace.
+  Nadlimitní řádek MCP pokračuje se stejným `offset` a hodnotou
+  `nextPartOffset` předanou jako `partOffset`. ID se připojí za sebe,
+  každá buňka se složí ze svých textových částí.
+- `ProjectResolver.addresses` sdílí mezi kresbou, hledáním a výkazy
+  jeden registr pro snímek projektu. Připojovací místo má ID vývodu a strany.
+  Katalog a značky určují strany před přiřazením výskytů a vodičů. Blok
+  může určit pouze pin konektoru nebo patro svorky. Takové připojení má
+  v adrese „strana neurčena“ a patří k celému vývodu. Každá jeho strana
+  bez přímého zapojení má stav „Neurčeno“.
+  U dvojice konektorů doplňuje adresu strany její pořadí v katalogu.
+  Před přidělením adres i zpětným hledáním převede `printedText` text
+  do NFC, nahradí řady mezer jednou mezerou a vynechá neviditelné znaky.
+  Při porovnání `printedTextKey` nerozlišuje velikost písmen. Stejnou
+  adresu zdroje tisknou Potenciály i odkazy a vracejí ji dotazy na síť.
+  Plátno připraví registr a rozložení značek po dávkách. Rozpracovaný
+  registr sdílejí čtenáři téhož snímku.
+  Přístroje, svorkovnice, materiál, potenciály a připojovací body sdílejí
+  registr včetně tvarů pro CSV. Nejprve přidělí jména přístrojů a pásů,
+  od nich odvodí označení pater a nakonec přidělí adresy a jména potenciálů.
+  V každé skupině nejdřív obsadí přirozené tvary. Shody rozhodne podle
+  druhu a stálého ID, doplní volnou příponu a ohlásí upozornění.
+  Má-li kabel stejné označení jako přístroj, příponu dostane kabel.
+  V projektu zůstávají obě původní označení.
+  Vyhledání upřednostní přesnou adresu i u neumístěného kusu. Úvodní nuly
+  lze vynechat v čísle přístroje nebo svorkovnice. U čísla svorky, pinu
+  a názvu pokračování jsou významné. Pokud adresa nemá vlastníka, dotaz
+  na síť zkusí i relativní označení a ID portu na analyzovaných listech.
+  Jednostranný pin sdílí adresu svého kontaktu. Text protějšího konce
+  zahrnuje rozsah pokračování. Seznam listů řadí úplné označení listu a ID,
+  cíle se řadí podle pořadí vodičů a ID konce.
+  Můstky a protikusy propojují potenciály, přímá zapojení zůstávají
+  u příslušných kontaktů. Klíč
+  potenciálu vychází z nejmenšího ID propojených sítí.
+  Průřez, barva a třída se přebírají jen mezi úseky téhož vodiče.
+  U každé vlastnosti se zvlášť eviduje shoda, úplnost a zdroje rozporu.
+  Známá místní hodnota má přednost. Odlišný údaj odjinud se vypíše
+  za ní, rozporné úseky jednoho vodiče mají stav „Rozpor“.
+- U velkých projektů vykreslí `EditorDocument` rám ihned. Pořadí a počet
+  fyzických stran se doplní až po stránkování. Na desktopu počítá řádky
+  pracovní izolát. Na webu probíhá kontrola projektu i sestavení řádků
+  po dávkách i uvnitř jedné rozsáhlé sítě a při řazení kontaktů.
+  Montážní materiál vychází přímo z řádků materiálu, konců kabelů a rozpadu
+  osazených dílů. Při změně snímku se výpočet
+  bez dalších odběratelů zruší. Nový výkaz může začít hned.
+  Při přepnutí pohledu nebo exportu CSV se rozpracovaná tabulka pro
+  stejný snímek a list dopočítá pouze jednou. Kódování CSV běží na
+  desktopu v izolátu a na webu po dávkách.
 - `list_articles` aplikuje filtry `query`, `manufacturer`, `partNumber`, `unit`,
   `incomplete`, `duplicate` a `assigned` před stránkováním. Výstup obsahuje
   počet příloh bez názvů a obsahu, případnou velikost balení v kusech nebo mm

@@ -185,17 +185,18 @@ Map<String, Object> _regions(DocumentPage page) {
   }
   for (final device in sheet.devices) {
     final id = device.id;
-    if (device.symbol is TerminalSymbolSpec) {
-      final labels = layout.terminals[id]!;
-      expect(labels, hasLength(4));
-      block(device, 'schematic_terminal_label_omitted', labels);
-      continue;
-    }
     for (final pin in layout.ports[id]!) {
       final parts = pin.text.split('\n');
       for (final (i, box) in pin.lines.indexed) {
         line(parts[i], box);
       }
+    }
+    if (device.symbol is TerminalSymbolSpec) {
+      expect(layout.ports[id], hasLength(2));
+      final labels = layout.terminals[id]!;
+      expect(labels, hasLength(4));
+      block(device, 'schematic_terminal_label_omitted', labels);
+      continue;
     }
     final caption = layout.captionLines[id]!;
     expect(caption, isNotEmpty);

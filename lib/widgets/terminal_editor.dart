@@ -12,7 +12,8 @@ Future<void> chooseTerminalTool(
   EditorController owner,
 ) async {
   final generation = owner.documentGeneration;
-  final project = owner.project;
+  final resolver = owner.resolver;
+  final project = resolver.project;
   final sheetId = owner.activeSheetId;
   final newDesignation = owner.nextStripDesignation;
   var strip = owner.insertionStrip;
@@ -39,7 +40,7 @@ Future<void> chooseTerminalTool(
               for (final existing in project.terminalStrips)
                 DropdownMenuItem(
                   value: existing.id,
-                  child: Text(existing.reference.full),
+                  child: Text(resolver.addresses.stripLabel(existing)),
                 ),
               DropdownMenuItem(
                 value: '',

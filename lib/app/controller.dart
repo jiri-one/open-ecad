@@ -177,7 +177,7 @@ class EditorController extends ChangeNotifier {
   ProjectEngine get _engine => _session.engine;
   final ProjectPersistence persistence;
   final AssistantService assistant;
-  final ProjectExportService exporter = ProjectExportService();
+  late final exporter = ProjectExportService(persistence: persistence);
   final ProjectImportService importer;
   final SchematicViewportController viewport = SchematicViewportController();
   Future<bool>? _autosaving;
@@ -1660,6 +1660,32 @@ class EditorController extends ChangeNotifier {
     SetMainFunction(sheetId, deviceId),
   ], () => l10n.mainDeviceFunctionChanged);
 
+  void navigateToEndpoint(String sheetId, WireEndpoint ref) {
+    if (showingProposal || viewport.hasActiveGesture) return;
+    if (ref is TerminalRef) return navigateToDevice(sheetId, ref.deviceId);
+    final target = project.sheetById(sheetId);
+    if (target == null || resolver.nodeFor(target, ref) == null) return;
+    final snapshot = project;
+    final zoom = viewport.zoom;
+    setSheet(sheetId, fitViewport: ref is! ContinuationRef);
+    select({ref.ownerId});
+    if (ref is! ContinuationRef) return;
+    viewport.afterLayout(() {
+      if (_disposed ||
+          !identical(snapshot, project) ||
+          activeSheetId != sheetId ||
+          selectedIds.singleOrNull != ref.markerId) {
+        return;
+      }
+      viewport.revealContinuation(
+        documentIdentity: this,
+        sheetId: sheetId,
+        markerId: ref.markerId,
+        zoom: zoom,
+      );
+    });
+  }
+
   void navigateToDevice(String sheetId, String deviceId) {
     if (showingProposal || viewport.hasActiveGesture) return;
     final destination = project.sheetById(sheetId)?.deviceById(deviceId);
@@ -1670,7 +1696,7 @@ class EditorController extends ChangeNotifier {
     final sameSheet = sheetId == activeSheetId;
     setSheet(sheetId, fitViewport: false);
     select({deviceId});
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    viewport.afterLayout(() {
       if (_disposed ||
           !isDocumentCurrent(generation) ||
           project.revision != revision ||
@@ -3124,32 +3150,45 @@ class EditorController extends ChangeNotifier {
   Future<List<CoreText>> exportProject({
     required bool pdf,
     required ExportOptions options,
-  }) async {
+  }) => _export(
+    pdf ? 'PDF' : 'SVG',
+    () => pdf ? l10n.preparingPdf : l10n.preparingSvg,
+    (onWarning) =>
+        pdf
+            ? exporter.savePdf(project, options: options, onWarning: onWarning)
+            : exporter.saveSvg(project, options: options, onWarning: onWarning),
+  );
+
+  bool get canExportReport => !readOnly && !ioBusy && sheet.report != null;
+
+  Future<void> exportReportCsv() async {
+    if (!canExportReport) return;
+    final snapshot = project;
+    final sheetId = sheet.id;
+    await _export(
+      'CSV',
+      () => l10n.preparingCsv,
+      (_) => exporter.saveCsv(snapshot, sheetId: sheetId),
+    );
+  }
+
+  Future<List<CoreText>> _export(
+    String format,
+    LocalizedText preparing,
+    Future<String?> Function(void Function(CoreText)) save,
+  ) async {
     if (_disposed || ioBusy) return const [];
     final generation = _documentGeneration;
     final warnings = <CoreText>[];
     ioBusy = true;
-    _setStatus(() => pdf ? l10n.preparingPdf : l10n.preparingSvg);
+    _setStatus(preparing);
     notifyListeners();
     try {
-      final path =
-          pdf
-              ? await exporter.savePdf(
-                project,
-                options: options,
-                onWarning: warnings.add,
-              )
-              : await exporter.saveSvg(
-                project,
-                options: options,
-                onWarning: warnings.add,
-              );
+      final path = await save(warnings.add);
       if (_isCurrentDocument(generation)) {
         _setStatus(
           () =>
-              path == null
-                  ? l10n.exportCancelled
-                  : l10n.exportComplete(pdf ? 'PDF' : 'SVG'),
+              path == null ? l10n.exportCancelled : l10n.exportComplete(format),
         );
         if (path != null) return warnings;
       }

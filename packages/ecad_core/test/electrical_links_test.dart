@@ -851,7 +851,11 @@ void main() {
       expect(paths.map((row) => row.step.wire.id), ['w1']);
       final pins = LinkReport(e.project).pins(componentId: 'F').toList();
       expect(pins.map((row) => row['wireEnds']), [1, 1, 0]);
-      expect(pins.map((row) => row['potential']), ['N', 'L', null]);
+      expect(pins.map((row) => row['potential']), [
+        'N [zone2]',
+        'L [zone0]',
+        null,
+      ]);
       expect(pins.last, isNot(contains('counterpartTerminalId')));
       final selection = SchematicSelection.capture(
         e.project,

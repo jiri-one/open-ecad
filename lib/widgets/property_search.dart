@@ -33,6 +33,9 @@ String _label(DeviceProperty? key) => switch (key) {
   DeviceProperty.rotation => l10n.rotation,
 };
 
+typedef _SearchRow =
+    ({PropertyMatch match, DeviceOccurrence? occurrence, String title});
+
 class _PropertySearchDialog extends StatefulWidget {
   const _PropertySearchDialog(this.guard);
   final FrameEditGuard guard;
@@ -47,6 +50,7 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
   bool caseSensitive = false, wholeWord = false, replacing = false;
   final skip = <String>{};
   PropertyPreview? preview;
+  List<_SearchRow> rows = const [];
   int generation = 0, changes = 0;
   String? failure;
 
@@ -77,14 +81,23 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
     try {
       for (final step in search.previewSteps(resolver, Languages.current)) {
         if (step != null) {
+          final visible = <_SearchRow>[];
+          for (final row in _choices(step)) {
+            visible.add(row);
+            if (clock.elapsedMicroseconds < 4000) continue;
+            await Future<void>.delayed(const Duration(milliseconds: 1));
+            if (!active()) return;
+            clock.reset();
+          }
           setState(() {
             preview = step;
+            rows = visible;
             changes =
                 step.matches
                     .where(
                       (m) =>
                           m.replacement != null &&
-                          !skip.contains(m.property.component.id),
+                          !skip.contains(m.property.component?.id),
                     )
                     .length;
           });
@@ -190,25 +203,80 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
     ],
   );
 
-  Widget _row(PropertyMatch match) {
+  Iterable<_SearchRow> _choices(PropertyPreview result) sync* {
+    final targets = <(String?, String, String?)>{};
+    final titles = <String, int>{};
+    for (final match in result.matches) {
+      final property = match.property;
+      final component = property.component;
+      final unplaced = property.unplacedDesignation;
+      final occurrence =
+          property.occurrence ??
+          (component == null || unplaced != null
+              ? null
+              : resolver.mainOccurrence(component.id));
+      final target = (
+        occurrence?.sheet.id ?? property.endpointSheet?.id,
+        occurrence?.device.id ?? property.endpoint?.ownerId ?? component!.id,
+        unplaced,
+      );
+      if (!targets.add(target)) continue;
+      String title;
+      if (component == null) {
+        title = fullPageDesignation(property.endpointSheet!);
+      } else {
+        final designation =
+            unplaced ??
+            resolver.fullDesignation(
+              component,
+              functionId: occurrence?.device.functionId,
+            );
+        final source = switch (property.source) {
+          PropertySource.component => l10n.component,
+          PropertySource.article => l10n.articleLabel,
+          PropertySource.occurrence => l10n.occurrence,
+        };
+        title = [
+          designation.isEmpty ? component.id : designation,
+          _label(property.key),
+          source,
+          if (property.occurrence case final o?) fullPageDesignation(o.sheet),
+          if (unplaced != null) l10n.noOccurrencesLabel,
+        ].join(' · ');
+      }
+      final key = printedTextKey(title);
+      var n = titles[key] ?? 1;
+      var unique = title;
+      while (titles.containsKey(printedTextKey(unique))) {
+        unique = '$title [${++n}]';
+      }
+      titles[key] = n;
+      titles[printedTextKey(unique)] = 1;
+      yield (match: match, occurrence: occurrence, title: unique);
+    }
+  }
+
+  Widget _row(_SearchRow row) {
+    final match = row.match, occurrence = row.occurrence;
+    final title = Text(row.title);
     final property = match.property;
     final component = property.component;
-    final designation = resolver.fullDesignation(component);
-    final occurrence =
-        property.occurrence ?? resolver.mainOccurrence(component.id);
-    final source = switch (property.source) {
-      PropertySource.component => l10n.component,
-      PropertySource.article => l10n.articleLabel,
-      PropertySource.occurrence => l10n.occurrence,
-    };
-    final title = Text(
-      [
-        designation.isEmpty ? component.id : designation,
-        _label(property.key),
-        source,
-        if (property.occurrence case final o?) fullPageDesignation(o.sheet),
-      ].join(' · '),
-    );
+    if (component == null) {
+      final sheet = property.endpointSheet!;
+      final ref = property.endpoint!;
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: title,
+        subtitle: Text(property.value as String),
+        onTap: () {
+          if (!_current()) return;
+          Navigator.pop(context);
+          widget.guard.app
+            ..navigateToEndpoint(sheet.id, ref)
+            ..setPanel(SidePanel.properties);
+        },
+      );
+    }
     final value = property.display(Languages.current);
     final after = match.replacement;
     if (after != null) {
@@ -268,8 +336,8 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
                     SliverToBoxAdapter(child: _controls()),
                     if (result != null)
                       SliverList.builder(
-                        itemCount: result.matches.length,
-                        itemBuilder: (_, i) => _row(result.matches[i]),
+                        itemCount: rows.length,
+                        itemBuilder: (_, i) => _row(rows[i]),
                       ),
                   ],
                 ),
@@ -279,7 +347,7 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
               else if (result != null)
                 Text(
                   [
-                    l10n.propertyHits(result.matches.length),
+                    l10n.propertyHits(rows.length),
                     if (replacing) l10n.changesOneHistoryStep(changes),
                   ].join(' · '),
                 )

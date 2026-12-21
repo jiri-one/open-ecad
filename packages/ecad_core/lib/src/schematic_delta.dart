@@ -61,6 +61,9 @@ class SchematicIndex {
     final firstReport = project.pages.indexWhere(
       (s) => s.report != null && print.sheet(s).listsOccurrences,
     );
+    final firstWiring = project.pages.indexWhere(
+      (s) => BomReportKind.wiringReports.contains(s.report?.kind),
+    );
     for (final (i, s) in project.pages.indexed) {
       _track(s, true);
       _known.addAll(s.blocks.map((b) => b.id));
@@ -71,6 +74,9 @@ class SchematicIndex {
         final page = print.sheet(s);
         for (final source in page.sources) {
           (_lockedBySource[source] ??= {}).add(s);
+        }
+        if (s.devices.isNotEmpty || s.continuations.isNotEmpty) {
+          _addressReaders.add(s);
         }
         for (final name in page.documentKeys) {
           (_lockedByField[name] ??= {}).add(s);
@@ -83,6 +89,12 @@ class SchematicIndex {
         }
         if (s.report != null) _lockedTables.add(s);
         if (page.listsOccurrences) _lockedReports.add(s);
+        if (firstWiring >= 0 &&
+            (BomReportKind.wiringReports.contains(s.report?.kind) ||
+                page.readsCount ||
+                i > firstWiring && page.readsPosition)) {
+          _wiringReaders.add(s);
+        }
         if (firstReport >= 0 &&
             (page.readsCount || i > firstReport && page.readsPosition)) {
           _paginationReaders.add(s);
@@ -141,7 +153,9 @@ class SchematicIndex {
   final _occurrences = <String, Set<Sheet>>{};
   // Lock, layout and report changes invalidate the whole index.
   final _lockedBySource = <String, Set<Sheet>>{};
+  final _addressReaders = <Sheet>{};
   final _lockedReports = <Sheet>{};
+  final _wiringReaders = <Sheet>{};
   final _lockedTables = <Sheet>{};
   final _paginationReaders = <Sheet>{};
   final _lockedByField = <String, Set<Sheet>>{};
@@ -309,13 +323,16 @@ class SchematicDelta {
   SchematicDelta(this._index, this.before, this.after) {
     if (identical(before.pages, after.pages)) {
       PrintedDocument.reuseDrawings(before, after);
-      return;
+    } else {
+      for (final (i, sheet) in after.pages.indexed) {
+        final old = before.pages[i];
+        if (identical(old, sheet)) continue;
+        previous.add(old);
+        changed.add(sheet);
+      }
     }
-    for (final (i, sheet) in after.pages.indexed) {
-      final old = before.pages[i];
-      if (identical(old, sheet)) continue;
-      previous.add(old);
-      changed.add(sheet);
+    if (previous.isEmpty && identical(before.components, after.components)) {
+      ProjectResolver(after).reuseWiringSites(before);
     }
   }
 
@@ -365,6 +382,7 @@ class SchematicDelta {
       }
     }
     if (fieldsOnly) return result;
+    result.addAll(_index._wiringReaders);
     void include(String id) {
       final dependents = _index._lockedBySource[id];
       if (dependents != null) result.addAll(dependents);
@@ -386,13 +404,20 @@ class SchematicDelta {
       for (final page in previous)
         for (final d in page.devices) (page.id, d.id): d,
     };
+    var addressesChanged = previous.any((s) => s.corners.isNotEmpty);
     for (final page in changed) {
+      if (page.corners.isNotEmpty) addressesChanged = true;
       for (final marker in page.continuations) {
         include(marker.linkId);
       }
       for (final d in page.devices) {
         final old = removed.remove((page.id, d.id));
         if (identical(old, d)) continue;
+        if (old?.componentId != d.componentId ||
+            old?.functionId != d.functionId ||
+            !identical(old?.symbol, d.symbol)) {
+          addressesChanged = true;
+        }
         // A new component on a sheet can repaginate the report and all page totals.
         if (old?.componentId != d.componentId) {
           result.addAll(_index._paginationReaders);
@@ -402,6 +427,10 @@ class SchematicDelta {
       }
     }
     if (removed.isNotEmpty) result.addAll(_index._paginationReaders);
+    // A new contact can disambiguate a printed name on an unrelated sheet.
+    if (addressesChanged || removed.isNotEmpty) {
+      result.addAll(_index._addressReaders);
+    }
     for (final d in removed.values) {
       component(d.componentId);
     }

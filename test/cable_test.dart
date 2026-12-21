@@ -173,7 +173,7 @@ void main() {
       'an edit before first paint cannot ${removeGland ? 'break the gland link' : 'overwrite a newer type'}',
       (tester) async {
         final app = await _show(tester, 'en');
-        await tester.tap(find.text(l10n.cableName('-W1')));
+        await tester.tap(find.text(l10n.cableName('-W1 [2]')));
         final spec = testCable.cable!;
         final updated =
             removeGland
@@ -199,7 +199,7 @@ void main() {
         expect(app.project, same(current));
         expect(app.undoHistory, hasLength(1));
         await _tap(tester, find.text(l10n.cancel));
-        await _tap(tester, find.text(l10n.cableName('-W1')));
+        await _tap(tester, find.text(l10n.cableName('-W1 [2]')));
         await _enter(tester, l10n.cableCoreCount, '5');
         await _save(tester);
         expect(
@@ -268,7 +268,7 @@ void main() {
     (tester) async {
       final app = await _show(tester, 'en');
       final original = app.project;
-      await _tap(tester, find.text(l10n.cableName('-W1')));
+      await _tap(tester, find.text(l10n.cableName('-W1 [2]')));
       await _enter(tester, l10n.cableDesignation, '-W5');
       await _tap(tester, find.text('Test flex · Part-flex').last);
       await _tap(tester, find.text('Test round · Part-round').last);
@@ -336,7 +336,7 @@ void main() {
         expect(cable.articleId, 'flex');
         expect(cable.cable!.toJson(), testCable.cable!.toJson());
         expect(result.components.first, same(original.components.first));
-        expect(find.text(l10n.cableName('-W1')), findsOneWidget);
+        expect(find.text(l10n.cableName('-W1 [2]')), findsOneWidget);
         app.undo();
         expect(app.project.sameContent(original), isTrue);
         app.redo();
@@ -349,7 +349,7 @@ void main() {
       (tester) async {
         final app = await _show(tester, lang);
         final initial = app.project;
-        await _tap(tester, find.text(l10n.cableName('-W1')));
+        await _tap(tester, find.text(l10n.cableName('-W1 [2]')));
         await _enter(tester, l10n.cableDesignation, '-W7');
         await _enter(tester, l10n.cableCoreCount, '0');
         await _save(tester);
@@ -363,7 +363,7 @@ void main() {
         expect(app.project, same(initial));
         await _tap(tester, find.text(l10n.cancel));
         expect(app.undoHistory, isEmpty);
-        await _tap(tester, find.text(l10n.cableName('-W1')));
+        await _tap(tester, find.text(l10n.cableName('-W1 [2]')));
         await _enter(tester, l10n.cableDesignation, '-W9');
         app.saveComponent(testCable.copyWith(designation: '-W8'));
         await tester.pumpAndSettle();

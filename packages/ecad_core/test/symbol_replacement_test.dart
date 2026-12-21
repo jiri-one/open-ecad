@@ -350,6 +350,10 @@ void main() {
           ).where((d) => d.severity == DiagnosticSeverity.error).single;
       expect(error.code, 'missing_symbol');
       expect(error.parameters['key'], 'unlisted');
+      final resolver = ProjectResolver(project);
+      expect(resolver.fullDesignation(project.components.first), '-K1');
+      expect(resolver.fullDesignation(project.components.last), '-K2');
+      expect(resolver.addressesReady, isFalse);
       expect(error.deviceId, 'a');
       expect(error.sheetId, 's');
       expect(error.position, const Vec2(200, 150));

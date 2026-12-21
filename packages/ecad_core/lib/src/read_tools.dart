@@ -8,6 +8,7 @@ import 'action_worker.dart';
 import 'article_catalog.dart';
 import 'assistant_actions.dart';
 import 'autoconnect.dart';
+import 'bom.dart';
 import 'catalog.dart';
 import 'device_numbering.dart';
 import 'engine.dart';
@@ -130,6 +131,16 @@ class ProjectReadTools {
       if (name == 'preview_actions') 'valid': false,
       'code': error.code,
       'message': error.message,
+      if (name == 'get_net' && error is AmbiguousPort)
+        'candidates': [
+          for (final ref in error.candidates) ref.toJson(),
+          for (final owner in error.unplaced)
+            {
+              'designation': owner.designation,
+              if (owner.stripId != null) 'stripId': owner.stripId,
+              if (owner.componentId != null) 'componentId': owner.componentId,
+            },
+        ],
       if (name == 'preview_actions' && error is BlockTextConflict)
         'confirmation': {
           'kind': 'block_text',
@@ -145,6 +156,7 @@ class ProjectReadTools {
     final limit = maxPageBytes ?? _maxResultBytes;
     bool oversized() => utf8.encode(jsonEncode(data)).length > limit;
     if (oversized()) {
+      data.remove('candidates');
       if (name == 'preview_actions' && error is BlockTextConflict) {
         data['confirmation'] = {
           'kind': 'block_text',
@@ -192,6 +204,11 @@ class ProjectReadTools {
     final sheetId = args['sheetId'] as String?;
     final sheet = sheetId == null ? null : _resolver.requireSheet(sheetId);
     var needProperties = readProperties;
+    if (name == 'get_sheet' ||
+        name == 'list_terminal_strips' ||
+        name == 'list_terminal_levels') {
+      yield* _resolver.prepareAddresses().map((_) => null);
+    }
     if (name == 'get_sheet') {
       final offset = args['offset'] as int;
       final end = offset + (args['limit'] as int);
@@ -215,6 +232,14 @@ class ProjectReadTools {
       }
     }
     _checkIds(args);
+    if (name == 'list_report_rows') {
+      for (final _ in prepareWiringTable(
+        project,
+        args['kind']! as BomReportKind,
+      )) {
+        yield null;
+      }
+    }
     if (lines) {
       if (name == 'list_line_differences' && sheet != null) {
         if (_comparison?.sheet.id != sheet.id) {
@@ -259,6 +284,73 @@ class ProjectReadTools {
     yield _result(tool, args, sheet);
   }
 
+  Never _invalidPart() =>
+      throw const EcadException(Msg.reportPartInvalid, code: 'invalid_schema');
+
+  // An ID must survive a page boundary intact. Only cells can split.
+  Json _reportPart(ReportRow row, int start, [int? budget]) {
+    final ids = row.componentIds;
+    final total = ids.length + row.cells.fold<int>(0, (n, c) => n + c.length);
+    if (start >= total) _invalidPart();
+    final selected = <String>[];
+    final cells = List<String>.filled(row.cells.length, '');
+    final result = <String, Object>{
+      'sourceKey': row.sourceKey,
+      'componentIds': selected,
+      'cells': cells,
+      'partOffset': start,
+      'nextPartOffset': total,
+    };
+    int size(Object value) => utf8.encode(jsonEncode(value)).length;
+    var left = (budget ?? _maxResultBytes) - size(result);
+    var cursor = start;
+    while (cursor < ids.length) {
+      final id = ids[cursor];
+      left -= size(id) + (selected.isEmpty ? 0 : 1);
+      if (left < 0) break;
+      selected.add(id);
+      cursor++;
+    }
+    var skip = max(0, start - ids.length);
+    for (final (i, text) in row.cells.indexed) {
+      if (left <= 0) break;
+      if (skip >= text.length) {
+        skip -= text.length;
+        continue;
+      }
+      bool split(int index) =>
+          index > 0 &&
+          index < text.length &&
+          (text.codeUnitAt(index) & 0xfc00) == 0xdc00;
+      if (split(skip)) _invalidPart();
+      final stop = min(text.length, skip + left);
+      var lo = skip, hi = stop;
+      while (lo < hi) {
+        final mid = (lo + hi + 1) ~/ 2;
+        final end = split(mid) ? mid + 1 : mid;
+        if (size(text.substring(skip, end)) - 2 <= left) {
+          lo = end;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      cells[i] = text.substring(skip, lo);
+      cursor += lo - skip;
+      if (lo < text.length) break;
+      left -= size(cells[i]) - 2;
+      skip = 0;
+    }
+    if (cursor == start) {
+      throw const EcadException(Msg.resultSizeLimit, code: 'limit_exceeded');
+    }
+    if (cursor < total) {
+      result['nextPartOffset'] = cursor;
+    } else {
+      result.remove('nextPartOffset');
+    }
+    return result;
+  }
+
   Json _result(
     Tool tool,
     Map<String, Object> args,
@@ -300,7 +392,10 @@ class ProjectReadTools {
       final items = <Json>[];
       // MCP also sends an escaped text copy of the structured result.
       var remaining = _maxResultBytes;
-      if (maxPageBytes case final bytes?) {
+      final pageBytes =
+          maxPageBytes ??
+          (tool.name == 'list_report_rows' ? _maxResultBytes : null);
+      if (pageBytes case final bytes?) {
         final envelope = jsonEncode({
           ...result,
           'items': const <Json>[],
@@ -311,7 +406,7 @@ class ProjectReadTools {
       var next = source.nextOffset;
       for (final item in source.items) {
         var row = encode(item);
-        if (items.isNotEmpty && maxPageBytes != null) remaining--;
+        if (items.isNotEmpty && pageBytes != null) remaining--;
         var size = utf8.encode(jsonEncode(row)).length;
         if (items.isEmpty && size > remaining && fitFirst != null) {
           row = fitFirst(row, remaining);
@@ -345,7 +440,7 @@ class ProjectReadTools {
         (p) => {
           ..._portJson(p),
           if (potentials.at(p.ref) case final value?)
-            'potential': value.toJson(),
+            'potential': value.toJson(_resolver.addresses),
         },
       );
     }
@@ -389,17 +484,23 @@ class ProjectReadTools {
       case 'list_ports':
         return portPage(_ports(sheet == null ? project.pages : [sheet]));
       case 'get_net':
+        final stripId = args['stripId'] as String?;
         final endpoint =
             args['endpoint'] as WireEndpoint? ??
             _resolver.endpointByDesignation(
               sheet?.id,
               args['designation'] as String,
               forNet: true,
+              stripId: stripId,
             );
         final index = ConnectivityIndex.build(_resolver.project);
         final node = index.portNodes[endpoint];
         if (node == null ||
+            (stripId != null &&
+                _resolver.components[node.componentId]?.terminal?.stripId !=
+                    stripId) ||
             (sheet != null &&
+                args['endpoint'] != null &&
                 !SheetRouting(sheet).ports.containsKey(endpoint))) {
           rows = const [];
         } else {
@@ -413,7 +514,7 @@ class ProjectReadTools {
             severity: args['severity'] as DiagnosticSeverity?,
             window: window,
           ),
-          _finding,
+          (f) => _finding(f, _resolver),
         );
       case 'list_terminal_bridges':
         rows = _linkReport.bridges(stripId: args['stripId'] as String?);
@@ -427,6 +528,21 @@ class ProjectReadTools {
             stripId == null
                 ? _strips.layouts.expand((s) => s.rows)
                 : _strips.layout(stripId).rows;
+      case 'list_report_rows':
+        final table = buildWiringTable(project, args['kind']! as BomReportKind);
+        result.addAll(table.header);
+        final start = args['partOffset'] as int;
+        final source = QueryPage.fromRows(
+          project,
+          start == 0 ? window : QueryWindow(offset: offset, limit: 1),
+          table.rows,
+        );
+        if (start > 0 && source.items.isEmpty) _invalidPart();
+        return page(
+          source,
+          (row) => start == 0 ? row.toJson() : _reportPart(row, start),
+          fitFirst: (_, bytes) => _reportPart(source.items.first, start, bytes),
+        );
       case 'list_properties':
         rows = PropertyTable(_resolver)
             .shared(
@@ -728,7 +844,8 @@ class ProjectReadTools {
             'netId': r.netId,
             'sheetId': r.sheetId,
             'wireId': r.wireId,
-            if (r.potential case final p?) 'potential': p.toJson(),
+            if (r.potential case final p?)
+              'potential': p.toJson(_resolver.addresses),
             ...r.properties.toJson(),
             'from': r.from.toJson(),
             'to': r.to.toJson(),
@@ -752,7 +869,8 @@ class ProjectReadTools {
             'firstWireId': r.firstWireId,
             'wireId': r.step.wire.id,
             ...r.properties.toJson(),
-            if (r.potential case final p?) 'potential': p.toJson(),
+            if (r.potential case final p?)
+              'potential': p.toJson(_resolver.addresses),
             'automatic': r.step.wire.isAutomatic,
             'reversed': r.step.reversed,
             'stepIndex': r.stepIndex,
@@ -793,7 +911,7 @@ class ProjectReadTools {
             'markerId': r.markerId,
             'position': r.position.toJson(),
             'glyph': r.glyph.name,
-            if (r.source case final s?) 'source': s.toJson(),
+            if (r.source case final s?) 'source': s.toJson(_resolver.addresses),
             'scope': r.scope,
             'mode': r.mode.name,
             'flow': r.flow.name,
@@ -809,10 +927,19 @@ class ProjectReadTools {
             window,
             sheetId == null
                 ? assignments
-                : assignments.where((row) => row.target.sheet.id == sheetId),
+                : assignments.where(
+                  (row) => row.target.sheets.any((s) => s.id == sheetId),
+                ),
           ),
           (row) => {
             'sheetId': row.target.sheet.id,
+            if (row.target.parts.length > 1) ...{
+              'sheetIds': [for (final s in row.target.sheets) s.id],
+              if (!row.target.path.closed) ...{
+                'fromSheetId': row.target.parts.first.sheet.id,
+                'toSheetId': row.target.parts.last.sheet.id,
+              },
+            },
             'firstWireId': row.target.firstWireId,
             'stepCount': row.target.path.steps.length,
             'closed': row.target.path.closed,
@@ -965,7 +1092,13 @@ class ProjectReadTools {
       case 'validate':
         result['valid'] =
             !_diagnostics.any((d) => d.severity == DiagnosticSeverity.error);
-        rows = _diagnostics.map((d) => d.toJson());
+        rows = _diagnostics.map(
+          (d) => d.toJson(
+            result['valid'] == true && d.potential != null
+                ? _resolver.addresses
+                : null,
+          ),
+        );
       case 'describe_actions':
         result['maxActions'] = AssistantActions.maxActions;
         result['maxCommands'] = AssistantActions.maxCommands;
@@ -1059,6 +1192,7 @@ class ProjectReadTools {
         if (item.sheetId != null) 'sheetId': item.sheetId,
       });
     }
+    late final after = ProjectResolver(preview.result);
     for (final change in preview.materials) {
       final row = change.row;
       append(materials, {
@@ -1073,10 +1207,10 @@ class ProjectReadTools {
       });
     }
     for (final item in preview.delta.introduced) {
-      append(introduced, _finding(item));
+      append(introduced, _finding(item, after));
     }
     for (final item in preview.delta.resolved) {
-      append(resolved, _finding(item));
+      append(resolved, _finding(item, _resolver));
     }
     return result;
   }
@@ -1106,17 +1240,17 @@ class ProjectReadTools {
         'mirrored': d.mirrored,
       };
     }
+    String markerLabel(ContinuationMarker marker) =>
+        _resolver.addresses.continuation(marker.linkId) ?? '';
     final markers = [...sheet.continuations]..sort((a, b) {
-      final label = _resolver.links[a.linkId]!.label.compareTo(
-        _resolver.links[b.linkId]!.label,
-      );
+      final label = markerLabel(a).compareTo(markerLabel(b));
       return label != 0 ? label : a.id.compareTo(b.id);
     });
     for (final m in markers) {
       yield () => {
         'type': 'continuation',
         ...m.toJson(),
-        'label': _resolver.links[m.linkId]!.label,
+        'label': markerLabel(m),
         'scope': _resolver.links[m.linkId]!.scope,
         'mode': _resolver.links[m.linkId]!.mode.name,
       };
@@ -1136,7 +1270,8 @@ class ProjectReadTools {
         return {
           'type': 'wire',
           ...w.toJson(),
-          if (potentials?.ofWire(w) case final p?) 'potential': p.toJson(),
+          if (potentials?.ofWire(w) case final p?)
+            'potential': p.toJson(_resolver.addresses),
           ...WirePropertyIndex(
             project,
           ).ofWire(w.id, sheetId: sheet.id).toJson(),
@@ -1157,7 +1292,6 @@ class ProjectReadTools {
     for (final sheet in sheets) {
       if (net != null && !project.analyses(sheet)) continue;
       for (final device in sheet.devices) {
-        final designation = _designation(device);
         for (final p in _resolver.ports(device)) {
           if (net != null && (!p.connectable || !net.contains(p.node)))
             continue;
@@ -1167,7 +1301,7 @@ class ProjectReadTools {
             geometry: p.geometry,
             symbol: p,
             linkId: null,
-            designation: '$designation:${p.label}',
+            designation: p.address,
           );
         }
       }
@@ -1182,7 +1316,7 @@ class ProjectReadTools {
           geometry: routing.ports[ref]!,
           symbol: null,
           linkId: marker.linkId,
-          designation: _resolver.links[marker.linkId]!.label,
+          designation: _resolver.addresses.endpoint(ref),
         );
       }
       for (final corner in sheet.corners) {
@@ -1196,7 +1330,7 @@ class ProjectReadTools {
             geometry: routing.ports[ref]!,
             symbol: null,
             linkId: null,
-            designation: null,
+            designation: _resolver.addresses.endpoint(ref),
           );
         }
       }
@@ -1215,8 +1349,8 @@ typedef _Port =
     });
 
 int _comparePorts(_Port a, _Port b) {
-  if (a.designation == null && b.designation != null) return 1;
-  if (b.designation == null && a.designation != null) return -1;
+  if (a.ref is CornerRef && b.ref is! CornerRef) return 1;
+  if (b.ref is CornerRef && a.ref is! CornerRef) return -1;
   final order = (a.designation ?? '').compareTo(b.designation ?? '');
   return order != 0 ? order : a.ref.orderKey.compareTo(b.ref.orderKey);
 }
@@ -1267,7 +1401,7 @@ Json _end(FindingEndpoint e) => {
   if (e.node != null) 'node': _node(e.node!),
 };
 
-Json _finding(ProjectFinding f) {
+Json _finding(ProjectFinding f, ProjectResolver resolver) {
   final k = f.key;
   return {
     'key': {
@@ -1289,7 +1423,7 @@ Json _finding(ProjectFinding f) {
     'code': k.code,
     'severity': f.severity.name,
     'message': f.text.render(),
-    if (f.potential case final p?) 'potential': p.toJson(),
+    if (f.potential case final p?) 'potential': p.toJson(resolver.addresses),
     if (f.sheetId != null) 'sheetId': f.sheetId,
     if (f.position != null) 'position': f.position!.toJson(),
     if (f.componentId != null) 'componentId': f.componentId,

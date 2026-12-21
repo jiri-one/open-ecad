@@ -157,8 +157,15 @@ void main() {
       final resolver = ProjectResolver(project);
       final ports = resolver.ports(seed.device);
       expect(
-        ports.map((p) => p.label),
+        ports.map((p) => p.rawLabel),
         d.ports.map((p) => p.label),
+        reason: key,
+      );
+      expect(
+        ports.map((p) => p.label),
+        d.kind == DeviceKind.plugPair
+            ? ['1.1', '1.2']
+            : d.ports.map((p) => p.label),
         reason: key,
       );
       expect(
@@ -447,13 +454,27 @@ void main() {
     expect(restored.toJson(), original.toJson());
     final resolver = ProjectResolver(restored);
     for (final d in devices) {
-      for (final p in resolver.ports(d)) {
-        expect(p.node.componentId, d.componentId);
+      final ports = resolver.ports(d);
+      final feedthrough = definitionFor(d.kind!).isFeedthrough;
+      if (feedthrough) {
         expect(
-          p.label,
-          definitionFor(d.kind!).isFeedthrough
-              ? geometryFor(d).ports.last.id
-              : p.ref.portId,
+          ports.map((p) => p.address).toSet(),
+          hasLength(ports.length),
+          reason: d.id,
+        );
+      }
+      for (final p in ports) {
+        expect(p.node.componentId, d.componentId);
+        if (feedthrough) {
+          expect(
+            resolver.endpointByDesignation('s', p.address),
+            p.ref,
+            reason: d.id,
+          );
+        }
+        expect(
+          p.rawLabel,
+          feedthrough ? geometryFor(d).ports.last.id : p.ref.portId,
         );
         expect(p.geometry.point, worldPortPosition(d, p.ref.portId));
       }

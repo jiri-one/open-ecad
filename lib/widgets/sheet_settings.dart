@@ -3,7 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../services/mounting_annotations.dart';
-import '../services/report_layout.dart';
+import '../services/document_layout.dart';
 import 'inventory.dart';
 import 'structure_fields.dart';
 import 'structure_areas.dart';
@@ -99,32 +99,50 @@ Future<void> editSheetSettings(
   }
 
   String? error;
-  void save(
+  var preparing = false;
+  Future<void> save(
     BuildContext ctx,
     StateSetter refresh, [
     ApplyStructureSuggestions? adoption,
-  ]) {
+  ]) async {
     if (!guard.current ||
         !app.isDocumentCurrent(generation) ||
         app.project.sheetById(sheet.id) == null) {
       refresh(() => error = FrameEditGuard.staleMessage);
       return;
     }
+    final commands = <EcadCommand>[
+      UpdateSheet(proposedSheet(app.project.sheetById(sheet.id)!)),
+      ...frames.commands(),
+      if (adoption != null) adoption,
+    ];
     if (sheet.report != null) {
       try {
         final draft = proposedProject();
-        layoutReport(draft, draft.sheetById(sheet.id)!);
+        if (needsReportBatches(draft)) {
+          refresh(() => preparing = true);
+        }
+        await prepareEditedReport(draft, draft.sheetById(sheet.id)!);
       } on Exception catch (e) {
-        refresh(() => error = errorText(e));
+        if (ctx.mounted) {
+          refresh(() {
+            preparing = false;
+            error = errorText(e);
+          });
+        }
+        return;
+      }
+      if (!ctx.mounted || ModalRoute.of(ctx)?.isCurrent != true) {
+        return;
+      }
+      preparing = false;
+      if (!guard.current || !app.isDocumentCurrent(generation)) {
+        refresh(() => error = FrameEditGuard.staleMessage);
         return;
       }
     }
     if (app.executeEdit(
-      [
-        UpdateSheet(proposedSheet(app.project.sheetById(sheet.id)!)),
-        ...frames.commands(),
-        if (adoption != null) adoption,
-      ],
+      commands,
       () => l10n.sheetPropertiesSaved,
       expectedRevision: guard.project.revision,
     )) {
@@ -143,147 +161,184 @@ Future<void> editSheetSettings(
                 ctx,
                 title: l10n.sheetProperties,
                 error: error,
-                children: [
-                  formField(
-                    l10n.sheetName,
-                    fields[_Field.sheetName]!,
-                    onChanged: (_) => nameEdited = true,
-                  ),
-                  formField(l10n.sheetNumber, fields[_Field.sheetNumber]!),
-                  StructureFields(controller: structure),
-                  formField(l10n.documentCode, fields[_Field.documentCode]!),
-                  ListenableBuilder(
-                    listenable: Listenable.merge([structure, ...fields.values]),
-                    builder:
-                        (_, _) => Text(
-                          fullPageDesignation(
-                            sheet.copyWith(
-                              structure: structure.value,
-                              documentCode:
-                                  fields[_Field.documentCode]!.text.trim(),
-                              number: fields[_Field.sheetNumber]!.text.trim(),
-                            ),
+                children:
+                    preparing
+                        ? [const LinearProgressIndicator()]
+                        : [
+                          formField(
+                            l10n.sheetName,
+                            fields[_Field.sheetName]!,
+                            onChanged: (_) => nameEdited = true,
                           ),
-                        ),
-                  ),
-                  Text(l10n.changingSheetStructureKeepsExistingPhysicalDevice),
-                  if (app.project.analyses(sheet)) ...[
-                    StructureAreaEditor(
-                      sheet,
-                      areas,
-                      (list) => refresh(() => areas = list),
-                    ),
-                    OutlinedButton(
-                      onPressed: () async {
-                        final command = await confirmStructure(
-                          ctx,
-                          guard.project,
-                          proposedSheet(sheet),
-                        );
-                        if (ctx.mounted && command != null) {
-                          save(ctx, refresh, command);
-                        }
-                      },
-                      child: Text(l10n.adoptStructure),
-                    ),
-                  ],
-                  DropdownButtonFormField<String>(
-                    itemHeight: null,
-                    initialValue:
-                        paper.width == SizeMm.a4Landscape.width ? 'a4' : 'a3',
-                    decoration: InputDecoration(labelText: l10n.paper),
-                    items: [
-                      DropdownMenuItem(
-                        value: 'a3',
-                        child: Text(l10n.a3Landscape),
-                      ),
-                      DropdownMenuItem(
-                        value: 'a4',
-                        child: Text(l10n.a4Landscape),
-                      ),
-                    ],
-                    onChanged:
-                        (v) =>
-                            paper =
-                                v == 'a3'
-                                    ? SizeMm.a3Landscape
-                                    : SizeMm.a4Landscape,
-                  ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.border_outer),
-                    label: Text(l10n.sheetFrameAndFieldsLabel),
-                    onPressed: () async {
-                      if (!guard.current) {
-                        refresh(() => error = FrameEditGuard.staleMessage);
-                        return;
-                      }
-                      final staged = FrameSettingsDraft(
-                        proposedProject(),
-                        sheetId: sheet.id,
-                      );
-                      final edited = await editFrameSettings(
-                        ctx,
-                        app,
-                        sheetId: sheet.id,
-                        draft: staged,
-                        guard: guard,
-                      );
-                      if (!ctx.mounted || edited == null) return;
-                      refresh(() {
-                        frames.templates
-                          ..clear()
-                          ..addAll(edited.templates);
-                        frames.choice = edited.choice;
-                        frames.fields
-                          ..clear()
-                          ..addAll(edited.fields);
-                      });
-                    },
-                  ),
-                  if (sheet.type == SheetType.billOfMaterials) ...[
-                    DropdownButtonFormField<BomReportKind>(
-                      itemHeight: null,
-                      isExpanded: true,
-                      initialValue: reportKind,
-                      decoration: InputDecoration(
-                        labelText: l10n.reportContent,
-                      ),
-                      items: [
-                        DropdownMenuItem(
-                          value: BomReportKind.articles,
-                          child: Text(l10n.billOfMaterialsByArticle),
-                        ),
-                        DropdownMenuItem(
-                          value: BomReportKind.components,
-                          child: Text(l10n.componentAndOccurrenceList),
-                        ),
-                        DropdownMenuItem(
-                          value: BomReportKind.breakdown,
-                          child: Text(l10n.partsBreakdown),
-                        ),
-                        DropdownMenuItem(
-                          value: BomReportKind.purchase,
-                          child: Text(l10n.purchaseReport),
-                        ),
-                      ],
-                      onChanged:
-                          (v) => refresh(() {
-                            reportKind = v!;
-                            if (v != BomReportKind.purchase) showPrices = false;
-                          }),
-                    ),
-                    if (reportKind == BomReportKind.purchase)
-                      CheckboxListTile(
-                        value: showPrices,
-                        title: Text(l10n.showPurchasePrices),
-                        subtitle: Text(l10n.purchasePriceHint),
-                        onChanged: (v) => refresh(() => showPrices = v!),
-                      ),
-                    formField(l10n.reportTitle, fields[_Field.reportTitle]!),
-                    formField(l10n.reportNote, fields[_Field.reportNote]!),
-                  ],
-                ],
-                save: () => save(ctx, refresh),
+                          formField(
+                            l10n.sheetNumber,
+                            fields[_Field.sheetNumber]!,
+                          ),
+                          StructureFields(controller: structure),
+                          formField(
+                            l10n.documentCode,
+                            fields[_Field.documentCode]!,
+                          ),
+                          ListenableBuilder(
+                            listenable: Listenable.merge([
+                              structure,
+                              ...fields.values,
+                            ]),
+                            builder:
+                                (_, _) => Text(
+                                  fullPageDesignation(
+                                    sheet.copyWith(
+                                      structure: structure.value,
+                                      documentCode:
+                                          fields[_Field.documentCode]!.text
+                                              .trim(),
+                                      number:
+                                          fields[_Field.sheetNumber]!.text
+                                              .trim(),
+                                    ),
+                                  ),
+                                ),
+                          ),
+                          Text(
+                            l10n.changingSheetStructureKeepsExistingPhysicalDevice,
+                          ),
+                          if (app.project.analyses(sheet)) ...[
+                            StructureAreaEditor(
+                              sheet,
+                              areas,
+                              (list) => refresh(() => areas = list),
+                            ),
+                            OutlinedButton(
+                              onPressed: () async {
+                                final command = await confirmStructure(
+                                  ctx,
+                                  guard.project,
+                                  proposedSheet(sheet),
+                                );
+                                if (ctx.mounted && command != null) {
+                                  await save(ctx, refresh, command);
+                                }
+                              },
+                              child: Text(l10n.adoptStructure),
+                            ),
+                          ],
+                          DropdownButtonFormField<String>(
+                            itemHeight: null,
+                            initialValue:
+                                paper.width == SizeMm.a4Landscape.width
+                                    ? 'a4'
+                                    : 'a3',
+                            decoration: InputDecoration(labelText: l10n.paper),
+                            items: [
+                              DropdownMenuItem(
+                                value: 'a3',
+                                child: Text(l10n.a3Landscape),
+                              ),
+                              DropdownMenuItem(
+                                value: 'a4',
+                                child: Text(l10n.a4Landscape),
+                              ),
+                            ],
+                            onChanged:
+                                (v) =>
+                                    paper =
+                                        v == 'a3'
+                                            ? SizeMm.a3Landscape
+                                            : SizeMm.a4Landscape,
+                          ),
+                          TextButton.icon(
+                            icon: const Icon(Icons.border_outer),
+                            label: Text(l10n.sheetFrameAndFieldsLabel),
+                            onPressed: () async {
+                              if (!guard.current) {
+                                refresh(
+                                  () => error = FrameEditGuard.staleMessage,
+                                );
+                                return;
+                              }
+                              final staged = FrameSettingsDraft(
+                                proposedProject(),
+                                sheetId: sheet.id,
+                              );
+                              final edited = await editFrameSettings(
+                                ctx,
+                                app,
+                                sheetId: sheet.id,
+                                draft: staged,
+                                guard: guard,
+                              );
+                              if (!ctx.mounted || edited == null) return;
+                              refresh(() {
+                                frames.templates
+                                  ..clear()
+                                  ..addAll(edited.templates);
+                                frames.choice = edited.choice;
+                                frames.fields
+                                  ..clear()
+                                  ..addAll(edited.fields);
+                              });
+                            },
+                          ),
+                          if (sheet.type == SheetType.billOfMaterials) ...[
+                            DropdownButtonFormField<BomReportKind>(
+                              itemHeight: null,
+                              isExpanded: true,
+                              initialValue: reportKind,
+                              decoration: InputDecoration(
+                                labelText: l10n.reportContent,
+                              ),
+                              items: [
+                                DropdownMenuItem(
+                                  value: BomReportKind.articles,
+                                  child: Text(l10n.billOfMaterialsByArticle),
+                                ),
+                                DropdownMenuItem(
+                                  value: BomReportKind.components,
+                                  child: Text(l10n.componentAndOccurrenceList),
+                                ),
+                                DropdownMenuItem(
+                                  value: BomReportKind.breakdown,
+                                  child: Text(l10n.partsBreakdown),
+                                ),
+                                DropdownMenuItem(
+                                  value: BomReportKind.purchase,
+                                  child: Text(l10n.purchaseReport),
+                                ),
+                                for (final kind in BomReportKind.wiringReports)
+                                  DropdownMenuItem(
+                                    value: kind,
+                                    child: Text(
+                                      reportKindTitle(kind, Languages.current),
+                                    ),
+                                  ),
+                              ],
+                              onChanged:
+                                  (v) => refresh(() {
+                                    reportKind = v!;
+                                    if (v != BomReportKind.purchase) {
+                                      showPrices = false;
+                                    }
+                                  }),
+                            ),
+                            if (reportKind == BomReportKind.purchase)
+                              CheckboxListTile(
+                                value: showPrices,
+                                title: Text(l10n.showPurchasePrices),
+                                subtitle: Text(l10n.purchasePriceHint),
+                                onChanged:
+                                    (v) => refresh(() => showPrices = v!),
+                              ),
+                            formField(
+                              l10n.reportTitle,
+                              fields[_Field.reportTitle]!,
+                            ),
+                            formField(
+                              l10n.reportNote,
+                              fields[_Field.reportNote]!,
+                            ),
+                          ],
+                        ],
+                save: preparing ? null : () => save(ctx, refresh),
               ),
         ),
   );

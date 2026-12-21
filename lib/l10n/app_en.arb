@@ -1,5 +1,7 @@
 {
   "@@locale": "en",
+  "exportReportCsv": "Export current report to CSV…",
+  "preparingCsv": "Preparing CSV…",
   "referenceSettings": "Cross-references and contact images",
   "referenceOrder": "Order after the main occurrence",
   "referenceOrderDrawing": "Sheet and position",
@@ -3503,7 +3505,7 @@
     }
   },
   "wireNumberPreview": "Preview wire numbers",
-  "wireNumberHint": "One number per physical connection on each sheet. Branches and continuation markers end a connection. Closing this preview discards the numbers.",
+  "wireNumberHint": "One number per physical wire. Only an explicit pair of markers without branches joins sheets. Closing this preview discards the numbers.",
   "wireNumberPrefix": "Prefix",
   "wireNumberDigits": "Minimum digits",
   "wireNumberReserved": "Reserved numbers, separated by commas",
@@ -3573,7 +3575,7 @@
       }
     }
   },
-  "protectedDesignationNotice": "The designation {name} is protected against renumbering.",
+"protectedDesignationNotice": "The designation {name} is protected against renumbering.",
   "@protectedDesignationNotice": {
     "placeholders": {
       "name": {

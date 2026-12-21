@@ -102,6 +102,7 @@ class _MountingDrag {
 }
 
 class _MountingCanvasState extends State<MountingCanvas> {
+  final _document = EditorDocument();
   _MountingDrag? moving;
   final _activePointers = <int>{};
   final _middleDoubleClick = MiddleButtonDoubleClick();
@@ -240,6 +241,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
 
   @override
   void dispose() {
+    _document.dispose();
     _pressedNavigation?.guard.dispose();
     HardwareKeyboard.instance.removeHandler(_modifiersChanged);
     FocusManager.instance.removeListener(_dismissHover);
@@ -479,7 +481,9 @@ class _MountingCanvasState extends State<MountingCanvas> {
       _clearHover();
     }
     final sheet = app.sheet;
-    final documentPage = layoutDocument(app.project).firstPageFor(sheet.id);
+    final documentPage = _document.page(app.project, sheet, () {
+      if (mounted) setState(() {});
+    });
     if (!identical(documentPage, _warningPage)) {
       _warningPage = documentPage;
       final warnings = {

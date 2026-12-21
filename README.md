@@ -79,8 +79,9 @@ New projects start in the interface language. To change one project, click
 the folder beside its name and choose **Project frames and fields… → Document
 language**. This changes the default project and sheet names, title block
 captions, cross-references, sheet type names, report headings and number
-and date formats in drawings and PDF and SVG exports. Only CSV headers are
-translated. CSV numbers always use a decimal point without digit grouping.
+and date formats in drawings and PDF and SVG exports. The six wiring reports
+also use the document language in CSV. Other CSV reports use translated
+headers, stable codes and decimal points without digit grouping.
 You can undo the change. Device designations, sheet numbers and any names
 or text you entered stay as written.
 
@@ -482,10 +483,13 @@ segment recalculates inherited values.
 ### Previewing wire numbers
 
 Select a wire and choose **Preview wire numbers** in **Properties**. The
-selected connection appears first. The series follows sheet order, then
-frame column and position. Each physical connection on an analysed sheet
-gets one number, including automatic connections and locked sheets. A bend
-keeps the number. A branch, pin or continuation marker ends the connection.
+selected connection appears first. The series uses the natural order of
+full sheet designations, then frame column and position. Moving a sheet
+in the list keeps its place in the series. Each physical wire gets one number, including
+automatic connections and wires on locked sheets. A bend keeps the number.
+A branch or pin ends the wire. The number continues onto another analysed
+sheet only when the two markers form an explicit pair and exactly one wire
+ends at each marker.
 
 Set a prefix, first number, increment and minimum digit count. Enter fixed
 numbers beside individual connections and separate reserved numbers with
@@ -505,6 +509,46 @@ Read preview_wire_numbering {"prefix":"W","digits":3,"start":10,"step":10,"fixed
 
 Closing the dialog discards the numbers. After a cut, join or change of pin,
 open a fresh preview.
+
+## Wiring reports
+
+Open the properties of a BOM sheet and select **Wiring**, **Terminals**,
+**Connection points**, **Potentials**, **Labels** or **Mounting materials**.
+The wiring list uses the same paths and order as the wire number preview.
+The terminal report lists each level in strip order, followed by connector
+pins. Connection points include installed terminals without a symbol and
+combine all views of each physical contact. Potentials include contacts
+linked by bridges and mated connectors. Labels provide text for printing. Use recorded quantities for ordering.
+Material rows and the breakdown of installed assemblies can overlap.
+
+Use the address printed in **Connection points** to find a pin in the
+drawing or query its net with `get_net`. Each side of a paired connector
+has its own address. A block can identify the pin without specifying a
+side. The drawing and reports then mark that side as undetermined.
+Wire-end labels include the scope of the target, for example `24 V [A]`.
+You can paste an address straight from a CSV cell, including its protective
+apostrophe. For a terminal level number, pass the strip's `stripId`. For a
+local port name, pass `sheetId`. An ambiguous match lists the candidate
+endpoints so you can select one explicitly.
+
+Read the same rows without creating a sheet using the CLI or the built-in
+assistant.
+
+```sh
+dart run ecad_core:open_ecad report project.ecad.json wiring
+dart run ecad_core:open_ecad report project.ecad.json wiring --csv > wiring.csv
+```
+
+```text
+Read list_report_rows {"kind":"wiring","limit":20}
+```
+
+Both accept `wiring`, `terminals`, `connectionPoints`, `potentials`, `labels`
+and `mountingMaterials`. Each row includes a source key, component IDs and
+cells in column order. The project sets the report language. For a long row,
+keep the same `offset` and pass `nextPartOffset` as `partOffset`. Append the
+IDs and concatenate each column until the response omits `nextPartOffset`.
+Then continue with `nextOffset`.
 
 ## Project catalogue
 
@@ -888,7 +932,9 @@ Drag the name and references separately. Choosing a side clears both manual
 positions. Vertical markers can also display text along the wire. Set the
 reference format for the project or override it on one marker. The default
 `{ref}` shows the full sheet designation and the frame column when available.
-Try `{device}:{pin} {ref}` to include the connected device and pin.
+Use `{address} {ref}` or `{device}:{pin} {ref}` to include the full port
+address. Paste that address or a printed potential name into the property
+search to jump to its occurrence.
 **Ctrl+click** an individual reference to open its exact marker. In a PDF,
 click the reference directly.
 
@@ -1208,8 +1254,9 @@ field or note ID to locate it. A line inside the opening of a letter such
 as O can change its meaning. The check takes transparent images and masking
 fills into account. Try a narrower stroke or move the text.
 
-The Dart class `ProjectExportService` can also export a BOM report to CSV.
-The app has no CSV menu item yet.
+Open a report sheet and choose **File → Export current report to CSV…**
+or run the same action from the command palette. CSV quotes each field
+and protects text that a spreadsheet could interpret as a formula.
 
 For [PDF import](docs/pdf-import.md), install the optional local Python
 converter and choose **File → Import PDF as graphics…** on the desktop.
