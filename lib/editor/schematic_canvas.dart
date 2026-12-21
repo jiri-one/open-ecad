@@ -4519,8 +4519,11 @@ class _SchematicPainter extends CustomPainter {
       final ink = selected ? palette.selection : palette.ink;
       final terminal = device.symbol is TerminalSymbolSpec;
       final layout = scene.layout ?? scene.occupancy.layout;
-      final lines = terminal ? layout.terminals : layout.captionLines;
-      for (final line in lines[device.id] ?? const <SchematicTextLine>[]) {
+      final captions =
+          layout.captionLines[device.id] ?? const <SchematicTextLine>[];
+      final lines =
+          terminal ? [...?layout.terminals[device.id], ...captions] : captions;
+      for (final line in lines) {
         _label(
           canvas,
           line.text,

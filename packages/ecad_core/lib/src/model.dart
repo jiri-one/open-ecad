@@ -10,6 +10,8 @@ import 'graphics.dart';
 import 'drawing_frames.dart';
 import 'domain.dart';
 import 'structure.dart';
+import 'custom_properties.dart';
+export 'custom_properties.dart';
 import 'electrical_links.dart';
 export 'electrical_links.dart';
 import 'sheet_document.dart';
@@ -1158,6 +1160,7 @@ class EcadProject {
     this.pageSeparator = '.',
     List<Article> articles = const [],
     List<Component> components = const [],
+    this.propertyBook = const PropertyBook.empty(),
     this.designationProfile = const DesignationProfile.defaults(),
     this.continuationFormat = defaultContinuationFormat,
     List<ContinuationLink> continuationLinks = const [],
@@ -1224,6 +1227,9 @@ class EcadProject {
     EcadProject source,
     this.revision, {
     List<Sheet>? pages,
+    PropertyBook? propertyBook,
+    List<Article>? articles,
+    List<Component>? components,
   }) : id = source.id,
        name = source.name,
        automaticName = source.automaticName,
@@ -1236,8 +1242,12 @@ class EcadProject {
        pageSeparator = source.pageSeparator,
        sheetProfiles = source.sheetProfiles,
        sheetTemplates = source.sheetTemplates,
-       articles = source.articles,
-       components = source.components,
+       articles = articles == null ? source.articles : _ArticleList(articles),
+       components =
+           components == null
+               ? source.components
+               : List.unmodifiable(components),
+       propertyBook = propertyBook ?? source.propertyBook,
        designationProfile = source.designationProfile,
        continuationFormat = source.continuationFormat,
        continuationLinks = source.continuationLinks,
@@ -1285,6 +1295,7 @@ class EcadProject {
   final List<Article> articles;
   final List<Component> components;
   final String continuationFormat;
+  final PropertyBook propertyBook;
   final DesignationProfile designationProfile;
   final List<ContinuationLink> continuationLinks;
   final ElectricalLinks electricalLinks;
@@ -1322,6 +1333,7 @@ class EcadProject {
     String? pageSeparator,
     List<Article>? articles,
     List<Component>? components,
+    PropertyBook? propertyBook,
     DesignationProfile? designationProfile,
     String? continuationFormat,
     List<ContinuationLink>? continuationLinks,
@@ -1345,6 +1357,7 @@ class EcadProject {
     pageSeparator: pageSeparator ?? this.pageSeparator,
     articles: articles ?? this.articles,
     components: components ?? this.components,
+    propertyBook: propertyBook ?? this.propertyBook,
     designationProfile: designationProfile ?? this.designationProfile,
     continuationFormat: continuationFormat ?? this.continuationFormat,
     continuationLinks: continuationLinks ?? this.continuationLinks,
@@ -1362,6 +1375,7 @@ class EcadProject {
         return false;
     }
     return _sameJson(_metadata(), other._metadata()) &&
+        propertyBook.sameAs(other.propertyBook) &&
         pageSeparator == other.pageSeparator &&
         _sameItems(sections, other.sections, (s) => s.toJson()) &&
         _sameItems(sheetProfiles, other.sheetProfiles, (p) => p.toJson()) &&
@@ -1412,6 +1426,7 @@ class EcadProject {
   }) => {
     ..._metadata(),
     'revision': revision,
+    if (!propertyBook.isEmpty) 'propertyBook': propertyBook.toJson(),
     'frameTemplates': items(frameTemplates, (v) => v.toJson()),
     'articles': items(articles, (v) => v.toJson(records: nested)),
     'components': items(components, (v) => v.toJson()),
@@ -1457,6 +1472,7 @@ class EcadProject {
         'pageSeparator',
         'articles',
         'components',
+        'propertyBook',
         'designationProfile',
         'continuationFormat',
         'continuationLinks',
@@ -1710,6 +1726,10 @@ class EcadProject {
       pageSeparator: jsonString(map, 'pageSeparator', max: 1, fallback: '.'),
       articles: rawArticles.map(Article.fromJson).toList(),
       components: rawComponents.map(Component.fromJson).toList(),
+      propertyBook:
+          map.containsKey('propertyBook')
+              ? PropertyBook.fromJson(map['propertyBook'])
+              : const PropertyBook.empty(),
       designationProfile:
           map.containsKey('designationProfile')
               ? DesignationProfile.fromJson(map['designationProfile'])

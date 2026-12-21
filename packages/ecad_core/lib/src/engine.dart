@@ -15,6 +15,7 @@ import 'graphics.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'potentials.dart';
+import 'property_table.dart';
 import 'routing.dart';
 import 'schematic_delta.dart';
 import 'schematic_selection.dart';
@@ -74,9 +75,13 @@ EcadProject? _preparedAddition(
 
 class _HistoryEntry {
   // Keep the shared records without retaining per-project caches for every undo step.
-  _HistoryEntry(EcadProject source, this.renderLabel, this.local)
-    : project = historyRevision(source, source.revision);
-  final bool local;
+  _HistoryEntry(
+    EcadProject source,
+    this.renderLabel,
+    this.local,
+    this.propertyOnly,
+  ) : project = historyRevision(source, source.revision);
+  final bool local, propertyOnly;
   final EcadProject project;
   final String Function() renderLabel;
   String get label => renderLabel();
@@ -103,6 +108,9 @@ class ProjectEngine {
     if (!allowMissingSymbols) requireValidProject(project);
     if (prepareIndex && !readOnly) {
       _schematic = SchematicIndex(project);
+      for (final sheet in project.pages) {
+        if (sheet.locked) CaptionChanges.prepare(sheet);
+      }
       // The first edit should only measure changed records.
       projectFileSizeBound(project);
     }
@@ -163,6 +171,7 @@ class ProjectEngine {
       requireRevision(_project, operation.baseRevision);
       commands = expandComponentOperation(_project, operation);
     }
+    final propertyOnly = commands.every((c) => c is PropertyEdit);
     final local = switch (commands) {
       [UpdateSheet(:final sheet)] =>
         _project.sheetById(sheet.id)?.sameDrawingAndMetadata(sheet) == true,
@@ -175,13 +184,20 @@ class ProjectEngine {
     final candidate =
         draft.renumbered ??
         _preparedAddition(_project, commands) ??
-        draft.build(_project.revision + 1, local: local);
+        draft.build(
+          _project.revision + 1,
+          local: local,
+          propertyOnly: propertyOnly,
+        );
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
       return;
     }
     _checkRevisionLimit(1);
-    if (_project.pages.any((page) => page.locked)) {
+    if (propertyOnly) {
+      if (_project.pages.any((p) => p.locked))
+        CaptionChanges(_project, candidate, commands).checkLocked();
+    } else if (_project.pages.any((page) => page.locked)) {
       final pages = {for (final page in candidate.pages) page.id: page};
       final layouts = candidate.mountingLayouts.toSet();
       final lockedViews = <String, List<Sheet>>{};
@@ -212,10 +228,16 @@ class ProjectEngine {
                     layout.placements.any((p) => placementChanged(p, views)))
               layout.id,
       };
-      bool deviceTextChanged(Device device) {
+      late final oldTable = PropertyTable(before),
+          newTable = PropertyTable(after);
+      bool deviceTextChanged(Sheet page, Device device) {
         final id = device.componentId;
         final old = before.components[id], next = after.components[id];
         if (old == null || next == null) return true;
+        if ((_project.propertyBook.layoutFor(device) != null ||
+                candidate.propertyBook.layoutFor(device) != null) &&
+            oldTable.printed(page, device) != newTable.printed(page, device))
+          return true;
         if (device.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
           return old.terminal == null ||
               next.terminal == null ||
@@ -249,7 +271,7 @@ class ProjectEngine {
         if (!page.locked) continue;
         if (identical(page, pages[page.id]) &&
             !changedLayouts.contains(page.mountingView?.layoutId) &&
-            (local || !page.devices.any(deviceTextChanged)) &&
+            (local || !page.devices.any((d) => deviceTextChanged(page, d))) &&
             page.devices.every(
               (d) =>
                   d.labels.contactImage == null ||
@@ -263,9 +285,17 @@ class ProjectEngine {
         throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
       }
     }
-    final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
-    requireValidEdit(candidate, delta);
+    final delta =
+        local || propertyOnly && _schematic != null
+            ? SchematicDelta(_index(), _project, candidate)
+            : null;
+    requireValidEdit(
+      candidate,
+      delta,
+      propertySource: propertyOnly ? _project : null,
+    );
     if (!local &&
+        !propertyOnly &&
         (!_project.electricalLinks.isEmpty ||
             !candidate.electricalLinks.isEmpty)) {
       late final oldLinks = LinkIndex(_project);
@@ -289,7 +319,8 @@ class ProjectEngine {
     late final oldText = ContinuationText(ProjectResolver(_project));
     late final newText = ContinuationText(ProjectResolver(candidate));
     for (final page in _project.pages) {
-      if (page.locked &&
+      if (!propertyOnly &&
+          page.locked &&
           page.continuations.isNotEmpty &&
           !oldText.sameReferences(page, newText)) {
         throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
@@ -298,23 +329,25 @@ class ProjectEngine {
     requireProjectFileSize(candidate);
     SchematicConnections.validateCopies(candidate, commands);
     validateCandidate?.call(candidate);
-    checkSchematicChanges(
-      _project,
-      candidate,
-      commands,
-      draft.cornerCuts,
-      draft.wireSplits,
-      draft.renamedPorts,
-      draft.explicitWires,
-      draft.junction,
-      delta: delta,
-    );
+    if (!propertyOnly)
+      checkSchematicChanges(
+        _project,
+        candidate,
+        commands,
+        draft.cornerCuts,
+        draft.wireSplits,
+        draft.renamedPorts,
+        draft.explicitWires,
+        draft.junction,
+        delta: delta,
+      );
     // Nothing observable changes until every command and the final graph pass.
     _undo.add(
       _HistoryEntry(
         _project,
         renderLabel ?? _HistoryEntry.fixedLabel(label),
-        local,
+        local || propertyOnly,
+        propertyOnly,
       ),
     );
     if (_undo.length > historyLimit) _undo.removeAt(0);
@@ -324,6 +357,7 @@ class ProjectEngine {
     } else {
       delta.commit();
     }
+    ProjectResolver.reuseOccurrences(_project, candidate);
     _project = candidate;
   }
 
@@ -366,18 +400,29 @@ class ProjectEngine {
     var previous = _project;
     for (var index = source.length - 1; index >= boundary; index--) {
       final entry = source[index];
-      moved.add(_HistoryEntry(previous, entry.renderLabel, entry.local));
+      moved.add(
+        _HistoryEntry(
+          previous,
+          entry.renderLabel,
+          entry.local,
+          entry.propertyOnly,
+        ),
+      );
       previous = entry.project;
     }
     // A rejected jump must leave both stacks intact.
     source.removeRange(boundary, source.length);
     destination.addAll(moved);
+    if (moved.every((entry) => entry.propertyOnly)) {
+      requireValidEdit(candidate, null, propertySource: _project);
+    }
     final index = _schematic;
     if (index != null && moved.every((entry) => entry.local)) {
       SchematicDelta(index, _project, candidate).commit();
     } else {
       _schematic = null;
     }
+    ProjectResolver.reuseOccurrences(_project, candidate);
     _project = candidate;
     return true;
   }
@@ -420,6 +465,8 @@ class _Draft {
   String? _documentLanguage;
   String? _continuationFormat;
   DesignationProfile? _designationProfile;
+  late PropertyBook _book = _project.propertyBook;
+  bool _componentValuesChanged = false;
   FrameChoice? _defaultFrame;
   Map<String, String>? _documentFields;
   final List<Sheet> _pages;
@@ -436,11 +483,24 @@ class _Draft {
   final _pageIndex = <String, int>{};
   final _edited = <int, _SheetDraft>{};
 
-  EcadProject build(int revision, {required bool local}) {
+  EcadProject build(
+    int revision, {
+    required bool local,
+    bool propertyOnly = false,
+  }) {
     final pages = [
       for (final (index, sheet) in _pages.indexed)
         _edited[index]?.build() ?? sheet,
     ];
+    if (propertyOnly)
+      return EcadProject.sheetRevision(
+        _project,
+        revision,
+        pages: _edited.isEmpty ? null : pages,
+        propertyBook: _book,
+        components: _componentValuesChanged ? _components.toList() : null,
+        articles: _changedArticles?.toList(),
+      );
     if (local)
       return EcadProject.sheetRevision(_project, revision, pages: pages);
     return _project.copyWith(
@@ -454,6 +514,7 @@ class _Draft {
       documentLanguage: _documentLanguage,
       continuationFormat: _continuationFormat,
       designationProfile: _designationProfile,
+      propertyBook: _book,
       documentFields: _documentFields,
       description: _description,
       articles: _changedArticles?.toList(),
@@ -639,6 +700,90 @@ class _Draft {
         _remove(_articles, command.articleId);
       case AddComponent():
         _add(_components, command.component, command.component.id);
+      case SetPropertyBook():
+        final next = command.book;
+        // A unit-group change must not reinterpret a stored quantity.
+        final changed = {
+          for (final spec in _book.specs.values)
+            if (next.specs[spec.id] == null ||
+                !spec.compatible(next.specs[spec.id]!) ||
+                spec.precision != next.specs[spec.id]!.precision ||
+                spec.unit != next.specs[spec.id]!.unit ||
+                spec.local != next.specs[spec.id]!.local)
+              spec.id,
+        };
+        if (changed.isNotEmpty) {
+          final current = build(_project.revision, local: false);
+          void check(PropertyBag bag, PropertyScope scope) {
+            if (!next.validBag(bag, scope) ||
+                bag.values.keys.any(
+                  (id) =>
+                      changed.contains(id) &&
+                      !_book.specs[id]!.compatible(next.specs[id]!),
+                ))
+              throw usedProperty;
+          }
+
+          for (final a in current.articles) {
+            check(a.properties, PropertyScope.article);
+          }
+          for (final c in current.components) {
+            check(c.properties, PropertyScope.component);
+          }
+          for (final sheet in current.pages) {
+            for (final device in sheet.devices) {
+              check(device.properties, PropertyScope.occurrence);
+              if (!next.validLayout(device.captionOverride)) throw usedProperty;
+            }
+          }
+        }
+        _book = next;
+      case WriteProperty():
+        final target = command.target;
+        final spec = _book.specs[command.propertyId];
+        if (spec == null ||
+            !spec.allows(target.scope) ||
+            (target.scope == PropertyScope.occurrence) !=
+                (target.sheetId != null) ||
+            command.value != null && !spec.accepts(command.value!))
+          throw invalidProperty;
+        PropertyBag write(PropertyBag bag) => bag.set(spec.id, command.value);
+        final id = target.objectId;
+        switch (target.scope) {
+          case PropertyScope.component:
+            final item = _components.last(id) ?? (throw restrictedProperty);
+            _componentValuesChanged = true;
+            _replace(
+              _components,
+              item.copyWith(properties: write(item.properties)),
+              id,
+            );
+          case PropertyScope.article:
+            final item = _articles.last(id) ?? (throw restrictedProperty);
+            _replace(
+              _articles,
+              item.copyWith(properties: write(item.properties)),
+              id,
+            );
+          case PropertyScope.occurrence:
+            final devices = _sheet(target.sheetId!).devices;
+            final item = devices.last(id) ?? (throw restrictedProperty);
+            _replace(
+              devices,
+              item.copyWith(properties: write(item.properties)),
+              id,
+            );
+        }
+      case SetCaptionOverride():
+        if (!_book.validLayout(command.layout)) throw invalidCaption;
+        final devices = _sheet(command.sheetId).devices;
+        final item =
+            devices.last(command.deviceId) ?? (throw restrictedProperty);
+        _replace(
+          devices,
+          item.copyWith(captionOverride: command.layout),
+          item.id,
+        );
       case SetDesignationProfile():
         _designationProfile = command.profile;
       case RenumberDevices():

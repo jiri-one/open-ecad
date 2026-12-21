@@ -387,6 +387,21 @@ class _PageRenderer {
       buffer.write(_continuationSvg(marker, layout.markerLabels[marker.id]!));
     }
     for (final device in sheet.devices) {
+      if (resolver.project.propertyBook.layoutFor(device) != null) {
+        final paper = sheet.paperSizeMm;
+        for (final line in layout.printableLines(device.id)) {
+          final r = line.bounds;
+          if (offset.x + r.left * scale < 0 ||
+              offset.y + r.top * scale < 0 ||
+              offset.x + r.right * scale > paper.width ||
+              offset.y + r.bottom * scale > paper.height) {
+            throw EcadException(
+              Msg.captionOutsidePaper(device.id, fullPageDesignation(sheet)),
+              code: 'caption_outside_paper',
+            );
+          }
+        }
+      }
       buffer.write(_deviceSvg(resolver, device, layout));
     }
     for (final corner in sheet.corners) {
@@ -449,7 +464,10 @@ class _PageRenderer {
           mirrored: device.mirrored,
         );
         final texts =
-            layout.terminals[device.id]!
+            [
+                  ...layout.terminals[device.id]!,
+                  ...layout.printableLines(device.id),
+                ]
                 .map(
                   (label) =>
                       '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="${_n(label.size)}"${label.bold ? ' font-weight="600"' : ''}>${_xml(label.text)}</text>',
@@ -489,7 +507,7 @@ class _PageRenderer {
         );
       }
     }
-    for (final line in layout.captionLines[device.id]!) {
+    for (final line in layout.printableLines(device.id)) {
       buffer.writeln(
         '<text x="${_n(line.bounds.left)}" y="${_n(line.baseline)}" font-size="${_n(line.size)}"${line.bold ? ' font-weight="600"' : ' fill="$_muted"'}>${_xml(line.text)}</text>',
       );

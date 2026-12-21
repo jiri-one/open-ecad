@@ -87,6 +87,8 @@ class SchematicFragment extends SchematicSelection {
   String encode() {
     final payload = {
       'instance': instanceId,
+      if (!data.propertyBook.isEmpty)
+        'propertyBook': data.propertyBook.toJson(),
       'fragment': sheet.id,
       'sourceSheet': sourceSheetId,
       if (cut) 'cut': true,
@@ -153,6 +155,7 @@ class SchematicFragment extends SchematicSelection {
       Msg.schemaClipboard,
       allowed: const {
         'instance',
+        'propertyBook',
         'fragment',
         'sourceSheet',
         'cut',
@@ -186,6 +189,10 @@ class SchematicFragment extends SchematicSelection {
     }
     final data = EcadProject(
       id: newId('clipboard'),
+      propertyBook:
+          map.containsKey('propertyBook')
+              ? PropertyBook.fromJson(map['propertyBook'])
+              : const PropertyBook.empty(),
       name: l10n.clipboard,
       articles:
           jsonList(
@@ -345,8 +352,14 @@ class SchematicFragment extends SchematicSelection {
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
+    Map<String, String> propertyMapping = const {},
   }) {
-    final copy = prepareBlock(project, target, sameDocument: sameDocument);
+    final copy = prepareBlock(
+      project,
+      target,
+      sameDocument: sameDocument,
+      propertyMapping: propertyMapping,
+    );
     return ClipboardPlacement._(
       copy.preview,
       anchor,
@@ -364,6 +377,7 @@ class SchematicFragment extends SchematicSelection {
     required String instanceId,
     required int generation,
     bool move = false,
+    Map<String, String> propertyMapping = const {},
   }) {
     final local = belongsTo(sessionId, instanceId, generation);
     return _prepare(
@@ -372,6 +386,7 @@ class SchematicFragment extends SchematicSelection {
       target,
       sameDocument: local && !cut,
       move: local && move,
+      propertyMapping: propertyMapping,
     );
   }
 }
@@ -500,6 +515,7 @@ ClipboardPlacement _prepare(
   required bool sameDocument,
   bool move = false,
   bool independentLinks = false,
+  Map<String, String> propertyMapping = const {},
 }) {
   final copy =
       move
@@ -509,6 +525,7 @@ ClipboardPlacement _prepare(
             target,
             sameDocument: sameDocument,
             independentLinks: independentLinks,
+            propertyMapping: propertyMapping,
           );
   return ClipboardPlacement._(
     copy.preview,

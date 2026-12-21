@@ -10,6 +10,7 @@ import 'device_numbering.dart';
 import 'component_operations.dart';
 import 'unplaced_functions.dart';
 import 'property_search.dart';
+import 'custom_properties.dart';
 import 'sheet_document_files.dart';
 import 'single_line.dart';
 import 'occurrence_dialog.dart';
@@ -166,6 +167,17 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   onPressed: () => showPropertySearch(context, app),
                   icon: const Icon(Icons.search, size: 16),
                   label: Text(l10n.findProperties),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: OutlinedButton.icon(
+                  onPressed:
+                      app.readOnly || app.showingProposal
+                          ? null
+                          : () => showCustomProperties(context, app),
+                  icon: const Icon(Icons.tune, size: 16),
+                  label: Text(l10n.customProperties),
                 ),
               ),
               Padding(
@@ -974,6 +986,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
       final amount = optionalText(packSize.text);
       final article = Article(
         id: widget.article?.id ?? newId('article'),
+        properties: widget.article?.properties ?? const PropertyBag.empty(),
         name: value(_Field.articleName),
         unit: unit,
         manufacturer: optionalText(value(_Field.manufacturerLabel)),
@@ -1268,6 +1281,10 @@ class _ComponentDialogState extends State<_ComponentDialog> {
               : null;
       final component = Component(
         id: widget.component?.id ?? newId('component'),
+        properties:
+            current?.properties ??
+            widget.component?.properties ??
+            const PropertyBag.empty(),
         kind: kind,
         designationClass:
             kind == ComponentKind.physical ? designationClass : null,

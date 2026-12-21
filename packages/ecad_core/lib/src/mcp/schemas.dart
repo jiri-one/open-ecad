@@ -679,6 +679,36 @@ final tools = {
       ),
     ),
     Tool(
+      'list_properties',
+      'Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.',
+      required: {'componentId': _lookupId},
+      optional: {'sheetId': _lookupId, 'deviceId': _lookupId},
+      item: _object(
+        {
+          'propertyId': _id,
+          'key': _string,
+          'name': _string,
+          'scope': _string,
+          'type': _string,
+          'proposable': _bool,
+        },
+        {
+          'source': _string,
+          'sourceId': _id,
+          'group': _string,
+          'precision': _integer,
+          'unit': _string,
+          'value': {
+            'oneOf': [
+              _string,
+              _bool,
+              {'type': 'integer'},
+            ],
+          },
+        },
+      ),
+    ),
+    Tool(
       'list_components',
       'Find components by full designation, strip and terminal number, article or BOM row. Set cable to true to list cables with their type, core count and ends. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.',
       optional: {

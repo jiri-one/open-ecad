@@ -258,6 +258,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Kam vede vodič? | Nástroj `list_physical_connections` s parametrem `wireId` vypíše celou trasu na listu po jednotlivých vodičích. Řádky se stejným `firstWireId` patří k sobě. Pořadí udává `stepIndex` od nuly. Při rozvětvení vrátí `list_connection_targets` první vývody a pokračovací značky na obou stranách vybraného vodiče. |
 | Odkud pochází vlastnost vedení? | Ve výstupu `get_sheet`, `list_net_wires` a `list_physical_connections` najdete u každého údaje v `propertySources` zdrojový list, vodič a hodnotu. Při nevyřešeném rozporu výpis uvede dva zdroje a výslednou hodnotu vynechá. Nástroj `get_sheet` vrátí i místní nastavení. |
 | Jaká čísla dostanou vodiče v této řadě? | `preview_wire_numbering` vrátí jeden řádek na fyzický spoj. Volitelně zadejte `start`, `step`, `prefix`, `digits`, `fixed` a `reserved`. Filtr `sheetId` a stránkování se použijí až po očíslování. |
+| Jak přečtu vlastní vlastnost? | Nástroji `list_properties` předejte `componentId`. Pro výskyt přidejte `sheetId` a `deviceId`. Vrátí pouze sdílené definice a u vyplněných hodnot uvede zdroj. |
 | Co by změnilo přečíslování? | `preview_device_numbering` vrátí původní a navržená úplná označení bez zápisu. Volitelně zadejte `sheetId`, `componentIds`, `start` a `step`. Volba `convertProfile: true` použije výjimky pro třídy a `aboveMaximum` přepíše volbu číslování z projektu. Kus s hlavním výskytem jen jako odkaz vyberte výslovně podle ID. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` pro celou síť nebo `fromMarkerId` pro protějšky konkrétní značky. |
@@ -581,6 +582,19 @@ pro výřez. Každou svorku zapojte na jediném místě. Svorky přidávejte v c
 poli nebo v nové funkci. Kopírováním vznikne nový kus. Pro sdílení původního
 kusu vložte další výskyt.
 
+Ve stromu listů nebo kusů otevřete **Přejmenovat větev**. Změna `+A+R1`
+platí i pro `+A+R1+S` ve všech funkcích. Označení `+A+R10` zůstane stejné.
+Volbou **Přesunout větev** zadejte nového rodiče po úrovních a před uložením
+porovnejte stará a nová označení. Existující cílová větev, shoda tištěných
+označení nebo změna označení na zamčeném listu zablokují celou operaci.
+
+Ve vlastnostech listu můžete přidat obdélníkovou oblast struktury. Uložení
+listu ponechá označení kusů. Volba **Jednorázově převzít navržené cesty…**
+použije polohu hlavní zapojovací značky. Pro každý aspekt má přednost ručně
+připnutá cesta, potom nejvnitřnější oblast s vyplněnou cestou a nakonec list.
+Při překryvu rozdílných cest vyberte zdroj v náhledu. Potvrzením uložíte list
+i změny kusů v jednom kroku. Pozdější přesun značky označení nezmění.
+
 Na kartě **Přístroje** zvolte **Přečíslovat přístroje**. Náhled řadí kusy
 podle listu, sloupce rámečku a polohy hlavní funkce. První číslo a krok platí
 pro každou řadu písmen v každé struktuře zvlášť. Zrušením výběru u přístroje
@@ -618,6 +632,33 @@ chrání celý kus. Volbu **Použít změny** vrátíte jediným krokem Zpět.
 Při úpravě kusu zvolte u rozměru **Zrušit výjimku**. Rozměr se opět řídí
 artiklem. Výjimky u ostatních rozměrů zůstanou zachované. Plátno, SVG a PDF
 používají stejné řádky popisu i jejich polohy včetně ručního umístění.
+
+### Vlastní vlastnosti
+
+Otevřete **Přístroje → Vlastní vlastnosti → Definice**. Zvolte třídu
+objektu a typ hodnoty. U délky, napětí, proudu a výkonu vyberte jednotku
+a nula až tři desetinná místa. Převody musí být přesné. V části **Hodnoty**
+vyberte vlastnost a objekt. Vlastnost kusu může převzít hodnotu z artiklu
+a povolit výjimku na výskytu. Uložením připnete i hodnotu shodnou s výchozí.
+**Zrušit výjimku** obnoví dědění. Prázdný text i nula jsou uložené hodnoty.
+
+**Importovat hodnoty** přijímá pole JSON. Každý řádek má `propertyId` z detailu
+definice, `objectId`, `scope` (`component`, `article` nebo `occurrence`) a `value`.
+Pro výskyt přidejte `sheetId`. Veličinu zadejte jako řetězec, například
+`"230 V"`. Hodnota `null` zruší výjimku. Před potvrzením zkontrolujte náhled.
+Při kopii mezi projekty můžete kolidující definici přiřadit ke slučitelné
+vlastnosti nebo ji uložit zvlášť.
+
+Nové definice jsou pro MCP soukromé. V definici můžete povolit čtení
+a u vlastnosti kusu také návrhy změn. Operace `set_property` a `reset_property`
+posílejte v samostatném návrhu s `componentId` a `propertyId`. Zápis hodnoty
+vyžaduje také `value`. Každý návrh čeká na potvrzení v editoru.
+
+Ve **Schématech popisů** nastavte výchozí popis typu značky nebo vyberte
+konkrétní výskyt pro místní výjimku. Souřadnice se vztahují ke značce
+a sledují její otočení a zrcadlení. Před změnou schématu zkontrolujte seznam
+dotčených výskytů. Když text přesahuje papír, upravte zalomení, měřítko
+nebo polohu. SVG a PDF takový přesah před exportem ohlásí.
 
 ## Jednopólová a vícepólová schémata
 

@@ -1336,6 +1336,17 @@ abstract final class Msg {
   );
   static const invalidStructureArea = CoreText._('invalidStructureArea');
   static const structureAreaConflict = CoreText._('structureAreaConflict');
+  static const propertyInvalid = CoreText._('propertyInvalid');
+  static const propertyConflict = CoreText._('propertyConflict');
+  static const propertyReferenced = CoreText._('propertyReferenced');
+  static CoreText propertyMapping(String key) =>
+      CoreText._('propertyMapping', {'key': key});
+  static const propertyRestricted = CoreText._('propertyRestricted');
+  static const propertyTrue = CoreText._('propertyTrue');
+  static const propertyFalse = CoreText._('propertyFalse');
+  static const invalidCaptionScheme = CoreText._('invalidCaptionScheme');
+  static CoreText captionOutsidePaper(String device, String sheet) =>
+      CoreText._('captionOutsidePaper', {'device': device, 'sheet': sheet});
 }
 
 const _messages = {
@@ -2279,6 +2290,21 @@ const _messages = {
         "Zadejte platný obdélník se dvěma protilehlými rohy a platnými cestami. List může mít nejvýše 128 oblastí.",
     'structureAreaConflict':
         "Několik oblastí navrhuje různé cesty. Vyberte zdroj pro každý rozpor.",
+    'propertyInvalid':
+        "Zkontrolujte typ, jednotku, přesnost a hodnotu vlastnosti.",
+    'propertyConflict':
+        "Každá vlastnost potřebuje jedinečné ID a klíč. Typ značky může mít jen jedno výchozí schéma popisů.",
+    'propertyReferenced':
+        "Hodnota nebo popis stále používá definici. Před smazáním nebo změnou typu zrušte vazby.",
+    'propertyMapping':
+        "Přiřaďte kolidující vlastnost {key} ke slučitelné definici nebo ji importujte pod novým klíčem.",
+    'propertyRestricted': "Vlastnost nebo cíl není pro tuto operaci dostupný.",
+    'propertyTrue': "Ano",
+    'propertyFalse': "Ne",
+    'invalidCaptionScheme':
+        "Zkontrolujte pole popisu, posun, měřítko, vrstvu a šířku zalomení.",
+    'captionOutsidePaper':
+        "Popis výskytu {device} na listu {sheet} přesahuje okraj papíru. Před tiskem upravte zalomení, velikost nebo polohu.",
   },
   'en': {
     'mcpUnavailable':
@@ -3223,6 +3249,21 @@ const _messages = {
         "Enter a valid rectangle with two opposite corners and valid paths. A sheet can have up to 128 areas.",
     'structureAreaConflict':
         "Several areas propose different paths. Choose a source for each conflict.",
+    'propertyInvalid': "Check the property type, unit, precision and value.",
+    'propertyConflict':
+        "Each property needs a unique ID and key. Each symbol type can have only one default caption scheme.",
+    'propertyReferenced':
+        "A value or caption still uses the definition. Clear the references before deleting it or changing its type.",
+    'propertyMapping':
+        "Map the conflicting property {key} to a compatible definition or import it under a new key.",
+    'propertyRestricted':
+        "This property or target is not available for this operation.",
+    'propertyTrue': "Yes",
+    'propertyFalse': "No",
+    'invalidCaptionScheme':
+        "Check the caption fields, offsets, scale, layer and wrapping width.",
+    'captionOutsidePaper':
+        "The caption for {device} on sheet {sheet} extends beyond the paper. Adjust its wrapping, size or position before printing.",
   },
 };
 const _symbols = {

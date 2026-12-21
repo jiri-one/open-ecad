@@ -1821,5 +1821,31 @@
   "functionTransferInvalid": "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",
   "functionTransferConnected": "Disconnect the source and destination terminals before transferring the function.",
   "invalidStructureArea": "Enter a valid rectangle with two opposite corners and valid paths. A sheet can have up to 128 areas.",
-  "structureAreaConflict": "Several areas propose different paths. Choose a source for each conflict."
+  "structureAreaConflict": "Several areas propose different paths. Choose a source for each conflict.",
+  "propertyInvalid": "Check the property type, unit, precision and value.",
+  "propertyConflict": "Each property needs a unique ID and key. Each symbol type can have only one default caption scheme.",
+  "propertyReferenced": "A value or caption still uses the definition. Clear the references before deleting it or changing its type.",
+  "propertyMapping": "Map the conflicting property {key} to a compatible definition or import it under a new key.",
+  "@propertyMapping": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "propertyRestricted": "This property or target is not available for this operation.",
+  "propertyTrue": "Yes",
+  "propertyFalse": "No",
+  "invalidCaptionScheme": "Check the caption fields, offsets, scale, layer and wrapping width.",
+  "captionOutsidePaper": "The caption for {device} on sheet {sheet} extends beyond the paper. Adjust its wrapping, size or position before printing.",
+  "@captionOutsidePaper": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "sheet": {
+        "type": "String"
+      }
+    }
+  }
 }

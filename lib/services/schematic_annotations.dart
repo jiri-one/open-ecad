@@ -164,7 +164,27 @@ class SchematicLayout {
     final layouts = _cache[resolver.project] ??= {};
     final cached = layouts[sheet.id];
     if (cached != null && cached._fonts == ExportFonts.loaded) return cached;
+    CaptionChanges.prepare(sheet);
     return layouts[sheet.id] = SchematicLayout._(resolver, sheet);
+  }
+
+  static void reuseForProperties(
+    EcadProject before,
+    EcadProject after,
+    List<EcadCommand> commands,
+  ) {
+    final cached = _cache[before];
+    if (cached == null || identical(before, after)) return;
+    final changes = CaptionChanges(before, after, commands);
+    final layouts = _cache[after] ??= {};
+    for (final (i, page) in before.pages.indexed) {
+      final prior = cached[page.id];
+      if (prior != null &&
+          identical(page, after.pages[i]) &&
+          changes.onUnchangedSheet(page).isEmpty) {
+        layouts[page.id] = prior;
+      }
+    }
   }
 
   final _fonts = ExportFonts.loaded;
@@ -174,6 +194,14 @@ class SchematicLayout {
   final captions = <String, Rect>{};
   final captionAreas = <String, Rect>{};
   final captionLines = <String, List<SchematicTextLine>>{};
+  final _screenOnly = <String, Set<int>>{};
+  Iterable<SchematicTextLine> printableLines(String id) sync* {
+    final lines = captionLines[id] ?? const <SchematicTextLine>[];
+    for (final (i, line) in lines.indexed) {
+      if (_screenOnly[id]?.contains(i) != true) yield line;
+    }
+  }
+
   final references = <String, List<DeviceCrossReference>>{};
   final contactImages = <String, ContactImageLayout>{};
   final markerLabels = <String, ContinuationCrossReference>{};
@@ -234,6 +262,7 @@ class SchematicLayout {
   }) {
     final language = resolver.project.documentLanguage;
     final devices = {for (final d in sheet.devices) d.id: d};
+
     final markers = {for (final m in sheet.continuations) m.id: m};
     final corners = {for (final c in sheet.corners) c.id: c};
     final occupied = SpatialIndex<Rect>(cellSize: 40);
@@ -270,6 +299,7 @@ class SchematicLayout {
             ? schematicContent(resolver.project, preview?.sheet ?? sheet)
             : Rect.largest;
     final measure = _CaptionMetrics();
+    final properties = PropertyTable(resolver);
     void placeCaption(Device d) {
       final body = bodies[d.id]!.single;
       final labels = ports[d.id] ?? const <PortAnnotation>[];
@@ -277,7 +307,33 @@ class SchematicLayout {
       final terminal = d.symbol is TerminalSymbolSpec;
       final x = captionX(body, labels);
       final lines = <SchematicTextLine>[];
-      if (!terminal) {
+      final layout = properties.book.layoutFor(d);
+      var fixed = false;
+      if (layout != null) {
+        var y = d.position.y - 5;
+        for (final row in properties.captions(sheet, d)) {
+          final e = row.entry;
+          final point =
+              e.anchor == null ? null : d.transform.toWorld(e.anchor!);
+          if (point != null) {
+            fixed = true;
+            y = point.y;
+          }
+          final screenOnly = sheet.drawingLayer(e.layerId)?.printable == false;
+          for (final text in _wrapProperty(row.text, e.wrap)) {
+            final line = measure.line(
+              text,
+              point?.x ?? x,
+              y,
+              bold: e.bold,
+              scale: e.scale,
+            );
+            if (screenOnly) (_screenOnly[d.id] ??= {}).add(lines.length);
+            lines.add(line);
+            y += math.max(line.bounds.height + 2, line.size + 4);
+          }
+        }
+      } else if (!terminal) {
         final details =
             component == null
                 ? [
@@ -306,37 +362,47 @@ class SchematicLayout {
         }
       }
       final refs = _references(resolver, d, x, lines.lastOrNull?.bounds.bottom);
-      if (terminal && refs.isEmpty) return;
+      if (lines.isEmpty) {
+        captionLines[d.id] = const [];
+        if (refs.isEmpty) {
+          references[d.id] = [];
+          return;
+        }
+      }
       final caption =
-          terminal
+          lines.isEmpty
               ? Rect.zero
               : lines
                   .map((l) => l.bounds)
                   .reduce((a, b) => a.expandToInclude(b));
       final area = refs.fold<Rect>(
-        terminal ? refs.first.bounds : caption,
+        lines.isEmpty ? refs.first.bounds : caption,
         (rect, reference) => rect.expandToInclude(reference.bounds),
       );
       final left = labels.fold(
         body.left - 16,
         (x, l) => math.min(x, l.bounds.left - 12),
       );
-      final anchor = d.labels.caption;
+      final anchor = terminal ? null : d.labels.caption;
       final offset =
-          anchor == null || terminal
+          fixed && anchor == null
+              ? Offset.zero
+              : anchor == null || lines.isEmpty
               ? _placeText(
                 occupied,
                 paper,
                 area,
                 area.translate(left - area.right, 0),
-                keepInside: refs.isNotEmpty,
+                keepInside: refs.isNotEmpty || layout != null,
               )
               : _center(d.transform, anchor) - caption.center;
-      if (anchor != null && !terminal) {
+      if (fixed || anchor != null && lines.isNotEmpty) {
         occupied.insert(area.shift(offset), area.shift(offset));
       }
-      if (!terminal) {
-        captions[d.id] = caption.shift(offset);
+      if (lines.isNotEmpty) {
+        if (!terminal) {
+          captions[d.id] = caption.shift(offset);
+        }
         captionLines[d.id] = [
           for (final line in lines)
             (
@@ -405,7 +471,12 @@ class SchematicLayout {
             manual: _center(d.transform, d.labels.number!),
           );
         }
-      } else if (d.labels.caption != null) {
+      } else if (d.labels.caption != null ||
+          properties.book
+                  .layoutFor(d)
+                  ?.entries
+                  .any((e) => e.visible && e.anchor != null) ==
+              true) {
         placeCaption(d);
       }
       if (d.labels.pins.values.any((p) => p.anchor != null)) {
@@ -465,7 +536,7 @@ class SchematicLayout {
       markerLabels[placement.marker.id] = placement.place(occupied, paper);
     }
     for (final d in devices.values) {
-      if (!captions.containsKey(d.id)) placeCaption(d);
+      if (!captionLines.containsKey(d.id)) placeCaption(d);
     }
     // Terminal numbers fit beside the actual pins inside the grid pitch.
     for (final d in devices.values.where(
@@ -581,17 +652,31 @@ SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
   return sheet == null ? null : SchematicLayout(resolver, sheet);
 }
 
+Iterable<String> _wrapProperty(String text, int width) sync* {
+  for (final line in text.split(RegExp(r'\r\n?|\n'))) {
+    if (width == 0 || line.length <= width) {
+      yield line;
+    } else {
+      final chars = line.characters.toList();
+      for (var i = 0; i < chars.length; i += width) {
+        yield chars.getRange(i, math.min(i + width, chars.length)).join();
+      }
+    }
+  }
+}
+
 class _CaptionMetrics {
-  final _sizes = <(String, bool), ({Size size, double ascent})>{};
+  final _sizes = <(String, bool, double), ({Size size, double ascent})>{};
 
   SchematicTextLine line(
     String text,
     double x,
     double baseline, {
     bool bold = false,
+    double scale = 1,
   }) {
-    final size = bold ? 12.0 : 9.0;
-    final metrics = _sizes.putIfAbsent((text, bold), () {
+    final size = (bold ? 12.0 : 9.0) * scale;
+    final metrics = _sizes.putIfAbsent((text, bold, size), () {
       final painter = reportTextPainter(text, size, bold: bold);
       final result = (
         size: painter.size,
@@ -813,7 +898,10 @@ List<DeviceCrossReference> _references(
           ).labelLayout()
           : null;
   final x = terminal?.designationOrigin.x ?? captionLeft;
-  var y = terminal == null ? captionBottom! + 3 : terminal.numberOrigin.y + 14;
+  var y =
+      terminal == null
+          ? (captionBottom ?? device.position.y) + 3
+          : terminal.numberOrigin.y + 14;
   final language = resolver.project.documentLanguage;
   final result = <DeviceCrossReference>[];
   for (final target in targets) {

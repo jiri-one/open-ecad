@@ -26,6 +26,8 @@ export 'src/demo.dart';
 export 'src/device_numbering.dart';
 export 'src/structure_suggestions.dart';
 export 'src/device_properties.dart';
+export 'src/property_table.dart';
+export 'src/property_transfer.dart';
 export 'src/wire_numbering.dart';
 export 'src/wire_properties.dart';
 export 'src/drawing_frames.dart';
@@ -53,7 +55,8 @@ export 'src/symbol_replacement.dart'
 export 'src/sheet_templates.dart';
 export 'src/sheet_organizer.dart';
 export 'src/single_line.dart';
-export 'src/validation.dart' hide historyRevision, requireValidEdit;
+export 'src/validation.dart'
+    hide diagnosticSnapshot, historyRevision, requireValidEdit;
 
 export 'src/bom.dart';
 export 'src/resolver.dart' hide boundTerminals;

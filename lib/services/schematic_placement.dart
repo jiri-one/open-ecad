@@ -396,6 +396,10 @@ void checkSchematicPlacement(
   EcadProject after, [
   List<EcadCommand> commands = const [],
 ]) {
+  if (commands.isNotEmpty && commands.every((c) => c is PropertyEdit)) {
+    SchematicLayout.reuseForProperties(before, after, commands);
+    return;
+  }
   final insertions = <String, (WireEndpoint, WireEndpoint)>{};
   for (final move in commands.whereType<MoveIntoWire>()) {
     final target = move.target;

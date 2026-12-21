@@ -1,0 +1,365 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:convert';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
+import 'package:open_ecad/services/schematic_clipboard.dart';
+import 'package:open_ecad/services/schematic_placement.dart';
+import 'package:open_ecad/widgets/inventory.dart';
+
+EcadProject _project(
+  List<CaptionEntry> entries, {
+  String value = 'Úroveň <&> 789',
+}) {
+  final demo = DemoProject.create();
+  return demo.copyWith(
+    propertyBook: PropertyBook(
+      specs: [
+        PropertySpec(
+          id: 'text',
+          key: 'extra',
+          name: 'Extra',
+          scope: PropertyScope.component,
+          type: CustomType.text,
+          defaultValue: value,
+        ),
+      ],
+      schemes: [
+        CaptionScheme(
+          id: 'scheme',
+          name: 'Coils',
+          kind: DeviceKind.coil,
+          layout: CaptionLayout(entries),
+        ),
+      ],
+    ),
+    pages: [
+      demo.pages.first.copyWith(
+        drawingLayers: const [
+          DrawingLayer(id: 'guide', name: 'Guide', printable: false),
+        ],
+        devices: [
+          demo.pages.first.devices.single.copyWith(
+            rotation: 90,
+            mirrored: true,
+          ),
+        ],
+        wires: const [],
+      ),
+      ...demo.pages.skip(1),
+    ],
+  );
+}
+
+SchematicLayout _layout(EcadProject project, int index) =>
+    SchematicLayout(ProjectResolver(project), project.pages[index]);
+
+Future<void> _tap(WidgetTester tester, String label) async {
+  final target = find.text(label).last;
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _input(WidgetTester tester, String label, String value) =>
+    tester.enterText(
+      find
+          .byWidgetPredicate(
+            (w) => w is TextField && w.decoration?.labelText == label,
+          )
+          .last,
+      value,
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'wrapped fields retain their text, local anchor and printable layers',
+    () async {
+      await ExportFonts.load();
+      const anchor = Vec2(55, 60);
+      final project = _project([
+        CaptionEntry(
+          'text',
+          prefix: 'AB',
+          suffix: 'XY',
+          anchor: anchor,
+          wrap: 8,
+          scale: 1.5,
+        ),
+        CaptionEntry('@designation', prefix: 'Screen-only', layerId: 'guide'),
+        CaptionEntry('@description', prefix: 'Hidden', visible: false),
+      ]);
+      final p = EcadProject.fromJson(jsonDecode(jsonEncode(project)));
+      final page = p.pages.first;
+      final layout = _layout(p, 0);
+      final position = page.devices.single.transform.toWorld(anchor);
+      final lines = layout.printableLines('dev_coil').toList();
+      expect(lines.map((line) => line.text).join(), 'ABÚroveň <&> 789XY');
+      expect(lines.length, 3);
+      expect(lines.first.bounds.left, position.x);
+      expect(lines.first.baseline, position.y);
+      expect(lines.first.size, 13.5);
+      expect(
+        layout.captionLines['dev_coil']!.last.text,
+        startsWith('Screen-only'),
+      );
+      final export = ProjectExportService();
+      final svg = export.svg(p, sheetId: page.id);
+      expect(svg, contains('&lt;&amp;&gt;'));
+      expect(svg, contains('XY'));
+      expect(svg, isNot(contains('Screen-only')));
+      expect(svg, isNot(contains('Hidden')));
+      expect(await export.pdf(p, sheetId: page.id), isNotEmpty);
+    },
+  );
+
+  test(
+    'overlong values cannot disappear past the paper edge in SVG or PDF',
+    () async {
+      await ExportFonts.load();
+      final p = _project([CaptionEntry('text', wrap: 0)], value: 'X' * 4096);
+      final export = ProjectExportService();
+      final failure = throwsA(
+        isA<EcadException>().having(
+          (e) => e.code,
+          'code',
+          'caption_outside_paper',
+        ),
+      );
+      expect(() => export.svg(p, sheetId: p.pages.first.id), failure);
+      await expectLater(export.pdf(p, sheetId: p.pages.first.id), failure);
+    },
+  );
+
+  test(
+    'hidden fields keep references, only dependent layouts are recalculated',
+    () {
+      final p = _project([CaptionEntry('text')]);
+      final engine = ProjectEngine(p);
+      void edit(PropertyEdit change) {
+        final before = engine.project;
+        engine.execute(
+          [change],
+          expectedRevision: before.revision,
+          validateCandidate:
+              (next) => checkSchematicPlacement(before, next, [change]),
+        );
+      }
+
+      edit(
+        SetCaptionOverride('sheet_contact', 'dev_reference', CaptionLayout([])),
+      );
+      final old = engine.project;
+      final visible = _layout(old, 0), hidden = _layout(old, 1);
+      expect(hidden.captionLines['dev_reference'], isEmpty);
+      expect(hidden.references['dev_reference'], isNotEmpty);
+      edit(
+        const WriteProperty(
+          'text',
+          PropertyTarget(PropertyScope.component, 'component_relay'),
+          'updated',
+        ),
+      );
+      final next = engine.project;
+      expect(_layout(next, 0), isNot(same(visible)));
+      expect(_layout(next, 0).captionLines['dev_coil']!.first.text, 'updated');
+      expect(_layout(next, 1), same(hidden));
+      edit(const SetCaptionOverride('sheet_contact', 'dev_reference', null));
+      expect(
+        _layout(engine.project, 1).captionLines['dev_reference']!.first.text,
+        'updated',
+      );
+    },
+  );
+
+  test(
+    'a foreign clipboard keeps fields without replacing another project default',
+    () {
+      final origin = _project([CaptionEntry('text', prefix: 'source')]);
+      final target = _project([CaptionEntry('text', prefix: 'target')]);
+      final fragment = SchematicFragment.capture(
+        project: origin,
+        sheet: origin.pages.first,
+        selectedIds: {'dev_coil'},
+        sessionId: 'original',
+        instanceId: 'instance',
+        generation: 1,
+      );
+      final copy = fragment.prepare(
+        project: target,
+        target: target.pages.first,
+        sessionId: 'other',
+        instanceId: 'instance',
+        generation: 1,
+      );
+      expect(copy.preview.propertyBook.specs.keys, ['text']);
+      expect(
+        copy
+            .preview
+            .pages
+            .single
+            .devices
+            .single
+            .captionOverride!
+            .entries
+            .single
+            .prefix,
+        'source',
+      );
+      expect(copy.dependencies.whereType<SetPropertyBook>(), isEmpty);
+      expect(
+        target.propertyBook.schemes.values.single.layout.entries.single.prefix,
+        'target',
+      );
+    },
+  );
+
+  test(
+    'a shared field refreshes both linked captions and retains 500 other sheet layouts',
+    () {
+      final demo = _project([CaptionEntry('text')]);
+      final parts = [
+        for (var i = 0; i < 500; i++)
+          createBuiltinComponent(
+            componentId: 'part_$i',
+            deviceId: 'ref_$i',
+            kind: DeviceKind.coil,
+            designation: '-A$i',
+            position: const Vec2(200, 280),
+          ),
+      ];
+      final p = demo.copyWith(
+        pages: [
+          ...demo.pages,
+          for (final (i, part) in parts.indexed)
+            Sheet(
+              id: 'extra_$i',
+              number: 'S$i',
+              name: 'Sheet',
+              devices: [part.device],
+            ),
+        ],
+        components: [...demo.components, ...parts.map((p) => p.component)],
+      );
+      final engine = ProjectEngine(p);
+      final resolver = ProjectResolver(p);
+      final layouts = [
+        for (final sheet in p.pages) SchematicLayout(resolver, sheet),
+      ];
+      const commands = [
+        WriteProperty(
+          'text',
+          PropertyTarget(PropertyScope.component, 'component_relay'),
+          'updated',
+        ),
+      ];
+      engine.execute(
+        commands,
+        expectedRevision: p.revision,
+        validateCandidate: (next) => checkSchematicPlacement(p, next, commands),
+      );
+      final next = ProjectResolver(engine.project);
+      for (final (i, page) in engine.project.pages.indexed.skip(
+        demo.pages.length,
+      )) {
+        expect(SchematicLayout(next, page), same(layouts[i]));
+      }
+      expect(
+        _layout(engine.project, 0).captionLines['dev_coil']!.single.text,
+        'updated',
+      );
+      expect(
+        _layout(engine.project, 1).captionLines['dev_reference']!.single.text,
+        'updated',
+      );
+    },
+  );
+
+  for (final language in ['cs', 'en']) {
+    testWidgets('definitions, pinned values and scheme preview in $language', (
+      tester,
+    ) async {
+      final old = Languages.current;
+      Languages.current = language;
+      addTearDown(() => Languages.current = old);
+      await tester.binding.setSurfaceSize(const Size(1120, 960));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final app = EditorController(
+        initialProject: DemoProject.create(language: language),
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: InventoryPanel(app: app))),
+      );
+      await _tap(tester, l10n.customProperties);
+      await _tap(tester, l10n.propertyNew);
+      await _input(tester, l10n.propertyTechnicalKey, 'user.label');
+      await _input(tester, l10n.propertyDisplayName, 'Serial');
+      await _tap(tester, l10n.save);
+      final property = app.project.propertyBook.specs.values.single;
+      expect(property.access, PropertyAccess.private);
+      await _tap(tester, l10n.propertyValues);
+      await tester.tap(find.textContaining('component_relay').last);
+      await tester.pumpAndSettle();
+      await _input(tester, l10n.propertyValue, 'draft');
+      await _tap(tester, l10n.save);
+      expect(
+        app.project.components.first.properties.values[property.id],
+        'draft',
+      );
+      await tester.tap(find.byTooltip(l10n.propertyReset));
+      await tester.pumpAndSettle();
+      expect(app.project.components.first.properties.values, isEmpty);
+      await _tap(tester, l10n.propertyDefinitions);
+      await _tap(tester, l10n.propertyImport);
+      await tester.enterText(
+        find.byType(TextField).last,
+        jsonEncode([
+          {
+            'scope': 'component',
+            'objectId': 'component_relay',
+            'propertyId': property.id,
+            'value': 'bulk',
+          },
+        ]),
+      );
+      await _tap(tester, l10n.captionPreview);
+      expect(app.project.components.first.properties.values, isEmpty);
+      expect(find.textContaining('→ bulk'), findsOneWidget);
+      await _tap(tester, l10n.applyChanges);
+      expect(
+        app.project.components.first.properties.values[property.id],
+        'bulk',
+      );
+      await _tap(tester, l10n.captionSchemes);
+      await _tap(tester, l10n.captionNew);
+      await _input(tester, l10n.name, 'Coils');
+      await _tap(tester, l10n.captionPreview);
+      expect(app.project.propertyBook.schemes, isEmpty);
+      expect(find.text(l10n.captionAffected), findsOneWidget);
+      Finder preview(String id) => find.descendant(
+        of: find.widgetWithText(AlertDialog, l10n.captionAffected).last,
+        matching: find.textContaining(id),
+      );
+      expect(preview('dev_reference'), findsOneWidget);
+      expect(preview('dev_coil'), findsOneWidget);
+      expect(preview('dev_contact'), findsNothing);
+      await _tap(tester, l10n.applyChanges);
+      expect(app.project.propertyBook.schemes[DeviceKind.coil]!.name, 'Coils');
+      await _tap(tester, l10n.close);
+      await tester.pump(const Duration(milliseconds: 500));
+      app.undo();
+      expect(app.project.propertyBook.schemes, isEmpty);
+    });
+  }
+}

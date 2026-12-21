@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/widgets/sheet_settings.dart';
 import 'package:open_ecad/widgets/structure_tree.dart';
 
 EcadProject _project() {
@@ -84,6 +85,61 @@ Future<void> _save(WidgetTester tester, String value) async {
 
 void main() {
   for (final language in ['cs', 'en']) {
+    testWidgets(
+      'one confirmation saves the area and proposed paths ($language)',
+      (tester) async {
+        final previous = Languages.current;
+        addTearDown(() => Languages.current = previous);
+        Languages.current = language;
+        await tester.binding.setSurfaceSize(const Size(1100, 950));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final demo = DemoProject.create(language: language);
+        final project = demo.copyWith(
+          components: [
+            demo.components.first.copyWith(
+              designation: null,
+              reference: ComponentReference(localDesignation: 'K1'),
+            ),
+            ...demo.components.skip(1),
+          ],
+        );
+        final app = EditorController(
+          initialProject: project,
+          autosaveEnabled: false,
+        );
+        addTearDown(app.dispose);
+        await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+        editSheetSettings(tester.element(find.byType(Scaffold)), app);
+        await tester.pumpAndSettle();
+        Future<void> tap(String label) async {
+          final field = find.text(label).last;
+          await tester.ensureVisible(field);
+          await tester.tap(field);
+          await tester.pumpAndSettle();
+        }
+
+        Finder field(String label) =>
+            find
+                .byWidgetPredicate(
+                  (w) => w is TextField && w.decoration?.labelText == label,
+                )
+                .last;
+        await tester.enterText(field(l10n.functionDesignation), 'A');
+        await tap(l10n.addStructureArea);
+        await tester.enterText(field(l10n.locationDesignation), 'R');
+        await tap(l10n.save);
+        await tap(l10n.adoptStructure);
+        expect(app.project, same(project));
+        expect(find.text('-K1 → =A+R-K1'), findsOneWidget);
+        await tap(l10n.applyAndSaveSheet);
+        expect(app.project.components.first.reference!.full, '=A+R-K1');
+        expect(app.sheet.structureAreas.single.structure.prefix, '+R');
+        app.undo();
+        expect(app.project.sameContent(project), isTrue);
+        await tester.pump(const Duration(milliseconds: 500));
+      },
+    );
+
     testWidgets('a move previews descendant labels before saving ($language)', (
       tester,
     ) async {

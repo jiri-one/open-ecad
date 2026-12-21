@@ -143,6 +143,43 @@ abstract final class AssistantActions {
       optional: {'via': _via},
     ),
     _operation('motor_branch', optional: {'rating': _rating}),
+    for (final op in ['set_property', 'reset_property'])
+      _operation(
+        op,
+        required: {
+          'componentId': InputField.text(
+            128,
+            pattern: ProjectLimits.identifier,
+          ),
+          'propertyId': InputField.text(128, pattern: ProjectLimits.identifier),
+          if (op == 'set_property')
+            'value': InputField(
+              {
+                'oneOf': [
+                  {'type': 'string', 'maxLength': 4096},
+                  {'type': 'boolean'},
+                  {
+                    'type': 'integer',
+                    'minimum': -9007199254740991,
+                    'maximum': 9007199254740991,
+                  },
+                ],
+              },
+              (key, v) {
+                if (v is String && v.length <= 4096 && !v.contains('\x00') ||
+                    v is bool)
+                  return v!;
+                if (v is num &&
+                    v.isFinite &&
+                    v >= -9007199254740991 &&
+                    v <= 9007199254740991 &&
+                    v == v.truncate())
+                  return v.toInt();
+                throw invalidProperty;
+              },
+            ),
+        },
+      ),
     _operation('rename_selected', required: {'designation': _designation}),
     _operation('duplicate_selected', optional: {'count': _count}),
     for (final name in ['delete_selected', ...standalone]) _operation(name),

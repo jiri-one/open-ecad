@@ -69,6 +69,25 @@ sealed class EcadCommand {
           sheetId(),
           decodeDocumentFields(map['fields']),
         );
+      case 'setPropertyBook':
+        fields({'book'});
+        return SetPropertyBook(PropertyBook.fromJson(map['book']));
+      case 'writeProperty':
+        fields({'propertyId', 'scope', 'objectId', 'sheetId', 'value'});
+        return WriteProperty(
+          jsonString(map, 'propertyId', max: 128),
+          PropertyTarget.fromJson(map),
+          map.containsKey('value') ? decodePropertyValue(map['value']) : null,
+        );
+      case 'setCaptionOverride':
+        fields({'sheetId', 'deviceId', 'layout'});
+        return SetCaptionOverride(
+          sheetId(),
+          jsonString(map, 'deviceId', max: 128),
+          map.containsKey('layout')
+              ? CaptionLayout.fromJson(map['layout'])
+              : null,
+        );
       case 'applyStructureSuggestions':
         fields({'sheetId', 'choices'});
         return ApplyStructureSuggestions(sheetId(), {
@@ -707,6 +726,68 @@ sealed class EcadCommand {
         );
     }
   }
+}
+
+sealed class PropertyEdit extends EcadCommand {
+  const PropertyEdit();
+}
+
+final class SetPropertyBook extends PropertyEdit {
+  const SetPropertyBook(this.book);
+  final PropertyBook book;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setPropertyBook',
+    'book': book.toJson(),
+  };
+}
+
+typedef PropertyTargetKey = (PropertyScope, String, String?);
+
+final class PropertyTarget {
+  const PropertyTarget(this.scope, this.objectId, {this.sheetId});
+  final PropertyScope scope;
+  final String objectId;
+  final String? sheetId;
+  PropertyTargetKey get key => (scope, objectId, sheetId);
+  Map<String, Object?> toJson() => {
+    'scope': scope.name,
+    'objectId': objectId,
+    if (sheetId != null) 'sheetId': sheetId,
+  };
+  factory PropertyTarget.fromJson(Map<String, Object?> m) => PropertyTarget(
+    jsonEnum(m, 'scope', PropertyScope.values),
+    jsonString(m, 'objectId', max: 128),
+    sheetId:
+        m.containsKey('sheetId') ? jsonString(m, 'sheetId', max: 128) : null,
+  );
+}
+
+final class WriteProperty extends PropertyEdit {
+  const WriteProperty(this.propertyId, this.target, this.value);
+  final String propertyId;
+  final PropertyTarget target;
+  final Object? value;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'writeProperty',
+    'propertyId': propertyId,
+    ...target.toJson(),
+    if (value != null) 'value': encodePropertyValue(value!),
+  };
+}
+
+final class SetCaptionOverride extends PropertyEdit {
+  const SetCaptionOverride(this.sheetId, this.deviceId, this.layout);
+  final String sheetId, deviceId;
+  final CaptionLayout? layout;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setCaptionOverride',
+    'sheetId': sheetId,
+    'deviceId': deviceId,
+    if (layout != null) 'layout': layout!.toJson(),
+  };
 }
 
 final class ApplyStructureSuggestions extends EcadCommand {

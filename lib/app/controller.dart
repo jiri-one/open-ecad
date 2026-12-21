@@ -1725,6 +1725,7 @@ class EditorController extends ChangeNotifier {
   }
 
   Future<void> beginClipboardPaste({
+    Future<Map<String, String>?> Function(PropertyTransfer)? resolveProperties,
     bool Function()? isActive,
     bool inPlace = false,
     bool asBlock = false,
@@ -1764,11 +1765,23 @@ class EditorController extends ChangeNotifier {
         _clipboardInstanceId,
         generation,
       );
+      final transfer = PropertyTransfer(
+        fragment.data.propertyBook,
+        project.propertyBook,
+        sameDocument: local,
+      );
+      var mapping = const <String, String>{};
+      if (transfer.conflicts.isNotEmpty && resolveProperties != null) {
+        final choice = await resolveProperties(transfer);
+        if (!current() || choice == null) return;
+        mapping = choice;
+      }
       if (asBlock) {
         final block = fragment.independentBlock(
           project,
           sheet,
           sameDocument: local,
+          propertyMapping: mapping,
         );
         _pasteCurrent = current;
         _pastePreview = block;
@@ -1795,6 +1808,7 @@ class EditorController extends ChangeNotifier {
                 page.continuations.any((m) => originalIds.contains(m.id)),
           );
       final placement = fragment.prepare(
+        propertyMapping: mapping,
         move: move,
         project: project,
         target: sheet,
@@ -2146,7 +2160,11 @@ class EditorController extends ChangeNotifier {
       !viewport.hasActiveGesture &&
       pastePreview == null;
 
-  bool copySheetFrom(EcadProject origin, String sheetId) {
+  bool copySheetFrom(
+    EcadProject origin,
+    String sheetId, {
+    Map<String, String> propertyMapping = const {},
+  }) {
     final source = origin.sheetById(sheetId);
     if (source == null ||
         source.type == SheetType.cabinetLayout ||
@@ -2156,6 +2174,7 @@ class EditorController extends ChangeNotifier {
     try {
       return _insertTemplate(
         SheetTemplates.capture(origin, source, source.name),
+        propertyMapping: propertyMapping,
         sourceNumber: SheetOrganizer(origin).tree.localNumber(source),
       );
     } on Exception catch (error) {
@@ -2166,7 +2185,11 @@ class EditorController extends ChangeNotifier {
 
   bool insertSheetTemplate(SheetTemplate template) => _insertTemplate(template);
 
-  bool _insertTemplate(SheetTemplate template, {String? sourceNumber}) {
+  bool _insertTemplate(
+    SheetTemplate template, {
+    String? sourceNumber,
+    Map<String, String> propertyMapping = const {},
+  }) {
     try {
       requireValidProject(template.content);
       final source = template.sheet;
@@ -2207,6 +2230,7 @@ class EditorController extends ChangeNotifier {
           target,
           origin: template.content,
           sameDocument: sourceNumber == null,
+          propertyMapping: propertyMapping,
         ),
       );
       final inserted = _insertSheet(

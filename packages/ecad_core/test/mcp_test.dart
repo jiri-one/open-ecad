@@ -32,6 +32,7 @@ const _reads = <String, Json>{
   'list_connector_pins': {},
   'list_terminal_strips': {},
   'list_terminal_levels': {},
+  'list_properties': _component,
   'list_components': {},
   'list_bom_items': {},
   'list_bom_parts': {},
@@ -448,6 +449,7 @@ void main() {
         expect(
           rows,
           const {
+                'list_properties',
                 'list_terminal_strips',
                 'list_terminal_levels',
                 'list_terminal_bridges',

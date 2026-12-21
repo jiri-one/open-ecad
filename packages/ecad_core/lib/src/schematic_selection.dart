@@ -9,6 +9,7 @@ import 'commands.dart';
 import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
+import 'property_transfer.dart';
 import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
@@ -240,6 +241,12 @@ class SchematicSelection {
     return SchematicSelection(
       EcadProject(
         id: newId('clipboard'),
+        propertyBook: selectedProperties(
+          project,
+          components,
+          articleIds,
+          devices,
+        ),
         name: Msg.clipboard.render(),
         components: components,
         articles:
@@ -384,6 +391,7 @@ class SchematicSelection {
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
+    Map<String, String> propertyMapping = const {},
   }) {
     requireValidProject(data);
     final free = SheetRouting(sheet).ports.keys.toSet();
@@ -411,6 +419,7 @@ class SchematicSelection {
       target,
       sameDocument: sameDocument,
       independentLinks: true,
+      propertyMapping: propertyMapping,
     );
   }
 
@@ -435,12 +444,22 @@ class SchematicSelection {
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
+    Map<String, String> propertyMapping = const {},
     bool wholeSheet = false,
     bool independentLinks = false,
   }) {
     final view = wholeSheet ? sheet.mountingView : null;
     _requireTarget(target, view: view);
-    final commands = <EcadCommand>[];
+    final transfer = PropertyTransfer(
+      data.propertyBook,
+      project.propertyBook,
+      sameDocument: sameDocument,
+    );
+    final properties = transfer.resolve(propertyMapping);
+    final commands = <EcadCommand>[
+      if (!identical(properties.book, project.propertyBook))
+        SetPropertyBook(properties.book),
+    ];
     final articles = <Article>[];
     final articleIds = <String, String>{};
     String articleKey(Article a) =>
@@ -456,6 +475,7 @@ class SchematicSelection {
     }
     for (final source in ArticleRelations(data).dependenciesFirst) {
       final a = source.copyWith(
+        properties: source.properties.remap(properties.ids),
         unitPrice: null,
         composition: source.composition.remap(articleIds),
       );
@@ -599,6 +619,7 @@ class SchematicSelection {
       final fallback =
           kind == null ? 'A' : SymbolCatalog.definitionFor(kind).prefix;
       final copy = c.copyWith(
+        properties: c.properties.remap(properties.ids),
         id: componentIds[c.id],
         designationProtected: false,
         designation: null,
@@ -709,6 +730,8 @@ class SchematicSelection {
         for (final d in sheet.devices)
           d.copyWith(
             id: ids[d.id],
+            properties: d.properties.remap(properties.ids),
+            captionOverride: transfer.copiedLayout(d, properties.ids),
             componentId: componentIds[d.componentId],
             functionId: functions[d.functionId],
             symbol: switch (d.symbol) {
@@ -756,6 +779,7 @@ class SchematicSelection {
     );
     final preview = EcadProject(
       id: 'clipboard-preview',
+      propertyBook: properties.book,
       name: Msg.clipboard.render(),
       components: components,
       articles: selected.values.toList(),
@@ -772,6 +796,7 @@ class SchematicSelection {
     );
     _checkDependencies(
       project.copyWith(
+        propertyBook: properties.book,
         components: [...project.components, ...components],
         electricalLinks: project.electricalLinks.plus(electricalLinks),
         terminalStrips: [...project.terminalStrips, ...strips],

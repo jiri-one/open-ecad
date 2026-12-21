@@ -5,6 +5,7 @@ import 'catalog.dart';
 import 'commands.dart';
 import 'model.dart';
 import 'resolver.dart';
+import 'property_table.dart';
 
 class ActionPlan {
   ActionPlan._(this.operations, this.commands, this.netChanges);
@@ -50,10 +51,27 @@ class ActionPlan {
       insertionPoint,
       placement,
     );
+    const propertyOps = {'set_property', 'reset_property'};
+    final writes = <(String, String)>{};
+    late final table = PropertyTable(ProjectResolver(project));
+    if (actions.any((a) => propertyOps.contains(a['op'])) &&
+        actions.any((a) => !propertyOps.contains(a['op'])))
+      throw restrictedProperty;
     for (final fields in actions) {
       final op = fields['op'] as String;
       if (AssistantActions.standalone.contains(op)) continue;
       switch (op) {
+        case 'set_property':
+        case 'reset_property':
+          final id = fields['propertyId'] as String;
+          final target = PropertyTarget(
+            PropertyScope.component,
+            fields['componentId'] as String,
+          );
+          if (!writes.add((id, target.objectId))) throw invalidProperty;
+          builder.commands.add(
+            table.write(id, target, fields['value'], external: true),
+          );
         case 'connect':
           builder.connect(
             fields['from'] as String,
