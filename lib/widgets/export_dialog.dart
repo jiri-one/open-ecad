@@ -22,6 +22,7 @@ Future<void> showExportDialog(
   if (ExportFonts.loaded == null) await ExportFonts.load();
   if (!context.mounted || !identical(source, app.project)) return;
   final navigator = Navigator.of(context, rootNavigator: true);
+  if (!navigator.mounted) return;
   final sheet = app.sheet;
   var cancelled = false;
   final route = DialogRoute<ExportOptions>(
@@ -115,9 +116,11 @@ class _ExportDialogState extends State<ExportDialog> {
     }
     // Give the first frame and input a turn before laying out the choices.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || widget.cancelled?.call() == true) return;
-      setState(() => _building = false);
-      _prepare();
+      Timer(const Duration(milliseconds: 16), () {
+        if (!mounted || widget.cancelled?.call() == true) return;
+        setState(() => _building = false);
+        _prepare();
+      });
     });
   }
 
@@ -229,77 +232,99 @@ class _ExportDialogState extends State<ExportDialog> {
         ready == null &&
         failure == null &&
         (scope != _Scope.selection || selected.isNotEmpty);
+    final cancel = TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: Text(l10n.cancel),
+    );
+    final confirm = FilledButton(
+      onPressed: ready == null ? null : () => Navigator.pop(context, ready),
+      child: Text(l10n.exportConfirm),
+    );
+    if (_building) {
+      return Dialog(
+        elevation: 0,
+        child: SizedBox(
+          width: 508,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Row(
+              children: [
+                Expanded(child: Text(l10n.checkingProject)),
+                cancel,
+                const SizedBox(width: 8),
+                confirm,
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return AlertDialog(
       title: Text(widget.pdf ? l10n.exportPdf : l10n.exportSvg),
       content: SizedBox(
         width: 460,
-        child:
-            _building
-                ? const SizedBox(height: 216)
-                : SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _choice(l10n.exportPickSheets, scope, {
-                        _Scope.all: l10n.exportAll,
-                        _Scope.current:
-                            '${l10n.exportActive} · ${fullPageDesignation(widget.current)}',
-                        _Scope.selection: l10n.exportChoose,
-                      }, (value) => scope = value),
-                      if (scope == _Scope.selection) ...[
-                        TextField(
-                          controller: range,
-                          onChanged: _selectRange,
-                          decoration: InputDecoration(
-                            labelText: l10n.exportRange,
-                            helperText: l10n.exportRangeHelp,
-                            helperMaxLines: 3,
-                            errorText: error,
-                            errorMaxLines: 3,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          height: 148,
-                          child: ListView.builder(
-                            primary: false,
-                            itemCount: _sections.length + sheets.length,
-                            itemBuilder: (_, i) {
-                              if (i < _sections.length) {
-                                final group = _sections[i];
-                                return _check(
-                                  l10n.exportSection(group.title),
-                                  group.ids,
-                                  section: true,
-                                );
-                              }
-                              final sheet = sheets[i - _sections.length];
-                              return _check(
-                                '${fullPageDesignation(sheet)} · ${sheet.name}',
-                                [sheet.id],
-                              );
-                            },
-                          ),
-                        ),
-                        Text(l10n.exportCount(selected.length)),
-                        const SizedBox(height: 16),
-                      ],
-                      _choice(l10n.exportPrintMode, mode, {
-                        PrintMode.colour: l10n.exportColour,
-                        PrintMode.grayscale: l10n.exportGrayscale,
-                        PrintMode.monochrome: l10n.exportMono,
-                      }, (value) => mode = value),
-                      _choice(l10n.exportMinWidth, width, {
-                        0.0: l10n.exportOriginalWidth,
-                        for (final mm in ExportOptions.minimumWidthsMm)
-                          mm: l10n.exportWidthMm(
-                            localDecimal(mm.toStringAsFixed(2)),
-                          ),
-                      }, (value) => width = value),
-                    ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _choice(l10n.exportPickSheets, scope, {
+                _Scope.all: l10n.exportAll,
+                _Scope.current:
+                    '${l10n.exportActive} · ${fullPageDesignation(widget.current)}',
+                _Scope.selection: l10n.exportChoose,
+              }, (value) => scope = value),
+              if (scope == _Scope.selection) ...[
+                TextField(
+                  controller: range,
+                  onChanged: _selectRange,
+                  decoration: InputDecoration(
+                    labelText: l10n.exportRange,
+                    helperText: l10n.exportRangeHelp,
+                    helperMaxLines: 3,
+                    errorText: error,
+                    errorMaxLines: 3,
                   ),
                 ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 148,
+                  child: ListView.builder(
+                    primary: false,
+                    itemCount: _sections.length + sheets.length,
+                    itemBuilder: (_, i) {
+                      if (i < _sections.length) {
+                        final group = _sections[i];
+                        return _check(
+                          l10n.exportSection(group.title),
+                          group.ids,
+                          section: true,
+                        );
+                      }
+                      final sheet = sheets[i - _sections.length];
+                      return _check(
+                        '${fullPageDesignation(sheet)} · ${sheet.name}',
+                        [sheet.id],
+                      );
+                    },
+                  ),
+                ),
+                Text(l10n.exportCount(selected.length)),
+                const SizedBox(height: 16),
+              ],
+              _choice(l10n.exportPrintMode, mode, {
+                PrintMode.colour: l10n.exportColour,
+                PrintMode.grayscale: l10n.exportGrayscale,
+                PrintMode.monochrome: l10n.exportMono,
+              }, (value) => mode = value),
+              _choice(l10n.exportMinWidth, width, {
+                0.0: l10n.exportOriginalWidth,
+                for (final mm in ExportOptions.minimumWidthsMm)
+                  mm: l10n.exportWidthMm(localDecimal(mm.toStringAsFixed(2))),
+              }, (value) => width = value),
+            ],
+          ),
+        ),
       ),
       actions: [
         if (pending)
@@ -323,14 +348,8 @@ class _ExportDialogState extends State<ExportDialog> {
               Text('${l10n.layoutWarnings} (${warnings.length})'),
             ],
           ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: ready == null ? null : () => Navigator.pop(context, ready),
-          child: Text(l10n.exportConfirm),
-        ),
+        cancel,
+        confirm,
       ],
     );
   }
