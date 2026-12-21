@@ -1433,7 +1433,10 @@ class EditorController extends ChangeNotifier {
         record: sameSheet,
       )) {
         final page = fullPageDesignation(sheet);
-        final designation = resolver.fullDesignation(componentFor(destination));
+        final designation = resolver.fullDesignation(
+          componentFor(destination),
+          functionId: destination.functionId,
+        );
         reportLocalized(
           () => l10n.targetXY(
             page,
@@ -1899,8 +1902,12 @@ class EditorController extends ChangeNotifier {
         commands.add(AddTerminalStrip(strip));
       }
       terminal = original.copyWith(
+        order: null,
         stripId: strip.id,
-        number: nextTerminalNumber(project, strip),
+        number: LocalDesignationSequence(project).takeTerminal(
+          strip,
+          levels: source.electrical!.functions.map((f) => f.level),
+        ),
       );
     }
     final copy = source.copyWith(
@@ -2247,9 +2254,13 @@ class EditorController extends ChangeNotifier {
       kind ??=
           project.pages
               .expand((s) => s.devices)
-              .where((d) => d.componentId == component.id)
+              .where(
+                (d) =>
+                    d.componentId == component.id && d.functionId == functionId,
+              )
               .firstOrNull
               ?.kind ??
+          component.electrical!.functionById(functionId)?.symbolKind ??
           DeviceKind.terminal;
       if (project.pages.any(
         (s) => s.devices.any(

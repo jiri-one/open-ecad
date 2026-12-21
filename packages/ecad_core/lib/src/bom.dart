@@ -204,23 +204,6 @@ class _ArticleRow {
   );
 }
 
-bool _visibleInMountingView(RectUnits boundsMm, Sheet sheet) {
-  final view = sheet.mountingView!;
-  final transform = MountingTransform(sheet, view);
-  final topLeft = transform.toMountingMm(view.viewport.topLeft);
-  final bottomRight = transform.toMountingMm(
-    Vec2(
-      view.viewport.x + view.viewport.width,
-      view.viewport.y + view.viewport.height,
-    ),
-  );
-  const toleranceMm = 1e-8;
-  return boundsMm.x < bottomRight.x - toleranceMm &&
-      boundsMm.x + boundsMm.width > topLeft.x + toleranceMm &&
-      boundsMm.y < bottomRight.y - toleranceMm &&
-      boundsMm.y + boundsMm.height > topLeft.y + toleranceMm;
-}
-
 final _projections = Expando<BomProjection>();
 
 BomProjection buildBom(EcadProject project) =>
@@ -256,7 +239,7 @@ BomProjection _buildBom(EcadProject project) {
       final bounds = resolver.mountingBounds(p)!;
       visiblePlacements[p.componentId] = [
         for (final sheet in views[layout.id] ?? <Sheet>[])
-          if (_visibleInMountingView(bounds, sheet)) sheet.id,
+          if (visibleInMountingView(bounds, sheet)) sheet.id,
       ];
     }
   }
@@ -265,7 +248,7 @@ BomProjection _buildBom(EcadProject project) {
     if (layout.surfaceComponentId case final id?)
       surfaceViews.putIfAbsent(id, () => []).addAll([
         for (final sheet in views[layout.id] ?? <Sheet>[])
-          if (_visibleInMountingView(
+          if (visibleInMountingView(
             RectUnits(
               x: 0,
               y: 0,

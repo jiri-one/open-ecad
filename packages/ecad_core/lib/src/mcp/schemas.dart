@@ -371,6 +371,11 @@ final _terminal = _object(
   {'componentId': _id, 'terminalId': _id, 'designation': _string},
   {'netId': _id},
 );
+final _cableEnd = _object(const {}, {
+  'componentId': _id,
+  'externalTarget': _string,
+  'glandComponentId': _id,
+});
 final _component = _object(
   {
     'componentId': _id,
@@ -392,10 +397,18 @@ final _component = _object(
   },
   {
     'articleId': _id,
+    'cable': _object({
+      'type': _string,
+      'coreCount': {..._integer, 'minimum': 1},
+      'from': _cableEnd,
+      'to': _cableEnd,
+    }),
     'rowKey': _string,
     'auxiliaryOnly': _bool,
     'stripId': _id,
     'terminalNumber': _string,
+    'installedReserve': _bool,
+    'order': _integer,
     'placementId': _id,
   },
 );
@@ -535,11 +548,59 @@ final tools = {
       item: _finding,
     ),
     Tool(
+      'list_terminal_strips',
+      'List physical terminal strips including empty strips. Width sums known body widths only. Contact counts use wiring symbols on analysed sheets.',
+      item: _object({
+        'stripId': _id,
+        'designation': _string,
+        'bodies': _integer,
+        'levels': _integer,
+        'installedReserves': _integer,
+        'knownWidthMm': _number,
+        'unknownWidths': _integer,
+        'contacts': _integer,
+        'occupied': _integer,
+        'wireEnds': _integer,
+      }),
+    ),
+    Tool(
+      'list_terminal_levels',
+      'List isolated levels in strip order. Each componentId represents one physical body, even if its width or article appears on several levels. Contacts count physical wire ends.',
+      optional: {'stripId': _lookupId},
+      item: _object(
+        {
+          'stripId': _id,
+          'componentId': _id,
+          'number': _string,
+          'position': _integer,
+          'installedReserve': _bool,
+          'level': _integer,
+          'key': _string,
+          'functionId': _id,
+          'terminalId': _id,
+          'signal': _string,
+          'occurrences': _integer,
+          'occupied': _integer,
+          'wireEnds': _integer,
+          'contacts': {
+            'type': 'array',
+            'items': _object({
+              'portId': _id,
+              'label': _string,
+              'wireEnds': _integer,
+            }),
+          },
+        },
+        {'order': _integer, 'widthMm': _number, 'articleId': _id},
+      ),
+    ),
+    Tool(
       'list_components',
-      'Find components by full designation, strip and terminal number, article or BOM row. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.',
+      'Find components by full designation, strip and terminal number, article or BOM row. Set cable to true to list cables with their type, core count and ends. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.',
       optional: {
         'componentId': _lookupId,
         'designation': _designation,
+        'cable': _flag,
         'stripId': _lookupId,
         'terminalNumber': InputField.text(64, forbidden: RegExp(r'\u0000')),
         'articleId': _lookupId,
@@ -639,7 +700,11 @@ final tools = {
           'wiringOccurrences': _integer,
           'referenceOccurrences': _integer,
         },
-        {'terminalOffset': _integer, 'nextTerminalOffset': _integer},
+        {
+          'terminalLevel': _integer,
+          'terminalOffset': _integer,
+          'nextTerminalOffset': _integer,
+        },
       ),
     ),
     Tool(

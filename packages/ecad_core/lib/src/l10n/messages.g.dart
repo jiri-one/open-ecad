@@ -3,6 +3,20 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const terminalReserveLimit = CoreText._('terminalReserveLimit');
+  static const invalidStripTerminal = CoreText._('invalidStripTerminal');
+  static const invalidTerminalLevel = CoreText._('invalidTerminalLevel');
+  static CoreText duplicateTerminalLevel(String name, int level) =>
+      CoreText._('duplicateTerminalLevel', {'name': name, 'level': level});
+  static CoreText missingTerminalLevel(int level, String name) =>
+      CoreText._('missingTerminalLevel', {'level': level, 'name': name});
+  static CoreText connectedReserve(String name) =>
+      CoreText._('connectedReserve', {'name': name});
+  static const invalidStripOrder = CoreText._('invalidStripOrder');
+  static const invalidStripTarget = CoreText._('invalidStripTarget');
+  static const terminalEditStale = CoreText._('terminalEditStale');
+  static const terminalReserveCount = CoreText._('terminalReserveCount');
+  static const terminalLevelInUse = CoreText._('terminalLevelInUse');
   static const singleLineOnly = CoreText._('singleLineOnly');
   static const linePaired = CoreText._('linePaired');
   static const lineMultiOnly = CoreText._('lineMultiOnly');
@@ -559,9 +573,6 @@ abstract final class Msg {
   );
   static const componentReferenceContainsAnInvalidSegment = CoreText._(
     'componentReferenceContainsAnInvalidSegment',
-  );
-  static const aSingleLevelThroughTerminalRequiresOne = CoreText._(
-    'aSingleLevelThroughTerminalRequiresOne',
   );
   static const componentReferencesAnUnknownArticle = CoreText._(
     'componentReferencesAnUnknownArticle',
@@ -1235,11 +1246,42 @@ abstract final class Msg {
   static const partRequiredAccessory = CoreText._('partRequiredAccessory');
   static const partAssemblyMember = CoreText._('partAssemblyMember');
   static const partCount = CoreText._('partCount');
+  static const schemaCable = CoreText._('schemaCable');
+  static const schemaCableEnd = CoreText._('schemaCableEnd');
+  static const invalidCableMaterial = CoreText._('invalidCableMaterial');
+  static const invalidCableDesignation = CoreText._('invalidCableDesignation');
+  static CoreText duplicateCableDesignation(String designation) =>
+      CoreText._('duplicateCableDesignation', {'designation': designation});
+  static const invalidCableType = CoreText._('invalidCableType');
+  static const invalidCoreCount = CoreText._('invalidCoreCount');
+  static const invalidCableEnd = CoreText._('invalidCableEnd');
+  static CoreText invalidCableTarget(String id) =>
+      CoreText._('invalidCableTarget', {'id': id});
+  static CoreText invalidCableGland(String id) =>
+      CoreText._('invalidCableGland', {'id': id});
   static const pc = CoreText._('pc');
 }
 
 const _messages = {
   'cs': {
+    'terminalReserveLimit':
+        "Svorkovnice smí mít nejvýše 1000 osazených rezerv.",
+    'invalidStripTerminal':
+        "Každé patro svorky potřebuje vlastní vodivý uzel a funkci, platnou svorkovnici a číslo a odlišná označení přípojných bodů.",
+    'invalidTerminalLevel':
+        "Patro musí být v rozsahu 1 až 9 a patřit ke svorce na svorkovnici.",
+    'duplicateTerminalLevel': "Svorka {name} už má patro {level}.",
+    'missingTerminalLevel':
+        "Zkontrolujte mezeru před patrem {level} svorky {name}.",
+    'connectedReserve': "K osazené rezervě {name} je připojen vodič.",
+    'invalidStripOrder':
+        "Každé tělo svorky musí mít na svorkovnici vlastní kladnou pozici.",
+    'invalidStripTarget':
+        "Vyberte svorku na této svorkovnici a znovu otevřete náhled.",
+    'terminalEditStale': "Svorkovnice se změnila. Otevřete náhled znovu.",
+    'terminalReserveCount': "Zadejte počet osazených rezerv od 1 do 1000.",
+    'terminalLevelInUse':
+        "Nejprve odstraňte značky tohoto patra. Tělo svorky musí mít alespoň jedno patro.",
     'singleLineOnly': "Jen jednopólově",
     'linePaired': "Obě zobrazení",
     'lineMultiOnly': "Jen vícepólově",
@@ -1584,8 +1626,6 @@ const _messages = {
         "Vyplňte povinné označení komponenty a dodržte délku textových polí.",
     'componentReferenceContainsAnInvalidSegment':
         "Odkaz na komponentu obsahuje neplatný úsek.",
-    'aSingleLevelThroughTerminalRequiresOne':
-        "Jednopatrová průchozí svorka vyžaduje jeden vodivý uzel, jednu funkci, známou svorkovnici, číslo a různá označení přípojných bodů.",
     'componentReferencesAnUnknownArticle':
         "Komponenta odkazuje na neznámý artikl.",
     'componentAndArticleUnitsDiffer': "Jednotka komponenty a artiklu se liší.",
@@ -1752,7 +1792,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -2089,9 +2129,41 @@ const _messages = {
     'partRequiredAccessory': "Povinné příslušenství",
     'partAssemblyMember': "Díl sestavy",
     'partCount': "Potřeba v kusech",
+    'schemaCable': "kabel",
+    'schemaCableEnd': "konec kabelu",
+    'invalidCableMaterial':
+        "Kabel musí být instalovaný materiál vedený v metrech.",
+    'invalidCableDesignation': "Zadejte platné označení kabelu bez mezer.",
+    'duplicateCableDesignation':
+        "Kabel s označením „{designation}“ už existuje.",
+    'invalidCableType': "Zadejte typ kabelu v délce 1 až 200 znaků.",
+    'invalidCoreCount': "Zadejte počet žil jako kladné celé číslo.",
+    'invalidCableEnd':
+        "Na konci kabelu vyberte přístroj nebo zadejte vnější cíl do 200 znaků.",
+    'invalidCableTarget':
+        "Konec kabelu musí odkazovat na instalovaný přístroj. Zkontrolujte položku „{id}“.",
+    'invalidCableGland':
+        "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“.",
     'pc': "ks",
   },
   'en': {
+    'terminalReserveLimit': "A strip can have at most 1000 installed reserves.",
+    'invalidStripTerminal':
+        "Each terminal level needs its own conductive node and function, a valid strip and number, and distinct connection point labels.",
+    'invalidTerminalLevel':
+        "A terminal level must be between 1 and 9 and belong to a strip terminal.",
+    'duplicateTerminalLevel': "Terminal {name} already has level {level}.",
+    'missingTerminalLevel':
+        "Check the gap before level {level} of terminal {name}.",
+    'connectedReserve': "Installed reserve {name} has a conductor attached.",
+    'invalidStripOrder':
+        "Each terminal body must have a distinct positive position on the strip.",
+    'invalidStripTarget':
+        "Select a terminal on this strip and open the preview again.",
+    'terminalEditStale': "The terminal strip changed. Open the preview again.",
+    'terminalReserveCount': "Enter between 1 and 1000 installed reserves.",
+    'terminalLevelInUse':
+        "Remove the symbols of the level first. A terminal body must retain at least one level.",
     'singleLineOnly': "Single-line only",
     'linePaired': "Both views",
     'lineMultiOnly': "Multi-line only",
@@ -2444,8 +2516,6 @@ const _messages = {
         "Enter the required component designation and keep text fields within the length limits.",
     'componentReferenceContainsAnInvalidSegment':
         "Component reference contains an invalid segment.",
-    'aSingleLevelThroughTerminalRequiresOne':
-        "A single-level through terminal requires one conductive node, one function, a known strip, a number and distinct connection point labels.",
     'componentReferencesAnUnknownArticle':
         "Component references an unknown article.",
     'componentAndArticleUnitsDiffer': "Component and article units differ.",
@@ -2610,7 +2680,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",
@@ -2942,6 +3012,22 @@ const _messages = {
     'partRequiredAccessory': "Required accessory",
     'partAssemblyMember': "Assembly member",
     'partCount': "Required pieces",
+    'schemaCable': "cable",
+    'schemaCableEnd': "cable end",
+    'invalidCableMaterial':
+        "A cable must be installed material measured in metres.",
+    'invalidCableDesignation':
+        "Enter a valid cable designation without spaces.",
+    'duplicateCableDesignation':
+        "A cable with designation “{designation}” already exists.",
+    'invalidCableType': "Enter a cable type between 1 and 200 characters.",
+    'invalidCoreCount': "Enter a positive whole number of cores.",
+    'invalidCableEnd':
+        "Select a device or enter an external destination of up to 200 characters for the cable end.",
+    'invalidCableTarget':
+        "The cable end must refer to an installed device. Check item “{id}”.",
+    'invalidCableGland':
+        "The gland must refer to one installed piece of material. Check item “{id}”.",
     'pc': "pc",
   },
 };

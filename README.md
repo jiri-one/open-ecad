@@ -215,6 +215,7 @@ For a structurally valid project, use these additional tools.
 | What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
 | Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
+| How full is a terminal strip? | Use `list_terminal_strips` for bodies, installed reserves and known widths. Pass its `stripId` to `list_terminal_levels` for each level's node, contact labels and wire ends. |
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
 | Where does a potential come from? | In `list_net_wires` and `list_physical_connections`, check `potential.source` for the originating marker and `distance` for the pole count. On conflict, `conflict` identifies the second source and the resolved name is absent. |
 | Where does a wire end? | Use `list_physical_connections` with a `wireId` to follow the whole path on a sheet. Each row represents one wire. Group by `firstWireId` and follow `stepIndex` from zero. At a branch, `list_connection_targets` gives the first device pin or continuation marker on each side of the selected wire. |
@@ -223,6 +224,7 @@ For a structurally valid project, use these additional tools.
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
 | How do I find a contact copied on its own? | `list_components` returns `auxiliaryOnly: true` and omits `rowKey` until an article is assigned. |
+| How do I find a cable and its ends? | Set `cable: true` in `list_components`. The `cable.from` and `cable.to` fields can hold a device ID or external destination and a gland ID. Look up each device or gland by its `componentId`. |
 | Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
 | What does one unit of an article require? | Pass `articleId` to `list_article_parts` to get required accessories and assembly members, including nested quantities. |
 | How many parts does the project require? | Use `list_bom_parts` for the assembly breakdown. Use `list_bom_items` for purchase quantities, whole packs and surplus. Neither query returns prices. |
@@ -304,6 +306,16 @@ PE, N, disconnect, fuse and four-wire terminals use the selected strip or the
 default strip in the current structure. Sharing a strip creates no electrical
 connection between terminals. Potential, interruption and earth symbols belong
 to a new or existing net and add nothing to the BOM.
+
+Open **Devices → Terminal strips** to move whole bodies, preview renumbering,
+add installed reserves or place an isolated level. A body has one article and
+one mounting width. Level 1 shows the terminal number, while higher levels
+show a suffix such as `7@2`. Set the level separately from the number. The
+strip order leaves drawing and mounting positions unchanged.
+
+An installed reserve counts in the BOM even without a drawing symbol. Mark
+loose purchase spares separately. Contact counts use wiring symbols on
+analysed sheets. Known widths exclude missing dimensions and accessories.
 
 For adjustable feed-through terminals, the strip designation appears once at
 the start of each continuous row, including in PDF and SVG. To hide it,
@@ -429,6 +441,23 @@ BOM and purchase totals, which use recorded components. Replacement preserves
 quantities, terminals and connections across all views and rejects incompatible
 templates. You can add unused templates as free functions when confirming.
 Undo restores the whole change in one step.
+
+## Cables
+
+In **Devices**, choose **New cable**. Enter a designation, type and core
+count. Select an article measured in metres. Leave the length blank if it
+is unknown. The bill of materials counts the length of the whole cable once.
+
+For each end, you can select an installed device or describe an external
+destination. To assign a gland, add it to the inventory as one installed
+piece of material and select it at that end. Its quantity stays at one.
+Clear the link in the cable before deleting the device or gland.
+
+Cable designations must be unique among cables. When a device has the
+same designation, look for **Cable** before the designation. Renaming or
+replacing the article affects only the selected item. **New cable of this
+type** copies the type, core count and article. Enter the new length and
+ends separately. Recording cable ends leaves the wiring unchanged.
 
 ## Purchase lists
 

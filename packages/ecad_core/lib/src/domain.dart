@@ -2,6 +2,7 @@
 import 'model.dart';
 export 'article_composition.dart';
 export 'article_price.dart';
+export 'cable.dart';
 
 const unchanged = Object();
 
@@ -549,6 +550,7 @@ class ComponentFunction {
   ComponentFunction({
     required this.id,
     required String name,
+    this.terminalLevel,
     List<String> terminalIds = const [],
   }) : _name = name,
        _symbolName = null,
@@ -557,13 +559,20 @@ class ComponentFunction {
   ComponentFunction.fromSymbol({
     required String id,
     required DeviceKind? kind,
+    int? terminalLevel,
     List<String> terminalIds = const [],
-  }) : this._namedSymbol(id, kind?.name ?? 'portBlock', terminalIds);
+  }) : this._namedSymbol(
+         id,
+         kind?.name ?? 'portBlock',
+         terminalIds,
+         terminalLevel,
+       );
 
   ComponentFunction._namedSymbol(
     this.id,
     this._symbolName,
     List<String> terminalIds,
+    this.terminalLevel,
   ) : _name = null,
       terminalIds = List.unmodifiable(terminalIds);
 
@@ -578,6 +587,8 @@ class ComponentFunction {
           ? _symbolName
           : null;
   final List<String> terminalIds;
+  final int? terminalLevel;
+  int get level => terminalLevel ?? 1;
 
   String get name => nameFor(Languages.current);
   String nameFor(String language) =>
@@ -593,17 +604,24 @@ class ComponentFunction {
     String? id,
     String? name,
     List<String>? terminalIds,
+    Object? terminalLevel = unchanged,
   }) {
     final literal = name ?? _name;
+    final nextLevel =
+        identical(terminalLevel, unchanged)
+            ? this.terminalLevel
+            : terminalLevel as int?;
     return literal == null
         ? ComponentFunction._namedSymbol(
           id ?? this.id,
           _symbolName,
           terminalIds ?? this.terminalIds,
+          nextLevel,
         )
         : ComponentFunction(
           id: id ?? this.id,
           name: literal,
+          terminalLevel: nextLevel,
           terminalIds: terminalIds ?? this.terminalIds,
         );
   }
@@ -612,14 +630,25 @@ class ComponentFunction {
     'id': id,
     if (_name != null) 'name': _name else 'symbolName': _symbolName,
     'terminalIds': terminalIds,
+    if (terminalLevel != null) 'terminalLevel': terminalLevel,
   };
   factory ComponentFunction.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaComponentFunction,
-      allowed: const {'id', 'name', 'symbolName', 'terminalIds'},
+      allowed: const {
+        'id',
+        'name',
+        'symbolName',
+        'terminalIds',
+        'terminalLevel',
+      },
     );
     final id = jsonString(map, 'id', max: 128);
+    final level =
+        map.containsKey('terminalLevel')
+            ? jsonInteger(map, 'terminalLevel')
+            : null;
     final terminalIds =
         jsonList(
           map,
@@ -637,12 +666,14 @@ class ComponentFunction {
         id,
         jsonString(map, 'symbolName', max: 128),
         terminalIds,
+        level,
       );
     }
     return ComponentFunction(
       id: id,
       name: jsonString(map, 'name', max: 200),
       terminalIds: terminalIds,
+      terminalLevel: level,
     );
   }
 }
@@ -727,6 +758,7 @@ class Component {
     String? designation,
     this.reference,
     this.terminal,
+    this.cable,
     this.description = '',
     this.articleId,
     this.auxiliaryOnly = false,
@@ -745,6 +777,7 @@ class Component {
   String? get designation => reference?.full ?? _legacyDesignation;
   final ComponentReference? reference;
   final TerminalAssignment? terminal;
+  final CableSpec? cable;
   final String description;
   final String? articleId;
   final bool auxiliaryOnly;
@@ -761,6 +794,7 @@ class Component {
     Object? designation = unchanged,
     Object? reference = unchanged,
     Object? terminal = unchanged,
+    Object? cable = unchanged,
     String? description,
     Object? articleId = unchanged,
     bool? auxiliaryOnly,
@@ -786,6 +820,7 @@ class Component {
         identical(terminal, unchanged)
             ? this.terminal
             : terminal as TerminalAssignment?,
+    cable: identical(cable, unchanged) ? this.cable : cable as CableSpec?,
     description: description ?? this.description,
     articleId:
         identical(articleId, unchanged) ? this.articleId : articleId as String?,
@@ -813,6 +848,7 @@ class Component {
     if (_legacyDesignation != null) 'designation': _legacyDesignation,
     if (reference != null) 'reference': reference!.toJson(),
     if (terminal != null) 'terminal': terminal!.toJson(),
+    if (cable != null) 'cable': cable!.toJson(),
     'description': description,
     if (articleId != null) 'articleId': articleId,
     if (auxiliaryOnly) 'auxiliaryOnly': true,
@@ -835,6 +871,7 @@ class Component {
         'designation',
         'reference',
         'terminal',
+        'cable',
         'description',
         'articleId',
         'auxiliaryOnly',
@@ -858,6 +895,7 @@ class Component {
           map['terminal'] == null
               ? null
               : TerminalAssignment.fromJson(map['terminal']),
+      cable: map['cable'] == null ? null : CableSpec.fromJson(map['cable']),
       designation:
           map['designation'] == null
               ? null

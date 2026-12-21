@@ -432,6 +432,7 @@ Future<bool> assignArticle(
         final replacing = old != null && old.id != article?.id;
         String name(Component item) {
           final designation = resolver.fullDesignation(item);
+          if (item.cable != null) return l10n.cableName(designation);
           return designation.isNotEmpty
               ? designation
               : item.description.isNotEmpty

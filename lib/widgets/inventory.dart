@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import 'article_details.dart';
 import 'article_search.dart';
+import 'cable_fields.dart';
 export 'article_details.dart' show assignArticle, replaceArticle;
 import 'device_numbering.dart';
 import 'property_search.dart';
@@ -13,6 +14,7 @@ import 'occurrence_dialog.dart';
 import 'structure_fields.dart';
 import 'structure_tree.dart';
 import 'terminal_editor.dart';
+import 'terminal_strips.dart';
 
 String unitLabel(QuantityUnit unit) =>
     unit == QuantityUnit.piece ? l10n.pieces : 'm';
@@ -125,6 +127,17 @@ class _InventoryPanelState extends State<InventoryPanel> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: OutlinedButton.icon(
+                  onPressed:
+                      app.showingProposal || app.readOnly
+                          ? null
+                          : () => editComponent(context, app, newCable: true),
+                  icon: const Icon(Icons.cable, size: 16),
+                  label: Text(l10n.newCable),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: OutlinedButton.icon(
                   onPressed: () => showDeviceNumbering(context, app),
                   icon: const Icon(Icons.format_list_numbered, size: 16),
                   label: Text(l10n.renumberDevices),
@@ -150,12 +163,24 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   label: Text(l10n.compareLineViews),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: OutlinedButton.icon(
+                  key: const ValueKey('terminal-strips'),
+                  onPressed:
+                      app.showingProposal || app.readOnly
+                          ? null
+                          : () => showTerminalStrips(context, app),
+                  icon: const Icon(Icons.view_week_outlined, size: 16),
+                  label: Text(l10n.terminalStrips),
+                ),
+              ),
               StructureTree<ComponentRow>(
                 items:
                     bom.components
                         .where(
                           (r) => matches(
-                            '${app.resolver.fullDesignation(r.component)} ${r.component.description} ${r.article?.name ?? ''}',
+                            '${app.resolver.fullDesignation(r.component)} ${r.component.description} ${r.article?.name ?? ''} ${r.component.cable?.type ?? ''}',
                           ),
                         )
                         .toList(),
@@ -182,12 +207,20 @@ class _InventoryPanelState extends State<InventoryPanel> {
                       title: ListTile(
                         dense: true,
                         title: Text(
-                          app.resolver.fullDesignation(row.component).isEmpty
+                          row.component.cable != null
+                              ? l10n.cableName(
+                                app.resolver.fullDesignation(row.component),
+                              )
+                              : app.resolver
+                                  .fullDesignation(row.component)
+                                  .isEmpty
                               ? row.article?.name ?? l10n.undesignatedMaterial
                               : app.resolver.fullDesignation(row.component),
                         ),
                         subtitle: Text(
-                          row.component.auxiliaryOnly
+                          row.component.cable != null
+                              ? '${row.component.cable!.type} · ${l10n.cableCoreCount} ${row.component.cable!.coreCount}\n${decimal(row.component.quantity.amount ?? l10n.unspecifiedLabel)} m · ${row.article?.name ?? l10n.missingArticle}'
+                              : row.component.auxiliaryOnly
                               ? l10n.auxiliaryFunction
                               : '${row.article?.name ?? l10n.missingArticle}\n${quantityText(row.component.quantity)} · ${row.component.usage == ComponentUsage.spare ? l10n.spareUsage : l10n.installedUsage} · ${row.hasRepresentation ? l10n.occurrences(row.occurrences.length) : l10n.noOccurrencesLabel}${row.article?.complete == false ? l10n.incompleteArticle : ''}',
                         ),
@@ -217,6 +250,15 @@ class _InventoryPanelState extends State<InventoryPanel> {
                               );
                             }
                             if (v == 'copy') {
+                              if (row.component.cable != null) {
+                                editComponent(
+                                  context,
+                                  app,
+                                  newCable: true,
+                                  component: row.component,
+                                );
+                                return;
+                              }
                               final copy = app.duplicateInventoryComponent(
                                 row.component,
                               );
@@ -284,7 +326,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                 PopupMenuItem(
                                   value: 'copy',
                                   child: Text(
-                                    l10n.newPhysicalComponentBasedOnThis,
+                                    row.component.cable != null
+                                        ? l10n.copyCable
+                                        : l10n.newPhysicalComponentBasedOnThis,
                                   ),
                                 ),
                                 PopupMenuItem(
@@ -964,20 +1008,41 @@ Future<void> editComponent(
   BuildContext context,
   EditorController app, {
   Component? component,
+  bool newCable = false,
 }) {
+  final resolver = app.resolver;
+  final current = component == null ? null : resolver.components[component.id];
+  if (component != null && current == null) {
+    app.reportLocalized(() => l10n.originalComponentNoLongerExists);
+    return Future.value();
+  }
+  if (component?.cable != null && current?.cable == null) {
+    app.reportLocalized(() => l10n.cableDraftExpired);
+    return Future.value();
+  }
+  final initial = newCable ? null : current;
   final initialContext =
-      component == null ? app.sheet.structure : const StructureContext.empty();
-  final wasExisting =
-      component != null && app.project.componentById(component.id) != null;
+      initial == null ? app.sheet.structure : const StructureContext.empty();
+  final spec = current?.cable;
+  final cable =
+      newCable || spec != null
+          ? CableDraft(
+            resolver,
+            newCable && spec != null
+                ? CableSpec(type: spec.type, coreCount: spec.coreCount)
+                : spec,
+          )
+          : null;
   return showDocumentEditorDialog(
     context,
     app,
     (generation) => _ComponentDialog(
       app,
-      component,
+      initial,
       generation,
       initialContext,
-      wasExisting,
+      current?.articleId,
+      cable,
     ),
   );
 }
@@ -988,18 +1053,26 @@ class _ComponentDialog extends StatefulWidget {
     this.component,
     this.generation,
     this.initialContext,
-    this.wasExisting,
+    this.initialArticleId,
+    this.cable,
   );
+  final CableDraft? cable;
+  bool get isCable => cable != null;
   final EditorController app;
   final Component? component;
   final int generation;
   final StructureContext initialContext;
-  final bool wasExisting;
+  final String? initialArticleId;
+  bool get wasExisting => component != null;
   @override
   State<_ComponentDialog> createState() => _ComponentDialogState();
 }
 
 class _ComponentDialogState extends State<_ComponentDialog> {
+  CableDraft? get cable => widget.cable;
+  ProjectResolver get _resolver => cable?.resolver ?? widget.app.resolver;
+  EcadProject get _inventory => _resolver.project;
+  final _errorKey = GlobalKey();
   late final structure = StructureFieldsController(
     widget.component?.reference?.context ?? widget.initialContext,
   );
@@ -1017,7 +1090,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
           _Field.descriptionLabel: widget.component?.description ?? '',
           _Field.quantity: decimal(
             widget.component?.quantity.amount ??
-                (widget.component == null ? '1' : ''),
+                (widget.component == null && !widget.isCable ? '1' : ''),
           ),
           _Field.location: widget.component?.location ?? '',
           _Field.note: widget.component?.note ?? '',
@@ -1033,15 +1106,20 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         }.entries)
       e.key: TextEditingController(text: e.value),
   };
-  late ComponentKind kind = widget.component?.kind ?? ComponentKind.physical;
+  late ComponentKind kind =
+      widget.isCable
+          ? ComponentKind.material
+          : widget.component?.kind ?? ComponentKind.physical;
   late QuantityUnit unit =
-      widget.component?.quantity.unit ?? QuantityUnit.piece;
+      widget.isCable
+          ? QuantityUnit.metre
+          : widget.component?.quantity.unit ?? QuantityUnit.piece;
   late ComponentUsage usage =
       widget.component?.usage ?? ComponentUsage.installed;
   late ProcurementSource source =
       widget.component?.procurement.source ?? ProcurementSource.purchase;
   late String? included = widget.component?.procurement.includedInComponentId;
-  late String? articleId = widget.component?.articleId;
+  late String? articleId = widget.initialArticleId;
   String? error;
   String value(_Field key) => fields[key]!.text.trim();
   @override
@@ -1057,6 +1135,10 @@ class _ComponentDialogState extends State<_ComponentDialog> {
     try {
       if (!widget.app.isDocumentCurrent(widget.generation)) {
         throw FormatException(l10n.originalProjectIsNoLongerOpen);
+      }
+      if (cable != null &&
+          !identical(cable!.resolver.project, widget.app.project)) {
+        throw FormatException(l10n.cableDraftExpired);
       }
       final current =
           widget.component == null
@@ -1085,8 +1167,11 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         kind: kind,
         designation:
             structured || stripId != null
-                ? widget.component?.legacyDesignation
+                ? widget.isCable
+                    ? null
+                    : widget.component?.legacyDesignation
                 : optionalText(value(_Field.designation)),
+        cable: cable?.value,
         reference:
             structured &&
                     stripId == null &&
@@ -1150,11 +1235,20 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       } else if (widget.app.saveComponent(component)) {
         Navigator.pop(context);
       } else {
-        setState(() => error = widget.app.status);
+        _showError(widget.app.status);
       }
     } catch (e) {
-      setState(() => error = errorText(e));
+      if (mounted) _showError(errorText(e));
     }
+  }
+
+  void _showError(String message) {
+    setState(() => error = message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_errorKey.currentContext case final target?) {
+        Scrollable.ensureVisible(target, alignment: 1);
+      }
+    });
   }
 
   Iterable<Widget> _dimensionFields() sync* {
@@ -1196,32 +1290,39 @@ class _ComponentDialogState extends State<_ComponentDialog> {
   @override
   Widget build(BuildContext context) => editorDialog(
     context,
-    title: l10n.componentMaterial,
+    title:
+        widget.isCable
+            ? widget.wasExisting
+                ? l10n.editCable
+                : l10n.newCable
+            : l10n.componentMaterial,
     error: error,
+    errorKey: _errorKey,
     save: save,
     children: [
-      DropdownButtonFormField<ComponentKind>(
-        itemHeight: null,
-        initialValue: kind,
-        decoration: InputDecoration(labelText: l10n.kind),
-        items: [
-          DropdownMenuItem(
-            value: ComponentKind.physical,
-            child: Text(l10n.physicalDevice1Pc),
-          ),
-          DropdownMenuItem(
-            value: ComponentKind.material,
-            child: Text(l10n.materialQuantityLength),
-          ),
-        ],
-        onChanged:
-            widget.component?.electrical != null
-                ? null
-                : (v) => setState(() {
-                  kind = v!;
-                  articleId = null;
-                }),
-      ),
+      if (!widget.isCable)
+        DropdownButtonFormField<ComponentKind>(
+          itemHeight: null,
+          initialValue: kind,
+          decoration: InputDecoration(labelText: l10n.kind),
+          items: [
+            DropdownMenuItem(
+              value: ComponentKind.physical,
+              child: Text(l10n.physicalDevice1Pc),
+            ),
+            DropdownMenuItem(
+              value: ComponentKind.material,
+              child: Text(l10n.materialQuantityLength),
+            ),
+          ],
+          onChanged:
+              widget.component?.electrical != null
+                  ? null
+                  : (v) => setState(() {
+                    kind = v!;
+                    articleId = null;
+                  }),
+        ),
       if (stripId != null) ...[
         DropdownButtonFormField<String>(
           itemHeight: null,
@@ -1264,7 +1365,11 @@ class _ComponentDialogState extends State<_ComponentDialog> {
           child: Text(l10n.convertToStructuredDesignation),
         ),
       formField(
-        stripId == null ? l10n.designation : l10n.terminalNumber,
+        widget.isCable
+            ? l10n.cableDesignation
+            : stripId == null
+            ? l10n.designation
+            : l10n.terminalNumber,
         fields[_Field.designation]!,
       ),
       ListenableBuilder(
@@ -1291,11 +1396,11 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         decoration: InputDecoration(labelText: l10n.articleLabel),
         items: [
           DropdownMenuItem(value: '', child: Text(l10n.unassignedArticle)),
-          for (final a in widget.app.project.articles.where(
+          for (final a in _inventory.articles.where(
             (a) =>
                 kind == ComponentKind.physical
                     ? a.unit == QuantityUnit.piece
-                    : !widget.wasExisting || a.unit == unit,
+                    : !widget.wasExisting && !widget.isCable || a.unit == unit,
           ))
             DropdownMenuItem(
               value: a.id,
@@ -1309,45 +1414,48 @@ class _ComponentDialogState extends State<_ComponentDialog> {
             (v) => setState(() {
               articleId = optionalText(v!);
               if (articleId != null) {
-                unit = widget.app.project.articleById(articleId!)!.unit;
+                unit = _inventory.articleById(articleId!)!.unit;
               }
             }),
       ),
       if (kind == ComponentKind.material) ...[
         formField(
-          l10n.quantity,
+          widget.isCable ? l10n.cableLength : l10n.quantity,
           fields[_Field.quantity]!,
           hint: l10n.emptyQuantityHint,
         ),
-        DropdownButtonFormField<QuantityUnit>(
-          itemHeight: null,
-          key: ValueKey(unit),
-          initialValue: unit,
-          decoration: InputDecoration(labelText: l10n.unit),
-          items: [
-            for (final u in QuantityUnit.values)
-              DropdownMenuItem(value: u, child: Text(unitLabel(u))),
-          ],
-          onChanged:
-              articleId != null ? null : (v) => setState(() => unit = v!),
-        ),
+        if (!widget.isCable)
+          DropdownButtonFormField<QuantityUnit>(
+            itemHeight: null,
+            key: ValueKey(unit),
+            initialValue: unit,
+            decoration: InputDecoration(labelText: l10n.unit),
+            items: [
+              for (final u in QuantityUnit.values)
+                DropdownMenuItem(value: u, child: Text(unitLabel(u))),
+            ],
+            onChanged:
+                articleId != null ? null : (v) => setState(() => unit = v!),
+          ),
       ],
-      DropdownButtonFormField<ComponentUsage>(
-        itemHeight: null,
-        initialValue: usage,
-        decoration: InputDecoration(labelText: l10n.usage),
-        items: [
-          DropdownMenuItem(
-            value: ComponentUsage.installed,
-            child: Text(l10n.installed),
-          ),
-          DropdownMenuItem(
-            value: ComponentUsage.spare,
-            child: Text(l10n.spare),
-          ),
-        ],
-        onChanged: (v) => setState(() => usage = v!),
-      ),
+      if (cable case final draft?) CableFields(draft),
+      if (!widget.isCable)
+        DropdownButtonFormField<ComponentUsage>(
+          itemHeight: null,
+          initialValue: usage,
+          decoration: InputDecoration(labelText: l10n.usage),
+          items: [
+            DropdownMenuItem(
+              value: ComponentUsage.installed,
+              child: Text(l10n.installed),
+            ),
+            DropdownMenuItem(
+              value: ComponentUsage.spare,
+              child: Text(l10n.spare),
+            ),
+          ],
+          onChanged: (v) => setState(() => usage = v!),
+        ),
       DropdownButtonFormField<ProcurementSource>(
         itemHeight: null,
         initialValue: source,
@@ -1375,15 +1483,17 @@ class _ComponentDialogState extends State<_ComponentDialog> {
           isExpanded: true,
           decoration: InputDecoration(labelText: l10n.includedInComponent),
           items: [
-            for (final c in widget.app.project.components.where(
+            for (final c in _inventory.components.where(
               (c) => c.id != widget.component?.id,
             ))
               DropdownMenuItem(
                 value: c.id,
                 child: Text(
-                  widget.app.resolver.fullDesignation(c).isEmpty
+                  c.cable != null
+                      ? l10n.cableName(_resolver.fullDesignation(c))
+                      : _resolver.fullDesignation(c).isEmpty
                       ? c.description
-                      : widget.app.resolver.fullDesignation(c),
+                      : _resolver.fullDesignation(c),
                 ),
               ),
           ],
@@ -1394,7 +1504,8 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         ..._dimensionFields(),
       ],
       formField(l10n.note, fields[_Field.note]!),
-      Text(l10n.allOccurrencesShareTheDesignationAndArticle),
+      if (!widget.isCable)
+        Text(l10n.allOccurrencesShareTheDesignationAndArticle),
     ],
   );
 }
@@ -1415,6 +1526,7 @@ Widget editorDialog(
   required String title,
   required List<Widget> children,
   String? error,
+  Key? errorKey,
   required VoidCallback? save,
   String? saveLabel,
 }) => AlertDialog(
@@ -1431,6 +1543,7 @@ Widget editorDialog(
           if (error != null)
             Text(
               error,
+              key: errorKey,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
         ],

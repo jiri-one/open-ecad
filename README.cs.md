@@ -218,6 +218,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
+| Jak je svorkovnice obsazená? | `list_terminal_strips` vrátí počty těles, osazených rezerv a součet známých šířek. Předejte `stripId` nástroji `list_terminal_levels` pro přehled uzlů, připojovacích míst a konců vodičů na každém patře. |
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
 | Odkud pochází potenciál? | U vodiče ve výpisu `list_net_wires` nebo `list_physical_connections` najdete v `potential.source` výchozí značku a v `distance` počet překonaných pólů. Při konfliktu se místo výsledného jména zobrazí druhý zdroj v `conflict`. |
 | Kam vede vodič? | Nástroj `list_physical_connections` s parametrem `wireId` vypíše celou trasu na listu po jednotlivých vodičích. Řádky se stejným `firstWireId` patří k sobě. Pořadí udává `stepIndex` od nuly. Při rozvětvení vrátí `list_connection_targets` první vývody a pokračovací značky na obou stranách vybraného vodiče. |
@@ -226,6 +227,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` pro celou síť nebo `fromMarkerId` pro protějšky konkrétní značky. |
 | Jak najdu samostatně zkopírovaný kontakt? | V odpovědi `list_components` má `auxiliaryOnly: true` a chybí mu `rowKey`, dokud nedostane artikl. |
+| Jak najdu kabel a jeho konce? | V `list_components` použijte filtr `cable: true`. Pole `cable.from` a `cable.to` obsahují ID přístroje nebo vnější cíl a případně ID průchodky. Přístroj i průchodku vyhledejte podle jejich `componentId`. |
 | Které kusy tvoří řádek kusovníku? | Nástroji `list_components` předejte `rowKey` z `list_bom_items` nebo `articleId` z `list_articles`. |
 | Co potřebuji k jednomu kusu artiklu? | Nástroji `list_article_parts` předejte `articleId`. Dostanete povinné příslušenství a díly sestavy včetně vnořených počtů. |
 | Kolik dílů vyžaduje celý projekt? | Rozpis sestav vrátí `list_bom_parts`. Množství k nákupu, počet balení a přebytek vrátí `list_bom_items`. Oba dotazy vynechávají ceny. |
@@ -310,6 +312,17 @@ svorkovnici nebo výchozí svorkovnici v dané struktuře. Samotné zařazení d
 svorkovnice svorky elektricky nepropojí. U potenciálů, přerušovacího bodu
 a uzemnění vyberte společnou síť nebo založte novou. Tyto značky nepřidávají
 položku do kusovníku.
+
+V nabídce **Přístroje → Svorkovnice** můžete měnit pořadí těles, zobrazit
+náhled přečíslování, přidat osazené rezervy nebo vložit izolované patro.
+Těleso má jeden artikl a jednu montážní šířku. První patro zobrazuje číslo
+svorky, vyšší patra mají příponu, například `7@2`. Patro zadávejte zvlášť
+od čísla. Pořadí na svorkovnici nemění polohu ve výkresu ani na montážní ploše.
+
+Osazená rezerva patří do kusovníku i bez značky na listu. Volné náhradní
+kusy evidujte odděleně. Obsazenost míst se počítá ze zapojovacích značek
+na analyzovaných listech. Součet známých šířek vynechává neznámé rozměry
+i příslušenství.
 
 U průchozích svorek s volitelnými směry se označení svorkovnice zobrazí jednou
 na začátku souvislé řady, a to i v PDF a SVG. Chcete-li ho skrýt, dvojklikem
@@ -426,6 +439,23 @@ Náhled sečte i vnořené díly. Tento rozpis je samostatný. Kusovník a náku
 vycházejí ze zapsaných komponent. Výměna zachová množství, vývody a spoje
 všech výskytů a odmítne nevyhovující šablony. Nepoužité šablony můžete
 při potvrzení doplnit jako volné funkce. Celou změnu vrátíte jedním krokem.
+
+## Kabely
+
+Na kartě **Přístroje** zvolte **Nový kabel**. Zadejte označení, typ a počet
+žil. Vyberte artikl vedený v metrech. Délku můžete nechat prázdnou, dokud ji
+nezjistíte. V kusovníku se počítá délka celého kabelu jednou.
+
+Pro každý konec můžete vybrat instalovaný přístroj nebo popsat vnější cíl.
+Chcete-li přiřadit průchodku, založte ji jako jeden instalovaný kus materiálu
+a vyberte ji u příslušného konce. V kusovníku zůstane tento kus jednou.
+Před smazáním přístroje nebo průchodky nejprve zrušte vazbu v kabelu.
+
+Označení musí být jedinečné mezi kabely. Při shodě s přístrojem poznáte
+kabel podle slova **Kabel** před označením. Změny označení a artiklu se
+týkají vybrané položky. Volba **Nový kabel stejného typu** převezme typ,
+počet žil a artikl. Délku a konce vyplníte pro nový kabel zvlášť. Zadání
+konců nezmění zapojení vodičů.
 
 ## Nákupní seznam
 

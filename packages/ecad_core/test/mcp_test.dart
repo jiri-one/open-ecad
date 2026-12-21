@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'cable_fixture.dart';
 import 'cli_support.dart';
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'potential_scene.dart';
@@ -26,6 +27,8 @@ const _component = {'componentId': 'component_relay'};
 const _net = {'netId': 'link_signal'};
 const _reads = <String, Json>{
   'list_findings': {},
+  'list_terminal_strips': {},
+  'list_terminal_levels': {},
   'list_components': {},
   'list_bom_items': {},
   'list_bom_parts': {},
@@ -178,6 +181,40 @@ void main() {
     });
     return _Client(process);
   }
+
+  test(
+    'cable reads distinguish a namesake and return both end references',
+    () async {
+      final snapshot = cableProject().copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start();
+      final selected = await client.pages('list_components', {'cable': true});
+      expect(selected.single['componentId'], 'run');
+      expect(selected.single['cable'], testCable.cable!.toJson());
+      expect(selected.single['quantity'], testCable.quantity.toJson());
+      expect(selected.single['articleId'], 'flex');
+      final namesakes = await client.pages('list_components', {
+        'designation': '-W1',
+      });
+      expect(namesakes, hasLength(2));
+      expect(
+        (await client.pages('list_components', {
+          'cable': false,
+          'designation': '-W1',
+        })).single['componentId'],
+        'component_W1',
+      );
+      expect(
+        await client.pages('list_components', {
+          'rowKey': selected.single['rowKey'],
+        }),
+        selected,
+      );
+      await client.call('list_components', {'cable': 'true'}, 'invalid_schema');
+      await client.close();
+      expect(await file.readAsString(), jsonEncode(snapshot));
+    },
+  );
 
   test('line view queries and previews share the read-only snapshot', () async {
     final p = feederViews(multi: false).copyWith(id: project.id, revision: 7);
@@ -405,7 +442,13 @@ void main() {
         final item = batch['items'];
         expect(item['additionalProperties'], isFalse);
         final rows = await client.pages(name, _reads[name]!);
-        expect(rows, isNotEmpty, reason: name);
+        expect(
+          rows,
+          const {'list_terminal_strips', 'list_terminal_levels'}.contains(name)
+              ? isEmpty
+              : isNotEmpty,
+          reason: name,
+        );
         for (final row in rows) {
           expect(row.keys, containsAll(item['required'] as List), reason: name);
           expect(
@@ -1324,6 +1367,17 @@ void main() {
       }).copyWith(id: project.id, revision: 7);
       await file.writeAsString(jsonEncode(strip));
       final client = await start();
+      final summary = (await client.pages('list_terminal_strips', {})).single;
+      expect(summary['bodies'], 3);
+      expect(summary['wireEnds'], 4);
+      final levels = await client.pages('list_terminal_levels', {
+        'stripId': 'strip',
+      });
+      expect(levels.map((l) => l['level']), [1, 1, 1]);
+      expect(levels.map((l) => l['occupied']), [1, 2, 1]);
+      await client.call('list_terminal_levels', {
+        'stripId': 'missing',
+      }, 'missing_strip');
       final part =
           (await client.pages('list_components', {
             'stripId': 'strip',

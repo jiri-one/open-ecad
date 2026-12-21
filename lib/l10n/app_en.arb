@@ -1,5 +1,79 @@
 {
   "@@locale": "en",
+  "terminalStrips": "Terminal strips",
+  "terminalLevelLabel": "Level",
+  "terminalLevelName": "Level {level}",
+  "@terminalLevelName": {
+    "placeholders": {
+      "level": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalStripStats": "{bodies} bodies · {levels} levels · {reserves} installed reserves",
+  "@terminalStripStats": {
+    "placeholders": {
+      "bodies": {
+        "type": "int"
+      },
+      "levels": {
+        "type": "int"
+      },
+      "reserves": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalBodyWidths": "Known body widths total {width} mm · missing widths {missing}",
+  "@terminalBodyWidths": {
+    "placeholders": {
+      "width": {
+        "type": "String"
+      },
+      "missing": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalContactStats": "Occupied points {used}/{points} · wire ends {ends}",
+  "@terminalContactStats": {
+    "placeholders": {
+      "used": {
+        "type": "int"
+      },
+      "points": {
+        "type": "int"
+      },
+      "ends": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalContactCount": "Point {point} · {count} wire ends",
+  "@terminalContactCount": {
+    "placeholders": {
+      "point": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalNoContacts": "No wiring symbol on an analysed sheet",
+  "terminalNoBodies": "The strip has no terminal bodies.",
+  "terminalAddLevel": "Add level",
+  "terminalRemoveLevel": "Remove unused level",
+  "terminalAddReserves": "Add installed reserves",
+  "terminalReserveHelp": "These bodies count towards mounting width and the bill of materials. Numbers start after the highest numeric designation.",
+  "terminalInstalledReserve": "Installed reserve",
+  "terminalReserveWired": "A wire is connected to this reserve.",
+  "terminalOrderEarlier": "Move body up",
+  "terminalOrderLater": "Move body down",
+  "terminalRenumber": "Renumber terminals",
+  "terminalOrderHint": "Renumber whole bodies in strip order, starting at 1. Text labels and numbers with leading zeros stay unchanged.",
+  "terminalNumbersUnchanged": "All numbers already match the strip order.",
+  "terminalEditBody": "Edit terminal body",
   "compareLineViews": "Compare schematics",
   "lineDialogTitle": "Single-line and multi-line diagrams",
   "lineSourceSheet": "Source sheet {name}",
@@ -446,7 +520,7 @@
   "structureBranchRenamed": "Structure branch renamed",
   "sheetRemovedComponentsRetained": "Sheet removed, components retained",
   "sheetOrderChanged": "Sheet order changed",
-  "aTerminalHasOneConductiveFunctionUse": "A terminal has one conductive function. Use a terminal symbol.",
+  "aTerminalHasOneConductiveFunctionUse": "Use a terminal symbol for each isolated level.",
   "useTheTerminalToolForAFeed": "Use the Terminal tool for a feed-through terminal. An existing block retains its electrical function.",
   "genericBlock": "Generic block",
   "theOriginalElectricalFunctionNoLongerExists": "The original electrical function no longer exists.",
@@ -2172,7 +2246,7 @@
   },
   "noOccurrencesLabel": "no occurrences",
   "incompleteArticle": "\n⚠ Incomplete article",
-  "componentStillUsedInADrawingMounting": "Component still used in a drawing, mounting layout or another component’s supply. Remove these links first.",
+  "componentStillUsedInADrawingMounting": "This item is used in a drawing, mounting layout, cable or another component’s supply. Remove these links first.",
   "componentRemoved": "Component removed",
   "anotherElectricalOccurrence": "Another electrical occurrence…",
   "placeInMountingLayout": "Place in mounting layout…",
@@ -2364,7 +2438,7 @@
       }
     }
   },
-  "feedThroughTerminalOneConductiveFunction": "Feed-through terminal · one conductive function",
+  "feedThroughTerminalOneConductiveFunction": "Feed-through terminal · one conductive node per level",
   "occurrence": "Occurrence",
   "genericBlockWithPorts": "Generic block with ports",
   "assignmentChangesTheElectricalIdentityOfConnected": "Assignment changes the electrical identity of connected wires. Assign each port explicitly.",
@@ -3272,6 +3346,28 @@
   "partsBreakdownHint": "These quantities describe the contents of recorded articles. They do not add items to the purchase list.",
   "purchaseIncomplete": "Incomplete quantity",
   "purchasePackHint": "Only purchases are shown. Whole packs are calculated from the total for each article.",
+  "newCable": "New cable",
+  "editCable": "Edit cable",
+  "copyCable": "New cable of this type",
+  "cableDesignation": "Cable designation",
+  "cableName": "Cable {name}",
+  "@cableName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cableType": "Cable type",
+  "cableCoreCount": "Core count",
+  "cableLength": "Cable length (m)",
+  "cableStart": "Cable start",
+  "cableFinish": "Cable end",
+  "cableExternalTarget": "External destination",
+  "cableGland": "Cable gland",
+  "cableGlandHint": "Select a gland from installed material listed as one piece in the inventory.",
+  "cableDraftExpired": "The project has changed. Reopen the cable.",
+  "cableNoMatch": "No matching inventory items.",
   "ollamaSelectionLimit": "Select at most 200 devices at a time for the model.",
   "ollamaInvalidResponse": "Ollama returned an invalid response.",
   "ollamaMissingProposal": "The response does not contain a proposal.",

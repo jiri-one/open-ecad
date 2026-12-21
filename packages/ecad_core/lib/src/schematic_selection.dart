@@ -69,20 +69,43 @@ class SchematicSelection {
     final selected = devices.map((d) => d.id).toSet();
     final full = {
       ...requiredComponents,
+      // Every wired level belongs to the physical terminal even when the main symbol is elsewhere.
+      for (final d in devices)
+        if (d.mode == OccurrenceMode.wiring &&
+            resolver.components[d.componentId]?.terminal != null)
+          d.componentId,
       for (final id in ids)
         if (selected.contains(resolver.mainOccurrence(id)?.device.id)) id,
     };
-    // A contact may also own another selected part's supply chain.
     final pending = full.toList();
+    // A previously visited symbol may need its whole supply chain as a cable end.
+    final cableItems = <String>{};
+    void includeCableItem(String? id) {
+      if (id != null && cableItems.add(id)) pending.add(id);
+    }
+
     for (var i = 0; i < pending.length; i++) {
-      final owner =
-          resolver.components[pending[i]]?.procurement.includedInComponentId;
-      if (owner != null &&
-          (includeSuppliers || ids.contains(owner)) &&
-          full.add(owner)) {
-        pending.add(owner);
+      final id = pending[i];
+      final c = resolver.components[id];
+      if (c == null) continue;
+      if (c.procurement.includedInComponentId case final owner?) {
+        if (cableItems.contains(id) ||
+            c.cable != null ||
+            resolver.components[owner]?.cable != null) {
+          includeCableItem(owner);
+        } else if ((includeSuppliers || ids.contains(owner)) &&
+            full.add(owner)) {
+          pending.add(owner);
+        }
+      }
+      if (c.cable case final cable?) {
+        for (final end in [cable.from, cable.to]) {
+          includeCableItem(end.componentId);
+          includeCableItem(end.glandComponentId);
+        }
       }
     }
+    full.addAll(cableItems);
     return [
       for (final c in project.components)
         if (full.contains(c.id))
@@ -447,10 +470,12 @@ class SchematicSelection {
           f.id: newId('function'),
     };
     final names = LocalDesignationSequence(project);
+    late final cableNames = LocalDesignationSequence(project, cables: true);
+    LocalDesignationSequence namesFor(Component c) =>
+        c.cable == null ? names : cableNames;
     final preferred = <String, String>{};
-    void reserve(String local) => names.reserveIncoming(
-      ComponentReference(context: target.structure, localDesignation: local),
-    );
+    ComponentReference incoming(String local) =>
+        ComponentReference(context: target.structure, localDesignation: local);
     for (final c in data.components) {
       if (c.terminal != null) continue;
       final local =
@@ -458,10 +483,10 @@ class SchematicSelection {
           c.designation?.split('-').last.trim();
       if (local == null || !validReferenceSegment(local)) continue;
       preferred[c.id] = local;
-      reserve(local);
+      namesFor(c).reserveIncoming(incoming(local));
     }
     for (final strip in data.terminalStrips) {
-      reserve(strip.reference.localDesignation);
+      names.reserveIncoming(incoming(strip.reference.localDesignation));
     }
     String prefix(String? local, String fallback) {
       final letters = local?.replaceFirst(RegExp(r'[0-9]+$'), '');
@@ -504,13 +529,24 @@ class SchematicSelection {
       }
       for (final c in data.components) {
         if (c.terminal case final t?) {
-          names.reserveIncoming(
-            targetStrips[t.stripId]!.reference,
-            terminalNumber: t.number,
-          );
+          final reference = targetStrips[t.stripId]!.reference;
+          names.reserveIncoming(reference, terminalNumber: t.number);
+          for (final f in c.electrical!.functions) {
+            if (f.level > 1)
+              names.reserveIncoming(reference, terminalNumber: t.key(f.level));
+          }
         }
       }
     }
+    final occupiedPositions = <(String, int)>{
+      if (data.terminalStrips.isNotEmpty)
+        for (final c in project.components)
+          if (c.terminal case TerminalAssignment(
+            :final stripId,
+            order: final order?,
+          ))
+            (stripId, order),
+    };
     final firstDevices = <String, Device>{};
     for (final d in sheet.devices) {
       firstDevices.putIfAbsent(d.componentId, () => d);
@@ -521,7 +557,16 @@ class SchematicSelection {
         final strip = targetStrips[source.stripId]!;
         terminal = source.copyWith(
           stripId: strip.id,
-          number: names.takeTerminal(strip, preferred: source.number),
+          order:
+              source.order != null &&
+                      occupiedPositions.add((strip.id, source.order!))
+                  ? source.order
+                  : null,
+          number: names.takeTerminal(
+            strip,
+            preferred: source.number,
+            levels: c.electrical!.functions.map((f) => f.level),
+          ),
         );
       }
       final kind = firstDevices[c.id]?.kind;
@@ -533,13 +578,14 @@ class SchematicSelection {
         reference:
             terminal == null &&
                     (c.kind == ComponentKind.physical || c.designation != null)
-                ? names.take(
+                ? namesFor(c).take(
                   target.structure,
                   prefix: prefix(preferred[c.id], fallback),
                   preferred: preferred[c.id],
                 )
                 : null,
         terminal: terminal,
+        cable: c.cable?.remap(componentIds),
         articleId: articleIds[c.articleId],
         procurement: Procurement(
           source: c.procurement.source,
