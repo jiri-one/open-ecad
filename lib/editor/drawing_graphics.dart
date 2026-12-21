@@ -12,17 +12,24 @@ part 'drawing_ink.dart';
 /// Retained geometry for one editable drawing object. PDF page frames are
 /// tested against their strokes rather than their large, mostly empty bounds.
 class DrawingVisual {
-  DrawingVisual(this.element, {String? language}) {
+  DrawingVisual(this.element, {String? language, double minimumStroke = 0}) {
     final appearance = element.presentation(language ?? Languages.current);
     final body = appearance.body;
     if (element.kind == DrawingKind.path) {
       path = _makePath(body.path)
         ..fillType =
             element.evenOdd ? PathFillType.evenOdd : PathFillType.nonZero;
-      _ink = _PathInk(body);
+      _ink = _PathInk(
+        body.stroke != null && body.strokeWidth < minimumStroke
+            ? body.copyWith(strokeWidth: minimumStroke)
+            : body,
+      );
     }
     if (appearance.decorations.isNotEmpty) {
-      _decorations = appearance.decorations.map(DrawingVisual.new).toList();
+      _decorations = [
+        for (final part in appearance.decorations)
+          DrawingVisual(part, language: language, minimumStroke: minimumStroke),
+      ];
     }
   }
 

@@ -130,6 +130,11 @@ List<ReadabilityIssue> checkReadability(
       }
     }
   }
+  for (final entry in layout.addressLines.entries) {
+    for (final line in entry.value) {
+      text(entry.key, 'address', line.bounds, line.size);
+    }
+  }
   for (final entry in layout.captionLines.entries) {
     for (final line in entry.value) {
       text(entry.key, 'caption', line.bounds, line.size);
@@ -189,7 +194,11 @@ List<ReadabilityIssue> checkReadability(
   _checkMountingBounds(resolver, sheet, guides, check);
   for (final g in sheet.visibleGraphics(printing: true)) {
     if (g.opacity == 0) continue;
-    final visual = DrawingVisual(g);
+    final visual = DrawingVisual(
+      g,
+      language: resolver.project.documentLanguage,
+      minimumStroke: (page?.minimumWidthMm ?? 0) / transform.mmPerUnit,
+    );
     if (g.kind == DrawingKind.text) {
       if (g.text.trim().isNotEmpty) {
         text(
@@ -212,7 +221,10 @@ List<ReadabilityIssue> checkReadability(
     final touching = t.bounds.inflate(epsilon);
     final range = clearance > epsilon ? t.bounds.inflate(clearance) : touching;
     for (final other in ink.query(range)) {
-      if (t.id == other.id && t.group == other.group) continue;
+      if (t.id == other.id &&
+          (t.group == other.group ||
+              t.group == 'address' && other.kind == ReadabilityKind.symbol))
+        continue;
       final key =
           t.id.compareTo(other.id) < 0 ? (t.id, other.id) : (other.id, t.id);
       if (pairs.containsKey(key) && pairs[key]!.kind != ReadabilityKind.near) {

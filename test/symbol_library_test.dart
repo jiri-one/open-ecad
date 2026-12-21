@@ -654,11 +654,18 @@ void main() {
     final exporter = ProjectExportService();
     final svg = exporter.svg(project);
     for (final kind in DeviceKind.values) {
-      expect(
-        svg,
-        contains(ProjectExportService.symbolSvg(kind)),
-        reason: kind.name,
-      );
+      final symbol = ProjectExportService.symbolSvg(kind);
+      final definition = definitionFor(kind);
+      if (definition.category == SymbolCategory.plc &&
+          definition.ports.length == 1) {
+        final outline = symbol.split('<text ').first;
+        final label = definition.graphics.whereType<SymbolText>().single;
+        final group = svg.split(outline).last.split('</g>').first;
+        expect(svg, contains(outline));
+        expect(group, contains('>${label.text}</text>'));
+      } else {
+        expect(svg, contains(symbol), reason: kind.name);
+      }
     }
     for (final label in [
       'Třípólový jistič',

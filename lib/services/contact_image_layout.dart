@@ -196,15 +196,30 @@ ContactImageLayout? _contactImage(
   if (!bottom &&
       caption != null &&
       right.overlaps(caption) &&
-      caption.bottom + 6 + size.height <= paper.bottom) {
-    right = right.translate(0, caption.bottom + 6 - right.top);
+      caption.bottom + 10 + size.height <= paper.bottom) {
+    right = right.translate(0, caption.bottom + 10 - right.top);
   }
   final available = _freeSlot(right, paper.deflate(1), occupied);
-  if (available != null) {
-    occupied.reserve(available);
-    return block.place(device.id, available);
+  Iterable<Rect> rowBounds(ContactImageLayout image) sync* {
+    for (final line in image.labels) {
+      yield line.bounds;
+    }
+    for (final link in image.references) {
+      yield link.bounds;
+    }
   }
-  final offset = _placeText(occupied, paper, right, left);
+
+  if (available != null) {
+    final image = block.place(device.id, available);
+    if (occupied.reserveBlock(available, rowBounds(image))) return image;
+  }
+  final offset = _placeText(
+    occupied,
+    paper,
+    right,
+    left,
+    rows: rowBounds(block.place(device.id, right)),
+  );
   if (offset == null) {
     onOmitted();
     return null;

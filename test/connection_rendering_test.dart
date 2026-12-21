@@ -480,6 +480,96 @@ void main() {
   }
 
   test(
+    'PLC rows avoid printable strokes, notes and fixed labels in sheet coordinates',
+    () async {
+      await ExportFonts.load();
+      final source = plc('I1\n2', paper: SizeMm.a4Landscape);
+      final sheet = source.pages.single;
+      DocumentPage preview({
+        DrawingElement? ink,
+        bool print = true,
+        Device? device,
+      }) {
+        final project = source.copyWith(
+          pages: [
+            sheet.copyWith(
+              devices: [device ?? sheet.devices.single],
+              drawingLayers: [
+                DrawingLayer(id: 'ink', name: 'Ink', printable: print),
+              ],
+              graphics: [if (ink != null) ink.copyWith(layerId: 'ink')],
+            ),
+          ],
+        );
+        return layoutDocument(project, options: thick).pages.single;
+      }
+
+      final line = DrawingElement(
+        id: 'foreign',
+        kind: DrawingKind.path,
+        stroke: '#000000',
+        position: const Vec2(202, 208.3),
+        width: 1,
+        height: 4.7,
+        path: [
+          PathSegment(verb: PathVerb.moveTo, points: [Vec2.zero]),
+          PathSegment(verb: PathVerb.lineTo, points: [const Vec2(0, 4.7)]),
+        ],
+      );
+      final first = preview().schematic.addressLines['input']!;
+      final result = preview(ink: line);
+      final moved = result.schematic.addressLines['input']!;
+      expect(moved.map((row) => row.text), ['I1', '2']);
+      expect(moved, isNot(first));
+      expect(
+        moved.any(
+          (row) =>
+              row.bounds.overlaps(const Rect.fromLTRB(201, 208.3, 203, 213)),
+        ),
+        isFalse,
+      );
+      expect(
+        result.readability.where((r) => r.kind == ReadabilityKind.line),
+        isEmpty,
+      );
+      expect(
+        preview(ink: line, print: false).schematic.addressLines['input'],
+        first,
+      );
+      final note = DrawingElement(
+        id: 'note',
+        kind: DrawingKind.text,
+        text: 'NOTE\nROW',
+        fill: '#000000',
+        position: const Vec2(187, 200),
+        width: 26,
+        height: 15,
+      );
+      final device = sheet.devices.single;
+      for (final blocked in [
+        preview(ink: note),
+        preview(
+          device: device.copyWith(
+            labels: device.labels.copyWith(caption: const Vec2(0, 7)),
+          ),
+        ),
+      ]) {
+        expect(blocked.schematic.addressLines, isEmpty);
+        final warning = blocked.warnings.single;
+        expect(
+          (
+            warning.code,
+            warning.sheetId,
+            warning.deviceId,
+            warning.componentId,
+          ),
+          ('schematic_plc_address_omitted', 'sheet', 'input', 'module'),
+        );
+      }
+    },
+  );
+
+  test(
     'the print preview, SVG and PDF share the selected stroke and warnings',
     () async {
       await ExportFonts.load();

@@ -263,7 +263,13 @@ class _MarkerPlacement {
     bool reserve(_TextBlock block, Vec2? anchor) {
       if (anchor != null) return true;
       final area = block.bounds;
-      final offset = _placeText(occupied, paper, area, area);
+      final offset = _placeText(
+        occupied,
+        paper,
+        area,
+        area,
+        rows: block.runs.map((r) => r.bounds),
+      );
       if (offset == null) return false;
       block.bounds = area.shift(offset);
       return true;
