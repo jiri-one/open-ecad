@@ -82,11 +82,19 @@ class _Step {
 }
 
 class _GridLines {
-  _GridLines(_Corridor corridor, RouteBox area, Vec2 start, Vec2 end)
-    : sparse = false {
+  _GridLines({this.sparse = false});
+
+  Iterable<void> collect(
+    _Corridor corridor,
+    RouteBox area,
+    Vec2 start,
+    Vec2 end,
+  ) sync* {
     // A straight crossing may leave less than one cell to turn.
     corridor.include(area);
+    var work = 0;
     for (final (box, _) in corridor.obstacles.bodies.near(area)) {
+      if (++work % 64 == 0) yield null;
       _add(_xs, box.left);
       _add(_xs, box.right);
       _add(_ys, box.top);
@@ -98,13 +106,13 @@ class _GridLines {
     }
   }
 
-  _GridLines.sparse(
+  Iterable<void> collectSparse(
     _Corridor corridor,
     RouteBox area,
     Vec2 start,
     Vec2 end,
     _Index<Null>? fixed,
-  ) : sparse = true {
+  ) sync* {
     corridor.include(area);
     const grid = _GridRouter._grid;
     void near(SplayTreeMap<double, Null> axis, double value) {
@@ -131,14 +139,18 @@ class _GridLines {
       include(_bounds(point, point));
     }
     final index = corridor.obstacles;
+    var work = 0;
     for (final (box, _) in index.bodies.near(area)) {
       include(box, outline: true);
+      if (++work % 32 == 0) yield null;
     }
     for (final (box, _) in index.pins.near(area)) {
       include(box);
+      if (++work % 32 == 0) yield null;
     }
     for (final (box, _) in index.runs.near(area)) {
       include(box);
+      if (++work % 32 == 0) yield null;
     }
     if (fixed != null) {
       for (final (box, _) in fixed.near(area)) {
@@ -223,7 +235,7 @@ class _GridRouter {
     );
   }
 
-  Iterable<List<Vec2>> routes(Map<String, RouteBox> bodies) sync* {
+  Iterable<List<Vec2>?> routes(Map<String, RouteBox> bodies) sync* {
     final wire = corridor.wire;
     final starts =
         _leads(corridor.start, bodies[wire.from.ownerId], true).iterator;
@@ -244,15 +256,15 @@ class _GridRouter {
       ]) {
         if (budget.remaining <= 0) return;
         budget.remaining--;
-        final path = _join(start, end);
+        yield* _join(start, end);
         // All legal exits of one terminal belong to the same free region.
         if (_separated) return;
-        if (path != null) yield path;
+        yield null;
       }
     }
   }
 
-  List<Vec2>? _join(List<Vec2> start, List<Vec2> end) {
+  Iterable<List<Vec2>?> _join(List<Vec2> start, List<Vec2> end) sync* {
     final via = corridor.wire.waypoints;
     final first = _onLead(start, via);
     final last = via.length - _onLead(end, via.reversed);
@@ -265,14 +277,21 @@ class _GridRouter {
       corridor.include(point);
       if (corridor.blockedAnchor(p) ||
           corridor.obstacles.obstruction(p, p, point, null, null) != null) {
-        return null;
+        return;
       }
       if (p == previous) continue;
-      if (corridor.obstacles.regions.separatingWall(corridor, previous, p)
-          case final wall?) {
+      for (final wall in corridor.obstacles.regions.separatingWall(
+        corridor,
+        previous,
+        p,
+      )) {
+        if (wall == null) {
+          yield null;
+          continue;
+        }
         corridor.include(wall);
         _separated = true;
-        return null;
+        return;
       }
       RouteBox? line;
       // Leads can already contain the first or last manual anchor.
@@ -286,18 +305,25 @@ class _GridRouter {
     final parts = [start];
     for (final (i, leg) in legs.indexed) {
       final last = i == legs.length - 1;
-      final path = _leg(
+      List<Vec2>? path;
+      for (final part in _leg(
         previous: parts.last,
         leg: leg,
         exit: last ? _heading(end) : Vec2.zero,
         onward: last ? Vec2.zero : WireRouter.direction(leg.to, legs[i + 1].to),
-      );
-      if (path == null) return null;
+      )) {
+        if (part == null) {
+          yield null;
+        } else {
+          path = part;
+        }
+      }
+      if (path == null) return;
       parts.add(path);
     }
     parts.add(end.reversed.toList());
     if (legs.isNotEmpty && via.isNotEmpty) _repair(parts, legs);
-    return List.unmodifiable(
+    yield List.unmodifiable(
       WireRouter.simplify([
         ...start,
         for (final part in parts.skip(1)) ...part.skip(1),
@@ -327,15 +353,16 @@ class _GridRouter {
         }
       }
       final next = parts[i + 1];
-      final path = _leg(
-        previous: parts[i - 1],
-        leg: legs[i - 1],
-        exit:
-            next.length < 2
-                ? Vec2.zero
-                : WireRouter.direction(next[1], next.first),
-        fixed: fixed,
-      );
+      final path =
+          _leg(
+            previous: parts[i - 1],
+            leg: legs[i - 1],
+            exit:
+                next.length < 2
+                    ? Vec2.zero
+                    : WireRouter.direction(next[1], next.first),
+            fixed: fixed,
+          ).whereType<List<Vec2>>().firstOrNull;
       if (path == null) {
         if (budget.remaining <= 0) incompleteRepair = true;
         return false;
@@ -453,13 +480,13 @@ class _GridRouter {
     return [from, turn, to];
   }
 
-  List<Vec2>? _leg({
+  Iterable<List<Vec2>?> _leg({
     required List<Vec2> previous,
     required _Leg leg,
     required Vec2 exit,
     Vec2 onward = Vec2.zero,
     _Index<Null>? fixed,
-  }) {
+  }) sync* {
     final span = leg.span;
     RouteBox window(double margin) => RouteBox(
       span.left - margin,
@@ -473,7 +500,7 @@ class _GridRouter {
     final distance = (to.x - from.x).abs() + (to.y - from.y).abs();
     if (distance > budget.remaining * _grid) {
       budget.remaining = 0;
-      return null;
+      return;
     }
     if (fixed == null &&
         exit == Vec2.zero &&
@@ -482,7 +509,8 @@ class _GridRouter {
       if (elbow != null) {
         // Charge the same grid states as the unopposed minimum-cost path.
         budget.remaining -= 1 + (distance / _grid).round();
-        return elbow;
+        yield elbow;
+        return;
       }
     }
     double estimate(Vec2 p, Vec2 incoming) {
@@ -589,28 +617,45 @@ class _GridRouter {
 
     var margin = 0;
     var settled = 0;
+    var work = 0;
     while (budget.remaining > 0) {
       while (frontier.isNotEmpty && budget.remaining > 0) {
+        if (++work % 32 == 0) yield null;
         if (settled == _denseSteps && lines?.sparse != true) {
           // Distant obstacle edges would exhaust the budget one cell at a time.
           area = _union(pageBounds() ?? area, window(_margins.last));
-          final sparse = _GridLines.sparse(corridor, area, from, to, fixed);
+          final sparse = _GridLines(sparse: true);
+          for (final _ in sparse.collectSparse(
+            corridor,
+            area,
+            from,
+            to,
+            fixed,
+          )) {
+            yield null;
+          }
           lines = sparse;
           // Crowded pages can retain almost every grid line.
-          frontier = SplayTreeSet<_Step>((a, b) => a.compareTo(b, weight: 2))
-            ..addAll(best.values.where((s) => sparse.retains(s.point)));
+          frontier = SplayTreeSet<_Step>((a, b) => a.compareTo(b, weight: 2));
+          for (final step in best.values) {
+            if (sparse.retains(step.point)) frontier.add(step);
+            if (++work % 32 == 0) yield null;
+          }
         }
         final current = frontier.first;
         frontier.remove(current);
         if (current != best[(current.point, current.direction)]) continue;
         budget.remaining--;
         settled++;
-        if (current.point == to) return current.path();
+        if (current.point == to) {
+          yield current.path();
+          return;
+        }
         expand(current);
       }
       // Exhausting only the reduced graph cannot establish impossibility.
       if (lines?.sparse == true) budget.remaining = 0;
-      if (budget.remaining == 0 || margin > 0 && rim.isEmpty) return null;
+      if (budget.remaining == 0 || margin > 0 && rim.isEmpty) return;
       if (margin < _margins.length) {
         area = window(_margins[margin]);
       } else if (margin == _margins.length) {
@@ -618,20 +663,23 @@ class _GridRouter {
         if (pageBox == null) {
           // A local preview has no obstacles outside its last window.
           budget.remaining = 0;
-          return null;
+          return;
         }
         if (area.left <= pageBox.left &&
             area.top <= pageBox.top &&
             area.right >= pageBox.right &&
             area.bottom >= pageBox.bottom)
-          return null;
+          return;
         area = _union(area, pageBox);
       } else {
-        return null;
+        return;
       }
       margin++;
       final previousLines = lines;
-      lines = _GridLines(corridor, area, from, to);
+      lines = _GridLines();
+      for (final _ in lines.collect(corridor, area, from, to)) {
+        yield null;
+      }
       // A new outline can add an edge inside the previous window.
       final refined =
           lines._xs.length != (previousLines?._xs.length ?? 0) ||
@@ -640,9 +688,9 @@ class _GridRouter {
       rim.clear();
       for (final step in resume) {
         if (step == best[(step.point, step.direction)]) expand(step);
+        if (++work % 32 == 0) yield null;
       }
     }
-    return null;
   }
 
   Iterable<Vec2> _neighbours(Vec2 p, Vec2 goal, _GridLines? lines) sync* {

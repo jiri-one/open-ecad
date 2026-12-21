@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'dart:typed_data' show BytesBuilder;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/print_layout.dart' show PrintedRun;
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
@@ -17,6 +18,8 @@ import 'document_layout.dart';
 import 'export_images.dart';
 import 'export_pdf_objects.dart';
 import 'export_fonts.dart';
+import 'print_glyphs.dart';
+import 'drawing_text.dart';
 import 'export_options.dart';
 import 'frame_layout.dart';
 import 'project_persistence.dart';
@@ -58,7 +61,6 @@ class ProjectExportService {
     List<DocumentPage> pages,
     _PrintResources resources,
   ) sync* {
-    final resolver = ProjectResolver(project);
     final width = pages.map((p) => p.sizeMm.width).reduce(math.max);
     final height = pages.fold<double>(0, (h, p) => h + p.sizeMm.height);
     buffer
@@ -66,13 +68,14 @@ class ProjectExportService {
       ..writeln(_svgStart(width, height, unit: 'mm'))
       ..writeln('<title>${_xml(project.name)}</title>')
       ..writeln('<desc>${_xml(project.description)}</desc>')
+      ..writeln(ExportFonts.svgTextStyle)
       ..writeln(ExportFonts.loaded?.svgStyle ?? '');
     var offset = 0.0;
     for (final page in pages) {
       buffer.writeln(
         '<svg data-sheet="${_xml(page.sheet.id)}" data-page="${_xml(page.number)}" x="0" y="${_n(offset)}" width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" viewBox="0 0 ${_n(page.sizeMm.width)} ${_n(page.sizeMm.height)}">',
       );
-      _PageRenderer(resources, page).write(resolver, buffer.write);
+      _PageRenderer(resources, page).write(buffer.write);
       buffer.writeln('</svg>');
       offset += page.sizeMm.height;
       yield null;
@@ -105,7 +108,6 @@ class ProjectExportService {
     final fonts = await ExportFonts.load();
     final slice = Stopwatch()..start();
     final layout = await _prepare(project, slice, ids);
-    final resolver = ProjectResolver(project);
     final pages = _pages(layout, ids);
     final destinations = <String, Map<String, Vec2>>{};
     final targetIds = <String>{};
@@ -124,27 +126,16 @@ class ProjectExportService {
         slice.reset();
       }
     }
-    final regular = pw.Font.ttf(fonts.regular);
-    final bold = pw.Font.ttf(fonts.bold);
+    final regular = PositionedPdfFont(fonts.regular);
+    final bold = PositionedPdfFont(fonts.bold);
     final document = pw.Document(
-      title: project.name,
-      subject: project.description,
+      title: visibleDrawingText(project.name),
+      subject: visibleDrawingText(project.description),
       creator: 'Open ECAD',
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
     );
     final resources = _PrintResources(options, document.document);
-    final context = pw.Context(document: document.document);
-    final regularPdf = regular.getFont(context);
-    final boldPdf = bold.getFont(context);
-    _TextMeasure measure(String text, bool isBold, double size) {
-      final font = isBold ? boldPdf : regularPdf;
-      return _TextMeasure(
-        (font.stringMetrics(text) * size).advanceWidth,
-        size,
-        font.ascent / font.emptyLineHeight * size,
-      );
-    }
-
+    final pdfFonts = _PdfFonts(document.document, fonts, regular, bold);
     for (final page in pages) {
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
@@ -154,26 +145,21 @@ class ProjectExportService {
         page.sizeMm.width * PdfPageFormat.mm,
         page.sizeMm.height * PdfPageFormat.mm,
       );
-      final links = _PdfPageLinks(page.sheet, regularPdf, targetIds);
+      final links = _PdfPageLinks(page.sheet, targetIds);
       if (page.report case final report?) {
         final reportLayout = layout.reports[page.sheet.id]!;
-        for (final link in layoutReportNavigationLinks(
-          resolver,
-          reportLayout,
-          report,
-        )) {
+        for (final link in layoutReportNavigationLinks(reportLayout, report)) {
           links.add(link.target.device.id, link.bounds, paperMm: true);
         }
       }
       await resources.prepare(page);
-      final layers = _PdfLayers(resources, format, regular, bold);
+      final layers = _PdfLayers(resources, format, pdfFonts);
       _PageRenderer(
         resources,
         page,
         layers: layers,
-        measureText: measure,
         links: links,
-      ).write(resolver, layers.vectors);
+      ).write(layers.vectors);
       // Document.save would render every deferred page in a single event.
       final output = pw.Page(
         pageFormat: format,
@@ -182,16 +168,18 @@ class ProjectExportService {
           context.document.outline.add(
             SheetBookmark(
               context.document,
-              title: '${page.number} · ${page.sheet.name}',
+              title: visibleDrawingText('${page.number} · ${page.sheet.name}'),
               dest: context.page,
             ),
           );
+          pdfFonts.attach(context.page);
           links.attach(context, destinations[page.sheet.id] ?? const {});
           return layers.build();
         },
       );
       output.generate(document);
       output.postProcess(document);
+      pdfFonts.endPage();
     }
     return document.document.save();
   }
@@ -300,18 +288,13 @@ class ProjectExportService {
 }
 
 class _PageRenderer {
-  _PageRenderer(
-    this.resources,
-    this.page, {
-    this.layers,
-    this.measureText,
-    this.links,
-  });
+  _PageRenderer(this.resources, this.page, {this.layers, this.links});
 
   final _PrintResources resources;
   final DocumentPage page;
   final _PdfLayers? layers;
-  final _TextMeasure Function(String, bool, double)? measureText;
+  late final _pageKey = '${page.sheet.id}-${page.report?.index ?? 0}';
+  late final _text = _VectorText(layers?.fonts, _pageKey);
   final _PdfPageLinks? links;
   late final _transform = SheetTransform(page.sheet);
   late final _ink = resources.ink('#1e293b');
@@ -321,7 +304,8 @@ class _PageRenderer {
 
   String _width(double value) => _n(math.max(value, _minimum));
 
-  void write(ProjectResolver resolver, void Function(String) emit) {
+  void write(void Function(String) emit) {
+    final printed = page.printed;
     final minimum = resources.options.minimumWidthMm;
     final sheet = page.sheet;
     final logo = page.frame.source.geometry.logo;
@@ -336,11 +320,21 @@ class _PageRenderer {
     }
     frame += frameLayoutSvg(
       page.frame,
-      idPrefix: 'page-${page.index}',
+      idPrefix: _pageKey,
       textOnly: separateLogo,
       ink: _ink,
       minimumWidthMm: minimum,
       encodeImage: resources.svgImage,
+      renderText:
+          (line) => _text(
+            line.text,
+            line.offset.dx,
+            line.baseline,
+            line.fontSize,
+            bold: line.bold,
+            width: line.width,
+            run: line.run,
+          ),
     );
     if (page.report case final report?) {
       emit(_reportSvg(report, frame));
@@ -350,7 +344,7 @@ class _PageRenderer {
     final scale = _transform.mmPerUnit;
     final offset = _transform.offsetMm;
     final group =
-        '<g transform="translate(${_n(offset.x)} ${_n(offset.y)}) scale(${_n(scale)})"><g font-family="Noto Sans" fill="$_ink">';
+        '<g transform="translate(${_n(offset.x)} ${_n(offset.y)}) scale(${_n(scale)})"><g font-family="${ExportFonts.svgFamily}" fill="$_ink">';
     final buffer = StringBuffer();
     void flush() {
       if (buffer.isNotEmpty) {
@@ -375,19 +369,19 @@ class _PageRenderer {
           opacity: graphic.opacity,
         );
       } else {
-        buffer.write(_graphicSvg(graphic, resolver.project.documentLanguage));
+        buffer.write(_graphicSvg(graphic, printed.language));
       }
     }
 
-    final layout = SchematicLayout(resolver, sheet);
+    final layout = SchematicLayout.printed(printed);
     if (sheet.mountingView != null) {
-      buffer.write(_mountingSvg(resolver, sheet));
+      buffer.write(_mountingSvg(printed.mounting));
     }
     for (final marker in sheet.continuations) {
       buffer.write(_continuationSvg(marker, layout.markerLabels[marker.id]!));
     }
     for (final device in sheet.devices) {
-      if (resolver.project.propertyBook.layoutFor(device) != null) {
+      if (printed.symbols[device.id]!.customCaption != null) {
         final paper = sheet.paperSizeMm;
         for (final line in layout.printableLines(device.id)) {
           final r = line.bounds;
@@ -402,7 +396,7 @@ class _PageRenderer {
           }
         }
       }
-      buffer.write(_deviceSvg(resolver, device, layout));
+      buffer.write(_deviceSvg(printed.symbols[device.id]!, layout));
     }
     for (final corner in sheet.corners) {
       for (final path in corner.paths) {
@@ -446,11 +440,8 @@ class _PageRenderer {
     flush();
   }
 
-  String _deviceSvg(
-    ProjectResolver resolver,
-    Device device,
-    SchematicLayout layout,
-  ) {
+  String _deviceSvg(PrintedSymbol symbol, SchematicLayout layout) {
+    final device = symbol.device;
     final buffer =
         StringBuffer()..writeln(
           '<g data-device="${_xml(device.id)}" transform="translate(${_n(device.position.x)} ${_n(device.position.y)})" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" stroke-linecap="round" stroke-linejoin="round" fill="none">',
@@ -469,8 +460,14 @@ class _PageRenderer {
                   ...layout.printableLines(device.id),
                 ]
                 .map(
-                  (label) =>
-                      '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="${_n(label.size)}"${label.bold ? ' font-weight="600"' : ''} xml:space="preserve">${_xml(label.text)}</text>',
+                  (label) => _text(
+                    label.text,
+                    label.bounds.left,
+                    label.baseline,
+                    label.size,
+                    bold: label.bold,
+                    width: label.bounds.width,
+                  ),
                 )
                 .join();
         return '<g data-device="${_xml(device.id)}" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" fill="none">'
@@ -481,8 +478,9 @@ class _PageRenderer {
       case BuiltinSymbolSpec():
         buffer.write(
           _graphicsSvg(
-            orientSymbol(resolver.builtinGraphics(device), device.transform),
+            orientSymbol(symbol.graphics, device.transform),
             _symbol,
+            _text,
           ),
         );
       case PortBlockSpec(:final width, :final height):
@@ -492,24 +490,38 @@ class _PageRenderer {
     }
     buffer.writeln('</g>');
     final labels = layout.ports[device.id]!;
-    for (final p
-        in resolver.ports(device).map((port) => port.geometry.point).toSet()) {
+    for (final p in symbol.ports.map((port) => port.geometry.point).toSet()) {
       buffer.writeln(
         '<circle cx="${_n(p.x)}" cy="${_n(p.y)}" r="2.4" fill="#ffffff" stroke="$_symbol" stroke-width="${_width(1)}"/>',
       );
     }
     for (final label in labels) {
       final r = label.bounds;
-      final lines = label.text.split('\n');
+      final lines = label.text.split(drawingLineBreak);
       for (var i = 0; i < lines.length; i++) {
         buffer.writeln(
-          '<text x="${_n(r.left)}" y="${_n(label.baselines[i])}" font-size="9" fill="$_symbol">${_xml(lines[i])}</text>',
+          _text(
+            lines[i],
+            r.left,
+            label.baselines[i],
+            9,
+            fill: _symbol,
+            width: label.lines[i].width,
+          ),
         );
       }
     }
     for (final line in layout.printableLines(device.id)) {
       buffer.writeln(
-        '<text x="${_n(line.bounds.left)}" y="${_n(line.baseline)}" font-size="${_n(line.size)}"${line.bold ? ' font-weight="600"' : ' fill="$_muted"'} xml:space="preserve">${_xml(line.text)}</text>',
+        _text(
+          line.text,
+          line.bounds.left,
+          line.baseline,
+          line.size,
+          bold: line.bold,
+          fill: line.bold ? null : _muted,
+          width: line.bounds.width,
+        ),
       );
     }
     buffer.write(_deviceReferencesSvg(layout, device));
@@ -522,25 +534,33 @@ class _PageRenderer {
       buffer.writeln(
         '<g data-contact-image="${_xml(device.id)}" transform="translate(${_n(image.bounds.left)} ${_n(image.bounds.top)})" fill="none" stroke="$_symbol" stroke-linecap="round" stroke-linejoin="round" stroke-width="${_width(SymbolDefinition.strokeWidth)}">',
       );
-      buffer.writeln(_graphicsSvg(image.graphics, _symbol));
+      buffer.writeln(_graphicsSvg(image.graphics, _symbol, _text));
       buffer.writeln('</g>');
       for (final label in image.labels) {
         buffer.writeln(
-          '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="8.5" fill="$_symbol">${_xml(label.text)}</text>',
+          _text(
+            label.text,
+            label.bounds.left,
+            label.baseline,
+            8.5,
+            fill: _symbol,
+            width: label.bounds.width,
+          ),
         );
       }
     }
     for (final reference
         in layout.references[device.id] ?? const <DeviceCrossReference>[]) {
-      links?.addText(
-        reference.target.device.id,
-        reference.text,
-        reference.bounds.left,
-        reference.baseline,
-        8.5,
-      );
+      links?.add(reference.target.device.id, reference.bounds);
       buffer.writeln(
-        '<text data-cross-reference="${_xml(reference.target.device.id)}" x="${_n(reference.bounds.left)}" y="${_n(reference.baseline)}" font-size="8.5">${_xml(reference.text)}</text>',
+        _text(
+          reference.text,
+          reference.bounds.left,
+          reference.baseline,
+          8.5,
+          data: ' data-cross-reference="${_xml(reference.target.device.id)}"',
+          width: reference.bounds.width,
+        ),
       );
     }
     return buffer.toString();
@@ -556,7 +576,7 @@ class _PageRenderer {
           ..writeln(
             '<g transform="translate(${_n(origin.x)} ${_n(origin.y)}) rotate(${_n(marker.rotation)})" fill="none" stroke="$_symbol" stroke-linecap="round" stroke-linejoin="round" stroke-width="${_width(SymbolDefinition.strokeWidth)}">',
           )
-          ..writeln(_graphicsSvg(marker.definition.graphics, _symbol))
+          ..writeln(_graphicsSvg(marker.definition.graphics, _symbol, _text))
           ..writeln('</g>');
     for (final run in annotation.names.followedBy(annotation.references)) {
       final id = run.target?.marker.id;
@@ -564,16 +584,17 @@ class _PageRenderer {
       final attribute = id == null ? '' : ' data-continuation="${_xml(id)}"';
       buffer.writeln(
         '<g transform="translate(${_n(run.center.dx)} ${_n(run.center.dy)}) rotate(${-run.angle})">'
-        '<text$attribute x="${_n(run.origin.dx)}" y="${_n(run.origin.dy + run.baseline)}" font-size="10">${_xml(run.text)}</text></g>',
+        '${_text(run.text, run.origin.dx, run.origin.dy + run.baseline, 10, data: attribute, width: run.size.width)}</g>',
       );
     }
     return buffer.toString();
   }
 
-  String _mountingSvg(ProjectResolver resolver, Sheet sheet) {
-    final view = sheet.mountingView!;
-    final layout = resolver.layouts[view.layoutId]!;
-    final transform = MountingTransform(sheet, view);
+  String _mountingSvg(PrintedMounting mounting) {
+    final sheet = mounting.sheet;
+    final view = mounting.view;
+    final layout = mounting.layout;
+    final transform = mounting.transform;
     final scale = transform.unitsPerMm;
     final origin = transform.toSheet(Vec2.zero);
     final viewport = view.viewport;
@@ -587,31 +608,32 @@ class _PageRenderer {
           ..writeln(
             '<rect data-surface="${_xml(layout.id)}" x="${_n(origin.x)}" y="${_n(origin.y)}" width="${_n(layout.widthMm * scale)}" height="${_n(layout.heightMm * scale)}" fill="none" stroke="${resources.ink('#6b7c91')}" stroke-width="${_width(1.2)}"/>',
           );
-    for (final placement in layout.placements) {
-      final component = resolver.components[placement.componentId]!;
-      final size = resolver.dimensionsFor(component);
-      if (size.width == null || size.height == null) {
-        throw LocalizedFormatException(
-          () => l10n.missingDimensionsForAPlacedComponent,
-        );
-      }
+    for (final item in mounting.items.values) {
+      final placement = item.placement;
       final center = transform.toSheet(placement.centerMm);
-      final width = size.width! * scale, height = size.height! * scale;
+      final width = item.width * scale, height = item.height * scale;
       buffer.writeln(
         '<g data-placement="${_xml(placement.id)}" transform="translate(${_n(center.x)} ${_n(center.y)}) rotate(${_n(placement.rotation)})">'
         '<rect x="${_n(-width / 2)}" y="${_n(-height / 2)}" width="${_n(width)}" height="${_n(height)}" fill="${resources.fill('#edf1f5', background: true)}" stroke="$_symbol" stroke-width="${_width(1.2)}"/></g>',
       );
-      if (view.showComponentDimensions) {
-        final bounds = resolver.mountingBounds(placement)!;
+      if (item.dimensions case final dimensions?) {
+        final bounds = item.bounds;
         final bottom = transform.toSheet(
           Vec2(placement.centerMm.x, bounds.y + bounds.height),
         );
         buffer.writeln(
-          '<text x="${_n(bottom.x)}" y="${_n(bottom.y + 12)}" text-anchor="middle" font-size="9" fill="$_muted">${localDecimal(_n(size.width!), resolver.project.documentLanguage)} × ${localDecimal(_n(size.height!), resolver.project.documentLanguage)} mm</text>',
+          _text(
+            dimensions,
+            bottom.x,
+            bottom.y + 12,
+            9,
+            centered: true,
+            fill: _muted,
+          ),
         );
       }
     }
-    final annotations = layoutMountingAnnotations(resolver, sheet);
+    final annotations = prepareMountingAnnotations(mounting);
     for (final a in annotations) {
       if (a.leaderStart case final start?) {
         buffer.writeln(
@@ -620,10 +642,7 @@ class _PageRenderer {
       }
     }
     for (final a in annotations) {
-      final placement = layout.placements.firstWhere(
-        (p) => p.id == a.placementId,
-      );
-      final target = resolver.schematicOccurrence(placement.componentId);
+      final target = mounting.items[a.placementId]!.target;
       if (target != null) {
         links?.add(
           target.device.id,
@@ -643,31 +662,30 @@ class _PageRenderer {
           '<rect x="${_n(b.left)}" y="${_n(b.top)}" width="${_n(b.width)}" height="${_n(b.height)}" fill="#ffffff"/>',
         );
       }
-      final measured = measureText?.call(a.text, true, mountingLabelSize).width;
-      final correction =
-          measured == null || measured == 0 ? 1.0 : a.textSize.width / measured;
       final at = a.textOrigin;
       buffer.writeln(
-        '<g data-mounting-label="${_xml(a.placementId)}" transform="translate(${_n(at.dx)} ${_n(at.dy)}) rotate(${a.rotated ? -90 : 0}) scale(${_n(correction)} 1)">'
-        '<text x="0" y="${_n(a.baseline)}" font-family="Noto Sans" font-size="${_n(mountingLabelSize)}" font-weight="600" textLength="${_n(a.textSize.width)}" lengthAdjust="spacingAndGlyphs">${_xml(a.text)}</text></g>',
+        '<g data-mounting-label="${_xml(a.placementId)}" transform="translate(${_n(at.dx)} ${_n(at.dy)}) rotate(${a.rotated ? -90 : 0})">'
+        '${_text(a.text, 0, a.baseline, mountingLabelSize, bold: true, width: a.textSize.width, fit: true)}</g>',
       );
     }
     buffer.writeln('</g>');
-    if (view.showSurfaceDimensions) {
-      final caption = mountingSurfaceCaption(
-        layout,
-        resolver.project.documentLanguage,
-      );
+    if (mounting.caption case final caption?) {
       final painter = reportTextPainter(caption, mountingCaptionSize);
       final baseline =
           viewport.y +
           viewport.height +
           mountingCaptionGap +
           painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-      painter.dispose();
       buffer.writeln(
-        '<text x="${_n(viewport.x)}" y="${_n(baseline)}" font-size="11">${_xml(caption)}</text>',
+        _text(
+          caption,
+          viewport.x,
+          baseline,
+          mountingCaptionSize,
+          width: painter.width,
+        ),
       );
+      painter.dispose();
     }
     return buffer.toString();
   }
@@ -681,7 +699,16 @@ class _PageRenderer {
     }
     for (final text in page.texts) {
       buffer.writeln(
-        '<text x="${_n(text.x)}" y="${_n(text.baseline)}" font-family="Noto Sans" font-size="${_n(text.fontSize)}" font-weight="${text.bold ? '600' : '400'}" fill="${resources.ink(_color(text.color))}">${_xml(text.text)}</text>',
+        _text(
+          text.source,
+          text.x,
+          text.baseline,
+          text.fontSize,
+          bold: text.bold,
+          width: text.width,
+          fill: resources.ink(_color(text.color)),
+          run: text.run,
+        ),
       );
     }
     return buffer.toString();
@@ -781,40 +808,25 @@ class _PageRenderer {
           '${element.dash.isEmpty ? '' : ' stroke-dasharray="${element.dash.map(_n).join(' ')}"'}/>',
         );
       case DrawingKind.text:
-        final measure = measureText ?? _measureFlutterText;
-        final lines = element.text.split('\n');
-        final measurements = [
-          for (final line in lines)
-            measure(line, element.bold, element.fontSize),
-        ];
-        final naturalWidth = measurements.fold<double>(
-          0,
-          (value, item) => math.max(value, item.width),
-        );
-        final lineHeight = measurements.first.lineHeight;
-        if (naturalWidth > 0 && lineHeight > 0) {
-          buffer.writeln(
-            '<g transform="scale(${_n(element.width / naturalWidth)} ${_n(element.height / (lineHeight * lines.length))})">',
-          );
-          final textInk = _textInk(element);
-          for (var i = 0; i < lines.length; i++) {
-            // Explicit indentation survives whitespace trimming by the PDF parser.
-            final leading = RegExp(r'^\s*').stringMatch(lines[i]) ?? '';
-            final content = lines[i].trim();
-            if (content.isEmpty) continue;
-            final advance =
-                measure(leading, element.bold, element.fontSize).width;
-            final contentWidth =
-                measure(content, element.bold, element.fontSize).width;
-            buffer.writeln(
-              '<text x="${_n(advance)}" y="${_n(measurements[i].ascent + i * lineHeight)}" '
-              'font-family="Noto Sans" font-size="${_n(element.fontSize)}" '
-              'font-weight="${element.bold ? '600' : '400'}" fill="$textInk" '
-              'textLength="${_n(contentWidth)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve">${_xml(content)}</text>',
-            );
-          }
-          buffer.writeln('</g>');
-        }
+        final layout = GraphicTextLayout(element);
+        buffer
+          ..writeln(
+            '<g transform="scale(${_n(layout.scale.dx)} ${_n(layout.scale.dy)})">',
+          )
+          ..writeln(
+            _text(
+              element.text,
+              0,
+              layout.baseline,
+              element.fontSize,
+              fill: _textInk(element),
+              bold: element.bold,
+              width: layout.width,
+              fit: layout.width > 0,
+              graphic: layout,
+            ),
+          )
+          ..writeln('</g>');
       case DrawingKind.image:
         buffer.writeln(
           '<image x="0" y="0" width="${_n(element.width)}" height="${_n(element.height)}" '
@@ -828,30 +840,12 @@ class _PageRenderer {
     return buffer.toString();
   }
 
-  static _TextMeasure _measureFlutterText(String text, bool bold, double size) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text.isEmpty ? ' ' : text,
-        style: TextStyle(
-          fontFamily: 'NotoSans',
-          fontSize: size,
-          fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-          height: 1,
-          leadingDistribution: TextLeadingDistribution.proportional,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final result = _TextMeasure(
-      text.isEmpty ? 0 : painter.width,
-      painter.height,
-      painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
-    );
-    painter.dispose();
-    return result;
-  }
-
-  static String _graphicsSvg(List<SymbolPrimitive> graphics, String ink) {
+  static String _graphicsSvg(
+    List<SymbolPrimitive> graphics,
+    String ink, [
+    _VectorText? renderText,
+  ]) {
+    renderText ??= _VectorText(null);
     final buffer = StringBuffer();
     for (final shape in graphics) {
       switch (shape) {
@@ -873,7 +867,15 @@ class _PageRenderer {
           :final centered,
         ):
           buffer.write(
-            '<text x="${_n(position.x)}" y="${_n(shape.baseline)}" text-anchor="${centered ? 'middle' : 'start'}" fill="$ink" stroke="none" font-size="${_n(size)}">${_xml(text)}</text>',
+            renderText(
+              text,
+              position.x,
+              shape.baseline,
+              size,
+              centered: centered,
+              fill: ink,
+              symbol: true,
+            ),
           );
       }
     }
@@ -894,30 +896,21 @@ String _svgStart(double width, double height, {String unit = ''}) {
 
 String _n(num value) =>
     value.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '');
-String _xml(String value) {
-  if (!validDocumentText(value)) {
-    throw const EcadException(Msg.documentCharacters, code: 'invalid_text');
-  }
-  return value
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&apos;');
-}
-
-class _TextMeasure {
-  const _TextMeasure(this.width, this.lineHeight, this.ascent);
-  final double width;
-  final double lineHeight;
-  final double ascent;
-}
+String _xml(String value) => _escapeXml(visibleDrawingText(value));
+String _escapeXml(String value) => value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;')
+    .replaceAll('\r', '&#13;')
+    .replaceAll('\n', '&#10;')
+    .replaceAll('\t', '&#9;');
 
 class _PdfPageLinks {
-  _PdfPageLinks(this.sheet, this.font, this.targetIds);
+  _PdfPageLinks(this.sheet, this.targetIds);
 
   final Sheet sheet;
-  final PdfFont font;
   final Set<String> targetIds;
   final _links = <({String destination, Rect bounds, bool paperMm})>[];
 
@@ -950,25 +943,6 @@ class _PdfPageLinks {
               : Rect.fromLTRB(u, low, u + step, high);
       add(id, strip.shift(run.center));
     }
-  }
-
-  void addText(
-    String destination,
-    String text,
-    double x,
-    double baseline,
-    double size,
-  ) {
-    final metrics = font.stringMetrics(text) * size;
-    add(
-      destination,
-      Rect.fromLTRB(
-        x + math.min(0, metrics.left),
-        baseline - metrics.bottom,
-        x + math.max(metrics.advanceWidth, metrics.right),
-        baseline - metrics.top,
-      ).inflate(0.5),
-    );
   }
 
   void add(String destination, Rect bounds, {bool paperMm = false}) {

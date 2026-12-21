@@ -249,7 +249,8 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Otázka | Nástroje a parametry |
 |---|---|
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
-| Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
+| Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Všechny ostatní výskyty včetně konceptů a skrytých cílů najde `list_cross_references` podle `deviceId` značky. |
+| Které odkazy jsou na výkresu? | Zavolejte `list_reference_rows` s `deviceId`. Za textovými odkazy následují řádky obrazu kontaktů (`mirror` nebo `cross`). Řádky s cílem obsahují přesné `sheetId`, `deviceId` a text `reference` v jazyce dokumentu. Nepoužité kontakty nemají cíl. |
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
 | Které kontakty jsou propojené? | `list_terminal_bridges` vrátí oba konce každého můstku a `list_connector_pins` odpovídající kontakty konektoru. Pro zapojení na vybrané straně předejte její `terminalId` nástroji `list_physical_connections`. |
 | Jak je svorkovnice obsazená? | `list_terminal_strips` vrátí počty těles, osazených rezerv a součet známých šířek. Předejte `stripId` nástroji `list_terminal_levels` pro přehled uzlů, připojovacích míst a konců vodičů na každém patře. |
@@ -273,8 +274,13 @@ v pořadí výkresu. V každé skupině rozhoduje kód, ID v klíči a poté akt
 ID objektů. Když dva vodiče soutěží o jedinou volnou trasu, `list_findings`
 ohlásí závadu `no_route` u pozdějšího vodiče v pořadí dokumentu.
 
-`list_cross_references` uvede hlavní výskyt jako první. U dalších rozhoduje
-pořadí listů, souřadnice Y, souřadnice X a ID přístroje. `list_ports` a
+`list_cross_references` uvede hlavní výskyt jako první. Další cíle řadí podle
+nastavení projektu. Ve výchozím stavu rozhoduje pořadí listů, souřadnice Y,
+souřadnice X a ID přístroje. `isPreferred` označuje přednostní výskyt každé
+funkce. Viditelné řádky vypíše také příkaz
+`dart run ecad_core:open_ecad references projekt.oecad <id-výskytu>`.
+
+`list_ports` a
 `get_net` řadí podle úplného označení a poté podle ID připojovacího bodu.
 Rohy bez označení jsou na konci. `get_sheet` vypisuje postupně přístroje,
 pokračovací značky, rohy a vodiče. Přístroje řadí podle úplného označení
@@ -548,22 +554,41 @@ přístroje otevřete dvojklikem nebo klávesou **F4** po výběru přístroje.
 
 V panelu vlastností zvolte **Nastavit jako hlavní funkci**. Cílem odkazů
 se stane konkrétní obrázek. Ostatní zobrazení téže funkce ukážou, kde je
-hlavní výskyt. Bez výslovné volby má zapojovací zobrazení přednost před referenčním.
-V každé skupině rozhoduje pořadí funkcí v definici komponenty (u relé nejprve
-cívka) a poté ID přístroje. Volba nemění režim zobrazení ani počet kusů
-v kusovníku.
+hlavní výskyt. Výchozí volba upřednostní zapojovací zobrazení na vyhodnocovaných
+listech, pak rozhodne pořadí funkcí v definici kusu. Každá funkce má přednostní
+výskyt, zpočátku první zapojovací podle pořadí listů včetně konceptů. Po vynechání
+konceptů vede odkaz na další dostupný výskyt. Uložená volba se zachová. U hlavní
+funkce se změnou přednostního výskytu přesune i hlavní cíl. Režim zobrazení ani
+počet kusů v kusovníku se nezmění.
 
-U značky jsou odkazy na další elektrická zobrazení téhož fyzického přístroje.
-Každý uvádí plné označení listu a souřadnice X/Y. **(H)** označuje hlavní funkci.
+Ve vlastnostech otevřete **Křížové odkazy a obraz kontaktů**. Výchozí výpis
+obsahuje všechny cíle včetně konceptů. Můžete vynechat koncepty, řadit podle
+definice funkcí nebo přirozeného pořadí čísel prvních svorek a zobrazit jen první
+výskyt každé funkce pro každý typ listu a režim zobrazení. Cívka uvádí každý
+kontakt zvlášť i ve stejné zóně. Kontakt odkazuje na hlavní výskyt a vlastní
+další zobrazení. Samostatná kopie má vlastní odkazy.
+
+Ve stejné sekci a struktuře se uvádí místní číslo listu a při odlišném kódu
+dokumentu také tento kód. Pokud by zkrácením číslo zmizelo nebo by se dalo
+zaměnit s jiným, zůstane celé. Jinde je označení úplné. Adresu doplňuje zóna
+výkresu, při vypnutých zónách souřadnice X/Y. **(H)** označuje hlavní výskyt.
 Podržením **Ctrl** odkaz podtrhnete. **Ctrl + kliknutí** otevře cílový list,
-vycentruje konkrétní zobrazení a vybere ho při zachovaném přiblížení. Přejít
-na něj můžete i z panelu vlastností. Shodné označení různých kusů ani grafika
-importovaná z PDF odkazy nevytvoří.
+vycentruje konkrétní zobrazení a vybere ho při zachovaném přiblížení. I po
+skrytí textu zůstává ve vlastnostech úplný seznam. Zděděnou viditelnost textu
+lze změnit u kusu, funkce i výskytu.
+
+Automatický obraz kontaktů u hlavních cívek a nadproudových relé je ve výchozím
+stavu vypnutý. Zapnete ho pro projekt nebo přímo u přístroje, kde lze nastavit
+i výjimku. Obraz odkazuje u každé kontaktní funkce na přednostní výskyt. Z textu
+zmizí jen tyto cíle. Skrytí textu ponechá obraz viditelný. **Řádky s vývody**
+i **Kříž s odkazy** uvádějí na konci nepoužité kontakty v pořadí funkcí bez
+odkazů. Obě podoby zachovávají čísla svorek. Automatický obraz můžete přesunout
+nebo obnovit jeho výchozí polohu. Viditelnost se dál dědí.
 
 **Ctrl + kliknutí** na umístění v montáži nebo na označení ve výkazu kusů
-otevře zvolený hlavní nebo jediný zapojovací výskyt na vyhodnocovaném listu.
-Koncepty zůstávají v seznamu cílů. Při více možnostech
-vyberte funkci a list. Volba **Ukázat v montáži** ve vlastnostech značky
+použije stejný přednostní výskyt i filtr konceptů jako výkres. Když není
+výslovně určený hlavní výskyt a zbývá víc zapojovacích funkcí, vyberte
+funkci a list. Volba **Ukázat v montáži** ve vlastnostech značky
 zvýrazní umístění kusu. Pokud ho ukazuje více pohledů, vyberte jeden z nich.
 
 Smazáním značky zmizí i její vodiče, kus s funkcemi, artiklem a montáží zůstane.
@@ -683,15 +708,26 @@ skupinách se musí shodovat a záleží na jejich pořadí.
 V náhledu druhého zobrazení upravíte měřítko klávesami **+** a **−**.
 Šipkami posunete výřez a klávesou **Home** zobrazíte celý list. Volbou
 **Vytvořit list** přidáte chybějící funkce z aktuálního listu v jednom
-kroku historie. Nové značky
-odkazují na stejné kusy, popisy a svorky. Spojnice jsou kresbou současného
-zapojení. Nepřidají vodiče ani kusy a při změně zapojení zůstanou na místě.
-Rozmístění na původních listech se nezmění.
+kroku historie. Nové značky odkazují na stejné kusy, funkce, popisy a svorky.
+Spojnice jsou kresbou současného zapojení. Nepřidají vodiče, délky ani kusy
+a při změně zapojení zůstanou na místě.
+
+Na vytvořeném přehledu otevřete znovu **Porovnat schémata**. Uvidíte
+přidané, odebrané a změněné funkce a spojnice proti zdrojovému listu.
+Přes **Náhled obnovy spojnic** zkontrolujte výsledek. **Obnovit spojnice**
+upraví pouze odvozenou kresbu v jednom kroku Zpět. Polohy značek, popisky
+a ručně kreslené čáry zůstanou zachované. Chybějící značky a neúplná
+přiřazení svorek doplňte ručně. Obnova vyžaduje oba listy odemčené.
+Přehled bez vazby obnovu nenabídne. Po smazání zdroje uvidíte neplatnou vazbu.
 
 Příkaz `dart run ecad_core:open_ecad single-line projekt.oecad --preview <id-listu>`
 přidá k porovnání ve formátu JSON také návrh úpravy. Pro vytvoření listu
-předejte objekt `transaction` příkazu `apply`. V MCP slouží ke čtení nástroje
-`list_single_line`, `list_line_differences` a `preview_line_view`.
+předejte objekt `transaction` příkazu `apply`. Místo `--preview` použijte
+`--diff <id-přehledu>` pro výpis rozdílů nebo `--refresh <id-přehledu>`
+pro návrh obnovy. V MCP slouží ke čtení `list_single_line`, `preview_line_view`
+a `list_line_differences`. Poslednímu nástroji předejte `sheetId` přehledu.
+Obnovu můžete simulovat přes `preview_actions` se stejným `sheetId`, aktuální
+`baseRevision` a jedinou akcí `{"op":"refresh_line_view"}`.
 
 ## Pokračovací odkazy
 
@@ -846,7 +882,11 @@ nebo smažete. Kopie získá nová ID objektů a označení kusů. Při kopírov
 nebo vložení šablony dostanou značky se společným pokračovacím odkazem nový
 společný odkaz. Zkopírovaný obvod zůstane oddělený od původního. Každou úpravu
 listu vrátíte jedním krokem. Před změnou kresby, čísla nebo sdíleného montážního
-rozložení list odemkněte.
+rozložení list odemkněte. Zámek chrání také tištěná pole, odkazy a výkazy.
+Pokud změna zasáhne víc zamčených listů, editor je vypíše. Po odemčení zůstane
+listu vydané číslo. Podle potřeby listy přečíslujte samostatně. Pokud zamčený
+rámeček uvádí celkový počet stran, můžete jiné výkazy upravovat, dokud se tento
+počet nezmění. Tištěné pořadí stránky závisí na počtu fyzických stran před listem.
 
 Máte-li otevřené dva projekty, zvolte v nabídce zdrojového listu
 **Kopírovat list do projektu…**. Vyberte cílový projekt. Kopie se otevře
@@ -959,6 +999,18 @@ Jestliže se místní kopie změnila v jiném okně, automatické ukládání se
 ještě před zápisem vašich změn do zdrojového souboru. Při konfliktu nebo
 nedostupném zdrojovém souboru zvolte **Soubor → Pokračovat v místním projektu**.
 Vaše úpravy se uloží do samostatného místního projektu.
+
+Desktopový editor a příkazová řádka používají při ukládání krátkodobý
+zámek vedle projektu, například `~motor.oecad.lock`. Po uložení se smaže.
+U dlouhých názvů souborů se do názvu zámku použije otisk celého názvu.
+Pokud se ukládání násilně přeruší, další uložení téhož projektu odstraní
+opuštěné pracovní soubory starší než hodinu.
+
+Při chybě `file_lock_timeout` vypršel pětisekundový limit. Zkuste uložení
+znovu. Pokud zámek nelze získat (`file_lock_unavailable`), původní soubor
+zůstane beze změny. Ve stavovém řádku můžete zvolit **Vytvořit kopii projektu…**.
+Když se obsah cílového souboru během příkazu `apply` změní, zápis skončí
+chybou `file_conflict`. Načtěte projekt znovu a připravte nový návrh.
 
 ### PDF, SVG a CSV
 

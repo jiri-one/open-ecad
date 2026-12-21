@@ -12,7 +12,6 @@ import 'domain.dart';
 import 'structure.dart';
 import 'custom_properties.dart';
 export 'custom_properties.dart';
-import 'property_input.dart';
 export 'property_input.dart';
 import 'electrical_links.dart';
 export 'electrical_links.dart';
@@ -35,6 +34,15 @@ List<Map<String, Object?>> encodeRecords<T extends Object>(
   List<T> items,
   Map<String, Object?> Function(T) encode,
 ) => items.map(encode).toList();
+
+Object? canonicalJson(Object? value) {
+  if (value is Map<String, Object?>) {
+    final keys = value.keys.toList()..sort();
+    return {for (final key in keys) key: canonicalJson(value[key])};
+  }
+  if (value is List) return value.map(canonicalJson).toList();
+  return value;
+}
 
 /// Shared format limits. Project files are data, never executable instructions.
 abstract final class ProjectLimits {
@@ -642,6 +650,7 @@ class Sheet {
     Map<String, String> documentFields = const {},
     this.document,
     this.sourcePage,
+    this.lineSourceId,
     this.paperSizeMm = SizeMm.a3Landscape,
     this.mountingView,
     this.report,
@@ -697,6 +706,10 @@ class Sheet {
   bool get showFrame => frame.mode != FrameMode.none;
   final SheetDocument? document;
   final int? sourcePage;
+  final String? lineSourceId;
+  bool acceptsLineSource(Sheet source) =>
+      type.electrical && source.type.electrical && type != source.type;
+
   final SizeMm paperSizeMm;
   final MountingView? mountingView;
   final BomTableSpec? report;
@@ -780,6 +793,7 @@ class Sheet {
     Map<String, String>? documentFields,
     SheetDocument? document,
     Object? sourcePage = _unchangedSourcePage,
+    Object? lineSourceId = unchanged,
     SizeMm? paperSizeMm,
     Object? mountingView = unchanged,
     Object? report = unchanged,
@@ -821,6 +835,10 @@ class Sheet {
         identical(sourcePage, _unchangedSourcePage)
             ? this.sourcePage
             : sourcePage as int?,
+    lineSourceId:
+        identical(lineSourceId, unchanged)
+            ? this.lineSourceId
+            : lineSourceId as String?,
     paperSizeMm: paperSizeMm ?? this.paperSizeMm,
     mountingView:
         identical(mountingView, unchanged)
@@ -840,19 +858,34 @@ class Sheet {
     activeLayerId: activeLayerId ?? this.activeLayerId,
   );
 
-  bool _sameContent(Sheet other) =>
+  bool sameContent(Sheet other, {bool includeFrameAndReport = true}) =>
       wires.length == other.wires.length &&
       devices.length == other.devices.length &&
-      sameDrawingAndMetadata(other) &&
+      sameDrawingAndMetadata(
+        other,
+        includeFrameAndReport: includeFrameAndReport,
+      ) &&
+      _sameCircuit(other);
+
+  bool sameCircuitAndMetadata(Sheet other) =>
+      sameJson(_metadata(), other._metadata()) && _sameCircuit(other);
+
+  bool _sameCircuit(Sheet other) =>
       _sameItems(devices, other.devices, (d) => d.toJson()) &&
       _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
       _sameItems(corners, other.corners, (c) => c.toJson()) &&
       _sameItems(wires, other.wires, (w) => w.toJson());
 
-  bool sameDrawingAndMetadata(Sheet other) =>
+  bool sameDrawingAndMetadata(
+    Sheet other, {
+    bool includeFrameAndReport = true,
+  }) =>
       graphics.length == other.graphics.length &&
       activeLayerId == other.activeLayerId &&
-      _sameJson(_metadata(), other._metadata()) &&
+      sameJson(
+        _metadata(includeFrameAndReport: includeFrameAndReport),
+        other._metadata(includeFrameAndReport: includeFrameAndReport),
+      ) &&
       _sameItems(
         structureAreas,
         other.structureAreas,
@@ -861,7 +894,10 @@ class Sheet {
       _sameItems(drawingLayers, other.drawingLayers, (l) => l.toJson()) &&
       _sameItems(graphics, other.graphics, (g) => g.toJson());
 
-  Map<String, Object?> _metadata({bool expand = true}) => {
+  Map<String, Object?> _metadata({
+    bool expand = true,
+    bool includeFrameAndReport = true,
+  }) => {
     'id': id,
     'name': name,
     if (locked) 'locked': true,
@@ -875,14 +911,16 @@ class Sheet {
     'type': type.name,
     'width': width,
     'height': height,
-    'frame': expand ? frame.toJson() : frame,
-    'documentFields': documentFields,
+    if (includeFrameAndReport) 'frame': expand ? frame.toJson() : frame,
+    if (includeFrameAndReport) 'documentFields': documentFields,
     if (document != null) 'document': expand ? document!.toJson() : document,
     if (sourcePage != null) 'sourcePage': sourcePage,
+    if (lineSourceId != null) 'lineSourceId': lineSourceId,
     'paperSizeMm': expand ? paperSizeMm.toJson() : paperSizeMm,
     if (mountingView != null)
       'mountingView': expand ? mountingView!.toJson() : mountingView,
-    if (report != null) 'report': expand ? report!.toJson() : report,
+    if (includeFrameAndReport && report != null)
+      'report': expand ? report!.toJson() : report,
     if (jumpStyle != JumpStyle.none) 'jumpStyle': jumpStyle.name,
     if (jumpWire != JumpWire.vertical) 'jumpWire': jumpWire.name,
     if (teeDot != TeeDot.normal) 'teeDot': teeDot.name,
@@ -932,6 +970,7 @@ class Sheet {
         'documentFields',
         'document',
         'sourcePage',
+        'lineSourceId',
         'paperSizeMm',
         'mountingView',
         'report',
@@ -990,6 +1029,10 @@ class Sheet {
               ? SheetDocument.fromJson(map['document'])
               : null,
       type: jsonSheetType(map, 'type'),
+      lineSourceId:
+          map.containsKey('lineSourceId')
+              ? jsonString(map, 'lineSourceId', max: 128)
+              : null,
       paperSizeMm: SizeMm.fromJson(map['paperSizeMm']),
       mountingView:
           map['mountingView'] == null
@@ -1086,21 +1129,21 @@ bool _sameItems<T>(List<T> a, List<T> b, Object Function(T) fields) {
   if (identical(a, b)) return true;
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
-    if (!identical(a[i], b[i]) && !_sameJson(fields(a[i]), fields(b[i])))
+    if (!identical(a[i], b[i]) && !sameJson(fields(a[i]), fields(b[i])))
       return false;
   }
   return true;
 }
 
-bool _sameJson(Object? a, Object? b) {
+bool sameJson(Object? a, Object? b) {
   if (a == b) return true;
   if (a is Map && b is Map) {
     return a.length == b.length &&
-        a.keys.every((key) => b.containsKey(key) && _sameJson(a[key], b[key]));
+        a.keys.every((key) => b.containsKey(key) && sameJson(a[key], b[key]));
   }
   if (a is List && b is List && a.length == b.length) {
     for (var i = 0; i < a.length; i++) {
-      if (!_sameJson(a[i], b[i])) return false;
+      if (!sameJson(a[i], b[i])) return false;
     }
     return true;
   }
@@ -1164,12 +1207,14 @@ class EcadProject {
     List<Component> components = const [],
     this.propertyBook = const PropertyBook.empty(),
     this.designationProfile = const DesignationProfile.defaults(),
+    this.referenceSettings = const ReferenceSettings(),
     this.continuationFormat = defaultContinuationFormat,
     List<ContinuationLink> continuationLinks = const [],
     this.electricalLinks = const ElectricalLinks.empty(),
     List<TerminalStrip> terminalStrips = const [],
     List<MountingLayout> mountingLayouts = const [],
-  }) : documentLanguage = documentLanguage ?? Languages.current,
+  }) : drawingKey = Object(),
+       documentLanguage = documentLanguage ?? Languages.current,
        name =
            automaticName
                ? Msg.newProject.render(
@@ -1231,6 +1276,8 @@ class EcadProject {
     List<Sheet>? pages,
     PropertyBook? propertyBook,
     List<Article>? articles,
+    Map<String, String>? documentFields,
+    ReferenceSettings? referenceSettings,
     List<Component>? components,
   }) : id = source.id,
        name = source.name,
@@ -1239,7 +1286,18 @@ class EcadProject {
        documentLanguage = source.documentLanguage,
        frameTemplates = source.frameTemplates,
        defaultFrame = source.defaultFrame,
-       documentFields = source.documentFields,
+       drawingKey =
+           pages == null &&
+                   referenceSettings == null &&
+                   components == null &&
+                   propertyBook == null &&
+                   articles == null
+               ? source.drawingKey
+               : Object(),
+       documentFields =
+           documentFields == null
+               ? source.documentFields
+               : Map.unmodifiable(documentFields),
        sections = source.sections,
        pageSeparator = source.pageSeparator,
        sheetProfiles = source.sheetProfiles,
@@ -1251,6 +1309,7 @@ class EcadProject {
                : List.unmodifiable(components),
        propertyBook = propertyBook ?? source.propertyBook,
        designationProfile = source.designationProfile,
+       referenceSettings = referenceSettings ?? source.referenceSettings,
        continuationFormat = source.continuationFormat,
        continuationLinks = source.continuationLinks,
        electricalLinks = source.electricalLinks,
@@ -1267,6 +1326,9 @@ class EcadProject {
                    previous: source.pages,
                  ),
                );
+
+  // Only a revision or a shared title field can change without invalidating the drawings.
+  final Object drawingKey;
 
   static const format = 'open-ecad';
 
@@ -1289,6 +1351,25 @@ class EcadProject {
       _profiles[page.profileId.isEmpty ? page.type.name : page.profileId];
   bool analyses(Sheet page) =>
       page.type.electrical && (profileOf(page)?.analysed ?? true);
+
+  Sheet lineSource(Sheet page) {
+    final id = page.lineSourceId;
+    if (id == null) {
+      throw const EcadException(Msg.lineUnlinked, code: 'unlinked_view');
+    }
+    final source = sheetById(id);
+    if (source == null || !page.acceptsLineSource(source)) {
+      throw EcadException(
+        Msg.lineInvalidSource(id),
+        code: 'invalid_line_source',
+      );
+    }
+    if (!analyses(source) || !analyses(page)) {
+      throw const EcadException(Msg.lineNotAnalysed, code: 'not_analysed');
+    }
+    return source;
+  }
+
   String typeLabel(Sheet page) => profileOf(page)?.name ?? page.type.label;
 
   final List<SheetTemplate> sheetTemplates;
@@ -1299,6 +1380,7 @@ class EcadProject {
   final String continuationFormat;
   final PropertyBook propertyBook;
   final DesignationProfile designationProfile;
+  final ReferenceSettings referenceSettings;
   final List<ContinuationLink> continuationLinks;
   final ElectricalLinks electricalLinks;
   final List<TerminalStrip> terminalStrips;
@@ -1337,6 +1419,7 @@ class EcadProject {
     List<Component>? components,
     PropertyBook? propertyBook,
     DesignationProfile? designationProfile,
+    ReferenceSettings? referenceSettings,
     String? continuationFormat,
     List<ContinuationLink>? continuationLinks,
     ElectricalLinks? electricalLinks,
@@ -1361,6 +1444,7 @@ class EcadProject {
     components: components ?? this.components,
     propertyBook: propertyBook ?? this.propertyBook,
     designationProfile: designationProfile ?? this.designationProfile,
+    referenceSettings: referenceSettings ?? this.referenceSettings,
     continuationFormat: continuationFormat ?? this.continuationFormat,
     continuationLinks: continuationLinks ?? this.continuationLinks,
     electricalLinks: electricalLinks ?? this.electricalLinks,
@@ -1373,10 +1457,10 @@ class EcadProject {
     if (pages.length != other.pages.length) return false;
     for (var i = 0; i < pages.length; i++) {
       if (!identical(pages[i], other.pages[i]) &&
-          !pages[i]._sameContent(other.pages[i]))
+          !pages[i].sameContent(other.pages[i]))
         return false;
     }
-    return _sameJson(_metadata(), other._metadata()) &&
+    return sameJson(_metadata(), other._metadata()) &&
         propertyBook.sameAs(other.propertyBook) &&
         pageSeparator == other.pageSeparator &&
         _sameItems(sections, other.sections, (s) => s.toJson()) &&
@@ -1412,6 +1496,8 @@ class EcadProject {
     if (automaticName) 'automaticName': true,
     'description': description,
     'designationProfile': designationProfile.toJson(),
+    if (referenceSettings.toJson() case final settings when settings.isNotEmpty)
+      'referenceSettings': settings,
     if (continuationFormat != defaultContinuationFormat)
       'continuationFormat': continuationFormat,
     'documentLanguage': documentLanguage,
@@ -1476,6 +1562,7 @@ class EcadProject {
         'components',
         'propertyBook',
         'designationProfile',
+        'referenceSettings',
         'continuationFormat',
         'continuationLinks',
         'electricalLinks',
@@ -1732,6 +1819,10 @@ class EcadProject {
           map.containsKey('propertyBook')
               ? PropertyBook.fromJson(map['propertyBook'])
               : const PropertyBook.empty(),
+      referenceSettings:
+          map.containsKey('referenceSettings')
+              ? ReferenceSettings.fromJson(map['referenceSettings'])
+              : const ReferenceSettings(),
       designationProfile:
           map.containsKey('designationProfile')
               ? DesignationProfile.fromJson(map['designationProfile'])
@@ -1805,7 +1896,7 @@ String jsonString(
   int max = 200,
 }) {
   final value = map.containsKey(key) ? map[key] : fallback;
-  if (value is! String || value.length > max || !validDocumentText(value)) {
+  if (value is! String || value.length > max || value.contains('\u0000')) {
     throw EcadException(Msg.stringExpected(key, max), code: 'invalid_schema');
   }
   return value;

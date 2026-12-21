@@ -52,7 +52,8 @@ class ProjectReadTools {
   late final _linkReport = LinkReport(_resolver.project);
   late final _strips = TerminalStripIndex(_resolver.project);
   late final _wireNumbering = WireNumbering(_resolver.project);
-  late final _lineViews = SingleLineIndex(_resolver.project);
+  SingleLineIndex? _lineViews;
+  LineComparison? _comparison;
   late final _diagnostics = validateProject(project);
   late final _terminals = {
     for (final c in project.components)
@@ -152,12 +153,16 @@ class ProjectReadTools {
       return;
     }
     final args = _arguments(tool, arguments);
+    final lines =
+        name == 'list_line_differences' ||
+        name == 'list_single_line' ||
+        name == 'preview_line_view';
     final numberWires = name == 'preview_wire_numbering';
     final readProperties =
         name == 'get_sheet' ||
         name == 'list_net_wires' ||
         name == 'list_physical_connections';
-    if (numberWires || readProperties) {
+    if (numberWires || readProperties || lines) {
       yield null;
       for (final _ in validateProjectStructure(project)) {
         yield null;
@@ -189,6 +194,32 @@ class ProjectReadTools {
       }
     }
     _checkIds(args);
+    if (lines) {
+      if (name == 'list_line_differences' && sheet != null) {
+        if (_comparison?.sheet.id != sheet.id) {
+          for (final comparison in LineComparison.prepare(project, sheet.id)) {
+            if (comparison != null) _comparison = comparison;
+            yield null;
+          }
+        }
+        yield _result(tool, args, sheet);
+        return;
+      }
+      if (_lineViews == null) {
+        for (final step in SingleLineIndex.prepare(_resolver.project)) {
+          if (step != null) _lineViews = step;
+          yield null;
+        }
+      }
+      if (name == 'preview_line_view') {
+        for (final view in _lineViews!.previewSteps(sheet!.id)) {
+          yield view == null
+              ? null
+              : _result(tool, args, sheet, lineView: view);
+        }
+        return;
+      }
+    }
     if (numberWires) {
       for (final plan in _wireNumbering.previewSteps(
         start: args['start'] as int,
@@ -212,6 +243,7 @@ class ProjectReadTools {
     Map<String, Object> args,
     Sheet? sheet, {
     WireNumberPlan? wireNumbers,
+    SingleLinePreview? lineView,
   }) {
     int sum(int Function(Sheet) count) =>
         project.pages.fold(0, (total, sheet) => total + count(sheet));
@@ -309,6 +341,7 @@ class ProjectReadTools {
             'id': s.id,
             'name': s.name,
             'number': s.number,
+            if (s.lineSourceId != null) 'lineSourceId': s.lineSourceId,
             'designation': fullPageDesignation(s),
             'type': s.type.name,
             'width': s.width,
@@ -531,6 +564,8 @@ class ProjectReadTools {
           _queries.crossReferences(args['deviceId'] as String, window: window),
           _occurrence,
         );
+      case 'list_reference_rows':
+        rows = _queries.referenceRows(args['deviceId'] as String);
       case 'list_mounting':
         return page(
           _queries.mounting(componentId!, window: window),
@@ -675,16 +710,23 @@ class ProjectReadTools {
         );
       case 'list_single_line':
         return page(
-          QueryPage.fromRows(project, window, _lineViews.rows),
+          QueryPage.fromRows(project, window, _lineViews!.rows),
           (r) => r.toJson(),
         );
       case 'list_line_differences':
+        final comparison = sheet == null ? null : _comparison!;
+        result['canRefresh'] = comparison?.canRefresh ?? false;
+        result['refreshCount'] = comparison?.count ?? 0;
+        final differences =
+            comparison == null
+                ? _lineViews!.differences
+                : comparison.differences.followedBy(comparison.issues);
         return page(
-          QueryPage.fromRows(project, window, _lineViews.differences),
+          QueryPage.fromRows(project, window, differences),
           (r) => r.toJson(),
         );
       case 'preview_line_view':
-        final view = _lineViews.preview(sheet!.id);
+        final view = lineView!;
         result['sheetType'] = view.sheet.type.name;
         result['symbols'] = view.sheet.devices.length;
         result['lines'] = view.sheet.graphics.length;
@@ -1023,6 +1065,7 @@ Json _occurrence(SchematicOccurrence r) => {
   'position': r.position.toJson(),
   'mode': r.mode.name,
   'isMain': r.isMain,
+  'isPreferred': r.isPreferred,
 };
 
 Json _terminal(TerminalConnection r) => {

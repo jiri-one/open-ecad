@@ -87,3 +87,70 @@ EcadProject contactProject({
     ],
   );
 }
+
+EcadProject relaySheets(int pairs, int devicesPerPair) {
+  final template = contactProject(image: null);
+  final relay = template.components.single;
+  final model = relay.electrical!;
+  final components = <Component>[];
+  final pages = <Sheet>[];
+  for (var n = 0; n < pairs; n++) {
+    final coils = <Device>[], contacts = <Device>[];
+    for (var i = 0; i < devicesPerPair; i++) {
+      final number = n * devicesPerPair + i + 1;
+      final id = 'relay$number';
+      String key(String value) => '${id}_$value';
+      components.add(
+        relay.copyWith(
+          id: id,
+          designation: '-K$number',
+          electrical: ElectricalModel(
+            terminals: [
+              for (final t in model.terminals) t.copyWith(id: key(t.id)),
+            ],
+            functions: [
+              for (final f in model.functions)
+                f.copyWith(
+                  id: key(f.id),
+                  terminalIds: f.terminalIds.map(key).toList(),
+                ),
+            ],
+          ),
+        ),
+      );
+      for (final page in template.pages) {
+        for (final d in page.devices) {
+          final symbol = d.symbol as BuiltinSymbolSpec;
+          final view = d.copyWith(
+            id: key(d.id),
+            componentId: id,
+            functionId: key(d.functionId),
+            symbol: symbol.copyWith(
+              bindings: symbol.bindings.map((p, t) => MapEntry(p, key(t))),
+            ),
+            position: d.position + Vec2(0, i * 440.0),
+          );
+          (d.isMainFunction ? coils : contacts).add(view);
+        }
+      }
+    }
+    for (final devices in [coils, contacts]) {
+      final number = pages.length + 1;
+      pages.add(
+        Sheet(
+          id: 'page$number',
+          number: '$number',
+          name: 'Page $number',
+          devices: devices,
+          height: devicesPerPair * 450.0 + 200,
+        ),
+      );
+    }
+  }
+  return EcadProject(
+    id: 'large',
+    name: 'Relays',
+    components: components,
+    pages: pages,
+  );
+}

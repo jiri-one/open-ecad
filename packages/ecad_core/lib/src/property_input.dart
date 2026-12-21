@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
 import 'custom_properties.dart';
+export 'print_text.dart' show validDocumentText;
 
 final _integer = RegExp(r'^[+-]?\d+$');
 final _maxInteger = BigInt.parse('9007199254740991');
@@ -11,12 +12,6 @@ int exactPropertyInteger(String token) {
   if (n.abs() > _maxInteger) throw invalidProperty;
   return n.toInt();
 }
-
-final _invalidChars = RegExp(
-  r'[\x00-\x08\x0b\x0c\x0e-\x1f\uD800-\uDFFF\uFFFE\uFFFF]',
-  unicode: true,
-);
-bool validDocumentText(String value) => !_invalidChars.hasMatch(value);
 
 final _delimiter = RegExp(r'["{}]');
 final _colon = RegExp(r'\s*:\s*');

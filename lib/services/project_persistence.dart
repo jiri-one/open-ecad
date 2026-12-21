@@ -6,6 +6,7 @@ import 'dart:typed_data' show BytesBuilder;
 import 'package:crypto/crypto.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'file_download.dart';
@@ -93,17 +94,8 @@ class _PayloadTooLarge extends LocalizedFormatException {
   _PayloadTooLarge() : super(() => l10n.projectExceedsThe128MibLimit);
 }
 
-Object? _canonicalJson(Object? value) {
-  if (value is Map<String, Object?>) {
-    final keys = value.keys.toList()..sort();
-    return {for (final key in keys) key: _canonicalJson(value[key])};
-  }
-  if (value is List) return value.map(_canonicalJson).toList();
-  return value;
-}
-
 String _projectSource(EcadProject project) =>
-    jsonEncode(_canonicalJson(project.toJson()));
+    jsonEncode(canonicalJson(project.toJson()));
 
 EncodedProject _encodeProject(EcadProject project) {
   if (project.description.length > ProjectPersistence.maxFileBytes) {
@@ -471,6 +463,10 @@ class ProjectPersistence {
   static Future<void> _autosaveQueue = Future<void>.value();
   late final _webEncoder = _WebProjectEncoder();
   String encode(EcadProject project) => _projectSource(project);
+
+  void warmRecords(EcadProject project, bool Function() current) {
+    if (kIsWeb) _webEncoder.warm(project, current);
+  }
 
   Future<EncodedProject> prepareProject(EcadProject project) async =>
       kIsWeb

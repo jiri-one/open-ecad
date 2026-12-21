@@ -2,8 +2,7 @@
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'commands.dart';
 import 'component_edits.dart';
-import 'contact_image.dart';
-import 'continuation_text.dart';
+import 'printed_sheet.dart';
 import 'corner_wiring.dart';
 import 'junctions.dart';
 import 'link_index.dart';
@@ -17,6 +16,7 @@ import 'resolver.dart';
 import 'potentials.dart';
 import 'property_index.dart';
 import 'property_table.dart';
+import 'pdf_glyph_check.dart';
 import 'routing.dart';
 import 'schematic_delta.dart';
 import 'schematic_selection.dart';
@@ -36,20 +36,23 @@ void requireRevision(EcadProject project, int? expectedRevision) {
   }
 }
 
-final _additions =
-    Expando<({EcadProject source, ReorderSheets? order, EcadProject result})>();
+final _prepared =
+    Expando<
+      ({EcadProject source, List<EcadCommand> commands, EcadProject result})
+    >();
 
-Iterable<void> prepareSheetAddition(
+Iterable<void> prepareLineEdit(
   EcadProject project,
-  AddSheet add,
-  ReorderSheets? order,
+  List<EcadCommand> commands,
 ) sync* {
   yield* validateProjectStructure(project);
   if (project.revision == ProjectLimits.maxRevision) return;
-  final draft = _Draft(project, batch: order != null);
+  final draft = _Draft(project, batch: commands.length > 1);
   SchematicIndex index() => SchematicIndex(project);
-  draft.apply(add, index);
-  if (order != null) draft.apply(order, index);
+  for (final command in commands) {
+    draft.apply(command, index);
+    yield null;
+  }
   final result = draft.build(project.revision + 1, local: false);
   try {
     yield* validateProjectStructure(result);
@@ -59,19 +62,120 @@ Iterable<void> prepareSheetAddition(
     if (!project.pages.any((page) => page.locked)) rethrow;
     return;
   }
-  _additions[add] = (source: project, order: order, result: result);
+  _prepared[commands.first] = (
+    source: project,
+    commands: List.unmodifiable(commands),
+    result: result,
+  );
 }
 
-EcadProject? _preparedAddition(
-  EcadProject project,
-  List<EcadCommand> commands,
-) {
-  if (commands.first is! AddSheet || commands.length > 2) return null;
-  final prepared = _additions[commands.first];
-  if (prepared == null || !identical(prepared.source, project)) return null;
-  return identical(prepared.order, commands.elementAtOrNull(1))
-      ? prepared.result
-      : null;
+EcadProject? _preparedResult(EcadProject project, List<EcadCommand> commands) {
+  final prepared = _prepared[commands.first];
+  if (prepared == null ||
+      !identical(prepared.source, project) ||
+      commands.length != prepared.commands.length)
+    return null;
+  for (final (i, command) in commands.indexed) {
+    if (!identical(command, prepared.commands[i])) return null;
+  }
+  return prepared.result;
+}
+
+void _checkAssignedNumbers(EcadProject before, EcadProject after) {
+  if (after.sections.isEmpty) return;
+  final old = {for (final page in before.pages) page.id: page};
+  final tree = SectionTree(after.sections, after.pageSeparator);
+  for (final page in after.pages) {
+    if (page.sectionId.isEmpty || page.locked) continue;
+    final previous = old[page.id];
+    if (previous?.number == page.number &&
+        previous?.sectionId == page.sectionId)
+      continue;
+    final prefix = tree.prefix(page.sectionId);
+    if (!page.number.startsWith(prefix) ||
+        page.number.length == prefix.length) {
+      throw const EcadException(
+        Msg.invalidSectionNumber,
+        code: 'invalid_section_number',
+      );
+    }
+  }
+}
+
+void _protectLockedSheets(
+  EcadProject before,
+  EcadProject after, {
+  SchematicDelta? delta,
+  Set<Sheet>? readers,
+  Map<Sheet, Set<String>>? captionReaders,
+  Set<String>? bindings,
+  bool unlock = false,
+  bool history = false,
+}) {
+  if (unlock || !before.pages.any((page) => page.locked)) return;
+  final locked =
+      captionReaders?.keys ??
+      readers ??
+      delta?.affectedLockedSheets() ??
+      before.pages.where((s) => s.locked);
+  if (locked.isEmpty) return;
+  final pages = {for (final page in after.pages) page.id: page};
+  final oldPrint = PrintedDocument(before), newPrint = PrintedDocument(after);
+  final affected = <String>[];
+  bindings ??= delta?.changedBindings;
+  for (final page in locked) {
+    final next = pages[page.id];
+    if (history && next?.locked != true) continue;
+    if (next != null) {
+      final a = oldPrint.sheet(page), b = newPrint.sheet(next);
+      if (bindings == null
+          ? a.sameAs(b, captionIds: captionReaders?[page])
+          : a.sameBindingsAs(b, bindings))
+        continue;
+    }
+    affected.add(fullPageDesignation(page));
+  }
+  if (affected.isNotEmpty) {
+    throw EcadException(
+      Msg.lockedSheetPrint(affected.join(', ')),
+      code: 'locked_sheet',
+    );
+  }
+}
+
+bool _emptySheet(AddSheet command) {
+  final s = command.sheet;
+  return command.components.isEmpty &&
+      command.articles.isEmpty &&
+      command.electricalLinks.isEmpty &&
+      command.continuationLinks.isEmpty &&
+      command.terminalStrips.isEmpty &&
+      s.devices.isEmpty &&
+      s.wires.isEmpty &&
+      s.corners.isEmpty &&
+      s.continuations.isEmpty &&
+      s.graphics.isEmpty &&
+      s.report == null &&
+      s.mountingView == null &&
+      s.document == null;
+}
+
+Component? _textEdit(EcadProject project, List<EcadCommand> commands) {
+  if (commands case [UpdateComponent(:final component)]) {
+    final old = project.componentById(component.id);
+    if (old != null &&
+        sameJson(
+          old
+              .copyWith(
+                description: component.description,
+                note: component.note,
+              )
+              .toJson(),
+          component.toJson(),
+        ))
+      return component;
+  }
+  return null;
 }
 
 class _HistoryEntry {
@@ -80,9 +184,11 @@ class _HistoryEntry {
     EcadProject source,
     this.renderLabel,
     this.local,
-    this.propertyOnly,
+    this.captionReaders,
   ) : project = historyRevision(source, source.revision);
-  final bool local, propertyOnly;
+  final bool local;
+  final Map<Sheet, Set<String>>? captionReaders;
+  bool get propertyOnly => captionReaders != null;
   final EcadProject project;
   final String Function() renderLabel;
   String get label => renderLabel();
@@ -173,21 +279,30 @@ class ProjectEngine {
       commands = expandComponentOperation(_project, operation);
     }
     final propertyOnly = commands.every((c) => c is PropertyEdit);
-    final local = switch (commands) {
-      [UpdateSheet(:final sheet)] =>
-        _project.sheetById(sheet.id)?.sameDrawingAndMetadata(sheet) == true,
-      _ => commands.every(isSchematicEdit),
-    };
+    final fieldsOnly = commands.every((c) => c is SetProjectDocumentFields);
+    final local =
+        fieldsOnly ||
+        switch (commands) {
+          [UpdateSheet(:final sheet)] =>
+            _project.sheetById(sheet.id)?.sameDrawingAndMetadata(sheet) == true,
+          _ => commands.every(isSchematicEdit),
+        };
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command, _index);
     }
+    final textEdit = _textEdit(_project, commands);
+    final append = switch (commands) {
+      [final AddSheet command] => _emptySheet(command),
+      _ => false,
+    };
     final candidate =
         draft.renumbered ??
-        _preparedAddition(_project, commands) ??
+        _preparedResult(_project, commands) ??
         draft.build(
           _project.revision + 1,
-          local: local,
+          local: local || append,
+          textOnly: textEdit != null,
           propertyOnly: propertyOnly,
         );
     if (_project.sameContent(candidate)) {
@@ -195,97 +310,6 @@ class ProjectEngine {
       return;
     }
     _checkRevisionLimit(1);
-    if (propertyOnly) {
-      if (_project.pages.any((p) => p.locked))
-        CaptionChanges(_project, candidate, commands).checkLocked();
-    } else if (_project.pages.any((page) => page.locked)) {
-      final pages = {for (final page in candidate.pages) page.id: page};
-      final layouts = candidate.mountingLayouts.toSet();
-      final lockedViews = <String, List<Sheet>>{};
-      for (final page in _project.pages) {
-        if (page.locked && page.mountingView != null) {
-          (lockedViews[page.mountingView!.layoutId] ??= []).add(page);
-        }
-      }
-      late final before = ProjectResolver(_project);
-      late final after = ProjectResolver(candidate);
-      bool placementChanged(MountingPlacement placement, List<Sheet> views) {
-        final old = before.components[placement.componentId];
-        final next = after.components[placement.componentId];
-        if (old == null || next == null) return true;
-        final a = before.dimensionsFor(old), b = after.dimensionsFor(next);
-        if (a.width != b.width || a.height != b.height) return true;
-        if (before.fullDesignation(old) == after.fullDesignation(next))
-          return false;
-        final bounds = before.mountingBounds(placement)!;
-        return views.any((view) => visibleInMountingView(bounds, view));
-      }
-
-      final changedLayouts = {
-        for (final layout in _project.mountingLayouts)
-          if (lockedViews[layout.id] case final views?)
-            if (!layouts.contains(layout) ||
-                !local &&
-                    layout.placements.any((p) => placementChanged(p, views)))
-              layout.id,
-      };
-      late final oldTable = PropertyTable(before),
-          newTable = PropertyTable(after);
-      bool deviceTextChanged(Sheet page, Device device) {
-        final id = device.componentId;
-        final old = before.components[id], next = after.components[id];
-        if (old == null || next == null) return true;
-        if ((_project.propertyBook.layoutFor(device) != null ||
-                candidate.propertyBook.layoutFor(device) != null) &&
-            oldTable.printed(page, device) != newTable.printed(page, device))
-          return true;
-        if (device.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
-          return old.terminal == null ||
-              next.terminal == null ||
-              before.terminalKey(old, device.functionId) !=
-                  after.terminalKey(next, device.functionId) ||
-              !hideStripLabel &&
-                  before.terminalStripLabel(old) !=
-                      after.terminalStripLabel(next);
-        }
-        final article = before.articles[old.valueArticleId];
-        final replacement = after.articles[next.valueArticleId];
-        if (identical(old, next) &&
-            identical(article, replacement) &&
-            (old.terminal == null ||
-                identical(_project.terminalStrips, candidate.terminalStrips)))
-          return false;
-        final language = _project.documentLanguage;
-        if (before.fullDesignation(old, functionId: device.functionId) !=
-                after.fullDesignation(next, functionId: device.functionId) ||
-            old.description != next.description ||
-            deviceSubtitle(device, old, article, language) !=
-                deviceSubtitle(device, next, replacement, language) ||
-            before.embeddedAddress(device) != after.embeddedAddress(device))
-          return true;
-        final a = before.pinLabels(device), b = after.pinLabels(device);
-        return a.length != b.length ||
-            a.indexed.any((e) => e.$2.text != b[e.$1].text);
-      }
-
-      for (final page in _project.pages) {
-        if (!page.locked) continue;
-        if (identical(page, pages[page.id]) &&
-            !changedLayouts.contains(page.mountingView?.layoutId) &&
-            (local || !page.devices.any((d) => deviceTextChanged(page, d))) &&
-            page.devices.every(
-              (d) =>
-                  d.labels.contactImage == null ||
-                  before.sameContactImage(d, after),
-            ))
-          continue;
-        if (commands case [
-          SetSheetLocked(:final sheetId),
-        ] when sheetId == page.id)
-          continue;
-        throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
-      }
-    }
     final delta =
         local || propertyOnly && _schematic != null
             ? SchematicDelta(_index(), _project, candidate)
@@ -294,9 +318,47 @@ class ProjectEngine {
       candidate,
       delta,
       propertySource: propertyOnly ? _project : null,
+      textOnly: textEdit,
+      append: append ? _index() : null,
+    );
+    if (append || textEdit != null)
+      reusePrintedReports(_project, candidate, textEdit);
+    if (!local && !propertyOnly && textEdit == null) {
+      _checkAssignedNumbers(_project, candidate);
+      for (final page in append ? [candidate.pages.last] : candidate.pages) {
+        if (page.locked && _project.sheetById(page.id)?.locked != true) {
+          PrintedDocument(candidate).sheet(page).requireIssuable();
+        }
+      }
+    }
+    final captionReaders =
+        propertyOnly
+            ? CaptionChanges(_project, candidate, commands).lockedReaders()
+            : null;
+    _protectLockedSheets(
+      _project,
+      candidate,
+      delta: delta,
+      captionReaders: captionReaders,
+      readers:
+          append
+              ? _index().appendReaders
+              : textEdit == null
+              ? null
+              : _index().componentTextReaders(_project, candidate, textEdit.id),
+      bindings:
+          append
+              ? const {'project.sheetCount', 'page.count', 'sheet.next'}
+              : null,
+      unlock: switch (commands) {
+        [SetSheetLocked(locked: false)] => true,
+        _ => false,
+      },
     );
     if (!local &&
         !propertyOnly &&
+        !append &&
+        textEdit == null &&
         (!_project.electricalLinks.isEmpty ||
             !candidate.electricalLinks.isEmpty)) {
       late final oldLinks = LinkIndex(_project);
@@ -317,18 +379,11 @@ class ProjectEngine {
       }
       requireCompatibleLinks(_project, candidate);
     }
-    late final oldText = ContinuationText(ProjectResolver(_project));
-    late final newText = ContinuationText(ProjectResolver(candidate));
-    for (final page in _project.pages) {
-      if (!propertyOnly &&
-          page.locked &&
-          page.continuations.isNotEmpty &&
-          !oldText.sameReferences(page, newText)) {
-        throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
-      }
-    }
     requireProjectFileSize(candidate);
     SchematicConnections.validateCopies(candidate, commands);
+    if (commands case [UpdateSheet(:final sheet)]) {
+      reuseDrawingChecks(_project, candidate, sheet.id);
+    }
     validateCandidate?.call(candidate);
     if (!propertyOnly)
       checkSchematicChanges(
@@ -348,13 +403,13 @@ class ProjectEngine {
         _project,
         renderLabel ?? _HistoryEntry.fixedLabel(label),
         local || propertyOnly,
-        propertyOnly,
+        captionReaders,
       ),
     );
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
     if (delta == null) {
-      _schematic = null;
+      if (textEdit == null) _schematic = null;
     } else {
       delta.commit();
     }
@@ -400,14 +455,27 @@ class ProjectEngine {
     requireProjectFileSize(candidate);
     final moved = <_HistoryEntry>[];
     var previous = _project;
+    var historyIndex = _schematic;
     for (var index = source.length - 1; index >= boundary; index--) {
       final entry = source[index];
+      if (!entry.local) historyIndex = null;
+      // A jump may cross an unlock, an edit and a new lock on the same sheet.
+      _protectLockedSheets(
+        previous,
+        entry.project,
+        history: true,
+        captionReaders: entry.captionReaders,
+        delta:
+            historyIndex == null
+                ? null
+                : SchematicDelta(historyIndex, previous, entry.project),
+      );
       moved.add(
         _HistoryEntry(
           previous,
           entry.renderLabel,
           entry.local,
-          entry.propertyOnly,
+          entry.captionReaders,
         ),
       );
       previous = entry.project;
@@ -470,6 +538,8 @@ class _Draft {
   DesignationProfile? _designationProfile;
   late PropertyBook _book = _project.propertyBook;
   bool _componentValuesChanged = false;
+  ReferenceSettings? _referenceSettings;
+  bool _referenceOverrides = false;
   FrameChoice? _defaultFrame;
   Map<String, String>? _documentFields;
   final List<Sheet> _pages;
@@ -490,7 +560,22 @@ class _Draft {
     int revision, {
     required bool local,
     bool propertyOnly = false,
+    bool textOnly = false,
   }) {
+    if (textOnly) {
+      return EcadProject.sheetRevision(
+        _project,
+        revision,
+        components: _components.toList(),
+      );
+    }
+    if (local && _documentFields != null) {
+      return EcadProject.sheetRevision(
+        _project,
+        revision,
+        documentFields: _documentFields,
+      );
+    }
     final pages = [
       for (final (index, sheet) in _pages.indexed)
         _edited[index]?.build() ?? sheet,
@@ -505,7 +590,13 @@ class _Draft {
         articles: _changedArticles?.toList(),
       );
     if (local)
-      return EcadProject.sheetRevision(_project, revision, pages: pages);
+      return EcadProject.sheetRevision(
+        _project,
+        revision,
+        pages: pages,
+        referenceSettings: _referenceSettings,
+        components: _referenceOverrides ? _components.toList() : null,
+      );
     return _project.copyWith(
       name: _name,
       sections: _sections,
@@ -518,6 +609,7 @@ class _Draft {
       continuationFormat: _continuationFormat,
       designationProfile: _designationProfile,
       propertyBook: _book,
+      referenceSettings: _referenceSettings,
       documentFields: _documentFields,
       description: _description,
       articles: _changedArticles?.toList(),
@@ -884,12 +976,7 @@ class _Draft {
         );
         _edited.remove(_pageIndex[command.sheet.id]);
       case SetSheetLocked():
-        final draft = _sheet(command.sheetId);
-        draft.locked = command.locked;
-        final page = draft._sheet;
-        if (!command.locked && page.locked) {
-          draft.number = numberOnUnlock(_project, page);
-        }
+        _sheet(command.sheetId).locked = command.locked;
       case DeleteSheet():
         _sheet(command.sheetId);
         _flushSheets();
@@ -1025,45 +1112,50 @@ class _Draft {
           (d) => d.copyWith(mirrored: !d.mirrored),
         );
       case UpdateDevice():
-        final sheet = _sheet(command.sheetId);
-        _requireDevices(sheet.devices, [command.device.id]);
-        sheet.requireDisconnectedTerminalPorts([command.device]);
-        sheet.changeDevices([command.device.id], (_) => command.device);
-      case SetMainFunction():
-        final sheet = _sheet(command.sheetId);
-        _requireDevices(sheet.devices, [command.deviceId]);
-        final componentId = sheet.devices.last(command.deviceId)!.componentId;
-        for (final (index, page) in _pages.indexed) {
-          final devices = _edited[index]?.devices.toList() ?? page.devices;
-          final ids = [
-            for (final d in devices)
-              if (d.componentId == componentId &&
-                  d.isMainFunction != (d.id == command.deviceId))
-                d.id,
-          ];
-          if (ids.isEmpty) continue;
-          _sheet(page.id).devices.update(
-            ids,
-            (d) => d.copyWith(isMainFunction: d.id == command.deviceId),
-          );
-        }
+        _updateDevices(command.sheetId, [command.device]);
       case UpdateDevices():
-        final sheet = _sheet(command.sheetId);
-        final replacements = {
-          for (final device in command.devices) device.id: device,
-        };
-        if (replacements.length != command.devices.length) {
-          throw const EcadException(
-            Msg.updateRequiresDistinctDeviceIds,
-            code: 'invalid_command',
+        _updateDevices(command.sheetId, command.devices);
+      case SetReferenceOverrides():
+        final component = _components.last(command.componentId);
+        if (component == null)
+          throw EcadException(
+            Msg.missingId(command.componentId),
+            code: 'missing_component',
+          );
+        final model = component.electrical;
+        if (model == null || model.functionById(command.functionId) == null) {
+          throw EcadException(
+            Msg.missingId(command.functionId),
+            code: 'missing_function',
           );
         }
-        _requireDevices(sheet.devices, replacements.keys);
-        sheet.requireDisconnectedTerminalPorts(command.devices);
-        sheet.changeDevices(
-          replacements.keys,
-          (device) => replacements[device.id]!,
+        _referenceOverrides = true;
+        _replace(
+          _components,
+          component.copyWith(
+            showReferences: command.componentText,
+            automaticContactImages: command.automaticContactImages,
+            electrical: model.copyWith(
+              functions: [
+                for (final f in model.functions)
+                  f.id == command.functionId
+                      ? f.copyWith(showReferences: command.functionText)
+                      : f,
+              ],
+            ),
+          ),
+          component.id,
         );
+      case SetReferenceSettings():
+        _referenceSettings = command.settings;
+      case SetMainFunction(:final sheetId, :final deviceId) ||
+          SetPreferredOccurrence(:final sheetId, :final deviceId):
+        final sheet = _sheet(sheetId);
+        _requireDevices(sheet.devices, [deviceId]);
+        final target = sheet.devices.last(deviceId)!;
+        _setPreferred({
+          target.componentId: target,
+        }, promote: command is SetMainFunction);
       case DeleteDevices():
         final sheet = _sheet(command.sheetId);
         _requireDevices(sheet.devices, command.ids);
@@ -1095,6 +1187,74 @@ class _Draft {
           _remove(sheet.markers, id);
           sheet.deleteAttached(id);
         }
+      case RefreshLineView():
+        requireRevision(_project, command.baseRevision);
+        if (batch || command.projectId != _project.id) {
+          throw const EcadException(Msg.lineStale, code: 'stale_projection');
+        }
+        final draft = _sheet(command.sheetId);
+        final page = draft._sheet;
+        if (page.lineSourceId != command.sourceId) {
+          throw const EcadException(Msg.lineStale, code: 'stale_projection');
+        }
+        final source = _project.lineSource(page);
+        if (page.locked || source.locked) {
+          throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+        }
+        bool validEnd(TerminalRef end) {
+          final device = draft.devices.last(end.deviceId);
+          return device != null &&
+              device.mode == OccurrenceMode.reference &&
+              terminalIdFor(device, end.portId) != null &&
+              device.pinLabelId(end.portId) == end.portId;
+        }
+
+        final ids = <String>{};
+        if (command.before.length !=
+            command.removed.length + command.updated.length) {
+          throw const EcadException(
+            Msg.invalidLineEnds,
+            code: 'invalid_command',
+          );
+        }
+        final affected = command.removed.followedBy(
+          command.updated.map((g) => g.id),
+        );
+        for (final (i, id) in affected.indexed) {
+          final line = draft.graphics.last(id);
+          if (line != null && !page.canEditLayer(line.layerId)) {
+            throw const EcadException(
+              Msg.lockedDrawingLayer,
+              code: 'locked_layer',
+            );
+          }
+          if (!ids.add(id) ||
+              line == null ||
+              line.lineEnds == null ||
+              !command.matchesLine(i, line)) {
+            throw const EcadException(Msg.lineStale, code: 'stale_projection');
+          }
+        }
+        if (!command.matchesSource(_project)) {
+          throw const EcadException(Msg.lineStale, code: 'stale_projection');
+        }
+        if (command.count == 0 ||
+            command.added.any((g) => !ids.add(g.id)) ||
+            command.added.followedBy(command.updated).any((g) {
+              final ends = g.lineEnds;
+              return ends == null || !validEnd(ends.from) || !validEnd(ends.to);
+            })) {
+          throw const EcadException(
+            Msg.invalidLineEnds,
+            code: 'invalid_command',
+          );
+        }
+        if (command.removed.isNotEmpty)
+          apply(DeleteGraphics(page.id, command.removed.toSet()), index);
+        if (command.updated.isNotEmpty)
+          apply(UpdateGraphics(page.id, command.updated), index);
+        if (command.added.isNotEmpty)
+          apply(AddGraphics(page.id, command.added), index);
       case AddGraphics():
         final graphics = _sheet(command.sheetId).graphics;
         if (command.graphics.isEmpty ||
@@ -1240,6 +1400,60 @@ class _Draft {
     }
   }
 
+  void _updateDevices(String sheetId, List<Device> devices) {
+    final sheet = _sheet(sheetId);
+    final replacements = {for (final device in devices) device.id: device};
+    if (replacements.length != devices.length) {
+      throw const EcadException(
+        Msg.updateRequiresDistinctDeviceIds,
+        code: 'invalid_command',
+      );
+    }
+    _requireDevices(sheet.devices, replacements.keys);
+    sheet.requireDisconnectedTerminalPorts(devices);
+    final rebound = <String, Device>{};
+    sheet.changeDevices(replacements.keys, (device) {
+      final next = replacements[device.id]!;
+      if (device.isMainFunction &&
+          next.isMainFunction &&
+          device.componentId == next.componentId &&
+          device.functionId != next.functionId) {
+        rebound[next.componentId] = next;
+      }
+      return next;
+    });
+    if (rebound.isNotEmpty) _setPreferred(rebound);
+  }
+
+  void _setPreferred(Map<String, Device> targets, {bool promote = false}) {
+    final views = <(String, Device)>[];
+    final main = <String>{};
+    for (final (index, page) in _pages.indexed) {
+      for (final d in _edited[index]?.devices.toList() ?? page.devices) {
+        final target = targets[d.componentId];
+        if (target == null) continue;
+        views.add((page.id, d));
+        if (d.isMainFunction && d.functionId == target.functionId) {
+          main.add(d.componentId);
+        }
+      }
+    }
+    for (final (pageId, d) in views) {
+      final target = targets[d.componentId]!;
+      final selected = d.id == target.id;
+      final isMain =
+          promote || main.contains(d.componentId) ? selected : d.isMainFunction;
+      final preferred =
+          d.functionId == target.functionId ? selected : d.preferred;
+      if (isMain == d.isMainFunction && preferred == d.preferred) continue;
+      _sheet(pageId).devices.update(
+        [d.id],
+        (device) =>
+            device.copyWith(isMainFunction: isMain, preferred: preferred),
+      );
+    }
+  }
+
   void _flushSheets() {
     for (final entry in _edited.entries) {
       _pages[entry.key] = entry.value.build();
@@ -1338,12 +1552,10 @@ class _SheetDraft {
       _graphics ??= _Items(_sheet.graphics, (graphic) => graphic.id);
 
   bool? locked;
-  String? number;
 
   Sheet build() => _sheet.copyWith(
     locked: locked,
     profileId: profileId,
-    number: number,
     name: name,
     type: type,
     frame: frame,

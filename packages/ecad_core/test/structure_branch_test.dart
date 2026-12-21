@@ -389,7 +389,10 @@ void main() {
     _rejectBatch(
       project.copyWith(
         pages: [
-          project.pages.first.copyWith(locked: true),
+          project.pages.first.copyWith(
+            locked: true,
+            frame: const FrameChoice.inherit(titleBlock: false),
+          ),
           ...project.pages.skip(1),
         ],
       ),

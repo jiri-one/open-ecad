@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
-import 'model.dart';
-import 'resolver.dart';
+part of 'resolver.dart';
 
 typedef ContactRow =
     ({
@@ -39,8 +38,106 @@ ContactRow _row(
   );
 }
 
+typedef ReferenceDisplay =
+    ({
+      List<DeviceOccurrence> text,
+      List<ContactRow> contacts,
+      ContactImageSettings? image,
+    });
+
 extension ContactImages on ProjectResolver {
-  List<ContactRow> contactRows(Device source) {
+  bool referencesVisible(Device d) {
+    final component = components[d.componentId];
+    return d.showReferences ??
+        component?.electrical?.functionById(d.functionId)?.showReferences ??
+        component?.showReferences ??
+        project.referenceSettings.showReferences;
+  }
+
+  ContactImageSettings? imageSettings(Device d) {
+    if (!isMainFunction(d) || d.symbol is TerminalSymbolSpec) return null;
+    if (d.labels.contactImage case final settings?) return settings;
+    return automaticImageFor(d)
+        ? ContactImageSettings(anchor: d.labels.automaticImageAnchor)
+        : null;
+  }
+
+  bool automaticImageFor(Device d) {
+    final component = components[d.componentId];
+    if (!(component?.automaticContactImages ??
+            project.referenceSettings.automaticContactImages) ||
+        d.symbol is TerminalSymbolSpec ||
+        !isMainFunction(d))
+      return false;
+    final kind =
+        component?.electrical?.functionById(d.functionId)?.functionKind ??
+        d.kind?.function;
+    return kind == SymbolFunction.coil || kind == SymbolFunction.overload;
+  }
+
+  List<DeviceOccurrence> _drawingTargets(Device source) {
+    final targets = otherOccurrences(source).where(_included).toList();
+    final main = mainTarget(source.componentId);
+    if (main != null &&
+        targets.isNotEmpty &&
+        targets.first != main &&
+        targets.remove(main)) {
+      targets.insert(0, main);
+    }
+    if (!project.referenceSettings.firstOnly) return targets;
+    (String, SheetType, OccurrenceMode) group(DeviceOccurrence o) => (
+      o.device.functionId,
+      o.sheet.type,
+      o.device.mode,
+    );
+    final first = _targetsBy(targets, group);
+    return [
+      for (final o in targets)
+        if (first[group(o)] == o) o,
+    ];
+  }
+
+  ReferenceDisplay referenceDisplay(Device source) {
+    final image = imageSettings(source);
+    final visible = referencesVisible(source);
+    final targets =
+        visible || image != null
+            ? _drawingTargets(source)
+            : const <DeviceOccurrence>[];
+    final contacts =
+        image == null ? const <ContactRow>[] : _contactRows(source, targets);
+    final represented = {for (final row in contacts) row.target?.device.id};
+    final symbol =
+        components[source.componentId]?.electrical
+            ?.functionById(source.functionId)
+            ?.symbolKind ??
+        source.kind;
+    final contact = symbol != null && _contact(symbol);
+    bool textTarget(DeviceOccurrence o) =>
+        !represented.contains(o.device.id) &&
+        (!contact ||
+            o.device.functionId == source.functionId ||
+            o == mainTarget(source.componentId));
+    return (
+      text: visible ? targets.where(textTarget).toList() : const [],
+      contacts: contacts,
+      image: contacts.isEmpty ? null : image,
+    );
+  }
+
+  String crossReferences(Device device) {
+    final sheet = sheetOf(device);
+    return referenceDisplay(
+      device,
+    ).text.map((o) => referenceText(o, from: sheet)).join(', ');
+  }
+
+  List<ContactRow> contactRows(Device source) =>
+      !isMainFunction(source)
+          ? const []
+          : _contactRows(source, _drawingTargets(source));
+
+  List<ContactRow> _contactRows(Device source, List<DeviceOccurrence> targets) {
     if (source.symbol is TerminalSymbolSpec || !isMainFunction(source)) {
       return const [];
     }
@@ -57,30 +154,24 @@ extension ContactImages on ProjectResolver {
           null,
     ];
 
-    final used = {source.functionId};
+    // A hidden draft still uses its contact.
+    final used = {
+      for (final o in occurrencesOf(source.componentId)) o.device.functionId,
+    };
     final rows = <ContactRow>[];
-    for (final target in otherOccurrences(source)) {
+    for (final target in targets) {
       final device = target.device;
-      used.add(device.functionId);
-      if (device.symbol case PortBlockSpec(:final ports)) {
-        final function = model.functionById(device.functionId);
-        final symbol = function?.symbolKind;
-        if (function != null && symbol != null && _contact(symbol)) {
-          // Block ports can be reordered or omitted without changing pole sides.
-          final mapped = {for (final port in ports) port.terminalId};
-          rows.add(
-            _row(function.id, symbol, designations(function, mapped), target),
-          );
-        }
+      final id = device.functionId;
+      if (id == source.functionId ||
+          preferredOccurrence(source.componentId, id) != target)
         continue;
-      }
-      final kind = device.kind;
+      final function = model.functionById(id);
+      if (function == null) continue;
+      final kind = function.symbolKind ?? device.kind;
       if (kind == null || !_contact(kind)) continue;
-      rows.add(
-        _row(device.functionId, kind, [
-          for (final p in ports(device)) p.label,
-        ], target),
-      );
+      // A replacement symbol can permute or omit physical poles.
+      final labels = designations(function, boundTerminals(device).toSet());
+      rows.add(_row(id, kind, labels, target));
     }
     for (final f in model.functions) {
       final kind = f.symbolKind;
@@ -89,53 +180,12 @@ extension ContactImages on ProjectResolver {
     }
     return List.unmodifiable(rows);
   }
-
-  bool sameContactImage(Device source, ProjectResolver other) {
-    final settings = source.labels.contactImage;
-    if (settings == null) return true;
-    final a = contactRows(source), b = other.contactRows(source);
-    bool sameLink(ContactRow left, ContactRow right) {
-      final x = left.target, y = right.target;
-      if (x == null || y == null) {
-        return x == y &&
-            project.documentLanguage == other.project.documentLanguage;
-      }
-      return x.sheet.id == y.sheet.id &&
-          x.device.id == y.device.id &&
-          referenceText(x) == other.referenceText(y);
-    }
-
-    if (settings.form == ContactImageForm.mirror) {
-      if (a.length != b.length) return false;
-      for (final (i, row) in a.indexed) {
-        if (row.left != b[i].left ||
-            row.right != b[i].right ||
-            row.symbol != b[i].symbol ||
-            !sameLink(row, b[i]))
-          return false;
-      }
-      return true;
-    }
-    final left = contactColumns(a), right = contactColumns(b);
-    if (left.length != right.length) return false;
-    for (final (i, column) in left.indexed) {
-      final next = right[i];
-      if (column.symbol != next.symbol ||
-          column.rows.length != next.rows.length)
-        return false;
-      for (final (j, row) in column.rows.indexed) {
-        if (!sameLink(row, next.rows[j])) return false;
-      }
-    }
-    return true;
-  }
 }
 
 List<ContactColumn> contactColumns(List<ContactRow> rows) {
   final main = <ContactRow>[], mainNc = <ContactRow>[];
   final open = <ContactRow>[], closed = <ContactRow>[];
   for (final row in rows) {
-    if (row.target == null) continue;
     switch (row.symbol.function) {
       case SymbolFunction.mainContact:
         (row.symbol == DeviceKind.main3Nc ? mainNc : main).add(row);

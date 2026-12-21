@@ -547,7 +547,7 @@ class AssistantService {
       );
       final labels = <LocalizedText>[
         for (final op in plan.operations)
-          if (!AssistantActions.standalone.contains(op))
+          if (plan.standalone == null)
             () => switch (op) {
               'connect' => l10n.connectTerminals,
               'insert_device' => l10n.insertDevice,
@@ -556,6 +556,7 @@ class AssistantService {
               'rename_selected' => l10n.renameDevice,
               'duplicate_selected' => l10n.duplicateSelection,
               'delete_selected' => l10n.deleteSelection,
+              'refresh_line_view' => l10n.lineRefresh,
               _ => l10n.assistantCommand,
             },
       ];

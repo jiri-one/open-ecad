@@ -11,6 +11,8 @@ import 'package:ecad_core/src/mcp/windows_pipe.dart' show connectPipe;
 import 'package:test/test.dart';
 
 import 'cli_support.dart';
+import 'contact_image_fixture.dart';
+import 'single_line_fixture.dart';
 import 'support.dart' show syntheticDevice, syntheticProject;
 
 typedef Json = Map<String, dynamic>;
@@ -118,6 +120,33 @@ void main() {
     addTearDown(session.close);
     status = await session.call('editor_status', {});
   });
+
+  test(
+    'a proposed insertion cannot change a locked component report',
+    () async {
+      final initial = _empty();
+      engine = ProjectEngine(
+        initial.copyWith(
+          pages: [
+            ...initial.pages,
+            Sheet(
+              id: 'report',
+              number: 'R1',
+              name: 'Report',
+              type: SheetType.billOfMaterials,
+              locked: true,
+              report: const BomTableSpec(kind: BomReportKind.components),
+            ),
+          ],
+        ),
+      );
+      final result = await session.call('propose_actions', _batch(status));
+      expect(result['code'], 'locked_sheet', reason: '$result');
+      expect(result['message'], contains('R1'));
+      expect(session.pending, isNull);
+      expect(engine.canUndo, isFalse);
+    },
+  );
 
   test(
     'requires an explicit target, current session, fresh time and an edit',
@@ -272,6 +301,52 @@ void main() {
         expect(read['revision'], i + 1);
         status = await session.call('editor_status', {});
       }
+    },
+  );
+
+  test(
+    'live reference rows follow contact settings and undo without proposals',
+    () async {
+      final seed = contactProject(image: null);
+      engine.execute([
+        AddComponent(seed.components.single),
+        for (final (i, sheet) in seed.pages.indexed)
+          AddSheet(sheet.copyWith(number: '${i + 2}')),
+      ], expectedRevision: 0);
+      Future<List<String>> kinds(int revision) async {
+        final result = await session.call('list_reference_rows', {
+          'deviceId': 'dev_coil',
+          'baseRevision': revision,
+        });
+        expect(result['sessionId'], status['sessionId']);
+        expect(result['revision'], revision);
+        final rows = (result['items'] as List).cast<Json>();
+        expect(
+          rows,
+          ProjectQueries(engine.project).referenceRows('dev_coil').toList(),
+        );
+        expect(session.pending, isNull);
+        return [for (final row in rows) row['kind'] as String];
+      }
+
+      expect(await kinds(1), List.filled(5, 'text'));
+      engine.execute(const [
+        SetReferenceSettings(
+          ReferenceSettings(
+            showReferences: false,
+            automaticContactImages: true,
+          ),
+        ),
+      ], expectedRevision: 1);
+      expect(await kinds(2), List.filled(5, 'mirror'));
+      final stale = await session.call('list_reference_rows', {
+        'deviceId': 'dev_coil',
+        'baseRevision': 1,
+      });
+      expect(stale['code'], 'stale_revision');
+      expect(engine.undo(), isTrue);
+      expect(await kinds(3), List.filled(5, 'text'));
+      expect(engine.undoHistory, hasLength(1));
     },
   );
 
@@ -567,6 +642,80 @@ void main() {
         (await client.tool('project_info'))['sessionId'],
         live['sessionId'],
       );
+    });
+
+    test('tools/list offers a standalone line refresh for approval', () async {
+      final linked =
+          SingleLineIndex(feederViews(single: false)).preview('m').result;
+      final view = linked.pages.last;
+      engine = ProjectEngine(
+        linked.copyWith(
+          id: engine.project.id,
+          pages: [linked.pages.first.copyWith(wires: []), view],
+        ),
+      );
+      final host = McpHost(createSession: () => session, changed: () {});
+      addTearDown(host.close);
+      await host.start();
+      final client = await start(host.code!);
+      final listed = await client.send('tools/list');
+      final tools = (listed['result']['tools'] as List).cast<Json>();
+      const refresh = {'op': 'refresh_line_view'};
+      for (final name in ['preview_actions', 'propose_actions']) {
+        final tool = tools.singleWhere((t) => t['name'] == name);
+        final actions = tool['inputSchema']['properties']['actions'];
+        final ops = [
+          for (final schema in actions['items']['oneOf'] as List)
+            schema['properties']['op']['const'],
+        ];
+        expect(ops, contains(refresh['op']), reason: name);
+        expect(actions['minItems'], 1);
+        expect(actions['if']['minItems'], 2);
+        expect(
+          actions['then']['not']['contains']['properties']['op']['enum'],
+          contains(refresh['op']),
+        );
+        if (name == 'propose_actions') {
+          expect(
+            ops,
+            isNot(
+              anyOf(contains('undo'), contains('redo'), contains('validate')),
+            ),
+          );
+        }
+      }
+      host.confirm();
+      final live = await client.tool('editor_status');
+      final request = {
+        ..._batch(live),
+        'sheetId': view.id,
+        'actions': [refresh],
+      };
+      final invalid = await client.tool('propose_actions', {
+        ...request,
+        'requestId': 'mixed',
+        'actions': [refresh, refresh],
+      });
+      expect(invalid['code'], 'invalid_schema');
+      expect(session.pending, isNull);
+      final proposal = await client.tool('propose_actions', request);
+      expect(proposal['status'], 'pending', reason: '$proposal');
+      expect(engine.canUndo, isFalse);
+      final pending = session.pending!;
+      expect(pending.plan.commands.single, isA<RefreshLineView>());
+      expect(
+        session.approve(pending, () {
+          engine.execute(
+            pending.plan.commands,
+            expectedRevision: pending.before.revision,
+          );
+          return true;
+        }),
+        isTrue,
+      );
+      expect(engine.project.pages.last.graphics, isEmpty);
+      expect(engine.undo(), isTrue);
+      expect(engine.project.sameContent(pending.before), isTrue);
     });
 
     test('one pairing, editor approval, exact commands and one undo', () async {

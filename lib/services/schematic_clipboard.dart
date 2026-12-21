@@ -91,6 +91,10 @@ class SchematicFragment extends SchematicSelection {
         'propertyBook': data.propertyBook.toJson(),
       'fragment': sheet.id,
       'sourceSheet': sourceSheetId,
+      if (sheet.lineSourceId != null) ...{
+        'lineSourceId': sheet.lineSourceId,
+        'sheetType': sheet.type.name,
+      },
       if (cut) 'cut': true,
       'session': sessionId,
       'generation': generation,
@@ -158,6 +162,8 @@ class SchematicFragment extends SchematicSelection {
         'propertyBook',
         'fragment',
         'sourceSheet',
+        'lineSourceId',
+        'sheetType',
         'cut',
         'session',
         'generation',
@@ -217,6 +223,14 @@ class SchematicFragment extends SchematicSelection {
           id: jsonString(map, 'fragment', max: 128),
           name: l10n.clipboard,
           number: '1',
+          type:
+              map.containsKey('sheetType')
+                  ? jsonSheetType(map, 'sheetType')
+                  : SheetType.multiLine,
+          lineSourceId:
+              map.containsKey('lineSourceId')
+                  ? jsonString(map, 'lineSourceId', max: 128)
+                  : null,
           devices: read('devices', Device.fromJson),
           continuations: read('markers', ContinuationMarker.fromJson),
           corners: read('corners', ConnectionCorner.fromJson),
@@ -368,6 +382,7 @@ class SchematicFragment extends SchematicSelection {
       anchor,
       copy.dependencies,
       copy.selectedIds,
+      copy.destination,
       target,
       block: BlockWiring(copy.preview.pages.single),
     );
@@ -428,7 +443,7 @@ class SchematicFragment extends SchematicSelection {
       independentLinks: true,
     );
     final delta = step * i.toDouble();
-    if (!fitsDrawingArea(project, sheet, copy.preview, delta)) {
+    if (!copy.previewAt(copy.anchor + delta).fitsDrawingArea) {
       throw LocalizedFormatException(() => l10n.copyOutsideSheet);
     }
     commands.addAll(copy.commandsAt(copy.anchor + delta));
@@ -443,7 +458,11 @@ class SchematicFragment extends SchematicSelection {
       electricalLinks: allocation.electricalLinks.plus(
         copy.preview.electricalLinks,
       ),
-      components: [...allocation.components, ...copy.preview.components],
+      components: [
+        ...allocation.components,
+        for (final c in copy.dependencies.whereType<AddComponent>())
+          c.component,
+      ],
       continuationLinks: [
         ...allocation.continuationLinks,
         ...copy.preview.continuationLinks,
@@ -539,6 +558,7 @@ ClipboardPlacement _prepare(
     selection.anchor,
     copy.dependencies,
     copy.selectedIds,
+    copy.destination,
     target,
   );
 }
@@ -549,6 +569,7 @@ class ClipboardPlacement {
     this.anchor,
     List<EcadCommand> dependencies,
     Set<String> selectedIds,
+    this._destination,
     this._target, {
     this.block,
   }) : dependencies = List.unmodifiable(dependencies),
@@ -559,7 +580,21 @@ class ClipboardPlacement {
   final Set<String> selectedIds;
   final BlockWiring? block;
   bool get isBlock => block != null;
+  final EcadProject _destination;
   final Sheet _target;
+  Vec2? _position;
+  SchematicPastePreview? _placed;
+
+  SchematicPastePreview previewAt(Vec2 position) {
+    if (position == _position) return _placed!;
+    final result = SchematicPastePreview(
+      _destination,
+      shiftSchematicObjects(preview.pages.single, position - anchor),
+    );
+    _position = position;
+    return _placed = result;
+  }
+
   late final _connections = SchematicConnections(
     _target,
     preview.pages.single,
@@ -690,6 +725,7 @@ class ClipboardPlacement {
       anchor,
       dependencies,
       selectedIds,
+      _destination,
       _target,
       block: transform.mirrored ? block?.remap(endpoint) : block,
     );

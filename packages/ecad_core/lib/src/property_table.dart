@@ -219,14 +219,6 @@ final class PropertyTable {
       if (text.isNotEmpty) yield (entry: e, text: text);
     }
   }
-
-  String printed(Sheet sheet, Device device) => jsonEncode([
-    if (book.layoutFor(device) != null)
-      for (final line in captions(sheet, device, printing: true))
-        [line.entry.toJson(), line.text]
-    else
-      null,
-  ]);
 }
 
 Set<CaptionKind> _changedKinds(PropertyBook a, PropertyBook b) => {
@@ -303,18 +295,18 @@ final class CaptionChanges {
     }
   }
 
-  void checkLocked() {
-    late final old = PropertyTable(ProjectResolver(before));
-    late final next = PropertyTable(ProjectResolver(after));
+  Map<Sheet, Set<String>> lockedReaders() {
+    final result = <Sheet, Set<String>>{};
     for (final (i, page) in before.pages.indexed) {
       if (!page.locked) continue;
-      if (!identical(page, after.pages[i]) ||
-          onUnchangedSheet(
-            page,
-          ).any((d) => old.printed(page, d) != next.printed(page, d))) {
-        throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+      if (!identical(page, after.pages[i])) {
+        result[page] = const {};
+      } else {
+        final ids = onUnchangedSheet(page).map((d) => d.id).toSet();
+        if (ids.isNotEmpty) result[page] = ids;
       }
     }
+    return result;
   }
 }
 

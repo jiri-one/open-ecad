@@ -5,7 +5,8 @@ import 'model.dart';
 abstract final class AssistantActions {
   static const maxActions = 20;
   static const maxCommands = 100;
-  static const standalone = {'undo', 'redo', 'validate'};
+  static const editorOnly = {'undo', 'redo', 'validate'};
+  static const standalone = {...editorOnly, 'refresh_line_view'};
 
   static InputField _withMessage(
     InputField field,
@@ -190,6 +191,10 @@ abstract final class AssistantActions {
       );
     }
     final actions = raw.map(decode).toList();
+    if (actions.length > 1 &&
+        actions.any((fields) => fields['op'] == 'refresh_line_view')) {
+      throw const EcadException(Msg.lineRefreshAlone, code: 'invalid_schema');
+    }
     if (actions.length > 1 &&
         actions.any((fields) => standalone.contains(fields['op']))) {
       throw const EcadException(

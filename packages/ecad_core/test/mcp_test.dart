@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 
 import 'cable_fixture.dart';
 import 'cli_support.dart';
+import 'contact_image_fixture.dart' as contacts;
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'potential_scene.dart';
 import 'single_line_fixture.dart';
@@ -41,6 +42,7 @@ const _reads = <String, Json>{
   'list_functions': _component,
   'list_occurrences': _component,
   'list_cross_references': {'deviceId': 'dev_coil'},
+  'list_reference_rows': {'deviceId': 'dev_coil'},
   'list_mounting': _component,
   'list_terminals': _component,
   'list_wiring_ports': _component,
@@ -220,6 +222,69 @@ void main() {
     },
   );
 
+  test(
+    'linked line differences are paged and refresh is a preview action',
+    () async {
+      final p = SingleLineIndex(feederViews(multi: false)).preview('s').result;
+      final view = p.pages.last;
+      final data = p.copyWith(
+        id: project.id,
+        revision: 7,
+        pages: [
+          p.pages.first,
+          view.copyWith(
+            graphics: [view.graphics.first.copyWith(position: Vec2.zero)],
+          ),
+        ],
+      );
+      await file.writeAsString(jsonEncode(data));
+      final client = await start(language: 'cs');
+      expect((await client.pages('list_sheets')).last['lineSourceId'], 's');
+      final query = {'sheetId': view.id, 'baseRevision': 7};
+      final diff = await client.pages('list_line_differences', query);
+      expect(diff, hasLength(6));
+      expect(diff.first['before']['from']['deviceId'], view.devices.first.id);
+      expect(diff.first['after']['from']['deviceId'], 's_Q1');
+      expect(diff.first['message'], contains('Změněná trasa'));
+      expect((await client.pages('list_line_differences')), isEmpty);
+      await client.call('list_line_differences', {
+        'sheetId': 's',
+      }, 'unlinked_view');
+      const refresh = {'op': 'refresh_line_view'};
+      final ops = await client.pages('describe_actions');
+      expect(
+        ops.singleWhere((op) => op['op'] == 'refresh_line_view')['standalone'],
+        isTrue,
+      );
+      final args = {
+        ...query,
+        'actions': [refresh],
+      };
+      final preview = await client.call('preview_actions', args);
+      expect(preview['valid'], isTrue);
+      expect(preview['newRevision'], 8);
+      expect(preview['createdIds'], hasLength(5));
+      final affected = (preview['affected'] as List).cast<Json>();
+      expect(affected, hasLength(6));
+      expect(affected.map((r) => r['type']), everyElement('graphic'));
+      expect(
+        affected.singleWhere((r) => r['change'] == 'updated')['id'],
+        view.graphics.first.id,
+      );
+      await client.call('preview_actions', {
+        ...args,
+        'baseRevision': 6,
+      }, 'stale_revision');
+      await client.call('preview_actions', {
+        ...args,
+        'actions': [refresh, refresh],
+      }, 'invalid_schema');
+      expect(await client.pages('list_line_differences', query), diff);
+      await client.close();
+      expect(await file.readAsString(), jsonEncode(data));
+    },
+  );
+
   test('line view queries and previews share the read-only snapshot', () async {
     final p = feederViews(multi: false).copyWith(id: project.id, revision: 7);
     await file.writeAsString(jsonEncode(p));
@@ -325,6 +390,53 @@ void main() {
         expect(method['message'], Msg.methodNotFound.render(language ?? 'cs'));
         await client.close();
       }
+    },
+  );
+
+  test(
+    'CLI and MCP return the same visible contact and text targets',
+    () async {
+      final snapshot = contacts
+          .contactProject(image: null)
+          .copyWith(
+            id: project.id,
+            revision: 7,
+            referenceSettings: const ReferenceSettings(
+              automaticContactImages: true,
+            ),
+          );
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start(language: 'cs');
+      const device = {'deviceId': 'dev_coil'};
+      final rows = await client.pages('list_reference_rows', device);
+      expect(rows.map((r) => r['deviceId']), [
+        'dev_other',
+        'dev_power',
+        'dev_open',
+        'dev_closed',
+        'dev_change',
+        null,
+      ]);
+      expect(rows.first['kind'], 'text');
+      expect(rows.last, {
+        'kind': 'mirror',
+        'functionId': 'reserve',
+        'symbol': DeviceKind.contactNc.name,
+        'left': '41',
+        'right': '42',
+      });
+      expect(rows[2]['reference'], startsWith('2 · '));
+      expect(
+        (await client.pages(
+          'list_cross_references',
+          device,
+        )).every((o) => o['isPreferred'] == true),
+        isTrue,
+      );
+      final output = await cli.run(['references', file.path, 'dev_coil']);
+      expect(output.exitCode, 0, reason: output.stderr.toString());
+      expect(jsonDecode(output.stdout as String)['items'], rows);
+      await client.close();
     },
   );
 
@@ -1728,6 +1840,7 @@ void main() {
           'missing_device',
         ),
         ('list_cross_references', {'deviceId': 'missing'}, 'missing_device'),
+        ('list_reference_rows', {'deviceId': 'missing'}, 'missing_device'),
         ('list_mounting', {'componentId': 'missing'}, 'missing_component'),
         ('list_terminals', {'componentId': 'missing'}, 'missing_component'),
         (

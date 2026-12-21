@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -82,6 +83,250 @@ Future<void> _input(WidgetTester tester, String label, String value) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'random transactions preserve every locked SVG or leave the revision and history intact',
+    () async {
+      await ExportFonts.load();
+      final random = Random(81);
+      final export = ProjectExportService();
+      const article = PropertyTarget(PropertyScope.article, 'article_relay');
+      const piece = PropertyTarget(PropertyScope.component, 'component_relay');
+      const guide = DrawingLayer(id: 'guide', name: 'Guide', printable: false);
+      CaptionEntry overlay() => CaptionEntry(
+        'text',
+        layerId: guide.id,
+        wrap: 1,
+        anchor: const Vec2(60, 40),
+      );
+      StructureContext path(String parent) =>
+          StructureContext(locationPath: [parent, 'Room']);
+      for (final locked in [
+        {'sheet_contact'},
+        {'sheet_components'},
+        {'sheet_control', 'sheet_components'},
+        {'sheet_control', 'sheet_contact'},
+      ]) {
+        final source = _project([
+          overlay(),
+          CaptionEntry('@designation'),
+        ], value: 'A');
+        final standalone =
+            locked.length == 1 && locked.contains('sheet_contact');
+        final first = source.pages.first, second = source.pages[1];
+        final printed = PropertySpec(
+          id: 'printed',
+          key: 'printed',
+          name: 'Printed',
+          scope: PropertyScope.component,
+          type: CustomType.text,
+          defaultValue: 'base',
+        );
+        final seed = source.copyWith(
+          propertyBook: source.propertyBook.withSpec(printed),
+          components: [
+            source.components.first.copyWith(
+              designation: null,
+              reference: ComponentReference(
+                context: path('X'),
+                localDesignation: 'K1',
+              ),
+            ),
+            ...source.components.skip(1),
+          ],
+          pages: [
+            first.copyWith(
+              locked: locked.contains(first.id),
+              structure: path('A'),
+              devices: [
+                first.devices.single.copyWith(
+                  labels: DeviceLabels(
+                    contactImage:
+                        standalone ? null : const ContactImageSettings(),
+                  ),
+                ),
+              ],
+              continuations: standalone ? const [] : first.continuations,
+            ),
+            second.copyWith(
+              locked: locked.contains(second.id),
+              drawingLayers: const [guide],
+              devices: [
+                for (final d in second.devices)
+                  if (d.id == 'dev_contact' && !standalone)
+                    d.copyWith(
+                      captionOverride: CaptionLayout([
+                        CaptionEntry('@designation'),
+                        CaptionEntry('printed'),
+                      ]),
+                    )
+                  else
+                    d,
+              ],
+              continuations: standalone ? const [] : second.continuations,
+              wires: standalone ? const [] : second.wires,
+            ),
+            for (final sheet in source.pages.skip(2))
+              sheet.copyWith(locked: locked.contains(sheet.id)),
+          ],
+        );
+        final engine = ProjectEngine(seed);
+        Map<String, String> snapshot(EcadProject project) => {
+          for (final id in locked) id: export.svg(project, sheetId: id),
+        };
+        var accepted = 0, rejected = 0;
+        bool run(List<EcadCommand> commands) {
+          final before = engine.project;
+          final svg = snapshot(before);
+          final data = jsonEncode(before);
+          final history = engine.undoHistory.length;
+          try {
+            engine.execute(commands, expectedRevision: before.revision);
+          } on EcadException catch (e) {
+            expect(e.code, 'locked_sheet', reason: '$locked $commands');
+            expect(engine.project, same(before));
+            expect(jsonEncode(engine.project), data);
+            expect(engine.undoHistory, hasLength(history));
+            rejected++;
+            return false;
+          }
+          final after = snapshot(engine.project);
+          final reloaded = snapshot(
+            EcadProject.fromJson(decodeEcadJson(jsonEncode(engine.project))),
+          );
+          for (final id in locked) {
+            expect(
+              after[id] == svg[id] && reloaded[id] == svg[id],
+              isTrue,
+              reason: '$id changed after $commands',
+            );
+          }
+          accepted++;
+          return true;
+        }
+
+        if (standalone) {
+          expect(
+            run([
+              MoveStructureBranch(
+                StructureAspect.location,
+                ['A', 'Room'],
+                ['B', 'Room'],
+              ),
+            ]),
+            isFalse,
+          );
+        }
+        if (locked.length == 1 && locked.contains('sheet_components')) {
+          expect(
+            run([
+              MoveStructureBranch(
+                StructureAspect.location,
+                ['X', 'Room'],
+                ['Y', 'Room'],
+              ),
+            ]),
+            isFalse,
+          );
+        }
+        expect(run([const WriteProperty('text', article, 'ABCD')]), isTrue);
+        final order = [
+          for (var round = 0; round < 3; round++)
+            ...List.generate(10, (i) => i),
+        ]..shuffle(random);
+        for (final (i, op) in order.indexed) {
+          final p = engine.project;
+          final component = p.components.first;
+          final page = p.pages.first;
+          final value = 'v${random.nextInt(99999)}';
+          final commands = <EcadCommand>[
+            if (random.nextBool())
+              UpdateArticle(p.articles.first.copyWith(note: 'private-$value')),
+            switch (op) {
+              0 => WriteProperty('text', article, value),
+              1 =>
+                PropertyTable(ProjectResolver(p))
+                    .importJson(
+                      jsonEncode([
+                        {
+                          ...piece.toJson(),
+                          'propertyId': 'text',
+                          'value': value,
+                        },
+                      ]),
+                    )
+                    .single,
+              2 => SetPropertyBook(
+                p.propertyBook.withScheme(
+                  'scheme',
+                  CaptionScheme(
+                    id: 'scheme',
+                    name: 'Coils',
+                    kind: DeviceKind.coil,
+                    layout: CaptionLayout([
+                      overlay(),
+                      CaptionEntry('@designation', wrap: 4, prefix: value),
+                    ]),
+                  ),
+                ),
+              ),
+              3 => RenameStructureBranch(
+                StructureAspect.location,
+                page.structure.locationPath,
+                ['A', 'Area$i'],
+              ),
+              4 => MoveStructureBranch(
+                StructureAspect.location,
+                component.reference!.context.locationPath,
+                ['X$i', 'Room'],
+              ),
+              5 => UpdateComponent(component.copyWith(description: value)),
+              6 => UpdateArticle(
+                p.articles.first.copyWith(specification: value),
+              ),
+              7 => SetCaptionOverride(
+                page.id,
+                page.devices.single.id,
+                CaptionLayout([CaptionEntry('text', prefix: value)]),
+              ),
+              8 => SetPropertyBook(
+                p.propertyBook.withSpec(
+                  PropertySpec.fromJson({
+                    ...printed.toJson(),
+                    'default': value,
+                  }),
+                ),
+              ),
+              _ => UpdateSheet(
+                page.copyWith(
+                  structureAreas: [
+                    StructureArea(
+                      id: 'area',
+                      start: const Vec2(20, 20),
+                      end: const Vec2(80, 80),
+                      structure: path('Area$i'),
+                    ),
+                  ],
+                ),
+              ),
+            },
+          ];
+          run(commands);
+        }
+        expect(accepted, greaterThan(3));
+        expect(rejected, greaterThan(2));
+        final result = engine.project;
+        final count = engine.undoHistory.length;
+        final issued = snapshot(seed);
+        engine.undoSteps(count, expectedRevision: result.revision);
+        expect(engine.project.sameContent(seed), isTrue);
+        expect(snapshot(engine.project), issued);
+        engine.redoSteps(count, expectedRevision: engine.project.revision);
+        expect(engine.project.sameContent(result), isTrue);
+        expect(snapshot(engine.project), issued);
+      }
+    },
+  );
+
   test('manual legacy offsets cannot displace anchored fields', () async {
     await ExportFonts.load();
     const anchor = Vec2(70, 50);

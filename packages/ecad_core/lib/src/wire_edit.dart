@@ -44,7 +44,7 @@ class WireEdit {
     if (path.length < 2) return original;
 
     // Check shortcuts against the other routes without reserving the wire itself.
-    final obstacles = plan._index();
+    final obstacles = plan._buildIndex().last!;
     for (final other in AutoConnect.wires(sheet)) {
       if (other == original) continue;
       final route = plan.route(other);

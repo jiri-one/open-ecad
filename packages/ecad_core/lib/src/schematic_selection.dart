@@ -18,6 +18,7 @@ import 'validation.dart';
 typedef SchematicCopy =
     ({
       EcadProject preview,
+      EcadProject destination,
       List<EcadCommand> dependencies,
       Set<String> selectedIds,
     });
@@ -89,10 +90,10 @@ class SchematicSelection {
           d.componentId,
       for (final MapEntry(key: id, value: views) in occurrences.entries)
         if (selected.contains(
-          ProjectResolver.chooseMainOccurrence(
-            resolver.components[id],
-            views,
-          ).device.id,
+          resolver
+              .chooseMainOccurrence(resolver.components[id], views)
+              .device
+              .id,
         ))
           id,
     };
@@ -238,10 +239,20 @@ class SchematicSelection {
       id: newId('clipboard-sheet'),
       name: Msg.clipboard.render(),
       number: '1',
+      type: sheet.lineSourceId == null ? SheetType.multiLine : sheet.type,
+      lineSourceId: devices.isEmpty ? null : sheet.lineSourceId,
       devices: devices,
       continuations: markers,
       corners: corners,
-      graphics: graphics,
+      graphics: [
+        for (final g in graphics)
+          if (g.lineEnds case final ends?
+              when !ids.contains(ends.from.deviceId) ||
+                  !ids.contains(ends.to.deviceId))
+            g.copyWith(lineEnds: null)
+          else
+            g,
+      ],
       drawingLayers: [
         for (final layer in sheet.drawingLayers)
           if (layers.contains(layer.id)) layer,
@@ -380,10 +391,10 @@ class SchematicSelection {
             layerId: target.activeLayerId,
           );
 
-  static void _checkDependencies(EcadProject project, Sheet incoming) {
-    // The source anchor can still be occupied until the user picks a destination.
-    requireValidProject(
-      project.copyWith(
+  static EcadProject withIncoming(EcadProject project, Sheet incoming) =>
+      EcadProject.sheetRevision(
+        project,
+        project.revision,
         pages: [
           for (final page in project.pages)
             if (page.id == incoming.id)
@@ -401,9 +412,7 @@ class SchematicSelection {
             else
               page,
         ],
-      ),
-    );
-  }
+      );
 
   SchematicCopy prepareBlock(
     EcadProject project,
@@ -461,8 +470,10 @@ class SchematicSelection {
     _requireTarget(target);
     final transfer = transferTo(project, target, sameDocument: true);
     final properties = transfer.resolve(propertyMapping);
-    final destination = properties.layers.apply(target);
+    final link = _lineSource(target);
+    final destination = _destination(target, properties.layers, link);
     final moved = destination.copyWith(
+      lineSourceId: link,
       devices: [
         for (final d in sheet.devices)
           d.copyWith(
@@ -476,13 +487,17 @@ class SchematicSelection {
       ],
       continuations: sheet.continuations,
       corners: sheet.corners,
-      graphics: [for (final g in sheet.graphics) _graphicOn(g, target)],
+      graphics: [
+        for (final g in sheet.graphics)
+          _graphicOn(link == null ? g.copyWith(lineEnds: null) : g, target),
+      ],
       wires: sheet.wires,
     );
     final next = project.copyWith(propertyBook: properties.book);
-    _checkDependencies(next, moved);
+    requireValidProject(withIncoming(next, moved));
     return (
       preview: next.copyWith(pages: [moved]),
+      destination: next,
       dependencies: <EcadCommand>[
         if (!identical(properties.book, project.propertyBook))
           SetPropertyBook(properties.book),
@@ -490,6 +505,26 @@ class SchematicSelection {
       ],
       selectedIds: objectIds,
     );
+  }
+
+  Sheet _destination(Sheet target, CaptionLayers layers, String? link) {
+    final sheet = layers.apply(target);
+    return link != null && target.lineSourceId == null
+        ? sheet.copyWith(lineSourceId: link)
+        : sheet;
+  }
+
+  String? _lineSource(Sheet target) {
+    final id = sheet.lineSourceId;
+    if (id == null || target.type != sheet.type || id == target.id) return null;
+    if (target.lineSourceId != null)
+      return target.lineSourceId == id ? id : null;
+    return target.devices.isEmpty &&
+            target.wires.isEmpty &&
+            target.corners.isEmpty &&
+            target.continuations.isEmpty
+        ? id
+        : null;
   }
 
   SchematicCopy prepareCopy(
@@ -504,13 +539,30 @@ class SchematicSelection {
     _requireTarget(target, view: view);
     final transfer = transferTo(project, target, sameDocument: sameDocument);
     final properties = transfer.resolve(propertyMapping);
-    final destination = properties.layers.apply(target);
+    final lineSource =
+        !sameDocument
+            ? null
+            : wholeSheet
+            ? sheet.lineSourceId
+            : _lineSource(target);
+    final targetSheet = _destination(target, properties.layers, lineSource);
     final commands = <EcadCommand>[
-      if (!wholeSheet && !identical(destination, target))
-        UpdateSheet(destination),
+      if (!wholeSheet && !identical(targetSheet, target))
+        UpdateSheet(targetSheet),
       if (!identical(properties.book, project.propertyBook))
         SetPropertyBook(properties.book),
     ];
+    // A linked reference must still point at the original physical part.
+    final shared = <String, Component>{};
+    if (sameDocument && sheet.lineSourceId != null) {
+      final existing = ProjectResolver(project).components;
+      for (final d in sheet.devices) {
+        if (existing[d.componentId] case final c?) shared[c.id] = c;
+      }
+      for (final d in sheet.devices) {
+        if (d.mode != OccurrenceMode.reference) shared.remove(d.componentId);
+      }
+    }
     final articles = <Article>[];
     final articleIds = <String, String>{};
     String articleKey(Article a) =>
@@ -574,6 +626,7 @@ class SchematicSelection {
     ComponentReference incoming(String local) =>
         ComponentReference(context: target.structure, localDesignation: local);
     for (final c in data.components) {
+      if (shared.containsKey(c.id)) continue;
       if (c.terminal != null) continue;
       final local =
           c.reference?.localDesignation ??
@@ -649,6 +702,7 @@ class SchematicSelection {
       firstDevices.putIfAbsent(d.componentId, () => d);
     }
     for (final c in data.components) {
+      if (shared.containsKey(c.id)) continue;
       TerminalAssignment? terminal;
       if (c.terminal case final source?) {
         final strip = targetStrips[source.stripId]!;
@@ -772,40 +826,44 @@ class SchematicSelection {
       CornerRef e => CornerRef(cornerId: ids[e.cornerId]!, portId: e.portId),
     };
     final pairGroups = <String, String>{};
-    final cloned = Sheet(
-      id: target.id,
-      name: target.name,
-      number: target.number,
-      type: target.type,
+    Device remap(Device d) => d.copyWith(
+      id: ids[d.id],
+      properties: d.properties.remap(properties.ids),
+      captionOverride: transfer.copiedLayout(
+        d,
+        properties.ids,
+        properties.layers.ids,
+      ),
+    );
+    final cloned = targetSheet.copyWith(
+      lineSourceId: lineSource,
       mountingView: view?.copyWith(layoutId: layout!.id),
       devices: [
         for (final d in sheet.devices)
-          d.copyWith(
-            id: ids[d.id],
-            properties: d.properties.remap(properties.ids),
-            captionOverride: transfer.copiedLayout(
-              d,
-              properties.ids,
-              properties.layers.ids,
+          if (shared.containsKey(d.componentId))
+            remap(d)
+          else
+            remap(d).copyWith(
+              componentId: componentIds[d.componentId],
+              functionId: functions[d.functionId],
+              symbol: switch (d.symbol) {
+                BuiltinSymbolSpec s => BuiltinSymbolSpec(
+                  kind: s.kind,
+                  bindings: s.bindings.map(
+                    (k, v) => MapEntry(k, terminals[v]!),
+                  ),
+                ),
+                TerminalSymbolSpec s => s.copyWith(
+                  terminalId: terminals[s.terminalId]!,
+                ),
+                PortBlockSpec s => s.copyWith(
+                  ports: [
+                    for (final p in s.ports)
+                      p.copyWith(terminalId: terminals[p.terminalId]),
+                  ],
+                ),
+              },
             ),
-            componentId: componentIds[d.componentId],
-            functionId: functions[d.functionId],
-            symbol: switch (d.symbol) {
-              BuiltinSymbolSpec s => BuiltinSymbolSpec(
-                kind: s.kind,
-                bindings: s.bindings.map((k, v) => MapEntry(k, terminals[v]!)),
-              ),
-              TerminalSymbolSpec s => s.copyWith(
-                terminalId: terminals[s.terminalId]!,
-              ),
-              PortBlockSpec s => s.copyWith(
-                ports: [
-                  for (final p in s.ports)
-                    p.copyWith(terminalId: terminals[p.terminalId]),
-                ],
-              ),
-            },
-          ),
       ],
       continuations: [
         for (final m in sheet.continuations)
@@ -819,10 +877,12 @@ class SchematicSelection {
           ),
       ],
       corners: [for (final c in sheet.corners) c.copyWith(id: ids[c.id]!)],
-      drawingLayers: destination.drawingLayers,
       graphics: [
         for (final g in sheet.graphics)
-          (wholeSheet ? g : _graphicOn(g, target)).copyWith(id: ids[g.id]),
+          (wholeSheet ? g : _graphicOn(g, target)).copyWith(
+            id: ids[g.id],
+            lineEnds: lineSource == null ? null : g.lineEnds?.remap(ids),
+          ),
       ],
       wires: [
         for (final w in sheet.wires)
@@ -833,16 +893,12 @@ class SchematicSelection {
           ),
       ],
     );
-    final preview = EcadProject(
-      id: 'clipboard-preview',
-      documentLanguage: project.documentLanguage,
+    final preview = project.copyWith(
       propertyBook: properties.book,
-      name: Msg.clipboard.render(),
-      components: components,
+      components: [...components, ...shared.values],
       articles: selected.values.toList(),
       electricalLinks: electricalLinks,
       terminalStrips: targetStrips.values.toList(),
-      continuationFormat: project.continuationFormat,
       continuationLinks: [
         for (final id in linkIds.values.toSet())
           project.continuationLinkById(id) ??
@@ -851,19 +907,18 @@ class SchematicSelection {
       mountingLayouts: [if (layout != null) layout],
       pages: [cloned],
     );
-    _checkDependencies(
-      project.copyWith(
-        propertyBook: properties.book,
-        components: [...project.components, ...components],
-        electricalLinks: project.electricalLinks.plus(electricalLinks),
-        terminalStrips: [...project.terminalStrips, ...strips],
-        articles: [...project.articles, ...articles],
-        continuationLinks: [...project.continuationLinks, ...links],
-      ),
-      cloned,
+    final destination = project.copyWith(
+      propertyBook: properties.book,
+      components: [...project.components, ...components],
+      electricalLinks: project.electricalLinks.plus(electricalLinks),
+      terminalStrips: [...project.terminalStrips, ...strips],
+      articles: [...project.articles, ...articles],
+      continuationLinks: [...project.continuationLinks, ...links],
     );
+    requireValidProject(withIncoming(destination, cloned));
     return (
       preview: preview,
+      destination: destination,
       dependencies: commands,
       selectedIds: ids.values.toSet(),
     );
@@ -877,45 +932,51 @@ Article _cleanArticle(Article a) => a.copyWith(
   attachments: const ArticleAttachments.empty(),
 );
 
+Sheet shiftSchematicObjects(Sheet source, Vec2 delta) =>
+    delta == Vec2.zero
+        ? source
+        : source.copyWith(
+          devices: [
+            for (final d in source.devices)
+              d.copyWith(position: d.position + delta),
+          ],
+          continuations: [
+            for (final m in source.continuations)
+              m.copyWith(position: m.position + delta),
+          ],
+          corners: [
+            for (final c in source.corners)
+              c.copyWith(position: c.position + delta),
+          ],
+          graphics: [
+            for (final g in source.graphics)
+              g.copyWith(position: g.position + delta),
+          ],
+          wires: [
+            for (final w in source.wires)
+              w.copyWith(
+                waypoints: w.waypoints.map((p) => p + delta).toList(),
+                fromLeadLimit: w.fromLeadLimit,
+                toLeadLimit: w.toLeadLimit,
+              ),
+          ],
+        );
+
 List<EcadCommand> insertSchematicObjects(
   Sheet source,
   Vec2 delta, {
   bool copy = false,
 }) {
   final group = copy ? newId('copy') : null;
+  final moved = shiftSchematicObjects(source, delta);
   return [
-    for (final d in source.devices)
-      AddDevice(
-        source.id,
-        d.copyWith(position: d.position + delta),
-        copyGroup: group,
-      ),
-    for (final m in source.continuations)
-      AddContinuationMarker(
-        source.id,
-        m.copyWith(position: m.position + delta),
-        copyGroup: group,
-      ),
-    for (final c in source.corners)
-      AddConnectionCorner(
-        source.id,
-        c.copyWith(position: c.position + delta),
-        copyGroup: group,
-      ),
-    if (source.graphics.isNotEmpty)
-      AddGraphics(source.id, [
-        for (final g in source.graphics)
-          g.copyWith(position: g.position + delta),
-      ]),
-    for (final w in source.wires)
-      AddWire(
-        source.id,
-        w.copyWith(
-          waypoints: w.waypoints.map((p) => p + delta).toList(),
-          fromLeadLimit: w.fromLeadLimit,
-          toLeadLimit: w.toLeadLimit,
-        ),
-      ),
+    for (final d in moved.devices) AddDevice(source.id, d, copyGroup: group),
+    for (final m in moved.continuations)
+      AddContinuationMarker(source.id, m, copyGroup: group),
+    for (final c in moved.corners)
+      AddConnectionCorner(source.id, c, copyGroup: group),
+    if (moved.graphics.isNotEmpty) AddGraphics(source.id, moved.graphics),
+    for (final w in moved.wires) AddWire(source.id, w),
   ];
 }
 
