@@ -1056,43 +1056,63 @@ class EditorController extends ChangeNotifier {
     }
   }
 
+  int _drawingRequest = 0;
+
   bool _reviewDrawingEdit(
     List<EcadCommand> commands,
     LocalizedText label,
     BlockEditReview? review,
   ) {
+    final request = ++_drawingRequest;
+    if (review == null || sheet.blocks.isEmpty) {
+      return executeEdit(commands, label, expectedRevision: project.revision);
+    }
     final source = project;
-    if (review != null && sheet.blocks.isNotEmpty) {
-      final effects = <BlockTextEffect>[];
+    final generation = documentGeneration;
+    final target = activeSheetId;
+    bool current() =>
+        !_disposed &&
+        request == _drawingRequest &&
+        isDocumentCurrent(generation) &&
+        identical(source, project) &&
+        activeSheetId == target &&
+        !showingProposal &&
+        !_applyingProposal;
+
+    Future<void> prepare() async {
       try {
-        ProjectEngine(source, prepareIndex: false).execute(
+        final preview = await prepareDrawingEdit(
+          source,
           commands,
-          expectedRevision: source.revision,
-          confirmBlockText: (effect) {
-            effects.add(effect);
-            return effect.confirm();
-          },
+          cancelled: () => !current(),
         );
-      } on EcadException catch (error) {
-        reportLocalized(() => error.message);
-        return false;
-      }
-      if (effects.isNotEmpty) {
-        final generation = documentGeneration;
-        final target = activeSheetId;
-        review(effects, () {
-          if (!isDocumentCurrent(generation) ||
-              !identical(source, project) ||
-              activeSheetId != target) {
-            reportLocalized(() => staleBlock.message);
+        if (!current()) return;
+        if (preview.effects.isEmpty) {
+          executeEdit(
+            preview.commands,
+            label,
+            expectedRevision: source.revision,
+          );
+          return;
+        }
+        review(preview.effects, () {
+          if (!current()) {
+            if (!_disposed) reportLocalized(() => staleBlock.message);
             return;
           }
-          confirmBlockEdit(commands, label, expectedRevision: source.revision);
+          confirmBlockEdit(
+            preview.commands,
+            label,
+            expectedRevision: source.revision,
+          );
         });
-        return false;
+      } on EcadException catch (error) {
+        if (current()) reportLocalized(() => error.message);
       }
     }
-    return executeEdit(commands, label, expectedRevision: source.revision);
+
+    unawaited(prepare());
+    return false;
   }
 
   bool applyDrawingLayers(

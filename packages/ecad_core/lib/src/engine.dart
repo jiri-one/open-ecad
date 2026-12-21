@@ -130,10 +130,27 @@ Future<BlockUpdatePreview<T>> prepareBlockUpdate<T>(
   final review =
       const bool.fromEnvironment('dart.library.io')
           ? await Isolate.run(prepare)
-          : await _webBlockUpdate(source, operation, describe, cancelled);
+          : await _cooperativeEdit(
+            source,
+            blockUpdateBatches(source, operation),
+            describe,
+            cancelled,
+          );
+  return _savePreview(source, review);
+}
+
+BlockUpdatePreview<T> _savePreview<T>(
+  EcadProject source,
+  _PreparedBlock<T> review,
+) {
   // Only this immutable command list and this exact source can reuse the validation.
   final effects = List<BlockTextEffect>.unmodifiable(
-    review.effects.map((effect) => effect._forProject(source)),
+    review.effects.map(
+      (effect) =>
+          identical(effect.project, source)
+              ? effect
+              : effect._forProject(source),
+    ),
   );
   _blockPreviews[review.commands] = (
     source: source,
@@ -143,9 +160,35 @@ Future<BlockUpdatePreview<T>> prepareBlockUpdate<T>(
   return (commands: review.commands, changes: review.changes, effects: effects);
 }
 
-Future<_PreparedBlock<T>> _webBlockUpdate<T>(
+Future<({List<EcadCommand> commands, List<BlockTextEffect> effects})>
+prepareDrawingEdit(
   EcadProject source,
-  UpdateBlock operation,
+  List<EcadCommand> commands, {
+  bool Function()? cancelled,
+}) async {
+  final batch = List<EcadCommand>.unmodifiable(commands);
+  if (batch.any(
+    (c) =>
+        c is! UpdateSheet &&
+        c is! DeleteGraphics &&
+        c is! DeleteDevices &&
+        c is! DeleteWiring &&
+        c is! UpdateMountingLayout,
+  ))
+    throw invalidBlock;
+  final review = await _cooperativeEdit<void>(
+    source,
+    [batch],
+    (_, _) {},
+    cancelled,
+  );
+  final preview = _savePreview(source, review);
+  return (commands: preview.commands, effects: preview.effects);
+}
+
+Future<_PreparedBlock<T>> _cooperativeEdit<T>(
+  EcadProject source,
+  Iterable<List<EcadCommand>?> batches,
   FutureOr<T> Function(EcadProject, EcadProject) describe,
   bool Function()? cancelled,
 ) async {
@@ -154,7 +197,7 @@ Future<_PreparedBlock<T>> _webBlockUpdate<T>(
   await budget.run(validateProjectStructure(source));
   final batch = <EcadCommand>[];
   Iterable<void> expand() sync* {
-    for (final part in blockUpdateBatches(source, operation)) {
+    for (final part in batches) {
       if (part != null) batch.addAll(part);
       yield null;
     }
@@ -375,14 +418,16 @@ class ProjectEngine {
       requireRevision(_project, operation.baseRevision);
       commands = expandComponentOperation(_project, operation);
     }
-    final local = switch (commands) {
-      [UpdateSheet(:final sheet)] =>
-        _project
-                .sheetById(sheet.id)
-                ?.sameDrawingAndMetadata(sheet, allowBlockMotion: true) ==
-            true,
-      _ => commands.every(isSchematicEdit),
-    };
+    final local =
+        !cooperative &&
+        switch (commands) {
+          [UpdateSheet(:final sheet)] =>
+            _project
+                    .sheetById(sheet.id)
+                    ?.sameDrawingAndMetadata(sheet, allowBlockMotion: true) ==
+                true,
+          _ => commands.every(isSchematicEdit),
+        };
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command, _index);

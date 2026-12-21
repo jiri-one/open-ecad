@@ -100,6 +100,100 @@ EcadProject _largeOccurrence(int count) {
   return e.project;
 }
 
+EcadProject _combined() {
+  final labels = _largeOccurrence(5000);
+  final sheets = manyBlockSheets(299);
+  final page = labels.pages.single;
+  return sheets.copyWith(
+    pages: [
+      page.copyWith(
+        drawingLayers: const [DrawingLayer(id: 'labels', name: 'Labels')],
+        graphics: [
+          for (final g in page.graphics) g.copyWith(layerId: 'labels'),
+        ],
+      ),
+      for (final (i, p) in sheets.pages.indexed) p.copyWith(number: '${i + 2}'),
+    ],
+    components: [
+      for (final (i, c) in labels.components.indexed)
+        c.copyWith(reference: null, designation: '-K${10000 + i}'),
+      ...sheets.components,
+    ],
+    blockDefinitions: [...labels.blockDefinitions, ...sheets.blockDefinitions],
+  );
+}
+
+Future<void> _drawingEdit(EcadProject source, bool layers) async {
+  final app = EditorController(initialProject: source, autosaveEnabled: false);
+  try {
+    final page = source.pages.first;
+    app.setSheet(page.id, fitViewport: false);
+    if (!layers) app.select({page.graphics.first.id});
+    final ready = Completer<void Function()>();
+    final watch = Stopwatch()..start();
+    final work = <int>[];
+    var resumed = 0, count = 0;
+    void review(List<BlockTextEffect> effects, void Function() apply) {
+      count = effects.length;
+      ready.complete(apply);
+    }
+
+    final event = await _nextEvent(
+      () => runZoned(
+        () {
+          if (layers) {
+            app.applyDrawingLayers(
+              page,
+              const [
+                DrawingLayer(id: 'labels', name: 'Labels', printable: false),
+              ],
+              page.activeLayerId,
+              review: review,
+            );
+          } else {
+            app.deleteSelection(review: review);
+          }
+        },
+        zoneSpecification: ZoneSpecification(
+          createTimer: (_, parent, zone, duration, body) {
+            if (duration != Duration.zero)
+              return parent.createTimer(zone, duration, body);
+            work.add(watch.elapsedMicroseconds - resumed);
+            return parent.createTimer(zone, duration, () {
+              resumed = watch.elapsedMicroseconds;
+              body();
+            });
+          },
+        ),
+      ),
+    );
+    final apply = await ready.future;
+    work.add(watch.elapsedMicroseconds - resumed);
+    work.sort();
+    final p95 = work[((work.length - 1) * .95).round()];
+    final elapsed = watch.elapsedMilliseconds;
+    expect(app.project, same(source));
+    expect(count, layers ? 5000 : 1);
+    watch.reset();
+    apply();
+    final commit = watch.elapsedMicroseconds / 1000;
+    debugPrint(
+      'Drawing ${layers ? "layers" : "delete"} 300 sheets, 5000 labels, next event $event ms, longest work ${work.last / 1000} ms, p95 ${p95 / 1000} ms, ${work.length} steps in $elapsed ms, commit $commit ms, effects $count',
+    );
+    expect(event, lessThan(100));
+    expect(work.length, greaterThan(3));
+    expect(p95, lessThan(17000));
+    expect(work.last, lessThan(100000));
+    expect(commit, lessThan(100));
+    expect(app.project.revision, source.revision + 1);
+    app.undo();
+    expect(app.project.sameContent(source), isTrue);
+    expect(app.canUndo, isFalse);
+  } finally {
+    app.dispose();
+  }
+}
+
 void main() {
   late final original = manyBlockSheets(300);
   for (final (count, labels) in [
@@ -183,6 +277,17 @@ void main() {
       },
     );
   }
+
+  test(
+    'drawing review yields on a 300 sheet project with 5000 labels',
+    () async {
+      final source = _combined();
+      for (var i = 0; i < 3; i++) {
+        await _drawingEdit(source, false);
+        await _drawingEdit(source, true);
+      }
+    },
+  );
 
   test(
     'cancellation interrupts the rendering of a single large instance',

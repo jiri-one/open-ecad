@@ -164,6 +164,86 @@ extension _EditorFixture on ProjectEngine {
 }
 
 void main() {
+  test(
+    'prepared deletions bind the immutable batch, source, effects and revision',
+    () async {
+      final source = placedTextBlock().project;
+      final page = source.pages.single;
+      final commands = <EcadCommand>[
+        DeleteGraphics(page.id, {page.graphics.single.id}),
+      ];
+      final pending = prepareDrawingEdit(source, commands);
+      commands.clear();
+      final preview = await pending;
+      final effect = preview.effects.single;
+      expect(effect.memberId, page.graphics.single.id);
+      expect(effect.project, same(source));
+      expect(() => preview.commands.clear(), throwsUnsupportedError);
+      expect(() => preview.effects.clear(), throwsUnsupportedError);
+      final engine = ProjectEngine(source);
+      Matcher error(String code) =>
+          throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
+      expect(
+        () => engine.execute(preview.commands),
+        error('block_editor_required'),
+      );
+      expect(
+        () => engine.execute(
+          preview.commands,
+          confirmBlockText: (_) => effect.confirm(),
+        ),
+        error('stale_block'),
+      );
+      expect(
+        () => engine.edit(
+          preview.commands,
+          expectedRevision: source.revision - 1,
+        ),
+        error('stale_revision'),
+      );
+      final other = ProjectEngine(source.copyWith(name: 'Other'));
+      expect(() => other.edit(preview.commands), error('stale_block'));
+      expect(engine.project, same(source));
+      expect(engine.canUndo, isFalse);
+      engine.edit(preview.commands);
+      final again = ProjectEngine(source)..edit(preview.commands);
+      expect(again.project, same(engine.project));
+      expect(engine.project.pages.single.graphics, isEmpty);
+      engine.undo(confirmBlockText: (effect) => effect.confirm());
+      expect(engine.project.sameContent(source), isTrue);
+      expect(() => engine.edit(preview.commands), error('stale_block'));
+      expect(engine.canUndo, isFalse);
+      expect(engine.canRedo, isTrue);
+    },
+  );
+
+  test('an obsolete drawing review never approves another edit', () async {
+    final source = placedTextBlock().project;
+    final app = EditorController(
+      initialProject: source,
+      autosaveEnabled: false,
+    );
+    addTearDown(app.dispose);
+    final label = app.sheet.graphics.single;
+    app.select({label.id});
+    final ready = Completer<void Function()>();
+    app.deleteSelection(review: (_, _) => fail('superseded preview'));
+    app.deleteSelection(
+      review: (changes, apply) {
+        expect(changes.single.memberId, label.id);
+        ready.complete(apply);
+      },
+    );
+    final approve = await ready.future;
+    expect(app.project, same(source));
+    expect(app.updateGraphic(label.copyWith(text: 'Newer')), isTrue);
+    final changed = app.project;
+    approve();
+    expect(app.project, same(changed));
+    expect(app.undoHistory, hasLength(1));
+    expect(app.sheet.graphics.single.text, 'Newer');
+  });
+
   testWidgets(
     'article deletion previews affected block parameters and supports cancellation',
     (tester) async {
