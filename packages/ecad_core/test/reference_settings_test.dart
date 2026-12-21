@@ -50,7 +50,7 @@ EcadProject _views() {
         devices: [
           open.copyWith(id: 'one', mode: OccurrenceMode.reference),
           open.copyWith(
-            id: 'two',
+            id: 'a_later',
             mode: OccurrenceMode.reference,
             position: const Vec2(500, 300),
           ),
@@ -139,7 +139,7 @@ void main() {
         'later_open',
         'ref',
         'one',
-        'two',
+        'a_later',
       ]);
       expect(
         ProjectResolver(p).preferredOccurrence('relay', 'open')!.device.id,
@@ -249,7 +249,7 @@ void main() {
       engine.execute([
         AddDevice('later', other),
         const SetPreferredOccurrence('later', 'coil_view'),
-        const SetPreferredOccurrence('overview', 'two'),
+        const SetPreferredOccurrence('overview', 'a_later'),
         const SetReferenceSettings(
           ReferenceSettings(automaticContactImages: true),
         ),
@@ -269,7 +269,7 @@ void main() {
             .target!
             .device
             .id,
-        'two',
+        'a_later',
       );
       expect(
         display.text.map((o) => o.device.id),
@@ -282,7 +282,7 @@ void main() {
           'draft_open',
         ]),
       );
-      expect(display.text.map((o) => o.device.id), isNot(contains('two')));
+      expect(display.text.map((o) => o.device.id), isNot(contains('a_later')));
       engine.execute(const [
         SetMainFunction('signals', 'dev_other'),
       ], expectedRevision: 1);
@@ -292,7 +292,7 @@ void main() {
         moved.preferredOccurrence('relay', 'coil')!.device.id,
         'coil_view',
       );
-      expect(moved.preferredOccurrence('relay', 'open')!.device.id, 'two');
+      expect(moved.preferredOccurrence('relay', 'open')!.device.id, 'a_later');
       engine.execute(const [
         SetMainFunction('control', 'dev_coil'),
       ], expectedRevision: 2);
@@ -311,7 +311,7 @@ void main() {
       final p = _views();
       final engine = ProjectEngine(p);
       engine.execute(const [
-        SetPreferredOccurrence('overview', 'two'),
+        SetPreferredOccurrence('overview', 'a_later'),
       ], expectedRevision: 0);
       final before = engine.project;
       final open = p.sheetById('signals')!.deviceById('dev_open')!;
@@ -325,7 +325,10 @@ void main() {
       engine.execute(const [
         SetPreferredOccurrence('signals', 'dev_open'),
       ], expectedRevision: 1);
-      expect(engine.project.pages.last.deviceById('two')!.preferred, isFalse);
+      expect(
+        engine.project.pages.last.deviceById('a_later')!.preferred,
+        isFalse,
+      );
     },
   );
 

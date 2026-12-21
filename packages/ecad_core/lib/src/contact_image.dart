@@ -96,7 +96,11 @@ extension ContactImages on ProjectResolver {
       final d = o.device;
       final key = (d.functionId, o.sheet.type, d.mode);
       final first = selected[key];
-      selected[key] = first == null ? o : _preferred([first, o]);
+      if (first == null ||
+          d.preferred ||
+          !first.device.preferred && _wiringRank(o) < _wiringRank(first)) {
+        selected[key] = o;
+      }
     }
     return [
       for (final o in targets)
