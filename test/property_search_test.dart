@@ -10,6 +10,7 @@ Future<EditorController> _open(
   WidgetTester tester, {
   String language = 'en',
   bool locked = false,
+  bool showFrame = true,
 }) async {
   final old = Languages.current;
   Languages.current = language;
@@ -21,7 +22,7 @@ Future<EditorController> _open(
     pages: [
       for (final page in demo.pages)
         if (locked && page.id == 'sheet_contact')
-          page.copyWith(locked: true)
+          page.copyWith(locked: true, showFrame: showFrame)
         else
           page,
     ],
@@ -120,12 +121,24 @@ void main() {
   testWidgets('a locked occurrence protects the shared component', (
     tester,
   ) async {
-    final app = await _open(tester, locked: true);
+    final app = await _open(tester, locked: true, showFrame: false);
     await _prepare(tester);
     expect(find.textContaining(l10n.propertyLocked), findsOneWidget);
     await _tap(tester, l10n.applyChanges);
     expect(app.project.components.first.description, 'Pump 1');
     expect(app.project.components[1].description, 'Fan 2');
+  });
+
+  testWidgets('a locked page total also protects the report inputs', (
+    tester,
+  ) async {
+    final app = await _open(tester, locked: true);
+    final before = app.project;
+    await _prepare(tester);
+    await _tap(tester, l10n.applyChanges);
+    expect(find.text(Msg.lockedSheetPrint('02').render()), findsOneWidget);
+    expect(app.project, same(before));
+    expect(app.canUndo, isFalse);
   });
 
   testWidgets('changing the query invalidates pending changes immediately', (
