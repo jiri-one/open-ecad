@@ -10,6 +10,13 @@ class _PathInk {
   final _pieces = <_Piece>[];
   late final Rect? bounds = _build();
 
+  Iterable<Rect> get areas sync* {
+    if (bounds == null) return;
+    for (final piece in _pieces) {
+      yield* piece.areas(piece.bounds);
+    }
+  }
+
   bool get hasLength {
     var start = Vec2.zero;
     for (final segment in element.path) {
@@ -248,6 +255,23 @@ sealed class _Piece {
   Rect get bounds;
   bool crosses(Rect area);
   bool near(Offset p, double tolerance);
+
+  Iterable<Rect> areas(Rect box, [int depth = 0]) sync* {
+    // A diagonal stroke can span the whole sheet.
+    if (box.shortestSide <= 24 || depth == 5) {
+      yield box;
+      return;
+    }
+    for (final corner in [
+      box.topLeft,
+      box.topRight,
+      box.bottomLeft,
+      box.bottomRight,
+    ]) {
+      final part = Rect.fromPoints(corner, box.center);
+      if (crosses(part)) yield* areas(part, depth + 1);
+    }
+  }
 }
 
 class _Edge extends _Piece {
