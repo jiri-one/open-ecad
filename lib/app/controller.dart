@@ -112,6 +112,9 @@ typedef _DevicePlacement =
       List<EcadCommand> commands,
     });
 
+typedef BlockEditReview =
+    void Function(List<BlockTextEffect> effects, VoidCallback apply);
+
 class EditorController extends ChangeNotifier {
   EditorController({
     EcadProject? initialProject,
@@ -187,6 +190,7 @@ class EditorController extends ChangeNotifier {
   EcadAppearance appearance = EcadAppearance.paper;
   CanvasMode mode = CanvasMode.select;
   DeviceKind? placingKind;
+  CustomSymbol? placingSymbol;
   double _placementRotation = 0;
   bool _placementMirrored = false;
   String? placingContinuationLinkId;
@@ -362,6 +366,25 @@ class EditorController extends ChangeNotifier {
       false;
 
   AssistantProposal? proposal;
+  ({String id, int generation, int revision})? _blockReview;
+  String? get blockReviewId {
+    final review = _blockReview;
+    if (review == null ||
+        !isDocumentCurrent(review.generation) ||
+        review.revision != project.revision) {
+      return null;
+    }
+    return review.id;
+  }
+
+  void _offerBlockReview(String id) {
+    _blockReview = (
+      id: id,
+      generation: documentGeneration,
+      revision: project.revision,
+    );
+  }
+
   EcadProject? _proposalPreview;
   EcadProject? get proposalPreview => _proposalPreview;
   bool showingProposal = false;
@@ -542,7 +565,7 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  void setMode(CanvasMode value, {DeviceKind? kind}) {
+  void setMode(CanvasMode value, {DeviceKind? kind, CustomSymbol? snapshot}) {
     cancelClipboardPreview();
     if (value == CanvasMode.place &&
         kind != null &&
@@ -557,6 +580,7 @@ class EditorController extends ChangeNotifier {
     showingProposal = false;
     mode = value;
     placingKind = kind;
+    placingSymbol = snapshot;
     _placementRotation = 0;
     _placementMirrored = false;
     if (value != CanvasMode.continuation) {
@@ -578,7 +602,7 @@ class EditorController extends ChangeNotifier {
         CanvasMode.continuation => l10n.continuationClickAPositionInTheDrawing,
         CanvasMode.pan => l10n.panDragTheDrawing,
         CanvasMode.place => l10n.clickInTheDrawing(
-          SymbolCatalog.definitionFor(kind!).label,
+          snapshot?.name ?? SymbolCatalog.definitionFor(kind!).label,
         ),
         _ => value.drawingHint,
       },
@@ -651,6 +675,7 @@ class EditorController extends ChangeNotifier {
     selectedIds = {};
     mode = CanvasMode.select;
     placingKind = null;
+    placingSymbol = null;
     placingContinuationLinkId = null;
     placingContinuationPairGroup = null;
     placingContinuationGlyph = ContinuationGlyph.arrow;
@@ -665,10 +690,38 @@ class EditorController extends ChangeNotifier {
     int? expectedRevision,
   }) => executeEdit(commands, () => label, expectedRevision: expectedRevision);
 
+  BlockTextConfirmation _confirmFields(EcadProject source) => (effect) {
+    if (!identical(effect.project, source) || _applyingProposal) {
+      throw staleBlock;
+    }
+    return effect.confirm();
+  };
+
+  bool confirmBlockEdit(
+    List<EcadCommand> commands,
+    LocalizedText label, {
+    int? expectedRevision,
+  }) {
+    final source = project;
+    return _executeEdit(
+      commands,
+      label,
+      expectedRevision: expectedRevision ?? source.revision,
+      confirmBlockText: _confirmFields(source),
+    );
+  }
+
   bool executeEdit(
     List<EcadCommand> commands,
     LocalizedText label, {
     int? expectedRevision,
+  }) => _executeEdit(commands, label, expectedRevision: expectedRevision);
+
+  bool _executeEdit(
+    List<EcadCommand> commands,
+    LocalizedText label, {
+    int? expectedRevision,
+    BlockTextConfirmation? confirmBlockText,
   }) {
     if (_disposed) return false;
     if (showingProposal && !_applyingProposal) {
@@ -682,6 +735,7 @@ class EditorController extends ChangeNotifier {
         commands,
         renderLabel: label,
         expectedRevision: expectedRevision,
+        confirmBlockText: _applyingProposal ? null : confirmBlockText,
         validateCandidate:
             (candidate) => checkSchematicPlacement(before, candidate, commands),
       );
@@ -698,6 +752,12 @@ class EditorController extends ChangeNotifier {
 
   void _changed() {
     _mcp?.session?.invalidate();
+    if (placingSymbol case final symbol?
+        when !symbol.same(project.customSymbol(symbol.key))) {
+      placingSymbol = null;
+      placingKind = null;
+      mode = CanvasMode.select;
+    }
     _placementSeed = null;
     _startupFailed = false;
     lastOpenError = null;
@@ -795,20 +855,16 @@ class EditorController extends ChangeNotifier {
     return false;
   }
 
-  void undo() {
-    cancelClipboardPreview(notify: true);
-    if (showingProposal) return;
-    if (_engine.undo()) {
-      _setStatus(() => l10n.changeUndone);
-      _changed();
-    }
-  }
+  void undo() => _history(false, _confirmFields(project));
+  void redo() => _history(true, _confirmFields(project));
 
-  void redo() {
+  void _history(bool redo, BlockTextConfirmation? confirm) {
     cancelClipboardPreview(notify: true);
     if (showingProposal) return;
-    if (_engine.redo()) {
-      _setStatus(() => l10n.changeRedone);
+    if (redo
+        ? _engine.redo(confirmBlockText: confirm)
+        : _engine.undo(confirmBlockText: confirm)) {
+      _setStatus(() => redo ? l10n.changeRedone : l10n.changeUndone);
       _changed();
     }
   }
@@ -828,9 +884,17 @@ class EditorController extends ChangeNotifier {
     cancelClipboardPreview();
     try {
       if (redo) {
-        _engine.redoSteps(count, expectedRevision: expectedRevision);
+        _engine.redoSteps(
+          count,
+          expectedRevision: expectedRevision,
+          confirmBlockText: _confirmFields(project),
+        );
       } else {
-        _engine.undoSteps(count, expectedRevision: expectedRevision);
+        _engine.undoSteps(
+          count,
+          expectedRevision: expectedRevision,
+          confirmBlockText: _confirmFields(project),
+        );
       }
       _setStatus(
         () => l10n.historyStepCount(redo ? l10n.redone : l10n.undone, count),
@@ -992,32 +1056,115 @@ class EditorController extends ChangeNotifier {
     }
   }
 
+  int _drawingRequest = 0;
+
+  bool _reviewDrawingEdit(
+    List<EcadCommand> commands,
+    LocalizedText label,
+    BlockEditReview? review, {
+    required LocalizedText notApplied,
+    VoidCallback? retry,
+  }) {
+    final request = ++_drawingRequest;
+    if (review == null || sheet.blocks.isEmpty) {
+      return executeEdit(commands, label, expectedRevision: project.revision);
+    }
+    final source = project;
+    final generation = documentGeneration;
+    final target = activeSheetId;
+    bool active() =>
+        request == _drawingRequest &&
+        isDocumentCurrent(generation) &&
+        activeSheetId == target &&
+        !showingProposal &&
+        !_applyingProposal;
+    bool current() => active() && identical(source, project);
+
+    Future<void> prepare() async {
+      try {
+        final preview = await prepareDrawingEdit(
+          source,
+          commands,
+          cancelled: () => !current(),
+        );
+        if (!current()) throw staleBlock;
+        if (preview.effects.isEmpty) {
+          executeEdit(
+            preview.commands,
+            label,
+            expectedRevision: source.revision,
+          );
+          return;
+        }
+        review(preview.effects, () {
+          if (!current()) {
+            reportLocalized(notApplied);
+            return;
+          }
+          confirmBlockEdit(
+            preview.commands,
+            label,
+            expectedRevision: source.revision,
+          );
+        });
+      } on EcadException catch (error) {
+        if (current()) {
+          reportLocalized(() => error.message);
+        } else if (active() && retry != null) {
+          retry();
+        } else if (isDocumentCurrent(generation)) {
+          reportLocalized(notApplied);
+        }
+      }
+    }
+
+    unawaited(prepare());
+    return false;
+  }
+
   bool applyDrawingLayers(
     Sheet original,
     List<DrawingLayer> layers,
-    String active,
-  ) {
+    String active, {
+    BlockEditReview? review,
+  }) {
     if (!identical(original, sheet)) {
       reportLocalized(() => l10n.staleGraphic);
       return false;
     }
-    if (active == sheet.activeLayerId &&
-        jsonEncode(layers) == jsonEncode(sheet.drawingLayers)) {
+    final previous = jsonEncode(original.drawingLayers);
+    if (active == original.activeLayerId && jsonEncode(layers) == previous) {
       return true;
     }
     final ids = {for (final layer in layers) layer.id, ''};
-    return executeEdit([
-      UpdateSheet(
-        sheet.copyWith(
-          drawingLayers: layers,
-          activeLayerId: active,
-          graphics: [
-            for (final g in sheet.graphics)
-              ids.contains(g.layerId) ? g : g.copyWith(layerId: ''),
-          ],
-        ),
-      ),
-    ], () => l10n.drawingLayers);
+    final updated = original.copyWith(
+      drawingLayers: layers,
+      activeLayerId: active,
+      graphics: [
+        for (final g in original.graphics)
+          ids.contains(g.layerId) ? g : g.copyWith(layerId: ''),
+      ],
+    );
+    return _reviewDrawingEdit(
+      [UpdateSheet(updated)],
+      () => l10n.drawingLayers,
+      review,
+      notApplied: () => l10n.drawingLayersNotApplied,
+      retry: () {
+        final latest = sheet;
+        if (latest.activeLayerId != original.activeLayerId ||
+            jsonEncode(latest.drawingLayers) != previous) {
+          reportLocalized(() => l10n.drawingLayersNotApplied);
+          return;
+        }
+        applyDrawingLayers(
+          latest,
+          updated.drawingLayers,
+          active,
+          review: review,
+        );
+      },
+    );
   }
 
   void createGraphic(DrawingElement graphic, {bool repeatText = false}) {
@@ -1046,7 +1193,7 @@ class EditorController extends ChangeNotifier {
     if (current != null && jsonEncode(current) == jsonEncode(graphic)) {
       return true;
     }
-    return executeEdit([
+    return confirmBlockEdit([
       UpdateGraphic(activeSheetId, graphic),
     ], () => l10n.graphicPropertiesUpdated);
   }
@@ -1069,12 +1216,14 @@ class EditorController extends ChangeNotifier {
 
   _PlacementSeed _seedFor(DeviceKind kind) {
     final placing = mode == CanvasMode.place && placingKind == kind;
+    final snapshot = placing ? placingSymbol : null;
     final rotation = placing ? _placementRotation : 0.0;
     final mirrored = placing && _placementMirrored;
     final key = (
       project,
       sheet,
       kind,
+      snapshot,
       rotation,
       mirrored,
       terminalSides,
@@ -1089,7 +1238,13 @@ class EditorController extends ChangeNotifier {
         definition.isTerminal ? existing ?? _newStrip(_terminalStripId) : null;
     final seed =
         strip == null
-            ? nextSchematicDevice(project, sheet, kind, position)
+            ? nextSchematicDevice(
+              project,
+              sheet,
+              kind,
+              position,
+              snapshot: snapshot,
+            )
             : createTerminalComponent(
               kind: kind,
               componentId: newId('component'),
@@ -1098,6 +1253,7 @@ class EditorController extends ChangeNotifier {
               number: nextTerminalNumber(project, strip),
               position: position,
               sides: terminalSides,
+              snapshot: snapshot,
             );
     final result = (
       device: seed.device.copyWith(rotation: rotation, mirrored: mirrored),
@@ -1114,7 +1270,8 @@ class EditorController extends ChangeNotifier {
     bool exact = false,
   }) {
     final seed = _seedFor(kind);
-    final definition = definitionFor(kind);
+    final snapshot = seed.device.snapshot;
+    final definition = snapshot?.definition ?? definitionFor(kind);
     final strip = seed.strip;
     final raw = seed.device.copyWith(position: position);
     final point =
@@ -1127,6 +1284,9 @@ class EditorController extends ChangeNotifier {
     final device = raw.copyWith(position: point);
     final target = WireInsertion(sheet).at(device);
     final commands = [
+      if (snapshot != null &&
+          !snapshot.same(project.customSymbol(snapshot.key)))
+        InstallSymbol(snapshot),
       if (strip != null && insertionStrip == null) AddTerminalStrip(strip),
       AddComponent(seed.component),
       if (target == null)
@@ -1379,11 +1539,16 @@ class EditorController extends ChangeNotifier {
     ];
   }
 
-  void deleteSelection() {
+  void deleteSelection({BlockEditReview? review}) {
     if (selectedIds.isEmpty) return;
     final commands = _selectionDeletion();
     if (commands.isNotEmpty) {
-      executeEdit(commands, () => l10n.selectionRemoved);
+      _reviewDrawingEdit(
+        commands,
+        () => l10n.selectionRemoved,
+        review,
+        notApplied: () => l10n.selectionRemovalNotApplied,
+      );
     } else if (AutoConnect.automaticWires(
       sheet,
     ).any((w) => selectedIds.contains(w.id))) {
@@ -1397,7 +1562,10 @@ class EditorController extends ChangeNotifier {
       !ioBusy &&
       (mode == CanvasMode.place ||
           pastePreview != null ||
-          mode == CanvasMode.select && selectedDevices.isNotEmpty);
+          mode == CanvasMode.select &&
+              (selectedDevices.isNotEmpty ||
+                  selectedIds.isNotEmpty &&
+                      sheet.selectedBlocks(selectedIds).isNotEmpty));
 
   void _transformPaste(ClipboardPlacement paste, SymbolTransform transform) {
     final next = _pastePreview = paste.transformed(transform);
@@ -1420,10 +1588,12 @@ class EditorController extends ChangeNotifier {
       _placementMirrored = !_placementMirrored;
       notifyListeners();
     } else {
-      final command = MirrorDevices(
-        activeSheetId,
-        selectedDevices.map((d) => d.id),
-      );
+      final command =
+          sheet.blocks.isEmpty
+              ? MirrorDevices(activeSheetId, selectedDevices.map((d) => d.id))
+              : UpdateSheet(
+                moveSchematicSelection(sheet, _selectedOrigins, mirrored: true),
+              );
       _commitPreview(
         SchematicPreview(project, activeSheetId, [
           command,
@@ -1672,6 +1842,24 @@ class EditorController extends ChangeNotifier {
   ClipboardPlacement? get pastePreview =>
       (_pasteCurrent?.call() ?? false) ? _pastePreview : null;
 
+  void beginLinkedBlock(LinkedPlacement placement) {
+    final original = project;
+    final id = activeSheetId;
+    final generation = documentGeneration;
+    setMode(CanvasMode.select);
+    final request = _clipboardRequest;
+    _pasteCurrent =
+        () =>
+            isDocumentCurrent(generation) &&
+            identical(project, original) &&
+            request == _clipboardRequest &&
+            id == activeSheetId &&
+            mode == CanvasMode.select &&
+            !showingProposal;
+    _pastePreview = ClipboardPlacement.linked(placement, sheet);
+    reportLocalized(() => l10n.pasteSelectionMoveToPositionClickTo);
+  }
+
   void cancelClipboardPreview({bool notify = false}) {
     _clipboardRequest++;
     _pastePreview = null;
@@ -1738,8 +1926,11 @@ class EditorController extends ChangeNotifier {
       _pendingCut = null;
       if (!cut) {
         reportLocalized(() => l10n.selectionCopiedToClipboard);
-      } else if (executeEdit(
-        _selectionDeletion(),
+      } else if (confirmBlockEdit(
+        [
+          for (final b in fragment.sheet.blocks) DetachBlock(sheet.id, b.id),
+          ..._selectionDeletion(),
+        ],
         () => l10n.selectionCut,
         expectedRevision: revision,
       )) {
@@ -1875,10 +2066,12 @@ class EditorController extends ChangeNotifier {
     final revision = project.revision;
     try {
       final commands = placement.commandsAt(position);
-      if (executeEdit(
+      if (confirmBlockEdit(
         commands,
         () =>
-            placement.isBlock
+            placement.link != null
+                ? l10n.blockPlace
+                : placement.isBlock
                 ? l10n.pasteIndependentBlock
                 : l10n.pasteFromClipboard,
         expectedRevision: revision,
@@ -1919,7 +2112,7 @@ class EditorController extends ChangeNotifier {
     }
     try {
       if (multiple == null) {
-        executeEdit(
+        confirmBlockEdit(
           duplicateSchematicSelection(project, sheet, selectedIds),
           () => l10n.selectionDuplicated,
         );
@@ -1931,7 +2124,10 @@ class EditorController extends ChangeNotifier {
           multiple.count,
           multiple.step,
         );
-        if (executeEdit(batch.commands, () => l10n.multipleCopiesCreated)) {
+        if (confirmBlockEdit(
+          batch.commands,
+          () => l10n.multipleCopiesCreated,
+        )) {
           select(batch.selectedIds);
         }
       }
@@ -1975,7 +2171,7 @@ class EditorController extends ChangeNotifier {
     else
       UpdateArticle(article),
   ], () => l10n.articleSaved);
-  bool saveComponent(Component component) => executeEdit([
+  bool saveComponent(Component component) => confirmBlockEdit([
     if (project.componentById(component.id) == null)
       AddComponent(component)
     else
@@ -2071,7 +2267,7 @@ class EditorController extends ChangeNotifier {
     expectedRevision: expectedRevision,
   );
 
-  void deleteSheet() => executeEdit([
+  void deleteSheet() => confirmBlockEdit([
     DeleteSheet(sheet.id),
   ], () => l10n.sheetRemovedComponentsRetained);
 
@@ -2105,7 +2301,7 @@ class EditorController extends ChangeNotifier {
       final next = project.pages.indexWhere((p) => ranks[p.sectionId]! > rank);
       if (next >= 0) index = next;
     }
-    if (!executeEdit([
+    if (!confirmBlockEdit([
       ...edits,
       if (index < ids.length) ReorderSheets(ids..insert(index, page.id)),
     ], label)) {
@@ -2159,13 +2355,14 @@ class EditorController extends ChangeNotifier {
   bool saveSheetTemplate(String id, String name) {
     final source = project.sheetById(id);
     if (source == null) return false;
-    return executeEdit([
+    return confirmBlockEdit([
       AddSheetTemplate(SheetTemplates.capture(project, source, name)),
     ], () => l10n.sheetTemplateSaved);
   }
 
-  bool deleteSheetTemplate(String id) =>
-      executeEdit([DeleteSheetTemplate(id)], () => l10n.sheetTemplateDeleted);
+  bool deleteSheetTemplate(String id) => confirmBlockEdit([
+    DeleteSheetTemplate(id),
+  ], () => l10n.sheetTemplateDeleted);
 
   bool get canReceiveSheet =>
       !readOnly &&
@@ -2728,6 +2925,7 @@ class EditorController extends ChangeNotifier {
     showGrid = project.pages.first.sourcePage == null;
     mode = CanvasMode.select;
     placingKind = null;
+    placingSymbol = null;
     proposal = null;
     placingContinuationLinkId = null;
     placingContinuationPairGroup = null;
@@ -3057,6 +3255,7 @@ class EditorController extends ChangeNotifier {
     }
     final request = ++_requestId;
     final requestSettings = aiSettings;
+    _blockReview = null;
     conversation.add(ConversationEntry(prompt, isUser: true));
     final preview = useOllama ? null : AssistantService.parsePreview(input);
     if (preview == null) {
@@ -3084,6 +3283,13 @@ class EditorController extends ChangeNotifier {
               code: 'stale_revision',
             ),
           );
+        }
+        if (data case {
+          'valid': false,
+          'code': 'block_text_conflict',
+          'confirmation': {'kind': 'block_text', 'instanceId': final String id},
+        }) {
+          _offerBlockReview(id);
         }
         final text = jsonEncode(data);
         conversation.add(
@@ -3115,11 +3321,9 @@ class EditorController extends ChangeNotifier {
         _setStatus(() => l10n.proposalDeferredBecauseTheProjectChanged);
         return;
       }
-      if (result.action == AssistantAction.undo) {
-        undo();
-      }
-      if (result.action == AssistantAction.redo) {
-        redo();
+      if (result.action == AssistantAction.undo ||
+          result.action == AssistantAction.redo) {
+        _history(result.action == AssistantAction.redo, null);
       }
       if (result.action == AssistantAction.validate) {
         final source = project;
@@ -3135,6 +3339,7 @@ class EditorController extends ChangeNotifier {
         );
         return;
       }
+      if (result.reviewInstanceId case final id?) _offerBlockReview(id);
       proposal = result.commands.isNotEmpty ? result : null;
       _proposalPreview = proposalIsCurrent ? result.preview(project) : null;
       showingProposal = _proposalPreview != null;

@@ -550,6 +550,7 @@
     }
   },
   "lineRoute": "Cannot draw separate lines between these symbols.",
+  "referenceCaption": "Reference",
   "mainFunctionSuffix": " (M)",
   "lockedDrawingLayer": "Objects on hidden or locked layers cannot be edited.",
   "invalidDrawingLayer": "Layers require unique names, valid styles and existing references.",
@@ -2052,8 +2053,12 @@
   "potentialConflict": "Potential conflict between “{first}” and “{second}” on the same net.",
   "@potentialConflict": {
     "placeholders": {
-      "first": { "type": "String" },
-      "second": { "type": "String" }
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
     }
   },
   "templateBoardLocation": "+DB1",
@@ -2190,5 +2195,134 @@
   "componentEditInvalid": "Choose a valid component and confirm this operation separately.",
   "componentRemovalBlocked": "Resolve dependent components, cables, mounting surfaces, bridges or connectors before deleting this component.",
   "functionTransferInvalid": "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",
-  "functionTransferConnected": "Disconnect the source and destination terminals before transferring the function."
+  "functionTransferConnected": "Disconnect the source and destination terminals before transferring the function.",
+  "invalidCustomSymbol": "Check the symbol name, IEC function, scale, drawing and pins on the grid.",
+  "symbolNameTaken": "Another definition uses {name}. Keep it, replace it or choose a new name and key.",
+  "@symbolNameTaken": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolSnapshotOnly": "The symbol {key} is missing from the project library. The saved drawing is still in use.",
+  "@symbolSnapshotOnly": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "mapSymbolPin": "Map connected pin {pin} on {id} to a free compatible pin first.",
+  "@mapSymbolPin": {
+    "placeholders": {
+      "pin": {
+        "type": "String"
+      },
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidPackage": "The library file is invalid or too large.",
+  "invalidLinkedBlock": "Check the block identities, contents and interface pins.",
+  "blockNameConflict": "A different block already uses the name {name}. Choose whether to keep it or import the new revision.",
+  "@blockNameConflict": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "blockInUse": "Detach the linked blocks on sheets {pages} before deleting this definition.",
+  "@blockInUse": {
+    "placeholders": {
+      "pages": {
+        "type": "String"
+      }
+    }
+  },
+  "blockLocalConflict": "Both the instance and the definition changed member {key}. Resolve the change or detach the block.",
+  "@blockLocalConflict": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockParameter": "Check the type and value of parameter {key}.",
+  "@blockParameter": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockConnection": "The external wire needs a declared interface pin. Confirm a new connection for {key}.",
+  "@blockConnection": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockOutdated": "A newer block revision exists. Update the instance before saving back.",
+  "blockNoSelection": "Select a linked block on this sheet.",
+  "blockTextConflict": "The text of member {id} differs from its template. In Linked blocks, separately confirm whether to keep the parameter or use fixed text.",
+  "@blockTextConflict": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryRevisionRequired": "Specify expectedRevision or --expected-revision for symbol and block edits.",
+  "blockNeedsArticle": "Select an article for parameter {key} of block {name} on sheet {page} before removing the current article.",
+  "@blockNeedsArticle": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "blockMissingArticle": "Block {name} on sheet {page} refers to missing article {article} in parameter {key}.",
+  "@blockMissingArticle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      },
+      "article": {
+        "type": "String"
+      },
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockTemplateTokens": "Check the text segments and parameters of the block template.",
+  "blockDecimalInvalid": "Enter a decimal number from −{limit} to {limit}. The smallest nonzero magnitude is 5e-324. Use a string for numeric parameters in JSON.",
+  "@blockDecimalInvalid": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "blockEditorRequired": "Confirm the change to field {id} in the block editor.",
+  "@blockEditorRequired": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  }
 }

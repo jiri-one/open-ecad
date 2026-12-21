@@ -379,6 +379,7 @@ class _PageRenderer {
       buffer.clear();
     }
 
+    final layout = SchematicLayout.printed(printed);
     for (final graphic in sheet.visibleGraphics(printing: true)) {
       if (layers != null && graphic.kind == DrawingKind.image) {
         // A shared PDF image must stay between the same two vector runs.
@@ -392,11 +393,12 @@ class _PageRenderer {
           opacity: graphic.opacity,
         );
       } else {
-        buffer.write(_graphicSvg(graphic, printed.language));
+        final field = printed.graphic(graphic);
+        if (graphic.kind == DrawingKind.text && field == null) continue;
+        buffer.write(_graphicSvg(graphic, printed.language, field: field));
       }
     }
 
-    final layout = SchematicLayout.printed(printed);
     if (sheet.mountingView != null) {
       buffer.write(_mountingSvg(printed.mounting));
     }
@@ -453,6 +455,7 @@ class _PageRenderer {
     final buffer = StringBuffer();
     for (final label in labels) {
       final r = label.bounds;
+      buffer.write('<g data-pin="${_xml(label.port.ref.portId)}">');
       final lines = label.text.split(drawingLineBreak);
       for (var i = 0; i < lines.length; i++) {
         buffer.writeln(
@@ -466,8 +469,22 @@ class _PageRenderer {
           ),
         );
       }
+      buffer.writeln('</g>');
     }
     return buffer.toString();
+  }
+
+  String _labelSvg(SchematicTextLine line, {String? fill}) {
+    final text = _text(
+      line.text,
+      line.bounds.left,
+      line.baseline,
+      line.size,
+      bold: line.bold,
+      fill: fill,
+      width: line.bounds.width,
+    );
+    return '<g data-field="${line.field.name}">$text</g>';
   }
 
   String _deviceSvg(PrintedSymbol symbol, SchematicLayout layout) {
@@ -484,19 +501,7 @@ class _PageRenderer {
           quarterTurns: device.rotation ~/ 90,
           mirrored: device.mirrored,
         );
-        final texts =
-            layout.terminals[device.id]!
-                .map(
-                  (label) => _text(
-                    label.text,
-                    label.bounds.left,
-                    label.baseline,
-                    label.size,
-                    bold: label.bold,
-                    width: label.bounds.width,
-                  ),
-                )
-                .join();
+        final texts = layout.terminals[device.id]!.map(_labelSvg).join();
         return '<g data-device="${_xml(device.id)}" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" fill="none">'
             '${terminal.arms.map((a) => '<line x1="${_n(a.start.x)}" y1="${_n(a.start.y)}" x2="${_n(a.end.x)}" y2="${_n(a.end.y)}"/>').join()}'
             '<circle cx="${_n(terminal.center.x)}" cy="${_n(terminal.center.y)}" r="${_n(terminal.radius)}" fill="#ffffff"/>'
@@ -509,6 +514,7 @@ class _PageRenderer {
             orientSymbol(symbol.graphics, device.transform),
             _symbol,
             _text,
+            symbol.address,
           ),
         );
       case PortBlockSpec(:final width, :final height):
@@ -524,17 +530,7 @@ class _PageRenderer {
     }
     buffer.write(_portLabelsSvg(layout, device));
     for (final line in layout.captionLines[device.id]!) {
-      buffer.writeln(
-        _text(
-          line.text,
-          line.bounds.left,
-          line.baseline,
-          line.size,
-          bold: line.bold,
-          fill: line.bold ? null : _muted,
-          width: line.bounds.width,
-        ),
-      );
+      buffer.writeln(_labelSvg(line, fill: line.bold ? null : _muted));
     }
     buffer.write(_deviceReferencesSvg(layout, device));
     return buffer.toString();
@@ -761,6 +757,7 @@ class _PageRenderer {
     DrawingElement element,
     String language, {
     bool decoration = false,
+    PrintedField? field,
   }) {
     final opacity =
         resources.monochrome &&
@@ -768,14 +765,17 @@ class _PageRenderer {
                 element.kind != DrawingKind.image
             ? 1.0
             : element.opacity;
+    final alphaValue =
+        opacity > 0 && opacity < 1e-6 ? opacity.toString() : _n(opacity);
     // The editor composites fill and stroke separately at their shared edge.
     final alpha =
         element.kind == DrawingKind.path
-            ? 'fill-opacity="${_n(opacity)}" stroke-opacity="${_n(opacity)}"'
-            : 'opacity="${_n(opacity)}"';
+            ? 'fill-opacity="$alphaValue" stroke-opacity="$alphaValue"'
+            : 'opacity="$alphaValue"';
     final buffer =
         StringBuffer()..writeln(
-          '<g transform="translate(${_n(element.position.x)} ${_n(element.position.y)}) rotate(${_n(element.rotation)})" $alpha>',
+          '<g transform="translate(${_n(element.position.x)} ${_n(element.position.y)}) rotate(${_n(element.rotation)})" $alpha'
+          '${field == null ? '' : ' data-graphic="${_xml(field.memberId)}"'}>',
         );
     final appearance = element.presentation(language);
     switch (element.kind) {
@@ -856,6 +856,7 @@ class _PageRenderer {
     List<SymbolPrimitive> graphics,
     String ink, [
     _VectorText? renderText,
+    PrintedField? field,
   ]) {
     renderText ??= _VectorText(null);
     final buffer = StringBuffer();
@@ -891,6 +892,7 @@ class _PageRenderer {
           );
       }
     }
+    if (field != null) return '<g data-field="${field.kind.name}">$buffer</g>';
     return buffer.toString();
   }
 

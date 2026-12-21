@@ -10,6 +10,7 @@ import 'package:ecad_core/project_file_lock.dart'
 import 'package:test/test.dart';
 
 import 'address_scene.dart';
+import 'block_command_fixture.dart';
 import 'cli_support.dart';
 import 'save_process.dart';
 import 'single_line_fixture.dart';
@@ -110,6 +111,545 @@ void main() {
       }
       expect((await run(['report', projectFile.path, 'unknown'])).exitCode, 2);
       expect(await projectFile.readAsString(), before);
+    },
+  );
+
+  test(
+    'apply cannot change a printed part, signal or label visibility',
+    () async {
+      final source = placedCommandBlocks(printed: true);
+      final page = source.pages.last;
+      final b = page.blocks.first;
+      final before = jsonEncode(source);
+      await projectFile.writeAsString(before);
+      final commands = File('${directory.path}/commands.json');
+      final output = File('${directory.path}/output.json');
+      for (final command in [
+        UpdateBlock([b.id], values: {'PART': 'partB'}),
+        UpdateBlock([b.id], values: {'SIGNAL': 'AfterSignal'}),
+        UpdateGraphic(page.id, page.graphics.first.copyWith(opacity: 0)),
+      ]) {
+        await commands.writeAsString(jsonEncode([command]));
+        final result = await run([
+          'apply',
+          projectFile.path,
+          commands.path,
+          output.path,
+          '--expected-revision',
+          '${source.revision}',
+        ]);
+        expect(result.exitCode, 2);
+        expect(result.stderr, contains('block_editor_required'));
+        expect(output.existsSync(), isFalse);
+        expect(await projectFile.readAsString(), before);
+      }
+    },
+  );
+
+  test('the CLI guide contains valid JSON and executable command examples', () {
+    final guide = File('README.md').readAsStringSync();
+    final examples = [
+      for (final match in RegExp(r'```json\s+([\s\S]*?)```').allMatches(guide))
+        jsonDecode(match[1]!) as Map<String, Object?>,
+      for (final match in RegExp(r'`(\{"[^`]+\})`').allMatches(guide))
+        jsonDecode(match[1]!) as Map<String, Object?>,
+    ];
+    expect(examples, hasLength(greaterThanOrEqualTo(4)));
+    final template = examples.singleWhere((e) => e.containsKey('literals'));
+    expect(BlockTextTemplate.fromJson(template).original, r'Pump ${V} V');
+    for (final example in examples) {
+      if (example['commands'] case final List<Object?> commands) {
+        for (final operation in commands) {
+          EcadCommand.fromJson(operation);
+        }
+      } else if (example.containsKey('type')) {
+        EcadCommand.fromJson(example);
+      }
+    }
+  });
+
+  (EcadProject, BlockDefinition) fixture() {
+    final seed = createBuiltinComponent(
+      componentId: 'coil',
+      deviceId: 'pin',
+      kind: DeviceKind.coil,
+      designation: '-K1',
+      position: const Vec2(200, 200),
+    );
+    final source = EcadProject(
+      id: 'p',
+      name: 'P',
+      components: [seed.component],
+      pages: [
+        Sheet(id: 's', number: '1', name: 'S', devices: [seed.device]),
+      ],
+    );
+    final d = BlockDefinition.capture(
+      source,
+      source.pages.single,
+      {'pin'},
+      name: 'Pump',
+      variant: 'A',
+      parameters: const [BlockParameter('V', BlockValue.number, initial: '12')],
+      templates: {
+        'coil': BlockTextTemplate(['Pump ', ' V'], ['V']),
+      },
+    );
+    return (source, d);
+  }
+
+  test(
+    'historical imports are idempotent and reject a different payload under the same ID',
+    () async {
+      final (source, d) = fixture();
+      final commands = File('${directory.path}/commands.json');
+      final output = File('${directory.path}/output.json');
+      final history = d.revise();
+      final historical = DefineBlock(
+        d,
+        historical: true,
+        basedOn: history.revisionId,
+      );
+      await commands.writeAsString(jsonEncode([historical]));
+      var active = source.copyWith(blockDefinitions: [history]);
+      for (var attempt = 0; attempt < 2; attempt++) {
+        await projectFile.writeAsString(jsonEncode(active));
+        final result = await run([
+          'apply',
+          projectFile.path,
+          commands.path,
+          output.path,
+          '--expected-revision',
+          '${active.revision}',
+        ]);
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+        active = EcadProject.fromJson(jsonDecode(await output.readAsString()));
+        await output.delete();
+        expect(active.revision, 1);
+        expect(active.blockDefinitions.map((v) => v.revisionId), [
+          d.revisionId,
+          history.revisionId,
+        ]);
+      }
+      await projectFile.writeAsString(jsonEncode(active));
+      await commands.writeAsString(
+        jsonEncode([
+          DefineBlock(
+            d.revise(name: 'Changed', revisionId: d.revisionId),
+            historical: true,
+            basedOn: history.revisionId,
+          ),
+        ]),
+      );
+      final conflict = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${active.revision}',
+      ]);
+      expect(conflict.exitCode, 2);
+      expect(conflict.stderr, contains('block_name_conflict'));
+      expect(output.existsSync(), isFalse);
+    },
+  );
+
+  test('apply refuses a batch that removes a block label', () async {
+    final (source, original) = fixture();
+    final selection = original.source;
+    final label = DrawingElement(
+      id: 'label',
+      kind: DrawingKind.text,
+      text: r'Voltage ${V}',
+      position: const Vec2(300, 200),
+      width: 140,
+      height: 30,
+    );
+    final d = original.revise(
+      source: SchematicSelection(
+        selection.data.copyWith(
+          pages: [
+            selection.sheet.copyWith(graphics: [label]),
+          ],
+        ),
+        selection.anchor,
+      ),
+      templates: {
+        ...original.templates,
+        'label': BlockTextTemplate(['Voltage ', ''], ['V']),
+      },
+    );
+    final engine = ProjectEngine(source.copyWith(blockDefinitions: [d]));
+    engine.execute([
+      InsertBlock(
+        's',
+        d.revisionId,
+        const SymbolTransform(origin: Vec2(500, 300)),
+      ),
+    ], confirmBlockText: (effect) => effect.confirm());
+    final graphic = engine.project.pages.single.graphics.single;
+    final commands = File('${directory.path}/commands.json');
+    final output = File('${directory.path}/output.json');
+    await commands.writeAsString(
+      jsonEncode([
+        SetProjectDescription('Atomic'),
+        DeleteGraphics('s', {graphic.id}),
+      ]),
+    );
+    for (final local in [false, true]) {
+      if (local) {
+        engine.execute([
+          UpdateGraphic('s', graphic.copyWith(text: 'Local label')),
+        ], confirmBlockText: (effect) => effect.confirm());
+      }
+      final before = jsonEncode(engine.project);
+      await projectFile.writeAsString(before);
+      final result = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${engine.project.revision}',
+      ]);
+      expect(result.exitCode, 2);
+      expect(result.stderr, contains('block_editor_required'));
+      expect(output.existsSync(), isFalse);
+      expect(await projectFile.readAsString(), before);
+    }
+  });
+
+  test(
+    'a new library default leaves both pinned private values alone',
+    () async {
+      final (source, original) = fixture();
+      final d = original.revise(templates: {});
+      final engine = ProjectEngine(source.copyWith(blockDefinitions: [d]));
+      for (var i = 0; i < 2; i++) {
+        engine.execute([
+          InsertBlock(
+            's',
+            d.revisionId,
+            SymbolTransform(origin: Vec2(500.0 + i * 300, 200)),
+          ),
+        ], confirmBlockText: (effect) => effect.confirm());
+        final b = engine.project.pages.single.blocks.last;
+        engine.execute([
+          UpdateComponent(
+            engine.project
+                .componentById(b.ids['coil']!)!
+                .copyWith(description: 'Private $i'),
+          ),
+        ], confirmBlockText: (effect) => effect.confirm());
+      }
+      final before = engine.project;
+      await projectFile.writeAsString(jsonEncode(before));
+      final commands = File('${directory.path}/commands.json');
+      final output = File('${directory.path}/output.json');
+      for (final value in ['New library default', 'Private 0']) {
+        final next = d.revise(
+          source: BlockDefinition.withText(d.source, {
+            'coil': BlockTextTemplate([value], []),
+          }),
+        );
+        await commands.writeAsString(
+          jsonEncode([DefineBlock(next, basedOn: d.revisionId)]),
+        );
+        final result = await run([
+          'apply',
+          projectFile.path,
+          commands.path,
+          output.path,
+          '--expected-revision',
+          '${before.revision}',
+        ]);
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+        final after = EcadProject.fromJson(
+          jsonDecode(await output.readAsString()),
+        );
+        expect(after.revision, before.revision + 1);
+        expect(
+          after.sameContent(before.copyWith(blockDefinitions: [d, next])),
+          isTrue,
+        );
+        await output.delete();
+      }
+      await commands.writeAsString(
+        jsonEncode([
+          expandBlock(
+            before,
+            SaveBlock('s', before.pages.single.blocks.first.id),
+          ).first,
+        ]),
+      );
+      final blocked = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${before.revision}',
+      ]);
+      expect(blocked.exitCode, 2);
+      expect(blocked.stderr, contains('block_editor_required'));
+      expect(output.existsSync(), isFalse);
+      expect(await projectFile.readAsString(), jsonEncode(before));
+    },
+  );
+
+  test('apply can report a local block edit but cannot approve it', () async {
+    final (source, d) = fixture();
+    final engine = ProjectEngine(source.copyWith(blockDefinitions: [d]));
+    engine.execute([
+      InsertBlock(
+        's',
+        d.revisionId,
+        const SymbolTransform(origin: Vec2(500, 200)),
+      ),
+    ], confirmBlockText: (effect) => effect.confirm());
+    final b = engine.project.pages.single.blocks.single;
+    final id = b.ids['coil']!;
+    engine.execute([
+      UpdateComponent(
+        engine.project.componentById(id)!.copyWith(description: 'Pump 12e-3 V'),
+      ),
+    ], confirmBlockText: (effect) => effect.confirm());
+    final original = jsonEncode(engine.project);
+    final commands = File('${directory.path}/commands.json');
+    final output = File('${directory.path}/output.json');
+    final save = SaveBlock('s', b.id);
+    final edited = engine.project;
+    final local = edited.componentById(id)!;
+    final published = d.revise(
+      source: BlockDefinition.withText(d.source, {
+        'coil': BlockTextTemplate([local.description], []),
+      }),
+      templates: {},
+    );
+    final unbound = d.revise(templates: {});
+    final literal = source.copyWith(blockDefinitions: [unbound]);
+    final pinned = ProjectEngine(literal)..execute([
+      InsertBlock(
+        's',
+        unbound.revisionId,
+        const SymbolTransform(origin: Vec2(500, 200)),
+      ),
+    ], confirmBlockText: (effect) => effect.confirm());
+    final stale = pinned.project.copyWith(blockDefinitions: [unbound, d]);
+    final seeded = d.revise(initialOverrides: {'coil': 'Pump 12 V'});
+    final independent = unbound.revise(
+      name: 'Other',
+      familyId: 'other',
+      variantId: 'independent',
+      source: BlockDefinition.withText(unbound.source, {
+        'coil': BlockTextTemplate([local.description], []),
+      }),
+    );
+    await projectFile.writeAsString(original);
+    await commands.writeAsString(jsonEncode([DefineBlock(independent)]));
+    final result = await run([
+      'apply',
+      projectFile.path,
+      commands.path,
+      output.path,
+      '--expected-revision',
+      '${edited.revision}',
+    ]);
+    expect(result.exitCode, 0, reason: result.stderr.toString());
+    expect(
+      EcadProject.fromJson(
+        jsonDecode(await output.readAsString()),
+      ).blockDefinitions.last.name,
+      'Other',
+    );
+    await output.delete();
+    for (final (project, command) in <(EcadProject, EcadCommand)>[
+      (edited, UpdateComponent(local.copyWith(description: r'Local ${V}'))),
+      (edited, UpdateComponent(local.copyWith(description: 'Pump 12 V'))),
+      (edited, UpdateBlock([b.id], restoreText: {'coil'})),
+      (stale, UpdateBlock([stale.pages.single.blocks.single.id])),
+      (
+        source.copyWith(blockDefinitions: [seeded]),
+        DefineBlock(
+          seeded.revise(initialOverrides: {}),
+          basedOn: seeded.revisionId,
+        ),
+      ),
+      (edited, DefineBlock(published, basedOn: d.revisionId)),
+      (literal, DefineBlock(d, basedOn: unbound.revisionId)),
+      (source, DefineBlock(d)),
+    ]) {
+      await projectFile.writeAsString(jsonEncode(project));
+      await commands.writeAsString(jsonEncode([command]));
+      final result = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${project.revision}',
+      ]);
+      expect(result.exitCode, 2, reason: result.stderr.toString());
+      expect(result.stderr, contains('block_editor_required'));
+      expect(output.existsSync(), isFalse);
+      expect(await projectFile.readAsString(), jsonEncode(project));
+    }
+    await projectFile.writeAsString(original);
+    for (final input in [
+      '1,25e-325',
+      '1e309',
+      '9007199254740991',
+      '1.25e-325',
+    ]) {
+      await commands.writeAsString(
+        jsonEncode([
+          InsertBlock(
+            's',
+            d.revisionId,
+            const SymbolTransform(origin: Vec2(700, 300)),
+            values: {'V': input},
+          ),
+        ]),
+      );
+      final result = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${engine.project.revision}',
+      ]);
+      expect(result.exitCode, 2);
+      expect(result.stderr, contains('block_decimal'));
+      expect(output.existsSync(), isFalse);
+    }
+    for (final choice in [
+      null,
+      'preserveText',
+      'literalText',
+      'templates',
+      'decisions',
+    ]) {
+      await commands.writeAsString(
+        jsonEncode([
+          {
+            ...save.toJson(),
+            if (choice != null)
+              choice: choice == 'templates' ? {id: 'Pump 12e-3 V'} : [id],
+          },
+        ]),
+      );
+      final result = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${engine.project.revision}',
+      ]);
+      expect(result.exitCode, 2);
+      expect(
+        result.stderr,
+        contains(choice == null ? 'block_text_conflict' : 'invalid_schema'),
+      );
+      expect(output.existsSync(), isFalse);
+      expect(await projectFile.readAsString(), original);
+    }
+  });
+
+  test(
+    'library commands require a revision and a custom replacement uses its snapshot',
+    () async {
+      final seed = createBuiltinComponent(
+        componentId: 'coil',
+        deviceId: 'pin',
+        kind: DeviceKind.coil,
+        designation: '-K1',
+        position: const Vec2(200, 200),
+      );
+      final symbol = CustomSymbol(
+        key: 'library-coil',
+        name: 'Local',
+        revision: 1,
+        drawing: definitionFor(DeviceKind.coil),
+      );
+      final sheet = Sheet(
+        id: 's',
+        name: 'S',
+        number: '1',
+        devices: [seed.device],
+      );
+      final project = EcadProject(
+        id: 'p',
+        name: 'P',
+        revision: 7,
+        components: [seed.component],
+        pages: [sheet],
+        customSymbols: [symbol],
+      );
+      final block = BlockDefinition.capture(
+        project,
+        sheet,
+        {'pin'},
+        name: 'Pump',
+        variant: 'A',
+      );
+      final commands = File('${directory.path}/commands.json');
+      final output = File('${directory.path}/updated.ecad.json');
+      final args = ['apply', projectFile.path, commands.path, output.path];
+      await projectFile.writeAsString(jsonEncode(project));
+      for (final change in [
+        DefineBlock(block),
+        const RemoveSymbol('library-coil'),
+        InsertBlock('s', 'missing', const SymbolTransform()),
+        ReplaceSymbols('s', ['pin'], DeviceKind.coil, snapshot: symbol),
+      ]) {
+        await commands.writeAsString(jsonEncode([change]));
+        final missing = await run(args);
+        expect(missing.exitCode, 2);
+        expect(missing.stderr, contains('missing_revision'));
+        final stale = await run([...args, '--expected-revision', '6']);
+        expect(stale.stderr, contains('stale_revision'));
+        expect(output.existsSync(), isFalse);
+      }
+      final applied = await run([...args, '--expected-revision', '7']);
+      expect(applied.exitCode, 0, reason: applied.stderr.toString());
+      final copy = EcadProject.fromJson(
+        jsonDecode(await output.readAsString()),
+      );
+      expect(copy.pages.single.devices.single.snapshot!.same(symbol), isTrue);
+      await commands.writeAsString(
+        jsonEncode({
+          'expectedRevision': 7,
+          'commands': [DefineBlock(block)],
+        }),
+      );
+      final defined = await run(args);
+      expect(defined.exitCode, 0, reason: defined.stderr.toString());
+      final updated = EcadProject.fromJson(
+        jsonDecode(await output.readAsString()),
+      );
+      expect(updated.revision, 8);
+      expect(updated.blockDefinitions.single.same(block), isTrue);
+      await projectFile.writeAsString(
+        jsonEncode(project.copyWith(pages: [sheet.copyWith(locked: true)])),
+      );
+      await commands.writeAsString(
+        jsonEncode([
+          DefineBlock(block),
+          ReplaceSymbols('s', ['pin'], DeviceKind.coil, snapshot: symbol),
+        ]),
+      );
+      final locked = await run([...args, '--expected-revision', '7']);
+      expect(locked.exitCode, 2);
+      expect(locked.stderr, contains('locked_sheet'));
+      expect(
+        EcadProject.fromJson(
+          jsonDecode(await output.readAsString()),
+        ).sameContent(updated),
+        isTrue,
+      );
     },
   );
 

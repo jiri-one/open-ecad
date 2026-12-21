@@ -256,7 +256,8 @@ For a structurally valid project, use these additional tools.
 | Where did a wire property come from? | In `get_sheet`, `list_net_wires` or `list_physical_connections`, inspect `propertySources` for the source sheet, wire and value of each field. An unresolved conflict gives two sources and omits the effective value. `get_sheet` also returns the local settings. |
 | Which wire numbers would this series assign? | `preview_wire_numbering` returns one row per physical connection. Pass optional `start`, `step`, `prefix`, `digits`, `fixed` and `reserved`. The `sheetId` filter and pagination apply after numbering. |
 | What would renumbering change? | `preview_device_numbering` lists old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. Use `convertProfile: true` for class exceptions and `aboveMaximum` to override the project’s numbering preference. Include a reference-only main explicitly by ID. |
-| Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
+| Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. In `preview_actions`, pass `baseRevision`, `sheetId`, `selectedDeviceIds` and one `replace_selected_symbol` action with the returned `key`. For CLI `replaceSymbols`, pass `sheetId`, `ids`, `kind` and a unique `wirePrefix`. A custom drawing also needs `snapshot` from the matching `customSymbols` entry and `ports` for any renamed wired pins. Supply the project revision with `expectedRevision` or `--expected-revision`. |
+| Which blocks can I place? | Use `list_blocks` for variants, revision IDs and parameters. `list_block_instances` lists sheet instances and interface pins. Preview `insert_block`, `update_block`, `save_block` or `detach_block` individually with `preview_actions`. The response includes `bomChanges`. |
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
 | How do I find a contact copied on its own? | `list_components` returns `auxiliaryOnly: true` and omits `rowKey` until an article is assigned. |
 | How do I find a cable and its ends? | Set `cable: true` in `list_components`. The `cable.from` and `cable.to` fields can hold a device ID or external destination and a gland ID. Look up each device or gland by its `componentId`. |
@@ -319,6 +320,20 @@ In **Symbols**, choose a category or search by name, function or key. Czech
 searches ignore accents. Try `RCD` or `circuit breaker 3P`. Choose **1P** to
 **4P** to filter by pole count. The filter icon in the search field shows
 only symbols used in the project, with their counts across all sheets.
+
+Open **Symbols → Project symbols → Copy an IEC symbol** to name a drawing,
+set its scale and edit pin keys and labels. Scale belongs to the definition.
+Enter a library name to group symbols. Move libraries or individual definitions
+up or down, then export one library or all of them as an `.oecadsymbols` file.
+To bring a drawing into another project, import the file and choose a symbol.
+On a name conflict, keep the local drawing, accept the incoming version or save
+a separately named copy.
+
+Built-in IEC symbols follow the installed catalogue. Project symbols keep the
+drawing saved at placement. Review a new revision and untick any occurrences
+that should keep their current drawing. If a connected pin disappears, choose
+its new pin before applying. Removing a definition keeps the drawings on the
+sheets and raises a missing-key warning.
 
 Select one or more devices on a sheet and choose **Properties → Replace symbol…**.
 The picker offers compatible library symbols with the same number of connection
@@ -838,6 +853,61 @@ marker’s properties.
 Free pins stay open for manual wiring. You can edit the pasted objects
 individually. Changes to the source do not update earlier copies.
 
+For linked copies, select objects on one sheet and open **Symbols → Linked
+blocks → Create from selection**. Name the variant and keep a key on each
+free pin that you want to connect from outside. Connect those pins with the
+wire tool after placement. Each insertion gets new object IDs and available
+designations. The original drawing stays independent.
+
+Define a parameter, choose its type and optionally set a default. In the
+template editor, insert the parameter into a component description or drawing
+text. A placeholder such as `${VOLTAGE}` appears as a separate control. Typing
+or pasting those same characters leaves them as ordinary text. Article and
+terminal signal parameters use a specific component or terminal as their target.
+
+You can enter decimal numbers with a comma or a point and an optional exponent.
+Clearing optional text leaves it empty. Use the reset button to restore the
+default. Check the bill of materials before placing or updating a block.
+
+Choose **Save instance as a new revision** to publish edits within the project.
+Include extra objects by selecting them together with a member of the block.
+Use **Edit block definition** to change the words around a parameter. Each
+placeholder stays intact. For example, change the text before `${V}` from
+**Pump** to **Main cooling Pump** and keep the trailing space.
+
+Capturing an instance as a new block preserves its printed descriptions and
+labels. The editor shows each local override alongside the original template.
+New instances start with the captured text. Editing the template for that
+field during capture clears the override.
+
+Editing a displayed value on the canvas changes only that instance. Saving
+the instance requires a separate decision for each modified parameterised
+field. Compare the template, the original text and the edit. **Keep original
+template** leaves the edit local. You can also edit the template here.
+**Save fixed text** removes the bindings from that field in the new revision.
+Review all decisions before applying the revision.
+
+A `preview_actions` request for `save_block` reports `block_text_conflict`
+when this decision is pending. In the editor, choose **Review block text**
+after the local `Try` command. Only the editor can confirm each choice. The
+CLI, MCP and assistant can report conflicts and propose changes. Creating
+or publishing a local override or adding a parameter binding requires editor
+confirmation, including during import and paste.
+
+Use **Update block** to bring a copy up to date or **Update all instances**
+to review changes across sheets. Local placement, designations and parameter
+values stay with the instance. Resolve conflicting edits, or detach the block
+to retain the drawing as ordinary objects. If an occupied pin changed, confirm
+the new connection explicitly. Removing a variant offers to detach all its
+instances in the same undo step. Export a variant as an `.oecadblock` file to
+share it with another project. File changes take effect only after import.
+Copying a sheet or a complete block brings along its pinned revision and,
+for a new variant, its current definition. If the target already has that
+variant, its active revision stays unchanged. Repeating an import reuses
+the local ID, even after adopting a matching name or resolving an ID
+collision. Only active revisions reserve names. Import as a new family
+to make an independent copy.
+
 **Ctrl+D** duplicates the selection without changing the clipboard. If placing
 the copy to the right would connect it to the original, the editor tries
 neighbouring grid rows. **Ctrl+Shift+D** makes 1 to 20 copies at a horizontal
@@ -1246,8 +1316,8 @@ catalogues without a manual registry.
 Open ECAD is an early prototype. The workspace is tested in windows sized
 1024 × 768 and larger. There is no mobile interface yet.
 
-You can represent custom devices as blocks with editable pins. There is no
-custom symbol library editor, extensive manufacturer catalogue, saved wire numbers,
+Project symbols use built-in function types. There is no freehand symbol
+editor, extensive manufacturer catalogue, saved wire numbers,
 cable schedule, DXF support or semantic import from other ECAD applications.
 
 The open `.oecad` format uses versioned JSON. The editor writes version 6 and

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'action_plan.dart';
 import 'autoconnect.dart';
+import 'bom.dart';
 import 'engine.dart';
 import 'findings.dart';
 import 'model.dart';
@@ -11,12 +12,19 @@ typedef AffectedObject =
     ({String id, String type, String change, String? sheetId});
 
 class ActionPreview {
-  ActionPreview._(this.sheetId, this.result, this.delta, this.affected);
+  ActionPreview._(
+    this.sheetId,
+    this.result,
+    this.delta,
+    this.affected,
+    this.materials,
+  );
   final String sheetId;
   final EcadProject result;
   int get revision => result.revision;
   final FindingDelta delta;
   final Iterable<AffectedObject> affected;
+  final Iterable<BomChange> materials;
 
   // A lazy iterator cannot cross isolate boundaries.
   ActionPreview materialized() => ActionPreview._(
@@ -24,6 +32,7 @@ class ActionPreview {
     result,
     delta,
     List<AffectedObject>.unmodifiable(affected),
+    List<BomChange>.unmodifiable(materials),
   );
 
   static Iterable<ActionPreview?> steps(
@@ -97,6 +106,7 @@ class ActionPreview {
         next,
         after.changesSince(before),
         _changes(project, next, sheetId),
+        bomChanges(project, next),
       );
     } on OverlapLimitExceeded catch (error) {
       throw EcadException(
@@ -122,6 +132,16 @@ Iterable<AffectedObject> _changes(
   Map<String, _Object> objects(EcadProject project) {
     final sheet = project.sheetById(sheetId)!;
     return {
+      for (final a in project.articles)
+        a.id: (type: 'article', value: a, sheetId: null),
+      for (final d in project.blockDefinitions)
+        d.revisionId: (type: 'blockDefinition', value: d, sheetId: null),
+      for (final b in sheet.blocks)
+        b.id: (type: 'blockInstance', value: b, sheetId: sheetId),
+      for (final g in sheet.graphics)
+        g.id: (type: 'graphic', value: g, sheetId: sheetId),
+      for (final c in sheet.corners)
+        c.id: (type: 'corner', value: c, sheetId: sheetId),
       for (final strip in project.terminalStrips)
         strip.id: (type: 'strip', value: strip, sheetId: null),
       for (final link in project.continuationLinks)
