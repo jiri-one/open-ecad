@@ -10,6 +10,7 @@ import '../editor/spatial_index.dart';
 import 'export_fonts.dart';
 import 'report_layout.dart';
 
+part 'contact_image_layout.dart';
 part 'continuation_layout.dart';
 
 class PortAnnotation {
@@ -29,7 +30,7 @@ class PortAnnotation {
   final bool manual;
 }
 
-enum LabelPart { caption, pin, number, name, reference }
+enum LabelPart { caption, pin, number, name, reference, contactImage }
 
 class SchematicLabel {
   const SchematicLabel(this.owner, this.part, this.bounds, {this.portId});
@@ -43,6 +44,7 @@ class SchematicLabel {
     return switch (part) {
       LabelPart.caption => device!.labels.caption != null,
       LabelPart.number => device!.labels.number != null,
+      LabelPart.contactImage => device!.labels.contactImage?.anchor != null,
       LabelPart.pin => device!.labels.pins[portId]?.anchor != null,
       LabelPart.name => sheet.continuationById(owner)!.nameAnchor != null,
       LabelPart.reference =>
@@ -70,8 +72,21 @@ class SchematicLabel {
       );
     }
     final device = sheet.deviceById(owner)!;
-    final anchor = local(device.transform);
     final labels = device.labels;
+    if (part == LabelPart.contactImage) {
+      // The image stays upright even when its device turns.
+      final anchor =
+          center == null ? null : Vec2(center.dx, center.dy) - device.position;
+      return UpdateDevice(
+        sheet.id,
+        device.copyWith(
+          labels: labels.copyWith(
+            contactImage: labels.contactImage!.copyWith(anchor: anchor),
+          ),
+        ),
+      );
+    }
+    final anchor = local(device.transform);
     if (part == LabelPart.pin) {
       return editPin(sheet, (p) => p.copyWith(anchor: anchor));
     }
@@ -157,11 +172,15 @@ class SchematicLayout {
   final captionAreas = <String, Rect>{};
   final captionLines = <String, List<(Rect, double)>>{};
   final references = <String, List<DeviceCrossReference>>{};
+  final contactImages = <String, ContactImageLayout>{};
   final markerLabels = <String, ContinuationCrossReference>{};
   final terminals = <String, List<TerminalLabel>>{};
   final labels = SpatialIndex<SchematicLabel>();
 
   Iterable<SchematicLabel> editableLabels(String id) sync* {
+    if (contactImages[id] case final image?) {
+      yield SchematicLabel(id, LabelPart.contactImage, image.bounds);
+    }
     if (captions[id] case final bounds?) {
       yield SchematicLabel(id, LabelPart.caption, bounds);
     }
@@ -196,6 +215,7 @@ class SchematicLayout {
       yield port.bounds;
     }
     if (captionAreas[id] case final area?) yield area;
+    if (contactImages[id] case final image?) yield image.bounds;
     for (final label in terminals[id] ?? const <TerminalLabel>[]) {
       yield label.bounds;
     }
@@ -322,9 +342,30 @@ class SchematicLayout {
       ];
     }
 
+    void placeImage(Device d) {
+      final image = _contactImage(
+        resolver,
+        d,
+        bodies[d.id]!.single,
+        ports[d.id] ?? const [],
+        captionAreas[d.id],
+        paper,
+        occupied,
+      );
+      if (image != null) contactImages[d.id] = image;
+    }
+
     // A later device's fixed text must also constrain earlier automatic labels.
     final pinned = <TerminalRef, PortAnnotation>{};
+    final automaticImages = <Device>[];
     for (final d in devices.values) {
+      if (d.labels.contactImage case final settings?) {
+        if (settings.anchor == null) {
+          automaticImages.add(d);
+        } else {
+          placeImage(d);
+        }
+      }
       if (d.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
         final component = resolver.components[d.componentId];
         if (component == null) continue;
@@ -425,6 +466,10 @@ class SchematicLayout {
       }
     }
     terminals.addAll(_layoutTerminals(resolver, sheet, occupied));
+    automaticImages.forEach(placeImage);
+    for (final entry in contactImages.entries) {
+      references[entry.key]!.addAll(entry.value.references);
+    }
     for (final id in [...devices.keys, ...markers.keys]) {
       for (final label in editableLabels(id)) {
         labels.insert(label, label.bounds);
@@ -788,8 +833,10 @@ class DeviceCrossReference {
     this.target,
     this.text,
     this.bounds,
-    this.baseline,
-  );
+    this.baseline, {
+    this.contactImage = false,
+  });
+  final bool contactImage;
   final String sourceId;
   final DeviceOccurrence target;
   final String text;

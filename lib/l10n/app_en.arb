@@ -1,5 +1,11 @@
 {
   "@@locale": "en",
+  "contactImage": "Contact image",
+  "contactImageForm": "Image format",
+  "contactImageMirror": "Rows with pin labels",
+  "contactImageCross": "Cross with references",
+  "contactImageBottom": "At the bottom of the sheet",
+  "contactImageReset": "Reset image position",
   "sheetSelectionSuffix": "-selection",
   "exportAll": "All sheets",
   "exportActive": "Current sheet",

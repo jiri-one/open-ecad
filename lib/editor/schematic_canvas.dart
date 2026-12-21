@@ -1572,7 +1572,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         ?.where(
           (l) =>
               l.bounds.contains(point) &&
-              (l.part != LabelPart.caption && l.part != LabelPart.number ||
+              (l.part != LabelPart.caption &&
+                      l.part != LabelPart.number &&
+                      l.part != LabelPart.contactImage ||
                   _zoom >= .45 ||
                   widget.selectedIds.contains(l.owner)),
         )
@@ -4392,12 +4394,37 @@ class _SchematicPainter extends CustomPainter {
           size: 8.5,
         );
       }
+      if (scene.layout?.contactImages[device.id] case final image?) {
+        final shift =
+            position -
+            _offset(device.position) +
+            _labelShift(device.id, LabelPart.contactImage);
+        final origin = image.bounds.topLeft + shift;
+        canvas.save();
+        canvas.translate(origin.dx, origin.dy);
+        _paintSymbol(canvas, image.graphics, ink);
+        canvas.restore();
+        for (final text in image.labels) {
+          _label(
+            canvas,
+            text.text,
+            text.bounds.topLeft + shift,
+            color: ink,
+            size: 8.5,
+          );
+        }
+      }
       for (final reference
           in scene.references[device.id] ?? const <DeviceCrossReference>[]) {
         final rect = reference.bounds.shift(
           position -
               _offset(device.position) +
-              _labelShift(device.id, LabelPart.caption),
+              _labelShift(
+                device.id,
+                reference.contactImage
+                    ? LabelPart.contactImage
+                    : LabelPart.caption,
+              ),
         );
         final active = identical(reference, activeReference);
         _label(

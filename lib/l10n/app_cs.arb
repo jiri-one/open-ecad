@@ -1,5 +1,11 @@
 {
   "@@locale": "cs",
+  "contactImage": "Obraz kontaktů",
+  "contactImageForm": "Podoba obrazu",
+  "contactImageMirror": "Řádky s vývody",
+  "contactImageCross": "Kříž s odkazy",
+  "contactImageBottom": "Dole pod kresbou",
+  "contactImageReset": "Vrátit polohu obrazu",
   "sheetSelectionSuffix": "-vyber",
   "exportAll": "Všechny listy",
   "exportActive": "Aktuální list",
