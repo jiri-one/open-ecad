@@ -747,18 +747,26 @@ final tools = {
     ),
     Tool(
       'list_report_rows',
-      'Read a wiring, terminal, connection point, potential, label or mounting material report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.',
-      optional: {'partOffset': _offset},
-      required: {
+      'Pass sheetId for a saved report with its columns, template, groups and totals. To replace the template, use availableFields in set_report_template alone in preview_actions. An empty template resets it. Column widths are relative. Filters match document text with * and ?. To read a wiring, terminal, connection point, potential, label or mounting material report without a sheet, pass kind instead. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.',
+      alternatives: ['kind', 'sheetId'],
+      optional: {
+        'partOffset': _offset,
+        'sheetId': _lookupId,
         'kind': InputField(
           _enum(BomReportKind.wiringReports),
           (_, value) => BomReportKind.parseWiringReport(value),
         ),
       },
       result: {
-        'kind': _enum(BomReportKind.wiringReports),
+        'kind': _enum(BomReportKind.values),
         'language': _string,
         'columns': {'type': 'array', 'items': _string},
+      },
+      optionalResult: {
+        'sheetId': _id,
+        'fields': {'type': 'array', 'items': _string},
+        'availableFields': {'type': 'array', 'items': _string},
+        'template': AssistantActions.reportTemplateSchema,
       },
       item: _object(
         {
@@ -766,7 +774,13 @@ final tools = {
           'componentIds': {'type': 'array', 'items': _id},
           'cells': {'type': 'array', 'items': _string},
         },
-        {'partOffset': _integer, 'nextPartOffset': _integer},
+        {
+          'rowKind': {
+            'enum': ['group', 'subtotal', 'total'],
+          },
+          'partOffset': _integer,
+          'nextPartOffset': _integer,
+        },
       ),
     ),
     Tool(

@@ -2,7 +2,7 @@
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 part of 'bom.dart';
 
-final class WiringTable {
+final class WiringTable implements ReportTable {
   WiringTable._(
     this.kind,
     this.language,
@@ -101,91 +101,30 @@ final class _WiringTableBuilder {
   String _cell(_WiringValue value) => _text(value.label);
 
   (Iterable<String>, Iterable<ReportRow?>) build(BomReportKind kind) {
-    final (columns, rows) = switch (kind) {
-      BomReportKind.wiring => (
-        [
-          Msg.reportFrom,
-          Msg.reportTo,
-          Msg.sheets,
-          Msg.reportPotential,
-          Msg.reportCrossSection,
-          Msg.reportColour,
-          Msg.reportWireClass,
-          Msg.reportOrigin,
-        ],
-        _wiring(),
-      ),
-      BomReportKind.terminals => (
-        [
-          Msg.designation,
-          Msg.reportPosition,
-          Msg.reportTier,
-          Msg.reportContacts,
-          Msg.reportLinks,
-          Msg.reportPotential,
-          Msg.reportStatus,
-          Msg.article,
-        ],
-        _terminals(),
-      ),
-      BomReportKind.connectionPoints => (
-        [
-          Msg.reportPoint,
-          Msg.reportSignal,
-          Msg.reportTargets,
-          Msg.reportPotential,
-          Msg.sheets,
-        ],
-        _points(),
-      ),
-      BomReportKind.potentials => (
-        [
-          Msg.reportPotential,
-          Msg.reportScope,
-          Msg.reportSourceSheet,
-          Msg.reportPoints,
-          Msg.sheets,
-        ],
-        _potentials(),
-      ),
-      BomReportKind.labels => (
-        [
-          Msg.reportType,
-          Msg.reportLabelText,
-          Msg.source,
-          Msg.sheets,
-          Msg.mountingLayout,
-        ],
-        _labels(),
-      ),
-      BomReportKind.mountingMaterials => (
-        [
-          Msg.designationDescription,
-          Msg.article,
-          Msg.purpose,
-          Msg.quantity,
-          Msg.unit,
-          Msg.reportCableType,
-          Msg.reportCores,
-          Msg.reportFrom,
-          Msg.reportTo,
-        ],
-        _materials(),
-      ),
+    final rows = switch (kind) {
+      BomReportKind.wiring => _wiring(),
+      BomReportKind.terminals => _terminals(),
+      BomReportKind.connectionPoints => _points(),
+      BomReportKind.potentials => _potentials(),
+      BomReportKind.labels => _labels(),
+      BomReportKind.mountingMaterials => _materials(),
       _ =>
         throw const EcadException(
           Msg.invalidReportKind,
           code: 'invalid_schema',
         ),
     };
-    return (columns.map(_text), rows);
+    final fields = BomTableSpec(kind: kind).availableFields;
+    return (fields.keys.map((f) => _text(f.labelText)), rows);
   }
 
   ReportRow _row(
     String key,
     Iterable<String?> components,
-    List<String> cells,
-  ) => ReportRow(
+    List<String> cells, {
+    List<_Amount> amounts = const [],
+  }) => ReportRow._(
+    amounts: amounts,
     sourceKey: key,
     componentIds:
         {
@@ -402,7 +341,7 @@ final class _WiringTableBuilder {
         if (p != null) p.source,
         if (p?.conflict case final other?) other,
       ];
-      yield ReportRow(
+      yield ReportRow._(
         sourceKey: 'net:${net.netId}',
         componentIds: components.toList(),
         cells: [
@@ -506,6 +445,7 @@ final class _WiringTableBuilder {
           target(cable?.from) ?? '',
           target(cable?.to) ?? '',
         ],
+        amounts: [_Amount.quantity(c.quantity)],
       );
     }
     final parts = <ArticleRequirement>[];
@@ -522,23 +462,28 @@ final class _WiringTableBuilder {
               ? Msg.partRequiredAccessory
               : Msg.partAssemblyMember;
       final pieces = part.knownPieces.toString();
-      yield _row('part:${part.article.id}:${part.role.name}', const [], [
-        '',
-        _article(part.article),
-        _text(role),
-        part.incomplete
-            ? _partial(
-              part.knownPieces == BigInt.zero ? null : pieces,
-              language,
-              false,
-            )
-            : pieces,
-        unit(QuantityUnit.piece),
-        '',
-        '',
-        '',
-        '',
-      ]);
+      yield _row(
+        'part:${part.article.id}:${part.role.name}',
+        const [],
+        [
+          '',
+          _article(part.article),
+          _text(role),
+          part.incomplete
+              ? _partial(
+                part.knownPieces == BigInt.zero ? null : pieces,
+                language,
+                false,
+              )
+              : pieces,
+          unit(QuantityUnit.piece),
+          '',
+          '',
+          '',
+          '',
+        ],
+        amounts: [_Amount.part(part, material: true)],
+      );
     }
   }
 }

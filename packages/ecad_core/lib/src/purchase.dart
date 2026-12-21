@@ -85,9 +85,10 @@ Iterable<ReportData?> _partsReport(
   for (final part in bom.breakdown) {
     yield null;
     rows.add(
-      ReportRow(
+      ReportRow._(
         sourceKey: 'part:${part.article.id}:${part.role.name}',
         componentIds: const [],
+        amounts: [_Amount.part(part)],
         cells: [
           part.article.manufacturer ?? '',
           part.article.partNumber ?? '',
@@ -106,19 +107,7 @@ Iterable<ReportData?> _partsReport(
       ),
     );
   }
-  yield ReportData._(
-    bom,
-    sheetId: sheet.id,
-    spec: sheet.report!,
-    columns: [
-      Msg.manufacturer.render(language),
-      Msg.partNumber.render(language),
-      Msg.nameSpecification.render(language),
-      Msg.partRole.render(language),
-      Msg.partCount.render(language),
-    ],
-    rows: rows,
-  );
+  yield ReportData._(bom, sheetId: sheet.id, spec: sheet.report!, rows: rows);
 }
 
 enum _PurchaseFooter {
@@ -158,9 +147,15 @@ Iterable<ReportData?> _purchaseReport(
     final price = article?.unitPrice;
     String quantity(int? n) =>
         number(n == null ? null : Quantity.formatBaseUnits(row.unit, n));
-    return ReportRow(
+    return ReportRow._(
       sourceKey: row.rowKey,
       componentIds: row.purchaseComponentIds,
+      amounts: [
+        _Amount.total(ReportField.toPurchase, row.toPurchase, row.unit),
+        _Amount.units(ReportField.order, row.orderBaseUnits, row.unit),
+        _Amount.units(ReportField.surplus, row.surplusBaseUnits, row.unit),
+        if (spec.showPrices) _Amount.price(row, price),
+      ],
       cells: [
         article?.manufacturer ?? '',
         article == null && !csv
@@ -195,27 +190,12 @@ Iterable<ReportData?> _purchaseReport(
     bom,
     sheetId: sheet.id,
     spec: spec,
-    columns: [
-      Msg.manufacturer.render(language),
-      Msg.partNumber.render(language),
-      Msg.nameSpecification.render(language),
-      Msg.unit.render(language),
-      Msg.toPurchase.render(language),
-      Msg.purchasePack.render(language),
-      Msg.purchasePacks.render(language),
-      Msg.purchaseOrder.render(language),
-      Msg.purchaseSurplus.render(language),
-      if (spec.showPrices) ...[
-        Msg.purchaseUnitPrice.render(language),
-        Msg.purchaseCurrency.render(language),
-        Msg.purchaseAmount.render(language),
-      ],
-    ],
     rows: [
       ...items,
       if (spec.showPrices) ...[
         for (final sum in purchase.totals)
-          ReportRow(
+          ReportRow._(
+            kind: ReportRowKind.total,
             sourceKey: 'currency:${sum.currency}',
             componentIds: const [],
             cells: [
@@ -230,7 +210,8 @@ Iterable<ReportData?> _purchaseReport(
             ],
           ),
         if (purchase.unpricedRows > 0)
-          ReportRow(
+          ReportRow._(
+            kind: ReportRowKind.total,
             sourceKey: 'unpriced',
             componentIds: const [],
             cells: [

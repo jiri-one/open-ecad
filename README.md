@@ -79,8 +79,8 @@ New projects start in the interface language. To change one project, click
 the folder beside its name and choose **Project frames and fields… → Document
 language**. This changes the default project and sheet names, title block
 captions, cross-references, sheet type names, report headings and number
-and date formats in drawings and PDF and SVG exports. The six wiring reports
-also use the document language in CSV. Other CSV reports use translated
+and date formats in drawings and PDF and SVG exports. Wiring reports and reports with a custom
+template also use the document language in CSV. Other CSV reports use translated
 headers, stable codes and decimal points without digit grouping.
 You can undo the change. Device designations, sheet numbers and any names
 or text you entered stay as written.
@@ -509,6 +509,40 @@ Read preview_wire_numbering {"prefix":"W","digits":3,"start":10,"step":10,"fixed
 
 Closing the dialog discards the numbers. After a cut, join or change of pin,
 open a fresh preview.
+
+## Report templates
+
+Open a BOM sheet’s properties, select its content and choose **Edit report
+template**. In **Columns and headings**, select the columns, move them with
+the arrows and set their relative widths using weights. Leave a heading blank
+for the translated name. In a component list, only the device cell links to
+the drawing.
+
+Use **Rows and pagination** to filter, sort or group by any column, including
+hidden columns. The filter matches the entire value in the document language
+and ignores case. Use `*valve*` to find longer descriptions containing that
+word. A question mark matches one character. Separate patterns with a
+semicolon. Each group can start on a new page. Totals keep units, currencies
+and assembly parts separate and flag unspecified quantities.
+
+Use **Preview changes** to check the frame and title block on continuation
+pages. Apply the template and save the sheet properties. You can copy a
+template from another report of the same kind. **Save as sheet template…**
+also saves the frame settings and turns off price display.
+
+CSV includes groups and totals with the header only once. To read a saved
+report, use its sheet ID.
+
+```sh
+dart run ecad_core:open_ecad report project.ecad.json --sheet sheet_components --csv
+```
+
+```text
+Read list_report_rows {"sheetId":"sheet_components","limit":20}
+```
+
+To change the template, use `set_report_template` as a single action with
+keys from `availableFields`. An empty `template` object restores the defaults.
 
 ## Wiring reports
 

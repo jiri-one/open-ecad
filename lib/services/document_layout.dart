@@ -636,7 +636,8 @@ Future<ReportData> prepareCsvData(EcadProject project, Sheet sheet) async {
   if (!needsReportBatches(project)) {
     return buildReport(project, sheet, forCsv: true);
   }
-  if (BomReportKind.wiringReports.contains(sheet.report?.kind)) {
+  if (sheet.report?.template != null ||
+      BomReportKind.wiringReports.contains(sheet.report?.kind)) {
     return _cache[project]?.layout.reports[sheet.id]?.data ??
         (await _prepareTables(project))[sheet.id]!;
   }

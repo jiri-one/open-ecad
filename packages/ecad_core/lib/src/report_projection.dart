@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+part of 'bom.dart';
+
+final _projectedTables =
+    Expando<Map<(BomReportKind, bool, String), ReportData>>();
+
+typedef _Unit = ({QuantityUnit? quantity, String? currency, bool part});
+
+final class _Amount {
+  _Amount(
+    this.field,
+    this.known,
+    this.incomplete, {
+    QuantityUnit? unit,
+    String? currency,
+    bool part = false,
+  }) : unit = (quantity: unit, currency: currency, part: part);
+
+  factory _Amount.units(ReportField field, int? count, QuantityUnit unit) =>
+      _Amount(field, BigInt.from(count ?? 0), count == null, unit: unit);
+  factory _Amount.total(
+    ReportField field,
+    QuantityTotal total,
+    QuantityUnit unit,
+  ) => _Amount(
+    field,
+    BigInt.from(total.knownBaseUnits),
+    !total.isKnown,
+    unit: unit,
+  );
+  factory _Amount.quantity(Quantity q) =>
+      _Amount.units(ReportField.quantity, q.baseUnits, q.unit);
+  factory _Amount.part(ArticleRequirement row, {bool material = false}) =>
+      _Amount(
+        material ? ReportField.quantity : ReportField.count,
+        row.knownPieces,
+        row.incomplete,
+        unit: QuantityUnit.piece,
+        part: material,
+      );
+  factory _Amount.price(BomArticleRow row, ArticlePrice? price) => _Amount(
+    ReportField.amount,
+    price?.costInBillionths(row.unit, row._minimumOrder) ?? BigInt.one,
+    price == null || !row.toPurchase.isKnown,
+    currency: price?.currency,
+  );
+
+  final ReportField field;
+  final _Unit unit;
+  final BigInt known;
+  final bool incomplete;
+
+  _Amount plus(_Amount other) => _Amount(
+    field,
+    known + other.known,
+    incomplete || other.incomplete,
+    unit: unit.quantity,
+    currency: unit.currency,
+    part: unit.part,
+  );
+
+  String display(String language) {
+    final quantity = unit.quantity;
+    if (quantity == null && unit.currency == null) {
+      return '${Msg.purchaseUnpriced.render(language)} · $known';
+    }
+    final suffix =
+        unit.currency ??
+        (quantity == QuantityUnit.piece ? Msg.pcs.render(language) : 'm');
+    final value = switch (quantity) {
+      QuantityUnit.piece => '$known',
+      QuantityUnit.metre => Quantity.formatBaseUnits(
+        QuantityUnit.metre,
+        known.toInt(),
+      ),
+      null => ArticlePrice.formatCost(known),
+    };
+    final number = '${Languages.decimal(value, language)} $suffix';
+    final text =
+        !incomplete
+            ? number
+            : known == BigInt.zero
+            ? '${Msg.unspecified.render(language)} $suffix'
+            : Msg.partiallySpecified(number).render(language);
+    return unit.part ? Msg.reportPartsQuantity(text).render(language) : text;
+  }
+}
+
+class _Totals {
+  final amounts = <ReportField, Map<_Unit, _Amount>>{};
+  int count = 0;
+
+  void add(ReportRow row) {
+    count++;
+    for (final amount in row._amounts) {
+      final sums = amounts[amount.field] ??= {};
+      sums[amount.unit] = sums[amount.unit]?.plus(amount) ?? amount;
+    }
+  }
+
+  ReportRow row(List<ReportColumn> columns, String language, {int? group}) {
+    final cells = [
+      for (final c in columns)
+        amounts[c.field]?.values.map((a) => a.display(language)).join('\n') ??
+            '',
+    ];
+    final label = (group == null
+            ? Msg.reportTotalRows(count)
+            : Msg.reportSubtotalRows(count))
+        .render(language);
+    final empty = cells.indexOf('');
+    if (empty < 0) {
+      cells[0] = '$label\n${cells.first}';
+    } else {
+      cells[empty] = label;
+    }
+    return ReportRow._(
+      kind: group == null ? ReportRowKind.total : ReportRowKind.subtotal,
+      sourceKey: group == null ? '@total' : '@subtotal:$group',
+      componentIds: const [],
+      cells: cells,
+    );
+  }
+}
+
+bool _wildcard(String mask, String value) {
+  var i = 0, j = 0, retry = -1, start = 0;
+  while (j < value.length) {
+    if (i < mask.length && mask[i] == '*') {
+      retry = ++i;
+      start = j;
+    } else if (i < mask.length && (mask[i] == '?' || mask[i] == value[j])) {
+      i++;
+      j++;
+    } else if (retry >= 0) {
+      i = retry;
+      j = ++start;
+    } else {
+      return false;
+    }
+  }
+  while (i < mask.length && mask[i] == '*') {
+    i++;
+  }
+  return i == mask.length;
+}
+
+Iterable<ReportData?> _projectRows(
+  ReportData raw,
+  ReportTemplate template,
+) sync* {
+  final language = raw._source._project.documentLanguage;
+  final columns = raw.layout;
+  final fields = raw.spec.availableFields.keys.toList();
+  final indices = [for (final c in columns) fields.indexOf(c.field)];
+  int? index(ReportField? field) =>
+      field == null ? null : fields.indexOf(field);
+  final filter = index(template.filterBy);
+  final sort = index(template.sortBy);
+  final group = index(template.groupBy);
+  final patterns =
+      template.filter
+          .toLowerCase()
+          .split(RegExp(r';|,\s+'))
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+  final selected = <int>[];
+  for (final (i, row) in raw.rows.indexed) {
+    yield null;
+    // The source purchase footer describes all rows, even after filtering.
+    if (row.kind != ReportRowKind.item) continue;
+    if (filter != null) {
+      final value = row.cells[filter].toLowerCase();
+      if (!patterns.any((m) => _wildcard(m, value))) continue;
+    }
+    selected.add(i);
+  }
+
+  final groups = <int, String>{};
+  if (group != null) {
+    for (final i in selected) {
+      yield null;
+      final r = raw.rows[i];
+      final amount =
+          r._amounts.where((a) => a.field == template.groupBy).firstOrNull;
+      groups[i] = amount?.display(language) ?? r.cells[group];
+    }
+  }
+  int compare(int a, int b, int column, String x, String y) {
+    final field = fields[column];
+    final left =
+        raw.rows[a]._amounts.where((v) => v.field == field).firstOrNull;
+    final right =
+        raw.rows[b]._amounts.where((v) => v.field == field).firstOrNull;
+    if (left != null && right != null) {
+      final units = (left.unit.quantity?.name ?? left.unit.currency ?? '')
+          .compareTo(right.unit.quantity?.name ?? right.unit.currency ?? '');
+      if (units != 0) return units;
+      if (left.incomplete != right.incomplete) return left.incomplete ? 1 : -1;
+      final order = left.known.compareTo(right.known);
+      if (order != 0) return order;
+    }
+    if (field == ReportField.crossSection ||
+        field == ReportField.pack ||
+        field == ReportField.unitPrice) {
+      final first = double.tryParse(x.replaceAll(',', '.'));
+      final second = double.tryParse(y.replaceAll(',', '.'));
+      if (first != null && second != null) return first.compareTo(second);
+      if (first != null) return -1;
+      if (second != null) return 1;
+    }
+    return naturalCompare(x, y);
+  }
+
+  if (group != null || sort != null) {
+    for (final _ in sortInSteps(selected, (a, b) {
+      if (group != null) {
+        final x = groups[a]!, y = groups[b]!;
+        if (x != y) {
+          final order = compare(a, b, group, x, y);
+          final diff = order != 0 ? order : x.compareTo(y);
+          return sort == group && template.descending ? -diff : diff;
+        }
+      }
+      if (sort != null && sort != group) {
+        final order = compare(
+          a,
+          b,
+          sort,
+          raw.rows[a].cells[sort],
+          raw.rows[b].cells[sort],
+        );
+        if (order != 0) return template.descending ? -order : order;
+      }
+      return a.compareTo(b);
+    })) {
+      yield null;
+    }
+  }
+
+  final rows = <ReportRow>[];
+  final total = _Totals();
+  var subtotal = _Totals();
+  var number = 0;
+  String? previous;
+  void finishGroup() {
+    if (template.totals && subtotal.count > 0) {
+      rows.add(subtotal.row(columns, language, group: number));
+    }
+  }
+
+  for (final i in selected) {
+    yield null;
+    final row = raw.rows[i];
+    if (group != null && groups[i] != previous) {
+      finishGroup();
+      subtotal = _Totals();
+      final value = previous = groups[i]!;
+      final name =
+          columns
+              .where((c) => c.field == template.groupBy)
+              .firstOrNull
+              ?.title(language) ??
+          raw.columns[group];
+      rows.add(
+        ReportRow._(
+          kind: ReportRowKind.group,
+          sourceKey: '@group:${++number}',
+          componentIds: const [],
+          cells: [
+            Msg.reportGroupValue(
+              name,
+              value.isEmpty ? Msg.reportGroupEmpty.render(language) : value,
+            ).render(language),
+            ...List.filled(columns.length - 1, ''),
+          ],
+        ),
+      );
+    }
+    if (template.totals) {
+      if (group != null) subtotal.add(row);
+      total.add(row);
+    }
+    rows.add(
+      template.columns == null
+          ? row
+          : ReportRow._(
+            sourceKey: row.sourceKey,
+            componentIds: row.componentIds,
+            cells: [for (final c in indices) row.cells[c]],
+          ),
+    );
+  }
+  finishGroup();
+  if (total.count > 0) rows.add(total.row(columns, language));
+  yield ReportData._(
+    raw._source,
+    spec: raw.spec,
+    sheetId: raw.sheetId,
+    columns: [for (final c in columns) c.title(language)],
+    rows: rows,
+  );
+}

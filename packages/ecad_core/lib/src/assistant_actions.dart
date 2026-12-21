@@ -6,7 +6,11 @@ abstract final class AssistantActions {
   static const maxActions = 20;
   static const maxCommands = 100;
   static const editorOnly = {'undo', 'redo', 'validate'};
-  static const standalone = {...editorOnly, 'refresh_line_view'};
+  static const standalone = {
+    ...editorOnly,
+    'refresh_line_view',
+    'set_report_template',
+  };
 
   static InputField _withMessage(
     InputField field,
@@ -124,7 +128,48 @@ abstract final class AssistantActions {
     },
   }, (_, v) => blockValues(v));
 
+  static final _fieldSchema = {
+    'enum': [for (final field in ReportField.values) field.name],
+  };
+  static final reportTemplateSchema = {
+    'type': 'object',
+    'additionalProperties': false,
+    'properties': {
+      'columns': {
+        'type': 'array',
+        'minItems': 1,
+        'maxItems': 12,
+        'items': {
+          'type': 'object',
+          'required': ['field'],
+          'additionalProperties': false,
+          'properties': {
+            'field': _fieldSchema,
+            'header': {'type': 'string', 'maxLength': 120},
+            'width': {'type': 'integer', 'minimum': 0, 'maximum': 100},
+            'alignment': {
+              'enum': [for (final a in ReportAlignment.values) a.name],
+            },
+          },
+        },
+      },
+      'filter': {'type': 'string', 'maxLength': 200},
+      for (final key in ['filterBy', 'sortBy', 'groupBy']) key: _fieldSchema,
+      for (final key in ['descending', 'pagePerGroup', 'totals'])
+        key: {'type': 'boolean'},
+    },
+  };
+
   static final _operations = Map.fromEntries([
+    _operation(
+      'set_report_template',
+      required: {
+        'template': InputField(
+          reportTemplateSchema,
+          (_, value) => ReportTemplate.fromJson(value),
+        ),
+      },
+    ),
     for (final name in ['insert_device', 'insert_into_wire'])
       _operation(
         name,
@@ -202,7 +247,8 @@ abstract final class AssistantActions {
       ),
     _operation('rename_selected', required: {'designation': _designation}),
     _operation('duplicate_selected', optional: {'count': _count}),
-    for (final name in ['delete_selected', ...standalone]) _operation(name),
+    for (final name in ['delete_selected', ...editorOnly, 'refresh_line_view'])
+      _operation(name),
   ]);
 
   static final schemas = _operations.map(
@@ -217,6 +263,13 @@ abstract final class AssistantActions {
       );
     }
     final actions = raw.map(decode).toList();
+    if (actions.length > 1 &&
+        actions.any((a) => a['op'] == 'set_report_template')) {
+      throw const EcadException(
+        Msg.reportTemplateAlone,
+        code: 'invalid_schema',
+      );
+    }
     if (actions.length > 1 &&
         actions.any((fields) => fields['op'] == 'refresh_line_view')) {
       throw const EcadException(Msg.lineRefreshAlone, code: 'invalid_schema');

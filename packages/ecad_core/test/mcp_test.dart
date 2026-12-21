@@ -686,6 +686,79 @@ void main() {
   );
 
   test(
+    'saved report rows, CLI and template previews share a sheet snapshot',
+    () async {
+      const id = 'sheet_components';
+      final template = ReportTemplate(
+        columns: const [
+          ReportColumn(ReportField.quantity, header: 'Q'),
+          ReportColumn(ReportField.device),
+        ],
+        groupBy: ReportField.unit,
+        totals: true,
+      );
+      final snapshot = project.copyWith(
+        pages: [
+          for (final s in project.pages)
+            s.id == id
+                ? s.copyWith(report: s.report!.copyWith(template: template))
+                : s,
+        ],
+      );
+      final before = jsonEncode(snapshot);
+      await file.writeAsString(before);
+      final client = await start();
+      final list = await client.send('tools/list');
+      client.outputs = McpOutputs(list['tools'] as List);
+      final data = buildReport(snapshot, snapshot.sheetById(id)!);
+      const args = {'sheetId': id};
+      final read = await client.call('list_report_rows', args);
+      expect(read['template'], template.toJson());
+      expect(read['fields'], ['quantity', 'device']);
+      expect(read['availableFields'], contains('unit'));
+      expect(await client.pages('list_report_rows', args), [
+        for (final r in data.rows) r.toJson(),
+      ]);
+      await client.call('list_report_rows', {
+        ...args,
+        'kind': 'wiring',
+      }, 'invalid_schema');
+      await client.call('list_report_rows', {
+        'sheetId': project.pages.first.id,
+      }, 'invalid_report');
+      await client.call('list_report_rows', {}, 'invalid_schema');
+      final response = await client.call('preview_actions', {
+        ...args,
+        'baseRevision': 7,
+        'actions': [
+          {'op': 'set_report_template', 'template': <String, Object>{}},
+        ],
+      });
+      expect(response['newRevision'], 8);
+      expect(response['affected'], [
+        {'type': 'report', 'id': id, 'sheetId': id, 'change': 'updated'},
+      ]);
+      expect(
+        (await client.call('list_report_rows', args))['template'],
+        template.toJson(),
+      );
+      final command = ['report', file.path, '--sheet', id];
+      final json = await cli.run(command);
+      expect(json.exitCode, 0, reason: json.stderr.toString());
+      expect(jsonDecode(json.stdout as String), {
+        'documentId': snapshot.id,
+        'revision': 7,
+        ...data.header,
+        'rows': [for (final row in data.rows) row.toJson()],
+      });
+      final csv = await cli.run([...command, '--csv']);
+      expect(csv.stdout, reportCsv(data.columns, data.rows));
+      await client.close();
+      expect(await file.readAsString(), before);
+    },
+  );
+
+  test(
     'wiring reports page through the same cells as a standalone table',
     () async {
       final snapshot = project.copyWith(
@@ -1237,7 +1310,19 @@ void main() {
         final input = tool['inputSchema'];
         final output = tool['outputSchema']['oneOf'][0];
         final batch = output['properties']['items'];
-        expect(input['required'], _reads[name]!.keys);
+        if (name == 'list_report_rows') {
+          expect(input['required'], isEmpty);
+          expect(input['oneOf'], [
+            {
+              'required': ['kind'],
+            },
+            {
+              'required': ['sheetId'],
+            },
+          ]);
+        } else {
+          expect(input['required'], _reads[name]!.keys);
+        }
         expect(input['properties']['limit']['maximum'], 50);
         expect(batch['maxItems'], 50);
         final item = batch['items'];

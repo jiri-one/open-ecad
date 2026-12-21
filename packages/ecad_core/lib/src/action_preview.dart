@@ -7,6 +7,7 @@ import 'bom.dart';
 import 'engine.dart';
 import 'findings.dart';
 import 'model.dart';
+import 'printed_sheet.dart';
 
 typedef AffectedObject =
     ({String id, String type, String change, String? sheetId});
@@ -96,6 +97,18 @@ class ActionPreview {
     EcadProject next,
     String sheetId,
   ) sync* {
+    final sheet = next.sheetById(sheetId)!;
+    if (sheet.report != null &&
+        !identical(sheet.report, project.sheetById(sheetId)?.report)) {
+      for (final _ in prepareReport(next, sheet)) {
+        yield null;
+      }
+      final printed = PrintedDocument(next).sheet(sheet);
+      for (final _ in printed.prepareReportPages()) {
+        yield null;
+      }
+      if (printed.reportError case final error?) throw error;
+    }
     final before = ProjectFindings(project);
     yield null;
     final after = identical(project, next) ? before : ProjectFindings(next);
@@ -132,6 +145,8 @@ Iterable<AffectedObject> _changes(
   Map<String, _Object> objects(EcadProject project) {
     final sheet = project.sheetById(sheetId)!;
     return {
+      if (sheet.report case final spec?)
+        sheet.id: (type: 'report', value: spec, sheetId: sheet.id),
       for (final a in project.articles)
         a.id: (type: 'article', value: a, sheetId: null),
       for (final d in project.blockDefinitions)

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
 import 'article_relations.dart';
 import 'batched_sort.dart';
 import 'model.dart';
@@ -10,6 +12,7 @@ import 'wiring_reports.dart';
 
 part 'installation_reports.dart';
 part 'purchase.dart';
+part 'report_projection.dart';
 part 'wiring_tables.dart';
 
 class QuantityTotal {
@@ -367,6 +370,12 @@ void reuseReportData(EcadProject before, EcadProject after, Component? edit) {
   if (old == null) return;
   final projection =
       _projections[after] ??= BomProjection._reuse(after, old, edit);
+  if (_projectedTables[before] case final tables? when edit == null) {
+    _projectedTables[after] ??= {
+      for (final entry in tables.entries)
+        entry.key: ReportData._reuse(projection, entry.value, entry.value.rows),
+    };
+  }
   final cached = _reportData[before];
   if (cached == null) return;
   final next = _reportData[after] ??= {};
@@ -394,9 +403,10 @@ void reuseReportData(EcadProject before, EcadProject after, Component? edit) {
           if (parts) cells.last = edit.note;
           if (!sameJson(row.cells, cells)) {
             final changed = [...rows];
-            changed[index] = ReportRow(
+            changed[index] = ReportRow._(
               sourceKey: key,
               componentIds: row.componentIds,
+              amounts: row._amounts,
               cells: cells,
             );
             rows = List.unmodifiable(changed);
@@ -661,19 +671,27 @@ String reportKindTitle(BomReportKind kind, String language) => switch (kind) {
   BomReportKind.purchase => Msg.purchaseReport.render(language),
 };
 
+enum ReportRowKind { item, group, subtotal, total }
+
 class ReportRow {
-  ReportRow({
+  ReportRow._({
     required this.sourceKey,
     required List<String> componentIds,
     required List<String> cells,
-  }) : componentIds = List.unmodifiable(componentIds),
+    this.kind = ReportRowKind.item,
+    List<_Amount> amounts = const [],
+  }) : _amounts = amounts,
+       componentIds = List.unmodifiable(componentIds),
        cells = List.unmodifiable(cells);
+  final ReportRowKind kind;
+  final List<_Amount> _amounts;
   final String sourceKey;
   final List<String> componentIds;
   final List<String> cells;
 
   Map<String, Object> toJson() => {
     'sourceKey': sourceKey,
+    if (kind != ReportRowKind.item) 'rowKind': kind.name,
     'componentIds': componentIds,
     'cells': cells,
   };
@@ -698,14 +716,25 @@ Iterable<String> reportCsvLines(
   }
 }
 
-class ReportData {
+abstract interface class ReportTable {
+  List<String> get columns;
+  List<ReportRow> get rows;
+  Map<String, Object> get header;
+}
+
+class ReportData implements ReportTable {
   ReportData._(
     this._source, {
     required this.sheetId,
     required this.spec,
-    required List<String> columns,
+    List<String>? columns,
     required List<ReportRow> rows,
-  }) : columns = List.unmodifiable(columns),
+  }) : columns = List.unmodifiable(
+         columns ??
+             spec.availableFields.keys.map(
+               (f) => f.labelText.render(_source._project.documentLanguage),
+             ),
+       ),
        rows = List.unmodifiable(rows),
        sourceRevision = _source.sourceRevision;
   ReportData._forSheet(ReportData data, Sheet sheet, this.sourceRevision)
@@ -726,6 +755,20 @@ class ReportData {
   final List<String> columns;
   final List<ReportRow> rows;
   List<Diagnostic> get diagnostics => _source.diagnostics;
+  late final List<ReportColumn> layout = List.unmodifiable(spec.visibleColumns);
+  late final int deviceColumn = layout.indexWhere(
+    (c) => c.field == ReportField.device,
+  );
+
+  Map<String, Object> get header => {
+    'kind': spec.kind.name,
+    'language': _source._project.documentLanguage,
+    'columns': columns,
+    'fields': [for (final c in layout) c.field.name],
+    'availableFields': [for (final f in spec.availableFields.keys) f.name],
+    'sheetId': sheetId,
+    if (spec.template case final t?) 'template': t.toJson(),
+  };
 
   ReportData forRevision(EcadProject project, Sheet sheet) {
     if (!identical(project.drawingKey, _source._project.drawingKey))
@@ -736,7 +779,7 @@ class ReportData {
   }
 }
 
-// Titles and notes affect pagination only.
+// Titles, notes and templates do not change the underlying rows.
 final _reportData = Expando<Map<(BomReportKind, bool, bool), ReportData>>();
 
 ReportData buildReport(
@@ -760,6 +803,37 @@ Iterable<ReportData?> prepareReport(
       Msg.reportSheetMustBelongToThisProject,
       code: 'invalid_report',
     );
+  if (spec.template case final template?) {
+    if (template.error(spec) case final error?) {
+      throw EcadException(error, code: 'invalid_report');
+    }
+    final key = (spec.kind, spec.showPrices, jsonEncode(template.toJson()));
+    final cache = _projectedTables[project] ??= {};
+    if (cache[key] case final cached?) {
+      yield cached.forRevision(project, sheet);
+      return;
+    }
+    for (final raw in _prepareTable(project, sheet, spec, false)) {
+      if (raw == null) {
+        yield null;
+      } else {
+        for (final table in _projectRows(raw, template)) {
+          if (table != null) cache[key] = table;
+          yield table;
+        }
+      }
+    }
+    return;
+  }
+  yield* _prepareTable(project, sheet, spec, forCsv);
+}
+
+Iterable<ReportData?> _prepareTable(
+  EcadProject project,
+  Sheet sheet,
+  BomTableSpec spec,
+  bool forCsv,
+) sync* {
   final wiring = BomReportKind.wiringReports.contains(spec.kind);
   final key = (spec.kind, spec.showPrices, forCsv && !wiring);
   final reports = _reportData[project] ??= {};
@@ -839,9 +913,16 @@ Iterable<ReportData?> prepareReport(
     for (final r in bom.articles) {
       yield null;
       rows.add(
-        ReportRow(
+        ReportRow._(
           sourceKey: r.rowKey,
           componentIds: r.componentIds,
+          amounts: [
+            _Amount.total(ReportField.installed, r.installed, r.unit),
+            _Amount.total(ReportField.spare, r.spare, r.unit),
+            _Amount.total(ReportField.available, r.available, r.unit),
+            _Amount.total(ReportField.included, r.included, r.unit),
+            _Amount.total(ReportField.toPurchase, r.toPurchase, r.unit),
+          ],
           cells: [
             r.article?.manufacturer ?? '',
             r.article?.partNumber ?? '',
@@ -863,9 +944,10 @@ Iterable<ReportData?> prepareReport(
       if (r.component.auxiliaryOnly) continue;
       yield null;
       rows.add(
-        ReportRow(
+        ReportRow._(
           sourceKey: r.component.id,
           componentIds: [r.component.id],
+          amounts: [_Amount.quantity(r.component.quantity)],
           cells: [
             _componentCell(resolver, r.component),
             r.article?.name ?? (forCsv ? '' : Msg.noArticle.render(language)),
@@ -906,31 +988,6 @@ Iterable<ReportData?> prepareReport(
     bom,
     sheetId: sheet.id,
     spec: spec,
-    columns:
-        articleReport
-            ? [
-              Msg.manufacturer.render(language),
-              Msg.partNumber.render(language),
-              Msg.nameSpecification.render(language),
-              Msg.unit.render(language),
-              Msg.installed.render(language),
-              Msg.spare.render(language),
-              Msg.available.render(language),
-              Msg.included.render(language),
-              Msg.toPurchase.render(language),
-            ]
-            : [
-              Msg.designationDescription.render(language),
-              Msg.article.render(language),
-              Msg.quantity.render(language),
-              Msg.unit.render(language),
-              Msg.purpose.render(language),
-              Msg.source.render(language),
-              Msg.includedIn.render(language),
-              Msg.location.render(language),
-              Msg.sheets.render(language),
-              Msg.note.render(language),
-            ],
     rows: rows,
   );
 }

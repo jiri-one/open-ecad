@@ -3,6 +3,25 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const reportTemplate = CoreText._('reportTemplate');
+  static const reportSelectColumn = CoreText._('reportSelectColumn');
+  static CoreText invalidReportColumn(String field) =>
+      CoreText._('invalidReportColumn', {'field': field});
+  static const invalidReportOptions = CoreText._('invalidReportOptions');
+  static CoreText reportTotalRows(int count) =>
+      CoreText._('reportTotalRows', {'count': count});
+  static CoreText reportSubtotalRows(int count) =>
+      CoreText._('reportSubtotalRows', {'count': count});
+  static CoreText reportGroupValue(String column, String value) =>
+      CoreText._('reportGroupValue', {'column': column, 'value': value});
+  static const reportGroupEmpty = CoreText._('reportGroupEmpty');
+  static CoreText reportPartsQuantity(String value) =>
+      CoreText._('reportPartsQuantity', {'value': value});
+  static CoreText reportFilterSummary(String column, String pattern) =>
+      CoreText._('reportFilterSummary', {'column': column, 'pattern': pattern});
+  static CoreText reportProjectSummary(String summary) =>
+      CoreText._('reportProjectSummary', {'summary': summary});
+  static const reportTemplateAlone = CoreText._('reportTemplateAlone');
   static const reportUnassignedSide = CoreText._('reportUnassignedSide');
   static const reportSideUnknown = CoreText._('reportSideUnknown');
   static const reportOtherSource = CoreText._('reportOtherSource');
@@ -1736,6 +1755,20 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'reportTemplate': "Šablona výkazu",
+    'reportSelectColumn': "Vyberte alespoň jeden sloupec výkazu.",
+    'invalidReportColumn':
+        "Sloupec „{field}“ není pro tento výkaz platný nebo se opakuje.",
+    'invalidReportOptions':
+        "Zkontrolujte sloupce pro filtr, řazení a skupiny výkazu.",
+    'reportTotalRows': "Celkem · počet řádků {count}",
+    'reportSubtotalRows': "Mezisoučet · počet řádků {count}",
+    'reportGroupValue': "Skupina · {column} · {value}",
+    'reportGroupEmpty': "Bez hodnoty",
+    'reportPartsQuantity': "Díly sestav · {value}",
+    'reportFilterSummary': "Filtr · {column} · {pattern}",
+    'reportProjectSummary': "Celý projekt · {summary}",
+    'reportTemplateAlone': "Změnu šablony výkazu zadejte samostatně.",
     'reportUnassignedSide': "strana neurčena",
     'reportSideUnknown': "Neurčeno",
     'reportOtherSource': "Jiný zdroj uvádí",
@@ -2429,7 +2462,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad report projekt.ecad.json --sheet ID_listu [--csv]\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -3016,6 +3049,20 @@ const _messages = {
         "Vrtací výkres nemá volné místo pro referenční roh. Ověřte překrytí titulkem.",
   },
   'en': {
+    'reportTemplate': "Report template",
+    'reportSelectColumn': "Select at least one report column.",
+    'invalidReportColumn':
+        "Column “{field}” is invalid for this report or appears twice.",
+    'invalidReportOptions':
+        "Check the filter, sort and group columns for this report.",
+    'reportTotalRows': "Total · row count {count}",
+    'reportSubtotalRows': "Subtotal · row count {count}",
+    'reportGroupValue': "Group · {column} · {value}",
+    'reportGroupEmpty': "No value",
+    'reportPartsQuantity': "Assembly parts · {value}",
+    'reportFilterSummary': "Filter · {column} · {pattern}",
+    'reportProjectSummary': "Entire project · {summary}",
+    'reportTemplateAlone': "Submit the report template change separately.",
     'reportUnassignedSide': "side undetermined",
     'reportSideUnknown': "Undetermined",
     'reportOtherSource': "Another source reports",
@@ -3714,7 +3761,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad report project.ecad.json --sheet sheetId [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",

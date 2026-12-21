@@ -333,6 +333,45 @@ void main() {
       }
     },
   );
+  test('a 300-sheet template reuses the visible rows for CSV', () async {
+    final seed = _book();
+    final sheet = seed.pages.last;
+    final template = ReportTemplate(
+      columns: const [
+        ReportColumn(ReportField.to),
+        ReportColumn(ReportField.from),
+      ],
+      filterBy: ReportField.sheets,
+      filter: '*',
+      sortBy: ReportField.to,
+      groupBy: ReportField.sheets,
+      totals: true,
+    );
+    final project = seed.copyWith(
+      pages: [
+        ...seed.pages.take(300),
+        sheet.copyWith(report: sheet.report!.copyWith(template: template)),
+      ],
+    );
+    final editor = EditorDocument();
+    addTearDown(editor.dispose);
+    final ready = Completer<void>();
+    await _responsive('template', () async {
+      expect(editor.read(project, ready.complete), isNull);
+      await ready.future;
+    });
+    final result = editor.read(project, () => fail('cached'))!;
+    final report = result.reports[sheet.id]!;
+    final rows = report.data.rows;
+    expect(rows.where((r) => r.kind == ReportRowKind.item), hasLength(2400));
+    expect(rows.where((r) => r.kind == ReportRowKind.subtotal), hasLength(300));
+    expect(rows.last.kind, ReportRowKind.total);
+    expect(
+      await prepareCsvData(project, project.pages.last),
+      same(report.data),
+    );
+  });
+
   test(
     'a 300-sheet edit paints its frame before report pagination and ignores superseded work',
     () async {
