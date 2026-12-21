@@ -294,6 +294,8 @@ final class BlockDefinition {
     required this.familyId,
     required this.variantId,
     required this.revisionId,
+    String? sourceFamilyId,
+    String? sourceVariantId,
     String? sourceRevisionId,
     required this.name,
     required this.variant,
@@ -302,7 +304,9 @@ final class BlockDefinition {
     List<BlockParameter> parameters = const [],
     Map<String, TerminalRef>? pins,
     Map<String, String> keys = const {},
-  }) : sourceRevisionId = sourceRevisionId ?? revisionId,
+  }) : sourceFamilyId = sourceFamilyId ?? familyId,
+       sourceVariantId = sourceVariantId ?? variantId,
+       sourceRevisionId = sourceRevisionId ?? revisionId,
        templates = Map.unmodifiable(templates),
        parameters = List.unmodifiable(parameters),
        pins = Map.unmodifiable(pins ?? freeBlockPins(source.sheet)),
@@ -312,10 +316,16 @@ final class BlockDefinition {
           familyId,
           variantId,
           revisionId,
+          this.sourceFamilyId,
+          this.sourceVariantId,
           this.sourceRevisionId,
         ].every(_valid) ||
-        this.sourceRevisionId == familyId ||
-        this.sourceRevisionId == variantId ||
+        {
+              this.sourceFamilyId,
+              this.sourceVariantId,
+              this.sourceRevisionId,
+            }.length !=
+            3 ||
         {familyId, variantId, revisionId}.length != 3 ||
         !_name(name) ||
         !_name(variant) ||
@@ -460,10 +470,11 @@ final class BlockDefinition {
     return (templates: templates, parameters: params.values.toList());
   }
 
-  final String familyId, variantId, revisionId, sourceRevisionId, name, variant;
+  final String familyId, variantId, revisionId, name, variant;
+  final String sourceFamilyId, sourceVariantId, sourceRevisionId;
   (String, String, String) get revisionKey => (
-    familyId,
-    variantId,
+    sourceFamilyId,
+    sourceVariantId,
     sourceRevisionId,
   );
   (String, String) get nameKey => (name.toLowerCase(), variant.toLowerCase());
@@ -564,11 +575,19 @@ final class BlockDefinition {
     String? name,
     String? variant,
     String? revisionId,
+    String? sourceFamilyId,
+    String? sourceVariantId,
     String? sourceRevisionId,
   }) => BlockDefinition(
     familyId: familyId ?? this.familyId,
     variantId: variantId ?? this.variantId,
     revisionId: revisionId ?? newId('revision'),
+    sourceFamilyId:
+        sourceFamilyId ??
+        (revisionId == this.revisionId ? this.sourceFamilyId : null),
+    sourceVariantId:
+        sourceVariantId ??
+        (revisionId == this.revisionId ? this.sourceVariantId : null),
     sourceRevisionId:
         sourceRevisionId ??
         (revisionId == this.revisionId ? this.sourceRevisionId : null),
@@ -585,6 +604,8 @@ final class BlockDefinition {
     'familyId': familyId,
     'variantId': variantId,
     'revisionId': revisionId,
+    if (sourceFamilyId != familyId) 'sourceFamilyId': sourceFamilyId,
+    if (sourceVariantId != variantId) 'sourceVariantId': sourceVariantId,
     if (sourceRevisionId != revisionId) 'sourceRevisionId': sourceRevisionId,
     'name': name,
     'variant': variant,
@@ -604,6 +625,8 @@ final class BlockDefinition {
         'familyId',
         'variantId',
         'revisionId',
+        'sourceFamilyId',
+        'sourceVariantId',
         'sourceRevisionId',
         'name',
         'variant',
@@ -627,6 +650,10 @@ final class BlockDefinition {
       familyId: _id(m, 'familyId'),
       variantId: _id(m, 'variantId'),
       revisionId: _id(m, 'revisionId'),
+      sourceFamilyId:
+          m.containsKey('sourceFamilyId') ? _id(m, 'sourceFamilyId') : null,
+      sourceVariantId:
+          m.containsKey('sourceVariantId') ? _id(m, 'sourceVariantId') : null,
       sourceRevisionId:
           m.containsKey('sourceRevisionId') ? _id(m, 'sourceRevisionId') : null,
       name: jsonString(m, 'name', max: 128),
@@ -656,8 +683,7 @@ final class BlockDefinition {
   }
 
   bool same(BlockDefinition other) =>
-      identical(this, other) ||
-      jsonEncode(toJson()) == jsonEncode(other.toJson());
+      identical(this, other) || sameJson(toJson(), other.toJson());
 
   BlockDefinition get portable => revise(
     revisionId: revisionId,
@@ -685,6 +711,10 @@ final class BlockDefinition {
 final class BlockTransferIndex {
   BlockTransferIndex(EcadProject project)
     : _installed = {for (final d in project.blockDefinitions) d.revisionKey: d},
+      _variants = {
+        for (final d in project.blockDefinitions)
+          (d.sourceFamilyId, d.sourceVariantId): d,
+      },
       _reserved = {
         ...projectIds(project),
         for (final d in project.blockDefinitions) ...[d.familyId, d.variantId],
@@ -693,20 +723,31 @@ final class BlockTransferIndex {
       };
 
   final Map<(String, String, String), BlockDefinition> _installed;
+  final Map<(String, String), BlockDefinition> _variants;
   final Set<String> _reserved;
 
   bool contains(BlockDefinition d) => _installed.containsKey(d.revisionKey);
 
-  BlockDefinition resolve(BlockDefinition d) {
+  BlockDefinition resolve(BlockDefinition d, {BlockDefinition? adopt}) {
     final match = _installed[d.revisionKey];
+    final local =
+        match ?? adopt ?? _variants[(d.sourceFamilyId, d.sourceVariantId)];
+    final family = local?.familyId ?? d.familyId;
+    final variant = local?.variantId ?? d.variantId;
     final localId =
         match?.revisionId ??
         (_reserved.contains(d.revisionId) ? newId('revision') : d.revisionId);
     final imported =
-        localId == d.revisionId
+        localId == d.revisionId &&
+                family == d.familyId &&
+                variant == d.variantId
             ? d
             : d.revise(
+              familyId: family,
+              variantId: variant,
               revisionId: localId,
+              sourceFamilyId: d.sourceFamilyId,
+              sourceVariantId: d.sourceVariantId,
               sourceRevisionId: d.sourceRevisionId,
             );
     if (match != null && !match.portable.same(imported.portable))
@@ -715,7 +756,7 @@ final class BlockTransferIndex {
         code: 'block_name_conflict',
       );
     _reserved.add(localId);
-    return imported;
+    return match ?? imported;
   }
 }
 

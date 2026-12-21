@@ -368,7 +368,9 @@ void main() {
         );
         addTearDown(app.dispose);
         final clip = ProjectEngine(emptyBlockProject());
-        final active = order.first.blocks.single.revisionId;
+        final active = b.revisionId;
+        final firstCount =
+            order.first.blocks.single.revisionId == active ? 1 : 2;
         for (final (i, sheet) in order.indexed) {
           expect(
             app.copySheetFrom(source, sheet.id),
@@ -384,7 +386,7 @@ void main() {
           );
           clip.execute(copy.commandsAt(Vec2(200.0 + i * 300, 300)));
           for (final result in [app.project, clip.project]) {
-            expect(result.blockDefinitions, hasLength(i + 1));
+            expect(result.blockDefinitions, hasLength(i == 0 ? firstCount : 2));
             expect(
               result.pages.last.blocks.last.revisionId,
               sheet.blocks.single.revisionId,
@@ -396,7 +398,8 @@ void main() {
         app.undo();
         clip.undo();
         for (final result in [app.project, clip.project]) {
-          expect(result.blockDefinitions.single.revisionId, active);
+          expect(result.blockDefinitions, hasLength(firstCount));
+          expect(result.latestBlocks[a.variantId]!.revisionId, active);
         }
       }
     },
@@ -515,6 +518,166 @@ void main() {
       );
       expect(reopened.copySheetFrom(inconsistent, 's'), isFalse);
       expect(reopened.project.sameContent(fresh), isTrue);
+    },
+  );
+
+  test(
+    'adoption retains the full source identity and compares JSON structurally',
+    () {
+      final d = blockLibrary().blockDefinitions.single;
+      final local = d.revise(name: 'Čerpadlo');
+      final source = d.revise(
+        name: 'čerpadlo',
+        variant: 'a',
+        familyId: 'foreign',
+        variantId: 'other',
+      );
+      final target = emptyBlockProject().copyWith(
+        blockDefinitions: [local],
+        articles: [
+          Article(
+            id: source.revisionId,
+            name: 'Taken',
+            unit: QuantityUnit.piece,
+          ),
+        ],
+      );
+      final imported = BlockDefinition.decode(source.encode());
+      final conflict = target.blockConflictFor(imported);
+      expect(conflict, local);
+      final adopted = BlockTransferIndex(
+        target,
+      ).resolve(imported, adopt: conflict);
+      expect(adopted.revisionKey, source.revisionKey);
+      expect(adopted.revisionId, isNot(source.revisionId));
+      expect(
+        (adopted.familyId, adopted.variantId),
+        (local.familyId, local.variantId),
+      );
+      final engine = ProjectEngine(target)
+        ..execute([DefineBlock(adopted, basedOn: local.revisionId)]);
+      final project = EcadProject.fromJson(
+        jsonDecode(jsonEncode(engine.project)),
+      );
+      final index = BlockTransferIndex(project);
+      final package = jsonDecode(source.encode());
+      final def = package['definition'];
+      final pins = def['pins'] as Map;
+      expect(pins.length, greaterThan(1));
+      def['pins'] = Map.fromEntries(pins.entries.toList().reversed);
+      final reordered = BlockDefinition.decode(jsonEncode(package));
+      expect(reordered.same(imported), isTrue);
+      final second = index.resolve(reordered);
+      expect(index.contains(second), isTrue);
+      expect(second, same(project.blockDefinitions.last));
+      expect(project.blockDefinitions, hasLength(2));
+      final distinct = second.revise(
+        name: 'Copy',
+        familyId: 'new-family',
+        variantId: 'new-variant',
+      );
+      expect(distinct.revisionKey, (
+        distinct.familyId,
+        distinct.variantId,
+        distinct.revisionId,
+      ));
+      expect(index.contains(distinct), isFalse);
+      def['parameters'] = (def['parameters'] as List).reversed.toList();
+      expect(
+        () => index.resolve(BlockDefinition.decode(jsonEncode(package))),
+        throwsA(
+          isA<EcadException>().having(
+            (e) => e.code,
+            'code',
+            'block_name_conflict',
+          ),
+        ),
+      );
+      final next = index.resolve(source.revise(name: 'New'));
+      expect(
+        (next.familyId, next.variantId),
+        (local.familyId, local.variantId),
+      );
+      engine.undo();
+      expect(engine.project.sameContent(target), isTrue);
+      engine.redo();
+      expect(engine.project.sameContent(project), isTrue);
+    },
+  );
+
+  test(
+    'only pinned history travels with the active name in either sheet order',
+    () {
+      final engine = ProjectEngine(_placed());
+      final pinned = engine.project.blockDefinitions.single;
+      final latest = pinned.revise(name: 'New');
+      final other = pinned.revise(familyId: 'other', variantId: 'another');
+      engine.execute([
+        DefineBlock(latest, basedOn: pinned.revisionId),
+        DefineBlock(other),
+        AddSheet(Sheet(id: 't', number: '2', name: 'Other')),
+      ]);
+      engine.execute([
+        InsertBlock(
+          't',
+          other.revisionId,
+          const SymbolTransform(origin: Vec2(200, 200)),
+        ),
+      ]);
+      final source = engine.project;
+      for (final order in [source.pages, source.pages.reversed]) {
+        final app = EditorController(
+          initialProject: emptyBlockProject(),
+          autosaveEnabled: false,
+        );
+        addTearDown(app.dispose);
+        final clip = ProjectEngine(emptyBlockProject());
+        for (final (i, page) in [...order, ...order].indexed) {
+          expect(
+            app.copySheetFrom(source, page.id),
+            isTrue,
+            reason: app.status,
+          );
+          final prepared = _fragment(source, page).prepare(
+            project: clip.project,
+            target: clip.project.pages.single,
+            sessionId: 'other',
+            instanceId: 'app',
+            generation: 0,
+          );
+          clip.execute(prepared.commandsAt(Vec2(100.0 + 300 * i, 300)));
+          for (final current in [app.project, clip.project]) {
+            expect(
+              current.pages.last.blocks.last.revisionId,
+              page.blocks.single.revisionId,
+            );
+            if (i > 0) {
+              expect(current.blockDefinitions, hasLength(3));
+              expect(
+                current.latestBlocks[pinned.variantId]!.revisionId,
+                latest.revisionId,
+              );
+              expect(current.latestBlocks[other.variantId]!.name, pinned.name);
+            }
+            requireValidProject(current);
+          }
+        }
+        final beforeUndo = app.project;
+        app.undo();
+        app.redo();
+        expect(app.project.sameContent(beforeUndo), isTrue);
+      }
+      final local = pinned.revise(name: 'Local');
+      final localApp = EditorController(
+        initialProject: emptyBlockProject().copyWith(blockDefinitions: [local]),
+        autosaveEnabled: false,
+      );
+      addTearDown(localApp.dispose);
+      expect(localApp.copySheetFrom(source, 's'), isTrue);
+      expect(localApp.project.blockDefinitions.map((d) => d.revisionId), [
+        pinned.revisionId,
+        local.revisionId,
+      ]);
     },
   );
 

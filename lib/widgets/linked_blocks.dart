@@ -669,14 +669,7 @@ class _BlocksState extends State<_Blocks> {
               familyId: newId('family'),
               variantId: newId('variant'),
             )
-            : local == null ||
-                (local.variantId == incoming.variantId &&
-                    local.familyId == incoming.familyId)
-            ? incoming
-            : incoming.revise(
-              familyId: local.familyId,
-              variantId: local.variantId,
-            );
+            : BlockTransferIndex(project).resolve(incoming, adopt: local);
     check(
       [DefineBlock(d, basedOn: copy ? null : local?.revisionId)],
       () => l10n.blockDefinitionSaved,

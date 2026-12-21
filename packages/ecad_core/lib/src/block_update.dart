@@ -2,12 +2,10 @@
 part of 'linked_blocks.dart';
 
 typedef _Json = Map<String, Object?>;
-bool _same(Object? a, Object? b) =>
-    identical(a, b) || jsonEncode(a) == jsonEncode(b);
 
 Object? _merge(String id, Object? base, Object? local, Object? next) {
-  if (_same(base, local)) return next;
-  if (_same(base, next) || _same(local, next)) return local;
+  if (sameJson(base, local)) return next;
+  if (sameJson(base, next) || sameJson(local, next)) return local;
   if (base is List &&
       local is List &&
       next is List &&
@@ -66,11 +64,11 @@ List<T> _mergeMembers<T>(
       target == null ? null : normalize(target),
     );
     if (merged != null)
-      result.add(_same(merged, encode(item)) ? item : decode(merged));
+      result.add(sameJson(merged, encode(item)) ? item : decode(merged));
   }
   for (final e in original.entries) {
     final n = incoming.remove(e.key);
-    if (n != null && !_same(encode(e.value), encode(n)))
+    if (n != null && !sameJson(encode(e.value), encode(n)))
       throw blockConflict(e.key);
   }
   result.addAll(incoming.values);
@@ -266,8 +264,8 @@ List<EcadCommand> _refresh(
   final oldLinks = before.preview.electricalLinks;
   final newLinks = after.preview.electricalLinks;
   final localLinks = project.electricalLinks.selected(localComponents);
-  final linksChanged = !_same(oldLinks, newLinks);
-  if (linksChanged && !_same(localLinks, oldLinks))
+  final linksChanged = !sameJson(oldLinks.toJson(), newLinks.toJson());
+  if (linksChanged && !sameJson(localLinks.toJson(), oldLinks.toJson()))
     throw blockConflict(instance.id);
   for (final id in oldOwned.difference(kept)) {
     if (project.electricalLinks.bridges.any(

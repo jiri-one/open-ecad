@@ -27,29 +27,31 @@ final class _BlockTransfer {
   final _ids = <String, String>{};
   String revision(String id) => _ids[id] ?? id;
 
-  _BlockTransfer(EcadProject project, List<BlockDefinition> incoming) {
+  _BlockTransfer(EcadProject project, EcadProject source, Sheet sheet) {
+    final incoming = source.blockDefinitions;
     if (incoming.isEmpty) return;
+    final pinned = {for (final b in sheet.blocks) b.revisionId};
     final active = project.latestBlocks;
     final index = BlockTransferIndex(project);
     final additions = <BlockDefinition>[];
     for (final d in incoming) {
       final imported = index.resolve(d);
-      final current = active[d.variantId];
-      if (current != null && current.familyId != d.familyId)
+      final current = active[imported.variantId];
+      if (current != null && current.familyId != imported.familyId)
         throw EcadException(
           Msg.blockNameConflict(d.name),
           code: 'block_name_conflict',
         );
+      if (current != null && !pinned.contains(d.revisionId)) continue;
       _ids[d.revisionId] = imported.revisionId;
       definitions.add(imported);
       if (!index.contains(imported)) additions.add(imported);
     }
-    // Only the active revision reserves a name, even when a sheet carries its history too.
-    final latest = {
-      for (final d in additions)
-        if (!active.containsKey(d.variantId)) d.variantId: d,
-    };
-    for (final d in latest.values) {
+    // A pinned revision can have the name of a different active variant.
+    final latest = {for (final d in source.latestBlocks.values) d.revisionKey};
+    for (final d in additions) {
+      if (active.containsKey(d.variantId) || !latest.contains(d.revisionKey))
+        continue;
       if (project.blockConflictFor(d) != null)
         throw EcadException(
           Msg.blockNameConflict(d.name),
@@ -59,7 +61,7 @@ final class _BlockTransfer {
       active[d.variantId] = d;
     }
     for (final d in additions) {
-      final current = active[d.variantId]!;
+      final current = active[d.variantId] ?? (throw invalidBlock);
       if (current != d)
         commands.add(
           DefineBlock(d, basedOn: current.revisionId, historical: true),
@@ -115,11 +117,26 @@ class SchematicSelection {
     ];
   }
 
+  static Set<String> selectedRevisions(
+    EcadProject project,
+    List<BlockInstance> blocks,
+  ) {
+    if (blocks.isEmpty) return const {};
+    final revisions = blocks.map((b) => b.revisionId).toSet();
+    final active = project.latestBlocks;
+    for (final d in project.blockDefinitions) {
+      if (revisions.contains(d.revisionId)) {
+        revisions.add(active[d.variantId]!.revisionId);
+      }
+    }
+    return revisions;
+  }
+
   static List<BlockDefinition> selectedBlocks(
     EcadProject project,
     List<BlockInstance> blocks,
   ) {
-    final revisions = blocks.map((b) => b.revisionId).toSet();
+    final revisions = selectedRevisions(project, blocks);
     return [
       for (final d in project.blockDefinitions)
         if (revisions.contains(d.revisionId)) d.portable,
@@ -567,7 +584,7 @@ class SchematicSelection {
 
   SchematicCopy prepareMove(EcadProject project, Sheet target) {
     _requireTarget(target);
-    final transfer = _BlockTransfer(project, data.blockDefinitions);
+    final transfer = _BlockTransfer(project, data, sheet);
     final moved = target.copyWith(
       blocks: [
         for (final b in sheet.blocks)
@@ -615,7 +632,7 @@ class SchematicSelection {
             when imported.add(s.key) && project.symbolConflict(s) == null)
           InstallSymbol(s, conflict: LibraryConflict.keep),
     ];
-    final transfer = _BlockTransfer(project, data.blockDefinitions);
+    final transfer = _BlockTransfer(project, data, sheet);
     commands.addAll(transfer.commands);
     final articles = <Article>[];
     final articleIds = mappedArticles ?? <String, String>{};

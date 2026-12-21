@@ -146,7 +146,7 @@ final class CustomSymbol {
 
   bool same(CustomSymbol? other) =>
       identical(this, other) ||
-      other != null && jsonEncode(toJson()) == jsonEncode(other.toJson());
+      other != null && sameJson(toJson(), other.toJson());
 
   Map<String, Object?> toJson() => {
     'key': key,

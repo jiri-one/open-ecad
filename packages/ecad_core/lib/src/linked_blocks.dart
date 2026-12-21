@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'dart:convert';
-
 import 'article_relations.dart';
 import 'autoconnect.dart';
 import 'block_transform.dart';

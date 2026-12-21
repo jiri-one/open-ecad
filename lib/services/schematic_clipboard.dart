@@ -323,7 +323,7 @@ class SchematicFragment extends SchematicSelection {
     if (sheet.protectedGraphics.isNotEmpty ||
         !exact(
           data.blockDefinitions.map((d) => d.revisionId),
-          sheet.blocks.map((b) => b.revisionId),
+          SchematicSelection.selectedRevisions(data, sheet.blocks),
         ) ||
         data.blockDefinitions.any((d) => !d.same(d.portable)) ||
         data.customSymbols.any(

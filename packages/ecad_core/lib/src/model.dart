@@ -855,7 +855,7 @@ class Sheet {
   bool sameDrawingAndMetadata(Sheet other, {bool allowBlockMotion = false}) =>
       graphics.length == other.graphics.length &&
       activeLayerId == other.activeLayerId &&
-      _sameJson(_metadata(), other._metadata()) &&
+      sameJson(_metadata(), other._metadata()) &&
       _sameItems(drawingLayers, other.drawingLayers, (l) => l.toJson()) &&
       _sameItems(
         blocks,
@@ -1088,21 +1088,21 @@ bool _sameItems<T>(List<T> a, List<T> b, Object Function(T) fields) {
   if (identical(a, b)) return true;
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
-    if (!identical(a[i], b[i]) && !_sameJson(fields(a[i]), fields(b[i])))
+    if (!identical(a[i], b[i]) && !sameJson(fields(a[i]), fields(b[i])))
       return false;
   }
   return true;
 }
 
-bool _sameJson(Object? a, Object? b) {
+bool sameJson(Object? a, Object? b) {
   if (a == b) return true;
   if (a is Map && b is Map) {
     return a.length == b.length &&
-        a.keys.every((key) => b.containsKey(key) && _sameJson(a[key], b[key]));
+        a.keys.every((key) => b.containsKey(key) && sameJson(a[key], b[key]));
   }
   if (a is List && b is List && a.length == b.length) {
     for (var i = 0; i < a.length; i++) {
-      if (!_sameJson(a[i], b[i])) return false;
+      if (!sameJson(a[i], b[i])) return false;
     }
     return true;
   }
@@ -1374,7 +1374,7 @@ class EcadProject {
           !pages[i]._sameContent(other.pages[i]))
         return false;
     }
-    return _sameJson(_metadata(), other._metadata()) &&
+    return sameJson(_metadata(), other._metadata()) &&
         pageSeparator == other.pageSeparator &&
         _sameItems(sections, other.sections, (s) => s.toJson()) &&
         _sameItems(sheetProfiles, other.sheetProfiles, (p) => p.toJson()) &&
