@@ -114,6 +114,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
   Future<void> _prepare(EcadProject project, Sheet sheet) async {
     _preparedSheet = sheet;
     _preparing = true;
+    final batched = needsMountingBatches(project);
     final timer = Stopwatch()..start();
     var paused = false;
     Iterable<void> work() sync* {
@@ -126,7 +127,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
     }
 
     for (final _ in work()) {
-      if (timer.elapsedMilliseconds < 6) continue;
+      if (!batched || timer.elapsedMilliseconds < 6) continue;
       paused = true;
       await Future<void>.delayed(Duration.zero);
       if (!mounted ||
