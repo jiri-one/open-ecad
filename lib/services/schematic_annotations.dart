@@ -270,7 +270,7 @@ class SchematicLayout {
         preview != null || identical(resolver.sheets[sheet.id], sheet)
             ? schematicContent(resolver.project, preview?.sheet ?? sheet)
             : Rect.largest;
-    final measure = _CaptionMetrics();
+    final measure = _CaptionMetrics.forProject(resolver.project);
     void placeCaption(Device d) {
       final body = bodies[d.id]!.single;
       final labels = ports[d.id] ?? const <PortAnnotation>[];
@@ -584,21 +584,38 @@ SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
 }
 
 class _CaptionMetrics {
+  _CaptionMetrics._();
+
+  // Local moves retain the component list across revisions.
+  static final _cache = Expando<_CaptionMetrics>();
+  factory _CaptionMetrics.forProject(EcadProject project) {
+    final key = project.components;
+    final cached = _cache[key];
+    if (cached != null && cached._fonts == ExportFonts.loaded) return cached;
+    return _cache[key] = _CaptionMetrics._();
+  }
+
+  final _fonts = ExportFonts.loaded;
   final _sizes = <(String, double, bool), ({Size size, double ascent})>{};
 
   ({Size size, double ascent}) metrics(
     String text,
     double size, {
     bool bold = false,
-  }) => _sizes.putIfAbsent((text, size, bold), () {
-    final painter = reportTextPainter(text, size, bold: bold);
-    final result = (
-      size: painter.size,
-      ascent: painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
-    );
-    painter.dispose();
-    return result;
-  });
+  }) {
+    if (_sizes.length >= 1024) _sizes.clear();
+    return _sizes.putIfAbsent((text, size, bold), () {
+      final painter = reportTextPainter(text, size, bold: bold);
+      final result = (
+        size: painter.size,
+        ascent: painter.computeDistanceToActualBaseline(
+          TextBaseline.alphabetic,
+        ),
+      );
+      painter.dispose();
+      return result;
+    });
+  }
 
   SchematicTextLine line(
     String text,
