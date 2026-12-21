@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/painting.dart';
 
 import 'export_fonts.dart';
@@ -119,14 +120,21 @@ List<ReportNavigationLink> layoutReportNavigationLinks(
   ];
 }
 
-final _reportPages = <String, List<ReportPage>>{};
+final _reportPages =
+    <String, ({List<ReportRow> rows, List<ReportPage> pages})>{};
 ExportFonts? _reportFonts;
 
 ReportLayout layoutReport(
   EcadProject project,
   Sheet sheet, {
   ReportData? data,
-}) {
+}) => prepareReportLayout(project, sheet, data: data).last!;
+
+Iterable<ReportLayout?> prepareReportLayout(
+  EcadProject project,
+  Sheet sheet, {
+  ReportData? data,
+}) sync* {
   data ??= buildReport(project, sheet);
   final content =
       layoutFrameGeometry(
@@ -155,21 +163,37 @@ ReportLayout layoutReport(
     data.spec.note,
     summary,
     data.columns,
-    for (final row in data.rows) [row.sourceKey, row.cells],
   ]);
-  final cached = _reportPages.remove(key);
-  final pages =
-      cached ??
-      _ReportBuilder(
-        sheet,
-        data,
-        content,
-        summary,
-        project.documentLanguage,
-      ).build().pages;
-  _reportPages[key] = pages;
+  final cached = _reportPages[key];
+  var same = cached != null && cached.rows.length == data.rows.length;
+  if (same) {
+    for (final (i, row) in data.rows.indexed) {
+      final old = cached.rows[i];
+      if (row.sourceKey != old.sourceKey || !listEquals(row.cells, old.cells)) {
+        same = false;
+        break;
+      }
+      if (i % 128 == 0) yield null;
+    }
+  }
+  final List<ReportPage> pages;
+  if (same) {
+    pages = cached!.pages;
+  } else {
+    final builder = _ReportBuilder(
+      sheet,
+      data,
+      content,
+      summary,
+      project.documentLanguage,
+    );
+    yield* builder.paginate().map((_) => null);
+    pages = builder.result;
+  }
+  _reportPages.remove(key);
+  _reportPages[key] = (rows: data.rows, pages: pages);
   if (_reportPages.length > 32) _reportPages.remove(_reportPages.keys.first);
-  return ReportLayout(data, pages);
+  yield ReportLayout(data, pages);
 }
 
 String reportKindTitle(BomReportKind kind, String language) {
@@ -292,11 +316,24 @@ class _Metrics {
 
   List<String> wrap(String text, double available, double size, bool bold) {
     final lines = <String>[];
+    for (final _ in wrapInto(lines, text, available, size, bold)) {}
+    return lines;
+  }
+
+  Iterable<void> wrapInto(
+    List<String> lines,
+    String text,
+    double available,
+    double size,
+    bool bold,
+  ) sync* {
+    var words = 0;
     for (final paragraph in text.split('\n')) {
       var line = '';
       for (var word in paragraph
           .split(RegExp(r'\s+'))
           .where((s) => s.isNotEmpty)) {
+        if (++words % 32 == 0) yield null;
         final next = line.isEmpty ? word : '$line $word';
         if (width(next, size, bold) <= available) {
           line = next;
@@ -327,7 +364,6 @@ class _Metrics {
       }
       lines.add(line);
     }
-    return lines;
   }
 }
 
@@ -451,7 +487,9 @@ class _ReportBuilder {
     y += padding * 2;
   }
 
-  ReportLayout build() {
+  final result = <ReportPage>[];
+
+  Iterable<void> paginate() sync* {
     final weights = switch (data.spec.kind) {
       BomReportKind.articles => [12, 15, 30, 7, 8, 8, 10, 9, 9],
       BomReportKind.components => [19, 17, 8, 7, 9, 11, 11, 10, 9, 19],
@@ -500,15 +538,24 @@ class _ReportBuilder {
     if (data.rows.isEmpty) paragraph(translations(language).noItems);
     for (var index = 0; index < data.rows.length; index++) {
       final row = data.rows[index];
-      final lines = [
-        for (var c = 0; c < columns.length; c++)
-          metrics.wrap(row.cells[c], columns[c] - cellInset * 2, size, false),
-      ];
+      final lines = <List<String>>[];
+      for (var c = 0; c < columns.length; c++) {
+        final cell = <String>[];
+        yield* metrics.wrapInto(
+          cell,
+          row.cells[c],
+          columns[c] - cellInset * 2,
+          size,
+          false,
+        );
+        lines.add(cell);
+      }
       final count = lines.map((l) => l.length).reduce(math.max);
       final height = count * lineHeight + padding * 2;
       if (height <= bottom - bodyTop && y + height > bottom) newPage();
       var start = 0;
       while (start < count) {
+        yield null;
         final markerHeight = start > 0 ? 4.0 : 0.0;
         var capacity =
             ((bottom - y - padding * 2 - markerHeight) / lineHeight).floor();
@@ -563,8 +610,8 @@ class _ReportBuilder {
         }
       }
     }
-    final result = <ReportPage>[];
     for (var i = 0; i < pages.length; i++) {
+      yield null;
       final p = pages[i];
       final number =
           i == 0
@@ -582,6 +629,5 @@ class _ReportBuilder {
         ),
       );
     }
-    return ReportLayout(data, result);
   }
 }

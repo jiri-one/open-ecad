@@ -629,6 +629,19 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   final FocusNode _focus = FocusNode(debugLabel: l10n.schematicCanvas);
   final DrawingImageCache _images = DrawingImageCache();
   late _Scene _scene;
+  final _document = EditorDocument();
+
+  void _updateFrame() {
+    final project = widget.project;
+    if (project == null) {
+      _document.dispose();
+      return;
+    }
+    _scene.documentPage = _document.page(project, widget.sheet, () {
+      if (mounted) setState(_updateFrame);
+    });
+  }
+
   _Scene? _pasteScene;
   Size _viewport = Size.zero;
   Offset _pan = Offset.zero;
@@ -864,6 +877,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scene = _Scene(widget.sheet, widget.project);
+    _updateFrame();
     _images.addListener(_imagesChanged);
     _updatePasteScene();
     widget.controller._canvas = this;
@@ -921,6 +935,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         !identical(oldWidget.project, widget.project)) {
       _cancelGesture();
       _scene = _Scene(widget.sheet, widget.project, drawings: _scene.drawings);
+      _updateFrame();
       _images.update(widget.sheet.graphics);
       if (oldWidget.sheet.width != widget.sheet.width ||
           oldWidget.sheet.height != widget.sheet.height ||
@@ -971,6 +986,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _cancelGesture();
     if (widget.controller._canvas == this) widget.controller._canvas = null;
     _focus.dispose();
+    _document.dispose();
     _scene.dispose();
     _pasteScene?.dispose();
     _images.dispose();
@@ -3552,25 +3568,23 @@ class _Scene {
           : symbolsOnly
           ? SchematicLayout.symbols(resolver!, sheet)
           : SchematicLayout(resolver!, sheet);
-  late final DocumentPage? documentPage =
-      project == null ? null : layoutDocument(project!).firstPageFor(sheet.id);
-  late final PreparedFrameLayout frame =
-      documentPage?.frame ??
-      prepareFrameLayout(
-        bindFrame(
-          layoutFrameGeometry(
-            sheet.paperSizeMm,
-            resolveSheetFrame(_standaloneProject, sheet),
-          ),
-          _standaloneProject,
-          sheet,
-          FramePageContext(
-            number: fullPageDesignation(sheet),
-            documentIndex: 1,
-            documentCount: 1,
-          ),
-        ),
-      );
+  DocumentPage? documentPage;
+  PreparedFrameLayout get frame => documentPage?.frame ?? _standaloneFrame;
+  late final _standaloneFrame = prepareFrameLayout(
+    bindFrame(
+      layoutFrameGeometry(
+        sheet.paperSizeMm,
+        resolveSheetFrame(_standaloneProject, sheet),
+      ),
+      _standaloneProject,
+      sheet,
+      FramePageContext(
+        number: fullPageDesignation(sheet),
+        documentIndex: 1,
+        documentCount: 1,
+      ),
+    ),
+  );
   late final EcadProject _standaloneProject = EcadProject(
     id: 'canvas',
     name: '',

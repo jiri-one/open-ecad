@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show compute, kIsWeb;
 import 'package:flutter/painting.dart';
 
 import '../editor/drawing_graphics.dart';
@@ -115,6 +116,7 @@ Iterable<DocumentLayout?> prepareExportLayout(
 Iterable<DocumentLayout?> _layoutDocument(
   EcadProject project, {
   EcadProject? reportSource,
+  Map<String, ReportData>? data,
 }) sync* {
   final cached = reportSource == null ? _cache[project] : null;
   if (cached != null && identical(cached.fonts, ExportFonts.loaded)) {
@@ -131,18 +133,23 @@ Iterable<DocumentLayout?> _layoutDocument(
     );
     if (sheet.report != null) {
       try {
-        final report = layoutReport(
+        late ReportLayout report;
+        final supplied =
+            reportSource == null ||
+                    reportSource.documentLanguage != project.documentLanguage
+                ? (data?[sheet.id])
+                : buildReport(reportSource, reportSource.sheetById(sheet.id)!);
+        for (final result in prepareReportLayout(
           project,
           sheet,
-          data:
-              reportSource == null ||
-                      reportSource.documentLanguage != project.documentLanguage
-                  ? null
-                  : buildReport(
-                    reportSource,
-                    reportSource.sheetById(sheet.id)!,
-                  ),
-        );
+          data: supplied,
+        )) {
+          if (result == null) {
+            yield null;
+          } else {
+            report = result;
+          }
+        }
         reports[sheet.id] = report;
         drafts.addAll(
           report.pages.map((p) => (sheet: sheet, report: p, error: null)),
@@ -162,39 +169,15 @@ Iterable<DocumentLayout?> _layoutDocument(
     final sheet = draft.sheet, report = draft.report;
     final geometry = geometries[sheet.id]!;
     pages.add(
-      DocumentPage._(
-        sheet: sheet,
+      _documentPage(
+        project,
+        sheet,
+        geometry,
         index: index,
+        count: drafts.length,
         report: report,
-        prepareFrame: () {
-          try {
-            return (
-              frame: prepareFrameLayout(
-                bindFrame(
-                  geometry,
-                  project,
-                  sheet,
-                  FramePageContext(
-                    number: report?.number ?? fullPageDesignation(sheet),
-                    documentIndex: index + 1,
-                    documentCount: drafts.length,
-                    sheetPageIndex: (report?.index ?? 0) + 1,
-                    sheetPageCount: reports[sheet.id]?.pages.length ?? 1,
-                  ),
-                ),
-              ),
-              error: draft.error,
-            );
-          } on EcadException catch (failure) {
-            return (
-              frame: prepareFrameLayout(
-                FrameLayout(geometry: geometry, texts: const []),
-              ),
-              error:
-                  () => l10n.couldNotPrepareFrameTextShortenField(failure.code),
-            );
-          }
-        },
+        sheetCount: reports[sheet.id]?.pages.length ?? 1,
+        error: draft.error,
         inspect:
             () => checks.putIfAbsent(
               sheet.id,
@@ -209,6 +192,168 @@ Iterable<DocumentLayout?> _layoutDocument(
     _cache[project] = (fonts: ExportFonts.loaded, layout: result);
   }
   yield result;
+}
+
+DocumentPage _documentPage(
+  EcadProject project,
+  Sheet sheet,
+  FrameGeometry geometry, {
+  required int index,
+  required int count,
+  required List<ReadabilityIssue> Function() inspect,
+  int sheetCount = 1,
+  ReportPage? report,
+  LocalizedText? error,
+  bool pending = false,
+}) => DocumentPage._(
+  sheet: sheet,
+  index: index,
+  report: report,
+  prepareFrame: () {
+    try {
+      return (
+        frame: prepareFrameLayout(
+          bindFrame(
+            geometry,
+            project,
+            sheet,
+            FramePageContext(
+              number: report?.number ?? fullPageDesignation(sheet),
+              documentIndex: index + 1,
+              documentCount: count,
+              sheetPageIndex: (report?.index ?? 0) + 1,
+              sheetPageCount: sheetCount,
+              paginationPending: pending,
+            ),
+          ),
+        ),
+        error: error,
+      );
+    } on EcadException catch (failure) {
+      return (
+        frame: prepareFrameLayout(
+          FrameLayout(geometry: geometry, texts: const []),
+        ),
+        error: () => l10n.couldNotPrepareFrameTextShortenField(failure.code),
+      );
+    }
+  },
+  inspect: inspect,
+);
+
+Map<String, ReportData> _reportData(EcadProject project) => {
+  for (final sheet in project.pages)
+    if (sheet.report != null) sheet.id: buildReport(project, sheet),
+};
+
+final _batchReports = Expando<bool>();
+
+bool _needsBatches(EcadProject project) {
+  if (!project.pages.any((s) => s.report != null)) return false;
+  var size = project.components.length + project.pages.length;
+  for (final sheet in project.pages) {
+    size +=
+        sheet.devices.length +
+        sheet.wires.length +
+        sheet.corners.length +
+        sheet.continuations.length;
+    if (size >= 128) return true;
+  }
+  return false;
+}
+
+class EditorDocument {
+  EcadProject? _project;
+  int _generation = 0;
+  DocumentPage? _provisional;
+  Future<void>? _pending;
+  Object? _failure;
+
+  void dispose() {
+    _generation++;
+    _project = null;
+    _provisional = null;
+  }
+
+  DocumentLayout? read(EcadProject project, VoidCallback onReady) {
+    final changed = !identical(project, _project);
+    if (changed) {
+      _generation++;
+      _project = project;
+      _provisional = null;
+      _failure = null;
+    }
+    final cached = _cache[project];
+    if (cached != null && identical(cached.fonts, ExportFonts.loaded)) {
+      return cached.layout;
+    }
+    if (!(_batchReports[project] ??= _needsBatches(project))) {
+      return layoutDocument(project);
+    }
+    if (_failure case final failure?) throw failure;
+    if (changed || _pending == null) {
+      _pending = _prepare(project, onReady, _pending);
+    }
+    return null;
+  }
+
+  DocumentPage page(EcadProject project, Sheet sheet, VoidCallback onReady) {
+    final ready = read(project, onReady);
+    if (ready != null) return ready.firstPageFor(sheet.id);
+    final old = _provisional;
+    if (old != null && identical(old.sheet, sheet)) return old;
+    final geometry = layoutFrameGeometry(
+      sheet.paperSizeMm,
+      resolveSheetFrame(project, sheet),
+    );
+    return _provisional = _documentPage(
+      project,
+      sheet,
+      geometry,
+      index: project.pages.indexWhere((s) => s.id == sheet.id),
+      count: project.pages.length,
+      pending: true,
+      inspect:
+          () => checkReadability(ProjectResolver(project), sheet, geometry),
+    );
+  }
+
+  Future<void> _prepare(
+    EcadProject project,
+    VoidCallback onReady,
+    Future<void>? previous,
+  ) async {
+    final generation = _generation;
+    await previous;
+    if (generation != _generation) return;
+    try {
+      final tables = kIsWeb ? null : await compute(_reportData, project);
+      if (generation != _generation) return;
+      Iterable<void> prepare() sync* {
+        if (kIsWeb) {
+          yield* validateProjectStructure(project);
+          yield* WirePropertyIndex(project).prepare();
+          yield* PotentialIndex(project).prepareConflicts();
+        }
+        yield* _layoutDocument(project, data: tables);
+      }
+
+      final clock = Stopwatch()..start();
+      for (final _ in prepare()) {
+        if (clock.elapsedMicroseconds < 3000) continue;
+        await Future<void>.delayed(Duration.zero);
+        if (generation != _generation) return;
+        clock.reset();
+      }
+    } catch (failure) {
+      if (generation != _generation) return;
+      _failure = failure;
+    }
+    if (generation != _generation) return;
+    _pending = null;
+    _provisional = null;
+    onReady();
+  }
 }
 
 void _checkMountingBounds(

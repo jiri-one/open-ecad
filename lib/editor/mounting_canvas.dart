@@ -40,6 +40,7 @@ class MountingCanvas extends StatefulWidget {
 }
 
 class _MountingCanvasState extends State<MountingCanvas> {
+  final _document = EditorDocument();
   MountingPlacement? moving;
   Vec2? start, preview;
   final _activePointers = <int>{};
@@ -177,6 +178,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
 
   @override
   void dispose() {
+    _document.dispose();
     _pressedNavigation?.guard.dispose();
     HardwareKeyboard.instance.removeHandler(_modifiersChanged);
     FocusManager.instance.removeListener(_dismissHover);
@@ -412,7 +414,9 @@ class _MountingCanvasState extends State<MountingCanvas> {
       _clearHover();
     }
     final sheet = app.sheet;
-    final documentPage = layoutDocument(app.project).firstPageFor(sheet.id);
+    final documentPage = _document.page(app.project, sheet, () {
+      if (mounted) setState(() {});
+    });
     final messages = [
       ...documentPage.diagnostics,
       if (layout != null)
@@ -680,9 +684,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
                                         preview,
                                         images,
                                         _hoveredLink,
-                                        layoutDocument(
-                                          app.project,
-                                        ).firstPageFor(sheet.id).frame,
+                                        documentPage.frame,
                                       ),
                                     ),
                                   ),

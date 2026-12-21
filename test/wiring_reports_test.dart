@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -11,6 +13,7 @@ import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/widgets/sheet_settings.dart';
 
@@ -66,9 +69,137 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
+class _ReportFile extends ProjectPersistence {
+  final saved = <String>[];
+  @override
+  Future<String?> saveBytes(
+    Uint8List bytes, {
+    required String fileName,
+    required String mimeType,
+    required String extension,
+  }) async {
+    expect(extension, 'csv');
+    expect(mimeType, 'text/csv');
+    saved.add(utf8.decode(bytes));
+    return fileName;
+  }
+}
+
 void main() {
+  test(
+    'CSV action saves the current report only and leaves the document intact',
+    () async {
+      final files = _ReportFile();
+      final p = _project('cs');
+      final app = EditorController(
+        initialProject: p,
+        persistence: files,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      expect(app.canExportReport, isFalse);
+      await app.exportReportCsv();
+      expect(files.saved, isEmpty);
+      for (final s in p.pages.where((s) => s.report != null)) {
+        app.setSheet(s.id);
+        expect(app.canExportReport, isTrue);
+        await app.exportReportCsv();
+        expect(files.saved.last, app.exporter.csv(p, sheetId: s.id));
+      }
+      expect(files.saved, hasLength(6));
+      expect(app.project, same(p));
+    },
+  );
+
   TestWidgetsFlutterBinding.ensureInitialized();
   if (!kIsWeb) setUpAll(ExportFonts.load);
+
+  test(
+    'a 300-sheet edit paints its frame before report pagination and ignores superseded work',
+    () async {
+      final p = EcadProject(
+        id: 'book',
+        name: 'Large',
+        continuationLinks: [
+          for (var i = 0; i < 16; i++)
+            ContinuationLink(id: 'l$i', label: 'L$i'),
+        ],
+        pages: [
+          for (var i = 0; i < 300; i++)
+            Sheet(
+              id: 'diagram$i',
+              number: 'S$i',
+              name: 'Diagram',
+              continuations: [
+                for (var j = 0; j < 16; j++)
+                  ContinuationMarker(
+                    id: 'm${i}_$j',
+                    linkId: 'l$j',
+                    position: Vec2(
+                      100 + (j % 2) * 350.0,
+                      100 + (j ~/ 2) * 60.0,
+                    ),
+                  ),
+              ],
+              wires: [
+                for (var j = 0; j < 16; j += 2)
+                  Wire(
+                    id: 'w${i}_$j',
+                    from: ContinuationRef(markerId: 'm${i}_$j'),
+                    to: ContinuationRef(markerId: 'm${i}_${j + 1}'),
+                  ),
+              ],
+            ),
+          Sheet(
+            id: 'wiring',
+            number: 'R',
+            name: 'Wiring',
+            type: SheetType.billOfMaterials,
+            report: const BomTableSpec(kind: BomReportKind.wiring),
+          ),
+        ],
+      );
+      final editor = EditorDocument();
+      addTearDown(editor.dispose);
+      final sheet = p.pages.first;
+      var expired = false;
+      final first = editor.page(p, sheet, () {
+        expired = true;
+      });
+      expect(first.frame.source.texts.map((t) => t.text).join(), contains('…'));
+      final changed = sheet.copyWith(
+        wires: [
+          sheet.wires.first.copyWith(crossSectionMm2: 2.5),
+          ...sheet.wires.skip(1),
+        ],
+      );
+      final next = p.copyWith(
+        revision: 1,
+        pages: [changed, ...p.pages.skip(1)],
+      );
+      final ready = Completer<void>();
+      final live = editor.page(next, changed, ready.complete);
+      expect(live.frame.source.texts.map((t) => t.text).join(), contains('…'));
+      await Future<void>.delayed(Duration.zero);
+      expect(ready.isCompleted, isFalse);
+      await ready.future;
+      expect(expired, isFalse);
+      final result = editor.read(next, () => fail('already prepared'))!;
+      final report = result.reports['wiring']!;
+      expect(report.data.rows, hasLength(2400));
+      expect(
+        report.data.rows.first.cells[4],
+        Languages.decimal('2.5', next.documentLanguage),
+      );
+      final finalPage = editor.page(next, changed, () => fail('cached'));
+      expect(finalPage, same(result.firstPageFor('diagram0')));
+      expect(
+        finalPage.frame.source.texts.map((t) => t.text).join(),
+        contains('1 / ${result.pages.length}'),
+      );
+      expect(report.pages.length, greaterThan(1));
+    },
+  );
 
   for (final language in ['cs', 'en']) {
     test(
@@ -105,7 +236,14 @@ void main() {
           expect(csv.split('\r\n'), hasLength(table.rows.length + 2));
           if (kind == BomReportKind.mountingMaterials) {
             expect(csv, contains('Lead, ""Lab""'));
-            expect(csv, contains('"2.75"'));
+            expect(
+              csv,
+              contains(
+                language == 'cs'
+                    ? '"Osazeno","2,75","m"'
+                    : '"Installed","2.75","m"',
+              ),
+            );
           }
           if (kind == BomReportKind.labels) {
             expect(csv, contains("\"'-K1\""));
@@ -113,7 +251,14 @@ void main() {
           }
           if (kind == BomReportKind.terminals) {
             expect(svg, contains('>-X1:7</text>'));
-            expect(csv, contains('1 → free\n2 → free'));
+            expect(
+              csv,
+              contains(
+                language == 'cs'
+                    ? '1 → Volné\n2 → Volné'
+                    : '1 → Free\n2 → Free',
+              ),
+            );
           }
         }
         if (!kIsWeb) expect(await exporter.pdf(p), isNotEmpty);

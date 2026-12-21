@@ -31,6 +31,7 @@ class ReportView extends StatefulWidget {
 }
 
 class _ReportViewState extends State<ReportView> {
+  final _document = EditorDocument();
   EcadProject? snapshot;
   String? sheetId;
   late ReportLayout layout;
@@ -151,6 +152,7 @@ class _ReportViewState extends State<ReportView> {
 
   @override
   void dispose() {
+    _document.dispose();
     _pressedLink?.guard.dispose();
     HardwareKeyboard.instance.removeHandler(_modifiersChanged);
     FocusManager.instance.removeListener(_dismissHover);
@@ -220,9 +222,14 @@ class _ReportViewState extends State<ReportView> {
       _clearHover();
       _pressedLink?.guard.dispose();
       _pressedLink = null;
+      final document = _document.read(app.project, () {
+        if (mounted) setState(() {});
+      });
+      if (document == null) {
+        return const Center(child: CircularProgressIndicator());
+      }
       snapshot = app.project;
       sheetId = app.sheet.id;
-      final document = layoutDocument(app.project);
       documentPages =
           document.pages.where((p) => p.sheet.id == app.sheet.id).toList();
       if (documentPages.first.layoutError == null) {

@@ -23,7 +23,8 @@ Formát v6 odděluje artikl (`Article`), fyzickou komponentu nebo materiál
 funkcí a výskytů; kusovník se počítá z komponent, nikoli ze značek. Materiál může
 mít kusové množství, přesnou metráž nebo neurčené množství. JSON ukládá desetinné
 množství jako řetězec s tečkou; české formuláře a množstevní buňky reportů používají
-čárku. V CSV se překládají pouze hlavičky. Čísla se zapisují s desetinnou
+čárku. CSV šesti výkazů zapojení přebírá lokalizované buňky. Ostatní CSV mají
+přeložené hlavičky a čísla se zapisují s desetinnou
 tečkou bez oddělovačů tisíců. Jednotky, použití a zdroj používají identifikátory
 z JSON. Neurčené množství má prázdnou buňku, částečný součet příponu ` + ?`. Text začínající znakem vzorce nebo tabulátorem či koncem řádku dostane
 v CSV úvodní apostrof, aby jej tabulkový program nevyhodnotil jako vzorec.
@@ -607,7 +608,8 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   Změna projektu zneplatní celý náhled, protože po řezu může ID úseku
   zůstat u jiných konců. Návrh trvá jen po dobu dialogu nebo čtecího dotazu.
   `preview_wire_numbering` filtruje podle kteréhokoli listu z `sheetIds`
-  a stránkuje až hotovou řadu.
+  a stránkuje až hotovou řadu. Poloha, rámová adresa a `firstWireId` se
+  vztahují k témuž listu `sheetId`. Konce mají vlastní `fromSheetId` a `toSheetId`.
   Začátek i krok jsou v rozmezí 1 až 1 000 000, minimální počet číslic 1 až 12.
   Předpona má nejvýše 32 znaků, pevné a rezervované hodnoty 1 až 64 znaků
   bez mezer, čárek a řídicích znaků. Každý seznam má nejvýše 1 000 položek.
@@ -615,7 +617,14 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   používá `buildReport` u listu, příkaz `report` a stránkovaný dotaz
   `list_report_rows`. Obě čtecí rozhraní fungují i bez listu. Ukládá se
   jen nastavení výkazu. Řádek nese klíč zdroje, ID komponent a buňky
-  podle pořadí sloupců. V CSV mají stavové hodnoty stálé kódy.
+  podle pořadí sloupců. Volba `--csv` v CLI zachovává jazyk dokumentace.
+  Nadlimitní řádek MCP pokračuje se stejným `offset` a hodnotou
+  `nextPartOffset` předanou jako `partOffset`. ID se připojí za sebe,
+  každá buňka se složí ze svých textových částí.
+- U velkých projektů vykreslí `EditorDocument` rám ihned. Pořadí a počet
+  fyzických stran se doplní až po stránkování. Na desktopu počítá řádky
+  pracovní izolát. Stránkování předává řízení mezi dávkami a přebírá se
+  pouze výsledek pro aktuální snímek.
 - `list_articles` aplikuje filtry `query`, `manufacturer`, `partNumber`, `unit`,
   `incomplete`, `duplicate` a `assigned` před stránkováním. Výstup obsahuje
   počet příloh bez názvů a obsahu, případnou velikost balení v kusech nebo mm

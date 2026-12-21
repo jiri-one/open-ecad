@@ -80,8 +80,9 @@ Nový projekt převezme jazyk rozhraní. Pro změnu v jednom projektu klikněte 
 složku vedle jeho názvu a zvolte **Rámečky a údaje projektu… → Jazyk
 dokumentace**. Změní se výchozí názvy projektu a listů, popisky razítka,
 křížové odkazy, názvy typů listů, hlavičky výkazů a formát čísel a dat ve
-výkresech i v exportech PDF a SVG. V CSV se překládají pouze hlavičky.
-Čísla mají vždy desetinnou tečku a neobsahují oddělovače tisíců. Změnu můžete
+výkresech i v exportech PDF a SVG. Šest výkazů zapojení používá jazyk dokumentace
+i v CSV. Ostatní CSV mají přeložené hlavičky, stálé kódy a čísla s desetinnou
+tečkou bez oddělovačů tisíců. Změnu můžete
 vrátit zpět. Označení přístrojů, čísla listů a ručně zadané názvy a texty
 zůstanou beze změny.
 
@@ -454,7 +455,9 @@ Ve vlastnostech listu kusovníku zvolte **Zapojení**, **Svorky**,
 **Připojovací místa**, **Potenciály**, **Štítky** nebo **Montážní materiál**.
 Výkaz zapojení používá stejné trasy a pořadí jako náhled čísel vodičů.
 Výkaz svorek uvádí každé patro v pořadí svorkovnice a za nimi piny konektorů.
-Štítky poskytují texty pro tisk. Při objednávání vycházejte ze zadaných
+Připojovací místa zahrnují i vývody instalovaných přístrojů bez značky a spojují
+výskyty téhož kontaktu. Potenciály zahrnují i kontakty propojené můstky a páry
+konektorů. Štítky poskytují texty pro tisk. Při objednávání vycházejte ze zadaných
 množství. Řádky materiálu a rozpis dílů osazených sestav se mohou překrývat.
 
 Stejné řádky získáte bez vytvoření listu z příkazové řádky nebo přes
@@ -462,6 +465,7 @@ vestavěného asistenta.
 
 ```sh
 dart run ecad_core:open_ecad report projekt.ecad.json wiring
+dart run ecad_core:open_ecad report projekt.ecad.json wiring --csv > zapojeni.csv
 ```
 
 ```text
@@ -470,7 +474,10 @@ dart run ecad_core:open_ecad report projekt.ecad.json wiring
 
 Obě rozhraní podporují `wiring`, `terminals`, `connectionPoints`, `potentials`,
 `labels` a `mountingMaterials`. Každý řádek obsahuje klíč zdroje, ID komponent
-a buňky v pořadí sloupců. Jazyk výkazu určuje projekt.
+a buňky v pořadí sloupců. Jazyk výkazu určuje projekt. U dlouhého řádku
+zachovejte `offset` a předejte `nextPartOffset` jako `partOffset`. Připojte další
+ID a spojte text v každém sloupci. Až odpověď vynechá `nextPartOffset`,
+pokračujte pomocí `nextOffset`.
 
 ## Katalog projektu
 
@@ -884,8 +891,9 @@ tloušťku čar v milimetrech na papíře. Oba formáty zachovávají rozměry p
 české texty a měřítko výstavby. Vynechají skryté vrstvy a vrstvy s vypnutým
 tiskem.
 
-Třída `ProjectExportService` v Dartu umí také exportovat libovolný výkaz
-do CSV. V nabídce aplikace zatím export CSV chybí.
+Otevřete list výkazu a zvolte **Soubor → Exportovat aktuální výkaz do CSV…**.
+Stejnou akci najdete v paletě příkazů. CSV uzavírá každou buňku do uvozovek
+a chrání text, který by tabulkový program mohl vyhodnotit jako vzorec.
 
 Pro [import PDF](docs/pdf-import.md) nainstalujte volitelný místní převodník
 v Pythonu a v desktopové aplikaci zvolte **Soubor → Importovat PDF jako grafiku…**.
