@@ -579,15 +579,17 @@ zepředu i při pohledu zezadu. Kóta měří dva zadané body plochy. Čísla
 otvorů (H), kót (M) a přípojnic (B) najdete v legendě a v dialogu
 **Mechanika a bilance**. U hustého vrtacího výkresu vyhledejte čísla
 v kružnicích ve zvětšeném detailu a v legendě. Detail je bez měřítka.
-K vrtání použijte uvedené souřadnice. Kontrola projektu upozorní na
-chybějící popisky a prvky oříznuté okrajem papíru.
+K vrtání použijte uvedené souřadnice. Když se celá kóta nebo středový
+křížek nevejde do výřezu, přesahuje papír nebo splývá s jinou kresbou,
+výstup vynechá celý prvek. Kontrola projektu uvede list, číslo prvku a důvod.
 
 Chcete-li zkopírovat mechanické prvky plochy, zrušte výběr a stiskněte
 Ctrl+C. Otevřete list cílové montážní plochy a stiskněte Ctrl+V.
 Kopie zachová fyzické souřadnice i vazby na zkopírované díly.
 U součástí dodaných se skříní nebo deskou se vazba přenese na skříň
-nebo desku v cíli. Při změně dodávající sestavy zkontrolujte před
-vložením její složení a počty volných kusů.
+nebo desku v cíli. Platí to i pro konce kabelů. Chybí-li odpovídající díl
+nebo je vazba nejednoznačná, vložení se zastaví. Při změně dodávající
+sestavy zkontrolujte před vložením její složení a počty volných kusů.
 
 Každý pás i jeho vodič zadejte zvlášť. Rozměry a odstupy určete podle údajů
 výrobce. Označení vodiče nevytváří elektrický spoj. U artiklu vyplňte

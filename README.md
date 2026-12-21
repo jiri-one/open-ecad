@@ -585,15 +585,19 @@ the two specified points on the surface. Match compact references for
 openings (H), dimensions (M) and busbars (B) to the legend or the rows in
 **Mechanics and totals**. On a dense drilling sheet, match the circled
 numbers in the enlarged detail to the legend. Use the listed coordinates
-for drilling. The detail is not to scale. The project check identifies
-missing labels and items cut off by the paper edge.
+for drilling. The detail is not to scale. If a dimension or centre mark
+would overlap other drawing elements or extend beyond the crop or paper,
+the export omits the entire mark. The project check lists the sheet,
+item number and reason.
 
 To copy the mechanical contents, clear the selection and press Ctrl+C.
 Open the destination mounting surface and press Ctrl+V. The copy keeps
 the original coordinates, including the links to the copied owners.
 A part supplied with the enclosure or plate uses the existing supplier
-on the destination surface. When changing suppliers, check the assembly
-contents and available quantities before pasting.
+on the destination surface. Cable ends on the enclosure or plate also
+use the corresponding part on the destination surface. A missing or
+ambiguous match stops the paste. When changing suppliers, check the
+assembly contents and available quantities before pasting.
 
 Record each bar and its conductor separately. Use the manufacturer's dimensions
 and clearances. A conductor label creates no electrical connection. Enter
