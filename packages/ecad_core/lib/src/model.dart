@@ -1154,6 +1154,7 @@ class EcadProject {
     this.pageSeparator = '.',
     List<Article> articles = const [],
     List<Component> components = const [],
+    this.designationProfile = const DesignationProfile.defaults(),
     this.continuationFormat = defaultContinuationFormat,
     List<ContinuationLink> continuationLinks = const [],
     this.electricalLinks = const ElectricalLinks.empty(),
@@ -1233,6 +1234,7 @@ class EcadProject {
        sheetTemplates = source.sheetTemplates,
        articles = source.articles,
        components = source.components,
+       designationProfile = source.designationProfile,
        continuationFormat = source.continuationFormat,
        continuationLinks = source.continuationLinks,
        electricalLinks = source.electricalLinks,
@@ -1298,6 +1300,7 @@ class EcadProject {
   final List<Article> articles;
   final List<Component> components;
   final String continuationFormat;
+  final DesignationProfile designationProfile;
   final List<ContinuationLink> continuationLinks;
   final ElectricalLinks electricalLinks;
   final List<TerminalStrip> terminalStrips;
@@ -1334,6 +1337,7 @@ class EcadProject {
     String? pageSeparator,
     List<Article>? articles,
     List<Component>? components,
+    DesignationProfile? designationProfile,
     String? continuationFormat,
     List<ContinuationLink>? continuationLinks,
     ElectricalLinks? electricalLinks,
@@ -1356,6 +1360,7 @@ class EcadProject {
     pageSeparator: pageSeparator ?? this.pageSeparator,
     articles: articles ?? this.articles,
     components: components ?? this.components,
+    designationProfile: designationProfile ?? this.designationProfile,
     continuationFormat: continuationFormat ?? this.continuationFormat,
     continuationLinks: continuationLinks ?? this.continuationLinks,
     electricalLinks: electricalLinks ?? this.electricalLinks,
@@ -1405,6 +1410,7 @@ class EcadProject {
     'name': name,
     if (automaticName) 'automaticName': true,
     'description': description,
+    'designationProfile': designationProfile.toJson(),
     if (continuationFormat != defaultContinuationFormat)
       'continuationFormat': continuationFormat,
     'documentLanguage': documentLanguage,
@@ -1466,6 +1472,7 @@ class EcadProject {
         'pageSeparator',
         'articles',
         'components',
+        'designationProfile',
         'continuationFormat',
         'continuationLinks',
         'electricalLinks',
@@ -1718,6 +1725,10 @@ class EcadProject {
       pageSeparator: jsonString(map, 'pageSeparator', max: 1, fallback: '.'),
       articles: rawArticles.map(Article.fromJson).toList(),
       components: rawComponents.map(Component.fromJson).toList(),
+      designationProfile:
+          map.containsKey('designationProfile')
+              ? DesignationProfile.fromJson(map['designationProfile'])
+              : const DesignationProfile.defaults(),
       continuationFormat: jsonString(
         map,
         'continuationFormat',

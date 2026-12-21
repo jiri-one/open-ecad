@@ -283,13 +283,21 @@ void main() {
           continue;
         }
         expect(items('list_components', '-X1:1'), ['global']);
+        expect(items('list_components', '-x001:1'), ['global']);
+        expect(items('list_components', '-X01:01'), isEmpty);
+        expect(items('get_net', '${context.prefix}-x01:1:1'), [
+          'local',
+          'local',
+        ]);
         if (root == 'placed') {
           expect(items('get_net', '-X1:1:1'), ['global', 'global']);
           expect(items('get_net', ' -x1:1:1 '), ['global', 'global']);
           expect(items('get_net', 'X1:1:1'), ['global', 'global']);
+          expect(items('get_net', 'x01:1:1'), ['global', 'global']);
         } else {
           expect(() => items('get_net', '-X1:1:1'), _fails('invalid_port'));
           expect(() => items('get_net', 'X1:1:1'), _fails('invalid_port'));
+          expect(() => items('get_net', 'x001:1:1'), _fails('invalid_port'));
         }
         expect(
           () => items('get_net', '-X1:1:1', sheet: 'localSheet'),

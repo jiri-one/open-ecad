@@ -199,6 +199,59 @@ void main() {
   );
 
   test(
+    'typed strip aliases reuse the existing strip in the active structure',
+    () {
+      final local = StructureContext(locationPath: ['A']);
+      final project = EcadProject(
+        id: 'project',
+        name: 'Synthetic',
+        terminalStrips: [
+          TerminalStrip(
+            id: 'root',
+            reference: ComponentReference(localDesignation: 'X1'),
+          ),
+          TerminalStrip(
+            id: 'local',
+            reference: ComponentReference(
+              context: local,
+              localDesignation: 'X1',
+            ),
+          ),
+        ],
+        pages: [
+          Sheet(id: 'sheet', name: 'Sheet', number: '1', structure: local),
+        ],
+      );
+      for (final text in ['x01:2', '-X001:2', 'X1:2']) {
+        final proposal =
+            text == 'x01:2'
+                ? AssistantService().propose(
+                  'Přidej svorku $text',
+                  project: project,
+                  sheetId: 'sheet',
+                )
+                : AssistantService().fromActions(
+                  [
+                    {
+                      'op': 'insert_device',
+                      'kind': 'terminal',
+                      'designation': text,
+                    },
+                  ],
+                  project: project,
+                  sheetId: 'sheet',
+                );
+        expect(proposal.canApply, isTrue, reason: proposal.message);
+        final result = proposal.preview(project);
+        expect(result.terminalStrips, hasLength(2));
+        final component = result.components.single;
+        expect(component.terminal!.stripId, 'local');
+        expect(ProjectResolver(result).fullDesignation(component), '+A-X1:2');
+      }
+    },
+  );
+
+  test(
     'assistant automatic terminal insertion skips a legacy printed collision',
     () {
       final context = StructureContext(functionPath: ['TEST']);

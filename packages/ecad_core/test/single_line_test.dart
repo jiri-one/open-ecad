@@ -296,7 +296,13 @@ void main() {
       final custom = q.copyWith(
         electrical: ElectricalModel(
           terminals: model.terminals,
-          functions: [model.functions.single.copyWith(name: 'Feeder')],
+          functions: [
+            ComponentFunction(
+              id: model.functions.single.id,
+              name: 'Feeder',
+              terminalIds: model.functions.single.terminalIds,
+            ),
+          ],
         ),
       );
       final both = p.copyWith(components: [custom, ...p.components.skip(1)]);

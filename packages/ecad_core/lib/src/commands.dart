@@ -157,9 +157,24 @@ sealed class EcadCommand {
       case 'addComponent':
         fields({'component'});
         return AddComponent(Component.fromJson(map['component']));
+      case 'setDesignationProfile':
+        fields({'profile'});
+        return SetDesignationProfile(
+          DesignationProfile.fromJson(map['profile']),
+        );
       case 'renumberDevices':
-        fields({'projectId', 'baseRevision', 'assignments', 'start', 'step'});
+        fields({
+          'projectId',
+          'baseRevision',
+          'assignments',
+          'start',
+          'step',
+          'convertProfile',
+          'aboveMaximum',
+        });
         return RenumberDevices(
+          convertProfile: jsonBool(map, 'convertProfile', fallback: false),
+          aboveMaximum: jsonBool(map, 'aboveMaximum', fallback: false),
           projectId: jsonString(map, 'projectId', max: 128),
           baseRevision: jsonInteger(map, 'baseRevision'),
           assignments: jsonList(
@@ -184,6 +199,30 @@ sealed class EcadCommand {
       case 'updateComponent':
         fields({'component'});
         return UpdateComponent(Component.fromJson(map['component']));
+      case 'removeWholeComponent':
+        fields({'projectId', 'baseRevision', 'componentId'});
+        return RemoveWholeComponent(
+          jsonString(map, 'projectId', max: 128),
+          jsonInteger(map, 'baseRevision'),
+          jsonString(map, 'componentId', max: 128),
+        );
+      case 'transferFunction':
+        fields({
+          'projectId',
+          'baseRevision',
+          'componentId',
+          'functionId',
+          'targetId',
+          'terminals',
+        });
+        return TransferFunction(
+          jsonString(map, 'projectId', max: 128),
+          jsonInteger(map, 'baseRevision'),
+          jsonString(map, 'componentId', max: 128),
+          functionId: jsonString(map, 'functionId', max: 128),
+          targetId: jsonString(map, 'targetId', max: 128),
+          terminals: jsonStringMap(map['terminals'], 256),
+        );
       case 'deleteComponent':
         fields({'componentId'});
         return DeleteComponent(jsonString(map, 'componentId', max: 128));
@@ -1435,11 +1474,23 @@ final class ArrangeTerminals extends EcadCommand {
 typedef DeviceNumberAssignment =
     ({String componentId, String before, String localDesignation});
 
+final class SetDesignationProfile extends EcadCommand {
+  const SetDesignationProfile(this.profile);
+  final DesignationProfile profile;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setDesignationProfile',
+    'profile': profile.toJson(),
+  };
+}
+
 final class RenumberDevices extends EcadCommand {
   RenumberDevices({
     required this.projectId,
     required this.baseRevision,
     required Iterable<DeviceNumberAssignment> assignments,
+    this.convertProfile = false,
+    this.aboveMaximum = false,
     required this.start,
     required this.step,
   }) : assignments = List.unmodifiable(assignments);
@@ -1447,12 +1498,15 @@ final class RenumberDevices extends EcadCommand {
   final String projectId;
   final int baseRevision, start, step;
   final List<DeviceNumberAssignment> assignments;
+  final bool convertProfile, aboveMaximum;
   Iterable<String> get componentIds =>
       assignments.map((row) => row.componentId);
 
   @override
   Map<String, Object?> toJson() => {
     'type': 'renumberDevices',
+    'convertProfile': convertProfile,
+    'aboveMaximum': aboveMaximum,
     'projectId': projectId,
     'baseRevision': baseRevision,
     'assignments': [
@@ -1475,6 +1529,53 @@ class UpdateComponent extends EcadCommand {
   Map<String, Object?> toJson() => {
     'type': 'updateComponent',
     'component': component.toJson(),
+  };
+}
+
+sealed class ComponentOperation extends EcadCommand {
+  const ComponentOperation(this.projectId, this.baseRevision, this.componentId);
+  final String projectId, componentId;
+  final int baseRevision;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'projectId': projectId,
+    'baseRevision': baseRevision,
+    'componentId': componentId,
+  };
+}
+
+final class RemoveWholeComponent extends ComponentOperation {
+  const RemoveWholeComponent(
+    super.projectId,
+    super.baseRevision,
+    super.componentId,
+  );
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    'type': 'removeWholeComponent',
+  };
+}
+
+final class TransferFunction extends ComponentOperation {
+  TransferFunction(
+    super.projectId,
+    super.baseRevision,
+    super.componentId, {
+    required this.functionId,
+    required this.targetId,
+    required Map<String, String> terminals,
+  }) : terminals = Map.unmodifiable(terminals);
+  final String functionId, targetId;
+  final Map<String, String> terminals;
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    'type': 'transferFunction',
+    'functionId': functionId,
+    'targetId': targetId,
+    'terminals': terminals,
   };
 }
 

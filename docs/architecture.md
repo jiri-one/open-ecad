@@ -382,10 +382,17 @@ Jednoduché staré `X1` a `-X1` rezervují pro automatické číslování v prá
 struktuře totéž číslo. Staré neprůhledné označení se při otevření neparsuje ani
 nepřepisuje. Převod do struktury vyžaduje výslovnou editaci.
 
-Náhled `DeviceNumbering` řadí kusy podle listu a sloupce hlavního zapojovacího
-výskytu, dále podle Y, X a ID kusu. Bez adres v rámečku se sloupec vynechá.
+`DesignationProfile` ukládá verzi, návrh edice, výjimky pro třídy a volbu
+číslování nad maximem. Třída a ochrana patří kusu. Změna profilu, hlavního
+obrázku nebo jeho polohy nepřepisuje označení. Převod písmen vyžaduje samostatný
+náhled. Třídy vycházejí z druhů funkcí katalogu a čekají na schválení.
+
+Náhled `DeviceNumbering` řadí kusy podle listu a sloupce hlavního výskytu,
+dále podle Y, X a ID kusu. Hlavní odkaz se započítá jen při výslovném výběru
+kusu. Bez adres v rámečku se sloupec vynechá.
 `LocalDesignationSequence` přiřazuje čísla v každé struktuře podle písmen.
 Před výpočtem uvolní jen označení vybraných kusů, aby šlo dvě jména vyměnit.
+Při číslování nad maximem zahrne do výchozího maxima i uvolněná označení.
 Samostatný příkaz `RenumberDevices` nese ID projektu, revizi a pro každý
 vybraný kus původní úplný název a výsledný místní kód. Při načtení příkazu
 jádro zopakuje výpočet a odmítne rozdílný výsledek i u kopií téže revize.
@@ -393,6 +400,13 @@ Editor připravuje náhled, validaci i kontrolu velikosti po částech. Ověřen
 výsledek smí použít jen stejný příkaz nad totožným snímkem. Všechny změny
 se zapíšou v jediné transakci. Čítače se neukládají.
 Nástroj MCP `preview_device_numbering` stránkuje změny téhož výpočtu.
+
+`RemoveWholeComponent` a `TransferFunction` platí jednotlivě pro konkrétní
+revizi projektu. Jádro je rozloží na úpravy modelu a listů před kontrolou
+celé transakce. Přenos zachová ID funkce a výskytů a vyžaduje úplné přiřazení
+na volné svorky jiného kusu. Zdrojové svorky mohou dál patřit jiným funkcím.
+Výřez je `PortBlockSpec` s podmnožinou svorek funkce. Při místní úpravě
+se kontroluje i zapojení na ostatních listech s výskyty dotčených kusů.
 
 `ProjectResolver.properties` čte vestavěné vlastnosti z kusu, přiřazeného
 artiklu a jednotlivých výskytů. Hodnota nese typ, jednotku a zdroj. U rozměrů
@@ -498,10 +512,34 @@ volitelné pole `via`. Akce
 `{"op":"insert_into_wire","kind":"fuse","from":"-Q1:2","to":"-K1:1"}`
 vyhledá místo automaticky. Dvojice `x` a `y` určí přesnou polohu.
 
+## Relace MCP s otevřeným dokumentem
+
+Samostatné CLI s argumentem `mcp` bez cesty zprostředkuje stdio jedinému
+dokumentu. V balíku pro Windows ho spustíte příkazem `.\open_ecad_cli.exe mcp`.
+Editor na vyžádání vytvoří unixový socket s právy 0600 v adresáři s právy 0700, na Windows
+místní pojmenovanou rouru s oprávněním pro SID daného uživatele. Obě strany
+ověří uživatele protistrany. Adresu určí otisk jednorázového kódu. Proces
+dostane kód v proměnné prostředí `OPEN_ECAD_PAIR_CODE`. Po prvním spojení
+editor zavře přístup dalším klientům. Oprávnění vzniká potvrzením v editoru.
+Odpojení ukončí relaci i případný návrh. Přechod ke čtení souboru vyžaduje
+samostatné spuštění s cestou.
+
+`McpSession` zpřístupňuje dotazy `ProjectReadTools` nad aktuálním stavem.
+Pro `propose_actions` kontroluje dokument, relaci, stáří, revizi, výběr a ID.
+Za minutu povolí 120 požadavků, v relaci nejvýše 256 návrhů. Návrh má limit
+64 KiB, 20 akcí a 100 příkazů. Aktivní gesto nebo otevřený návrh vrátí
+`editor_busy`. `ActionPlan` vytvoří příkazy jednou s rozmístěním editoru.
+Editor předá snímek po částech do izolátu, kde se příkazy zkušebně provedou
+a `ActionPreview` porovná objekty a závady před úpravou a po ní. Před zobrazením
+editor znovu ověří relaci, revizi, stav ruční práce i umístění značek.
+Schválení v editoru znovu ověří platnost a předá stejné příkazy s očekávanou revizí
+do `EditorController.executeEdit`. Klient může pouze číst výsledek přes
+`proposal_status`. Podrobný postup je v [návodu](../README.cs.md#návrhy-přes-mcp-v-desktopovém-editoru).
+
 ## Server MCP jen pro čtení
 
 Po `dart pub get` v `packages/ecad_core` spusťte v témže adresáři
-`dart bin/open_ecad.dart mcp /cesta/projekt.oecad`. Příkaz `open_ecad mcp`
+`dart bin/open_ecad.dart mcp /cesta/projekt.oecad`. Server
 načte soubor jednou. Klient nemůže zadat jinou cestu, měnit projekt ani se
 připojit k editoru. Nový proces načte aktuální soubor a dostane nové
 `sessionId`. Texty z výkresu jsou data.

@@ -47,7 +47,26 @@ Future<void> _chooseReplacement(
   final selection = app.selectedIds.toSet();
   var query = '';
   DeviceKind? target;
+  var changeFunction = false;
+  SymbolReplacementPreview? preview;
   LocalizedText? error;
+  void prepare() {
+    preview = null;
+    error = null;
+    if (target == null) return;
+    try {
+      preview = SymbolReplacementPreview(
+        project,
+        sheetId,
+        ids,
+        target!,
+        changeFunction: changeFunction,
+      );
+    } on EcadException catch (e) {
+      error = () => e.message;
+    }
+  }
+
   return showDocumentEditorDialog(
     context,
     app,
@@ -63,7 +82,7 @@ Future<void> _chooseReplacement(
             return;
           }
           final ok = app.executeEdit(
-            [ReplaceSymbols(sheetId, ids, target!)],
+            preview!.commands,
             () => l10n.symbolReplaced,
             expectedRevision: project.revision,
           );
@@ -94,7 +113,8 @@ Future<void> _chooseReplacement(
                       (value) => setState(() {
                         query = value;
                         target = null;
-                        error = null;
+                        changeFunction = false;
+                        prepare();
                       }),
                 ),
                 Expanded(
@@ -125,12 +145,59 @@ Future<void> _chooseReplacement(
                                 onTap:
                                     () => setState(() {
                                       target = d.kind;
-                                      error = null;
+                                      prepare();
                                     }),
                               );
                             },
                           ),
                 ),
+                if (target != null) ...[
+                  CheckboxListTile(
+                    dense: true,
+                    value: changeFunction,
+                    title: Text(l10n.changeFunctionType),
+                    onChanged:
+                        (v) => setState(() {
+                          changeFunction = v!;
+                          prepare();
+                        }),
+                  ),
+                  if (changeFunction) Text(l10n.functionTypeHint),
+                  if (preview case final plan?) ...[
+                    Text(l10n.previewPinMapping),
+                    Flexible(
+                      child: ListView.builder(
+                        itemCount: plan.mappings.length,
+                        itemBuilder: (context, index) {
+                          final item = plan.mappings[index], d = item.device;
+                          final model =
+                              project.componentById(d.componentId)!.electrical!;
+                          final symbol = d.symbol as BuiltinSymbolSpec;
+                          final function = model.functionById(d.functionId)!;
+                          return Text(
+                            [
+                              fullPageDesignation(item.sheet),
+                              d.id,
+                              '${definitionFor(symbol.kind).label} → ${definitionFor(target!).label}',
+                              if (plan.functionChanges[d.functionId]
+                                  case final next?)
+                                l10n.functionTypePreview(
+                                  function.name == next.name
+                                      ? function.name
+                                      : '${function.name} → ${next.name}',
+                                  function.functionKind?.text.render() ??
+                                      l10n.genericBlock,
+                                  next.functionKind!.text.render(),
+                                ),
+                              for (final e in item.ports.entries)
+                                '${e.key} → ${e.value} (${model.terminalById(symbol.bindings[e.key]!)!.designation})',
+                            ].join(' · '),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ],
                 if (error case final message?)
                   Text(
                     message(),
@@ -147,7 +214,7 @@ Future<void> _chooseReplacement(
               child: Text(l10n.cancel),
             ),
             FilledButton(
-              onPressed: target == null ? null : apply,
+              onPressed: preview == null ? null : apply,
               child: Text(l10n.replaceSelected),
             ),
           ],
