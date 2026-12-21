@@ -228,24 +228,12 @@ class _InventoryPanelState extends State<InventoryPanel> {
                               );
                             }
                             if (v == 'copy') {
-                              if (row.component.cable case final spec?) {
+                              if (row.component.cable != null) {
                                 editComponent(
                                   context,
                                   app,
-                                  component: Component(
-                                    id: newId('component'),
-                                    kind: ComponentKind.material,
-                                    reference: ComponentReference(
-                                      context: app.sheet.structure,
-                                      localDesignation: '',
-                                    ),
-                                    articleId: row.component.articleId,
-                                    quantity: const Quantity.millimetres(null),
-                                    cable: CableSpec(
-                                      type: spec.type,
-                                      coreCount: spec.coreCount,
-                                    ),
-                                  ),
+                                  newCable: true,
+                                  component: row.component,
                                 );
                                 return;
                               }
@@ -1001,20 +989,39 @@ Future<void> editComponent(
   Component? component,
   bool newCable = false,
 }) {
+  final resolver = app.resolver;
+  final current = component == null ? null : resolver.components[component.id];
+  if (component != null && current == null) {
+    app.reportLocalized(() => l10n.originalComponentNoLongerExists);
+    return Future.value();
+  }
+  if (component?.cable != null && current?.cable == null) {
+    app.reportLocalized(() => l10n.cableDraftExpired);
+    return Future.value();
+  }
+  final initial = newCable ? null : current;
   final initialContext =
-      component == null ? app.sheet.structure : const StructureContext.empty();
-  final wasExisting =
-      component != null && app.project.componentById(component.id) != null;
+      initial == null ? app.sheet.structure : const StructureContext.empty();
+  final spec = current?.cable;
+  final cable =
+      newCable || spec != null
+          ? CableDraft(
+            resolver,
+            newCable && spec != null
+                ? CableSpec(type: spec.type, coreCount: spec.coreCount)
+                : spec,
+          )
+          : null;
   return showDocumentEditorDialog(
     context,
     app,
     (generation) => _ComponentDialog(
       app,
-      component,
+      initial,
       generation,
       initialContext,
-      wasExisting,
-      newCable || component?.cable != null,
+      current?.articleId,
+      cable,
     ),
   );
 }
@@ -1025,25 +1032,26 @@ class _ComponentDialog extends StatefulWidget {
     this.component,
     this.generation,
     this.initialContext,
-    this.wasExisting,
-    this.isCable,
+    this.initialArticleId,
+    this.cable,
   );
-  final bool isCable;
+  final CableDraft? cable;
+  bool get isCable => cable != null;
   final EditorController app;
   final Component? component;
   final int generation;
   final StructureContext initialContext;
-  final bool wasExisting;
+  final String? initialArticleId;
+  bool get wasExisting => component != null;
   @override
   State<_ComponentDialog> createState() => _ComponentDialogState();
 }
 
 class _ComponentDialogState extends State<_ComponentDialog> {
-  late final cable =
-      widget.isCable
-          ? CableDraft(widget.app.resolver, widget.component?.cable)
-          : null;
-  EcadProject get _inventory => cable?.resolver.project ?? widget.app.project;
+  CableDraft? get cable => widget.cable;
+  ProjectResolver get _resolver => cable?.resolver ?? widget.app.resolver;
+  EcadProject get _inventory => _resolver.project;
+  final _errorKey = GlobalKey();
   late final structure = StructureFieldsController(
     widget.component?.reference?.context ?? widget.initialContext,
   );
@@ -1090,7 +1098,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
   late ProcurementSource source =
       widget.component?.procurement.source ?? ProcurementSource.purchase;
   late String? included = widget.component?.procurement.includedInComponentId;
-  late String? articleId = widget.component?.articleId;
+  late String? articleId = widget.initialArticleId;
   String? error;
   String value(_Field key) => fields[key]!.text.trim();
   @override
@@ -1206,11 +1214,20 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       } else if (widget.app.saveComponent(component)) {
         Navigator.pop(context);
       } else {
-        setState(() => error = widget.app.status);
+        _showError(widget.app.status);
       }
     } catch (e) {
-      setState(() => error = errorText(e));
+      if (mounted) _showError(errorText(e));
     }
+  }
+
+  void _showError(String message) {
+    setState(() => error = message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_errorKey.currentContext case final target?) {
+        Scrollable.ensureVisible(target, alignment: 1);
+      }
+    });
   }
 
   Iterable<Widget> _dimensionFields() sync* {
@@ -1259,6 +1276,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
                 : l10n.newCable
             : l10n.componentMaterial,
     error: error,
+    errorKey: _errorKey,
     save: save,
     children: [
       if (!widget.isCable)
@@ -1451,10 +1469,10 @@ class _ComponentDialogState extends State<_ComponentDialog> {
                 value: c.id,
                 child: Text(
                   c.cable != null
-                      ? l10n.cableName(widget.app.resolver.fullDesignation(c))
-                      : widget.app.resolver.fullDesignation(c).isEmpty
+                      ? l10n.cableName(_resolver.fullDesignation(c))
+                      : _resolver.fullDesignation(c).isEmpty
                       ? c.description
-                      : widget.app.resolver.fullDesignation(c),
+                      : _resolver.fullDesignation(c),
                 ),
               ),
           ],
@@ -1487,6 +1505,7 @@ Widget editorDialog(
   required String title,
   required List<Widget> children,
   String? error,
+  Key? errorKey,
   required VoidCallback? save,
   String? saveLabel,
 }) => AlertDialog(
@@ -1503,6 +1522,7 @@ Widget editorDialog(
           if (error != null)
             Text(
               error,
+              key: errorKey,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
         ],

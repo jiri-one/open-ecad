@@ -168,6 +168,69 @@ void main() {
     }
   });
 
+  for (final removeGland in [false, true]) {
+    testWidgets(
+      'an edit before first paint cannot ${removeGland ? 'break the gland link' : 'overwrite a newer type'}',
+      (tester) async {
+        final app = await _show(tester, 'en');
+        await tester.tap(find.text(l10n.cableName('-W1')));
+        final spec = testCable.cable!;
+        final updated =
+            removeGland
+                ? spec.copyWith(
+                  from: CableEnd(componentId: spec.from.componentId),
+                )
+                : spec.copyWith(type: 'Updated type');
+        expect(
+          app.executeEdit([
+            UpdateComponent(testCable.copyWith(cable: updated)),
+            if (removeGland) const DeleteComponent('gland'),
+          ], () => 'Changed'),
+          isTrue,
+        );
+        final current = app.project;
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Flexible'), findsOneWidget);
+        expect(find.text('Entry · Test seal'), findsOneWidget);
+        await _enter(tester, l10n.cableCoreCount, '5');
+        await _save(tester);
+        expect(find.text(l10n.cableDraftExpired).hitTestable(), findsOneWidget);
+        expect(app.project, same(current));
+        expect(app.undoHistory, hasLength(1));
+        await _tap(tester, find.text(l10n.cancel));
+        await _tap(tester, find.text(l10n.cableName('-W1')));
+        await _enter(tester, l10n.cableCoreCount, '5');
+        await _save(tester);
+        expect(
+          app.project.componentById('run')!.cable!.toJson(),
+          updated.copyWith(coreCount: 5).toJson(),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('save reveals a rejected cable in a short dialog', (
+    tester,
+  ) async {
+    final app = await _show(tester, 'cs');
+    await tester.binding.setSurfaceSize(const Size(960, 640));
+    await tester.pumpAndSettle();
+    final initial = app.project;
+    await _tap(tester, find.text(l10n.newCable));
+    await _save(tester);
+    final message = find.textContaining(Msg.invalidCableDesignation.render());
+    expect(message.hitTestable(), findsOneWidget);
+    expect(app.project, same(initial));
+    await _enter(tester, l10n.cableDesignation, 'W3');
+    await _enter(tester, l10n.cableType, 'Flexible');
+    await _enter(tester, l10n.cableCoreCount, '3');
+    await _save(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(app.project.components.last.designation, '-W3');
+  });
+
   testWidgets(
     'a template keeps the cable type and article but starts with free ends',
     (tester) async {
