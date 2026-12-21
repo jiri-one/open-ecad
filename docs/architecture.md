@@ -342,6 +342,14 @@ U přístrojů a uzlů se uloží seznam `manualPorts`, u značek `manualOnly`.
 Systémovou schránku nečte ani nemění. Pro ruční duplikaci platí limit jádra
 1000 příkazů na transakci, pro návrh asistenta 100 příkazů.
 
+Při vyjmutí smí editor smazat výběr až po potvrzení zápisu do schránky.
+Před smazáním znovu ověří dokument, revizi, list a výběr. Pouze stejná
+instance dokumentu s přesně stejným obsahem schránky může jednou znovu
+použít původní ID. Při kopii bez hlavního výskytu označuje `auxiliaryOnly`
+pomocný výskyt bez nákupního požadavku. Přiřazením artiklu příznak zanikne.
+`DesignationAllocator` rezervuje volná označení celé dávky před přečíslováním
+kolizí. Všechny kroky vícenásobné kopie projdou jako jedna transakce.
+
 CLI umí tentýž příkazový protokol bez GUI. Příklad obálky:
 
 ```json
@@ -374,6 +382,13 @@ Nová ID patří do příkazu už při sestavení. Při přidání či změně r
 `splitWireId` ID druhé části případného řezu. Příkaz `updateSheet` používá
 mapu `splitWireIds` s položkou pro každé ID rohu na výsledném listu.
 Náhled i opakované provedení stejné dávky tak vytvoří stejné objekty.
+
+V příkazech `addDevice`, `addContinuationMarker` a `addConnectionCorner`
+určuje kopii výhradně nepovinný řetězec `copyGroup`. Všichni členové jedné
+kopie mají stejnou hodnotu, každá další kopie v dávce má vlastní. Bez tohoto
+pole jde o běžné umístění s automatickým připojením. Kopii celého listu
+označuje `copied: true` v příkazu `addSheet`. Výslovný vodič lze přidat
+příkazem `connect` ve stejné dávce. Tyto příznaky se do projektu neukládají.
 
 Asistent na aktivním listu rozliší konce podle označení a vývodu.
 Akce `{"op":"connect","from":"-Q1:2","to":"-K1:1"}` přijímá stejné
@@ -424,13 +439,16 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   nejmenší ID a každé další má vlastní položku se stejným klíčem.
   Překročení limitu dvojic překrývajících se komponent vrací `limit_exceeded`.
 - `ProjectQueries` nad strukturálně platným projektem poskytuje vazby
-  kusovníku (`list_articles`, `list_bom_items`, `list_components`), výskyty
-  kusu (`list_occurrences`, `list_cross_references`, `list_mounting`) a
-  zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
+  kusovníku (`list_articles`, `list_bom_items`, `list_components`), funkce
+  a výskyty kusu (`list_functions`, `list_occurrences`, `list_cross_references`,
+  `list_mounting`) a zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
   `list_net_wires`, `list_continuations`). Hodnota `netId` platí pro daný
   stav projektu. Nezapojený fyzický vývod ji nemá. Hlavní výskyt určuje
   `ProjectResolver` podle výslovné volby, pak upřednostní zapojovací režim.
   V každé skupině rozhoduje pořadí funkcí v definici komponenty a ID přístroje.
+  `list_functions` zachovává pořadí funkcí v definici a zvlášť počítá zapojovací
+  a odkazová zobrazení na všech listech včetně konceptů. Filtr `represented: false`
+  vybere funkce s oběma počty nulovými ještě před stránkováním.
 - `describe_actions` popisuje akce asistenta včetně `connect` a
   `insert_into_wire`.
 - `preview_actions` vyžaduje `baseRevision` a `actions`. Volitelné `sheetId`

@@ -317,15 +317,29 @@ SymbolGeometry geometryFor(Device device) {
   }
 }
 
+String? deviceSubtitle(
+  Device device,
+  Component component,
+  Article? article,
+  String language,
+) {
+  if (article != null && article.specification.isNotEmpty) {
+    return article.specification;
+  }
+  final function = component.electrical?.functionById(device.functionId);
+  if (function != null) return function.nameFor(language);
+  return device.kind == null
+      ? null
+      : definitionFor(device.kind!).labelFor(language);
+}
+
 extension DevicePinLabels on Device {
   // Coincident poles share a designation but keep distinct electrical IDs.
   String pinLabelId(String portId) {
     if (symbol case PortBlockSpec(:final ports)) {
       final pin = findById(ports, portId, (p) => p.id);
       if (pin != null) {
-        return ports
-            .firstWhere((p) => p.side == pin.side && p.fraction == pin.fraction)
-            .id;
+        return ports.firstWhere((p) => p.location == pin.location).id;
       }
     }
     return portId;

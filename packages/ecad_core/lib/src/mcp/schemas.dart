@@ -319,7 +319,6 @@ final _component = _object(
   {
     'componentId': _id,
     'designation': _string,
-    'rowKey': _string,
     'kind': _enum(ComponentKind.values),
     'usage': _enum(ComponentUsage.values),
     'quantity': _object({
@@ -337,6 +336,8 @@ final _component = _object(
   },
   {
     'articleId': _id,
+    'rowKey': _string,
+    'auxiliaryOnly': _bool,
     'stripId': _id,
     'terminalNumber': _string,
     'placementId': _id,
@@ -472,7 +473,7 @@ final tools = {
     ),
     Tool(
       'list_components',
-      'Find components by full designation, strip and terminal number, article or BOM row. represented selects components with or without a drawing or mounting view. Use componentId for further lookups.',
+      'Find components by full designation, strip and terminal number, article or BOM row. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.',
       optional: {
         'componentId': _lookupId,
         'designation': _designation,
@@ -507,6 +508,26 @@ final tools = {
       item: _object(
         {'articleId': _id, 'components': _integer},
         {'rowKey': _string},
+      ),
+    ),
+    Tool(
+      'list_functions',
+      'List the electrical functions of a component in definition order with their terminal IDs and counts of wiring and reference occurrences across all sheets, including drafts. Set represented to false to find functions with no occurrence. To continue a long terminal list, keep offset and pass nextTerminalOffset as terminalOffset for that function.',
+      required: {'componentId': _lookupId},
+      optional: {
+        'represented': _flag,
+        'terminalOffset': InputField.integer(0, 256),
+      },
+      item: _object(
+        {
+          'componentId': _id,
+          'functionId': _id,
+          'name': _string,
+          'terminalIds': {'type': 'array', 'items': _id, 'maxItems': 256},
+          'wiringOccurrences': _integer,
+          'referenceOccurrences': _integer,
+        },
+        {'terminalOffset': _integer, 'nextTerminalOffset': _integer},
       ),
     ),
     Tool(

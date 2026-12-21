@@ -621,6 +621,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   _DragKind _drag = _DragKind.none;
   Offset? _pointerWorld;
   Offset? _lastPointerGlobal;
+  Offset? _lastClickWorld;
   Offset? _downLocal;
   Offset? _downWorld;
   Offset? _panOrigin;
@@ -865,6 +866,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         widget.controller._basePoints.clear();
       }
       _resetCursor();
+      _lastClickWorld = null;
       _cancelGesture();
       _hoverDevice = null;
       _hoverPort = null;
@@ -950,7 +952,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       final local = box.globalToLocal(global);
       if (box.size.contains(local)) return _pastePoint(_toWorld(local));
     }
-    return _pastePoint(_toWorld(_viewport.center(Offset.zero)));
+    return _pastePoint(
+      _lastClickWorld ?? _toWorld(_viewport.center(Offset.zero)),
+    );
   }
 
   Vec2 _pastePoint(Offset world) {
@@ -996,9 +1000,10 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         position = _pastePosition;
     if (preview != null && source != null && position != null) {
       return _scene.occupancy.blocksPaste(
-        source.occupancy,
-        _offset(position - preview.anchor),
-      );
+            source.occupancy,
+            _offset(position - preview.anchor),
+          ) ||
+          !preview.allowsPosition(position);
     }
     return _previewPositions.isNotEmpty &&
         _scene.occupancy.blocksMove(
@@ -2185,6 +2190,11 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _lastPointerGlobal = event.position;
     }
     if (event.pointer != _activePointer) return;
+    if (event is PointerUpEvent &&
+        _drag != _DragKind.pan &&
+        (event.localPosition - _downLocal!).distance < 3) {
+      _lastClickWorld = _toWorld(event.localPosition);
+    }
     final fit = event is PointerUpEvent && _middleDoubleClick.up(event);
     final reference = _pressedReference;
     final continuationLink = _pressedContinuationLink;
