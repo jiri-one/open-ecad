@@ -1591,25 +1591,31 @@ void main() {
                 final u = 1 / (SheetTransform(sheet).mmPerUnit * scale);
                 for (final dimensions in [false, true]) {
                   for (final width in [7.0, 32.0, 67.0, 140.0]) {
-                    final id = 'view${pages.length}';
-                    pages.add(
-                      sheet.copyWith(
-                        id: id,
-                        number: '${pages.length + 1}',
-                        name:
-                            '$language $scale $direction gap $gap bottom $bottom dimensions $dimensions crop $width',
-                        mountingView: sheet.mountingView!.copyWith(
-                          scaleDenominator: scale,
-                          showComponentDimensions: dimensions,
-                          viewport: RectUnits(
-                            x: 40,
-                            y: 40,
-                            width: width * u,
-                            height: 85 * u,
+                    for (final projection in [
+                      MountingProjection.front,
+                      MountingProjection.rear,
+                    ]) {
+                      final id = 'view${pages.length}';
+                      pages.add(
+                        sheet.copyWith(
+                          id: id,
+                          number: '${pages.length + 1}',
+                          name:
+                              '$projection $language $scale $direction gap $gap bottom $bottom dimensions $dimensions crop $width',
+                          mountingView: sheet.mountingView!.copyWith(
+                            projection: projection,
+                            scaleDenominator: scale,
+                            showComponentDimensions: dimensions,
+                            viewport: RectUnits(
+                              x: 40,
+                              y: 40,
+                              width: width * u,
+                              height: 85 * u,
+                            ),
                           ),
                         ),
-                      ),
-                    );
+                      );
+                    }
                   }
                 }
               }
@@ -1623,7 +1629,7 @@ void main() {
           }
         }
       }
-      expect(count, 576);
+      expect(count, 1152);
     },
   );
 

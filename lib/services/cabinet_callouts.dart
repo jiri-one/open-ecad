@@ -60,7 +60,7 @@ class _DrawingObstacles {
     outside = _CalloutSpace(frame)..reserve(drawing._clip);
     if (view.view.showSurfaceDimensions) {
       final caption = reportTextPainter(
-        mountingSurfaceCaption(drawing.layout, language),
+        mountingSurfaceCaption(drawing.layout, language, view.view.projection),
         mountingCaptionSize,
       );
       outside.reserve(
@@ -222,6 +222,7 @@ class _CabinetCallouts {
         underlay.reserve(drawing._box(rail.bounds));
       }
     }
+    drawing._drawMechanics(space);
     for (final p in external) {
       if (!_designation(p, inside: false)) {
         _fallback(

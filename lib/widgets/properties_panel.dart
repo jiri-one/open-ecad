@@ -237,6 +237,11 @@ class PropertiesPanel extends StatelessWidget {
                 onPressed: () => showCabinetSetup(context, controller),
                 child: Text(l10n.cabinetSetup),
               ),
+            if (controller.activeLayout != null)
+              OutlinedButton(
+                onPressed: () => showCabinetMechanics(context, controller),
+                child: Text(l10n.cabinetMechanics),
+              ),
             OutlinedButton(
               onPressed: () => showMountPlacementDialog(context, controller),
               child: Text(l10n.placeComponent),

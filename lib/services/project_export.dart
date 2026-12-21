@@ -575,7 +575,7 @@ class _PageRenderer {
     final layout = resolver.layouts[view.layoutId]!;
     final transform = MountingTransform(sheet, view);
     final scale = transform.unitsPerMm;
-    final origin = transform.toSheet(Vec2.zero);
+    final origin = transform.surfaceOrigin(layout);
     final viewport = view.viewport;
     final guides = page.guides!;
     final window = guides.printWindow;
@@ -606,6 +606,13 @@ class _PageRenderer {
 
     void drawGuides({required bool entries, bool outside = false}) {
       if (!outside) buffer.writeln('<g clip-path="url(#$clipId)">');
+      if (entries && !outside) {
+        for (final circle in guides.circles) {
+          buffer.writeln(
+            '<circle data-opening="${_xml(circle.id)}" cx="${_n(circle.center.dx)}" cy="${_n(circle.center.dy)}" r="${_n(circle.radius)}" fill="none" stroke="$_symbol" stroke-width="${_width(.9)}"/>',
+          );
+        }
+      }
       for (final line in guides.lines) {
         if (outside || foregroundGuide(line.kind) != entries) continue;
         final dash = line.dashed ? ' stroke-dasharray="4 3"' : '';
@@ -695,6 +702,7 @@ class _PageRenderer {
       final caption = mountingSurfaceCaption(
         layout,
         resolver.project.documentLanguage,
+        view.projection,
       );
       final painter = reportTextPainter(caption, mountingCaptionSize);
       final baseline =

@@ -2483,6 +2483,8 @@ class EditorController extends ChangeNotifier {
     RectUnits? viewport,
     bool surfaceDimensions = true,
     bool componentDimensions = false,
+    MountingProjection? projection,
+    bool? showMeasures,
   }) {
     final next =
         layout?.copyWith(widthMm: width, heightMm: height) ??
@@ -2495,7 +2497,7 @@ class EditorController extends ChangeNotifier {
     return executeEdit([
       if (layout == null)
         AddMountingLayout(next)
-      else
+      else if (layout.widthMm != width || layout.heightMm != height)
         UpdateMountingLayout(next),
       UpdateSheet(
         sheet.copyWith(
@@ -2511,6 +2513,12 @@ class EditorController extends ChangeNotifier {
                   surfaceDimensions: surfaceDimensions,
                 ),
             scaleDenominator: scale,
+            projection:
+                projection ??
+                sheet.mountingView?.projection ??
+                MountingProjection.front,
+            showMeasures:
+                showMeasures ?? sheet.mountingView?.showMeasures ?? true,
             showSurfaceDimensions: surfaceDimensions,
             showComponentDimensions: componentDimensions,
           ),

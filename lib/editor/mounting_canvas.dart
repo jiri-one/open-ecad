@@ -164,6 +164,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
     final view = app.sheet.mountingView;
     final layout = app.activeLayout;
     if (view == null ||
+        view.projection.holesOnly ||
         layout == null ||
         !Rect.fromLTWH(
           view.viewport.x,
@@ -388,7 +389,10 @@ class _MountingCanvasState extends State<MountingCanvas> {
     MountingLayout layout,
   ) {
     final surface = _surfaceKey.currentContext?.findRenderObject();
-    if (!_hoverAllowed || surface is! RenderBox || !surface.hasSize) {
+    if (transform.view.projection.holesOnly ||
+        !_hoverAllowed ||
+        surface is! RenderBox ||
+        !surface.hasSize) {
       _dismissHover();
       return;
     }
@@ -528,6 +532,11 @@ class _MountingCanvasState extends State<MountingCanvas> {
                     onPressed: () => showCabinetSetup(context, app),
                     child: Text(l10n.cabinetSetup),
                   ),
+                if (layout != null)
+                  TextButton(
+                    onPressed: () => showCabinetMechanics(context, app),
+                    child: Text(l10n.cabinetMechanics),
+                  ),
                 TextButton(
                   onPressed:
                       layout == null
@@ -562,6 +571,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
               );
               MountingPlacement? hitTest(Vec2 point) {
                 if (layout == null ||
+                    view.projection.holesOnly ||
                     !_contains(view.viewport, transform.toSheet(point))) {
                   return null;
                 }
@@ -574,6 +584,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
 
               void beginDrag(Vec2 point) {
                 if (layout == null ||
+                    view.projection.holesOnly ||
                     sheet.locked ||
                     app.showingProposal ||
                     app.mode != CanvasMode.select ||
@@ -862,7 +873,8 @@ class _MountingPainter extends CustomPainter {
     final vp = view.viewport;
     canvas.save();
     canvas.clipRect(guides.printWindow);
-    final origin = point(Vec2.zero);
+    final corner = t.surfaceOrigin(layout);
+    final origin = Offset(corner.x, corner.y);
     canvas.drawRect(
       Rect.fromLTWH(
         origin.dx,
@@ -874,7 +886,7 @@ class _MountingPainter extends CustomPainter {
         ..color = palette.muted
         ..style = PaintingStyle.stroke,
     );
-    if (app.showGrid) {
+    if (app.showGrid && !view.projection.holesOnly) {
       final first = (view.originMm.x / 50).ceil() * 50.0;
       final last = view.originMm.x + vp.width / u;
       for (
@@ -932,7 +944,11 @@ class _MountingPainter extends CustomPainter {
     if (view.showSurfaceDimensions) {
       text(
         canvas,
-        mountingSurfaceCaption(layout, app.project.documentLanguage),
+        mountingSurfaceCaption(
+          layout,
+          app.project.documentLanguage,
+          view.projection,
+        ),
         Offset(vp.x, vp.y + vp.height + mountingCaptionGap),
       );
     }

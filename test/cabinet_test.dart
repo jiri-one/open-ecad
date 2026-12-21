@@ -587,6 +587,12 @@ void main() {
         expect(labels, hasLength(2));
         expect(labels.first.bounds.overlaps(labels.last.bounds), isFalse);
         for (final label in labels) {
+          final top = MountingTransform(
+            sheet,
+            sheet.mountingView!,
+          ).toSheet(const Vec2(20, 41));
+          final profile = Rect.fromLTWH(top.x, top.y, 300, 22.5);
+          expect(label.bounds.overlaps(profile), isFalse);
           expect(
             guides.annotations.any((a) => a.bounds.overlaps(label.bounds)),
             isFalse,

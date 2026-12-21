@@ -271,13 +271,17 @@ void _checkMountingBounds(
     if (layout != null) {
       final p = t.toSheet(Vec2.zero),
           q = t.toSheet(Vec2(layout.widthMm, layout.heightMm));
-      check(layout.id, Rect.fromLTRB(p.x, p.y, q.x, q.y));
+      check(layout.id, Rect.fromPoints(Offset(p.x, p.y), Offset(q.x, q.y)));
       for (final annotation in guides!.annotations) {
         check(annotation.placementId, annotation.bounds);
       }
       if (view.showSurfaceDimensions) {
         final label = reportTextPainter(
-          mountingSurfaceCaption(layout, resolver.project.documentLanguage),
+          mountingSurfaceCaption(
+            layout,
+            resolver.project.documentLanguage,
+            view.projection,
+          ),
           mountingCaptionSize,
         );
         check(

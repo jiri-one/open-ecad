@@ -2324,7 +2324,7 @@
   "articleAttach": "Attach document…",
   "articleDetach": "Remove attachment",
   "articleChanged": "This article has changed. Close the dialog and reopen it.",
-  "articleUnitChange": "Clear the pack size and unit price before changing the unit.",
+  "articleUnitChange": "Clear the mass, pack size and unit price before changing the unit.",
   "newArticle": "New article",
   "newComponentMaterial": "New component / material",
   "originalProjectIsNoLongerOpen": "Original project is no longer open.",
@@ -3648,5 +3648,100 @@
       }
     }
   },
-  "cabinetDetach": "Detach components and remove rail"
+  "cabinetDetach": "Detach components and remove rail",
+  "cabinetMechanics": "Mechanics and totals",
+  "mechanicsSaved": "Mechanical details saved",
+  "viewDirection": "View",
+  "showMountingMeasures": "Show manual dimensions",
+  "massPerUnit": "Mass (kg/{unit})",
+  "@massPerUnit": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "massPerUnitHint": "Enter the mass of one complete piece including its parts, or of one metre. Leave unknown values blank.",
+  "mechanicalHole": "Round hole",
+  "mechanicalSlot": "Rectangular cutout",
+  "mechanicalBar": "Busbar",
+  "mechanicalMeasure": "Dimension",
+  "machiningOrigin": "Opening centres in mm from the bottom left, viewed from the front.",
+  "mountingOrigin": "Positions in mm from the top left as viewed from the front. Y increases downwards.",
+  "holeLocalOrigin": "Measure from the centre of the device or the start of the rail or bar axis. Before rotation X points right and Y down.",
+  "holeOwner": "Position relative to",
+  "holeCentreX": "Centre X (mm)",
+  "holeCentreY": "Centre Y (mm)",
+  "holeSize": "Diameter (mm)",
+  "holeDetach": "Keep position on surface",
+  "mechanicalGap": "Required clearance (mm)",
+  "barDepth": "Bar thickness (mm)",
+  "barConductor": "Conductor designation",
+  "barMaterial": "Installed busbar stock",
+  "barHint": "Enter each straight bar separately. A conductor label creates no connection. Use manufacturer data for dimensions and clearances.",
+  "spanFromX": "Start X (mm)",
+  "spanFromY": "Start Y (mm)",
+  "spanToX": "End X (mm)",
+  "spanToY": "End Y (mm)",
+  "spanOffset": "Dimension line offset (mm)",
+  "spanAxis": "Dimension direction",
+  "spanAligned": "Aligned",
+  "spanHint": "The dimension stays between the specified points on the surface. The offset may be negative.",
+  "removeMechanic": "Remove item",
+  "cabinetTotal": "Entire enclosure · {name}",
+  "@cabinetTotal": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "surfaceTotal": "Individual surface · {name}",
+  "@surfaceTotal": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cabinetMassTotal": "Installed mass",
+  "cabinetHeatTotal": "Internal power loss",
+  "cabinetIncomplete": "Known subtotal {value} · missing {count}",
+  "@cabinetIncomplete": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "cabinetBreakdown": "Contributors",
+  "cabinetScope": "Mass covers assigned pieces and cut lengths. Losses include only heat from devices and busbars inside the enclosure. A question mark indicates missing data.",
+  "barStockTotal": "Total cuts {cuts} mm · in project {installed} mm",
+  "@barStockTotal": {
+    "placeholders": {
+      "cuts": {
+        "type": "String"
+      },
+      "installed": {
+        "type": "String"
+      }
+    }
+  },
+  "barAxis": "Busbar direction",
+  "cutsOrigin": "Busbars and dimensions in mm from the top left, viewed from the front.",
+  "massUnknown": "Unknown mass",
+  "drillDatum": "X and Y from the lower left of the front face",
+  "barOpenings": "Busbar “{bar}” has its own openings. What should happen to them when the bar is removed?",
+  "@barOpenings": {
+    "placeholders": {
+      "bar": {
+        "type": "String"
+      }
+    }
+  },
+  "removeOpenings": "Remove openings too",
+  "keepOpenings": "Transfer to surface"
 }

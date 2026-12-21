@@ -12,9 +12,13 @@ import 'print_obstacles.dart';
 import 'report_layout.dart';
 
 part 'cabinet_callouts.dart';
+part 'mechanical_drawing.dart';
 
 bool foregroundGuide(String kind) =>
-    kind.startsWith('entry-') || kind.startsWith('component-');
+    kind.startsWith('entry-') ||
+    kind.startsWith('component-') ||
+    kind.startsWith('opening-') ||
+    kind.startsWith('measure-');
 
 typedef GuideLine = ({String kind, String id, Offset a, Offset b, bool dashed});
 
@@ -112,6 +116,10 @@ class CabinetGuides {
       width: viewport.width / _view.unitsPerMm,
       height: viewport.height / _view.unitsPerMm,
     );
+    if (_view.view.projection.holesOnly) {
+      _drawMechanics(_CalloutSpace(_clip));
+      return;
+    }
     if (!layout.marginsMm.isEmpty) {
       _outline('usable-area', layout.id, layout.usableArea, dashed: true);
     }
@@ -207,6 +215,7 @@ class CabinetGuides {
   final lines = <GuideLine>[];
   final labels = <GuideLabel>[];
   final warnings = <Diagnostic>[];
+  final circles = <({String id, Offset center, double radius})>[];
   final _bodies = <String, Rect>{};
   final _indices = <String, String>{};
 
@@ -344,7 +353,16 @@ class CabinetGuides {
     canvas
       ..save()
       ..clipRect(printWindow);
-    final pen = Paint()..strokeWidth = .9;
+    final pen =
+        Paint()
+          ..strokeWidth = .9
+          ..style = PaintingStyle.stroke
+          ..color = ink;
+    if (entries != false) {
+      for (final circle in circles) {
+        canvas.drawCircle(circle.center, circle.radius, pen);
+      }
+    }
     for (final line in lines) {
       final entry = foregroundGuide(line.kind);
       if (entries != null && entries != entry) continue;

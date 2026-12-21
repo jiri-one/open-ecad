@@ -7,6 +7,8 @@ import '../l10n/language.dart';
 import 'frame_settings_draft.dart';
 import 'inventory.dart';
 
+part 'mechanics_editor.dart';
+
 String _mm(num? v) =>
     v == null
         ? ''

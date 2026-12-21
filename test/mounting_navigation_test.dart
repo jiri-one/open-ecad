@@ -13,6 +13,7 @@ import 'package:open_ecad/widgets/report_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/cabinet_fixture.dart';
+import '../packages/ecad_core/test/mechanics_fixture.dart';
 
 class _Persistence extends ProjectPersistence {
   @override
@@ -472,6 +473,46 @@ void main() {
       await finish(tester);
     },
   );
+
+  testWidgets('a rear drag follows the pointer, moving only its own opening', (
+    tester,
+  ) async {
+    final p = mechanicsProject(projection: MountingProjection.rear);
+    final app = await mount(tester, project: p, sheetId: 'front');
+    final start = placementPoint(tester, app, 'first');
+    await tester.dragFrom(start, const Offset(-75, 0));
+    await tester.pumpAndSettle();
+    final x = app.activeLayout!.placements.single.centerMm.x;
+    expect(x, greaterThan(80));
+    final holes = MountingGeometry(app.activeLayout!).holes;
+    expect(holes.first.centerMm, Vec2(x + 3, 37));
+    expect(holes.last.centerMm, const Vec2(110, 130));
+    app.setSheet('detail');
+    await tester.pumpAndSettle();
+    expect(
+      MountingGeometry(app.activeLayout!).holes.first.centerMm,
+      Vec2(x + 3, 37),
+    );
+    app.undo();
+    await tester.pumpAndSettle();
+    expect(app.project.sameContent(p), isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('a drilling view does not drag hidden placements or rails', (
+    tester,
+  ) async {
+    final p = mechanicsProject(projection: MountingProjection.drilling);
+    final app = await mount(tester, project: p, sheetId: 'front');
+    await tester.dragFrom(
+      placementPoint(tester, app, 'first'),
+      const Offset(70, 50),
+    );
+    await tester.pumpAndSettle();
+    expect(app.project, same(p));
+    expect(app.selectedPlacements, isEmpty);
+    await finish(tester);
+  });
 
   testWidgets('a drag follows its rail and rejects the reserved end', (
     tester,
