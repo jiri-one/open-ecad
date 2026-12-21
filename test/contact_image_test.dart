@@ -85,6 +85,7 @@ void main() {
             ),
           ),
         ], expectedRevision: engine.project.revision);
+        expect(ProjectResolver(engine.project).addressesReady, isTrue);
         final layout = _layout(engine.project);
         times.add(clock.elapsedMicroseconds);
         expect(layout.contactImages, hasLength(4));

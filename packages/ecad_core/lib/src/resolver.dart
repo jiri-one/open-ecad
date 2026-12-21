@@ -362,6 +362,13 @@ class ProjectResolver {
   }
 
   bool get addressesReady => _addresses[project] != null;
+
+  void reuseWiringSites(EcadProject before) {
+    if (_addresses[before] case final known?) {
+      _addresses[project] ??= known;
+    }
+  }
+
   ConnectionAddresses get addresses {
     if (_addresses[project] == null) {
       for (final _ in prepareAddresses()) {}

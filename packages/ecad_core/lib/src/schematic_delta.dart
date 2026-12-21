@@ -316,13 +316,16 @@ class SchematicDelta {
   SchematicDelta(this._index, this.before, this.after) {
     if (identical(before.pages, after.pages)) {
       PrintedDocument.reuseDrawings(before, after);
-      return;
+    } else {
+      for (final (i, sheet) in after.pages.indexed) {
+        final old = before.pages[i];
+        if (identical(old, sheet)) continue;
+        previous.add(old);
+        changed.add(sheet);
+      }
     }
-    for (final (i, sheet) in after.pages.indexed) {
-      final old = before.pages[i];
-      if (identical(old, sheet)) continue;
-      previous.add(old);
-      changed.add(sheet);
+    if (previous.isEmpty && identical(before.components, after.components)) {
+      ProjectResolver(after).reuseWiringSites(before);
     }
   }
 
