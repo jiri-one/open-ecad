@@ -1467,6 +1467,50 @@ void _referenceTests() {
     },
   );
 
+  test(
+    'a horizontal marker retains vertical preferences until the label is edited',
+    () {
+      final source = _chain([
+        [automatic, automatic],
+      ]);
+      final page = source.pages.first;
+      final a = page.continuations.first.copyWith(
+        direction: PortSide.top,
+        nameAngle: 90,
+        referenceAngle: 270,
+      );
+      final flat = a.facing(PortSide.left);
+      final next = page.copyWith(
+        continuations: [flat, page.continuations.last],
+      );
+      final command = UpdateContinuationMarker(page.id, flat);
+      final engine = ProjectEngine(source)
+        ..execute([EcadCommand.fromJson(command.toJson())]);
+      final saved =
+          EcadProject.fromJson(
+            engine.project.toJson(),
+          ).pages.first.continuations.first;
+      expect(saved.facing(PortSide.top).toJson(), a.toJson());
+      final pinned = saved.copyWith(
+        nameAnchor: const Vec2(10, 20),
+        nameAngle: 45,
+      );
+      expect(pinned.validTextAngles, isTrue);
+      final vertical = pinned.facing(PortSide.bottom);
+      expect((vertical.nameAngle, vertical.referenceAngle), (45, 270));
+      final reset =
+          continuationStyleCommands(next, [
+            flat.id,
+          ], along: false).single.marker;
+      expect(reset.facing(PortSide.top).referenceAngle, 0);
+      expect(
+        flat.copyWith(verticalReferenceAngle: 60).validTextAngles,
+        isFalse,
+      );
+      expect(a.copyWith(verticalNameAngle: 90).validTextAngles, isFalse);
+    },
+  );
+
   test('mixed placements and unsupported turns fail atomically', () {
     final p = _chain([
       [automatic, automatic],

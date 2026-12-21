@@ -1047,6 +1047,8 @@ class ContinuationMarker {
     this.referenceFormat = '',
     this.nameAngle = 0,
     this.referenceAngle = 0,
+    this.verticalNameAngle = 0,
+    this.verticalReferenceAngle = 0,
     this.manualOnly = false,
     this.nameAnchor,
     this.referenceAnchor,
@@ -1060,6 +1062,7 @@ class ContinuationMarker {
   final ContinuationSide textSide;
   final String referenceFormat;
   final int nameAngle, referenceAngle;
+  final int verticalNameAngle, verticalReferenceAngle;
   final bool manualOnly;
   final Vec2? nameAnchor;
   final Vec2? referenceAnchor;
@@ -1082,13 +1085,31 @@ class ContinuationMarker {
             (vertical &&
                 textSide == ContinuationSide.automatic &&
                 (angle == 90 || angle == 270)));
+    bool stored(int saved, int angle, Vec2? anchor) =>
+        saved == 0 ||
+        !vertical &&
+            anchor == null &&
+            angle == 0 &&
+            textSide == ContinuationSide.automatic &&
+            (saved == 90 || saved == 270);
     return valid(nameAngle, nameAnchor) &&
-        valid(referenceAngle, referenceAnchor);
+        valid(referenceAngle, referenceAnchor) &&
+        stored(verticalNameAngle, nameAngle, nameAnchor) &&
+        stored(verticalReferenceAngle, referenceAngle, referenceAnchor);
   }
 
   ContinuationMarker facing(PortSide side) {
-    final changed = copyWith(direction: side);
-    return changed.validTextAngles ? changed : changed.placeTexts(along: false);
+    final nextVertical = side == PortSide.top || side == PortSide.bottom;
+    if (vertical == nextVertical) return copyWith(direction: side);
+    // Horizontal markers display unpinned labels upright until turned back.
+    return copyWith(
+      direction: side,
+      nameAngle: nameAnchor != null ? nameAngle : verticalNameAngle,
+      referenceAngle:
+          referenceAnchor != null ? referenceAngle : verticalReferenceAngle,
+      verticalNameAngle: nameAnchor == null ? nameAngle : 0,
+      verticalReferenceAngle: referenceAnchor == null ? referenceAngle : 0,
+    );
   }
 
   ContinuationMarker placeTexts({ContinuationSide? side, bool? along}) {
@@ -1099,6 +1120,7 @@ class ContinuationMarker {
         code: 'invalid_label',
       );
     }
+    if (side == null && along == null) return this;
     final reset = side != null || along == true;
     int angle(int previous) {
       if (along == true) return 90;
@@ -1131,6 +1153,8 @@ class ContinuationMarker {
     String? referenceFormat,
     int? nameAngle,
     int? referenceAngle,
+    int? verticalNameAngle,
+    int? verticalReferenceAngle,
     bool? manualOnly,
     Object? nameAnchor = unchanged,
     Object? referenceAnchor = unchanged,
@@ -1145,6 +1169,19 @@ class ContinuationMarker {
     referenceFormat: referenceFormat ?? this.referenceFormat,
     nameAngle: nameAngle ?? this.nameAngle,
     referenceAngle: referenceAngle ?? this.referenceAngle,
+    verticalNameAngle:
+        verticalNameAngle ??
+        (nameAngle == null &&
+                (identical(nameAnchor, unchanged) || nameAnchor == null)
+            ? this.verticalNameAngle
+            : 0),
+    verticalReferenceAngle:
+        verticalReferenceAngle ??
+        (referenceAngle == null &&
+                (identical(referenceAnchor, unchanged) ||
+                    referenceAnchor == null)
+            ? this.verticalReferenceAngle
+            : 0),
     manualOnly: manualOnly ?? this.manualOnly,
     nameAnchor:
         identical(nameAnchor, unchanged)
@@ -1166,6 +1203,9 @@ class ContinuationMarker {
     if (referenceFormat.isNotEmpty) 'referenceFormat': referenceFormat,
     if (nameAngle != 0) 'nameAngle': nameAngle,
     if (referenceAngle != 0) 'referenceAngle': referenceAngle,
+    if (verticalNameAngle != 0) 'verticalNameAngle': verticalNameAngle,
+    if (verticalReferenceAngle != 0)
+      'verticalReferenceAngle': verticalReferenceAngle,
     if (manualOnly) 'manualOnly': true,
     if (nameAnchor != null) 'nameAnchor': nameAnchor!.toJson(),
     if (referenceAnchor != null) 'referenceAnchor': referenceAnchor!.toJson(),
@@ -1185,6 +1225,8 @@ class ContinuationMarker {
         'referenceFormat',
         'nameAngle',
         'referenceAngle',
+        'verticalNameAngle',
+        'verticalReferenceAngle',
         'manualOnly',
         'nameAnchor',
         'referenceAnchor',
@@ -1212,6 +1254,18 @@ class ContinuationMarker {
       ),
       nameAngle: jsonInteger(map, 'nameAngle', fallback: 0, max: 359),
       referenceAngle: jsonInteger(map, 'referenceAngle', fallback: 0, max: 359),
+      verticalNameAngle: jsonInteger(
+        map,
+        'verticalNameAngle',
+        fallback: 0,
+        max: 270,
+      ),
+      verticalReferenceAngle: jsonInteger(
+        map,
+        'verticalReferenceAngle',
+        fallback: 0,
+        max: 270,
+      ),
       manualOnly: jsonBool(map, 'manualOnly', fallback: false),
       nameAnchor:
           map.containsKey('nameAnchor')

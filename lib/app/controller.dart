@@ -21,6 +21,26 @@ import '../services/project_import.dart';
 import '../services/project_storage.dart' show WorkingCopyGuard;
 import 'theme.dart';
 
+enum SelectionArrangement {
+  left,
+  right,
+  top,
+  bottom,
+  horizontal,
+  vertical;
+
+  bool get distribute => this == horizontal || this == vertical;
+  bool get xAxis => this == left || this == right || this == horizontal;
+  String get label => switch (this) {
+    left => l10n.alignSelectionLeft,
+    right => l10n.alignSelectionRight,
+    top => l10n.alignSelectionTop,
+    bottom => l10n.alignSelectionBottom,
+    horizontal => l10n.distributeHorizontally,
+    vertical => l10n.distributeVertically,
+  };
+}
+
 enum _SaveState {
   saving,
   saved,
@@ -754,8 +774,16 @@ class EditorController extends ChangeNotifier {
     required Map<String, Vec2> graphics,
     Map<String, Vec2> markers = const {},
     Map<String, Vec2> corners = const {},
+    int quarterTurns = 0,
+    ({EcadProject? project, Sheet sheet})? source,
   }) {
     final original = sheet;
+    if (source != null &&
+        (!identical(source.sheet, original) ||
+            source.project != null && !identical(source.project, project))) {
+      return;
+    }
+    quarterTurns %= 4;
     final ids = original.devices.map((d) => d.id).toSet();
     if (devices.keys.any((id) => !ids.contains(id))) {
       executeEdit([
@@ -773,14 +801,17 @@ class EditorController extends ChangeNotifier {
       }
     }
     final commands = <EcadCommand>[
-      if (devices.isNotEmpty || markers.isNotEmpty || corners.isNotEmpty)
+      if (devices.isNotEmpty ||
+          markers.isNotEmpty ||
+          corners.isNotEmpty ||
+          quarterTurns != 0 && graphics.isNotEmpty)
         UpdateSheet(
           moveSchematicSelection(original, {
             ...devices,
             ...markers,
             ...corners,
             ...graphics,
-          }),
+          }, quarterTurns: quarterTurns),
         )
       else if (graphics.isNotEmpty)
         MoveGraphics(original.id, graphics),
@@ -793,9 +824,63 @@ class EditorController extends ChangeNotifier {
           commands,
           checkPlacement: checkSchematicPlacement,
         ),
-        () => l10n.moveSelection,
+        () =>
+            quarterTurns == 0
+                ? l10n.moveSelection
+                : l10n.moveAndRotateSelection,
       );
     }
+  }
+
+  Map<String, Vec2> get _selectedOrigins => {
+    for (final d in selectedDevices) d.id: d.position,
+    for (final m in selectedMarkers) m.id: m.position,
+    for (final c in selectedCorners) c.id: c.position,
+    for (final g in selectedGraphics) g.id: g.position,
+  };
+
+  int get movableCount => _selectedOrigins.length;
+
+  void arrangeSelection(SelectionArrangement action) {
+    if (viewport.hasActiveGesture ||
+        mode != CanvasMode.select ||
+        pastePreview != null ||
+        showingProposal ||
+        ioBusy) {
+      return;
+    }
+    final origins = _selectedOrigins;
+    if (origins.length < (action.distribute ? 3 : 2)) return;
+    double axis(String id) => action.xAxis ? origins[id]!.x : origins[id]!.y;
+    final ids =
+        origins.keys.toList()..sort((a, b) {
+          final order = axis(a).compareTo(axis(b));
+          return order == 0 ? a.compareTo(b) : order;
+        });
+    final low = axis(ids.first), high = axis(ids.last);
+    final far =
+        action == SelectionArrangement.right ||
+        action == SelectionArrangement.bottom;
+    final moved = <String, Vec2>{};
+    for (final (i, id) in ids.indexed) {
+      if (action.distribute && (i == 0 || i == ids.length - 1)) continue;
+      final target =
+          action.distribute
+              ? low + (high - low) * i / (ids.length - 1)
+              : far
+              ? high
+              : low;
+      if (axis(id) == target) continue;
+      final p = origins[id]!;
+      moved[id] = action.xAxis ? Vec2(target, p.y) : Vec2(p.x, target);
+    }
+    if (moved.isEmpty) return;
+    _commitPreview(
+      SchematicPreview(project, sheet.id, [
+        UpdateSheet(moveSchematicSelection(sheet, moved)),
+      ], checkPlacement: checkSchematicPlacement),
+      () => action.label,
+    );
   }
 
   void confirmWireMove(SchematicPreview preview) {
@@ -1219,34 +1304,32 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  void rotateSelection() {
+  void rotateSelection({bool reverse = false}) {
+    final steps = reverse ? -1 : 1;
+    if (viewport.rotateDrag(steps) || viewport.hasActiveGesture) return;
+    final turn = SymbolTransform(rotation: steps * 90.0);
     if (pastePreview case final paste?) {
-      _pastePreview = paste.transformed(const SymbolTransform(rotation: 90));
+      _pastePreview = paste.transformed(turn);
       notifyListeners();
       return;
     }
     if (mode == CanvasMode.place) {
-      _placementRotation = (_placementRotation + 90) % 360;
+      _placementRotation = turn.angle(_placementRotation);
       notifyListeners();
       return;
     }
     if (mode == CanvasMode.corner) {
-      cornerOrientation =
-          (viewport.junctionOrientation ?? cornerOrientation).rotated;
+      cornerOrientation = (viewport.junctionOrientation ?? cornerOrientation)
+          .turned(steps);
       _alignJunction = false;
       setMode(CanvasMode.corner);
       return;
     }
+    final origins = _selectedOrigins;
     final commands = <EcadCommand>[
-      for (final marker in selectedMarkers)
-        UpdateContinuationMarker(
-          sheet.id,
-          marker.facing(TerminalSymbolGeometry.rotateSide(marker.direction, 1)),
-        ),
-      for (final c in selectedCorners)
-        UpdateConnectionCorner(
-          sheet.id,
-          c.copyWith(orientation: c.orientation.rotated),
+      if (origins.isNotEmpty)
+        UpdateSheet(
+          moveSchematicSelection(sheet, origins, quarterTurns: steps),
         ),
       if (selectedPlacements.isNotEmpty)
         UpdateMountingLayout(
@@ -1254,24 +1337,10 @@ class EditorController extends ChangeNotifier {
             placements: [
               for (final p in activeLayout!.placements)
                 selectedIds.contains(p.id)
-                    ? p.copyWith(rotation: (p.rotation + 90) % 360)
+                    ? p.copyWith(rotation: turn.angle(p.rotation))
                     : p,
             ],
           ),
-        ),
-      if (selectedDevices.isNotEmpty)
-        UpdateDevices(
-          activeSheetId,
-          selectedDevices
-              .map((d) => d.copyWith(rotation: (d.rotation + 90) % 360))
-              .toList(),
-        ),
-      if (selectedGraphics.isNotEmpty)
-        UpdateGraphics(
-          activeSheetId,
-          selectedGraphics
-              .map((g) => g.turned((g.rotation + 90) % 360))
-              .toList(),
         ),
     ];
     if (commands.isNotEmpty) {

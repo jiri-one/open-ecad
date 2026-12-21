@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'corner_wiring.dart';
+import 'graphics.dart' show DrawingHandles;
 import 'model.dart';
 import 'routing.dart';
 import 'wire_insertion.dart';

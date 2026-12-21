@@ -84,6 +84,59 @@ void _checkFullPlan(
 }
 
 void main() {
+  test('a turned tee or cross keeps each wired arm and its routed preview', () {
+    for (final node in [junction.tee, junction.cross]) {
+      final original = junction.scene(
+        crossing: node.kind == JunctionKind.cross,
+      );
+      final inserted = replay(
+        original,
+        JunctionPlacement(original, 'diagram', node).choices(),
+      );
+      final before = inserted.pages.single;
+      final sheet = before.copyWith(
+        wires: [
+          ...before.wires,
+          for (final w in AutoConnect.automaticWires(before))
+            w.copyWith(id: 'fixed-branch'),
+        ],
+      );
+      final source = inserted.copyWith(pages: [sheet]);
+      const positions = {'junction': Vec2(350, 260)};
+      for (final turns in [-1, 1]) {
+        final preview = MovePreview(sheet, positions, quarterTurns: turns);
+        expect(preview.problem, isNull);
+        expect(preview.unverified, isFalse);
+        final candidate = moveSchematicSelection(
+          sheet,
+          positions,
+          quarterTurns: turns,
+        );
+        final saved = replay(source, [UpdateSheet(candidate)]).pages.single;
+        expect(saved.corners.single.position, positions['junction']);
+        expect(
+          saved.corners.single.orientation,
+          isNot(sheet.corners.single.orientation),
+        );
+        expect(preview.removed, isEmpty);
+        expect(preview.added, isEmpty);
+        for (final wire in saved.wires) {
+          final old = sheet.wires.singleWhere((w) => w.id == wire.id);
+          expect(old.joins(wire.from, wire.to), isTrue);
+          final route = SheetRouting(saved).route(wire);
+          expect(route.problem, isNull);
+          expect(
+            route.points,
+            preview.routes.entries
+                .singleWhere((e) => e.key.id == wire.id)
+                .value
+                .points,
+          );
+        }
+      }
+    }
+  });
+
   group('sliding a tee', () {
     EcadProject fixture({required bool manual, List<Vec2> via = const []}) {
       final original = junction.scene(
@@ -231,6 +284,146 @@ void main() {
       expect(preview.removed.single.from.ownerId, 'north');
       rejected(before, positions, 'net_split');
     });
+
+    test(
+      'a fast drag past the rail and back depends only on the last pose',
+      () {
+        for (final manual in [true, false]) {
+          final base = fixture(manual: manual);
+          final page = base.pages.single;
+          final initial = page.deviceById('north')!.position;
+          final before = page.toJson();
+          MovePreview preview(double x, int turns) => MovePreview(page, {
+            'north': Vec2(x, initial.y),
+          }, quarterTurns: turns);
+          for (final end in [560.0, 230.0, initial.x]) {
+            final wanted = preview(end, 0);
+            for (final x in [340.0, 620.0, 80.0, 720.0]) {
+              preview(x, 1);
+              preview(x, 3);
+            }
+            final last = preview(end, 4);
+            final snapshot = drag(base, 'north', Vec2(end, initial.y));
+            expect(last.positions, wanted.positions);
+            expect(last.problem, isNull);
+            expect(last.unverified, isFalse);
+            expect(
+              last.routes.keys.map((w) => w.toJson()),
+              wanted.routes.keys.map((w) => w.toJson()),
+            );
+            expect(
+              last.routes.values.map((r) => r.points),
+              wanted.routes.values.map((r) => r.points),
+            );
+            expect(page.toJson(), before);
+            if (end == initial.x) expect(snapshot.toJson(), before);
+          }
+        }
+      },
+    );
+    test(
+      'a turned pin slides only the unselected tee, including the offset of the pin',
+      () {
+        final base = fixture(manual: true);
+        final original = base.pages.single;
+        final drop = AutoConnect.wires(
+          original,
+        ).singleWhere((wire) => wire.isAutomatic);
+        final page = original.copyWith(
+          wires: [...original.wires, drop.copyWith(id: 'manual')],
+        );
+        const move = {'north': Vec2(380, 140)};
+        final preview = MovePreview(page, move, quarterTurns: 1);
+        expect(preview.positions['junction'], const Vec2(370, 240));
+        final candidate = moveSchematicSelection(page, move, quarterTurns: 1);
+        expect(
+          candidate.corners.single.position,
+          preview.positions['junction'],
+        );
+        expect(
+          candidate.corners.single.orientation,
+          original.corners.single.orientation,
+        );
+        final result =
+            replay(base.copyWith(pages: [page]), [
+              UpdateSheet(candidate),
+            ]).pages.single;
+        expect(preview.problem, isNull);
+        for (final wire in result.wires) {
+          final route = SheetRouting(result).route(wire);
+          expect(route.problem, isNull);
+          expect(
+            route.points,
+            preview.routes.entries
+                .singleWhere((e) => e.key.id == wire.id)
+                .value
+                .points,
+          );
+        }
+      },
+    );
+
+    test('a reversed exit retains its branch even on the same axis', () {
+      final original = fixture(manual: true);
+      final page = original.pages.single;
+      final drop = AutoConnect.automaticWires(page).single;
+      const move = {'north': Vec2(300, 110)};
+      final preview = MovePreview(page, move, quarterTurns: 2);
+      final candidate = moveSchematicSelection(page, move, quarterTurns: 2);
+      expect(preview.problem, isNull);
+      final next = replay(original, [UpdateSheet(candidate)]).pages.single;
+      final wire = next.wires.singleWhere((w) => w.joins(drop.from, drop.to));
+      final route = SheetRouting(next).route(wire);
+      expect(route.points.length, greaterThan(2));
+      expect(route.problem, isNull);
+      expect(
+        preview.routes.entries
+            .singleWhere((e) => e.key.id == wire.id)
+            .value
+            .points,
+        route.points,
+      );
+      expect(next.corners.single.position, junction.center);
+    });
+
+    test(
+      'turning the branch with its tee stays local and keeps its new lead',
+      () {
+        final local = fixture(manual: true).pages.single;
+        final (large, counted) = anchoredSheet(distant: 240);
+        final remote = counted.where((w) => w.id.startsWith('remote')).toList();
+        final wide = large.copyWith(
+          devices: [...local.devices, ...large.devices],
+          corners: local.corners,
+          wires: [...local.wires, ...remote],
+        );
+        SheetRouting(wide).prepareMovePreview();
+        MovePreview(wide, const {'north': Vec2(300, 100)});
+        for (final w in remote) {
+          w.reads = w.endpointReads = 0;
+        }
+        for (var i = 0; i < 10; i++) {
+          final x = 320 + i * 10.0;
+          final positions = {'north': Vec2(x, 130), 'junction': Vec2(x, 270)};
+          final preview = MovePreview(wide, positions, quarterTurns: 1);
+          expect(preview.problem, isNull);
+          expect(preview.unverified, isFalse);
+          final newLead = preview.added.singleWhere((w) => !w.isAutomatic);
+          expect(preview.changedRoutes.map((e) => e.key), contains(newLead));
+          if (i == 9) {
+            expect(preview.routes.keys, contains(newLead));
+            expect(
+              preview.routes.keys.where((w) => !w.isAutomatic).map((w) => w.id),
+              [...wide.wires.map((w) => w.id), newLead.id],
+            );
+          }
+        }
+        for (final w in remote) {
+          expect((w.reads, w.endpointReads), (0, 0), reason: w.id);
+        }
+      },
+    );
+
     test('a branch cannot drag the tee through a fixed waypoint', () {
       const via = [Vec2(340, 240)];
       final sheet = drag(
@@ -242,6 +435,62 @@ void main() {
       expect(sheet.wires.expand((w) => w.waypoints), via);
     });
   });
+
+  test(
+    'rotating a marker and an elbow uses both new normals even at the same origin',
+    () {
+      const pin = ContinuationRef(markerId: 'm');
+      const end = CornerRef(cornerId: 'turn', portId: 'a');
+      const positions = {'turn': Vec2(250, 300), 'm': Vec2(440, 300)};
+      final s = sheet(
+        row(),
+        corners: const [ConnectionCorner(id: 'turn', position: Vec2(250, 300))],
+        wires: [horizontal, Wire(id: 'lead', from: end, to: pin)],
+      ).copyWith(
+        continuations: const [
+          ContinuationMarker(
+            id: 'm',
+            linkId: 'line',
+            direction: PortSide.left,
+            position: Vec2(440, 300),
+          ),
+        ],
+      );
+      final base = project(s).copyWith(
+        continuationLinks: const [ContinuationLink(id: 'line', label: 'L')],
+      );
+      for (final turns in [1, -1]) {
+        final preview = MovePreview(s, positions, quarterTurns: turns);
+        final moved = moveSchematicSelection(s, positions, quarterTurns: turns);
+        final result = replay(base, [UpdateSheet(moved)]).pages.single;
+        final actual = SheetRouting(result);
+        final route = actual.route(result.wires.last);
+        expect(route.problem, isNull);
+        expect(preview.problem, isNull);
+        expect(preview.unverified, isFalse);
+        expect(preview.routes.values.last.points, route.points);
+        expect(
+          result.continuations.single.direction,
+          turns == 1 ? PortSide.top : PortSide.bottom,
+        );
+        expect(
+          result.corners.single.orientation,
+          turns == 1
+              ? CornerOrientation.topRight
+              : CornerOrientation.bottomLeft,
+        );
+        final path = route.points;
+        expect(
+          WireRouter.direction(path.first, path[1]),
+          actual.ports[end]!.direction,
+        );
+        expect(
+          WireRouter.direction(path.last, path[path.length - 2]),
+          actual.ports[pin]!.direction,
+        );
+      }
+    },
+  );
 
   test('a lone wire between two devices needs no move index', () {
     final wire = CountedWire(id: 'only', from: a, to: b, waypoints: []);

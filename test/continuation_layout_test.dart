@@ -77,6 +77,48 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
 
+  test('a moving peer updates its target within a zone and across columns', () {
+    final peer = _marker.copyWith(id: 'peer', position: const Vec2(100, 350));
+    final drawing = _drawing(_marker, peers: 0, format: '{column}');
+    final sheet = drawing.pages.single.copyWith(continuations: [peer, _marker]);
+    final project = drawing.copyWith(pages: [sheet]);
+    final preview = ContinuationPreview(ProjectResolver(project), sheet);
+    final columns = <String>{};
+    for (final x in [320.0, 321.0, 825.0, 826.0, 320.0]) {
+      final current = _marker.copyWith(position: Vec2(x, 370));
+      final labels = preview.labels({_marker.id: current});
+      final run = labels[peer.id]!.references.single;
+      final address = frameAddress(project, sheet, current.position)!;
+      expect(run.text, address.column.toString());
+      expect(run.target!.marker.position, current.position);
+      columns.add(run.text);
+    }
+    expect(columns, hasLength(2));
+  });
+
+  test('turning an intermediate chain marker reverses its preview target', () {
+    final project = _drawing(_marker).copyWith(
+      continuationLinks: const [
+        ContinuationLink(
+          id: 'line',
+          label: 'Line',
+          mode: ContinuationMode.chain,
+        ),
+      ],
+    );
+    final sheet = project.pages[1];
+    final marker = sheet.continuations.single;
+    final preview = ContinuationPreview(ProjectResolver(project), sheet);
+    for (final (direction, id) in [
+      (PortSide.left, 'target2'),
+      (PortSide.right, 'first'),
+      (PortSide.top, 'target2'),
+    ]) {
+      final labels = preview.labels({marker.id: marker.facing(direction)});
+      expect(labels[marker.id]!.references.single.target!.sheet.id, id);
+    }
+  });
+
   test('saving SVG in page steps matches the synchronous export', () async {
     final file = _SvgFile();
     final export = ProjectExportService(persistence: file);

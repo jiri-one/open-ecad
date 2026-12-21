@@ -71,6 +71,49 @@ MoveIntoWire _move(EcadProject project, [Vec2 position = _position]) =>
     MoveIntoWire(WireInsertion.moveTarget(project, 's', 'f', position)!);
 
 void main() {
+  test(
+    'consent to a rotated split binds the orientation and both sections',
+    () {
+      final base = _run();
+      final sheet = base.pages.single;
+      const move = {'f': _position};
+      final preview = MovePreview(
+        sheet,
+        move,
+        quarterTurns: 2,
+        offerInsertion: true,
+      );
+      final target =
+          WireInsertion.moveTarget(base, 's', 'f', _position, quarterTurns: 2)!;
+      final command = MoveIntoWire(target);
+      expect(preview.problem, isNull);
+      expect(
+        preview.insertion!.first.to,
+        TerminalRef(deviceId: 'f', portId: target.entryPort),
+      );
+      final result = replay(base, [command]).pages.single;
+      expect(result.deviceById('f')!.rotation, 90);
+      expect(result.wires.map((w) => w.id), [
+        command.firstWireId,
+        command.secondWireId,
+      ]);
+      for (final (index, wire) in result.wires.indexed) {
+        final desired = preview.routes.entries.elementAt(index);
+        expect((wire.from, wire.to), (desired.key.from, desired.key.to));
+        expect(wire.waypoints, desired.key.waypoints);
+        expect(SheetRouting(result).route(wire).points, desired.value.points);
+      }
+      final altered = command.toJson()..['quarterTurns'] = 0;
+      final engine = ProjectEngine(base);
+      expect(
+        () => engine.execute(decodeCommands(jsonDecode(jsonEncode([altered])))),
+        failsWith('stale_wire_cut'),
+      );
+      expect(engine.project, same(base));
+      expect(engine.canUndo, isFalse);
+    },
+  );
+
   test('a split cannot keep a blocked route to the moved device', () {
     final engine = ProjectEngine(blockedAttachmentProject());
     final before = engine.project;

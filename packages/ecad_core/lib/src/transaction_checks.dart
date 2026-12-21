@@ -123,14 +123,15 @@ void _checkRoutes(
     for (final wire in previous?.wires ?? const <Wire>[]) wire.id: wire,
   };
   final routing = SheetRouting(sheet);
+  final turns = previous != null && _turnedSymbol(previous, sheet);
   for (final wire in sheet.wires) {
     final original = old[wire.id];
     if (original != null &&
         _sameEnds(original, wire) &&
         !renamedPorts.containsKey(wire.from.ownerId) &&
         !renamedPorts.containsKey(wire.to.ownerId)) {
-      // A wider replacement can obstruct a wire between two other devices.
-      if (replaced) {
+      // Turning a wide symbol can also obstruct an unrelated route.
+      if (replaced || turns || _changedAnchors(original, wire)) {
         final conflict = routing.route(wire).conflict;
         if (conflict != null &&
             SheetRouting(previous!).route(original).conflict == null) {
@@ -157,6 +158,28 @@ void _checkRoutes(
     }
     if (routing.route(wire).problem case final problem?) throw problem;
   }
+}
+
+bool _turnedSymbol(Sheet before, Sheet after) {
+  final angles = <String, Object>{
+    for (final d in before.devices) d.id: d.rotation,
+    for (final c in before.corners) c.id: c.orientation,
+    for (final m in before.continuations) m.id: m.direction,
+  };
+  bool changed(String id, Object angle) =>
+      angles.containsKey(id) && angles[id] != angle;
+  return after.devices.any((d) => changed(d.id, d.rotation)) ||
+      after.corners.any((c) => changed(c.id, c.orientation)) ||
+      after.continuations.any((m) => changed(m.id, m.direction));
+}
+
+bool _changedAnchors(Wire a, Wire b) {
+  if (identical(a, b)) return false;
+  if (a.waypoints.length != b.waypoints.length) return true;
+  for (var i = 0; i < a.waypoints.length; i++) {
+    if (a.waypoints[i] != b.waypoints[i]) return true;
+  }
+  return false;
 }
 
 bool _sameEnds(Wire a, Wire b) => a.joins(b.from, b.to);

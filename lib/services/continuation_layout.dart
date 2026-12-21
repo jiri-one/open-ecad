@@ -104,23 +104,88 @@ class _BlockGeometry {
   late final Size size;
 }
 
-class _TextBlock {
-  _TextBlock(this.entries, this.angle) {
-    geometry = _BlockGeometry([for (final e in entries) e.$1]);
-    bounds = _turnedBounds(Offset.zero, geometry.size, angle);
+class ContinuationPreview {
+  ContinuationPreview(this.resolver, this.sheet);
+
+  final ProjectResolver resolver;
+  final Sheet sheet;
+  late ContinuationIndex _links = resolver.continuations;
+  final _references = <String, _TextBlock>{};
+  Map<String, String?> _zones = const {};
+
+  Map<String, ContinuationCrossReference> labels(
+    Map<String, ContinuationMarker> moved,
+  ) {
+    final groups = moved.values.map((m) => m.linkId).toSet();
+    final local = [
+      for (final marker in sheet.continuations)
+        if (groups.contains(marker.linkId)) moved[marker.id] ?? marker,
+    ];
+    // Crossing a zone changes the text without changing partners.
+    if (!_links.matchesDrawingOrder(local)) {
+      final original = resolver.continuations;
+      _links =
+          original.matchesDrawingOrder(local)
+              ? original
+              : ContinuationIndex.movedLinks(original, moved);
+      _references.clear();
+    }
+    final zones = {
+      for (final marker in moved.values)
+        marker.id:
+            frameAddress(
+              resolver.project,
+              sheet,
+              marker.position,
+              clamp: false,
+            )?.label,
+    };
+    if (!mapEquals(_zones, zones)) {
+      _zones = zones;
+      _references.clear();
+    }
+    final affected = sheet.copyWith(
+      devices: const [],
+      corners: const [],
+      wires: const [],
+      graphics: const [],
+      continuations: local,
+    );
+    return SchematicLayout._(
+      resolver,
+      affected,
+      symbolsOnly: true,
+      preview: this,
+    ).markerLabels;
   }
+}
+
+class _TextBlock {
+  _TextBlock(this.entries, this.angle)
+    : geometry = _BlockGeometry([for (final e in entries) e.$1]),
+      _current = null;
+
+  _TextBlock.preview(_TextBlock template, this.angle, this._current)
+    : entries = template.entries,
+      geometry = template.geometry;
 
   final List<(String, ContinuationTarget?)> entries;
   final int angle;
-  late final _BlockGeometry geometry;
-  late Rect bounds;
+  final _BlockGeometry geometry;
+  final ContinuationTarget Function(ContinuationTarget)? _current;
+  late Rect bounds = _turnedBounds(Offset.zero, geometry.size, angle);
+
+  ContinuationTarget? _target(int index) {
+    final t = entries[index].$2;
+    return t == null ? null : _current?.call(t) ?? t;
+  }
 
   void move(Offset center) => bounds = bounds.shift(center - bounds.center);
   List<ContinuationRun> get runs => [
     for (final (text, index, area, baseline) in geometry.pieces)
       ContinuationRun(
         text,
-        entries[index].$2,
+        _target(index),
         area.size,
         baseline,
         bounds.center +

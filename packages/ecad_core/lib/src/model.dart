@@ -174,7 +174,9 @@ enum CornerOrientation {
   final String glyph;
   final Vec2 a;
   final Vec2 b;
-  CornerOrientation get rotated => values[(index + 1) % values.length];
+  CornerOrientation turned(int quarterTurns) =>
+      values[(index + quarterTurns) % values.length];
+  CornerOrientation get rotated => turned(1);
 }
 
 enum JunctionKind {
