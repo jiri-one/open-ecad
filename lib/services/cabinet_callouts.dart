@@ -150,7 +150,8 @@ class _CabinetCallouts {
   String get language => resolver.project.documentLanguage;
   Rect get clip => drawing._clip;
 
-  late final _printed = SchematicPrint(resolver, drawing._view.sheet);
+  late final _printed =
+      PrintedDocument(resolver.project).sheet(drawing._view.sheet).fields;
   String _name(MountingPlacement p) => _printed.mounting(p)!.text;
 
   LabelLayout _measure(

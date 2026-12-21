@@ -5,8 +5,8 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
-import '../l10n/language.dart';
 import '../editor/layout_diagnostics.dart';
+import '../l10n/language.dart';
 import '../services/document_layout.dart';
 import '../services/export_fonts.dart';
 import '../services/export_options.dart';
@@ -51,7 +51,12 @@ Future<void> showExportDialog(
     app.removeListener(checkSource);
   }
   if (options != null && context.mounted && identical(source, app.project)) {
-    await app.exportProject(pdf: pdf, options: options);
+    final warnings = await app.exportProject(pdf: pdf, options: options);
+    if (context.mounted && warnings.isNotEmpty) {
+      await showLayoutWarnings(context, [
+        for (final warning in warnings) warning.render(),
+      ]);
+    }
   }
 }
 

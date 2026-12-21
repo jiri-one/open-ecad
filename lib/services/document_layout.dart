@@ -127,7 +127,12 @@ class DocumentPage {
   late final _prepared = _prepareFrame();
   PreparedFrameLayout get frame => _prepared.frame;
   String? get layoutError => _prepared.error?.call();
+  Iterable<CoreText> get captionWarnings =>
+      sheet.devices.isEmpty ? const [] : schematic.captionWarnings;
   Iterable<String> get layoutMessages sync* {
+    for (final warning in captionWarnings) {
+      yield warning.render();
+    }
     if (layoutError case final error?) yield error;
     if (frame.overflowFieldIds.isNotEmpty) {
       yield l10n.sheet(

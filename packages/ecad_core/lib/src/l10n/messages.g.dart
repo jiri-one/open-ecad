@@ -225,7 +225,6 @@ abstract final class Msg {
   static CoreText lineIncomplete(String pin) =>
       CoreText._('lineIncomplete', {'pin': pin});
   static const lineRoute = CoreText._('lineRoute');
-  static const referenceCaption = CoreText._('referenceCaption');
   static const mainFunctionSuffix = CoreText._('mainFunctionSuffix');
   static const lockedDrawingLayer = CoreText._('lockedDrawingLayer');
   static const invalidDrawingLayer = CoreText._('invalidDrawingLayer');
@@ -1472,6 +1471,28 @@ abstract final class Msg {
   static const functionTransferConnected = CoreText._(
     'functionTransferConnected',
   );
+  static const invalidStructureArea = CoreText._('invalidStructureArea');
+  static const structureAreaConflict = CoreText._('structureAreaConflict');
+  static const propertyInvalid = CoreText._('propertyInvalid');
+  static const propertyConflict = CoreText._('propertyConflict');
+  static const propertyReferenced = CoreText._('propertyReferenced');
+  static CoreText propertyMapping(String key) =>
+      CoreText._('propertyMapping', {'key': key});
+  static const propertyRestricted = CoreText._('propertyRestricted');
+  static const propertyTrue = CoreText._('propertyTrue');
+  static const propertyFalse = CoreText._('propertyFalse');
+  static const invalidCaptionScheme = CoreText._('invalidCaptionScheme');
+  static CoreText captionOutsidePaper(String device, String sheet, int field) =>
+      CoreText._('captionOutsidePaper', {
+        'device': device,
+        'sheet': sheet,
+        'field': field,
+      });
+  static const listPropertiesHelp = CoreText._('listPropertiesHelp');
+  static const documentCharacters = CoreText._('documentCharacters');
+  static CoreText captionCharacters(String sheet, String device) =>
+      CoreText._('captionCharacters', {'sheet': sheet, 'device': device});
+  static const referenceCaption = CoreText._('referenceCaption');
   static const invalidCustomSymbol = CoreText._('invalidCustomSymbol');
   static CoreText symbolNameTaken(String name) =>
       CoreText._('symbolNameTaken', {'name': name});
@@ -1770,7 +1791,6 @@ const _messages = {
         "Přístroj {device} byl vynechán. Přiřazení svorek je neúplné nebo nejednoznačné.",
     'lineIncomplete': "Některé póly u {pin} nelze sdružit do jediné čáry.",
     'lineRoute': "Mezi těmito značkami nelze zakreslit oddělené čáry.",
-    'referenceCaption': "Odkaz",
     'mainFunctionSuffix': " (H)",
     'lockedDrawingLayer': "Objekty skryté nebo zamčené vrstvy nelze měnit.",
     'invalidDrawingLayer':
@@ -2644,6 +2664,31 @@ const _messages = {
         "Vyberte jiný kus a každé zdrojové svorce přiřaďte jinou existující svorku. Zkontrolujte hlavní výskyt a patra svorek.",
     'functionTransferConnected':
         "Před přenosem funkce odpojte zdrojové i cílové svorky.",
+    'invalidStructureArea':
+        "Zadejte platný obdélník se dvěma protilehlými rohy a platnými cestami. List může mít nejvýše 128 oblastí.",
+    'structureAreaConflict':
+        "Několik oblastí navrhuje různé cesty. Vyberte zdroj pro každý rozpor.",
+    'propertyInvalid':
+        "Zkontrolujte typ, jednotku, přesnost a hodnotu vlastnosti.",
+    'propertyConflict':
+        "Každá vlastnost potřebuje jedinečné ID a klíč. Typ značky může mít jen jedno výchozí schéma popisů.",
+    'propertyReferenced':
+        "Hodnota nebo popis stále používá definici. Před smazáním nebo změnou typu zrušte vazby.",
+    'propertyMapping':
+        "Přiřaďte kolidující vlastnost {key} ke slučitelné definici nebo ji importujte pod novým klíčem.",
+    'propertyRestricted': "Vlastnost nebo cíl není pro tuto operaci dostupný.",
+    'propertyTrue': "Ano",
+    'propertyFalse': "Ne",
+    'invalidCaptionScheme':
+        "Zkontrolujte pole popisu, posun, měřítko, vrstvu a šířku zalomení.",
+    'captionOutsidePaper':
+        "Pole č. {field} v popisu výskytu {device} na listu {sheet} přesahuje okraj papíru. Při tisku se celé vynechá. Upravte zalomení, velikost nebo polohu.",
+    'listPropertiesHelp':
+        "Čte sdílené vlastní vlastnosti kusu. Pro hodnoty výskytu zadejte sheetId i deviceId. U chybějících hodnot se pole value vynechá. Změnu povolených vlastností kusu navrhněte samostatně pomocí set_property nebo reset_property. Použijte logické hodnoty a celá čísla JSON. Desetinné hodnoty zadávejte jako řetězce s volitelnou jednotkou.",
+    'documentCharacters': "Text obsahuje znak, který nelze vytisknout.",
+    'captionCharacters':
+        "Popis na listu {sheet} u výskytu {device} obsahuje znak, který nelze vytisknout.",
+    'referenceCaption': "Odkaz",
     'invalidCustomSymbol':
         "Zkontrolujte název značky, funkci IEC, měřítko, kresbu a vývody na rastru.",
     'symbolNameTaken':
@@ -2958,7 +3003,6 @@ const _messages = {
     'lineIncomplete':
         "Some poles at {pin} cannot be grouped into a single line.",
     'lineRoute': "Cannot draw separate lines between these symbols.",
-    'referenceCaption': "Reference",
     'mainFunctionSuffix': " (M)",
     'lockedDrawingLayer':
         "Objects on hidden or locked layers cannot be edited.",
@@ -3832,6 +3876,32 @@ const _messages = {
         "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",
     'functionTransferConnected':
         "Disconnect the source and destination terminals before transferring the function.",
+    'invalidStructureArea':
+        "Enter a valid rectangle with two opposite corners and valid paths. A sheet can have up to 128 areas.",
+    'structureAreaConflict':
+        "Several areas propose different paths. Choose a source for each conflict.",
+    'propertyInvalid': "Check the property type, unit, precision and value.",
+    'propertyConflict':
+        "Each property needs a unique ID and key. Each symbol type can have only one default caption scheme.",
+    'propertyReferenced':
+        "A value or caption still uses the definition. Clear the references before deleting it or changing its type.",
+    'propertyMapping':
+        "Map the conflicting property {key} to a compatible definition or import it under a new key.",
+    'propertyRestricted':
+        "This property or target is not available for this operation.",
+    'propertyTrue': "Yes",
+    'propertyFalse': "No",
+    'invalidCaptionScheme':
+        "Check the caption fields, offsets, scale, layer and wrapping width.",
+    'captionOutsidePaper':
+        "Caption field {field} for {device} on sheet {sheet} extends beyond the paper and will be omitted from the printout. Adjust wrapping, size or position.",
+    'listPropertiesHelp':
+        "Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.",
+    'documentCharacters':
+        "The text contains a character that cannot be printed.",
+    'captionCharacters':
+        "The caption on sheet {sheet} at occurrence {device} contains a character that cannot be printed.",
+    'referenceCaption': "Reference",
     'invalidCustomSymbol':
         "Check the symbol name, IEC function, scale, drawing and pins on the grid.",
     'symbolNameTaken':

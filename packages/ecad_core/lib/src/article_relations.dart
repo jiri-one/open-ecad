@@ -115,7 +115,7 @@ final class ArticleRelations {
     Iterable<String> extra = const [],
   }) {
     final selected = {
-      ...components.map((c) => c.articleId).whereType<String>(),
+      ...components.map((c) => c.valueArticleId).whereType<String>(),
       ...extra,
     };
     final pending = selected.toList();

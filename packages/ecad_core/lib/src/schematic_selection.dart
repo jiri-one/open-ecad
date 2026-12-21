@@ -9,6 +9,7 @@ import 'commands.dart';
 import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
+import 'property_transfer.dart';
 import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
@@ -249,6 +250,16 @@ class SchematicSelection {
       }
     }
     full.addAll(cableItems);
+    final propertySources = {
+      for (final d in devices)
+        if (!full.contains(d.componentId))
+          if (resolver.articles[resolver
+                  .components[d.componentId]
+                  ?.valueArticleId]
+              case final article?)
+            if (needsPropertyArticle(project.propertyBook, d, article))
+              d.componentId,
+    };
     return [
       for (final c in project.components)
         if (full.contains(c.id))
@@ -256,6 +267,8 @@ class SchematicSelection {
         else if (ids.contains(c.id))
           c.copyWith(
             articleId: null,
+            propertyArticleId:
+                propertySources.contains(c.id) ? c.valueArticleId : null,
             auxiliaryOnly: true,
             procurement: const Procurement(),
             mountingSizeOverrideMm: null,
@@ -351,6 +364,10 @@ class SchematicSelection {
       for (final c in corners) c.position,
       for (final g in graphics) g.position,
     ];
+    final layers = {
+      ...captionLayerIds(project.propertyBook, devices),
+      for (final g in graphics) g.layerId,
+    };
     final fragment = Sheet(
       id: newId('clipboard-sheet'),
       name: Msg.clipboard.render(),
@@ -372,7 +389,7 @@ class SchematicSelection {
       ],
       drawingLayers: [
         for (final layer in sheet.drawingLayers)
-          if (graphics.any((g) => g.layerId == layer.id)) layer,
+          if (layers.contains(layer.id)) layer,
       ],
       wires:
           sheet.wires
@@ -385,6 +402,13 @@ class SchematicSelection {
     return SchematicSelection(
       EcadProject(
         id: newId('clipboard'),
+        documentLanguage: project.documentLanguage,
+        propertyBook: selectedProperties(
+          project,
+          components,
+          articleIds,
+          devices,
+        ),
         name: Msg.clipboard.render(),
         blockDefinitions: definitions,
         customSymbols: selectedSymbols(project, devices),
@@ -547,6 +571,7 @@ class SchematicSelection {
           for (final page in project.pages)
             if (page.id == incoming.id)
               page.copyWith(
+                drawingLayers: incoming.drawingLayers,
                 devices: [...page.devices, ...incoming.devices],
                 continuations: [
                   ...page.continuations,
@@ -565,6 +590,7 @@ class SchematicSelection {
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
+    Map<String, String> propertyMapping = const {},
     Map<String, String>? memberIds,
     Map<String, String>? mappedArticles,
   }) =>
@@ -572,6 +598,7 @@ class SchematicSelection {
         project,
         target,
         sameDocument: sameDocument,
+        propertyMapping: propertyMapping,
         memberIds: memberIds,
         mappedArticles: mappedArticles,
       ).last!;
@@ -580,6 +607,7 @@ class SchematicSelection {
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
+    Map<String, String> propertyMapping = const {},
     Map<String, String>? memberIds,
     Map<String, String>? mappedArticles,
   }) sync* {
@@ -618,22 +646,52 @@ class SchematicSelection {
       target,
       sameDocument: sameDocument,
       independentLinks: true,
+      propertyMapping: propertyMapping,
       memberIds: memberIds,
       mappedArticles: mappedArticles,
     );
   }
 
-  SchematicCopy prepareMove(EcadProject project, Sheet target) {
+  PropertyTransfer transferTo(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+  }) => PropertyTransfer(
+    data.propertyBook,
+    project.propertyBook,
+    sameDocument: sameDocument,
+    sourceSheet: sheet,
+    targetSheet: target,
+  );
+
+  SchematicCopy prepareMove(
+    EcadProject project,
+    Sheet target, {
+    Map<String, String> propertyMapping = const {},
+  }) {
     _requireTarget(target);
+    final transfer = transferTo(project, target, sameDocument: true);
+    final properties = transfer.resolve(propertyMapping);
     final link = _lineSource(target);
-    final transfer = _BlockTransfer(project, data, sheet);
-    final moved = target.copyWith(
+    final blockTransfer = _BlockTransfer(project, data, sheet);
+    final destination = _destination(target, properties.layers, link);
+    final moved = destination.copyWith(
       lineSourceId: link,
       blocks: [
         for (final b in sheet.blocks)
-          b.copyWith(revisionId: transfer.revision(b.revisionId)),
+          b.copyWith(revisionId: blockTransfer.revision(b.revisionId)),
       ],
-      devices: sheet.devices,
+      devices: [
+        for (final d in sheet.devices)
+          d.copyWith(
+            properties: d.properties.remap(properties.ids),
+            captionOverride: transfer.copiedLayout(
+              d,
+              properties.ids,
+              properties.layers.ids,
+            ),
+          ),
+      ],
       continuations: sheet.continuations,
       corners: sheet.corners,
       graphics: [
@@ -642,17 +700,19 @@ class SchematicSelection {
       ],
       wires: sheet.wires,
     );
-    requireValidProject(withIncoming(project, moved));
+    final next = project.copyWith(propertyBook: properties.book);
+    requireValidProject(withIncoming(next, moved));
     return (
-      preview: project.copyWith(
+      preview: next.copyWith(
         pages: [moved],
-        blockDefinitions: transfer.definitions,
+        blockDefinitions: blockTransfer.definitions,
       ),
-      destination: project,
-      dependencies: [
-        ...transfer.commands,
-        if (link != null && target.lineSourceId == null)
-          UpdateSheet(target.copyWith(lineSourceId: link)),
+      destination: next,
+      dependencies: <EcadCommand>[
+        ...blockTransfer.commands,
+        if (!identical(properties.book, project.propertyBook))
+          SetPropertyBook(properties.book),
+        if (!identical(target, destination)) UpdateSheet(destination),
       ],
       selectedIds: objectIds,
     );
@@ -665,6 +725,7 @@ class SchematicSelection {
     required bool sameDocument,
     required Set<String> cableEnclosures,
     required Set<String> cableSurfaces,
+    Map<String, String> propertyMapping = const {},
   }) {
     final source = data.mountingLayouts.single;
     final supports = <String, String?>{};
@@ -764,6 +825,7 @@ class SchematicSelection {
       target,
       wholeSheet: true,
       sameDocument: sameDocument,
+      propertyMapping: propertyMapping,
       existingComponents: remap,
     );
     if (remap.isEmpty) return copy;
@@ -800,6 +862,13 @@ class SchematicSelection {
     return copy;
   }
 
+  Sheet _destination(Sheet target, CaptionLayers layers, String? link) {
+    final sheet = layers.apply(target);
+    return link != null && target.lineSourceId == null
+        ? sheet.copyWith(lineSourceId: link)
+        : sheet;
+  }
+
   String? _lineSource(Sheet target) {
     final id = sheet.lineSourceId;
     if (id == null || target.type != sheet.type || id == target.id) return null;
@@ -817,6 +886,7 @@ class SchematicSelection {
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
+    Map<String, String> propertyMapping = const {},
     bool wholeSheet = false,
     bool independentLinks = false,
     Map<String, String> existingComponents = const {},
@@ -827,6 +897,7 @@ class SchematicSelection {
         project,
         target,
         sameDocument: sameDocument,
+        propertyMapping: propertyMapping,
         wholeSheet: wholeSheet,
         independentLinks: independentLinks,
         existingComponents: existingComponents,
@@ -838,6 +909,7 @@ class SchematicSelection {
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
+    Map<String, String> propertyMapping = const {},
     bool wholeSheet = false,
     bool independentLinks = false,
     Map<String, String> existingComponents = const {},
@@ -851,6 +923,8 @@ class SchematicSelection {
 
     final view = wholeSheet ? sheet.mountingView : null;
     _requireTarget(target, view: view);
+    final fields = transferTo(project, target, sameDocument: sameDocument);
+    final properties = fields.resolve(propertyMapping);
     final imported = <String>{};
     final commands = <EcadCommand>[
       for (final s in data.customSymbols)
@@ -869,9 +943,13 @@ class SchematicSelection {
             : wholeSheet
             ? sheet.lineSourceId
             : _lineSource(target);
-    if (!wholeSheet && lineSource != null && target.lineSourceId == null) {
-      commands.add(UpdateSheet(target.copyWith(lineSourceId: lineSource)));
-    }
+    final targetSheet = _destination(target, properties.layers, lineSource);
+    commands.addAll([
+      if (!wholeSheet && !identical(targetSheet, target))
+        UpdateSheet(targetSheet),
+      if (!identical(properties.book, project.propertyBook))
+        SetPropertyBook(properties.book),
+    ]);
     // A linked reference must still point at the original physical part.
     final shared = <String, Component>{};
     if (sameDocument && sheet.lineSourceId != null) {
@@ -899,6 +977,7 @@ class SchematicSelection {
     }
     for (final source in ArticleRelations(data).dependenciesFirst) {
       final a = source.copyWith(
+        properties: source.properties.remap(properties.ids),
         unitPrice: null,
         composition: source.composition.remap(articleIds),
       );
@@ -1051,6 +1130,7 @@ class SchematicSelection {
       final fallback =
           kind == null ? 'A' : SymbolCatalog.definitionFor(kind).prefix;
       final copy = c.copyWith(
+        properties: c.properties.remap(properties.ids),
         id: componentIds[c.id],
         designationProtected: existing?.designationProtected ?? false,
         designation: existing?.legacyDesignation,
@@ -1068,6 +1148,7 @@ class SchematicSelection {
         terminal: terminal,
         cable: c.cable?.remap(componentIds),
         articleId: articleIds[c.articleId],
+        propertyArticleId: articleIds[c.propertyArticleId],
         procurement: Procurement(
           source: c.procurement.source,
           includedInComponentId:
@@ -1188,6 +1269,15 @@ class SchematicSelection {
       CornerRef e => CornerRef(cornerId: ids[e.cornerId]!, portId: e.portId),
     };
     final pairGroups = <String, String>{};
+    Device remap(Device d) => d.copyWith(
+      id: ids[d.id],
+      properties: d.properties.remap(properties.ids),
+      captionOverride: fields.copiedLayout(
+        d,
+        properties.ids,
+        properties.layers.ids,
+      ),
+    );
     late final mapped = {
       ...componentIds,
       ...terminals,
@@ -1221,11 +1311,11 @@ class SchematicSelection {
 
     final devices = <Device>[];
     for (final d in sheet.devices) {
+      final copied = remap(d);
       devices.add(
         shared.containsKey(d.componentId)
-            ? d.copyWith(id: ids[d.id])
-            : d.copyWith(
-              id: ids[d.id],
+            ? copied
+            : copied.copyWith(
               componentId: componentIds[d.componentId],
               functionId: functions[d.functionId],
               symbol: switch (d.symbol) {
@@ -1265,7 +1355,7 @@ class SchematicSelection {
       );
       if (++work % 32 == 0) yield null;
     }
-    final cloned = target.copyWith(
+    final cloned = targetSheet.copyWith(
       blocks: sheet.blocks.map(cloneBlock).toList(),
       lineSourceId: lineSource,
       mountingView: view?.copyWith(layoutId: layout!.id),
@@ -1286,6 +1376,7 @@ class SchematicSelection {
       wires: wires,
     );
     final preview = project.copyWith(
+      propertyBook: properties.book,
       blockDefinitions: transfer.definitions,
       customSymbols: data.customSymbols,
       components: [...components, ...shared.values],
@@ -1304,6 +1395,7 @@ class SchematicSelection {
         updating
             ? project
             : project.copyWith(
+              propertyBook: properties.book,
               components: [...project.components, ...components],
               electricalLinks: project.electricalLinks.plus(electricalLinks),
               terminalStrips: [...project.terminalStrips, ...strips],

@@ -56,6 +56,7 @@ class FindingsResult {
   }
 
   final ProjectFindings findings;
+  bool _hasLayoutWarnings = false;
   List<ProjectFinding> get items => failure == null ? findings.items : const [];
   final introduced = <int>{};
   int errors = 0, warnings = 0, info = 0;
@@ -155,8 +156,10 @@ class LiveFindings extends ChangeNotifier {
       var baseline = cached;
       for (final snapshot in [project, if (previous != null) previous]) {
         yield* prepareProjectValidation(snapshot);
-        final diagnostics = validateProject(snapshot);
-        if (!diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
+        final diagnostics = <Diagnostic>[];
+        final base = ProjectFindings(snapshot);
+        final core = base.diagnostics;
+        if (!core.any((d) => d.severity == DiagnosticSeverity.error)) {
           final resolver = ProjectResolver(snapshot);
           for (final sheet in snapshot.pages) {
             if (sheet.mountingView != null) {
@@ -175,9 +178,32 @@ class LiveFindings extends ChangeNotifier {
             yield null;
           }
         }
-        final findings = ProjectFindings(snapshot, diagnostics: diagnostics);
+        final findings =
+            diagnostics.isEmpty
+                ? base
+                : ProjectFindings(
+                  snapshot,
+                  diagnostics: [...core, ...diagnostics],
+                );
         if (identical(snapshot, project)) {
-          result = FindingsResult._(findings);
+          result = FindingsResult._(findings)
+            .._hasLayoutWarnings = diagnostics.isNotEmpty;
+          final ready = _cached;
+          if (ready != null &&
+              !ready._hasLayoutWarnings &&
+              diagnostics.isEmpty &&
+              ready.failure == null &&
+              identical(
+                ready.findings.diagnostics,
+                result.findings.diagnostics,
+              )) {
+            yield* result.findings.prepareItems();
+            result
+              ..errors = ready.errors
+              ..warnings = ready.warnings
+              ..info = ready.info;
+            return;
+          }
         } else {
           baseline = findings;
         }

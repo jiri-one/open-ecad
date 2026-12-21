@@ -274,6 +274,7 @@ Iterable<Null> _refresh(
     if (i % 16 == 15) yield null;
   }
   final updated = sheet.copyWith(
+    drawingLayers: b.drawingLayers,
     devices: devices,
     graphics: graphics,
     continuations: markers,
@@ -328,7 +329,8 @@ Iterable<Null> _refresh(
   yield null;
   batch.addAll([
     for (final command in after.dependencies)
-      if (command is InstallSymbol ||
+      if (command is SetPropertyBook ||
+          command is InstallSymbol ||
           command is AddArticles ||
           command is AddTerminalStrip ||
           command is AddContinuationLink &&

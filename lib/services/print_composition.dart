@@ -391,9 +391,13 @@ class _PrintComposer {
           }
           drawing._add('</g>');
         }
-        for (final l in layout.captionLines[id]!) {
-          _label((id, 'caption'), l, ink: l.bold ? null : _muted);
-        }
+    }
+    for (final l in layout.printableLines(id)) {
+      _label(
+        (id, 'caption'),
+        l,
+        ink: l.bold || d.symbol is TerminalSymbolSpec ? null : _muted,
+      );
     }
 
     if (layout.contactImages[id] case final image?) {
@@ -430,6 +434,7 @@ class _PrintComposer {
           line: (
             text: ref.text,
             field: null,
+            captionNumber: null,
             bounds: ref.bounds,
             baseline: ref.baseline,
             size: 8.5,

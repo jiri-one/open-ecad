@@ -363,6 +363,7 @@ final class ArticleAttachments {
 class Article {
   const Article({
     required this.id,
+    this.properties = const PropertyBag.empty(),
     required this.name,
     required this.unit,
     this.manufacturer,
@@ -378,6 +379,7 @@ class Article {
     this.composition = const ArticleComposition.empty(),
   });
   final String id;
+  final PropertyBag properties;
   final String name;
   final QuantityUnit unit;
   final String? manufacturer;
@@ -408,6 +410,7 @@ class Article {
 
   Article copyWith({
     String? id,
+    PropertyBag? properties,
     String? name,
     QuantityUnit? unit,
     Object? manufacturer = unchanged,
@@ -423,6 +426,7 @@ class Article {
     ArticleComposition? composition,
   }) => Article(
     id: id ?? this.id,
+    properties: properties ?? this.properties,
     name: name ?? this.name,
     unit: unit ?? this.unit,
     manufacturer:
@@ -456,6 +460,7 @@ class Article {
   );
   Map<String, Object?> toJson({JsonRecords records = encodeRecords}) => {
     'id': id,
+    if (properties.values.isNotEmpty) 'properties': properties.toJson(),
     'name': name,
     'unit': unit.name,
     if (manufacturer != null) 'manufacturer': manufacturer,
@@ -477,6 +482,7 @@ class Article {
       Msg.schemaArticle,
       allowed: const {
         'id',
+        'properties',
         'name',
         'unit',
         'manufacturer',
@@ -494,6 +500,7 @@ class Article {
     );
     return Article(
       id: jsonString(map, 'id', max: 128),
+      properties: PropertyBag.fromJson(map['properties']),
       name: jsonString(map, 'name', max: 200),
       unit: jsonEnum(map, 'unit', QuantityUnit.values),
       manufacturer:
@@ -823,6 +830,7 @@ class ElectricalModel {
 class Component {
   const Component({
     required this.id,
+    this.properties = const PropertyBag.empty(),
     this.kind = ComponentKind.physical,
     String? designation,
     this.designationClass,
@@ -834,6 +842,7 @@ class Component {
     this.cable,
     this.description = '',
     this.articleId,
+    this.propertyArticleId,
     this.auxiliaryOnly = false,
     this.quantity = const Quantity.pieces(1),
     this.usage = ComponentUsage.installed,
@@ -844,6 +853,7 @@ class Component {
     this.note = '',
   }) : _legacyDesignation = designation;
   final String id;
+  final PropertyBag properties;
   final ComponentKind kind;
   final String? _legacyDesignation;
   final SymbolFunction? designationClass;
@@ -857,6 +867,8 @@ class Component {
   final CableSpec? cable;
   final String description;
   final String? articleId;
+  final String? propertyArticleId;
+  String? get valueArticleId => articleId ?? propertyArticleId;
   final bool auxiliaryOnly;
   final Quantity quantity;
   final ComponentUsage usage;
@@ -867,6 +879,7 @@ class Component {
   final String note;
   Component copyWith({
     String? id,
+    PropertyBag? properties,
     ComponentKind? kind,
     Object? designation = unchanged,
     Object? designationClass = unchanged,
@@ -878,6 +891,7 @@ class Component {
     Object? cable = unchanged,
     String? description,
     Object? articleId = unchanged,
+    Object? propertyArticleId = unchanged,
     bool? auxiliaryOnly,
     Quantity? quantity,
     ComponentUsage? usage,
@@ -888,6 +902,7 @@ class Component {
     String? note,
   }) => Component(
     id: id ?? this.id,
+    properties: properties ?? this.properties,
     kind: kind ?? this.kind,
     designationClass:
         identical(designationClass, unchanged)
@@ -918,6 +933,13 @@ class Component {
     description: description ?? this.description,
     articleId:
         identical(articleId, unchanged) ? this.articleId : articleId as String?,
+    propertyArticleId:
+        !identical(propertyArticleId, unchanged)
+            ? propertyArticleId as String?
+            : auxiliaryOnly == false ||
+                !identical(articleId, unchanged) && articleId != null
+            ? null
+            : this.propertyArticleId,
     auxiliaryOnly:
         auxiliaryOnly ??
         (this.auxiliaryOnly &&
@@ -938,6 +960,7 @@ class Component {
   );
   Map<String, Object?> toJson() => {
     'id': id,
+    if (properties.values.isNotEmpty) 'properties': properties.toJson(),
     'kind': kind.name,
     if (_legacyDesignation != null) 'designation': _legacyDesignation,
     if (designationClass != null) 'designationClass': designationClass!.name,
@@ -950,6 +973,7 @@ class Component {
     if (cable != null) 'cable': cable!.toJson(),
     'description': description,
     if (articleId != null) 'articleId': articleId,
+    if (propertyArticleId != null) 'propertyArticleId': propertyArticleId,
     if (auxiliaryOnly) 'auxiliaryOnly': true,
     'quantity': quantity.toJson(),
     'usage': usage.name,
@@ -966,6 +990,7 @@ class Component {
       Msg.schemaComponent,
       allowed: const {
         'id',
+        'properties',
         'kind',
         'designation',
         'designationClass',
@@ -977,6 +1002,7 @@ class Component {
         'cable',
         'description',
         'articleId',
+        'propertyArticleId',
         'auxiliaryOnly',
         'quantity',
         'usage',
@@ -989,6 +1015,7 @@ class Component {
     );
     return Component(
       id: jsonString(map, 'id', max: 128),
+      properties: PropertyBag.fromJson(map['properties']),
       kind: jsonEnum(map, 'kind', ComponentKind.values),
       designationClass:
           map.containsKey('designationClass')
@@ -1024,6 +1051,10 @@ class Component {
           map['articleId'] == null
               ? null
               : jsonString(map, 'articleId', max: 128),
+      propertyArticleId:
+          map.containsKey('propertyArticleId')
+              ? jsonString(map, 'propertyArticleId', max: 128)
+              : null,
       auxiliaryOnly: jsonBool(map, 'auxiliaryOnly', fallback: false),
       quantity: Quantity.fromJson(map['quantity']),
       usage: jsonEnum(map, 'usage', ComponentUsage.values),
@@ -2272,6 +2303,8 @@ class ManualPorts {
 class Device {
   const Device({
     required this.id,
+    this.properties = const PropertyBag.empty(),
+    this.captionOverride,
     required this.componentId,
     required this.functionId,
     required this.symbol,
@@ -2286,6 +2319,8 @@ class Device {
     this.showReferences,
   }) : preferred = isMainFunction || preferred;
   final String id;
+  final PropertyBag properties;
+  final CaptionLayout? captionOverride;
   final String componentId;
   final String functionId;
   final SymbolSpec symbol;
@@ -2302,6 +2337,8 @@ class Device {
   final bool? showReferences;
   Device copyWith({
     String? id,
+    PropertyBag? properties,
+    Object? captionOverride = unchanged,
     String? componentId,
     String? functionId,
     SymbolSpec? symbol,
@@ -2316,6 +2353,11 @@ class Device {
     Object? showReferences = unchanged,
   }) => Device(
     id: id ?? this.id,
+    properties: properties ?? this.properties,
+    captionOverride:
+        identical(captionOverride, unchanged)
+            ? this.captionOverride
+            : captionOverride as CaptionLayout?,
     componentId: componentId ?? this.componentId,
     functionId: functionId ?? this.functionId,
     symbol: symbol ?? this.symbol,
@@ -2336,6 +2378,8 @@ class Device {
   );
   Map<String, Object?> toJson() => {
     'id': id,
+    if (properties.values.isNotEmpty) 'properties': properties.toJson(),
+    if (captionOverride != null) 'captionOverride': captionOverride!.toJson(),
     'componentId': componentId,
     'functionId': functionId,
     'symbol': symbol.toJson(),
@@ -2355,6 +2399,8 @@ class Device {
       Msg.schemaDevice,
       allowed: const {
         'id',
+        'properties',
+        'captionOverride',
         'componentId',
         'functionId',
         'symbol',
@@ -2371,6 +2417,11 @@ class Device {
     );
     return Device(
       id: jsonString(map, 'id', max: 128),
+      properties: PropertyBag.fromJson(map['properties']),
+      captionOverride:
+          map.containsKey('captionOverride')
+              ? CaptionLayout.fromJson(map['captionOverride'])
+              : null,
       componentId: jsonString(map, 'componentId', max: 128),
       functionId: jsonString(map, 'functionId', max: 128),
       symbol: SymbolSpec.fromJson(map['symbol']),
@@ -2388,6 +2439,7 @@ class Device {
       showReferences: _optionalBool(map, 'showReferences'),
     );
   }
+  CaptionKind get captionKind => kind ?? CaptionKind.portBlock;
   DeviceKind? get kind => switch (symbol) {
     BuiltinSymbolSpec(:final resolvedKind) => resolvedKind,
     TerminalSymbolSpec() => DeviceKind.terminal,

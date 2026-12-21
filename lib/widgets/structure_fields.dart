@@ -35,7 +35,14 @@ class StructureFieldsController extends ChangeNotifier {
 }
 
 class StructureFields extends StatelessWidget {
-  const StructureFields({super.key, required this.controller});
+  const StructureFields({
+    super.key,
+    required this.controller,
+    this.manual,
+    this.onManualChanged,
+  });
+  final Set<StructureAspect>? manual;
+  final void Function(StructureAspect, bool)? onManualChanged;
   final StructureFieldsController controller;
   @override
   Widget build(BuildContext context) => Column(
@@ -49,14 +56,40 @@ class StructureFields extends StatelessWidget {
           ].indexed)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: TextField(
-            controller: controller.fields[index],
-            minLines: 1,
-            maxLines: 4,
-            decoration: InputDecoration(
-              labelText: label,
-              helper: index == 2 ? Text(l10n.parentDeviceOrAssembly) : null,
-            ),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  onChanged:
+                      manual == null
+                          ? null
+                          : (_) => onManualChanged?.call(
+                            StructureAspect.values[index],
+                            true,
+                          ),
+                  controller: controller.fields[index],
+                  minLines: 1,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    labelText: label,
+                    helper:
+                        index == 2 ? Text(l10n.parentDeviceOrAssembly) : null,
+                  ),
+                ),
+              ),
+              if (manual != null)
+                IconButton(
+                  tooltip: l10n.areaManual,
+                  isSelected: manual!.contains(StructureAspect.values[index]),
+                  selectedIcon: const Icon(Icons.push_pin),
+                  icon: const Icon(Icons.push_pin_outlined),
+                  onPressed:
+                      () => onManualChanged?.call(
+                        StructureAspect.values[index],
+                        !manual!.contains(StructureAspect.values[index]),
+                      ),
+                ),
+            ],
           ),
         ),
       Text(l10n.oneLevelPerLineSlashesAndDots, style: TextStyle(fontSize: 13)),

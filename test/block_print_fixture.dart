@@ -43,7 +43,7 @@ Map<_Field, String> _paper(EcadProject project) {
         );
       }
       if (node.getAttribute('data-field') case final kind?) {
-        add(device, kind, node.innerText);
+        add(device, kind, node.innerText, node.getAttribute('data-caption'));
       }
     }
   }
@@ -83,7 +83,7 @@ List<BlockTextEffect> checkPrintedFields(
                   e.instanceId,
                   id?.deviceId ?? e.memberId,
                   id?.kind.name,
-                  id?.portId,
+                  id?.portId ?? id?.captionNumber?.toString(),
                 ) ==
                 key &&
             e.previousRendered == before[key] &&

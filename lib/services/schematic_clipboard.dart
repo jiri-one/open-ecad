@@ -111,6 +111,8 @@ class SchematicFragment extends SchematicSelection {
   String encode() {
     final payload = {
       'instance': instanceId,
+      if (!data.propertyBook.isEmpty)
+        'propertyBook': data.propertyBook.toJson(),
       'fragment': sheet.id,
       'sourceSheet': sourceSheetId,
       if (sheet.lineSourceId != null) ...{
@@ -189,10 +191,11 @@ class SchematicFragment extends SchematicSelection {
       }
     }
     final map = jsonObject(
-      jsonDecode(json),
+      decodeEcadJson(json),
       Msg.schemaClipboard,
       allowed: const {
         'instance',
+        'propertyBook',
         'fragment',
         'sourceSheet',
         'lineSourceId',
@@ -240,6 +243,10 @@ class SchematicFragment extends SchematicSelection {
         EcadProject(
           mountingLayouts: [if (layout != null) layout],
           id: newId('clipboard'),
+          propertyBook:
+              map.containsKey('propertyBook')
+                  ? PropertyBook.fromJson(map['propertyBook'])
+                  : const PropertyBook.empty(),
           name: l10n.clipboard,
           articles:
               jsonList(
@@ -408,10 +415,13 @@ class SchematicFragment extends SchematicSelection {
         data.customSymbols.any(
           (s) => !sheet.devices.any((d) => d.snapshot?.key == s.key),
         ) ||
-        !exact(
-          sheet.drawingLayers.map((l) => l.id),
-          sheet.graphics.map((g) => g.layerId).where((id) => id.isNotEmpty),
-        ) ||
+        !exact(sheet.drawingLayers.map((l) => l.id), {
+          ...sheet.graphics.map((g) => g.layerId).where((id) => id.isNotEmpty),
+          ...captionLayerIds(
+            data.propertyBook,
+            sheet.devices,
+          ).where((id) => sheet.drawingLayer(id) != null),
+        }) ||
         !exact(
           data.components.map((v) => v.id),
           SchematicSelection.selectedComponents(
@@ -468,11 +478,17 @@ class SchematicFragment extends SchematicSelection {
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
+    Map<String, String> propertyMapping = const {},
   }) {
     if (data.mountingLayouts.isNotEmpty) {
       throw LocalizedFormatException(() => l10n.copyMountingOnly);
     }
-    final copy = prepareBlock(project, target, sameDocument: sameDocument);
+    final copy = prepareBlock(
+      project,
+      target,
+      sameDocument: sameDocument,
+      propertyMapping: propertyMapping,
+    );
     return ClipboardPlacement._(
       copy.preview,
       anchor,
@@ -491,6 +507,7 @@ class SchematicFragment extends SchematicSelection {
     required String instanceId,
     required int generation,
     bool move = false,
+    Map<String, String> propertyMapping = const {},
   }) {
     final local = belongsTo(sessionId, instanceId, generation);
     if (data.mountingLayouts.isNotEmpty) {
@@ -505,6 +522,7 @@ class SchematicFragment extends SchematicSelection {
         target,
         destination,
         sameDocument: local,
+        propertyMapping: propertyMapping,
         cableEnclosures: _cableEnclosures,
         cableSurfaces: _cableSurfaces,
       );
@@ -535,6 +553,7 @@ class SchematicFragment extends SchematicSelection {
       target,
       sameDocument: local && !cut,
       move: local && move,
+      propertyMapping: propertyMapping,
     );
   }
 }
@@ -776,15 +795,21 @@ ClipboardPlacement _prepare(
   required bool sameDocument,
   bool move = false,
   bool independentLinks = false,
+  Map<String, String> propertyMapping = const {},
 }) {
   final copy =
       move
-          ? selection.prepareMove(project, target)
+          ? selection.prepareMove(
+            project,
+            target,
+            propertyMapping: propertyMapping,
+          )
           : selection.prepareCopy(
             project,
             target,
             sameDocument: sameDocument,
             independentLinks: independentLinks,
+            propertyMapping: propertyMapping,
           );
   return ClipboardPlacement._(
     copy.preview,

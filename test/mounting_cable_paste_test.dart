@@ -158,6 +158,51 @@ Matcher _endConflict(bool reverse) => throwsA(
 );
 
 void main() {
+  test('mounting paste preserves the chosen component property mapping', () {
+    PropertyBook fields(String id) => PropertyBook(
+      specs: [
+        PropertySpec(
+          id: id,
+          key: 'finish',
+          name: 'Finish',
+          scope: PropertyScope.component,
+          type: CustomType.text,
+        ),
+      ],
+    );
+    final base = mechanicsProject();
+    final source = base.copyWith(
+      propertyBook: fields('surface'),
+      components: [
+        for (final c in base.components)
+          if (c.id == 'one')
+            c.copyWith(properties: PropertyBag({'surface': 'painted'}))
+          else
+            c,
+      ],
+    );
+    final target = cabinetProject(
+      rails: [],
+      placements: [],
+    ).copyWith(propertyBook: fields('coating'));
+    final fragment = SchematicFragment.decode(
+      _capture(source, {'first'}).encode(),
+    );
+    final copy = fragment.prepare(
+      project: target,
+      target: target.pages.first,
+      sessionId: 'target',
+      instanceId: 'instance',
+      generation: 0,
+      propertyMapping: {'surface': 'coating'},
+    );
+    final engine = ProjectEngine(target)..execute(copy.commandsAt(Vec2.zero));
+    final result = engine.project;
+    final id = result.mountingLayouts.single.placements.single.componentId;
+    expect(result.componentById(id)!.properties.values, {'coating': 'painted'});
+    expect(result.propertyBook.specs.keys, ['coating']);
+  });
+
   for (final support in ['remoteBox', 'remotePlate', 'sidePlate']) {
     test(
       'a cable to $support keeps its identity locally and its role across projects',

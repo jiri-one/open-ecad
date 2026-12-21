@@ -26,6 +26,7 @@ import '../widgets/report_view.dart';
 import '../widgets/recovery_dialog.dart';
 import '../widgets/pdf_frame_import_dialog.dart';
 import '../widgets/inventory.dart';
+import '../widgets/property_mapping.dart';
 import '../widgets/linked_blocks.dart' show reviewDrawingChanges;
 import '../widgets/findings_panel.dart';
 import '../widgets/terminal_editor.dart';
@@ -849,6 +850,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     app.viewport.focus();
     final guard = continuationContext();
     guard.owner.beginClipboardPaste(
+      resolveProperties: (transfer) => mapProperties(context, transfer),
       inPlace: inPlace,
       asBlock: asBlock,
       isActive:

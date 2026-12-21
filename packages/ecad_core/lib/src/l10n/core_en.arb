@@ -476,7 +476,6 @@
     }
   },
   "lineRoute": "Cannot draw separate lines between these symbols.",
-  "referenceCaption": "Reference",
   "mainFunctionSuffix": " (M)",
   "lockedDrawingLayer": "Objects on hidden or locked layers cannot be edited.",
   "invalidDrawingLayer": "Layers require unique names, valid styles and existing references.",
@@ -1979,12 +1978,8 @@
   "potentialConflict": "Potential conflict between “{first}” and “{second}” on the same net.",
   "@potentialConflict": {
     "placeholders": {
-      "first": {
-        "type": "String"
-      },
-      "second": {
-        "type": "String"
-      }
+      "first": { "type": "String" },
+      "second": { "type": "String" }
     }
   },
   "templateBoardLocation": "+DB1",
@@ -2122,6 +2117,51 @@
   "componentRemovalBlocked": "Resolve dependent components, cables, mounting surfaces, bridges or connectors before deleting this component.",
   "functionTransferInvalid": "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",
   "functionTransferConnected": "Disconnect the source and destination terminals before transferring the function.",
+  "invalidStructureArea": "Enter a valid rectangle with two opposite corners and valid paths. A sheet can have up to 128 areas.",
+  "structureAreaConflict": "Several areas propose different paths. Choose a source for each conflict.",
+  "propertyInvalid": "Check the property type, unit, precision and value.",
+  "propertyConflict": "Each property needs a unique ID and key. Each symbol type can have only one default caption scheme.",
+  "propertyReferenced": "A value or caption still uses the definition. Clear the references before deleting it or changing its type.",
+  "propertyMapping": "Map the conflicting property {key} to a compatible definition or import it under a new key.",
+  "@propertyMapping": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "propertyRestricted": "This property or target is not available for this operation.",
+  "propertyTrue": "Yes",
+  "propertyFalse": "No",
+  "invalidCaptionScheme": "Check the caption fields, offsets, scale, layer and wrapping width.",
+  "captionOutsidePaper": "Caption field {field} for {device} on sheet {sheet} extends beyond the paper and will be omitted from the printout. Adjust wrapping, size or position.",
+  "@captionOutsidePaper": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "sheet": {
+        "type": "String"
+      },
+      "field": {
+        "type": "int"
+      }
+    }
+  },
+  "listPropertiesHelp": "Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.",
+  "documentCharacters": "The text contains a character that cannot be printed.",
+  "captionCharacters": "The caption on sheet {sheet} at occurrence {device} contains a character that cannot be printed.",
+  "@captionCharacters": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "referenceCaption": "Reference",
   "invalidCustomSymbol": "Check the symbol name, IEC function, scale, drawing and pins on the grid.",
   "symbolNameTaken": "Another definition uses {name}. Keep it, replace it or choose a new name and key.",
   "@symbolNameTaken": {

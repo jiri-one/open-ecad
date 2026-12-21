@@ -47,6 +47,7 @@ Rect placementBounds(DeviceKind kind, Vec2 center) {
       designation: null,
       reference: ComponentReference(
         context: sheet.structure,
+        manual: const [],
         localDesignation: designation,
       ),
     ),
@@ -405,6 +406,10 @@ void checkSchematicPlacement(
   EcadProject after, [
   List<EcadCommand> commands = const [],
 ]) {
+  if (commands.isNotEmpty && commands.every((c) => c is PropertyEdit)) {
+    SchematicLayout.reuseForProperties(before, after, commands);
+    return;
+  }
   final insertions = <String, (WireEndpoint, WireEndpoint)>{};
   for (final move in commands.whereType<MoveIntoWire>()) {
     final target = move.target;

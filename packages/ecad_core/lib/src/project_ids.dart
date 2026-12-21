@@ -26,6 +26,7 @@ Iterable<String> projectIds(EcadProject project) sync* {
   }
   for (final sheet in project.pages) {
     yield sheet.id;
+    yield* sheet.structureAreas.map((a) => a.id);
     yield* sheet.blocks.map((b) => b.id);
     yield* sheet.devices.map((item) => item.id);
     yield* sheet.corners.map((item) => item.id);
