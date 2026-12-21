@@ -154,7 +154,7 @@ Future<int> _run(List<String> arguments) async {
       if (args.length != 2) _usageError();
       final project = EcadProject.fromJson(await _readJson(args.first));
       requireValidProject(project);
-      await _writeJson('-', {
+      await _writeJson({
         'revision': project.revision,
         'items': ProjectQueries(project).referenceRows(args.last).toList(),
       });
