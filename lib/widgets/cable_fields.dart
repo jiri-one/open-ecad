@@ -5,38 +5,52 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/language.dart';
 
 class CableDraft {
-  CableDraft(this.resolver, CableSpec? cable)
-    : type = cable?.type ?? '',
+  CableDraft(this.resolver, CableSpec? cable, {this.cableId})
+    : original = cable,
+      type = cable?.type ?? '',
       count = cable?.coreCount.toString() ?? '',
       _from = _EndDraft(cable?.from),
       _to = _EndDraft(cable?.to);
 
   final ProjectResolver resolver;
+  final CableSpec? original;
+  final String? cableId;
   String type, count;
   final _EndDraft _from, _to;
 
-  CableSpec get value => CableSpec(
-    type: type.trim(),
-    coreCount: int.tryParse(count.trim(), radix: 10) ?? 0,
-    from: _from.value,
-    to: _to.value,
-  );
+  CableSpec get value {
+    final size = int.tryParse(count.trim(), radix: 10) ?? 0;
+    return CableSpec(
+      type: type.trim(),
+      coreCount: size,
+      shield: original?.shield,
+      cores:
+          original?.cores == null
+              ? null
+              : CableCores(original!.editableRows(size)),
+      from: _from.value,
+      to: _to.value,
+    );
+  }
 }
 
 class _EndDraft {
   _EndDraft(CableEnd? end)
     : device = end?.componentId,
       external = end?.externalTarget ?? '',
+      hole = end?.glandHole ?? 1,
       gland = end?.glandComponentId;
 
   String? device, gland;
   String external;
+  int hole;
 
   CableEnd get value => CableEnd(
     componentId: device,
     externalTarget:
         device == null && external.trim().isNotEmpty ? external.trim() : null,
     glandComponentId: gland,
+    glandHole: hole,
   );
 }
 
@@ -140,10 +154,27 @@ class _CableFieldsState extends State<CableFields> {
       final selected = id.isEmpty ? null : id;
       if (gland) {
         end.gland = selected;
+        end.hole =
+            selected == null ? 1 : (_freeHoles(selected, end).firstOrNull ?? 1);
       } else {
         end.device = selected;
       }
     });
+  }
+
+  Iterable<int> _freeHoles(String id, _EndDraft current) sync* {
+    final used = {
+      for (final c in draft.resolver.components.values)
+        if (c.id != draft.cableId && c.cable != null)
+          for (final e in [c.cable!.from, c.cable!.to])
+            if (e.glandComponentId == id) e.glandHole,
+      for (final e in [draft._from, draft._to])
+        if (e != current && e.gland == id) e.hole,
+    };
+    final count = draft.resolver.components[id]!.glandHoles;
+    for (var i = 1; i <= count; i++) {
+      if (!used.contains(i)) yield i;
+    }
   }
 
   Iterable<Widget> _end(_EndDraft end, String label) sync* {
@@ -169,6 +200,27 @@ class _CableFieldsState extends State<CableFields> {
       );
     }
     yield select(l10n.cableGland, end.gland, gland: true);
+    if (end.gland case final id?) {
+      final holes = _freeHoles(id, end).toList();
+      if (!holes.contains(end.hole)) {
+        yield Text(
+          Msg.cableGlandTaken.render(),
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        );
+      }
+      if (draft.resolver.components[id]!.glandHoles > 1) {
+        yield DropdownButtonFormField<int>(
+          key: ValueKey((end, id, end.hole)),
+          initialValue: holes.contains(end.hole) ? end.hole : null,
+          decoration: InputDecoration(labelText: l10n.cableGlandHole),
+          items: [
+            for (final n in holes)
+              DropdownMenuItem(value: n, child: Text('$n')),
+          ],
+          onChanged: (n) => setState(() => end.hole = n!),
+        );
+      }
+    }
   }
 
   @override

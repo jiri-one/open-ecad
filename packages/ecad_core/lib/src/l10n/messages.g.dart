@@ -3,25 +3,9 @@
 part of 'messages.dart';
 
 abstract final class Msg {
-  static const reportTemplate = CoreText._('reportTemplate');
-  static const reportSelectColumn = CoreText._('reportSelectColumn');
-  static CoreText invalidReportColumn(String field) =>
-      CoreText._('invalidReportColumn', {'field': field});
-  static const invalidReportOptions = CoreText._('invalidReportOptions');
-  static CoreText reportTotalRows(int count) =>
-      CoreText._('reportTotalRows', {'count': count});
-  static CoreText reportSubtotalRows(int count) =>
-      CoreText._('reportSubtotalRows', {'count': count});
-  static CoreText reportGroupValue(String column, String value) =>
-      CoreText._('reportGroupValue', {'column': column, 'value': value});
-  static const reportGroupEmpty = CoreText._('reportGroupEmpty');
-  static CoreText reportPartsQuantity(String value) =>
-      CoreText._('reportPartsQuantity', {'value': value});
-  static CoreText reportFilterSummary(String column, String pattern) =>
-      CoreText._('reportFilterSummary', {'column': column, 'pattern': pattern});
-  static CoreText reportProjectSummary(String summary) =>
-      CoreText._('reportProjectSummary', {'summary': summary});
-  static const reportTemplateAlone = CoreText._('reportTemplateAlone');
+  static const invalidWireLookup = CoreText._('invalidWireLookup');
+  static const ambiguousWireLookup = CoreText._('ambiguousWireLookup');
+  static const wireNumberNotFound = CoreText._('wireNumberNotFound');
   static const reportUnassignedSide = CoreText._('reportUnassignedSide');
   static const reportSideUnknown = CoreText._('reportSideUnknown');
   static const reportOtherSource = CoreText._('reportOtherSource');
@@ -29,6 +13,21 @@ abstract final class Msg {
   static const reportPartInvalid = CoreText._('reportPartInvalid');
   static const reportOpenEnd = CoreText._('reportOpenEnd');
   static const reportContactConflict = CoreText._('reportContactConflict');
+  static const schemaWireSeries = CoreText._('schemaWireSeries');
+  static const schemaWireBook = CoreText._('schemaWireBook');
+  static const schemaWireRange = CoreText._('schemaWireRange');
+  static const schemaWireBinding = CoreText._('schemaWireBinding');
+  static const wireBindingInvalid = CoreText._('wireBindingInvalid');
+  static const wireFormatInvalid = CoreText._('wireFormatInvalid');
+  static const wireRangeInvalid = CoreText._('wireRangeInvalid');
+  static const wireNumberReviewRequired = CoreText._(
+    'wireNumberReviewRequired',
+  );
+  static const wireNumberColumnMissing = CoreText._('wireNumberColumnMissing');
+  static const reportWireNumber = CoreText._('reportWireNumber');
+  static const reportWireNumberKind = CoreText._('reportWireNumberKind');
+  static const reportNumberFixed = CoreText._('reportNumberFixed');
+  static const reportNumberAssigned = CoreText._('reportNumberAssigned');
   static const invalidReportKind = CoreText._('invalidReportKind');
   static const reportProtective = CoreText._('reportProtective');
   static const reportFrom = CoreText._('reportFrom');
@@ -1504,6 +1503,15 @@ abstract final class Msg {
   static const invalidWireSeries = CoreText._('invalidWireSeries');
   static const wireNumberLimit = CoreText._('wireNumberLimit');
   static const invalidWireNumber = CoreText._('invalidWireNumber');
+  static CoreText wireRouteConflict(
+    String number,
+    String first,
+    String second,
+  ) => CoreText._('wireRouteConflict', {
+    'number': number,
+    'first': first,
+    'second': second,
+  });
   static CoreText wireNumberInUse(String number) =>
       CoreText._('wireNumberInUse', {'number': number});
   static const duplicateWireNumberTarget = CoreText._(
@@ -1523,7 +1531,6 @@ abstract final class Msg {
   static const purchaseSubtotal = CoreText._('purchaseSubtotal');
   static const purchaseTotal = CoreText._('purchaseTotal');
   static const purchaseUnpriced = CoreText._('purchaseUnpriced');
-  static const purchaseNoPrice = CoreText._('purchaseNoPrice');
   static const partRole = CoreText._('partRole');
   static const partRequiredAccessory = CoreText._('partRequiredAccessory');
   static const partAssemblyMember = CoreText._('partAssemblyMember');
@@ -1821,51 +1828,62 @@ abstract final class Msg {
   static const mountBarKeyMissing = CoreText._('mountBarKeyMissing');
   static const mountMeasureAmbiguous = CoreText._('mountMeasureAmbiguous');
   static const mountTightTitle = CoreText._('mountTightTitle');
-  static const invalidWireLookup = CoreText._('invalidWireLookup');
-  static const ambiguousWireLookup = CoreText._('ambiguousWireLookup');
-  static const wireNumberNotFound = CoreText._('wireNumberNotFound');
-  static const schemaWireSeries = CoreText._('schemaWireSeries');
-  static const schemaWireBook = CoreText._('schemaWireBook');
-  static const schemaWireRange = CoreText._('schemaWireRange');
-  static const schemaWireBinding = CoreText._('schemaWireBinding');
-  static const wireBindingInvalid = CoreText._('wireBindingInvalid');
-  static const wireFormatInvalid = CoreText._('wireFormatInvalid');
-  static const wireRangeInvalid = CoreText._('wireRangeInvalid');
-  static const wireNumberReviewRequired = CoreText._(
-    'wireNumberReviewRequired',
-  );
-  static const wireNumberColumnMissing = CoreText._('wireNumberColumnMissing');
-  static const reportWireNumber = CoreText._('reportWireNumber');
-  static const reportWireNumberKind = CoreText._('reportWireNumberKind');
-  static const reportNumberFixed = CoreText._('reportNumberFixed');
-  static const reportNumberAssigned = CoreText._('reportNumberAssigned');
-  static CoreText wireRouteConflict(
-    String number,
-    String first,
-    String second,
-  ) => CoreText._('wireRouteConflict', {
-    'number': number,
-    'first': first,
-    'second': second,
-  });
+  static const cableEditAlone = CoreText._('cableEditAlone');
+  static const cableCore = CoreText._('cableCore');
+  static const cableShield = CoreText._('cableShield');
+  static const shieldOpen = CoreText._('shieldOpen');
+  static const shieldFrom = CoreText._('shieldFrom');
+  static const shieldTo = CoreText._('shieldTo');
+  static const shieldBoth = CoreText._('shieldBoth');
+  static const shieldNone = CoreText._('shieldNone');
+  static const cableCapacity = CoreText._('cableCapacity');
+  static const cableCoreNames = CoreText._('cableCoreNames');
+  static const cableStaleWire = CoreText._('cableStaleWire');
+  static const cableWireTaken = CoreText._('cableWireTaken');
+  static const cableUnknown = CoreText._('cableUnknown');
+  static const cableLineEmpty = CoreText._('cableLineEmpty');
+  static const cableLineConflict = CoreText._('cableLineConflict');
+  static const cableLineInvalid = CoreText._('cableLineInvalid');
+  static const cableGlandSize = CoreText._('cableGlandSize');
+  static const cableGlandTaken = CoreText._('cableGlandTaken');
+  static const cablesReport = CoreText._('cablesReport');
+  static const cableCoresReport = CoreText._('cableCoresReport');
+  static const cablesHint = CoreText._('cablesHint');
+  static const coresHint = CoreText._('coresHint');
+  static const cableUsed = CoreText._('cableUsed');
+  static const cableLengthM = CoreText._('cableLengthM');
+  static const cableGlandFrom = CoreText._('cableGlandFrom');
+  static const cableGlandTo = CoreText._('cableGlandTo');
+  static const cableMarkLabelOmitted = CoreText._('cableMarkLabelOmitted');
+  static const reportTemplate = CoreText._('reportTemplate');
+  static const reportSelectColumn = CoreText._('reportSelectColumn');
+  static CoreText invalidReportColumn(String field) =>
+      CoreText._('invalidReportColumn', {'field': field});
+  static const invalidReportOptions = CoreText._('invalidReportOptions');
+  static CoreText reportTotalRows(int count) =>
+      CoreText._('reportTotalRows', {'count': count});
+  static CoreText reportSubtotalRows(int count) =>
+      CoreText._('reportSubtotalRows', {'count': count});
+  static CoreText reportGroupValue(String column, String value) =>
+      CoreText._('reportGroupValue', {'column': column, 'value': value});
+  static const reportGroupEmpty = CoreText._('reportGroupEmpty');
+  static CoreText reportPartsQuantity(String value) =>
+      CoreText._('reportPartsQuantity', {'value': value});
+  static CoreText reportFilterSummary(String column, String pattern) =>
+      CoreText._('reportFilterSummary', {'column': column, 'pattern': pattern});
+  static CoreText reportProjectSummary(String summary) =>
+      CoreText._('reportProjectSummary', {'summary': summary});
+  static const reportTemplateAlone = CoreText._('reportTemplateAlone');
+  static const purchaseNoPrice = CoreText._('purchaseNoPrice');
 }
 
 const _messages = {
   'cs': {
-    'reportTemplate': "Šablona výkazu",
-    'reportSelectColumn': "Vyberte alespoň jeden sloupec výkazu.",
-    'invalidReportColumn':
-        "Sloupec „{field}“ není pro tento výkaz platný nebo se opakuje.",
-    'invalidReportOptions':
-        "Zkontrolujte sloupce pro filtr, řazení a skupiny výkazu.",
-    'reportTotalRows': "Celkem · počet řádků {count}",
-    'reportSubtotalRows': "Mezisoučet · počet řádků {count}",
-    'reportGroupValue': "Skupina · {column} · {value}",
-    'reportGroupEmpty': "Bez hodnoty",
-    'reportPartsQuantity': "Díly sestav · {value}",
-    'reportFilterSummary': "Filtr · {column} · {pattern}",
-    'reportProjectSummary': "Celý projekt · {summary}",
-    'reportTemplateAlone': "Změnu šablony výkazu zadejte samostatně.",
+    'invalidWireLookup':
+        "Řadu lze zadat jen s číslem vodiče. S číslem vodiče nelze zadat svorkovnici.",
+    'ambiguousWireLookup':
+        "Zadaný text má více významů. Upřesněte vývod, číslo vodiče, řadu nebo list.",
+    'wireNumberNotFound': "Pro zadané číslo a rozsah se nenašel žádný vodič.",
     'reportUnassignedSide': "strana neurčena",
     'reportSideUnknown': "Neurčeno",
     'reportOtherSource': "Jiný zdroj uvádí",
@@ -1873,6 +1891,23 @@ const _messages = {
     'reportPartInvalid': "Pokračování neodpovídá tomuto řádku výkazu.",
     'reportOpenEnd': "Volný konec",
     'reportContactConflict': "Neslučitelné kontakty",
+    'schemaWireSeries': "číselná řada vodičů",
+    'schemaWireBook': "uložená čísla vodičů",
+    'schemaWireRange': "rozsah čítače",
+    'schemaWireBinding': "číslo fyzického vodiče",
+    'wireBindingInvalid':
+        "Číslo vodiče neodpovídá jeho trase. Zkontrolujte vývody a umístění čísla.",
+    'wireFormatInvalid':
+        "Zvolte jeden čítač, pro řadu po listech také list a pro strukturu či druh potenciálu také skupinu. Položky se nesmí opakovat. Oddělovač má nejvýše 8 platných znaků.",
+    'wireRangeInvalid':
+        "Rozsah čítače musí být od 1 do 999 999 999 999. Rozsahy se nesmí překrývat.",
+    'wireNumberReviewRequired': "Před úpravou potvrďte změny čísel vodičů.",
+    'wireNumberColumnMissing':
+        "Pro číslování podle sloupce musí mít každý vodič adresu v rámečku.",
+    'reportWireNumber': "Číslo vodiče",
+    'reportWireNumberKind': "Druh čísla",
+    'reportNumberFixed': "Pevné",
+    'reportNumberAssigned': "Z řady",
     'invalidReportKind': "Neznámý druh výkazu.",
     'reportProtective': "Ochranný kontakt (PE)",
     'reportFrom': "Odkud",
@@ -2571,7 +2606,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad report projekt.ecad.json --sheet ID_listu [--csv]\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad report projekt.ecad.json --sheet ID_listu [--csv]\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -2894,6 +2929,8 @@ const _messages = {
         "Zadejte nejvýše 1 000 pevných a 1 000 rezervovaných čísel.",
     'invalidWireNumber':
         "Použijte 1 až 64 znaků z latinky, číslic 0–9, mezer a oddělovačů . + - _ / = : ( ) [ ] # @ %.",
+    'wireRouteConflict':
+        "Číslo {number} by se opakovalo na trasách {first} a {second}.",
     'wireNumberInUse': "Číslo vodiče {number} je obsazené.",
     'duplicateWireNumberTarget':
         "Každému fyzickému spoji přiřaďte pouze jedno pevné číslo.",
@@ -2912,7 +2949,6 @@ const _messages = {
     'purchaseSubtotal': "Mezisoučet",
     'purchaseTotal': "Celkem",
     'purchaseUnpriced': "Řádky bez ceny",
-    'purchaseNoPrice': "Bez ceny",
     'partRole': "Úloha",
     'partRequiredAccessory': "Povinné příslušenství",
     'partAssemblyMember': "Díl sestavy",
@@ -2925,7 +2961,7 @@ const _messages = {
     'duplicateCableDesignation':
         "Kabel s označením „{designation}“ už existuje.",
     'invalidCableType': "Zadejte typ kabelu v délce 1 až 200 znaků.",
-    'invalidCoreCount': "Zadejte počet žil jako kladné celé číslo.",
+    'invalidCoreCount': "Zadejte počet žil jako celé číslo od 1 do 1024.",
     'invalidCableEnd':
         "Na konci kabelu vyberte přístroj nebo zadejte vnější cíl do 200 znaků.",
     'invalidCableTarget':
@@ -2974,7 +3010,7 @@ const _messages = {
     'listSheetsHelp':
         "Vypíše listy v pořadí výkresu a jejich rozměry v jednotkách listu. U propojených přehledů přidá lineSourceId, u montážních pohledů nastavení projekce.",
     'getSheetHelp':
-        "Vypíše postupně přístroje, pokračovací značky, rohy a vodiče. Přístroje řadí podle úplného označení a značky podle popisu. Při shodě rozhoduje ID. Rohy a vodiče řadí podle ID. Trasy zahrnují i automatické spoje. U vodičů uvádí místní i výsledné hodnoty a jejich zdroje. Souřadnice jsou v jednotkách listu.",
+        "Vypíše postupně přístroje, pokračovací značky, rohy, vodiče a úsečky. Na listech zahrnutých do analýzy řadí úsečky podle pořadí kreslení. ID úsečky použijte jako graphicId v akci mark_cable. Přístroje řadí podle úplného označení a značky podle popisu. Při shodě rozhoduje ID. Rohy a vodiče řadí podle ID. Trasy zahrnují i automatické spoje. U vodičů uvádí místní i výsledné hodnoty a jejich zdroje. Souřadnice jsou v jednotkách listu.",
     'listPortsHelp':
         "Vypíše připojovací body přístrojů, pokračovacích značek a rohů, případně jen na jednom listu. Řadí je podle úplného označení a pak ID bodu. Rohy bez označení jsou poslední. Nástroji get_net předejte připojitelný bod endpoint nebo označení designation.",
     'getNetHelp':
@@ -2990,11 +3026,11 @@ const _messages = {
     'listTerminalLevelsHelp':
         "Vypíše izolovaná patra v pořadí svorkovnice. Každé componentId označuje jedno fyzické těleso, i když se jeho šířka nebo artikl opakuje u více pater. Počet kontaktů odpovídá počtu fyzických konců vodičů.",
     'listReportRowsHelp':
-        "Pro uložený výkaz včetně šablony, skupin a součtů zadejte sheetId. Pro změnu šablony použijte klíče z availableFields a jedinou akci set_report_template v preview_actions. Prázdný objekt šablony obnoví výchozí nastavení. Šířky jsou poměrné. Filtry porovnávají text dokumentu pomocí * a ?. Pro výkaz zapojení, svorek, připojovacích míst, potenciálů, štítků nebo montážního materiálu bez vlastního listu zadejte místo sheetId parametr kind. Buňky odpovídají sloupcům v jazyce dokumentu. Štítky obsahují text k tisku. Pro objednání použijte jen evidovaná množství. Materiál a díly sestav se mohou překrývat. Pokud řádek obsahuje nextPartOffset, zopakujte dotaz se stejnou hodnotou offset a hodnotou nextPartOffset v partOffset. Připojte další componentIds a spojte části buněk po sloupcích. Jakmile nextPartOffset ve výsledku chybí, pokračujte podle nextOffset.",
+        "Pro uložený výkaz včetně šablony, skupin a součtů zadejte sheetId. Pro změnu šablony použijte klíče z availableFields a jedinou akci set_report_template v preview_actions. Prázdný objekt šablony obnoví výchozí nastavení. Šířky jsou poměrné. Filtry porovnávají text dokumentu pomocí * a ?. Pro výkaz zapojení, svorek, připojovacích míst, potenciálů, štítků či montážního materiálu, seznam kabelů nebo plán žil bez vlastního listu zadejte místo sheetId parametr kind. Buňky odpovídají sloupcům v jazyce dokumentu. Štítky obsahují text k tisku. Pro objednání použijte jen evidovaná množství. Materiál a díly sestav se mohou překrývat. Pokud řádek obsahuje nextPartOffset, zopakujte dotaz se stejnou hodnotou offset a hodnotou nextPartOffset v partOffset. Připojte další componentIds a spojte části buněk po sloupcích. Jakmile nextPartOffset ve výsledku chybí, pokračujte podle nextOffset.",
     'listPropertiesHelp':
         "Čte sdílené vlastní vlastnosti kusu. Pro hodnoty výskytu zadejte sheetId i deviceId. U chybějících hodnot se pole value vynechá. Změnu povolených vlastností kusu navrhněte samostatně pomocí set_property nebo reset_property. Použijte logické hodnoty a celá čísla JSON. Desetinné hodnoty zadávejte jako řetězce s volitelnou jednotkou.",
     'listComponentsHelp':
-        "Vyhledá komponenty podle úplného označení, svorkovnice a čísla svorky, artiklu nebo řádku kusovníku. Volba cable nastavená na true vypíše kabely s typem, počtem žil a konci. Konce a průchodky dohledáte podle componentId. Kabel a přístroj mohou mít stejné označení. Filtr represented rozliší kusy se zobrazením v kresbě či montáži a bez něj. Pomocné kopie bez hlavní funkce mají auxiliaryOnly nastavené na true a chybí jim rowKey kusovníku. Pro další dotazy použijte componentId.",
+        "Vyhledá komponenty podle úplného označení, svorkovnice a čísla svorky, artiklu nebo řádku kusovníku. Volba cable nastavená na true vypíše kabely s typem, počtem žil, konci, přiřazením žil a stíněním. Pokud chybí cores, jsou všechny žíly volné a číslované od 1. Výchozí číslo otvoru průchodky je 1. Konce a průchodky dohledáte podle componentId. Kabel a přístroj mohou mít stejné označení. Filtr represented rozliší kusy se zobrazením v kresbě či montáži a bez něj. Pomocné kopie bez hlavní funkce mají auxiliaryOnly nastavené na true a chybí jim rowKey kusovníku. Pro další dotazy použijte componentId.",
     'listBomItemsHelp':
         "Vypíše řádky kusovníku v kusech nebo milimetrech. Množství k nákupu nezahrnuje zásoby ani položky dodávané v jiném kusu. Objednané množství a přebytek počítá pro celá balení. Při neznámé potřebě obě hodnoty vynechá. Filtrovat lze podle toho, zda je zobrazen alespoň jeden kus. Hodnotu rowKey předejte nástroji list_components.",
     'listBomPartsHelp':
@@ -3062,13 +3098,13 @@ const _messages = {
     'validateHelp':
         "Ověří celistvost dokumentu a propojení. Kontrola neposuzuje elektrickou bezpečnost, shodu s normami ani rozvržení tisku.",
     'describeActionsHelp':
-        "Vrátí schémata akcí asistenta editoru. Samostatnou akci zadejte jako jedinou v dávce. Pro simulaci dávky bez uložení použijte preview_actions.",
+        "Vrátí schémata akcí asistenta editoru. Samostatnou akci zadejte jako jedinou v dávce. V akci set_cable_cores se pozice číslují od 1. Prázdné wireId uvolní žílu. Vynechané údaje se nezmění. Pro simulaci dávky bez uložení použijte preview_actions.",
     'previewActionsHelp':
         "Simuluje jednu nedělitelnou dávku akcí z describe_actions nad snímkem pro čtení. Zadejte jeho baseRevision. Při block_text_conflict je nutné samostatné rozhodnutí v editoru. Bez sheetId se použije první list. Pro práci s výběrem předejte selectedDeviceIds z daného listu. Akce validate se spouští samostatně a nemění revizi. Kroky Zpět a Znovu vyžadují historii editoru. Má-li requiresConfirmation hodnotu true, obsahuje wireNumberReview vazby, možné cíle a volby pro editor. ID jsou předběžná. Limit pro structuredContent v UTF-8 je 256 KiB a pro celou odpověď JSON-RPC včetně textové kopie 1 MiB. Změny se neukládají.",
     'editorStatusHelp':
         "Požádá o spárování a ověří potvrzení v editoru. Po připojení vrátí documentId, sessionId, revision a now (čas v milisekundách od začátku unixové epochy).",
     'proposeActionsHelp':
-        "Předloží uživateli v editoru jednu dávku ke kontrole. Akci refresh_line_view zadejte samostatně. Změny může použít pouze uživatel. Zadejte jedinečné requestId, čas issuedAt z editor_status.now s platností dvě minuty, aktuální revizi, list a výslovný výběr. Při opakování pošlete stejný požadavek se stejným ID nebo použijte proposal_status.",
+        "Předloží uživateli v editoru jednu dávku ke kontrole. Akce refresh_line_view, mark_cable a set_cable_cores zadávejte jednotlivě. Změny může použít pouze uživatel. Zadejte jedinečné requestId, čas issuedAt z editor_status.now s platností dvě minuty, aktuální revizi, list a výslovný výběr. Při opakování pošlete stejný požadavek se stejným ID nebo použijte proposal_status.",
     'proposalStatusHelp':
         "Ověří výsledek dřívějšího návrhu v tomto dokumentu a relaci.",
     'documentCharacters': "Text obsahuje znak, který nelze vytisknout.",
@@ -3257,46 +3293,66 @@ const _messages = {
         "Hodnotu nelze jednoznačně přiřadit ke kótovací čáře. Ověřte ji v přehledu kót.",
     'mountTightTitle':
         "Vrtací výkres nemá volné místo pro referenční roh. Ověřte překrytí titulkem.",
-    'invalidWireLookup':
-        "Řadu lze zadat jen s číslem vodiče. S číslem vodiče nelze zadat svorkovnici.",
-    'ambiguousWireLookup':
-        "Zadaný text má více významů. Upřesněte vývod, číslo vodiče, řadu nebo list.",
-    'wireNumberNotFound': "Pro zadané číslo a rozsah se nenašel žádný vodič.",
-    'schemaWireSeries': "číselná řada vodičů",
-    'schemaWireBook': "uložená čísla vodičů",
-    'schemaWireRange': "rozsah čítače",
-    'schemaWireBinding': "číslo fyzického vodiče",
-    'wireBindingInvalid':
-        "Číslo vodiče neodpovídá jeho trase. Zkontrolujte vývody a umístění čísla.",
-    'wireFormatInvalid':
-        "Zvolte jeden čítač, pro řadu po listech také list a pro strukturu či druh potenciálu také skupinu. Položky se nesmí opakovat. Oddělovač má nejvýše 8 platných znaků.",
-    'wireRangeInvalid':
-        "Rozsah čítače musí být od 1 do 999 999 999 999. Rozsahy se nesmí překrývat.",
-    'wireNumberReviewRequired': "Před úpravou potvrďte změny čísel vodičů.",
-    'wireNumberColumnMissing':
-        "Pro číslování podle sloupce musí mít každý vodič adresu v rámečku.",
-    'reportWireNumber': "Číslo vodiče",
-    'reportWireNumberKind': "Druh čísla",
-    'reportNumberFixed': "Pevné",
-    'reportNumberAssigned': "Z řady",
-    'wireRouteConflict':
-        "Číslo {number} by se opakovalo na trasách {first} a {second}.",
+    'cableEditAlone': "Změnu kabelu zadejte samostatně.",
+    'cableCore': "Žíla",
+    'cableShield': "Stínění",
+    'shieldOpen': "Nezakončeno",
+    'shieldFrom': "Na začátku",
+    'shieldTo': "Na konci",
+    'shieldBoth': "Na obou koncích",
+    'shieldNone': "Bez stínění",
+    'cableCapacity':
+        "Nedostatek volných žil. Nejdřív uvolněte přiřazené žíly nebo zvyšte počet žil.",
+    'cableCoreNames':
+        "Každé žíle dejte jedinečné označení o délce 1 až 64 znaků.",
+    'cableStaleWire':
+        "Fyzický vodič nebo jeho konce se změnily. Před změnou spojení uvolněte žílu.",
+    'cableWireTaken':
+        "Jeden fyzický vodič smí obsadit jen jednu žílu. Zkontrolujte přiřazení na všech listech.",
+    'cableUnknown': "Vyberte existující kabel.",
+    'cableLineEmpty':
+        "Veďte čáru přes alespoň jeden fyzický vodič se dvěma různými konci.",
+    'cableLineConflict':
+        "Dva vodiče se setkávají s čárou v témže bodě. Posuňte čáru nebo přiřaďte vodiče v tabulce.",
+    'cableLineInvalid':
+        "Vyberte úsečku na vyhodnocovaném schématu a existující kabel.",
+    'cableGlandSize':
+        "Pro jeden instalovaný kus průchodky nastavte 1 až 1024 otvorů.",
+    'cableGlandTaken':
+        "Otvor průchodky je obsazený nebo mimo rozsah. Vyberte volný otvor.",
+    'cablesReport': "Seznam kabelů",
+    'cableCoresReport': "Plán žil",
+    'cablesHint': "Cíle popisují konce kabelu. Zapojení je v plánu žil.",
+    'coresHint':
+        "U každé přiřazené žíly jsou fyzické konce vodiče. Volné žíly nemají spojení.",
+    'cableUsed': "Přiřazeno",
+    'cableLengthM': "Délka (m)",
+    'cableGlandFrom': "Průchodka a otvor na začátku",
+    'cableGlandTo': "Průchodka a otvor na konci",
+    'cableMarkLabelOmitted':
+        "Označení kabelu nebo žíly se vynechalo kvůli kolizi nebo přesahu mimo tisknutelnou plochu.",
+    'reportTemplate': "Šablona výkazu",
+    'reportSelectColumn': "Vyberte alespoň jeden sloupec výkazu.",
+    'invalidReportColumn':
+        "Sloupec „{field}“ není pro tento výkaz platný nebo se opakuje.",
+    'invalidReportOptions':
+        "Zkontrolujte sloupce pro filtr, řazení a skupiny výkazu.",
+    'reportTotalRows': "Celkem · počet řádků {count}",
+    'reportSubtotalRows': "Mezisoučet · počet řádků {count}",
+    'reportGroupValue': "Skupina · {column} · {value}",
+    'reportGroupEmpty': "Bez hodnoty",
+    'reportPartsQuantity': "Díly sestav · {value}",
+    'reportFilterSummary': "Filtr · {column} · {pattern}",
+    'reportProjectSummary': "Celý projekt · {summary}",
+    'reportTemplateAlone': "Změnu šablony výkazu zadejte samostatně.",
+    'purchaseNoPrice': "Bez ceny",
   },
   'en': {
-    'reportTemplate': "Report template",
-    'reportSelectColumn': "Select at least one report column.",
-    'invalidReportColumn':
-        "Column “{field}” is invalid for this report or appears twice.",
-    'invalidReportOptions':
-        "Check the filter, sort and group columns for this report.",
-    'reportTotalRows': "Total · row count {count}",
-    'reportSubtotalRows': "Subtotal · row count {count}",
-    'reportGroupValue': "Group · {column} · {value}",
-    'reportGroupEmpty': "No value",
-    'reportPartsQuantity': "Assembly parts · {value}",
-    'reportFilterSummary': "Filter · {column} · {pattern}",
-    'reportProjectSummary': "Entire project · {summary}",
-    'reportTemplateAlone': "Submit the report template change separately.",
+    'invalidWireLookup':
+        "A series requires a wire number. A wire number cannot be combined with a terminal strip.",
+    'ambiguousWireLookup':
+        "This text has multiple matches. Specify the endpoint, wire number, series or sheet.",
+    'wireNumberNotFound': "No wire matches this number and scope.",
     'reportUnassignedSide': "side undetermined",
     'reportSideUnknown': "Undetermined",
     'reportOtherSource': "Another source reports",
@@ -3304,6 +3360,24 @@ const _messages = {
     'reportPartInvalid': "The cursor does not match this report row.",
     'reportOpenEnd': "Open end",
     'reportContactConflict': "Incompatible contacts",
+    'schemaWireSeries': "wire numbering series",
+    'schemaWireBook': "stored wire numbers",
+    'schemaWireRange': "counter range",
+    'schemaWireBinding': "physical wire number",
+    'wireBindingInvalid':
+        "The wire number does not match its path. Check the endpoints and label position.",
+    'wireFormatInvalid':
+        "Use one counter, a sheet for sheet series and a group for structure or potential series. Use each field once. The separator accepts up to 8 valid characters.",
+    'wireRangeInvalid':
+        "Counter ranges must be between 1 and 999,999,999,999 and must not overlap.",
+    'wireNumberReviewRequired':
+        "Review changes to the wire numbers before editing.",
+    'wireNumberColumnMissing':
+        "Column numbering requires a frame address for each wire.",
+    'reportWireNumber': "Wire number",
+    'reportWireNumberKind': "Number type",
+    'reportNumberFixed': "Fixed",
+    'reportNumberAssigned': "Assigned",
     'invalidReportKind': "Unknown report kind.",
     'reportProtective': "Protective contact (PE)",
     'reportFrom': "From",
@@ -4007,7 +4081,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad report project.ecad.json --sheet sheetId [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad report project.ecad.json --sheet sheetId [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",
@@ -4325,6 +4399,8 @@ const _messages = {
         "Use at most 1,000 fixed numbers and 1,000 reserved numbers.",
     'invalidWireNumber':
         "Use 1–64 Latin letters, digits 0–9, spaces or separators . + - _ / = : ( ) [ ] # @ %.",
+    'wireRouteConflict':
+        "Wire number {number} would be used on both {first} and {second}.",
     'wireNumberInUse': "Wire number {number} is already in use.",
     'duplicateWireNumberTarget':
         "Set only one fixed number per physical connection.",
@@ -4343,7 +4419,6 @@ const _messages = {
     'purchaseSubtotal': "Subtotal",
     'purchaseTotal': "Total",
     'purchaseUnpriced': "Rows without a price",
-    'purchaseNoPrice': "No price",
     'partRole': "Role",
     'partRequiredAccessory': "Required accessory",
     'partAssemblyMember': "Assembly member",
@@ -4357,7 +4432,7 @@ const _messages = {
     'duplicateCableDesignation':
         "A cable with designation “{designation}” already exists.",
     'invalidCableType': "Enter a cable type between 1 and 200 characters.",
-    'invalidCoreCount': "Enter a positive whole number of cores.",
+    'invalidCoreCount': "Enter a whole number of cores from 1 to 1024.",
     'invalidCableEnd':
         "Select a device or enter an external destination of up to 200 characters for the cable end.",
     'invalidCableTarget':
@@ -4408,7 +4483,7 @@ const _messages = {
     'listSheetsHelp':
         "List sheets in drawing order with dimensions in sheet units, lineSourceId for linked overviews and projection settings for mounting views.",
     'getSheetHelp':
-        "Read devices, continuation markers, corners and wires in that order. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Wire fields give local values, effective values and their sources. Coordinates are in sheet units.",
+        "Read devices, continuation markers, corners, wires and straight lines in that order. Lines on analysed sheets appear in drawing order. Use the line id as graphicId in mark_cable. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Wire fields give local values, effective values and their sources. Coordinates are in sheet units.",
     'listPortsHelp':
         "List device, continuation and corner ports, optionally on one sheet. Ports sort by full designation and then endpoint ID, with unnamed corners last. Use a connectable endpoint or designation with get_net.",
     'getNetHelp':
@@ -4424,11 +4499,11 @@ const _messages = {
     'listTerminalLevelsHelp':
         "List isolated levels in strip order. Each componentId represents one physical body, even if its width or article appears on several levels. Contacts count physical wire ends.",
     'listReportRowsHelp':
-        "Pass sheetId for a saved report with its columns, template, groups and totals. To replace the template, use availableFields in set_report_template alone in preview_actions. An empty template resets it. Column widths are relative. Filters match document text with * and ?. To read a wiring, terminal, connection point, potential, label or mounting material report without a sheet, pass kind instead. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.",
+        "Pass sheetId for a saved report with its columns, template, groups and totals. To replace the template, use availableFields in set_report_template alone in preview_actions. An empty template resets it. Column widths are relative. Filters match document text with * and ?. To read a wiring, terminal, connection point, potential, label, mounting material, cable or cable core report without a sheet, pass kind instead. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.",
     'listPropertiesHelp':
         "Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.",
     'listComponentsHelp':
-        "Find components by full designation, strip and terminal number, article or BOM row. Set cable to true to list cables with their type, core count and ends. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.",
+        "Find components by full designation, strip and terminal number, article or BOM row. Set cable to true for type, count, ends, core assignments and shield. Without cores, all positions are free and numbered from 1. Gland holes default to 1. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.",
     'listBomItemsHelp':
         "List bill of materials rows in pieces or millimetres. Purchase quantities exclude stock and included items. Order and surplus include whole packs and are omitted for unknown demand. Filter on whether any component is represented. Pass rowKey to list_components.",
     'listBomPartsHelp':
@@ -4496,13 +4571,13 @@ const _messages = {
     'validateHelp':
         "Check document integrity and connectivity. Electrical safety, compliance and print layout are outside this check.",
     'describeActionsHelp':
-        "Read the editor assistant’s action schemas. Standalone actions must be supplied alone. Use preview_actions to simulate a batch without saving.",
+        "Read the editor assistant’s action schemas. Supply standalone actions alone. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. Use preview_actions to simulate a batch without saving.",
     'previewActionsHelp':
         "Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. When requiresConfirmation is true, wireNumberReview lists bindings, possible targets and choices for the editor. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.",
     'editorStatusHelp':
         "Request pairing and check editor confirmation. Once connected, read documentId, sessionId, revision and now (Unix milliseconds).",
     'proposeActionsHelp':
-        "Submit one batch for user review in the editor. Supply refresh_line_view alone. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
+        "Submit one batch for user review in the editor. Submit refresh_line_view, mark_cable and set_cable_cores individually. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
     'proposalStatusHelp':
         "Check the outcome of an earlier proposal in this document and session.",
     'documentCharacters':
@@ -4698,31 +4773,58 @@ const _messages = {
         "The value cannot be matched to a single dimension line. Check the list of dimensions.",
     'mountTightTitle':
         "No space was available for the drilling datum. Check for overlap with the title.",
-    'invalidWireLookup':
-        "A series requires a wire number. A wire number cannot be combined with a terminal strip.",
-    'ambiguousWireLookup':
-        "This text has multiple matches. Specify the endpoint, wire number, series or sheet.",
-    'wireNumberNotFound': "No wire matches this number and scope.",
-    'schemaWireSeries': "wire numbering series",
-    'schemaWireBook': "stored wire numbers",
-    'schemaWireRange': "counter range",
-    'schemaWireBinding': "physical wire number",
-    'wireBindingInvalid':
-        "The wire number does not match its path. Check the endpoints and label position.",
-    'wireFormatInvalid':
-        "Use one counter, a sheet for sheet series and a group for structure or potential series. Use each field once. The separator accepts up to 8 valid characters.",
-    'wireRangeInvalid':
-        "Counter ranges must be between 1 and 999,999,999,999 and must not overlap.",
-    'wireNumberReviewRequired':
-        "Review changes to the wire numbers before editing.",
-    'wireNumberColumnMissing':
-        "Column numbering requires a frame address for each wire.",
-    'reportWireNumber': "Wire number",
-    'reportWireNumberKind': "Number type",
-    'reportNumberFixed': "Fixed",
-    'reportNumberAssigned': "Assigned",
-    'wireRouteConflict':
-        "Wire number {number} would be used on both {first} and {second}.",
+    'cableEditAlone': "Submit a cable change on its own.",
+    'cableCore': "Core",
+    'cableShield': "Shield",
+    'shieldOpen': "Unterminated",
+    'shieldFrom': "At start",
+    'shieldTo': "At end",
+    'shieldBoth': "At both ends",
+    'shieldNone': "Unshielded",
+    'cableCapacity':
+        "Not enough free cores. Release the assigned cores first or increase the core count.",
+    'cableCoreNames': "Give each core a unique name of 1 to 64 characters.",
+    'cableStaleWire':
+        "The physical wire or its ends changed. Release the core before changing the connection.",
+    'cableWireTaken':
+        "A physical wire can occupy only one core. Check the assignments on all sheets.",
+    'cableUnknown': "Select an existing cable.",
+    'cableLineEmpty':
+        "Draw a line across at least one physical wire with two distinct ends.",
+    'cableLineConflict':
+        "Two wires meet the line at the same point. Move the line or assign the wires in the table.",
+    'cableLineInvalid':
+        "Select a straight line on an analysed schematic and an existing cable.",
+    'cableGlandSize': "Set 1 to 1024 holes for a single installed gland.",
+    'cableGlandTaken':
+        "The gland hole is occupied or out of range. Select a free hole.",
+    'cablesReport': "Cable list",
+    'cableCoresReport': "Cable core schedule",
+    'cablesHint':
+        "Destinations describe the cable ends. See the core schedule for wiring.",
+    'coresHint':
+        "Each assigned core lists the physical wire ends. Free cores have no connection.",
+    'cableUsed': "Assigned",
+    'cableLengthM': "Length (m)",
+    'cableGlandFrom': "Start gland / hole",
+    'cableGlandTo': "End gland / hole",
+    'cableMarkLabelOmitted':
+        "Cable or core label omitted because it overlaps another object or leaves the printable area.",
+    'reportTemplate': "Report template",
+    'reportSelectColumn': "Select at least one report column.",
+    'invalidReportColumn':
+        "Column “{field}” is invalid for this report or appears twice.",
+    'invalidReportOptions':
+        "Check the filter, sort and group columns for this report.",
+    'reportTotalRows': "Total · row count {count}",
+    'reportSubtotalRows': "Subtotal · row count {count}",
+    'reportGroupValue': "Group · {column} · {value}",
+    'reportGroupEmpty': "No value",
+    'reportPartsQuantity': "Assembly parts · {value}",
+    'reportFilterSummary': "Filter · {column} · {pattern}",
+    'reportProjectSummary': "Entire project · {summary}",
+    'reportTemplateAlone': "Submit the report template change separately.",
+    'purchaseNoPrice': "No price",
   },
 };
 const _symbols = {

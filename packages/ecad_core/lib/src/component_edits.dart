@@ -16,6 +16,13 @@ final class ComponentRemoval {
     for (final item in _resolver.occurrencesOf(componentId)) {
       (_images[item.sheet] ??= {}).add(item.device.id);
     }
+    if (_resolver.components[componentId]!.cable != null) {
+      for (final sheet in project.pages) {
+        for (final g in sheet.graphics) {
+          if (g.cableId == componentId) (_marks[sheet] ??= {}).add(g.id);
+        }
+      }
+    }
     for (final layout in project.mountingLayouts) {
       if (layout.placements.any((p) => p.componentId == componentId)) {
         _layouts.add(layout);
@@ -40,11 +47,15 @@ final class ComponentRemoval {
   final RemoveWholeComponent command;
   final ProjectResolver _resolver;
   late final EcadException? blocker;
+  final _marks = <Sheet, Set<String>>{};
   final _images = <Sheet, Set<String>>{};
   final _layouts = <MountingLayout>[];
 
   Iterable<MountingLayout> get layouts => _layouts;
   Iterable<({Sheet sheet, int images, int wires})> get impact sync* {
+    for (final entry in _marks.entries) {
+      yield (sheet: entry.key, images: entry.value.length, wires: 0);
+    }
     for (final entry in _images.entries) {
       bool touches(WireEndpoint ref) =>
           ref is TerminalRef && entry.value.contains(ref.deviceId);
@@ -63,6 +74,8 @@ final class ComponentRemoval {
   List<EcadCommand> _expand() {
     if (blocker case final error?) throw error;
     return [
+      for (final entry in _marks.entries)
+        DeleteGraphics(entry.key.id, entry.value),
       for (final entry in _images.entries)
         DeleteDevices(entry.key.id, entry.value),
       for (final layout in _layouts)

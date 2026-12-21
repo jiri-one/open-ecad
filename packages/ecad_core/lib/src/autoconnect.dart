@@ -7,6 +7,9 @@ import 'routing.dart';
 abstract final class AutoConnect {
   static const tolerance = 1e-6;
 
+  static String wireId(WireEndpoint from, WireEndpoint to) =>
+      _AutomaticWire(from, to).id;
+
   static Iterable<WireEndpoint> manualPorts(Sheet sheet) sync* {
     for (final d in sheet.devices) {
       for (final id in d.manualPorts.ids) {

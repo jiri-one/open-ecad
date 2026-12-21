@@ -6,9 +6,11 @@ abstract final class AssistantActions {
   static const maxActions = 20;
   static const maxCommands = 100;
   static const editorOnly = {'undo', 'redo', 'validate'};
+  static const cableEdits = {'set_cable_cores', 'mark_cable'};
   static const standalone = {
     ...editorOnly,
     'refresh_line_view',
+    ...cableEdits,
     'set_report_template',
   };
 
@@ -128,6 +130,27 @@ abstract final class AssistantActions {
     },
   }, (_, v) => blockValues(v));
 
+  static final _coreEdit = InputObject(
+    required: {'position': InputField.integer(1, CableSpec.maxCores)},
+    optional: {'wireId': _text(1024, allowEmpty: true), 'name': _text(64)},
+  );
+  static final _coreEdits = InputField(
+    {
+      'type': 'array',
+      'items': _coreEdit.schema,
+      'maxItems': CableSpec.maxCores,
+    },
+    (key, value) {
+      if (value is! List || value.length > CableSpec.maxCores)
+        throw const EcadException(Msg.cableCapacity, code: 'invalid_schema');
+      return [for (final row in value) _coreEdit.decode(row, Msg.cableCore)];
+    },
+  );
+  static final _shields = [
+    'none',
+    for (final side in ShieldTermination.values) side.name,
+  ];
+
   static final _fieldSchema = {
     'enum': [for (final field in ReportField.values) field.name],
   };
@@ -161,6 +184,21 @@ abstract final class AssistantActions {
   };
 
   static final _operations = Map.fromEntries([
+    _operation(
+      'set_cable_cores',
+      required: {'cableId': _text(128), 'cores': _coreEdits},
+      optional: {
+        'shield': InputField({'type': 'string', 'enum': _shields}, (k, v) {
+          if (v is! String || !_shields.contains(v))
+            throw EcadException(Msg.invalidValueFor(k), code: 'invalid_schema');
+          return v;
+        }),
+      },
+    ),
+    _operation(
+      'mark_cable',
+      required: {'cableId': _text(128), 'graphicId': _text(128)},
+    ),
     _operation(
       'set_report_template',
       required: {
@@ -282,6 +320,10 @@ abstract final class AssistantActions {
       );
     }
     final actions = raw.map(decode).toList();
+    if (actions.length > 1 &&
+        actions.any((fields) => cableEdits.contains(fields['op']))) {
+      throw const EcadException(Msg.cableEditAlone, code: 'invalid_schema');
+    }
     if (actions.length > 1 &&
         actions.any((a) => a['op'] == 'set_report_template')) {
       throw const EcadException(

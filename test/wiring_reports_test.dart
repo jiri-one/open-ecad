@@ -43,7 +43,11 @@ EcadProject _project(String language) {
     components: [
       for (final c in demo.components)
         if (c.id == 'material_run')
-          c.copyWith(description: 'Lead, "Lab"')
+          c.copyWith(
+            description: 'Lead, "Lab"',
+            designation: '-W4',
+            cable: const CableSpec(type: 'Control', coreCount: 3),
+          )
         else
           c,
       terminal.component,
@@ -273,7 +277,7 @@ void main() {
         await app.exportReportCsv();
         expect(files.saved.last, app.exporter.csv(p, sheetId: s.id));
       }
-      expect(files.saved, hasLength(6));
+      expect(files.saved, hasLength(BomReportKind.wiringReports.length));
       expect(app.project, same(p));
     },
   );
@@ -812,7 +816,7 @@ void main() {
   }
 
   testWidgets(
-    'sheet settings offer all six reports in one undoable edit each',
+    'sheet settings offer all wiring reports in one undoable edit each',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(1600, 1250);

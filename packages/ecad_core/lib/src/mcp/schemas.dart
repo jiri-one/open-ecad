@@ -293,7 +293,19 @@ final _sheetItem = {
         'unverified': _bool,
         'fromLeadLimit': _integer,
         'toLeadLimit': _integer,
+        'cableId': _id,
+        'coreId': _id,
+        'coreName': _string,
       },
+    ),
+    _object(
+      {
+        'type': {'const': 'line'},
+        'id': _id,
+        'from': _point,
+        'to': _point,
+      },
+      {'cableId': _id},
     ),
   ],
 };
@@ -448,6 +460,7 @@ final _cableEnd = _object(const {}, {
   'componentId': _id,
   'externalTarget': _string,
   'glandComponentId': _id,
+  'glandHole': _integer,
 });
 final _component = _object(
   {
@@ -470,12 +483,34 @@ final _component = _object(
   },
   {
     'articleId': _id,
-    'cable': _object({
-      'type': _string,
-      'coreCount': {..._integer, 'minimum': 1},
-      'from': _cableEnd,
-      'to': _cableEnd,
-    }),
+    'glandHoles': _integer,
+    'cable': _object(
+      {
+        'type': _string,
+        'coreCount': {..._integer, 'minimum': 1},
+        'from': _cableEnd,
+        'to': _cableEnd,
+      },
+      {
+        'cores': {
+          'type': 'array',
+          'items': _object(
+            {'id': _id, 'name': _string},
+            {
+              'connection': _object({
+                'wireId': _string,
+                'from': _endpoint,
+                'to': _endpoint,
+              }),
+            },
+          ),
+        },
+        'shield': _object({
+          'id': _id,
+          'termination': _enum(ShieldTermination.values),
+        }),
+      },
+    ),
     'rowKey': _string,
     'auxiliaryOnly': _bool,
     'stripId': _id,

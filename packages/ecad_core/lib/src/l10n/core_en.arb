@@ -1,72 +1,8 @@
 {
   "@@locale": "en",
-  "reportTemplate": "Report template",
-  "reportSelectColumn": "Select at least one report column.",
-  "invalidReportColumn": "Column “{field}” is invalid for this report or appears twice.",
-  "@invalidReportColumn": {
-    "placeholders": {
-      "field": {
-        "type": "String"
-      }
-    }
-  },
-  "invalidReportOptions": "Check the filter, sort and group columns for this report.",
-  "reportTotalRows": "Total · row count {count}",
-  "@reportTotalRows": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "reportSubtotalRows": "Subtotal · row count {count}",
-  "@reportSubtotalRows": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "reportGroupValue": "Group · {column} · {value}",
-  "@reportGroupValue": {
-    "placeholders": {
-      "column": {
-        "type": "String"
-      },
-      "value": {
-        "type": "String"
-      }
-    }
-  },
-  "reportGroupEmpty": "No value",
-  "reportPartsQuantity": "Assembly parts · {value}",
-  "@reportPartsQuantity": {
-    "placeholders": {
-      "value": {
-        "type": "String"
-      }
-    }
-  },
-  "reportFilterSummary": "Filter · {column} · {pattern}",
-  "@reportFilterSummary": {
-    "placeholders": {
-      "column": {
-        "type": "String"
-      },
-      "pattern": {
-        "type": "String"
-      }
-    }
-  },
-  "reportProjectSummary": "Entire project · {summary}",
-  "@reportProjectSummary": {
-    "placeholders": {
-      "summary": {
-        "type": "String"
-      }
-    }
-  },
-  "reportTemplateAlone": "Submit the report template change separately.",
+  "invalidWireLookup": "A series requires a wire number. A wire number cannot be combined with a terminal strip.",
+  "ambiguousWireLookup": "This text has multiple matches. Specify the endpoint, wire number, series or sheet.",
+  "wireNumberNotFound": "No wire matches this number and scope.",
   "reportUnassignedSide": "side undetermined",
   "reportSideUnknown": "Undetermined",
   "reportOtherSource": "Another source reports",
@@ -74,6 +10,19 @@
   "reportPartInvalid": "The cursor does not match this report row.",
   "reportOpenEnd": "Open end",
   "reportContactConflict": "Incompatible contacts",
+  "schemaWireSeries": "wire numbering series",
+  "schemaWireBook": "stored wire numbers",
+  "schemaWireRange": "counter range",
+  "schemaWireBinding": "physical wire number",
+  "wireBindingInvalid": "The wire number does not match its path. Check the endpoints and label position.",
+  "wireFormatInvalid": "Use one counter, a sheet for sheet series and a group for structure or potential series. Use each field once. The separator accepts up to 8 valid characters.",
+  "wireRangeInvalid": "Counter ranges must be between 1 and 999,999,999,999 and must not overlap.",
+  "wireNumberReviewRequired": "Review changes to the wire numbers before editing.",
+  "wireNumberColumnMissing": "Column numbering requires a frame address for each wire.",
+  "reportWireNumber": "Wire number",
+  "reportWireNumberKind": "Number type",
+  "reportNumberFixed": "Fixed",
+  "reportNumberAssigned": "Assigned",
   "invalidReportKind": "Unknown report kind.",
   "reportProtective": "Protective contact (PE)",
   "reportFrom": "From",
@@ -1672,7 +1621,7 @@
   "sheets": "Sheets",
   "components": "Components",
   "description": "Description",
-  "cliUsage": "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad report project.ecad.json --sheet sheetId [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+  "cliUsage": "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad report project.ecad.json --sheet sheetId [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
   "@cliUsage": {
     "placeholders": {
       "languages": {
@@ -2173,6 +2122,20 @@
   "invalidWireSeries": "Choose 1–12 digits. The prefix may contain up to 32 Latin letters, digits 0–9, spaces or separators . + - _ / = : ( ) [ ] # @ %.",
   "wireNumberLimit": "Use at most 1,000 fixed numbers and 1,000 reserved numbers.",
   "invalidWireNumber": "Use 1–64 Latin letters, digits 0–9, spaces or separators . + - _ / = : ( ) [ ] # @ %.",
+  "wireRouteConflict": "Wire number {number} would be used on both {first} and {second}.",
+  "@wireRouteConflict": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      },
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
   "wireNumberInUse": "Wire number {number} is already in use.",
   "@wireNumberInUse": {
     "placeholders": {
@@ -2196,7 +2159,6 @@
   "purchaseSubtotal": "Subtotal",
   "purchaseTotal": "Total",
   "purchaseUnpriced": "Rows without a price",
-  "purchaseNoPrice": "No price",
   "partRole": "Role",
   "partRequiredAccessory": "Required accessory",
   "partAssemblyMember": "Assembly member",
@@ -2214,7 +2176,7 @@
     }
   },
   "invalidCableType": "Enter a cable type between 1 and 200 characters.",
-  "invalidCoreCount": "Enter a positive whole number of cores.",
+  "invalidCoreCount": "Enter a whole number of cores from 1 to 1024.",
   "invalidCableEnd": "Select a device or enter an external destination of up to 200 characters for the cable end.",
   "invalidCableTarget": "The cable end must refer to an installed device. Check item “{id}”.",
   "@invalidCableTarget": {
@@ -2299,7 +2261,7 @@
   },
   "projectInfoHelp": "Identify the read-only snapshot and count stored objects.",
   "listSheetsHelp": "List sheets in drawing order with dimensions in sheet units, lineSourceId for linked overviews and projection settings for mounting views.",
-  "getSheetHelp": "Read devices, continuation markers, corners and wires in that order. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Wire fields give local values, effective values and their sources. Coordinates are in sheet units.",
+  "getSheetHelp": "Read devices, continuation markers, corners, wires and straight lines in that order. Lines on analysed sheets appear in drawing order. Use the line id as graphicId in mark_cable. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Wire fields give local values, effective values and their sources. Coordinates are in sheet units.",
   "listPortsHelp": "List device, continuation and corner ports, optionally on one sheet. Ports sort by full designation and then endpoint ID, with unnamed corners last. Use a connectable endpoint or designation with get_net.",
   "getNetHelp": "List all ports on the same electrical net across sheets. Select by endpoint, designation or wireNumber. A designation can match a port, continuation or printed wire number. Use wireNumber for numbers only, optionally with sheetId or series (project ID, sheet ID, structure prefix or potential group). The wireMatch result includes local wireIds. A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. Use sheetId to scope a local port or stripId for a tier number. Ambiguous designations return endpoints in candidates and wire matches in wireCandidates. Sort by full designation, then endpoint ID, with unnamed corners last.",
   "listFindingsHelp": "List current findings on a structurally valid project. Project-wide findings come first, then sheets in drawing order. Each group sorts by code, stable key IDs and current IDs. When wires compete for the only available route, the later wire in document order gets no_route. Filters combine before paging. Compare the structured key across revisions, preserving duplicates. Location fields may change independently. Use validate for structural errors.",
@@ -2307,9 +2269,9 @@
   "listConnectorPinsHelp": "List connector contacts in physical order, including unplaced contacts. A counterpart without a matching pin has no counterpartTerminalId.",
   "listTerminalStripsHelp": "List physical terminal strips including empty strips. Width sums known body widths only. Contact counts use wiring symbols on analysed sheets.",
   "listTerminalLevelsHelp": "List isolated levels in strip order. Each componentId represents one physical body, even if its width or article appears on several levels. Contacts count physical wire ends.",
-  "listReportRowsHelp": "Pass sheetId for a saved report with its columns, template, groups and totals. To replace the template, use availableFields in set_report_template alone in preview_actions. An empty template resets it. Column widths are relative. Filters match document text with * and ?. To read a wiring, terminal, connection point, potential, label or mounting material report without a sheet, pass kind instead. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.",
+  "listReportRowsHelp": "Pass sheetId for a saved report with its columns, template, groups and totals. To replace the template, use availableFields in set_report_template alone in preview_actions. An empty template resets it. Column widths are relative. Filters match document text with * and ?. To read a wiring, terminal, connection point, potential, label, mounting material, cable or cable core report without a sheet, pass kind instead. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.",
   "listPropertiesHelp": "Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.",
-  "listComponentsHelp": "Find components by full designation, strip and terminal number, article or BOM row. Set cable to true to list cables with their type, core count and ends. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.",
+  "listComponentsHelp": "Find components by full designation, strip and terminal number, article or BOM row. Set cable to true for type, count, ends, core assignments and shield. Without cores, all positions are free and numbered from 1. Gland holes default to 1. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.",
   "listBomItemsHelp": "List bill of materials rows in pieces or millimetres. Purchase quantities exclude stock and included items. Order and surplus include whole packs and are omitted for unknown demand. Filter on whether any component is represented. Pass rowKey to list_components.",
   "listBomPartsHelp": "List project-wide assembly members and required accessories, separate from procurement. knownPieces is an exact decimal integer string. An incomplete row has additional unknown demand.",
   "listArticlesHelp": "List catalogue articles by part number. Combine query words or whole-field masks (* and ?) with exact case-insensitive manufacturer and partNumber filters. Set assigned to false for unused articles. packBaseUnits counts pieces or millimetres. massKg is the declared mass of a complete piece or one metre. attachments is a count.",
@@ -2343,10 +2305,10 @@
   "listSymbolsHelp": "List IEC symbols in library order with usage counts. Filter by library key or set usedOnly for placed symbols. kind is the command value.",
   "listSymbolReplacementsHelp": "List compatible symbols for all selected devices on a sheet. Placement and routing checks run when the edit is applied.",
   "validateHelp": "Check document integrity and connectivity. Electrical safety, compliance and print layout are outside this check.",
-  "describeActionsHelp": "Read the editor assistant’s action schemas. Standalone actions must be supplied alone. Use preview_actions to simulate a batch without saving.",
+  "describeActionsHelp": "Read the editor assistant’s action schemas. Supply standalone actions alone. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. Use preview_actions to simulate a batch without saving.",
   "previewActionsHelp": "Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. When requiresConfirmation is true, wireNumberReview lists bindings, possible targets and choices for the editor. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.",
   "editorStatusHelp": "Request pairing and check editor confirmation. Once connected, read documentId, sessionId, revision and now (Unix milliseconds).",
-  "proposeActionsHelp": "Submit one batch for user review in the editor. Supply refresh_line_view alone. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
+  "proposeActionsHelp": "Submit one batch for user review in the editor. Submit refresh_line_view, mark_cable and set_cable_cores individually. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
   "proposalStatusHelp": "Check the outcome of an earlier proposal in this document and session.",
   "documentCharacters": "The text contains a character that cannot be printed.",
   "captionCharacters": "The caption on sheet {sheet} at occurrence {device} contains a character that cannot be printed.",
@@ -2716,34 +2678,99 @@
   "mountBarKeyMissing": "The busbar key did not fit. Check the list of busbars.",
   "mountMeasureAmbiguous": "The value cannot be matched to a single dimension line. Check the list of dimensions.",
   "mountTightTitle": "No space was available for the drilling datum. Check for overlap with the title.",
-  "invalidWireLookup": "A series requires a wire number. A wire number cannot be combined with a terminal strip.",
-  "ambiguousWireLookup": "This text has multiple matches. Specify the endpoint, wire number, series or sheet.",
-  "wireNumberNotFound": "No wire matches this number and scope.",
-  "schemaWireSeries": "wire numbering series",
-  "schemaWireBook": "stored wire numbers",
-  "schemaWireRange": "counter range",
-  "schemaWireBinding": "physical wire number",
-  "wireBindingInvalid": "The wire number does not match its path. Check the endpoints and label position.",
-  "wireFormatInvalid": "Use one counter, a sheet for sheet series and a group for structure or potential series. Use each field once. The separator accepts up to 8 valid characters.",
-  "wireRangeInvalid": "Counter ranges must be between 1 and 999,999,999,999 and must not overlap.",
-  "wireNumberReviewRequired": "Review changes to the wire numbers before editing.",
-  "wireNumberColumnMissing": "Column numbering requires a frame address for each wire.",
-  "reportWireNumber": "Wire number",
-  "reportWireNumberKind": "Number type",
-  "reportNumberFixed": "Fixed",
-  "reportNumberAssigned": "Assigned",
-  "wireRouteConflict": "Wire number {number} would be used on both {first} and {second}.",
-  "@wireRouteConflict": {
+  "cableEditAlone": "Submit a cable change on its own.",
+  "cableCore": "Core",
+  "cableShield": "Shield",
+  "shieldOpen": "Unterminated",
+  "shieldFrom": "At start",
+  "shieldTo": "At end",
+  "shieldBoth": "At both ends",
+  "shieldNone": "Unshielded",
+  "cableCapacity": "Not enough free cores. Release the assigned cores first or increase the core count.",
+  "cableCoreNames": "Give each core a unique name of 1 to 64 characters.",
+  "cableStaleWire": "The physical wire or its ends changed. Release the core before changing the connection.",
+  "cableWireTaken": "A physical wire can occupy only one core. Check the assignments on all sheets.",
+  "cableUnknown": "Select an existing cable.",
+  "cableLineEmpty": "Draw a line across at least one physical wire with two distinct ends.",
+  "cableLineConflict": "Two wires meet the line at the same point. Move the line or assign the wires in the table.",
+  "cableLineInvalid": "Select a straight line on an analysed schematic and an existing cable.",
+  "cableGlandSize": "Set 1 to 1024 holes for a single installed gland.",
+  "cableGlandTaken": "The gland hole is occupied or out of range. Select a free hole.",
+  "cablesReport": "Cable list",
+  "cableCoresReport": "Cable core schedule",
+  "cablesHint": "Destinations describe the cable ends. See the core schedule for wiring.",
+  "coresHint": "Each assigned core lists the physical wire ends. Free cores have no connection.",
+  "cableUsed": "Assigned",
+  "cableLengthM": "Length (m)",
+  "cableGlandFrom": "Start gland / hole",
+  "cableGlandTo": "End gland / hole",
+  "cableMarkLabelOmitted": "Cable or core label omitted because it overlaps another object or leaves the printable area.",
+  "reportTemplate": "Report template",
+  "reportSelectColumn": "Select at least one report column.",
+  "invalidReportColumn": "Column “{field}” is invalid for this report or appears twice.",
+  "@invalidReportColumn": {
     "placeholders": {
-      "number": {
-        "type": "String"
-      },
-      "first": {
-        "type": "String"
-      },
-      "second": {
+      "field": {
         "type": "String"
       }
     }
-  }
+  },
+  "invalidReportOptions": "Check the filter, sort and group columns for this report.",
+  "reportTotalRows": "Total · row count {count}",
+  "@reportTotalRows": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reportSubtotalRows": "Subtotal · row count {count}",
+  "@reportSubtotalRows": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reportGroupValue": "Group · {column} · {value}",
+  "@reportGroupValue": {
+    "placeholders": {
+      "column": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "reportGroupEmpty": "No value",
+  "reportPartsQuantity": "Assembly parts · {value}",
+  "@reportPartsQuantity": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "reportFilterSummary": "Filter · {column} · {pattern}",
+  "@reportFilterSummary": {
+    "placeholders": {
+      "column": {
+        "type": "String"
+      },
+      "pattern": {
+        "type": "String"
+      }
+    }
+  },
+  "reportProjectSummary": "Entire project · {summary}",
+  "@reportProjectSummary": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "reportTemplateAlone": "Submit the report template change separately.",
+  "purchaseNoPrice": "No price"
 }

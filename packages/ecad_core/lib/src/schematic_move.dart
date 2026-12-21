@@ -6,12 +6,18 @@ Sheet moveSchematicSelection(
   Map<String, Vec2> positions, {
   int quarterTurns = 0,
   bool mirrored = false,
-}) => _SelectionMove(
-  sheet,
-  positions,
-  quarterTurns,
-  mirrored: mirrored,
-).apply(sheet);
+  EcadProject? project,
+}) {
+  final moved = _SelectionMove(
+    sheet,
+    positions,
+    quarterTurns,
+    mirrored: mirrored,
+  ).apply(sheet);
+  return project == null
+      ? moved
+      : CableAssignments(project).followWires(sheet, moved);
+}
 
 class _SelectionMove {
   _SelectionMove(

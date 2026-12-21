@@ -10,6 +10,8 @@ import 'assistant_actions.dart';
 import 'autoconnect.dart';
 import 'bom.dart';
 import 'catalog.dart';
+import 'cable_assignments.dart';
+import 'graphics.dart';
 import 'device_numbering.dart';
 import 'engine.dart';
 import 'findings.dart';
@@ -52,7 +54,8 @@ class ProjectReadTools {
   late final _queries = ProjectQueries(project);
   late final _linkReport = LinkReport(_resolver.project);
   late final _strips = TerminalStripIndex(_resolver.project);
-  late final _wireNumbering = WireNumbering(_resolver.project);
+  late final _assignments = CableAssignments(_resolver.project);
+  late final _wireNumbering = _assignments.wires;
   SingleLineIndex? _lineViews;
   LineComparison? _comparison;
   late final _diagnostics = validateProject(project);
@@ -227,6 +230,7 @@ class ProjectReadTools {
           yield null;
         }
       }
+      if (end > firstWire) yield* _assignments.prepare().map((_) => null);
       needProperties =
           end > firstWire &&
           max(0, offset - firstWire) <
@@ -622,6 +626,7 @@ class ProjectReadTools {
             'usage': r.usage.name,
             'quantity': r.quantity.toJson(),
             'procurement': r.procurement.toJson(),
+            if (r.glandHoles != 1) 'glandHoles': r.glandHoles,
             if (r.cable != null) 'cable': r.cable!.toJson(),
             'occurrences': r.occurrences,
             'mountingViews': r.mountingViews,
@@ -1322,6 +1327,11 @@ class ProjectReadTools {
         return {
           'type': 'wire',
           ...w.toJson(),
+          if (_assignments.owner(w.id) case final owner?) ...{
+            'cableId': owner.cable.id,
+            'coreId': owner.core.id,
+            'coreName': owner.core.name,
+          },
           if (potentials?.ofWire(w) case final p?)
             'potential': p.toJson(_resolver.addresses),
           ...WirePropertyIndex(
@@ -1333,6 +1343,18 @@ class ProjectReadTools {
             'conflict': conflict.toJson(),
           if (route.unverified) 'unverified': true,
         };
+      };
+    }
+    if (!project.analyses(sheet)) return;
+    for (final g in sheet.graphics) {
+      if (g.geometry?.shape != DrawingShape.line || g.lineEnds != null)
+        continue;
+      yield () => {
+        'type': 'line',
+        'id': g.id,
+        'from': g.toSheet(g.geometry!.points.first).toJson(),
+        'to': g.toSheet(g.geometry!.points.last).toJson(),
+        if (g.cableId != null) 'cableId': g.cableId!,
       };
     }
   }

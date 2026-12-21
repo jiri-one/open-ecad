@@ -559,7 +559,8 @@ Pro změnu použijte samostatnou akci `set_report_template` s klíči z
 ## Výkazy zapojení
 
 Ve vlastnostech listu kusovníku zvolte **Zapojení**, **Svorky**,
-**Připojovací místa**, **Potenciály**, **Štítky** nebo **Montážní materiál**.
+**Připojovací místa**, **Potenciály**, **Štítky**, **Montážní materiál**,
+**Seznam kabelů** nebo **Plán žil**.
 Výkaz zapojení používá stejné trasy a pořadí jako náhled čísel vodičů.
 Výkaz svorek uvádí každé patro v pořadí svorkovnice a za nimi piny konektorů.
 Připojovací místa zahrnují i vývody instalovaných přístrojů bez značky a spojují
@@ -589,11 +590,11 @@ dart run ecad_core:open_ecad report projekt.ecad.json wiring --csv > zapojeni.cs
 ```
 
 Obě rozhraní podporují `wiring`, `terminals`, `connectionPoints`, `potentials`,
-`labels` a `mountingMaterials`. Každý řádek obsahuje klíč zdroje, ID komponent
-a buňky v pořadí sloupců. Jazyk výkazu určuje projekt. U dlouhého řádku
-zachovejte `offset` a předejte `nextPartOffset` jako `partOffset`. Připojte další
-ID a spojte text v každém sloupci. Až odpověď vynechá `nextPartOffset`,
-pokračujte pomocí `nextOffset`.
+`labels`, `mountingMaterials`, `cables` a `cableCores`. Každý řádek obsahuje
+klíč zdroje, ID komponent a buňky v pořadí sloupců. Jazyk výkazu určuje
+projekt. U dlouhého řádku zachovejte `offset` a předejte `nextPartOffset` jako
+`partOffset`. Připojte další ID a spojte text v každém sloupci. Až odpověď
+vynechá `nextPartOffset`, pokračujte pomocí `nextOffset`.
 
 ## Katalog projektu
 
@@ -635,6 +636,33 @@ kabel podle slova **Kabel** před označením. Změny označení a artiklu se
 týkají vybrané položky. Volba **Nový kabel stejného typu** převezme typ,
 počet žil a artikl. Délku a konce vyplníte pro nový kabel zvlášť. Zadání
 konců nezmění zapojení vodičů.
+
+U víceotvorové průchodky zadejte v materiálu počet otvorů. U konce kabelu
+vyberte volný otvor. Po smazání kabelu se otvor uvolní a průchodka zůstane.
+
+V nabídce kabelu otevřete **Žíly a stínění**. V řádku žíly vyberte vodič
+podle vývodů a listu. Přejmenování a změna pořadí zachovají připojení.
+Před změnou konců vodiče žílu uvolněte. Stínění můžete nechat nezakončené
+nebo zvolit zakončení na začátku, na konci či na obou koncích kabelu.
+
+Pro hromadné přiřazení nakreslete přes vodiče úsečku. Vyberte ji a v nabídce
+kabelu zvolte **Přiřadit žíly čarou**. Stejnou volbu nabízí **Nový kabel**.
+Volné žíly se obsadí ve směru čáry. Při nedostatku žil se neuloží nic.
+Popisky lze přetáhnout. Pravým tlačítkem na čáře je můžete zarovnat nebo
+obnovit jejich automatické polohy.
+
+Při kopírování schématu do jiného projektu můžete založit nový kabel nebo
+obsadit volné žíly vybraného kabelu. Přenesou se jen celé spoje. Konce
+a stínění již existujícího cílového kabelu se zachovají.
+
+**Seznam kabelů** uvádí délku, využití žil, evidenční cíle, průchodky
+a stínění. **Plán žil** obsahuje i volné žíly. U obsazených uvádí skutečné
+vývody, listy a vlastnosti vodiče. V šabloně plánu žil můžete seskupit
+řádky podle kabelu a každý kabel začít na nové stránce.
+
+Asistent může v náhledu přiřadit žíly
+pomocí `set_cable_cores` nebo použít úsečku z `get_sheet` pomocí `mark_cable`.
+Každý návrh zadejte samostatně.
 
 ## Osazení rozváděče
 
@@ -1455,7 +1483,7 @@ Open ECAD je raný prototyp. Rozhraní se testuje v oknech o velikosti
 
 Vlastní přístroje můžete zobrazit blokem s upravitelnými vývody. Chybí editor
 knihovny vlastních značek, rozsáhlý katalog výrobců,
-kabelové přehledy, podpora DXF a sémantický import z jiných aplikací ECAD.
+podpora DXF a sémantický import z jiných aplikací ECAD.
 
 Otevřený formát `.oecad` používá verzovaný JSON. Editor zapisuje verzi 6
 a čte verze 4, 5 a 6. Formát se může měnit bez zachování zpětné kompatibility.

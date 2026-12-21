@@ -2,6 +2,8 @@
 import 'action_placement.dart';
 import 'assistant_actions.dart';
 import 'catalog.dart';
+import 'cable_assignments.dart';
+import 'sheet_routing.dart';
 import 'commands.dart';
 import 'linked_blocks.dart';
 import 'model.dart';
@@ -46,6 +48,61 @@ class ActionPlan {
     ActionPlacement placement = const ActionPlacement(),
   }) sync* {
     final sheet = project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
+    if (actions.singleOrNull case final action?
+        when AssistantActions.cableEdits.contains(action['op'])) {
+      final op = action['op'] as String;
+      final id = action['cableId'] as String;
+      final assignments = CableAssignments(project);
+      for (final _ in assignments.wires.prepare()) {
+        yield null;
+      }
+      for (final _ in assignments.prepare()) {
+        yield null;
+      }
+      final CableEdit edit;
+      if (op == 'mark_cable') {
+        for (final _ in SheetRouting(sheet).prepareRoutes()) {
+          yield null;
+        }
+        edit = assignments.across(id, sheetId, action['graphicId'] as String);
+      } else {
+        final c = project.componentById(id)?.cable;
+        if (c == null)
+          throw const EcadException(Msg.cableUnknown, code: 'unknown_cable');
+        final rows = c.editableRows();
+        final seen = <int>{};
+        for (final change in action['cores'] as List<Map<String, Object>>) {
+          final i = (change['position'] as int) - 1;
+          if (i < 0 || i >= rows.length || !seen.add(i))
+            throw const EcadException(
+              Msg.cableCapacity,
+              code: 'cable_capacity',
+            );
+          if (change['wireId'] case final String wire) {
+            rows[i] = rows[i].assign(
+              wire.isEmpty ? null : assignments.connection(wire),
+            );
+          }
+          if (change['name'] case final String name)
+            rows[i] = rows[i].rename(name);
+          yield null;
+        }
+        final shield = switch (action['shield']) {
+          null => c.shield?.termination,
+          'none' => null,
+          final String name => ShieldTermination.values.byName(name),
+          _ =>
+            throw const EcadException(Msg.cableShield, code: 'invalid_schema'),
+        };
+        edit = assignments.preview(id, rows, shield: shield);
+      }
+      yield ActionPlan._(
+        [op],
+        List.unmodifiable(edit.commandsFor(project)),
+        const [],
+      );
+      return;
+    }
     if (actions.singleOrNull?['op'] == 'set_report_template') {
       final spec = sheet.report;
       if (spec == null) {

@@ -551,6 +551,8 @@ class AssistantService {
         for (final op in plan.operations)
           if (plan.standalone == null)
             () => switch (op) {
+              'set_cable_cores' => l10n.cableSchedule,
+              'mark_cable' => l10n.cableMark,
               'connect' => l10n.connectTerminals,
               'insert_device' || 'insert_project_symbol' => l10n.insertDevice,
               'replace_selected_symbol' => l10n.symbolReplaced,

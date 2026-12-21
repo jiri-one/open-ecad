@@ -109,6 +109,8 @@ class DrawingElement {
     this.layerId = '',
     this.geometry,
     this.lineEnds,
+    this.cableId,
+    Map<String, Vec2> cableAnchors = const {},
     List<PathSegment> path = const [],
     this.stroke,
     this.fill,
@@ -122,7 +124,8 @@ class DrawingElement {
     this.fontSize = 12,
     this.bold = false,
     this.imageData = '',
-  }) : path = geometry?.path ?? List.unmodifiable(path),
+  }) : cableAnchors = Map.unmodifiable(cableAnchors),
+       path = geometry?.path ?? List.unmodifiable(path),
        dash = List.unmodifiable(dash);
 
   final String id;
@@ -134,6 +137,8 @@ class DrawingElement {
   final String layerId;
   final DrawingGeometry? geometry;
   final LineEnds? lineEnds;
+  final String? cableId;
+  final Map<String, Vec2> cableAnchors;
   final List<PathSegment> path;
   final String? stroke;
   final String? fill;
@@ -167,6 +172,8 @@ class DrawingElement {
     String? layerId,
     DrawingGeometry? geometry,
     Object? lineEnds = _unchanged,
+    Object? cableId = _unchanged,
+    Map<String, Vec2>? cableAnchors,
     List<PathSegment>? path,
     Object? stroke = _unchanged,
     Object? fill = _unchanged,
@@ -190,6 +197,10 @@ class DrawingElement {
       rotation: rotation ?? this.rotation,
       layerId: layerId ?? this.layerId,
       geometry: geometry ?? (path == null ? this.geometry : null),
+      cableAnchors:
+          cableAnchors ?? (cableId == null ? const {} : this.cableAnchors),
+      cableId:
+          identical(cableId, _unchanged) ? this.cableId : cableId as String?,
       lineEnds:
           identical(lineEnds, _unchanged)
               ? this.lineEnds
@@ -223,6 +234,9 @@ class DrawingElement {
     'height': height,
     if (layerId.isNotEmpty) 'layerId': layerId,
     if (rotation != 0) 'rotation': rotation,
+    if (cableAnchors.isNotEmpty)
+      'cableAnchors': cableAnchors.map((key, p) => MapEntry(key, p.toJson())),
+    if (cableId != null) 'cableId': cableId!,
     if (lineEnds != null) 'lineEnds': lineEnds!.toJson(),
     if (geometry != null)
       'geometry': geometry!.toJson(records: records)
@@ -257,6 +271,8 @@ class DrawingElement {
         'layerId',
         'geometry',
         'lineEnds',
+        'cableId',
+        'cableAnchors',
         'path',
         'stroke',
         'fill',
@@ -289,6 +305,17 @@ class DrawingElement {
       );
     }
     final element = DrawingElement(
+      cableAnchors:
+          map.containsKey('cableAnchors')
+              ? jsonObject(
+                map['cableAnchors'],
+                Msg.cableCore,
+              ).map((key, p) => MapEntry(key, Vec2.fromJson(p)))
+              : const {},
+      cableId:
+          map.containsKey('cableId')
+              ? jsonString(map, 'cableId', max: 128)
+              : null,
       lineEnds:
           map.containsKey('lineEnds')
               ? LineEnds.fromJson(map['lineEnds'])
@@ -359,6 +386,20 @@ EcadException? _drawingValidationError(DrawingElement element) {
   bool bounded(double n) =>
       n.isFinite && n.abs() <= ProjectLimits.maxCoordinate;
   bool point(Vec2 p) => bounded(p.x) && bounded(p.y);
+  if (element.cableAnchors.isNotEmpty &&
+      (element.cableId == null ||
+          element.cableAnchors.length > CableSpec.maxCores + 1 ||
+          element.cableAnchors.entries.any(
+            (e) => !point(e.value) || !ProjectLimits.identifier.hasMatch(e.key),
+          ))) {
+    return error(Msg.cableLineInvalid, 'invalid_cable_line');
+  }
+  if (element.cableId != null &&
+      (element.geometry?.shape != DrawingShape.line ||
+          element.kind != DrawingKind.path ||
+          element.lineEnds != null)) {
+    return error(Msg.cableLineInvalid, 'invalid_cable_line');
+  }
   if (element.lineEnds case final ends?) {
     if (element.kind != DrawingKind.path ||
         ends.from == ends.to ||

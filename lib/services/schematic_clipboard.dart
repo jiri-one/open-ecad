@@ -438,6 +438,7 @@ class SchematicFragment extends SchematicSelection {
             includeSuppliers: cut || layout != null,
             requiredComponents: {
               ...SchematicSelection.blockComponents(data, sheet.blocks),
+              ...CableSelection(data, sheet).cables,
               if (layout != null) ...[
                 ...layout.stockIds,
                 for (final p in layout.placements) p.componentId,
@@ -515,6 +516,7 @@ class SchematicFragment extends SchematicSelection {
     required String instanceId,
     required int generation,
     bool move = false,
+    Map<String, String> cableTargets = const {},
     Map<String, String> propertyMapping = const {},
   }) {
     final local = belongsTo(sessionId, instanceId, generation);
@@ -563,6 +565,7 @@ class SchematicFragment extends SchematicSelection {
       move:
           move &&
           (local || cut && WireNumberTransfer.resume(project, moveId) != null),
+      cableTargets: cableTargets,
       propertyMapping: propertyMapping,
     );
   }
@@ -597,15 +600,16 @@ class SchematicFragment extends SchematicSelection {
     final copy = _prepare(
       selection,
       allocation,
-      sheet,
+      allocation.sheetById(sheet.id)!,
       sameDocument: true,
       independentLinks: true,
     );
-    final delta = step * i.toDouble();
-    if (!copy.previewAt(copy.anchor + delta).fitsDrawingArea) {
+    final position = copy.anchor + step * i.toDouble();
+    final placed = copy.previewAt(position);
+    if (!placed.fitsDrawingArea) {
       throw LocalizedFormatException(() => l10n.copyOutsideSheet);
     }
-    commands.addAll(copy.commandsAt(copy.anchor + delta));
+    commands.addAll(copy.commandsAt(position));
     if (commands.length > ProjectLimits.maxCommands) {
       throw LocalizedFormatException(
         () =>
@@ -613,25 +617,7 @@ class SchematicFragment extends SchematicSelection {
       );
     }
     ids.addAll(copy.selectedIds);
-    allocation = allocation.copyWith(
-      electricalLinks: allocation.electricalLinks.plus(
-        copy.preview.electricalLinks,
-      ),
-      components: [
-        ...allocation.components,
-        for (final c in copy.dependencies.whereType<AddComponent>())
-          c.component,
-      ],
-      continuationLinks: [
-        ...allocation.continuationLinks,
-        ...copy.preview.continuationLinks,
-      ],
-      terminalStrips: [
-        ...allocation.terminalStrips,
-        for (final c in copy.dependencies.whereType<AddTerminalStrip>())
-          c.strip,
-      ],
-    );
+    allocation = placed.project.copyWith(wireNumbers: project.wireNumbers);
   }
   return (commands: commands, selectedIds: ids);
 }
@@ -804,6 +790,7 @@ ClipboardPlacement _prepare(
   Sheet target, {
   required bool sameDocument,
   bool move = false,
+  Map<String, String> cableTargets = const {},
   bool independentLinks = false,
   Map<String, String> propertyMapping = const {},
 }) {
@@ -819,6 +806,7 @@ ClipboardPlacement _prepare(
             target,
             sameDocument: sameDocument,
             independentLinks: independentLinks,
+            cableTargets: cableTargets,
             propertyMapping: propertyMapping,
           );
   return ClipboardPlacement._(
@@ -902,6 +890,7 @@ class ClipboardPlacement {
     final result = SchematicPastePreview(
       _destination,
       shiftSchematicObjects(preview.pages.single, position - anchor),
+      wiringAllowed: allowsPosition(position),
     );
     _position = position;
     return _placed = result;
@@ -912,6 +901,7 @@ class ClipboardPlacement {
     preview.pages.single,
     block: block,
   );
+  late final _coreWires = CopiedCableWires(preview.pages.single, dependencies);
   bool get validOrientation => _connections.validOrientation;
 
   bool allowsPosition(Vec2 position) =>
@@ -925,12 +915,22 @@ class ClipboardPlacement {
     );
     final sheet = preview.pages.single;
     final transformed = transformBlock(sheet, transform, block: block);
+    final changes = _coreWires.changesOn(transformed.sheet);
+    EcadProject rebind(EcadProject project) =>
+        changes.isEmpty
+            ? project
+            : project.copyWith(
+              components: [
+                for (final c in project.components)
+                  CopiedCableWires.rebind(c, changes),
+              ],
+            );
     return ClipboardPlacement._(
-      preview.copyWith(pages: [transformed.sheet]),
+      rebind(preview).copyWith(pages: [transformed.sheet]),
       anchor,
-      dependencies,
+      _coreWires.rebindCommands(changes),
       selectedIds,
-      _destination,
+      rebind(_destination),
       _target,
       block: transformed.wiring,
       link: _oriented(anchor, change),
@@ -951,7 +951,7 @@ class ClipboardPlacement {
       );
     }
     final commands = <EcadCommand>[
-      ...dependencies,
+      ..._coreWires.commandsOn(() => previewAt(position).sheet),
       ...insertSchematicObjects(sheet, delta, copy: true),
       if (_oriented(position) case final instance?)
         LinkBlock(sheet.id, instance),

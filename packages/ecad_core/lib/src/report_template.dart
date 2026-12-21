@@ -57,7 +57,14 @@ enum ReportField {
   label(Msg.reportLabelText),
   layout(Msg.mountingLayout),
   cableType(Msg.reportCableType),
-  cores(Msg.reportCores);
+  cores(Msg.reportCores),
+  cable(Msg.reportCable),
+  core(Msg.cableCore),
+  assigned(Msg.cableUsed),
+  cableLength(Msg.cableLengthM),
+  glandFrom(Msg.cableGlandFrom),
+  glandTo(Msg.cableGlandTo),
+  shield(Msg.cableShield);
 
   const ReportField(this.labelText);
   final CoreText labelText;
@@ -253,6 +260,29 @@ extension ReportColumns on BomTableSpec {
       [for (final field in defaultFields(project)) ReportColumn(field)];
 
   Map<ReportField, int> get availableFields => switch (kind) {
+    BomReportKind.cables => const {
+      ReportField.cable: 14,
+      ReportField.cableType: 15,
+      ReportField.cores: 8,
+      ReportField.assigned: 9,
+      ReportField.cableLength: 10,
+      ReportField.from: 14,
+      ReportField.to: 14,
+      ReportField.glandFrom: 13,
+      ReportField.glandTo: 13,
+      ReportField.shield: 12,
+    },
+    BomReportKind.cableCores => const {
+      ReportField.cable: 15,
+      ReportField.core: 9,
+      ReportField.from: 20,
+      ReportField.to: 20,
+      ReportField.sheets: 10,
+      ReportField.crossSection: 12,
+      ReportField.colour: 10,
+      ReportField.wireClass: 14,
+      ReportField.wireNumber: 12,
+    },
     BomReportKind.articles => const {
       ReportField.manufacturer: 12,
       ReportField.partNumber: 15,

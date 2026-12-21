@@ -102,13 +102,21 @@ Iterable<_Area> _placementAreas(Sheet sheet, SchematicLayout layout) sync* {
 }
 
 class SchematicPastePreview {
-  SchematicPastePreview(EcadProject destination, this.incoming)
-    : project = SchematicSelection.withIncoming(destination, incoming);
+  SchematicPastePreview(
+    EcadProject destination,
+    this.incoming, {
+    required this.wiringAllowed,
+  }) : project = SchematicSelection.withIncoming(destination, incoming);
 
   final Sheet incoming;
   final EcadProject project;
+  final bool wiringAllowed;
   late final sheet = project.sheetById(incoming.id)!;
-  late final layout = SchematicLayout(ProjectResolver(project), sheet);
+  // An obstructed automatic wire has no intersection for its core label.
+  late final layout =
+      !wiringAllowed && sheet.graphics.any((g) => g.cableId != null)
+          ? SchematicLayout.symbols(ProjectResolver(project), sheet)
+          : SchematicLayout(ProjectResolver(project), sheet);
   late final ids = {
     for (final d in incoming.devices) d.id,
     for (final m in incoming.continuations) m.id,
@@ -251,9 +259,11 @@ class SchematicOccupancy {
     throw const EcadException(Msg.clearSegment, code: 'invalid_wire_insertion');
   }
 
-  bool blocksPaste(SchematicPastePreview preview) => preview.ids.any(
-    (id) => preview.layout.bodies[id]!.any((rect) => _blocksBody(rect)),
-  );
+  bool blocksPaste(SchematicPastePreview preview) =>
+      !preview.wiringAllowed ||
+      preview.ids.any(
+        (id) => preview.layout.bodies[id]!.any((rect) => _blocksBody(rect)),
+      );
 
   bool blocksMove(
     Map<String, Vec2> positions, {

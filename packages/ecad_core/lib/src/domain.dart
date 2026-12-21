@@ -130,7 +130,9 @@ enum BomReportKind {
   connectionPoints,
   potentials,
   labels,
-  mountingMaterials;
+  mountingMaterials,
+  cables,
+  cableCores;
 
   static const wiringReports = [
     wiring,
@@ -139,6 +141,8 @@ enum BomReportKind {
     potentials,
     labels,
     mountingMaterials,
+    cables,
+    cableCores,
   ];
 
   static BomReportKind parseWiringReport(Object? value) {
@@ -868,6 +872,7 @@ class Component {
     this.reference,
     this.terminal,
     this.cable,
+    this.glandHoles = 1,
     this.description = '',
     this.articleId,
     this.propertyArticleId,
@@ -893,6 +898,7 @@ class Component {
   final ComponentReference? reference;
   final TerminalAssignment? terminal;
   final CableSpec? cable;
+  final int glandHoles;
   final String description;
   final String? articleId;
   final String? propertyArticleId;
@@ -917,6 +923,7 @@ class Component {
     Object? reference = unchanged,
     Object? terminal = unchanged,
     Object? cable = unchanged,
+    int? glandHoles,
     String? description,
     Object? articleId = unchanged,
     Object? propertyArticleId = unchanged,
@@ -957,6 +964,7 @@ class Component {
         identical(terminal, unchanged)
             ? this.terminal
             : terminal as TerminalAssignment?,
+    glandHoles: glandHoles ?? this.glandHoles,
     cable: identical(cable, unchanged) ? this.cable : cable as CableSpec?,
     description: description ?? this.description,
     articleId:
@@ -998,6 +1006,7 @@ class Component {
       'automaticContactImages': automaticContactImages,
     if (reference != null) 'reference': reference!.toJson(),
     if (terminal != null) 'terminal': terminal!.toJson(),
+    if (glandHoles != 1) 'glandHoles': glandHoles,
     if (cable != null) 'cable': cable!.toJson(),
     'description': description,
     if (articleId != null) 'articleId': articleId,
@@ -1028,6 +1037,7 @@ class Component {
         'reference',
         'terminal',
         'cable',
+        'glandHoles',
         'description',
         'articleId',
         'propertyArticleId',
@@ -1064,6 +1074,7 @@ class Component {
           map['terminal'] == null
               ? null
               : TerminalAssignment.fromJson(map['terminal']),
+      glandHoles: jsonInteger(map, 'glandHoles', fallback: 1),
       cable: map['cable'] == null ? null : CableSpec.fromJson(map['cable']),
       designation:
           map['designation'] == null

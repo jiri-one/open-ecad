@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'bom.dart';
 import 'catalog.dart';
+import 'cable_assignments.dart';
 import 'cabinet_analysis.dart';
 import 'continuation_text.dart';
 import 'continuations.dart';
@@ -158,6 +159,68 @@ final class PrintedSheet {
   Map<String, PrintedSymbol> get symbols => _drawing.symbols;
   SchematicPrint get fields => _drawing.fields;
   late final annotations = PrintedAnnotations(this);
+
+  DrawingElement alignCableLabels(String id) {
+    final line = sheet.graphicById(id);
+    if (line == null || line.cableId == null || !sheet.printsGraphic(line))
+      throw const EcadException(
+        Msg.cableLineInvalid,
+        code: 'invalid_cable_line',
+      );
+    final layout =
+        line.cableAnchors.isEmpty
+            ? annotations
+            : PrintedAnnotations(this, automaticCableLine: id);
+    if (layout.omittedCableLabels.any((key) => key.$1 == id)) {
+      throw const EcadException(
+        Msg.cableMarkLabelOmitted,
+        code: 'cable_label_omitted',
+      );
+    }
+    return line.copyWith(
+      cableAnchors: {
+        for (final entry in layout.cableLabels.entries)
+          if (entry.key.$1 == id)
+            entry.key.$2: (entry.value.bounds.center -
+                    layout.cableOrigins[entry.key]!)
+                .rotated(-line.rotation),
+      },
+    );
+  }
+
+  Iterable<
+    ({DrawingElement line, String id, String name, Vec2 point, bool cable})
+  >
+  get cableTexts sync* {
+    final resolver = _drawing.resolver;
+    final index = CableAssignments(resolver.project);
+    for (final line in sheet.visibleGraphics(printing: true)) {
+      final c = resolver.components[line.cableId];
+      if (c == null || c.cable == null) continue;
+      final start = line.toSheet(line.geometry!.points.first);
+      yield (
+        line: line,
+        id: c.id,
+        name: resolver.fullDesignation(c),
+        point: start,
+        cable: true,
+      );
+      final seen = <String>{};
+      for (final hit in CableAssignments.intersections(line, routes)) {
+        final match = index.owner(hit.wireId);
+        if (match == null || match.cable.id != c.id || !seen.add(match.core.id))
+          continue;
+        yield (
+          line: line,
+          id: match.core.id,
+          name: match.core.name,
+          point: hit.point,
+          cable: false,
+        );
+      }
+    }
+  }
+
   PrintedField? graphic(DrawingElement element) =>
       _drawing.fields.graphic(element);
   Map<String, PrintedMarker> get markers => _drawing.markers;
@@ -280,6 +343,12 @@ final class PrintedSheet {
   }
 
   bool _sameAnnotations(PrintedSheet other, [Set<String>? captionIds]) {
+    if (sheet.graphics.any((g) => g.cableId != null) &&
+        !sameJson(
+          annotations.cableLabels.values.toList(),
+          other.annotations.cableLabels.values.toList(),
+        ))
+      return false;
     if (sheet.devices.isEmpty &&
         sheet.continuations.isEmpty &&
         wireNumbers.isEmpty)
@@ -410,6 +479,9 @@ class _Drawing {
   List<DeviceOccurrence> navigation(String id) =>
       _navigation[id] ??= List.unmodifiable(resolver.navigationTargets(id));
   Iterable<String> get sources sync* {
+    for (final g in sheet.graphics) {
+      if (g.cableId != null && sheet.printsGraphic(g)) yield g.cableId!;
+    }
     for (final symbol in symbols.values) {
       yield symbol.device.componentId;
     }

@@ -42,12 +42,14 @@ abstract final class SheetTemplates {
         sheet.mountingView == null
             ? null
             : project.mountingLayoutById(sheet.mountingView!.layoutId);
+    final cables = CableSelection(project, sheet);
     final selected = SchematicSelection.selectedComponents(
       project,
       sheet.devices,
       includeSuppliers: true,
       requiredComponents: {
         ...SchematicSelection.blockComponents(project, sheet.blocks),
+        ...cables.cables,
         if (layout != null) ...[
           ...layout.supportIds,
           for (final item in layout.placements) item.componentId,
@@ -62,7 +64,7 @@ abstract final class SheetTemplates {
     final shared = layout?.stockIds.where(otherStock.contains).toSet();
     // The total installed length does not specify a share for this surface.
     final components = [
-      for (final c in selected)
+      for (final c in selected.map(cables.restrict))
         if (shared?.contains(c.id) == true)
           c.copyWith(quantity: const Quantity.millimetres(null))
         else
@@ -201,6 +203,7 @@ abstract final class SheetTemplates {
     Sheet source,
     Sheet target, {
     EcadProject? origin,
+    Map<String, String> cableTargets = const {},
     bool sameDocument = true,
     Map<String, String> propertyMapping = const {},
   }) {
@@ -218,6 +221,7 @@ abstract final class SheetTemplates {
     }
     if ((origin == null || source.mountingView == null) &&
         source.blocks.isEmpty &&
+        !source.graphics.any((g) => g.cableId != null) &&
         source.devices.isEmpty &&
         source.corners.isEmpty &&
         source.continuations.isEmpty) {
@@ -241,6 +245,7 @@ abstract final class SheetTemplates {
       target,
       sameDocument: sameDocument,
       wholeSheet: true,
+      cableTargets: cableTargets,
       propertyMapping: propertyMapping,
     );
     final drawing = copy.preview.pages.single;
@@ -250,6 +255,7 @@ abstract final class SheetTemplates {
       ...copy.dependencies.whereType<InstallSymbol>(),
       ...copy.dependencies.whereType<DefineBlock>(),
       ...copy.dependencies.whereType<AddMountingLayout>(),
+      ...copy.dependencies.whereType<UpdateComponent>(),
       AddSheet(
         target.copyWith(
           lineSourceId: drawing.lineSourceId,

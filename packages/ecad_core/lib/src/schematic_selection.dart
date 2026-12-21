@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'autoconnect.dart';
 import 'article_relations.dart';
 import 'catalog.dart';
+import 'cable_assignments.dart';
+import 'physical_connections.dart';
 import 'commands.dart';
 import 'continuations.dart';
 import 'graphics.dart';
@@ -78,6 +80,51 @@ final class _BlockTransfer {
           DefineBlock(d, basedOn: current.revisionId, historical: true),
         );
     }
+  }
+}
+
+final class CableSelection {
+  CableSelection(EcadProject project, Sheet sheet, [Set<String>? ids]) {
+    for (final g in sheet.graphics) {
+      if (g.cableId != null && (ids == null || ids.contains(g.id)))
+        cables.add(g.cableId!);
+    }
+    late final paths = PhysicalConnections(sheet);
+    for (final component in project.components) {
+      final spec = component.cable;
+      if (spec == null) continue;
+      for (final row in spec.rows) {
+        final link = row.connection;
+        if (link == null) continue;
+        final path = paths.ofWire(link.wireId);
+        if (path == null || !link.joins(path.from, path.to)) continue;
+        if (ids != null &&
+            path.steps.any(
+              (step) =>
+                  !ids.contains(step.from.ownerId) ||
+                  !ids.contains(step.to.ownerId),
+            ))
+          continue;
+        cables.add(component.id);
+        _complete.add(row.id);
+      }
+    }
+  }
+
+  final cables = <String>{};
+  final _complete = <String>{};
+
+  Component restrict(Component c) {
+    final spec = c.cable;
+    if (spec == null || spec.cores == null) return c;
+    return c.copyWith(
+      cable: spec.copyWith(
+        cores: CableCores([
+          for (final row in spec.rows)
+            if (_complete.contains(row.id)) row else row.assign(null),
+        ]),
+      ),
+    );
   }
 }
 
@@ -334,12 +381,17 @@ class SchematicSelection {
             ? sheet.selectedBlocks(ids).toList()
             : const <BlockInstance>[];
     final definitions = selectedBlocks(project, blocks);
-    final components = selectedComponents(
-      project,
-      devices,
-      includeSuppliers: includeSuppliers,
-      requiredComponents: blockComponents(project, blocks),
-    );
+    final selectedCables = CableSelection(project, sheet, ids);
+    final components =
+        selectedComponents(
+          project,
+          devices,
+          includeSuppliers: includeSuppliers,
+          requiredComponents: {
+            ...blockComponents(project, blocks),
+            ...selectedCables.cables,
+          },
+        ).map(selectedCables.restrict).toList();
     final articleIds = ArticleRelations(
       project,
     ).usedBy(components, extra: blockArticles(definitions, blocks));
@@ -676,6 +728,44 @@ class SchematicSelection {
     targetSheet: target,
   );
 
+  Iterable<UpdateComponent> cutConnections(
+    EcadProject project, {
+    bool restore = false,
+  }) sync* {
+    for (final source in data.components) {
+      final links = {
+        for (final row in source.cable?.rows ?? const <CableCore>[])
+          if (row.connection != null) row.id: row.connection!,
+      };
+      if (links.isEmpty) continue;
+      final c = project.componentById(source.id);
+      final spec = c?.cable;
+      if (c == null ||
+          spec == null ||
+          !spec.rows.map((r) => r.id).toSet().containsAll(links.keys))
+        throw const EcadException(
+          Msg.cableStaleWire,
+          code: 'stale_core_connection',
+        );
+      final rows = <CableCore>[];
+      for (final row in spec.rows) {
+        if (!links.containsKey(row.id)) {
+          rows.add(row);
+          continue;
+        }
+        if (restore && row.connection != null)
+          throw const EcadException(
+            Msg.cableWireTaken,
+            code: 'wire_already_assigned',
+          );
+        rows.add(row.assign(restore ? links[row.id] : null));
+      }
+      yield UpdateComponent(
+        c.copyWith(cable: spec.copyWith(cores: CableCores(rows))),
+      );
+    }
+  }
+
   SchematicCopy prepareMove(
     EcadProject project,
     Sheet target, {
@@ -712,8 +802,18 @@ class SchematicSelection {
       ],
       wires: sheet.wires,
     );
-    final next = project.copyWith(propertyBook: properties.book);
-    requireValidProject(withIncoming(next, moved));
+    final restore = cutConnections(project, restore: true).toList();
+    final restored = {
+      for (final edit in restore) edit.component.id: edit.component,
+    };
+    final next = project.copyWith(
+      propertyBook: properties.book,
+      components:
+          restore.isEmpty
+              ? null
+              : [for (final c in project.components) restored[c.id] ?? c],
+    );
+    requireValidProject(withIncoming(next, moved), beforePlacement: true);
     return (
       preview: next.copyWith(
         pages: [moved],
@@ -723,6 +823,7 @@ class SchematicSelection {
       destination: next,
       dependencies: <EcadCommand>[
         ...blockTransfer.commands,
+        ...restore,
         if (!identical(properties.book, project.propertyBook))
           SetPropertyBook(properties.book),
         if (!identical(target, destination)) UpdateSheet(destination),
@@ -903,6 +1004,7 @@ class SchematicSelection {
     bool wholeSheet = false,
     bool independentLinks = false,
     Map<String, String> existingComponents = const {},
+    Map<String, String> cableTargets = const {},
     Map<String, String>? memberIds,
     Map<String, String>? mappedArticles,
   }) =>
@@ -914,6 +1016,7 @@ class SchematicSelection {
         wholeSheet: wholeSheet,
         independentLinks: independentLinks,
         existingComponents: existingComponents,
+        cableTargets: cableTargets,
         memberIds: memberIds,
         mappedArticles: mappedArticles,
       ).last!;
@@ -926,11 +1029,44 @@ class SchematicSelection {
     bool wholeSheet = false,
     bool independentLinks = false,
     Map<String, String> existingComponents = const {},
+    Map<String, String> cableTargets = const {},
     Map<String, String>? memberIds,
     Map<String, String>? mappedArticles,
   }) sync* {
     var work = 0;
     final updating = memberIds != null && memberIds.isNotEmpty;
+    if (cableTargets.isNotEmpty) {
+      if (cableTargets.values.toSet().length != cableTargets.length ||
+          cableTargets.entries.any(
+            (e) =>
+                data.componentById(e.key)?.cable == null ||
+                project.componentById(e.value)?.cable == null,
+          )) {
+        throw const EcadException(Msg.cableUnknown, code: 'unknown_cable');
+      }
+    }
+    final incomingComponents =
+        cableTargets.isEmpty
+            ? data.components
+            : selectedComponents(
+              data,
+              sheet.devices,
+              includeSuppliers: true,
+              existingComponents: cableTargets.keys.toSet(),
+              requiredComponents: {
+                ...blockComponents(data, sheet.blocks),
+                for (final c in data.components)
+                  if (c.cable != null) c.id,
+              }..removeAll(cableTargets.keys),
+            ).where((c) => !cableTargets.containsKey(c.id)).toList();
+    final needed =
+        cableTargets.isEmpty
+            ? null
+            : ArticleRelations(data).usedBy(
+              incomingComponents,
+              extra: blockArticles(data.blockDefinitions, sheet.blocks),
+            );
+
     String allocate(String key, String prefix) =>
         memberIds?.putIfAbsent(key, () => newId(prefix)) ?? newId(prefix);
 
@@ -991,6 +1127,7 @@ class SchematicSelection {
       }
     }
     for (final source in ArticleRelations(data).dependenciesFirst) {
+      if (needed != null && !needed.contains(source.id)) continue;
       final a = source.copyWith(
         properties: source.properties.remap(properties.ids),
         unitPrice: null,
@@ -1017,19 +1154,88 @@ class SchematicSelection {
       }
     }
     if (articles.isNotEmpty) commands.add(AddArticles(articles));
+    final ids = <String, String>{};
+    for (final g in sheet.graphics) {
+      ids[g.id] = allocate(g.id, 'graphic');
+      if (++work % 64 == 0) yield null;
+    }
+    ids.addAll({
+      for (final d in sheet.devices) d.id: allocate(d.id, 'device'),
+      for (final m in sheet.continuations) m.id: allocate(m.id, 'marker'),
+      for (final c in sheet.corners) c.id: allocate(c.id, 'corner'),
+      for (final w in sheet.wires) w.id: allocate(w.id, 'wire'),
+    });
+    WireEndpoint endpoint(WireEndpoint e) => switch (e) {
+      TerminalRef e => TerminalRef(
+        deviceId: ids[e.deviceId]!,
+        portId: e.portId,
+      ),
+      ContinuationRef e => ContinuationRef(markerId: ids[e.markerId]!),
+      CornerRef e => CornerRef(cornerId: ids[e.cornerId]!, portId: e.portId),
+    };
+    late final automatic = {
+      for (final wire in AutoConnect.automaticWires(sheet)) wire.id: wire,
+    };
+    CoreConnection? remapLink(CoreConnection? link) {
+      if (link == null ||
+          !ids.containsKey(link.from.ownerId) ||
+          !ids.containsKey(link.to.ownerId))
+        return null;
+      var wireId = ids[link.wireId];
+      if (wireId == null) {
+        final wire = automatic[link.wireId];
+        if (wire != null)
+          wireId = AutoConnect.wireId(endpoint(wire.from), endpoint(wire.to));
+      }
+      return wireId == null
+          ? null
+          : CoreConnection(wireId, endpoint(link.from), endpoint(link.to));
+    }
+
+    final cableIds = <String, String>{};
+    final replacements = <String, Component>{};
+    CableSpec copiedCable(CableSpec spec, Map<String, String> components) {
+      for (final row in spec.rows) {
+        cableIds[row.id] = allocate(row.id, 'core');
+      }
+      return spec
+          .remap(components)
+          .copyWith(
+            cores:
+                spec.cores == null
+                    ? null
+                    : CableCores([
+                      for (final row in spec.rows)
+                        CableCore(
+                          cableIds[row.id]!,
+                          row.name,
+                          remapLink(row.connection),
+                        ),
+                    ]),
+            shield:
+                spec.shield == null
+                    ? null
+                    : CableShield(
+                      allocate(spec.shield!.id, 'shield'),
+                      spec.shield!.termination,
+                    ),
+          );
+    }
+
     final components = <Component>[];
     final strips = <TerminalStrip>[];
     final componentIds = {
       ...existingComponents,
-      for (final c in data.components) c.id: allocate(c.id, 'component'),
+      ...cableTargets,
+      for (final c in incomingComponents) c.id: allocate(c.id, 'component'),
     };
     final terminals = {
-      for (final c in data.components)
+      for (final c in incomingComponents)
         for (final t in c.electrical?.terminals ?? <ComponentTerminal>[])
           t.id: allocate(t.id, 'terminal'),
     };
     final functions = {
-      for (final c in data.components)
+      for (final c in incomingComponents)
         for (final f in c.electrical?.functions ?? <ComponentFunction>[])
           f.id: allocate(f.id, 'function'),
     };
@@ -1041,7 +1247,7 @@ class SchematicSelection {
     final preferred = <String, String>{};
     ComponentReference incoming(String local) =>
         ComponentReference(context: target.structure, localDesignation: local);
-    for (final c in data.components) {
+    for (final c in incomingComponents) {
       if (++work % 32 == 0) yield null;
       if (shared.containsKey(c.id)) continue;
       if (c.terminal != null) continue;
@@ -1094,7 +1300,7 @@ class SchematicSelection {
         }
         targetStrips[source.id] = strip;
       }
-      for (final c in data.components) {
+      for (final c in incomingComponents) {
         if (c.terminal case final t?) {
           final reference = targetStrips[t.stripId]!.reference;
           names.reserveIncoming(reference, terminalNumber: t.number);
@@ -1118,7 +1324,7 @@ class SchematicSelection {
     for (final d in sheet.devices) {
       firstDevices.putIfAbsent(d.componentId, () => d);
     }
-    for (final c in data.components) {
+    for (final c in incomingComponents) {
       if (shared.containsKey(c.id)) continue;
       final existing =
           updating ? resolver.components[componentIds[c.id]] : null;
@@ -1161,7 +1367,7 @@ class SchematicSelection {
                 )
                 : null,
         terminal: terminal,
-        cable: c.cable?.remap(componentIds),
+        cable: c.cable == null ? null : copiedCable(c.cable!, componentIds),
         articleId: articleIds[c.articleId],
         propertyArticleId: articleIds[c.propertyArticleId],
         procurement: Procurement(
@@ -1191,6 +1397,35 @@ class SchematicSelection {
       components.add(copy);
       commands.add(AddComponent(copy));
       if (++work % 16 == 0) yield null;
+    }
+    for (final entry in cableTargets.entries) {
+      final destination = resolver.components[entry.value]!;
+      final spec = destination.cable!;
+      final links = <CoreConnection>[];
+      final sourceRows = <String>[];
+      for (final row in data.componentById(entry.key)!.cable!.rows) {
+        if (remapLink(row.connection) case final link?) {
+          links.add(link);
+          sourceRows.add(row.id);
+        }
+      }
+      final rows = CableAssignments.fillFree(spec.editableRows(), links);
+      var next = 0;
+      for (final row in rows) {
+        if (row.connection != null &&
+            next < links.length &&
+            row.connection == links[next]) {
+          cableIds[sourceRows[next++]] = row.id;
+        }
+      }
+      final updated =
+          links.isEmpty
+              ? destination
+              : destination.copyWith(
+                cable: spec.copyWith(cores: CableCores(rows)),
+              );
+      replacements[destination.id] = updated;
+      if (links.isNotEmpty) commands.add(UpdateComponent(updated));
     }
     final electricalLinks = data.electricalLinks.remap(componentIds, terminals);
     commands.addAll(electricalLinks.bridges.map(AddTerminalBridge.new));
@@ -1264,25 +1499,6 @@ class SchematicSelection {
         linkIds[link.id] = copy.id;
       }
     }
-    final ids = <String, String>{};
-    for (final g in sheet.graphics) {
-      ids[g.id] = allocate(g.id, 'graphic');
-      if (++work % 64 == 0) yield null;
-    }
-    ids.addAll({
-      for (final d in sheet.devices) d.id: allocate(d.id, 'device'),
-      for (final m in sheet.continuations) m.id: allocate(m.id, 'marker'),
-      for (final c in sheet.corners) c.id: allocate(c.id, 'corner'),
-      for (final w in sheet.wires) w.id: allocate(w.id, 'wire'),
-    });
-    WireEndpoint endpoint(WireEndpoint e) => switch (e) {
-      TerminalRef e => TerminalRef(
-        deviceId: ids[e.deviceId]!,
-        portId: e.portId,
-      ),
-      ContinuationRef e => ContinuationRef(markerId: ids[e.markerId]!),
-      CornerRef e => CornerRef(cornerId: ids[e.cornerId]!, portId: e.portId),
-    };
     final pairGroups = <String, String>{};
     Device remap(Device d) => d.copyWith(
       id: ids[d.id],
@@ -1295,6 +1511,7 @@ class SchematicSelection {
     );
     late final mapped = {
       ...componentIds,
+      ...cableIds,
       ...terminals,
       ...functions,
       ...linkIds,
@@ -1358,6 +1575,12 @@ class SchematicSelection {
       graphics.add(
         (wholeSheet ? g : _graphicOn(g, target)).copyWith(
           id: ids[g.id],
+          cableId: g.cableId == null ? null : componentIds[g.cableId]!,
+          cableAnchors: {
+            for (final e in g.cableAnchors.entries)
+              if ((cableIds[e.key] ?? componentIds[e.key]) case final id?)
+                id: e.value,
+          },
           lineEnds: lineSource == null ? null : g.lineEnds?.remap(ids),
         ),
       );
@@ -1394,7 +1617,29 @@ class SchematicSelection {
       propertyBook: properties.book,
       blockDefinitions: transfer.definitions,
       customSymbols: data.customSymbols,
-      components: [...components, ...shared.values],
+      components: [
+        ...components,
+        ...shared.values,
+        for (final existing in replacements.values)
+          existing.copyWith(
+            articleId: null,
+            procurement: const Procurement(),
+            cable: existing.cable!.copyWith(
+              from: const CableEnd(),
+              to: const CableEnd(),
+              cores:
+                  existing.cable!.cores == null
+                      ? null
+                      : CableCores([
+                        for (final row in existing.cable!.rows)
+                          if (cableIds.containsValue(row.id))
+                            row
+                          else
+                            row.assign(null),
+                      ]),
+            ),
+          ),
+      ],
       articles: selected.values.toList(),
       electricalLinks: electricalLinks,
       terminalStrips: targetStrips.values.toList(),
@@ -1411,13 +1656,21 @@ class SchematicSelection {
             ? project
             : project.copyWith(
               propertyBook: properties.book,
-              components: [...project.components, ...components],
+              components: [
+                for (final c in project.components) replacements[c.id] ?? c,
+                ...components,
+              ],
               electricalLinks: project.electricalLinks.plus(electricalLinks),
               terminalStrips: [...project.terminalStrips, ...strips],
               articles: [...project.articles, ...articles],
               continuationLinks: [...project.continuationLinks, ...links],
             );
-    if (!updating) requireValidProject(withIncoming(destination, cloned));
+    // At their original position the copied contacts can obscure the source wires.
+    if (!updating)
+      requireValidProject(
+        withIncoming(destination, cloned),
+        beforePlacement: true,
+      );
     yield (
       preview: preview,
       destination: destination,

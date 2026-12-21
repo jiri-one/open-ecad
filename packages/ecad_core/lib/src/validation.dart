@@ -7,6 +7,7 @@ import 'article_assignment.dart';
 import 'article_relations.dart';
 import 'autoconnect.dart';
 import 'cabinet_analysis.dart';
+import 'cable_assignments.dart';
 import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
@@ -177,6 +178,8 @@ class _Validation {
   final ProjectResolver resolver;
   final diagnostics = <Diagnostic>[];
   final ids = <String>{};
+  final _occupiedHoles = <(String, int)>{};
+  int _coreCount = 0;
   final _pairCounts = <(String, String), int>{};
   final _preferred = <(String, String)>{};
   ArticleRelations? _articleRelations;
@@ -288,7 +291,7 @@ class _Validation {
   bool rect(RectUnits r) =>
       point(r.topLeft) && positive(r.width) && positive(r.height);
 
-  Iterable<void> structure() sync* {
+  Iterable<void> structure({bool beforePlacement = false}) sync* {
     id(project.id);
     try {
       checkLibrary(project.customSymbols);
@@ -517,6 +520,16 @@ class _Validation {
         }
       }
       final designation = designationKey(resolver.sourceDesignation(component));
+      if (component.glandHoles != 1 &&
+          (!component.canBeCableGland ||
+              component.glandHoles < 1 ||
+              component.glandHoles > 1024)) {
+        add(
+          'invalid_gland_holes',
+          Msg.cableGlandSize,
+          componentId: component.id,
+        );
+      }
       if (component.cable case final cable?) {
         _validateCable(component, cable);
         final key =
@@ -640,6 +653,17 @@ class _Validation {
       for (final graphic in sheet.graphics) {
         yield null;
         id(graphic.id);
+        if (graphic.cableId case final key?) {
+          if (!project.analyses(sheet) ||
+              resolver.components[key]?.cable == null) {
+            add(
+              'invalid_cable_line',
+              Msg.cableLineInvalid,
+              sheetId: sheet.id,
+              graphicId: graphic.id,
+            );
+          }
+        }
         segments += graphic.path.length;
         imageChars += graphic.imageData.length;
         if (segments > ProjectLimits.maxTotalPathSegments ||
@@ -652,6 +676,15 @@ class _Validation {
         } on EcadException catch (e) {
           add(e.code, e.text, sheetId: sheet.id, graphicId: graphic.id);
         }
+      }
+    }
+    if (!beforePlacement &&
+        _coreCount > 0 &&
+        !diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
+      try {
+        yield* CableAssignments(project).prepare();
+      } on EcadException catch (e) {
+        add(e.code, e.text);
       }
     }
     validateBlockWiring(project.pages);
@@ -746,7 +779,20 @@ class _Validation {
     if (!text(cable.type, 200, required: true)) {
       error('invalid_cable_type', Msg.invalidCableType);
     }
-    if (cable.coreCount < 1 || cable.coreCount > ProjectLimits.maxRevision) {
+    _coreCount += cable.coreCount;
+    if (_coreCount > ProjectLimits.maxTerminals)
+      error('limit_exceeded', Msg.cableCapacity);
+    if (cable.cores != null && cable.rows.length != cable.coreCount)
+      error('cable_capacity', Msg.cableCapacity);
+    final names = <String>{};
+    for (final key in cable.ids) {
+      id(key);
+    }
+    for (final row in cable.rows) {
+      if (!CableAssignments.validName(row.name, names))
+        error('invalid_core_name', Msg.cableCoreNames);
+    }
+    if (cable.coreCount < 1 || cable.coreCount > CableSpec.maxCores) {
       error('invalid_core_count', Msg.invalidCoreCount);
     }
     for (final end in [cable.from, cable.to]) {
@@ -761,9 +807,16 @@ class _Validation {
         }
       }
       if (end.glandComponentId case final id?) {
-        if (resolver.components[id]?.canBeCableGland != true) {
+        final gland = resolver.components[id];
+        if (gland == null || !gland.canBeCableGland) {
           error('invalid_cable_gland', Msg.invalidCableGland(id));
+        } else if (end.glandHole < 1 ||
+            end.glandHole > gland.glandHoles ||
+            !_occupiedHoles.add((id, end.glandHole))) {
+          error('occupied_gland_hole', Msg.cableGlandTaken);
         }
+      } else if (end.glandHole != 1) {
+        error('invalid_gland_hole', Msg.cableGlandTaken);
       }
     }
   }
@@ -1931,6 +1984,7 @@ void requireValidEdit(
         ) &&
         delta.uniqueIds(validation.ids)) {
       delta.checkBlocks();
+      delta.checkCores();
       // Only a complete scan can cache diagnostics for the findings panel.
       _validEdits[project] = true;
       return;
@@ -1940,19 +1994,23 @@ void requireValidEdit(
   requireValidProject(project);
 }
 
-void requireValidProject(EcadProject project) {
-  for (final _ in validateProjectStructure(project)) {}
+void requireValidProject(EcadProject project, {bool beforePlacement = false}) {
+  for (final _ in validateProjectStructure(
+    project,
+    beforePlacement: beforePlacement,
+  )) {}
 }
 
 Iterable<void> validateProjectStructure(
   EcadProject project, {
   bool forPrinting = false,
+  bool beforePlacement = false,
 }) sync* {
   if (_validEdits[project] == true || _validated[project] != null) return;
   var diagnostics = _checks[project]?.diagnostics;
   if (diagnostics == null) {
     final check = _Validation(project);
-    yield* check.structure();
+    yield* check.structure(beforePlacement: beforePlacement);
     diagnostics = check.diagnostics;
   }
   final errors =
@@ -1968,5 +2026,5 @@ Iterable<void> validateProjectStructure(
       code: errors.first.code,
     );
   }
-  _validated[project] = diagnostics;
+  if (!beforePlacement) _validated[project] = diagnostics;
 }

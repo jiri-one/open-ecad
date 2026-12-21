@@ -1081,7 +1081,9 @@ class ProjectResolver {
 
   bool componentInUse(String componentId) =>
       sheets.values.any(
-        (sheet) => sheet.devices.any((d) => d.componentId == componentId),
+        (sheet) =>
+            sheet.devices.any((d) => d.componentId == componentId) ||
+            sheet.graphics.any((g) => g.cableId == componentId),
       ) ||
       layouts.values.any(
         (layout) =>

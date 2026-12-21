@@ -93,6 +93,10 @@ class ReportPrint {
 
   String _summary() {
     final kind = data.spec.kind;
+    if (kind == BomReportKind.cables)
+      return Msg.cablesHint.render(_project.documentLanguage);
+    if (kind == BomReportKind.cableCores)
+      return Msg.coresHint.render(_project.documentLanguage);
     if (kind == BomReportKind.wiring)
       return [
         Msg.wiringReportHint.render(_project.documentLanguage),
