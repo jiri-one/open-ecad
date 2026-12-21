@@ -398,6 +398,7 @@ class _Validation {
     }
     final designations = <String>{};
     final componentKeys = <String>{};
+    final cableNames = <String>{};
     final positions = <(String, int)>{};
     final reserves = <String, int>{};
     for (final strip in project.terminalStrips) {
@@ -455,6 +456,21 @@ class _Validation {
         }
       }
       final designation = referenceKey(resolver.fullDesignation(component));
+      if (component.cable case final cable?) {
+        _validateCable(component, cable);
+        final key =
+            component.reference == null && !designation.startsWith('-')
+                ? '-$designation'
+                : designation;
+        if (designation.isNotEmpty && !cableNames.add(key)) {
+          add(
+            'duplicate_cable_designation',
+            Msg.duplicateCableDesignation(resolver.fullDesignation(component)),
+            componentId: component.id,
+          );
+        }
+        continue;
+      }
       if (designation.isNotEmpty &&
           (!designations.add(designation) ||
               !componentKeys.add(resolver.componentDesignationKey(component))))
@@ -619,6 +635,45 @@ class _Validation {
         articleId: a.id,
         warning: true,
       );
+    }
+  }
+
+  void _validateCable(Component c, CableSpec cable) {
+    void error(String code, CoreText message) =>
+        add(code, message, componentId: c.id);
+    if (c.kind != ComponentKind.material ||
+        c.usage != ComponentUsage.installed ||
+        c.quantity.unit != QuantityUnit.metre) {
+      error('invalid_cable_material', Msg.invalidCableMaterial);
+    }
+    final local =
+        c.reference?.localDesignation ??
+        (c.designation ?? '').replaceFirst(RegExp(r'^-'), '');
+    if (!validReferenceSegment(local) || RegExp(r'\s').hasMatch(local)) {
+      error('invalid_cable_designation', Msg.invalidCableDesignation);
+    }
+    if (!text(cable.type, 200, required: true)) {
+      error('invalid_cable_type', Msg.invalidCableType);
+    }
+    if (cable.coreCount < 1 || cable.coreCount > ProjectLimits.maxRevision) {
+      error('invalid_core_count', Msg.invalidCoreCount);
+    }
+    for (final end in [cable.from, cable.to]) {
+      if (end.externalTarget case final label?) {
+        if (end.componentId != null || !text(label, 200, required: true)) {
+          error('invalid_cable_end', Msg.invalidCableEnd);
+        }
+      }
+      if (end.componentId case final id?) {
+        if (resolver.components[id]?.canTerminateCable != true) {
+          error('invalid_cable_target', Msg.invalidCableTarget(id));
+        }
+      }
+      if (end.glandComponentId case final id?) {
+        if (resolver.components[id]?.canBeCableGland != true) {
+          error('invalid_cable_gland', Msg.invalidCableGland(id));
+        }
+      }
     }
   }
 

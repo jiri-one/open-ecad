@@ -327,6 +327,7 @@ class ProjectReadTools {
           _queries.components(
             componentId: componentId,
             designation: args['designation'] as String?,
+            cable: args['cable'] as bool?,
             stripId: args['stripId'] as String?,
             terminalNumber: args['terminalNumber'] as String?,
             articleId: args['articleId'] as String?,
@@ -351,6 +352,7 @@ class ProjectReadTools {
             'usage': r.usage.name,
             'quantity': r.quantity.toJson(),
             'procurement': r.procurement.toJson(),
+            if (r.cable != null) 'cable': r.cable!.toJson(),
             'occurrences': r.occurrences,
             'mountingViews': r.mountingViews,
             if (r.placementId != null) 'placementId': r.placementId,

@@ -622,5 +622,15 @@
   "partRole": "Úloha",
   "partRequiredAccessory": "Povinné příslušenství",
   "partAssemblyMember": "Díl sestavy",
-  "partCount": "Potřeba v kusech"
+  "partCount": "Potřeba v kusech",
+  "schemaCable": "kabel",
+  "schemaCableEnd": "konec kabelu",
+  "invalidCableMaterial": "Kabel musí být instalovaný materiál vedený v metrech.",
+  "invalidCableDesignation": "Zadejte platné označení kabelu bez mezer.",
+  "duplicateCableDesignation": "Kabel s označením „{designation}“ už existuje.",
+  "invalidCableType": "Zadejte typ kabelu v délce 1 až 200 znaků.",
+  "invalidCoreCount": "Zadejte počet žil jako kladné celé číslo.",
+  "invalidCableEnd": "Na konci kabelu vyberte přístroj nebo zadejte vnější cíl do 200 znaků.",
+  "invalidCableTarget": "Konec kabelu musí odkazovat na instalovaný přístroj. Zkontrolujte položku „{id}“.",
+  "invalidCableGland": "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“."
 }

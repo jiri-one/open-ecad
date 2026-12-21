@@ -66,8 +66,8 @@ notices and license texts](native/import/LICENSE.txt) with the converter.
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
 references, main occurrence selection, structure, device numbering,
 properties, terminal numbering, port blocks, function queries, article
-catalogue, assignments, materials, purchasing, potential, wire numbering, drawing
-and export test scenarios are
+catalogue, assignments, materials, purchasing, cables, potential, wire numbering,
+drawing and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic data. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -75,6 +75,8 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `test/cable_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (34, 99, 112, 143, 215, 231, 256, 265, 293, 997), `crates/openecraft-analysis/tests/it/model_crate/model_device_ref.rs` (428, 455, 517, 643) | Independent cable and device identities, material changes, atomic renames, dependency copies, snapshot and undo |
+| Widget `test/cable_test.dart` | `openecraft/src/app/cable_rename/tests.rs` (187, 211, 326, 344), `openecraft/src/app/cables_ui/tests.rs` (45, 69, 105) | Cancelled and stale edits, separate identities, material and end selection in one history step |
 | `lib/src/terminal_strips.dart` | `crates/openecraft-model/src/model.rs` · `manual_rank`, `crates/openecraft-model/src/model/terminal_order.rs` · `sort`, `keys_after_move` | Insert new labels into a manual order and assign sparse positions to whole bodies |
 | `lib/src/terminal_strips.dart`, `lib/src/structure.dart` | `crates/openecraft-design/src/strips.rs` · `terminals_where`, `add_spare`, `renumber`, `crates/openecraft-model/src/model.rs` · `terminal_key`, `MAX_TERMINAL_LEVEL` | Analysed occurrences, installed reserves, level labels and numbering |
 | `test/terminal_strips_test.dart` | `crates/openecraft-model/src/model/terminal_order/tests.rs` · `keyed_items_go_by_key_and_the_others_by_designation_among_them`, `a_move_changes_the_moved_keys_alone`, `a_move_keys_the_items_without_a_key_where_they_are_and_rekeys_a_broken_list` | Natural insertion, moves and dense positions |

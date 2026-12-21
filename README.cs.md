@@ -227,6 +227,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` pro celou síť nebo `fromMarkerId` pro protějšky konkrétní značky. |
 | Jak najdu samostatně zkopírovaný kontakt? | V odpovědi `list_components` má `auxiliaryOnly: true` a chybí mu `rowKey`, dokud nedostane artikl. |
+| Jak najdu kabel a jeho konce? | V `list_components` použijte filtr `cable: true`. Pole `cable.from` a `cable.to` obsahují ID přístroje nebo vnější cíl a případně ID průchodky. Přístroj i průchodku vyhledejte podle jejich `componentId`. |
 | Které kusy tvoří řádek kusovníku? | Nástroji `list_components` předejte `rowKey` z `list_bom_items` nebo `articleId` z `list_articles`. |
 | Co potřebuji k jednomu kusu artiklu? | Nástroji `list_article_parts` předejte `articleId`. Dostanete povinné příslušenství a díly sestavy včetně vnořených počtů. |
 | Kolik dílů vyžaduje celý projekt? | Rozpis sestav vrátí `list_bom_parts`. Množství k nákupu, počet balení a přebytek vrátí `list_bom_items`. Oba dotazy vynechávají ceny. |
@@ -438,6 +439,23 @@ Náhled sečte i vnořené díly. Tento rozpis je samostatný. Kusovník a náku
 vycházejí ze zapsaných komponent. Výměna zachová množství, vývody a spoje
 všech výskytů a odmítne nevyhovující šablony. Nepoužité šablony můžete
 při potvrzení doplnit jako volné funkce. Celou změnu vrátíte jedním krokem.
+
+## Kabely
+
+Na kartě **Přístroje** zvolte **Nový kabel**. Zadejte označení, typ a počet
+žil. Vyberte artikl vedený v metrech. Délku můžete nechat prázdnou, dokud ji
+nezjistíte. V kusovníku se počítá délka celého kabelu jednou.
+
+Pro každý konec můžete vybrat instalovaný přístroj nebo popsat vnější cíl.
+Chcete-li přiřadit průchodku, založte ji jako jeden instalovaný kus materiálu
+a vyberte ji u příslušného konce. V kusovníku zůstane tento kus jednou.
+Před smazáním přístroje nebo průchodky nejprve zrušte vazbu v kabelu.
+
+Označení musí být jedinečné mezi kabely. Při shodě s přístrojem poznáte
+kabel podle slova **Kabel** před označením. Změny označení a artiklu se
+týkají vybrané položky. Volba **Nový kabel stejného typu** převezme typ,
+počet žil a artikl. Délku a konce vyplníte pro nový kabel zvlášť. Zadání
+konců nezmění zapojení vodičů.
 
 ## Nákupní seznam
 

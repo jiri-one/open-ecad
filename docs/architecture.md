@@ -29,6 +29,22 @@ z JSON. Neurčené množství má prázdnou buňku, částečný součet přípo
 v CSV úvodní apostrof, aby jej tabulkový program nevyhodnotil jako vzorec.
 Uložené údaje ani ostatní exporty se tím nemění.
 
+Volitelné `Component.cable` vymezuje kabel mezi instalovaným materiálem
+v metrech. Identitu určuje `Component.id` a délku `Component.quantity`.
+`CableSpec` ukládá typ, počet žil a dva konce. `CableEnd.componentId`
+odkazuje na instalovaný přístroj, `externalTarget` označuje vnější cíl.
+Na témže konci se vzájemně vylučují. `glandComponentId` odkazuje na jeden
+instalovaný kus materiálu. Průchodka má vlastní záznam v kusovníku.
+Počet žil se nepoužívá k násobení množství. Údaje kabelu vstupují do
+porovnání obsahu přes `Component.toJson()`.
+
+Kabel zahrnutý do kopie přes vztah dodávky přenáší použité koncové
+přístroje, průchodky a jejich artikly. Kopie přiřadí položkám nová ID
+a podle stejné mapy přepíše odkazy obou konců. Přiřazení konců nevytváří
+síť ani nevybírá konkrétní fyzické spoje. Pro `list_components` platí
+volitelný filtr `cable` před stránkováním. U kabelu dotaz vrátí jeho
+`componentId`, množství, artikl a vnořené `cable` ve tvaru uloženém v projektu.
+
 `foldForSearch` sjednocuje hledání v katalogu, značkách, pokračováních,
 paletě příkazů a navigaci listů. Ignoruje velikost písmen a diakritiku
 češtiny, slovenštiny, polštiny i němčiny včetně rakouských názvů.
@@ -99,7 +115,7 @@ projektem. Před potvrzením dialog spočítá i neumístěné kusy a svorky pod
 ID svorkovnice. Zápis vyžaduje stejnou revizi. Příkaz odmítne přesun pod
 sebe i sloučení s jinou větví, kterou používá třeba jen jeden potomek.
 Jádro ověřuje jedinečnost tištěných tvarů po celé dávce. Kontroluje zvlášť
-listy a společně označení kusů, svorek i svorkovnic. Při kolizi zůstane
+listy, samostatně kabely a společně ostatní kusy, svorky i svorkovnice. Při kolizi zůstane
 zachovaný původní projekt i obě části historie.
 
 `SymbolCatalog` poskytuje pro každý `DeviceKind` lokalizovaný název, kategorii,

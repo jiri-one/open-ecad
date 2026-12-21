@@ -1246,6 +1246,19 @@ abstract final class Msg {
   static const partRequiredAccessory = CoreText._('partRequiredAccessory');
   static const partAssemblyMember = CoreText._('partAssemblyMember');
   static const partCount = CoreText._('partCount');
+  static const schemaCable = CoreText._('schemaCable');
+  static const schemaCableEnd = CoreText._('schemaCableEnd');
+  static const invalidCableMaterial = CoreText._('invalidCableMaterial');
+  static const invalidCableDesignation = CoreText._('invalidCableDesignation');
+  static CoreText duplicateCableDesignation(String designation) =>
+      CoreText._('duplicateCableDesignation', {'designation': designation});
+  static const invalidCableType = CoreText._('invalidCableType');
+  static const invalidCoreCount = CoreText._('invalidCoreCount');
+  static const invalidCableEnd = CoreText._('invalidCableEnd');
+  static CoreText invalidCableTarget(String id) =>
+      CoreText._('invalidCableTarget', {'id': id});
+  static CoreText invalidCableGland(String id) =>
+      CoreText._('invalidCableGland', {'id': id});
 }
 
 const _messages = {
@@ -2113,6 +2126,21 @@ const _messages = {
     'partRequiredAccessory': "Povinné příslušenství",
     'partAssemblyMember': "Díl sestavy",
     'partCount': "Potřeba v kusech",
+    'schemaCable': "kabel",
+    'schemaCableEnd': "konec kabelu",
+    'invalidCableMaterial':
+        "Kabel musí být instalovaný materiál vedený v metrech.",
+    'invalidCableDesignation': "Zadejte platné označení kabelu bez mezer.",
+    'duplicateCableDesignation':
+        "Kabel s označením „{designation}“ už existuje.",
+    'invalidCableType': "Zadejte typ kabelu v délce 1 až 200 znaků.",
+    'invalidCoreCount': "Zadejte počet žil jako kladné celé číslo.",
+    'invalidCableEnd':
+        "Na konci kabelu vyberte přístroj nebo zadejte vnější cíl do 200 znaků.",
+    'invalidCableTarget':
+        "Konec kabelu musí odkazovat na instalovaný přístroj. Zkontrolujte položku „{id}“.",
+    'invalidCableGland':
+        "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“.",
   },
   'en': {
     'terminalReserveLimit': "A strip can have at most 1000 installed reserves.",
@@ -2979,6 +3007,22 @@ const _messages = {
     'partRequiredAccessory': "Required accessory",
     'partAssemblyMember': "Assembly member",
     'partCount': "Required pieces",
+    'schemaCable': "cable",
+    'schemaCableEnd': "cable end",
+    'invalidCableMaterial':
+        "A cable must be installed material measured in metres.",
+    'invalidCableDesignation':
+        "Enter a valid cable designation without spaces.",
+    'duplicateCableDesignation':
+        "A cable with designation “{designation}” already exists.",
+    'invalidCableType': "Enter a cable type between 1 and 200 characters.",
+    'invalidCoreCount': "Enter a positive whole number of cores.",
+    'invalidCableEnd':
+        "Select a device or enter an external destination of up to 200 characters for the cable end.",
+    'invalidCableTarget':
+        "The cable end must refer to an installed device. Check item “{id}”.",
+    'invalidCableGland':
+        "The gland must refer to one installed piece of material. Check item “{id}”.",
   },
 };
 const _symbols = {

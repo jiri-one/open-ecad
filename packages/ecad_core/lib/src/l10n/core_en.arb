@@ -1686,5 +1686,36 @@
   "partRole": "Role",
   "partRequiredAccessory": "Required accessory",
   "partAssemblyMember": "Assembly member",
-  "partCount": "Required pieces"
+  "partCount": "Required pieces",
+  "schemaCable": "cable",
+  "schemaCableEnd": "cable end",
+  "invalidCableMaterial": "A cable must be installed material measured in metres.",
+  "invalidCableDesignation": "Enter a valid cable designation without spaces.",
+  "duplicateCableDesignation": "A cable with designation “{designation}” already exists.",
+  "@duplicateCableDesignation": {
+    "placeholders": {
+      "designation": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidCableType": "Enter a cable type between 1 and 200 characters.",
+  "invalidCoreCount": "Enter a positive whole number of cores.",
+  "invalidCableEnd": "Select a device or enter an external destination of up to 200 characters for the cable end.",
+  "invalidCableTarget": "The cable end must refer to an installed device. Check item “{id}”.",
+  "@invalidCableTarget": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidCableGland": "The gland must refer to one installed piece of material. Check item “{id}”.",
+  "@invalidCableGland": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  }
 }
