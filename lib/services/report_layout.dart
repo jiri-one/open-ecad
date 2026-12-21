@@ -61,6 +61,7 @@ class LabelLayout {
   }
 
   static final _break = RegExp(r'\r\n|[\n\r\u0085\u2028\u2029]');
+  static bool multiline(String text) => _break.hasMatch(text);
   final String text;
   final double fontSize;
   final lines = <LabelLine>[];

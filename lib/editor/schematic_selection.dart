@@ -438,6 +438,10 @@ bool _symbolTouches(List<SymbolPrimitive> shapes, Rect area) {
           return true;
         }
       case SymbolText():
+        if (multilineSymbolRows(shape) case final rows?) {
+          if (rows.any((row) => touches(area, row.bounds))) return true;
+          continue;
+        }
         final painter = reportTextPainter(shape.text, shape.size);
         final box = Rect.fromLTWH(
           shape.position.x - (shape.centered ? painter.width / 2 : 0),

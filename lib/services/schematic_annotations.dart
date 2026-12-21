@@ -594,6 +594,18 @@ SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
 
 typedef SchematicTextLine = LabelLine;
 
+Iterable<SchematicTextLine>? multilineSymbolRows(SymbolText shape) {
+  if (!LabelLayout.multiline(shape.text)) return null;
+  final layout = LabelLayout(shape.text, shape.size);
+  final center = (layout.lines.first.baseline + layout.lines.last.baseline) / 2;
+  return layout.at(
+    Offset(
+      shape.position.x - (shape.centered ? layout.size.width / 2 : 0),
+      shape.baseline - center,
+    ),
+  );
+}
+
 Map<String, List<SchematicTextLine>> layoutTerminalLabels(
   ProjectResolver resolver,
   Sheet sheet,

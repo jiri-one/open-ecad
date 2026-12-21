@@ -4912,6 +4912,18 @@ void _paintSymbol(
         :final size,
         :final centered,
       ):
+        if (multilineSymbolRows(shape) case final rows?) {
+          for (final row in rows) {
+            _label(
+              canvas,
+              row.text,
+              row.bounds.topLeft,
+              color: ink,
+              size: size,
+            );
+          }
+          continue;
+        }
         final painter = _TextLayouts.get(text, ink, size, FontWeight.w400, 0);
         painter.paint(
           canvas,

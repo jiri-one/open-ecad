@@ -253,6 +253,69 @@ void main() {
     },
   );
 
+  test(
+    'a PLC address keeps both rows inside the symbol in SVG and PDF',
+    () async {
+      await ExportFonts.load();
+      final seed = createBuiltinComponent(
+        componentId: 'module',
+        deviceId: 'input',
+        kind: DeviceKind.plcIn,
+        designation: '-A1',
+        position: const Vec2(200, 200),
+      );
+      final electrical = seed.component.electrical!;
+      final project = EcadProject(
+        id: 'panel',
+        name: 'Input',
+        components: [
+          seed.component.copyWith(
+            electrical: electrical.copyWith(
+              terminals: [
+                electrical.terminals.single.copyWith(designation: 'I1\n2'),
+              ],
+            ),
+          ),
+        ],
+        pages: [
+          Sheet(
+            id: 'sheet',
+            name: 'Inputs',
+            number: '1',
+            devices: [seed.device],
+          ),
+        ],
+      );
+      requireValidProject(project);
+      final shape =
+          ProjectResolver(
+            project,
+          ).builtinGraphics(seed.device).whereType<SymbolText>().single;
+      final rows = multilineSymbolRows(shape)!.toList();
+      expect(rows.map((l) => l.text), ['I1', '2']);
+      expect(rows.first.bounds.overlaps(rows.last.bounds), isFalse);
+      final export = ProjectExportService();
+      final svg = export.svg(project);
+      final pdf = _pdfPage(await export.pdf(project));
+      final texts = RegExp(
+        r'<text x="([-\d.]+)" y="([-\d.]+)" font-size="([\d.]+)"[^>]*textLength="([\d.]+)"[^>]*>([^<]+)</text>',
+      ).allMatches(svg);
+      final positions = RegExp(
+        r'1 0 -?0 -1 ([-\d.]+) ([-\d.]+) cm [\d. ]+rg BT /F\d+ ([\d.]+) Tf',
+      ).allMatches(pdf);
+      for (final row in rows) {
+        bool matches(RegExpMatch m) =>
+            (double.parse(m[1]!) - row.bounds.left).abs() < .001 &&
+            (double.parse(m[2]!) - row.baseline).abs() < .001 &&
+            (double.parse(m[3]!) - row.size).abs() < .001;
+        final element = texts.singleWhere(matches);
+        expect(element[5], row.text);
+        expect(double.parse(element[4]!), closeTo(row.bounds.width, .001));
+        expect(positions.any(matches), isTrue, reason: '$row');
+      }
+    },
+  );
+
   test('canvas, SVG and PDF use every line of the same manual caption', () async {
     await ExportFonts.load();
     final export = ProjectExportService();

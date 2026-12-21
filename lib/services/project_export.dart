@@ -426,10 +426,15 @@ class _PageRenderer {
     flush();
   }
 
-  String _labelSvg(LabelLine line, {String? ink}) {
+  String _labelSvg(LabelLine line, {String? ink}) => _rowSvg(
+    line,
+    ink: ink,
+    measured: measureText?.call(line.text, line.bold, line.size).width,
+  );
+
+  static String _rowSvg(LabelLine line, {String? ink, double? measured}) {
     if (line.text.isEmpty || line.bounds.width == 0) return '';
     final width = line.bounds.width;
-    final measured = measureText?.call(line.text, line.bold, line.size).width;
     // The PDF SVG reader ignores textLength.
     final scale = measured == null || measured == 0 ? 1.0 : width / measured;
     final element =
@@ -469,6 +474,7 @@ class _PageRenderer {
           _graphicsSvg(
             orientSymbol(resolver.builtinGraphics(device), device.transform),
             _symbol,
+            renderRow: _labelSvg,
           ),
         );
       case PortBlockSpec(:final width, :final height):
@@ -877,7 +883,11 @@ class _PageRenderer {
     return result;
   }
 
-  static String _graphicsSvg(List<SymbolPrimitive> graphics, String ink) {
+  static String _graphicsSvg(
+    List<SymbolPrimitive> graphics,
+    String ink, {
+    String Function(LabelLine) renderRow = _rowSvg,
+  }) {
     final buffer = StringBuffer();
     for (final shape in graphics) {
       switch (shape) {
@@ -898,6 +908,12 @@ class _PageRenderer {
           :final size,
           :final centered,
         ):
+          if (multilineSymbolRows(shape) case final rows?) {
+            buffer.write(
+              '<g fill="$ink" stroke="none">${rows.map(renderRow).join()}</g>',
+            );
+            continue;
+          }
           buffer.write(
             '<text x="${_n(position.x)}" y="${_n(shape.baseline)}" text-anchor="${centered ? 'middle' : 'start'}" fill="$ink" stroke="none" font-size="${_n(size)}">${_xml(text)}</text>',
           );
