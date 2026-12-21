@@ -389,6 +389,23 @@ strukturované kódy jako `K7` s hlavním výskytem v zapojení. Doslovná ozna�
 čísla s úvodními nulami, svorky a přístroje se zamčeným výskytem zůstanou
 beze změny. Volbu **Použít změny** vrátíte jediným krokem Zpět.
 
+## Vlastnosti a popisy přístrojů
+
+Na kartě **Přístroje** zvolte **Hledat vlastnosti**. Hledat můžete v jednom
+poli nebo napříč vestavěnými vlastnostmi. Hledání je doslovné, volitelně
+rozlišuje velikost písmen nebo hledá jen celá slova. Výsledek uvádí hodnotu
+s jednotkou a její zdroj (kus, artikl nebo výskyt). Pokud má kus značku,
+kliknutím na výsledek na ni přejdete ve schématu.
+
+Vyberte **Popis** nebo **Umístění** a zapněte **Nahradit text**. Prázdná
+náhrada nalezený text smaže. V náhledu odškrtněte kusy, které chcete vynechat.
+Změna platí pro všechny výskyty kusu. Zamčený list nebo montážní pohled
+chrání celý kus. Volbu **Použít změny** vrátíte jediným krokem Zpět.
+
+Při úpravě kusu zvolte u rozměru **Zrušit výjimku**. Rozměr se opět řídí
+artiklem. Výjimky u ostatních rozměrů zůstanou zachované. Plátno, SVG a PDF
+používají stejné řádky popisu i jejich polohy včetně ručního umístění.
+
 ## Pokračovací odkazy
 
 Zvolte **Vložit pokračovací odkaz** a klikněte do schématu. Založte pojmenovanou

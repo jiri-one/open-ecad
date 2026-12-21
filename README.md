@@ -396,6 +396,24 @@ structured codes such as `K7` with a main wiring view are eligible. Literal
 names, padded numbers, terminals and devices with locked views keep their
 designations. **Apply changes** records one undo step.
 
+## Device properties and captions
+
+In **Devices**, choose **Find properties** to search one field or all
+built-in fields. The search matches literal text and can match case or whole
+words. Results show the value with its unit and the source of the value
+(component, article or occurrence). Select a result to jump to the drawing
+if the component has a symbol.
+
+Choose **Description** or **Location** and turn on **Replace text**. Leave
+the replacement blank to delete the matching text. Review the changes and
+clear any components to skip. Each change affects all occurrences. A locked
+sheet or mounting view protects the whole component. **Apply changes** saves
+the selection in one undo step.
+
+When editing a component, use **Remove override** on a dimension to follow
+the article again. Other dimensions keep their overrides. The canvas, SVG
+and PDF use the same caption lines and positions, including manual placement.
+
 ## Continuation links
 
 Choose **Insert continuation** and click in the schematic. Name a new net
