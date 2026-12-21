@@ -270,6 +270,50 @@ void main() {
     expect(_compare(refreshed.result).canRefresh, isFalse);
   });
 
+  for (final single in [false, true]) {
+    test('an ambiguous branch root cannot close a loop, single $single', () {
+      final p = _linked(single: single, branch: true);
+      final source = p.pages.first, view = p.pages.last;
+      final q = view.devices.first;
+      final local = view.copyWith(
+        devices: [
+          ...view.devices,
+          q.copyWith(id: 'another_q', position: const Vec2(700, 100)),
+        ],
+        graphics: [
+          for (final g in view.graphics) g.copyWith(stroke: '#336699'),
+        ],
+      );
+      final project = p.copyWith(pages: [source, local]);
+      requireValidProject(project);
+      final diff = _compare(project);
+      expect(diff.issues.single.code, 'ambiguous_mapping');
+      expect(diff.differences.map((d) => d.code), ['function_changed']);
+      expect(diff.count, 0);
+      expect(diff.canRefresh, isFalse);
+      expect(diff.preview, failsWith('no_line_changes'));
+
+      final cut = source.copyWith(
+        wires:
+            source.wires
+                .where((w) => w.from.ownerId != source.devices[1].id)
+                .toList(),
+      );
+      final unrelated =
+          LineComparison.prepare(
+            project.copyWith(pages: [cut, local]),
+            local.id,
+          ).last!;
+      expect(unrelated.count, single ? 3 : 1);
+      final refreshed = unrelated.preview();
+      expect(
+        refreshed.sheet.graphics,
+        local.graphics.where((g) => g.lineEnds!.from.deviceId == q.id),
+      );
+      expect(_compare(refreshed.result).canRefresh, isFalse);
+    });
+  }
+
   test('a catalogue replacement maps both ends by physical terminals', () {
     final parts = [
       for (final (id, kind, y) in [
@@ -382,6 +426,112 @@ void main() {
       isNot(contains(anyOf('connector_added', 'connector_removed'))),
     );
   });
+
+  test(
+    'batch replacement keeps remapped lines when an automatic wire becomes explicit',
+    () {
+      final parts = [
+        for (final (id, kind, position) in [
+          ('T1', DeviceKind.transformer, const Vec2(200, 100)),
+          ('T2', DeviceKind.transformer, const Vec2(200, 300)),
+          ('P1', DeviceKind.wattmeterRec, const Vec2(600, 100)),
+        ])
+          createBuiltinComponent(
+            componentId: id,
+            deviceId: 'd_$id',
+            kind: kind,
+            designation: '-$id',
+            position: position,
+          ),
+      ];
+      final ports = definitionFor(DeviceKind.transformer).ports;
+      final source = Sheet(
+        id: 's',
+        name: 'Source',
+        number: '1',
+        type: SheetType.singleLine,
+        devices: [
+          for (final d in parts.take(2).map((part) => part.device))
+            d.copyWith(
+              manualPorts: ManualPorts(ports.map((p) => p.id)),
+              symbol: PortBlockSpec(
+                width: 32,
+                height: 28,
+                ports: [
+                  for (final (i, p) in ports.indexed)
+                    BlockPort(
+                      id: p.id,
+                      terminalId: terminalIdFor(d, p.id)!,
+                      side: i < 2 ? PortSide.top : PortSide.bottom,
+                      fraction: .5,
+                    ),
+                ],
+              ),
+            ),
+        ],
+        wires: [
+          Wire(
+            id: 'bundle',
+            from: TerminalRef(deviceId: 'd_T1', portId: ports[2].id),
+            to: TerminalRef(deviceId: 'd_T2', portId: ports.first.id),
+          ),
+        ],
+      );
+      final p = EcadProject(
+        id: 'p',
+        name: 'Project',
+        pages: [source],
+        components: [for (final part in parts) part.component],
+        continuationLinks: const [ContinuationLink(id: 'link', label: 'L1')],
+      );
+      final linked = SingleLineIndex(p).preview(source.id).result;
+      final view = linked.pages.last;
+      final local = view.copyWith(
+        devices: [...view.devices, parts.last.device],
+        graphics: [
+          for (final g in view.graphics) g.copyWith(stroke: '#336699'),
+        ],
+        continuations: const [
+          ContinuationMarker(
+            id: 'marker',
+            linkId: 'link',
+            position: Vec2(600, 300),
+            direction: PortSide.top,
+          ),
+        ],
+      );
+      expect(AutoConnect.automaticWires(local), hasLength(1));
+      final after = replay(linked.copyWith(pages: [source, local]), [
+        ReplaceSymbols(local.id, [
+          for (final d in local.devices) d.id,
+        ], DeviceKind.fuse2),
+      ]);
+      final mapped = after.pages.last;
+      expect(mapped.wires, hasLength(1));
+      expect(AutoConnect.automaticWires(mapped), isEmpty);
+      for (final g in mapped.graphics) {
+        for (final end in [g.lineEnds!.from, g.lineEnds!.to]) {
+          expect(
+            terminalIdFor(mapped.deviceById(end.deviceId)!, end.portId),
+            isNotNull,
+          );
+        }
+      }
+      final diff = _compare(after);
+      expect(
+        diff.differences.map((d) => d.code),
+        isNot(contains(anyOf('connector_added', 'connector_removed'))),
+      );
+      final refreshed = diff.preview().sheet;
+      expect(refreshed.graphics, hasLength(2));
+      expect(
+        refreshed.graphics.map((g) => g.id),
+        local.graphics.map((g) => g.id),
+      );
+      expect(refreshed.graphics.map((g) => g.stroke), everyElement('#336699'));
+      expect(refreshed.wires, mapped.wires);
+    },
+  );
 
   test(
     'reordering whole terminal groups retains the mapping and pole order',

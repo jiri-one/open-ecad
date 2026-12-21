@@ -73,8 +73,10 @@ Use `single-line project.oecad --diff <overview-id>` or MCP
 transaction for `apply`. The command checks the project ID, revision,
 source link and locks. The serialized command includes a fingerprint of
 the input project and the previous states of all lines it changes or removes.
+The fingerprint ignores JSON object key order and preserves array order.
 Edits in another copy can invalidate a preview even at the same revision.
-Lines with ambiguous terminal or occurrence mappings stay untouched.
+An ambiguous terminal or occurrence mapping leaves the affected bundle
+untouched, including its branches. Other bundles can still be refreshed.
 MCP simulates the refresh with the standalone
 `refresh_line_view` action in `preview_actions`.
 
@@ -178,6 +180,13 @@ When the output is a symbolic link, its final target is replaced in the target's
 directory and the link is kept. A link without an existing target file is
 rejected. Plain-text messages show control characters from project data as
 escapes such as `\x1b`; JSON output escapes DEL and C1 controls as well.
+
+When `apply` writes to the input file, it checks the saved project content
+and revision again just before replacement. If the file changed or
+disappeared, `apply` exits with code 2 and `file_conflict`. Reload the
+project and prepare a fresh transaction. The CLI and desktop editor share
+an empty `.open-ecad.lock` file in the destination directory. It stays there
+between saves so waiting writers always lock the same file.
 
 `commands.json` accepts an array or a transaction envelope:
 

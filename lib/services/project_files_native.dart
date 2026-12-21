@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/project_file_lock.dart';
 import 'package:file_selector/file_selector.dart';
 
 import 'project_file_types.dart';
@@ -121,11 +122,13 @@ class PlatformProjectFiles implements ProjectFiles {
         modified: stat.modified.microsecondsSinceEpoch,
         bytes: bytes,
       ));
-      if (await _version(file) != expected) throw ProjectFileConflict(path);
-      checkCurrent();
-      checkDestination();
-      // Keep document replacement and the OS commit in the same event-loop turn.
-      temporary.renameSync(path);
+      await withProjectFileLock(file, () async {
+        if (await _version(file) != expected) throw ProjectFileConflict(path);
+        checkCurrent();
+        checkDestination();
+        // Keep document replacement and the OS commit in the same event-loop turn.
+        temporary.renameSync(path);
+      });
       return SavedProjectFile(
         origin: DocumentFileHandle(path: path, version: writtenVersion),
         name: file.uri.pathSegments.last,

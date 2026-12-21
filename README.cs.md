@@ -919,6 +919,11 @@ ještě před zápisem vašich změn do zdrojového souboru. Při konfliktu nebo
 nedostupném zdrojovém souboru zvolte **Soubor → Pokračovat v místním projektu**.
 Vaše úpravy se uloží do samostatného místního projektu.
 
+Desktopový editor a příkazová řádka používají při ukládání ve stejné složce
+společný zámek. Prázdný soubor `.open-ecad.lock` zůstává ve složce i po
+uložení. Pokud se vstupní soubor během příkazu `apply` změní, zápis do něj
+skončí chybou `file_conflict`. Načtěte projekt znovu a připravte nový návrh.
+
 ### PDF, SVG a CSV
 
 V nabídce **Soubor** zvolte **Exportovat PDF…** nebo **Exportovat SVG…**.

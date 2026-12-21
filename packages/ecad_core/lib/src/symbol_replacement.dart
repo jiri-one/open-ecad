@@ -268,7 +268,7 @@ Sheet replaceSymbols(
     wires.add(w.copyWith(id: '${command.wirePrefix}-$i'));
   }
   if (wires.length != sheet.wires.length)
-    result = sheet.copyWith(devices: devices, wires: wires);
+    result = result.copyWith(wires: wires);
   final pairs = expected.map((w) => w.orderedEnds).toSet();
   final actual = AutoConnect.automaticWires(result);
   if (actual.any((w) => !pairs.contains(w.orderedEnds))) {

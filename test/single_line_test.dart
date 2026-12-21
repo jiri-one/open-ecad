@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:convert';
+
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +11,7 @@ import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -32,6 +35,26 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('a refresh survives saving the same model in the editor', () async {
+    final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+    final view = p.pages.last;
+    final before = p.copyWith(
+      documentFields: {'title': 'Motor', 'author': 'Test'},
+      pages: [p.pages.first.copyWith(wires: []), view],
+    );
+    final preview = SingleLineIndex(before).compare(view.id).preview();
+    final commands = decodeCommands(jsonDecode(jsonEncode(preview.commands)));
+    final persistence = ProjectPersistence();
+    final saved = await persistence.prepareProject(before);
+    final restored = persistence.decode(saved.source);
+    expect(restored.documentFields.keys, ['author', 'title']);
+    expect(restored.sameContent(before), isTrue);
+    expect((commands.single as RefreshLineView).sourceFingerprint, saved.hash);
+    final engine = ProjectEngine(restored)
+      ..execute(commands, expectedRevision: before.revision);
+    expect(engine.project.sameContent(preview.result), isTrue);
+  });
 
   test(
     'clipboard remaps complete linked lines and detaches incomplete copies',

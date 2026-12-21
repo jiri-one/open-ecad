@@ -175,6 +175,7 @@ Iterable<LineComparison?> _compareSheet(
 
   final placed = <String>{};
   final uncertain = <String>{};
+  final uncertainNets = <ElectricalNode>{};
   final missing = <Device>[];
   final origins = <TerminalRef, TerminalRef>{};
   final sources = <String, String>{};
@@ -211,6 +212,9 @@ Iterable<LineComparison?> _compareSheet(
     }
     if (mapping == null || candidate == null) {
       if (views != null) uncertain.addAll(views.map((v) => v.id));
+      for (final port in entry.value.expand(resolver.ports)) {
+        uncertainNets.add(circuit.nets.root(port.node));
+      }
       issues.add(
         LineViewIssue._(
           'ambiguous_mapping',
@@ -290,9 +294,26 @@ Iterable<LineComparison?> _compareSheet(
   final ordered = sheet.devices
       .where((d) => placed.contains(d.id))
       .followedBy(missing);
+  // Choosing a new root beside preserved branches would close a loop.
+  final held = <TerminalRef>{};
+  if (uncertainNets.isNotEmpty) {
+    for (final d in ordered) {
+      for (final port in resolver.ports(d)) {
+        if (uncertainNets.contains(circuit.nets.root(port.node))) {
+          held.add(
+            TerminalRef(deviceId: d.id, portId: d.pinLabelId(port.ref.portId)),
+          );
+        }
+      }
+      yield null;
+    }
+  }
+  bool protected(TerminalRef end) =>
+      uncertain.contains(end.deviceId) || held.contains(end);
+
   for (final ends in _connections(ordered, resolver, circuit, warn)) {
     yield null;
-    if (ends == null) continue;
+    if (ends == null || protected(ends.from) || protected(ends.to)) continue;
     if (!placed.contains(ends.from.deviceId) ||
         !placed.contains(ends.to.deviceId)) {
       connector(
@@ -308,9 +329,7 @@ Iterable<LineComparison?> _compareSheet(
   final remaining = <String, DrawingElement>{};
   final exact = <(TerminalRef, TerminalRef), DrawingElement>{};
   for (final g in sheet.graphics) {
-    if (g.lineEnds case final e?
-        when !uncertain.contains(e.from.deviceId) &&
-            !uncertain.contains(e.to.deviceId)) {
+    if (g.lineEnds case final e? when !protected(e.from) && !protected(e.to)) {
       remaining[g.id] = g;
       exact.putIfAbsent((e.from, e.to), () => g);
     }

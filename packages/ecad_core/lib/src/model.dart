@@ -32,6 +32,15 @@ List<Map<String, Object?>> encodeRecords<T extends Object>(
   Map<String, Object?> Function(T) encode,
 ) => items.map(encode).toList();
 
+Object? canonicalJson(Object? value) {
+  if (value is Map<String, Object?>) {
+    final keys = value.keys.toList()..sort();
+    return {for (final key in keys) key: canonicalJson(value[key])};
+  }
+  if (value is List) return value.map(canonicalJson).toList();
+  return value;
+}
+
 /// Shared format limits. Project files are data, never executable instructions.
 abstract final class ProjectLimits {
   static final identifier = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$');

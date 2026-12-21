@@ -1159,7 +1159,7 @@ final class RefreshLineView extends EcadCommand {
       ),
     );
     JsonUtf8Encoder().startChunkedConversion(sink)
-      ..add(project)
+      ..add(canonicalJson(project.toJson()))
       ..close();
     return result.toString();
   }
