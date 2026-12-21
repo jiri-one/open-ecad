@@ -42,9 +42,9 @@ installed separately.
 - Assign catalogue items to components. A relay can have a coil on one sheet,
   contacts on another and a mounting view in the cabinet. The bill of materials
   (BOM) counts the relay once.
-- Start a form with a blank table or add a BOM sheet. A materials summary or
-  component list updates as you edit the project and spans as many pages as
-  needed.
+- Start a form with a blank table or add a BOM sheet. Materials summaries,
+  component lists, assembly breakdowns and purchase lists update as you edit
+  the project and span as many pages as needed.
 - Set a drawing frame and title block for the project or for individual sheets.
   Select the sheets to export as PDF or SVG.
 - Click the error and warning counts in the status bar to see project findings.
@@ -218,6 +218,7 @@ For a structurally valid project, use these additional tools.
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
 | Where does a potential come from? | In `list_net_wires` and `list_physical_connections`, check `potential.source` for the originating marker and `distance` for the pole count. On conflict, `conflict` identifies the second source and the resolved name is absent. |
 | Where does a wire end? | Use `list_physical_connections` with a `wireId` to follow the whole path on a sheet. Each row represents one wire. Group by `firstWireId` and follow `stepIndex` from zero. At a branch, `list_connection_targets` gives the first device pin or continuation marker on each side of the selected wire. |
+| Which wire numbers would this series assign? | `preview_wire_numbering` returns one row per physical connection. Pass optional `start`, `step`, `prefix`, `digits`, `fixed` and `reserved`. The `sheetId` filter and pagination apply after numbering. |
 | What would renumbering change? | `preview_device_numbering` lists the old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
@@ -225,6 +226,7 @@ For a structurally valid project, use these additional tools.
 | How do I find a cable and its ends? | Set `cable: true` in `list_components`. The `cable.from` and `cable.to` fields can hold a device ID or external destination and a gland ID. Look up each device or gland by its `componentId`. |
 | Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
 | What does one unit of an article require? | Pass `articleId` to `list_article_parts` to get required accessories and assembly members, including nested quantities. |
+| How many parts does the project require? | Use `list_bom_parts` for the assembly breakdown. Use `list_bom_items` for purchase quantities, whole packs and surplus. Neither query returns prices. |
 
 Project-wide findings come first, followed by sheets in drawing order.
 Within each group, findings sort by code, key IDs and then current object IDs.
@@ -376,6 +378,33 @@ passes through the drop point, the editor rejects the move, even for a group.
 A cut keeps only the connections in the directions of the two arms. You can
 undo the corner and the wiring change together.
 
+### Previewing wire numbers
+
+Select a wire and choose **Preview wire numbers** in **Properties**. The
+selected connection appears first. The series follows sheet order, then
+frame column and position. Each physical connection on an analysed sheet
+gets one number, including automatic connections and locked sheets. A bend
+keeps the number. A branch, pin or continuation marker ends the connection.
+
+Set a prefix, first number, increment and minimum digit count. Enter fixed
+numbers beside individual connections and separate reserved numbers with
+commas. The preview sets all these labels aside before assigning numbers.
+It compares the complete text, so `1` and `01` are distinct. For example,
+with prefix `W`, three digits and a first number and increment of 10,
+fixing `W010` on a later connection and reserving `W020` makes `W030` the
+first automatic number.
+
+The same example in the built-in assistant uses the MCP tool and its
+arguments. Replace `wire_contact` with any wire ID on the connection in
+the current snapshot.
+
+```text
+Read preview_wire_numbering {"prefix":"W","digits":3,"start":10,"step":10,"fixed":[{"wireId":"wire_contact","number":"W010"}],"reserved":["W020"]}
+```
+
+Closing the dialog discards the numbers. After a cut, join or change of pin,
+open a fresh preview.
+
 ## Project catalogue
 
 In **Articles**, enter words from a name, part number, manufacturer, ID or
@@ -418,6 +447,23 @@ same designation, look for **Cable** before the designation. Renaming or
 replacing the article affects only the selected item. **New cable of this
 type** copies the type, core count and article. Enter the new length and
 ends separately. Recording cable ends leaves the wiring unchanged.
+
+## Purchase lists
+
+Open the properties of a BOM sheet and select **Purchase list**. The report
+combines purchases for each article before rounding up to whole packs. It
+excludes stock and items supplied with another component. Surplus stays
+separate from spares. For **Assembly parts and accessories**, the report
+counts the parts inside each recorded article without ordering them again.
+
+Enter an optional price per piece or metre and a three-letter currency code
+on the article. Leave both fields blank for an unknown price. To show prices
+on a purchase sheet and its exports, select **Include prices and currency
+totals**. Totals use the quantity to order and keep currencies separate.
+With incomplete quantities the report shows the cost of covering known
+demand and marks the subtotal as incomplete. The project file stores entered
+prices even when the report hides them.
+Project and sheet templates omit prices and start with price display off.
 
 ## Device references
 
@@ -983,7 +1029,7 @@ Open ECAD is an early prototype. The workspace is tested in windows sized
 1024 × 768 and larger. There is no mobile interface yet.
 
 You can represent custom devices as blocks with editable pins. There is no
-custom symbol library editor, extensive manufacturer catalogue, wire numbering,
+custom symbol library editor, extensive manufacturer catalogue, saved wire numbers,
 cable schedule, DXF support or semantic import from other ECAD applications.
 
 The open `.oecad` format uses versioned JSON. The editor writes version 6 and

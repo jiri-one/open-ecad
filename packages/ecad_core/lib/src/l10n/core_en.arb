@@ -1620,6 +1620,36 @@
   },
   "articleReserveUnavailable": "Free functions can only be added to installed physical components outside a terminal strip.",
   "articleAssignmentChanged": "The assignment has changed. Open the preview again.",
+  "invalidWireSeries": "Use 1–12 digits and a prefix of up to 32 characters without spaces, commas or control characters.",
+  "wireNumberLimit": "Use at most 1,000 fixed numbers and 1,000 reserved numbers.",
+  "invalidWireNumber": "Enter a wire number of 1–64 characters without spaces, commas or control characters.",
+  "wireNumberInUse": "Wire number {number} is already in use.",
+  "@wireNumberInUse": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "duplicateWireNumberTarget": "Set only one fixed number per physical connection.",
+  "schemaFixedWireNumber": "fixed wire number",
+  "schemaArticlePrice": "article price",
+  "invalidArticlePrice": "Enter a non-negative unit price with up to 12 whole digits and 6 decimal places, and a three-letter currency code.",
+  "pricesRequirePurchase": "Prices can only be shown on a purchase report.",
+  "purchasePack": "Pack size",
+  "purchasePacks": "Packs",
+  "purchaseOrder": "Order quantity",
+  "purchaseSurplus": "Surplus",
+  "purchaseUnitPrice": "Unit price",
+  "purchaseCurrency": "Currency",
+  "purchaseAmount": "Cost",
+  "purchaseSubtotal": "Subtotal",
+  "purchaseTotal": "Total",
+  "purchaseUnpriced": "Rows without a price",
+  "partRole": "Role",
+  "partRequiredAccessory": "Required accessory",
+  "partAssemblyMember": "Assembly member",
+  "partCount": "Required pieces",
   "schemaCable": "cable",
   "schemaCableEnd": "cable end",
   "invalidCableMaterial": "A cable must be installed material measured in metres.",

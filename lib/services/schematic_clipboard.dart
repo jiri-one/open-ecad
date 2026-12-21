@@ -319,6 +319,7 @@ class SchematicFragment extends SchematicSelection {
         data.articles.any(
           (v) =>
               v.note.isNotEmpty ||
+              v.unitPrice != null ||
               v.sourceUrl != null ||
               v.attachments.files.isNotEmpty,
         )) {

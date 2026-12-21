@@ -66,7 +66,8 @@ notices and license texts](native/import/LICENSE.txt) with the converter.
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
 references, main occurrence selection, structure, device numbering,
 properties, terminal numbering, port blocks, function queries, article
-catalogue, assignments, cables, potential, drawing and export test scenarios are
+catalogue, assignments, materials, purchasing, cables, potential, wire numbering,
+drawing and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic data. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -76,6 +77,11 @@ the repository root.
 | --- | --- | --- |
 | `test/cable_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (34, 99, 112, 143, 215, 231, 256, 265, 293, 997), `crates/openecraft-analysis/tests/it/model_crate/model_device_ref.rs` (428, 455, 517, 643) | Independent cable and device identities, material changes, atomic renames, dependency copies, snapshot and undo |
 | Widget `test/cable_test.dart` | `openecraft/src/app/cable_rename/tests.rs` (187, 211, 326, 344), `openecraft/src/app/cables_ui/tests.rs` (45, 69, 105) | Cancelled and stale edits, separate identities, material and end selection in one history step |
+| `test/bom_purchase_test.dart` | `crates/openecraft-analysis/tests/it/by_device.rs` (46, 52, 75), `crates/openecraft-analysis/src/report_def/tests.rs` (507, 520) | Stable row ordering and ownership, distinct missing assignments and part counts |
+| `test/bom_purchase_test.dart` | `crates/openecraft-analysis/src/reports/tests.rs` (36, 76, 103, 142, 175, 216, 328, 782, 807), `crates/openecraft-design/src/bill/tests.rs` (12) | One physical quantity across views, auxiliary exclusions, nested members and accessories, partial lengths and currency totals |
+| `test/bom_purchase_test.dart` | `crates/openecraft-analysis/src/reports/totals/tests.rs` (11, 43) | Exact measured quantities per article and whole packs for pooled demand |
+| `test/bom_purchase_test.dart` | `crates/openecraft-analysis/src/reports/tests.rs` (158, 200) | Terminal quantities before and after adding a schematic view, with separately recorded loose spares |
+| Widget `test/bom_purchase_test.dart` | `crates/openecraft-analysis/tests/it/by_device.rs` (46, 52), `crates/openecraft-analysis/src/reports/tests.rs` (103, 328), `cli/src/tools/reports/tests.rs` (104) | Repeatable exports, separate assembly rows, optional prices and totals by currency |
 | `test/device_properties_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/properties.rs` (232), `crates/openecraft-core/src/search/tests.rs` (5–48, 98) | Inherited values, per-axis overrides, Unicode and whole-word search, shared components and locked sheets |
 | `test/article_assignment_test.dart` | `cli/src/tools/devices/tests.rs` (38), `crates/openecraft-api/src/builtin/devices/tests.rs` (222, 506), `crates/openecraft-model/src/parts/tests.rs` (44, 124, 226, 242) | One undo step for assignment, retaining quantities, pins and repeated views, unused function templates and required accessories on replacement |
 | `test/article_assignment_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` (1146, 1162), `crates/openecraft-analysis/tests/it/model_crate/parts.rs` (200), `crates/openecraft-model/src/parts/tests.rs` (266, 284) | Missing accessories, nested and shared quantities, deep assemblies and rejection of cycles without including the incoming path |
@@ -223,6 +229,7 @@ the repository root.
 | Widget `test/project_export_navigation_test.dart`, `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/tests.rs` | Placed and rotated text with matching link rectangles |
 | `test/potentials_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/potentials.rs` (73, 196, 309, 325, 342, 364, 381, 399) | Names across feed-through terminals and main poles, independent poles, renamed pins, auxiliary contacts, protective conductors and conflicting names |
 | Widget `test/potentials_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/potentials.rs` (292), `crates/openecraft-core/src/render/potential/tests.rs` (60, 100, 117) | Showing the source, keeping names clear of rotated glyphs, the frame and neighbouring conductors |
+| `test/wire_numbering_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/wirenum.rs` (34, 69, 123, 176, 207, 240), `crates/openecraft-analysis/tests/it/design_crate/conndef.rs` (216, 249, 517, 558, 570), `crates/openecraft-analysis/src/reports/tests.rs` (291) | Fixed and reserved numbers, collisions, reversed routes, cuts, continuations and changed pins |
 | `test/physical_connections_test.dart` | `cli/src/session/tests.rs` (276), `crates/openecraft-session/src/session/tests.rs` (1325) | Comparing a sequence of edits and undo with a fresh analysis |
 | `test/physical_connections_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/netlist.rs` (109, 298, 309, 320), `crates/openecraft-design/src/netlist/contacts/tests.rs` (59, 78, 161), `crates/openecraft-design/src/netlist/paths/contacts/tests.rs` (23) | Separate crossings, reference symbols and explicit pins on a through line |
 | `test/physical_connections_test.dart` | `crates/openecraft-design/src/netlist/paths/tests.rs` (7, 28, 43, 51, 84, 92, 111), `crates/openecraft-design/src/netlist/ends/tests.rs` (139, 154), `crates/openecraft-model/src/model/connection/tests.rs` (4) | Local ends, branches, cycles, internal continuity, lookup and reading a route in either direction |

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'article_relations.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'validation.dart';
+
+part 'purchase.dart';
 
 class QuantityTotal {
   QuantityTotal({
@@ -35,6 +38,7 @@ class BomArticleRow {
     required this.article,
     required this.unit,
     required List<String> componentIds,
+    required List<String> purchaseComponentIds,
     required List<String> designations,
     required this.installed,
     required this.spare,
@@ -43,12 +47,14 @@ class BomArticleRow {
     required this.toPurchase,
     required this.requiredTotal,
   }) : componentIds = List.unmodifiable(componentIds),
+       purchaseComponentIds = List.unmodifiable(purchaseComponentIds),
        designations = List.unmodifiable(designations);
   final String rowKey;
   final Article? article;
   String? get articleId => article?.id;
   final QuantityUnit unit;
   final List<String> componentIds;
+  final List<String> purchaseComponentIds;
   final List<String> designations;
   final QuantityTotal installed;
   final QuantityTotal spare;
@@ -58,12 +64,30 @@ class BomArticleRow {
   final QuantityTotal requiredTotal;
   bool get articleComplete => article?.complete ?? false;
 
+  int _packsForKnownDemand(int size) {
+    final total = toPurchase.knownBaseUnits;
+    return total == 0 ? 0 : (total - 1) ~/ size + 1;
+  }
+
   int? get packsToPurchase {
     final size = article?.packSize?.baseUnits;
     if (size == null || !article!.validPackSize || !toPurchase.isKnown)
       return null;
-    final total = toPurchase.knownBaseUnits;
-    return total == 0 ? 0 : (total - 1) ~/ size + 1;
+    return _packsForKnownDemand(size);
+  }
+
+  int get _minimumOrder {
+    final size = article?.packSize?.baseUnits;
+    return size == null
+        ? toPurchase.knownBaseUnits
+        : _packsForKnownDemand(size) * size;
+  }
+
+  int? get orderBaseUnits => toPurchase.isKnown ? _minimumOrder : null;
+
+  int? get surplusBaseUnits {
+    final ordered = orderBaseUnits;
+    return ordered == null ? null : ordered - toPurchase.knownBaseUnits;
   }
 }
 
@@ -90,18 +114,28 @@ class ComponentRow {
 }
 
 class BomProjection {
-  BomProjection({
-    required this.sourceRevision,
+  BomProjection._(
+    this._project, {
     required List<BomArticleRow> articles,
     required List<ComponentRow> components,
     required List<Diagnostic> diagnostics,
   }) : articles = List.unmodifiable(articles),
        components = List.unmodifiable(components),
        diagnostics = List.unmodifiable(diagnostics);
-  final int sourceRevision;
+  final EcadProject _project;
+  int get sourceRevision => _project.revision;
   final List<BomArticleRow> articles;
   final List<ComponentRow> components;
   final List<Diagnostic> diagnostics;
+  late final PurchaseSummary purchase = PurchaseSummary._(articles);
+  late final List<ArticleRequirement> breakdown = List.unmodifiable(
+    ArticleRelations(_project).requirements(_project.components)..sort((a, b) {
+      final order = _compareArticles(a.article, b.article);
+      if (order != 0) return order;
+      final id = a.article.id.compareTo(b.article.id);
+      return id != 0 ? id : a.role.index.compareTo(b.role.index);
+    }),
+  );
 }
 
 class _Total {
@@ -126,6 +160,7 @@ class _ArticleRow {
   final Article? article;
   final QuantityUnit unit;
   final ids = <String>[];
+  final purchaseIds = <String>[];
   final designations = <String>[];
   final installed = _Total(),
       spare = _Total(),
@@ -144,6 +179,7 @@ class _ArticleRow {
       case ProcurementSource.included:
         included.add(c);
       case ProcurementSource.purchase:
+        purchaseIds.add(c.id);
         purchase.add(c);
     }
   }
@@ -153,7 +189,12 @@ class _ArticleRow {
     article: article,
     unit: unit,
     componentIds: ids..sort(),
-    designations: designations..sort(naturalCompare),
+    purchaseComponentIds: purchaseIds..sort(),
+    designations:
+        designations..sort((a, b) {
+          final n = naturalCompare(a, b);
+          return n != 0 ? n : a.compareTo(b);
+        }),
     installed: installed.build(),
     spare: spare.build(),
     available: available.build(),
@@ -180,7 +221,12 @@ bool _visibleInMountingView(RectUnits boundsMm, Sheet sheet) {
       boundsMm.y + boundsMm.height > topLeft.y + toleranceMm;
 }
 
-BomProjection buildBom(EcadProject project) {
+final _projections = Expando<BomProjection>();
+
+BomProjection buildBom(EcadProject project) =>
+    _projections[project] ??= _buildBom(project);
+
+BomProjection _buildBom(EcadProject project) {
   final diagnostics = validateProject(project);
   final errors = diagnostics.where(
     (d) => d.severity == DiagnosticSeverity.error,
@@ -274,30 +320,28 @@ BomProjection buildBom(EcadProject project) {
       grouped.values.map((r) => r.build()).toList()..sort((a, b) {
         if (a.article == null && b.article != null) return 1;
         if (a.article != null && b.article == null) return -1;
-        final left = [
-          a.article?.manufacturer ?? '',
-          a.article?.partNumber ?? '',
-          a.article?.name ?? '',
+        final item = _compareArticles(a.article, b.article);
+        if (item != 0) return item;
+        final order = naturalCompare(
           a.designations.join(','),
-        ];
-        final right = [
-          b.article?.manufacturer ?? '',
-          b.article?.partNumber ?? '',
-          b.article?.name ?? '',
           b.designations.join(','),
-        ];
-        for (var i = 0; i < left.length; i++) {
-          final order = naturalCompare(left[i], right[i]);
-          if (order != 0) return order;
-        }
+        );
+        if (order != 0) return order;
         return a.rowKey.compareTo(b.rowKey);
       });
-  return BomProjection(
-    sourceRevision: project.revision,
+  return BomProjection._(
+    project,
     articles: result,
     components: rows,
     diagnostics: diagnostics,
   );
+}
+
+int _compareArticles(Article? a, Article? b) {
+  final maker = naturalCompare(a?.manufacturer ?? '', b?.manufacturer ?? '');
+  if (maker != 0) return maker;
+  final part = naturalCompare(a?.partNumber ?? '', b?.partNumber ?? '');
+  return part != 0 ? part : naturalCompare(a?.name ?? '', b?.name ?? '');
 }
 
 int naturalCompare(String a, String b) {
@@ -342,6 +386,13 @@ class ReportData {
   }) : columns = List.unmodifiable(columns),
        rows = List.unmodifiable(rows),
        diagnostics = List.unmodifiable(diagnostics);
+  ReportData._forSheet(ReportData data, Sheet sheet)
+    : sheetId = sheet.id,
+      spec = sheet.report!,
+      sourceRevision = data.sourceRevision,
+      columns = data.columns,
+      rows = data.rows,
+      diagnostics = data.diagnostics;
   final int sourceRevision;
   final String sheetId;
   final BomTableSpec spec;
@@ -350,7 +401,8 @@ class ReportData {
   final List<Diagnostic> diagnostics;
 }
 
-final _reportData = Expando<Map<String, ReportData>>();
+// Titles and notes affect pagination only.
+final _reportData = Expando<Map<(BomReportKind, bool, bool), ReportData>>();
 
 ReportData buildReport(
   EcadProject project,
@@ -365,11 +417,12 @@ ReportData buildReport(
       Msg.reportSheetMustBelongToThisProject,
       code: 'invalid_report',
     );
-  if (forCsv) return _buildReport(project, sheet, forCsv: true);
-  return (_reportData[project] ??= {}).putIfAbsent(
-    sheet.id,
-    () => _buildReport(project, sheet),
+  final key = (spec.kind, spec.showPrices, forCsv);
+  final data = (_reportData[project] ??= {}).putIfAbsent(
+    key,
+    () => _buildReport(project, sheet, forCsv: forCsv),
   );
+  return data.sheetId == sheet.id ? data : ReportData._forSheet(data, sheet);
 }
 
 ReportData _buildReport(
@@ -396,7 +449,7 @@ ReportData _buildReport(
           ? Msg.pcs.render(language)
           : 'm';
   String unassignedName(String id) {
-    final component = project.componentById(id)!;
+    final component = resolver.components[id]!;
     final designation = resolver.fullDesignation(component).trim();
     return [
       if (designation.isNotEmpty) designation else id,
@@ -404,6 +457,20 @@ ReportData _buildReport(
     ].where((s) => s.isNotEmpty).join(' · ');
   }
 
+  if (spec.kind == BomReportKind.breakdown) {
+    return _partsReport(bom, sheet, language, forCsv);
+  }
+  if (spec.kind == BomReportKind.purchase) {
+    return _purchaseReport(
+      bom,
+      sheet,
+      language,
+      forCsv,
+      unassignedName,
+      unit,
+      total,
+    );
+  }
   return ReportData(
     sourceRevision: project.revision,
     sheetId: sheet.id,
@@ -446,10 +513,7 @@ ReportData _buildReport(
                     r.article?.partNumber ?? '',
                     r.article == null
                         ? unassignedName(r.componentIds.single)
-                        : [
-                          r.article!.name,
-                          r.article!.specification,
-                        ].where((s) => s.isNotEmpty).join(' · '),
+                        : _partName(r.article!),
                     unit(r.unit),
                     total(r.installed, r.unit),
                     total(r.spare, r.unit),

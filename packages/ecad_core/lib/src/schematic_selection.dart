@@ -417,6 +417,7 @@ class SchematicSelection {
     }
     for (final source in ArticleRelations(data).dependenciesFirst) {
       final a = source.copyWith(
+        unitPrice: null,
         composition: source.composition.remap(articleIds),
       );
       final existing = available[a.id];
@@ -721,6 +722,7 @@ class SchematicSelection {
 }
 
 Article _cleanArticle(Article a) => a.copyWith(
+  unitPrice: null,
   note: '',
   sourceUrl: null,
   attachments: const ArticleAttachments.empty(),

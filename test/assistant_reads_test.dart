@@ -348,6 +348,7 @@ void main() {
       ('list_articles', {'assigned': true}),
       ('list_article_parts', {'articleId': 'article_relay'}),
       ('list_bom_items', {'represented': false}),
+      ('list_bom_parts', {}),
       ('list_functions', component),
       ('list_occurrences', component),
       ('list_cross_references', {'deviceId': 'dev_coil'}),
@@ -356,6 +357,20 @@ void main() {
       ('list_wiring_ports', component),
       ('list_net_terminals', net),
       ('list_net_wires', net),
+      (
+        'preview_wire_numbering',
+        {
+          'prefix': 'W',
+          'digits': 3,
+          'start': 10,
+          'step': 10,
+          'fixed': [
+            {'wireId': 'wire_contact', 'number': 'W010'},
+          ],
+          'reserved': ['W020'],
+          'limit': 1,
+        },
+      ),
       ('list_physical_connections', {...net, 'limit': 1}),
       ('list_connection_targets', {'wireId': 'wire_contact'}),
       ('list_continuations', {'fromMarkerId': 'marker_a'}),
@@ -495,6 +510,58 @@ void main() {
       jsonDecode(read(input, snapshot: source).message)..remove('sessionId'),
     );
     expect(app.project.pages.first.graphics.single, same(path));
+  });
+
+  test('wire previews let the editor process events before replying', () async {
+    final app = EditorController(
+      initialProject: project,
+      autosaveEnabled: false,
+    );
+    addTearDown(app.dispose);
+    for (final prompt in [
+      'Read preview_wire_numbering {"limit":1}',
+      'Prosím čti preview_wire_numbering',
+      'Please read preview_wire_numbering {"reserved":["7","7"]}',
+    ]) {
+      var dispatched = false;
+      Timer.run(() => dispatched = app.busy);
+      final completion = app.sendPrompt(prompt);
+      expect(app.busy, isTrue);
+      await completion;
+      expect(dispatched, isTrue);
+      final reply = app.conversation.last.text;
+      final expected = read(prompt);
+      if (expected.supported) {
+        expect(
+          jsonDecode(reply)..remove('sessionId'),
+          jsonDecode(expected.message)..remove('sessionId'),
+        );
+      } else {
+        expect(expected.code, 'wire_number_in_use');
+        expect(reply, expected.message);
+      }
+      expect(app.project, same(project));
+      expect(app.canUndo, isFalse);
+      expect(app.proposal, isNull);
+    }
+  });
+
+  test('an edit cancels a pending wire numbering page', () async {
+    final app = EditorController(
+      initialProject: project,
+      autosaveEnabled: false,
+    );
+    addTearDown(app.dispose);
+    final completion = app.sendPrompt('Čti preview_wire_numbering');
+    app.renameProject('Changed');
+    await completion;
+    expect(
+      app.conversation.last.text,
+      l10n.theProjectChangedDuringPreparationRepeatThe,
+    );
+    expect(app.busy, isFalse);
+    expect(app.project.revision, 8);
+    expect(app.proposal, isNull);
   });
 
   test('events can run during Try before success and late rejection', () async {

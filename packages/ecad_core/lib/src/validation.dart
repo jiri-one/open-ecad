@@ -1053,6 +1053,9 @@ class _Validation {
         sheetId: s.id,
       );
     if (s.report case final report?) {
+      if (report.showPrices && report.kind != BomReportKind.purchase) {
+        add('invalid_report', Msg.pricesRequirePurchase, sheetId: s.id);
+      }
       if (!text(report.title, 200) || !text(report.note, 8192))
         add(
           'invalid_metadata',
