@@ -36,6 +36,13 @@ abstract final class Msg {
   static const reportCrossSection = CoreText._('reportCrossSection');
   static const reportColour = CoreText._('reportColour');
   static const reportWireClass = CoreText._('reportWireClass');
+  static const wiringPriorityRequired = CoreText._('wiringPriorityRequired');
+  static const wiringPoleMismatch = CoreText._('wiringPoleMismatch');
+  static const reportDiagramLength = CoreText._('reportDiagramLength');
+  static CoreText reportDiagramTotal(String length) =>
+      CoreText._('reportDiagramTotal', {'length': length});
+  static const reportWiringIncomplete = CoreText._('reportWiringIncomplete');
+  static const reportMissingLengths = CoreText._('reportMissingLengths');
   static const reportOrigin = CoreText._('reportOrigin');
   static const reportDrawn = CoreText._('reportDrawn');
   static const reportAutomatic = CoreText._('reportAutomatic');
@@ -1800,6 +1807,17 @@ const _messages = {
     'reportCrossSection': "Průřez (mm²)",
     'reportColour': "Barva",
     'reportWireClass': "Třída vodiče",
+    'wiringPriorityRequired':
+        "Zapojení je na obou typech listů. V porovnání zobrazení zvolte přednost. Do té doby se dotčené vodiče nezapočítají.",
+    'wiringPoleMismatch':
+        "Počty pólů se liší. Spoj není zahrnut do sítí ani do výkazů.",
+    'reportDiagramLength': "Délka na výkrese [mm]",
+    'reportDiagramTotal':
+        "Celková délka vodičů na výkrese je {length} mm. Montážní délky změřte zvlášť.",
+    'reportWiringIncomplete':
+        "Některé spoje jsou vynechané. Zkontrolujte počty pólů a přednost zapojení.",
+    'reportMissingLengths':
+        "U neověřených tras zůstává délka na výkrese prázdná.",
     'reportOrigin': "Původ",
     'reportDrawn': "Ručně",
     'reportAutomatic': "Automaticky",
@@ -3105,6 +3123,16 @@ const _messages = {
     'reportCrossSection': "Cross-section (mm²)",
     'reportColour': "Colour",
     'reportWireClass': "Wire class",
+    'wiringPriorityRequired':
+        "Both diagram types show this connection. Choose a wiring priority in the diagram comparison. The affected conductors are excluded until then.",
+    'wiringPoleMismatch':
+        "Pole counts differ. This connection is excluded from networks and reports.",
+    'reportDiagramLength': "Drawing length [mm]",
+    'reportDiagramTotal':
+        "Total conductor length on the drawing is {length} mm. Measure installation lengths separately.",
+    'reportWiringIncomplete':
+        "Some connections are excluded. Check the pole counts and the wiring priority.",
+    'reportMissingLengths': "Drawing lengths are blank for unverified routes.",
     'reportOrigin': "Origin",
     'reportDrawn': "Drawn",
     'reportAutomatic': "Automatic",

@@ -300,6 +300,9 @@
       }
     }
   },
+  "lineWiringPriority": "Project wiring priority for overlapping diagrams",
+  "linePriorityUnset": "No priority",
+  "linePriorityChanged": "Wiring priority changed",
   "lineExplanation": "The views share devices, functions and terminals. The single-line diagram represents several conductors with one line. Generated lines show the current connections and do not update when wiring changes.",
   "lineCompareSource": "Differences from the source sheet",
   "lineCurrent": "The overview matches the source sheet.",

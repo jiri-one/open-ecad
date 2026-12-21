@@ -953,6 +953,57 @@ void main() {
     },
   );
 
+  test(
+    'grouped wires use the same priority in network and report reads',
+    () async {
+      final p = feederViews().copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(p));
+      final client = await start();
+      final status = await client.call('list_single_line', {});
+      expect(status['wiringPriority'], 'unset');
+      expect(status['hasWiringOverlap'], isTrue);
+      expect(
+        await client.pages('list_report_rows', {'kind': 'wiring'}),
+        isEmpty,
+      );
+      final preview = await client.call('preview_actions', {
+        'sheetId': 's',
+        'baseRevision': 7,
+        'actions': [
+          {'op': 'set_wiring_priority', 'priority': 'singleLine'},
+        ],
+      });
+      expect(preview['valid'], isTrue, reason: preview.toString());
+      expect(preview['newRevision'], 8);
+      expect(await client.pages('list_physical_connections'), isEmpty);
+      await client.close();
+      expect(await file.readAsString(), jsonEncode(p));
+      final changed = p.copyWith(wiringPriority: WiringPriority.singleLine);
+      await file.writeAsString(jsonEncode(changed));
+      final next = await start();
+      final table = buildWiringTable(changed, BomReportKind.wiring);
+      final read = await next.call('list_report_rows', {'kind': 'wiring'});
+      expect(
+        read['totalDiagramLengthMm'],
+        closeTo(table.totalDiagramLengthMm!, 1e-8),
+      );
+      expect(read['diagramNote'], table.diagramNote);
+      expect(read['items'], [for (final row in table.rows) row.toJson()]);
+      final wireId = changed.pages.first.wires.first.id;
+      final paths = await next.pages('list_physical_connections', {
+        'wireId': wireId,
+      });
+      expect(paths.map((x) => x['netId']).toSet(), hasLength(3));
+      for (final path in paths) {
+        final rows = await next.pages('list_net_wires', {
+          'netId': path['netId'],
+        });
+        expect(rows.single['wireId'], wireId);
+      }
+      await next.close();
+    },
+  );
+
   test('line view queries and previews share the read-only snapshot', () async {
     final p = feederViews(multi: false).copyWith(id: project.id, revision: 7);
     await file.writeAsString(jsonEncode(p));

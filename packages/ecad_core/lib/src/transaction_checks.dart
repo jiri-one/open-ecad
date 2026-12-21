@@ -522,19 +522,21 @@ void _checkCorners(Sheet? previous, Sheet sheet) {
   }
 }
 
-Map<(WireEndpoint, WireEndpoint), int> _counts(List<Wire> wires) {
+Map<(WireEndpoint, WireEndpoint), int> _counts(Sheet? sheet) {
   final counts = <(WireEndpoint, WireEndpoint), int>{};
-  for (final w in wires) {
-    final reverse = (w.to, w.from);
-    final pair = counts.containsKey(reverse) ? reverse : (w.from, w.to);
+  if (sheet == null) return counts;
+  for (final w in sheet.wires) {
+    final a = sheet.wiringPoint(w.from), b = sheet.wiringPoint(w.to);
+    final reverse = (b, a);
+    final pair = counts.containsKey(reverse) ? reverse : (a, b);
     counts[pair] = (counts[pair] ?? 0) + 1;
   }
   return counts;
 }
 
 void _checkConnections(Sheet? previous, Sheet sheet) {
-  late final old = _counts(previous?.wires ?? const []);
-  for (final entry in _counts(sheet.wires).entries) {
+  late final old = _counts(previous);
+  for (final entry in _counts(sheet).entries) {
     if (entry.value < 2) continue;
     final (a, b) = entry.key;
     if (entry.value > (old[(a, b)] ?? old[(b, a)] ?? 0)) {
@@ -568,6 +570,7 @@ void _checkReplacementPorts(
     final point = terminal.point;
     final other = seen[point];
     if (other != null &&
+        sheet.wiringPoint(ref) != sheet.wiringPoint(other) &&
         (renamedPorts.containsKey(ref.ownerId) ||
             renamedPorts.containsKey(other.ownerId)) &&
         (old[ref] == null || old[ref] != old[other])) {
