@@ -228,7 +228,9 @@ final class SingleLineIndex {
     return left.length == right.length && left.containsAll(right);
   }
 
-  SingleLinePreview preview(String sheetId) =>
+  SingleLinePreview preview(String sheetId) => previewSteps(sheetId).last!;
+
+  Iterable<SingleLinePreview?> previewSteps(String sheetId) =>
       _projectSheet(this, _resolver.requireSheet(sheetId));
 }
 

@@ -29,6 +29,38 @@ void requireRevision(EcadProject project, int? expectedRevision) {
   }
 }
 
+final _additions =
+    Expando<({EcadProject source, ReorderSheets? order, EcadProject result})>();
+
+Iterable<void> prepareSheetAddition(
+  EcadProject project,
+  AddSheet add,
+  ReorderSheets? order,
+) sync* {
+  yield* validateProjectStructure(project);
+  if (project.revision == ProjectLimits.maxRevision) return;
+  final draft = _Draft(project, batch: order != null);
+  SchematicIndex index() => SchematicIndex(project);
+  draft.apply(add, index);
+  if (order != null) draft.apply(order, index);
+  final result = draft.build(project.revision + 1, local: false);
+  yield* validateProjectStructure(result);
+  yield* prepareProjectFileSize(result);
+  _additions[add] = (source: project, order: order, result: result);
+}
+
+EcadProject? _preparedAddition(
+  EcadProject project,
+  List<EcadCommand> commands,
+) {
+  if (commands.first is! AddSheet || commands.length > 2) return null;
+  final prepared = _additions[commands.first];
+  if (prepared == null || !identical(prepared.source, project)) return null;
+  return identical(prepared.order, commands.elementAtOrNull(1))
+      ? prepared.result
+      : null;
+}
+
 class _HistoryEntry {
   // Keep the shared records without retaining per-project caches for every undo step.
   _HistoryEntry(EcadProject source, this.renderLabel, this.local)
@@ -120,7 +152,9 @@ class ProjectEngine {
       draft.apply(command, _index);
     }
     final candidate =
-        draft.renumbered ?? draft.build(_project.revision + 1, local: local);
+        draft.renumbered ??
+        _preparedAddition(_project, commands) ??
+        draft.build(_project.revision + 1, local: local);
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
       return;

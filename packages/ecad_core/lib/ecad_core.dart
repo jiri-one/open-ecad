@@ -26,7 +26,7 @@ export 'src/device_properties.dart';
 export 'src/wire_numbering.dart';
 export 'src/drawing_frames.dart';
 export 'src/edit_history.dart';
-export 'src/engine.dart';
+export 'src/engine.dart' hide prepareSheetAddition;
 export 'src/findings.dart';
 export 'src/graphics.dart';
 export 'src/frame_graphics.dart';

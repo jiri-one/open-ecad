@@ -150,6 +150,32 @@ void main() {
     );
   }
 
+  test('a sliced preview reuses only the exact source and sheet order', () {
+    final base = feederViews(multi: false);
+    final source = base.pages.single;
+    final tail = Sheet(id: 'tail', name: 'Tail', number: '5');
+    final project = base.copyWith(pages: [source, tail]);
+    final index = SingleLineIndex(project);
+    final steps = index.previewSteps(source.id).iterator;
+    expect(steps.moveNext(), isTrue);
+    expect(steps.current, isNull);
+    final trial = ProjectEngine(project);
+    late SingleLinePreview preview;
+    while (steps.moveNext()) {
+      if (steps.current case final ready?) preview = ready;
+    }
+    expect(trial.project, same(project));
+    preview.apply(trial);
+    expect(trial.project, same(preview.result));
+    expect(trial.project.pages.last, same(tail));
+    final append = ProjectEngine(project)..execute([preview.commands.first]);
+    expect(append.project.pages.last.id, preview.sheet.id);
+    final different = ProjectEngine(project.copyWith(name: 'Different'))
+      ..execute(preview.commands);
+    expect(different.project.name, 'Different');
+    expect(different.project.pages.last, same(tail));
+  });
+
   test('stacked points expand by physical pole without joining phases', () {
     final p = feederViews();
     requireValidProject(p);

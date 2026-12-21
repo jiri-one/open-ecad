@@ -28,7 +28,7 @@ final class SingleLinePreview {
     engine.execute(
       commands,
       expectedRevision: source.revision,
-      renderLabel: () => label.render(),
+      renderLabel: label.render,
     );
   }
 }
@@ -79,7 +79,10 @@ PortBlockSpec _overview(BuiltinSymbolSpec symbol) {
   );
 }
 
-SingleLinePreview _projectSheet(SingleLineIndex index, Sheet source) {
+Iterable<SingleLinePreview?> _projectSheet(
+  SingleLineIndex index,
+  Sheet source,
+) sync* {
   final project = index.project;
   final resolver = index._resolver;
   if (source.locked) {
@@ -171,13 +174,20 @@ SingleLinePreview _projectSheet(SingleLineIndex index, Sheet source) {
   final sheet = page.copyWith(graphics: graphics);
   final order = [for (final s in project.pages) s.id];
   final position = order.indexOf(source.id) + 1;
+  final add = AddSheet(sheet);
+  final reorder =
+      position < order.length
+          ? ReorderSheets(order..insert(position, sheet.id))
+          : null;
   final commands = List<EcadCommand>.unmodifiable([
-    AddSheet(sheet),
-    if (position < order.length)
-      ReorderSheets(order..insert(position, sheet.id)),
+    add,
+    if (reorder != null) reorder,
   ]);
-  final trial = ProjectEngine(project)..execute(commands);
-  return SingleLinePreview._(
+  for (final _ in prepareSheetAddition(project, add, reorder)) {
+    yield null;
+  }
+  final trial = ProjectEngine(project, prepareIndex: false)..execute(commands);
+  yield SingleLinePreview._(
     project,
     sheet,
     commands,
