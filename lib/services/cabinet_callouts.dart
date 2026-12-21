@@ -700,6 +700,21 @@ class _CalloutSpace {
     }
   }
 
+  Iterable<String> objectsUnder(Rect area) sync* {
+    bool blocks(_Obstacle o) =>
+        o.owner != null &&
+        o.bounds.overlaps(area) &&
+        o.trace?.intersects(area) == true;
+    for (final o in _large) {
+      if (blocks(o)) yield o.owner!;
+    }
+    for (final cell in _keys(area)) {
+      for (final o in _cells[cell] ?? const <_Obstacle>[]) {
+        if (blocks(o)) yield o.owner!;
+      }
+    }
+  }
+
   bool free(Rect r, {String? owner, bool leader = false}) =>
       r.left >= clip.left &&
       r.right <= clip.right &&
@@ -739,6 +754,9 @@ class _CalloutSpace {
         return o.trace == null
             ? trace.intersects(o.bounds.deflate(2))
             : trace.touches(o.trace!);
+      }
+      if (o.trace case final line?) {
+        return line.intersects(foregroundOnly ? r : r.inflate(2));
       }
       if (foregroundOnly) return r.overlaps(o.bounds.deflate(2));
       // A leader needs the stroke clearance, without the extra text margin.

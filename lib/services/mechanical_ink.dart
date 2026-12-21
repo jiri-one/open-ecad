@@ -14,8 +14,10 @@ class _Trace {
     final c = other.a, d = other.b;
     double side(Offset p, Offset q, Offset at) =>
         (q.dx - p.dx) * (at.dy - p.dy) - (q.dy - p.dy) * (at.dx - p.dx);
-    if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0)
+    if (side(a, b, c) * side(a, b, d) < 0 &&
+        side(c, d, a) * side(c, d, b) < 0) {
       return true;
+    }
     final limit = radius + other.radius;
     return distanceToSegment(a, c, d) <= limit ||
         distanceToSegment(b, c, d) <= limit ||
@@ -30,8 +32,9 @@ extension _MechanicalPrint on _CabinetCallouts {
   _Conflict? _checkInk(_CalloutSpace map, _Trace mark, {String? owner}) {
     if (!encloses(drawing._viewport, mark.bounds)) return _Conflict.viewport;
     if (!encloses(clip, mark.bounds)) return _Conflict.paper;
-    if (map._blocker(mark.bounds, owner, trace: mark) != null)
+    if (map._blocker(mark.bounds, owner, trace: mark) != null) {
       return _Conflict.overlap;
+    }
     return null;
   }
 
@@ -55,8 +58,9 @@ extension _MechanicalPrint on _CabinetCallouts {
     for (final l in lines) {
       final ink = _Trace.line(l, layer.stroke);
       layer.strokes.reserve(ink.bounds, trace: ink, owner: l.id);
-      if (l.kind == 'measure-line')
+      if (l.kind == 'measure-line') {
         layer.spans.reserve(ink.bounds, owner: l.id, trace: ink);
+      }
     }
     drawing._lines.addAll(lines);
   }
@@ -87,12 +91,17 @@ extension _MechanicalPrint on _CabinetCallouts {
       _segment('opening-cutout', id, box.bottomLeft, box.topLeft),
     ];
     final disk = _Trace(center, center, ink.width / 2);
+    final owner = h.opening.ownerId;
     var outline =
-        h.round ? _checkInk(layer.plan, disk) : _checkLines(layer, edges);
+        h.round
+            ? _checkInk(layer.plan, disk, owner: owner)
+            : _checkLines(layer, edges, owner: owner);
     if (box.shortestSide <= layer.stroke) outline ??= _Conflict.scale;
-    var cross = _checkLines(layer, arms);
-    if (half <= layer.stroke || box.shortestSide / 2 - half <= layer.stroke / 2)
+    var cross = _checkLines(layer, arms, owner: owner);
+    if (half <= layer.stroke ||
+        box.shortestSide / 2 - half <= layer.stroke / 2) {
       cross ??= _Conflict.scale;
+    }
     cross ??= outline;
     if (cross != null) {
       final (code, why) = switch (cross) {
@@ -131,14 +140,26 @@ extension _MechanicalPrint on _CabinetCallouts {
       if (cross == null) _publish(layer, arms);
       layer.strokes.reserve(ink, owner: id);
     }
-    if (!drawing._view.view.projection.holesOnly && outline == null) return;
+    if (outline == null) {
+      layer.holes[h.id] = (h, index);
+      if (!drawing._view.view.projection.holesOnly) return;
+    }
+    (outline == null ? layer.notes : layer.omissions).add(_holeNote(h, index));
+  }
+
+  _MechanicalNote _holeNote(DrillingPoint h, String index) {
     final size =
         h.round
             ? 'Ø${_mm(h.widthMm)}'
             : '${_mm(h.widthMm)} × ${_mm(h.heightMm)}';
     final point = 'X ${_mm(h.centerMm.x)}  Y ${_mm(h.fromBottomMm)}';
-    (outline == null ? layer.notes : layer.omissions).add(
-      _MechanicalNote('opening', id, index, box, '$size · $point', hole: h),
+    return _MechanicalNote(
+      _NoteKind.opening,
+      h.id,
+      index,
+      drawing._box(h.bounds),
+      '$size · $point',
+      hole: h,
     );
   }
 
@@ -170,12 +191,15 @@ extension _MechanicalPrint on _CabinetCallouts {
 
     final original = at(0);
     final window = drawing._viewport.inflate(layer.stroke / 2);
-    if (!original.any((l) => drawing._visibleSpan(l, window: window) != null))
+    if (!original.any((l) => drawing._visibleSpan(l, window: window) != null)) {
       return;
+    }
     String point(Vec2 p) =>
         '(${_mm(p.x)} / ${_mm(projection.holesOnly ? drawing.layout.heightMm - p.y : p.y)})';
     final details = '${point(m.fromMm)} – ${point(m.toMm)}';
     _Conflict? reason;
+    List<GuideLine>? alternate;
+    _MechanicalNote? fallback;
     for (final lane in const [0, 1, -1, 2, -2, 3, -3]) {
       final lines = lane == 0 ? original : at(lane);
       final issue = _checkLines(layer, lines);
@@ -190,20 +214,32 @@ extension _MechanicalPrint on _CabinetCallouts {
         reason = _Conflict.scale;
         break;
       }
-      _publish(layer, lines);
       final middle = (lines.first.a + lines.first.b) / 2;
-      layer.notes.add(
-        _MechanicalNote(
-          'measure',
-          m.id,
-          index,
-          Rect.fromPoints(middle, middle),
-          '${_mm(m.lengthMm)} mm',
-          vertical: v.x.abs() < v.y.abs(),
-          normal: Offset(projection.mirrored ? -v.y : v.y, -v.x),
-          details: details,
-        ),
+      final note = _MechanicalNote(
+        _NoteKind.measure,
+        m.id,
+        index,
+        Rect.fromPoints(middle, middle),
+        '${_mm(m.lengthMm)} mm',
+        vertical: v.x.abs() < v.y.abs(),
+        normal: Offset(projection.mirrored ? -v.y : v.y, -v.x),
+        details: details,
       );
+      final label = _label(note, planning: layer, lines: lines);
+      if (label == null) {
+        fallback ??= note;
+        alternate ??= lines;
+        continue;
+      }
+      // A later span must not become the nearest line to this value.
+      layer.plan.reserve(label.bounds.inflate(6), owner: m.id);
+      _publish(layer, lines);
+      layer.notes.add(note);
+      return;
+    }
+    if (fallback != null) {
+      _publish(layer, alternate!);
+      layer.notes.add(fallback);
       return;
     }
     final (code, why) = switch (reason!) {
@@ -221,7 +257,7 @@ extension _MechanicalPrint on _CabinetCallouts {
     if (reason == _Conflict.overlap) {
       layer.omissions.add(
         _MechanicalNote(
-          'measure',
+          _NoteKind.measure,
           m.id,
           index,
           Rect.fromPoints(from, to),

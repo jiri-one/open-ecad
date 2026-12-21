@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'document_layout.dart';
 
+typedef _PaintedMark = ({int order, _Shape mark, _Key? key});
+
 Iterable<List<ReadabilityIssue>?> _auditPrint(
   DocumentPage page,
   PrintDrawing drawing,
@@ -27,8 +29,9 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
   final sizes = <String, double>{};
   final issues = <ReadabilityIssue>[];
   var paint = 0;
-  final ink = SpatialIndex<({int order, _Shape mark, _Key? key})>(cellSize: 32);
+  final ink = SpatialIndex<_PaintedMark>(cellSize: 32);
   final groups = <_Key, List<(int, _Lettering)>>{};
+  final mechanical = <_Key, List<_Shape>>{};
   void check(String id, Rect rect) {
     if (!encloses(usable, rect)) outside.add(id);
   }
@@ -36,6 +39,12 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
   for (final cmd in drawing._commands) {
     yield null;
     for (final mark in cmd.ink) {
+      if (cmd.key case (final id, final kind)
+          when kind == 'measure' ||
+              kind == 'opening-cutout' ||
+              kind == 'opening-center') {
+        (mechanical[(id, kind)] ??= []).add(mark);
+      }
       if (mark.bounds.isEmpty) continue;
       ink.insert((order: paint++, mark: mark, key: cmd.key), mark.bounds);
     }
@@ -62,10 +71,25 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
   }
   _checkMountingBounds(page._resolver, sheet, page.guides, check);
 
+  final layout = page.guides?.layout;
+  final indices = <String, String>{};
+  if (layout != null) {
+    yield* _auditMechanics(
+      sheet,
+      layout,
+      drawing,
+      paper,
+      ink,
+      mechanical,
+      indices,
+      issues,
+    );
+  }
   final labels = SpatialIndex<_Lettering>(cellSize: 32);
   for (final entry in groups.entries) {
     yield null;
     final key = entry.key;
+    if (drawing._omitted.contains(key)) continue;
     ReadabilityIssue? issue;
     for (final (order, row) in entry.value) {
       yield null;
@@ -119,7 +143,25 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
       labels.insert(row, row.bounds);
     }
     if (issue != null) {
-      issues.add(issue);
+      final index = indices[key.$1];
+      if (index == null) {
+        issues.add(issue);
+      } else {
+        final value = switch ((key.$2, issue.kind)) {
+          ('measure', ReadabilityKind.clipped) => Msg.mountMeasureClipped,
+          ('measure', _) => Msg.mountMeasureOverlap,
+          _ => Msg.mountHoleKeyMissing,
+        };
+        issues.add(
+          ReadabilityIssue(
+            ReadabilityKind.omitted,
+            key.$1,
+            other: fullPageDesignation(sheet),
+            omission: Msg.mountNumberedOmission(index, value),
+            removed: true,
+          ),
+        );
+      }
       drawing._omitted.add(key);
       for (final (_, row) in entry.value) {
         labels.remove(row);
@@ -151,4 +193,80 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
           size: e.value,
         ),
   ]);
+}
+
+Iterable<List<ReadabilityIssue>?> _auditMechanics(
+  Sheet sheet,
+  MountingLayout layout,
+  PrintDrawing drawing,
+  Rect paper,
+  SpatialIndex<_PaintedMark> ink,
+  Map<_Key, List<_Shape>> mechanical,
+  Map<String, String> indices,
+  List<ReadabilityIssue> issues,
+) sync* {
+  final anchors = <String, Set<String>>{};
+  final bars = <(Vec2, Vec2), Set<String>>{};
+  for (final b in layout.busbars) {
+    yield null;
+    (bars[(b.startMm, b.endMm)] ??= {}).add(b.id);
+    (bars[(b.endMm, b.startMm)] ??= {}).add(b.id);
+  }
+  for (final (i, h) in layout.openings.indexed) {
+    indices[h.id] = 'H${i + 1}';
+    if (h.ownerId case final id?) anchors[h.id] = {id};
+  }
+  for (final (i, m) in layout.measures.indexed) {
+    indices[m.id] = 'M${i + 1}';
+    // Extensions may start on the ends of the bar whose length they show.
+    if (bars[(m.fromMm, m.toMm)] case final owners?) {
+      anchors[m.id] = owners;
+    }
+  }
+  for (final entry in mechanical.entries) {
+    final key = entry.key;
+    final (id, kind) = key;
+    if (drawing._omitted.contains(key)) continue;
+    CoreText? problem;
+    for (final mark in entry.value) {
+      yield null;
+      if (!encloses(paper, mark.raw) || !encloses(mark.bounds, mark.raw)) {
+        problem = switch (kind) {
+          'measure' => Msg.mountMeasureClipped,
+          'opening-center' => Msg.mountHoleCentrePaper,
+          _ => Msg.mountHoleClipped,
+        };
+        break;
+      }
+      for (final hit in ink.scan(mark.bounds)) {
+        if (hit.mark.id == id ||
+            drawing._omitted.contains(hit.key) ||
+            anchors[id]?.contains(hit.mark.id) == true) {
+          continue;
+        }
+        if (!mark.contacts(hit.mark)) continue;
+        problem = switch (kind) {
+          'measure' => Msg.mountMeasureOverlap,
+          'opening-center' => Msg.mountHoleCentreOverlap,
+          _ => Msg.mountHoleOverlap,
+        };
+        break;
+      }
+      if (problem != null) break;
+    }
+    if (problem == null) continue;
+    drawing._omitted.add(key);
+    if (kind == 'opening-cutout') {
+      drawing._omitted.add((id, 'opening-center'));
+    }
+    issues.add(
+      ReadabilityIssue(
+        ReadabilityKind.omitted,
+        id,
+        other: fullPageDesignation(sheet),
+        omission: Msg.mountNumberedOmission(indices[id]!, problem),
+        removed: true,
+      ),
+    );
+  }
 }

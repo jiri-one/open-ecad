@@ -141,10 +141,19 @@ void main() {
         project.pages.first,
       );
       expect(guides.circles, hasLength(600));
-      expect(
-        guides.lines.where((l) => l.kind == 'measure-line'),
-        hasLength(800),
-      );
+      final spans = {
+        for (final l in guides.lines)
+          if (l.kind == 'measure-line') l.id,
+      };
+      final omissions = {
+        for (final w in guides.warnings)
+          if (w.code.startsWith('mounting_measure_')) w.mechanicalId,
+      };
+      expect(spans, isNotEmpty);
+      expect({
+        ...spans,
+        ...omissions,
+      }, unorderedEquals(panel.measures.map((m) => m.id)));
       final fixed = guides.labels.toSet();
       expect(fixed, isNotEmpty);
       final samples = <int>[];

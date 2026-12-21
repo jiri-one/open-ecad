@@ -586,6 +586,7 @@ class _PrintComposer {
             yield null;
             drawing._add(
               '<circle data-opening="${_xml(hole.id)}" cx="${_n(hole.center.dx)}" cy="${_n(hole.center.dy)}" r="${_n(hole.radius)}" fill="none" stroke="$_symbol" stroke-width="${_n(_width(.9))}"/>',
+              key: (hole.id, 'opening-cutout'),
               ink: _circle(
                 hole.id,
                 hole.center,
@@ -605,6 +606,10 @@ class _PrintComposer {
           final paths = l.dashed ? guides.dashes(l) : [(l.a, l.b)];
           drawing._add(
             '<path data-${l.kind}="${_xml(l.id)}"${markClip(extra)} d="M ${_n(l.a.dx)} ${_n(l.a.dy)} L ${_n(l.b.dx)} ${_n(l.b.dy)}" fill="none" stroke="${entries ? _symbol : _muted}" stroke-width="${_n(_width(.9))}"$dash/>',
+            key:
+                l.kind.startsWith('measure-') || l.kind.startsWith('opening-')
+                    ? (l.id, l.kind)
+                    : null,
             ink: [
               for (final (a, b) in paths)
                 _stroke(l.id, a, b, _width(.9), clip: clip),

@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart' show MaterialApp, Scaffold;
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/editor/layout_diagnostics.dart';
 import 'package:open_ecad/editor/mounting_canvas.dart';
+import 'package:open_ecad/editor/spatial_index.dart'
+    show distanceToSegment, segmentIntersects;
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/cabinet_guides.dart';
 import 'package:open_ecad/services/document_layout.dart';
@@ -491,8 +493,10 @@ class _Drawing {
       ).inflate(line.width / 2).intersect(clip);
       if (ink.isEmpty && border) continue;
       for (final t in texts) {
+        final box = rings[(t.id, t.kind)]?.ink ?? t.bounds;
         expect(
-          ink.overlaps(rings[(t.id, t.kind)]?.ink ?? t.bounds),
+          ink.overlaps(box) &&
+              segmentIntersects(line.a, line.b, box.inflate(line.width / 2)),
           isFalse,
           reason: '$reason $line / $t',
         );
@@ -763,7 +767,7 @@ void _checkVectors(
   final paths = (data['lines'] as List).cast<List<dynamic>>();
   final spans = (data['texts'] as List).cast<List<dynamic>>();
   String flat(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
-  final inks = <Rect>[];
+  final inks = <(Offset, Offset, double)>[];
   final boxes =
       (data['rects'] as List)
           .cast<List<dynamic>>()
@@ -851,7 +855,7 @@ void _checkVectors(
       Offset(path![0], path[1]),
       Offset(path[2], path[3]),
     ).inflate(path[4] / 2);
-    inks.add(ink);
+    inks.add((Offset(path[0], path[1]), Offset(path[2], path[3]), path[4] / 2));
     if (_isMark(l.kind)) checkMark(l.id, ink);
   }
   final rings = (data['rings'] as List).cast<List<dynamic>>();
@@ -906,8 +910,12 @@ void _checkVectors(
         expect(hole.overlaps(actual), isFalse, reason: 'PDF $h / $t');
       }
     }
-    for (final ink in inks) {
-      expect(ink.overlaps(textInk), isFalse, reason: '$ink $t $textInk');
+    for (final (a, b, radius) in inks) {
+      expect(
+        segmentIntersects(a, b, textInk.inflate(radius)),
+        isFalse,
+        reason: '$a $b $t $textInk',
+      );
     }
   }
 }
@@ -1297,6 +1305,186 @@ void main() {
       },
     );
 
+    test(
+      'a partial span and a cropped centre never survive the viewport in $side',
+      () async {
+        final p = drill(
+          side,
+          const [
+            MountingOpening(
+              id: 'edge-cross',
+              centerMm: Vec2(81, 88),
+              widthMm: 10,
+            ),
+          ],
+          origin: const Vec2(80, 84),
+          width: 262.5,
+          height: 187.5,
+          measures: const [
+            MountingMeasure(
+              id: 'short-span',
+              fromMm: Vec2(70, 115),
+              toMm: Vec2(140, 115),
+              offsetMm: 15,
+            ),
+          ],
+        );
+        final drawing = _checkDrawing(p, 'cut $side');
+        expect(
+          drawing.lines.where(
+            (l) => l.id == 'short-span' || l.id == 'edge-cross',
+          ),
+          isEmpty,
+        );
+        expect(drawing.holes, isEmpty);
+        expect(drawing.texts.where((t) => t.id == 'short-span'), isEmpty);
+        expect(
+          drawing.texts.any(
+            (t) => t.id == 'edge-cross' && t.text.contains('H1'),
+          ),
+          isTrue,
+        );
+        final warnings =
+            CabinetGuides.forSheet(ProjectResolver(p), p.pages.single).warnings;
+        for (final (id, code, index) in [
+          ('short-span', 'mounting_measure_view_clipped', 'M1'),
+          ('edge-cross', 'mounting_opening_center_omitted', 'H1'),
+          ('edge-cross', 'mounting_opening_view_clipped', 'H1'),
+        ]) {
+          final w = warnings.singleWhere(
+            (w) => w.mechanicalId == id && w.code == code,
+          );
+          expect(w.sheetId, p.pages.single.id);
+          expect(w.text.render(), contains(index));
+        }
+        await _checkPdf(p, drawing);
+      },
+    );
+    test(
+      'a tiny centre identifies the affected hole and scale in $side',
+      () async {
+        final p = drill(
+          side,
+          const [
+            MountingOpening(id: 'fine', centerMm: Vec2(108, 104), widthMm: 2),
+          ],
+          origin: Vec2.zero,
+          scale: 4,
+        );
+        final drawing = _checkDrawing(p, 'tiny cross $side');
+        expect(
+          drawing.lines.where(
+            (l) => l.id == 'fine' && l.kind == 'opening-center',
+          ),
+          isEmpty,
+        );
+        expect(drawing.holes, contains('fine'));
+        expect(drawing.texts.any((t) => t.id == 'fine'), isTrue);
+        final w = CabinetGuides.forSheet(
+          ProjectResolver(p),
+          p.pages.single,
+        ).warnings.singleWhere(
+          (w) =>
+              w.mechanicalId == 'fine' &&
+              w.code == 'mounting_opening_center_scale',
+        );
+        expect(w.text.render(), contains('H1'));
+        await _checkPdf(p, drawing);
+      },
+    );
+    for (final tick in [true, false]) {
+      test(
+        'a replacement lane respects ${tick ? "end ticks" : "hole centres"} in $side',
+        () async {
+          final p = drill(
+            side,
+            [
+              if (!tick)
+                const MountingOpening(
+                  id: 'bore',
+                  centerMm: Vec2(80, 109.6),
+                  widthMm: 6,
+                ),
+            ],
+            origin: Vec2.zero,
+            measures: [
+              MountingMeasure(
+                id: 'first',
+                fromMm: const Vec2(40, 80),
+                toMm: Vec2(tick ? 100 : 120, 80),
+                offsetMm: 20,
+              ),
+              if (tick)
+                const MountingMeasure(
+                  id: 'next',
+                  fromMm: Vec2(80, 120),
+                  toMm: Vec2(120, 80),
+                  offsetMm: 0,
+                )
+              else
+                const MountingMeasure(
+                  id: 'next',
+                  fromMm: Vec2(60, 80),
+                  toMm: Vec2(100, 80),
+                  offsetMm: 20,
+                ),
+            ],
+          );
+          final drawing = _checkDrawing(p, 'lane $tick $side');
+          final guides = CabinetGuides.forSheet(
+            ProjectResolver(p),
+            p.pages.single,
+          );
+          expect(
+            drawing.lines.where(
+              (l) => l.kind == 'measure-tick' && l.id == 'first',
+            ),
+            hasLength(2),
+          );
+          if (!tick) {
+            expect(
+              drawing.lines.where(
+                (l) => l.kind == 'opening-center' && l.id == 'bore',
+              ),
+              hasLength(2),
+            );
+          }
+          final spans = drawing.lines.where(
+            (l) => l.id == 'next' && l.kind == 'measure-line',
+          );
+          if (spans.isEmpty) {
+            final w = guides.warnings.singleWhere(
+              (w) =>
+                  w.mechanicalId == 'next' &&
+                  w.code == 'mounting_measure_overlap',
+            );
+            expect(w.text.render(), contains('M2'));
+            expect(
+              drawing.texts.any(
+                (t) =>
+                    t.id == 'next' &&
+                    t.kind == 'measure-legend' &&
+                    t.text.contains('M2'),
+              ),
+              isTrue,
+            );
+          } else {
+            final l = spans.single;
+            for (final m in drawing.lines.where(
+              (l) =>
+                  l.id != 'next' &&
+                  (l.kind == 'measure-tick' || l.kind == 'opening-center'),
+            )) {
+              expect(
+                distanceToSegment((m.a + m.b) / 2, l.a, l.b),
+                greaterThan(.9),
+              );
+            }
+          }
+          await _checkPdf(p, drawing);
+        },
+      );
+    }
     test('a cropped opening never gets a shifted centre in $side', () async {
       final sample = drill(
         side,
@@ -1308,7 +1496,7 @@ void main() {
         height: 20,
       );
       final drawing = _checkDrawing(sample, 'edge $side');
-      expect(drawing.holes.keys, ['edge']);
+      expect(drawing.holes, isEmpty);
       expect(drawing.lines.where((l) => l.id == 'edge'), isEmpty);
       expect(
         CabinetGuides.forSheet(
@@ -1555,8 +1743,9 @@ void main() {
       ).warnings.map((d) => d.code),
       containsAll([
         'mounting_datum_overlay',
-        'mounting_opening_label_omitted',
-        'mounting_measure_label_omitted',
+        'mounting_opening_overlap',
+        'mounting_opening_center_overlap',
+        'mounting_measure_overlap',
       ]),
     );
     await _checkPdf(p, drawing);

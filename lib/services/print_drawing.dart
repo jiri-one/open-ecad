@@ -61,6 +61,18 @@ class PrintDrawing {
             id,
             'component-index',
           ),
+          (final id, final kind) when kind.startsWith('measure-') => (
+            id,
+            'measure',
+          ),
+          (
+            final id,
+            'opening-index' ||
+                'opening-legend' ||
+                'opening-legend-index' ||
+                'opening-leader',
+          ) =>
+            (id, 'opening-label'),
           _ => key,
         },
         ink: ink,
@@ -182,10 +194,28 @@ class _Shape {
     this.touches, {
     Rect? clip,
     this.contains,
-  }) : bounds = clip == null ? bounds : bounds.intersect(clip);
+    this.box,
+    this.circle,
+  }) : raw = bounds,
+       bounds = clip == null ? bounds : bounds.intersect(clip);
   final String id;
   final ReadabilityKind kind;
-  final Rect bounds;
+  final Rect bounds, raw;
+  final _Quad? box;
+  final (Offset, double, double)? circle;
+  bool contacts(_Shape other) {
+    if (!bounds.overlaps(other.bounds)) return false;
+    if (box case final q?) return other.touches(q);
+    if (other.box case final q?) return touches(q);
+    if (circle case (final a, final ra, final wa)) {
+      if (other.circle case (final b, final rb, final wb)) {
+        final d = (b - a).distance, tolerance = (wa + wb) / 2;
+        return d < ra + rb + tolerance && d > (ra - rb).abs() - tolerance;
+      }
+    }
+    return false;
+  }
+
   final bool Function(_Quad) touches;
   final bool Function(_Quad)? contains;
   bool covers(_Quad g) =>
@@ -215,6 +245,7 @@ extension _PrintMarks on _PrintComposer {
     fill ? ReadabilityKind.covered : kind,
     box.bounds,
     box.meets,
+    box: box,
     clip: clip,
     contains: fill ? box.enclosesQuad : null,
   );
@@ -304,6 +335,7 @@ extension _PrintMarks on _PrintComposer {
           kind,
           bounds,
           (q) => q.ring(center, radius, width),
+          circle: (center, radius, width),
           clip: clip,
         ),
     ];

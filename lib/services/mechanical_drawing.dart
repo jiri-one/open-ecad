@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'cabinet_guides.dart';
 
+enum _NoteKind { measure, opening, busbar }
+
 class _MechanicalNote {
   _MechanicalNote(
     this.kind,
@@ -13,13 +15,18 @@ class _MechanicalNote {
     this.details,
     this.hole,
   });
-  final String kind, id, index, text;
+  final _NoteKind kind;
+  String get legendKind => '${kind.name}-legend';
+  String get warningCode => 'mounting_${kind.name}_label_omitted';
+  final String id, index, text;
   final String? details;
   final Rect anchor;
   final Offset? normal;
   final bool vertical;
   final DrillingPoint? hole;
   final options = <String, List<GuideLabel>>{};
+  LabelLayout? legendLayout;
+  GuideLabel? legend;
 
   bool samePosition(_MechanicalNote other) =>
       kind == other.kind &&
@@ -104,6 +111,7 @@ class _FixedMechanics extends _MechanicalInk {
   final warnings = <Diagnostic>[];
   final owners = <String, MountingAnchor?>{};
   final omissions = <_MechanicalNote>[];
+  final holes = <String, (DrillingPoint, String)>{};
   late final hardware = _CalloutSpace(strokes.clip);
   late final plan = _CalloutSpace(strokes.clip)
     ..shared.addAll([(strokes, null), (hardware, null)]);
@@ -137,6 +145,8 @@ class _MechanicalLayer {
   final _FixedMechanics fixed;
   late _MechanicalInk ink;
   final detached = <GuideLabel>[];
+  final covered = <String>{};
+  final omissions = <_MechanicalNote>[];
   final labels = <_MechanicalNote, List<GuideLabel>>{};
   final tiles = <(int, int), _NoteTile>{};
   late final captions = _CalloutSpace(fixed.strokes.clip);
@@ -144,6 +154,7 @@ class _MechanicalLayer {
   void indexNotes(CabinetGuides drawing) {
     if (tiles.isNotEmpty) return;
     for (final note in fixed.notes) {
+      if (covered.contains(note.id)) continue;
       var area = note.anchor.inflate(.5);
       void reserve(Rect r) {
         captions.reserve(r, owner: note.id);
@@ -214,13 +225,67 @@ extension _MechanicalDrawing on _CabinetCallouts {
       if (!projection.holesOnly) _FixedMechanics.cache[sheet] = fixed;
     }
     fixed.plan.shared.clear();
-    space.shared.add((fixed.strokes, null));
-    drawing._mechanics = _MechanicalLayer(fixed);
+    final layer = drawing._mechanics = _MechanicalLayer(fixed);
+    // Moved parts affect only the strokes under their new footprints.
+    for (final body in bodies.entries) {
+      yield null;
+      final r = body.value.inflate(math.max(1.2, drawing.minimumStroke) / 2);
+      for (final id in fixed.strokes.objectsUnder(r)) {
+        if (fixed.holes[id]?.$1.opening.ownerId != body.key) {
+          layer.covered.add(id);
+        }
+      }
+    }
+    space.shared.add((fixed.strokes, layer.covered));
     if (projection.holesOnly ||
         projection.mirrored && !view.showSurfaceDimensions) {
       _title(mountingViewTitle(projection, language));
     }
-    yield fixed.notes;
+    if (layer.covered.isEmpty) {
+      yield fixed.notes;
+      return;
+    }
+    final visible = <_MechanicalNote>[];
+    for (final note in fixed.notes) {
+      yield null;
+      if (!layer.covered.contains(note.id)) {
+        visible.add(note);
+        continue;
+      }
+      drawing._omit(
+        'mounting_measure_overlap',
+        Msg.mountMeasureOverlap,
+        mechanicalId: note.id,
+        index: note.index,
+      );
+      layer.omissions.add(
+        _MechanicalNote(
+          _NoteKind.measure,
+          note.id,
+          note.index,
+          note.anchor,
+          note.details!,
+        ),
+      );
+    }
+    for (final id in layer.covered) {
+      if (fixed.holes[id] case (final hole, final index)) {
+        drawing._omit(
+          'mounting_opening_overlap',
+          Msg.mountHoleOverlap,
+          mechanicalId: id,
+          index: index,
+        );
+        drawing._omit(
+          'mounting_opening_center_overlap',
+          Msg.mountHoleCentreOverlap,
+          mechanicalId: id,
+          index: index,
+        );
+        layer.omissions.add(_holeNote(hole, index));
+      }
+    }
+    yield visible;
   }
 
   bool _barVisible(Busbar b, int i) {
@@ -259,7 +324,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
             b.vertical ? visibleBar.centerRight : visibleBar.topCenter;
         layer.notes.add(
           _MechanicalNote(
-            'busbar',
+            _NoteKind.busbar,
             b.id,
             'B${i + 1}',
             Rect.fromPoints(point, point),
@@ -270,6 +335,18 @@ extension _MechanicalDrawing on _CabinetCallouts {
         );
       }
     }
+    final surface = drawing._box(
+      RectUnits(x: 0, y: 0, width: layout.widthMm, height: layout.heightMm),
+    );
+    for (final (a, b) in [
+      (surface.topLeft, surface.topRight),
+      (surface.topRight, surface.bottomRight),
+      (surface.bottomRight, surface.bottomLeft),
+      (surface.bottomLeft, surface.topLeft),
+    ]) {
+      final border = _Trace(a, b, math.max(1.2, drawing.minimumStroke) / 2);
+      layer.hardware.reserve(border.bounds, trace: border);
+    }
     for (final l in drawing._lines) {
       if (l.kind == 'clearance' || l.kind.startsWith('busbar')) continue;
       final ink = _Trace.line(l, layer.stroke);
@@ -278,8 +355,9 @@ extension _MechanicalDrawing on _CabinetCallouts {
     final geometry = MountingGeometry(layout);
     for (final (i, opening) in layout.openings.indexed) {
       yield null;
-      if (opening.ownerId case final owner?)
+      if (opening.ownerId case final owner?) {
         layer.owners[owner] = geometry.anchors[owner];
+      }
       final h = geometry.resolve(opening);
       if (h != null) _cutout(layer, h, i);
     }
@@ -296,22 +374,22 @@ extension _MechanicalDrawing on _CabinetCallouts {
     }
   }
 
-  void _missingKey(String kind, String id, String index) => drawing._omit(
-    'mounting_${kind}_label_omitted',
-    switch (kind) {
-      'measure' => Msg.mountMeasureAmbiguous,
-      'opening' => Msg.mountHoleKeyMissing,
-      _ => Msg.mountBarKeyMissing,
+  void _missingKey(_MechanicalNote note) => drawing._omit(
+    note.warningCode,
+    switch (note.kind) {
+      _NoteKind.measure => Msg.mountMeasureAmbiguous,
+      _NoteKind.opening => Msg.mountHoleKeyMissing,
+      _NoteKind.busbar => Msg.mountBarKeyMissing,
     },
-    mechanicalId: id,
-    index: index,
+    mechanicalId: note.id,
+    index: note.index,
   );
 
   List<_MechanicalNote> _movedMechanics(
     _MechanicalLayer layer,
     List<RectUnits> changed,
   ) {
-    space.shared.add((layer.fixed.strokes, null));
+    space.shared.add((layer.fixed.strokes, layer.covered));
     drawing._fixed.add(layer.ink);
     drawing._labels.addAll(layer.detached);
     if (layer.fixed.notes.isEmpty) return const [];
@@ -387,12 +465,12 @@ extension _MechanicalDrawing on _CabinetCallouts {
   }) sync* {
     final missing = <_MechanicalNote>[];
     final layer = drawing._mechanics;
-    final hidden = <String>{};
+    final hidden = {...layer.covered};
     final replaceCross = <String, String>{};
     final marked = <String>{};
     for (final note in notes) {
       yield null;
-      final direct = _label(note, 'label');
+      final direct = _label(note);
       if (direct != null) {
         if (!preview) {
           drawing._mechanics.labels[note] = [direct];
@@ -407,19 +485,20 @@ extension _MechanicalDrawing on _CabinetCallouts {
       yield null;
       final start = drawing._labels.length;
       final mapped = map[note.id];
-      final compact = mapped ?? _label(note, 'index');
+      final compact = mapped ?? _label(note, suffix: 'index');
       if (mapped != null) {
         drawing._labels.add(mapped);
       } else if (compact == null && (note.hole == null || !_holeNumber(note))) {
         if (!preview) {
-          _missingKey(note.kind, note.id, note.index);
-          if (note.kind == 'measure') hidden.add(note.id);
+          _missingKey(note);
+          if (note.kind == _NoteKind.measure) hidden.add(note.id);
         }
         continue;
       }
       if (preview) continue;
-      if (compact == null && note.hole != null)
+      if (compact == null && note.hole != null) {
         replaceCross[note.id] = note.index;
+      }
       final caption = _measure(
         [note.index, note.text, if (note.details case final d?) d].join(' · '),
       );
@@ -453,36 +532,37 @@ extension _MechanicalDrawing on _CabinetCallouts {
         }
         drawing._labels.add(
           caption.label(
-            '${note.kind}-legend',
+            note.legendKind,
             note.id,
             slot.centerLeft + Offset(gutter, -caption.size.height / 2),
             outside: external != null,
           ),
         );
       }
-      if (slot == null && note.kind == 'measure') {
+      if (slot == null && note.kind == _NoteKind.measure) {
         hidden.add(note.id);
         drawing._labels.removeRange(start, drawing._labels.length);
-        _missingKey(note.kind, note.id, note.index);
+        _missingKey(note);
         continue;
       }
       drawing._mechanics.labels[note] = drawing._labels.sublist(start);
       final message = switch (note.kind) {
-        'opening' => Msg.mountHoleDetail(note.index),
-        'busbar' => Msg.mountBarDetail(note.index),
-        _ => Msg.mountMeasureDetail(note.index),
+        _NoteKind.opening => Msg.mountHoleDetail(note.index),
+        _NoteKind.busbar => Msg.mountBarDetail(note.index),
+        _NoteKind.measure => Msg.mountMeasureDetail(note.index),
       };
-      drawing._omit(
-        'mounting_${note.kind}_label_omitted',
-        message,
-        mechanicalId: note.id,
-      );
+      drawing._omit(note.warningCode, message, mechanicalId: note.id);
     }
     if (preview) return;
     final fixed = layer.fixed;
     layer.ink = fixed;
     if (hidden.isNotEmpty || replaceCross.isNotEmpty) {
-      final ink = layer.ink = _MechanicalInk()..circles.addAll(fixed.circles);
+      final ink =
+          layer.ink =
+              _MechanicalInk()
+                ..circles.addAll(
+                  fixed.circles.where((c) => !hidden.contains(c.id)),
+                );
       for (final l in fixed.lines) {
         if (hidden.contains(l.id)) continue;
         if (l.kind == 'opening-center' && replaceCross.containsKey(l.id)) {
@@ -500,18 +580,18 @@ extension _MechanicalDrawing on _CabinetCallouts {
       }
     }
     drawing._fixed.add(layer.ink);
-    for (final n in fixed.omissions) {
+    for (final n in fixed.omissions.followedBy(layer.omissions)) {
       yield null;
-      final caption = _measure('${n.index} · ${n.text}');
+      final caption = n.legendLayout ??= _measure('${n.index} · ${n.text}');
       final rect = outside.legendSlot(caption.size);
       if (rect == null) continue;
       outside.reserve(rect);
-      final label = caption.label(
-        '${n.kind}-legend',
-        n.id,
-        rect.topLeft,
-        outside: true,
-      );
+      final old = n.legend;
+      final label =
+          old != null && old.origin == rect.topLeft
+              ? old
+              : caption.label(n.legendKind, n.id, rect.topLeft, outside: true);
+      n.legend = label;
       drawing._labels.add(label);
       layer.detached.add(label);
     }
@@ -615,7 +695,12 @@ extension _MechanicalDrawing on _CabinetCallouts {
     return false;
   }
 
-  GuideLabel? _label(_MechanicalNote note, String suffix) {
+  GuideLabel? _label(
+    _MechanicalNote note, {
+    String suffix = 'label',
+    _FixedMechanics? planning,
+    List<GuideLine> lines = const [],
+  }) {
     final choices = note.options[suffix];
     if (choices != null) return _choose(note, choices);
     final caption =
@@ -636,7 +721,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
     final normal = note.normal;
     if (size.width > clip.width || size.height > clip.height) return null;
     GuideLabel labelAt(Rect box) => caption.label(
-      '${note.kind}-$suffix',
+      '${note.kind.name}-$suffix',
       note.id,
       box.center - textSize.center(Offset.zero),
       vertical: vertical,
@@ -647,7 +732,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
       if (!clip.contains(anchor.center)) return null;
       final distance =
           (normal.dx.abs() * size.width + normal.dy.abs() * size.height) / 2 +
-          (note.kind == 'measure' ? 6 : 4) +
+          (note.kind == _NoteKind.measure ? 6 : 4) +
           drawing.minimumStroke / 2;
       for (final sign in [1, -1]) {
         final box = Rect.fromCenter(
@@ -656,6 +741,20 @@ extension _MechanicalDrawing on _CabinetCallouts {
           height: size.height,
         );
         candidates.add(labelAt(box));
+      }
+      if (planning != null) {
+        for (final option in candidates) {
+          final r = option.bounds;
+          if (!planning.plan.free(r) ||
+              !planning.spans.free(r.inflate(4)) ||
+              lines.any(
+                (l) => _Trace.line(l, planning.stroke).intersects(r.inflate(2)),
+              )) {
+            continue;
+          }
+          return option;
+        }
+        return null;
       }
       return _choose(note, candidates);
     } else {
@@ -686,9 +785,13 @@ extension _MechanicalDrawing on _CabinetCallouts {
       final box = label.ink(drawing._markStroke);
       if (!space.free(box)) continue;
       // A value must remain closer to its own line than to its neighbour.
-      if (note.kind == 'measure' &&
-          !drawing._mechanics.fixed.spans.free(box.inflate(4), owner: note.id))
+      if (note.kind == _NoteKind.measure &&
+          !drawing._mechanics.fixed.spans.free(
+            box.inflate(4),
+            owner: note.id,
+          )) {
         continue;
+      }
       space.reserve(box);
       drawing._labels.add(label);
       return label;

@@ -189,8 +189,9 @@ přípojnice můžete otvory ponechat v poslední poloze, odebrat je s dílem
 nebo se vrátit do úprav.
 
 Vrtací výkres uvádí referenční roh přední strany. Středový křížek patří
-výhradně do skutečného středu otvoru. Leží-li střed mimo výřez, křížek
-chybí a kontrola projektu označí dotčený otvor. U husté skupiny otvorů
+výhradně do skutečného středu otvoru. Pokud se obě ramena nevejdou
+do výřezu nebo je při zvoleném měřítku nelze odlišit od obrysu, výkres
+vynechá celý křížek. Upozornění nese číslo otvoru H. U husté skupiny otvorů
 může být vedle výřezu zvětšený detail s čísly v kružnicích. Zachovává
 vzájemnou polohu a zrcadlení otvorů. Detail je bez měřítka. Ke každému
 číslu najdete rozměry a souřadnice v řádku H v legendě nebo v dialogu
@@ -218,7 +219,9 @@ Kóta měří vodorovnou nebo svislou vzdálenost, případně délku spojnice
 dvou bodů. Při přesunu přístroje zůstávají body kóty na zadaném místě.
 Při souběhu se kótovací čáry odsadí. Jestliže by se hodnota dala přiřadit
 více čarám, vyhledejte číslo kóty v legendě s oběma měřenými body.
-Pokud se nevejde ani číslo, kontrola projektu označí vynechanou kótu.
+Když se nevejde celá čára včetně pomocných tahů, obou koncových
+značek a hodnoty či odkazu, výkres kótu vynechá. Upozornění uvádí
+číslo kóty M a důvod. Zkontrolujte výřez, měřítko a polohu ostatních prvků.
 Při malém výřezu nebo hustém osazení ověřte rozměry v dialogu
 **Mechanika a bilance** a pro tisk zvolte dostatečně velké měřítko.
 
