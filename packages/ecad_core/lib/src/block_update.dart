@@ -104,6 +104,11 @@ Iterable<Null> _refresh(
 ) sync* {
   final old = project.blockRevision(instance.revisionId);
   final next = project.latestBlocks[old.variantId]!;
+  if (request.restoreText.any(
+    (key) =>
+        instance.textStates[key] == null || !next.textByKey.containsKey(key),
+  ))
+    throw invalidBlock;
   final pose = instance.transform;
   Iterable<LinkedPlacement?> projectRevision(
     BlockDefinition d,
@@ -116,6 +121,7 @@ Iterable<Null> _refresh(
     pose: pose,
     previous: instance,
     renderLanguage: language,
+    restoreText: language == null ? request.restoreText : const {},
     values: values,
   );
   yield null;
@@ -146,10 +152,6 @@ Iterable<Null> _refresh(
   }
   if (!after.wiring.matches(after.sheet)) throw _wiring;
   final a = before.sheet, b = after.sheet;
-  final seeded = {
-    for (final entry in old.initialOverrides.entries)
-      instance.ids[entry.key]!: entry.value,
-  };
   final devices = <Device>[];
   yield* _mergeMembers<Device>(
     devices,
@@ -169,13 +171,6 @@ Iterable<Null> _refresh(
     (g) => g.id,
     (g) => g.toJson(),
     DrawingElement.fromJson,
-    localize:
-        seeded.isEmpty
-            ? null
-            : (g, local) =>
-                seeded[local.id] == local.text
-                    ? g.copyWith(text: local.text)
-                    : g,
   );
   final markers = <ContinuationMarker>[];
   yield* _mergeMembers<ContinuationMarker>(
@@ -212,12 +207,7 @@ Iterable<Null> _refresh(
     (c) => c.id,
     (c) => c.toJson(),
     Component.fromJson,
-    localize: (c, local) {
-      final tagged = _keepTag(c, local);
-      return seeded[local.id] == local.description
-          ? tagged.copyWith(description: local.description)
-          : tagged;
-    },
+    localize: _keepTag,
   );
   final wires = <Wire>[];
   yield* _mergeMembers<Wire>(

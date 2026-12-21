@@ -150,7 +150,7 @@ void main() {
         d.revisionId,
         const SymbolTransform(origin: Vec2(500, 200)),
       ),
-    ]);
+    ], confirmBlockText: (effect) => effect.confirm());
     final b = engine.project.pages.single.blocks.single;
     final id = b.ids['coil']!;
     engine.execute([
@@ -172,8 +172,53 @@ void main() {
     );
     final unbound = d.revise(templates: {});
     final literal = source.copyWith(blockDefinitions: [unbound]);
+    final pinned = ProjectEngine(literal)..execute([
+      InsertBlock(
+        's',
+        unbound.revisionId,
+        const SymbolTransform(origin: Vec2(500, 200)),
+      ),
+    ]);
+    final stale = pinned.project.copyWith(blockDefinitions: [unbound, d]);
+    final seeded = d.revise(initialOverrides: {'coil': 'Pump 12 V'});
+    final independent = unbound.revise(
+      name: 'Other',
+      familyId: 'other',
+      variantId: 'independent',
+      source: BlockDefinition.withText(unbound.source, {
+        'coil': BlockTextTemplate([local.description], []),
+      }),
+    );
+    await projectFile.writeAsString(original);
+    await commands.writeAsString(jsonEncode([DefineBlock(independent)]));
+    final result = await run([
+      'apply',
+      projectFile.path,
+      commands.path,
+      output.path,
+      '--expected-revision',
+      '${edited.revision}',
+    ]);
+    expect(result.exitCode, 0, reason: result.stderr.toString());
+    expect(
+      EcadProject.fromJson(
+        jsonDecode(await output.readAsString()),
+      ).blockDefinitions.last.name,
+      'Other',
+    );
+    await output.delete();
     for (final (project, command) in <(EcadProject, EcadCommand)>[
       (edited, UpdateComponent(local.copyWith(description: r'Local ${V}'))),
+      (edited, UpdateComponent(local.copyWith(description: 'Pump 12 V'))),
+      (edited, UpdateBlock([b.id], restoreText: {'coil'})),
+      (stale, UpdateBlock([stale.pages.single.blocks.single.id])),
+      (
+        source.copyWith(blockDefinitions: [seeded]),
+        DefineBlock(
+          seeded.revise(initialOverrides: {}),
+          basedOn: seeded.revisionId,
+        ),
+      ),
       (edited, DefineBlock(published, basedOn: d.revisionId)),
       (literal, DefineBlock(d, basedOn: unbound.revisionId)),
       (source, DefineBlock(d)),

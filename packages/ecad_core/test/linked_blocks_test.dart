@@ -71,7 +71,7 @@ BlockTextConflict _conflict(EcadProject project, SaveBlock operation) {
 ProjectEngine _setup(BlockDefinition d) {
   final e = ProjectEngine(base);
   e.edit([DefineBlock(d)], expectedRevision: 0);
-  e.execute([
+  e.edit([
     InsertBlock(
       's',
       d.revisionId,
@@ -83,7 +83,7 @@ ProjectEngine _setup(BlockDefinition d) {
       values: {'V': '12'},
     ),
   ], expectedRevision: 1);
-  e.execute([
+  e.edit([
     InsertBlock(
       't',
       d.revisionId,
@@ -172,7 +172,7 @@ void main() {
         expect(utf8.encode(jsonEncode(limited)).length, lessThanOrEqualTo(380));
       }
       expect(e.project, same(before));
-      e.execute([
+      e.edit([
         SaveBlock(
           's',
           a.id,
@@ -243,7 +243,8 @@ void main() {
         () => expandBlock(e.project.copyWith(revision: 100), reviewed),
         fails('stale_block'),
       );
-      e.execute([reviewed]);
+      expect(() => e.execute([reviewed]), fails('block_editor_required'));
+      e.edit([reviewed]);
       final revision = e.project.latestBlocks[d.variantId]!;
       expect(revision.templates.containsKey('c1'), isFalse);
       expect(
@@ -332,7 +333,7 @@ void main() {
     expect(e.project.componentById(b.ids['c1']!)!.description, 'Pump 48 V');
     e.undoSteps(2);
     expect(e.project.sameContent(before), isTrue);
-    e.execute([
+    e.edit([
       SaveBlock(
         's',
         a.id,
@@ -458,7 +459,11 @@ void main() {
       e.edit([DefineBlock(changed, basedOn: d.revisionId)]);
       final before = e.project;
       expect(() => e.execute([SaveBlock('s', a.id)]), fails('stale_block'));
-      e.execute([UpdateBlock(ids)], expectedRevision: before.revision);
+      expect(
+        () => e.execute([UpdateBlock(ids)]),
+        fails('block_editor_required'),
+      );
+      e.edit([UpdateBlock(ids)], expectedRevision: before.revision);
       final refreshed = e.project;
       final c = refreshed.componentById(local.id)!;
       expect(
@@ -473,14 +478,14 @@ void main() {
       for (final page in refreshed.pages) {
         expect(page.blocks.single.revisionId, changed.revisionId);
       }
-      e.undo();
+      e.undo(confirmBlockText: (effect) => effect.confirm());
       expect(before.sameContent(e.project), isTrue);
-      e.redo();
+      e.redo(confirmBlockText: (effect) => effect.confirm());
       expect(refreshed.sameContent(e.project), isTrue);
     },
   );
   test(
-    'save back reuses keys, keeps placeholders and refuses a three-way conflict',
+    'save back reuses keys and a change of binding keeps other local overrides',
     () {
       final d = _definition(), e = _setup(d);
       final a = e.project.pages.first.blocks.single,
@@ -495,7 +500,7 @@ void main() {
         () => e.execute([SaveBlock('s', a.id)]),
         fails('block_text_conflict'),
       );
-      e.execute([
+      e.edit([
         SaveBlock(
           's',
           a.id,
@@ -509,10 +514,14 @@ void main() {
         () => e.execute([
           UpdateBlock([b.id]),
         ]),
-        fails('block_conflict'),
+        fails('block_editor_required'),
       );
       expect(e.project, same(before));
-      e.execute([DetachBlock('t', b.id)]);
+      e.edit([
+        UpdateBlock([b.id]),
+      ]);
+      expect(member(b).description, 'Other');
+      e.edit([DetachBlock('t', b.id)]);
       expect(member(b).description, 'Other');
       expect(e.project.pages.last.blocks, isEmpty);
     },
@@ -558,13 +567,13 @@ void main() {
         () => e.execute([DeleteBlock(d.variantId)]),
         fails('block_in_use'),
       );
-      e.execute([DeleteBlock(d.variantId, detach: true)]);
+      e.edit([DeleteBlock(d.variantId, detach: true)]);
       expect(e.project.blockDefinitions, isEmpty);
       expect(e.project.pages.expand((p) => p.blocks), isEmpty);
       expect(e.project.pages.last.wires.single.to, b.interface(d)['P2']);
       expect(e.project.pages.last.wires.single.id, 'external');
       expect(e.project.components, before.components);
-      e.undo();
+      e.undo(confirmBlockText: (effect) => effect.confirm());
       expect(e.project.sameContent(before), isTrue);
     },
   );
@@ -643,7 +652,7 @@ void main() {
       final before = e.project;
       const pose = SymbolTransform(origin: Vec2(440, 240));
       expect(
-        () => e.execute([InsertBlock('t', d.revisionId, pose)]),
+        () => e.edit([InsertBlock('t', d.revisionId, pose)]),
         fails('block_parameter'),
       );
       final prepared = prepareLinkedBlock(
@@ -658,7 +667,7 @@ void main() {
         buildBom(prepared.preview).articles.map((r) => r.article?.name),
         contains('Imported coil'),
       );
-      e.execute(prepared.commands(), expectedRevision: before.revision);
+      e.edit(prepared.commands(), expectedRevision: before.revision);
       final b = e.project.pages.last.blocks.single;
       Component current() => e.project.componentById(b.ids['c1']!)!;
       expect(current().articleId, isNot('part'));
@@ -743,7 +752,7 @@ void main() {
       );
       expect(prepared.preview.components.single.articleId, isNull);
       expect(prepared.dependencies.whereType<AddArticles>(), isEmpty);
-      e.execute(prepared.commands(), expectedRevision: 0);
+      e.edit(prepared.commands(), expectedRevision: 0);
       final b = e.project.pages.last.blocks.single;
       expect(b.values['PART'], '');
       final reset = UpdateBlock([b.id], defaults: {'PART'});
@@ -856,7 +865,7 @@ void main() {
     () {
       final d = _definition();
       final engine = _setup(d);
-      engine.execute([
+      engine.edit([
         InsertBlock(
           't',
           d.revisionId,
@@ -937,6 +946,17 @@ void main() {
         {'op': 'save_block', 'instanceId': b.id},
         {'op': 'detach_block', 'instanceId': b.id},
       ]) {
+        if (action['op'] == 'insert_block' || action['op'] == 'detach_block') {
+          expect(
+            () => read.call('preview_actions', {
+              'baseRevision': before.revision,
+              'sheetId': 't',
+              'actions': [action],
+            }),
+            fails('block_editor_required'),
+          );
+          continue;
+        }
         final result = read.call('preview_actions', {
           'baseRevision': before.revision,
           'sheetId': 't',
@@ -944,11 +964,9 @@ void main() {
         });
         expect(result['valid'], isTrue);
         expect(result['affected'], isNotEmpty);
-        if (action['op'] == 'insert_block')
-          expect(result['bomChanges'], isNotEmpty);
         expect(e.project, same(before));
       }
-      e.execute([DeleteBlock(second.variantId)]);
+      e.edit([DeleteBlock(second.variantId)]);
       expect(e.project.latestBlocks.values.single, d);
       expect(e.project.pages.last.blocks.single, b);
     },
@@ -1047,6 +1065,7 @@ void main() {
         id: b.id,
         revisionId: b.revisionId,
         transform: b.transform,
+        textStates: b.textStates,
         ids: {...b.ids, 'c1': b.ids['d1']!, 'd1': b.ids['c1']!},
         values: b.values,
       );
@@ -1218,7 +1237,7 @@ void main() {
       expect(e.project, same(before));
       final second = _conflict(before, partial);
       expect(second.id, a.ids['c1']);
-      e.execute([
+      e.edit([
         partial.confirm(second.keep(['Main cooling Drive ', ' V'])),
       ]);
       final updated = e.project.latestBlocks[d.variantId]!;
@@ -1230,7 +1249,7 @@ void main() {
         updated.source.data.components.first.description,
         r'Main cooling Drive ${V} V',
       );
-      e.execute([
+      e.edit([
         UpdateBlock([b.id]),
       ]);
       expect(
@@ -1262,7 +1281,7 @@ void main() {
       final e =
           ProjectEngine(base.copyWith(documentLanguage: 'en'))
             ..edit([DefineBlock(d)])
-            ..execute([
+            ..edit([
               InsertBlock(
                 't',
                 d.revisionId,
@@ -1282,7 +1301,7 @@ void main() {
       final reloaded = ProjectEngine(
         EcadProject.fromJson(jsonDecode(jsonEncode(e.project))),
       );
-      reloaded.execute([
+      reloaded.edit([
         UpdateBlock([b.id]),
       ]);
       expect(
@@ -1290,7 +1309,7 @@ void main() {
         'Main 12,5 V',
       );
       expect(reloaded.project.pages.last.blocks.single.language, 'cs');
-      reloaded.undo();
+      reloaded.undo(confirmBlockText: (effect) => effect.confirm());
       expect(reloaded.project.pages.last.blocks.single.language, 'en');
     },
   );
@@ -1323,7 +1342,7 @@ void main() {
       final e =
           ProjectEngine(src)
             ..edit([DefineBlock(d)])
-            ..execute([
+            ..edit([
               InsertBlock(
                 't',
                 d.revisionId,

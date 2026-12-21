@@ -58,7 +58,7 @@ EcadProject _placed({bool label = false}) {
         )
         : library,
   );
-  engine.execute([
+  engine.edit([
     InsertBlock(
       's',
       engine.project.blockDefinitions.single.revisionId,
@@ -67,6 +67,24 @@ EcadProject _placed({bool label = false}) {
     ),
   ], expectedRevision: 0);
   return engine.project;
+}
+
+EcadProject _editText(
+  EcadProject project,
+  String? description, [
+  String? label,
+]) {
+  final page = project.pages.single;
+  final commands = [
+    if (description != null)
+      UpdateComponent(
+        project.components.single.copyWith(description: description),
+      ),
+    if (label != null)
+      UpdateGraphic(page.id, page.graphics.single.copyWith(text: label)),
+  ];
+  if (commands.isEmpty) return project;
+  return (ProjectEngine(project)..edit(commands)).project;
 }
 
 SchematicFragment _fragment(EcadProject project, Sheet page) =>
@@ -245,12 +263,10 @@ void main() {
   ) async {
     final base = manyBlockSheets(45);
     final local = base.components.first;
-    final source = base.copyWith(
-      components: [
-        local.copyWith(description: 'Local edit'),
-        ...base.components.skip(1),
-      ],
-    );
+    final source =
+        (ProjectEngine(base)..edit([
+          UpdateComponent(local.copyWith(description: 'Local edit')),
+        ])).project;
     final app = await _openLibrary(tester, source);
     await tester.tap(find.byTooltip(l10n.blockRefreshAll));
     app.renameProject('Changed');
@@ -362,7 +378,7 @@ void main() {
         DefineBlock(b, basedOn: a.revisionId),
         AddSheet(Sheet(id: 't', number: '2', name: 'Other')),
       ]);
-      engine.execute([
+      engine.edit([
         InsertBlock(
           't',
           b.revisionId,
@@ -405,7 +421,7 @@ void main() {
           }
         }
         app.undo();
-        clip.undo();
+        clip.undo(confirmBlockText: (effect) => effect.confirm());
         for (final result in [app.project, clip.project]) {
           expect(result.blockDefinitions, hasLength(firstCount));
           expect(result.latestBlocks[a.variantId]!.revisionId, active);
@@ -553,7 +569,7 @@ void main() {
         final other =
             ProjectEngine(destination)
               ..edit([DefineBlock(adopted, basedOn: local.revisionId)])
-              ..execute([
+              ..edit([
                 InsertBlock(
                   's',
                   adopted.revisionId,
@@ -589,6 +605,35 @@ void main() {
             d.revisionId,
           );
         }
+        other.edit([
+          UpdateBlock([from.pages.single.blocks.single.id]),
+        ]);
+        final refreshed = EcadProject.fromJson(
+          jsonDecode(jsonEncode(other.project)),
+        );
+        for (var pass = 0; pass < 2; pass++) {
+          expect(app.copySheetFrom(refreshed, 's'), isTrue, reason: app.status);
+          final added = _fragment(refreshed, refreshed.pages.single).prepare(
+            project: receiver.project,
+            target: receiver.project.pages.single,
+            sessionId: 'new',
+            instanceId: 'app',
+            generation: 0,
+          );
+          receiver.edit(added.commandsAt(Vec2(500 + 200.0 * pass, 500)));
+          for (final (project, instance) in [
+            (app.project, app.sheet.blocks.single),
+            (receiver.project, receiver.project.pages.single.blocks.last),
+          ]) {
+            expect(project.latestBlocks.values.single, same(d));
+            expect(project.blockDefinitions, hasLength(2));
+            expect(
+              project.blockRevision(instance.revisionId).revisionKey,
+              newer.revisionKey,
+            );
+          }
+        }
+
         final ambiguous = home.copyWith(
           blockDefinitions: [
             d,
@@ -608,6 +653,60 @@ void main() {
       }
     }
   });
+
+  test(
+    'an exact source revision wins even when both variants have a local match',
+    () {
+      final original = _placed();
+      final a = original.blockDefinitions.single;
+      final b = a.revise(
+        name: 'Independent',
+        familyId: 'b',
+        variantId: 'other',
+      );
+      final home = original.copyWith(blockDefinitions: [a, b]);
+      final renamed = b.revise(name: a.name);
+      final target = emptyBlockProject().copyWith(
+        blockDefinitions: [b, renamed],
+      );
+      final adopted = BlockTransferIndex(target).resolve(a, adopt: renamed);
+      final foreign =
+          ProjectEngine(target)
+            ..edit([DefineBlock(adopted, basedOn: renamed.revisionId)])
+            ..edit([
+              InsertBlock(
+                's',
+                adopted.revisionId,
+                const SymbolTransform(origin: Vec2(200, 200)),
+              ),
+            ]);
+      final from = foreign.project;
+      final app = EditorController(
+        initialProject: home,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      final receiver = ProjectEngine(home);
+      for (var pass = 0; pass < 2; pass++) {
+        expect(app.copySheetFrom(from, 's'), isTrue, reason: app.status);
+        final paste = _fragment(from, from.pages.single).prepare(
+          project: receiver.project,
+          target: receiver.project.pages.single,
+          sessionId: 'new',
+          instanceId: 'app',
+          generation: 0,
+        );
+        receiver.edit(paste.commandsAt(Vec2(500 + 200.0 * pass, 300)));
+        for (final (project, instance) in [
+          (app.project, app.sheet.blocks.single),
+          (receiver.project, receiver.project.pages.single.blocks.last),
+        ]) {
+          expect(project.blockDefinitions, home.blockDefinitions);
+          expect(instance.revisionId, a.revisionId);
+        }
+      }
+    },
+  );
 
   test(
     'adoption retains the full source identity and compares JSON structurally',
@@ -705,7 +804,7 @@ void main() {
         DefineBlock(other),
         AddSheet(Sheet(id: 't', number: '2', name: 'Other')),
       ]);
-      engine.execute([
+      engine.edit([
         InsertBlock(
           't',
           other.revisionId,
@@ -782,7 +881,7 @@ void main() {
     final reserve = d.revise(name: 'Reserve', familyId: 'f2', variantId: 'v2');
     final target = ProjectEngine(
       emptyBlockProject().copyWith(blockDefinitions: [d, reserve]),
-    )..execute([
+    )..edit([
       InsertBlock(
         's',
         reserve.revisionId,
@@ -816,7 +915,7 @@ void main() {
       final old = source.project.blockDefinitions.single;
       final active = old.revise(name: 'New');
       source.edit([DefineBlock(active, basedOn: old.revisionId)]);
-      source.execute([
+      source.edit([
         InsertBlock(
           's',
           active.revisionId,
@@ -875,7 +974,7 @@ void main() {
       await app.copySelectionToClipboard(cut: true);
       expect(app.sheet.blocks, isEmpty, reason: app.status);
       expect(
-        app.executeEdit([
+        app.confirmBlockEdit([
           DeleteBlock(source.blockDefinitions.single.variantId),
         ], () => l10n.libraryRemove),
         isTrue,
@@ -918,7 +1017,7 @@ void main() {
       final e = ProjectEngine(
         emptyBlockProject().copyWith(blockDefinitions: [d]),
       );
-      e.execute([
+      e.edit([
         InsertBlock(
           's',
           d.revisionId,
@@ -1034,7 +1133,7 @@ void main() {
         revision.source.sheet.graphics.single.text,
         r'Main cooling Voltage ${V} V DC',
       );
-      final updated = ProjectEngine(app.project)..execute([
+      final updated = ProjectEngine(app.project)..edit([
         UpdateBlock([app.sheet.blocks.single.id], values: {'V': '48'}),
       ]);
       expect(
@@ -1067,16 +1166,7 @@ void main() {
           final sheet = base.pages.single;
           final member = base.components.single,
               graphic = sheet.graphics.single;
-          final source = base.copyWith(
-            components: [
-              member.copyWith(description: description ?? member.description),
-            ],
-            pages: [
-              sheet.copyWith(
-                graphics: [graphic.copyWith(text: label ?? graphic.text)],
-              ),
-            ],
-          );
+          final source = _editText(base, description, label);
           final captured = BlockDefinition.capture(
             source,
             source.pages.single,
@@ -1131,16 +1221,7 @@ void main() {
       final source = _placed(label: true);
       final sheet = source.pages.single;
       const label = r'Local drawing ${V}', description = r'Local ${V}';
-      final initial = source.copyWith(
-        pages: [
-          sheet.copyWith(
-            graphics: [sheet.graphics.single.copyWith(text: label)],
-          ),
-        ],
-        components: [
-          source.components.single.copyWith(description: description),
-        ],
-      );
+      final initial = _editText(source, description, label);
       final app = await _openEditor(tester, initial);
       app.selectAll();
       await _tap(tester, find.widgetWithText(Tab, 'Značky'));
@@ -1168,11 +1249,7 @@ void main() {
     (tester) async {
       const prefix = 'Main cooling Pump ';
       final source = _placed();
-      final initial = source.copyWith(
-        components: [
-          source.components.single.copyWith(description: '${prefix}12 V'),
-        ],
-      );
+      final initial = _editText(source, '${prefix}12 V');
       final app = await _openLibrary(tester, initial);
       await _tap(tester, find.byTooltip(l10n.blockSaveBack));
       final left = find.byKey(
@@ -1205,9 +1282,7 @@ void main() {
     (tester) async {
       const edited = 'Pump 12e-3 V';
       final source = _placed();
-      final initial = source.copyWith(
-        components: [source.components.single.copyWith(description: edited)],
-      );
+      final initial = _editText(source, edited);
       final app = await _openLibrary(tester, initial);
       await _tap(tester, find.byTooltip(l10n.blockSaveBack));
       expect(find.text(edited), findsOneWidget);
@@ -1241,13 +1316,7 @@ void main() {
     'a provider cannot choose fixed text or send operations outside its schema',
     (tester) async {
       final source = _placed();
-      final initial = source.copyWith(
-        components: [
-          source.components.single.copyWith(
-            description: 'Pump 36 V, previously 12 V.',
-          ),
-        ],
-      );
+      final initial = _editText(source, 'Pump 36 V, previously 12 V.');
       final action = {
         'op': 'save_block',
         'instanceId': initial.pages.single.blocks.single.id,
@@ -1330,11 +1399,7 @@ void main() {
     'applying an unrelated proposal cannot decide a pending text conflict',
     () async {
       final source = _placed();
-      final initial = source.copyWith(
-        components: [
-          source.components.single.copyWith(description: 'Pump 12e-3 V'),
-        ],
-      );
+      final initial = _editText(source, 'Pump 12e-3 V');
       final app = EditorController(
         initialProject: initial,
         autosaveEnabled: false,
@@ -1373,16 +1438,7 @@ void main() {
     (tester) async {
       final source = _placed(label: true);
       final page = source.pages.single;
-      final initial = source.copyWith(
-        pages: [
-          page.copyWith(
-            graphics: [page.graphics.single.copyWith(text: 'Voltage 12e-3 V')],
-          ),
-        ],
-        components: [
-          source.components.single.copyWith(description: 'Local note 12 V'),
-        ],
-      );
+      final initial = _editText(source, 'Local note 12 V', 'Voltage 12e-3 V');
       final app = await _openEditor(tester, initial);
       final action = {'op': 'save_block', 'instanceId': page.blocks.single.id};
       final prompt = jsonEncode({
@@ -1428,9 +1484,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       const edited = 'Pump 36 V, previously 12 V.';
       final source = _placed();
-      final initial = source.copyWith(
-        components: [source.components.single.copyWith(description: edited)],
-      );
+      final initial = _editText(source, edited);
       final app = EditorController(
         initialProject: initial,
         autosaveEnabled: false,
@@ -1504,8 +1558,10 @@ void main() {
       watch
         ..reset()
         ..start();
+      expect(review.effects, hasLength(300));
       engine.execute(
         review.commands,
+        confirmBlockText: (effect) => effect.confirm(),
         expectedRevision: source.revision,
         validateCandidate:
             (candidate) =>
@@ -1520,7 +1576,10 @@ void main() {
         hasLength(300),
       );
       expect(engine.project.revision, source.revision + 1);
-      expect(engine.undo(), isTrue);
+      expect(
+        engine.undo(confirmBlockText: (effect) => effect.confirm()),
+        isTrue,
+      );
       expect(engine.project.sameContent(source), isTrue);
       expect(engine.canUndo, isFalse);
       expect(
@@ -1647,7 +1706,7 @@ void main() {
         variant: 'A',
       );
       final engine = ProjectEngine(base.copyWith(blockDefinitions: [d]));
-      engine.execute([
+      engine.edit([
         InsertBlock(
           's',
           d.revisionId,
@@ -1719,7 +1778,7 @@ void main() {
         ),
       );
       final engine = ProjectEngine(library.copyWith(blockDefinitions: [mixed]));
-      engine.execute([
+      engine.edit([
         InsertBlock(
           's',
           mixed.revisionId,
@@ -1796,7 +1855,7 @@ void main() {
           engine.project.pages.single,
           const Vec2(500, 400),
         );
-        engine.undo();
+        engine.undo(confirmBlockText: (effect) => effect.confirm());
         expect(engine.project.pages.single.blocks.length, local ? 1 : 0);
       }
       final app = EditorController(
@@ -1896,7 +1955,7 @@ void main() {
         ],
       );
       final source = library.copyWith(blockDefinitions: [d]);
-      final e = ProjectEngine(source)..execute([
+      final e = ProjectEngine(source)..edit([
         InsertBlock(
           's',
           d.revisionId,

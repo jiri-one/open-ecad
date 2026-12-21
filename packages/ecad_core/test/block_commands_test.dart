@@ -44,7 +44,7 @@ EcadProject _placed() {
   for (final x in [200.0, 500.0]) {
     e.execute([
       InsertBlock(page.id, d.revisionId, SymbolTransform(origin: Vec2(x, 200))),
-    ]);
+    ], confirmBlockText: (effect) => effect.confirm());
   }
   return e.project;
 }

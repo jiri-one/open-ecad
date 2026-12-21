@@ -80,6 +80,7 @@ Iterable<LinkedPlacement?> _placementSteps(
   SymbolTransform? pose,
   BlockInstance? previous,
   String? renderLanguage,
+  Set<String> restoreText = const {},
 }) sync* {
   if (sheet.locked)
     throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
@@ -95,9 +96,32 @@ Iterable<LinkedPlacement?> _placementSteps(
   }
   final mappedArticles = <String, String>{};
   final language = renderLanguage ?? project.documentLanguage;
+  final states = <String, String?>{};
+  final languages = <String, String>{};
+  for (final key in definition.textByKey.keys) {
+    states[key] =
+        previous == null
+            ? definition.initialOverrides[key]
+            : restoreText.contains(key)
+            ? null
+            : previous.textStates[key];
+    if (previous == null && definition.useInitialRendering(key, resolved)) {
+      languages[key] = definition.initialRenderings[key]!.language;
+    } else if (renderLanguage != null &&
+        previous?.renderLanguages[key] != null) {
+      languages[key] = previous!.languageFor(key);
+    }
+    if (++work % 64 == 0) yield null;
+  }
   late final SchematicSelection rendered;
   yield* _collect(
-    definition.renderSteps(resolved, language, initial: previous == null),
+    definition.renderSteps(
+      resolved,
+      language,
+      initial: previous == null,
+      textStates: states,
+      renderLanguages: languages,
+    ),
     (value) => rendered = value,
   );
   final bound = {
@@ -205,6 +229,8 @@ Iterable<LinkedPlacement?> _placementSteps(
     ids: mapped,
     values: resolved,
     language: language,
+    textStates: states,
+    renderLanguages: languages,
     transform: transform,
   );
   final original = copy.preview.pages.single;
@@ -281,6 +307,17 @@ List<EcadCommand> expandBlock(EcadProject project, BlockOperation command) {
         transform: instance.transform,
         language: instance.language,
         values: instance.values,
+        textStates: {
+          for (final key in definition.textByKey.keys)
+            key:
+                definition.templates.containsKey(key)
+                    ? instance.textStates[key]
+                    : null,
+        },
+        renderLanguages: {
+          for (final e in instance.renderLanguages.entries)
+            if (definition.templates.containsKey(e.key)) e.key: e.value,
+        },
         ids: {for (final id in definition.members) definition.key(id): id},
       );
       return [
@@ -397,7 +434,7 @@ BlockDefinition saveBlockRevision(
     choices.remove(id);
     final rendered = template.render(
       instance.values,
-      instance.language,
+      instance.languageFor(key),
       old.numberKeys,
     );
     final result = template.review(
@@ -405,6 +442,7 @@ BlockDefinition saveBlockRevision(
       page.id,
       instance,
       id,
+      key,
       rendered,
       edited,
       decisions[id],

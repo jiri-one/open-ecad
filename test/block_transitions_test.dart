@@ -1,0 +1,640 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/services/assistant_service.dart';
+import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/schematic_clipboard.dart';
+
+import 'linked_block_fixture.dart';
+
+final _editorOnly = throwsA(
+  isA<EcadException>().having((e) => e.code, 'code', 'block_editor_required'),
+);
+
+typedef _Field = (String, String);
+typedef _State = ({String? local, String? parameter});
+
+Map<_Field, _State> _states(EcadProject project) {
+  final fields = <_Field, _State>{};
+  void add(BlockDefinition d, BlockInstance? b) {
+    for (final k in d.textByKey.keys) {
+      if (b != null) expect(b.textStates.containsKey(k), isTrue);
+      fields[(b?.id ?? d.variantId, k)] = (
+        local: b == null ? d.initialOverrides[k] : b.textStates[k],
+        parameter: switch (d.templates[k]) {
+          null => null,
+          final t => jsonEncode([
+            d.familyId,
+            d.variantId,
+            t.toJson(),
+            for (final p in t.parameters) d.parameterTypes[p]!.name,
+          ]),
+        },
+      );
+    }
+  }
+
+  for (final d in project.latestBlocks.values) {
+    add(d, null);
+  }
+  for (final s in project.pages) {
+    for (final b in s.blocks) {
+      add(project.blockRevision(b.revisionId), b);
+    }
+  }
+  return fields;
+}
+
+List<BlockTextEffect> _transaction(
+  ProjectEngine engine,
+  void Function(BlockTextConfirmation?) action,
+) {
+  final before = engine.project;
+  final undo = engine.undoHistory.length, redo = engine.redoHistory.length;
+  final effects = <BlockTextEffect>[];
+  try {
+    action(null);
+  } on EcadException catch (error) {
+    expect(error.code, 'block_editor_required');
+    expect(engine.project, same(before));
+    expect(engine.undoHistory, hasLength(undo));
+    expect(engine.redoHistory, hasLength(redo));
+    action((effect) {
+      expect(effect.project, same(before));
+      expect(effect.revision, before.revision);
+      effects.add(effect);
+      return effect.confirm();
+    });
+    expect(effects, isNotEmpty);
+  }
+  final a = _states(before), b = _states(engine.project);
+  final variant = {
+    for (final p in [before, engine.project])
+      for (final d in p.blockDefinitions) d.revisionId: d.variantId,
+  };
+  for (final id in {...a.keys, ...b.keys}) {
+    final old = a[id], next = b[id];
+    final kinds = effects
+        .where((e) => (e.instanceId ?? variant[e.revisionId], e.key) == id)
+        .map((e) => e.kind);
+    if (old?.local != next?.local) {
+      expect(
+        kinds,
+        contains(
+          next?.local == null
+              ? BlockTextEffectKind.restore
+              : BlockTextEffectKind.local,
+        ),
+        reason: '$id',
+      );
+    }
+    if (old?.parameter != next?.parameter) {
+      expect(kinds, contains(BlockTextEffectKind.binding), reason: '$id');
+    }
+  }
+  final reopened = EcadProject.fromJson(jsonDecode(jsonEncode(engine.project)));
+  expect(reopened.sameContent(engine.project), isTrue);
+  requireValidProject(reopened);
+  return effects;
+}
+
+List<BlockTextEffect> _apply(ProjectEngine e, List<EcadCommand> commands) {
+  final revision = e.project.revision;
+  return _transaction(
+    e,
+    (confirm) => e.execute(
+      commands,
+      expectedRevision: revision,
+      confirmBlockText: confirm,
+    ),
+  );
+}
+
+List<EcadCommand> _batch(List<EcadCommand> commands) => [
+  for (final c in commands) EcadCommand.fromJson(jsonDecode(jsonEncode(c))),
+];
+
+BlockDefinition _capture(EcadProject source) {
+  final page = source.pages.single;
+  final captured = BlockDefinition.capture(
+    source,
+    page,
+    {page.devices.single.id, page.graphics.single.id},
+    name: 'Captured',
+    variant: 'B',
+  );
+  return BlockDefinition.decode(captured.encode());
+}
+
+Future<void> _print(EcadProject source) async {
+  final captured = _capture(source);
+  final target = ProjectEngine(
+    emptyBlockProject().copyWith(
+      blockDefinitions: [captured],
+      description: source.description,
+      documentLanguage: source.documentLanguage,
+    ),
+  );
+  _apply(target, [
+    InsertBlock(
+      's',
+      captured.revisionId,
+      SymbolTransform(origin: captured.source.anchor),
+    ),
+  ]);
+  final exporter = ProjectExportService();
+  String svg(EcadProject project) => exporter
+      .svg(project)
+      .replaceAll(
+        'data-device="${project.pages.single.devices.single.id}"',
+        'data-device="member"',
+      );
+  expect(svg(target.project) == svg(source), isTrue, reason: 'Full SVG');
+  Future<List<String>> streams(EcadProject project) async {
+    final raw = latin1.decode(await exporter.pdf(project));
+    // Destination IDs can shift cross-reference offsets without changing print.
+    final xref = RegExp(r'/Type\s*/XRef\b').firstMatch(raw);
+    final content = raw.substring(0, xref?.start);
+    final result =
+        RegExp(
+          r'stream\r?\n([\s\S]*?)\r?\nendstream',
+        ).allMatches(content).map((m) => m[1]!).toList();
+    expect(result, isNotEmpty);
+    return result;
+  }
+
+  // The web test runner serves no application font bundle.
+  if (!kIsWeb) {
+    final before = await streams(source), after = await streams(target.project);
+    expect(after.length, before.length);
+    for (final (i, data) in before.indexed) {
+      expect(after[i] == data, isTrue, reason: 'PDF stream $i');
+    }
+  }
+  final original = source.pages.single.blocks.single;
+  final copy = target.project.pages.single.blocks.single;
+  for (final key in original.textStates.keys) {
+    expect(copy.textStates[original.ids[key]], original.textStates[key]);
+  }
+  if (captured.parameters.isNotEmpty) {
+    _apply(target, [
+      UpdateBlock([copy.id], values: {'V': '2.5'}),
+    ]);
+    final fields = BlockDefinition.textFields(target.project);
+    for (final e in original.textStates.entries) {
+      final key = original.ids[e.key]!;
+      final expected =
+          e.value ??
+          captured.templates[key]?.render(
+            {'V': '2.5'},
+            source.documentLanguage,
+            {'V'},
+          ) ??
+          captured.textByKey[key];
+      expect(fields[copy.ids[key]], expected);
+    }
+  }
+}
+
+void _roundTrip(EcadProject home) {
+  SchematicFragment fragment(EcadProject project) {
+    final s = project.pages.single;
+    return SchematicFragment.decode(
+      SchematicFragment.capture(
+        project: project,
+        sheet: s,
+        selectedIds: {s.devices.single.id, s.graphics.single.id},
+        sessionId: 'session',
+        instanceId: 'app',
+        generation: 0,
+      ).encode(),
+    );
+  }
+
+  void paste(ProjectEngine receiver, SchematicFragment clip, double x) {
+    final target = receiver.project;
+    final copy = clip.prepare(
+      project: target,
+      target: target.pages.single,
+      sessionId: 'other',
+      instanceId: 'app',
+      generation: 0,
+    );
+    _apply(receiver, copy.commandsAt(Vec2(x, 300)));
+  }
+
+  final away = ProjectEngine(emptyBlockProject().copyWith(id: 'away'));
+  paste(away, fragment(home), 200);
+  final back = fragment(away.project);
+  final receiver = ProjectEngine(home);
+  for (final x in [500.0, 800.0]) {
+    paste(receiver, back, x);
+    expect(receiver.project.blockDefinitions, home.blockDefinitions);
+    final original = home.pages.single.blocks.single;
+    final clone = receiver.project.pages.single.blocks.last;
+    expect(clone.revisionId, original.revisionId);
+    expect(clone.textStates, original.textStates);
+    expect(clone.renderLanguages, original.renderLanguages);
+    expect(
+      clone.ids.values.toSet().intersection(original.ids.values.toSet()),
+      isEmpty,
+    );
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb) setUpAll(ExportFonts.load);
+
+  test(
+    'an equal rendering never changes local state or grants a restoration',
+    () async {
+      final engine = placedTextBlock();
+      final source = engine.project;
+      final page = source.pages.single, member = source.components.single;
+      final b = page.blocks.single;
+      _apply(engine, [
+        UpdateComponent(member.copyWith(description: 'Pump 48 V')),
+        UpdateGraphic('s', page.graphics.single.copyWith(text: 'Voltage [48]')),
+      ]);
+      for (final v in ['48', '63', '48']) {
+        final result = _apply(engine, [
+          UpdateBlock([b.id], values: {'V': v}),
+        ]);
+        expect(result, isEmpty);
+        expect(engine.project.components.single.description, 'Pump 48 V');
+        expect(
+          engine.project.pages.single.graphics.single.text,
+          'Voltage [48]',
+        );
+      }
+      final local = engine.project;
+      final revision = local.revision;
+      final restore = UpdateBlock([b.id], restoreText: {'coil', 'label'});
+      final review = await prepareBlockUpdate(
+        local,
+        restore,
+        (a, b) => b.revision,
+      );
+      expect(review.changes, revision + 1);
+      expect(
+        review.effects.map((e) => e.key),
+        unorderedEquals(['coil', 'label']),
+      );
+      for (final effect in review.effects) {
+        expect(effect.kind, BlockTextEffectKind.restore);
+        expect(effect.instanceId, b.id);
+        expect(effect.project, same(local));
+      }
+      expect(() => engine.execute(review.commands), _editorOnly);
+      expect(
+        () => engine.execute(
+          review.commands,
+          confirmBlockText: (_) => review.effects.first.confirm(),
+        ),
+        throwsA(same(staleBlock)),
+      );
+      expect(engine.project, same(local));
+      _apply(engine, review.commands);
+      expect(local.sameContent(engine.project), isFalse);
+      expect(engine.project.pages.single.blocks.single.textStates, {
+        'coil': null,
+        'label': null,
+      });
+      _transaction(engine, (confirm) => engine.undo(confirmBlockText: confirm));
+      expect(engine.project.sameContent(local), isTrue);
+      _transaction(engine, (confirm) => engine.redo(confirmBlockText: confirm));
+      _apply(engine, [
+        UpdateBlock([b.id], values: {'V': '63'}),
+      ]);
+      expect(engine.project.components.single.description, 'Pump 63 V');
+      expect(engine.project.pages.single.graphics.single.text, 'Voltage [63]');
+      final captured = _capture(local);
+      final next = captured.revise(initialOverrides: {});
+      final library = ProjectEngine(
+        emptyBlockProject().copyWith(blockDefinitions: [captured]),
+      );
+      final effects = _apply(
+        library,
+        _batch([DefineBlock(next, basedOn: captured.revisionId)]),
+      );
+      expect(
+        effects.where((e) => e.kind == BlockTextEffectKind.restore),
+        hasLength(2),
+      );
+    },
+  );
+
+  test(
+    'a change of document language preserves the original print and override intent',
+    () async {
+      for (final language in ['cs', 'en']) {
+        final engine = placedTextBlock(value: '1.25', language: language);
+        final next = language == 'cs' ? 'en' : 'cs';
+        final label = engine.project.pages.single.graphics.single;
+        _apply(engine, [SetDocumentLanguage(next)]);
+        _apply(engine, [
+          UpdateGraphic(
+            's',
+            label.copyWith(
+              text: 'Voltage [${Languages.decimal('1.25', next)}]',
+            ),
+          ),
+        ]);
+        final d = _capture(engine.project);
+        final component = engine.project.components.single;
+        expect(d.initialOverrides.keys, [label.id]);
+        expect(d.initialRenderings[component.id]!.language, language);
+        expect(d.initialRenderings[component.id]!.text, component.description);
+        await _print(engine.project);
+      }
+    },
+  );
+
+  test(
+    'revision switches are reviewed per instance even for unchanged print',
+    () async {
+      for (final bound in [false, true]) {
+        final base = textBlockProject();
+        final template = base.blockDefinitions.single;
+        const values = {'V': '12'};
+        final literal = template.render(values, 'en');
+        final old =
+            bound ? template : template.revise(source: literal, templates: {});
+        final e = ProjectEngine(base.copyWith(blockDefinitions: [old]));
+        _apply(e, [
+          InsertBlock(
+            's',
+            old.revisionId,
+            SymbolTransform(origin: literal.anchor),
+            values: values,
+          ),
+        ]);
+        final next = old.revise(
+          source: bound ? literal : template.source,
+          templates: bound ? {} : textBindings(),
+        );
+        _apply(e, [DefineBlock(next, basedOn: old.revisionId)]);
+        final source = e.project;
+        final b = source.pages.single.blocks.single;
+        final action = {'op': 'update_block', 'instanceId': b.id};
+        expect(
+          () => ProjectReadTools(source).call('preview_actions', {
+            'sheetId': 's',
+            'baseRevision': source.revision,
+            'actions': [action],
+          }),
+          _editorOnly,
+        );
+        final proposal = AssistantService().fromActions(
+          [action],
+          project: source,
+          sheetId: 's',
+        );
+        expect(proposal.commands, isEmpty);
+        expect(proposal.code, 'block_editor_required');
+        final change = UpdateBlock([b.id]);
+        expect(() => e.execute(_batch([change])), _editorOnly);
+        final review = await prepareBlockUpdate(
+          source,
+          change,
+          (a, b) => b.revision,
+        );
+        expect(
+          review.effects.map((v) => v.key),
+          unorderedEquals(['coil', 'label']),
+        );
+        expect(() => review.effects.clear(), throwsUnsupportedError);
+        expect(() => e.execute(review.commands), _editorOnly);
+        final effects = _apply(e, review.commands);
+        for (final v in effects) {
+          expect(v.kind, BlockTextEffectKind.binding);
+          expect(v.instanceId, b.id);
+          expect(v.previousRevisionId, old.revisionId);
+          expect(v.revisionId, next.revisionId);
+          expect(v.memberId, b.ids[v.key]);
+        }
+        final updated = e.project;
+        expect(
+          BlockDefinition.textFields(updated),
+          BlockDefinition.textFields(source),
+        );
+        _transaction(
+          e,
+          (confirm) => e.undoSteps(
+            2,
+            confirmBlockText: confirm,
+            expectedRevision: updated.revision,
+          ),
+        );
+        expect(e.project.blockDefinitions.single.revisionId, old.revisionId);
+        _transaction(
+          e,
+          (confirm) => e.redoSteps(
+            2,
+            confirmBlockText: confirm,
+            expectedRevision: e.project.revision,
+          ),
+        );
+        expect(e.project.sameContent(updated), isTrue);
+      }
+    },
+  );
+
+  test(
+    'an unrelated literal with the same wording does not publish an override',
+    () {
+      final engine = placedTextBlock();
+      final p = engine.project;
+      const common = 'Normally closed';
+      _apply(engine, [
+        UpdateComponent(p.components.single.copyWith(description: common)),
+      ]);
+      final d = p.blockDefinitions.single;
+      final independent = d.revise(
+        familyId: 'other',
+        variantId: 'new',
+        name: 'Separate',
+        templates: {},
+        parameters: [],
+        source: BlockDefinition.withText(d.source, {
+          'coil': BlockTextTemplate([common], []),
+        }),
+      );
+      final effects = _apply(engine, _batch([DefineBlock(independent)]));
+      expect(effects, isEmpty);
+      expect(engine.project.blockDefinitions, hasLength(2));
+    },
+  );
+
+  test('assistant history cannot confirm an editor field change', () async {
+    final app = EditorController(
+      initialProject: placedTextBlock().project,
+      autosaveEnabled: false,
+    );
+    addTearDown(app.dispose);
+    final initial = app.project;
+    expect(
+      app.saveComponent(
+        initial.components.single.copyWith(description: 'Local'),
+      ),
+      isTrue,
+    );
+    final changed = app.project;
+    await app.sendPrompt('undo');
+    expect(app.project, same(changed));
+    expect(app.canUndo, isTrue);
+    app.undo();
+    expect(app.project.sameContent(initial), isTrue);
+    final undone = app.project;
+    await app.sendPrompt('redo');
+    expect(app.project, same(undone));
+    expect(app.canRedo, isTrue);
+    app.redo();
+    expect(app.project.sameContent(changed), isTrue);
+  });
+
+  test(
+    'random editor, command, history and transfer sequences account for every field change',
+    () async {
+      const values = ['48', '1.25', '63', '2.5', '12'];
+      const strings = [
+        '',
+        r'${V}',
+        'Pump 48 V',
+        'Voltage [1.25]',
+        'Voltage [1,25]',
+        'Čerpadlo Ω\n24 V',
+      ];
+      for (var seed = 0; seed < 8; seed++) {
+        final random = Random(seed);
+        final engine = placedTextBlock(
+          language: seed.isEven ? 'cs' : 'en',
+          value: '1.25',
+        );
+        final order = [
+          for (var round = 0; round < 2; round++)
+            ...(List.generate(11, (i) => i)..shuffle(random)),
+        ];
+        for (final op in order) {
+          final p = engine.project;
+          final page = p.pages.single, b = page.blocks.single;
+          final label = page.graphics.single, component = p.components.single;
+          final key = random.nextBool() ? 'coil' : 'label';
+          final text = strings[random.nextInt(strings.length)];
+          final value = values[random.nextInt(values.length)];
+          switch (op) {
+            case 0:
+            case 1:
+              final edit =
+                  key == 'coil'
+                      ? UpdateComponent(component.copyWith(description: text))
+                      : UpdateGraphic(page.id, label.copyWith(text: text));
+              final app = EditorController(
+                initialProject: p,
+                autosaveEnabled: false,
+              );
+              try {
+                expect(
+                  key == 'coil'
+                      ? app.saveComponent((edit as UpdateComponent).component)
+                      : app.updateGraphic((edit as UpdateGraphic).graphic),
+                  isTrue,
+                );
+                _apply(engine, [edit]);
+                expect(engine.project.sameContent(app.project), isTrue);
+              } finally {
+                app.dispose();
+              }
+            case 2:
+              _apply(
+                engine,
+                _batch([
+                  SetProjectDescription('batch-$seed-$text'),
+                  UpdateComponent(component.copyWith(description: text)),
+                  UpdateGraphics(page.id, [label.copyWith(text: text)]),
+                ]),
+              );
+            case 3:
+              _apply(engine, [
+                SetDocumentLanguage(p.documentLanguage == 'en' ? 'cs' : 'en'),
+              ]);
+            case 4:
+              final d = p.latestBlocks.values.single;
+              final next = d.revise(
+                templates: {...d.templates}..[key] = textBindings()[key]!,
+              );
+              final revision =
+                  d.templates.containsKey(key)
+                      ? d.revise(templates: {...d.templates}..remove(key))
+                      : next;
+              _apply(
+                engine,
+                _batch([DefineBlock(revision, basedOn: d.revisionId)]),
+              );
+            case 5:
+            case 6:
+              final command = UpdateBlock([b.id], values: {'V': value});
+              final action = {
+                'op': 'update_block',
+                'instanceId': b.id,
+                'values': {'V': value},
+              };
+              final effects = _apply(engine, _batch([command]));
+              Object? proposal() =>
+                  ProjectReadTools(p).call('preview_actions', {
+                    'baseRevision': p.revision,
+                    'sheetId': page.id,
+                    'actions': [action],
+                  });
+              if (effects.isEmpty) {
+                expect((proposal() as Map)['valid'], isTrue);
+              } else {
+                expect(proposal, _editorOnly);
+              }
+              for (final e in b.textStates.entries) {
+                expect(
+                  engine.project.pages.single.blocks.single.textStates[e.key],
+                  e.value,
+                );
+              }
+            case 7:
+              if (b.textStates[key] != null) {
+                _apply(
+                  engine,
+                  _batch([
+                    UpdateBlock([b.id], restoreText: {key}),
+                  ]),
+                );
+              }
+            case 8:
+              if (engine.canUndo) {
+                _transaction(
+                  engine,
+                  (confirm) => engine.undo(confirmBlockText: confirm),
+                );
+                if (random.nextBool()) {
+                  _transaction(
+                    engine,
+                    (confirm) => engine.redo(confirmBlockText: confirm),
+                  );
+                  expect(engine.project.sameContent(p), isTrue);
+                }
+              }
+            case 9:
+              await _print(p);
+            case 10:
+              _roundTrip(p);
+          }
+        }
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+}

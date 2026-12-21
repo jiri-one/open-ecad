@@ -209,17 +209,28 @@ a pinned revision of that variant, set `historical` to true and pass the same
 `basedOn` to leave the active revision unchanged. The combination of
 `sourceFamilyId`, `sourceVariantId` and `sourceRevisionId` identifies a
 transferred revision. Each omitted field defaults to the corresponding
-local ID. Instances refer to the local `revisionId`.
+local ID. Instances refer to the local `revisionId`. Editing an adopted variant
+retains its source family and variant, with a new revision ID. Sheet and
+clipboard transfers reuse an exact source revision after checking its contents.
+Only missing revisions need a choice of variant.
 
 The definition's `templates` object maps stable member keys to structured
 text. For example, `{"literals":["Pump "," V"],"parameters":["V"]}` inserts
 one value between two literal spans. Unbound descriptions and labels are
 literal, including any text that looks like a placeholder.
 `initialOverrides` stores literal local text for newly placed instances.
-Creating or publishing a local override or changing a parameter binding
-requires confirmation in the editor. The engine checks the combined effect
-of the transaction. CLI, MCP and assistant requests cannot supply this
-confirmation and return `block_editor_required` when it is missing.
+`initialRenderings` preserves the captured language and default rendering
+of each template independently. In an instance, `textStates` maps every
+text field to `null` for inheritance or to its local string, including an
+empty string. A matching parameter value never clears a local string.
+`renderLanguages` records individual field languages when needed.
+
+Creating, changing, publishing or removing an override and attaching,
+changing or removing a binding require editor confirmation. This includes
+placing or detaching a bound instance, switching pinned revisions, undo
+and redo. The engine checks the combined effect of the transaction.
+CLI, MCP and assistant requests cannot supply this confirmation and return
+`block_editor_required` when it is missing.
 
 Use decimal strings for numeric defaults and values, including in CLI,
 MCP and assistant requests. For example, `"12,0"` and `"1.2e1"` both become
@@ -241,6 +252,8 @@ Send each operation below as the only command in a revision-checked transaction.
   Omit a key to keep its current value. Set optional text or an optional
   article value to `""` to clear it. List parameter keys in
   `defaults` to restore the current definition's defaults on existing instances.
+  The editor uses `restoreText` with stable member keys to return local fields
+  to inheritance after review.
 
 `detachBlock` removes the link for one `sheetId` and `instanceId`. `deleteBlock`
 takes a `variantId` and rejects a variant in use unless `detach` is true.

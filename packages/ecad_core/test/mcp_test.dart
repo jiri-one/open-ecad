@@ -170,11 +170,11 @@ void main() {
   });
   tearDown(() => directory.delete(recursive: true));
 
-  Future<_Client> start({String? language = 'en'}) async {
+  Future<_Client> start({String? language = 'en', File? input}) async {
     final process = await cli.start(
       [
         'mcp',
-        file.path,
+        (input ?? file).path,
         if (language != null) ...['--lang', language],
       ],
       environment: {'LC_ALL': 'cs_CZ.UTF-8'},
@@ -636,7 +636,7 @@ void main() {
         d.revisionId,
         const SymbolTransform(origin: Vec2(500, 300)),
       ),
-    ]);
+    ], confirmBlockText: (effect) => effect.confirm());
     final b = engine.project.pages.single.blocks.single;
     final id = b.ids['original']!;
     engine.execute([
@@ -664,6 +664,35 @@ void main() {
     expect(result['confirmation']['rendered'], 'Pump 12 V');
     expect(result['confirmation']['edited'], 'Pump 12e-3 V');
     expect(result['confirmation']['default'], 'preserve');
+    final literal = d.revise(templates: {});
+    final pinned = ProjectEngine(source.copyWith(blockDefinitions: [literal]))
+      ..execute([
+        InsertBlock(
+          's',
+          literal.revisionId,
+          const SymbolTransform(origin: Vec2(500, 300)),
+        ),
+      ]);
+    final unbound = pinned.project.copyWith(
+      revision: 7,
+      blockDefinitions: [literal, d],
+    );
+    final input = File('${directory.path}/unbound.oecad');
+    await input.writeAsString(jsonEncode(unbound));
+    final separate = await start(input: input);
+    final denied = await separate.call('preview_actions', {
+      'baseRevision': 7,
+      'sheetId': 's',
+      'actions': [
+        {
+          'op': 'update_block',
+          'instanceId': unbound.pages.single.blocks.single.id,
+        },
+      ],
+    }, 'block_editor_required');
+    expect(denied['valid'], isFalse);
+    await separate.close();
+    expect(await input.readAsString(), jsonEncode(unbound));
     for (final input in [
       '1e309',
       '1,25e-325',

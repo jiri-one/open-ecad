@@ -136,8 +136,7 @@ void main() {
             (_) => tick(),
           );
           addTearDown(timer.cancel);
-          late Future<({List<EcadCommand> commands, BlockReview changes})>
-          pending;
+          late Future<BlockUpdatePreview<BlockReview>> pending;
           final event = await _nextEvent(() {
             pending = prepareBlockUpdate(
               source,
@@ -161,14 +160,20 @@ void main() {
           expect(result.commands, hasLength(2 * source.pages.length));
           expect(result.changes.members, hasLength(source.pages.length));
           if (i == 0) {
-            final engine = ProjectEngine(source)
-              ..execute(result.commands, expectedRevision: source.revision);
+            final engine = ProjectEngine(source);
+            if (count != 360)
+              expect(result.effects, hasLength(source.pages.length));
+            engine.execute(
+              result.commands,
+              expectedRevision: source.revision,
+              confirmBlockText: (effect) => effect.confirm(),
+            );
             final after = engine.project;
             expect(after.revision, source.revision + 1);
-            engine.undo();
+            engine.undo(confirmBlockText: (effect) => effect.confirm());
             expect(engine.project.sameContent(source), isTrue);
             expect(engine.canUndo, isFalse);
-            engine.redo();
+            engine.redo(confirmBlockText: (effect) => effect.confirm());
             expect(engine.project.sameContent(after), isTrue);
           }
         }
@@ -250,6 +255,127 @@ void main() {
       }
     },
   );
+
+  for (final restore in [false, true]) {
+    testWidgets(
+      'review reports binding changes and local overrides before commit (restore $restore)',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        tester.view.physicalSize = const Size(1440, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        var engine = placedTextBlock(bound: restore);
+        final original = engine.project;
+        final d = original.blockDefinitions.single;
+        final b = original.pages.single.blocks.single;
+        var coil = 'coil';
+        if (restore) {
+          engine.execute([
+            UpdateComponent(
+              original.components.single.copyWith(description: 'Pump 48 V'),
+            ),
+          ], confirmBlockText: (effect) => effect.confirm());
+          coil = b.ids['coil']!;
+          final captured = BlockDefinition.capture(
+            engine.project,
+            engine.project.pages.single,
+            {b.ids['pin']!, b.ids['label']!},
+            name: 'Local',
+            variant: 'A',
+          );
+          final package = BlockDefinition.decode(captured.encode());
+          engine = ProjectEngine(
+            emptyBlockProject().copyWith(blockDefinitions: [package]),
+          );
+          engine.execute([
+            InsertBlock(
+              's',
+              package.revisionId,
+              SymbolTransform(origin: package.source.anchor),
+              values: {'V': '48'},
+            ),
+          ], confirmBlockText: (effect) => effect.confirm());
+        } else {
+          engine.execute([
+            DefineBlock(
+              d.revise(templates: textBindings()),
+              basedOn: d.revisionId,
+            ),
+          ], confirmBlockText: (effect) => effect.confirm());
+        }
+        final source = engine.project;
+        final app = EditorController(
+          initialProject: source,
+          autosaveEnabled: false,
+        );
+        addTearDown(app.dispose);
+        await tester.pumpWidget(OpenEcadApp(controller: app));
+        await tester.pumpAndSettle();
+        Future<void> tap(Finder finder) async {
+          await tester.ensureVisible(finder);
+          await tester.tap(finder);
+          await tester.pumpAndSettle();
+        }
+
+        await tap(find.widgetWithText(Tab, 'Značky'));
+        await tap(find.byTooltip(l10n.linkedBlocks));
+        await tap(find.byTooltip(l10n.blockRefresh));
+        Future<void> review() async {
+          await tester.tap(find.text(l10n.libraryChanges));
+          await tester.pumpAndSettle();
+          expect(find.text(l10n.apply), findsOneWidget);
+          expect(app.project, same(source));
+          expect(app.canUndo, isFalse);
+        }
+
+        if (restore) {
+          await tester.enterText(find.byType(TextFormField).first, '63');
+          await review();
+          expect(find.textContaining(l10n.blockRestoreText), findsNothing);
+          await tap(find.text(l10n.apply));
+          expect(app.sheet.blocks.single.values['V'], '63');
+          expect(app.project.components.single.description, 'Pump 48 V');
+          app.undo();
+          await tester.pumpAndSettle();
+          expect(app.project.sameContent(source), isTrue);
+          await tap(find.byTooltip(l10n.linkedBlocks));
+          await tap(find.byTooltip(l10n.blockRefresh));
+          await tap(
+            find.byKey(
+              ValueKey((
+                'restoreText',
+                source.pages.single.blocks.single.id,
+                coil,
+              )),
+            ),
+          );
+          await tap(find.text(l10n.libraryChanges));
+          expect(find.textContaining(l10n.blockRestoreText), findsOneWidget);
+          expect(app.sheet.blocks.single.textStates[coil], 'Pump 48 V');
+        } else {
+          for (final cancel in [true, false]) {
+            await review();
+            expect(
+              find.textContaining(l10n.blockBindingChange),
+              findsNWidgets(2),
+            );
+            expect(find.textContaining(b.id), findsNWidgets(2));
+            if (cancel) await tap(find.text(l10n.cancel));
+          }
+        }
+        await tap(find.text(l10n.apply));
+        expect(app.sheet.blocks.single.textStates[coil], isNull);
+        expect(
+          app.project.components.single.description,
+          restore ? 'Pump 48 V' : 'Pump 12 V',
+        );
+        expect(app.undoHistory, hasLength(1));
+        app.undo();
+        expect(app.project.sameContent(source), isTrue);
+      },
+    );
+  }
 
   testWidgets(
     'the bulk update button yields before reviewing and commits once',

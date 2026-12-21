@@ -77,27 +77,45 @@ EcadProject? _preparedAddition(
       : null;
 }
 
-final _blockPreviews = Expando<({EcadProject source, EcadProject result})>();
+final _blockPreviews =
+    Expando<
+      ({EcadProject source, EcadProject result, List<BlockTextEffect> effects})
+    >();
 
-Future<({List<EcadCommand> commands, T changes})> prepareBlockUpdate<T>(
+typedef BlockUpdatePreview<T> =
+    ({List<EcadCommand> commands, T changes, List<BlockTextEffect> effects});
+typedef _PreparedBlock<T> =
+    ({
+      List<EcadCommand> commands,
+      EcadProject result,
+      T changes,
+      List<BlockTextEffect> effects,
+    });
+
+Future<BlockUpdatePreview<T>> prepareBlockUpdate<T>(
   EcadProject source,
   UpdateBlock operation,
   FutureOr<T> Function(EcadProject, EcadProject) describe, {
   bool Function()? cancelled,
 }) async {
   final language = Languages.current;
-  Future<({List<EcadCommand> commands, EcadProject result, T changes})>
-  prepare() async {
+  Future<_PreparedBlock<T>> prepare() async {
     Languages.current = language;
     final commands = List<EcadCommand>.unmodifiable(
       expandBlock(source, operation),
     );
-    final engine = ProjectEngine(source, prepareIndex: false, historyLimit: 1)
-      ..execute(commands, expectedRevision: source.revision);
+    final effects = <BlockTextEffect>[];
+    final engine = ProjectEngine(source, prepareIndex: false, historyLimit: 1);
+    for (final _ in engine._executeSteps(
+      commands,
+      expectedRevision: source.revision,
+      previewEffects: effects,
+    )) {}
     return (
       commands: commands,
       result: engine.project,
       changes: await describe(source, engine.project),
+      effects: effects,
     );
   }
 
@@ -106,12 +124,18 @@ Future<({List<EcadCommand> commands, T changes})> prepareBlockUpdate<T>(
           ? await Isolate.run(prepare)
           : await _webBlockUpdate(source, operation, describe, cancelled);
   // Only this immutable command list and this exact source can reuse the validation.
-  _blockPreviews[review.commands] = (source: source, result: review.result);
-  return (commands: review.commands, changes: review.changes);
+  final effects = List<BlockTextEffect>.unmodifiable(
+    review.effects.map((effect) => effect._forProject(source)),
+  );
+  _blockPreviews[review.commands] = (
+    source: source,
+    result: review.result,
+    effects: effects,
+  );
+  return (commands: review.commands, changes: review.changes, effects: effects);
 }
 
-Future<({List<EcadCommand> commands, EcadProject result, T changes})>
-_webBlockUpdate<T>(
+Future<_PreparedBlock<T>> _webBlockUpdate<T>(
   EcadProject source,
   UpdateBlock operation,
   FutureOr<T> Function(EcadProject, EcadProject) describe,
@@ -131,10 +155,12 @@ _webBlockUpdate<T>(
   await budget.run(expand());
   final commands = List<EcadCommand>.unmodifiable(batch);
   final engine = ProjectEngine(source, prepareIndex: false, historyLimit: 1);
+  final effects = <BlockTextEffect>[];
   await budget.run(
     engine._executeSteps(
       commands,
       expectedRevision: source.revision,
+      previewEffects: effects,
       cooperative: true,
     ),
   );
@@ -144,7 +170,12 @@ _webBlockUpdate<T>(
     zoneValues: {_BlockBudget: budget},
   );
   budget.check();
-  return (commands: commands, result: engine.project, changes: changes);
+  return (
+    commands: commands,
+    result: engine.project,
+    changes: changes,
+    effects: effects,
+  );
 }
 
 final class _BlockBudget {
@@ -285,12 +316,12 @@ class ProjectEngine {
     int? expectedRevision,
     void Function(EcadProject)? validateCandidate,
     BlockTextConfirmation? confirmBlockText,
+    List<BlockTextEffect>? previewEffects,
     bool cooperative = false,
   }) sync* {
     if (readOnly) requireValidProject(_project);
     requireRevision(_project, expectedRevision);
     final source = _project;
-    final requested = commands.singleOrNull;
     if (commands.any((c) => c is BlockOperation)) {
       if (commands.length != 1) throw invalidBlock;
       commands = expandBlock(_project, commands.single as BlockOperation);
@@ -312,6 +343,9 @@ class ProjectEngine {
     if (prepared != null) {
       if (!identical(prepared.source, _project)) throw staleBlock;
       final candidate = prepared.result;
+      for (final effect in prepared.effects) {
+        _requireApproval(effect._forProject(source), confirmBlockText);
+      }
       validateCandidate?.call(candidate);
       if (!identical(source, _project)) throw staleBlock;
       if (candidate.revision == _project.revision) return;
@@ -336,10 +370,19 @@ class ProjectEngine {
       draft.apply(command, _index);
       if (cooperative) yield null;
     }
-    final candidate =
+    var candidate =
         draft.renumbered ??
         _preparedAddition(_project, commands) ??
         draft.build(_project.revision + 1, local: local);
+    if (!local && source.blockDefinitions.isNotEmpty) {
+      for (final part in _recordTextEdits(source, candidate)) {
+        if (part != null) {
+          candidate = part;
+        } else if (cooperative) {
+          yield null;
+        }
+      }
+    }
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
       return;
@@ -486,8 +529,8 @@ class ProjectEngine {
     yield* _checkBlockEffects(
       source,
       candidate,
-      confirmBlockText,
-      requested is SaveBlock ? requested : null,
+      previewEffects?.add ??
+          (effect) => _requireApproval(effect, confirmBlockText),
     );
     if (!identical(source, _project)) throw staleBlock;
     // Nothing observable changes until every command and the final graph pass.
@@ -516,27 +559,34 @@ class ProjectEngine {
     _project = candidate;
   }
 
-  bool undo() {
+  bool undo({BlockTextConfirmation? confirmBlockText}) {
     if (!canUndo) return false;
-    return undoSteps(1);
+    return undoSteps(1, confirmBlockText: confirmBlockText);
   }
 
-  bool redo() {
+  bool redo({BlockTextConfirmation? confirmBlockText}) {
     if (!canRedo) return false;
-    return redoSteps(1);
+    return redoSteps(1, confirmBlockText: confirmBlockText);
   }
 
-  bool undoSteps(int count, {int? expectedRevision}) =>
-      _moveHistory(_undo, _redo, count, expectedRevision);
+  bool undoSteps(
+    int count, {
+    int? expectedRevision,
+    BlockTextConfirmation? confirmBlockText,
+  }) => _moveHistory(_undo, _redo, count, expectedRevision, confirmBlockText);
 
-  bool redoSteps(int count, {int? expectedRevision}) =>
-      _moveHistory(_redo, _undo, count, expectedRevision);
+  bool redoSteps(
+    int count, {
+    int? expectedRevision,
+    BlockTextConfirmation? confirmBlockText,
+  }) => _moveHistory(_redo, _undo, count, expectedRevision, confirmBlockText);
 
   bool _moveHistory(
     List<_HistoryEntry> source,
     List<_HistoryEntry> destination,
     int count,
     int? expectedRevision,
+    BlockTextConfirmation? confirmBlockText,
   ) {
     requireRevision(_project, expectedRevision);
     if (count < 1 || count > source.length) {
@@ -551,6 +601,13 @@ class ProjectEngine {
     final candidate = historyRevision(source[boundary].project, revision);
     // A longer revision can push an otherwise unchanged snapshot over the limit.
     requireProjectFileSize(candidate);
+    final current = _project;
+    for (final _ in _checkBlockEffects(
+      current,
+      candidate,
+      (effect) => _requireApproval(effect, confirmBlockText),
+    )) {}
+    if (!identical(current, _project)) throw staleBlock;
     final moved = <_HistoryEntry>[];
     var previous = _project;
     for (var index = source.length - 1; index >= boundary; index--) {

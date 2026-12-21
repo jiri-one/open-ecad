@@ -225,11 +225,12 @@ final class BlockTextTemplate {
     String sheet,
     BlockInstance instance,
     String id,
+    String key,
     String rendered,
     String edited,
     BlockTextDecision? decision,
   ) {
-    if (rendered == edited) {
+    if (instance.textStates[key] == null) {
       if (decision != null) throw staleBlock;
       return this;
     }
@@ -289,6 +290,25 @@ Map<String, TerminalRef> freeBlockPins(Sheet sheet) {
   return pins;
 }
 
+final class BlockRendering {
+  const BlockRendering(this.language, this.text);
+  final String language, text;
+
+  Map<String, String> toJson() => {'language': language, 'text': text};
+
+  factory BlockRendering.fromJson(Object? value) {
+    final m = jsonObject(
+      value,
+      Msg.invalidLinkedBlock,
+      allowed: const {'language', 'text'},
+    );
+    return BlockRendering(
+      jsonString(m, 'language', max: 16),
+      jsonString(m, 'text', max: ProjectLimits.maxDrawingText),
+    );
+  }
+}
+
 final class BlockDefinition {
   BlockDefinition({
     required this.familyId,
@@ -302,6 +322,7 @@ final class BlockDefinition {
     required this.source,
     Map<String, BlockTextTemplate> templates = const {},
     Map<String, String> initialOverrides = const {},
+    Map<String, BlockRendering> initialRenderings = const {},
     List<BlockParameter> parameters = const [],
     Map<String, TerminalRef>? pins,
     Map<String, String> keys = const {},
@@ -310,6 +331,7 @@ final class BlockDefinition {
        sourceRevisionId = sourceRevisionId ?? revisionId,
        templates = Map.unmodifiable(templates),
        initialOverrides = Map.unmodifiable(initialOverrides),
+       initialRenderings = Map.unmodifiable(initialRenderings),
        parameters = List.unmodifiable(parameters),
        pins = Map.unmodifiable(pins ?? freeBlockPins(source.sheet)),
        keys = Map.unmodifiable(keys) {
@@ -397,6 +419,13 @@ final class BlockDefinition {
         if (!visible.contains(k)) throw _badValue(k);
       }
     }
+    for (final e in initialRenderings.entries) {
+      final t = templates[e.key];
+      if (t == null ||
+          !Languages.supported.contains(e.value.language) ||
+          t.render(defaultValues, e.value.language, numberKeys) != e.value.text)
+        throw invalidBlock;
+    }
   }
 
   factory BlockDefinition.capture(
@@ -435,6 +464,11 @@ final class BlockDefinition {
         for (final e in fields.entries)
           if (e.value.parameters.isNotEmpty) e.key: e.value,
       },
+      initialRenderings: retainedRenderings(
+        inherited.renderings,
+        fields,
+        params,
+      ),
       initialOverrides: {
         for (final e in inherited.overrides.entries)
           if (sameJson(
@@ -447,7 +481,30 @@ final class BlockDefinition {
     );
   }
 
+  static Map<String, BlockRendering> retainedRenderings(
+    Map<String, BlockRendering> current,
+    Map<String, BlockTextTemplate> templates,
+    List<BlockParameter> parameters,
+  ) {
+    if (current.isEmpty) return const {};
+    final defaults = {
+      for (final p in parameters)
+        if (p.initial case final v?) p.key: v,
+    };
+    final numbers = {
+      for (final p in parameters)
+        if (p.type == BlockValue.number) p.key,
+    };
+    return {
+      for (final e in current.entries)
+        if (templates[e.key] case final t? when t.parameters.isNotEmpty)
+          if (t.render(defaults, e.value.language, numbers) == e.value.text)
+            e.key: e.value,
+    };
+  }
+
   static ({
+    Map<String, BlockRendering> renderings,
     Map<String, BlockTextTemplate> templates,
     List<BlockParameter> parameters,
     Map<String, String> overrides,
@@ -457,6 +514,7 @@ final class BlockDefinition {
     final templates = <String, BlockTextTemplate>{};
     final params = <String, BlockParameter>{};
     final overrides = <String, String>{};
+    final renderings = <String, BlockRendering>{};
     for (final instance in page.blocks) {
       final definition = project.blockRevision(instance.revisionId);
       for (final e in definition.textByKey.entries) {
@@ -465,19 +523,17 @@ final class BlockDefinition {
         final actual = fields[id];
         if (actual == null) continue;
         final binding = definition.templates[e.key];
-        final expected =
-            binding?.render(
-              instance.values,
-              project.documentLanguage,
-              definition.numberKeys,
-            ) ??
-            e.value;
-        if (actual != expected) overrides[id] = actual;
+        final local = instance.textStates[e.key];
+        if (local != null) overrides[id] = local;
         if (binding == null) {
-          if (actual != expected)
-            templates[id] = BlockTextTemplate([e.value], []);
+          if (local != null) templates[id] = BlockTextTemplate([e.value], []);
           continue;
         }
+        final language = instance.languageFor(e.key);
+        renderings[id] = BlockRendering(
+          language,
+          binding.render(instance.values, language, definition.numberKeys),
+        );
         final t = binding;
         final renamed = <String, String>{};
         for (final key in t.parameters.toSet()) {
@@ -510,6 +566,7 @@ final class BlockDefinition {
       templates: templates,
       parameters: params.values.toList(),
       overrides: overrides,
+      renderings: renderings,
     );
   }
 
@@ -524,6 +581,15 @@ final class BlockDefinition {
   final SchematicSelection source;
   final Map<String, BlockTextTemplate> templates;
   final Map<String, String> initialOverrides;
+  final Map<String, BlockRendering> initialRenderings;
+  late final defaultValues = Map<String, Object>.unmodifiable({
+    for (final p in parameters)
+      if (p.initial case final v?) p.key: v,
+  });
+
+  bool useInitialRendering(String key, Map<String, Object> values) =>
+      initialRenderings.containsKey(key) &&
+      templates[key]!.parameters.every((k) => values[k] == defaultValues[k]);
   late final textByKey = Map<String, String>.unmodifiable({
     for (final e in textFields(source.data).entries) key(e.key): e.value,
   });
@@ -603,6 +669,14 @@ final class BlockDefinition {
     );
   }
 
+  late final parameterTypes = Map<String, BlockValue>.unmodifiable({
+    for (final p in parameters) p.key: p.type,
+  });
+  late final targets = Map<String, BlockParameter>.unmodifiable({
+    for (final p in parameters)
+      if (p.binding) p.target!: p,
+  });
+
   late final numberKeys = Set<String>.unmodifiable({
     for (final p in parameters)
       if (p.type == BlockValue.number) p.key,
@@ -636,17 +710,33 @@ final class BlockDefinition {
     Map<String, Object> values,
     String language, {
     bool initial = true,
+    Map<String, String?> textStates = const {},
+    Map<String, String> renderLanguages = const {},
   }) => _textSteps(
     source,
     templates,
     keys: keys,
-    overrides: initial ? initialOverrides : const {},
+    overrides:
+        initial
+            ? {
+              for (final e in initialRenderings.entries)
+                if (useInitialRendering(e.key, values)) e.key: e.value.text,
+              ...initialOverrides,
+            }
+            : {
+              for (final e in renderLanguages.entries)
+                if (templates[e.key] case final t?)
+                  e.key: t.render(values, e.value, numberKeys),
+              for (final e in textStates.entries)
+                if (e.value case final text?) e.key: text,
+            },
     render: (t) => t.render(values, language, numberKeys),
   );
 
   BlockDefinition revise({
     Map<String, BlockTextTemplate>? templates,
     Map<String, String>? initialOverrides,
+    Map<String, BlockRendering>? initialRenderings,
     SchematicSelection? source,
     Map<String, String>? keys,
     Map<String, TerminalRef>? pins,
@@ -659,28 +749,40 @@ final class BlockDefinition {
     String? sourceFamilyId,
     String? sourceVariantId,
     String? sourceRevisionId,
-  }) => BlockDefinition(
-    familyId: familyId ?? this.familyId,
-    variantId: variantId ?? this.variantId,
-    revisionId: revisionId ?? newId('revision'),
-    sourceFamilyId:
-        sourceFamilyId ??
-        (revisionId == this.revisionId ? this.sourceFamilyId : null),
-    sourceVariantId:
-        sourceVariantId ??
-        (revisionId == this.revisionId ? this.sourceVariantId : null),
-    sourceRevisionId:
-        sourceRevisionId ??
-        (revisionId == this.revisionId ? this.sourceRevisionId : null),
-    name: name ?? this.name,
-    variant: variant ?? this.variant,
-    source: source ?? this.source,
-    pins: pins ?? this.pins,
-    keys: keys ?? this.keys,
-    parameters: parameters ?? this.parameters,
-    templates: templates ?? this.templates,
-    initialOverrides: initialOverrides ?? this.initialOverrides,
-  );
+  }) {
+    final continuing =
+        (familyId == null || familyId == this.familyId) &&
+        (variantId == null || variantId == this.variantId);
+    return BlockDefinition(
+      familyId: familyId ?? this.familyId,
+      variantId: variantId ?? this.variantId,
+      revisionId: revisionId ?? newId('revision'),
+      sourceFamilyId:
+          sourceFamilyId ?? (continuing ? this.sourceFamilyId : null),
+      sourceVariantId:
+          sourceVariantId ?? (continuing ? this.sourceVariantId : null),
+      sourceRevisionId:
+          sourceRevisionId ??
+          (continuing && revisionId == this.revisionId
+              ? this.sourceRevisionId
+              : null),
+      name: name ?? this.name,
+      variant: variant ?? this.variant,
+      source: source ?? this.source,
+      pins: pins ?? this.pins,
+      keys: keys ?? this.keys,
+      parameters: parameters ?? this.parameters,
+      templates: templates ?? this.templates,
+      initialOverrides: initialOverrides ?? this.initialOverrides,
+      initialRenderings:
+          initialRenderings ??
+          retainedRenderings(
+            this.initialRenderings,
+            templates ?? this.templates,
+            parameters ?? this.parameters,
+          ),
+    );
+  }
 
   Map<String, Object?> toJson({bool includeContent = true}) => {
     'familyId': familyId,
@@ -697,6 +799,10 @@ final class BlockDefinition {
     'keys': keys,
     'templates': templates.map((k, t) => MapEntry(k, t.toJson())),
     if (initialOverrides.isNotEmpty) 'initialOverrides': initialOverrides,
+    if (initialRenderings.isNotEmpty)
+      'initialRenderings': initialRenderings.map(
+        (k, r) => MapEntry(k, r.toJson()),
+      ),
     'parameters': parameters.map((v) => v.toJson()).toList(),
     'pins': pins.map((k, v) => MapEntry(k, v.toJson())),
   };
@@ -719,6 +825,7 @@ final class BlockDefinition {
         'keys',
         'templates',
         'initialOverrides',
+        'initialRenderings',
         'parameters',
         'pins',
       },
@@ -748,6 +855,10 @@ final class BlockDefinition {
         pairs: jsonStringMap(m['pairs'], _limit),
       ),
       keys: jsonStringMap(m['keys'], _limit),
+      initialRenderings: jsonObject(
+        m['initialRenderings'] ?? const {},
+        Msg.invalidLinkedBlock,
+      ).map((k, v) => MapEntry(k, BlockRendering.fromJson(v))),
       initialOverrides: jsonStringMap(
         m['initialOverrides'] ?? const {},
         _limit,
@@ -828,20 +939,32 @@ final class BlockTransferIndex {
         code: 'block_name_conflict',
       );
 
-  Map<String, BlockDefinition> targetsFor(Iterable<BlockDefinition> incoming) {
-    final targets = <String, BlockDefinition>{};
+  Map<String, BlockDefinition> targetsFor(
+    Iterable<BlockDefinition> incoming, {
+    Set<String>? pinned,
+  }) {
+    final exact = <String, Map<String, BlockDefinition>>{};
+    final missing = <String, List<BlockDefinition>>{};
     for (final d in incoming) {
-      for (final identity in {
-        (d.familyId, d.variantId),
-        (d.sourceFamilyId, d.sourceVariantId),
-      }) {
-        final options = _variants[identity];
-        if (options == null) continue;
-        for (final target in options.values) {
-          final previous = targets.putIfAbsent(d.variantId, () => target);
-          if (previous.variantId != target.variantId) _conflict(d);
+      final installed = _installed[d.revisionKey];
+      if (installed != null) {
+        (exact[d.variantId] ??= {})[installed.variantId] = match(d, installed);
+      } else if (pinned == null || pinned.contains(d.revisionId)) {
+        (missing[d.variantId] ??= []).add(d);
+      }
+    }
+    final targets = <String, BlockDefinition>{};
+    for (final group in missing.entries) {
+      final choices = exact[group.key] ?? <String, BlockDefinition>{};
+      if (choices.isEmpty) {
+        for (final d in group.value) {
+          final source = _variants[(d.sourceFamilyId, d.sourceVariantId)];
+          final local = _variants[(d.familyId, d.variantId)];
+          choices.addAll(source ?? local ?? const {});
         }
       }
+      if (choices.length > 1) _conflict(group.value.first);
+      if (choices.isNotEmpty) targets[group.key] = choices.values.single;
     }
     return targets;
   }
@@ -907,13 +1030,22 @@ final class BlockInstance {
     required this.revisionId,
     required this.transform,
     this.language = 'en',
+    required Map<String, String?> textStates,
+    Map<String, String> renderLanguages = const {},
     required Map<String, String> ids,
     required Map<String, Object> values,
   }) : ids = Map.unmodifiable(ids),
+       textStates = Map.unmodifiable(textStates),
+       renderLanguages = Map.unmodifiable(renderLanguages),
        values = Map.unmodifiable(values) {
     if (!_valid(id) ||
         !_valid(revisionId) ||
         !Languages.supported.contains(language) ||
+        renderLanguages.entries.any(
+          (e) =>
+              !textStates.containsKey(e.key) ||
+              !Languages.supported.contains(e.value),
+        ) ||
         !_point(transform.origin) ||
         !const {0, 90, 180, 270}.contains(transform.rotation) ||
         ids.values.any((id) => !_valid(id)) ||
@@ -924,21 +1056,32 @@ final class BlockInstance {
   final SymbolTransform transform;
   final Map<String, String> ids;
   final Map<String, Object> values;
-  BlockInstance copyWith({String? revisionId, Map<String, Object>? values}) =>
-      BlockInstance(
-        id: id,
-        revisionId: revisionId ?? this.revisionId,
-        transform: transform,
-        language: language,
-        ids: ids,
-        values: values ?? this.values,
-      );
+  // Null inherits the template. Even a matching or empty string is a local edit.
+  final Map<String, String?> textStates;
+  final Map<String, String> renderLanguages;
+  String languageFor(String key) => renderLanguages[key] ?? language;
+  BlockInstance copyWith({
+    String? revisionId,
+    Map<String, Object>? values,
+    Map<String, String?>? textStates,
+  }) => BlockInstance(
+    id: id,
+    revisionId: revisionId ?? this.revisionId,
+    transform: transform,
+    language: language,
+    textStates: textStates ?? this.textStates,
+    renderLanguages: renderLanguages,
+    ids: ids,
+    values: values ?? this.values,
+  );
   BlockInstance transformed(SymbolTransform delta) => BlockInstance(
     id: id,
     revisionId: revisionId,
     ids: ids,
     values: values,
     language: language,
+    textStates: textStates,
+    renderLanguages: renderLanguages,
     transform: SymbolTransform(
       origin: delta.toWorld(transform.origin),
       rotation: delta.angle(transform.rotation),
@@ -963,6 +1106,8 @@ final class BlockInstance {
     'ids': ids,
     'values': values,
     'language': language,
+    'textStates': textStates,
+    if (renderLanguages.isNotEmpty) 'renderLanguages': renderLanguages,
     if (includeTransform) ...{
       'position': transform.origin.toJson(),
       'rotation': transform.rotation,
@@ -979,6 +1124,8 @@ final class BlockInstance {
         'ids',
         'values',
         'language',
+        'textStates',
+        'renderLanguages',
         'position',
         'rotation',
         'mirrored',
@@ -989,6 +1136,19 @@ final class BlockInstance {
       revisionId: _id(m, 'revisionId'),
       ids: jsonStringMap(m['ids'], _limit),
       values: blockValues(m['values']),
+      textStates: jsonObject(m['textStates'], Msg.invalidLinkedBlock).map(
+        (k, v) => MapEntry(
+          k,
+          v == null
+              ? null
+              : jsonString({'v': v}, 'v', max: ProjectLimits.maxDrawingText),
+        ),
+      ),
+      renderLanguages: jsonStringMap(
+        m['renderLanguages'] ?? const {},
+        _limit,
+        maxLength: 16,
+      ),
       language: jsonString(m, 'language', max: 16),
       transform: SymbolTransform(
         origin: Vec2.fromJson(m['position']),
@@ -1252,12 +1412,46 @@ final class BlockEditIndex {
     final revisions = {
       for (final d in project.blockDefinitions) d.revisionId: d,
     };
+    late final components = {for (final c in project.components) c.id: c};
     for (final page in project.pages) {
       if (page.blocks.isEmpty) continue;
+      final labels = <String, String>{};
+      for (final g in page.graphics) {
+        if (g.kind == DrawingKind.text) labels[g.id] = g.text;
+        if (++work % 64 == 0) yield null;
+      }
       for (final instance in page.blocks) {
         final d = revisions[instance.revisionId] ?? (throw invalidBlock);
         if (instance.ids.length != d._types.length) throw invalidBlock;
         final values = d.resolve(instance.values);
+        if (instance.textStates.length != d.textByKey.length)
+          throw invalidBlock;
+        for (final field in d.textByKey.entries) {
+          if (++work % 32 == 0) yield null;
+          final key = field.key;
+          if (!instance.textStates.containsKey(key)) throw invalidBlock;
+          final id = instance.ids[key] ?? (throw invalidBlock);
+          final local = instance.textStates[key];
+          if (local != null &&
+              (local.contains('\x00') ||
+                  local.length > ProjectLimits.maxDrawingText))
+            throw invalidBlock;
+          final value = labels[id] ?? components[id]?.description;
+          if (value == null) continue;
+          final stored =
+              local ??
+              d.templates[key]?.render(
+                instance.values,
+                instance.languageFor(key),
+                d.numberKeys,
+              ) ??
+              field.value;
+          if (value != stored)
+            throw EcadException(
+              Msg.blockEditorRequired(id),
+              code: 'block_editor_required',
+            );
+        }
         for (final key in d.numberKeys) {
           if (instance.values[key] != values[key]) throw _invalidDecimal;
         }

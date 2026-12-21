@@ -60,6 +60,60 @@ EcadProject blockLibrary() {
   return emptyBlockProject().copyWith(blockDefinitions: [definition]);
 }
 
+EcadProject textBlockProject({bool bound = true, String language = 'en'}) {
+  final library = blockLibrary();
+  final original = library.blockDefinitions.single;
+  final source = original.source;
+  final label = DrawingElement(
+    id: 'label',
+    kind: DrawingKind.text,
+    text: r'Voltage [${V}]',
+    position: const Vec2(300, 200),
+    width: 160,
+    height: 30,
+  );
+  final d = original.revise(
+    source: SchematicSelection(
+      source.data.copyWith(
+        pages: [
+          source.sheet.copyWith(graphics: [label]),
+        ],
+      ),
+      source.anchor,
+    ),
+    parameters: [original.parameters.first],
+    templates: bound ? textBindings() : {},
+  );
+  return library.copyWith(documentLanguage: language, blockDefinitions: [d]);
+}
+
+Map<String, BlockTextTemplate> textBindings() => {
+  'coil': BlockTextTemplate(['Pump ', ' V'], ['V']),
+  'label': BlockTextTemplate(['Voltage [', ']'], ['V']),
+};
+
+ProjectEngine placedTextBlock({
+  bool bound = true,
+  String language = 'en',
+  String value = '12',
+}) {
+  final base = textBlockProject(bound: bound, language: language);
+  final engine = ProjectEngine(base);
+  engine.execute(
+    [
+      InsertBlock(
+        's',
+        base.blockDefinitions.single.revisionId,
+        const SymbolTransform(origin: Vec2(200, 200)),
+        values: {'V': value},
+      ),
+    ],
+    expectedRevision: base.revision,
+    confirmBlockText: (effect) => effect.confirm(),
+  );
+  return ProjectEngine(engine.project);
+}
+
 EcadProject manyBlockSheets(int count) {
   final base = blockLibrary();
   final d = base.blockDefinitions.single;

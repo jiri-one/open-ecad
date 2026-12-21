@@ -34,9 +34,15 @@ final class _BlockTransfer {
     final active = project.latestBlocks;
     final index = BlockTransferIndex(project);
     final additions = <BlockDefinition>[];
-    // A pinned revision can identify the destination of a newer, locally edited revision.
-    final targets = index.targetsFor(incoming);
+    final targets = index.targetsFor(incoming, pinned: pinned);
+    final missing = {
+      for (final d in incoming)
+        if (pinned.contains(d.revisionId) && !index.contains(d)) d.variantId,
+    };
     for (final d in incoming) {
+      if (!pinned.contains(d.revisionId) &&
+          (!missing.contains(d.variantId) || targets.containsKey(d.variantId)))
+        continue;
       final imported = index.resolve(d, adopt: targets[d.variantId]);
       final current = active[imported.variantId];
       if (current != null && current.familyId != imported.familyId)
@@ -967,6 +973,8 @@ class SchematicSelection {
         revisionId: transfer.revision(b.revisionId),
         transform: b.transform,
         language: b.language,
+        textStates: b.textStates,
+        renderLanguages: b.renderLanguages,
         ids: b.ids.map((k, id) => MapEntry(k, mapped[id] ?? newId('deleted'))),
         values: b.values.map(
           (key, value) => MapEntry(

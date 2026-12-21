@@ -42,6 +42,8 @@ const _invalid = [
 Map<String, Object?> _content(EcadProject project) =>
     project.toJson()..remove('revision');
 
+BlockTextApproval _approve(BlockTextEffect effect) => effect.confirm();
+
 void _step(ProjectEngine engine, List<EcadCommand> commands) {
   final before = _content(engine.project);
   final revision = engine.project.revision;
@@ -55,9 +57,9 @@ void _step(ProjectEngine engine, List<EcadCommand> commands) {
     expect(after, before);
     return;
   }
-  engine.undo();
+  engine.undo(confirmBlockText: _approve);
   expect(_content(engine.project), before);
-  engine.redo();
+  engine.redo(confirmBlockText: _approve);
   expect(_content(engine.project), after);
   expect(engine.project.revision, revision + 3);
 }
@@ -120,7 +122,8 @@ void main() {
           d.revisionId,
           const SymbolTransform(origin: Vec2(200, 200)),
         );
-        final engine = ProjectEngine(base)..execute([insert]);
+        final engine = ProjectEngine(base)
+          ..execute([insert], confirmBlockText: _approve);
         final source = engine.project, page = source.pages.single;
         final b = page.blocks.single, component = source.components.single;
         final label = page.graphics.single.copyWith(text: value);
@@ -270,7 +273,7 @@ void main() {
             d.revisionId,
             const SymbolTransform(origin: Vec2(200, 200)),
           ),
-        ]);
+        ], confirmBlockText: _approve);
       final source = placed.project;
       final id = source.pages.single.blocks.single.id;
       final component = source.components.single;
@@ -352,7 +355,7 @@ void main() {
           );
           engine.execute([
             EcadCommand.fromJson(jsonDecode(jsonEncode(command))),
-          ]);
+          ], confirmBlockText: _approve);
           final b = engine.project.pages.single.blocks.single;
           expect(b.values['V'], normalized);
           final display = Languages.decimal(normalized, language);
@@ -390,10 +393,12 @@ void main() {
               keys: saved.keys,
             ),
           );
-          update.execute([DefineBlock(next, basedOn: saved.revisionId)]);
+          update.execute([
+            DefineBlock(next, basedOn: saved.revisionId),
+          ], confirmBlockText: _approve);
           update.execute([
             UpdateBlock([b.id]),
-          ]);
+          ], confirmBlockText: _approve);
           expect(
             update.project.components.single.description,
             'Cooling $display V',
@@ -405,7 +410,7 @@ void main() {
             d.revisionId,
             const SymbolTransform(origin: Vec2(200, 200)),
           ),
-        ]);
+        ], confirmBlockText: _approve);
         final project = placed.project;
         final b = project.pages.single.blocks.single;
         for (final input in [..._invalid, 0, 12.0]) {
@@ -587,7 +592,9 @@ void main() {
                 _step(engine, [save.confirm(error.keep())]);
                 final saved = engine.project.latestBlocks[variant.variantId]!;
                 expect(saved.templates['coil']!.toJson(), t['coil']!.toJson());
-                _step(engine, [UpdateComponent(member)]);
+                _step(engine, [
+                  UpdateBlock([key], restoreText: {'coil'}),
+                ]);
               }
             case 2:
               final captured = BlockDefinition.capture(
@@ -703,11 +710,11 @@ void main() {
         }
         final end = _content(engine.project);
         while (engine.canUndo) {
-          engine.undo();
+          engine.undo(confirmBlockText: _approve);
         }
         expect(_content(engine.project), initial);
         while (engine.canRedo) {
-          engine.redo();
+          engine.redo(confirmBlockText: _approve);
         }
         expect(_content(engine.project), end);
       }

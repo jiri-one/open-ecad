@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'engine.dart';
 
-enum BlockTextEffectKind { binding, local, publish }
+enum BlockTextEffectKind { binding, local, restore, publish }
 
 final class BlockTextEffect {
   BlockTextEffect._(
@@ -14,6 +14,9 @@ final class BlockTextEffect {
     this.sheetId,
     this.instanceId,
     this.memberId,
+    this.rendered,
+    this.previousRevisionId,
+    this.templateId,
   });
 
   final EcadProject project;
@@ -21,6 +24,22 @@ final class BlockTextEffect {
   final BlockTextEffectKind kind;
   final String revisionId, key;
   final String? before, after, sheetId, instanceId, memberId;
+  final String? previousRevisionId, templateId, rendered;
+
+  BlockTextEffect _forProject(EcadProject source) => BlockTextEffect._(
+    source,
+    kind,
+    revisionId,
+    key,
+    before,
+    after,
+    sheetId: sheetId,
+    instanceId: instanceId,
+    memberId: memberId,
+    rendered: rendered,
+    previousRevisionId: previousRevisionId,
+    templateId: templateId,
+  );
 
   BlockTextApproval confirm() => BlockTextApproval._(this);
 }
@@ -32,221 +51,331 @@ final class BlockTextApproval {
 
 typedef BlockTextConfirmation = BlockTextApproval Function(BlockTextEffect);
 
-typedef _LocalField =
-    ({
-      String sheet,
-      String instance,
-      String variant,
-      String revision,
-      String member,
-      String key,
-      String text,
-      String expected,
-    });
+void _requireApproval(BlockTextEffect effect, BlockTextConfirmation? confirm) {
+  if (confirm == null) {
+    throw EcadException(
+      Msg.blockEditorRequired(effect.memberId ?? effect.key),
+      code: 'block_editor_required',
+    );
+  }
+  if (!identical(confirm(effect)._effect, effect)) throw staleBlock;
+}
 
-Iterable<_LocalField?> _localFields(EcadProject project) sync* {
-  if (project.blockDefinitions.isEmpty) return;
+// Plain drawing edits do not carry the block metadata that a refresh supplies.
+Iterable<EcadProject?> _recordTextEdits(
+  EcadProject source,
+  EcadProject draft,
+) sync* {
+  final edits = <Sheet, Sheet>{};
+  var work = 0;
+  late final oldComponents = ProjectResolver(source).components;
+  late final components = ProjectResolver(draft).components;
+  final pages = {for (final p in source.pages) p.id: p};
+  for (final page in draft.pages) {
+    if (page.blocks.isEmpty) continue;
+    final original = pages[page.id];
+    if (original == null || original.blocks.isEmpty) continue;
+    final previous = {for (final b in original.blocks) b.id: b};
+    final changes = <BlockInstance, BlockInstance>{};
+    final oldLabels = <String, String>{}, labels = <String, String>{};
+    for (final (sheet, map) in [(original, oldLabels), (page, labels)]) {
+      for (final g in sheet.graphics) {
+        if (g.kind == DrawingKind.text) map[g.id] = g.text;
+        if (++work % 64 == 0) yield null;
+      }
+    }
+    for (final b in page.blocks) {
+      final old = previous[b.id];
+      if (old == null ||
+          old.revisionId != b.revisionId ||
+          !sameJson(old.values, b.values))
+        continue;
+      Map<String, String?>? states;
+      for (final field in b.textStates.entries) {
+        if (++work % 32 == 0) yield null;
+        final key = field.key, id = b.ids[key];
+        if (id == null ||
+            old.ids[key] != id ||
+            old.languageFor(key) != b.languageFor(key) ||
+            old.textStates[key] != field.value)
+          continue;
+        final prior = oldLabels[id] ?? oldComponents[id]?.description;
+        final text = labels[id] ?? components[id]?.description;
+        if (prior != text && text != null) {
+          (states ??= {...b.textStates})[key] = text;
+        }
+      }
+      if (states != null) changes[b] = b.copyWith(textStates: states);
+    }
+    if (changes.isNotEmpty) {
+      edits[page] = page.copyWith(
+        blocks: [for (final b in page.blocks) changes[b] ?? b],
+      );
+    }
+  }
+  yield edits.isEmpty
+      ? draft
+      : draft.copyWith(pages: [for (final p in draft.pages) edits[p] ?? p]);
+}
+
+final class _BlockField {
+  const _BlockField(this.definition, this.key, [this.sheet, this.instance]);
+  final BlockDefinition definition;
+  final String key;
+  final String? sheet;
+  final BlockInstance? instance;
+  String? get member => instance?.ids[key];
+  String? get local =>
+      instance == null
+          ? definition.initialOverrides[key]
+          : instance!.textStates[key];
+  BlockTextTemplate? get binding => definition.templates[key];
+  BlockParameter? get target => definition.targets[key];
+  String? get text => local ?? definition.textByKey[key];
+
+  String? get rendered {
+    final b = instance;
+    if (b == null) return null;
+    return local ??
+        binding?.render(b.values, b.languageFor(key), definition.numberKeys) ??
+        text;
+  }
+
+  bool sameBinding(_BlockField? prior) {
+    final t = binding, previous = prior?.binding;
+    if (t == null || previous == null) return t == previous;
+    if (definition.variantId != prior!.definition.variantId ||
+        definition.familyId != prior.definition.familyId ||
+        !sameJson(t.parameters, previous.parameters) ||
+        !sameJson(t.literals, previous.literals))
+      return false;
+    return t.parameters.every(
+      (k) => definition.parameterTypes[k] == prior.definition.parameterTypes[k],
+    );
+  }
+}
+
+typedef _Occurrence = (String, String, String, String);
+
+Iterable<_BlockField?> _occurrences(EcadProject? project) sync* {
+  if (project == null || project.blockDefinitions.isEmpty) return;
   final definitions = {
     for (final d in project.blockDefinitions) d.revisionId: d,
   };
-  final components = ProjectResolver(project).components;
   var work = 0;
   for (final page in project.pages) {
-    if (page.blocks.isEmpty) continue;
-    final labels = <String, String>{};
-    for (final graphic in page.graphics) {
-      if (graphic.kind == DrawingKind.text) labels[graphic.id] = graphic.text;
-      if (++work % 64 == 0) yield null;
-    }
     for (final b in page.blocks) {
       final d = definitions[b.revisionId]!;
-      for (final entry in d.textByKey.entries) {
+      for (final key in b.textStates.keys) {
         if (++work % 32 == 0) yield null;
-        final key = entry.key, id = b.ids[key]!;
-        final actual = labels[id] ?? components[id]?.description;
-        if (actual == null) continue;
-        final expected =
-            d.templates[key]?.render(b.values, b.language, d.numberKeys) ??
-            entry.value;
-        if (actual != expected) {
-          yield (
-            sheet: page.id,
-            instance: b.id,
-            variant: d.variantId,
-            revision: b.revisionId,
-            member: id,
-            key: key,
-            text: actual,
-            expected: expected,
-          );
-        }
+        yield _BlockField(d, key, page.id, b);
+      }
+      for (final key in d.targets.keys) {
+        if (!b.textStates.containsKey(key))
+          yield _BlockField(d, key, page.id, b);
       }
     }
   }
 }
 
 Iterable<void> _checkBlockEffects(
-  EcadProject before,
-  EcadProject candidate,
-  BlockTextConfirmation? confirm,
-  SaveBlock? save, {
-  bool templateCopy = false,
+  EcadProject source,
+  EcadProject? candidate,
+  void Function(BlockTextEffect) report, {
+  String? templateId,
+  EcadProject? templateBefore,
 }) sync* {
-  void require(BlockTextEffect effect) {
-    if (confirm == null) {
-      throw EcadException(
-        Msg.blockEditorRequired(effect.memberId ?? effect.key),
-        code: 'block_editor_required',
-      );
+  final before = templateId == null ? source : templateBefore;
+  if (templateId == null) {
+    final originals = {for (final t in source.sheetTemplates) t.id: t};
+    for (final t in candidate!.sheetTemplates) {
+      final old = originals.remove(t.id);
+      if (!identical(old, t) &&
+          (old == null || !old.content.sameContent(t.content))) {
+        yield* _checkBlockEffects(
+          source,
+          t.content,
+          report,
+          templateId: t.id,
+          templateBefore: old?.content,
+        );
+      }
     }
-    if (!identical(confirm(effect)._effect, effect)) throw staleBlock;
-  }
-
-  final templates = before.sheetTemplates.toSet();
-  for (final template in candidate.sheetTemplates) {
-    if (!templates.contains(template)) {
+    for (final old in originals.values) {
       yield* _checkBlockEffects(
-        before,
-        template.content,
-        confirm,
+        source,
         null,
-        templateCopy: true,
+        report,
+        templateId: old.id,
+        templateBefore: old.content,
       );
     }
   }
-  if (candidate.blockDefinitions.isEmpty) return;
-  final locals = <(String, String, String, String), _LocalField>{};
-  final byKey = <(String, String), List<_LocalField>>{};
-  final byValue = <String, List<_LocalField>>{};
-  for (final local in _localFields(before)) {
-    if (local == null) {
-      yield null;
-      continue;
+  if ((candidate?.blockDefinitions.isEmpty ?? true) &&
+      (before?.blockDefinitions.isEmpty ?? true))
+    return;
+
+  void require(
+    BlockTextEffectKind kind,
+    _BlockField? old,
+    _BlockField? next, {
+    _BlockField? published,
+    bool target = false,
+  }) {
+    final field = next ?? old!;
+    final occurrence = published ?? field;
+    String? description(_BlockField? value) {
+      if (target) return value?.target?.key;
+      if (kind == BlockTextEffectKind.binding) return value?.binding?.original;
+      return value?.text;
     }
-    locals[(local.sheet, local.instance, local.member, local.key)] = local;
-    (byKey[(local.variant, local.key)] ??= []).add(local);
-    (byValue[local.text] ??= []).add(local);
-  }
-  for (final local in _localFields(candidate)) {
-    if (local == null) {
-      yield null;
-      continue;
-    }
-    final original =
-        locals[(local.sheet, local.instance, local.member, local.key)];
-    if (!templateCopy &&
-        original?.text == local.text &&
-        original?.variant == local.variant)
-      continue;
-    require(
+
+    report(
       BlockTextEffect._(
-        before,
-        BlockTextEffectKind.local,
-        local.revision,
-        local.key,
-        original?.text ?? local.expected,
-        local.text,
-        sheetId: local.sheet,
-        instanceId: local.instance,
-        memberId: local.member,
+        source,
+        kind,
+        field.definition.revisionId,
+        field.key,
+        published?.local ?? description(old),
+        description(next),
+        rendered: target ? null : next?.rendered,
+        sheetId: occurrence.sheet,
+        instanceId: occurrence.instance?.id,
+        memberId: occurrence.member,
+        previousRevisionId: old?.definition.revisionId,
+        templateId: templateId,
       ),
     );
   }
-  final active = before.latestBlocks;
-  final existing = before.blockDefinitions.toSet();
-  var work = 0;
-  for (final d in candidate.blockDefinitions) {
-    if (!templateCopy && existing.contains(d)) continue;
-    // Expansion checked these decisions against this exact instance and rendering.
-    final reviewed = <String>{
-      if (save != null && save.revisionId == d.revisionId)
-        for (final member in save.decisions.keys) d.key(member),
-    };
-    final prior = templateCopy ? null : active[d.variantId];
-    final old = prior?.familyId == d.familyId ? prior : null;
-    final types = {for (final p in d.parameters) p.key: p.type};
-    final priorTypes = {
-      if (old != null)
-        for (final p in old.parameters) p.key: p.type,
-    };
-    for (final p in d.parameters.where((p) => p.binding)) {
-      if (old?.parameters.any(
-            (v) => v.key == p.key && v.type == p.type && v.target == p.target,
-          ) ==
-          true)
-        continue;
+
+  void compare(_BlockField? old, _BlockField? next) {
+    if (old?.local != next?.local) {
       require(
-        BlockTextEffect._(
-          before,
-          BlockTextEffectKind.binding,
-          d.revisionId,
-          p.target!,
-          null,
-          p.key,
-        ),
+        next?.local == null
+            ? BlockTextEffectKind.restore
+            : BlockTextEffectKind.local,
+        old,
+        next,
       );
     }
-    for (final field in d.textByKey.entries) {
-      if (++work % 32 == 0) yield null;
-      final key = field.key;
-      if (reviewed.contains(key)) continue;
-      final base = old?.textByKey[key], text = field.value;
-      final previous = old?.templates[key], binding = d.templates[key];
-      final seed = d.initialOverrides[key];
-      if (seed != null && seed != old?.initialOverrides[key]) {
-        require(
-          BlockTextEffect._(
-            before,
-            BlockTextEffectKind.local,
-            d.revisionId,
-            key,
-            text,
-            seed,
-          ),
-        );
+    if (next == null ? old!.binding != null : !next.sameBinding(old)) {
+      require(BlockTextEffectKind.binding, old, next);
+    }
+    if (old?.target?.key != next?.target?.key ||
+        old?.target?.type != next?.target?.type) {
+      require(BlockTextEffectKind.binding, old, next, target: true);
+    }
+  }
+
+  final locals = <(String, String, String), List<_BlockField>>{};
+  final members = <String, _BlockField>{};
+  final originals = <_Occurrence, _BlockField>{};
+  _Occurrence identity(_BlockField f) => (
+    f.sheet!,
+    f.instance!.id,
+    f.member!,
+    f.key,
+  );
+  for (final field in _occurrences(before)) {
+    if (field == null) {
+      yield null;
+      continue;
+    }
+    originals[identity(field)] = field;
+    if (field.local != null) {
+      final d = field.definition;
+      (locals[(d.familyId, d.variantId, field.key)] ??= []).add(field);
+      members[field.member!] = field;
+    }
+  }
+  for (final field in _occurrences(candidate)) {
+    if (field == null) {
+      yield null;
+      continue;
+    }
+    compare(originals.remove(identity(field)), field);
+  }
+  var work = 0;
+  for (final field in originals.values) {
+    compare(field, null);
+    if (++work % 32 == 0) yield null;
+  }
+
+  final prior = before?.latestBlocks ?? const <String, BlockDefinition>{};
+  final active = candidate?.latestBlocks ?? const <String, BlockDefinition>{};
+  final originalsById = {
+    for (final d in before?.blockDefinitions ?? const <BlockDefinition>[])
+      d.revisionId: d,
+  };
+  final existing = <BlockDefinition>{}, remaining = <BlockDefinition>{};
+  for (final d in candidate?.blockDefinitions ?? const <BlockDefinition>[]) {
+    final old = originalsById[d.revisionId];
+    if (old != null && old.same(d)) {
+      existing.add(d);
+      remaining.add(old);
+    }
+    if (++work % 32 == 0) yield null;
+  }
+  Iterable<void> definition(BlockDefinition? old, BlockDefinition? next) sync* {
+    if (identical(old, next)) return;
+    final seen = <String>{};
+    final compared = <String>{};
+    for (final d in [next, old].whereType<BlockDefinition>()) {
+      for (final key in d.textByKey.keys.followedBy(d.targets.keys)) {
+        if (++work % 32 == 0) yield null;
+        if (!seen.add(key)) continue;
+        final from = old == null ? null : _BlockField(old, key);
+        final to = next == null ? null : _BlockField(next, key);
+        compare(from, to);
+        if (next == null ||
+            existing.contains(next) ||
+            !next.textByKey.containsKey(key) ||
+            (old?.textByKey[key] == next.textByKey[key] &&
+                to!.sameBinding(from)))
+          continue;
+        final affected = locals[(next.familyId, next.variantId, key)];
+        if (affected != null) {
+          for (final local in affected) {
+            if (++work % 32 == 0) yield null;
+            compared.add(local.member!);
+            require(BlockTextEffectKind.publish, from, to, published: local);
+          }
+        }
       }
-      final changed =
-          !sameJson(previous?.parameters, binding?.parameters) ||
-          (binding != null &&
-              previous != null &&
-              ((previous.original == binding.original &&
-                      !sameJson(previous.literals, binding.literals)) ||
-                  binding.parameters.any(
-                    (name) => priorTypes[name] != types[name],
-                  )));
-      if (changed) {
+    }
+    if (next != null && !existing.contains(next) && members.isNotEmpty) {
+      for (final id in next.members) {
+        if (++work % 32 == 0) yield null;
+        final member = members[id];
+        final key = next.key(id);
+        if (member == null ||
+            compared.contains(id) ||
+            !next.textByKey.containsKey(key))
+          continue;
+        if (next.initialOverrides.containsKey(key) ||
+            old?.textByKey[key] == next.textByKey[key])
+          continue;
         require(
-          BlockTextEffect._(
-            before,
-            BlockTextEffectKind.binding,
-            d.revisionId,
-            key,
-            base,
-            text,
-          ),
-        );
-      }
-      if (!changed &&
-          base == text &&
-          sameJson(previous?.literals, binding?.literals))
-        continue;
-      final affected = byKey[(d.variantId, key)] ?? byValue[text];
-      if (affected == null) continue;
-      for (final local in affected) {
-        require(
-          BlockTextEffect._(
-            before,
-            BlockTextEffectKind.publish,
-            d.revisionId,
-            key,
-            local.text,
-            text,
-            sheetId: local.sheet,
-            instanceId: local.instance,
-            memberId: local.member,
-          ),
+          BlockTextEffectKind.publish,
+          null,
+          _BlockField(next, key),
+          published: member,
         );
       }
     }
+  }
+
+  for (final d in candidate?.blockDefinitions ?? const <BlockDefinition>[]) {
+    final old = prior[d.variantId];
+    if (existing.contains(d) &&
+        (active[d.variantId] != d || d.revisionId == old?.revisionId))
+      continue;
+    yield* definition(old?.familyId == d.familyId ? old : null, d);
+  }
+  for (final d in originalsById.values) {
+    if (remaining.contains(d)) continue;
+    final next = active[d.variantId];
+    if (prior[d.variantId] == d && next?.familyId == d.familyId) continue;
+    yield* definition(d, null);
   }
 }

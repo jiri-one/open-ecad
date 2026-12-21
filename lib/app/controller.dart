@@ -610,6 +610,12 @@ class EditorController extends ChangeNotifier {
     int? expectedRevision,
   }) => executeEdit(commands, () => label, expectedRevision: expectedRevision);
 
+  BlockTextConfirmation _confirmFields(EcadProject source) => (effect) {
+    if (!identical(effect.project, source) || _applyingProposal)
+      throw staleBlock;
+    return effect.confirm();
+  };
+
   bool confirmBlockEdit(
     List<EcadCommand> commands,
     LocalizedText label, {
@@ -620,12 +626,7 @@ class EditorController extends ChangeNotifier {
       commands,
       label,
       expectedRevision: expectedRevision ?? source.revision,
-      confirmBlockText: (effect) {
-        if (!identical(effect.project, source) || _applyingProposal) {
-          throw staleBlock;
-        }
-        return effect.confirm();
-      },
+      confirmBlockText: _confirmFields(source),
     );
   }
 
@@ -772,20 +773,16 @@ class EditorController extends ChangeNotifier {
     return false;
   }
 
-  void undo() {
-    cancelClipboardPreview(notify: true);
-    if (showingProposal) return;
-    if (_engine.undo()) {
-      _setStatus(() => l10n.changeUndone);
-      _changed();
-    }
-  }
+  void undo() => _history(false, _confirmFields(project));
+  void redo() => _history(true, _confirmFields(project));
 
-  void redo() {
+  void _history(bool redo, BlockTextConfirmation? confirm) {
     cancelClipboardPreview(notify: true);
     if (showingProposal) return;
-    if (_engine.redo()) {
-      _setStatus(() => l10n.changeRedone);
+    if (redo
+        ? _engine.redo(confirmBlockText: confirm)
+        : _engine.undo(confirmBlockText: confirm)) {
+      _setStatus(() => redo ? l10n.changeRedone : l10n.changeUndone);
       _changed();
     }
   }
@@ -805,9 +802,17 @@ class EditorController extends ChangeNotifier {
     cancelClipboardPreview();
     try {
       if (redo) {
-        _engine.redoSteps(count, expectedRevision: expectedRevision);
+        _engine.redoSteps(
+          count,
+          expectedRevision: expectedRevision,
+          confirmBlockText: _confirmFields(project),
+        );
       } else {
-        _engine.undoSteps(count, expectedRevision: expectedRevision);
+        _engine.undoSteps(
+          count,
+          expectedRevision: expectedRevision,
+          confirmBlockText: _confirmFields(project),
+        );
       }
       _setStatus(
         () => l10n.historyStepCount(redo ? l10n.redone : l10n.undone, count),
@@ -1725,7 +1730,7 @@ class EditorController extends ChangeNotifier {
       _pendingCut = null;
       if (!cut) {
         reportLocalized(() => l10n.selectionCopiedToClipboard);
-      } else if (executeEdit(
+      } else if (confirmBlockEdit(
         [
           for (final b in fragment.sheet.blocks) DetachBlock(sheet.id, b.id),
           ..._selectionDeletion(),
@@ -2062,7 +2067,7 @@ class EditorController extends ChangeNotifier {
     expectedRevision: expectedRevision,
   );
 
-  void deleteSheet() => executeEdit([
+  void deleteSheet() => confirmBlockEdit([
     DeleteSheet(sheet.id),
   ], () => l10n.sheetRemovedComponentsRetained);
 
@@ -2155,8 +2160,9 @@ class EditorController extends ChangeNotifier {
     ], () => l10n.sheetTemplateSaved);
   }
 
-  bool deleteSheetTemplate(String id) =>
-      executeEdit([DeleteSheetTemplate(id)], () => l10n.sheetTemplateDeleted);
+  bool deleteSheetTemplate(String id) => confirmBlockEdit([
+    DeleteSheetTemplate(id),
+  ], () => l10n.sheetTemplateDeleted);
 
   bool get canReceiveSheet =>
       !readOnly &&
@@ -3072,11 +3078,9 @@ class EditorController extends ChangeNotifier {
         _setStatus(() => l10n.proposalDeferredBecauseTheProjectChanged);
         return;
       }
-      if (result.action == AssistantAction.undo) {
-        undo();
-      }
-      if (result.action == AssistantAction.redo) {
-        redo();
+      if (result.action == AssistantAction.undo ||
+          result.action == AssistantAction.redo) {
+        _history(result.action == AssistantAction.redo, null);
       }
       if (result.action == AssistantAction.validate) {
         final source = project;

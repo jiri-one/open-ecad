@@ -606,6 +606,8 @@ class ClipboardPlacement {
       ids: b.ids,
       values: b.values,
       language: b.language,
+      textStates: b.textStates,
+      renderLanguages: b.renderLanguages,
       transform: SymbolTransform(
         origin: origin,
         rotation: change.angle(b.transform.rotation),

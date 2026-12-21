@@ -157,6 +157,7 @@ void main() {
     final instance = BlockInstance(
       id: 'group',
       revisionId: d.revisionId,
+      textStates: {for (final key in d.textByKey.keys) key: null},
       transform: const SymbolTransform(origin: Vec2(240, 100)),
       ids: {for (final key in d.members) key: key},
       values: {},

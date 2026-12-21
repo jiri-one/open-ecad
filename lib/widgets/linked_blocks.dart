@@ -219,6 +219,7 @@ class _BlocksState extends State<_Blocks> {
   final pins = <TerminalRef, String>{};
   final inputs = <String, Object?>{};
   final defaults = <String>{};
+  final restoreText = <String>{};
   final resets = <String, int>{};
   final remap = <String, String>{};
   SchematicSelection? source;
@@ -236,6 +237,7 @@ class _BlocksState extends State<_Blocks> {
   int _previewGeneration = 0;
   List<String> details = [];
   Map<String, String> initialOverrides = const {};
+  Map<String, BlockRendering> initialRenderings = const {};
   String title(BlockDefinition d) => '${d.name} · ${d.variant}';
   String tag(EcadProject data, String id) =>
       ProjectResolver(data).components[id]?.designation ?? id;
@@ -290,6 +292,22 @@ class _BlocksState extends State<_Blocks> {
     });
   }
 
+  String describeEffect(BlockTextEffect effect) {
+    final kind = switch (effect.kind) {
+      BlockTextEffectKind.restore => l10n.blockRestoreText,
+      BlockTextEffectKind.binding => l10n.blockBindingChange,
+      BlockTextEffectKind.local => l10n.blockLocalText,
+      BlockTextEffectKind.publish => l10n.blockPublishText,
+    };
+    return [
+      kind,
+      if (effect.instanceId case final id?) id,
+      effect.memberId ?? effect.key,
+      '${effect.before ?? '—'} → ${effect.after ?? '—'}',
+      if (effect.rendered case final text? when text != effect.after) text,
+    ].join(' · ');
+  }
+
   void check(
     List<EcadCommand> commands,
     LocalizedText action, {
@@ -321,9 +339,7 @@ class _BlocksState extends State<_Blocks> {
       batch,
       expectedRevision: project.revision,
       confirmBlockText: (effect) {
-        effects.add(
-          '${effect.memberId ?? effect.key} · ${effect.before ?? '—'} → ${effect.after ?? '—'}',
-        );
+        effects.add(describeEffect(effect));
         return effect.confirm();
       },
     );
@@ -357,7 +373,7 @@ class _BlocksState extends State<_Blocks> {
           preview = result.changes;
           pending = result.commands;
           label = action;
-          details = info;
+          details = [...info, ...result.effects.map(describeEffect)];
         }),
       );
     } catch (e) {
@@ -489,6 +505,7 @@ class _BlocksState extends State<_Blocks> {
                 : null;
         final fields = d?.templates ?? inherited!.templates;
         initialOverrides = d?.initialOverrides ?? inherited!.overrides;
+        initialRenderings = d?.initialRenderings ?? inherited!.renderings;
         templates.clear();
         for (final e in BlockDefinition.textFields(selection.data).entries) {
           templates[e.key] = _TemplateDraft(
@@ -532,6 +549,8 @@ class _BlocksState extends State<_Blocks> {
     final definition = BlockDefinition(
       familyId: d?.familyId ?? newId('family'),
       variantId: d == null || newVariant ? newId('variant') : d.variantId,
+      sourceFamilyId: newVariant ? null : d?.sourceFamilyId,
+      sourceVariantId: newVariant ? null : d?.sourceVariantId,
       revisionId: newId('revision'),
       source: BlockDefinition.withText(
         source!,
@@ -542,6 +561,11 @@ class _BlocksState extends State<_Blocks> {
         for (final e in fields.entries)
           if (e.value.parameters.isNotEmpty) e.key: e.value,
       },
+      initialRenderings: BlockDefinition.retainedRenderings(
+        initialRenderings,
+        fields,
+        params,
+      ),
       initialOverrides: {
         for (final e in templates.entries)
           if (!e.value.changed)
@@ -579,6 +603,7 @@ class _BlocksState extends State<_Blocks> {
       instance = b;
       remap.clear();
       defaults.clear();
+      restoreText.clear();
       resets.clear();
       error = null;
       inputs
@@ -630,6 +655,7 @@ class _BlocksState extends State<_Blocks> {
             [b.id],
             values: args,
             ports: remap,
+            restoreText: restoreText,
             defaults: {
               ...defaults,
               for (final p in d.parameters)
@@ -902,6 +928,25 @@ class _BlocksState extends State<_Blocks> {
           ],
         ),
       ],
+      if (b != null)
+        for (final e in b.textStates.entries)
+          if (e.value != null && d.textByKey.containsKey(e.key))
+            CheckboxListTile(
+              key: ValueKey(('restoreText', b.id, e.key)),
+              title: Text(l10n.blockRestoreText),
+              subtitle: Text(
+                '${tag(project, b.ids[e.key]!)} · ${e.value} → ${d.textByKey[e.key]}',
+              ),
+              value: restoreText.contains(e.key),
+              onChanged:
+                  (value) => setState(() {
+                    if (value == true) {
+                      restoreText.add(e.key);
+                    } else {
+                      restoreText.remove(e.key);
+                    }
+                  }),
+            ),
       if (d.pins.isNotEmpty || old?.pins.isNotEmpty == true) ...[
         heading(l10n.blockPinKey),
         Text(l10n.blockPinHelp),
