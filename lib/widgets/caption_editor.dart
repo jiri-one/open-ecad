@@ -120,6 +120,7 @@ Future<PropertyEdit?> _editCaption(
       occurrence?.device.captionOverride == null
           ? occurrence?.device.labels.caption
           : null;
+  var adopted = false;
   final entries =
       initial?.entries.toList() ??
       [
@@ -166,11 +167,13 @@ Future<PropertyEdit?> _editCaption(
           Text(
             '${fullPageDesignation(occurrence.sheet)} · ${occurrence.device.id}',
           ),
-        if (previous != null &&
+        if (!adopted &&
+            previous != null &&
             entries.any((e) => e.visible && e.anchor == null))
           TextButton(
             onPressed:
                 () => set(() {
+                  adopted = true;
                   final i = entries.indexWhere(
                     (e) => e.visible && e.anchor == null,
                   );

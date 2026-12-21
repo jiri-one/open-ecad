@@ -236,6 +236,110 @@ void main() {
   );
 
   test(
+    'an encoded auxiliary selection keeps its value source and screen overlay',
+    () {
+      final original = _project([CaptionEntry('text', layerId: 'guide')]);
+      final page = original.pages[1].copyWith(
+        drawingLayers: original.pages.first.drawingLayers,
+      );
+      final source = original.copyWith(
+        pages: [original.pages.first, page, ...original.pages.skip(2)],
+        articles: [
+          original.articles.first.copyWith(
+            properties: PropertyBag({'text': 'catalogue'}),
+          ),
+          ...original.articles.skip(1),
+        ],
+      );
+      final fragment = SchematicFragment.capture(
+        project: source,
+        sheet: page,
+        selectedIds: {'dev_reference'},
+        sessionId: 'a',
+        instanceId: 'i',
+        generation: 1,
+      );
+      final fresh = EcadProject(
+        id: 'p',
+        name: 'Blank',
+        pages: [Sheet(id: 's', name: 'New', number: '1')],
+      );
+      final encoded = fragment.encode();
+      final pasted = SchematicFragment.decode(encoded).prepare(
+        project: fresh,
+        target: fresh.pages.single,
+        sessionId: 'b',
+        instanceId: 'i',
+        generation: 1,
+      );
+      final engine = ProjectEngine(fresh);
+      engine.execute([
+        ...pasted.dependencies,
+        ...insertSchematicObjects(
+          pasted.preview.pages.single,
+          Vec2.zero,
+          copy: true,
+        ),
+      ]);
+      final result = engine.project;
+      final layout = _layout(result, 0);
+      final id = result.pages.single.devices.single.id;
+      expect(layout.captionLines[id]!.single.text, 'catalogue');
+      expect(layout.printableLines(id), isEmpty);
+      expect(buildBom(result).articles, isEmpty);
+      expect(
+        () => SchematicFragment.decode(
+          encoded.replaceFirst('catalogue', r'left\u000bright'),
+        ),
+        throwsA(isA<EcadException>()),
+      );
+      engine.undo();
+      expect(engine.project.sameContent(fresh), isTrue);
+    },
+  );
+
+  test('restoring an old sheet template cannot undo a revocation', () {
+    final demo = DemoProject.create();
+    final spec = PropertySpec(
+      id: 'text',
+      name: 'Text',
+      key: 'extra',
+      scope: PropertyScope.component,
+      type: CustomType.text,
+      defaultValue: 'base',
+      access: PropertyAccess.propose,
+    );
+    final p = demo.copyWith(propertyBook: PropertyBook(specs: [spec]));
+    final app = EditorController(initialProject: p, autosaveEnabled: false);
+    addTearDown(app.dispose);
+    expect(app.saveSheetTemplate(p.pages.first.id, 'Saved'), isTrue);
+    final snapshot = app.project.sheetTemplates.single;
+    expect(
+      app.executeEdit([
+        SetPropertyBook(PropertyTransfer.privateSnapshot(p.propertyBook)),
+      ], () => 'Saved'),
+      isTrue,
+    );
+    expect(
+      app.executeEdit([
+        const SetPropertyBook(PropertyBook.empty()),
+      ], () => 'Deleted'),
+      isTrue,
+    );
+    expect(app.insertSheetTemplate(snapshot), isTrue, reason: app.status);
+    expect(
+      app.project.propertyBook.specs['text']!.access,
+      PropertyAccess.private,
+    );
+    expect(
+      PropertyTable(
+        ProjectResolver(app.project),
+      ).shared(app.sheet.devices.single.componentId),
+      isEmpty,
+    );
+  });
+
+  test(
     'a foreign clipboard keeps fields without replacing another project default',
     () {
       final origin = _project([CaptionEntry('text', prefix: 'source')]);
@@ -335,6 +439,49 @@ void main() {
         _layout(engine.project, 1).captionLines['dev_reference']!.single.text,
         'updated',
       );
+    },
+  );
+
+  testWidgets(
+    'a previous label offset is offered once and saved on the local field',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1120, 960));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final demo = DemoProject.create();
+      const previous = Vec2(-70, -50);
+      final first = demo.pages.first;
+      final page = first.copyWith(
+        devices: [
+          first.devices.single.copyWith(
+            labels: DeviceLabels(caption: previous),
+          ),
+        ],
+      );
+      final app = EditorController(
+        initialProject: demo.copyWith(pages: [page, ...demo.pages.skip(1)]),
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: InventoryPanel(app: app))),
+      );
+      await _tap(tester, l10n.customProperties);
+      await _tap(tester, l10n.captionSchemes);
+      await tester.tap(find.textContaining('dev_coil').last);
+      await tester.pumpAndSettle();
+      await _tap(tester, l10n.captionAdoptPosition);
+      expect(find.text(l10n.captionAdoptPosition), findsNothing);
+      await _tap(tester, l10n.captionPreview);
+      await _tap(tester, l10n.applyChanges);
+      final fields =
+          app.project.pages.first.devices.single.captionOverride!.entries;
+      expect(fields.first.anchor, previous);
+      expect(fields.skip(1).map((e) => e.anchor), everyElement(isNull));
+      await _tap(tester, l10n.close);
+      await tester.pump(const Duration(milliseconds: 500));
+      app.undo();
+      expect(app.project.pages.first.devices.single.captionOverride, isNull);
+      expect(app.project.pages.first.devices.single.labels.caption, previous);
     },
   );
 

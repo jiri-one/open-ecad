@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'graphics.dart';
 import 'model.dart';
+import 'property_transfer.dart';
 import 'validation.dart';
 
 abstract final class ProjectTemplates {
@@ -34,13 +35,14 @@ abstract final class ProjectTemplates {
     return pages;
   }
 
-  static EcadProject _withoutPrices(EcadProject project) {
+  static EcadProject _snapshot(EcadProject project) {
     final clearArticles = project.articles.any((a) => a.unitPrice != null);
     final clearReports = project.pages.any((s) => s.report?.showPrices == true);
     final templates = <SheetTemplate>[];
-    var changed = false;
+    final properties = PropertyTransfer.privateSnapshot(project.propertyBook);
+    var changed = !identical(properties, project.propertyBook);
     for (final template in project.sheetTemplates) {
-      final content = _withoutPrices(template.content);
+      final content = _snapshot(template.content);
       if (identical(content, template.content)) {
         templates.add(template);
       } else {
@@ -50,6 +52,7 @@ abstract final class ProjectTemplates {
     }
     if (!clearArticles && !clearReports && !changed) return project;
     return project.copyWith(
+      propertyBook: properties,
       articles:
           clearArticles
               ? [
@@ -73,7 +76,7 @@ abstract final class ProjectTemplates {
   }
 
   static EcadProject capture(EcadProject project, String name) {
-    project = _withoutPrices(project);
+    project = _snapshot(project);
     final template = project.copyWith(
       id: newId('prototype'),
       name: name.trim(),
@@ -115,7 +118,7 @@ abstract final class ProjectTemplates {
     DateTime? date,
   }) {
     name = name.trim();
-    template = _withoutPrices(template);
+    template = _snapshot(template);
     final keys = parameters(template);
     if (name.isEmpty ||
         name.length > 200 ||

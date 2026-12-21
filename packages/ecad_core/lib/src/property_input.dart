@@ -61,7 +61,7 @@ Object? decodeEcadJson(String source) {
       if (key.contains('\\'))
         key = jsonDecode(source.substring(start, i)) as String;
       i = colon.end;
-      if (source.startsWith('{', i) && key == 'properties') {
+      if (bag == null && source.startsWith('{', i) && key == 'properties') {
         bag = depth + 1;
       } else if (bag == depth ||
           key == 'value' ||

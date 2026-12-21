@@ -2179,7 +2179,10 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  bool insertSheetTemplate(SheetTemplate template) => _insertTemplate(template);
+  bool insertSheetTemplate(
+    SheetTemplate template, {
+    Map<String, String> propertyMapping = const {},
+  }) => _insertTemplate(template, propertyMapping: propertyMapping);
 
   bool _insertTemplate(
     SheetTemplate template, {

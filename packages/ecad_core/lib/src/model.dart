@@ -12,6 +12,7 @@ import 'domain.dart';
 import 'structure.dart';
 import 'custom_properties.dart';
 export 'custom_properties.dart';
+import 'property_input.dart';
 export 'property_input.dart';
 import 'electrical_links.dart';
 export 'electrical_links.dart';
@@ -1804,7 +1805,7 @@ String jsonString(
   int max = 200,
 }) {
   final value = map.containsKey(key) ? map[key] : fallback;
-  if (value is! String || value.length > max || value.contains('\u0000')) {
+  if (value is! String || value.length > max || !validDocumentText(value)) {
     throw EcadException(Msg.stringExpected(key, max), code: 'invalid_schema');
   }
   return value;

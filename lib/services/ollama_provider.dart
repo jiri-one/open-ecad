@@ -96,11 +96,11 @@ class OllamaProvider {
             });
       final response = await _send(client, request).timeout(timeout);
       final json = jsonDecode(response);
-      if (json is! Map<String, dynamic> ||
-          json['message'] is! Map<String, dynamic>) {
+      final envelope = json is Map<String, dynamic> ? json['message'] : null;
+      if (envelope is! Map<String, dynamic>) {
         throw LocalizedFormatException(() => l10n.ollamaInvalidResponse);
       }
-      final content = (json['message'] as Map<String, dynamic>)['content'];
+      final content = envelope['content'];
       if (content is! String) {
         throw LocalizedFormatException(() => l10n.ollamaMissingProposal);
       }
@@ -156,7 +156,7 @@ class OllamaProvider {
     if (value == null) return null;
     if (value is! String ||
         value.length > maxLength ||
-        value.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'))) {
+        !validDocumentText(value)) {
       throw LocalizedFormatException(() => l10n.ollamaInvalidText);
     }
     return value;

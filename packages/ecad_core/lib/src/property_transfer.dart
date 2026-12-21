@@ -82,6 +82,22 @@ final class PropertyTransfer {
     this.sourceSheet,
     this.targetSheet,
   });
+  static PropertySpec _import(PropertySpec spec, {String? id, String? key}) =>
+      PropertySpec.fromJson({
+        ...spec.toJson(),
+        'id': id ?? spec.id,
+        'key': key ?? spec.key,
+        'access': PropertyAccess.private.name,
+      });
+
+  static PropertyBook privateSnapshot(PropertyBook book) =>
+      book.specs.values.every((s) => s.access == PropertyAccess.private)
+          ? book
+          : PropertyBook(
+            specs: book.specs.values.map(_import),
+            schemes: book.schemes.values,
+          );
+
   final Sheet? sourceSheet, targetSheet;
   late final _layerIds = captionLayerIds(
     source,
@@ -101,7 +117,7 @@ final class PropertyTransfer {
       a.visible == b.visible &&
       a.printable == b.printable &&
       a.locked == b.locked;
-  DrawingLayer? _existing(DrawingLayer layer) =>
+  DrawingLayer? destinationLayer(DrawingLayer layer) =>
       targetSheet?.drawingLayer(layer.id) ??
       _names[layer.name.trim().toLowerCase()];
   Iterable<DrawingLayer> get _sources =>
@@ -110,7 +126,7 @@ final class PropertyTransfer {
       );
   late final layerConflicts = List<DrawingLayer>.unmodifiable(
     _sources.where((layer) {
-      final other = _existing(layer);
+      final other = destinationLayer(layer);
       return other == null ? _used.contains(layer.id) : !_like(layer, other);
     }),
   );
@@ -129,7 +145,7 @@ final class PropertyTransfer {
     final additions = <DrawingLayer>[];
     final names = {..._names.keys};
     for (final layer in _sources) {
-      final match = _existing(layer);
+      final match = destinationLayer(layer);
       if (match != null && _like(layer, match)) {
         ids[layer.id] = match.id;
         continue;
@@ -227,14 +243,7 @@ final class PropertyTransfer {
         }
       }
       ids[spec.id] = id;
-      additions.add(
-        PropertySpec.fromJson({
-          ...spec.toJson(),
-          'id': id,
-          'key': key,
-          'access': PropertyAccess.private.name,
-        }),
-      );
+      additions.add(_import(spec, id: id, key: key));
     }
     if (ids.values.toSet().length != ids.length) throw propertyConflict;
     return (

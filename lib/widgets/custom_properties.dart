@@ -311,6 +311,7 @@ class _PropertyEditorState extends State<_PropertyEditor> {
     (PropertyTable, PropertyScope, String?, String) query,
   ) async {
     final (source, scope, id, text) = query;
+    if (!guard.current) return;
     final rows = _matches;
     final timer = Stopwatch()..start();
     var deferred = false;
@@ -327,11 +328,16 @@ class _PropertyEditorState extends State<_PropertyEditor> {
         if (deferred) setState(() {});
         deferred = true;
         await WidgetsBinding.instance.endOfFrame;
-        if (!mounted || _query != query || !identical(rows, _matches)) return;
+        if (!mounted ||
+            !guard.current ||
+            _query != query ||
+            !identical(rows, _matches)) {
+          return;
+        }
         timer.reset();
       }
     }
-    if (deferred) setState(() {});
+    if (deferred && guard.current && _query == query) setState(() {});
   }
 
   @override
@@ -340,49 +346,47 @@ class _PropertyEditorState extends State<_PropertyEditor> {
     super.dispose();
   }
 
+  int _previewRequest = 0;
+
   Future<void> _commit(
     List<PropertyEdit> changes, {
     bool preview = false,
   }) async {
     try {
-      if (!guard.current) {
-        throw const EcadException(Msg.schematicPreviewChanged);
-      }
+      final initial = guard;
+      final request = ++_previewRequest;
+      bool current() =>
+          mounted &&
+          _previewRequest == request &&
+          identical(guard, initial) &&
+          initial.current;
+      if (!current()) throw const EcadException(Msg.schematicPreviewChanged);
       if (preview) {
         final trial = ProjectEngine(project, prepareIndex: false)
           ..execute(changes, expectedRevision: project.revision);
         final next = trial.project;
         if (identical(next, project)) return;
-        final items = <String>[];
-        final after = PropertyTable(ProjectResolver(next));
-        for (final change in changes.whereType<WriteProperty>()) {
-          final a = table.read(change.propertyId, change.target),
-              b = after.read(change.propertyId, change.target);
-          items.add(
-            '${change.target.objectId} · ${a.spec.name}\n${_display(a)} (${_source(a)}) → ${_display(b)} (${_source(b)})',
-          );
-        }
-        for (final change in changes.whereType<SetCaptionOverride>()) {
-          items.add(
-            '${fullPageDesignation(table.resolver.sheets[change.sheetId]!)} · ${change.deviceId}',
-          );
-        }
-        final timer = Stopwatch()..start();
-        for (final o in captionPreviewSteps(project, next.propertyBook)) {
-          if (o != null) {
+        Iterable<String> rows() sync* {
+          final after = PropertyTable(ProjectResolver(next));
+          for (final change in changes.whereType<WriteProperty>()) {
+            final a = table.read(change.propertyId, change.target),
+                b = after.read(change.propertyId, change.target);
+            yield '${change.target.objectId} · ${a.spec.name}\n${_display(a)} (${_source(a)}) → ${_display(b)} (${_source(b)})';
+          }
+          for (final change in changes.whereType<SetCaptionOverride>()) {
+            yield '${fullPageDesignation(table.resolver.sheets[change.sheetId]!)} · ${change.deviceId}';
+          }
+          for (final o in affectedCaptions(project, next.propertyBook)) {
             final d = o.device;
             final name = table.resolver.fullDesignation(
               table.resolver.components[d.componentId]!,
             );
-            items.add('${fullPageDesignation(o.sheet)} · $name · ${d.id}');
-          }
-          if (timer.elapsedMilliseconds >= 6) {
-            await Future<void>.delayed(Duration.zero);
-            if (!mounted) return;
-            timer.reset();
+            yield '${fullPageDesignation(o.sheet)} · $name · ${d.id}';
           }
         }
-        if (!mounted) return;
+
+        final items = await collectPropertyPreview(rows(), current: current);
+        if (!mounted || items == null || !current()) return;
         final confirmed = await showDialog<bool>(
           context: context,
           builder:
@@ -412,9 +416,9 @@ class _PropertyEditorState extends State<_PropertyEditor> {
                 ],
               ),
         );
-        if (!mounted || confirmed != true) return;
+        if (!mounted || confirmed != true || request != _previewRequest) return;
       }
-      if (!guard.current) {
+      if (!current()) {
         setState(() => error = FrameEditGuard.staleMessage);
         return;
       }
@@ -438,6 +442,7 @@ class _PropertyEditorState extends State<_PropertyEditor> {
   }
 
   Future<void> _edit([PropertySpec? spec]) async {
+    _previewRequest++;
     final updated = await _definition(context, book, spec);
     if (!mounted || updated == null) return;
     selected = spec?.id ?? updated.specs.values.last.id;
@@ -463,6 +468,7 @@ class _PropertyEditorState extends State<_PropertyEditor> {
   }
 
   Future<void> _import() async {
+    _previewRequest++;
     final inputs = _Inputs(), field = inputs.input();
     final changes = await inputs.dialog(
       context,
@@ -600,6 +606,7 @@ class _PropertyEditorState extends State<_PropertyEditor> {
     CaptionScheme? scheme,
     DeviceOccurrence? occurrence,
   }) async {
+    _previewRequest++;
     final change = await _editCaption(
       context,
       project,
@@ -697,6 +704,7 @@ class _PropertyEditorState extends State<_PropertyEditor> {
                   selected: panel == i,
                   onSelected:
                       (_) => setState(() {
+                        _previewRequest++;
                         panel = i;
                         _query = null;
                         error = null;

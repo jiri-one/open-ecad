@@ -54,6 +54,11 @@ Future<Map<String, String>?> mapProperties(
                           ),
                         for (final layer in transfer.layerConflicts) ...[
                           Text(l10n.captionLayerConflict(layerLabel(layer))),
+                          if (transfer.destinationLayer(layer)
+                              case final destination?)
+                            Text(
+                              l10n.captionLayerTarget(layerLabel(destination)),
+                            ),
                           DropdownButtonFormField<String>(
                             initialValue: '',
                             isExpanded: true,

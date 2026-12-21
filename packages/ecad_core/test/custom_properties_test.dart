@@ -66,7 +66,15 @@ class _OtherSheet extends Sheet {
         number: 'S$n',
         name: 'Other',
         locked: n.isEven,
-        devices: [d],
+        devices: [
+          d,
+          for (var j = 1; j < 32; j++)
+            d.copyWith(
+              id: 'reference_${n}_$j',
+              mode: OccurrenceMode.reference,
+              position: Vec2(100 + 110.0 * (j % 8), 100 + 100.0 * (j ~/ 8)),
+            ),
+        ],
       );
   int deviceReads = 0;
   @override
@@ -150,6 +158,70 @@ void main() {
     }
     expect(label.parse('🙂\t\nŽluťoučký'), '🙂\t\nŽluťoučký');
   });
+  test('project templates never grant property sharing', () {
+    final source = project();
+    for (final template in [
+      source,
+      ProjectTemplates.capture(source, 'Notes'),
+    ]) {
+      final result = ProjectTemplates.instantiate(template, 'Fresh');
+      expect(
+        result.propertyBook.specs.values.map((s) => s.access),
+        everyElement(PropertyAccess.private),
+      );
+    }
+    expect(source.propertyBook.specs['checked']!.access, PropertyAccess.read);
+  });
+
+  test(
+    'definition requirements track overrides and quantity steps across history',
+    () {
+      final spec = PropertySpec(
+        id: 'length',
+        key: 'length',
+        name: 'Length',
+        scope: PropertyScope.component,
+        type: CustomType.quantity,
+        unit: DisplayUnit.mm,
+        precision: 3,
+        local: true,
+      );
+      final current = book.withSpec(spec);
+      final reduced = SetPropertyBook(
+        current.withSpec(
+          PropertySpec.fromJson({...spec.toJson(), 'precision': 2}),
+        ),
+      );
+      final engine = ProjectEngine(project().copyWith(propertyBook: current));
+      void rejected() =>
+          expect(() => engine.execute([reduced]), fails('property_in_use'));
+      engine.execute([
+        WriteProperty('length', symbol, spec.parse('-0.001 mm')),
+      ]);
+      rejected();
+      engine.execute([WriteProperty('length', symbol, spec.parse('0 mm'))]);
+      engine.execute([reduced]);
+      engine.undoSteps(2);
+      rejected();
+      engine.redo();
+      engine.execute([reduced]);
+      engine.undoSteps(2);
+      engine.execute([const WriteProperty('length', symbol, null), reduced]);
+      engine.undo();
+      rejected();
+      expect(
+        () => engine.execute([
+          SetPropertyBook(
+            current.withSpec(
+              PropertySpec.fromJson({...spec.toJson(), 'local': false}),
+            ),
+          ),
+        ]),
+        fails('property_in_use'),
+      );
+    },
+  );
+
   test('tool help follows the active language on each request', () {
     final original = Languages.current;
     addTearDown(() => Languages.current = original);
@@ -198,65 +270,130 @@ void main() {
     }
   });
 
-  test('a property edit, a scheme and undo skip 500 unrelated sheets', () {
-    final records = [
-      for (var i = 0; i < 500; i++)
-        createBuiltinComponent(
-          componentId: 'extra_object_$i',
-          deviceId: 'extra_occurrence_$i',
-          kind: DeviceKind.contactNo,
-          designation: '-Z$i',
-          position: const Vec2(200, 300),
-        ),
-    ];
-    final other = [
-      for (final (i, r) in records.indexed) _OtherSheet(i, r.device),
-    ];
-    final base = project();
-    final engine = ProjectEngine(
-      base.copyWith(
-        pages: [...base.pages, ...other],
-        components: [...base.components, ...records.map((r) => r.component)],
-      ),
-    );
-    final findings = ProjectFindings(engine.project).items;
-    for (final page in other) {
-      page.deviceReads = 0;
-    }
-    void edit(PropertyEdit change) {
-      final current = engine.project;
-      engine.execute([change], expectedRevision: current.revision);
-      expect(ProjectFindings(engine.project).items, same(findings));
-      expect(
-        other.where((s) => s.deviceReads != 0),
-        isEmpty,
-        reason: change.runtimeType.toString(),
-      );
-    }
-
-    edit(const WriteProperty('label', piece, 'Pinned'));
-    edit(const WriteProperty('label', part, 'Default'));
-    edit(const WriteProperty('label', symbol, 'Local'));
-    edit(
-      SetPropertyBook(
-        book.withScheme(
-          'coil',
-          CaptionScheme(
-            id: 'coil',
-            name: 'Coil',
-            kind: DeviceKind.coil,
-            layout: CaptionLayout([CaptionEntry('label')]),
+  test(
+    'a property edit, a scheme and undo skip 500 unrelated sheets',
+    () async {
+      final records = [
+        for (var i = 0; i < 500; i++)
+          createBuiltinComponent(
+            componentId: 'extra_object_$i',
+            deviceId: 'extra_occurrence_$i',
+            kind: DeviceKind.contactNo,
+            designation: '-Z$i',
+            position: const Vec2(200, 300),
           ),
+      ];
+      final other = [
+        for (final (i, r) in records.indexed) _OtherSheet(i, r.device),
+      ];
+      final base = project();
+      final engine = ProjectEngine(
+        base.copyWith(
+          pages: [...base.pages, ...other],
+          components: [...base.components, ...records.map((r) => r.component)],
         ),
-      ),
-    );
-    engine.undo();
-    expect(ProjectFindings(engine.project).items, same(findings));
-    engine.redo();
-    expect(ProjectFindings(engine.project).items, same(findings));
-    expect(other.where((s) => s.deviceReads != 0), isEmpty);
-    expect(table(engine.project).read('label', symbol).value, 'Local');
-  });
+      );
+      final findings = ProjectFindings(engine.project).items;
+      for (final page in other) {
+        page.deviceReads = 0;
+      }
+      void edit(PropertyEdit change) {
+        final current = engine.project;
+        engine.execute([change], expectedRevision: current.revision);
+        expect(ProjectFindings(engine.project).items, same(findings));
+        expect(
+          other.where((s) => s.deviceReads != 0),
+          isEmpty,
+          reason: change.runtimeType.toString(),
+        );
+      }
+
+      final length = PropertySpec(
+        id: 'length',
+        key: 'length',
+        name: 'Length',
+        scope: PropertyScope.component,
+        type: CustomType.quantity,
+        unit: DisplayUnit.mm,
+        precision: 3,
+      );
+      edit(SetPropertyBook(book.withSpec(length)));
+      edit(WriteProperty('length', piece, length.parse('1 mm')));
+      final reduced = book.withSpec(
+        PropertySpec.fromJson({...length.toJson(), 'precision': 2}),
+      );
+      final delay = Stopwatch()..start();
+      final event = Future<int>.delayed(
+        Duration.zero,
+        () => delay.elapsedMicroseconds,
+      );
+      final timer = Stopwatch()..start();
+      edit(SetPropertyBook(reduced));
+      final synchronous = timer.elapsedMicroseconds;
+      final next = await event;
+      final proposed = reduced.withScheme(
+        'coil',
+        CaptionScheme(
+          id: 'coil',
+          name: 'Coil',
+          kind: DeviceKind.coil,
+          layout: CaptionLayout([CaptionEntry('label')]),
+        ),
+      );
+      timer.reset();
+      final ids =
+          affectedCaptions(
+            engine.project,
+            proposed,
+          ).map((o) => o.device.id).toList();
+      final elapsed = timer.elapsedMicroseconds;
+      if (const bool.fromEnvironment('dart.library.js_interop')) {
+        expect([synchronous, elapsed], everyElement(lessThan(16000)));
+        expect(next, lessThan(100000));
+      }
+      expect(ids, ['dev_coil', 'dev_reference']);
+      expect(other.where((s) => s.deviceReads != 0), isEmpty);
+      final many = reduced.withScheme(
+        'contact',
+        CaptionScheme(
+          id: 'contact',
+          name: 'Contacts',
+          kind: DeviceKind.contactNo,
+          layout: CaptionLayout([CaptionEntry('label')]),
+        ),
+      );
+      final captured = engine.project;
+      var processed = 0;
+      final cancel = Future<void>.delayed(
+        Duration.zero,
+        () => edit(const WriteProperty('label', piece, 'Pinned')),
+      );
+      final result = await collectPropertyPreview(
+        affectedCaptions(captured, many).map((o) {
+          processed++;
+          return o.device.id;
+        }),
+        current:
+            () =>
+                identical(captured, engine.project) &&
+                captured.revision == engine.project.revision,
+      );
+      await cancel;
+      expect(result, isNull);
+      expect(processed, inInclusiveRange(1, 512));
+      expect(await collectPropertyPreview(ids, current: () => false), isNull);
+      expect(await collectPropertyPreview(ids, current: () => true), ids);
+      edit(const WriteProperty('label', part, 'Default'));
+      edit(const WriteProperty('label', symbol, 'Local'));
+      edit(SetPropertyBook(proposed));
+      engine.undo();
+      expect(ProjectFindings(engine.project).items, same(findings));
+      engine.redo();
+      expect(ProjectFindings(engine.project).items, same(findings));
+      expect(other.where((s) => s.deviceReads != 0), isEmpty);
+      expect(table(engine.project).read('label', symbol).value, 'Local');
+    },
+  );
 
   test(
     'an explicit equal value stays pinned through edits, rename and reload',

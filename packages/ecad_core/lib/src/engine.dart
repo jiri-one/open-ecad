@@ -15,6 +15,7 @@ import 'graphics.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'potentials.dart';
+import 'property_index.dart';
 import 'property_table.dart';
 import 'routing.dart';
 import 'schematic_delta.dart';
@@ -100,7 +101,8 @@ class ProjectEngine {
     this.historyLimit = 100,
     bool allowMissingSymbols = false,
     bool prepareIndex = true,
-  }) : _project = project {
+  }) : _project = project,
+       _maintainIndex = prepareIndex {
     if (historyLimit < 1 || historyLimit > 1000) {
       throw const EcadException(Msg.historyLimitMustBeBetween1And);
     }
@@ -108,15 +110,14 @@ class ProjectEngine {
     if (!allowMissingSymbols) requireValidProject(project);
     if (prepareIndex && !readOnly) {
       _schematic = SchematicIndex(project);
-      for (final sheet in project.pages) {
-        if (sheet.locked) CaptionChanges.prepare(sheet);
-      }
+      PropertyIndex(project);
       // The first edit should only measure changed records.
       projectFileSizeBound(project);
     }
   }
 
   late final bool readOnly;
+  final bool _maintainIndex;
 
   EcadProject _project;
   SchematicIndex? _schematic;
@@ -357,6 +358,7 @@ class ProjectEngine {
     } else {
       delta.commit();
     }
+    if (_maintainIndex) PropertyIndex.commit(_project, candidate);
     ProjectResolver.reuseOccurrences(_project, candidate);
     _project = candidate;
   }
@@ -422,6 +424,7 @@ class ProjectEngine {
     } else {
       _schematic = null;
     }
+    if (_maintainIndex) PropertyIndex.commit(_project, candidate);
     ProjectResolver.reuseOccurrences(_project, candidate);
     _project = candidate;
     return true;
@@ -539,7 +542,10 @@ class _Draft {
     return _edited[index] ??= _SheetDraft(_pages[index], cornerCuts, batch);
   }
 
+  bool _ownersChanged = false;
+
   void apply(EcadCommand command, SchematicIndex Function() index) {
+    if (command is! SetPropertyBook) _ownersChanged = true;
     switch (command) {
       case DefineSheetProfile():
         final profile = command.profile;
@@ -713,28 +719,11 @@ class _Draft {
               spec.id,
         };
         if (changed.isNotEmpty) {
-          final current = build(_project.revision, local: false);
-          void check(PropertyBag bag, PropertyScope scope) {
-            if (!next.validBag(bag, scope) ||
-                bag.values.keys.any(
-                  (id) =>
-                      changed.contains(id) &&
-                      !_book.specs[id]!.compatible(next.specs[id]!),
-                ))
-              throw usedProperty;
-          }
-
-          for (final a in current.articles) {
-            check(a.properties, PropertyScope.article);
-          }
-          for (final c in current.components) {
-            check(c.properties, PropertyScope.component);
-          }
-          for (final sheet in current.pages) {
-            for (final device in sheet.devices) {
-              check(device.properties, PropertyScope.occurrence);
-              if (!next.validLayout(device.captionOverride)) throw usedProperty;
-            }
+          final uses = PropertyIndex(
+            _ownersChanged ? build(_project.revision, local: false) : _project,
+          );
+          for (final id in changed) {
+            uses.validateChange(_book.specs[id]!, next.specs[id]);
           }
         }
         _book = next;

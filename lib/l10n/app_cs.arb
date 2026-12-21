@@ -1903,5 +1903,6 @@
   "captionSubtitle": "Technický podtitulek",
   "captionAdoptPosition": "Použít původní polohu u prvního pole bez kotvy",
   "captionLayerConflict": "Cílová vrstva má jiné nastavení. Zdrojová vrstva {layer}",
-  "captionNewLayer": "Vytvořit vrstvu s původním nastavením"
+  "captionNewLayer": "Vytvořit vrstvu s původním nastavením",
+  "captionLayerTarget": "Cílová vrstva {layer}"
 }

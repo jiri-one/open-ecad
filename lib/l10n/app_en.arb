@@ -3782,5 +3782,13 @@
       }
     }
   },
-  "captionNewLayer": "Create a layer with the original settings"
+  "captionNewLayer": "Create a layer with the original settings",
+  "captionLayerTarget": "Destination layer {layer}",
+  "@captionLayerTarget": {
+    "placeholders": {
+      "layer": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -651,21 +651,32 @@ Empty text and zero both count as values.
 
 **Import values** accepts a JSON array. Each row needs the `propertyId` shown
 in the definition, `objectId`, `scope` (`component`, `article` or `occurrence`)
-and `value`. Add `sheetId` for occurrences. Enter quantities as strings such
-as `"230 V"`. Use `null` to remove an override. Review the preview to confirm.
-When copying between projects, map conflicting definitions to compatible
-properties or create separate definitions.
+and `value`. Add `sheetId` for occurrences. Write integers as whole numbers
+without a decimal point or exponent, in the range ±9,007,199,254,740,991.
+Enter quantities as strings such as `"230 V"`. Use `null` to remove an override.
+Check the preview before applying the changes.
 
-New definitions are private to the editor by default. Allow MCP reads or
-enable proposals for a component property. Send `set_property` and
+When pasting or inserting a sheet template, map conflicting definitions
+to compatible properties or create separate definitions. New definitions
+start with private MCP access. Existing ones keep their access settings.
+Copying just a secondary symbol keeps its article as a source of property
+values without adding a purchasing requirement.
+
+You can allow MCP reads or enable proposals for a component property. Send `set_property` and
 `reset_property` in a separate proposal with `componentId` and `propertyId`.
 Setting a value also requires `value`. Each proposal awaits approval in the editor.
 
-Use **Caption schemes** to set a default for a symbol type or select an
-occurrence for a local override. Coordinates follow the symbol’s rotation
-and mirroring. Check the list of affected occurrences before applying
-a scheme. SVG and PDF export report text that would extend past the edge
-of the paper. Adjust wrapping, scale or position to fit.
+Use **Caption schemes** to set a default for a symbol type, including
+generic blocks. Check the affected occurrences before applying a scheme.
+When creating a local override, you can reuse a previous manual position
+for the first unanchored field. Each field follows the symbol’s rotation
+and mirroring.
+
+Screen-only fields leave printed labels and references in place. If a
+destination layer has different settings, choose a matching layer or
+create one with the original settings. SVG and PDF export report text
+that would extend past the paper edge. Adjust wrapping, scale or position
+to fit.
 
 ## Single-line and multi-line diagrams
 

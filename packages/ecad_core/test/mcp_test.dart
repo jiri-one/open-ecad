@@ -254,14 +254,30 @@ void main() {
   });
 
   test(
-    'stdio and worker share the CLI locale while tool schemas stay in English',
+    'stdio and worker localize property help without changing tool schemas',
     () async {
       Object? tools;
       for (final language in [null, 'en']) {
         final client = await start(language: language);
         final list = await client.send('tools/list');
-        tools ??= list['tools'];
-        expect(list['tools'], tools);
+        final entries = (list['tools'] as List<Object?>).cast<Json>();
+        final help = entries.singleWhere((e) => e['name'] == 'list_properties');
+        expect(
+          help.remove('description'),
+          Msg.listPropertiesHelp.render(language ?? 'cs'),
+        );
+        tools ??= entries;
+        expect(entries, tools);
+        client.process.stdin.writeln(
+          '{"jsonrpc":"2.0","id":"integer","method":"tools/call","params":{"name":"preview_actions","arguments":{"actions":[{"op":"set_property","propertyId":"index","componentId":"component_relay","value":9007199254740990.9}]}}}',
+        );
+        final rejected = await client.receive();
+        expect(rejected['id'], 'integer');
+        expect(rejected['error']['data']['code'], 'invalid_property');
+        expect(
+          rejected['error']['message'],
+          Msg.propertyInvalid.render(language ?? 'cs'),
+        );
         client.process.stdin.writeln('{');
         final error = (await client.receive())['error'];
         expect(error['data']['code'], 'invalid_json');

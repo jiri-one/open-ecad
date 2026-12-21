@@ -4,6 +4,7 @@ import 'commands.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'catalog.dart';
+import 'property_index.dart';
 
 final class PropertyReading {
   const PropertyReading(this.spec, this.value, this.source);
@@ -228,76 +229,65 @@ final class PropertyTable {
   ]);
 }
 
-final class _CaptionIndex {
-  _CaptionIndex(Sheet sheet) {
-    for (final d in sheet.devices) {
-      (byComponent[d.componentId] ??= []).add(d);
-      if (d.captionOverride == null) {
-        (byKind[d.captionKind] ??= []).add(d);
-      }
-    }
-  }
-  final byComponent = <String, List<Device>>{};
-  final byKind = <CaptionKind, List<Device>>{};
-}
+Set<CaptionKind> _changedKinds(PropertyBook a, PropertyBook b) => {
+  for (final kind in {...a.schemes.keys, ...b.schemes.keys})
+    if (!identical(a.schemes[kind]?.layout, b.schemes[kind]?.layout) &&
+        jsonEncode(a.schemes[kind]?.layout) !=
+            jsonEncode(b.schemes[kind]?.layout))
+      kind,
+};
 
 final class CaptionChanges {
   CaptionChanges(this.before, this.after, Iterable<EcadCommand> commands) {
+    final index = PropertyIndex(before);
     for (final write in commands.whereType<WriteProperty>()) {
-      if (write.target.scope == PropertyScope.component) {
-        (_fields[write.target.objectId] ??= {}).add(write.propertyId);
-      }
-      if (write.target.scope == PropertyScope.article) {
-        (_articles[write.target.objectId] ??= {}).add(write.propertyId);
-      }
-    }
-    if (_articles.isNotEmpty) {
-      for (final c in after.components) {
-        final ids = _articles[c.valueArticleId];
-        if (ids == null) continue;
-        for (final key in ids) {
-          if (!c.properties.values.containsKey(key))
-            (_fields[c.id] ??= {}).add(key);
+      final owner = write.target;
+      if (owner.scope == PropertyScope.component) {
+        (_fields[owner.objectId] ??= {}).add(write.propertyId);
+      } else if (owner.scope == PropertyScope.article) {
+        for (final c
+            in index.byArticle[owner.objectId] ?? const <Component>{}) {
+          if (!c.properties.values.containsKey(write.propertyId))
+            (_fields[c.id] ??= {}).add(write.propertyId);
         }
       }
     }
     final old = before.propertyBook, next = after.propertyBook;
     if (identical(old, next)) return;
-    for (final kind in {...old.schemes.keys, ...next.schemes.keys}) {
-      final a = old.schemes[kind]?.layout, b = next.schemes[kind]?.layout;
-      if (!identical(a, b) && jsonEncode(a) != jsonEncode(b)) _kinds.add(kind);
+    _kinds.addAll(_changedKinds(old, next));
+    for (final entry in old.specs.entries) {
+      final a = entry.value, b = next.specs[entry.key];
+      if (!identical(a, b) &&
+          (b == null ||
+              a.defaultValue != b.defaultValue ||
+              a.unit != b.unit ||
+              a.precision != b.precision ||
+              a.scope != b.scope ||
+              a.type != b.type)) {
+        _definitions.add(entry.key);
+      }
     }
-    for (final e in old.specs.entries) {
-      if (!identical(next.specs[e.key], e.value)) _definitions.add(e.key);
+    for (final field in _definitions) {
+      _kinds.addAll(index.fieldKinds[field] ?? const <CaptionKind>{});
     }
   }
 
   final EcadProject before, after;
-  static final _indices = Expando<_CaptionIndex>();
-  static void prepare(Sheet sheet) {
-    _indices[sheet] ??= _CaptionIndex(sheet);
-  }
-
   final _kinds = <CaptionKind>{};
   final _definitions = <String>{};
   final _fields = <String, Set<String>>{};
-  final _articles = <String, Set<String>>{};
 
   Iterable<Device> onUnchangedSheet(Sheet page) sync* {
     if (_kinds.isEmpty && _definitions.isEmpty && _fields.isEmpty) return;
-    final index = _indices[page] ??= _CaptionIndex(page);
+    final uses = SheetUses(page);
     for (final kind in _kinds) {
-      yield* index.byKind[kind] ?? const <Device>[];
+      yield* uses.byKind[kind] ?? const <Device>[];
     }
-    if (_definitions.isEmpty && _fields.isEmpty) return;
-    final groups =
-        _definitions.isEmpty && _fields.length < index.byComponent.length
-            ? _fields.keys
-            : index.byComponent.keys;
-    for (final id in groups) {
-      final fields = _fields[id];
-      if (fields == null && _definitions.isEmpty) continue;
-      for (final d in index.byComponent[id] ?? const <Device>[]) {
+    for (final id in _definitions) {
+      yield* uses.byField[id] ?? const <Device>{};
+    }
+    for (final entry in _fields.entries) {
+      for (final d in uses.byComponent[entry.key] ?? const <Device>[]) {
         if (d.captionOverride == null && _kinds.contains(d.captionKind))
           continue;
         final layout = after.propertyBook.layoutFor(d);
@@ -305,9 +295,8 @@ final class CaptionChanges {
             layout.entries.any(
               (e) =>
                   e.visible &&
-                  (_definitions.contains(e.field) ||
-                      fields?.contains(e.field) == true &&
-                          !d.properties.values.containsKey(e.field)),
+                  entry.value.contains(e.field) &&
+                  !d.properties.values.containsKey(e.field),
             ))
           yield d;
       }
@@ -332,27 +321,35 @@ final class CaptionChanges {
 Iterable<DeviceOccurrence> affectedCaptions(
   EcadProject project,
   PropertyBook proposed,
-) => captionPreviewSteps(project, proposed).whereType<DeviceOccurrence>();
-
-Iterable<DeviceOccurrence?> captionPreviewSteps(
-  EcadProject project,
-  PropertyBook proposed,
 ) sync* {
   final old = project.propertyBook;
   if (identical(old, proposed)) return;
-  final changed = {
-    for (final kind in {...old.schemes.keys, ...proposed.schemes.keys})
-      if (jsonEncode(old.schemes[kind]?.layout) !=
-          jsonEncode(proposed.schemes[kind]?.layout))
-        kind,
-  };
-  if (changed.isEmpty) return;
-  var count = 0;
-  for (final sheet in project.pages) {
-    for (final d in sheet.devices) {
-      if (d.captionOverride == null && changed.contains(d.captionKind))
+  final kinds = _changedKinds(old, proposed);
+  if (kinds.isEmpty) return;
+  final index = PropertyIndex(project);
+  for (final kind in kinds) {
+    for (final sheet in index.byKind[kind] ?? const <Sheet>{}) {
+      for (final d in SheetUses(sheet).byKind[kind]!) {
         yield (sheet: sheet, device: d);
-      if (++count % 64 == 0) yield null;
+      }
     }
   }
+}
+
+Future<List<String>?> collectPropertyPreview(
+  Iterable<String> rows, {
+  required bool Function() current,
+}) async {
+  if (!current()) return null;
+  final timer = Stopwatch()..start();
+  final result = <String>[];
+  for (final row in rows) {
+    result.add(row);
+    if (result.length % 512 == 0 || timer.elapsedMilliseconds >= 6) {
+      await Future<void>.delayed(Duration.zero);
+      if (!current()) return null;
+      timer.reset();
+    }
+  }
+  return current() ? result : null;
 }

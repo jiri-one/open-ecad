@@ -234,7 +234,7 @@ class _Validation {
 
   bool text(String value, int max, {bool required = false}) =>
       value.length <= max &&
-      !value.contains('\u0000') &&
+      validDocumentText(value) &&
       (!required || value.trim().isNotEmpty);
   bool positive(double n) =>
       n.isFinite && n > 0 && n <= ProjectLimits.maxCoordinate;

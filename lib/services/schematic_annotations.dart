@@ -164,7 +164,6 @@ class SchematicLayout {
     final layouts = _cache[resolver.project] ??= {};
     final cached = layouts[sheet.id];
     if (cached != null && cached._fonts == ExportFonts.loaded) return cached;
-    CaptionChanges.prepare(sheet);
     return layouts[sheet.id] = SchematicLayout._(resolver, sheet);
   }
 
@@ -593,7 +592,14 @@ class SchematicLayout {
       automaticImages.forEach(placeImage);
     }
     for (final d in devices.values) {
-      if (properties.book.layoutFor(d) != null) overlay(d);
+      final layout = properties.book.layoutFor(d);
+      if (layout != null &&
+          layout.entries.any(
+            (e) =>
+                e.visible && sheet.drawingLayer(e.layerId)?.printable == false,
+          )) {
+        overlay(d);
+      }
     }
     for (final entry in contactImages.entries) {
       references[entry.key]!.addAll(entry.value.references);
