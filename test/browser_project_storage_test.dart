@@ -159,6 +159,15 @@ EcadProject _largeProject() {
     name: 'Přípojnice',
     continuationFormat: '>{ref}',
     pageSeparator: '-',
+    articles: [
+      Article(
+        id: 'item',
+        name: 'Lead',
+        unit: QuantityUnit.metre,
+        packSize: const Quantity.millimetres(625),
+        attachments: ArticleAttachments([document]),
+      ),
+    ],
     sections: const [SheetSection(id: 'group', name: 'Group', number: '4')],
     sheetProfiles: const [
       SheetProfile(

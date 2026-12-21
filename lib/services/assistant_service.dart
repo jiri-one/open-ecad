@@ -307,7 +307,7 @@ class AssistantService {
         final kind = _kindFromText(normalized);
         if (kind == null) return _localError(project, _help);
         final designation =
-            _designationPattern.firstMatch(normalized)?.group(0)?.toUpperCase();
+            _designationPattern.firstMatch(request)?.group(0)?.toUpperCase();
         actions.add({
           'op': 'insert_device',
           'kind': kind.name,
@@ -597,6 +597,7 @@ class AssistantService {
   // B16, C16 and D16 usually describe a breaker curve and rating.
   static final _designationPattern = RegExp(
     r'\b(?:qf|qs|km|pe|fu|sb|ta|tv|pa|pv|[mxkhlqsauftprv])\d+(?:[.:_-]\d+)*\b$',
+    caseSensitive: false,
   );
 
   static final _symbols = {
@@ -676,15 +677,8 @@ class AssistantService {
     return null;
   }
 
-  static String _normalize(String value) {
-    var result = value.toLowerCase().replaceAll('×', 'x');
-    const accented = 'áčďéěíňóřšťúůýž';
-    const plain = 'acdeeinorstuuyz';
-    for (var i = 0; i < accented.length; i++) {
-      result = result.replaceAll(accented[i], plain[i]);
-    }
-    return result;
-  }
+  static String _normalize(String value) =>
+      foldForSearch(value).replaceAll('×', 'x');
 }
 
 class _EditorPlacement extends ActionPlacement {

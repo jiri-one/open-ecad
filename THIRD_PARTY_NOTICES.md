@@ -64,14 +64,29 @@ notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
 references, main occurrence selection, structure, device numbering, terminal
-numbering, port blocks, function queries, drawing and export test scenarios are
+numbering, port blocks, function queries, article catalogue, drawing and
+export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
-under the MIT license. The Dart tests use synthetic geometry. Core file
+under the MIT license. The Dart tests use synthetic data. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
 the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| Widget `test/device_navigation_test.dart`, `test/function_reference_fixture.dart` | `crates/openecraft-canvas/src/editor/tests.rs` · `the_cross_references_of_a_coil_and_its_contacts_lead_to_each_other`, `a_cross_reference_of_a_function_drawn_more_than_once_leads_to_the_symbol_it_names` | Follow individual links between a coil, two contacts in one zone and their repeated views |
+| Widget `test/project_export_navigation_test.dart` | `crates/openecraft-core/src/render/tests.rs` · `live_reference_rows_flow_and_keep_page_links_under_every_symbol_transform`, `neighbours_keep_the_references_to_their_own_placements`, `the_links_of_a_symbol_are_those_drawn_with_it_also_in_a_reference_field` | Match wrapped reference rows to PDF links and exact symbol destinations through all rotations and reflections |
+| `lib/src/resolver.dart`, `test/function_references_test.dart`, Widget `test/frame_grid_test.dart`, `test/device_navigation_test.dart` | `crates/openecraft-design/src/references/tests.rs` · `a_function_outside_the_plot_frame_is_referred_to_without_column` | Keep the target sheet without an edge zone for out-of-frame symbols |
+| `test/function_references_test.dart`, Widget `test/frame_grid_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/index.rs` · `cross_references_name_the_document_kind_of_the_target_page`, `reference_format_and_structure` | Preserve the target document code and structure in symbol references |
+| `test/function_references_test.dart` | `crates/openecraft-design/src/references/tests.rs` · `fields_follow_page_edits_and_missing_main_functions_after_reopen`, `a_function_and_its_placements_refer_to_each_other` | Resolve current sheet and occurrence identities after edits, history and reload |
+| `test/function_references_test.dart` | `crates/openecraft-design/src/references/tests.rs` · `each_function_of_a_strip_finds_its_placements_among_many` | Follow repeated views of forty terminals by identity |
+| `test/function_references_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` · `cross_references_name_the_placements_of_a_function_but_no_panel_item` | Keep mounting placements separate from schematic targets in read tools |
+| `test/function_references_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/index_query.rs` · `edits_keep_the_result_equal_to_a_full_build`, `removed_pages_take_their_inputs_and_results_along`, `a_page_that_comes_back_under_its_key_is_indexed_from_its_new_content`, `a_project_replaced_by_a_smaller_one_keeps_nothing_of_the_old_pages` | Compare snapshot queries with reloaded projects across removal, reuse and replacement |
+| `lib/src/resolver.dart`, `test/function_references_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/index_query.rs` · `an_unchanged_project_recomputes_nothing_and_an_unrelated_edit_too`, `an_edit_recomputes_its_page_and_early_cut_off_spares_the_merge` | Reuse occurrence order for unchanged sheets and choose the main occurrence per snapshot |
+| `test/article_catalog_test.dart` | `crates/openecraft-parts/src/text/tests.rs` (4, 26, 38), `crates/openecraft-parts/src/filter/tests.rs` (21, 29, 45, 54) | Natural part number order, wildcard and long input matching, combined criteria, unfiltered results and distinct manufacturers |
+| `test/article_catalog_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` (20), `crates/openecraft-analysis/tests/it/check_queries.rs` (75), `crates/openecraft-parts/src/quality/tests.rs` (25, 34, 47, 62, 79, 96) | One localized warning per group of case variants, missing fields, dimensions, quantities and document addresses |
+| `test/article_catalog_test.dart` | `crates/openecraft-core/src/store/parts_index/tests.rs` (182, 210, 327, 376, 391), `crates/openecraft-session/src/session/tests.rs` (3147, 3165) | Search the current project after an edit and distinguish articles with the same code |
+| `test/article_catalog_test.dart` | `crates/openecraft-analysis/tests/it/integration.rs` (97), `crates/openecraft-core/src/store/parts_folder/tests.rs` (74, 88, 101, 121) | Whole packs based on purchase quantities, local attachment ownership, round trips and name collisions |
+| Widget `test/article_catalog_test.dart` | `crates/openecraft-parts/src/filter/tests.rs` (29, 45), `crates/openecraft-session/src/session/tests.rs` (3147, 3165) | Combine and clear filters, refresh matching articles on edit and undo |
 | `test/device_numbering_test.dart` | `crates/openecraft-core/src/numbering/tests.rs` (35, 43, 63, 139, 154, 178) | Letter prefixes, sheet and column order, structure and sheet scope, increments, upper bounds, unplaced devices and draft sheets |
 | `test/device_numbering_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/letter_codes.rs` (246, 262, 276, 285) | Swap designations without losing functions, respect occupied numbers and protect locked sheets |
 | `test/device_numbering_test.dart` | `crates/openecraft-model/src/allocation/tests.rs` (34, 44, 56, 223) | Read-only preview, filling gaps, reservations within a step and undo |

@@ -294,7 +294,12 @@ class SchematicFragment extends SchematicSelection {
           sheet.continuations.map((v) => v.linkId),
         ) ||
         data.components.any((v) => v.note.isNotEmpty) ||
-        data.articles.any((v) => v.note.isNotEmpty || v.sourceUrl != null)) {
+        data.articles.any(
+          (v) =>
+              v.note.isNotEmpty ||
+              v.sourceUrl != null ||
+              v.attachments.files.isNotEmpty,
+        )) {
       throw LocalizedFormatException(
         () => l10n.clipboardContainsUnrelatedDependenciesOrPrivateNotes,
       );

@@ -56,10 +56,15 @@ class BomArticleRow {
   final QuantityTotal included;
   final QuantityTotal toPurchase;
   final QuantityTotal requiredTotal;
-  bool get articleComplete =>
-      article != null &&
-      (article!.manufacturer ?? '').trim().isNotEmpty &&
-      (article!.partNumber ?? '').trim().isNotEmpty;
+  bool get articleComplete => article?.complete ?? false;
+
+  int? get packsToPurchase {
+    final size = article?.packSize?.baseUnits;
+    if (size == null || !article!.validPackSize || !toPurchase.isKnown)
+      return null;
+    final total = toPurchase.knownBaseUnits;
+    return total == 0 ? 0 : (total - 1) ~/ size + 1;
+  }
 }
 
 class ComponentRow {

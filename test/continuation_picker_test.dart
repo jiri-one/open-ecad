@@ -202,6 +202,30 @@ void main() {
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('continuation search folds sheet and structure names', (
+    tester,
+  ) async {
+    final project = _smallProject();
+    final sheet = project.pages.first.copyWith(
+      name: 'Straße Łódź',
+      structure: StructureContext(locationPath: ['Ľavá']),
+    );
+    final result = await _open(
+      tester,
+      (context) => showContinuationSheetPicker(
+        context,
+        project: project.copyWith(pages: [sheet, ...project.pages.skip(1)]),
+        isCurrent: () => true,
+      ),
+    );
+    await _type(tester, 'LODZ STRASSE LAVA');
+    expect(_sheet('atomic'), findsOneWidget);
+    expect(_sheet('nested'), findsNothing);
+    await tester.tap(_sheet('atomic'));
+    await tester.pumpAndSettle();
+    expect(result.value, 'atomic');
+  });
+
   testWidgets(
     'combined system and app magnification leaves a usable result viewport',
     (tester) async {
