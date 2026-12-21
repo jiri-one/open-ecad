@@ -1590,5 +1590,12 @@
   "articleRoleEntry": "{role} · {count} ks",
   "applyBeforeArticleChange": "Před přiřazením artiklu potvrďte změny vlastností.",
   "articleUnassign": "Zrušit přiřazení artiklu",
-  "articleReserveProblem": "Artikl lze přiřadit bez doplnění volných funkcí. {reason}"
+  "articleReserveProblem": "Artikl lze přiřadit bez doplnění volných funkcí. {reason}",
+  "wireNumberPreview": "Náhled čísel vodičů",
+  "wireNumberHint": "Každý fyzický spoj na listu má vlastní číslo. Na odbočce nebo značce pokračování spoj končí. Zavřením náhledu čísla zahodíte.",
+  "wireNumberPrefix": "Předpona",
+  "wireNumberDigits": "Nejméně číslic",
+  "wireNumberReserved": "Rezervovaná čísla oddělená čárkami",
+  "wireNumberFixed": "Pevné číslo",
+  "wireNumberAutomatic": "Automaticky"
 }

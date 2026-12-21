@@ -548,6 +548,16 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `list_connection_targets` sleduje odbočky na každé straně vybraného
   vodiče až k prvním vývodům a značkám. Strany `from` a `to` odpovídají
   zápisu vybraného vodiče. Oba dotazy zahrnují jen analyzované listy.
+- `WireNumbering` připraví po jedné položce na trasu z `PhysicalConnections`.
+  Pořadí určuje list, sloupec rámu (pokud existuje), Y, X a `firstWireId`.
+  Bere se dřívější z obou konců, u okruhu ze všech ramen. Před prvním
+  automatickým číslem se rezervují všechna pevná čísla i čísla do zásoby.
+  Změna projektu zneplatní celý náhled, protože po řezu může ID úseku
+  zůstat u jiných konců. Návrh trvá jen po dobu dialogu nebo čtecího dotazu.
+  `preview_wire_numbering` filtruje podle listu a stránkuje až hotovou řadu.
+  Začátek i krok jsou v rozmezí 1 až 1 000 000, minimální počet číslic 1 až 12.
+  Předpona má nejvýše 32 znaků, pevné a rezervované hodnoty 1 až 64 znaků
+  bez mezer, čárek a řídicích znaků. Každý seznam má nejvýše 1 000 položek.
 - `list_articles` aplikuje filtry `query`, `manufacturer`, `partNumber`, `unit`,
   `incomplete`, `duplicate` a `assigned` před stránkováním. Výstup obsahuje
   počet příloh bez názvů a obsahu, případnou velikost balení v kusech nebo mm

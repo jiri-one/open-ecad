@@ -3,7 +3,6 @@ import 'sheet_routing.dart';
 import 'model.dart';
 import 'routing.dart';
 
-/// Derived from one immutable sheet; no identity or geometry is shared between documents.
 abstract final class AutoConnect {
   static const tolerance = 1e-6;
 
@@ -38,45 +37,74 @@ abstract final class AutoConnect {
     Sheet sheet, {
     Set<WireEndpoint> reserved = const {},
   }) {
-    if (reserved.isNotEmpty) return _derive(sheet, reserved);
-    return _cache[sheet] ??= _derive(sheet, reserved);
+    if (reserved.isNotEmpty) return _derive(sheet, reserved).last!;
+    return _cache[sheet] ??= _derive(sheet, reserved).last!;
   }
 
-  static List<Wire> _derive(Sheet sheet, Set<WireEndpoint> reserved) {
+  static Iterable<void> prepare(Sheet sheet) sync* {
+    if (_cache[sheet] != null) return;
+    for (final wires in _derive(sheet, const {})) {
+      if (_cache[sheet] != null) return;
+      if (wires != null) {
+        _cache[sheet] = wires;
+        return;
+      }
+      yield null;
+    }
+  }
+
+  static Iterable<List<Wire>?> _derive(
+    Sheet sheet,
+    Set<WireEndpoint> reserved,
+  ) sync* {
     if (sheet.type != SheetType.multiLine &&
         sheet.type != SheetType.singleLine) {
-      return const [];
+      yield const [];
+      return;
     }
     final routing = SheetRouting(sheet);
-    final ports = [
-      for (final entry in routing.ports.entries)
-        (ref: entry.key, terminal: entry.value),
-    ];
     final occupied = {
       ...reserved,
       ...manualPorts(sheet),
       for (final w in sheet.wires) ...[w.from, w.to],
     };
+    yield null;
+    if (routing.ports.keys.every(occupied.contains)) {
+      yield const [];
+      return;
+    }
+    var work = 0;
     for (final corner in sheet.corners) {
-      if (routing.bodies.values.any(
-        (body) => corner.arms.any(
-          (arm) => body.crosses(corner.position, corner.portPosition(arm)!),
-        ),
-      )) {
-        occupied.addAll([
-          for (final port in corner.arms)
-            CornerRef(cornerId: corner.id, portId: port),
-        ]);
+      final arms = [
+        for (final port in corner.arms)
+          CornerRef(cornerId: corner.id, portId: port),
+      ];
+      if (++work % 256 == 0) yield null;
+      if (arms.every(occupied.contains)) continue;
+      final ends = [for (final arm in corner.arms) corner.portPosition(arm)!];
+      for (final body in routing.bodies.values) {
+        if (++work % 256 == 0) yield null;
+        if (ends.any((end) => body.crosses(corner.position, end))) {
+          occupied.addAll(arms);
+          break;
+        }
       }
     }
+    final ports = [
+      for (final entry in routing.ports.entries)
+        (ref: entry.key, terminal: entry.value),
+    ];
     final result = <Wire>[];
     for (final horizontal in [true, false]) {
       double across(WireTerminal t) => horizontal ? t.point.y : t.point.x;
       double along(WireTerminal t) => horizontal ? t.point.x : t.point.y;
+      yield null;
       final sorted = [...ports]
         ..sort((a, b) => across(a.terminal).compareTo(across(b.terminal)));
+      yield null;
       var start = 0;
       while (start < sorted.length) {
+        if (++work % 128 == 0) yield null;
         var end = start + 1;
         while (end < sorted.length &&
             (across(sorted[end].terminal) - across(sorted[start].terminal))
@@ -87,6 +115,7 @@ abstract final class AutoConnect {
         final line = sorted.sublist(start, end)
           ..sort((a, b) => along(a.terminal).compareTo(along(b.terminal)));
         for (var i = 1; i < line.length; i++) {
+          if (++work % 128 == 0) yield null;
           var a = line[i - 1];
           var b = line[i];
           // Ambiguous coincident ports and occupied ports stop the ray; never skip them.
@@ -123,7 +152,7 @@ abstract final class AutoConnect {
         start = end;
       }
     }
-    return List.unmodifiable(result);
+    yield List.unmodifiable(result);
   }
 }
 

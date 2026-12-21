@@ -218,6 +218,7 @@ For a structurally valid project, use these additional tools.
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
 | Where does a potential come from? | In `list_net_wires` and `list_physical_connections`, check `potential.source` for the originating marker and `distance` for the pole count. On conflict, `conflict` identifies the second source and the resolved name is absent. |
 | Where does a wire end? | Use `list_physical_connections` with a `wireId` to follow the whole path on a sheet. Each row represents one wire. Group by `firstWireId` and follow `stepIndex` from zero. At a branch, `list_connection_targets` gives the first device pin or continuation marker on each side of the selected wire. |
+| Which wire numbers would this series assign? | `preview_wire_numbering` returns one row per physical connection. Pass optional `start`, `step`, `prefix`, `digits`, `fixed` and `reserved`. The `sheetId` filter and pagination apply after numbering. |
 | What would renumbering change? | `preview_device_numbering` lists the old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
@@ -374,6 +375,33 @@ Moving a corner with other objects never cuts a wire. If more than one wire
 passes through the drop point, the editor rejects the move, even for a group.
 A cut keeps only the connections in the directions of the two arms. You can
 undo the corner and the wiring change together.
+
+### Previewing wire numbers
+
+Select a wire and choose **Preview wire numbers** in **Properties**. The
+selected connection appears first. The series follows sheet order, then
+frame column and position. Each physical connection on an analysed sheet
+gets one number, including automatic connections and locked sheets. A bend
+keeps the number. A branch, pin or continuation marker ends the connection.
+
+Set a prefix, first number, increment and minimum digit count. Enter fixed
+numbers beside individual connections and separate reserved numbers with
+commas. The preview sets all these labels aside before assigning numbers.
+It compares the complete text, so `1` and `01` are distinct. For example,
+with prefix `W`, three digits and a first number and increment of 10,
+fixing `W010` on a later connection and reserving `W020` makes `W030` the
+first automatic number.
+
+The same example in the built-in assistant uses the MCP tool and its
+arguments. Replace `wire_contact` with any wire ID on the connection in
+the current snapshot.
+
+```text
+Read preview_wire_numbering {"prefix":"W","digits":3,"start":10,"step":10,"fixed":[{"wireId":"wire_contact","number":"W010"}],"reserved":["W020"]}
+```
+
+Closing the dialog discards the numbers. After a cut, join or change of pin,
+open a fresh preview.
 
 ## Project catalogue
 
@@ -965,7 +993,7 @@ Open ECAD is an early prototype. The workspace is tested in windows sized
 1024 × 768 and larger. There is no mobile interface yet.
 
 You can represent custom devices as blocks with editable pins. There is no
-custom symbol library editor, extensive manufacturer catalogue, wire numbering,
+custom symbol library editor, extensive manufacturer catalogue, saved wire numbers,
 cable schedule, DXF support or semantic import from other ECAD applications.
 
 The open `.oecad` format uses versioned JSON. The editor writes version 6 and

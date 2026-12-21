@@ -3247,5 +3247,12 @@
         "type": "String"
       }
     }
-  }
+  },
+  "wireNumberPreview": "Preview wire numbers",
+  "wireNumberHint": "One number per physical connection on each sheet. Branches and continuation markers end a connection. Closing this preview discards the numbers.",
+  "wireNumberPrefix": "Prefix",
+  "wireNumberDigits": "Minimum digits",
+  "wireNumberReserved": "Reserved numbers, separated by commas",
+  "wireNumberFixed": "Fixed number",
+  "wireNumberAutomatic": "Automatic"
 }

@@ -589,5 +589,11 @@
   "articlePartOverflow": "Součet kusů po rozpisu přesahuje mez přesných celých čísel.",
   "incompatibleArticleFunction": "Artikl {article} neodpovídá funkci {functionId} nebo pořadí jejích vývodů.",
   "articleReserveUnavailable": "Volné funkce lze doplnit jen k instalovaným fyzickým komponentám mimo svorkovnici.",
-  "articleAssignmentChanged": "Přiřazení se změnilo. Otevřete náhled znovu."
+  "articleAssignmentChanged": "Přiřazení se změnilo. Otevřete náhled znovu.",
+  "invalidWireSeries": "Použijte 1 až 12 číslic a předponu do 32 znaků bez mezer, čárek a řídicích znaků.",
+  "wireNumberLimit": "Zadejte nejvýše 1 000 pevných a 1 000 rezervovaných čísel.",
+  "invalidWireNumber": "Zadejte číslo vodiče o délce 1 až 64 znaků bez mezer, čárek a řídicích znaků.",
+  "wireNumberInUse": "Číslo vodiče {number} je obsazené.",
+  "duplicateWireNumberTarget": "Každému fyzickému spoji přiřaďte pouze jedno pevné číslo.",
+  "schemaFixedWireNumber": "pevné číslo vodiče"
 }
