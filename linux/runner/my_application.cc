@@ -81,7 +81,7 @@ static void my_application_activate(GApplication* application) {
   g_signal_connect_object(window, "delete-event", G_CALLBACK(quit_on_delete),
                           application, G_CONNECT_AFTER);
   g_signal_connect_object(application, "shutdown", G_CALLBACK(stop_engine),
-                          view, G_CONNECT_DEFAULT);
+                          view, static_cast<GConnectFlags>(0));
   register_pointer_warp(view);
   register_system_typography(view);
 
