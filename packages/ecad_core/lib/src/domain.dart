@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 import 'model.dart';
 export 'article_composition.dart';
+export 'cable.dart';
 
 const unchanged = Object();
 
@@ -713,6 +714,7 @@ class Component {
     String? designation,
     this.reference,
     this.terminal,
+    this.cable,
     this.description = '',
     this.articleId,
     this.auxiliaryOnly = false,
@@ -731,6 +733,7 @@ class Component {
   String? get designation => reference?.full ?? _legacyDesignation;
   final ComponentReference? reference;
   final TerminalAssignment? terminal;
+  final CableSpec? cable;
   final String description;
   final String? articleId;
   final bool auxiliaryOnly;
@@ -747,6 +750,7 @@ class Component {
     Object? designation = unchanged,
     Object? reference = unchanged,
     Object? terminal = unchanged,
+    Object? cable = unchanged,
     String? description,
     Object? articleId = unchanged,
     bool? auxiliaryOnly,
@@ -772,6 +776,7 @@ class Component {
         identical(terminal, unchanged)
             ? this.terminal
             : terminal as TerminalAssignment?,
+    cable: identical(cable, unchanged) ? this.cable : cable as CableSpec?,
     description: description ?? this.description,
     articleId:
         identical(articleId, unchanged) ? this.articleId : articleId as String?,
@@ -799,6 +804,7 @@ class Component {
     if (_legacyDesignation != null) 'designation': _legacyDesignation,
     if (reference != null) 'reference': reference!.toJson(),
     if (terminal != null) 'terminal': terminal!.toJson(),
+    if (cable != null) 'cable': cable!.toJson(),
     'description': description,
     if (articleId != null) 'articleId': articleId,
     if (auxiliaryOnly) 'auxiliaryOnly': true,
@@ -821,6 +827,7 @@ class Component {
         'designation',
         'reference',
         'terminal',
+        'cable',
         'description',
         'articleId',
         'auxiliaryOnly',
@@ -844,6 +851,7 @@ class Component {
           map['terminal'] == null
               ? null
               : TerminalAssignment.fromJson(map['terminal']),
+      cable: map['cable'] == null ? null : CableSpec.fromJson(map['cable']),
       designation:
           map['designation'] == null
               ? null

@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'cable_fixture.dart';
 import 'cli_support.dart';
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'potential_scene.dart';
@@ -176,6 +177,40 @@ void main() {
     });
     return _Client(process);
   }
+
+  test(
+    'cable reads distinguish a namesake and return both end references',
+    () async {
+      final snapshot = cableProject().copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start();
+      final selected = await client.pages('list_components', {'cable': true});
+      expect(selected.single['componentId'], 'run');
+      expect(selected.single['cable'], testCable.cable!.toJson());
+      expect(selected.single['quantity'], testCable.quantity.toJson());
+      expect(selected.single['articleId'], 'flex');
+      final namesakes = await client.pages('list_components', {
+        'designation': '-W1',
+      });
+      expect(namesakes, hasLength(2));
+      expect(
+        (await client.pages('list_components', {
+          'cable': false,
+          'designation': '-W1',
+        })).single['componentId'],
+        'component_W1',
+      );
+      expect(
+        await client.pages('list_components', {
+          'rowKey': selected.single['rowKey'],
+        }),
+        selected,
+      );
+      await client.call('list_components', {'cable': 'true'}, 'invalid_schema');
+      await client.close();
+      expect(await file.readAsString(), jsonEncode(snapshot));
+    },
+  );
 
   test('line view queries and previews share the read-only snapshot', () async {
     final p = feederViews(multi: false).copyWith(id: project.id, revision: 7);

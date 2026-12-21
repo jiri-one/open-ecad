@@ -451,7 +451,10 @@ class ProjectResolver {
             layout.placements.any((p) => p.componentId == componentId),
       ) ||
       components.values.any(
-        (c) => c.procurement.includedInComponentId == componentId,
+        (c) =>
+            c.procurement.includedInComponentId == componentId ||
+            (c.cable?.from.references(componentId) ?? false) ||
+            (c.cable?.to.references(componentId) ?? false),
       );
 
   DeviceOccurrence? schematicOccurrence(
