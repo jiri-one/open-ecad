@@ -631,8 +631,27 @@ class SchematicSelection {
       final railIds = {
         for (final rail in original.rails) rail.id: newId('rail'),
       };
+      final placementIds = {
+        for (final p in original.placements) p.id: newId('placement'),
+      };
+      final barIds = {for (final b in original.busbars) b.id: newId('bar')};
+      final anchors = {...railIds, ...placementIds, ...barIds};
       layout = original.copyWith(
         id: newId('layout'),
+        busbars: [
+          for (final b in original.busbars)
+            b.copyWith(
+              id: barIds[b.id]!,
+              materialComponentId: componentIds[b.materialComponentId],
+            ),
+        ],
+        openings: [
+          for (final h in original.openings)
+            h.remap(newId('opening'), anchors[h.ownerId]),
+        ],
+        measures: [
+          for (final m in original.measures) m.remap(newId('measure')),
+        ],
         surfaceComponentId: componentIds[original.surfaceComponentId],
         enclosureComponentId: componentIds[original.enclosureComponentId],
         rails: [
@@ -642,7 +661,7 @@ class SchematicSelection {
         placements: [
           for (final placement in original.placements)
             placement.copyWith(
-              id: newId('placement'),
+              id: placementIds[placement.id]!,
               railId: railIds[placement.railId],
               componentId: componentIds[placement.componentId]!,
             ),

@@ -141,7 +141,11 @@ class ProjectEngine {
             before.mountingEntry(placement) == after.mountingEntry(placement))
           return false;
         final bounds = before.mountingBounds(placement)!;
-        return views.any((view) => visibleInMountingView(bounds, view));
+        return views.any(
+          (view) =>
+              !view.mountingView!.projection.holesOnly &&
+              visibleInMountingView(bounds, view),
+        );
       }
 
       final changedLayouts = {

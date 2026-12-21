@@ -4,8 +4,6 @@ import 'dart:math' as math;
 import 'model.dart';
 import 'resolver.dart';
 
-const mountingTolerance = 1e-8;
-
 bool mountingOverlap(RectUnits a, RectUnits b) =>
     a.x < b.x + b.width - mountingTolerance &&
     b.x < a.x + a.width - mountingTolerance &&
@@ -148,25 +146,42 @@ class CabinetAnalysis {
         (placement: p, box: box, envelope: p.clearanceMm.expand(box)),
   ];
 
-  Iterable<RectUnits> get _obstacles =>
-      layout.keepoutsMm.followedBy(_bodies.map((item) => item.envelope));
+  late final geometry = MountingGeometry(layout);
+  Iterable<RectUnits> get _obstacles sync* {
+    yield* layout.keepoutsMm;
+    for (final body in _bodies) yield body.envelope;
+    for (final bar in layout.busbars) yield bar.envelope;
+    for (final h in geometry.holes) {
+      if (!h.round || !rails.containsKey(h.opening.ownerId)) yield h.envelope;
+    }
+  }
+
   late final _rows = _Bands(_obstacles, false);
   late final _columns = _Bands(_obstacles, true);
 
-  static Map<String, double> cutLengths(EcadProject project) {
+  static Map<String, double> barLengths(EcadProject project) => _sumCuts(
+    project.mountingLayouts.expand(
+      (l) => l.busbars.map((b) => (b.materialComponentId, b.lengthMm)),
+    ),
+  );
+
+  static Map<String, double> cutLengths(EcadProject project) => _sumCuts(
+    project.mountingLayouts.expand(
+      (l) => l.rails.map((r) => (r.materialComponentId, r.lengthMm)),
+    ),
+  );
+
+  static Map<String, double> _sumCuts(Iterable<(String?, double)> cuts) {
     final lengths = <String, double>{};
     final errors = <String, double>{};
-    for (final l in project.mountingLayouts) {
-      for (final r in l.rails) {
-        if (r.materialComponentId case final id?) {
-          // Accumulated rounding must not turn a matching cut list into surplus.
-          final sum = lengths[id] ?? 0.0;
-          final increment = r.lengthMm - (errors[id] ?? 0);
-          final next = sum + increment;
-          errors[id] = (next - sum) - increment;
-          lengths[id] = next;
-        }
-      }
+    for (final (id, length) in cuts) {
+      if (id == null) continue;
+      // Accumulated rounding must not turn a matching cut list into surplus.
+      final sum = lengths[id] ?? 0.0;
+      final increment = length - (errors[id] ?? 0);
+      final next = sum + increment;
+      errors[id] = (next - sum) - increment;
+      lengths[id] = next;
     }
     return lengths;
   }
@@ -303,6 +318,20 @@ class CabinetAnalysis {
       final footprint = rail.zoneFootprint(envelope, 0);
       for (final zone in layout.keepoutsMm) {
         exclude(zone, footprint);
+      }
+      for (final bar in layout.busbars) {
+        exclude(bar.envelope, size);
+        exclude(bar.bounds, envelope);
+        if (needed.heatSensitive && (bar.lossWatts ?? 0) > 0) {
+          exclude(bar.bounds.copyWith(y: 0, height: bar.bounds.y), size);
+        }
+      }
+      for (final h in geometry.holes) {
+        if (h.opening.ownerId == item.id ||
+            h.opening.ownerId == rail.id && h.round)
+          continue;
+        exclude(h.envelope, size);
+        exclude(h.bounds, envelope);
       }
       for (final other in _bodies) {
         if (other.placement.id == item.id) continue;

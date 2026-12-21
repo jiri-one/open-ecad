@@ -1362,8 +1362,6 @@ abstract final class Msg {
   static const mountMissingIndex = CoreText._('mountMissingIndex');
   static CoreText mountMissingRailLabel(String name) =>
       CoreText._('mountMissingRailLabel', {'name': name});
-  static CoreText mountNumberedOmission(String index, CoreText what) =>
-      CoreText._('mountNumberedOmission', {'index': index, 'what': what});
   static const automaticImageOmitted = CoreText._('automaticImageOmitted');
   static const automaticContinuationOmitted = CoreText._(
     'automaticContinuationOmitted',
@@ -1377,6 +1375,33 @@ abstract final class Msg {
     'automaticTerminalOmitted',
   );
   static const mountBodyClipped = CoreText._('mountBodyClipped');
+  static CoreText mountNumberedOmission(String index, CoreText what) =>
+      CoreText._('mountNumberedOmission', {'index': index, 'what': what});
+  static const schemaMachining = CoreText._('schemaMachining');
+  static const schemaBusbar = CoreText._('schemaBusbar');
+  static const schemaMeasure = CoreText._('schemaMeasure');
+  static const invalidMass = CoreText._('invalidMass');
+  static const openingGeometry = CoreText._('openingGeometry');
+  static const openingOwner = CoreText._('openingOwner');
+  static const openingBoundary = CoreText._('openingBoundary');
+  static const openingCollision = CoreText._('openingCollision');
+  static const openingObstructed = CoreText._('openingObstructed');
+  static const invalidMeasure = CoreText._('invalidMeasure');
+  static const invalidBar = CoreText._('invalidBar');
+  static CoreText barBoundary(String bar) =>
+      CoreText._('barBoundary', {'bar': bar});
+  static CoreText barCollision(String bar) =>
+      CoreText._('barCollision', {'bar': bar});
+  static const barMaterial = CoreText._('barMaterial');
+  static CoreText barStockMissing(String bar) =>
+      CoreText._('barStockMissing', {'bar': bar});
+  static const barStockUnknown = CoreText._('barStockUnknown');
+  static CoreText barStockMismatch(double cut, int stock) =>
+      CoreText._('barStockMismatch', {'cut': cut, 'stock': stock});
+  static const viewFront = CoreText._('viewFront');
+  static const viewRear = CoreText._('viewRear');
+  static const viewDrill = CoreText._('viewDrill');
+  static const viewRearDrill = CoreText._('viewRearDrill');
 }
 
 const _messages = {
@@ -2359,7 +2384,6 @@ const _messages = {
         "Značka vstupu kabelu se nevešla dovnitř přístroje.",
     'mountMissingIndex': "Číslovaná značka se nevešla dovnitř přístroje.",
     'mountMissingRailLabel': "Název lišty {name} se nevešel do výkresu.",
-    'mountNumberedOmission': "Značka {index} – {what}",
     'automaticImageOmitted':
         "Pro celý kontaktní obraz není na listu volné místo.",
     'automaticContinuationOmitted':
@@ -2372,6 +2396,38 @@ const _messages = {
     'automaticTerminalOmitted':
         "Pro celé označení svorky není na listu volné místo.",
     'mountBodyClipped': "Část přístroje ve výřezu leží mimo papír.",
+    'mountNumberedOmission': "Značka {index} – {what}",
+    'schemaMachining': "otvor nebo výřez",
+    'schemaBusbar': "přípojnice",
+    'schemaMeasure': "kóta",
+    'invalidMass':
+        "Zadejte kladnou hmotnost za kus nebo metr v kg, nebo hodnotu vynechte.",
+    'openingGeometry':
+        "Zkontrolujte rozměry otvoru, jeho polohu a zadaný odstup.",
+    'openingOwner':
+        "Před odebráním dílu převeďte jeho otvory na plochu nebo je odstraňte.",
+    'openingBoundary': "Otvor nebo jeho okrajový odstup přesahuje plochu.",
+    'openingCollision': "Otvory se překrývají nebo nemají zadaný odstup.",
+    'openingObstructed': "Do otvoru nebo jeho odstupu zasahuje překážka.",
+    'invalidMeasure':
+        "Kóta musí mít dva různé body na ploše a nenulovou měřenou délku.",
+    'invalidBar':
+        "Zkontrolujte označení, počátek, délku, průřez, odstup a vnitřní ztrátu přípojnice.",
+    'barBoundary':
+        "Přípojnice „{bar}“ s odstupem přesahuje využitelný prostor.",
+    'barCollision':
+        "Přípojnice „{bar}“ se překrývá s jiným dílem nebo nemá předepsaný odstup.",
+    'barMaterial':
+        "Přípojnice potřebuje vlastní instalovanou metráž oddělenou od DIN lišt a kabelů.",
+    'barStockMissing': "Přípojnici „{bar}“ chybí vazba na materiál.",
+    'barStockUnknown':
+        "Pro přípojnice není uvedena instalovaná délka materiálu.",
+    'barStockMismatch':
+        "Součet délek přípojnic {cut} mm se liší od zadané metráže {stock} mm.",
+    'viewFront': "Zepředu",
+    'viewRear': "Zezadu",
+    'viewDrill': "Vrtací výkres zepředu",
+    'viewRearDrill': "Vrtací výkres zezadu",
   },
   'en': {
     'linkSupplyConflict':
@@ -3357,7 +3413,6 @@ const _messages = {
         "The cable entry mark did not fit inside the component.",
     'mountMissingIndex': "The numbered mark did not fit inside the component.",
     'mountMissingRailLabel': "The rail name {name} did not fit in the drawing.",
-    'mountNumberedOmission': "Mark {index} – {what}",
     'automaticImageOmitted':
         "There is no room on the sheet for the full contact image.",
     'automaticContinuationOmitted':
@@ -3372,6 +3427,37 @@ const _messages = {
         "There is no room on this sheet for the complete terminal label.",
     'mountBodyClipped':
         "Part of the component in the viewport lies outside the paper.",
+    'mountNumberedOmission': "Mark {index} – {what}",
+    'schemaMachining': "opening or cutout",
+    'schemaBusbar': "busbar",
+    'schemaMeasure': "dimension",
+    'invalidMass':
+        "Enter a positive mass per piece or metre in kg, or leave it blank.",
+    'openingGeometry': "Check the opening dimensions, position and clearance.",
+    'openingOwner':
+        "Before removing a part, transfer its openings to the surface or remove them.",
+    'openingBoundary':
+        "The opening or its edge clearance extends beyond the surface.",
+    'openingCollision': "Openings overlap or lack their specified clearance.",
+    'openingObstructed':
+        "An obstruction extends into an opening or its clearance.",
+    'invalidMeasure':
+        "A dimension needs two distinct points on the surface and a nonzero measured length.",
+    'invalidBar':
+        "Check the busbar designation, start, length, cross section, clearance and internal loss.",
+    'barBoundary': "Busbar “{bar}” and its clearance exceed the usable space.",
+    'barCollision':
+        "Busbar “{bar}” overlaps another part or lacks its specified clearance.",
+    'barMaterial':
+        "Choose installed stock for the busbar separately from DIN rails and cables.",
+    'barStockMissing': "Busbar “{bar}” has no assigned stock.",
+    'barStockUnknown': "The installed length of busbar stock is unknown.",
+    'barStockMismatch':
+        "Busbar cuts total {cut} mm. The installed stock length is {stock} mm.",
+    'viewFront': "Front",
+    'viewRear': "Rear",
+    'viewDrill': "Front drilling layout",
+    'viewRearDrill': "Rear drilling layout",
   },
 };
 const _symbols = {

@@ -8,6 +8,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
 import 'cabinet_fixture.dart';
+import 'mechanics_fixture.dart';
 import 'cable_fixture.dart';
 import 'cli_support.dart';
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
@@ -43,6 +44,10 @@ const _reads = <String, Json>{
   'list_cross_references': {'deviceId': 'dev_coil'},
   'list_mounting_layouts': {},
   'list_mounting_zones': {'layoutId': 'layout_demo'},
+  'list_drilling': {'layoutId': 'layout_demo'},
+  'list_busbars': {'layoutId': 'layout_demo'},
+  'list_mounting_dimensions': {'layoutId': 'layout_demo'},
+  'list_cabinet_items': {'layoutId': 'layout_demo'},
   'list_din_rails': {},
   'list_mounting': _component,
   'list_terminals': _component,
@@ -188,6 +193,48 @@ void main() {
     });
     return _Client(process);
   }
+
+  test(
+    'physical details and totals are paged by layout, independent of view',
+    () async {
+      final snapshot = mechanicsProject(
+        projection: MountingProjection.rearDrilling,
+      ).copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start();
+      const args = {'layoutId': 'panel'};
+      final sheet = (await client.pages('list_sheets')).first;
+      expect(sheet['projection'], 'rearDrilling');
+      final catalog = await client.pages('list_articles');
+      expect(
+        catalog.singleWhere((a) => a['articleId'] == 'copper')['massKg'],
+        5,
+      );
+      final surface = (await client.pages('list_mounting_layouts')).single;
+      expect(surface['cabinetTotals']['massKg'], closeTo(12.81, 1e-8));
+      final rows = await client.pages('list_cabinet_items', args);
+      expect(rows, hasLength(6));
+      expect(
+        (await client.pages('list_busbars', args)).single,
+        testBar.toJson(),
+      );
+      expect(
+        (await client.pages(
+          'list_mounting_dimensions',
+          args,
+        )).single['lengthMm'],
+        170,
+      );
+      final holes = await client.pages('list_drilling', args);
+      expect(holes, hasLength(3));
+      expect(holes.first['xMm'], 83);
+      expect(holes.first['fromBottomMm'], 203);
+      await client.call('list_drilling', {
+        'layoutId': 'absent',
+      }, 'missing_layout');
+      expect(await file.readAsString(), jsonEncode(snapshot));
+    },
+  );
 
   test(
     'cabinet reads share cut lengths and keep the snapshot intact',
@@ -515,6 +562,9 @@ void main() {
                 'list_connector_pins',
                 'list_din_rails',
                 'list_mounting_zones',
+                'list_drilling',
+                'list_busbars',
+                'list_mounting_dimensions',
               }.contains(name)
               ? isEmpty
               : isNotEmpty,

@@ -1673,8 +1673,12 @@
   "potentialConflict": "Potential conflict between “{first}” and “{second}” on the same net.",
   "@potentialConflict": {
     "placeholders": {
-      "first": { "type": "String" },
-      "second": { "type": "String" }
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
     }
   },
   "templateBoardLocation": "+DB1",
@@ -1884,6 +1888,13 @@
       }
     }
   },
+  "automaticImageOmitted": "There is no room on the sheet for the full contact image.",
+  "automaticContinuationOmitted": "There is no room on the sheet for the full interruption point label.",
+  "automaticPlcAddressOmitted": "The PLC address does not fit inside the symbol and is omitted there.",
+  "automaticCaptionOmitted": "There is no room on this sheet for the complete device caption and description.",
+  "automaticPinOmitted": "There is no room on this sheet for the complete pin label.",
+  "automaticTerminalOmitted": "There is no room on this sheet for the complete terminal label.",
+  "mountBodyClipped": "Part of the component in the viewport lies outside the paper.",
   "mountNumberedOmission": "Mark {index} – {what}",
   "@mountNumberedOmission": {
     "placeholders": {
@@ -1895,11 +1906,56 @@
       }
     }
   },
-  "automaticImageOmitted": "There is no room on the sheet for the full contact image.",
-  "automaticContinuationOmitted": "There is no room on the sheet for the full interruption point label.",
-  "automaticPlcAddressOmitted": "The PLC address does not fit inside the symbol and is omitted there.",
-  "automaticCaptionOmitted": "There is no room on this sheet for the complete device caption and description.",
-  "automaticPinOmitted": "There is no room on this sheet for the complete pin label.",
-  "automaticTerminalOmitted": "There is no room on this sheet for the complete terminal label.",
-  "mountBodyClipped": "Part of the component in the viewport lies outside the paper."
+  "schemaMachining": "opening or cutout",
+  "schemaBusbar": "busbar",
+  "schemaMeasure": "dimension",
+  "invalidMass": "Enter a positive mass per piece or metre in kg, or leave it blank.",
+  "openingGeometry": "Check the opening dimensions, position and clearance.",
+  "openingOwner": "Before removing a part, transfer its openings to the surface or remove them.",
+  "openingBoundary": "The opening or its edge clearance extends beyond the surface.",
+  "openingCollision": "Openings overlap or lack their specified clearance.",
+  "openingObstructed": "An obstruction extends into an opening or its clearance.",
+  "invalidMeasure": "A dimension needs two distinct points on the surface and a nonzero measured length.",
+  "invalidBar": "Check the busbar designation, start, length, cross section, clearance and internal loss.",
+  "barBoundary": "Busbar “{bar}” and its clearance exceed the usable space.",
+  "@barBoundary": {
+    "placeholders": {
+      "bar": {
+        "type": "String"
+      }
+    }
+  },
+  "barCollision": "Busbar “{bar}” overlaps another part or lacks its specified clearance.",
+  "@barCollision": {
+    "placeholders": {
+      "bar": {
+        "type": "String"
+      }
+    }
+  },
+  "barMaterial": "Choose installed stock for the busbar separately from DIN rails and cables.",
+  "barStockMissing": "Busbar “{bar}” has no assigned stock.",
+  "@barStockMissing": {
+    "placeholders": {
+      "bar": {
+        "type": "String"
+      }
+    }
+  },
+  "barStockUnknown": "The installed length of busbar stock is unknown.",
+  "barStockMismatch": "Busbar cuts total {cut} mm. The installed stock length is {stock} mm.",
+  "@barStockMismatch": {
+    "placeholders": {
+      "cut": {
+        "type": "double"
+      },
+      "stock": {
+        "type": "int"
+      }
+    }
+  },
+  "viewFront": "Front",
+  "viewRear": "Rear",
+  "viewDrill": "Front drilling layout",
+  "viewRearDrill": "Rear drilling layout"
 }

@@ -14,6 +14,7 @@ export 'src/schematic_selection.dart'
         SchematicConnections,
         insertSchematicObjects;
 export 'src/cabinet_analysis.dart';
+export 'src/cabinet_totals.dart';
 export 'src/catalog.dart';
 export 'src/l10n/messages.dart';
 export 'src/commands.dart';

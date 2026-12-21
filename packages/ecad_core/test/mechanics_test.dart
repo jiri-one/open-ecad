@@ -1,0 +1,508 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:convert';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:test/test.dart';
+
+import 'cabinet_fixture.dart';
+import 'mechanics_fixture.dart';
+
+void main() {
+  final p = mechanicsProject();
+  final l = p.mountingLayouts.single;
+  Set<String> issues(MountingLayout layout) =>
+      validateProject(
+        p.copyWith(mountingLayouts: [layout]),
+      ).map((d) => d.code).toSet();
+  test(
+    'bar losses influence sensitive-device placement only when declared positive',
+    () {
+      final sensitive = benchItem.copyWith(
+        requirements: const MountingRequirements(heatSensitive: true),
+      );
+      final warm = l.copyWith(placements: [sensitive], openings: []);
+      expect(issues(warm), contains('mounting_rising_heat'));
+      final suggested =
+          CabinetAnalysis(
+            ProjectResolver(p),
+            warm,
+          ).suggest(sensitive, railId: 'upper')!;
+      expect(suggested.centerMm.x, greaterThanOrEqualTo(210));
+      for (final watts in [null, 0.0]) {
+        final cold = warm.copyWith(
+          busbars: [
+            Busbar(
+              id: 'bar',
+              conductor: 'Line A',
+              startMm: testBar.startMm,
+              widthMm: 10,
+              lengthMm: 170,
+              lossWatts: watts,
+            ),
+          ],
+        );
+        expect(issues(cold), isNot(contains('mounting_rising_heat')));
+        expect(
+          CabinetAnalysis(
+            ProjectResolver(p),
+            cold,
+          ).suggest(sensitive, railId: 'upper')!.centerMm.x,
+          42,
+        );
+      }
+    },
+  );
+
+  test(
+    'shared busbar stock is left for confirmation in a one-surface template',
+    () {
+      final side = MountingLayout(
+        id: 'side',
+        name: 'Side',
+        widthMm: 280,
+        heightMm: 240,
+        busbars: [testBar.copyWith(id: 'sideBar')],
+      );
+      final shared = p.copyWith(mountingLayouts: [l, side]);
+      final template =
+          SheetTemplates.capture(shared, p.pages.first, 'Panel').content;
+      expect(template.componentById('metal')!.quantity.baseUnits, isNull);
+      expect(template.componentById('stock')!.quantity.baseUnits, 480);
+      expect(template.mountingLayouts.single.busbars.single.lengthMm, 170);
+    },
+  );
+
+  test(
+    'drilling sheets represent the plate without claiming hidden parts or stock',
+    () {
+      final p = mechanicsProject(projection: MountingProjection.drilling);
+      final queries = ProjectQueries(p);
+      for (final id in ['one', 'stock', 'metal']) {
+        expect(queries.mounting(id).items.map((e) => e.sheetId), ['detail']);
+      }
+      expect(
+        queries.mounting('plate').items.map((e) => e.sheetId),
+        unorderedEquals(['detail', 'front']),
+      );
+      final drilled = p.copyWith(pages: [p.pages.first]);
+      expect(
+        ProjectQueries(drilled).mounting('metal').items.single.sheetId,
+        isNull,
+      );
+      expect(
+        ProjectQueries(drilled).cabinetTotals(l.id).massKg,
+        closeTo(12.81, 1e-8),
+      );
+    },
+  );
+
+  test('view scale and side only change the conversion to paper', () {
+    requireValidProject(p);
+    final sheet = p.pages.first;
+    final original = sheet.mountingView!;
+    const point = Vec2(83, 37);
+    for (final projection in MountingProjection.values) {
+      for (final scale in [0.5, 1.0, 2.0, 10.0]) {
+        final v = original.copyWith(
+          originMm: const Vec2(12, 9),
+          scaleDenominator: scale,
+          projection: projection,
+        );
+        final t = MountingTransform(sheet, v);
+        final at = t.toSheet(point);
+        expect(t.toMountingMm(at).distanceTo(point), lessThan(1e-8));
+        expect(
+          at.x,
+          closeTo(
+            (projection.mirrored ? 880 : 40) +
+                (projection.mirrored ? -71 : 71) * 2.5 / scale,
+            1e-8,
+          ),
+        );
+        expect(
+          t.boxOrigin(testBar.bounds).x,
+          t.toSheet(Vec2(projection.mirrored ? 200 : 30, 125)).x,
+        );
+        expect(MountingView.fromJson(v.toJson()).toJson(), v.toJson());
+      }
+    }
+    final h = ProjectQueries(p).drilling(l.id).items.first;
+    expect(h.centerMm, point);
+    expect(h.fromBottomMm, 203);
+    expect(h.widthMm, 4);
+    expect(h.round, isTrue);
+  });
+
+  test('local cutout follows a rotated device and detaches without a jump', () {
+    const h = MountingOpening(
+      id: 'cut',
+      centerMm: Vec2(3, 5),
+      widthMm: 8,
+      heightMm: 4,
+      ownerId: 'second',
+    );
+    final engine = ProjectEngine(p);
+    for (final (turn, x, y) in [
+      (0, 113, 95),
+      (90, 105, 93),
+      (180, 107, 85),
+      (270, 115, 87),
+    ]) {
+      final edited = l.copyWith(
+        placements: [
+          benchItem,
+          looseItem.copyWith(
+            centerMm: const Vec2(110, 90),
+            rotation: turn.toDouble(),
+          ),
+        ],
+        openings: [h],
+      );
+      engine.execute([UpdateMountingLayout(edited)]);
+      final hole =
+          MountingGeometry(engine.project.mountingLayouts.single).holes.single;
+      expect(
+        hole.centerMm.distanceTo(Vec2(x.toDouble(), y.toDouble())),
+        lessThan(1e-8),
+      );
+      expect(hole.widthMm, turn % 180 == 0 ? 8 : 4);
+      final loose = hole.onSurface();
+      expect(loose.ownerId, isNull);
+      expect(
+        MountingGeometry(l).resolve(loose)!.bounds.toJson(),
+        hole.bounds.toJson(),
+      );
+      expect(
+        issues(l.copyWith(openings: [loose])),
+        isNot(contains('missing_opening_owner')),
+      );
+    }
+    expect(
+      issues(l.copyWith(openings: [h])),
+      contains('missing_opening_owner'),
+    );
+  });
+  test('a vertical bar or profile uses local offsets from its start', () {
+    final layout = l.copyWith(
+      busbars: const [
+        Busbar(
+          id: 'bar',
+          conductor: 'Contact',
+          axis: RailAxis.vertical,
+          startMm: Vec2(230, 70),
+          lengthMm: 100,
+          widthMm: 12,
+        ),
+      ],
+      openings: const [
+        MountingOpening(
+          id: 'a',
+          centerMm: Vec2(60, -1),
+          widthMm: 6,
+          heightMm: 4,
+          ownerId: 'bar',
+        ),
+        MountingOpening(
+          id: 'b',
+          centerMm: Vec2(120, -2),
+          widthMm: 4,
+          ownerId: 'lower',
+        ),
+      ],
+    );
+    final holes = MountingGeometry(layout).holes;
+    expect(holes.first.centerMm, const Vec2(231, 130));
+    expect(holes.first.widthMm, 4);
+    expect(holes.last.centerMm, const Vec2(140, 188));
+    expect(issues(layout), contains('missing_busbar_material'));
+    expect(issues(layout), isNot(contains('mounting_opening_obstructed')));
+    expect(
+      issues(
+        layout.copyWith(
+          openings: const [
+            MountingOpening(
+              id: 'o',
+              centerMm: Vec2(0, 0),
+              widthMm: 2,
+              ownerId: 'bar',
+            ),
+          ],
+        ),
+      ),
+      contains('opening_outside_surface'),
+    );
+  });
+  test(
+    'round openings use actual radii and the larger specified clearance',
+    () {
+      MountingOpening disk(String id, double x, double y, {double? d}) =>
+          MountingOpening(
+            id: id,
+            centerMm: Vec2(x, y),
+            widthMm: 10,
+            clearanceMm: d,
+          );
+      Set<String> pair(double x, double y) => issues(
+        l.copyWith(openings: [disk('a', 100, 90, d: 2), disk('b', x, y, d: 1)]),
+      );
+      expect(pair(112, 90), isNot(contains('mounting_opening_overlap')));
+      expect(pair(111.9, 90), contains('mounting_opening_overlap'));
+      expect(pair(109, 99), isNot(contains('mounting_opening_overlap')));
+      expect(
+        issues(l.copyWith(openings: [disk('a', 6, 90, d: 2)])),
+        contains('opening_outside_surface'),
+      );
+      for (final y in [50.0, 130.0, 190.0]) {
+        expect(
+          issues(l.copyWith(openings: [disk('a', 80, y)])),
+          contains('mounting_opening_obstructed'),
+        );
+      }
+      expect(
+        issues(
+          l.copyWith(
+            keepoutsMm: const [RectUnits(x: 206, y: 84, width: 4, height: 30)],
+          ),
+        ),
+        contains('mounting_opening_obstructed'),
+      );
+    },
+  );
+  test('bars respect surface, rails, nearby bodies, zones and stock', () {
+    Set<String> move(double x, double y) =>
+        issues(l.copyWith(busbars: [testBar.copyWith(startMm: Vec2(x, y))]));
+    expect(move(30, 68), contains('busbar_collision'));
+    expect(move(30, 183), contains('busbar_collision'));
+    expect(move(30, 216), isNot(contains('busbar_outside_surface')));
+    expect(move(30, 217), contains('busbar_outside_surface'));
+    expect(
+      issues(
+        l.copyWith(
+          keepoutsMm: const [RectUnits(x: 40, y: 121, width: 2, height: 2)],
+        ),
+      ),
+      contains('busbar_collision'),
+    );
+    expect(
+      issues(
+        l.copyWith(
+          busbars: [
+            testBar,
+            testBar.copyWith(id: 'other', startMm: const Vec2(30, 143)),
+          ],
+        ),
+      ),
+      containsAll(['busbar_collision', 'busbar_stock_mismatch']),
+    );
+    expect(
+      issues(
+        l.copyWith(busbars: [testBar.copyWith(materialComponentId: 'stock')]),
+      ),
+      contains('invalid_busbar_material'),
+    );
+    expect(
+      issues(
+        l.copyWith(busbars: [testBar.copyWith(materialComponentId: 'plate')]),
+      ),
+      contains('invalid_busbar_material'),
+    );
+    expect(
+      issues(
+        l.copyWith(busbars: [testBar.copyWith(materialComponentId: null)]),
+      ),
+      contains('missing_busbar_material'),
+    );
+  });
+  test('dimensions measure projected and aligned spans in millimetres', () {
+    MountingMeasure measure(MeasureAxis axis) => MountingMeasure(
+      id: 'distance',
+      fromMm: const Vec2(20, 30),
+      toMm: const Vec2(50, 70),
+      axis: axis,
+      offsetMm: -10,
+    );
+    final h = measure(MeasureAxis.horizontal),
+        v = measure(MeasureAxis.vertical),
+        d = measure(MeasureAxis.aligned);
+    expect([h.lengthMm, v.lengthMm, d.lengthMm], [30, 40, 50]);
+    expect(h.lineEnd, const Vec2(50, 20));
+    expect(v.lineEnd, const Vec2(10, 70));
+    expect(d.lineStart, const Vec2(28, 24));
+    for (final end in [const Vec2(10, 35), const Vec2(320, 35)]) {
+      expect(
+        issues(
+          l.copyWith(
+            measures: [
+              MountingMeasure(
+                id: 'bad',
+                fromMm: const Vec2(10, 10),
+                toMm: end,
+                axis: MeasureAxis.horizontal,
+                offsetMm: 2,
+              ),
+            ],
+          ),
+        ),
+        contains('invalid_mounting_measure'),
+      );
+    }
+  });
+  test('one physical cabinet counts actual cuts, plates and devices once', () {
+    final q = ProjectQueries(p);
+    final all = q.cabinetTotals('panel');
+    expect(all.items, hasLength(6));
+    expect(all.massKg, closeTo(12.81, 1e-8));
+    expect(all.lossWatts, 14);
+    final other = MountingLayout(
+      id: 'extra',
+      name: 'Other side',
+      widthMm: 110,
+      heightMm: 110,
+      enclosureComponentId: 'box',
+      placements: [looseItem.copyWith(centerMm: const Vec2(50, 50))],
+    );
+    final shared = p.copyWith(mountingLayouts: [l, other]);
+    requireValidProject(shared);
+    final both = ProjectQueries(shared);
+    expect(both.cabinetTotals(other.id), same(both.cabinetTotals(l.id)));
+    final part = both.cabinetTotals(other.id);
+    expect(part.knownMassKg, closeTo(12.81, 1e-8));
+    expect(part.knownLossWatts, 14);
+    expect(part.missingMass.single.componentId, 'two');
+    expect(part.missingLoss.single.componentId, 'two');
+    expect(part.toJson(), isNot(contains('massKg')));
+    expect(part.toJson(), isNot(contains('lossWatts')));
+    final face = CabinetTotals.forLayout(
+      ProjectResolver(shared),
+      l,
+      wholeEnclosure: false,
+    );
+    expect(face.massKg, closeTo(4.81, 1e-8));
+    expect(face.lossWatts, 14);
+    final zero = other.copyWith(
+      placements: [
+        other.placements.single.copyWith(
+          requirements: const MountingRequirements(lossWatts: 0),
+        ),
+      ],
+    );
+    final independent = shared.copyWith(
+      mountingLayouts: [l, zero.copyWith(enclosureComponentId: null)],
+    );
+    expect(ProjectQueries(independent).cabinetTotals(other.id).lossWatts, 0);
+    expect(
+      ProjectQueries(independent).cabinetTotals(l.id).massKg,
+      closeTo(12.81, 1e-8),
+    );
+  });
+
+  test(
+    'unknown loss and stock are explicit and a mass never defaults from geometry',
+    () {
+      final bare = p.copyWith(
+        mountingLayouts: [
+          l.copyWith(
+            busbars: const [
+              Busbar(
+                id: 'bar',
+                conductor: 'Alfa',
+                startMm: Vec2(30, 130),
+                widthMm: 10,
+                lengthMm: 170,
+              ),
+            ],
+          ),
+        ],
+      );
+      final all = ProjectQueries(bare).cabinetTotals(l.id);
+      expect(all.missingMass.single.id, 'bar');
+      expect(all.missingLoss.single.id, 'bar');
+      expect(all.lossWatts, isNull);
+      expect(all.knownLossWatts, 12);
+      final invalid = p.copyWith(
+        articles: [for (final a in p.articles) a.copyWith(massKg: -1)],
+      );
+      expect(
+        validateProject(invalid).map((d) => d.code),
+        contains('invalid_mass'),
+      );
+    },
+  );
+
+  test(
+    'editing mechanics is atomic, replayable, and leaves electrical records intact',
+    () {
+      final engine = ProjectEngine(p);
+      final edit = UpdateMountingLayout(
+        l.copyWith(
+          busbars: [testBar.copyWith(startMm: const Vec2(60, 130))],
+          measures: [],
+        ),
+      );
+      engine.execute([edit]);
+      final next = engine.project;
+      expect(
+        ProjectQueries(next).drilling(l.id).items.last.centerMm,
+        const Vec2(140, 130),
+      );
+      expect(
+        next.components.map((c) => c.toJson()),
+        p.components.map((c) => c.toJson()),
+      );
+      expect(next.pages.map((s) => s.toJson()), p.pages.map((s) => s.toJson()));
+      final replay = ProjectEngine(p)
+        ..execute([EcadCommand.fromJson(jsonDecode(jsonEncode(edit)))]);
+      expect(replay.project.sameContent(next), isTrue);
+      expect(
+        EcadProject.fromJson(jsonDecode(jsonEncode(next))).sameContent(next),
+        isTrue,
+      );
+      engine.undo();
+      expect(engine.project.sameContent(p), isTrue);
+      engine.redo();
+      expect(engine.project.sameContent(next), isTrue);
+      expect(
+        () => engine.execute([UpdateMountingLayout(l.copyWith(busbars: []))]),
+        throwsA(isA<EcadException>()),
+      );
+      expect(engine.project.sameContent(next), isTrue);
+      expect(
+        () => ProjectEngine(mechanicsProject(locked: true)).execute([edit]),
+        throwsA(isA<EcadException>()),
+      );
+    },
+  );
+  test(
+    'templates rewrite opening, busbar, stock and dimension identities together',
+    () {
+      final source = mechanicsProject(
+        projection: MountingProjection.rearDrilling,
+      );
+      final sheet = source.pages.first;
+      final captured =
+          SheetTemplates.capture(source, sheet, 'Mechanics').content;
+      final copy =
+          SchematicSelection(captured, Vec2.zero)
+              .prepareCopy(source, sheet, sameDocument: false, wholeSheet: true)
+              .preview;
+      requireValidProject(copy);
+      final clone = copy.mountingLayouts.single;
+      expect(
+        clone.detailIds.toSet().intersection(l.detailIds.toSet()),
+        isEmpty,
+      );
+      expect(clone.openings.first.ownerId, clone.placements.single.id);
+      expect(clone.openings.last.ownerId, clone.busbars.single.id);
+      expect(clone.busbars.single.materialComponentId, isNot('metal'));
+      expect(clone.measures.single.lengthMm, 170);
+      expect(
+        copy.pages.first.mountingView!.projection,
+        MountingProjection.rearDrilling,
+      );
+      expect(
+        ProjectQueries(copy).cabinetTotals(clone.id).massKg,
+        closeTo(12.81, 1e-8),
+      );
+    },
+  );
+}

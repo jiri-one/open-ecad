@@ -18,6 +18,7 @@ import 'schematic_delta.dart';
 import 'sheet_routing.dart';
 
 part 'cabinet_checks.dart';
+part 'mechanical_checks.dart';
 
 enum DiagnosticSeverity { info, warning, error }
 
@@ -39,6 +40,7 @@ class Diagnostic {
     this.potential,
     this.layoutId,
     this.railId,
+    this.mechanicalId,
     String? orderKey,
   }) : _orderKey =
            orderKey ??
@@ -46,6 +48,7 @@ class Diagnostic {
            markerId ??
            componentId ??
            articleId ??
+           mechanicalId ??
            railId ??
            layoutId ??
            '';
@@ -68,6 +71,7 @@ class Diagnostic {
   final NetPotential? potential;
   final String? layoutId;
   final String? railId;
+  final String? mechanicalId;
 
   Map<String, Object?> toJson() => {
     'severity': severity.name,
@@ -88,6 +92,7 @@ class Diagnostic {
     if (potential != null) 'potential': potential!.toJson(),
     if (layoutId != null) 'layoutId': layoutId,
     if (railId != null) 'railId': railId,
+    if (mechanicalId != null) 'mechanicalId': mechanicalId,
   };
   @override
   String toString() => '${severity.name}: $message';
@@ -173,6 +178,7 @@ class _Validation {
     NetPotential? potential,
     String? layoutId,
     String? railId,
+    String? mechanicalId,
     String? orderKey,
   }) {
     diagnostics.add(
@@ -194,6 +200,7 @@ class _Validation {
         potential: potential,
         layoutId: layoutId,
         railId: railId,
+        mechanicalId: mechanicalId,
         orderKey: orderKey,
       ),
     );
@@ -366,14 +373,7 @@ class _Validation {
             },
           ),
         ) ||
-        project.mountingLayouts.fold<int>(
-              0,
-              (n, l) =>
-                  n +
-                  l.placements.length +
-                  l.rails.length +
-                  l.keepoutsMm.length,
-            ) >
+        project.mountingLayouts.fold<int>(0, (n, l) => n + l.itemCount) >
             ProjectLimits.maxDevices ||
         project.pages.fold<int>(0, (n, s) => n + s.corners.length) >
             ProjectLimits.maxDevices ||
@@ -638,6 +638,8 @@ class _Validation {
         Msg.articleTextExceedsFormatLimits,
         articleId: a.id,
       );
+    if (a.massKg != null && !positive(a.massKg!))
+      add('invalid_mass', Msg.invalidMass, articleId: a.id);
     if (!dimensions(a.dimensionsMm))
       add(
         'invalid_dimensions',
