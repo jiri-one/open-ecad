@@ -131,4 +131,40 @@ void main() {
     first.clear();
     expect(_wouldPrompt(), isFalse);
   });
+
+  test('recovery warns if the pending revision barely exceeds the quota', () {
+    final first = WorkingCopyGuard(), second = WorkingCopyGuard();
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    final storage = web.window.localStorage;
+    final id = newId('session'), filler = newId('filler');
+    addTearDown(() => storage.removeItem(filler));
+    first.pending(id, 1);
+    final marker = Iterable.generate(storage.length, (i) => storage.key(i))
+        .whereType<String>()
+        .singleWhere((key) => key.startsWith('open_ecad.pending.$id.'));
+    var low = 0, high = 16 * 1024 * 1024;
+    while (high - low > 1) {
+      final mid = (low + high) ~/ 2;
+      try {
+        storage.setItem(filler, 'x' * mid);
+        low = mid;
+      } catch (error) {
+        expect((error as web.DOMException).name, 'QuotaExceededError');
+        high = mid;
+      }
+    }
+    first.clear();
+    for (final saved in [1, 9]) {
+      // Both writes must exceed the quota by exactly one character.
+      storage.setItem(filler, 'x' * (low + (saved == 1 ? 1 : 0)));
+      first.pending(id, saved + 1);
+      expect(storage.getItem(marker), isNull);
+      expect(_wouldPrompt(), isTrue);
+      expect(second.mayBeOutdated(id, saved), isTrue);
+      first.clear();
+    }
+    storage.removeItem(filler);
+    expect(second.mayBeOutdated(id, 9), isFalse);
+  });
 }
