@@ -2,6 +2,7 @@
 import 'commands.dart';
 import 'model.dart';
 import 'potentials.dart';
+import 'printed_sheet.dart';
 import 'resolver.dart';
 
 bool isSchematicEdit(EcadCommand command) => switch (command) {
@@ -55,26 +56,25 @@ int _ports(Device d) => switch (d.symbol) {
 
 class SchematicIndex {
   SchematicIndex(EcadProject project) {
-    for (final s in project.pages) {
+    final print = PrintedDocument(project);
+    final firstReport = project.pages.indexWhere(
+      (s) => s.report != null && print.sheet(s).listsOccurrences,
+    );
+    for (final (i, s) in project.pages.indexed) {
       _track(s, true);
-      if (s.report?.kind == BomReportKind.components) {
-        _hasComponentReport = true;
-        if (s.locked) _lockedReports.add(s);
-      }
       if (s.locked) {
-        for (final d in s.devices) {
-          _dependsOn(s, d.componentId);
+        final page = print.sheet(s);
+        for (final source in page.sources) {
+          (_lockedBySource[source] ??= {}).add(s);
         }
-        for (final m in s.continuations) {
-          _dependsOn(s, m.linkId);
+        for (final name in page.documentKeys) {
+          (_lockedByField[name] ??= {}).add(s);
         }
-        if (s.mountingView case final view?) {
-          final layout = project.mountingLayouts.firstWhere(
-            (l) => l.id == view.layoutId,
-          );
-          for (final placement in layout.placements) {
-            _dependsOn(s, placement.componentId);
-          }
+        if (s.report != null) _lockedTables.add(s);
+        if (page.listsOccurrences) _lockedReports.add(s);
+        if (firstReport >= 0 &&
+            (page.readsCount || i > firstReport && page.readsPosition)) {
+          _paginationReaders.add(s);
         }
       }
       for (final g in s.graphics) {
@@ -118,10 +118,27 @@ class SchematicIndex {
   // Lock, layout and report changes invalidate the whole index.
   final _lockedBySource = <String, Set<Sheet>>{};
   final _lockedReports = <Sheet>{};
-  bool _hasComponentReport = false;
+  final _lockedTables = <Sheet>{};
+  final _paginationReaders = <Sheet>{};
+  final _lockedByField = <String, Set<Sheet>>{};
+  Set<Sheet> componentTextReaders(
+    EcadProject before,
+    EcadProject after,
+    String id,
+  ) {
+    final oldPrint = PrintedDocument(before),
+        nextPrint = PrintedDocument(after);
+    return {
+      ...?_lockedBySource[id],
+      ..._lockedTables,
+      if (before.pages.any((page) => page.report != null))
+        for (final sheet in before.pages)
+          if (sheet.locked &&
+              !oldPrint.sheet(sheet).samePageNumbersAs(nextPrint.sheet(sheet)))
+            sheet,
+    };
+  }
 
-  void _dependsOn(Sheet sheet, String id) =>
-      (_lockedBySource[id] ??= {}).add(sheet);
   int _portsTotal = 0, _devices = 0, _wires = 0, _corners = 0, _markers = 0;
 
   void _track(Sheet sheet, bool add) {
@@ -266,6 +283,10 @@ class SchematicIndex {
 
 class SchematicDelta {
   SchematicDelta(this._index, this.before, this.after) {
+    if (identical(before.pages, after.pages)) {
+      PrintedDocument.reuseDrawings(before, after);
+      return;
+    }
     for (final (i, sheet) in after.pages.indexed) {
       final old = before.pages[i];
       if (identical(old, sheet)) continue;
@@ -290,10 +311,35 @@ class SchematicDelta {
     }
   }
 
+  bool get fieldsOnly => identical(before.drawingKey, after.drawingKey);
+
+  late final _changedFields = {
+    for (final key in {
+      ...before.documentFields.keys,
+      ...after.documentFields.keys,
+    })
+      if (boundDocumentField(
+            before.documentFields,
+            key,
+            before.documentLanguage,
+          ) !=
+          boundDocumentField(after.documentFields, key, after.documentLanguage))
+        key,
+  };
+
+  bool get singleField => fieldsOnly && _changedFields.length == 1;
+
   Set<Sheet>? affectedLockedSheets() {
     if (!identical(before.referenceSettings, after.referenceSettings))
       return null;
     final result = <Sheet>{};
+    if (!identical(before.documentFields, after.documentFields)) {
+      for (final key in _changedFields) {
+        final sheets = _index._lockedByField[key];
+        if (sheets != null) result.addAll(sheets);
+      }
+    }
+    if (fieldsOnly) return result;
     void include(String id) {
       final dependents = _index._lockedBySource[id];
       if (dependents != null) result.addAll(dependents);
@@ -324,13 +370,13 @@ class SchematicDelta {
         if (identical(old, d)) continue;
         // A new component on a sheet can repaginate the report and all page totals.
         if (old?.componentId != d.componentId) {
-          if (_index._hasComponentReport) return null;
+          result.addAll(_index._paginationReaders);
           if (old != null) component(old.componentId);
         }
         component(d.componentId);
       }
     }
-    if (removed.isNotEmpty && _index._hasComponentReport) return null;
+    if (removed.isNotEmpty) result.addAll(_index._paginationReaders);
     for (final d in removed.values) {
       component(d.componentId);
     }

@@ -820,8 +820,10 @@ nebo vložení šablony dostanou značky se společným pokračovacím odkazem n
 společný odkaz. Zkopírovaný obvod zůstane oddělený od původního. Každou úpravu
 listu vrátíte jedním krokem. Před změnou kresby, čísla nebo sdíleného montážního
 rozložení list odemkněte. Zámek chrání také tištěná pole, odkazy a výkazy.
-Pokud změna zasáhne víc zamčených listů, editor je vypíše. Rámeček s celkovým
-počtem stran závisí také na obsahu, podle kterého se stránkují výkazy.
+Pokud změna zasáhne víc zamčených listů, editor je vypíše. Po odemčení zůstane
+listu vydané číslo. Podle potřeby listy přečíslujte samostatně. Pokud zamčený
+rámeček uvádí celkový počet stran, můžete jiné výkazy upravovat, dokud se tento
+počet nezmění. Tištěné pořadí stránky závisí na počtu fyzických stran před listem.
 
 Máte-li otevřené dva projekty, zvolte v nabídce zdrojového listu
 **Kopírovat list do projektu…**. Vyberte cílový projekt. Kopie se otevře

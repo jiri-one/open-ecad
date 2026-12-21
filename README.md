@@ -835,8 +835,10 @@ share a new one. The copied circuit stays separate from the original.
 Each sheet edit takes one undo step. Unlock a sheet before changing its
 drawing, number or shared mounting layout. The lock also protects printed
 fields, links and reports. If a change affects several locked sheets, the
-editor lists them. A frame that prints the page count also depends on the
-content used to paginate reports.
+editor lists them. Unlocking keeps the issued sheet number. Renumber sheets
+separately when needed. A locked frame that prints the page count permits
+edits to other reports as long as the total stays the same. A printed page
+index depends on the number of physical pages before the sheet.
 
 With two projects open, choose **Copy sheet to project…** in the source
 sheet menu. Select the destination project. The copy opens after its active

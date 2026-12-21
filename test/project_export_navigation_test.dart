@@ -20,6 +20,7 @@ import 'package:pdf/pdf.dart';
 
 import '../packages/ecad_core/test/contact_image_fixture.dart';
 import 'function_reference_fixture.dart';
+import 'pdf_drawing.dart';
 import 'localization_test.dart' show pdfText;
 import 'mounting_navigation_test.dart' show navigationProject;
 
@@ -41,12 +42,12 @@ void main() {
         final sheet = project.pages.first;
         final layout = SchematicLayout(ProjectResolver(project), sheet);
         final image = layout.contactImages['dev_coil']!;
-        final pdf = _PdfNavigation(await exporter.pdf(project));
+        final pdf = PdfDrawing(await exporter.pdf(project));
         final bytes = await exporter.pdf(
           project,
           options: const ExportOptions(sheetIds: {'control'}),
         );
-        final partial = _PdfNavigation(bytes);
+        final partial = PdfDrawing(bytes);
         if (Platform.environment['ECAD_PDF_PYTHON'] case final python?) {
           final text = await pdfText(bytes, python);
           expect(text, contains('Spare'));
@@ -113,7 +114,7 @@ void main() {
           ).allMatches(svg).map((m) => m[1]),
           expected,
         );
-        final pdf = _PdfNavigation(await exporter.pdf(p));
+        final pdf = PdfDrawing(await exporter.pdf(p));
         expect(
           pdf.links.where((l) => l.page == 0).map((l) => l.target),
           unorderedEquals(expected),
@@ -131,7 +132,7 @@ void main() {
         exporter.svg(alone, sheetId: 'control'),
         isNot(contains('data-cross-reference')),
       );
-      expect(_PdfNavigation(await exporter.pdf(alone)).links, isEmpty);
+      expect(PdfDrawing(await exporter.pdf(alone)).links, isEmpty);
     },
   );
 
@@ -153,7 +154,7 @@ void main() {
       requireValidProject(project);
       expect(frameAddress(project, sheet, point, clamp: false), isNotNull);
       final layout = SchematicLayout(ProjectResolver(project), sheet);
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       final links = pdf.links.where((l) => l.page == 0);
       expect(
         links.map((l) => l.target),
@@ -182,7 +183,7 @@ void main() {
             wrap: true,
           );
           final resolver = ProjectResolver(project);
-          final pdf = _PdfNavigation(await exporter.pdf(project));
+          final pdf = PdfDrawing(await exporter.pdf(project));
           for (final (index, sheet) in project.pages.indexed) {
             final layout = SchematicLayout(resolver, sheet);
             final links = pdf.links.where((l) => l.page == index);
@@ -225,7 +226,7 @@ void main() {
     'omitted function drawings have no active rectangle in a partial PDF',
     () async {
       final project = relayViews();
-      final pdf = _PdfNavigation(
+      final pdf = PdfDrawing(
         await exporter.pdf(
           project,
           options: const ExportOptions(sheetIds: {'control', 'overview'}),
@@ -286,7 +287,7 @@ void main() {
       );
   test('selected PDF pages link only to other included destinations', () async {
     final project = group(4, 1);
-    final pdf = _PdfNavigation(
+    final pdf = PdfDrawing(
       await exporter.pdf(
         project,
         options: const ExportOptions(sheetIds: {'s3', 's1'}),
@@ -322,7 +323,7 @@ void main() {
         final layout = SchematicLayout(ProjectResolver(project), sheet);
         final runs = layout.markerLabels['source']!.references;
         expect(runs, hasLength(2));
-        final links = _PdfNavigation(
+        final links = PdfDrawing(
           await exporter.pdf(project),
         ).links.where((link) => link.page == 0);
         for (final run in runs) {
@@ -373,7 +374,7 @@ void main() {
       expect(label.referenceBounds.top, greaterThanOrEqualTo(paper.top));
       expect(label.nameBounds.top, greaterThanOrEqualTo(paper.top));
       expect(label.nameBounds.overlaps(label.referenceBounds), isFalse);
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       expect(
         pdf.links.where((l) => l.page == 0).map((l) => l.target),
         unorderedEquals(['m1-0', 'm2-0']),
@@ -385,7 +386,7 @@ void main() {
     () async {
       final project = group(20, 5);
       final resolver = ProjectResolver(project);
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       final graph = <String, Set<String>>{};
       for (final (index, sheet) in project.pages.indexed) {
         final paper = schematicContent(project, sheet);
@@ -444,7 +445,7 @@ void main() {
         ).allMatches(svg).map((m) => m[1]),
         expected,
       );
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       final rows =
           pdf.links
               .where((r) => r.page == 0 && expected.contains(r.target))
@@ -462,7 +463,7 @@ void main() {
       final layout = layoutDocument(project);
       expect(layout.pages.length, greaterThan(project.pages.length));
       final bytes = await exporter.pdf(project);
-      final pdf = _PdfNavigation(bytes);
+      final pdf = PdfDrawing(bytes);
       expect(pdf.pages.length, layout.pages.length);
       for (var i = 0; i < layout.pages.length; i++) {
         final sheet = layout.pages[i].sheet;
@@ -501,7 +502,7 @@ void main() {
     'a contact links to the main coil, which also links to its other views',
     () async {
       final project = _project();
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       final first = pdf.links.where((l) => l.page == 0).toList();
       expect(first.where((l) => l.target == 'repeat'), isEmpty);
       for (final id in ['main', 'terminal-2']) {
@@ -534,7 +535,7 @@ void main() {
     'single-sheet export links every local peer and omits excluded sheets',
     () async {
       final project = _project();
-      final pdf = _PdfNavigation(await exporter.pdf(project, sheetId: 'first'));
+      final pdf = PdfDrawing(await exporter.pdf(project, sheetId: 'first'));
       expect(pdf.pages, hasLength(1));
       expect(pdf.links.map((l) => l.target).toSet(), {
         'same-a',
@@ -559,7 +560,7 @@ void main() {
           ...project.pages.skip(1),
         ],
       );
-      final ambiguousPdf = _PdfNavigation(
+      final ambiguousPdf = PdfDrawing(
         await exporter.pdf(ambiguous, sheetId: 'first'),
       );
       expect(ambiguousPdf.links.map((l) => l.target).toSet(), {
@@ -598,7 +599,7 @@ void main() {
           ),
         ],
       );
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       final fragments =
           pdf.links
               .where((l) => l.page == 0 && l.target == 'third-peer')
@@ -652,7 +653,7 @@ void main() {
               ),
           ],
         );
-        final pdf = _PdfNavigation(await exporter.pdf(project));
+        final pdf = PdfDrawing(await exporter.pdf(project));
         final links =
             SchematicLayout(
               ProjectResolver(project),
@@ -708,7 +709,7 @@ void main() {
         ...source.pages.skip(1),
       ],
     );
-    final pdf = _PdfNavigation(await exporter.pdf(project));
+    final pdf = PdfDrawing(await exporter.pdf(project));
     final link = pdf.links.singleWhere(
       (l) => l.page == 0 && l.target == 'peer',
     );
@@ -759,7 +760,7 @@ void main() {
           );
           final expected = include ? 'aux' : 'main';
           final document = layoutDocument(project);
-          final pdf = _PdfNavigation(await exporter.pdf(project));
+          final pdf = PdfDrawing(await exporter.pdf(project));
           for (final id in ['mounting', 'report']) {
             final index = document.firstPageFor(id).index;
             final links = pdf.links.where((l) => l.page == index);
@@ -778,7 +779,7 @@ void main() {
       final project = _project();
       final resolver = ProjectResolver(project);
       final layout = layoutDocument(project);
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       for (final sheet in project.pages.where((p) => p.mountingView != null)) {
         final page = layout.pages.indexWhere((p) => p.sheet.id == sheet.id);
         final links = pdf.links.where((l) => l.page == page).toList();
@@ -819,7 +820,7 @@ void main() {
       );
       expect(resolver.navigationTarget('ambiguous'), isNull);
       expect(
-        _PdfNavigation(await exporter.pdf(project, sheetId: 'mounting')).links,
+        PdfDrawing(await exporter.pdf(project, sheetId: 'mounting')).links,
         isEmpty,
       );
     },
@@ -829,9 +830,8 @@ void main() {
     'component report fragments use paper coordinates and omit unresolved rows',
     () async {
       final project = _project();
-      final resolver = ProjectResolver(project);
       final document = layoutDocument(project);
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       final sheet = project.sheetById('bom')!;
       final layout = layoutReport(project, sheet);
       var count = 0;
@@ -840,7 +840,7 @@ void main() {
           (p) => p.sheet.id == sheet.id && p.report!.index == report.index,
         );
         final links = pdf.links.where((l) => l.page == page).toList();
-        final expected = layoutReportNavigationLinks(resolver, layout, report);
+        final expected = layoutReportNavigationLinks(layout, report);
         expect(links.length, expected.length);
         for (var i = 0; i < expected.length; i++) {
           expect(links[i].target, expected[i].target.device.id);
@@ -859,7 +859,7 @@ void main() {
       }
       expect(count, greaterThanOrEqualTo(3));
       expect(
-        _PdfNavigation(await exporter.pdf(project, sheetId: 'bom')).links,
+        PdfDrawing(await exporter.pdf(project, sheetId: 'bom')).links,
         isEmpty,
       );
     },
@@ -1152,65 +1152,6 @@ EcadProject _project() {
   );
 }
 
-typedef _Destination = ({int page, double x, double y});
-typedef _Link = ({int page, String target, Rect rect});
-
-class _PdfNavigation {
-  _PdfNavigation(List<int> bytes) {
-    final raw = latin1.decode(bytes);
-    final objects = {
-      for (final m in RegExp(
-        r'(\d+) 0 obj\s*([\s\S]*?)\s*endobj',
-      ).allMatches(raw))
-        int.parse(m[1]!): m[2]!,
-    };
-    pages.addAll(
-      objects.entries
-          .where((e) => RegExp(r'/Type\s*/Page\b').hasMatch(e.value))
-          .map((e) => e.key),
-    );
-    for (final m in RegExp(
-      r'\(ecad:([^)]*)\)\s*<<\s*/D\[(\d+) 0 R\s*/XYZ\s+([\d.-]+)\s+([\d.-]+)\s+null\]\s*>>',
-    ).allMatches(raw)) {
-      destinations[m[1]!] = (
-        page: pages.indexOf(int.parse(m[2]!)),
-        x: double.parse(m[3]!),
-        y: double.parse(m[4]!),
-      );
-    }
-    for (final object in objects.entries.where(
-      (e) => RegExp(r'/Subtype\s*/Link\b').hasMatch(e.value),
-    )) {
-      final value = object.value;
-      expect(value, contains('/S/GoTo'));
-      expect(value, contains('/Border[0 0 0]'));
-      final page = pages.indexOf(
-        int.parse(RegExp(r'/P\s*(\d+) 0 R').firstMatch(value)![1]!),
-      );
-      expect(page, isNonNegative);
-      expect(
-        objects[pages[page]],
-        contains(RegExp('/Annots\\[[^\\]]*\\b${object.key} 0 R')),
-      );
-      final target = RegExp(r'/D\(ecad:([^)]*)\)').firstMatch(value)![1]!;
-      expect(destinations, contains(target));
-      expect(destinations[target]!.page, isNonNegative);
-      final coords =
-          RegExp(r'/Rect\[([^\]]+)\]')
-              .firstMatch(value)![1]!
-              .split(RegExp(r'\s+'))
-              .map(double.parse)
-              .toList();
-      final rect = Rect.fromLTRB(coords[0], coords[1], coords[2], coords[3]);
-      expect(rect.isEmpty, isFalse);
-      links.add((page: page, target: target, rect: rect));
-    }
-  }
-  final pages = <int>[];
-  final destinations = <String, _Destination>{};
-  final links = <_Link>[];
-}
-
 Vec2 _paperPoint(Sheet sheet, Vec2 p) {
   final scale = math.min(
     sheet.paperSizeMm.width / sheet.width,
@@ -1231,7 +1172,7 @@ Rect _paperRect(Sheet sheet, Rect r) {
 }
 
 void _expectDestination(
-  _PdfNavigation pdf,
+  PdfDrawing pdf,
   String id,
   int page,
   Sheet sheet,

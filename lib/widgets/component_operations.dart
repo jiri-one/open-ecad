@@ -262,7 +262,7 @@ Future<void> navigateToComponent(
   final guard = FrameEditGuard(app);
   final resolver = app.resolver;
   final model = resolver.components[id]?.electrical;
-  final targets = resolver.navigationTargets(id);
+  final targets = PrintedDocument(app.project).sheet(app.sheet).navigation(id);
   if (targets.isEmpty) return;
   final selected =
       targets.singleOrNull ??

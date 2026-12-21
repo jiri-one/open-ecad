@@ -110,6 +110,8 @@ class ContinuationPreview {
 
   final ProjectResolver resolver;
   final Sheet sheet;
+  late final _document = PrintedDocument(resolver.project);
+  late final _printed = _document.sheet(sheet);
   late ContinuationIndex _links = resolver.continuations;
   final _references = <String, _TextBlock>{};
   Map<String, String?> _zones = const {};
@@ -153,8 +155,7 @@ class ContinuationPreview {
       continuations: local,
     );
     return SchematicLayout._(
-      resolver,
-      affected,
+      _document.sheet(affected),
       symbolsOnly: true,
       preview: this,
     ).markerLabels;

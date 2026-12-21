@@ -14,10 +14,7 @@ RectUnits defaultMountingViewport(
   Sheet sheet, {
   bool surfaceDimensions = true,
 }) {
-  final content = frameContentUnits(
-    sheet,
-    layoutFrameGeometry(sheet.paperSizeMm, resolveSheetFrame(project, sheet)),
-  );
+  final content = PrintedDocument(project).sheet(sheet).content;
   if (!surfaceDimensions) return content;
   final painter = reportTextPainter(
     translations(project.documentLanguage).surface00Mm,
@@ -32,12 +29,6 @@ RectUnits defaultMountingViewport(
     height: math.max(1, content.height - reserved),
   );
 }
-
-String mountingSurfaceCaption(MountingLayout layout, String language) =>
-    translations(language).surfaceMm(
-      localDecimal(layout.widthMm.toString(), language),
-      localDecimal(layout.heightMm.toString(), language),
-    );
 
 class MountingAnnotation {
   const MountingAnnotation({
@@ -65,9 +56,16 @@ List<MountingAnnotation> layoutMountingAnnotations(
   Sheet sheet, {
   List<MountingPlacement>? placements,
 }) {
-  final view = sheet.mountingView!;
-  final transform = MountingTransform(sheet, view);
-  final items = placements ?? resolver.layouts[view.layoutId]!.placements;
+  final printed = PrintedDocument(resolver.project).sheet(sheet);
+  return prepareMountingAnnotations(
+    placements == null ? printed.mounting : printed.withPlacements(placements),
+  );
+}
+
+List<MountingAnnotation> prepareMountingAnnotations(PrintedMounting mounting) {
+  final view = mounting.view;
+  final transform = mounting.transform;
+  final items = mounting.items.values;
   final viewport = Rect.fromLTWH(
     view.viewport.x,
     view.viewport.y,
@@ -75,8 +73,9 @@ List<MountingAnnotation> layoutMountingAnnotations(
     view.viewport.height,
   );
   final bodies = <String, Rect>{};
-  for (final p in items) {
-    final b = resolver.mountingBounds(p)!;
+  for (final item in items) {
+    final p = item.placement;
+    final b = item.bounds;
     final at = transform.toSheet(b.topLeft);
     bodies[p.id] = Rect.fromLTWH(
       at.x,
@@ -90,10 +89,11 @@ List<MountingAnnotation> layoutMountingAnnotations(
       <
         ({MountingPlacement placement, String text, Size size, double baseline})
       >[];
-  for (final p in items) {
+  for (final item in items) {
+    final p = item.placement;
     final body = bodies[p.id]!;
-    if (!body.overlaps(viewport)) continue;
-    final text = resolver.fullDesignation(resolver.components[p.componentId]!);
+    final text = item.label;
+    if (text == null) continue;
     final painter = reportTextPainter(text, mountingLabelSize, bold: true);
     final size = painter.size;
     final baseline = painter.computeDistanceToActualBaseline(

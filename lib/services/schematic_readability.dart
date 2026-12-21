@@ -53,7 +53,22 @@ List<ReadabilityIssue> checkReadability(
   double clearance = 1,
   double minimum = 8,
   double floor = 5,
+}) => _checkPrinted(
+  PrintedDocument(resolver.project).sheet(sheet),
+  frame,
+  clearance: clearance,
+  minimum: minimum,
+  floor: floor,
+);
+
+List<ReadabilityIssue> _checkPrinted(
+  PrintedSheet printed,
+  FrameGeometry frame, {
+  double clearance = 1,
+  double minimum = 8,
+  double floor = 5,
 }) {
+  final sheet = printed.sheet;
   final area = frameContentUnits(sheet, frame);
   const epsilon = 1e-7;
   final content = Rect.fromLTWH(
@@ -104,7 +119,7 @@ List<ReadabilityIssue> checkReadability(
     ink.insert(_Ink(id, rect, kind, path: path), rect);
   }
 
-  final layout = SchematicLayout(resolver, sheet);
+  final layout = SchematicLayout.printed(printed);
   for (final entry in layout.bodies.entries) {
     for (final rect in entry.value) {
       check(entry.key, rect);
@@ -169,7 +184,7 @@ List<ReadabilityIssue> checkReadability(
       obstacle(route.key.id, segment, ReadabilityKind.line);
     }
   }
-  _checkMountingBounds(resolver, sheet, check);
+  _checkMountingBounds(printed, check);
   for (final g in sheet.visibleGraphics()) {
     if (g.opacity == 0) continue;
     final visual = DrawingVisual(g);

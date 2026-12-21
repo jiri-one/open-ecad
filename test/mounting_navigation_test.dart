@@ -210,7 +210,6 @@ Offset _navigationPoint(WidgetTester tester, EditorController app) {
   final layout = layoutReport(app.project, app.sheet);
   final page = layout.pages.first;
   final target = layoutReportNavigationLinks(
-    app.resolver,
     layout,
     page,
   ).singleWhere((link) => link.target.device.id == 'symbol-2');
@@ -236,7 +235,6 @@ void main() {
       final page = layout.pages.first;
       expect(
         layoutReportNavigationLinks(
-          app.resolver,
           layout,
           page,
         ).where((l) => l.target.device.componentId == 'relay'),
@@ -562,7 +560,6 @@ void main() {
       final before = app.project;
       final layout = layoutReport(app.project, app.sheet);
       final link = layoutReportNavigationLinks(
-        app.resolver,
         layout,
         layout.pages.first,
       ).singleWhere((l) => l.target.device.id == 'symbol-2');

@@ -1775,6 +1775,12 @@ bool requiresSymbolRepair(EcadProject project) {
 }
 
 void requireValidEdit(EcadProject project, SchematicDelta? delta) {
+  if (delta != null && delta.fieldsOnly) {
+    requireValidProject(delta.before);
+    validateSharedFields(project);
+    _validEdits[project] = true;
+    return;
+  }
   if (delta != null && delta.withinLimits()) {
     final validation = _Validation(project, checkMain: false);
     delta.changed.forEach(validation.validateSheet);

@@ -1503,17 +1503,6 @@
   "aShortcutCanOnlyBelongToOne": "A shortcut can only belong to one command.",
   "couldNotSaveKeyboardShortcuts": "Could not save keyboard shortcuts.",
   "surface00Mm": "Surface 0 × 0 mm",
-  "surfaceMm": "Surface {width} × {height} mm",
-  "@surfaceMm": {
-    "placeholders": {
-      "width": {
-        "type": "Object"
-      },
-      "height": {
-        "type": "Object"
-      }
-    }
-  },
   "inferredSheetTypes": "Sheet types were inferred from PDF bookmark names for {classified} of {total, plural, one{1 sheet} other{{total} sheets}}. The others default to {value}. Change the type in sheet properties.",
   "@inferredSheetTypes": {
     "placeholders": {
@@ -1595,27 +1584,7 @@
   "couldNotDeleteProject": "Could not delete project.",
   "ollamaAddressMustBeAnHttpS": "Ollama address must be an HTTP(S) URL without a password, query or fragment.",
   "enterAValidOllamaModelName": "Enter a valid Ollama model name.",
-  "reportColumnIsTooNarrow": "Report column is too narrow.",
-  "componentList": "Component list",
   "theUsableFrameAreaIsTooSmall": "The usable frame area is too small for the report.",
-  "noItems": "No items.",
-  "rowContinued": "Row {index} - continued",
-  "@rowContinued": {
-    "placeholders": {
-      "index": {
-        "type": "Object"
-      }
-    }
-  },
-  "rowContinuesOnTheNextPage": "Row {index} continues on the next page",
-  "@rowContinuesOnTheNextPage": {
-    "placeholders": {
-      "index": {
-        "type": "Object"
-      }
-    }
-  },
-  "noTargetLabel": "no target",
   "alsoSelectTheParentComponentThatIncludes": "Also select the parent component that includes this item.",
   "selectionExceedsThe2MibClipboardLimit": "Selection exceeds the 2 MiB clipboard limit.",
   "clipboardDoesNotContainASupportedOpen": "Clipboard does not contain a supported Open ECAD selection (version 1).",
@@ -3081,7 +3050,6 @@
   "spareUsage": "spare",
   "installedUsage": "installed",
   "gridSpacing": "10 units",
-  "seePrefix": "see ",
   "templateCopy": "{template} – copy",
   "@templateCopy": {
     "placeholders": {
@@ -3541,7 +3509,6 @@
   "articleCurrency": "Currency code",
   "articlePriceHint": "Leave both fields empty if the price is unknown.",
   "purchaseIncomplete": "Incomplete quantity",
-  "purchasePackHint": "Only purchases are shown. Whole packs are calculated from the total for each article.",
   "newCable": "New cable",
   "editCable": "Edit cable",
   "copyCable": "New cable of this type",

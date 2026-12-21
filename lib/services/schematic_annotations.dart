@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
-import '../l10n/language.dart';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/painting.dart';
-import 'package:flutter/widgets.dart' show StringCharacters;
-import 'package:unorm_dart/unorm_dart.dart' show nfc;
 
 import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
@@ -137,11 +134,7 @@ Rect symbolBounds(Device device) {
 }
 
 Rect schematicContent(EcadProject project, Sheet sheet) {
-  final frame = layoutFrameGeometry(
-    sheet.paperSizeMm,
-    resolveSheetFrame(project, sheet),
-  );
-  final area = frameContentUnits(sheet, frame);
+  final area = PrintedDocument(project).sheet(sheet).content;
   return Rect.fromLTWH(area.x, area.y, area.width, area.height);
 }
 
@@ -153,16 +146,15 @@ Iterable<Rect> strokeAreas(List<Vec2> path, {double radius = 1}) sync* {
 }
 
 class SchematicLayout {
-  static final _cache = Expando<Map<String, SchematicLayout>>();
+  static final _cache = Expando<SchematicLayout>();
 
-  factory SchematicLayout(ProjectResolver resolver, Sheet sheet) {
-    if (!identical(resolver.sheets[sheet.id], sheet)) {
-      return SchematicLayout._(resolver, sheet);
-    }
-    final layouts = _cache[resolver.project] ??= {};
-    final cached = layouts[sheet.id];
+  factory SchematicLayout(ProjectResolver resolver, Sheet sheet) =>
+      SchematicLayout.printed(PrintedDocument(resolver.project).sheet(sheet));
+
+  factory SchematicLayout.printed(PrintedSheet printed) {
+    final cached = _cache[printed];
     if (cached != null && cached._fonts == ExportFonts.loaded) return cached;
-    return layouts[sheet.id] = SchematicLayout._(resolver, sheet);
+    return _cache[printed] = SchematicLayout._(printed);
   }
 
   final _fonts = ExportFonts.loaded;
@@ -223,19 +215,20 @@ class SchematicLayout {
   }
 
   SchematicLayout.symbols(ProjectResolver resolver, Sheet sheet)
-    : this._(resolver, sheet, symbolsOnly: true);
+    : this._(PrintedDocument(resolver.project).sheet(sheet), symbolsOnly: true);
   SchematicLayout._(
-    ProjectResolver resolver,
-    Sheet sheet, {
+    PrintedSheet printed, {
     bool symbolsOnly = false,
     ContinuationPreview? preview,
   }) {
-    final language = resolver.project.documentLanguage;
-    final devices = {for (final d in sheet.devices) d.id: d};
-    final displays = {
-      for (final d in devices.values) d.id: resolver.referenceDisplay(d),
+    final sheet = printed.sheet;
+    final symbols = printed.symbols;
+    final devices = {
+      for (final symbol in symbols.values) symbol.device.id: symbol.device,
     };
-    final markers = {for (final m in sheet.continuations) m.id: m};
+    final markers = {
+      for (final entry in printed.markers.values) entry.marker.id: entry.marker,
+    };
     final corners = {for (final c in sheet.corners) c.id: c};
     final occupied = SpatialIndex<Rect>(cellSize: 40);
     for (final d in devices.values) {
@@ -258,58 +251,41 @@ class SchematicLayout {
       occupied.insert(area, area);
     }
     if (!symbolsOnly) {
-      for (final wire in resolver.wires(sheet)) {
-        final path = resolver.wirePath(sheet, wire);
+      for (final MapEntry(key: wire, value: path) in printed.routes.entries) {
         routes[wire] = path;
         for (final area in strokeAreas(path)) {
           occupied.insert(area, area);
         }
       }
     }
+    final area =
+        preview == null
+            ? (printed.canonical ? printed.content : null)
+            : preview._printed.content;
     final paper =
-        preview != null || identical(resolver.sheets[sheet.id], sheet)
-            ? schematicContent(resolver.project, preview?.sheet ?? sheet)
-            : Rect.largest;
-    final measure = _CaptionMetrics.forProject(resolver.project);
+        area == null
+            ? Rect.largest
+            : Rect.fromLTWH(area.x, area.y, area.width, area.height);
+    final measure = _CaptionMetrics.forKey(printed.measurementKey);
     void placeCaption(Device d) {
       final body = bodies[d.id]!.single;
       final labels = ports[d.id] ?? const <PortAnnotation>[];
-      final component = resolver.components[d.componentId];
+      final symbol = symbols[d.id]!;
       final terminal = d.symbol is TerminalSymbolSpec;
       final x = captionX(body, labels);
       final lines = <SchematicTextLine>[];
       if (!terminal) {
-        final details =
-            component == null
-                ? [
-                  d.kind == null
-                      ? translations(language).genericBlock
-                      : definitionFor(d.kind!).labelFor(language),
-                ]
-                : resolver
-                    .captionDetails(d)
-                    .expand((line) => wrapSchematicText(line, 42))
-                    .toList();
         lines.add(
-          measure.line(
-            component == null
-                ? ''
-                : resolver.fullDesignation(component, functionId: d.functionId),
-            x,
-            d.position.y - 5,
-            bold: true,
-          ),
+          measure.line(symbol.designation, x, d.position.y - 5, bold: true),
         );
-        for (final (i, text) in details.indexed) {
+        for (final (i, text) in symbol.details.indexed) {
           lines.add(measure.line(text, x, d.position.y + 11 + i * 13));
         }
       }
       final refs = _references(
         measure,
-        resolver,
-        sheet,
         d,
-        displays[d.id]!.text,
+        symbol.references,
         x,
         lines.lastOrNull?.bounds.bottom,
       );
@@ -371,10 +347,7 @@ class SchematicLayout {
     void placeImage(Device d) {
       final image = _contactImage(
         measure,
-        resolver,
-        sheet,
-        d,
-        displays[d.id]!,
+        symbols[d.id]!,
         bodies[d.id]!.single,
         ports[d.id] ?? const [],
         captionAreas[d.id],
@@ -388,21 +361,21 @@ class SchematicLayout {
     final pinned = <TerminalRef, PortAnnotation>{};
     final automaticImages = <Device>[];
     for (final d in devices.values) {
-      if (displays[d.id]!.image case final settings?) {
+      if (symbols[d.id]!.display.image case final settings?) {
         if (settings.anchor == null) {
           automaticImages.add(d);
         } else {
           placeImage(d);
         }
       }
-      if (d.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
-        final component = resolver.components[d.componentId];
-        if (component == null) continue;
-        if (!hideStripLabel && d.labels.caption != null) {
+      if (d.symbol is TerminalSymbolSpec) {
+        final terminal = printed.terminals[d.id];
+        if (terminal == null) continue;
+        if (terminal.designation != null && d.labels.caption != null) {
           _placeTerminalLabel(
             occupied,
             d.position,
-            resolver.terminalStripLabel(component),
+            terminal.designation!,
             designation: true,
             manual: _center(d.transform, d.labels.caption!),
           );
@@ -411,7 +384,7 @@ class SchematicLayout {
           _placeTerminalLabel(
             occupied,
             d.position,
-            resolver.terminalKey(component, d.functionId),
+            terminal.number,
             manual: _center(d.transform, d.labels.number!),
           );
         }
@@ -420,7 +393,7 @@ class SchematicLayout {
       }
       if (d.labels.pins.values.any((p) => p.anchor != null)) {
         for (final pin in _placePorts(
-          resolver,
+          symbols[d.id]!.pins,
           d,
           occupied,
           paper,
@@ -430,7 +403,6 @@ class SchematicLayout {
         }
       }
     }
-    final formatter = ContinuationText(resolver);
     ContinuationTarget current(ContinuationTarget target) {
       if (preview == null || target.sheet.id != sheet.id) return target;
       final local = markers[target.marker.id]!;
@@ -440,17 +412,14 @@ class SchematicLayout {
 
     final placements = <_MarkerPlacement>[];
     for (final marker in markers.values) {
-      _TextBlock references() {
-        final links = preview?._links ?? resolver.continuations;
-        final targets = links.drawingTargets(marker);
-        return _TextBlock([
-          if (targets.isEmpty) (translations(language).noTargetLabel, null),
-          for (final target in targets)
-            (formatter.reference(sheet, marker, current(target)), target),
-        ], marker.referenceAngle);
-      }
-
-      final name = resolver.links[marker.linkId]?.label ?? '';
+      final entry = printed.markers[marker.id]!;
+      _TextBlock references() => _TextBlock(
+        preview == null
+            ? entry.references
+            : entry.preview(preview._links, current),
+        marker.referenceAngle,
+      );
+      final name = entry.name;
       placements.add(
         _MarkerPlacement(
           marker,
@@ -469,13 +438,19 @@ class SchematicLayout {
       );
     }
     for (final d in devices.values) {
-      ports[d.id] = _placePorts(resolver, d, occupied, paper, pinned: pinned);
+      ports[d.id] = _placePorts(
+        symbols[d.id]!.pins,
+        d,
+        occupied,
+        paper,
+        pinned: pinned,
+      );
     }
     for (final placement in placements) {
       markerLabels[placement.marker.id] = placement.place(occupied, paper);
     }
     if (automaticImages.isNotEmpty ||
-        displays.values.any((d) => d.text.isNotEmpty)) {
+        symbols.values.any((d) => d.references.isNotEmpty)) {
       for (final drawing in sheet.visibleGraphics()) {
         final visual = DrawingVisual(drawing);
         for (final area in visual.inkAreas) {
@@ -504,7 +479,7 @@ class SchematicLayout {
         occupied.insert(arm, arm);
       }
     }
-    terminals.addAll(_layoutTerminals(resolver, sheet, occupied));
+    terminals.addAll(_layoutTerminals(printed, occupied));
     automaticImages.forEach(placeImage);
     for (final entry in contactImages.entries) {
       references[entry.key]!.addAll(entry.value.references);
@@ -588,8 +563,7 @@ class _CaptionMetrics {
 
   // Local moves retain the component list across revisions.
   static final _cache = Expando<_CaptionMetrics>();
-  factory _CaptionMetrics.forProject(EcadProject project) {
-    final key = project.components;
+  factory _CaptionMetrics.forKey(Object key) {
     final cached = _cache[key];
     if (cached != null && cached._fonts == ExportFonts.loaded) return cached;
     return _cache[key] = _CaptionMetrics._();
@@ -646,68 +620,35 @@ Map<String, List<SchematicTextLine>> layoutTerminalLabels(
 }
 
 Map<String, List<SchematicTextLine>> _layoutTerminals(
-  ProjectResolver resolver,
-  Sheet sheet,
+  PrintedSheet printed,
   SpatialIndex<Rect> occupied,
-) {
-  final rows = <(bool, double), List<Device>>{};
-  for (final device in sheet.devices) {
-    if (device.symbol case TerminalSymbolSpec(:final sides)) {
-      final vertical = sides.every((side) {
-        final world = device.transform.side(side);
-        return world == PortSide.left || world == PortSide.right;
-      });
-      final line = vertical ? device.position.x : device.position.y;
-      (rows[(vertical, line)] ??= []).add(device);
-    }
-  }
-  if (rows.isEmpty) return const {};
-  final result = <String, List<SchematicTextLine>>{};
-  for (final entry in rows.entries) {
-    final vertical = entry.key.$1;
-    double along(Device d) => vertical ? d.position.y : d.position.x;
-    final row = entry.value..sort((a, b) => along(a).compareTo(along(b)));
-    String? lastStrip;
-    var lastPosition = double.negativeInfinity;
-    for (final device in row) {
-      final component = resolver.components[device.componentId];
-      if (component == null) continue;
-      final terminal = component.terminal!;
-      final spec = device.symbol as TerminalSymbolSpec;
-      // Separate runs need their own designation, even on the same sheet.
-      final first =
-          terminal.stripId != lastStrip ||
-          along(device) - lastPosition >
-              4 * TerminalSymbolGeometry.defaultPortDistance;
-      lastPosition = along(device);
-      lastStrip = terminal.stripId;
-      result[device.id] = [
-        if ((first || device.labels.caption != null) && !spec.hideStripLabel)
-          _placeTerminalLabel(
-            occupied,
-            device.position,
-            resolver.terminalStripLabel(component),
-            designation: true,
-            vertical: vertical,
-            manual:
-                device.labels.caption == null
-                    ? null
-                    : _center(device.transform, device.labels.caption!),
-          ),
+) => {
+  for (final (:device, :vertical, :designation, :number)
+      in printed.terminals.values)
+    device.id: [
+      if (designation != null)
         _placeTerminalLabel(
           occupied,
           device.position,
-          resolver.terminalKey(component, device.functionId),
+          designation,
+          designation: true,
+          vertical: vertical,
           manual:
-              device.labels.number == null
+              device.labels.caption == null
                   ? null
-                  : _center(device.transform, device.labels.number!),
+                  : _center(device.transform, device.labels.caption!),
         ),
-      ];
-    }
-  }
-  return result;
-}
+      _placeTerminalLabel(
+        occupied,
+        device.position,
+        number,
+        manual:
+            device.labels.number == null
+                ? null
+                : _center(device.transform, device.labels.number!),
+      ),
+    ],
+};
 
 SchematicTextLine _placeTerminalLabel(
   SpatialIndex<Rect> occupied,
@@ -802,10 +743,8 @@ List<DeviceCrossReference> layoutDeviceCrossReferences(
 
 List<DeviceCrossReference> _references(
   _CaptionMetrics measure,
-  ProjectResolver resolver,
-  Sheet sheet,
   Device device,
-  List<DeviceOccurrence> targets,
+  List<PrintedReference> targets,
   double captionLeft,
   double? captionBottom,
 ) {
@@ -821,21 +760,13 @@ List<DeviceCrossReference> _references(
           : null;
   final x = terminal?.designationOrigin.x ?? captionLeft;
   var y = terminal == null ? captionBottom! + 3 : terminal.numberOrigin.y + 14;
-  final language = resolver.project.documentLanguage;
   final result = <DeviceCrossReference>[];
-  for (final target in targets) {
-    final text = resolver.referenceText(target, from: sheet);
-    final prefix =
-        terminal == null && result.isEmpty
-            ? translations(language).seePrefix
-            : '';
-    for (final line in wrapSchematicText('$prefix$text', 42)) {
-      final metrics = measure.metrics(line, 8.5);
-      final rect = Offset(x, y) & metrics.size;
-      final baseline = y + metrics.ascent;
-      y = rect.bottom + 3;
-      result.add(DeviceCrossReference(device.id, target, line, rect, baseline));
-    }
+  for (final (:target, :line) in targets) {
+    final metrics = measure.metrics(line, 8.5);
+    final rect = Offset(x, y) & metrics.size;
+    final baseline = y + metrics.ascent;
+    y = rect.bottom + 3;
+    result.add(DeviceCrossReference(device.id, target, line, rect, baseline));
   }
   return List.unmodifiable(result);
 }
@@ -845,11 +776,16 @@ List<PortAnnotation> layoutPortAnnotations(
   Device device,
 ) {
   return _deviceLayout(resolver, device)?.ports[device.id] ??
-      _placePorts(resolver, device, SpatialIndex<Rect>(), Rect.largest);
+      _placePorts(
+        resolver.pinLabels(device),
+        device,
+        SpatialIndex<Rect>(),
+        Rect.largest,
+      );
 }
 
 List<PortAnnotation> _placePorts(
-  ProjectResolver resolver,
+  List<PrintedPin> pins,
   Device device,
   SpatialIndex<Rect> occupied,
   Rect paper, {
@@ -857,7 +793,7 @@ List<PortAnnotation> _placePorts(
   Map<TerminalRef, PortAnnotation> pinned = const {},
 }) {
   final result = <PortAnnotation>[];
-  for (final (:port, text: label, :options) in resolver.pinLabels(device)) {
+  for (final (:port, text: label, :options) in pins) {
     if (manualOnly && options.anchor == null) continue;
     if (pinned[port.ref] case final fixed?) {
       result.add(fixed);
@@ -947,35 +883,3 @@ List<PortAnnotation> _placePorts(
 }
 
 String schematicKindName(DeviceKind kind) => definitionFor(kind).label;
-
-List<String> wrapSchematicText(String text, int width) {
-  if (width < 1) throw RangeError.range(width, 1, null, 'width');
-  if (text.isEmpty) return const [];
-  final lines = <String>[];
-  var line = '';
-  var used = 0;
-  for (final word in nfc(text).split(RegExp(r'\s+'))) {
-    if (word.isEmpty) continue;
-    final length = word.characters.length;
-    if (used > 0 && used + length + 1 > width) {
-      lines.add(line);
-      line = '';
-      used = 0;
-    }
-    if (length > width) {
-      final chars = word.characters.toList();
-      var start = 0;
-      while (length - start > width) {
-        lines.add(chars.getRange(start, start + width).join());
-        start += width;
-      }
-      line = chars.skip(start).join();
-      used = length - start;
-    } else {
-      used += length + (used == 0 ? 0 : 1);
-      line = line.isEmpty ? word : '$line $word';
-    }
-  }
-  if (line.isNotEmpty) lines.add(line);
-  return lines;
-}

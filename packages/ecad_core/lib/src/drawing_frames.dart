@@ -1013,6 +1013,11 @@ class FrameGeometry {
   final List<FrameStroke> strokesMm;
   final FrameGrid? grid;
   final List<FrameField> zoneLabelSlots, titleFieldSlots;
+  Iterable<FrameField> get slots => zoneLabelSlots.followedBy(titleFieldSlots);
+  late final Set<String> bindings = Set.unmodifiable({
+    for (final slot in slots)
+      for (final match in _token.allMatches(slot.text)) match[1]!,
+  });
 }
 
 FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
@@ -1242,6 +1247,23 @@ class FrameLayout {
 
 final _sheetOrder = Expando<Map<String, int>>();
 
+String boundDocumentField(
+  Map<String, String> fields,
+  String key,
+  String language,
+) {
+  final value = fields[key];
+  if (key == 'issueDate' &&
+      value != null &&
+      RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
+    final date = DateTime.tryParse('${value}T00:00:00Z');
+    if (date != null && date.toIso8601String().startsWith(value)) {
+      return Msg.calendarDate(date.year, date.month, date.day).render(language);
+    }
+  }
+  return value ?? '';
+}
+
 FrameLayout bindFrame(
   FrameGeometry geometry,
   EcadProject project,
@@ -1257,17 +1279,6 @@ FrameLayout bindFrame(
     _fail(Msg.invalidMountingScaleForFrameBinding, 'invalid_frame_context');
   }
   final language = project.documentLanguage;
-  final issueDate = document['issueDate'];
-  if (issueDate != null && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(issueDate)) {
-    final date = DateTime.tryParse('${issueDate}T00:00:00Z');
-    if (date != null && date.toIso8601String().startsWith(issueDate)) {
-      document['issueDate'] = Msg.calendarDate(
-        date.year,
-        date.month,
-        date.day,
-      ).render(language);
-    }
-  }
   final grid = geometry.grid;
   final order =
       _sheetOrder[project] ??= {
@@ -1312,10 +1323,7 @@ FrameLayout bindFrame(
             : '1:${Languages.decimal((scale == scale.roundToDouble() ? scale.toInt() : scale).toString(), project.documentLanguage)}',
   };
   final texts = <FrameTextSpec>[];
-  for (final slot in [
-    ...geometry.zoneLabelSlots,
-    ...geometry.titleFieldSlots,
-  ]) {
+  for (final slot in geometry.slots) {
     validateFrameText(slot.text);
     final buffer = StringBuffer();
     var offset = 0;
@@ -1330,7 +1338,7 @@ FrameLayout bindFrame(
       final key = match[1]!;
       append(
         key.startsWith('document.')
-            ? document[key.substring(9)] ?? ''
+            ? boundDocumentField(document, key.substring(9), language)
             : bindings[key]!,
       );
       offset = match.end;
@@ -1356,6 +1364,23 @@ RectUnits frameContentUnits(Sheet sheet, FrameGeometry geometry) {
 
 void validateProjectFrames(EcadProject project) {
   for (final _ in validateFrameSteps(project)) {}
+}
+
+final _frameText = Expando<int>();
+
+int _fieldSize(Map<String, String> values) =>
+    values.entries.fold<int>(0, (n, e) => n + e.key.length + e.value.length);
+
+void _checkFieldSize(int size) {
+  if (size > FrameLimits.projectText)
+    _fail(Msg.projectFrameTextBudgetExceeded, 'limit_exceeded');
+}
+
+void validateSharedFields(EcadProject project) {
+  final fixed = _frameText[project.drawingKey];
+  if (fixed == null) return validateProjectFrames(project);
+  validateDocumentFields(project.documentFields);
+  _checkFieldSize(fixed + _fieldSize(project.documentFields));
 }
 
 Iterable<void> validateFrameSteps(EcadProject project) sync* {
@@ -1393,12 +1418,8 @@ Iterable<void> validateFrameSteps(EcadProject project) sync* {
 
   void fields(Map<String, String> values) {
     validateDocumentFields(values);
-    size += values.entries.fold<int>(
-      0,
-      (n, e) => n + e.key.length + e.value.length,
-    );
-    if (size > FrameLimits.projectText)
-      _fail(Msg.projectFrameTextBudgetExceeded, 'limit_exceeded');
+    size += _fieldSize(values);
+    _checkFieldSize(size);
   }
 
   choice(project.defaultFrame, projectDefault: true);
@@ -1416,6 +1437,7 @@ Iterable<void> validateFrameSteps(EcadProject project) sync* {
     }
     yield null;
   }
+  _frameText[project.drawingKey] = size - _fieldSize(project.documentFields);
 }
 
 T _enum<T extends Enum>(Map<String, Object?> m, String key, List<T> values) {

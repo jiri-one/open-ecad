@@ -58,7 +58,6 @@ class ProjectExportService {
     List<DocumentPage> pages,
     _PrintResources resources,
   ) sync* {
-    final resolver = ProjectResolver(project);
     final width = pages.map((p) => p.sizeMm.width).reduce(math.max);
     final height = pages.fold<double>(0, (h, p) => h + p.sizeMm.height);
     buffer
@@ -72,7 +71,7 @@ class ProjectExportService {
       buffer.writeln(
         '<svg data-sheet="${_xml(page.sheet.id)}" data-page="${_xml(page.number)}" x="0" y="${_n(offset)}" width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" viewBox="0 0 ${_n(page.sizeMm.width)} ${_n(page.sizeMm.height)}">',
       );
-      _PageRenderer(resources, page).write(resolver, buffer.write);
+      _PageRenderer(resources, page).write(buffer.write);
       buffer.writeln('</svg>');
       offset += page.sizeMm.height;
       yield null;
@@ -105,7 +104,6 @@ class ProjectExportService {
     final fonts = await ExportFonts.load();
     final slice = Stopwatch()..start();
     final layout = await _prepare(project, slice, ids);
-    final resolver = ProjectResolver(project);
     final pages = _pages(layout, ids);
     final destinations = <String, Map<String, Vec2>>{};
     final targetIds = <String>{};
@@ -157,11 +155,7 @@ class ProjectExportService {
       final links = _PdfPageLinks(page.sheet, regularPdf, targetIds);
       if (page.report case final report?) {
         final reportLayout = layout.reports[page.sheet.id]!;
-        for (final link in layoutReportNavigationLinks(
-          resolver,
-          reportLayout,
-          report,
-        )) {
+        for (final link in layoutReportNavigationLinks(reportLayout, report)) {
           links.add(link.target.device.id, link.bounds, paperMm: true);
         }
       }
@@ -173,7 +167,7 @@ class ProjectExportService {
         layers: layers,
         measureText: measure,
         links: links,
-      ).write(resolver, layers.vectors);
+      ).write(layers.vectors);
       // Document.save would render every deferred page in a single event.
       final output = pw.Page(
         pageFormat: format,
@@ -321,7 +315,8 @@ class _PageRenderer {
 
   String _width(double value) => _n(math.max(value, _minimum));
 
-  void write(ProjectResolver resolver, void Function(String) emit) {
+  void write(void Function(String) emit) {
+    final printed = page.printed;
     final minimum = resources.options.minimumWidthMm;
     final sheet = page.sheet;
     final logo = page.frame.source.geometry.logo;
@@ -375,19 +370,19 @@ class _PageRenderer {
           opacity: graphic.opacity,
         );
       } else {
-        buffer.write(_graphicSvg(graphic, resolver.project.documentLanguage));
+        buffer.write(_graphicSvg(graphic, printed.language));
       }
     }
 
-    final layout = SchematicLayout(resolver, sheet);
+    final layout = SchematicLayout.printed(printed);
     if (sheet.mountingView != null) {
-      buffer.write(_mountingSvg(resolver, sheet));
+      buffer.write(_mountingSvg(printed.mounting));
     }
     for (final marker in sheet.continuations) {
       buffer.write(_continuationSvg(marker, layout.markerLabels[marker.id]!));
     }
     for (final device in sheet.devices) {
-      buffer.write(_deviceSvg(resolver, device, layout));
+      buffer.write(_deviceSvg(printed.symbols[device.id]!, layout));
     }
     for (final corner in sheet.corners) {
       for (final path in corner.paths) {
@@ -431,11 +426,8 @@ class _PageRenderer {
     flush();
   }
 
-  String _deviceSvg(
-    ProjectResolver resolver,
-    Device device,
-    SchematicLayout layout,
-  ) {
+  String _deviceSvg(PrintedSymbol symbol, SchematicLayout layout) {
+    final device = symbol.device;
     final buffer =
         StringBuffer()..writeln(
           '<g data-device="${_xml(device.id)}" transform="translate(${_n(device.position.x)} ${_n(device.position.y)})" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" stroke-linecap="round" stroke-linejoin="round" fill="none">',
@@ -463,7 +455,7 @@ class _PageRenderer {
       case BuiltinSymbolSpec():
         buffer.write(
           _graphicsSvg(
-            orientSymbol(resolver.builtinGraphics(device), device.transform),
+            orientSymbol(symbol.graphics, device.transform),
             _symbol,
           ),
         );
@@ -474,8 +466,7 @@ class _PageRenderer {
     }
     buffer.writeln('</g>');
     final labels = layout.ports[device.id]!;
-    for (final p
-        in resolver.ports(device).map((port) => port.geometry.point).toSet()) {
+    for (final p in symbol.ports.map((port) => port.geometry.point).toSet()) {
       buffer.writeln(
         '<circle cx="${_n(p.x)}" cy="${_n(p.y)}" r="2.4" fill="#ffffff" stroke="$_symbol" stroke-width="${_width(1)}"/>',
       );
@@ -552,10 +543,11 @@ class _PageRenderer {
     return buffer.toString();
   }
 
-  String _mountingSvg(ProjectResolver resolver, Sheet sheet) {
-    final view = sheet.mountingView!;
-    final layout = resolver.layouts[view.layoutId]!;
-    final transform = MountingTransform(sheet, view);
+  String _mountingSvg(PrintedMounting mounting) {
+    final sheet = mounting.sheet;
+    final view = mounting.view;
+    final layout = mounting.layout;
+    final transform = mounting.transform;
     final scale = transform.unitsPerMm;
     final origin = transform.toSheet(Vec2.zero);
     final viewport = view.viewport;
@@ -569,31 +561,25 @@ class _PageRenderer {
           ..writeln(
             '<rect data-surface="${_xml(layout.id)}" x="${_n(origin.x)}" y="${_n(origin.y)}" width="${_n(layout.widthMm * scale)}" height="${_n(layout.heightMm * scale)}" fill="none" stroke="${resources.ink('#6b7c91')}" stroke-width="${_width(1.2)}"/>',
           );
-    for (final placement in layout.placements) {
-      final component = resolver.components[placement.componentId]!;
-      final size = resolver.dimensionsFor(component);
-      if (size.width == null || size.height == null) {
-        throw LocalizedFormatException(
-          () => l10n.missingDimensionsForAPlacedComponent,
-        );
-      }
+    for (final item in mounting.items.values) {
+      final placement = item.placement;
       final center = transform.toSheet(placement.centerMm);
-      final width = size.width! * scale, height = size.height! * scale;
+      final width = item.width * scale, height = item.height * scale;
       buffer.writeln(
         '<g data-placement="${_xml(placement.id)}" transform="translate(${_n(center.x)} ${_n(center.y)}) rotate(${_n(placement.rotation)})">'
         '<rect x="${_n(-width / 2)}" y="${_n(-height / 2)}" width="${_n(width)}" height="${_n(height)}" fill="${resources.fill('#edf1f5', background: true)}" stroke="$_symbol" stroke-width="${_width(1.2)}"/></g>',
       );
-      if (view.showComponentDimensions) {
-        final bounds = resolver.mountingBounds(placement)!;
+      if (item.dimensions case final dimensions?) {
+        final bounds = item.bounds;
         final bottom = transform.toSheet(
           Vec2(placement.centerMm.x, bounds.y + bounds.height),
         );
         buffer.writeln(
-          '<text x="${_n(bottom.x)}" y="${_n(bottom.y + 12)}" text-anchor="middle" font-size="9" fill="$_muted">${localDecimal(_n(size.width!), resolver.project.documentLanguage)} × ${localDecimal(_n(size.height!), resolver.project.documentLanguage)} mm</text>',
+          '<text x="${_n(bottom.x)}" y="${_n(bottom.y + 12)}" text-anchor="middle" font-size="9" fill="$_muted">${_xml(dimensions)}</text>',
         );
       }
     }
-    final annotations = layoutMountingAnnotations(resolver, sheet);
+    final annotations = prepareMountingAnnotations(mounting);
     for (final a in annotations) {
       if (a.leaderStart case final start?) {
         buffer.writeln(
@@ -602,10 +588,7 @@ class _PageRenderer {
       }
     }
     for (final a in annotations) {
-      final placement = layout.placements.firstWhere(
-        (p) => p.id == a.placementId,
-      );
-      final target = resolver.navigationTarget(placement.componentId);
+      final target = mounting.items[a.placementId]!.target;
       if (target != null) {
         links?.add(
           target.device.id,
@@ -635,11 +618,7 @@ class _PageRenderer {
       );
     }
     buffer.writeln('</g>');
-    if (view.showSurfaceDimensions) {
-      final caption = mountingSurfaceCaption(
-        layout,
-        resolver.project.documentLanguage,
-      );
+    if (mounting.caption case final caption?) {
       final painter = reportTextPainter(caption, mountingCaptionSize);
       final baseline =
           viewport.y +

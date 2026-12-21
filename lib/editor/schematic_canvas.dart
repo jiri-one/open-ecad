@@ -3422,7 +3422,7 @@ class _Scene {
     this.baseline,
     this.paste,
   }) : drawings = drawings ?? DrawingScene() {
-    this.drawings.update(sheet, language: project?.documentLanguage);
+    this.drawings.update(sheet, language: printed?.language);
     corners.addAll({for (final c in sheet.corners) c.id: c});
     for (final c in corners.values) {
       selection.addCorner(c, dot: sheet.teeDot);
@@ -3438,7 +3438,9 @@ class _Scene {
     }
     if (project != null) {
       for (final marker in sheet.continuations) {
-        if (resolver!.continuations.hasCounterpart(marker)) {
+        if (printed!.markers[marker.id]!.references.any(
+          (line) => line.$2 != null,
+        )) {
           continuationReferences[marker.id] = layout!.markerLabels[marker.id]!;
         }
       }
@@ -3535,6 +3537,8 @@ class _Scene {
 
   late final _continuations = ContinuationPreview(resolver!, sheet);
   final Map<String, ConnectionCorner> corners = {};
+  late final printed =
+      project == null ? null : PrintedDocument(project!).sheet(sheet);
   late final ProjectResolver? resolver =
       baseline?.resolver ??
       (project == null ? null : ProjectResolver(project!));
@@ -3546,25 +3550,13 @@ class _Scene {
           ? null
           : symbolsOnly
           ? SchematicLayout.symbols(resolver!, sheet)
-          : SchematicLayout(resolver!, sheet));
+          : SchematicLayout.printed(printed!));
   late final DocumentPage? documentPage =
       project == null ? null : layoutDocument(project!).firstPageFor(sheet.id);
   late final PreparedFrameLayout frame =
       documentPage?.frame ??
       prepareFrameLayout(
-        bindFrame(
-          layoutFrameGeometry(
-            sheet.paperSizeMm,
-            resolveSheetFrame(_standaloneProject, sheet),
-          ),
-          _standaloneProject,
-          sheet,
-          FramePageContext(
-            number: fullPageDesignation(sheet),
-            documentIndex: 1,
-            documentCount: 1,
-          ),
-        ),
+        PrintedDocument(_standaloneProject).sheet(sheet).frame(0).layout,
       );
   late final EcadProject _standaloneProject = EcadProject(
     id: 'canvas',
@@ -4455,7 +4447,7 @@ class _SchematicPainter extends CustomPainter {
       _paintSymbol(
         canvas,
         orientSymbol(
-          scene.resolver?.builtinGraphics(device) ??
+          scene.printed?.symbols[device.id]?.graphics ??
               definitionFor(kind).graphics,
           device.transform,
         ),

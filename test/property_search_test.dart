@@ -129,16 +129,17 @@ void main() {
     expect(app.project.components[1].description, 'Fan 2');
   });
 
-  testWidgets('a locked page total also protects the report inputs', (
+  testWidgets('a locked page total allows edits that preserve pagination', (
     tester,
   ) async {
     final app = await _open(tester, locked: true);
     final before = app.project;
     await _prepare(tester);
     await _tap(tester, l10n.applyChanges);
-    expect(find.text(Msg.lockedSheetPrint('02').render()), findsOneWidget);
-    expect(app.project, same(before));
-    expect(app.canUndo, isFalse);
+    expect(app.project.components.first.description, 'Pump 1');
+    expect(app.project.components[1].description, 'Fan 2');
+    app.undo();
+    expect(app.project.sameContent(before), isTrue);
   });
 
   testWidgets('changing the query invalidates pending changes immediately', (

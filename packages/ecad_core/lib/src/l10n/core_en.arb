@@ -1,5 +1,41 @@
 {
   "@@locale": "en",
+  "reportColumnIsTooNarrow": "Report column is too narrow.",
+  "componentList": "Component list",
+  "theUsableFrameAreaIsTooSmall": "The usable frame area is too small for the report.",
+  "noItems": "No items.",
+  "rowContinued": "Row {index} - continued",
+  "@rowContinued": {
+    "placeholders": {
+      "index": {
+        "type": "Object"
+      }
+    }
+  },
+  "rowContinuesOnTheNextPage": "Row {index} continues on the next page",
+  "@rowContinuesOnTheNextPage": {
+    "placeholders": {
+      "index": {
+        "type": "Object"
+      }
+    }
+  },
+  "purchaseReport": "Purchase list",
+  "partsBreakdown": "Assembly parts and accessories",
+  "purchasePackHint": "Only purchases are shown. Whole packs are calculated from the total for each article.",
+  "noTargetLabel": "no target",
+  "seePrefix": "see ",
+  "surfaceMm": "Surface {width} × {height} mm",
+  "@surfaceMm": {
+    "placeholders": {
+      "width": {
+        "type": "Object"
+      },
+      "height": {
+        "type": "Object"
+      }
+    }
+  },
   "lockedSheetPrint": "This would change the printed output of locked sheets ({sheets}). Unlock them first.",
   "@lockedSheetPrint": {
     "placeholders": {

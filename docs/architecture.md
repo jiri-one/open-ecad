@@ -227,16 +227,28 @@ Před zápisem porovná `ProjectEngine` pro každý dotčený zamčený list
 `bindFrame` včetně přepsaných polí, popisky, symboly, obrazy kontaktů,
 pokračování, texty a cíle odkazů, montáž a řádky výkazů. Historie porovná
 každou dvojici sousedních snímků, mezi nimiž zůstal list zamčený. Odemčení
-a nové zamčení tak mohou oddělovat různá vydání.
+a nové zamčení tak mohou oddělovat různá vydání. Při zamykání se ověří
+rozvinutá pole na všech fyzických stranách. Samostatné odemčení zachová
+číslo listu i při změně oddělovače sekcí.
 
-`SchematicDelta.affectedLockedSheets` použije při místní editaci rejstřík
-kusů a pokračování včetně odkazových výskytů a montáží. Zohlední i cíle
-v seznamu kusů. U společného nebo neznámého vstupu se kontrolují všechny
-zamčené listy. Nové zdroje tisku patří do `PrintedDocument` a do rejstříku,
-pokud je může změnit místní editace. Rozvržení i zámek používají `ReportPrint`.
-Přesné zalomení tabulek závisí na písmech ve vykreslovací vrstvě. Pro vazby
-na fyzické pořadí a počet stran proto jádro chrání i vstupy stránkování
-předchozích nebo všech výkazů, i když se nakonec počet stran nemusí změnit.
+Plátno, SVG a PDF přebírají z `PrintedSheet` vybrané popisky, skupiny svorek,
+cíle odkazů, viditelnost v montážním výřezu, svázané rámy a fyzické strany
+výkazů. Zámek chrání kresbu při stejném výběru stran a volbách exportu.
+Název a popis projektu v obálce SVG se mohou změnit, pokud nejsou v kresbě.
+
+`SchematicIndex` čte zdroje přímo z tiskových objektů, včetně odkazových
+výskytů, montáží a účinných polí razítka po místním přepsání.
+`SchematicDelta.affectedLockedSheets` při místní úpravě vybírá závislé listy.
+Změna společných polí sdílí původní kresby a stránkování. Nové zdroje tisku
+patří do `PrintedSheet` i mezi jeho závislosti. U neznámého vstupu se
+porovnají všechny zamčené listy.
+
+`ReportPrint` zalamuje text i dělí řádky v jádru. `page.count` vychází
+z počtu fyzických stran a `page.index` ze součtu délek předchozích výkazů
+a ostatních listů. Při chybě rozvržení se kontroluje i obsah dotčených
+výkazů. Po změně přibalených písem obnovte tabulku šířek znaků příkazem
+`python3 -I scripts/generate_report_metrics.py` s nainstalovaným `fontTools`.
+Pro chybějící znaky se počítá šířka jednoho čtverčíku.
 
 Validace a data reportů se uchovávají pro neměnný snímek projektu. Stránkování
 sestav má omezenou mezipaměť podle skutečného obsahu tabulky, papíru, pracovní

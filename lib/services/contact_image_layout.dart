@@ -29,28 +29,15 @@ class _ContactText {
 }
 
 class _ContactBlock {
-  _ContactBlock(this.measure, this.resolver, this.sheet);
+  _ContactBlock(this.measure, this.symbolData);
   final _CaptionMetrics measure;
-  final Sheet sheet;
-
-  final ProjectResolver resolver;
+  final PrintedSymbol symbolData;
   final graphics = <SymbolPrimitive>[];
   final cells = <(_ContactText, Offset, double)>[];
   double width = 0, height = 0;
 
-  _ContactText reference(ContactRow row) {
-    final target = row.target;
-    return target == null
-        ? _ContactText(
-          measure,
-          translations(resolver.project.documentLanguage).spare,
-        )
-        : _ContactText(
-          measure,
-          resolver.referenceText(target, from: sheet),
-          target: target,
-        );
-  }
+  _ContactText reference(ContactRow row) =>
+      _ContactText(measure, symbolData.contacts[row]!, target: row.target);
 
   void symbol(DeviceKind kind, double x, double y) {
     final def = definitionFor(kind);
@@ -100,8 +87,7 @@ class _ContactBlock {
     }
   }
 
-  void cross(List<ContactRow> rows) {
-    final columns = contactColumns(rows);
+  void cross(List<ContactColumn> columns) {
     if (columns.isEmpty) return;
     final lines = [for (final c in columns) c.rows.map(reference).toList()];
     final span = math.max(
@@ -159,24 +145,23 @@ class _ContactBlock {
 
 ContactImageLayout? _contactImage(
   _CaptionMetrics measure,
-  ProjectResolver resolver,
-  Sheet sheet,
-  Device device,
-  ReferenceDisplay display,
+  PrintedSymbol symbol,
   Rect body,
   List<PortAnnotation> ports,
   Rect? caption,
   Rect paper,
   SpatialIndex<Rect> occupied,
 ) {
+  final device = symbol.device;
+  final display = symbol.display;
   final settings = display.image!;
   final rows = display.contacts;
-  final block = _ContactBlock(measure, resolver, sheet);
+  final block = _ContactBlock(measure, symbol);
   switch (settings.form) {
     case ContactImageForm.mirror:
       block.mirror(rows);
     case ContactImageForm.cross:
-      block.cross(rows);
+      block.cross(symbol.columns);
   }
   if (block.width == 0) return null;
   final size = Size(block.width, block.height);

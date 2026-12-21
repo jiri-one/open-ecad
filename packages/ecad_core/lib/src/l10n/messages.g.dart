@@ -3,6 +3,23 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const reportColumnIsTooNarrow = CoreText._('reportColumnIsTooNarrow');
+  static const componentList = CoreText._('componentList');
+  static const theUsableFrameAreaIsTooSmall = CoreText._(
+    'theUsableFrameAreaIsTooSmall',
+  );
+  static const noItems = CoreText._('noItems');
+  static CoreText rowContinued(Object index) =>
+      CoreText._('rowContinued', {'index': index});
+  static CoreText rowContinuesOnTheNextPage(Object index) =>
+      CoreText._('rowContinuesOnTheNextPage', {'index': index});
+  static const purchaseReport = CoreText._('purchaseReport');
+  static const partsBreakdown = CoreText._('partsBreakdown');
+  static const purchasePackHint = CoreText._('purchasePackHint');
+  static const noTargetLabel = CoreText._('noTargetLabel');
+  static const seePrefix = CoreText._('seePrefix');
+  static CoreText surfaceMm(Object width, Object height) =>
+      CoreText._('surfaceMm', {'width': width, 'height': height});
   static CoreText lockedSheetPrint(String sheets) =>
       CoreText._('lockedSheetPrint', {'sheets': sheets});
   static const printReference = CoreText._('printReference');
@@ -1355,6 +1372,20 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'reportColumnIsTooNarrow': "Sloupec výkazu je příliš úzký.",
+    'componentList': "Seznam komponent",
+    'theUsableFrameAreaIsTooSmall':
+        "Využitelná plocha rámečku je pro výkaz příliš malá.",
+    'noItems': "Žádné položky.",
+    'rowContinued': "Řádek {index} - pokračování",
+    'rowContinuesOnTheNextPage': "Řádek {index} pokračuje na další straně",
+    'purchaseReport': "Nákupní seznam",
+    'partsBreakdown': "Díly sestav a příslušenství",
+    'purchasePackHint':
+        "Zobrazeny jsou jen položky k nákupu. Počet celých balení vychází ze součtu za artikl.",
+    'noTargetLabel': "bez cíle",
+    'seePrefix': "viz ",
+    'surfaceMm': "Plocha {width} × {height} mm",
     'lockedSheetPrint':
         "Změna by ovlivnila tisk zamčených listů ({sheets}). Nejdřív je odemkněte.",
     'printReference': "Odkaz",
@@ -2302,6 +2333,20 @@ const _messages = {
         "Před přenosem funkce odpojte zdrojové i cílové svorky.",
   },
   'en': {
+    'reportColumnIsTooNarrow': "Report column is too narrow.",
+    'componentList': "Component list",
+    'theUsableFrameAreaIsTooSmall':
+        "The usable frame area is too small for the report.",
+    'noItems': "No items.",
+    'rowContinued': "Row {index} - continued",
+    'rowContinuesOnTheNextPage': "Row {index} continues on the next page",
+    'purchaseReport': "Purchase list",
+    'partsBreakdown': "Assembly parts and accessories",
+    'purchasePackHint':
+        "Only purchases are shown. Whole packs are calculated from the total for each article.",
+    'noTargetLabel': "no target",
+    'seePrefix': "see ",
+    'surfaceMm': "Surface {width} × {height} mm",
     'lockedSheetPrint':
         "This would change the printed output of locked sheets ({sheets}). Unlock them first.",
     'printReference': "Reference",

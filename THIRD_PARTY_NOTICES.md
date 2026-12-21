@@ -24,7 +24,8 @@ are recorded in `pubspec.lock`, `packages/ecad_core/pubspec.lock` and
 
 The two Noto font files are bundled locally for UI and PDF text; no remote font
 service is required. They are unmodified copies from the installed Noto Sans
-distribution. The original Open ECAD SVG is in `assets/brand/open-ecad.svg`;
+distribution. The advance widths in `packages/ecad_core/lib/src/report_metrics.g.dart`
+come from those two files under the same license. The original Open ECAD SVG is in `assets/brand/open-ecad.svg`;
 `scripts/generate_icons.sh` produces the platform icons from that vector source.
 
 The optional PDF helper runs as a local Python process and has its own dependency
@@ -237,7 +238,7 @@ of the row.
 | `lib/src/continuation_text.dart` | `crates/openecraft-model/src/frame.rs` | Frame columns and outside positions from `column_at` |
 | `lib/src/resolver.dart`, `lib/src/model.dart` | `crates/openecraft-design/src/potentials.rs` | Explicit wire cross-sections and inheritance through markers from `runs` and `net_values` |
 | `lib/src/continuations.dart`, app `lib/widgets/continuation_editor.dart` | `crates/openecraft-api/src/builtin/drawing.rs` | Selection edits and placement validation from `place_interruption_texts` |
-| App `lib/services/continuation_layout.dart`, `lib/services/schematic_annotations.dart` | `crates/openecraft-core/src/render/interruption.rs` | Side and vertical placement from `side_places`, `turned_places` and `interruption_places` |
+| App `lib/services/continuation_layout.dart`, `lib/services/schematic_annotations.dart`, Dart `lib/src/printed_sheet.dart` | `crates/openecraft-core/src/render/interruption.rs` | Side and vertical placement from `side_places`, `turned_places` and `interruption_places` |
 | App `lib/editor/schematic_canvas.dart`, `lib/services/project_export.dart` | `crates/openecraft-core/src/render/interruption.rs` | Per-target links, rotated text and hit areas from `draw_xref`, `put_text` and `interruption_text_bounds` |
 | `test/continuations_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs`, `crates/openecraft-analysis/tests/it/design_crate/index.rs` | Chain ends, direction overrides, missing and multiple arrivals |
 | `test/continuations_test.dart` | `crates/openecraft-analysis/tests/it/index.rs`, `crates/openecraft-analysis/tests/it/design_crate/netlist.rs` | Drawing order, unmatched pairs and equal labels in different scopes |
@@ -250,7 +251,7 @@ of the row.
 | Widget `test/export_print_test.dart` | `crates/openecraft-pdf/src/pdf/tests.rs` | Unicode bookmarks and text, compressed page streams, shared fonts, images and transparency masks, cubic paths and print colours |
 | Widget `test/export_print_test.dart` | `crates/openecraft-core/src/plotstyle/tests.rs`, `crates/openecraft-core/src/svg/tests.rs`, `crates/openecraft-analysis/tests/it/svg.rs` | Stroke weights, layer pens, preserved fills, grayscale and monochrome output, rotated bitmap bounds, paths, pin labels and plain text |
 | Widget `test/export_selection_test.dart` | `crates/openecraft-core/src/page_select/tests.rs` | Reversed and mixed ranges, duplicate and hyphenated numbers, structure paths, document codes and ambiguous selections |
-| Widget `test/project_export_navigation_test.dart` | `crates/openecraft-pdf/src/pdf/tests.rs` | Links and destinations limited to selected sheets in project order |
+| Widget `test/project_export_navigation_test.dart`, `test/pdf_drawing.dart` | `crates/openecraft-pdf/src/pdf/tests.rs` | Links and destinations limited to selected sheets in project order |
 | Widget `test/project_export_navigation_test.dart`, `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/tests.rs` | Placed and rotated text with matching link rectangles |
 | `test/potentials_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/potentials.rs` (73, 196, 309, 325, 342, 364, 381, 399) | Names across feed-through terminals and main poles, independent poles, renamed pins, auxiliary contacts, protective conductors and conflicting names |
 | Widget `test/potentials_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/potentials.rs` (292), `crates/openecraft-core/src/render/potential/tests.rs` (60, 100, 117) | Showing the source, keeping names clear of rotated glyphs, the frame and neighbouring conductors |

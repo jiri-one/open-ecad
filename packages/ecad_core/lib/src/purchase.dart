@@ -78,11 +78,10 @@ ReportData _partsReport(
               language,
             ),
           };
-  return ReportData(
-    sourceRevision: bom.sourceRevision,
+  return ReportData._(
+    bom,
     sheetId: sheet.id,
     spec: sheet.report!,
-    diagnostics: bom.diagnostics,
     columns: [
       Msg.manufacturer.render(language),
       Msg.partNumber.render(language),
@@ -180,11 +179,10 @@ ReportData _purchaseReport(
     );
   }
 
-  return ReportData(
-    sourceRevision: bom.sourceRevision,
+  return ReportData._(
+    bom,
     sheetId: sheet.id,
     spec: spec,
-    diagnostics: bom.diagnostics,
     columns: [
       Msg.manufacturer.render(language),
       Msg.partNumber.render(language),

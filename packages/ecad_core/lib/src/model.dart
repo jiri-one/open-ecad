@@ -1145,7 +1145,8 @@ class EcadProject {
     this.electricalLinks = const ElectricalLinks.empty(),
     List<TerminalStrip> terminalStrips = const [],
     List<MountingLayout> mountingLayouts = const [],
-  }) : documentLanguage = documentLanguage ?? Languages.current,
+  }) : drawingKey = Object(),
+       documentLanguage = documentLanguage ?? Languages.current,
        name =
            automaticName
                ? Msg.newProject.render(
@@ -1205,6 +1206,7 @@ class EcadProject {
     EcadProject source,
     this.revision, {
     List<Sheet>? pages,
+    Map<String, String>? documentFields,
     ReferenceSettings? referenceSettings,
     List<Component>? components,
   }) : id = source.id,
@@ -1214,7 +1216,14 @@ class EcadProject {
        documentLanguage = source.documentLanguage,
        frameTemplates = source.frameTemplates,
        defaultFrame = source.defaultFrame,
-       documentFields = source.documentFields,
+       drawingKey =
+           pages == null && referenceSettings == null && components == null
+               ? source.drawingKey
+               : Object(),
+       documentFields =
+           documentFields == null
+               ? source.documentFields
+               : Map.unmodifiable(documentFields),
        sections = source.sections,
        pageSeparator = source.pageSeparator,
        sheetProfiles = source.sheetProfiles,
@@ -1242,6 +1251,9 @@ class EcadProject {
                    previous: source.pages,
                  ),
                );
+
+  // Only a revision or a shared title field can change without invalidating the drawings.
+  final Object drawingKey;
 
   static const format = 'open-ecad';
 

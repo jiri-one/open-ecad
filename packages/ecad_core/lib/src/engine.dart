@@ -95,20 +95,26 @@ void _protectLockedSheets(
   EcadProject before,
   EcadProject after, {
   SchematicDelta? delta,
-  String? unlock,
+  Set<Sheet>? readers,
+  bool unlock = false,
   bool history = false,
 }) {
-  if (!before.pages.any((page) => page.locked)) return;
+  if (unlock || !before.pages.any((page) => page.locked)) return;
   final locked =
-      delta?.affectedLockedSheets() ?? before.pages.where((s) => s.locked);
+      readers ??
+      delta?.affectedLockedSheets() ??
+      before.pages.where((s) => s.locked);
   if (locked.isEmpty) return;
   final pages = {for (final page in after.pages) page.id: page};
   final oldPrint = PrintedDocument(before), newPrint = PrintedDocument(after);
   final affected = <String>[];
   for (final page in locked) {
     final next = pages[page.id];
-    if (page.id == unlock || history && next?.locked != true) continue;
-    if (next == null || !oldPrint.sheet(page).sameAs(newPrint.sheet(next))) {
+    if (history && next?.locked != true) continue;
+    // Replacing a single token in an active slot cannot cancel another edit.
+    if (next == null ||
+        delta?.singleField == true ||
+        !oldPrint.sheet(page).sameAs(newPrint.sheet(next))) {
       affected.add(fullPageDesignation(page));
     }
   }
@@ -211,11 +217,14 @@ class ProjectEngine {
       requireRevision(_project, operation.baseRevision);
       commands = expandComponentOperation(_project, operation);
     }
-    final local = switch (commands) {
-      [UpdateSheet(:final sheet)] =>
-        _project.sheetById(sheet.id)?.sameDrawingAndMetadata(sheet) == true,
-      _ => commands.every(isSchematicEdit),
-    };
+    final fieldsOnly = commands.every((c) => c is SetProjectDocumentFields);
+    final local =
+        fieldsOnly ||
+        switch (commands) {
+          [UpdateSheet(:final sheet)] =>
+            _project.sheetById(sheet.id)?.sameDrawingAndMetadata(sheet) == true,
+          _ => commands.every(isSchematicEdit),
+        };
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command, _index);
@@ -231,14 +240,42 @@ class ProjectEngine {
     _checkRevisionLimit(1);
     final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
     requireValidEdit(candidate, delta);
-    if (!local) _checkAssignedNumbers(_project, candidate);
+    if (!local) {
+      _checkAssignedNumbers(_project, candidate);
+      for (final page in candidate.pages) {
+        if (page.locked && _project.sheetById(page.id)?.locked != true) {
+          PrintedDocument(candidate).sheet(page).requireIssuable();
+        }
+      }
+    }
+    Set<Sheet>? readers;
+    if (commands case [UpdateComponent(:final component)]) {
+      final original = _project.componentById(component.id)!;
+      if (_project.pages.any((s) => s.locked) &&
+          sameJson(
+            original
+                .copyWith(
+                  description: component.description,
+                  note: component.note,
+                )
+                .toJson(),
+            component.toJson(),
+          )) {
+        readers = _index().componentTextReaders(
+          _project,
+          candidate,
+          component.id,
+        );
+      }
+    }
     _protectLockedSheets(
       _project,
       candidate,
       delta: delta,
+      readers: readers,
       unlock: switch (commands) {
-        [SetSheetLocked(:final sheetId, locked: false)] => sheetId,
-        _ => null,
+        [SetSheetLocked(locked: false)] => true,
+        _ => false,
       },
     );
     if (!local &&
@@ -418,6 +455,13 @@ class _Draft {
   final _edited = <int, _SheetDraft>{};
 
   EcadProject build(int revision, {required bool local}) {
+    if (local && _documentFields != null) {
+      return EcadProject.sheetRevision(
+        _project,
+        revision,
+        documentFields: _documentFields,
+      );
+    }
     final pages = [
       for (final (index, sheet) in _pages.indexed)
         _edited[index]?.build() ?? sheet,

@@ -39,6 +39,7 @@ export 'src/model.dart' hide projectFileSizeBound, sameJson;
 export 'src/physical_connections.dart';
 export 'src/potentials.dart' hide reuseWirePotentials;
 export 'src/printed_sheet.dart';
+export 'src/report_pagination.dart';
 export 'src/project_queries.dart';
 export 'src/project_templates.dart';
 export 'src/read_tools.dart' show ProjectReadTools;
