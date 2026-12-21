@@ -965,6 +965,7 @@ class _Draft {
   late final _sheetTemplates = _Items(_project.sheetTemplates, (v) => v.id);
   late final _frameTemplates = _Items(_project.frameTemplates, (v) => v.id);
   String? _documentLanguage;
+  WiringPriority? _wiringPriority;
   String? _continuationFormat;
   DesignationProfile? _designationProfile;
   late PropertyBook _book = _project.propertyBook;
@@ -1041,6 +1042,7 @@ class _Draft {
       frameTemplates: _frameTemplates.toList(),
       defaultFrame: _defaultFrame,
       documentLanguage: _documentLanguage,
+      wiringPriority: _wiringPriority,
       continuationFormat: _continuationFormat,
       designationProfile: _designationProfile,
       propertyBook: _book,
@@ -1469,6 +1471,8 @@ class _Draft {
         _bridges.removeWhere((b) => b.touches(command.componentId));
         _pairs.removeWhere((p) => p.other(command.componentId) != null);
         _remove(_components, command.componentId);
+      case SetWiringPriority():
+        _wiringPriority = command.priority;
       case SetContinuationFormat():
         _continuationFormat = command.format;
       case AddContinuationLink():

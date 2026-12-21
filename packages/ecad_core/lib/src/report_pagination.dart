@@ -41,6 +41,7 @@ class ReportPrint {
         !identical(sheet, source.sheet) ||
         !sameJson(content.toJson(), source.content.toJson()) ||
         !identical(data.columns, source.data.columns) ||
+        data.diagramNote != source.data.diagramNote ||
         data.rows.length != source.data.rows.length)
       return;
     var change = -1;
@@ -78,7 +79,10 @@ class ReportPrint {
     if (kind == BomReportKind.cableCores)
       return Msg.coresHint.render(_project.documentLanguage);
     if (kind == BomReportKind.wiring)
-      return Msg.wiringReportHint.render(_project.documentLanguage);
+      return [
+        Msg.wiringReportHint.render(_project.documentLanguage),
+        if (data.diagramNote case final note?) note,
+      ].join(' ');
     if (kind == BomReportKind.terminals)
       return Msg.terminalsReportHint.render(_project.documentLanguage);
     if (kind == BomReportKind.connectionPoints)
@@ -428,7 +432,7 @@ class _ReportBuilder {
         10,
         15,
         11,
-        if (data.columns.length > 8) ...[12, 12],
+        for (var i = 8; i < data.columns.length; i++) 12,
       ],
       BomReportKind.terminals => [17, 8, 8, 27, 21, 14, 14, 17],
       BomReportKind.connectionPoints => [20, 15, 34, 17, 14],

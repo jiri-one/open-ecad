@@ -80,8 +80,9 @@ untouched, including its branches. Other bundles can still be refreshed.
 MCP simulates the refresh with the standalone
 `refresh_line_view` action in `preview_actions`.
 
-A sheet `type` is `multiLine`, `singleLine`, `cabinetLayout`, `form`, or
-`billOfMaterials`. Saving always writes it. Unclassified PDF pages use
+A sheet `type` is `multiLine` (multi-line diagram), `singleLine` (single-line
+diagram), `cabinetLayout`, `form`, or `billOfMaterials`. Saving always writes
+the type. Unclassified PDF pages use
 `multiLine`, which says nothing about their electrical content. Unknown types
 are rejected. Electrical sheets support symbols and wires; cabinet layouts
 display shared physical placements, and BOM sheets display derived reports.
@@ -94,15 +95,15 @@ the chosen frame's drawing area.
 New projects embed a generic frame template; sheets inherit the project choice.
 `FrameChoice` selects `inherit`, `template`, or explicit `none`. Border, title
 block and edge zones have independent optional overrides. Templates use paper
-millimetres for margins, strokes, zone divisions, title-block separators and
-editable text boxes. They stay separate from electrical and drawing objects.
+millimetres for margins, strokes, zone divisions, title block dividers and
+editable fields. They stay separate from electrical and drawing objects.
 
 `resolveSheetFrame`, `layoutFrameGeometry`, `bindFrame`, and `frameContentUnits`
 provide one layout for rendering, export, pagination and automatic placement.
 The title block reserves a bottom band. Frame changes never transform existing
 native content or change the physical mounting scale.
 
-Field text accepts literal text and allowlisted bindings such as
+Title block fields accept literal text and allowlisted bindings such as
 `{{project.name}}`, `{{page.number}}`, `{{page.count}}`, `{{view.scale}}` and
 `{{document.drawnBy}}`. Project document fields can be overridden per sheet;
 an omitted sheet key inherits and an empty value suppresses it. The editable

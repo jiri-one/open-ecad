@@ -21,6 +21,10 @@ final class PhysicalConnection {
   final bool closed;
   WireEndpoint? get from => closed ? null : steps.first.from;
   WireEndpoint? get to => closed ? null : steps.last.to;
+  PhysicalConnection withWire(Wire wire) => PhysicalConnection._([
+    PhysicalStep._(wire, steps.single.reversed),
+  ], false);
+
   PhysicalConnection get reversed =>
       PhysicalConnection._(steps.reversed.map((s) => s._back), closed);
 }

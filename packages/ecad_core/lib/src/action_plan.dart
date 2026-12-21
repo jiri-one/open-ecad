@@ -138,6 +138,10 @@ class ActionPlan {
       final op = fields['op'] as String;
       if (AssistantActions.editorOnly.contains(op)) continue;
       switch (op) {
+        case 'set_wiring_priority':
+          builder.commands.add(
+            SetWiringPriority(fields['priority'] as WiringPriority),
+          );
         case 'set_property':
         case 'reset_property':
           final id = fields['propertyId'] as String;

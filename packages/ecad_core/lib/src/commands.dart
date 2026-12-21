@@ -393,6 +393,11 @@ sealed class EcadCommand {
       case 'deleteComponent':
         fields({'componentId'});
         return DeleteComponent(jsonString(map, 'componentId', max: 128));
+      case 'setWiringPriority':
+        fields({'priority'});
+        return SetWiringPriority(
+          jsonEnum(map, 'priority', WiringPriority.values),
+        );
       case 'setContinuationFormat':
         fields({'format'});
         return SetContinuationFormat(jsonString(map, 'format', max: 200));
@@ -2073,6 +2078,16 @@ class DeleteComponent extends EcadCommand {
   Map<String, Object?> toJson() => {
     'type': 'deleteComponent',
     'componentId': componentId,
+  };
+}
+
+class SetWiringPriority extends EcadCommand {
+  const SetWiringPriority(this.priority);
+  final WiringPriority priority;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setWiringPriority',
+    'priority': priority.name,
   };
 }
 

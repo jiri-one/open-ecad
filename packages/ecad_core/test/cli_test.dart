@@ -678,6 +678,26 @@ void main() {
   });
 
   test(
+    'single-line priority and report rows come from the same project',
+    () async {
+      final p = feederViews().copyWith(
+        wiringPriority: WiringPriority.singleLine,
+      );
+      await projectFile.writeAsString(jsonEncode(p));
+      final views = await run(['single-line', projectFile.path]);
+      expect(views.exitCode, 0, reason: views.stderr.toString());
+      final status = jsonDecode(views.stdout as String);
+      expect(status['wiringPriority'], 'singleLine');
+      expect(status['hasWiringOverlap'], isTrue);
+      final table = buildWiringTable(p, BomReportKind.wiring);
+      final csv = await run(['report', projectFile.path, 'wiring', '--csv']);
+      expect(csv.exitCode, 0, reason: csv.stderr.toString());
+      expect(csv.stdout, reportCsv(table.columns, table.rows));
+      expect(table.rows, hasLength(6));
+    },
+  );
+
+  test(
     'single-line previews produce a reversible apply transaction without rewriting the input',
     () async {
       for (final source in ['m', 's']) {

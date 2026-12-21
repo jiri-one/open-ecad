@@ -143,6 +143,48 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
     Navigator.pop(context);
   }
 
+  void _setPriority(WiringPriority? priority) {
+    if (priority == null || priority == project.wiringPriority || !_current()) {
+      return;
+    }
+    final app = widget.guard.app;
+    if (app.executeEdit(
+      [SetWiringPriority(priority)],
+      () => l10n.linePriorityChanged,
+      expectedRevision: project.revision,
+    )) {
+      Navigator.pop(context);
+    } else {
+      setState(() => failure = app.status);
+    }
+  }
+
+  Widget _priority() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(l10n.lineWiringPriority),
+      DropdownButton<WiringPriority>(
+        key: const ValueKey('wiring-priority'),
+        value: project.wiringPriority,
+        isExpanded: true,
+        onChanged: widget.guard.app.readOnly || preparing ? null : _setPriority,
+        items: [
+          for (final priority in WiringPriority.values)
+            DropdownMenuItem(
+              value: priority,
+              child: Text(switch (priority) {
+                WiringPriority.unset => l10n.linePriorityUnset,
+                WiringPriority.singleLine => SheetType.singleLine.label,
+                WiringPriority.multiLine => SheetType.multiLine.label,
+              }),
+            ),
+        ],
+      ),
+      if (project.wiringPriority == WiringPriority.unset)
+        Text(Msg.wiringPriorityRequired.render()),
+    ],
+  );
+
   Widget _issue(LineViewIssue issue) => ListTile(
     dense: true,
     leading: const Icon(Icons.warning_amber),
@@ -328,6 +370,11 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
                     ? l10n.lineExplanation
                     : Msg.lineNotAnalysed.render(),
               ),
+              if (view == null &&
+                  index != null &&
+                  (index!.hasWiringOverlap ||
+                      project.wiringPriority != WiringPriority.unset))
+                _priority(),
               const Divider(),
               Expanded(child: view == null ? _comparison() : _drawing(view)),
               if (failure case final message?)

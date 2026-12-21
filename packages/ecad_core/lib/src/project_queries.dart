@@ -6,6 +6,7 @@ import 'bom.dart';
 import 'cabinet_analysis.dart';
 import 'cabinet_totals.dart';
 import 'findings.dart';
+import 'line_wiring.dart';
 import 'model.dart';
 import 'physical_connections.dart';
 import 'potentials.dart';
@@ -278,6 +279,7 @@ class ProjectQueries {
   }
 
   late final _index = ConnectivityIndex.build(_project);
+  late final _lines = LineWiring(_project);
   late final _wireProperties = WirePropertyIndex(_project);
   late final _resolver = ProjectResolver(_project);
   late final _devices = {
@@ -815,7 +817,9 @@ class ProjectQueries {
         return;
       }
       if (netId != null) {
+        final seen = <String>{};
         for (final w in _nets.wires[netId] ?? const <Wire>[]) {
+          if (!seen.add(w.id)) continue;
           final sheet = _wireSheets[w.id]!;
           if (sheetId != null && sheetId != sheet.id) continue;
           final path = PhysicalConnections(sheet).ofWire(w.id)!;
@@ -834,32 +838,37 @@ class ProjectQueries {
     }
 
     Iterable<PhysicalWire> rows() sync* {
-      for (final (sheet, path) in paths()) {
-        final first = path.steps.first;
-        final id = _index.netId(_index.portNodes[first.from])!;
-        if (netId != null && id != netId) continue;
-        final fromNode = _index.portNodes[path.from],
-            toNode = _index.portNodes[path.to];
-        if (terminalId != null &&
-            fromNode?.terminalId != terminalId &&
-            toNode?.terminalId != terminalId)
-          continue;
-        for (final (i, step) in path.steps.indexed) {
-          yield (
-            netId: id,
-            sheetId: sheet.id,
-            firstWireId: first.wire.id,
-            potential: _potentials.forNet(id),
-            stepIndex: i,
-            stepCount: path.steps.length,
-            step: step,
-            properties: _wireProperties.ofWire(step.wire.id, sheetId: sheet.id),
-            closed: path.closed,
-            from: path.from,
-            to: path.to,
-            fromNode: fromNode,
-            toNode: toNode,
-          );
+      for (final (sheet, raw) in paths()) {
+        for (final path in _lines.paths(raw)) {
+          final first = path.steps.first;
+          final id = _index.netId(_index.portNodes[first.from])!;
+          if (netId != null && id != netId) continue;
+          final fromNode = _index.portNodes[path.from],
+              toNode = _index.portNodes[path.to];
+          if (terminalId != null &&
+              fromNode?.terminalId != terminalId &&
+              toNode?.terminalId != terminalId)
+            continue;
+          for (final (i, step) in path.steps.indexed) {
+            yield (
+              netId: id,
+              sheetId: sheet.id,
+              firstWireId: first.wire.id,
+              potential: _potentials.forNet(id),
+              stepIndex: i,
+              stepCount: path.steps.length,
+              step: step,
+              properties: _wireProperties.ofWire(
+                step.wire.id,
+                sheetId: sheet.id,
+              ),
+              closed: path.closed,
+              from: path.from,
+              to: path.to,
+              fromNode: fromNode,
+              toNode: toNode,
+            );
+          }
         }
       }
     }
@@ -874,8 +883,20 @@ class ProjectQueries {
     Iterable<ConnectionTarget> rows() sync* {
       final sheet = _wireSheets[wireId];
       if (sheet == null) return;
-      for (final target in PhysicalConnections(sheet).targets(wireId)) {
+      Iterable<PhysicalTarget> targets() sync* {
+        if (_lines.poles(wireId) case final wires?) {
+          for (final wire in wires) {
+            yield (side: WireSide.from, endpoint: wire.from, wire: wire);
+            yield (side: WireSide.to, endpoint: wire.to, wire: wire);
+          }
+          return;
+        }
+        yield* PhysicalConnections(sheet).targets(wireId);
+      }
+
+      for (final target in targets()) {
         final node = _index.portNodes[target.endpoint]!;
+        if (_index.netId(node) == null) continue;
         yield (
           netId: _index.netId(node)!,
           sheetId: sheet.id,
