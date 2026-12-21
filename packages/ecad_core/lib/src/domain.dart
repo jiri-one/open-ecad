@@ -545,8 +545,9 @@ class ComponentFunction {
   final String id;
   final String? _name;
   final String? _symbolName;
-  SymbolFunction? get functionKind =>
-      _symbolName == null ? null : DeviceKind.fromName(_symbolName)?.function;
+  DeviceKind? get symbolKind =>
+      _symbolName == null ? null : DeviceKind.fromName(_symbolName);
+  SymbolFunction? get functionKind => symbolKind?.function;
   String? get missingSymbol =>
       _symbolName != null && _symbolName != 'portBlock' && functionKind == null
           ? _symbolName

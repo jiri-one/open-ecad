@@ -1,5 +1,82 @@
 {
   "@@locale": "en",
+  "singleLineOnly": "Single-line only",
+  "linePaired": "Both views",
+  "lineMultiOnly": "Multi-line only",
+  "lineMismatch": "Different symbols or terminals",
+  "lineMissingMulti": "{a} – {b} is missing in the multi-line schematic.",
+  "@lineMissingMulti": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
+  "lineMissingSingle": "{a} – {b} is missing in the single-line diagram.",
+  "@lineMissingSingle": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
+  "linePoleCount": "Pole counts differ between {a} ({first}) and {b} ({second}).",
+  "@linePoleCount": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "first": {
+        "type": "int"
+      },
+      "b": {
+        "type": "String"
+      },
+      "second": {
+        "type": "int"
+      }
+    }
+  },
+  "lineCreated": "Created sheet {page} · Symbols {symbols} · Lines {lines}",
+  "@lineCreated": {
+    "placeholders": {
+      "page": {
+        "type": "String"
+      },
+      "symbols": {
+        "type": "int"
+      },
+      "lines": {
+        "type": "int"
+      }
+    }
+  },
+  "lineStale": "The project has changed. Open the preview again.",
+  "lineNotAnalysed": "Choose a schematic sheet included in electrical analysis.",
+  "lineNothing": "No additional power functions to show on the other diagram.",
+  "lineAmbiguous": "Skipped {device}. Its terminal mapping is incomplete or ambiguous.",
+  "@lineAmbiguous": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "lineIncomplete": "Some poles at {pin} cannot be grouped into a single line.",
+  "@lineIncomplete": {
+    "placeholders": {
+      "pin": {
+        "type": "String"
+      }
+    }
+  },
+  "lineRoute": "Cannot draw separate lines between these symbols.",
   "mainFunctionSuffix": " (M)",
   "lockedDrawingLayer": "Objects on hidden or locked layers cannot be edited.",
   "invalidDrawingLayer": "Layers require unique names, valid styles and existing references.",

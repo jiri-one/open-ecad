@@ -3,6 +3,35 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const singleLineOnly = CoreText._('singleLineOnly');
+  static const linePaired = CoreText._('linePaired');
+  static const lineMultiOnly = CoreText._('lineMultiOnly');
+  static const lineMismatch = CoreText._('lineMismatch');
+  static CoreText lineMissingMulti(String a, String b) =>
+      CoreText._('lineMissingMulti', {'a': a, 'b': b});
+  static CoreText lineMissingSingle(String a, String b) =>
+      CoreText._('lineMissingSingle', {'a': a, 'b': b});
+  static CoreText linePoleCount(String a, int first, String b, int second) =>
+      CoreText._('linePoleCount', {
+        'a': a,
+        'first': first,
+        'b': b,
+        'second': second,
+      });
+  static CoreText lineCreated(String page, int symbols, int lines) =>
+      CoreText._('lineCreated', {
+        'page': page,
+        'symbols': symbols,
+        'lines': lines,
+      });
+  static const lineStale = CoreText._('lineStale');
+  static const lineNotAnalysed = CoreText._('lineNotAnalysed');
+  static const lineNothing = CoreText._('lineNothing');
+  static CoreText lineAmbiguous(String device) =>
+      CoreText._('lineAmbiguous', {'device': device});
+  static CoreText lineIncomplete(String pin) =>
+      CoreText._('lineIncomplete', {'pin': pin});
+  static const lineRoute = CoreText._('lineRoute');
   static const mainFunctionSuffix = CoreText._('mainFunctionSuffix');
   static const lockedDrawingLayer = CoreText._('lockedDrawingLayer');
   static const invalidDrawingLayer = CoreText._('invalidDrawingLayer');
@@ -1156,6 +1185,21 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'singleLineOnly': "Jen jednopólově",
+    'linePaired': "Obě zobrazení",
+    'lineMultiOnly': "Jen vícepólově",
+    'lineMismatch': "Odlišné značky nebo svorky",
+    'lineMissingMulti': "Ve vícepólovém schématu chybí spojení {a} – {b}.",
+    'lineMissingSingle': "V jednopólovém schématu chybí spojení {a} – {b}.",
+    'linePoleCount': "Počty pólů se liší mezi {a} ({first}) a {b} ({second}).",
+    'lineCreated': "Vytvořen list {page} · Značky {symbols} · Čáry {lines}",
+    'lineStale': "Projekt se změnil. Otevřete náhled znovu.",
+    'lineNotAnalysed': "Vyberte list schématu zahrnutý do elektrické analýzy.",
+    'lineNothing': "Pro druhé zobrazení nezbývá žádná další silová funkce.",
+    'lineAmbiguous':
+        "Přístroj {device} byl vynechán. Přiřazení svorek je neúplné nebo nejednoznačné.",
+    'lineIncomplete': "Některé póly u {pin} nelze sdružit do jediné čáry.",
+    'lineRoute': "Mezi těmito značkami nelze zakreslit oddělené čáry.",
     'mainFunctionSuffix': " (H)",
     'lockedDrawingLayer': "Objekty skryté nebo zamčené vrstvy nelze měnit.",
     'invalidDrawingLayer':
@@ -1942,6 +1986,25 @@ const _messages = {
     'templateBoardLocation': "+DB1",
   },
   'en': {
+    'singleLineOnly': "Single-line only",
+    'linePaired': "Both views",
+    'lineMultiOnly': "Multi-line only",
+    'lineMismatch': "Different symbols or terminals",
+    'lineMissingMulti': "{a} – {b} is missing in the multi-line schematic.",
+    'lineMissingSingle': "{a} – {b} is missing in the single-line diagram.",
+    'linePoleCount':
+        "Pole counts differ between {a} ({first}) and {b} ({second}).",
+    'lineCreated': "Created sheet {page} · Symbols {symbols} · Lines {lines}",
+    'lineStale': "The project has changed. Open the preview again.",
+    'lineNotAnalysed':
+        "Choose a schematic sheet included in electrical analysis.",
+    'lineNothing':
+        "No additional power functions to show on the other diagram.",
+    'lineAmbiguous':
+        "Skipped {device}. Its terminal mapping is incomplete or ambiguous.",
+    'lineIncomplete':
+        "Some poles at {pin} cannot be grouped into a single line.",
+    'lineRoute': "Cannot draw separate lines between these symbols.",
     'mainFunctionSuffix': " (M)",
     'lockedDrawingLayer':
         "Objects on hidden or locked layers cannot be edited.",
