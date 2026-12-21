@@ -169,6 +169,17 @@ Iterable<(EcadProject, List<EcadCommand>)> _scenarios(EcadProject base) sync* {
     base,
   );
   yield (circuit, [one<RenameStructureBranch>()]);
+  yield (
+    circuit,
+    [
+      one<MoveStructureBranch>(),
+      ApplyStructureSuggestions(circuit.pages.first.id),
+    ],
+  );
+  yield (
+    base,
+    [one<SetPropertyBook>(), one<WriteProperty>(), one<SetCaptionOverride>()],
+  );
   BridgeEnd pin(int i) => BridgeEnd(
     row.components[i].id,
     row.components[i].electrical!.terminals.first.id,

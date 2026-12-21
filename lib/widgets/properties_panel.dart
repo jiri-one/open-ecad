@@ -719,13 +719,9 @@ class _DeviceInspectorState extends State<_DeviceInspector>
                   component.reference == null && component.terminal == null
                       ? designation.text.trim()
                       : component.legacyDesignation,
-              reference:
-                  component.reference == null
-                      ? null
-                      : ComponentReference(
-                        context: component.reference!.context,
-                        localDesignation: designation.text,
-                      ),
+              reference: component.reference?.copyWith(
+                localDesignation: designation.text,
+              ),
               terminal: component.terminal?.copyWith(
                 number: designation.text.trim(),
               ),

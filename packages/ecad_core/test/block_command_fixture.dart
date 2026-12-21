@@ -181,6 +181,31 @@ List<EcadCommand> blockCommandSamples(EcadProject project) {
     SetSheetFrame(id, const FrameChoice.none()),
     SetProjectDocumentFields({}),
     SetSheetDocumentFields(id, {}),
+    SetPropertyBook(
+      PropertyBook(
+        specs: [
+          PropertySpec(
+            id: 'voltage',
+            key: 'voltage',
+            name: 'Voltage',
+            scope: PropertyScope.component,
+            type: CustomType.text,
+          ),
+        ],
+      ),
+    ),
+    WriteProperty(
+      'voltage',
+      PropertyTarget(PropertyScope.component, b.ids['coil']!),
+      '24 V',
+    ),
+    SetCaptionOverride(
+      linked.id,
+      linked.devices.first.id,
+      CaptionLayout([CaptionEntry('@designation'), CaptionEntry('voltage')]),
+    ),
+    ApplyStructureSuggestions(id),
+    MoveStructureBranch(StructureAspect.location, ['A'], ['C', 'A']),
     RenameStructureBranch(StructureAspect.location, ['A'], ['B']),
     const AddTerminalBridge(bridge),
     const RemoveTerminalBridge(bridge),

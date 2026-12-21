@@ -23,7 +23,12 @@ Future<void> showExportDialog(
     builder: (_) => ExportDialog(project: source, current: app.sheet, pdf: pdf),
   );
   if (options != null && context.mounted && identical(source, app.project)) {
-    await app.exportProject(pdf: pdf, options: options);
+    final warnings = await app.exportProject(pdf: pdf, options: options);
+    if (context.mounted && warnings.isNotEmpty) {
+      await showLayoutWarnings(context, [
+        for (final warning in warnings) warning.render(),
+      ]);
+    }
   }
 }
 

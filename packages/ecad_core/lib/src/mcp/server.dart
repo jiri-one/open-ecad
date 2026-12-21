@@ -203,7 +203,20 @@ Json _decode(Uint8List bytes) {
   Json tooLarge() =>
       rpcError(null, -32600, 'limit_exceeded', Msg.requestSizeLimit);
   try {
-    final value = jsonDecode(utf8.decode(bytes));
+    final Object? value;
+    final source = utf8.decode(bytes);
+    try {
+      value = decodeEcadJson(source);
+    } on EcadException {
+      final raw = jsonDecode(source);
+      final id = raw is Json ? raw['id'] : null;
+      return rpcError(
+        id is String || id is int ? id : null,
+        -32602,
+        'invalid_property',
+        Msg.propertyInvalid,
+      );
+    }
     if (large && !_numberingSelection(value, bytes.length)) return tooLarge();
     if (value is Json &&
         value['jsonrpc'] == '2.0' &&

@@ -88,7 +88,7 @@ final class ProjectFindings {
     : _project = project,
       projectId = project.id,
       revision = project.revision,
-      diagnostics = List.unmodifiable(validateProject(project)),
+      diagnostics = diagnosticSnapshot(project),
       _selection = diagnostics == null ? null : List.unmodifiable(diagnostics);
 
   EcadProject? _project;
@@ -102,6 +102,7 @@ final class ProjectFindings {
   bool get isValid => structuralErrors.isEmpty;
 
   // An incomparable pair must never hit the overlap limit on its valid side.
+  static final _resolved = Expando<List<ProjectFinding>>();
   List<ProjectFinding>? _items;
   List<ProjectFinding> get items {
     if (_items == null) {
@@ -112,6 +113,11 @@ final class ProjectFindings {
 
   Iterable<void> prepareItems() sync* {
     if (_items != null) return;
+    if (_selection == null && _resolved[diagnostics] != null) {
+      _items = _resolved[diagnostics];
+      _project = null;
+      return;
+    }
     final result = <ProjectFinding>[];
     if (isValid || structuralErrors.every((d) => d.code == 'missing_symbol')) {
       final keys = _Keys(_project!);
@@ -123,6 +129,7 @@ final class ProjectFindings {
     }
     // Copying thousands of typed records can consume another frame after the last yield.
     _items ??= UnmodifiableListView(result);
+    if (_selection == null) _resolved[diagnostics] = _items;
     _project = null;
   }
 

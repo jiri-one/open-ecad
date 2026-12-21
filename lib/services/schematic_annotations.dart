@@ -195,6 +195,7 @@ List<SchematicTextLine> _lines(List<layout.SchematicTextLine> lines) => [
     (
       text: line.text,
       field: line.field,
+      captionNumber: line.captionNumber,
       bounds: line.bounds.toRect(),
       baseline: line.baseline,
       size: line.size,
@@ -205,16 +206,14 @@ List<SchematicTextLine> _lines(List<layout.SchematicTextLine> lines) => [
 class SchematicLayout {
   static final _cache = Expando<SchematicLayout>();
   static final _printCache = Expando<SchematicLayout>();
+  static bool _hasScreenLayers(PrintedSheet printed) => printed
+      .sheet
+      .drawingLayers
+      .any((layer) => layer.visible && !layer.printable);
   static Expando<SchematicLayout> _forSheet(
     PrintedSheet printed,
     bool printing,
-  ) =>
-      printing &&
-              printed.sheet.drawingLayers.any(
-                (layer) => layer.visible && !layer.printable,
-              )
-          ? _printCache
-          : _cache;
+  ) => printing && _hasScreenLayers(printed) ? _printCache : _cache;
 
   factory SchematicLayout(
     ProjectResolver resolver,
@@ -255,8 +254,31 @@ class SchematicLayout {
     bool printing = false,
   }) =>
       _forSheet(printed, printing)[printed] ??= SchematicLayout._(
-        layout.PrintedAnnotations(printed, printing: printing),
+        printing || !_hasScreenLayers(printed)
+            ? printed.annotations
+            : layout.PrintedAnnotations(printed, printing: false),
       );
+
+  static void reuseForProperties(
+    EcadProject before,
+    EcadProject after,
+    List<EcadCommand> commands,
+  ) {
+    if (identical(before, after)) return;
+    final changes = CaptionChanges(before, after, commands);
+    final old = PrintedDocument(before), next = PrintedDocument(after);
+    for (final (i, page) in before.pages.indexed) {
+      if (!identical(page, after.pages[i])) continue;
+      final source = old.sheet(page);
+      final screen = _cache[source], print = _printCache[source];
+      if ((screen != null || print != null) &&
+          changes.onUnchangedSheet(page).isEmpty) {
+        final target = next.sheet(page);
+        if (screen != null) _cache[target] = screen;
+        if (print != null) _printCache[target] = print;
+      }
+    }
+  }
 
   SchematicLayout.symbols(ProjectResolver resolver, Sheet sheet)
     : this._(
@@ -282,6 +304,7 @@ class SchematicLayout {
       captionLines = placed.captionLines.map(
         (id, lines) => MapEntry(id, _lines(lines)),
       ),
+      captionWarnings = placed.captionWarnings,
       references = placed.references.map(
         (id, links) => MapEntry(id, links.map(DeviceCrossReference._).toList()),
       ),
@@ -311,6 +334,11 @@ class SchematicLayout {
         line.bounds,
       );
     }
+    for (final entry in placed.overlays.entries) {
+      final lines = captionLines[entry.key]!;
+      _printCounts[entry.key] = lines.length;
+      captionLines[entry.key] = [...lines, ..._lines(entry.value)];
+    }
     for (final id in [...ports.keys, ...markerLabels.keys]) {
       for (final label in editableLabels(id)) {
         labels.insert(label, label.bounds);
@@ -323,6 +351,13 @@ class SchematicLayout {
   final Map<String, List<PortAnnotation>> ports;
   final Map<String, Rect> captions, captionAreas;
   final Map<String, List<SchematicTextLine>> captionLines, terminals;
+  final List<CoreText> captionWarnings;
+  final _printCounts = <String, int>{};
+  Iterable<SchematicTextLine> printableLines(String id) {
+    final lines = captionLines[id] ?? const <SchematicTextLine>[];
+    return lines.take(_printCounts[id] ?? lines.length);
+  }
+
   final Map<String, List<DeviceCrossReference>> references;
   final Map<String, ContactImageLayout> contactImages;
   final Map<String, ContinuationCrossReference> markerLabels;
@@ -384,6 +419,7 @@ typedef SchematicTextLine =
     ({
       String text,
       PrintedFieldKind field,
+      int? captionNumber,
       Rect bounds,
       double baseline,
       double size,

@@ -19,11 +19,14 @@ import 'graphics.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'potentials.dart';
+import 'property_index.dart';
+import 'property_table.dart';
 import 'pdf_glyph_check.dart';
 import 'routing.dart';
 import 'schematic_delta.dart';
 import 'schematic_selection.dart';
 import 'sheet_routing.dart';
+import 'structure_suggestions.dart';
 import 'symbol_replacement.dart';
 import 'transaction_checks.dart';
 import 'validation.dart';
@@ -126,6 +129,20 @@ typedef _PreparedBlock<T> =
       T changes,
       List<BlockTextEffect> effects,
     });
+
+({EcadProject result, List<BlockTextEffect> effects}) previewPropertyEdit(
+  EcadProject source,
+  List<PropertyEdit> commands,
+) {
+  final effects = <BlockTextEffect>[];
+  final engine = ProjectEngine(source, prepareIndex: false, historyLimit: 1);
+  for (final _ in engine._executeSteps(
+    commands,
+    expectedRevision: source.revision,
+    previewEffects: effects,
+  )) {}
+  return (result: engine.project, effects: List.unmodifiable(effects));
+}
 
 Future<BlockUpdatePreview<T>> prepareBlockUpdate<T>(
   EcadProject source,
@@ -336,12 +353,14 @@ void _protectLockedSheets(
   EcadProject after, {
   SchematicDelta? delta,
   Set<Sheet>? readers,
+  Map<Sheet, Set<String>>? captionReaders,
   Set<String>? bindings,
   bool unlock = false,
   bool history = false,
 }) {
   if (unlock || !before.pages.any((page) => page.locked)) return;
   final locked =
+      captionReaders?.keys ??
       readers ??
       delta?.affectedLockedSheets() ??
       before.pages.where((s) => s.locked);
@@ -355,7 +374,9 @@ void _protectLockedSheets(
     if (history && next?.locked != true) continue;
     if (next != null) {
       final a = oldPrint.sheet(page), b = newPrint.sheet(next);
-      if (bindings == null ? a.sameAs(b) : a.sameBindingsAs(b, bindings))
+      if (bindings == null
+          ? a.sameAs(b, captionIds: captionReaders?[page])
+          : a.sameBindingsAs(b, bindings))
         continue;
     }
     affected.add(fullPageDesignation(page));
@@ -406,9 +427,15 @@ Component? _textEdit(EcadProject project, List<EcadCommand> commands) {
 
 class _HistoryEntry {
   // Keep the shared records without retaining per-project caches for every undo step.
-  _HistoryEntry(EcadProject source, this.renderLabel, this.local)
-    : project = historyRevision(source, source.revision);
+  _HistoryEntry(
+    EcadProject source,
+    this.renderLabel,
+    this.local,
+    this.captionReaders,
+  ) : project = historyRevision(source, source.revision);
   final bool local;
+  final Map<Sheet, Set<String>>? captionReaders;
+  bool get propertyOnly => captionReaders != null;
   final EcadProject project;
   final String Function() renderLabel;
   String get label => renderLabel();
@@ -427,7 +454,8 @@ class ProjectEngine {
     this.historyLimit = 100,
     bool allowMissingSymbols = false,
     bool prepareIndex = true,
-  }) : _project = project {
+  }) : _project = project,
+       _maintainIndex = prepareIndex {
     if (historyLimit < 1 || historyLimit > 1000) {
       throw const EcadException(Msg.historyLimitMustBeBetween1And);
     }
@@ -435,12 +463,14 @@ class ProjectEngine {
     if (!allowMissingSymbols) requireValidProject(project);
     if (prepareIndex && !readOnly) {
       _schematic = SchematicIndex(project);
+      PropertyIndex(project);
       // The first edit should only measure changed records.
       projectFileSizeBound(project);
     }
   }
 
   late final bool readOnly;
+  final bool _maintainIndex;
 
   EcadProject _project;
   SchematicIndex? _schematic;
@@ -553,6 +583,7 @@ class ProjectEngine {
       draft.apply(command, _index);
       if (cooperative) yield null;
     }
+    final propertyOnly = commands.every((c) => c is PropertyEdit);
     final fieldsOnly = commands.every((c) => c is SetProjectDocumentFields);
     final local =
         !cooperative &&
@@ -581,8 +612,9 @@ class ProjectEngine {
           _project.revision + 1,
           local: local || append,
           textOnly: textEdit != null,
+          propertyOnly: propertyOnly,
         );
-    if (!local && source.blockDefinitions.isNotEmpty) {
+    if (!local && !propertyOnly && source.blockDefinitions.isNotEmpty) {
       for (final part in _recordTextEdits(source, candidate)) {
         if (part != null) {
           if (!identical(candidate, part)) textEdit = null;
@@ -601,6 +633,7 @@ class ProjectEngine {
     final sameEnds = wireEdit != _WireEdit.other;
     final follow =
         !sameEnds &&
+        !propertyOnly &&
         !draft.numbersOnly &&
         !fieldsOnly &&
         !append &&
@@ -614,7 +647,7 @@ class ProjectEngine {
         wireNumbers: null,
       );
     final delta =
-        local && !draft.numbersOnly
+        local && !draft.numbersOnly || propertyOnly && _schematic != null
             ? SchematicDelta(_index(), _project, candidate)
             : null;
     if (sameEnds || draft.numbersOnly) {
@@ -626,6 +659,7 @@ class ProjectEngine {
       requireValidEdit(
         candidate,
         delta,
+        propertySource: propertyOnly ? _project : null,
         textOnly: textEdit,
         append: append ? _index() : null,
       );
@@ -659,7 +693,7 @@ class ProjectEngine {
     }
     if (append || textEdit != null)
       reusePrintedReports(_project, candidate, textEdit);
-    if (!local && textEdit == null) {
+    if (!local && !propertyOnly && textEdit == null) {
       _checkAssignedNumbers(_project, candidate);
       for (final page in append ? [candidate.pages.last] : candidate.pages) {
         if (page.locked && _project.sheetById(page.id)?.locked != true) {
@@ -667,11 +701,15 @@ class ProjectEngine {
         }
       }
     }
+    final captions =
+        propertyOnly ? CaptionChanges(_project, candidate, commands) : null;
+    final captionReaders = captions?.lockedReaders();
     if (pending == null)
       _protectLockedSheets(
         _project,
         candidate,
         delta: delta,
+        captionReaders: captionReaders,
         readers:
             append
                 ? _index().appendReaders
@@ -692,6 +730,7 @@ class ProjectEngine {
         },
       );
     if (!local &&
+        !propertyOnly &&
         !append &&
         textEdit == null &&
         (!_project.electricalLinks.isEmpty ||
@@ -724,7 +763,7 @@ class ProjectEngine {
       reuseDrawingChecks(_project, candidate, sheet.id);
     }
     validateCandidate?.call(candidate);
-    if (wireEdit != _WireEdit.properties && !draft.numbersOnly)
+    if (!propertyOnly && wireEdit != _WireEdit.properties && !draft.numbersOnly)
       yield* checkSchematicChanges(
         _project,
         candidate,
@@ -745,14 +784,17 @@ class ProjectEngine {
       candidate,
       previewEffects?.add ??
           (effect) => _requireApproval(effect, confirmBlockText),
+      captions: captions,
+      local: local ? delta : null,
     );
     if (!identical(source, _project)) throw staleBlock;
     // Nothing observable changes until every command and the final graph pass.
     _commit(
       candidate,
       renderLabel ?? _HistoryEntry.fixedLabel(label),
-      local,
+      local || propertyOnly,
       delta,
+      captionReaders: captionReaders,
       keepIndex: draft.numbersOnly || textEdit != null,
     );
   }
@@ -763,8 +805,9 @@ class ProjectEngine {
     bool local,
     SchematicDelta? delta, {
     bool keepIndex = false,
+    Map<Sheet, Set<String>>? captionReaders,
   }) {
-    _undo.add(_HistoryEntry(_project, renderLabel, local));
+    _undo.add(_HistoryEntry(_project, renderLabel, local, captionReaders));
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
     if (delta == null) {
@@ -772,6 +815,7 @@ class ProjectEngine {
     } else {
       delta.commit();
     }
+    if (_maintainIndex) PropertyIndex.commit(_project, candidate);
     _project = candidate;
   }
 
@@ -835,23 +879,35 @@ class ProjectEngine {
         previous,
         entry.project,
         history: true,
+        captionReaders: entry.captionReaders,
         delta:
             historyIndex == null
                 ? null
                 : SchematicDelta(historyIndex, previous, entry.project),
       );
-      moved.add(_HistoryEntry(previous, entry.renderLabel, entry.local));
+      moved.add(
+        _HistoryEntry(
+          previous,
+          entry.renderLabel,
+          entry.local,
+          entry.captionReaders,
+        ),
+      );
       previous = entry.project;
     }
     // A rejected jump must leave both stacks intact.
     source.removeRange(boundary, source.length);
     destination.addAll(moved);
+    if (moved.every((entry) => entry.propertyOnly)) {
+      requireValidEdit(candidate, null, propertySource: _project);
+    }
     final index = _schematic;
     if (index != null && moved.every((entry) => entry.local)) {
       SchematicDelta(index, _project, candidate).commit();
     } else {
       _schematic = null;
     }
+    if (_maintainIndex) PropertyIndex.commit(_project, candidate);
     _project = candidate;
     return true;
   }
@@ -897,6 +953,8 @@ class _Draft {
   String? _documentLanguage;
   String? _continuationFormat;
   DesignationProfile? _designationProfile;
+  late PropertyBook _book = _project.propertyBook;
+  bool _componentValuesChanged = false;
   ReferenceSettings? _referenceSettings;
   bool _referenceOverrides = false;
   FrameChoice? _defaultFrame;
@@ -920,6 +978,7 @@ class _Draft {
   EcadProject build(
     int revision, {
     required bool local,
+    bool propertyOnly = false,
     bool textOnly = false,
   }) {
     if (textOnly) {
@@ -940,6 +999,15 @@ class _Draft {
       for (final (index, sheet) in _pages.indexed)
         _edited[index]?.build() ?? sheet,
     ];
+    if (propertyOnly)
+      return EcadProject.sheetRevision(
+        _project,
+        revision,
+        pages: _edited.isEmpty ? null : pages,
+        propertyBook: _book,
+        components: _componentValuesChanged ? _components.toList() : null,
+        articles: _changedArticles?.toList(),
+      );
     if (local)
       return EcadProject.sheetRevision(
         _project,
@@ -961,6 +1029,7 @@ class _Draft {
       documentLanguage: _documentLanguage,
       continuationFormat: _continuationFormat,
       designationProfile: _designationProfile,
+      propertyBook: _book,
       referenceSettings: _referenceSettings,
       documentFields: _documentFields,
       description: _description,
@@ -989,7 +1058,10 @@ class _Draft {
     return _edited[index] ??= _SheetDraft(_pages[index], cornerCuts, batch);
   }
 
+  bool _ownersChanged = false;
+
   void apply(EcadCommand command, SchematicIndex Function() index) {
+    if (command is! SetPropertyBook) _ownersChanged = true;
     switch (command) {
       case BlockOperation():
         throw invalidBlock;
@@ -1150,7 +1222,29 @@ class _Draft {
         _sheet(command.sheetId).frame = command.choice;
       case SetSheetDocumentFields():
         _sheet(command.sheetId).documentFields = command.fields;
-      case RenameStructureBranch():
+      case ApplyStructureSuggestions():
+        final draft = build(_project.revision, local: false);
+        final page =
+            draft.sheetById(command.sheetId) ??
+            (throw missingSheet(command.sheetId));
+        for (final row in structureSuggestions(
+          draft,
+          page,
+          choices: command.choices,
+        )) {
+          if (row.conflict)
+            throw const EcadException(
+              Msg.structureAreaConflict,
+              code: 'structure_area_conflict',
+            );
+          if (row.changed)
+            _replace(
+              _components,
+              row.component.copyWith(reference: row.next),
+              row.component.id,
+            );
+        }
+      case StructureBranchEdit():
         _renameStructureBranch(command);
       case AddTerminalBridge():
         _bridges.add(command.bridge);
@@ -1252,6 +1346,73 @@ class _Draft {
         _removedArticles.add(command.articleId);
       case AddComponent():
         _add(_components, command.component, command.component.id);
+      case SetPropertyBook():
+        final next = command.book;
+        // A unit-group change must not reinterpret a stored quantity.
+        final changed = {
+          for (final spec in _book.specs.values)
+            if (next.specs[spec.id] == null ||
+                !spec.compatible(next.specs[spec.id]!) ||
+                spec.precision != next.specs[spec.id]!.precision ||
+                spec.unit != next.specs[spec.id]!.unit ||
+                spec.local != next.specs[spec.id]!.local)
+              spec.id,
+        };
+        if (changed.isNotEmpty) {
+          final uses = PropertyIndex(
+            _ownersChanged ? build(_project.revision, local: false) : _project,
+          );
+          for (final id in changed) {
+            uses.validateChange(_book.specs[id]!, next.specs[id]);
+          }
+        }
+        _book = next;
+      case WriteProperty():
+        final target = command.target;
+        final spec = _book.specs[command.propertyId];
+        if (spec == null ||
+            !spec.allows(target.scope) ||
+            (target.scope == PropertyScope.occurrence) !=
+                (target.sheetId != null) ||
+            command.value != null && !spec.accepts(command.value!))
+          throw invalidProperty;
+        PropertyBag write(PropertyBag bag) => bag.set(spec.id, command.value);
+        final id = target.objectId;
+        switch (target.scope) {
+          case PropertyScope.component:
+            final item = _components.last(id) ?? (throw restrictedProperty);
+            _componentValuesChanged = true;
+            _replace(
+              _components,
+              item.copyWith(properties: write(item.properties)),
+              id,
+            );
+          case PropertyScope.article:
+            final item = _articles.last(id) ?? (throw restrictedProperty);
+            _replace(
+              _articles,
+              item.copyWith(properties: write(item.properties)),
+              id,
+            );
+          case PropertyScope.occurrence:
+            final devices = _sheet(target.sheetId!).devices;
+            final item = devices.last(id) ?? (throw restrictedProperty);
+            _replace(
+              devices,
+              item.copyWith(properties: write(item.properties)),
+              id,
+            );
+        }
+      case SetCaptionOverride():
+        if (!_book.validLayout(command.layout)) throw invalidCaption;
+        final devices = _sheet(command.sheetId).devices;
+        final item =
+            devices.last(command.deviceId) ?? (throw restrictedProperty);
+        _replace(
+          devices,
+          item.copyWith(captionOverride: command.layout),
+          item.id,
+        );
       case SetDesignationProfile():
         _designationProfile = command.profile;
       case NumberPastedWires():
@@ -1745,8 +1906,8 @@ class _Draft {
     }
   }
 
-  void _renameStructureBranch(RenameStructureBranch command) {
-    final RenameStructureBranch(:aspect, :prefix, :replacement) = command;
+  void _renameStructureBranch(StructureBranchEdit command) {
+    final StructureBranchEdit(:aspect, :prefix, :replacement) = command;
     bool valid(List<String> path) =>
         path.isNotEmpty &&
         path.length <= 16 &&
@@ -1780,9 +1941,16 @@ class _Draft {
     _flushSheets();
     for (var i = 0; i < _pages.length; i++) {
       final page = _pages[i];
-      if (replace(page.structure) case final context?) {
-        _pages[i] = page.copyWith(structure: context);
+      final context = replace(page.structure);
+      final areas = <StructureArea>[];
+      var changed = false;
+      for (final area in page.structureAreas) {
+        final next = replace(area.structure);
+        if (next != null) changed = true;
+        areas.add(next == null ? area : area.copyWith(structure: next));
       }
+      if (context != null || changed)
+        _pages[i] = page.copyWith(structure: context, structureAreas: areas);
     }
     for (final component in _components.toList()) {
       final reference = component.reference;
@@ -1790,12 +1958,7 @@ class _Draft {
       if (replace(reference.context) case final context?) {
         _replace(
           _components,
-          component.copyWith(
-            reference: ComponentReference(
-              context: context,
-              localDesignation: reference.localDesignation,
-            ),
-          ),
+          component.copyWith(reference: reference.copyWith(context: context)),
           component.id,
         );
       }
@@ -1804,16 +1967,22 @@ class _Draft {
       if (replace(strip.reference.context) case final context?) {
         _replace(
           _strips,
-          strip.copyWith(
-            reference: ComponentReference(
-              context: context,
-              localDesignation: strip.reference.localDesignation,
-            ),
-          ),
+          strip.copyWith(reference: strip.reference.copyWith(context: context)),
           strip.id,
         );
       }
     }
+    final sameParent =
+        prefix.length == replacement.length &&
+        structurePathStartsWith(
+          replacement,
+          prefix.sublist(0, prefix.length - 1),
+        );
+    if ((command is RenameStructureBranch) != sameParent)
+      throw const EcadException(
+        Msg.invalidStructurePath,
+        code: 'invalid_structure',
+      );
     if (!found) {
       throw EcadException(
         Msg.structureBranchMissing(aspect.label(prefix)),

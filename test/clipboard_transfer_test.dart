@@ -2231,7 +2231,7 @@ void main() {
   );
 
   test(
-    'copying a contact sheet carries no articles and refuses cabinet layouts',
+    'a contact sheet carries its subtitle source without demand and refuses cabinet layouts',
     () {
       final source = DemoProject.create();
       final target = open(
@@ -2253,16 +2253,32 @@ void main() {
       expect(target.sheet.devices.map((d) => d.componentId).toSet(), {
         target.project.components.single.id,
       });
-      expect(target.project.articles, isEmpty);
+      expect(target.project.components.single.articleId, isNull);
+      expect(
+        target.project.components.single.valueArticleId,
+        target.project.articles.single.id,
+      );
+      expect(
+        target.project.articles.single.specification,
+        source.articles.first.specification,
+      );
       expect(target.bom.articles, isEmpty);
     },
   );
 
   test(
-    'a detached contact carries no catalogue or purchasing demand',
+    'a detached contact with no article fields carries no catalogue or purchasing demand',
     () async {
+      final source = DemoProject.create();
       final app =
-          open()
+          open(
+              source.copyWith(
+                articles: [
+                  source.articles.first.copyWith(specification: ''),
+                  ...source.articles.skip(1),
+                ],
+              ),
+            )
             ..setSheet('sheet_contact')
             ..select({'dev_contact'});
       final initial = app.bom.articles.length;

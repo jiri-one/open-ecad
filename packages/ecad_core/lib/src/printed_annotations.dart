@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'catalog.dart';
 import 'continuations.dart';
 import 'drawing_ink.dart';
+import 'graphics.dart';
 import 'model.dart';
 import 'print_geometry.dart';
 import 'print_metrics.dart';
@@ -69,6 +70,9 @@ final class PrintedAnnotations {
   final captions = <String, LayoutRect>{};
   final captionAreas = <String, LayoutRect>{};
   final captionLines = <String, List<SchematicTextLine>>{};
+  final omittedCaptions = <String, Set<int>>{};
+  final captionWarnings = <CoreText>[];
+  final overlays = <String, List<SchematicTextLine>>{};
   final references = <String, List<DeviceCrossReference>>{};
   final contactImages = <String, ContactImageLayout>{};
   final markerLabels = <String, ContinuationCrossReference>{};
@@ -156,14 +160,70 @@ final class PrintedAnnotations {
             ? LayoutRect.unbounded
             : LayoutRect.fromLTWH(area.x, area.y, area.width, area.height);
     final measure = _CaptionMetrics.forKey(printed.measurementKey);
-    void placeCaption(Device d) {
+    Iterable<SchematicTextLine> measureField(
+      Device d,
+      PrintedField field,
+      double x,
+      SchematicTextLine? previous,
+    ) sync* {
+      final row = field.caption!;
+      final e = row.entry;
+      final point = e.anchor == null ? null : d.transform.toWorld(e.anchor!);
+      for (final (textIndex, text) in field.lines.indexed) {
+        final y =
+            previous == null
+                ? d.position.y - 5
+                : previous.baseline +
+                    math.max(previous.bounds.height + 2, previous.size + 4);
+        final line = measure.line(
+          text,
+          point?.x ?? x,
+          textIndex == 0 ? point?.y ?? y : y,
+          field.kind,
+          captionNumber: row.number,
+          bold: e.bold,
+          scale: e.scale,
+        );
+        yield line;
+        previous = line;
+      }
+    }
+
+    late final edge = SheetTransform(sheet).paperBoundsUnits;
+    bool outside(SchematicTextLine line, Vec2 offset) {
+      final ink = PrintedRun(line.text, line.size, line.bold).ink;
+      if (ink.isEmpty) return false;
+      final r = ink.translate(
+        line.bounds.left + offset.x,
+        line.baseline + offset.y,
+      );
+      return r.left < edge.x ||
+          r.top < edge.y ||
+          r.right > edge.x + edge.width ||
+          r.bottom > edge.y + edge.height;
+    }
+
+    void placeCaption(Device d, {bool pinned = false}) {
       final body = bodies[d.id]!.single;
       final labels = ports[d.id] ?? const <PortAnnotation>[];
       final symbol = symbols[d.id]!;
       final terminal = d.symbol is TerminalSymbolSpec;
       final x = captionX(body, labels);
       final lines = <SchematicTextLine>[];
-      if (!terminal) {
+      final custom = symbol.customCaption;
+      final fields = <({int number, int start, int end})>[];
+      var fixed = false;
+      if (custom != null) {
+        for (final field in custom) {
+          final row = field.caption!;
+          if (omittedCaptions[d.id]?.contains(row.number) == true) continue;
+          if (row.entry.anchor != null) fixed = true;
+          final start = lines.length;
+          lines.addAll(measureField(d, field, x, lines.lastOrNull));
+          fields.add((number: row.number, start: start, end: lines.length));
+        }
+        if (pinned && !fixed) return;
+      } else if (!terminal) {
         lines.add(
           measure.line(
             symbol.designation,
@@ -193,42 +253,61 @@ final class PrintedAnnotations {
         x,
         lines.lastOrNull?.bounds.bottom,
       );
-      if (terminal && refs.isEmpty) return;
+      if (lines.isEmpty) {
+        captionLines[d.id] = const [];
+        if (refs.isEmpty) {
+          references[d.id] = [];
+          return;
+        }
+      }
       final caption =
-          terminal
+          lines.isEmpty
               ? LayoutRect.zero
               : lines
                   .map((l) => l.bounds)
                   .reduce((a, b) => a.expandToInclude(b));
       final area = refs.fold<LayoutRect>(
-        terminal ? refs.first.bounds : caption,
+        lines.isEmpty ? refs.first.bounds : caption,
         (rect, reference) => rect.expandToInclude(reference.bounds),
       );
       final left = labels.fold(
         body.left - 16,
         (x, l) => math.min(x, l.bounds.left - 12),
       );
-      final anchor = d.labels.caption;
+      final anchor = terminal || custom != null ? null : d.labels.caption;
       final offset =
-          anchor == null || terminal
+          fixed
+              ? Vec2.zero
+              : anchor == null
               ? _placeText(
                 occupied,
                 paper,
                 area,
                 area.translate(left - area.right, 0),
-                keepInside: refs.isNotEmpty,
+                keepInside: refs.isNotEmpty || custom != null,
+                reserve: false,
               )
               : d.transform.toWorld(anchor) - caption.center;
-      if (anchor != null && !terminal) {
-        occupied.insert(area.shift(offset), area.shift(offset));
+      for (final (:number, :start, :end) in fields) {
+        if (!lines.getRange(start, end).any((line) => outside(line, offset)))
+          continue;
+        (omittedCaptions[d.id] ??= {}).add(number);
+        captionWarnings.add(
+          Msg.captionOutsidePaper(d.id, fullPageDesignation(sheet), number),
+        );
+        // A dropped field must not push subsequent rows or references off the page.
+        placeCaption(d, pinned: pinned);
+        return;
       }
-      if (!terminal) {
-        captions[d.id] = caption.shift(offset);
+      occupied.insert(area.shift(offset), area.shift(offset));
+      if (lines.isNotEmpty) {
+        if (custom == null) captions[d.id] = caption.shift(offset);
         captionLines[d.id] = [
           for (final line in lines)
             (
               text: line.text,
               field: line.field,
+              captionNumber: line.captionNumber,
               bounds: line.bounds.shift(offset),
               baseline: line.baseline + offset.y,
               size: line.size,
@@ -293,8 +372,12 @@ final class PrintedAnnotations {
             manual: d.transform.toWorld(d.labels.number!),
           );
         }
-      } else if (d.labels.caption != null) {
-        placeCaption(d);
+      }
+      final custom = symbols[d.id]!.customCaption;
+      if (custom == null
+          ? d.symbol is! TerminalSymbolSpec && d.labels.caption != null
+          : custom.any((field) => field.caption!.entry.anchor != null)) {
+        placeCaption(d, pinned: true);
       }
       if (d.labels.pins.values.any((p) => p.anchor != null)) {
         for (final pin in _placePorts(
@@ -354,21 +437,23 @@ final class PrintedAnnotations {
     for (final placement in placements) {
       markerLabels[placement.marker.id] = placement.place(occupied, paper);
     }
+    void occupyDrawing(DrawingElement drawing) {
+      final visual = DrawingInk(drawing, language: printed.language);
+      for (final area in visual.inkAreas) {
+        occupied.insert(area, area);
+      }
+    }
+
     final numbers = !symbolsOnly && printed.wireNumbers.isNotEmpty;
     if (numbers ||
         automaticImages.isNotEmpty ||
         symbols.values.any((d) => d.references.isNotEmpty)) {
-      for (final drawing in sheet.visibleGraphics(
-        printing: numbers && printing,
-      )) {
-        final visual = DrawingInk(drawing, language: printed.language);
-        for (final area in visual.inkAreas) {
-          occupied.insert(area, area);
-        }
+      for (final drawing in sheet.visibleGraphics(printing: true)) {
+        occupyDrawing(drawing);
       }
     }
     for (final d in devices.values) {
-      if (!captions.containsKey(d.id)) placeCaption(d);
+      if (!captionLines.containsKey(d.id)) placeCaption(d);
     }
     // The full symbol box also covers the space beside the terminal pins.
     for (final d in devices.values.where(
@@ -390,6 +475,11 @@ final class PrintedAnnotations {
     terminals.addAll(_layoutTerminals(printed, occupied));
     automaticImages.forEach(placeImage);
     if (numbers) {
+      if (!printing) {
+        for (final drawing in sheet.visibleGraphics()) {
+          if (!sheet.printsGraphic(drawing)) occupyDrawing(drawing);
+        }
+      }
       final title = printed.geometry.titleBlockRectMm;
       if (title != null) {
         final transform = SheetTransform(sheet);
@@ -442,6 +532,20 @@ final class PrintedAnnotations {
     }
     for (final entry in contactImages.entries) {
       references[entry.key]!.addAll(entry.value.references);
+    }
+    // Screen layers cannot affect occupied space or the printed baselines.
+    for (final symbol in symbols.values) {
+      final d = symbol.device;
+      for (final row in symbol.overlay) {
+        final lines = captionLines[d.id]!;
+        final x =
+            lines.firstOrNull?.bounds.left ??
+            captionX(bodies[d.id]!.single, ports[d.id] ?? const []);
+        final extra = overlays[d.id] ??= [];
+        extra.addAll(
+          measureField(d, row, x, extra.lastOrNull ?? lines.lastOrNull),
+        );
+      }
     }
   }
 }
@@ -509,6 +613,7 @@ Vec2 _placeText(
   LayoutRect preferred,
   LayoutRect alternate, {
   bool keepInside = false,
+  bool reserve = true,
 }) {
   bool fits(LayoutRect r) =>
       r.left >= paper.left &&
@@ -560,7 +665,7 @@ Vec2 _placeText(
     final other = place(second, first);
     if (fits(other)) result = other;
   }
-  occupied.insert(result, result);
+  if (reserve) occupied.insert(result, result);
   return result.topLeft - preferred.topLeft;
 }
 
@@ -601,13 +706,16 @@ class _CaptionMetrics {
     double x,
     double baseline,
     PrintedFieldKind field, {
+    int? captionNumber,
     bool bold = false,
+    double scale = 1,
   }) {
-    final size = bold ? 12.0 : 9.0;
+    final size = (bold ? 12.0 : 9.0) * scale;
     final values = metrics(text, size, bold: bold);
     return (
       text: text,
       field: field,
+      captionNumber: captionNumber,
       bounds: Vec2(x, baseline - values.ascent) & values.size,
       baseline: baseline,
       size: size,
@@ -620,6 +728,7 @@ typedef SchematicTextLine =
     ({
       String text,
       PrintedFieldKind field,
+      int? captionNumber,
       LayoutRect bounds,
       double baseline,
       double size,
@@ -698,6 +807,7 @@ SchematicTextLine _placeTerminalLabel(
     bounds: bounds,
     baseline: baseline,
     size: size,
+    captionNumber: null,
     field: designation ? PrintedFieldKind.designation : PrintedFieldKind.number,
     bold: designation,
   );
@@ -744,7 +854,12 @@ List<DeviceCrossReference> _references(
           ).labelLayout()
           : null;
   final x = terminal?.designationOrigin.x ?? captionLeft;
-  var y = terminal == null ? captionBottom! + 3 : terminal.numberOrigin.y + 14;
+  var y =
+      captionBottom != null
+          ? captionBottom + 3
+          : terminal == null
+          ? device.position.y
+          : terminal.numberOrigin.y + 14;
   final result = <DeviceCrossReference>[];
   for (final (:target, :line) in targets) {
     final metrics = measure.metrics(line, 8.5);

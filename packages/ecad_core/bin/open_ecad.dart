@@ -342,7 +342,7 @@ Never _usageError() =>
     throw const EcadException(Msg.invalidUsage, code: 'invalid_usage');
 
 Future<Object?> _readJson(String path) async =>
-    jsonDecode(utf8.decode(await _readBytes(path)));
+    decodeEcadJson(utf8.decode(await _readBytes(path)));
 
 Future<Uint8List> _readBytes(String path) async {
   const tooLarge = EcadException(
@@ -398,7 +398,7 @@ Future<(EcadProject, _Output?)> _applyInput(
   final output = await _saveTarget(destination, snapshots: snapshots);
   final source = input == '-' ? input : (await projectTarget(input)).path;
   final bytes = snapshots[source] ?? await _readBytes(source);
-  return (EcadProject.fromJson(jsonDecode(utf8.decode(bytes))), output);
+  return (EcadProject.fromJson(decodeEcadJson(utf8.decode(bytes))), output);
 }
 
 Future<void> _requireUnchanged(_Output output) async {

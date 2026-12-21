@@ -170,6 +170,36 @@ abstract final class AssistantActions {
     _operation('detach_block', required: {'instanceId': _text(128)}),
     _operation('save_block', required: {'instanceId': _text(128)}),
     _operation('motor_branch', optional: {'rating': _rating}),
+    for (final op in ['set_property', 'reset_property'])
+      _operation(
+        op,
+        required: {
+          'componentId': InputField.text(
+            128,
+            pattern: ProjectLimits.identifier,
+          ),
+          'propertyId': InputField.text(128, pattern: ProjectLimits.identifier),
+          if (op == 'set_property')
+            'value': InputField(
+              {
+                'oneOf': [
+                  {'type': 'string', 'maxLength': 4096},
+                  {'type': 'boolean'},
+                  {
+                    'type': 'integer',
+                    'minimum': -9007199254740991,
+                    'maximum': 9007199254740991,
+                  },
+                ],
+              },
+              (key, v) {
+                if (v is String || v is bool || v is int)
+                  return decodePropertyValue(v);
+                throw invalidProperty;
+              },
+            ),
+        },
+      ),
     _operation('rename_selected', required: {'designation': _designation}),
     _operation('duplicate_selected', optional: {'count': _count}),
     for (final name in ['delete_selected', ...standalone]) _operation(name),

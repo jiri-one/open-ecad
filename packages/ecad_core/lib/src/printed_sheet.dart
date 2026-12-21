@@ -11,24 +11,6 @@ import 'report_pagination.dart';
 import 'resolver.dart';
 import 'wire_numbering.dart';
 
-extension PrintedCaptions on ProjectResolver {
-  List<String> captionDetails(Device device) {
-    final component = components[device.componentId]!;
-    final language = project.documentLanguage;
-    final article = articles[component.articleId];
-    return [
-      [
-        if (device.mode == OccurrenceMode.reference)
-          Msg.printReference.render(language),
-        if (deviceSubtitle(device, component, article, language)
-            case final text?)
-          text,
-      ].join(' · '),
-      component.description,
-    ];
-  }
-}
-
 final class PrintedDocument {
   factory PrintedDocument(
     EcadProject project, {
@@ -169,6 +151,8 @@ final class PrintedSheet {
   List<PrintedWireNumber> get wireNumbers => _drawing.wireNumbers;
   Map<Wire, List<Vec2>> get routes => _drawing.routes;
   Map<String, PrintedSymbol> get symbols => _drawing.symbols;
+  SchematicPrint get fields => _drawing.fields;
+  late final annotations = PrintedAnnotations(this);
   PrintedField? graphic(DrawingElement element) =>
       _drawing.fields.graphic(element);
   Map<String, PrintedMarker> get markers => _drawing.markers;
@@ -290,33 +274,44 @@ final class PrintedSheet {
     return true;
   }
 
-  bool _samePositions(PrintedSheet other) {
+  bool _sameAnnotations(PrintedSheet other, [Set<String>? captionIds]) {
     if (sheet.devices.isEmpty &&
         sheet.continuations.isEmpty &&
         wireNumbers.isEmpty)
       return true;
-    final a = geometry.contentRectMm, b = other.geometry.contentRectMm;
-    if ((identical(a, b) || sameJson(a.toJson(), b.toJson())) &&
-        (wireNumbers.isEmpty ||
-            sameJson(
-              geometry.titleBlockRectMm?.toJson(),
-              other.geometry.titleBlockRectMm?.toJson(),
-            )))
-      return true;
-    return sameJson(
-      PrintedAnnotations(this).positions.toList(),
-      PrintedAnnotations(other).positions.toList(),
-    );
+    if (captionIds != null ||
+        sameJson(
+              geometry.contentRectMm.toJson(),
+              other.geometry.contentRectMm.toJson(),
+            ) &&
+            (wireNumbers.isEmpty ||
+                sameJson(
+                  geometry.titleBlockRectMm?.toJson(),
+                  other.geometry.titleBlockRectMm?.toJson(),
+                ))) {
+      if ((captionIds ?? symbols.keys).every(
+        (id) => sameJson(symbols[id]!._caption, other.symbols[id]!._caption),
+      ))
+        return true;
+    }
+    // Two different values can both be omitted beyond the paper edge.
+    final a = annotations, b = other.annotations;
+    return sameJson(a.captionLines, b.captionLines) &&
+        sameJson(a.positions.toList(), b.positions.toList());
   }
 
   // Local geometry is immutable and can contain millions of path segments.
-  bool sameAs(PrintedSheet other) =>
-      (identical(sheet, other.sheet) ||
-          sheet.sameContent(other.sheet, includeFrameAndReport: false)) &&
-      sameFramesAs(other) &&
-      (identical(_drawing, other._drawing) ||
-          sameJson(_drawing._parts, other._drawing._parts) &&
-              _samePositions(other));
+  bool sameAs(PrintedSheet other, {Set<String>? captionIds}) {
+    if (captionIds != null && identical(sheet, other.sheet)) {
+      return _sameAnnotations(other, captionIds);
+    }
+    return (identical(sheet, other.sheet) ||
+            sheet.sameContent(other.sheet, includeFrameAndReport: false)) &&
+        sameFramesAs(other) &&
+        (identical(_drawing, other._drawing) ||
+            sameJson(_drawing._parts, other._drawing._parts) &&
+                _sameAnnotations(other));
+  }
 }
 
 class _Drawing {
@@ -457,7 +452,7 @@ class _Drawing {
   Map<String, PrintedTerminal> _terminals() {
     final result = <String, PrintedTerminal>{};
     for (final MapEntry(key: device, value: row) in fields.terminals.entries) {
-      final labels = fields.device(device);
+      final labels = fields.layoutFields(device);
       result[device.id] = (
         device: device,
         vertical: row.vertical,
@@ -486,19 +481,31 @@ final class PrintedSymbol {
   final _Drawing _drawing;
   final Device device;
   ProjectResolver get _resolver => _drawing.resolver;
-  late final _component = _resolver.components[device.componentId];
-  late final designation =
-      _component == null
-          ? ''
-          : _resolver.fullDesignation(
-            _component,
-            functionId: device.functionId,
-          );
-  List<PrintedField> get fields => _drawing.fields.device(device);
+  List<PrintedField> get fields => _drawing.fields.layoutFields(device);
   PrintedField? get address => _drawing.fields.address(device);
+  late final designation =
+      fields
+          .where((field) => field.kind == PrintedFieldKind.designation)
+          .firstOrNull
+          ?.text ??
+      '';
   late final List<String> details = List.unmodifiable(
     fields.expand((field) => field.lines),
   );
+  late final List<PrintedField>? customCaption =
+      _drawing.fields.hasCustomCaption(device)
+          ? List.unmodifiable(fields.where((field) => field.caption != null))
+          : null;
+
+  Iterable<PrintedField> get overlay => _drawing.fields.overlay(device);
+
+  late final List<Object?> _caption = [
+    if (customCaption case final rows?)
+      for (final (:entry, :text, number: _) in rows.map((row) => row.caption!))
+        (text, entry.bold, entry.scale, entry.wrap, entry.anchor)
+    else if (device.symbol is! TerminalSymbolSpec) ...[designation, details],
+  ];
+
   late final List<PrintedPin> pins = List.unmodifiable(
     _drawing.fields.pins(device),
   );
@@ -548,8 +555,6 @@ final class PrintedSymbol {
   Object _contact(ContactRow row) => (_target(row.target), contacts[row]);
   late final List<Object?> _parts = [
     if (device.symbol is! TerminalSymbolSpec) ...[
-      designation,
-      details,
       if (device.kind != null)
         for (final shape in graphics.whereType<SymbolText>())
           (shape.text, shape.size, shape.position, shape.centered),

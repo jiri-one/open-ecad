@@ -15,6 +15,9 @@ import 'block_model.dart';
 export 'block_model.dart';
 export 'custom_symbol.dart';
 import 'structure.dart';
+import 'custom_properties.dart';
+export 'custom_properties.dart';
+export 'property_input.dart';
 import 'electrical_links.dart';
 export 'electrical_links.dart';
 import 'sheet_document.dart';
@@ -643,6 +646,7 @@ class Sheet {
     this.nameSource = SheetNameSource.custom,
     required this.number,
     this.structure = const StructureContext.empty(),
+    List<StructureArea> structureAreas = const [],
     this.documentCode = '',
     this.type = SheetType.multiLine,
     this.width = 1100,
@@ -667,7 +671,8 @@ class Sheet {
     List<DrawingLayer> drawingLayers = const [],
     this.activeLayerId = '',
     List<DrawingElement> graphics = const [],
-  }) : frame = _sheetFrame(frame, showFrame),
+  }) : structureAreas = List.unmodifiable(structureAreas),
+       frame = _sheetFrame(frame, showFrame),
        documentFields = Map.unmodifiable(documentFields),
        blocks = List.unmodifiable(blocks),
        corners = List.unmodifiable(corners),
@@ -699,6 +704,7 @@ class Sheet {
 
   final String number;
   final StructureContext structure;
+  final List<StructureArea> structureAreas;
   final String documentCode;
   final SheetType type;
   final double width;
@@ -792,6 +798,7 @@ class Sheet {
     String? sectionId,
     String? number,
     StructureContext? structure,
+    List<StructureArea>? structureAreas,
     String? documentCode,
     SheetType? type,
     double? width,
@@ -827,6 +834,7 @@ class Sheet {
         nameSource ?? (name == null ? this.nameSource : SheetNameSource.custom),
     number: number ?? this.number,
     structure: structure ?? this.structure,
+    structureAreas: structureAreas ?? this.structureAreas,
     documentCode: documentCode ?? this.documentCode,
     type: type ?? this.type,
     width: width ?? this.width,
@@ -899,6 +907,11 @@ class Sheet {
         _metadata(includeFrameAndReport: includeFrameAndReport),
         other._metadata(includeFrameAndReport: includeFrameAndReport),
       ) &&
+      _sameItems(
+        structureAreas,
+        other.structureAreas,
+        (area) => area.toJson(),
+      ) &&
       _sameItems(drawingLayers, other.drawingLayers, (l) => l.toJson()) &&
       _sameItems(
         blocks,
@@ -948,6 +961,8 @@ class Sheet {
     bool expand = true,
   }) => {
     ..._metadata(expand: expand),
+    if (structureAreas.isNotEmpty)
+      'structureAreas': items(structureAreas, (area) => area.toJson()),
     if (blocks.isNotEmpty) 'blocks': items(blocks, (b) => b.toJson()),
     if (corners.isNotEmpty) 'corners': items(corners, (v) => v.toJson()),
     'continuations': items(continuations, (v) => v.toJson()),
@@ -972,6 +987,7 @@ class Sheet {
         'sectionId',
         'number',
         'structure',
+        'structureAreas',
         'documentCode',
         'type',
         'width',
@@ -1028,6 +1044,13 @@ class Sheet {
               : SheetNameSource.custom,
       number: jsonString(map, 'number', max: 32),
       structure: StructureContext.fromJson(map['structure']),
+      structureAreas:
+          jsonList(
+            map,
+            'structureAreas',
+            max: StructureArea.limit,
+            optional: true,
+          ).map(StructureArea.fromJson).toList(),
       documentCode: jsonString(map, 'documentCode', max: 64, fallback: ''),
       document:
           map.containsKey('document')
@@ -1219,6 +1242,7 @@ class EcadProject {
     this.pageSeparator = '.',
     List<Article> articles = const [],
     List<Component> components = const [],
+    this.propertyBook = const PropertyBook.empty(),
     this.designationProfile = const DesignationProfile.defaults(),
     this.referenceSettings = const ReferenceSettings(),
     this.continuationFormat = defaultContinuationFormat,
@@ -1291,6 +1315,8 @@ class EcadProject {
     this.revision, {
     List<Sheet>? pages,
     Object? wireNumbers = unchanged,
+    PropertyBook? propertyBook,
+    List<Article>? articles,
     Map<String, String>? documentFields,
     ReferenceSettings? referenceSettings,
     List<Component>? components,
@@ -1305,6 +1331,8 @@ class EcadProject {
            pages == null &&
                    referenceSettings == null &&
                    components == null &&
+                   propertyBook == null &&
+                   articles == null &&
                    (identical(wireNumbers, unchanged) ||
                        identical(wireNumbers, source.wireNumbers))
                ? source.drawingKey
@@ -1319,11 +1347,12 @@ class EcadProject {
        customSymbols = source.customSymbols,
        blockDefinitions = source.blockDefinitions,
        sheetTemplates = source.sheetTemplates,
-       articles = source.articles,
+       articles = articles == null ? source.articles : _ArticleList(articles),
        components =
            components == null
                ? source.components
                : List.unmodifiable(components),
+       propertyBook = propertyBook ?? source.propertyBook,
        designationProfile = source.designationProfile,
        referenceSettings = referenceSettings ?? source.referenceSettings,
        continuationFormat = source.continuationFormat,
@@ -1400,6 +1429,7 @@ class EcadProject {
   final List<Article> articles;
   final List<Component> components;
   final String continuationFormat;
+  final PropertyBook propertyBook;
   final DesignationProfile designationProfile;
   final ReferenceSettings referenceSettings;
   final List<ContinuationLink> continuationLinks;
@@ -1441,6 +1471,7 @@ class EcadProject {
     String? pageSeparator,
     List<Article>? articles,
     List<Component>? components,
+    PropertyBook? propertyBook,
     DesignationProfile? designationProfile,
     ReferenceSettings? referenceSettings,
     String? continuationFormat,
@@ -1468,6 +1499,7 @@ class EcadProject {
     pageSeparator: pageSeparator ?? this.pageSeparator,
     articles: articles ?? this.articles,
     components: components ?? this.components,
+    propertyBook: propertyBook ?? this.propertyBook,
     designationProfile: designationProfile ?? this.designationProfile,
     referenceSettings: referenceSettings ?? this.referenceSettings,
     continuationFormat: continuationFormat ?? this.continuationFormat,
@@ -1492,6 +1524,7 @@ class EcadProject {
     return sameJson(_metadata(), other._metadata()) &&
         (identical(wireNumbers, other.wireNumbers) ||
             wireNumbers?._sameContent(other.wireNumbers) == true) &&
+        propertyBook.sameAs(other.propertyBook) &&
         pageSeparator == other.pageSeparator &&
         _sameItems(sections, other.sections, (s) => s.toJson()) &&
         _sameItems(sheetProfiles, other.sheetProfiles, (p) => p.toJson()) &&
@@ -1550,6 +1583,7 @@ class EcadProject {
   }) => {
     ..._metadata(),
     'revision': revision,
+    if (!propertyBook.isEmpty) 'propertyBook': propertyBook.toJson(),
     'frameTemplates': items(frameTemplates, (v) => v.toJson()),
     'articles': items(articles, (v) => v.toJson(records: nested)),
     'components': items(components, (v) => v.toJson()),
@@ -1603,6 +1637,7 @@ class EcadProject {
         'pageSeparator',
         'articles',
         'components',
+        'propertyBook',
         'designationProfile',
         'referenceSettings',
         'continuationFormat',
@@ -1872,6 +1907,10 @@ class EcadProject {
       pageSeparator: jsonString(map, 'pageSeparator', max: 1, fallback: '.'),
       articles: rawArticles.map(Article.fromJson).toList(),
       components: rawComponents.map(Component.fromJson).toList(),
+      propertyBook:
+          map.containsKey('propertyBook')
+              ? PropertyBook.fromJson(map['propertyBook'])
+              : const PropertyBook.empty(),
       referenceSettings:
           map.containsKey('referenceSettings')
               ? ReferenceSettings.fromJson(map['referenceSettings'])
