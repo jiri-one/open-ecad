@@ -115,28 +115,71 @@ final class WirePropertyIndex {
 
   static final _cache = Expando<WirePropertyIndex>();
   final EcadProject _project;
-  Map<String, WireProperties>? _byWire;
+  final _byWire = <String, WireProperties>{};
+  final _prepared = <String>{};
+  late final _references = ContinuationIndex.forAnalysis(_project);
+  late final _modes = {
+    for (final link in _project.continuationLinks) link.id: link.mode,
+  };
 
-  WireProperties ofWire(String wireId) {
-    if (_byWire == null) {
-      for (final _ in prepare()) {}
+  bool _ready(String? sheetId) =>
+      _prepared.length == _project.pages.length || _prepared.contains(sheetId);
+
+  WireProperties ofWire(String wireId, {String? sheetId}) {
+    if (!_ready(sheetId)) {
+      for (final _ in prepare(sheetId: sheetId)) {}
     }
-    return _byWire![wireId] ?? const WireProperties._();
+    return _byWire[wireId] ?? const WireProperties._();
   }
 
-  Iterable<void> prepare() sync* {
-    if (_byWire != null) return;
-    for (final _ in _build()) {
-      yield null;
-      if (_byWire != null) return;
+  Iterable<Sheet> _related(String sheetId) sync* {
+    final start = _project.sheetById(sheetId);
+    if (start == null) return;
+    final pending = [start];
+    final seen = {start};
+    final links = <String>{};
+    while (pending.isNotEmpty) {
+      final sheet = pending.removeLast();
+      yield sheet;
+      if (!_project.analyses(sheet)) continue;
+      for (final marker in sheet.continuations) {
+        final paired = _modes[marker.linkId] == ContinuationMode.pairs;
+        if (!paired && !links.add(marker.linkId)) continue;
+        final targets =
+            paired
+                ? _references.counterparts(marker)
+                : _references.occurrences(marker.linkId);
+        for (final target in targets) {
+          if (seen.add(target.sheet)) pending.add(target.sheet);
+        }
+      }
     }
   }
 
-  Iterable<void> _build() sync* {
+  Iterable<void> prepare({String? sheetId}) sync* {
+    if (_ready(sheetId)) return;
+    final sheets = <Sheet>[];
+    for (final sheet in sheetId == null ? _project.pages : _related(sheetId)) {
+      if (_prepared.contains(sheet.id)) continue;
+      sheets.add(sheet);
+      if (sheets.length % 64 == 0) yield null;
+    }
     final result = <String, WireProperties>{};
+    for (final _ in _build(sheets, result)) {
+      yield null;
+      if (_ready(sheetId)) return;
+    }
+    _byWire.addAll(result);
+    _prepared.addAll(sheets.map((sheet) => sheet.id));
+  }
+
+  Iterable<void> _build(
+    List<Sheet> sheets,
+    Map<String, WireProperties> result,
+  ) sync* {
     final seeds = <(Sheet, Wire)>[];
     var work = 0;
-    for (final sheet in _project.pages) {
+    for (final sheet in sheets) {
       final analysed = _project.analyses(sheet);
       for (final w in sheet.wires) {
         if (++work % 128 == 0) yield null;
@@ -152,20 +195,13 @@ final class WirePropertyIndex {
       }
       yield null;
     }
-    if (seeds.isEmpty) {
-      _byWire = result;
-      return;
-    }
+    if (seeds.isEmpty) return;
 
     final seedSheets = {for (final (sheet, _) in seeds) sheet};
-    final links = {
-      for (final link in _project.continuationLinks) link.id: link.mode,
-    };
-    late final references = ContinuationIndex.forAnalysis(_project);
     final ends =
         <(String, String?), List<(ContinuationMarker, PhysicalConnection)>>{};
     final pages = <PhysicalConnection, String>{};
-    for (final sheet in _project.pages) {
+    for (final sheet in sheets) {
       if (!_project.analyses(sheet)) continue;
       if (sheet.continuations.isEmpty && !seedSheets.contains(sheet)) continue;
       yield* PhysicalConnections.prepare(sheet);
@@ -177,8 +213,8 @@ final class WirePropertyIndex {
           if (end is! ContinuationRef) continue;
           final m = markers[end.markerId]!;
           String? pair;
-          if (links[m.linkId] == ContinuationMode.pairs) {
-            final peer = references.counterparts(m).singleOrNull?.marker;
+          if (_modes[m.linkId] == ContinuationMode.pairs) {
+            final peer = _references.counterparts(m).singleOrNull?.marker;
             if (peer == null) continue;
             pair = m.id.compareTo(peer.id) < 0 ? m.id : peer.id;
           }
@@ -226,6 +262,5 @@ final class WirePropertyIndex {
         }
       }
     }
-    _byWire = result;
   }
 }

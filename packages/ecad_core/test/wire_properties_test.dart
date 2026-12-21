@@ -19,6 +19,66 @@ Matcher _fails(String code) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
 
 void main() {
+  test('sheet windows skip off-page and unrelated property calculations', () {
+    final run = propertyRun();
+    final remote = run.pages.single;
+    final p = run.copyWith(
+      pages: [
+        Sheet(id: 'empty', name: 'Empty', number: '2'),
+        remote,
+        Sheet(id: 'other', name: 'Other', number: '3'),
+      ],
+    );
+    requireValidProject(p);
+    final tools = ProjectReadTools(p);
+    final index = WirePropertyIndex(p);
+    List<dynamic> page(String id, int offset, int limit) =>
+        tools.call('get_sheet', {
+              'sheetId': id,
+              'offset': offset,
+              'limit': limit,
+            })['items']
+            as List;
+    expect(page('empty', 0, 1), isEmpty);
+    expect(page('sheet', 0, 4), hasLength(4));
+    expect(page('sheet', 7, 1), isEmpty);
+    expect(index.prepare(sheetId: 'sheet'), isNotEmpty);
+    expect(index.prepare(sheetId: 'empty'), isNotEmpty);
+    final wire = page('sheet', 5, 1).single;
+    expect(wire['id'], 'middle');
+    expect(wire['effectiveColorCode'], 'BN');
+    expect(index.prepare(sheetId: 'sheet'), isEmpty);
+    expect(index.prepare(sheetId: 'other'), isNotEmpty);
+  });
+
+  test(
+    'a sheet read follows continuation sources but skips unrelated wiring',
+    () {
+      final base = DemoProject.create();
+      final a = base.pages.first, b = base.pages[1];
+      final run = propertyRun();
+      final p = base.copyWith(
+        components: [...base.components, ...run.components],
+        pages: [
+          a.copyWith(wires: [a.wires.single.copyWith(colorCode: 'BU')]),
+          ...base.pages.skip(1),
+          run.pages.single.copyWith(number: '99'),
+        ],
+      );
+      final rows =
+          ProjectReadTools(p).call('get_sheet', {'sheetId': b.id})['items']
+              as List;
+      final wire = rows.singleWhere((r) => r['id'] == b.wires.single.id);
+      expect(wire['effectiveColorCode'], 'BU');
+      expect(wire['propertySources']['colorCode']['source']['sheetId'], a.id);
+      final index = WirePropertyIndex(p);
+      expect(index.prepare(sheetId: a.id), isEmpty);
+      expect(index.prepare(sheetId: 'sheet'), isNotEmpty);
+      expect(index.ofWire('middle').colorCode!.value, 'BN');
+      expect(index.ofWire(b.wires.single.id).colorCode!.value, 'BU');
+    },
+  );
+
   test('each value names its own source through two bends and reversal', () {
     final base = propertyRun();
     final wires = base.pages.single.wires;

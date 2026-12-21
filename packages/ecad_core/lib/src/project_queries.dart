@@ -674,7 +674,7 @@ class ProjectQueries {
             stepIndex: i,
             stepCount: path.steps.length,
             step: step,
-            properties: _wireProperties.ofWire(step.wire.id),
+            properties: _wireProperties.ofWire(step.wire.id, sheetId: sheet.id),
             closed: path.closed,
             from: path.from,
             to: path.to,
