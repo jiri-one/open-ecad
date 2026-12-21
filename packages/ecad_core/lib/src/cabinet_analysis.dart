@@ -253,6 +253,11 @@ class CabinetAnalysis {
         if (b.placement.id != item.id) (b.box, b.envelope),
     ];
     bool holesFit(Vec2 center) {
+      if (fixedHoles.isNotEmpty) {
+        final body = size.copyWith(x: size.x + center.x, y: size.y + center.y);
+        final reserve = item.clearanceMm.expand(body);
+        if (fixedHoles.any((h) => h.obstructedBy(body, reserve))) return false;
+      }
       for (final h in movingHoles) {
         final moved = geometry.at(h.opening, (
           origin: center,
@@ -325,21 +330,31 @@ class CabinetAnalysis {
       }
       if (low > high + mountingTolerance) continue;
       final blocked = <RailSpan>[];
-      void exclude(RectUnits obstacle, RectUnits moving) {
+      void exclude(RectUnits obstacle, RectUnits moving, [double radius = 0]) {
         final edge = rail.line + rail.across(moving);
-        if (edge >=
-                rail.across(obstacle) +
-                    rail.breadth(obstacle) -
-                    mountingTolerance ||
-            edge + rail.breadth(moving) <=
-                rail.across(obstacle) + mountingTolerance)
-          return;
+        final start = rail.across(obstacle);
+        final separation = math.max(
+          edge - start - rail.breadth(obstacle),
+          start - edge - rail.breadth(moving),
+        );
+        if (separation >= radius - mountingTolerance) return;
+        // A circle cuts a narrower chord at the corners of a rectangle.
+        final reach =
+            separation <= 0
+                ? radius
+                : math.sqrt(radius * radius - separation * separation);
         final base = rail.along(obstacle) - rail.origin - rail.along(moving);
         blocked.add((
-          start: base - rail.length(moving),
-          end: base + rail.length(obstacle),
+          start: base - rail.length(moving) - reach,
+          end: base + rail.length(obstacle) + reach,
         ));
       }
+
+      RectUnits core(DrillingPoint h) =>
+          h.round
+              ? RectUnits(x: h.centerMm.x, y: h.centerMm.y, width: 0, height: 0)
+              : h.bounds;
+      double radius(DrillingPoint h) => h.round ? h.widthMm / 2 : 0;
 
       final footprint = rail.zoneFootprint(envelope, 0);
       for (final zone in layout.keepoutsMm) {
@@ -353,8 +368,12 @@ class CabinetAnalysis {
         }
       }
       for (final h in fixedHoles) {
-        exclude(h.envelope, size);
-        exclude(h.bounds, envelope);
+        exclude(
+          h.round ? core(h) : h.envelope,
+          size,
+          h.round ? radius(h) + h.gap : 0,
+        );
+        exclude(core(h), envelope, radius(h));
       }
       for (final hole in movingHoles) {
         final area = hole.envelope;
@@ -371,12 +390,24 @@ class CabinetAnalysis {
               rail.length(area),
         );
         for (final (body, reserve) in obstacles) {
-          exclude(body, area);
-          exclude(reserve, hole.bounds);
+          exclude(
+            body,
+            hole.round ? core(hole) : area,
+            hole.round ? radius(hole) + hole.gap : 0,
+          );
+          exclude(reserve, core(hole), radius(hole));
         }
         for (final fixed in fixedHoles) {
-          exclude(fixed.bounds, area);
-          exclude(fixed.envelope, hole.bounds);
+          final gap = math.max(hole.gap, fixed.gap);
+          if (fixed.round || hole.round) {
+            exclude(
+              core(fixed),
+              core(hole),
+              radius(fixed) + radius(hole) + gap,
+            );
+          } else {
+            exclude(expandedMm(fixed.bounds, gap), hole.bounds);
+          }
         }
       }
       for (final other in _bodies) {

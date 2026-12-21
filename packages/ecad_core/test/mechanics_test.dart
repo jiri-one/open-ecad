@@ -394,6 +394,79 @@ void main() {
     expect(at(14, 2), isNot(contains('opening_outside_surface')));
   });
 
+  for (final vertical in [false, true]) {
+    for (final rectangular in [false, true]) {
+      test(
+        'drill chords leave an exact gap on a short rail ($vertical, $rectangular)',
+        () {
+          Vec2 at(double along, double across) =>
+              vertical ? Vec2(across, along) : Vec2(along, across);
+          final item = benchItem.copyWith(
+            centerMm: at(78, 50),
+            rotation: vertical ? 270 : 0,
+            requirements: const MountingRequirements(),
+          );
+          final layout = l.copyWith(
+            rails: [
+              DinRail(
+                id: 'upper',
+                name: 'Test',
+                lengthMm: 40,
+                widthMm: 18,
+                axis: vertical ? RailAxis.vertical : RailAxis.horizontal,
+                startMm: at(60, 50),
+                reserveStartMm: 7,
+                reserveEndMm: 8,
+              ),
+            ],
+            placements: [item],
+            busbars: [],
+            measures: [],
+            openings: [
+              const MountingOpening(
+                id: 'local',
+                ownerId: 'first',
+                centerMm: Vec2(0, 42),
+                widthMm: 4,
+              ),
+              MountingOpening(
+                id: 'fixed',
+                centerMm: at(80, rectangular ? 96.8 : 95.8),
+                widthMm: rectangular && !vertical ? 1 : 4,
+                heightMm:
+                    !rectangular
+                        ? null
+                        : vertical
+                        ? 1
+                        : 4,
+                clearanceMm: rectangular ? 1 : null,
+              ),
+            ],
+          );
+          final sample = p.copyWith(mountingLayouts: [layout]);
+          requireValidProject(sample);
+          final analysis = CabinetAnalysis(ProjectResolver(sample), layout);
+          expect(
+            analysis.suggest(item, near: item.centerMm)!.centerMm,
+            item.centerMm,
+          );
+          final tangent = analysis.suggest(item, near: at(80, 50))!;
+          expect(
+            tangent.centerMm.distanceTo(at(80, 50)),
+            closeTo(rectangular ? 1.57703296 : 1.2489996, 1e-6),
+          );
+          requireValidProject(
+            sample.copyWith(
+              mountingLayouts: [
+                layout.copyWith(placements: [tangent]),
+              ],
+            ),
+          );
+        },
+      );
+    }
+  }
+
   test(
     'a suggested position carries the local drill pattern past a fixed hole',
     () {
