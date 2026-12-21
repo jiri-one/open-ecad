@@ -150,7 +150,7 @@ void main() {
                   for (final field
                       in BomTableSpec(
                         kind: kind,
-                      ).availableFields.keys.toList().reversed)
+                      ).defaultFields(seed).toList().reversed)
                     ReportColumn(field),
                 ],
               ),
@@ -176,6 +176,42 @@ void main() {
       }
     });
   }
+
+  test('selected wire number fields survive assignment and undo', () {
+    final seed = DemoProject.create(language: 'en');
+    final template = ReportTemplate(
+      columns: const [
+        ReportColumn(ReportField.wireNumber),
+        ReportColumn(ReportField.to),
+        ReportColumn(ReportField.wireNumberKind),
+      ],
+      sortBy: ReportField.wireNumber,
+    );
+    final sheet = _report('W', template, kind: BomReportKind.wiring);
+    final project = seed.copyWith(pages: [...seed.pages, sheet]);
+    final engine = ProjectEngine(project);
+    ReportData read() =>
+        buildReport(engine.project, engine.project.sheetById(sheet.id)!);
+    final before = read();
+    expect(before.rows.map((r) => r.cells.first), ['', '']);
+    engine.execute([
+      WireNumbering(project)
+          .preview(prefix: 'K', fixed: [(wireId: 'wire_coil', number: 'TW09')])
+          .command,
+    ], expectedRevision: project.revision);
+    final after = read();
+    expect(after.rows.map((r) => r.cells.first), ['K1', 'TW09']);
+    expect(after.rows.last.cells.last, Msg.reportNumberFixed.render('en'));
+    expect(after.rows.last.sourceKey, before.rows.first.sourceKey);
+    expect(
+      PrintedDocument(
+        engine.project,
+      ).sheet(engine.project.sheetById(sheet.id)!).reportError,
+      isNull,
+    );
+    expect(engine.undo(), isTrue);
+    expect(read().rows.map((r) => r.cells), before.rows.map((r) => r.cells));
+  });
 
   test('decimal quantities sort by value with equal groups kept together', () {
     for (final grouped in [false, true]) {
@@ -369,13 +405,13 @@ void main() {
       expect(total[3], '21 pcs');
       final saved = SheetTemplates.capture(p, sheet, 'Orders').sheet.report!;
       expect(saved.showPrices, isFalse);
-      expect(saved.visibleColumns.map((c) => c.field), [
+      expect(saved.visibleColumns(p).map((c) => c.field), [
         ReportField.name,
         ReportField.order,
       ]);
       expect(saved.template!.error(saved), isNull);
       final priced = saved.copyWith(showPrices: true);
-      expect(priced.visibleColumns.map((c) => c.field), [
+      expect(priced.visibleColumns(p).map((c) => c.field), [
         ReportField.name,
         ReportField.order,
         ReportField.unitPrice,

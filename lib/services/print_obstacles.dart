@@ -11,6 +11,7 @@ Iterable<Rect> printObstacles(
   FrameGeometry? frame, {
   required String language,
   required double minimumStroke,
+  bool screenOnly = false,
 }) sync* {
   if (frame != null) {
     final transform = SheetTransform(sheet);
@@ -33,7 +34,8 @@ Iterable<Rect> printObstacles(
       ).inflate(width / 2);
     }
   }
-  for (final drawing in sheet.visibleGraphics(printing: true)) {
+  for (final drawing in sheet.visibleGraphics(printing: !screenOnly)) {
+    if (screenOnly && sheet.printsGraphic(drawing)) continue;
     final visual = DrawingVisual(
       drawing,
       language: language,

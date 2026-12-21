@@ -13,7 +13,7 @@ import '../editor/spatial_index.dart';
 import 'cabinet_guides.dart';
 import 'export_fonts.dart';
 import 'export_options.dart';
-import 'export_images.dart' show printLuma, PrintBitmap;
+import 'export_images.dart' show printLuma, PrintBitmap, PrintTone;
 import 'frame_layout.dart';
 import 'print_bitmap_native.dart'
     if (dart.library.js_interop) 'print_bitmap_web.dart';
@@ -55,11 +55,19 @@ class DocumentPage {
     return _drawing;
   }
 
+  Iterable<MapEntry<String, SchematicTextLine>> get printableWireNumbers {
+    final missing = drawing._omitted;
+    return schematic.wireNumbers.entries.where(
+      (entry) => !missing.contains((entry.key, 'wireNumber')),
+    );
+  }
+
   SchematicLayout? _schematic;
   SchematicLayout get schematic =>
       _schematic ??= SchematicLayout(
         _resolver,
         sheet,
+        printing: true,
         minimumWidthMm: minimumWidthMm,
       );
   CabinetGuides? _guides;
@@ -94,6 +102,7 @@ class DocumentPage {
       for (final layout in SchematicLayout.prepare(
         _resolver,
         sheet,
+        printing: true,
         minimumWidthMm: minimumWidthMm,
       )) {
         if (layout != null) _schematic ??= layout;
@@ -149,7 +158,8 @@ class DocumentPage {
       yield l10n.objectsOutsideTheUsableFrameAreaCheck(_outside);
     }
     for (final issue in readability) {
-      if (issue.kind == ReadabilityKind.omitted && issue.removed) {
+      if (issue.kind == ReadabilityKind.omitted && issue.removed ||
+          issue.isWireNumber) {
         yield issue.message;
       } else if (issue.kind != ReadabilityKind.outside &&
           issue.kind != ReadabilityKind.omitted) {
@@ -523,7 +533,7 @@ Future<T> _inBatches<T extends Object>(
   for (final result in steps) {
     if (result != null) return result;
     if (slice.elapsedMicroseconds < _batchMicros) continue;
-    await nextReportBatch();
+    await (job?._batch.wait() ?? nextReportBatch());
     if (job?.cancelled ?? false) throw const _TableCancelled();
     slice.reset();
   }
@@ -552,6 +562,7 @@ class _TableJob {
   }
 
   final EcadProject project;
+  final _batch = BatchPause();
   late final Future<_Tables> result = _run();
   Isolate? _worker;
   int _readers = 0;
@@ -561,6 +572,7 @@ class _TableJob {
   void release() {
     if (--_readers > 0 || _finished) return;
     cancelled = true;
+    _batch.cancel();
     _tables[project] = null;
     _worker?.kill(priority: Isolate.immediate);
   }
@@ -654,6 +666,7 @@ Future<ReportLayout> prepareEditedReport(EcadProject draft, Sheet sheet) async {
 }
 
 class EditorDocument {
+  final _batch = BatchPause();
   EcadProject? _project;
   int _generation = 0;
   DocumentPage? _provisional;
@@ -671,6 +684,7 @@ class EditorDocument {
 
   void _detach({bool closing = false}) {
     _generation++;
+    _batch.cancel();
     if (_job case final job?) {
       if (closing) {
         // Flutter may dispose the old view first in the same frame.
@@ -733,7 +747,7 @@ class EditorDocument {
     // Claim a running job before the previous view can release the snapshot.
     final job = _job = _TableJob.acquire(project);
     // Let the provisional frame reach the screen before loading symbols.
-    await Future<void>.delayed(Duration.zero);
+    await _batch.wait();
     if (generation != _generation) return;
     try {
       final tables = await job.result;
@@ -741,7 +755,7 @@ class EditorDocument {
       final clock = Stopwatch()..start();
       for (final _ in _layoutDocument(project, data: tables)) {
         if (clock.elapsedMicroseconds < _batchMicros) continue;
-        await nextReportBatch();
+        await _batch.wait();
         if (generation != _generation) return;
         clock.reset();
       }

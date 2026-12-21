@@ -1751,6 +1751,33 @@ abstract final class Msg {
   static const mountBarKeyMissing = CoreText._('mountBarKeyMissing');
   static const mountMeasureAmbiguous = CoreText._('mountMeasureAmbiguous');
   static const mountTightTitle = CoreText._('mountTightTitle');
+  static const invalidWireLookup = CoreText._('invalidWireLookup');
+  static const ambiguousWireLookup = CoreText._('ambiguousWireLookup');
+  static const wireNumberNotFound = CoreText._('wireNumberNotFound');
+  static const schemaWireSeries = CoreText._('schemaWireSeries');
+  static const schemaWireBook = CoreText._('schemaWireBook');
+  static const schemaWireRange = CoreText._('schemaWireRange');
+  static const schemaWireBinding = CoreText._('schemaWireBinding');
+  static const wireBindingInvalid = CoreText._('wireBindingInvalid');
+  static const wireFormatInvalid = CoreText._('wireFormatInvalid');
+  static const wireRangeInvalid = CoreText._('wireRangeInvalid');
+  static const wireNumberReviewRequired = CoreText._(
+    'wireNumberReviewRequired',
+  );
+  static const wireNumberColumnMissing = CoreText._('wireNumberColumnMissing');
+  static const reportWireNumber = CoreText._('reportWireNumber');
+  static const reportWireNumberKind = CoreText._('reportWireNumberKind');
+  static const reportNumberFixed = CoreText._('reportNumberFixed');
+  static const reportNumberAssigned = CoreText._('reportNumberAssigned');
+  static CoreText wireRouteConflict(
+    String number,
+    String first,
+    String second,
+  ) => CoreText._('wireRouteConflict', {
+    'number': number,
+    'first': first,
+    'second': second,
+  });
 }
 
 const _messages = {
@@ -2780,11 +2807,11 @@ const _messages = {
         "Volné funkce lze doplnit jen k instalovaným fyzickým komponentám mimo svorkovnici.",
     'articleAssignmentChanged': "Přiřazení se změnilo. Otevřete náhled znovu.",
     'invalidWireSeries':
-        "Použijte 1 až 12 číslic a předponu do 32 znaků bez mezer, čárek a řídicích znaků.",
+        "Zvolte 1 až 12 číslic. Předpona může mít nejvýše 32 znaků z latinky, číslic 0–9, mezer a oddělovačů . + - _ / = : ( ) [ ] # @ %.",
     'wireNumberLimit':
         "Zadejte nejvýše 1 000 pevných a 1 000 rezervovaných čísel.",
     'invalidWireNumber':
-        "Zadejte číslo vodiče o délce 1 až 64 znaků bez mezer, čárek a řídicích znaků.",
+        "Použijte 1 až 64 znaků z latinky, číslic 0–9, mezer a oddělovačů . + - _ / = : ( ) [ ] # @ %.",
     'wireNumberInUse': "Číslo vodiče {number} je obsazené.",
     'duplicateWireNumberTarget':
         "Každému fyzickému spoji přiřaďte pouze jedno pevné číslo.",
@@ -3047,6 +3074,30 @@ const _messages = {
         "Hodnotu nelze jednoznačně přiřadit ke kótovací čáře. Ověřte ji v přehledu kót.",
     'mountTightTitle':
         "Vrtací výkres nemá volné místo pro referenční roh. Ověřte překrytí titulkem.",
+    'invalidWireLookup':
+        "Řadu lze zadat jen s číslem vodiče. S číslem vodiče nelze zadat svorkovnici.",
+    'ambiguousWireLookup':
+        "Zadaný text má více významů. Upřesněte vývod, číslo vodiče, řadu nebo list.",
+    'wireNumberNotFound': "Pro zadané číslo a rozsah se nenašel žádný vodič.",
+    'schemaWireSeries': "číselná řada vodičů",
+    'schemaWireBook': "uložená čísla vodičů",
+    'schemaWireRange': "rozsah čítače",
+    'schemaWireBinding': "číslo fyzického vodiče",
+    'wireBindingInvalid':
+        "Číslo vodiče neodpovídá jeho trase. Zkontrolujte vývody a umístění čísla.",
+    'wireFormatInvalid':
+        "Zvolte jeden čítač, pro řadu po listech také list a pro strukturu či druh potenciálu také skupinu. Položky se nesmí opakovat. Oddělovač má nejvýše 8 platných znaků.",
+    'wireRangeInvalid':
+        "Rozsah čítače musí být od 1 do 999 999 999 999. Rozsahy se nesmí překrývat.",
+    'wireNumberReviewRequired': "Před úpravou potvrďte změny čísel vodičů.",
+    'wireNumberColumnMissing':
+        "Pro číslování podle sloupce musí mít každý vodič adresu v rámečku.",
+    'reportWireNumber': "Číslo vodiče",
+    'reportWireNumberKind': "Druh čísla",
+    'reportNumberFixed': "Pevné",
+    'reportNumberAssigned': "Z řady",
+    'wireRouteConflict':
+        "Číslo {number} by se opakovalo na trasách {first} a {second}.",
   },
   'en': {
     'reportTemplate': "Report template",
@@ -4074,11 +4125,11 @@ const _messages = {
     'articleAssignmentChanged':
         "The assignment has changed. Open the preview again.",
     'invalidWireSeries':
-        "Use 1–12 digits and a prefix of up to 32 characters without spaces, commas or control characters.",
+        "Choose 1–12 digits. The prefix may contain up to 32 Latin letters, digits 0–9, spaces or separators . + - _ / = : ( ) [ ] # @ %.",
     'wireNumberLimit':
         "Use at most 1,000 fixed numbers and 1,000 reserved numbers.",
     'invalidWireNumber':
-        "Enter a wire number of 1–64 characters without spaces, commas or control characters.",
+        "Use 1–64 Latin letters, digits 0–9, spaces or separators . + - _ / = : ( ) [ ] # @ %.",
     'wireNumberInUse': "Wire number {number} is already in use.",
     'duplicateWireNumberTarget':
         "Set only one fixed number per physical connection.",
@@ -4351,6 +4402,31 @@ const _messages = {
         "The value cannot be matched to a single dimension line. Check the list of dimensions.",
     'mountTightTitle':
         "No space was available for the drilling datum. Check for overlap with the title.",
+    'invalidWireLookup':
+        "A series requires a wire number. A wire number cannot be combined with a terminal strip.",
+    'ambiguousWireLookup':
+        "This text has multiple matches. Specify the endpoint, wire number, series or sheet.",
+    'wireNumberNotFound': "No wire matches this number and scope.",
+    'schemaWireSeries': "wire numbering series",
+    'schemaWireBook': "stored wire numbers",
+    'schemaWireRange': "counter range",
+    'schemaWireBinding': "physical wire number",
+    'wireBindingInvalid':
+        "The wire number does not match its path. Check the endpoints and label position.",
+    'wireFormatInvalid':
+        "Use one counter, a sheet for sheet series and a group for structure or potential series. Use each field once. The separator accepts up to 8 valid characters.",
+    'wireRangeInvalid':
+        "Counter ranges must be between 1 and 999,999,999,999 and must not overlap.",
+    'wireNumberReviewRequired':
+        "Review changes to the wire numbers before editing.",
+    'wireNumberColumnMissing':
+        "Column numbering requires a frame address for each wire.",
+    'reportWireNumber': "Wire number",
+    'reportWireNumberKind': "Number type",
+    'reportNumberFixed': "Fixed",
+    'reportNumberAssigned': "Assigned",
+    'wireRouteConflict':
+        "Wire number {number} would be used on both {first} and {second}.",
   },
 };
 const _symbols = {

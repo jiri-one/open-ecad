@@ -154,6 +154,8 @@ Iterable<ReportData?> _projectRows(
   final columns = raw.layout;
   final fields = raw.spec.availableFields.keys.toList();
   final indices = [for (final c in columns) fields.indexOf(c.field)];
+  // The wiring table omits its last two cells until numbers are assigned.
+  String cell(ReportRow row, int i) => row.cells.elementAtOrNull(i) ?? '';
   int? index(ReportField? field) =>
       field == null ? null : fields.indexOf(field);
   final filter = index(template.filterBy);
@@ -172,7 +174,7 @@ Iterable<ReportData?> _projectRows(
     // The source purchase footer describes all rows, even after filtering.
     if (row.kind != ReportRowKind.item) continue;
     if (filter != null) {
-      final value = row.cells[filter].toLowerCase();
+      final value = cell(row, filter).toLowerCase();
       if (!patterns.any((m) => _wildcard(m, value))) continue;
     }
     selected.add(i);
@@ -185,7 +187,7 @@ Iterable<ReportData?> _projectRows(
       final r = raw.rows[i];
       final amount =
           r._amounts.where((a) => a.field == template.groupBy).firstOrNull;
-      groups[i] = amount?.display(language) ?? r.cells[group];
+      groups[i] = amount?.display(language) ?? cell(r, group);
     }
   }
   int compare(int a, int b, int column, String x, String y) {
@@ -229,8 +231,8 @@ Iterable<ReportData?> _projectRows(
           a,
           b,
           sort,
-          raw.rows[a].cells[sort],
-          raw.rows[b].cells[sort],
+          cell(raw.rows[a], sort),
+          cell(raw.rows[b], sort),
         );
         if (order != 0) return template.descending ? -order : order;
       }
@@ -263,7 +265,7 @@ Iterable<ReportData?> _projectRows(
               .where((c) => c.field == template.groupBy)
               .firstOrNull
               ?.title(language) ??
-          raw.columns[group];
+          fields[group].labelText.render(language);
       rows.add(
         ReportRow._(
           kind: ReportRowKind.group,
@@ -289,7 +291,7 @@ Iterable<ReportData?> _projectRows(
           : ReportRow._(
             sourceKey: row.sourceKey,
             componentIds: row.componentIds,
-            cells: [for (final c in indices) row.cells[c]],
+            cells: [for (final c in indices) cell(row, c)],
           ),
     );
   }

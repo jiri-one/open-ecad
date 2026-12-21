@@ -210,7 +210,7 @@ class _Shape {
     this.touches,
     this.includes, {
     this.opacity = 1,
-    this.darkFill = false,
+    this.tone = PrintTone.white,
     this.bitmap,
     Rect? clip,
     this.contains,
@@ -238,7 +238,7 @@ class _Shape {
 
   final bool Function(_Quad) touches;
   final bool Function(Offset) includes;
-  final bool darkFill;
+  final PrintTone tone;
   final double opacity;
   final (String, _Quad)? bitmap;
   final bool Function(_Quad)? contains;
@@ -454,7 +454,7 @@ extension _PrintMarks on _PrintComposer {
           bounds,
           (q) => q.ring(center, 0, 2 * radius),
           (p) => (p - center).distance <= radius,
-          darkFill: darkFill,
+          tone: darkFill ? PrintTone.dark : PrintTone.white,
           clip: clip,
         ),
       if (width > 0)

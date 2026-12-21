@@ -111,6 +111,29 @@ Iterable<(EcadProject, List<EcadCommand>)> _scenarios(EcadProject base) sync* {
   ]) {
     yield (base, batch);
   }
+  final numbers = ProjectEngine(base)..execute([one<RenumberWires>()]);
+  for (final command in [
+    one<SetWireNumberVisibility>(),
+    one<MoveWireNumber>(),
+    one<ClearWireNumbers>(),
+  ]) {
+    yield (numbers.project, [command]);
+  }
+  final cutNumbers =
+      WireNumberTransfer.capture(numbers.project, {
+        wire.from.ownerId,
+        wire.to.ownerId,
+      }, 'move')!;
+  numbers.execute([DeleteWire(id, wire.id)], cutNumbers: cutNumbers);
+  yield (numbers.project, [one<EndWireMove>()]);
+  yield (
+    base,
+    [
+      one<NumberPastedWires>(),
+      DeleteWire(id, wire.id),
+      Connect(id, from: wire.from, to: wire.to),
+    ],
+  );
   final plain = placedCommandBlocks();
   yield (
     plain,

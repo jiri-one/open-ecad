@@ -426,7 +426,8 @@ class _Labels {
 
   String describe(AffectedObject item) {
     if (item.type == 'report') {
-      return sheet.report!.visibleColumns
+      return sheet.report!
+          .visibleColumns(project)
           .map((c) => c.title(project.documentLanguage))
           .join(' · ');
     }

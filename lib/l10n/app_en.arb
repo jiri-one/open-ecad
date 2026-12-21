@@ -3529,7 +3529,7 @@
     }
   },
   "wireNumberPreview": "Preview wire numbers",
-  "wireNumberHint": "One number per physical wire. Only an explicit pair of markers without branches joins sheets. Closing this preview discards the numbers.",
+  "wireNumberHint": "One number per physical wire. Only an explicit pair of markers without branches joins sheets. Numbers are saved when you apply the preview.",
   "wireNumberPrefix": "Prefix",
   "wireNumberDigits": "Minimum digits",
   "wireNumberReserved": "Reserved numbers, separated by commas",
@@ -3599,7 +3599,7 @@
       }
     }
   },
-"protectedDesignationNotice": "The designation {name} is protected against renumbering.",
+  "protectedDesignationNotice": "The designation {name} is protected against renumbering.",
   "@protectedDesignationNotice": {
     "placeholders": {
       "name": {
@@ -4280,5 +4280,50 @@
         "type": "String"
       }
     }
-  }
+  },
+  "wireVisibilityLocked": "Locked sheets with wire numbers prevent this change.",
+  "wireNumberOutside": "On sheet {sheet}, number {number} on wire {wire} extends beyond the paper edge and is omitted from print.",
+  "wireNumberSearch": "Wire number",
+  "wireNumberSettings": "Numbering settings",
+  "wireScope": "Numbering scope",
+  "wireScopeProject": "Entire project",
+  "wireScopeStructure": "Per structure",
+  "wireScopeSheet": "Per sheet",
+  "wireScopePotential": "Per potential type",
+  "wireNumberFields": "Field order",
+  "wireCounterField": "Counter",
+  "wireSheetField": "Sheet",
+  "wireColumnField": "Column",
+  "wireSeparator": "Separator",
+  "wireCounterRanges": "Reserved counter ranges (e.g. 1–9, 20–29)",
+  "wireApplyNumbers": "Apply numbers",
+  "wireClearNumbers": "Clear numbers",
+  "wireClearWarning": "Remove all wire numbers, including fixed numbers, the series and reservations?",
+  "wireShowNumbers": "Show wire numbers in this project",
+  "wireNumberChanges": "Wire number changes",
+  "wireNumberDeleted": "Deleted wire",
+  "wireEndMove": "Release numbers of cut wires",
+  "wireNumberReserveLater": "Reserve when the last wire releases this number",
+  "wireNumberNoSpace": "On sheet {sheet}, number {number} on wire {wire} overlaps the drawing and is omitted from print.",
+  "@wireNumberOutside": {
+    "placeholders": {
+      "sheet": {"type": "String"},
+      "wire": {"type": "String"},
+      "number": {"type": "String"}
+    }
+  },
+  "@wireNumberNoSpace": {
+    "placeholders": {
+      "sheet": {"type": "String"},
+      "wire": {"type": "String"},
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "wireNumberReserve": "Reserve number",
+  "wireNumberRelease": "Release number",
+  "wireNumberReconnect": "Keep this number after changing the endpoint?",
+  "wireNumberSplit": "Which part should keep the number?",
+  "wireNumberMerge": "Which number should the joined wire keep?"
 }

@@ -37,6 +37,10 @@ class _ColumnDraft {
 
 class _ReportTemplateEditorState extends State<ReportTemplateEditor> {
   late final defaults = widget.spec.availableFields;
+  late final originalColumns = [
+    for (final field in widget.spec.defaultFields(widget.project))
+      ReportColumn(field),
+  ];
   late final sources = [
     for (final item in widget.project.sheetTemplates)
       if (item.sheet.report?.kind == widget.spec.kind)
@@ -58,8 +62,7 @@ class _ReportTemplateEditorState extends State<ReportTemplateEditor> {
   }
 
   void _load(ReportTemplate? template) {
-    final visible =
-        template?.columns ?? [for (final f in defaults.keys) ReportColumn(f)];
+    final visible = template?.columns ?? originalColumns;
     columns = [
       for (final c in visible) _ColumnDraft(c, defaults[c.field]!, true),
       for (final field in defaults.keys)
@@ -93,9 +96,7 @@ class _ReportTemplateEditorState extends State<ReportTemplateEditor> {
         ),
       );
     }
-    final original = [
-      for (final field in defaults.keys) ReportColumn(field).toJson(),
-    ];
+    final original = [for (final column in originalColumns) column.toJson()];
     final unchanged = sameJson(
       original,
       selected.map((c) => c.toJson()).toList(),

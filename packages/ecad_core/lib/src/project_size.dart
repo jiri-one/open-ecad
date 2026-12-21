@@ -80,6 +80,12 @@ class _FileSize {
       _bytes[component] ??= _size(component.toJson());
       yield null;
     }
+    if (project.wireNumbers case final book?) {
+      for (final b in book.bindings) {
+        _bytes[b] ??= _size(b.toJson());
+        yield null;
+      }
+    }
     for (final sheet in project.pages) {
       if (_bytes[sheet] != null) continue;
       yield* _prepareSheet(sheet);

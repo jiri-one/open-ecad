@@ -755,7 +755,9 @@ class ReportData implements ReportTable {
   final List<String> columns;
   final List<ReportRow> rows;
   List<Diagnostic> get diagnostics => _source.diagnostics;
-  late final List<ReportColumn> layout = List.unmodifiable(spec.visibleColumns);
+  late final List<ReportColumn> layout = List.unmodifiable(
+    spec.visibleColumns(_source._project),
+  );
   late final int deviceColumn = layout.indexWhere(
     (c) => c.field == ReportField.device,
   );

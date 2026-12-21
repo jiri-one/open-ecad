@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/app/theme.dart';
+import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
@@ -612,6 +614,38 @@ void main() {
     expect(await prepareCsvData(p, p.pages.last), same(result));
   });
 
+  testWidgets('replacing and disposing cold drawings leave no pending timers', (
+    tester,
+  ) async {
+    final viewport = SchematicViewportController();
+    addTearDown(viewport.dispose);
+    for (final project in [_book(6), _book(7)]) {
+      expect(ProjectResolver(project).addressesReady, isFalse);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SchematicCanvas(
+            project: project,
+            sheet: project.pages.first,
+            selectedIds: const {},
+            mode: CanvasMode.select,
+            showGrid: true,
+            palette: EcadColors.forAppearance(EcadAppearance.ink).canvasPalette,
+            controller: viewport,
+            onSelectionChanged: (_) {},
+            onMoveDevices: (_) {},
+            onPlaceDevice: (_, _) {},
+            onConnect: (_, _, _) {},
+            onDeleteWire: (_) {},
+          ),
+        ),
+      );
+      expect(viewport.canInteract, isFalse);
+    }
+    // Keep virtual time frozen so teardown catches any uncancelled batch.
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(viewport.currentView, isNull);
+  });
+
   testWidgets('a jump to a cold drawing waits for its first layout', (
     tester,
   ) async {
@@ -679,6 +713,38 @@ void main() {
   }, skip: kIsWeb);
 
   for (final language in ['cs', 'en']) {
+    test(
+      'numbered wiring and label sheets print and export saved values in $language',
+      () async {
+        final original = _project(language);
+        final engine = ProjectEngine(original)..execute([
+          WireNumbering(original)
+              .preview(
+                prefix: 'K',
+                fixed: [(wireId: 'wire_coil', number: 'TW09')],
+              )
+              .command,
+        ]);
+        final p = engine.project;
+        final exporter = ProjectExportService();
+        layoutDocument(p).requireExportable();
+        for (final kind in [BomReportKind.wiring, BomReportKind.labels]) {
+          final page = p.pages.singleWhere((s) => s.report?.kind == kind);
+          final svg = exporter.svg(p, sheetId: page.id);
+          final csv = exporter.csv(p, sheetId: page.id);
+          expect(svg, contains('>TW09</text>'));
+          expect(csv, contains('"TW09"'));
+          if (kind == BomReportKind.wiring) {
+            expect(csv, contains(Msg.reportNumberFixed.render(language)));
+            expect(csv, contains(Msg.reportNumberAssigned.render(language)));
+          }
+          if (!kIsWeb) {
+            expect(await exporter.pdf(p, sheetId: page.id), isNotEmpty);
+          }
+        }
+      },
+    );
+
     test(
       'wiring sheets share layout, PDF, SVG and CSV data in $language',
       () async {

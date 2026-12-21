@@ -3,7 +3,9 @@
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:ecad_core/print_layout.dart' as layout show SchematicTextLine;
+import 'package:ecad_core/print_layout.dart'
+    as layout
+    show SchematicTextLine, placeWireNumber;
 import 'package:ecad_core/print_layout.dart' show printedPinLines;
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/painting.dart';
@@ -34,10 +36,27 @@ class PortAnnotation {
   final bool manual;
 }
 
-enum LabelPart { caption, pin, number, name, reference, contactImage }
+enum LabelPart {
+  caption,
+  pin,
+  number,
+  name,
+  reference,
+  contactImage,
+  wireNumber,
+}
 
 class SchematicLabel {
-  const SchematicLabel(this.owner, this.part, this.bounds, {this.portId});
+  const SchematicLabel(
+    this.owner,
+    this.part,
+    this.bounds, {
+    this.portId,
+    this.wireOrigin,
+    this.manual = false,
+  });
+  final Vec2? wireOrigin;
+  final bool manual;
   final String owner;
   final LabelPart part;
   final Rect bounds;
@@ -46,6 +65,7 @@ class SchematicLabel {
   bool hasAnchor(Sheet sheet) {
     final device = sheet.deviceById(owner);
     return switch (part) {
+      LabelPart.wireNumber => manual,
       LabelPart.caption => device!.labels.caption != null,
       LabelPart.number => device!.labels.number != null,
       LabelPart.contactImage => device!.labels.imageAnchor != null,
@@ -59,6 +79,12 @@ class SchematicLabel {
   EcadCommand move(Sheet sheet, Offset? center) {
     Vec2? local(SymbolTransform transform) =>
         center == null ? null : transform.toLocal(Vec2(center.dx, center.dy));
+    if (part == LabelPart.wireNumber) {
+      return MoveWireNumber(
+        owner,
+        center == null ? null : Vec2(center.dx, center.dy) - wireOrigin!,
+      );
+    }
     if (part == LabelPart.name || part == LabelPart.reference) {
       final m = sheet.continuations.firstWhere((m) => m.id == owner);
       final anchor = local(m.labelTransform);
@@ -170,7 +196,7 @@ List<SchematicTextLine> _lines(List<layout.SchematicTextLine> lines) => [
 ];
 
 class SchematicLayout {
-  static final _cache = Expando<Map<String, SchematicLayout>>();
+  static final _cache = Expando<Map<(String, bool), SchematicLayout>>();
 
   static void reuseForProperties(
     EcadProject before,
@@ -183,9 +209,12 @@ class SchematicLayout {
     final next = _cache[after] ??= {};
     for (final (i, page) in before.pages.indexed) {
       if (!identical(page, after.pages[i])) continue;
-      final prior = old[page.id];
-      if (prior != null && changes.onUnchangedSheet(page).isEmpty) {
-        next[page.id] = prior;
+      for (final screen in [false, true]) {
+        final key = (page.id, screen);
+        final prior = old[key];
+        if (prior != null && changes.onUnchangedSheet(page).isEmpty) {
+          next[key] = prior;
+        }
       }
     }
   }
@@ -194,21 +223,33 @@ class SchematicLayout {
     ProjectResolver resolver,
     Sheet sheet, {
     double minimumWidthMm = 0,
+    bool printing = false,
   }) {
-    return prepare(resolver, sheet, minimumWidthMm: minimumWidthMm).last!;
+    return prepare(
+      resolver,
+      sheet,
+      minimumWidthMm: minimumWidthMm,
+      printing: printing,
+    ).last!;
   }
 
   static Iterable<SchematicLayout?> prepare(
     ProjectResolver resolver,
     Sheet sheet, {
     double minimumWidthMm = 0,
+    bool printing = false,
   }) sync* {
     yield* resolver.prepareSheetIndex().map((_) => null);
+    final screen =
+        !printing &&
+        resolver.project.wireNumbers?.visible == true &&
+        sheet.drawingLayers.any((layer) => layer.visible && !layer.printable);
+    final key = (sheet.id, screen);
     final layouts =
         minimumWidthMm == 0 && identical(resolver.sheets[sheet.id], sheet)
             ? (_cache[resolver.project] ??= {})
             : null;
-    final cached = layouts?[sheet.id];
+    final cached = layouts?[key];
     if (cached != null && cached._fonts == ExportFonts.loaded) {
       yield cached;
       return;
@@ -218,15 +259,21 @@ class SchematicLayout {
       resolver,
       sheet,
       minimumWidthMm: minimumWidthMm,
+      screen: screen,
     )) {
       yield null;
       // The editor may have finished the same sheet between two slices.
-      if (layouts?[sheet.id] != cached || result._fonts != ExportFonts.loaded) {
-        yield* prepare(resolver, sheet, minimumWidthMm: minimumWidthMm);
+      if (layouts?[key] != cached || result._fonts != ExportFonts.loaded) {
+        yield* prepare(
+          resolver,
+          sheet,
+          minimumWidthMm: minimumWidthMm,
+          printing: printing,
+        );
         return;
       }
     }
-    layouts?[sheet.id] = result;
+    layouts?[key] = result;
     yield result;
   }
 
@@ -247,6 +294,8 @@ class SchematicLayout {
     return lines.take(_printCounts[id] ?? lines.length);
   }
 
+  final wireNumbers = <String, SchematicTextLine>{};
+  final unplacedWireNumbers = <String>{};
   final references = <String, List<DeviceCrossReference>>{};
   final contactImages = <String, ContactImageLayout>{};
   final markerLabels = <String, ContinuationCrossReference>{};
@@ -326,6 +375,7 @@ class SchematicLayout {
   Iterable<void> _build(
     ProjectResolver resolver,
     Sheet sheet, {
+    bool screen = false,
     bool symbolsOnly = false,
     double minimumWidthMm = 0,
     ContinuationPreview? preview,
@@ -427,7 +477,8 @@ class SchematicLayout {
         }
       }
     }
-    if (devices.isEmpty && markers.isEmpty) return;
+    final numbers = !symbolsOnly && printed.wireNumbers.isNotEmpty;
+    if (devices.isEmpty && markers.isEmpty && !numbers) return;
     final page = preview?.sheet ?? sheet;
     final frame =
         preview != null || identical(resolver.sheets[sheet.id], sheet)
@@ -840,6 +891,46 @@ class SchematicLayout {
     for (final entry in contactImages.entries) {
       yield null;
       references[entry.key]!.addAll(entry.value.references);
+    }
+    if (numbers) {
+      if (screen) {
+        for (final area in printObstacles(
+          sheet,
+          null,
+          language: language,
+          minimumStroke: minimumStroke,
+          screenOnly: true,
+        )) {
+          yield null;
+          if (area.overlaps(paper)) occupied.reserve(area);
+        }
+      }
+      for (final item in printed.wireNumbers) {
+        yield null;
+        final placed = layout.placeWireNumber(
+          item,
+          printed.measurementKey,
+          paper.toLayoutRect(),
+          (area) => occupied.query(area.toRect()).map((r) => r.toLayoutRect()),
+        );
+        final line = _lines([placed.line]).single;
+        if (placed.unplaced) {
+          unplacedWireNumbers.add(item.id);
+        } else {
+          occupied.reserve(line.bounds);
+        }
+        wireNumbers[item.id] = line;
+        labels.insert(
+          SchematicLabel(
+            item.id,
+            LabelPart.wireNumber,
+            line.bounds,
+            wireOrigin: item.anchor.point,
+            manual: item.offset != null,
+          ),
+          line.bounds,
+        );
+      }
     }
     for (final id in [...devices.keys, ...markers.keys]) {
       yield null;

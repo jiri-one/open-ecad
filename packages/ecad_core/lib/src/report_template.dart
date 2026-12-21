@@ -38,6 +38,8 @@ enum ReportField {
   colour(Msg.reportColour),
   wireClass(Msg.reportWireClass),
   origin(Msg.reportOrigin),
+  wireNumber(Msg.reportWireNumber),
+  wireNumberKind(Msg.reportWireNumberKind),
   position(Msg.reportPosition),
   tier(Msg.reportTier),
   contacts(Msg.reportContacts),
@@ -234,9 +236,17 @@ final class ReportTemplate {
 }
 
 extension ReportColumns on BomTableSpec {
-  List<ReportColumn> get visibleColumns =>
+  Iterable<ReportField> defaultFields(EcadProject project) =>
+      availableFields.keys.where(
+        (field) =>
+            project.wireNumbers != null ||
+            field != ReportField.wireNumber &&
+                field != ReportField.wireNumberKind,
+      );
+
+  List<ReportColumn> visibleColumns(EcadProject project) =>
       template?.columns ??
-      [for (final field in availableFields.keys) ReportColumn(field)];
+      [for (final field in defaultFields(project)) ReportColumn(field)];
 
   Map<ReportField, int> get availableFields => switch (kind) {
     BomReportKind.articles => const {
@@ -294,6 +304,8 @@ extension ReportColumns on BomTableSpec {
       ReportField.colour: 10,
       ReportField.wireClass: 15,
       ReportField.origin: 11,
+      ReportField.wireNumber: 12,
+      ReportField.wireNumberKind: 12,
     },
     BomReportKind.terminals => const {
       ReportField.designation: 17,

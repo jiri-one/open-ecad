@@ -258,7 +258,8 @@ For a structurally valid project, use these additional tools.
 | Where does a potential come from? | In `list_net_wires` and `list_physical_connections`, check `potential.source` for the originating marker and `distance` for the pole count. On conflict, `conflict` identifies the second source and the resolved name is absent. |
 | Where does a wire end? | Use `list_physical_connections` with a `wireId` to follow the whole path on a sheet. Each row represents one wire. Group by `firstWireId` and follow `stepIndex` from zero. At a branch, `list_connection_targets` gives the first device pin or continuation marker on each side of the selected wire. |
 | Where did a wire property come from? | In `get_sheet`, `list_net_wires` or `list_physical_connections`, inspect `propertySources` for the source sheet, wire and value of each field. An unresolved conflict gives two sources and omits the effective value. `get_sheet` also returns the local settings. |
-| Which wire numbers would this series assign? | `preview_wire_numbering` returns one row per physical connection. Pass optional `start`, `step`, `prefix`, `digits`, `fixed` and `reserved`. The `sheetId` filter and pagination apply after numbering. |
+| Which wire carries a printed number? | Pass `wireNumber` to `get_net`. Narrow by `sheetId` or `series` (project ID, sheet ID, structure prefix or potential group). Check `wireMatch.wireId` and `wireMatch.wireIds`. A general `designation` matching both a port and a wire returns `ambiguous_port` with `candidates` and `wireCandidates`. |
+| Which wire numbers would this series assign? | `preview_wire_numbering` returns one row per physical connection. Pass optional `start`, `step`, `prefix`, `digits`, `fixed`, `reserved`, `ranges`, `scope`, `fields` and `separator`. The `sheetId` filter and pagination apply after numbering. |
 | How do I read a custom property? | Pass `componentId` to `list_properties`. For an occurrence, add `sheetId` and `deviceId`. Only shared definitions are returned. Each assigned value includes its source. |
 | What would renumbering change? | `preview_device_numbering` lists old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. Use `convertProfile: true` for class exceptions and `aboveMaximum` to override the project’s numbering preference. Include a reference-only main explicitly by ID. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. In `preview_actions`, pass `baseRevision`, `sheetId`, `selectedDeviceIds` and one `replace_selected_symbol` action with the returned `key`. For CLI `replaceSymbols`, pass `sheetId`, `ids`, `kind` and a unique `wirePrefix`. A custom drawing also needs `snapshot` from the matching `customSymbols` entry and `ports` for any renamed wired pins. Supply the project revision with `expectedRevision` or `--expected-revision`. |
@@ -305,7 +306,9 @@ On success, `valid` is true. `revision` identifies the original snapshot,
 `newRevision` the simulated result. `createdIds` are provisional. `affected`
 lists created, updated and deleted objects. `introduced` and `resolved` use the
 same format as `list_findings`, and `persisting` counts remaining findings
-from the original snapshot. A rejection returns `valid: false`, a `code`
+from the original snapshot. If `requiresConfirmation` is true, `wireNumberReview`
+lists the original bindings, proposed paths and choices for the editor.
+The simulation leaves the project unchanged. A rejection returns `valid: false`, a `code`
 such as `stale_revision` and a localised `message`. The UTF-8 encoded
 `structuredContent` must fit in 256 KiB. The full JSON-RPC response,
 including its text copy, is limited to 1 MiB. Reduce the batch or selection
@@ -480,24 +483,61 @@ continuation arrows. Branches and terminals stop them. Cutting a manual wire
 preserves local settings on the retained parts. Moving or reconnecting a
 segment recalculates inherited values.
 
-### Previewing wire numbers
+### Numbering wires
 
 Select a wire and choose **Preview wire numbers** in **Properties**. The
 selected connection appears first. The series uses the natural order of
 full sheet designations, then frame column and position. Moving a sheet
-in the list keeps its place in the series. Each physical wire gets one number, including
-automatic connections and wires on locked sheets. A bend keeps the number.
-A branch or pin ends the wire. The number continues onto another analysed
-sheet only when the two markers form an explicit pair and exactly one wire
-ends at each marker.
+in the list keeps its place in the series. A bend keeps the number. A branch
+or pin ends the wire, so the two sides of a feed-through terminal get separate numbers.
+One number spans sheets only for an explicit pair of markers with one
+wire at each end. Locked sheets keep their numbers, positions and reservations.
+Excluding a sheet from analysis preserves the numbers already assigned to it.
 
 Set a prefix, first number, increment and minimum digit count. Enter fixed
 numbers beside individual connections and separate reserved numbers with
-commas. The preview sets all these labels aside before assigning numbers.
-It compares the complete text, so `1` and `01` are distinct. For example,
-with prefix `W`, three digits and a first number and increment of 10,
-fixing `W010` on a later connection and reserving `W020` makes `W030` the
-first automatic number.
+commas. With prefix `W`, three digits, start 10 and increment 10, fixing
+`W010` on a later connection and reserving `W020` makes `W030` the first
+automatic number. The check ignores case and leading zeroes in numeric
+parts. Use Latin letters, digits 0–9, spaces and the separators
+`. + - _ / = : ( ) [ ] # @ %`. Spaces are trimmed and collapsed. Numbers
+are stored and printed in NFC. Letters with identical printed outlines
+share a lookup key. Only identical fixed labels on the same net can
+share a number in the project.
+
+Open **Numbering settings** to restart the counter per structure, sheet
+or potential type. Sheet series include the sheet number. Other separate
+series include the structure prefix (`S0` for no structure) or potential
+type (`P` supply, `PE` protective, `U` unknown, `X` conflict).
+Choose the field order and separator and reserve counter ranges such as
+`1–9, 20–29`. Column formats require a frame address.
+
+Use **Find properties** to look up a number from the drawing or wiring
+list. Choose **Wire number** to restrict matches to wires, optionally on
+one sheet. Select a result to open that sheet and select the wire.
+
+**Apply numbers** stores the series and assignments in one undo step.
+Closing without applying leaves them unchanged. New paths and copies get
+free numbers. Each cut keeps its numbers for one paste into the same project,
+even after saving and reopening it. When making several cuts, keep each
+clipboard entry so you can paste them in any order. **Release numbers of
+cut wires** in Settings ends all pending moves.
+Check the proposed assignment after a pin or continuation partner changes,
+an ambiguous split or a join. Choose which number to keep. Discarded
+numbers stay reserved unless you release them. If another wire still
+uses a number, the reservation
+takes effect when the last wire releases it.
+
+Drag a number to move it. Right-click it to restore automatic placement.
+Each part of a paired path has its own position. Use **Show wire numbers
+in this project** in Settings to control the drawing and printout. Unlock
+sheets with numbered wires before changing visibility. Manual positions
+follow the midpoint of the longest wire segment. Only printable layers
+affect automatic placement in SVG and PDF. If any character overlaps the
+drawing or extends beyond the paper edge, the export omits the entire
+number. Open the warning in the export dialog to see the sheet, wire and
+reason. Wiring reports keep the numbers and distinguish fixed and assigned
+values.
 
 The same example in the built-in assistant uses the MCP tool and its
 arguments. Replace `wire_contact` with any wire ID on the connection in
@@ -507,8 +547,8 @@ the current snapshot.
 Read preview_wire_numbering {"prefix":"W","digits":3,"start":10,"step":10,"fixed":[{"wireId":"wire_contact","number":"W010"}],"reserved":["W020"]}
 ```
 
-Closing the dialog discards the numbers. After a cut, join or change of pin,
-open a fresh preview.
+The read-only query uses saved settings for omitted fields. Compare the
+proposed `number` with `storedNumber` on the same `conductorId`.
 
 ## Report templates
 
@@ -1503,7 +1543,7 @@ Open ECAD is an early prototype. The workspace is tested in windows sized
 1024 × 768 and larger. There is no mobile interface yet.
 
 Project symbols use built-in function types. There is no freehand symbol
-editor, extensive manufacturer catalogue, saved wire numbers,
+editor, extensive manufacturer catalogue,
 cable schedule, DXF support or semantic import from other ECAD applications.
 
 The open `.oecad` format uses versioned JSON. The editor writes version 6 and

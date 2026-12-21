@@ -8,6 +8,7 @@ import 'package:open_ecad/widgets/inventory.dart';
 import 'package:open_ecad/widgets/terminal_editor.dart';
 
 import '../packages/ecad_core/test/address_scene.dart';
+import '../packages/ecad_core/test/numbered_scene.dart';
 
 Future<EditorController> _open(
   WidgetTester tester, {
@@ -109,6 +110,26 @@ void main() {
   });
 
   for (final language in ['cs', 'en']) {
+    testWidgets(
+      'a typed wire number distinguishes a marker and both wire parts in $language',
+      (tester) async {
+        final app = await _open(
+          tester,
+          language: language,
+          initial: numberedCollision(),
+        );
+        await _tap(tester, l10n.findProperties);
+        await _input(tester, 'query', '1');
+        final titles = find.textContaining(l10n.wireNumberSearch);
+        expect(titles, findsNWidgets(2));
+        expect(find.text('1'), findsAtLeastNWidgets(3));
+        await tester.tap(find.textContaining(' · w1'));
+        await tester.pumpAndSettle();
+        expect(app.activeSheetId, 'sheet1');
+        expect(app.selectedIds, {'w1'});
+      },
+    );
+
     testWidgets(
       'unplaced terminal level from label CSV has no drawing link in $language',
       (tester) async {
