@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "mainFunctionSuffix": " (M)",
   "lockedDrawingLayer": "Objects on hidden or locked layers cannot be edited.",
   "invalidDrawingLayer": "Layers require unique names, valid styles and existing references.",
   "invalidDrawingShape": "Check the number of points, lengths, angles and scale.",
@@ -696,7 +697,17 @@
       }
     }
   },
-  "projectExceedsPathOrImageLimits": "Project exceeds path or image limits.",
+  "projectExceedsPathOrImageLimits": "Project exceeds path, image or attachment limits.",
+  "duplicateArticleCode": "Several articles share part number “{number}” and the same manufacturer entry.",
+  "@duplicateArticleCode": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidArticlePackSize": "Enter a positive pack size in the article unit or leave it blank.",
+  "invalidArticleAttachments": "An article can have up to 16 documents with distinct file names.",
   "sheetNumberIsReservedForReportContinuation": "Sheet number \"{sheet}\" is reserved for report continuation pages.",
   "@sheetNumberIsReservedForReportContinuation": {
     "placeholders": {
@@ -708,8 +719,24 @@
   "articleTextExceedsFormatLimits": "Article text exceeds format limits.",
   "articleDimensionsMustBePositiveFiniteMm": "Article dimensions must be positive finite mm.",
   "articleSourceMustBeAnHttpS": "Article source must be an HTTP(S) URL without credentials.",
-  "articleLacksManufacturerOrPartNumber": "Article \"{name}\" lacks manufacturer or part number.",
-  "@articleLacksManufacturerOrPartNumber": {
+  "articleLacksManufacturer": "Article \"{name}\" lacks a manufacturer.",
+  "@articleLacksManufacturer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "articleLacksPartNumber": "Article \"{name}\" lacks a part number.",
+  "@articleLacksPartNumber": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "articleLacksManufacturerAndPartNumber": "Article \"{name}\" lacks both a manufacturer and a part number.",
+  "@articleLacksManufacturerAndPartNumber": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -1036,6 +1063,8 @@
   "invalidJson": "Invalid JSON input.",
   "fileError": "File operation failed.",
   "pasteWiringConflict": "Pasting here would change the wiring. Choose a clear position.",
+  "blockWiringChanged": "This would change the wiring inside the block. Choose another orientation or position.",
+  "continuationPairTooLarge": "A pair on the same net can have at most two continuation markers.",
   "occupied": "A symbol, label or wire occupies this position. Choose a clear position.",
   "clearSegment": "No suitable straight segment on this wire. Move the device or adjust the route.",
   "oppositePorts": "Only devices with two opposite terminals can be inserted into a wire.",
@@ -1427,6 +1456,7 @@
   "incompatibleReplacement": "Choose a compatible symbol with the same number of connection points.",
   "unchangedReplacement": "Choose a different symbol.",
   "replacementChangesWiring": "Replacing these symbols would create an unintended connection.",
+  "invalidClipboardPair": "The clipboard contains an invalid pair of continuation markers.",
   "invalidContinuationTurn": "Automatic rotation requires a vertical continuation, automatic placement and a quarter turn.",
   "invalidContinuationFormat": "Enter a reference format of 1–200 characters.",
   "continuationNoEarlierSheet": "No earlier sheet has a counterpart for this incoming marker.",

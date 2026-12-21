@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'article_catalog.dart';
 import 'bom.dart';
 import 'findings.dart';
 import 'model.dart';
@@ -77,7 +78,18 @@ typedef BomItemUse =
       int represented,
     });
 
-typedef ArticleUse = ({String articleId, String? rowKey, int components});
+typedef ArticleUse =
+    ({
+      String articleId,
+      String? rowKey,
+      int components,
+      QuantityUnit unit,
+      bool incomplete,
+      bool duplicate,
+      int attachments,
+      int? packBaseUnits,
+      int? packsToPurchase,
+    });
 
 typedef SchematicOccurrence =
     ({
@@ -217,7 +229,7 @@ class ProjectQueries {
   }
 
   late final _index = ConnectivityIndex.build(_project);
-  ProjectResolver get _resolver => _index.resolver;
+  late final _resolver = ProjectResolver(_project);
   late final _devices = {
     for (final s in _project.pages)
       for (final d in s.devices) d.id: (sheet: s, device: d),
@@ -326,23 +338,32 @@ class ProjectQueries {
 
   QueryPage<ArticleUse> articles({
     bool? assigned,
+    ArticleFilter filter = const ArticleFilter(),
     QueryWindow window = const QueryWindow(),
   }) {
-    final ids = _resolver.articles.keys.toList()..sort();
+    final catalog = ArticleCatalog(_project);
     return QueryPage.fromRows(
       _project,
       window,
-      ids
+      catalog
+          .search(filter)
           .where(
-            (id) => assigned == null || _byArticle.containsKey(id) == assigned,
+            (a) => assigned == null || _byArticle.containsKey(a.id) == assigned,
           )
-          .map(
-            (id) => (
-              articleId: id,
-              rowKey: _byArticle[id]?.rowKey,
-              components: _byArticle[id]?.componentIds.length ?? 0,
-            ),
-          ),
+          .map((a) {
+            final row = _byArticle[a.id];
+            return (
+              articleId: a.id,
+              rowKey: row?.rowKey,
+              components: row?.componentIds.length ?? 0,
+              unit: a.unit,
+              incomplete: !a.complete,
+              duplicate: catalog.isDuplicate(a),
+              attachments: a.attachments.files.length,
+              packBaseUnits: a.packSize?.baseUnits,
+              packsToPurchase: row?.packsToPurchase,
+            );
+          }),
     );
   }
 

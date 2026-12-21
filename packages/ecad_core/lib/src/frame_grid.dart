@@ -75,6 +75,12 @@ class _Axis {
   late final double step;
   late final int count;
 
+  // Sheet conversion can move an exact edge by a few ulps.
+  double get _tolerance => length * 1e-14;
+
+  bool contains(double position) =>
+      position >= start - _tolerance && position <= start + length + _tolerance;
+
   // Keep the nominal pitch in the interior and share the remainder between both ends.
   double edge(int i) {
     if (i == 0) return start;
@@ -86,8 +92,7 @@ class _Axis {
     var low = 0, high = count;
     while (low + 1 < high) {
       final mid = (low + high) ~/ 2;
-      // Converting an exact division from sheet units can round down by a few ulps.
-      if (position < edge(mid) - length * 1e-14) {
+      if (position < edge(mid) - _tolerance) {
         high = mid;
       } else {
         low = mid;
@@ -107,13 +112,11 @@ FrameAddress? frameAddress(
   if (frame == null || !frame.zones) return null;
   final border = _borderRect(sheet.paperSizeMm, frame.template.marginsMm);
   final mm = SheetTransform(sheet).toPaperMm(point);
-  if (!clamp &&
-      (mm.x < border.x ||
-          mm.x > border.right ||
-          mm.y < border.y ||
-          mm.y > border.bottom))
+  final grid = FrameGrid._(border, frame);
+  if (!clamp && (!grid._x.contains(mm.x) || !grid._y.contains(mm.y))) {
     return null;
-  return FrameGrid._(border, frame).atMm(mm);
+  }
+  return grid.atMm(mm);
 }
 
 // References can target many sheets. Count prefixes once per immutable project.

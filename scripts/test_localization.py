@@ -44,7 +44,6 @@ TECHNICAL = {
     'lib/app/dialogs.dart': (r'hintText:', {'http://localhost:11434'}),
     'lib/widgets/sheet_filter.dart': (
         r'return', {'$prefix${mm(format.shortSide)} × ${mm(format.longSide)} mm'}),
-    'lib/widgets/continuation_picker.dart': (r'const accents =', {CZECH}),
     'lib/widgets/frame_settings_draft.dart': (r'template.name ==', {'Generic'}),
     'lib/services/frame_layout.dart': (r'_measure\(', {'Mg'}),
     'lib/services/keyboard_shortcuts.dart': (
@@ -72,13 +71,12 @@ def technical(path, value, prefix, suffix, raw, visible):
     context, allowed = TECHNICAL.get(path, ('', ()))
     if value in allowed and re.search(context + r'\s*$', prefix):
         return True
-    if path == 'lib/widgets/sheet_types.dart':
+    if path == CORE + 'search_text.dart':
         return value in CZECH and re.match(r"\s*:\s*'[a-z]'", suffix)
     if path == 'lib/services/assistant_service.dart':
         if raw and re.search(r'(?:RegExp\(|DeviceKind\.\w+:)\s*$', prefix):
             return not ACCENT.search(re.sub(r'\[(?:ií|zž|rř|cč)\]', '', value))
-        return ((value == CZECH and prefix.rstrip().endswith('const accented ='))
-                or (value == 'do vodice' and prefix.endswith('normalized.contains(')))
+        return value == 'do vodice' and prefix.endswith('normalized.contains(')
     if path == CORE + 'mcp/schemas.dart':
         return re.search(r"Tool\(\s*'[a-z_]+',\s*$", prefix)
     if path == CORE + 'drawing_frames.dart':

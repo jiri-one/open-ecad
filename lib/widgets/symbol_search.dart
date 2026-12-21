@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
 import '../l10n/language.dart';
-import 'sheet_types.dart';
 
 final _searchIndex = {
   for (final d in SymbolCatalog.definitions)
     d.kind: (
       names: {
-        d.kind.key,
+        foldForSearch(d.kind.key),
         for (final l in Languages.supported) foldForSearch(d.labelFor(l)),
       },
       text: _searchText(d),

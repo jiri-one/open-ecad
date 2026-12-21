@@ -16,8 +16,9 @@ class SchematicFragment extends SchematicSelection {
     this.sourceSheetId,
     this.cut,
     super.data,
-    super.anchor,
-  );
+    super.anchor, {
+    required super.pairs,
+  });
 
   static const begin = 'OPEN_ECAD_FRAGMENT/1\n';
   static const end = '\nEND_OPEN_ECAD_FRAGMENT';
@@ -77,6 +78,7 @@ class SchematicFragment extends SchematicSelection {
         components: [for (final c in data.components) c.copyWith(note: '')],
       ),
       selection.anchor,
+      pairs: selection.pairs,
     );
     fragment._validate();
     return decode(fragment.encode());
@@ -93,6 +95,7 @@ class SchematicFragment extends SchematicSelection {
       'anchor': anchor.toJson(),
       'devices': sheet.devices.map((v) => v.toJson()).toList(),
       'markers': sheet.continuations.map((v) => v.toJson()).toList(),
+      if (pairs.isNotEmpty) 'pairs': pairs,
       'corners': sheet.corners.map((v) => v.toJson()).toList(),
       if (sheet.drawingLayers.isNotEmpty)
         'drawingLayers': sheet.drawingLayers.map((v) => v.toJson()).toList(),
@@ -156,6 +159,7 @@ class SchematicFragment extends SchematicSelection {
         'anchor',
         'devices',
         'markers',
+        'pairs',
         'corners',
         'graphics',
         'drawingLayers',
@@ -206,6 +210,16 @@ class SchematicFragment extends SchematicSelection {
         ),
       ],
     );
+    final pairs =
+        map.containsKey('pairs')
+            ? jsonObject(map['pairs'], Msg.schemaClipboard)
+            : const <String, Object?>{};
+    if (pairs.length * 2 > data.pages.single.continuations.length) {
+      throw const EcadException(
+        Msg.invalidClipboardPair,
+        code: 'invalid_schema',
+      );
+    }
     final fragment = SchematicFragment._(
       jsonString(map, 'session', max: 128),
       generation,
@@ -214,6 +228,7 @@ class SchematicFragment extends SchematicSelection {
       jsonBool(map, 'cut', fallback: false),
       data,
       Vec2.fromJson(map['anchor']),
+      pairs: {for (final id in pairs.keys) id: jsonString(pairs, id, max: 128)},
     );
     fragment._validate();
     return fragment;
@@ -294,7 +309,12 @@ class SchematicFragment extends SchematicSelection {
           sheet.continuations.map((v) => v.linkId),
         ) ||
         data.components.any((v) => v.note.isNotEmpty) ||
-        data.articles.any((v) => v.note.isNotEmpty || v.sourceUrl != null)) {
+        data.articles.any(
+          (v) =>
+              v.note.isNotEmpty ||
+              v.sourceUrl != null ||
+              v.attachments.files.isNotEmpty,
+        )) {
       throw LocalizedFormatException(
         () => l10n.clipboardContainsUnrelatedDependenciesOrPrivateNotes,
       );
@@ -305,6 +325,22 @@ class SchematicFragment extends SchematicSelection {
       session == sessionId &&
       instance == instanceId &&
       documentGeneration == generation;
+
+  ClipboardPlacement independentBlock(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+  }) {
+    final copy = prepareBlock(project, target, sameDocument: sameDocument);
+    return ClipboardPlacement._(
+      copy.preview,
+      anchor,
+      copy.dependencies,
+      copy.selectedIds,
+      target,
+      block: BlockWiring(copy.preview.pages.single),
+    );
+  }
 
   ClipboardPlacement prepare({
     required EcadProject project,
@@ -471,15 +507,23 @@ class ClipboardPlacement {
     this.anchor,
     List<EcadCommand> dependencies,
     Set<String> selectedIds,
-    this._target,
-  ) : dependencies = List.unmodifiable(dependencies),
-      selectedIds = Set.unmodifiable(selectedIds);
+    this._target, {
+    this.block,
+  }) : dependencies = List.unmodifiable(dependencies),
+       selectedIds = Set.unmodifiable(selectedIds);
   final EcadProject preview;
   final Vec2 anchor;
   final List<EcadCommand> dependencies;
   final Set<String> selectedIds;
+  final BlockWiring? block;
+  bool get isBlock => block != null;
   final Sheet _target;
-  late final _connections = SchematicConnections(_target, preview.pages.single);
+  late final _connections = SchematicConnections(
+    _target,
+    preview.pages.single,
+    block: block,
+  );
+  bool get validOrientation => _connections.validOrientation;
 
   bool allowsPosition(Vec2 position) =>
       _connections.allowsOffset(position - anchor);
@@ -605,6 +649,7 @@ class ClipboardPlacement {
       dependencies,
       selectedIds,
       _target,
+      block: transform.mirrored ? block?.remap(endpoint) : block,
     );
   }
 
@@ -614,6 +659,12 @@ class ClipboardPlacement {
     }
     final sheet = preview.pages.single;
     final delta = position - anchor;
+    if (!_connections.preservesBlock(delta)) {
+      throw const EcadException(
+        Msg.blockWiringChanged,
+        code: 'block_wiring_changed',
+      );
+    }
     final commands = <EcadCommand>[
       ...dependencies,
       ...insertSchematicObjects(sheet, delta, copy: true),

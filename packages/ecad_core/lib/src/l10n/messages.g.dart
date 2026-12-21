@@ -3,6 +3,7 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const mainFunctionSuffix = CoreText._('mainFunctionSuffix');
   static const lockedDrawingLayer = CoreText._('lockedDrawingLayer');
   static const invalidDrawingLayer = CoreText._('invalidDrawingLayer');
   static const invalidDrawingShape = CoreText._('invalidDrawingShape');
@@ -493,6 +494,12 @@ abstract final class Msg {
   static const projectExceedsPathOrImageLimits = CoreText._(
     'projectExceedsPathOrImageLimits',
   );
+  static CoreText duplicateArticleCode(String number) =>
+      CoreText._('duplicateArticleCode', {'number': number});
+  static const invalidArticlePackSize = CoreText._('invalidArticlePackSize');
+  static const invalidArticleAttachments = CoreText._(
+    'invalidArticleAttachments',
+  );
   static CoreText sheetNumberIsReservedForReportContinuation(String sheet) =>
       CoreText._('sheetNumberIsReservedForReportContinuation', {
         'sheet': sheet,
@@ -506,8 +513,12 @@ abstract final class Msg {
   static const articleSourceMustBeAnHttpS = CoreText._(
     'articleSourceMustBeAnHttpS',
   );
-  static CoreText articleLacksManufacturerOrPartNumber(String name) =>
-      CoreText._('articleLacksManufacturerOrPartNumber', {'name': name});
+  static CoreText articleLacksManufacturer(String name) =>
+      CoreText._('articleLacksManufacturer', {'name': name});
+  static CoreText articleLacksPartNumber(String name) =>
+      CoreText._('articleLacksPartNumber', {'name': name});
+  static CoreText articleLacksManufacturerAndPartNumber(String name) =>
+      CoreText._('articleLacksManufacturerAndPartNumber', {'name': name});
   static const componentQuantityMustBePositiveOrUnspecified = CoreText._(
     'componentQuantityMustBePositiveOrUnspecified',
   );
@@ -808,6 +819,10 @@ abstract final class Msg {
   static const invalidJson = CoreText._('invalidJson');
   static const fileError = CoreText._('fileError');
   static const pasteWiringConflict = CoreText._('pasteWiringConflict');
+  static const blockWiringChanged = CoreText._('blockWiringChanged');
+  static const continuationPairTooLarge = CoreText._(
+    'continuationPairTooLarge',
+  );
   static const occupied = CoreText._('occupied');
   static const clearSegment = CoreText._('clearSegment');
   static const oppositePorts = CoreText._('oppositePorts');
@@ -1082,6 +1097,7 @@ abstract final class Msg {
   static const replacementChangesWiring = CoreText._(
     'replacementChangesWiring',
   );
+  static const invalidClipboardPair = CoreText._('invalidClipboardPair');
   static const invalidContinuationTurn = CoreText._('invalidContinuationTurn');
   static const invalidContinuationFormat = CoreText._(
     'invalidContinuationFormat',
@@ -1142,6 +1158,7 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'mainFunctionSuffix': " (H)",
     'lockedDrawingLayer': "Objekty skryté nebo zamčené vrstvy nelze měnit.",
     'invalidDrawingLayer':
         "Vrstvy musí mít jedinečné názvy, platné styly a existující odkazy.",
@@ -1442,7 +1459,13 @@ const _messages = {
     'continuationLabelIsRepeated': "Název pokračování „{label}“ se opakuje.",
     'sheetNumberIsRepeated': "Číslo listu „{sheet}“ se opakuje.",
     'projectExceedsPathOrImageLimits':
-        "Projekt překračuje limity cest nebo obrázků.",
+        "Projekt překračuje limity cest, obrázků nebo příloh.",
+    'duplicateArticleCode':
+        "Více artiklů má číslo „{number}“ a stejný údaj o výrobci.",
+    'invalidArticlePackSize':
+        "Zadejte kladnou velikost balení v jednotce artiklu, nebo pole ponechte prázdné.",
+    'invalidArticleAttachments':
+        "K artiklu lze připojit nejvýše 16 dokumentů s různými názvy souborů.",
     'sheetNumberIsReservedForReportContinuation':
         "Číslo listu „{sheet}“ je vyhrazeno pro další strany výkazu.",
     'articleTextExceedsFormatLimits': "Text artiklu překračuje limity formátu.",
@@ -1450,8 +1473,10 @@ const _messages = {
         "Rozměry artiklu musí být kladná konečná čísla v mm.",
     'articleSourceMustBeAnHttpS':
         "Zdroj artiklu musí být adresa HTTP(S) bez přihlašovacích údajů.",
-    'articleLacksManufacturerOrPartNumber':
-        "Artiklu „{name}“ chybí výrobce nebo objednací označení.",
+    'articleLacksManufacturer': "Artiklu „{name}“ chybí výrobce.",
+    'articleLacksPartNumber': "Artiklu „{name}“ chybí objednací kód.",
+    'articleLacksManufacturerAndPartNumber':
+        "Artiklu „{name}“ chybí výrobce a objednací kód.",
     'componentQuantityMustBePositiveOrUnspecified':
         "Množství komponenty musí být kladné nebo neurčené.",
     'aPhysicalComponentIsExactlyOnePiece':
@@ -1636,6 +1661,10 @@ const _messages = {
     'fileError': "Operace se souborem selhala.",
     'pasteWiringConflict':
         "Vložení na toto místo by změnilo zapojení. Zvolte volné místo.",
+    'blockWiringChanged':
+        "Změnilo by se vnitřní zapojení bloku. Zvolte jinou orientaci nebo polohu.",
+    'continuationPairTooLarge':
+        "Ve stejné síti mohou do jedné dvojice patřit nejvýše dvě značky pokračování.",
     'occupied':
         "Místo je obsazené značkou, popisem nebo vodičem. Zvolte volné místo.",
     'clearSegment':
@@ -1851,6 +1880,8 @@ const _messages = {
     'unchangedReplacement': "Vyberte jinou značku.",
     'replacementChangesWiring':
         "Výměnou těchto značek by vznikl nechtěný spoj.",
+    'invalidClipboardPair':
+        "Schránka obsahuje neplatnou dvojici značek pokračování.",
     'invalidContinuationTurn':
         "Automatické otočení vyžaduje svislou značku, automatickou polohu a otočení o čtvrt otáčky.",
     'invalidContinuationFormat':
@@ -1915,6 +1946,7 @@ const _messages = {
     'templateBoardLocation': "+DB1",
   },
   'en': {
+    'mainFunctionSuffix': " (M)",
     'lockedDrawingLayer':
         "Objects on hidden or locked layers cannot be edited.",
     'invalidDrawingLayer':
@@ -2219,7 +2251,14 @@ const _messages = {
     'continuationLabelIsRepeated':
         "Continuation label \"{label}\" is repeated.",
     'sheetNumberIsRepeated': "Sheet number \"{sheet}\" is repeated.",
-    'projectExceedsPathOrImageLimits': "Project exceeds path or image limits.",
+    'projectExceedsPathOrImageLimits':
+        "Project exceeds path, image or attachment limits.",
+    'duplicateArticleCode':
+        "Several articles share part number “{number}” and the same manufacturer entry.",
+    'invalidArticlePackSize':
+        "Enter a positive pack size in the article unit or leave it blank.",
+    'invalidArticleAttachments':
+        "An article can have up to 16 documents with distinct file names.",
     'sheetNumberIsReservedForReportContinuation':
         "Sheet number \"{sheet}\" is reserved for report continuation pages.",
     'articleTextExceedsFormatLimits': "Article text exceeds format limits.",
@@ -2227,8 +2266,10 @@ const _messages = {
         "Article dimensions must be positive finite mm.",
     'articleSourceMustBeAnHttpS':
         "Article source must be an HTTP(S) URL without credentials.",
-    'articleLacksManufacturerOrPartNumber':
-        "Article \"{name}\" lacks manufacturer or part number.",
+    'articleLacksManufacturer': "Article \"{name}\" lacks a manufacturer.",
+    'articleLacksPartNumber': "Article \"{name}\" lacks a part number.",
+    'articleLacksManufacturerAndPartNumber':
+        "Article \"{name}\" lacks both a manufacturer and a part number.",
     'componentQuantityMustBePositiveOrUnspecified':
         "Component quantity must be positive or unspecified.",
     'aPhysicalComponentIsExactlyOnePiece':
@@ -2411,6 +2452,10 @@ const _messages = {
     'fileError': "File operation failed.",
     'pasteWiringConflict':
         "Pasting here would change the wiring. Choose a clear position.",
+    'blockWiringChanged':
+        "This would change the wiring inside the block. Choose another orientation or position.",
+    'continuationPairTooLarge':
+        "A pair on the same net can have at most two continuation markers.",
     'occupied':
         "A symbol, label or wire occupies this position. Choose a clear position.",
     'clearSegment':
@@ -2621,6 +2666,8 @@ const _messages = {
     'unchangedReplacement': "Choose a different symbol.",
     'replacementChangesWiring':
         "Replacing these symbols would create an unintended connection.",
+    'invalidClipboardPair':
+        "The clipboard contains an invalid pair of continuation markers.",
     'invalidContinuationTurn':
         "Automatic rotation requires a vertical continuation, automatic placement and a quarter turn.",
     'invalidContinuationFormat':

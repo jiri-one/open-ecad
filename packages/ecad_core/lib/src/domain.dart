@@ -280,6 +280,25 @@ class RectUnits {
   Vec2 get topLeft => Vec2(x, y);
 }
 
+final class ArticleAttachments {
+  const ArticleAttachments.empty() : files = const [];
+
+  ArticleAttachments(Iterable<SheetDocument> documents)
+    : files = List.unmodifiable(documents) {
+    final names = <String>{};
+    if (files.length > maxFiles ||
+        files.any((file) => !names.add(file.name.toUpperCase()))) {
+      throw const EcadException(
+        Msg.invalidArticleAttachments,
+        code: 'invalid_article_attachments',
+      );
+    }
+  }
+
+  static const maxFiles = 16;
+  final List<SheetDocument> files;
+}
+
 class Article {
   const Article({
     required this.id,
@@ -291,6 +310,8 @@ class Article {
     this.dimensionsMm,
     this.note = '',
     this.sourceUrl,
+    this.packSize,
+    this.attachments = const ArticleAttachments.empty(),
   });
   final String id;
   final String name;
@@ -301,6 +322,23 @@ class Article {
   final DimensionsMm? dimensionsMm;
   final String note;
   final String? sourceUrl;
+  final Quantity? packSize;
+  final ArticleAttachments attachments;
+
+  bool get missingManufacturer => (manufacturer ?? '').trim().isEmpty;
+  bool get missingPartNumber => (partNumber ?? '').trim().isEmpty;
+  bool get complete => !missingManufacturer && !missingPartNumber;
+
+  bool get validPackSize {
+    final size = packSize;
+    if (size == null) return true;
+    final count = size.baseUnits;
+    return size.unit == unit &&
+        count != null &&
+        count > 0 &&
+        count <= Quantity.maxBaseUnits;
+  }
+
   Article copyWith({
     String? id,
     String? name,
@@ -311,6 +349,8 @@ class Article {
     Object? dimensionsMm = unchanged,
     String? note,
     Object? sourceUrl = unchanged,
+    Object? packSize = unchanged,
+    ArticleAttachments? attachments,
   }) => Article(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -331,8 +371,11 @@ class Article {
     note: note ?? this.note,
     sourceUrl:
         identical(sourceUrl, unchanged) ? this.sourceUrl : sourceUrl as String?,
+    packSize:
+        identical(packSize, unchanged) ? this.packSize : packSize as Quantity?,
+    attachments: attachments ?? this.attachments,
   );
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({JsonRecords records = encodeRecords}) => {
     'id': id,
     'name': name,
     'unit': unit.name,
@@ -342,6 +385,9 @@ class Article {
     if (dimensionsMm != null) 'dimensionsMm': dimensionsMm!.toJson(),
     'note': note,
     if (sourceUrl != null) 'sourceUrl': sourceUrl,
+    if (packSize != null) 'packSize': packSize!.toJson(),
+    if (attachments.files.isNotEmpty)
+      'attachments': records(attachments.files, (file) => file.toJson()),
   };
   factory Article.fromJson(Object? value) {
     final map = jsonObject(
@@ -357,6 +403,8 @@ class Article {
         'dimensionsMm',
         'note',
         'sourceUrl',
+        'packSize',
+        'attachments',
       },
     );
     return Article(
@@ -381,6 +429,18 @@ class Article {
           map['sourceUrl'] == null
               ? null
               : jsonString(map, 'sourceUrl', max: 2048),
+      packSize:
+          map['packSize'] == null ? null : Quantity.fromJson(map['packSize']),
+      attachments:
+          map.containsKey('attachments')
+              ? ArticleAttachments(
+                jsonList(
+                  map,
+                  'attachments',
+                  max: ArticleAttachments.maxFiles,
+                ).map(SheetDocument.fromJson),
+              )
+              : const ArticleAttachments.empty(),
     );
   }
 }
@@ -1121,6 +1181,7 @@ class ContinuationMarker {
   const ContinuationMarker({
     required this.id,
     required this.linkId,
+    this.pairGroup,
     required this.position,
     this.direction = PortSide.left,
     this.glyph = ContinuationGlyph.arrow,
@@ -1137,6 +1198,7 @@ class ContinuationMarker {
   });
   final String id;
   final String linkId;
+  final String? pairGroup;
   final Vec2 position;
   final PortSide direction;
   final ContinuationGlyph glyph;
@@ -1227,6 +1289,7 @@ class ContinuationMarker {
   ContinuationMarker copyWith({
     String? id,
     String? linkId,
+    Object? pairGroup = unchanged,
     Vec2? position,
     PortSide? direction,
     ContinuationGlyph? glyph,
@@ -1243,6 +1306,10 @@ class ContinuationMarker {
   }) => ContinuationMarker(
     id: id ?? this.id,
     linkId: linkId ?? this.linkId,
+    pairGroup:
+        identical(pairGroup, unchanged)
+            ? (linkId == null || linkId == this.linkId ? this.pairGroup : null)
+            : pairGroup as String?,
     position: position ?? this.position,
     direction: direction ?? this.direction,
     glyph: glyph ?? this.glyph,
@@ -1277,6 +1344,7 @@ class ContinuationMarker {
   Map<String, Object?> toJson() => {
     'id': id,
     'linkId': linkId,
+    if (pairGroup != null) 'pairGroup': pairGroup,
     'position': position.toJson(),
     'direction': direction.name,
     'glyph': glyph.name,
@@ -1299,6 +1367,7 @@ class ContinuationMarker {
       allowed: const {
         'id',
         'linkId',
+        'pairGroup',
         'position',
         'direction',
         'glyph',
@@ -1317,6 +1386,10 @@ class ContinuationMarker {
     return ContinuationMarker(
       id: jsonString(map, 'id', max: 128),
       linkId: jsonString(map, 'linkId', max: 128),
+      pairGroup:
+          map.containsKey('pairGroup')
+              ? jsonString(map, 'pairGroup', max: 128)
+              : null,
       position: Vec2.fromJson(map['position']),
       direction: jsonEnum(map, 'direction', PortSide.values),
       glyph: jsonEnum(map, 'glyph', ContinuationGlyph.values),

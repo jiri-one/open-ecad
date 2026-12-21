@@ -76,6 +76,20 @@ void main() {
     expect(address(50, 48.5), 'B2');
     expect(address(50.0001, 48.5001), 'B2');
     expect(address(430, 300), 'G10');
+    final transform = SheetTransform(s);
+    String? unclamped(double x, double y) =>
+        frameAddress(
+          p,
+          s,
+          transform.fromPaperMm(Vec2(x, y)),
+          clamp: false,
+        )?.label;
+    expect(unclamped(10, 10), 'A1');
+    expect(unclamped(410, 287), 'G10');
+    expect(unclamped(10 - 1e-6, 10), isNull);
+    expect(unclamped(10, 10 - 1e-6), isNull);
+    expect(unclamped(410 + 1e-6, 287), isNull);
+    expect(unclamped(410, 287 + 1e-6), isNull);
     for (final slot in layout.zoneLabelSlots) {
       final r = slot.rectMm;
       final point = SheetTransform(

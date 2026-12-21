@@ -618,6 +618,7 @@ Future<void> showCommandPalette(
   required VoidCallback redoEdit,
   required VoidCallback cutSelection,
   required VoidCallback pasteInPlace,
+  required VoidCallback pasteIndependentBlock,
   required VoidCallback multipleCopies,
   required VoidCallback copySelection,
   required VoidCallback pasteSelection,
@@ -636,6 +637,11 @@ Future<void> showCommandPalette(
       Icons.content_paste_go,
       pasteInPlace,
       shortcut: shortcuts.labelFor(EditorCommand.pasteInPlace),
+    ),
+    PaletteCommand(
+      l10n.pasteIndependentBlock,
+      Icons.content_paste,
+      pasteIndependentBlock,
     ),
     PaletteCommand(
       l10n.multipleCopies,
@@ -795,9 +801,10 @@ class _CommandPaletteState extends State<_CommandPalette> {
 
   @override
   Widget build(BuildContext context) {
+    final needle = foldForSearch(query);
     final results =
         widget.commands
-            .where((c) => foldForSearch(c.title).contains(foldForSearch(query)))
+            .where((c) => foldForSearch(c.title).contains(needle))
             .toList();
     final c = EcadColors.of(context);
     return Dialog(

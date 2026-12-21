@@ -1327,7 +1327,7 @@ class EcadProject {
     ..._metadata(),
     'revision': revision,
     'frameTemplates': items(frameTemplates, (v) => v.toJson()),
-    'articles': items(articles, (v) => v.toJson()),
+    'articles': items(articles, (v) => v.toJson(records: nested)),
     'components': items(components, (v) => v.toJson()),
     'continuationLinks': items(continuationLinks, (v) => v.toJson()),
     if (terminalStrips.isNotEmpty)
@@ -1458,20 +1458,33 @@ class EcadProject {
     var segmentCount = 0;
     var imageChars = 0;
     // Enforce whole-project limits before allocating domain object collections.
-    for (final raw in rawPages) {
-      final page = jsonObject(raw, Msg.schemaSheet);
-      if (page.containsKey('document')) {
-        final doc = jsonObject(page['document'], Msg.schemaSheetDocument);
-        if (doc['data'] case final String data) {
-          imageChars += data.length;
-          if (imageChars > ProjectLimits.maxTotalImageBase64Chars) {
-            throw const EcadException(
-              Msg.invalidSheetDocument,
-              code: 'limit_exceeded',
-            );
-          }
+    void countDocument(Object? raw) {
+      final doc = jsonObject(raw, Msg.schemaSheetDocument);
+      if (doc['data'] case final String data) {
+        imageChars += data.length;
+        if (imageChars > ProjectLimits.maxTotalImageBase64Chars) {
+          throw const EcadException(
+            Msg.projectExceedsPathOrImageLimits,
+            code: 'limit_exceeded',
+          );
         }
       }
+    }
+
+    for (final raw in rawArticles) {
+      final article = jsonObject(raw, Msg.schemaArticle);
+      for (final file in jsonList(
+        article,
+        'attachments',
+        max: ArticleAttachments.maxFiles,
+        optional: true,
+      )) {
+        countDocument(file);
+      }
+    }
+    for (final raw in rawPages) {
+      final page = jsonObject(raw, Msg.schemaSheet);
+      if (page.containsKey('document')) countDocument(page['document']);
       cornerCount +=
           jsonList(
             page,

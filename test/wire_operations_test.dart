@@ -197,6 +197,88 @@ void main() {
     },
   );
 
+  _routingTest(
+    'each same-name branch target opens its own continuation marker',
+    (tester, english) async {
+      final sheet = Sheet(
+        id: 'diagram',
+        number: '1',
+        name: 'Branch',
+        corners: const [
+          ConnectionCorner(
+            id: 'tee',
+            position: Vec2(300, 240),
+            kind: JunctionKind.tee,
+          ),
+        ],
+        continuations: const [
+          ContinuationMarker(
+            id: 'leftMark',
+            linkId: 'signal',
+            position: Vec2(120, 240),
+            direction: PortSide.right,
+          ),
+          ContinuationMarker(
+            id: 'rightMark',
+            linkId: 'signal',
+            position: Vec2(480, 240),
+          ),
+          ContinuationMarker(
+            id: 'feedMark',
+            linkId: 'supply',
+            position: Vec2(300, 400),
+            direction: PortSide.top,
+          ),
+        ],
+        wires: [
+          for (final (id, arm) in [
+            ('feed', 'branch'),
+            ('left', 'inlet'),
+            ('right', 'outlet'),
+          ])
+            Wire(
+              id: id,
+              from: ContinuationRef(markerId: '${id}Mark'),
+              to: CornerRef(cornerId: 'tee', portId: arm),
+            ),
+        ],
+      );
+      final app = _editor(
+        EcadProject(
+          id: 'project',
+          name: 'Branch',
+          pages: [sheet],
+          continuationLinks: const [
+            ContinuationLink(id: 'signal', label: 'SIGNAL'),
+            ContinuationLink(id: 'supply', label: 'SUPPLY'),
+          ],
+        ),
+      );
+      await _mountWorkspace(tester, app);
+      app.setPanel(SidePanel.properties);
+      for (final id in ['leftMark', 'rightMark']) {
+        app.select({'feed'});
+        await tester.pumpAndSettle();
+        final row = find.ancestor(
+          of: find.textContaining(id),
+          matching: find.byType(ListTile),
+        );
+        expect(
+          find.descendant(
+            of: row,
+            matching: find.text(l10n.to(l10n.continuation('SIGNAL'))),
+          ),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(row);
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(app.selectedMarkers.single.id, id);
+        expect(app.canUndo, isFalse);
+      }
+    },
+  );
+
   _routingTest('a closed ring has no terminal labels in properties', (
     tester,
     english,
