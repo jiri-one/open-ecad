@@ -330,10 +330,14 @@ void main() {
         final row = find.byKey(
           PageStorageKey('${app.documentSessionId}-${updated.id}'),
         );
-        await _tap(
-          tester,
-          find.descendant(of: row, matching: find.byIcon(Icons.expand_more)),
+        final expand = find.descendant(
+          of: row,
+          matching: find.byIcon(Icons.expand_more),
         );
+        await tester.ensureVisible(expand);
+        await tester.pumpAndSettle();
+        await tester.tap(expand);
+        await tester.pumpAndSettle();
         expect(find.text(l10n.articleDerivedParts), findsOneWidget);
         expect(
           find.text(l10n.articleRoleEntry(l10n.articleAssemblyMember, '6')),
