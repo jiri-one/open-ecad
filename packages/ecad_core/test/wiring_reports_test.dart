@@ -440,6 +440,28 @@ void main() {
     expect(rows.contacts, isEmpty);
   });
 
+  test('two leads attached to a single corner arm share a junction', () {
+    final p = _parallel();
+    final s = p.pages.single;
+    final joined = p.copyWith(
+      documentLanguage: 'en',
+      pages: [
+        s.copyWith(
+          corners: [s.corners.first],
+          wires: [
+            for (final end in [junction.left, junction.right])
+              Wire(id: 'w_${end.deviceId}', from: end, to: _arm('a', 'a')),
+          ],
+        ),
+      ],
+    );
+    final rows = buildWiringTable(joined, BomReportKind.wiring).rows;
+    expect(rows, hasLength(2));
+    for (final row in rows) {
+      expect(row.cells, contains('Junction (a:a)'));
+    }
+  });
+
   test('an unfinished bend is an open end and a branch identifies its arm', () {
     final p = _parallel();
     final sheet = p.pages.single;

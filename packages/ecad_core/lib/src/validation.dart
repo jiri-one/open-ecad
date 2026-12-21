@@ -3,6 +3,7 @@
 import 'article_catalog.dart';
 import 'article_assignment.dart';
 import 'article_relations.dart';
+import 'autoconnect.dart';
 import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
@@ -1453,11 +1454,16 @@ class _Validation {
 
   Iterable<void> connectivityWarnings() sync* {
     final firstDevice = <String, String>{};
-    final continuations = ContinuationIndex.forAnalysis(project);
+    late ContinuationIndex continuations;
+    for (final index in ContinuationIndex.prepare(project, forAnalysis: true)) {
+      if (index != null) continuations = index;
+      yield null;
+    }
     final wired = <String>{};
     final sheets = <_SheetWiring>[];
     final analysed = project.pages.where(project.analyses);
     for (final sheet in analysed) {
+      yield* AutoConnect.prepare(sheet);
       final data = _SheetWiring.forSheet(sheet, resolver);
       sheets.add(data);
       wired.addAll(data.wired);
@@ -1474,6 +1480,7 @@ class _Validation {
     yield* potentials.prepareConflicts();
     final bridgedReserves = <String>{};
     if (!project.electricalLinks.isEmpty) {
+      yield* ConnectivityIndex.prepare(project);
       final checks = ContactChecks(project);
       final links = checks.index;
 
@@ -1525,6 +1532,7 @@ class _Validation {
       final routing = SheetRouting(sheet);
       for (final wire in sheet.wires) {
         final route = routing.route(wire);
+        yield null;
         if (route.conflict case final point?) {
           add(
             route.unverified ? unverifiedRouteCode : noRouteCode,

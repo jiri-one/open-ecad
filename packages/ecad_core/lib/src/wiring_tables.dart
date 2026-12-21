@@ -26,10 +26,39 @@ final class WiringTable {
 final _wiringTables = Expando<Map<BomReportKind, WiringTable>>();
 
 WiringTable buildWiringTable(EcadProject project, BomReportKind kind) =>
-    (_wiringTables[project] ??= {}).putIfAbsent(
-      kind,
-      () => _WiringTableBuilder(project).build(kind),
-    );
+    prepareWiringTable(project, kind).last!;
+
+Iterable<WiringTable?> prepareWiringTable(
+  EcadProject project,
+  BomReportKind kind,
+) sync* {
+  final tables = _wiringTables[project] ??= {};
+  if (tables[kind] case final cached?) {
+    yield cached;
+    return;
+  }
+  for (final _ in validateProjectStructure(project)) {
+    yield null;
+  }
+  final builder = _WiringTableBuilder(project);
+  if (kind != BomReportKind.mountingMaterials) {
+    for (final _ in builder.reports.prepareConnections()) {
+      yield null;
+    }
+  }
+  final (columns, rows) = builder.build(kind);
+  final prepared = <ReportRow>[];
+  for (final row in rows) {
+    prepared.add(row);
+    yield null;
+  }
+  yield tables[kind] ??= WiringTable._(
+    kind,
+    builder.language,
+    columns,
+    prepared,
+  );
+}
 
 enum _WiringValue {
   automatic(Msg.reportAutomatic),
@@ -63,7 +92,7 @@ final class _WiringTableBuilder {
 
   String _cell(_WiringValue value) => _text(value.label);
 
-  WiringTable build(BomReportKind kind) {
+  (Iterable<String>, Iterable<ReportRow>) build(BomReportKind kind) {
     final (columns, rows) = switch (kind) {
       BomReportKind.wiring => (
         [
@@ -141,7 +170,7 @@ final class _WiringTableBuilder {
           code: 'invalid_schema',
         ),
     };
-    return WiringTable._(kind, language, columns.map(_text), rows);
+    return (columns.map(_text), rows);
   }
 
   ReportRow _row(
@@ -177,7 +206,7 @@ final class _WiringTableBuilder {
       return '${link.label} [${link.scope}]';
     if (point.ref case CornerRef(:final cornerId, :final portId)) {
       final kind =
-          point.arms < 2 ? _WiringValue.openEnd : _WiringValue.junction;
+          point.leads < 2 ? _WiringValue.openEnd : _WiringValue.junction;
       return '${_cell(kind)} ($cornerId:$portId)';
     }
     return point.text!;
@@ -200,7 +229,11 @@ final class _WiringTableBuilder {
             ? Languages.decimal(value.toString(), language)
             : value.toString();
     if (property.conflict) {
-      return "${_cell(_WiringValue.conflict)} · ${property.values.map(format).join(' / ')}";
+      return [
+        _cell(_WiringValue.conflict),
+        property.values.map(format).join(' / '),
+        if (!property.complete) _text(Msg.reportUnknownSection),
+      ].join(' · ');
     }
     final value = property.value;
     return value == null ? '' : format(value);
@@ -236,8 +269,10 @@ final class _WiringTableBuilder {
           ? _cell(_WiringValue.free)
           : contact.ends.map((e) => _address(e.opposite)).join(', ');
 
-  String _contacts(List<WiringContact> contacts) =>
-      contacts.map((c) => '${c.label} → ${_targets(c)}').join('\n');
+  String _contacts(List<WiringContact> contacts) => contacts
+      .where((c) => c.label.isNotEmpty)
+      .map((c) => '${c.label} → ${_targets(c)}')
+      .join('\n');
 
   String _bridge(WiringBridge bridge) {
     final kind = switch (bridge.kind) {

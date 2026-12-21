@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'bom.dart' show naturalCompare;
 import 'model.dart';
 import 'physical_connections.dart';
 import 'sheet_routing.dart';
@@ -70,6 +71,13 @@ final class WireNumbering {
     return _targets!;
   }
 
+  WireNumberTarget? targetFor(String wireId) {
+    if (_targets == null) {
+      for (final _ in prepare()) {}
+    }
+    return _byWire![wireId];
+  }
+
   Iterable<void> prepare() sync* {
     if (_targets != null) return;
     final targets = <WireNumberTarget>[];
@@ -80,7 +88,15 @@ final class WireNumbering {
     };
     final groups = <(String, String), List<ContinuationRef>>{};
     final endpoints = <ContinuationRef, WireNumberTarget?>{};
-    for (final sheet in project.pages) {
+    final sheets =
+        project.pages.toList()..sort((a, b) {
+          final label = naturalCompare(
+            fullPageDesignation(a),
+            fullPageDesignation(b),
+          );
+          return label != 0 ? label : a.id.compareTo(b.id);
+        });
+    for (final sheet in sheets) {
       if (!project.analyses(sheet)) continue;
       for (final m in sheet.continuations) {
         if (m.pairGroup == null || !paired.contains(m.linkId)) continue;

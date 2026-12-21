@@ -38,18 +38,40 @@ class ContinuationIndex {
   static const _directReferences = 12;
   static final _cache = Expando<ContinuationIndex>();
   static final _order = Expando<List<ContinuationMarker>>();
+  static final _analysed = Expando<ContinuationIndex>();
+  ContinuationIndex._();
+
   factory ContinuationIndex(EcadProject project) =>
-      _cache[project] ??= ContinuationIndex._(project, project.pages);
+      _cache[project] ?? prepare(project).last!;
 
   // Drafts stay navigable but cannot supply a missing electrical counterpart.
   factory ContinuationIndex.forAnalysis(EcadProject project) =>
-      project.pages.any(
-            (s) => s.continuations.isNotEmpty && !project.analyses(s),
-          )
-          ? ContinuationIndex._(project, project.pages.where(project.analyses))
-          : ContinuationIndex(project);
+      prepare(project, forAnalysis: true).last!;
 
-  ContinuationIndex._(EcadProject project, Iterable<Sheet> sheets) {
+  static Iterable<ContinuationIndex?> prepare(
+    EcadProject project, {
+    bool forAnalysis = false,
+  }) sync* {
+    final drafts =
+        forAnalysis &&
+        project.pages.any(
+          (s) => s.continuations.isNotEmpty && !project.analyses(s),
+        );
+    final cache = drafts ? _analysed : _cache;
+    if (cache[project] == null) {
+      final index = ContinuationIndex._();
+      final sheets =
+          drafts ? project.pages.where(project.analyses) : project.pages;
+      for (final _ in index._collect(project, sheets)) {
+        yield null;
+        if (cache[project] != null) break;
+      }
+      cache[project] ??= index;
+    }
+    yield cache[project]!;
+  }
+
+  Iterable<void> _collect(EcadProject project, Iterable<Sheet> sheets) sync* {
     for (final link in project.continuationLinks) {
       _modes[link.id] = link.mode;
     }
@@ -60,8 +82,9 @@ class ContinuationIndex {
         if (!_modes.containsKey(marker.linkId)) continue;
         _add(ContinuationTarget(sheet: sheet, marker: marker));
       }
+      yield null;
     }
-    _resolve();
+    yield* _resolve();
   }
 
   static int _compare(ContinuationMarker a, ContinuationMarker b) {
@@ -110,7 +133,7 @@ class ContinuationIndex {
         targets.forEach(_add);
       }
     }
-    _resolve();
+    for (final _ in _resolve()) {}
   }
 
   void _add(ContinuationTarget target) {
@@ -121,8 +144,9 @@ class ContinuationIndex {
     group.add(target);
   }
 
-  void _resolve() {
-    _byLink.updateAll((id, targets) {
+  Iterable<void> _resolve() sync* {
+    for (final id in _byLink.keys) {
+      final targets = _byLink[id]!;
       if (_modes[id] == ContinuationMode.pairs) {
         // Block pairs share a net but keep their partners through rotation and cuts.
         final pending = <String?, ContinuationTarget>{};
@@ -142,8 +166,9 @@ class ContinuationIndex {
           targets.length - 1 > _directReferences) {
         _compact(targets);
       }
-      return List.unmodifiable(targets);
-    });
+      _byLink[id] = List.unmodifiable(targets);
+      yield null;
+    }
   }
 
   final _byId = <String, ContinuationTarget>{};

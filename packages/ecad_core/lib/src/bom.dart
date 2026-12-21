@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'article_relations.dart';
+import 'catalog.dart';
 import 'model.dart';
 import 'potentials.dart';
 import 'resolver.dart';
@@ -385,7 +386,13 @@ class ReportRow {
   };
 }
 
-String reportCsv(List<String> columns, Iterable<ReportRow> rows) {
+String reportCsv(List<String> columns, Iterable<ReportRow> rows) =>
+    reportCsvLines(columns, rows).join();
+
+Iterable<String> reportCsvLines(
+  List<String> columns,
+  Iterable<ReportRow> rows,
+) sync* {
   final formula = RegExp(r'^[=+@\-\t\r\n]');
   String cell(String value) {
     final text = formula.hasMatch(value) ? "'$value" : value;
@@ -393,12 +400,10 @@ String reportCsv(List<String> columns, Iterable<ReportRow> rows) {
   }
 
   String line(List<String> cells) => cells.map(cell).join(',');
-  final result = StringBuffer(line(columns))..write('\r\n');
+  yield '${line(columns)}\r\n';
   for (final row in rows) {
-    result.write(line(row.cells));
-    result.write('\r\n');
+    yield '${line(row.cells)}\r\n';
   }
-  return result.toString();
 }
 
 class ReportData {
@@ -430,6 +435,26 @@ class ReportData {
 // Titles and notes affect pagination only.
 final _reportData = Expando<Map<(BomReportKind, bool, bool), ReportData>>();
 
+Iterable<ReportData?> prepareReport(
+  EcadProject project,
+  Sheet sheet, {
+  bool forCsv = false,
+}) sync* {
+  for (final _ in SymbolCatalog.prepare()) {
+    yield null;
+  }
+  for (final _ in prepareProjectValidation(project)) {
+    yield null;
+  }
+  final kind = sheet.report?.kind;
+  if (kind != null && BomReportKind.wiringReports.contains(kind)) {
+    for (final _ in prepareWiringTable(project, kind)) {
+      yield null;
+    }
+  }
+  yield buildReport(project, sheet, forCsv: forCsv);
+}
+
 ReportData buildReport(
   EcadProject project,
   Sheet sheet, {
@@ -443,7 +468,11 @@ ReportData buildReport(
       Msg.reportSheetMustBelongToThisProject,
       code: 'invalid_report',
     );
-  final key = (spec.kind, spec.showPrices, forCsv);
+  final key = (
+    spec.kind,
+    spec.showPrices,
+    forCsv && !BomReportKind.wiringReports.contains(spec.kind),
+  );
   final data = (_reportData[project] ??= {}).putIfAbsent(
     key,
     () => _buildReport(project, sheet, forCsv: forCsv),

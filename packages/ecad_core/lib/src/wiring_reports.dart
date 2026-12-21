@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'bom.dart';
+import 'catalog.dart';
 import 'link_index.dart';
 import 'model.dart';
 import 'physical_connections.dart';
@@ -18,7 +19,7 @@ typedef WiringAddress =
       String? designation,
       String? label,
       ContinuationLink? link,
-      int arms,
+      int leads,
     });
 
 extension WiringAddressText on WiringAddress {
@@ -53,20 +54,26 @@ typedef WireSection =
 
 final class RouteProperty<T extends Object> {
   RouteProperty._(Iterable<WireValue<T>?> sources) {
-    final distinct = <T>{};
-    var complete = true;
+    final evidence = <T>{};
+    final effective = <T>{};
+    var known = true;
     for (final item in sources) {
-      if (item == null) {
-        complete = false;
-        continue;
+      final v = item?.value;
+      if (v == null) {
+        known = false;
+      } else {
+        effective.add(v);
       }
-      distinct.add(item.source.value);
-      if (item.conflict case final other?) distinct.add(other.value);
+      if (item == null) continue;
+      evidence.add(item.source.value);
+      if (item.conflict case final other?) evidence.add(other.value);
     }
-    values = List.unmodifiable(distinct);
-    value = complete ? values.singleOrNull : null;
+    complete = known;
+    values = List.unmodifiable(evidence);
+    value = complete ? effective.singleOrNull : null;
   }
 
+  late final bool complete;
   late final List<T> values;
   late final T? value;
   bool get conflict => values.length > 1;
@@ -146,7 +153,9 @@ final class WiringNet {
   final List<WiringContact> linkedContacts;
 
   final List<WiringConnection> connections;
-  String get netId => connections.first.netId;
+  late final String netId = connections
+      .map((c) => c.netId)
+      .reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
   NetPotential? get potential => connections.first.potential;
   late final List<Sheet> sheets = List.unmodifiable({
     for (final row in connections) ...row.target.sheets,
@@ -161,12 +170,65 @@ final class WiringNet {
 
 typedef ContactOccurrence = ({Sheet sheet, Device device, ResolvedPort port});
 
+final class _ContactSide {
+  _ContactSide(this.id, this.label);
+  final String id, label;
+  final occurrences = <ContactOccurrence>[];
+}
+
+final class _PhysicalContacts {
+  final byTerminal = <String, Map<String, _ContactSide>>{};
+  final byRef = <TerminalRef, ({Device device, _ContactSide side})>{};
+
+  void declare(Component c, ComponentTerminal terminal, DeviceKind? kind) {
+    final sides = byTerminal[terminal.id] ??= {};
+    if (kind == null || kind == DeviceKind.terminal) return;
+    final symbol = definitionFor(kind);
+    if (!symbol.isFeedthrough) return;
+    for (final (i, port) in symbol.ports.indexed) {
+      final label =
+          c.terminal?.connectionPoints[port.id] ??
+          (kind == DeviceKind.plugPair
+              ? '${terminal.designation}.${i + 1}'
+              : port.label);
+      sides.putIfAbsent(port.id, () => _ContactSide(port.id, label));
+    }
+  }
+
+  void add(Component component, ContactOccurrence occurrence) {
+    final port = occurrence.port;
+    final terminal = component.electrical!.terminalById(port.node.terminalId!)!;
+    declare(component, terminal, occurrence.device.kind);
+    final sides = byTerminal[terminal.id]!;
+    final id =
+        component.terminal != null || sides.containsKey(port.ref.portId)
+            ? port.ref.portId
+            : '';
+    final side = sides.putIfAbsent(id, () => _ContactSide(id, port.label));
+    side.occurrences.add(occurrence);
+    byRef[port.ref] = (device: occurrence.device, side: side);
+  }
+
+  Iterable<_ContactSide> sides(
+    Component component,
+    ComponentTerminal terminal,
+  ) {
+    final entries = byTerminal[terminal.id];
+    if (entries != null && entries.isNotEmpty) return entries.values;
+    // A configurable unplaced tier has no known side count.
+    return [
+      _ContactSide('', component.terminal == null ? terminal.designation : ''),
+    ];
+  }
+}
+
 final class WiringContact {
   WiringContact._(
     this.component,
     this.designation,
     this.terminal,
     this.portId,
+    this.label,
     this.netId,
     this.potential,
     List<ContactOccurrence> occurrences,
@@ -183,10 +245,9 @@ final class WiringContact {
   final ComponentTerminal terminal;
   final String portId;
   String get terminalId => terminal.id;
-  String get label =>
-      component.terminal?.connectionPoints[portId] ?? terminal.designation;
+  final String label;
   String get signal => terminal.signal;
-  String get address => '$designation:$label';
+  String get address => label.isEmpty ? designation : '$designation:$label';
 }
 
 typedef WiringBridge =
@@ -238,44 +299,72 @@ final class WiringReports {
   late final _graph = ConnectivityIndex.build(_project);
   late final _resolver = _graph.resolver;
   late final _potentials = PotentialIndex(_project);
-  late final _properties = WirePropertyIndex(_project);
+  late final _numbering = WireNumbering(_project);
+  late final _properties = WirePropertyIndex.forPaths(
+    _project,
+    (id) => _numbering.targetFor(id)?.firstWireId,
+  );
   late final _links = LinkIndex(_project);
   late final _checks = ContactChecks(_project);
-  late final _ports = <TerminalRef, ContactOccurrence>{
-    for (final sheet in _project.pages)
-      if (_project.analyses(sheet))
-        for (final device in sheet.devices)
-          if (device.mode == OccurrenceMode.wiring)
-            for (final port in _resolver.ports(device))
-              port.ref: (sheet: sheet, device: device, port: port),
-  };
+  _PhysicalContacts? _physical;
+  final _leads = <String, int>{};
 
-  String _designation(Device device) => _resolver.fullDesignation(
-    _resolver.components[device.componentId]!,
-    functionId: device.functionId,
-  );
-
-  late final _arms = () {
-    final arms = <String, Set<String>>{};
-    for (final wire in _graph.wires) {
-      for (final ref in [wire.from, wire.to]) {
-        if (ref is CornerRef) (arms[ref.cornerId] ??= {}).add(ref.portId);
+  Iterable<void> _prepareContacts() sync* {
+    if (_physical != null) return;
+    final physical = _PhysicalContacts();
+    for (final component in _project.components) {
+      final model = component.electrical;
+      if (model == null) continue;
+      for (final f in model.functions) {
+        if (f.terminalIds.length != 1) continue;
+        physical.declare(
+          component,
+          model.terminalById(f.terminalIds.single)!,
+          f.symbolKind,
+        );
       }
+      yield null;
     }
-    return arms;
-  }();
+    final leads = <String, int>{};
+    for (final sheet in _project.pages) {
+      if (!_project.analyses(sheet)) continue;
+      for (final device in sheet.devices) {
+        if (device.mode != OccurrenceMode.wiring) continue;
+        final component = _resolver.components[device.componentId]!;
+        for (final port in _resolver.ports(device)) {
+          physical.add(component, (sheet: sheet, device: device, port: port));
+        }
+      }
+      for (final wire in _resolver.wires(sheet)) {
+        for (final end in [wire.from, wire.to]) {
+          if (end is CornerRef)
+            leads[end.cornerId] = (leads[end.cornerId] ?? 0) + 1;
+        }
+      }
+      yield null;
+    }
+    _physical = physical;
+    _leads.addAll(leads);
+  }
 
   WiringAddress? _address(WireEndpoint? ref) {
     if (ref == null) return null;
     final node = _graph.portNodes[ref]!;
-    final occurrence = _ports[ref];
+    final point = _physical!.byRef[ref];
+    final device = point?.device;
     return (
       ref: ref,
       node: node,
-      designation: occurrence == null ? null : _designation(occurrence.device),
-      label: occurrence?.port.label,
+      designation:
+          device == null
+              ? null
+              : _resolver.fullDesignation(
+                _resolver.components[device.componentId]!,
+                functionId: device.functionId,
+              ),
+      label: point?.side.label,
       link: _resolver.links[node.linkId],
-      arms: ref is CornerRef ? _arms[ref.cornerId]!.length : 0,
+      leads: ref is CornerRef ? _leads[ref.cornerId]! : 0,
     );
   }
 
@@ -292,9 +381,29 @@ final class WiringReports {
     );
   }
 
-  late final List<WiringConnection> connections = List.unmodifiable(
-    WireNumbering(_project).targets.map(_connection),
-  );
+  List<WiringConnection>? _connections;
+
+  List<WiringConnection> get connections {
+    if (_connections == null) {
+      for (final _ in prepareConnections()) {}
+    }
+    return _connections!;
+  }
+
+  Iterable<void> prepareConnections() sync* {
+    if (_connections != null) return;
+    yield* _numbering.prepare();
+    yield* ConnectivityIndex.prepare(_project);
+    yield* _prepareContacts();
+    yield* _properties.prepare();
+    yield* _potentials.prepareConflicts();
+    final rows = <WiringConnection>[];
+    for (final t in _numbering.targets) {
+      rows.add(_connection(t));
+      yield null;
+    }
+    _connections ??= List.unmodifiable(rows);
+  }
 
   late final List<WiringEnd> ends = List.unmodifiable(
     connections.expand((c) => c.ends),
@@ -408,15 +517,6 @@ final class WiringReports {
   late final List<WiringContact> contacts = _buildContacts();
 
   List<WiringContact> _buildContacts() {
-    final grouped = <String, Map<String, List<ContactOccurrence>>>{};
-    for (final occurrence in _ports.values) {
-      final port = occurrence.port;
-      final component = _resolver.components[occurrence.device.componentId]!;
-      // Only a feed-through terminal assigns distinct contacts to its sides.
-      final key = component.terminal == null ? '' : port.ref.portId;
-      final sides = grouped[port.node.terminalId!] ??= {};
-      (sides[key] ??= []).add(occurrence);
-    }
     final byRef = <WireEndpoint, List<WiringEnd>>{};
     for (final end in ends) {
       (byRef[end.point.ref] ??= []).add(end);
@@ -439,19 +539,19 @@ final class WiringReports {
           component,
           functionId: functions[terminal.id],
         );
-        final sides = grouped[terminal.id] ?? const {'': <ContactOccurrence>[]};
-        for (final entry in sides.entries) {
+        for (final side in _physical!.sides(component, terminal)) {
           rows.add(
             WiringContact._(
               component,
               designation,
               terminal,
-              entry.key,
+              side.id,
+              side.label,
               _graph.netId(node),
               _potentials.atTerminal(terminal.id),
-              entry.value,
+              side.occurrences,
               [
-                for (final occurrence in entry.value)
+                for (final occurrence in side.occurrences)
                   ...?byRef[occurrence.port.ref],
               ],
             ),

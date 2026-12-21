@@ -185,6 +185,14 @@ class ProjectReadTools {
       }
     }
     _checkIds(args);
+    if (name == 'list_report_rows') {
+      for (final _ in prepareWiringTable(
+        project,
+        args['kind']! as BomReportKind,
+      )) {
+        yield null;
+      }
+    }
     if (numberWires) {
       for (final plan in _wireNumbering.previewSteps(
         start: args['start'] as int,

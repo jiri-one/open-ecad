@@ -2,19 +2,24 @@
 // Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 part of 'catalog.dart';
 
-List<SymbolDefinition> _iecSymbols() {
+Iterable<List<SymbolDefinition>?> _iecSymbols() sync* {
   final b = _Builder();
-  _coils(b);
-  _contacts(b);
-  _switches(b);
-  _sensors(b);
-  _protection(b);
-  _loads(b);
-  _meters(b);
-  _power(b);
-  _terminals(b);
-  _electronics(b);
-  return List.unmodifiable(b.definitions);
+  for (final group in [
+    _coils,
+    _contacts,
+    _switches,
+    _sensors,
+    _protection,
+    _loads,
+    _meters,
+    _power,
+    _terminals,
+    _electronics,
+  ]) {
+    group(b);
+    yield null;
+  }
+  yield List.unmodifiable(b.definitions);
 }
 
 void _coils(_Builder b) {

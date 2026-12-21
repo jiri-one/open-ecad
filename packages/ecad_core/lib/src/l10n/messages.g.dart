@@ -3,6 +3,7 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const reportUnknownSection = CoreText._('reportUnknownSection');
   static const reportPartInvalid = CoreText._('reportPartInvalid');
   static const reportOpenEnd = CoreText._('reportOpenEnd');
   static const reportContactConflict = CoreText._('reportContactConflict');
@@ -1349,6 +1350,7 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'reportUnknownSection': "Chybí údaj u úseku",
     'reportPartInvalid': "Pokračování neodpovídá tomuto řádku výkazu.",
     'reportOpenEnd': "Volný konec",
     'reportContactConflict': "Neslučitelné kontakty",
@@ -2306,6 +2308,7 @@ const _messages = {
     'pc': "ks",
   },
   'en': {
+    'reportUnknownSection': "Missing section value",
     'reportPartInvalid': "The cursor does not match this report row.",
     'reportOpenEnd': "Open end",
     'reportContactConflict': "Incompatible contacts",

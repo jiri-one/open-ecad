@@ -154,10 +154,12 @@ Future<int> _run(List<String> arguments) async {
         final output = reportCsv(table.columns, table.rows);
         stdout.add(
           utf8.encode(
-            output.replaceAllMapped(
-              RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]'),
-              (match) => _plain(match[0]!),
-            ),
+            stdout.hasTerminal
+                ? output.replaceAllMapped(
+                  RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]'),
+                  (match) => _plain(match[0]!),
+                )
+                : output,
           ),
         );
         return 0;

@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "reportUnknownSection": "Missing section value",
   "reportPartInvalid": "The cursor does not match this report row.",
   "reportOpenEnd": "Open end",
   "reportContactConflict": "Incompatible contacts",

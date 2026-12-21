@@ -33,6 +33,29 @@ void main() {
       cli.run(['--lang', language, ...args]);
 
   test(
+    'redirected report CSV preserves control characters and formula protection',
+    () async {
+      final base = DemoProject.create();
+      final p = base.copyWith(
+        components: [
+          for (final c in base.components)
+            if (c.id == 'material_run')
+              c.copyWith(description: '=part\u0085tag')
+            else
+              c,
+        ],
+      );
+      await projectFile.writeAsString(jsonEncode(p));
+      const kind = BomReportKind.mountingMaterials;
+      final table = buildWiringTable(p, kind);
+      final csv = await run(['report', projectFile.path, kind.name, '--csv']);
+      expect(csv.exitCode, 0, reason: csv.stderr.toString());
+      expect(csv.stdout, contains("'=part\u0085tag"));
+      expect(csv.stdout, reportCsv(table.columns, table.rows));
+    },
+  );
+
+  test(
     'report reads every wiring table without writing to the project',
     () async {
       final p = contactProject(linked: true).copyWith(documentLanguage: 'cs');

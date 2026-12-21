@@ -40,6 +40,103 @@ EcadProject _paired({
 }
 
 void main() {
+  test(
+    'each local value survives evidence of a conflicting value on a different conductor',
+    () {
+      final demo = DemoProject.create(language: 'en');
+      final p = demo.copyWith(
+        pages: [
+          for (final (i, s) in demo.pages.take(2).indexed)
+            s.copyWith(
+              wires: [
+                s.wires.single.copyWith(
+                  crossSectionMm2: i == 0 ? 2.5 : 1.5,
+                  colorCode: i == 0 ? 'BN' : 'BU',
+                  wireClass: i == 0 ? 'One' : 'Two',
+                ),
+              ],
+            ),
+        ],
+      );
+      final rows = WiringReports(p).connections;
+      expect(rows.map((r) => r.crossSectionMm2), [2.5, 1.5]);
+      expect(rows.map((r) => r.colorCode), ['BN', 'BU']);
+      expect(rows.map((r) => r.wireClass), ['One', 'Two']);
+      expect(
+        rows.first.sections.single.properties.crossSectionMm2!.conflict!.value,
+        1.5,
+      );
+      expect(rows.first.sectionSizes.complete, isTrue);
+      expect(rows.first.sectionSizes.conflict, isTrue);
+      final partial = p.copyWith(pages: [p.pages.first, demo.pages[1]]);
+      expect(WiringReports(partial).connections.last.crossSectionMm2, isNull);
+      expect(
+        WiringReports(
+          partial,
+        ).connections.last.sections.single.properties.crossSectionMm2,
+        isNull,
+      );
+    },
+  );
+
+  test('conflicting sections preserve a separate missing-value indication', () {
+    final base = _paired();
+    EcadProject withSize(double? size) => base.copyWith(
+      documentLanguage: 'en',
+      pages: [
+        for (final (i, s) in base.pages.indexed)
+          s.copyWith(
+            continuations: [
+              for (final m in s.continuations)
+                m.copyWith(glyph: ContinuationGlyph.earth),
+            ],
+            corners: [
+              if (i == 0)
+                ConnectionCorner(
+                  id: 'c',
+                  position: const Vec2(440, 460),
+                  manualPorts: ManualPorts(['a', 'b']),
+                ),
+            ],
+            wires: [
+              if (i == 0) ...[
+                Wire(
+                  id: 'w1',
+                  from: s.wires.single.from,
+                  to: const CornerRef(cornerId: 'c', portId: 'a'),
+                  crossSectionMm2: 1.5,
+                ),
+                Wire(
+                  id: 'w2',
+                  from: const CornerRef(cornerId: 'c', portId: 'b'),
+                  to: s.wires.single.to,
+                  crossSectionMm2: 2.5,
+                ),
+              ] else
+                s.wires.single.copyWith(crossSectionMm2: size),
+            ],
+          ),
+      ],
+    );
+    for (final size in [null, 1.5]) {
+      final p = withSize(size);
+      final v = WiringReports(p).connections.single.sectionSizes;
+      expect(v.complete, size != null);
+      expect(v.conflict, isTrue);
+      expect(v.value, isNull);
+      final cell =
+          buildWiringTable(p, BomReportKind.wiring).rows.single.cells[4];
+      expect(
+        cell,
+        allOf(contains('Conflict'), contains('1.5'), contains('2.5')),
+      );
+      expect(
+        cell.contains(Msg.reportUnknownSection.render('en')),
+        size == null,
+      );
+    }
+  });
+
   test('a partial property cannot describe both sides of a paired wire', () {
     final base = _paired();
     final p = base.copyWith(
@@ -166,7 +263,7 @@ void main() {
             for (final i in [1, 0, 2])
               Sheet(
                 id: 'page$i',
-                number: '$i',
+                number: '${(i + 2) % 3}',
                 name: 'Page $i',
                 continuations: [
                   for (final side in [0, 1])

@@ -41,6 +41,27 @@ final class WireProperties {
   final WireValue<String>? colorCode;
   final WireValue<String>? wireClass;
 
+  WireProperties _withConflicts(WireProperties all) {
+    WireValue<T>? checked<T extends Object>(
+      WireValue<T>? own,
+      WireValue<T>? evidence,
+    ) {
+      if (own == null || own.conflict != null || evidence?.conflict == null)
+        return own;
+      final other =
+          evidence!.source.value == own.source.value
+              ? evidence.conflict
+              : evidence.source;
+      return WireValue._(own.origin, own.source, other);
+    }
+
+    return WireProperties._(
+      crossSectionMm2: checked(crossSectionMm2, all.crossSectionMm2),
+      colorCode: checked(colorCode, all.colorCode),
+      wireClass: checked(wireClass, all.wireClass),
+    );
+  }
+
   Map<String, Object> toJson() => {
     if (crossSectionMm2?.value case final v?) 'effectiveCrossSectionMm2': v,
     if (colorCode?.value case final v?) 'effectiveColorCode': v,
@@ -111,7 +132,9 @@ final class _Values {
 final class WirePropertyIndex {
   factory WirePropertyIndex(EcadProject project) =>
       _cache[project] ??= WirePropertyIndex._(project);
-  WirePropertyIndex._(this._project);
+  WirePropertyIndex._(this._project) : _path = null;
+  WirePropertyIndex.forPaths(this._project, this._path);
+  final String? Function(String wireId)? _path;
 
   static final _cache = Expando<WirePropertyIndex>();
   final EcadProject _project;
@@ -244,10 +267,14 @@ final class WirePropertyIndex {
       if (!visited.add(start)) continue;
       final paths = [start];
       final values = _Values();
+      final local = <String?, _Values>{};
       for (var i = 0; i < paths.length; i++) {
         final path = paths[i];
+        final group = _path?.call(path.steps.first.wire.id);
+        final physical = _path == null ? null : local[group] ??= _Values();
         for (final step in path.steps) {
           values.add(pages[path]!, step.wire);
+          physical?.add(pages[path]!, step.wire);
           if (++work % 128 == 0) yield null;
         }
         for (final next in adjacent[path] ?? const <PhysicalConnection>[]) {
@@ -255,9 +282,14 @@ final class WirePropertyIndex {
         }
       }
       for (final path in paths) {
+        final physical = local[_path?.call(path.steps.first.wire.id)];
         for (final step in path.steps) {
           final w = step.wire;
-          result[w.id] = values.resolve(pages[path]!, w);
+          final all = values.resolve(pages[path]!, w);
+          result[w.id] =
+              physical == null || local.length == 1
+                  ? all
+                  : physical.resolve(pages[path]!, w)._withConflicts(all);
           if (++work % 128 == 0) yield null;
         }
       }

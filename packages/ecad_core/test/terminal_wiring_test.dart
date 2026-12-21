@@ -16,6 +16,214 @@ extension on ProjectEngine {
 
 void main() {
   test(
+    'an unplaced fixed terminal retains the catalogue sides and their assigned names',
+    () {
+      final base = terminalProject(const {});
+      final item = createTerminalComponent(
+        componentId: 'clamp',
+        deviceId: 'view',
+        stripId: 'strip',
+        position: const Vec2(200, 300),
+        kind: DeviceKind.termN,
+        number: '12',
+      );
+      final component = item.component.copyWith(
+        terminal: item.component.terminal!.copyWith(
+          connectionPoints: {'top': 'C1', 'bottom': 'C2'},
+        ),
+      );
+      for (final placed in [true, false]) {
+        final p = base.copyWith(
+          documentLanguage: 'cs',
+          components: [component],
+          pages: [
+            base.pages.single.copyWith(devices: [if (placed) item.device]),
+          ],
+        );
+        final rows = WiringReports(p);
+        expect(rows.contacts.map((c) => c.address), ['-X1:12:C1', '-X1:12:C2']);
+        expect(rows.terminals.single.contacts, rows.contacts);
+        expect(
+          buildWiringTable(p, BomReportKind.terminals).rows.single.cells[3],
+          'C1 → Volné\nC2 → Volné',
+        );
+        expect(rows.contacts.first.occurrences.isNotEmpty, placed);
+      }
+      final movable = terminalProject(const {'a': Vec2(200, 300)});
+      final bare = movable.copyWith(
+        pages: [movable.pages.single.copyWith(devices: [])],
+      );
+      expect(WiringReports(bare).contacts.single.address, '-X1:1');
+      expect(
+        buildWiringTable(bare, BomReportKind.terminals).rows.single.cells[3],
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'a connector pair exposes its wired and free physical sides on every report',
+    () {
+      final pair = createBuiltinComponent(
+        componentId: 'pair',
+        deviceId: 'pair_view',
+        kind: DeviceKind.plugPair,
+        designation: '-XP',
+        position: const Vec2(400, 300),
+      );
+      final load = block('load', const Vec2(100, 150), PortSide.right);
+      final p = EcadProject(
+        id: 'p',
+        name: 'Pair',
+        documentLanguage: 'en',
+        components: [pair.component, syntheticComponent(load)],
+        pages: [
+          Sheet(
+            id: 's',
+            number: '1',
+            name: 'Pair',
+            devices: [pair.device, load],
+            wires: [
+              Wire(
+                id: 'lead',
+                from: const TerminalRef(deviceId: 'load', portId: 'port'),
+                to: const TerminalRef(deviceId: 'pair_view', portId: 'in'),
+              ),
+            ],
+          ),
+        ],
+      );
+      final rows = WiringReports(p);
+      final contacts = rows.pins.single.contacts;
+      expect(contacts.map((c) => c.portId), ['in', 'out']);
+      expect(contacts.map((c) => c.address), ['-XP:1.1', '-XP:1.2']);
+      expect(contacts.first.ends.single.opposite.text, '-load:port');
+      expect(contacts.last.ends, isEmpty);
+      final table = buildWiringTable(p, BomReportKind.connectionPoints);
+      expect(
+        table.rows
+            .where((r) => r.componentIds.contains('pair'))
+            .map((r) => r.cells[2]),
+        ['-load:port', 'Free'],
+      );
+      expect(
+        buildWiringTable(p, BomReportKind.terminals).rows.single.cells[3],
+        '1.1 → -load:port\n1.2 → Free',
+      );
+      expect(
+        buildWiringTable(p, BomReportKind.wiring).rows.single.cells,
+        contains('-XP:1.1'),
+      );
+      final bare = p.copyWith(
+        pages: [Sheet(id: 's', number: '1', name: 'Pair')],
+      );
+      expect(
+        WiringReports(bare).pins.single.contacts.map((c) => c.address),
+        contacts.map((c) => c.address),
+      );
+    },
+  );
+
+  test(
+    'reordering sheets preserves every report row key and the canonical bridged net',
+    () {
+      final base = terminalProject(const {
+        'a': Vec2(200, 300),
+        'b': Vec2(400, 300),
+      });
+      final devices = base.pages.single.devices;
+      final p = base.copyWith(
+        documentLanguage: 'en',
+        electricalLinks: ElectricalLinks(
+          bridges: [
+            TerminalBridge(
+              _end(base.components.first),
+              _end(base.components.last),
+            ),
+          ],
+        ),
+        continuationLinks: const [
+          ContinuationLink(id: 'a_link', label: '24 V', scope: 'A'),
+          ContinuationLink(id: 'b_link', label: '48 V', scope: 'B'),
+          ContinuationLink(id: 'aa_free', label: 'Signal'),
+          ContinuationLink(id: 'z_free', label: 'Return'),
+        ],
+        pages: [
+          for (final (i, d) in devices.indexed)
+            Sheet(
+              id: 's${d.id}',
+              name: 'Feed',
+              number: i == 0 ? '10' : '2',
+              devices: [d],
+              continuations: [
+                ContinuationMarker(
+                  id: 'm${d.id}',
+                  linkId: '${d.id}_link',
+                  position: Vec2(d.position.x, 100),
+                  direction: PortSide.bottom,
+                  glyph: ContinuationGlyph.potential,
+                ),
+              ],
+              wires: [
+                Wire(
+                  id: 'w${d.id}',
+                  from: ContinuationRef(markerId: 'm${d.id}'),
+                  to: TerminalRef(deviceId: d.id, portId: 'top'),
+                ),
+              ],
+            ),
+          Sheet(
+            id: 'spare',
+            name: 'Signal',
+            number: '3',
+            continuations: const [
+              ContinuationMarker(
+                id: 'one',
+                linkId: 'aa_free',
+                position: Vec2(200, 300),
+              ),
+              ContinuationMarker(
+                id: 'two',
+                linkId: 'z_free',
+                position: Vec2(500, 300),
+              ),
+            ],
+            wires: [
+              Wire(
+                id: 'free',
+                from: const ContinuationRef(markerId: 'one'),
+                to: const ContinuationRef(markerId: 'two'),
+              ),
+            ],
+          ),
+        ],
+      );
+      final shuffled = p.copyWith(
+        pages: p.pages.reversed.toList(),
+        revision: 1,
+      );
+      for (final kind in BomReportKind.wiringReports) {
+        final old = buildWiringTable(p, kind).rows;
+        final next = buildWiringTable(shuffled, kind).rows;
+        expect(
+          next.map((r) => r.sourceKey),
+          old.map((r) => r.sourceKey),
+          reason: kind.name,
+        );
+        if (kind == BomReportKind.potentials)
+          expect(old.map((r) => r.sourceKey), ['net:a_link', 'net:aa_free']);
+      }
+      for (final q in [p, shuffled]) {
+        expect(WireNumbering(q).targets.map((t) => t.sheet.number), [
+          '2',
+          '3',
+          '10',
+        ]);
+      }
+    },
+  );
+
+  test(
     'a neutral terminal carrying a protective supply reports the conflict',
     () {
       final p = terminalProject(const {'a': Vec2(200, 300)});

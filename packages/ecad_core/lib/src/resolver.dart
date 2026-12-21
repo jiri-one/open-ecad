@@ -692,18 +692,39 @@ class ConnectivityIndex {
             includeDrafts: true,
           );
 
+  static Iterable<void> prepare(EcadProject project) sync* {
+    if (_cache[project] != null) return;
+    for (final graph in _collect(project)) {
+      if (_cache[project] != null) return;
+      if (graph != null) {
+        _cache[project] = graph;
+        return;
+      }
+      yield null;
+    }
+  }
+
   factory ConnectivityIndex._build(
     EcadProject project, {
     bool includeDrafts = false,
-  }) {
+  }) => _collect(project, includeDrafts: includeDrafts).last!;
+
+  static Iterable<ConnectivityIndex?> _collect(
+    EcadProject project, {
+    bool includeDrafts = false,
+  }) sync* {
     final resolver = ProjectResolver(project);
     final nodes = <WireEndpoint, ElectricalNode>{};
     final wires = <Wire>[];
     for (final sheet in project.pages) {
       if (!includeDrafts && !project.analyses(sheet)) continue;
+      for (final _ in AutoConnect.prepare(sheet)) {
+        yield null;
+      }
       collectSheet(resolver, sheet, nodes, wires);
+      yield null;
     }
-    return ConnectivityIndex.fromWiring(resolver, nodes, wires);
+    yield* _join(resolver, nodes, wires);
   }
 
   static void collectSheet(
@@ -738,8 +759,19 @@ class ConnectivityIndex {
     ProjectResolver resolver,
     Map<WireEndpoint, ElectricalNode> nodes,
     List<Wire> wires,
-  ) {
-    final parent = {for (final node in nodes.values) node: node};
+  ) => _join(resolver, nodes, wires).last!;
+
+  static Iterable<ConnectivityIndex?> _join(
+    ProjectResolver resolver,
+    Map<WireEndpoint, ElectricalNode> nodes,
+    List<Wire> wires,
+  ) sync* {
+    final parent = <ElectricalNode, ElectricalNode>{};
+    var work = 0;
+    for (final node in nodes.values) {
+      parent[node] = node;
+      if (++work % 256 == 0) yield null;
+    }
     ElectricalNode root(ElectricalNode node) {
       var current = node;
       while (parent[current] != current) {
@@ -751,16 +783,22 @@ class ConnectivityIndex {
 
     final wired = <ElectricalNode>{};
     for (final wire in wires) {
+      if (++work % 256 == 0) yield null;
       final a = nodes[wire.from], b = nodes[wire.to];
       if (a == null || b == null) continue;
       parent[root(a)] = root(b);
       wired.addAll([a, b]);
     }
-    return ConnectivityIndex._(
+    final roots = <ElectricalNode, ElectricalNode>{};
+    for (final node in parent.keys) {
+      roots[node] = root(node);
+      if (++work % 256 == 0) yield null;
+    }
+    yield ConnectivityIndex._(
       resolver,
       Map.unmodifiable(nodes),
       List.unmodifiable(wires),
-      {for (final node in parent.keys) node: root(node)},
+      roots,
       Set.unmodifiable(wired),
     );
   }
