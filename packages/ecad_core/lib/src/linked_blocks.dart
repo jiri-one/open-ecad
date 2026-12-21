@@ -48,6 +48,7 @@ LinkedPlacement prepareLinkedBlock(
   Map<String, Object> values = const {},
   SymbolTransform? pose,
   BlockInstance? previous,
+  String? renderLanguage,
 }) {
   if (sheet.locked)
     throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
@@ -58,7 +59,8 @@ LinkedPlacement prepareLinkedBlock(
         source: existing,
   };
   final mappedArticles = <String, String>{};
-  final rendered = definition.render(resolved, project.documentLanguage);
+  final language = renderLanguage ?? project.documentLanguage;
+  final rendered = definition.render(resolved, language);
   final needed = ArticleRelations(rendered.data).usedBy(
     rendered.data.components,
     extra:
@@ -131,6 +133,7 @@ LinkedPlacement prepareLinkedBlock(
     revisionId: definition.revisionId,
     ids: mapped,
     values: resolved,
+    language: language,
     transform: transform,
   );
   final original = copy.preview.pages.single;
@@ -191,15 +194,13 @@ List<EcadCommand> expandBlock(EcadProject project, BlockOperation command) {
         page,
         instance,
         additional: command.members,
+        literalText: command.literalText,
       );
       final updated = BlockInstance(
         id: instance.id,
         revisionId: definition.revisionId,
-        transform: _pose(
-          page,
-          project.blockRevision(instance.revisionId),
-          instance,
-        ),
+        transform: instance.transform,
+        language: instance.language,
         values: instance.values,
         ids: {for (final id in definition.members) definition.key(id): id},
       );
@@ -236,30 +237,12 @@ List<EcadCommand> expandBlock(EcadProject project, BlockOperation command) {
   }
 }
 
-SymbolTransform _pose(Sheet page, BlockDefinition old, BlockInstance instance) {
-  final source = old.source;
-  final actual = {for (final d in page.devices) d.id: d};
-  for (final d in source.sheet.devices) {
-    final now = actual[instance.ids[old.key(d.id)]];
-    if (now == null) continue;
-    final mirrored = now.mirrored != d.mirrored;
-    final rotation =
-        (now.rotation - (mirrored ? -d.rotation : d.rotation)) % 360;
-    final relative = SymbolTransform(rotation: rotation, mirrored: mirrored);
-    return SymbolTransform(
-      origin: now.position - relative.vector(d.position - source.anchor),
-      rotation: rotation,
-      mirrored: mirrored,
-    );
-  }
-  return instance.transform;
-}
-
 BlockDefinition saveBlockRevision(
   EcadProject project,
   Sheet page,
   BlockInstance instance, {
   Set<String> additional = const {},
+  Set<String> literalText = const {},
 }) {
   final old = project.blockRevision(instance.revisionId);
   if (project.latestBlocks[old.variantId] != old) throw staleBlock;
@@ -277,7 +260,7 @@ BlockDefinition saveBlockRevision(
     ...selected,
     ...additional,
   }, includeSuppliers: true);
-  final pose = _pose(page, old, instance);
+  final pose = instance.transform;
   final inverse = SymbolTransform(
     rotation: pose.mirrored ? pose.rotation : (-pose.rotation) % 360,
     mirrored: pose.mirrored,
@@ -294,7 +277,6 @@ BlockDefinition saveBlockRevision(
   if (!unplaced.wiring!.matches(unplaced.sheet)) throw _wiring;
   final back = {for (final e in instance.ids.entries) e.value: e.key};
   final original = {for (final id in old.members) old.key(id): id};
-  final rendered = old.render(instance.values, project.documentLanguage);
   final bindings = {
     for (final p in old.parameters)
       if (p.binding) p.target!,
@@ -308,12 +290,13 @@ BlockDefinition saveBlockRevision(
     final id = original[back[c.id]];
     if (id == null) return c;
     final before = old.source.data.componentById(id)!;
-    final visible = rendered.data.componentById(id)!;
     return c.copyWith(
-      description:
-          c.description == visible.description
-              ? before.description
-              : c.description,
+      description: instance.restoreText(
+        c.id,
+        before.description,
+        c.description,
+        literalText,
+      ),
       articleId: bindings.contains(back[c.id]) ? before.articleId : c.articleId,
       electrical: c.electrical?.copyWith(
         terminals: [
@@ -329,11 +312,15 @@ BlockDefinition saveBlockRevision(
 
   DrawingElement restoreText(DrawingElement g) {
     final id = original[back[g.id]];
-    if (id == null ||
-        g.kind != DrawingKind.text ||
-        g.text != rendered.sheet.graphicById(id)?.text)
-      return g;
-    return g.copyWith(text: old.source.sheet.graphicById(id)!.text);
+    if (id == null || g.kind != DrawingKind.text) return g;
+    return g.copyWith(
+      text: instance.restoreText(
+        g.id,
+        old.source.sheet.graphicById(id)!.text,
+        g.text,
+        literalText,
+      ),
+    );
   }
 
   final fragment = unplaced.sheet.copyWith(

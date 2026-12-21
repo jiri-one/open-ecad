@@ -1797,5 +1797,11 @@
   "blockRevisionList": "Uložené revize",
   "editBlockDefinition": "Upravit definici bloku",
   "libraryDefault": "Projektová knihovna",
-  "libraryName": "Název knihovny"
+  "libraryName": "Název knihovny",
+  "blockKeepLiteral": "Uložit pevný text",
+  "blockOriginalTemplate": "Původní šablona",
+  "blockRenderedText": "Text při vložení",
+  "blockEditedText": "Upravený text",
+  "blockLiteralWarning": "Uložením tohoto textu nahradíte v nové revizi jeho vazby na parametry.",
+  "blockUseDefault": "Použít výchozí hodnotu"
 }

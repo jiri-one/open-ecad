@@ -148,10 +148,15 @@ class _BlocksState extends State<_Blocks> {
     LocalizedText action, {
     List<String> info = const [],
   }) {
-    final batch =
-        commands.single is BlockOperation
-            ? expandBlock(project, commands.single as BlockOperation)
-            : commands;
+    final op = commands.single;
+    final List<EcadCommand> batch;
+    try {
+      batch = op is BlockOperation ? expandBlock(project, op) : commands;
+    } on BlockTextConflict catch (conflict) {
+      if (op is! SaveBlock) rethrow;
+      confirmFixedText(op, conflict, action, info);
+      return;
+    }
     final engine = ProjectEngine(project, prepareIndex: false)
       ..execute(batch, expectedRevision: project.revision);
     setState(() {
@@ -160,6 +165,62 @@ class _BlocksState extends State<_Blocks> {
       label = action;
       details = info;
     });
+  }
+
+  Future<void> confirmFixedText(
+    SaveBlock op,
+    BlockTextConflict conflict,
+    LocalizedText action,
+    List<String> info,
+  ) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: Text(l10n.blockSaveBack),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  heading(l10n.blockOriginalTemplate),
+                  Text(conflict.template),
+                  heading(l10n.blockRenderedText),
+                  Text(conflict.rendered),
+                  heading(l10n.blockEditedText),
+                  Text(conflict.edited),
+                  const SizedBox(height: 12),
+                  Text(l10n.blockLiteralWarning),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(l10n.blockKeepLiteral),
+              ),
+            ],
+          ),
+    );
+    if (!mounted || accepted != true) return;
+    attempt(
+      () => check(
+        [
+          SaveBlock(
+            op.sheetId,
+            op.instanceId,
+            members: op.members,
+            literalText: {...op.literalText, conflict.id},
+          ),
+        ],
+        action,
+        info: [...info, '${conflict.template} → ${conflict.edited}'],
+      ),
+    );
   }
 
   void confirm() => attempt(() {
@@ -349,7 +410,7 @@ class _BlocksState extends State<_Blocks> {
               familyId: newId('family'),
               variantId: newId('variant'),
             )
-            : local == null || local.encode() == incoming.encode()
+            : local == null || local.same(incoming)
             ? incoming
             : incoming.revise(
               familyId: local.familyId,

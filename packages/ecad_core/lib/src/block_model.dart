@@ -88,6 +88,18 @@ final class BlockParameter {
   }
 }
 
+final class BlockTextConflict extends EcadException {
+  BlockTextConflict(this.id, this.template, this.rendered, this.edited)
+    : super(Msg.blockTextConflict(id), code: 'block_text_conflict');
+  final String id, template, rendered, edited;
+}
+
+String _format(Object? value, String language) => switch (value) {
+  num n => Languages.decimal(n.toString(), language),
+  bool b => b ? '1' : '0',
+  _ => value as String? ?? '',
+};
+
 final _token = RegExp(r'\$\{([^{}]*)\}');
 final _parameterName = RegExp(r'^[A-Z][A-Z0-9_]{0,63}$');
 
@@ -252,12 +264,10 @@ final class BlockDefinition {
   }
 
   SchematicSelection render(Map<String, Object> resolved, String language) {
-    String fill(String value) => value.replaceAllMapped(_token, (m) {
-      final v = resolved[m[1]];
-      if (v is num) return Languages.decimal(v.toString(), language);
-      if (v is bool) return v ? '1' : '0';
-      return v as String? ?? '';
-    });
+    String fill(String value) => value.replaceAllMapped(
+      _token,
+      (m) => _format(resolved[m[1]], language),
+    );
     final page = source.sheet;
     final data = source.data.copyWith(
       components: [
@@ -365,10 +375,19 @@ final class BlockDefinition {
     );
   }
 
+  bool same(BlockDefinition other) =>
+      identical(this, other) ||
+      jsonEncode(toJson()) == jsonEncode(other.toJson());
+
+  BlockDefinition get portable => revise(
+    revisionId: revisionId,
+    source: source.forBlock(source.data, parameters),
+  );
+
   String encode() => jsonEncode({
     'format': 'open-ecad-block',
     'version': 1,
-    'definition': toJson(),
+    'definition': portable.toJson(),
   });
   static BlockDefinition decode(String source) {
     if (source.length > ProjectLimits.maxFileBytes) throw invalidPackage;
@@ -399,22 +418,89 @@ final class BlockInstance {
     required this.id,
     required this.revisionId,
     required this.transform,
+    this.language = 'en',
     required Map<String, String> ids,
     required Map<String, Object> values,
   }) : ids = Map.unmodifiable(ids),
        values = Map.unmodifiable(values) {
     if (!_valid(id) ||
         !_valid(revisionId) ||
+        !Languages.supported.contains(language) ||
         !_point(transform.origin) ||
         !const {0, 90, 180, 270}.contains(transform.rotation) ||
         ids.values.any((id) => !_valid(id)) ||
         ids.values.toSet().length != ids.length)
       throw invalidBlock;
   }
-  final String id, revisionId;
+  final String id, revisionId, language;
   final SymbolTransform transform;
   final Map<String, String> ids;
   final Map<String, Object> values;
+  BlockInstance transformed(SymbolTransform delta) => BlockInstance(
+    id: id,
+    revisionId: revisionId,
+    ids: ids,
+    values: values,
+    language: language,
+    transform: SymbolTransform(
+      origin: delta.toWorld(transform.origin),
+      rotation: delta.angle(transform.rotation),
+      mirrored: delta.mirrored != transform.mirrored,
+    ),
+  );
+
+  String restoreText(
+    String id,
+    String template,
+    String edited,
+    Set<String> literalText,
+  ) {
+    final tokens = _token.allMatches(template).toList();
+    if (tokens.isEmpty || literalText.contains(id)) return edited;
+    String value(Match m) => _format(values[m[1]], language);
+    final rendered = template.replaceAllMapped(_token, value);
+    if (rendered == edited) return template;
+    Never conflict() => throw BlockTextConflict(id, template, rendered, edited);
+    // Both directions must place every token at the same offset.
+    final starts = <int>[];
+    var offset = 0;
+    for (final m in tokens) {
+      final text = value(m);
+      if (text.isEmpty) conflict();
+      final i = edited.indexOf(text, offset);
+      if (i < 0) conflict();
+      starts.add(i);
+      offset = i + text.length;
+    }
+    offset = edited.length;
+    for (var i = tokens.length - 1; i >= 0; i--) {
+      final text = value(tokens[i]);
+      if (edited.lastIndexOf(text, offset - text.length) != starts[i])
+        conflict();
+      offset = starts[i];
+    }
+    final result = StringBuffer();
+    offset = 0;
+    for (final (i, m) in tokens.indexed) {
+      final start = starts[i], end = start + value(m).length;
+      if (values[m[1]] is num) {
+        bool digit(String s, int j) =>
+            j >= 0 &&
+            j < s.length &&
+            s.codeUnitAt(j) >= 48 &&
+            s.codeUnitAt(j) <= 57;
+        if (digit(edited, start - 1) != digit(template, m.start - 1) ||
+            digit(edited, end) != digit(template, m.end))
+          conflict();
+      }
+      result
+        ..write(edited.substring(offset, start))
+        ..write(m[0]!);
+      offset = end;
+    }
+    return (result..write(edited.substring(offset))).toString();
+  }
+
   Map<String, TerminalRef> interface(BlockDefinition definition) =>
       definition.pins.map(
         (k, ref) => MapEntry(
@@ -431,6 +517,7 @@ final class BlockInstance {
     'revisionId': revisionId,
     'ids': ids,
     'values': values,
+    'language': language,
     'position': transform.origin.toJson(),
     'rotation': transform.rotation,
     'mirrored': transform.mirrored,
@@ -444,6 +531,7 @@ final class BlockInstance {
         'revisionId',
         'ids',
         'values',
+        'language',
         'position',
         'rotation',
         'mirrored',
@@ -454,6 +542,7 @@ final class BlockInstance {
       revisionId: _id(m, 'revisionId'),
       ids: jsonStringMap(m['ids'], _limit),
       values: blockValues(m['values']),
+      language: jsonString(m, 'language', max: 16),
       transform: SymbolTransform(
         origin: Vec2.fromJson(m['position']),
         rotation: jsonNumber(m, 'rotation'),

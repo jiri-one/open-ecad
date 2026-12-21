@@ -173,7 +173,13 @@ void main() {
         UpdateComponent(member(a).copyWith(description: 'Changed')),
         UpdateComponent(member(b).copyWith(description: 'Other')),
       ]);
-      e.execute([SaveBlock('s', a.id)]);
+      expect(
+        () => e.execute([SaveBlock('s', a.id)]),
+        fails('block_text_conflict'),
+      );
+      e.execute([
+        SaveBlock('s', a.id, literalText: {member(a).id}),
+      ]);
       final revision = e.project.latestBlocks[d.variantId]!;
       expect(revision.source.data.components.first.description, r'Drive ${V}');
       expect(revision.key(member(a).id), 'c2');
@@ -600,4 +606,289 @@ void main() {
     expect(refreshed.rotation, old.rotation);
     expect(AutoConnect.automaticWires(e.project.pages.last), hasLength(1));
   });
+
+  test(
+    'a re-export strips imported private data but retains default article dependencies and full project content',
+    () {
+      final src = _definition();
+      final data = src.source.data;
+      final original = src.revise(
+        source: SchematicSelection(
+          data.copyWith(
+            components: [
+              data.components.first.copyWith(note: 'private memo'),
+              data.components.last,
+            ],
+            articles: [
+              Article(
+                id: 'unit',
+                name: 'Unit',
+                unit: QuantityUnit.piece,
+                note: 'private note',
+                unitPrice: ArticlePrice(amount: '123.45', currency: 'EUR'),
+                sourceUrl: 'https://example.org/private',
+                attachments: ArticleAttachments([
+                  SheetDocument('private.txt', utf8.encode('private data')),
+                ]),
+                composition: ArticleComposition(
+                  parts: const [
+                    ArticlePart(
+                      articleId: 'part',
+                      role: ArticlePartRole.requiredAccessory,
+                    ),
+                  ],
+                ),
+              ),
+              const Article(
+                id: 'part',
+                name: 'Part',
+                unit: QuantityUnit.piece,
+                note: 'private part',
+              ),
+            ],
+          ),
+          src.source.anchor,
+        ),
+        parameters: [
+          ...src.parameters,
+          const BlockParameter(
+            'PART',
+            BlockValue.article,
+            initial: 'unit',
+            target: 'c1',
+          ),
+        ],
+      );
+      final raw = jsonEncode({
+        'format': 'open-ecad-block',
+        'version': 1,
+        'definition': original.toJson(),
+      });
+      final imported = BlockDefinition.decode(raw);
+      final engine = ProjectEngine(base)..execute([DefineBlock(imported)]);
+      final stored = engine.project.blockDefinitions.single;
+      expect(stored.same(original), isTrue);
+      expect(jsonEncode(engine.project), contains('private memo'));
+      final portable = BlockDefinition.decode(stored.encode());
+      expect(portable.same(stored), isFalse);
+      expect(portable.source.data.components.first.note, isEmpty);
+      expect(portable.source.data.articles.map((a) => a.id), ['unit', 'part']);
+      for (final a in portable.source.data.articles) {
+        expect(a.note, isEmpty);
+        expect(a.unitPrice, isNull);
+        expect(a.sourceUrl, isNull);
+        expect(a.attachments.files, isEmpty);
+      }
+      expect(stored.encode(), isNot(contains('private')));
+      expect(
+        portable.source.data.articles.first.composition.parts.single.articleId,
+        'part',
+      );
+      expect(stored.source.data.articles.first.attachments.files, isNotEmpty);
+    },
+  );
+
+  test(
+    'edits around parameters preserve bindings in labels and descriptions across revisions',
+    () {
+      final src = _definition();
+      final data = src.source.data;
+      final text = DrawingElement(
+        id: 'label',
+        kind: DrawingKind.text,
+        position: const Vec2(200, 100),
+        width: 150,
+        height: 30,
+        fontSize: 12,
+        text: r'Voltage ${V} V',
+      );
+      final d = src.revise(
+        source: SchematicSelection(
+          data.copyWith(
+            pages: [
+              src.source.sheet.copyWith(graphics: [text]),
+            ],
+          ),
+          src.source.anchor,
+        ),
+      );
+      final e = _setup(d);
+      final a = e.project.pages.last.blocks.single,
+          b = e.project.pages.first.blocks.single;
+      final g = e.project.pages.last.graphicById(a.ids['label']!)!;
+      e.execute([
+        UpdateComponent(
+          e.project
+              .componentById(a.ids['c1']!)!
+              .copyWith(description: 'Main drive 24 V'),
+        ),
+        UpdateGraphic('t', g.copyWith(text: 'Rated 24 V')),
+      ]);
+      e.execute([SaveBlock('t', a.id)]);
+      final updated = e.project.latestBlocks[d.variantId]!;
+      expect(updated.source.sheet.graphics.single.text, r'Rated ${V} V');
+      expect(
+        updated.source.data.components.first.description,
+        r'Main drive ${V} V',
+      );
+      e.execute([
+        UpdateBlock([b.id]),
+      ]);
+      expect(
+        e.project.componentById(b.ids['c1']!)!.description,
+        'Main drive 12 V',
+      );
+      expect(
+        e.project.pages.first.graphicById(b.ids['label']!)!.text,
+        'Rated 12 V',
+      );
+      expect(
+        () => a.restoreText(g.id, text.text, 'Voltage 24 V or 24 V', {}),
+        fails('block_text_conflict'),
+      );
+      expect(
+        () => a.restoreText(g.id, text.text, 'Voltage 240 V', {}),
+        fails('block_text_conflict'),
+      );
+    },
+  );
+
+  test(
+    'a document language change compares the previous rendering before applying new decimals',
+    () {
+      final d = _definition();
+      final e =
+          ProjectEngine(base.copyWith(documentLanguage: 'en'))
+            ..execute([DefineBlock(d)])
+            ..execute([
+              InsertBlock(
+                't',
+                d.revisionId,
+                const SymbolTransform(origin: Vec2(300, 300)),
+                values: {'V': 12.5},
+              ),
+            ]);
+      final b = e.project.pages.last.blocks.single;
+      expect(e.project.componentById(b.ids['c1']!)!.description, 'Drive 12.5');
+      e.execute([
+        const SetDocumentLanguage('cs'),
+        DefineBlock(_change(d, r'Main ${V} V'), basedOn: d.revisionId),
+      ]);
+      final reloaded = ProjectEngine(
+        EcadProject.fromJson(jsonDecode(jsonEncode(e.project))),
+      );
+      reloaded.execute([
+        UpdateBlock([b.id]),
+      ]);
+      expect(
+        reloaded.project.componentById(b.ids['c1']!)!.description,
+        'Main 12,5 V',
+      );
+      expect(reloaded.project.pages.last.blocks.single.language, 'cs');
+      reloaded.undo();
+      expect(reloaded.project.pages.last.blocks.single.language, 'en');
+    },
+  );
+
+  test(
+    'a local move does not shift new members, while whole moves, turns and mirrors change the saved pose',
+    () {
+      final original = _source();
+      final src = original.copyWith(
+        pages: [
+          original.pages.first.copyWith(
+            devices: [
+              original.pages.first.devices.first,
+              original.pages.first.devices.last.copyWith(
+                position: const Vec2(200, 100),
+              ),
+            ],
+          ),
+          original.pages.last,
+        ],
+      );
+      final d = BlockDefinition.capture(
+        src,
+        src.pages.first,
+        {'d1', 'd2'},
+        name: 'A',
+        variant: 'B',
+        parameters: _definition().parameters,
+      );
+      final e =
+          ProjectEngine(src)
+            ..execute([DefineBlock(d)])
+            ..execute([
+              InsertBlock(
+                't',
+                d.revisionId,
+                const SymbolTransform(origin: Vec2(400, 300)),
+              ),
+            ]);
+      Sheet page() => e.project.pages.last;
+      BlockInstance instance() => page().blocks.single;
+      final a = instance();
+      e.execute([
+        MoveDevices('t', {a.ids['d1']!: const Vec2(440, 300)}),
+      ]);
+      final extra = createBuiltinComponent(
+        componentId: 'third',
+        deviceId: 'thirdDevice',
+        kind: DeviceKind.coil,
+        designation: '-K33',
+        position: const Vec2(300, 100),
+      );
+      final larger = src.copyWith(
+        components: [...src.components, extra.component],
+        pages: [
+          src.pages.first.copyWith(
+            devices: [...src.pages.first.devices, extra.device],
+          ),
+          src.pages.last,
+        ],
+      );
+      final captured = BlockDefinition.capture(
+        larger,
+        larger.pages.first,
+        {'d1', 'd2', 'thirdDevice'},
+        name: d.name,
+        variant: d.variant,
+        parameters: d.parameters,
+        familyId: d.familyId,
+        variantId: d.variantId,
+      );
+      e.execute([DefineBlock(captured, basedOn: d.revisionId)]);
+      e.execute([
+        UpdateBlock([a.id]),
+      ]);
+      expect(page().devices.map((v) => v.position), const [
+        Vec2(440, 300),
+        Vec2(500, 300),
+        Vec2(600, 300),
+      ]);
+      e.execute([
+        MoveDevices('t', {
+          for (final v in page().devices) v.id: v.position + const Vec2(20, 40),
+        }),
+      ]);
+      expect(instance().transform.origin, const Vec2(420, 340));
+      e.execute([
+        UpdateSheet(
+          moveSchematicSelection(page(), {
+            for (final v in page().devices) v.id: v.position,
+          }, quarterTurns: 1),
+        ),
+      ]);
+      expect(instance().transform.rotation, 90);
+      e.execute([MirrorDevices('t', page().devices.map((v) => v.id))]);
+      expect(instance().transform.mirrored, isTrue);
+      final pose = instance().transform;
+      expect(page().devices.last.position, pose.toWorld(const Vec2(200, 0)));
+      e.execute([SaveBlock('t', a.id)]);
+      expect(
+        e.project.latestBlocks[d.variantId]!.source.sheet.devices.last.position,
+        const Vec2(300, 100),
+      );
+    },
+  );
 }

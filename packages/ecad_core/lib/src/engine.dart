@@ -7,6 +7,7 @@ import 'corner_wiring.dart';
 import 'junctions.dart';
 import 'link_index.dart';
 import 'linked_blocks.dart';
+import 'block_transform.dart';
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'device_numbering.dart';
@@ -485,7 +486,7 @@ class _Draft {
                 .where((d) => d.variantId == definition.variantId)
                 .lastOrNull;
         if (local?.revisionId == definition.revisionId &&
-            local!.encode() == definition.encode())
+            local!.same(definition))
           break;
         if (local?.revisionId != basedOn) {
           if (basedOn != null) throw staleBlock;
@@ -931,7 +932,8 @@ class _Draft {
         final sheet = _sheet(command.sheetId);
         final positions = command.positions;
         _requireDevices(sheet.devices, positions.keys);
-        if (sheet.corners.toList().any((c) => c.kind == JunctionKind.tee)) {
+        if (sheet.blocks.isNotEmpty ||
+            sheet.corners.toList().any((c) => c.kind == JunctionKind.tee)) {
           final original = sheet.build();
           final moved = moveSchematicSelection(original, positions);
           if (!batch)
@@ -966,10 +968,23 @@ class _Draft {
       case MirrorDevices():
         final sheet = _sheet(command.sheetId);
         _requireDevices(sheet.devices, command.ids);
+        final before = sheet.blocks.isEmpty ? null : sheet.build();
         sheet.changeDevices(
           command.ids,
           (d) => d.copyWith(mirrored: !d.mirrored),
         );
+        if (before != null) {
+          final selected = command.ids.toSet();
+          final changed = moveLinkedGroups(before, sheet.build(), {
+            for (final d in before.devices)
+              if (selected.contains(d.id)) d.id: d.position,
+          }, const SymbolTransform(mirrored: true));
+          _edited[_pageIndex[command.sheetId]!] = _SheetDraft(
+            changed,
+            cornerCuts,
+            batch,
+          );
+        }
       case UpdateDevice():
         final sheet = _sheet(command.sheetId);
         _requireDevices(sheet.devices, [command.device.id]);
@@ -1083,9 +1098,19 @@ class _Draft {
           (graphic) => replacements[graphic.id]!,
         );
       case MoveGraphics():
-        final graphics = _sheet(command.sheetId).graphics;
+        final sheet = _sheet(command.sheetId);
+        final graphics = sheet.graphics;
         final positions = command.positions;
         _requireGraphics(graphics, positions.keys);
+        if (sheet.blocks.isNotEmpty) {
+          final moved = moveSchematicSelection(sheet.build(), positions);
+          _edited[_pageIndex[command.sheetId]!] = _SheetDraft(
+            moved,
+            cornerCuts,
+            batch,
+          );
+          break;
+        }
         graphics.update(
           positions.keys,
           (graphic) => graphic.copyWith(position: positions[graphic.id]),

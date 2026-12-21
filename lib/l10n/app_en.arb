@@ -3587,5 +3587,11 @@
   "blockRevisionList": "Saved revisions",
   "editBlockDefinition": "Edit block definition",
   "libraryDefault": "Project library",
-  "libraryName": "Library name"
+  "libraryName": "Library name",
+  "blockKeepLiteral": "Save fixed text",
+  "blockOriginalTemplate": "Original template",
+  "blockRenderedText": "Text when placed",
+  "blockEditedText": "Edited text",
+  "blockLiteralWarning": "Saving this text will replace its parameter bindings in the new revision.",
+  "blockUseDefault": "Use default value"
 }

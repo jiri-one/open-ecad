@@ -65,7 +65,7 @@ class _SelectionMove {
         moveGraphics = true;
       }
     }
-    return sheet.copyWith(
+    final result = sheet.copyWith(
       devices: movedDevices.values.toList(),
       continuations: movedMarkers.values.toList(),
       corners: movedCorners.values.toList(),
@@ -101,6 +101,7 @@ class _SelectionMove {
         ...leads,
       ],
     );
+    return moveLinkedGroups(sheet, result, positions, turn);
   }
 }
 

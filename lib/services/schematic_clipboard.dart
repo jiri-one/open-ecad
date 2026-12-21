@@ -564,6 +564,7 @@ class ClipboardPlacement {
       revisionId: b.revisionId,
       ids: b.ids,
       values: b.values,
+      language: b.language,
       transform: SymbolTransform(
         origin: origin,
         rotation: change.angle(b.transform.rotation),

@@ -1850,5 +1850,14 @@
     }
   },
   "blockOutdated": "A newer block revision exists. Update the instance before saving back.",
-  "blockNoSelection": "Select a linked block on this sheet."
+  "blockNoSelection": "Select a linked block on this sheet.",
+  "blockTextConflict": "The edit to {id} changes a parameter or makes its position ambiguous. Confirm the new fixed text or cancel.",
+  "@blockTextConflict": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryRevisionRequired": "Specify expectedRevision or --expected-revision for symbol and block edits."
 }

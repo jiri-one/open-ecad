@@ -723,5 +723,14 @@
     }
   },
   "blockOutdated": "Existuje novější revize bloku. Před uložením do definice výskyt aktualizujte.",
-  "blockNoSelection": "Vyberte na tomto listu propojený blok."
+  "blockNoSelection": "Vyberte na tomto listu propojený blok.",
+  "blockTextConflict": "Úprava člena {id} mění parametr nebo nelze jednoznačně určit jeho polohu. Potvrďte nový pevný text, nebo úpravu zrušte.",
+  "@blockTextConflict": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryRevisionRequired": "Pro změny značek a bloků zadejte expectedRevision nebo --expected-revision."
 }

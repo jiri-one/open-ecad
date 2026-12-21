@@ -95,19 +95,25 @@ List<EcadCommand> _refresh(
 ) {
   final old = project.blockRevision(instance.revisionId);
   final next = project.latestBlocks[old.variantId]!;
-  final pose = _pose(sheet, old, instance);
+  final pose = instance.transform;
   LinkedPlacement projectRevision(
     BlockDefinition d,
-    Map<String, Object> values,
-  ) => prepareLinkedBlock(
+    Map<String, Object> values, {
+    String? language,
+  }) => prepareLinkedBlock(
     project,
     sheet,
     d,
     pose: pose,
     previous: instance,
+    renderLanguage: language,
     values: values,
   );
-  final before = projectRevision(old, instance.values);
+  final before = projectRevision(
+    old,
+    instance.values,
+    language: instance.language,
+  );
   final after = projectRevision(next, {
     for (final p in next.parameters)
       if (instance.values[p.key] case final v?) p.key: v,
