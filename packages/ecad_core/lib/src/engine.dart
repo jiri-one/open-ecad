@@ -118,10 +118,7 @@ void _protectLockedSheets(
   for (final page in locked) {
     final next = pages[page.id];
     if (history && next?.locked != true) continue;
-    // Replacing a single token in an active slot cannot cancel another edit.
-    if (next == null ||
-        delta?.singleField == true ||
-        !oldPrint.sheet(page).sameAs(newPrint.sheet(next))) {
+    if (next == null || !oldPrint.sheet(page).sameAs(newPrint.sheet(next))) {
       affected.add(fullPageDesignation(page));
     }
   }

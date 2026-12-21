@@ -126,10 +126,9 @@ class _Drawings {
   }
 
   late final pagination = _paginate();
-  ({Map<String, int> starts, int count, Map<int, String> unknown}) _paginate() {
+  ({Map<String, int> starts, int count}) _paginate() {
     var count = 0;
     final starts = <String, int>{};
-    final unknown = <int, String>{};
     for (final page in project.pages) {
       starts[page.id] = count;
       if (page.report == null) {
@@ -137,10 +136,9 @@ class _Drawings {
         continue;
       }
       final drawing = forSheet(page);
-      if (drawing.failure != null) unknown[count] = drawing.report!.layoutKey;
       count += drawing.count;
     }
-    return (starts: starts, count: count, unknown: unknown);
+    return (starts: starts, count: count);
   }
 }
 
@@ -189,7 +187,6 @@ final class PrintedSheet {
     if (!readsCount && !readsPosition) return true;
     final a = _document._drawings.pagination,
         b = other._document._drawings.pagination;
-    if (a.unknown.isNotEmpty || b.unknown.isNotEmpty) return false;
     return (!readsCount || a.count == b.count) &&
         (!readsPosition || a.starts[sheet.id] == b.starts[sheet.id]);
   }
@@ -227,38 +224,25 @@ final class PrintedSheet {
     }
   }
 
-  late final _frameParts = _framesForComparison();
-  List<Object?> _framesForComparison() {
-    final pagination = _document._drawings.pagination;
-    return [
-      geometry.contentRectMm.toJson(),
-      geometry.logo?.toJson(),
-      for (final stroke in geometry.strokesMm)
-        (stroke.fromMm, stroke.toMm, stroke.widthMm),
-      for (var i = 0; i < physicalCount; i++)
-        [
-          if (frame(i).error case final error?) ...[
-            error.code,
-            for (final slot in geometry.slots) slot.toJson(),
-            for (final key in documentKeys)
-              boundDocumentField(
-                _document._project.documentFields,
-                key,
-                language,
-              ),
-          ],
-          for (final line in frame(i).layout.texts)
-            line.slot.copyWith(text: line.text).toJson(),
-        ],
-      for (final entry in pagination.unknown.entries)
-        if (readsCount ||
-            readsPosition && entry.key < pagination.starts[sheet.id]!)
-          entry.value,
-    ];
-  }
+  late final _frameParts = [
+    geometry.contentRectMm.toJson(),
+    geometry.logo?.toJson(),
+    for (final stroke in geometry.strokesMm)
+      (stroke.fromMm, stroke.toMm, stroke.widthMm),
+  ];
 
-  bool sameFramesAs(PrintedSheet other) =>
-      sameJson(_frameParts, other._frameParts);
+  bool sameFramesAs(PrintedSheet other) {
+    if (physicalCount != other.physicalCount ||
+        !identical(geometry, other.geometry) &&
+            !sameJson(_frameParts, other._frameParts))
+      return false;
+    for (var i = 0; i < physicalCount; i++) {
+      final a = frame(i), b = other.frame(i);
+      if (a.error?.code != b.error?.code || !a.layout.sameTextAs(b.layout))
+        return false;
+    }
+    return true;
+  }
 
   // Local geometry is immutable and can contain millions of path segments.
   bool sameAs(PrintedSheet other) =>
@@ -342,10 +326,24 @@ class _Drawing {
 
   late final List<Object?> _parts = [
     if (report case final table?) ...[
-      table.layoutKey,
-      for (var i = 0; i < table.data.rows.length; i++)
-        if (reportComponent(i) case final id?)
-          _target(navigation(id).singleOrNull),
+      if (failure case final error?)
+        error.code
+      else
+        for (final page in table.pages)
+          [
+            (page.sizeMm.width, page.sizeMm.height),
+            page.texts,
+            for (final box in page.boxes)
+              (box.rect.topLeft, box.rect.bottomRight, box.header),
+            for (final fragment in page.rowFragments)
+              if (reportComponent(fragment.rowIndex) case final id?)
+                if (navigation(id).singleOrNull case final target?)
+                  (
+                    fragment.referenceBounds.topLeft,
+                    fragment.referenceBounds.bottomRight,
+                    _target(target),
+                  ),
+          ],
     ] else ...[
       if (sheet.mountingView != null) mounting._parts,
       for (final symbol in symbols.values) symbol._parts,

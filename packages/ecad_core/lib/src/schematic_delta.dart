@@ -327,8 +327,6 @@ class SchematicDelta {
         key,
   };
 
-  bool get singleField => fieldsOnly && _changedFields.length == 1;
-
   Set<Sheet>? affectedLockedSheets() {
     if (!identical(before.referenceSettings, after.referenceSettings))
       return null;

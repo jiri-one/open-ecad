@@ -21,28 +21,19 @@ EcadProject _lock(EcadProject project) => project.copyWith(
   pages: [for (final sheet in project.pages) sheet.copyWith(locked: true)],
 );
 
-Iterable<EcadProject> _variants(EcadProject p, Random random) sync* {
+Iterable<EcadCommand> _variants(EcadProject p, Random random) sync* {
   final component = p.components.first;
   final model = component.electrical!;
   final page = p.pages[1];
   final device = page.devices[random.nextInt(page.devices.length)];
   final value = 'Value ${random.nextInt(100000)}';
-  EcadProject change(Component c) =>
-      p.copyWith(components: [c, ...p.components.skip(1)]);
-  EcadProject edit(Sheet s) => p.copyWith(
-    pages: [
-      for (final other in p.pages)
-        if (s.id == other.id) s else other,
-    ],
-  );
-
-  yield EcadProject.fromJson(jsonDecode(jsonEncode(p)));
-  yield p.copyWith(documentFields: {'drawingRevision': value});
-  yield p.copyWith(documentFields: {'unused': value});
-  yield p.copyWith(name: value);
-  yield p.copyWith(documentLanguage: p.documentLanguage == 'en' ? 'cs' : 'en');
-  yield p.copyWith(
-    referenceSettings: ReferenceSettings(
+  yield SetProjectDocumentFields({'note': 'Field value'});
+  yield SetProjectDocumentFields({...p.documentFields, 'unused': value});
+  yield SetProjectDocumentFields({'note': value});
+  yield RenameProject(value);
+  yield SetDocumentLanguage(p.documentLanguage == 'en' ? 'cs' : 'en');
+  yield SetReferenceSettings(
+    ReferenceSettings(
       order: ReferenceOrder.values[random.nextInt(3)],
       includeDrafts: random.nextBool(),
       firstOnly: random.nextBool(),
@@ -50,18 +41,19 @@ Iterable<EcadProject> _variants(EcadProject p, Random random) sync* {
       showReferences: random.nextBool(),
     ),
   );
-  yield p.copyWith(
-    frameTemplates: [
-      p.frameTemplates.single.copyWith(
-        strokeWidthMm: .2 + random.nextDouble() / 4,
-      ),
-    ],
+  yield UpdateFrameTemplate(
+    p.frameTemplates.single.copyWith(
+      strokeWidthMm: .2 + random.nextDouble() / 4,
+    ),
   );
-  yield change(component.copyWith(description: value));
-  yield change(component.copyWith(note: value));
-  yield change(component.copyWith(designation: '-K${random.nextInt(800) + 2}'));
+  yield UpdateComponent(component.copyWith(description: 'Relay assembly'));
+  yield UpdateComponent(component.copyWith(description: value));
+  yield UpdateComponent(component.copyWith(note: value));
+  yield UpdateComponent(
+    component.copyWith(designation: '-K${random.nextInt(800) + 2}'),
+  );
   final pin = model.terminals[random.nextInt(model.terminals.length)];
-  yield change(
+  yield UpdateComponent(
     component.copyWith(
       electrical: model.copyWith(
         terminals: [
@@ -71,64 +63,86 @@ Iterable<EcadProject> _variants(EcadProject p, Random random) sync* {
       ),
     ),
   );
-  yield edit(page.copyWith(name: value));
-  yield edit(page.copyWith(showFrame: false));
-  yield edit(page.copyWith(documentCode: 'S', number: '101'));
-  yield edit(
-    page.copyWith(
-      devices: [
-        for (final d in page.devices)
-          if (d == device)
-            d.copyWith(
-              position: Vec2(
-                100 + random.nextDouble() * 700,
-                120 + random.nextDouble() * 240,
-              ),
-              mirrored: random.nextBool(),
-              rotation: 90.0 * random.nextInt(4),
-            )
-          else
-            d,
-      ],
+  yield RenameSheet(page.id, value);
+  yield SetSheetFrame(page.id, const FrameChoice.none());
+  yield UpdateSheet(page.copyWith(documentCode: 'S', number: '101'));
+  yield UpdateDevice(
+    page.id,
+    device.copyWith(
+      position: Vec2(
+        100 + random.nextDouble() * 700,
+        120 + random.nextDouble() * 240,
+      ),
+      mirrored: random.nextBool(),
+      rotation: 90.0 * random.nextInt(4),
     ),
   );
   if (p.articles.isNotEmpty) {
-    yield p.copyWith(
-      articles: [
-        p.articles.first.copyWith(name: value, specification: value),
-        ...p.articles.skip(1),
-      ],
+    yield UpdateArticle(
+      p.articles.first.copyWith(name: value, specification: value),
     );
-    yield p.copyWith(
-      articles: [p.articles.first.copyWith(note: value), ...p.articles.skip(1)],
-    );
-    yield p.copyWith(
-      continuationLinks: [
-        p.continuationLinks.first.copyWith(label: value),
-        ...p.continuationLinks.skip(1),
-      ],
+    yield UpdateArticle(p.articles.first.copyWith(note: value));
+    yield UpdateContinuationLink(
+      p.continuationLinks.first.copyWith(label: value),
     );
     final layout = p.mountingLayouts.single;
-    yield p.copyWith(
-      mountingLayouts: [
-        layout.copyWith(
-          placements: [
-            layout.placements.single.copyWith(
-              centerMm: Vec2(40 + random.nextDouble() * 30, 80),
-            ),
-          ],
-        ),
-      ],
+    yield UpdateMountingLayout(
+      layout.copyWith(
+        placements: [
+          layout.placements.single.copyWith(
+            centerMm: Vec2(40 + random.nextDouble() * 30, 80),
+          ),
+        ],
+      ),
     );
-    yield change(
+    yield UpdateComponent(
       component.copyWith(mountingSizeOverrideMm: const DimensionsMm(width: 50)),
     );
-    yield edit(
+    yield UpdateSheet(
       p.pages.last.copyWith(
         report: BomTableSpec(kind: BomReportKind.components, note: value),
       ),
     );
   }
+}
+
+EcadProject _wrapped(EcadProject project) {
+  final frame = project.frameTemplates.single;
+  return project.copyWith(
+    pages: [
+      for (final page in project.pages)
+        page.copyWith(
+          devices: [
+            for (final d in page.devices)
+              if (d.symbol case BuiltinSymbolSpec(:final bindings))
+                d.copyWith(manualPorts: ManualPorts(bindings.keys))
+              else
+                d,
+          ],
+        ),
+    ],
+    components: [
+      project.components.first.copyWith(description: 'Relay  assembly'),
+      ...project.components.skip(1),
+    ],
+    documentFields: const {'note': 'Field  value'},
+    frameTemplates: [
+      frame.copyWith(
+        titleBlock: frame.titleBlock.copyWith(
+          fields: [
+            for (final f in frame.titleBlock.fields)
+              if (f.id == 'revision')
+                f.copyWith(
+                  text: '{{document.note}}',
+                  overflow: FrameTextOverflow.wrap,
+                )
+              else
+                f,
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 final _export = ProjectExportService();
@@ -177,11 +191,54 @@ Future<void> _compare(
   );
 }
 
+void _checkEngine(
+  EcadProject original,
+  EcadProject project,
+  List<EcadCommand> commands,
+  List<String> affected,
+  String reason,
+) {
+  final engine = ProjectEngine(original);
+  void edit() => engine.execute([
+    for (final command in commands)
+      if (command is UpdateSheet)
+        UpdateSheet(command.sheet.copyWith(locked: true))
+      else if (command is InsertJunction)
+        JunctionPlacement(
+          original,
+          command.sheetId,
+          command.corner,
+        ).choices().single
+      else
+        command,
+  ]);
+  if (affected.isEmpty) {
+    edit();
+    expect(engine.project.sameContent(project), isTrue, reason: reason);
+  } else {
+    expect(
+      edit,
+      throwsA(
+        isA<EcadException>()
+            .having((e) => e.code, 'code', 'locked_sheet')
+            .having(
+              (e) => (e.parameters['sheets'] as String).split(', '),
+              'sheets',
+              unorderedEquals(affected),
+            ),
+      ),
+      reason: reason,
+    );
+    expect(engine.project, same(original));
+    expect(engine.canUndo, isFalse);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
 
-  test('every SVG or PDF drawing change affects the issued sheet', () async {
+  test('issued sheets change exactly when their SVG or PDF changes', () async {
     final random = Random(2319);
     var equal = 0, changed = 0;
     for (final seed in [
@@ -193,32 +250,35 @@ void main() {
           mirrored: random.nextBool(),
         ),
     ]) {
-      final original = _lock(seed);
-      final before = PrintedDocument(original);
-      final sheets = {for (final s in original.pages) s.id: before.sheet(s)};
+      final source = _wrapped(seed);
+      final original = _lock(source);
       final pdf = await _pdf(original);
       final svg = {for (final s in original.pages) s.id: _svg(original, s.id)};
-      for (final (step, next) in _variants(seed, random).indexed) {
-        final project = _lock(next);
-        requireValidProject(project);
-        final after = PrintedDocument(project);
+      for (final (step, command) in _variants(source, random).indexed) {
+        final unlocked = ProjectEngine(source)..execute([command]);
+        final project = _lock(unlocked.project);
         final nextPdf = await _pdf(project);
+        final affected = <String>[];
+        final reason =
+            '${project.id} ${project.documentLanguage} step $step ${command.runtimeType}';
         for (final page in project.pages) {
-          if (!sheets[page.id]!.sameAs(after.sheet(page))) {
-            changed++;
-            continue;
-          }
-          equal++;
-          final reason =
-              'PDF ${project.id} ${page.id} ${project.documentLanguage} step $step';
-          expect(nextPdf[page.id], equals(pdf[page.id]), reason: reason);
+          final svgChanged = _svg(project, page.id) != svg[page.id];
+          final pdfChanged =
+              !equals(pdf[page.id]).matches(nextPdf[page.id], {});
+          final different = svgChanged || pdfChanged;
           expect(
-            _svg(project, page.id) == svg[page.id],
-            isTrue,
-            reason:
-                '${project.id} ${page.id} ${project.documentLanguage} step $step',
+            _same(original, project, page.id),
+            !different,
+            reason: '$reason ${page.id}, SVG $svgChanged, PDF $pdfChanged',
           );
+          if (different) {
+            changed++;
+            affected.add(fullPageDesignation(original.sheetById(page.id)!));
+          } else {
+            equal++;
+          }
         }
+        _checkEngine(original, project, [command], affected, reason);
       }
     }
     expect(equal, greaterThan(60));
@@ -236,25 +296,21 @@ void main() {
         engine.execute(batch);
         final edited = engine.project;
         final pdf = await _pdf(edited);
-        if (batch.first is DeleteWire) {
-          final source = seed.pages.first.id;
-          expect(_same(seed, edited, source), isFalse);
-          expect(_svg(seed, source) == _svg(edited, source), isFalse);
-          expect(pdf[source], isNot(equals(original[source])));
-        }
+        final affected = <String>[];
         for (final page in seed.pages) {
-          if (!_same(seed, edited, page.id)) continue;
+          final svgChanged = _svg(seed, page.id) != _svg(edited, page.id);
+          final pdfChanged =
+              !equals(original[page.id]).matches(pdf[page.id], {});
+          final different = svgChanged || pdfChanged;
           expect(
-            pdf[page.id],
-            equals(original[page.id]),
-            reason: 'PDF batch $i ${page.id}',
+            _same(seed, edited, page.id),
+            !different,
+            reason:
+                'batch $i ${batch.first.runtimeType} ${page.id}, SVG $svgChanged, PDF $pdfChanged',
           );
-          expect(
-            _svg(seed, page.id) == _svg(edited, page.id),
-            isTrue,
-            reason: 'SVG batch $i ${page.id}',
-          );
+          if (different) affected.add(fullPageDesignation(page));
         }
+        _checkEngine(_lock(seed), _lock(edited), batch, affected, 'batch $i');
         engine.undo();
       }
       engine.execute(

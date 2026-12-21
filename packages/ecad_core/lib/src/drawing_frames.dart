@@ -1260,6 +1260,26 @@ class FrameLayout {
   late final List<PrintedFrameField> fields = List.unmodifiable(
     texts.map(_printField),
   );
+  bool sameTextAs(FrameLayout other) {
+    if (texts.length == other.texts.length) {
+      var equal = true;
+      for (var i = 0; i < texts.length; i++) {
+        final a = texts[i], b = other.texts[i];
+        if (!identical(a.slot, b.slot) || a.text != b.text) {
+          equal = false;
+          break;
+        }
+      }
+      if (equal) return true;
+    }
+    return sameJson(_lines, other._lines);
+  }
+
+  late final _lines = [
+    for (final (index, field) in fields.indexed)
+      for (final line in field.lines)
+        (texts[index].rectMm.topLeft, texts[index].rectMm.bottomRight, line),
+  ];
 }
 
 final _sheetOrder = Expando<Map<String, int>>();

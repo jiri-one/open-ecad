@@ -434,6 +434,70 @@ void main() {
     },
   );
 
+  test('wrapped and truncated fields compare the visible lines', () {
+    final base = FrameTemplates.builtin;
+    for (final (before, after) in [
+      ('Field  value', 'Field value'),
+      ('${'detail ' * 60}first', '${'detail ' * 60}second'),
+    ]) {
+      final original = EcadProject(
+        id: 'frames',
+        name: 'Documentation',
+        pages: [Sheet(id: 'a', name: 'Cover', number: '1', locked: true)],
+        documentFields: {'note': before},
+        frameTemplates: [
+          base.copyWith(
+            titleBlock: base.titleBlock.copyWith(
+              fields: [
+                base.titleBlock.fields.first.copyWith(
+                  text: '{{document.note}}',
+                  overflow: FrameTextOverflow.wrap,
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+      final engine = ProjectEngine(original);
+      engine.execute([
+        SetProjectDocumentFields({'note': after}),
+      ]);
+      expect(engine.project.documentFields['note'], after);
+      expect(engine.undo(), isTrue);
+      expect(engine.redo(), isTrue);
+      expect(
+        () => engine.execute([
+          SetProjectDocumentFields({'note': 'Changed'}),
+        ]),
+        failsWith('locked_sheet'),
+      );
+    }
+  });
+
+  test('a locked report compares printed cells after wrapping', () {
+    final seed = DemoProject.create(language: 'en');
+    final component = seed.components.first;
+    final original = seed.copyWith(
+      pages: [for (final p in seed.pages) p.copyWith(locked: p.report != null)],
+      components: [
+        component.copyWith(description: 'Relay  assembly'),
+        ...seed.components.skip(1),
+      ],
+    );
+    final engine = ProjectEngine(original);
+    engine.execute([
+      UpdateComponent(component.copyWith(description: 'Relay assembly')),
+    ]);
+    expect(engine.undo(), isTrue);
+    expect(engine.redo(), isTrue);
+    expect(
+      () => engine.execute([
+        UpdateComponent(component.copyWith(description: 'Relay')),
+      ]),
+      failsWith('locked_sheet'),
+    );
+  });
+
   test(
     'effective title fields ignore overrides, normalized dates and cancelling edits',
     () {
