@@ -644,21 +644,32 @@ a povolit výjimku na výskytu. Uložením připnete i hodnotu shodnou s výchoz
 
 **Importovat hodnoty** přijímá pole JSON. Každý řádek má `propertyId` z detailu
 definice, `objectId`, `scope` (`component`, `article` nebo `occurrence`) a `value`.
-Pro výskyt přidejte `sheetId`. Veličinu zadejte jako řetězec, například
-`"230 V"`. Hodnota `null` zruší výjimku. Před potvrzením zkontrolujte náhled.
-Při kopii mezi projekty můžete kolidující definici přiřadit ke slučitelné
-vlastnosti nebo ji uložit zvlášť.
+Pro výskyt přidejte `sheetId`. Celá čísla pište bez desetinné části
+a exponentu v rozsahu ±9 007 199 254 740 991. Veličinu zadejte jako řetězec,
+například `"230 V"`. Hodnota `null` zruší výjimku. Před potvrzením
+zkontrolujte náhled.
 
-Nové definice jsou pro MCP soukromé. V definici můžete povolit čtení
-a u vlastnosti kusu také návrhy změn. Operace `set_property` a `reset_property`
+Při vložení ze schránky nebo ze šablony listu přiřaďte kolidující definici
+ke slučitelné vlastnosti nebo ji uložte zvlášť. Nové definice jsou pro MCP
+soukromé. Stávající si ponechají přístup nastavený v cílovém projektu.
+Samostatná kopie vedlejšího výskytu si uchová artikl jako zdroj hodnot
+a podtitulu. V nákupním výkazu tím nepřibude další kus.
+
+V definici můžete povolit čtení přes MCP a u vlastnosti kusu také návrhy změn. Operace `set_property` a `reset_property`
 posílejte v samostatném návrhu s `componentId` a `propertyId`. Zápis hodnoty
 vyžaduje také `value`. Každý návrh čeká na potvrzení v editoru.
 
-Ve **Schématech popisů** nastavte výchozí popis typu značky nebo vyberte
-konkrétní výskyt pro místní výjimku. Souřadnice se vztahují ke značce
-a sledují její otočení a zrcadlení. Před změnou schématu zkontrolujte seznam
-dotčených výskytů. Když text přesahuje papír, upravte zalomení, měřítko
-nebo polohu. SVG a PDF takový přesah před exportem ohlásí.
+Ve **Schématech popisů** nastavte výchozí popis typu značky včetně
+přístrojového pole. Před změnou zkontrolujte seznam dotčených výskytů.
+Při vytváření místní výjimky můžete pro první neukotvené pole převzít
+dřívější ruční polohu. Souřadnice polí sledují otočení a zrcadlení značky.
+Když cílový projekt používá vlastní schéma, běžný popis vložené značky
+se zachová jako místní výjimka. Jejím zrušením převezmete cílové schéma.
+
+Pole na netisknutelné vrstvě neovlivní polohu tištěných popisů ani odkazů.
+Pokud má cílová vrstva jiné nastavení, vyberte odpovídající vrstvu nebo
+založte novou s původním nastavením. SVG a PDF před exportem ohlásí text
+přesahující papír. V takovém případě upravte zalomení, měřítko nebo polohu.
 
 ## Jednopólová a vícepólová schémata
 

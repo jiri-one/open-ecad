@@ -370,7 +370,7 @@ class SchematicLayout {
                 : deviceCaptionDetails(
                   d,
                   component,
-                  resolver.articles[component.articleId],
+                  resolver.articles[component.valueArticleId],
                   language,
                 );
         lines.add(

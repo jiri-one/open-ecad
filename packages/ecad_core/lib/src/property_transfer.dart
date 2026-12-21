@@ -13,19 +13,18 @@ bool needsPropertyArticle(PropertyBook book, Device d, Article article) {
   if (article.properties.values.isNotEmpty ||
       book.specs.values.any((s) => s.scope == PropertyScope.article))
     return true;
-  return book
-          .layoutFor(d)
-          ?.entries
-          .any(
-            (e) => const {
-              '@articleName',
-              '@manufacturer',
-              '@partNumber',
-              '@specification',
-              '@subtitle',
-            }.contains(e.field),
-          ) ??
-      false;
+  final layout = book.layoutFor(d);
+  if (layout == null)
+    return d.symbol is! TerminalSymbolSpec && article.specification.isNotEmpty;
+  return layout.entries.any(
+    (e) => const {
+      '@articleName',
+      '@manufacturer',
+      '@partNumber',
+      '@specification',
+      '@subtitle',
+    }.contains(e.field),
+  );
 }
 
 final class CaptionLayers {
@@ -274,7 +273,11 @@ final class PropertyTransfer {
     if (device.captionOverride != null)
       return device.captionOverride!.remap(ids, layers);
     final layout = source.layoutFor(device);
-    if (layout == null) return null;
+    if (layout == null) {
+      return target.layoutFor(device) == null
+          ? null
+          : const CaptionLayout.standard();
+    }
     final copy = layout.remap(ids, layers);
     return jsonEncode(copy) == jsonEncode(target.layoutFor(device))
         ? null

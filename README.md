@@ -660,7 +660,7 @@ When pasting or inserting a sheet template, map conflicting definitions
 to compatible properties or create separate definitions. New definitions
 start with private MCP access. Existing ones keep their access settings.
 Copying just a secondary symbol keeps its article as a source of property
-values without adding a purchasing requirement.
+values and subtitle text without adding a purchasing requirement.
 
 You can allow MCP reads or enable proposals for a component property. Send `set_property` and
 `reset_property` in a separate proposal with `componentId` and `propertyId`.
@@ -670,7 +670,9 @@ Use **Caption schemes** to set a default for a symbol type, including
 generic blocks. Check the affected occurrences before applying a scheme.
 When creating a local override, you can reuse a previous manual position
 for the first unanchored field. Each field follows the symbol’s rotation
-and mirroring.
+and mirroring. When the destination has a custom scheme, a pasted symbol
+keeps its standard caption as a local override. Remove the override to use
+the destination scheme.
 
 Screen-only fields leave printed labels and references in place. If a
 destination layer has different settings, choose a matching layer or

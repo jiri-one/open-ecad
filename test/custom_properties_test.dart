@@ -138,6 +138,66 @@ void main() {
   );
 
   test(
+    'a standard caption survives a foreign default and repeated transfers',
+    () async {
+      await ExportFonts.load();
+      final source = DemoProject.create();
+      final page = source.pages[1];
+      final d = page.devices.first;
+      final target = EcadProject(
+        id: 'dest',
+        name: 'Destination',
+        pages: [Sheet(id: 'to', number: '1', name: 'To')],
+        propertyBook: PropertyBook(
+          schemes: [
+            CaptionScheme(
+              id: 'target',
+              name: 'Target',
+              kind: d.captionKind,
+              layout: CaptionLayout([]),
+            ),
+          ],
+        ),
+      );
+      List<String> caption(EcadProject project, int sheet, String id) =>
+          _layout(
+            project,
+            sheet,
+          ).printableLines(id).map((l) => l.text).toList();
+      final expected = caption(source, 1, d.id);
+      expect(expected.join(' '), contains(source.articles.first.specification));
+      var fragment = SchematicSelection.capture(source, page, {d.id});
+      for (var i = 0; i < 2; i++) {
+        final copy = fragment.prepareCopy(
+          target,
+          target.pages.first,
+          sameDocument: false,
+        );
+        final engine = ProjectEngine(target)..execute([
+          ...copy.dependencies,
+          ...insertSchematicObjects(
+            copy.preview.pages.single,
+            const Vec2(0, 0),
+            copy: true,
+          ),
+        ]);
+        final result = EcadProject.fromJson(
+          decodeEcadJson(jsonEncode(engine.project)),
+        );
+        final next = result.pages.first.devices.single;
+        expect(next.captionOverride?.standard, isTrue);
+        expect(caption(result, 0, next.id), expected);
+        expect(buildBom(result).articles, isEmpty);
+        fragment = SchematicSelection.capture(result, result.pages.first, {
+          next.id,
+        });
+        engine.execute([SetCaptionOverride('to', next.id, null)]);
+        expect(caption(engine.project, 0, next.id), isEmpty);
+      }
+    },
+  );
+
+  test(
     'wrapped fields retain their text, local anchor and printable layers',
     () async {
       await ExportFonts.load();

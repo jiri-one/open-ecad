@@ -370,33 +370,49 @@ final class CaptionEntry {
 }
 
 final class CaptionLayout {
+  const CaptionLayout.standard() : standard = true, entries = const [];
   CaptionLayout(Iterable<CaptionEntry> entries)
-    : entries = List.unmodifiable(entries) {
+    : standard = false,
+      entries = List.unmodifiable(entries) {
     if (this.entries.length > 32) throw invalidCaption;
   }
+  final bool standard;
   final List<CaptionEntry> entries;
   Map<String, Object?> toJson() => {
-    'entries': [for (final e in entries) e.toJson()],
+    if (standard)
+      'standard': true
+    else
+      'entries': [for (final e in entries) e.toJson()],
   };
-  factory CaptionLayout.fromJson(Object? value) => CaptionLayout(
-    jsonList(
-      jsonObject(value, Msg.invalidCaptionScheme, allowed: const {'entries'}),
-      'entries',
-      max: 32,
-    ).map(CaptionEntry.fromJson),
-  );
+  factory CaptionLayout.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.invalidCaptionScheme,
+      allowed: const {'entries', 'standard'},
+    );
+    if (map.containsKey('standard')) {
+      if (map.length != 1 || map['standard'] != true) throw invalidCaption;
+      return const CaptionLayout.standard();
+    }
+    return CaptionLayout(
+      jsonList(map, 'entries', max: 32).map(CaptionEntry.fromJson),
+    );
+  }
   CaptionLayout remap(
     Map<String, String> ids, [
     Map<String, String> layers = const {},
-  ]) => CaptionLayout(
-    entries.map(
-      (e) => CaptionEntry.fromJson({
-        ...e.toJson(),
-        'field': ids[e.field] ?? e.field,
-        'layerId': layers[e.layerId] ?? e.layerId,
-      }),
-    ),
-  );
+  ]) =>
+      standard
+          ? this
+          : CaptionLayout(
+            entries.map(
+              (e) => CaptionEntry.fromJson({
+                ...e.toJson(),
+                'field': ids[e.field] ?? e.field,
+                'layerId': layers[e.layerId] ?? e.layerId,
+              }),
+            ),
+          );
 }
 
 final class CaptionScheme {
@@ -406,7 +422,8 @@ final class CaptionScheme {
     required this.kind,
     required this.layout,
   }) {
-    if (!ProjectLimits.identifier.hasMatch(id) ||
+    if (layout.standard ||
+        !ProjectLimits.identifier.hasMatch(id) ||
         name.trim().isEmpty ||
         !_validText(name, 128))
       throw invalidCaption;
@@ -486,8 +503,15 @@ final class PropertyBook {
     return true;
   }
 
-  CaptionLayout? layoutFor(Device device) =>
-      device.captionOverride ?? schemes[device.captionKind]?.layout;
+  CaptionLayout? layoutFor(Device device) {
+    final local = device.captionOverride;
+    return local == null
+        ? schemes[device.captionKind]?.layout
+        : local.standard
+        ? null
+        : local;
+  }
+
   PropertyBook withSpec(PropertySpec spec) => PropertyBook(
     specs: {...specs, spec.id: spec}.values,
     schemes: schemes.values,

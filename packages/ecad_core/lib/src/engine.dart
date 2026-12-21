@@ -248,8 +248,8 @@ class ProjectEngine {
                   before.terminalStripLabel(old) !=
                       after.terminalStripLabel(next);
         }
-        final article = before.articles[old.articleId];
-        final replacement = after.articles[next.articleId];
+        final article = before.articles[old.valueArticleId];
+        final replacement = after.articles[next.valueArticleId];
         if (identical(old, next) &&
             identical(article, replacement) &&
             (old.terminal == null ||
