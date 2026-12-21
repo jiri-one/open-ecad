@@ -19,6 +19,8 @@ import 'drawing_grip_editor.dart';
 import 'drawing_scene.dart';
 import 'layout_diagnostics.dart';
 import '../services/document_layout.dart';
+import '../services/report_batch_native.dart'
+    if (dart.library.js_interop) '../services/report_batch_browser.dart';
 import '../services/drawing_text.dart';
 import '../services/frame_layout.dart';
 import 'drawing_cursor.dart';
@@ -663,17 +665,22 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   final DrawingImageCache _images = DrawingImageCache();
   late _Scene _scene;
   final _document = EditorDocument();
+  BatchPause? _drawingBatch;
 
   void _updateScene([DrawingScene? drawings]) {
+    _drawingBatch?.cancel();
+    final batch = _drawingBatch = BatchPause();
     final project = widget.project, sheet = widget.sheet;
-    bool current() =>
-        mounted &&
-        identical(widget.project, project) &&
-        identical(widget.sheet, sheet);
+    bool current() => mounted && identical(_drawingBatch, batch);
     final waiting =
         project == null || sheet.devices.isEmpty && sheet.continuations.isEmpty
             ? null
-            : prepareDrawing(project, sheet, current: current);
+            : prepareDrawing(
+              project,
+              sheet,
+              current: current,
+              yieldControl: batch.wait,
+            );
     if (waiting == null) {
       _scene = _Scene(sheet, project, drawings: drawings);
     } else {
@@ -1039,6 +1046,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _cancelGesture();
     if (widget.controller._canvas == this) widget.controller._canvas = null;
     _focus.dispose();
+    _drawingBatch?.cancel();
+    _drawingBatch = null;
     _document.dispose();
     _scene.dispose();
     _pasteScene?.dispose();

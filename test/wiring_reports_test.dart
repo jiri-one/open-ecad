@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/app/theme.dart';
+import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
@@ -571,6 +573,38 @@ void main() {
     final result = await csv;
     expect(result.rows, hasLength(288));
     expect(await prepareCsvData(p, p.pages.last), same(result));
+  });
+
+  testWidgets('replacing and disposing cold drawings leave no pending timers', (
+    tester,
+  ) async {
+    final viewport = SchematicViewportController();
+    addTearDown(viewport.dispose);
+    for (final project in [_book(6), _book(7)]) {
+      expect(ProjectResolver(project).addressesReady, isFalse);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SchematicCanvas(
+            project: project,
+            sheet: project.pages.first,
+            selectedIds: const {},
+            mode: CanvasMode.select,
+            showGrid: true,
+            palette: EcadColors.forAppearance(EcadAppearance.ink).canvasPalette,
+            controller: viewport,
+            onSelectionChanged: (_) {},
+            onMoveDevices: (_) {},
+            onPlaceDevice: (_, _) {},
+            onConnect: (_, _, _) {},
+            onDeleteWire: (_) {},
+          ),
+        ),
+      );
+      expect(viewport.canInteract, isFalse);
+    }
+    // Keep virtual time frozen so teardown catches any uncancelled batch.
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(viewport.currentView, isNull);
   });
 
   testWidgets('a jump to a cold drawing waits for its first layout', (

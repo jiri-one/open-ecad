@@ -533,7 +533,7 @@ Future<T> _inBatches<T extends Object>(
   for (final result in steps) {
     if (result != null) return result;
     if (slice.elapsedMicroseconds < _batchMicros) continue;
-    await nextReportBatch();
+    await (job?._batch.wait() ?? nextReportBatch());
     if (job?.cancelled ?? false) throw const _TableCancelled();
     slice.reset();
   }
@@ -562,6 +562,7 @@ class _TableJob {
   }
 
   final EcadProject project;
+  final _batch = BatchPause();
   late final Future<_Tables> result = _run();
   Isolate? _worker;
   int _readers = 0;
@@ -571,6 +572,7 @@ class _TableJob {
   void release() {
     if (--_readers > 0 || _finished) return;
     cancelled = true;
+    _batch.cancel();
     _tables[project] = null;
     _worker?.kill(priority: Isolate.immediate);
   }
@@ -663,6 +665,7 @@ Future<ReportLayout> prepareEditedReport(EcadProject draft, Sheet sheet) async {
 }
 
 class EditorDocument {
+  final _batch = BatchPause();
   EcadProject? _project;
   int _generation = 0;
   DocumentPage? _provisional;
@@ -680,6 +683,7 @@ class EditorDocument {
 
   void _detach({bool closing = false}) {
     _generation++;
+    _batch.cancel();
     if (_job case final job?) {
       if (closing) {
         // Flutter may dispose the old view first in the same frame.
@@ -742,7 +746,7 @@ class EditorDocument {
     // Claim a running job before the previous view can release the snapshot.
     final job = _job = _TableJob.acquire(project);
     // Let the provisional frame reach the screen before loading symbols.
-    await Future<void>.delayed(Duration.zero);
+    await _batch.wait();
     if (generation != _generation) return;
     try {
       final tables = await job.result;
@@ -750,7 +754,7 @@ class EditorDocument {
       final clock = Stopwatch()..start();
       for (final _ in _layoutDocument(project, data: tables)) {
         if (clock.elapsedMicroseconds < _batchMicros) continue;
-        await nextReportBatch();
+        await _batch.wait();
         if (generation != _generation) return;
         clock.reset();
       }
