@@ -204,6 +204,8 @@
   "wireStraightened": "Vodič narovnán",
   "wireReshaped": "Trasa vodiče změněna",
   "dragWireSegment": "Táhněte úsek kolmo k vodiči. Klávesou Esc úpravu zrušíte.",
+  "localWireEnds": "Fyzické konce na listu",
+  "closedWireLoop": "Uzavřený okruh bez vývodů",
   "wireConnected": "Připojen vodič",
   "anAutomaticConnectionCannotBeDeletedAs": "Automatický spoj nelze smazat jako ruční vodič.",
   "wireRemoved": "Vodič odstraněn",

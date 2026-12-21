@@ -71,6 +71,8 @@ class ProjectReadTools {
         case 'terminalId':
         case 'exceptTerminalId':
           require(id, _terminals.contains(id), 'missing_terminal');
+        case 'wireId':
+          require(id, _queries.hasWire(id), 'missing_wire');
         case 'netId':
           require(id, _queries.hasNet(id), 'missing_net');
         case 'linkId':
@@ -429,6 +431,46 @@ class ProjectReadTools {
             'fromNode': _node(r.fromNode),
             'toNode': _node(r.toNode),
             'automatic': r.automatic,
+          },
+        );
+      case 'list_physical_connections':
+        return page(
+          _queries.physicalConnections(
+            sheetId: sheetId,
+            netId: netId,
+            wireId: args['wireId'] as String?,
+            window: window,
+          ),
+          (r) => {
+            'netId': r.netId,
+            'sheetId': r.sheetId,
+            'firstWireId': r.firstWireId,
+            'wireId': r.step.wire.id,
+            'automatic': r.step.wire.isAutomatic,
+            'reversed': r.step.reversed,
+            'stepIndex': r.stepIndex,
+            'stepCount': r.stepCount,
+            'stepFrom': r.step.from.toJson(),
+            'stepTo': r.step.to.toJson(),
+            'closed': r.closed,
+            if (!r.closed) ...{
+              'from': r.from!.toJson(),
+              'to': r.to!.toJson(),
+              'fromNode': _node(r.fromNode!),
+              'toNode': _node(r.toNode!),
+            },
+          },
+        );
+      case 'list_connection_targets':
+        return page(
+          _queries.connectionTargets(args['wireId'] as String, window: window),
+          (r) => {
+            'netId': r.netId,
+            'sheetId': r.sheetId,
+            'side': r.side.name,
+            'endpoint': r.endpoint.toJson(),
+            'node': _node(r.node),
+            'reachingWireId': r.reachingWireId,
           },
         );
       case 'list_continuations':

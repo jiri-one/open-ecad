@@ -35,6 +35,8 @@ const _reads = <String, Json>{
   'list_wiring_ports': _component,
   'list_net_terminals': _net,
   'list_net_wires': _net,
+  'list_physical_connections': {},
+  'list_connection_targets': {'wireId': 'wire_coil'},
   'list_continuations': {},
 };
 
@@ -1177,6 +1179,28 @@ void main() {
         ),
       );
       expect(wires.map((w) => w['automatic']), everyElement(true));
+      final physical = await client.pages('list_physical_connections', net);
+      expect(
+        physical.map((w) => w['wireId']),
+        unorderedEquals(wires.map((w) => w['wireId'])),
+      );
+      for (final row in physical) {
+        expect(row['automatic'], isTrue);
+        expect(row['stepCount'], 1);
+        expect(row['closed'], isFalse);
+        final id = {'wireId': row['wireId']};
+        expect(await client.pages('list_physical_connections', id), [row]);
+        final targets = await client.pages('list_connection_targets', id);
+        expect(targets.map((t) => t['side']), ['from', 'to']);
+        expect(
+          targets.map((t) => t['endpoint']),
+          unorderedEquals([row['from'], row['to']]),
+        );
+        expect(
+          targets.map((t) => t['reachingWireId']),
+          everyElement(row['wireId']),
+        );
+      }
       await client.close();
     },
   );
@@ -1358,6 +1382,9 @@ void main() {
         ),
         ('list_net_terminals', {'netId': 'terminal_a1'}, 'missing_net'),
         ('list_net_wires', {'netId': 'missing'}, 'missing_net'),
+        ('list_connection_targets', {'wireId': 'missing'}, 'missing_wire'),
+        ('list_physical_connections', {'wireId': 'missing'}, 'missing_wire'),
+        ('list_physical_connections', {'netId': 'missing'}, 'missing_net'),
         ('list_continuations', {'linkId': 'missing'}, 'missing_link'),
         ('list_continuations', {'fromMarkerId': 'missing'}, 'missing_marker'),
         (

@@ -483,6 +483,16 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `list_functions` zachovává pořadí funkcí v definici a zvlášť počítá zapojovací
   a odkazová zobrazení na všech listech včetně konceptů. Filtr `represented: false`
   vybere funkce s oběma počty nulovými ještě před stránkováním.
+- `PhysicalConnections` sleduje na jednom listu skutečné vodiče přes
+  dvě různá obsazená ramena téhož rohu. Na vývodu, pokračovací značce
+  nebo při větvení trasa končí. Průchozí svorka může mít oba vývody
+  v téže síti a přitom na každém z nich končí jiný vodič.
+  `list_physical_connections` vrací jednu položku na vodič, ve směru
+  podle ID konců. Při souběžných cestách je rozlišuje `firstWireId`.
+  U uzavřeného okruhu je prvním vodičem ten s nejnižším ID.
+  `list_connection_targets` sleduje odbočky na každé straně vybraného
+  vodiče až k prvním vývodům a značkám. Strany `from` a `to` odpovídají
+  zápisu vybraného vodiče. Oba dotazy zahrnují jen analyzované listy.
 - `list_articles` aplikuje filtry `query`, `manufacturer`, `partNumber`, `unit`,
   `incomplete`, `duplicate` a `assigned` před stránkováním. Výstup obsahuje
   počet příloh bez názvů a obsahu, případnou velikost balení v kusech nebo mm

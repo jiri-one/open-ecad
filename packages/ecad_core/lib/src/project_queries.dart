@@ -3,6 +3,7 @@ import 'article_catalog.dart';
 import 'bom.dart';
 import 'findings.dart';
 import 'model.dart';
+import 'physical_connections.dart';
 import 'resolver.dart';
 import 'validation.dart';
 
@@ -139,6 +140,31 @@ typedef NetWire =
       ElectricalNode fromNode,
       ElectricalNode toNode,
       bool automatic,
+    });
+
+typedef PhysicalWire =
+    ({
+      String netId,
+      String sheetId,
+      String firstWireId,
+      int stepIndex,
+      int stepCount,
+      PhysicalStep step,
+      bool closed,
+      WireEndpoint? from,
+      WireEndpoint? to,
+      ElectricalNode? fromNode,
+      ElectricalNode? toNode,
+    });
+
+typedef ConnectionTarget =
+    ({
+      String netId,
+      String sheetId,
+      WireSide side,
+      WireEndpoint endpoint,
+      ElectricalNode node,
+      String reachingWireId,
     });
 
 typedef MarkerOccurrence =
@@ -550,6 +576,98 @@ class ProjectQueries {
         ),
       ),
     );
+  }
+
+  late final _wireSheets = {
+    for (final sheet in _project.pages)
+      if (_project.analyses(sheet))
+        for (final wire in _resolver.wires(sheet)) wire.id: sheet,
+  };
+
+  bool hasWire(String id) => _wireSheets.containsKey(id);
+
+  QueryPage<PhysicalWire> physicalConnections({
+    String? sheetId,
+    String? netId,
+    String? wireId,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    Iterable<(Sheet, PhysicalConnection)> paths() sync* {
+      if (wireId != null) {
+        final sheet = _wireSheets[wireId];
+        if (sheet != null && (sheetId == null || sheet.id == sheetId)) {
+          yield (sheet, PhysicalConnections(sheet).ofWire(wireId)!);
+        }
+        return;
+      }
+      if (netId != null) {
+        for (final w in _nets.wires[netId] ?? const <Wire>[]) {
+          final sheet = _wireSheets[w.id]!;
+          if (sheetId != null && sheetId != sheet.id) continue;
+          final path = PhysicalConnections(sheet).ofWire(w.id)!;
+          // All steps are on this net. Emit each path once, at its first wire.
+          if (path.steps.first.wire.id == w.id) yield (sheet, path);
+        }
+        return;
+      }
+      for (final sheet in _project.pages) {
+        if (!_project.analyses(sheet) || sheetId != null && sheet.id != sheetId)
+          continue;
+        for (final path in PhysicalConnections(sheet).connections) {
+          yield (sheet, path);
+        }
+      }
+    }
+
+    Iterable<PhysicalWire> rows() sync* {
+      for (final (sheet, path) in paths()) {
+        final first = path.steps.first;
+        final id = _nets.ids[_index.portNodes[first.from]]!;
+        if (netId != null && id != netId) continue;
+        final fromNode = _index.portNodes[path.from],
+            toNode = _index.portNodes[path.to];
+        for (final (i, step) in path.steps.indexed) {
+          yield (
+            netId: id,
+            sheetId: sheet.id,
+            firstWireId: first.wire.id,
+            stepIndex: i,
+            stepCount: path.steps.length,
+            step: step,
+            closed: path.closed,
+            from: path.from,
+            to: path.to,
+            fromNode: fromNode,
+            toNode: toNode,
+          );
+        }
+      }
+    }
+
+    return QueryPage.fromRows(_project, window, rows());
+  }
+
+  QueryPage<ConnectionTarget> connectionTargets(
+    String wireId, {
+    QueryWindow window = const QueryWindow(),
+  }) {
+    Iterable<ConnectionTarget> rows() sync* {
+      final sheet = _wireSheets[wireId];
+      if (sheet == null) return;
+      for (final target in PhysicalConnections(sheet).targets(wireId)) {
+        final node = _index.portNodes[target.endpoint]!;
+        yield (
+          netId: _nets.ids[node]!,
+          sheetId: sheet.id,
+          side: target.side,
+          endpoint: target.endpoint,
+          node: node,
+          reachingWireId: target.wire.id,
+        );
+      }
+    }
+
+    return QueryPage.fromRows(_project, window, rows());
   }
 
   QueryPage<MarkerOccurrence> continuations({

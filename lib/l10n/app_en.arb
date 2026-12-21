@@ -320,6 +320,8 @@
   "wireStraightened": "Wire straightened",
   "wireReshaped": "Wire route changed",
   "dragWireSegment": "Drag a segment perpendicular to the wire. Press Esc to cancel.",
+  "localWireEnds": "Physical endpoints on this sheet",
+  "closedWireLoop": "Closed loop without terminals",
   "wireConnected": "Wire connected",
   "anAutomaticConnectionCannotBeDeletedAs": "An automatic connection cannot be deleted as a manual wire.",
   "wireRemoved": "Wire removed",
