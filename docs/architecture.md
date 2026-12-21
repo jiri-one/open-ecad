@@ -218,7 +218,9 @@ výkresu je editovatelný údaj nezávislý na revizi transakcí.
 Rozvržení nejprve vyhradí pracovní oblast a rozstránkuje reporty, potom doplní
 čísla a celkový počet fyzických stránek. Jádro změří popisky zón podle šířek
 znaků Noto Sans se zaokrouhlením velikosti písma i posunů jednotlivých znaků.
-Připraví také zalomení, zmenšení a zkrácení textů razítka. Plátno, SVG a PDF
+Stejné měření použije pro výkazy i pro zalomení, zmenšení a zkrácení textů
+razítka. Aby se posuny sčítaly stejně i při kreslení, tisk dokumentu nepoužívá
+párové vyrovnání, automatické ligatury ani kontextové náhrady. Plátno, SVG a PDF
 převezmou hotové řádky včetně polohy a velikosti písma. Pokud se popisek zóny
 nevejde ani při nejmenším písmu, uložený list lze otevřít s náhradním rámem
 a diagnostikou. Před vydáním a exportem se rám musí opravit.

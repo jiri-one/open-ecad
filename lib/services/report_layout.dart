@@ -18,6 +18,7 @@ TextPainter reportTextPainter(String text, double size, {bool bold = false}) =>
         text: text,
         style: TextStyle(
           fontFamily: 'NotoSans',
+          fontFeatures: ExportFonts.features,
           fontSize: size,
           fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
           color: reportInk,

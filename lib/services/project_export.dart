@@ -65,6 +65,7 @@ class ProjectExportService {
       ..writeln(_svgStart(width, height, unit: 'mm'))
       ..writeln('<title>${_xml(project.name)}</title>')
       ..writeln('<desc>${_xml(project.description)}</desc>')
+      ..writeln(ExportFonts.svgTextStyle)
       ..writeln(ExportFonts.loaded?.svgStyle ?? '');
     var offset = 0.0;
     for (final page in pages) {
@@ -795,6 +796,7 @@ class _PageRenderer {
         text: text.isEmpty ? ' ' : text,
         style: TextStyle(
           fontFamily: 'NotoSans',
+          fontFeatures: ExportFonts.features,
           fontSize: size,
           fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
           height: 1,

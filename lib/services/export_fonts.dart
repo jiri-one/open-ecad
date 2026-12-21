@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/services.dart';
 
 class ExportFonts {
   ExportFonts._(this.regular, this.bold);
   final ByteData regular, bold;
+  // The headless layout sums independent glyph advances from the bundled fonts.
+  static const features = [
+    FontFeature.disable('kern'),
+    FontFeature.disable('liga'),
+    FontFeature.disable('clig'),
+    FontFeature.disable('calt'),
+  ];
+  static final svgTextStyle =
+      '<style>text{font-kerning:none;font-variant-ligatures:none;'
+      'font-feature-settings:${features.map((f) => '"${f.feature}" ${f.value}').join(',')}}</style>';
   static Future<ExportFonts>? _pending;
   static ExportFonts? _loaded;
   static ExportFonts? get loaded => _loaded;

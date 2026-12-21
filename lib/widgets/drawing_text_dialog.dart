@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/language.dart';
+import '../services/export_fonts.dart';
 
 Future<DrawingElement?> editDrawingText(
   BuildContext context,
@@ -60,6 +61,7 @@ Future<DrawingElement?> editDrawingText(
       text: text,
       style: TextStyle(
         fontFamily: 'NotoSans',
+        fontFeatures: ExportFonts.features,
         fontSize: graphic.fontSize,
         fontWeight: graphic.bold ? FontWeight.w600 : FontWeight.w400,
         height: 1,

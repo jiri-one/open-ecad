@@ -155,18 +155,11 @@ class PrintedReportPage {
 
 class _Metrics {
   final _widths = <(String, double, bool), double>{};
-  double width(
-    String text,
-    double size,
-    bool bold,
-  ) => _widths.putIfAbsent((text, size, bold), () {
-    // Pagination must be identical without a Flutter engine, including in the CLI.
-    var units = 0;
-    for (final code in text.runes) {
-      units += notoAdvance(code, bold);
-    }
-    return size * units / 1000;
-  });
+  double width(String text, double size, bool bold) => _widths.putIfAbsent((
+    text,
+    size,
+    bold,
+  ), () => frameTextWidth(text, size, bold));
 
   List<String> wrap(String text, double available, double size, bool bold) {
     final lines = <String>[];
