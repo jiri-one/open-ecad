@@ -48,7 +48,16 @@ Iterable<WiringTable?> prepareWiringTable(
     yield null;
   }
   final builder = _WiringTableBuilder(project);
-  if (kind != BomReportKind.mountingMaterials) {
+  if (BomReportKind.harnessReports.contains(kind) ||
+      kind == BomReportKind.mountingMaterials) {
+    if (kind == BomReportKind.mountingMaterials
+        ? project.hasRoutedHarnessMaterials
+        : project.harnesses.isNotEmpty) {
+      for (final _ in HarnessIndex(project).prepare()) {
+        yield null;
+      }
+    }
+  } else {
     for (final _ in builder.reports.prepareConnections()) {
       yield null;
     }
@@ -137,6 +146,9 @@ final class _WiringTableBuilder {
 
   (Iterable<String>, Iterable<ReportRow?>) build(BomReportKind kind) {
     final rows = switch (kind) {
+      BomReportKind.harnesses ||
+      BomReportKind.harnessBranches ||
+      BomReportKind.harnessParts => _harnesses(kind),
       BomReportKind.cables => _cables(false),
       BomReportKind.cableCores => _cables(true),
       BomReportKind.wiring => _wiring(),
@@ -217,6 +229,120 @@ final class _WiringTableBuilder {
     }
     final value = property.value;
     return value == null ? '' : format(value);
+  }
+
+  Iterable<ReportRow?> _harnesses(BomReportKind kind) sync* {
+    final index = HarnessIndex(project);
+    for (final h in project.harnesses) {
+      final view = index.topology(h);
+      final problems = <String>[];
+      for (final w in view.stale) {
+        problems.add(_text(Msg.staleHarnessWire(h.name, w.wireId)));
+      }
+      for (final b in h.branches) {
+        final pins = view.ends[b]!;
+        final problem = view.problem(b)?.text;
+        if (problem != null) problems.add(_text(problem));
+        if (kind == BomReportKind.harnessBranches) {
+          final cores = <String>[];
+          for (final p in pins) {
+            if (p.core case final core?) {
+              cores.add(
+                '${resolver.fullDesignation(core.cable)} / ${core.core.name}',
+              );
+            }
+          }
+          yield _row(
+            'branch:${b.id}',
+            const [],
+            [
+              h.name,
+              b.name,
+              '${view.lengthOf(b)}',
+              _text(
+                b.useRoute && view.routeLength(b) != null
+                    ? Msg.harnessFromRoute
+                    : Msg.harnessManual,
+              ),
+              pins.map((p) => p.address).join(', '),
+              cores.join(', '),
+              problem == null ? '' : _text(problem),
+            ],
+            amounts: [
+              _Amount.units(
+                ReportField.branchLength,
+                view.lengthOf(b),
+                QuantityUnit.metre,
+              ),
+            ],
+          );
+        } else if (kind == BomReportKind.harnessParts) {
+          for (final p in b.parts) {
+            final quantity = p.quantity(view.lengthOf(b));
+            yield _row(
+              'accessory/${b.id}/${p.kind.name}/${p.wireId ?? ''}',
+              const [],
+              [
+                h.name,
+                b.name,
+                _text(p.kind.label),
+                pins
+                    .where((pin) => pin.wire.wireId == p.wireId)
+                    .map((pin) => pin.address)
+                    .join(', '),
+                _article(resolver.articles[p.articleId]),
+                _quantityCell(quantity.amount, language),
+                quantity.unit == QuantityUnit.metre ? 'm' : _text(Msg.pcs),
+              ],
+              amounts: [_Amount.quantity(quantity)],
+            );
+          }
+        }
+        yield null;
+      }
+      if (kind == BomReportKind.harnesses) {
+        yield _row(
+          'harness:${h.id}',
+          view.cables.keys,
+          [
+            h.name,
+            '${view.runs.length}',
+            '${view.lengthMm}',
+            '${view.wireLengthMm}',
+            '${view.coreLengthMm}',
+            view.cableLengthMm?.toString() ?? _text(Msg.unspecified),
+            problems.join(' '),
+          ],
+          amounts: [
+            _Amount.units(
+              ReportField.harnessCount,
+              view.runs.length,
+              QuantityUnit.piece,
+            ),
+            _Amount.units(
+              ReportField.sumBranches,
+              view.lengthMm,
+              QuantityUnit.metre,
+            ),
+            _Amount.units(
+              ReportField.wireMm,
+              view.wireLengthMm,
+              QuantityUnit.metre,
+            ),
+            _Amount.units(
+              ReportField.coreMm,
+              view.coreLengthMm,
+              QuantityUnit.metre,
+            ),
+            _Amount.units(
+              ReportField.cableMm,
+              view.cableLengthMm,
+              QuantityUnit.metre,
+            ),
+          ],
+        );
+      }
+    }
   }
 
   Iterable<ReportRow?> _cables(bool cores) sync* {
@@ -578,7 +704,7 @@ final class _WiringTableBuilder {
   Iterable<ReportRow?> _materials() sync* {
     final materials = <Component>[];
     final labels = <String, String>{};
-    for (final c in project.components) {
+    for (final c in _billItems(project)) {
       if (c.kind == ComponentKind.material) {
         materials.add(c);
         labels[c.id] = resolver.fullDesignation(c);
@@ -620,7 +746,7 @@ final class _WiringTableBuilder {
     }
     final parts = <ArticleRequirement>[];
     for (final part in ArticleRelations(project).requirementSteps(
-      project.components.where((c) => c.usage == ComponentUsage.installed),
+      _billItems(project).where((c) => c.usage == ComponentUsage.installed),
     )) {
       if (part != null) parts.add(part);
       yield null;

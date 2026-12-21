@@ -120,6 +120,9 @@ void main() {
               'xMm' || 'yMm' || 'lengthMm' || 'reserveMm' || 'loopMm' => 100,
               'axis' => 'horizontal',
               'hinge' => 'none',
+              'wires' => [
+                {'wireId': 'link'},
+              ],
               'cores' => [
                 {'position': 1, 'name': 'BN'},
               ],

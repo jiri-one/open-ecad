@@ -115,7 +115,14 @@ class _ReviewState extends State<_Review> {
   final viewport = SchematicViewportController();
   late final proposal = widget.proposal;
   late final before = _Labels(proposal.before, proposal.preview.sheetId);
-  late final after = _Labels(proposal.after, proposal.preview.sheetId);
+  late final after = _Labels(
+    proposal.after,
+    proposal.affected
+            .where((a) => a.type == 'nailboard' && a.change == 'created')
+            .firstOrNull
+            ?.id ??
+        proposal.preview.sheetId,
+  );
   late final deleted =
       proposal.affected.where((a) => a.change == 'deleted').length;
   late final wires =
@@ -372,6 +379,8 @@ class _ReviewState extends State<_Review> {
     };
     final type = switch (item.type) {
       'component' => l10n.component,
+      'harness' => Msg.harness.render(),
+      'nailboard' => Msg.nailboard.render(),
       'duct' => Msg.cableDuct.render(),
       'cabinetWiring' => Msg.cabinetWiring.render(),
       'report' => Msg.reportTemplate.render(),
@@ -435,6 +444,32 @@ class _Labels {
   };
 
   String describe(AffectedObject item) {
+    if (item.type == 'nailboard') {
+      final page = project.sheetById(item.id)!;
+      return '${fullPageDesignation(page)} · ${project.harnessById(page.harnessId!)!.name}';
+    }
+    if (item.type == 'harness') {
+      final h = project.harnessById(item.id)!;
+      final view = HarnessIndex(project).topology(h);
+      return [
+        h.name,
+        for (final w in h.wires)
+          [w.wireId, if (w.minimumMm > 0) '≥ ${w.minimumMm} mm'].join(' '),
+        for (final b in h.branches)
+          [
+            '${b.name} · ${view.lengthOf(b)} mm',
+            if (view.routeLength(b) != null)
+              (b.useRoute ? Msg.harnessFromRoute : Msg.harnessManual).render(),
+            for (final part in b.parts)
+              [
+                part.kind.label.render(),
+                resolver.articles[part.articleId]!.name,
+                if (part.count > 1) '× ${part.count}',
+                if (part.wireId case final id?) id,
+              ].join(' '),
+          ].join(' · '),
+      ].join('\n');
+    }
     if (sheet.mountingView case final view?) {
       final layout = resolver.layouts[view.layoutId]!;
       String number(double value) =>

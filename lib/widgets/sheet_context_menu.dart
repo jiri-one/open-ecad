@@ -59,6 +59,7 @@ class SheetContextMenu extends StatelessWidget {
           value: 'copyToProject',
           enabled:
               sheet.type != SheetType.cabinetLayout &&
+              sheet.harnessId == null &&
               workspace!.documents.any((d) => d != controller && !d.readOnly),
           child: Text(l10n.copySheetToProject),
         ),
@@ -78,10 +79,11 @@ class SheetContextMenu extends StatelessWidget {
           child: Text(l10n.saveSheetDocument),
         ),
       ],
-      PopupMenuItem(value: 'template', child: Text(l10n.saveSheetTemplate)),
+      if (sheet.harnessId == null)
+        PopupMenuItem(value: 'template', child: Text(l10n.saveSheetTemplate)),
       PopupMenuItem(
         value: 'subpage',
-        enabled: sheet.report == null,
+        enabled: sheet.report == null && sheet.harnessId == null,
         child: Text(l10n.addSubsheet),
       ),
       PopupMenuItem(
@@ -115,13 +117,16 @@ class SheetContextMenu extends StatelessWidget {
         child: Text(l10n.deleteSheet),
       ),
       const PopupMenuDivider(),
-      for (final type in SheetType.values)
-        CheckedPopupMenuItem(
-          value: type.name,
-          checked: sheet.type == type,
-          enabled: !sheet.locked && sheet.document == null,
-          child: Text(type.label),
-        ),
+      if (sheet.harnessId == null)
+        for (final type in SheetType.values.where(
+          (t) => t != SheetType.nailboard,
+        ))
+          CheckedPopupMenuItem(
+            value: type.name,
+            checked: sheet.type == type,
+            enabled: !sheet.locked && sheet.document == null,
+            child: Text(type.label),
+          ),
     ];
   }
 

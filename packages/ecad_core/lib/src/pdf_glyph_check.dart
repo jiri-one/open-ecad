@@ -5,6 +5,8 @@ import 'continuation_text.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'print_text.dart';
+import 'printed_sheet.dart';
+import 'harness.dart';
 import 'resolver.dart';
 import 'validation.dart';
 
@@ -132,6 +134,26 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
       }
     } on EcadException {
       // The frame has its own layout error when binding fails.
+    }
+  }
+  if (sheet.harnessId != null) {
+    for (final _ in HarnessIndex(project).prepare()) {
+      yield null;
+    }
+    final board = PrintedDocument(project).sheet(sheet).nailboard!;
+    for (final text in board.texts) {
+      yield* check(_Source.row, text.id, text.run.source);
+    }
+    for (final (i, source) in board.omitted.indexed) {
+      warnings.add(
+        Diagnostic(
+          severity: DiagnosticSeverity.warning,
+          code: 'nailboard_text_omitted',
+          text: Msg.nailboardOmission(page, source),
+          sheetId: sheet.id,
+          sourceKey: '${sheet.id}/board/$i',
+        ),
+      );
     }
   }
   if (sheet.report case final spec?) {

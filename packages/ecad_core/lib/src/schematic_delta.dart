@@ -62,9 +62,12 @@ class SchematicIndex {
     final firstReport = project.pages.indexWhere(
       (s) => s.report != null && print.sheet(s).listsOccurrences,
     );
-    final firstWiring = project.pages.indexWhere(
-      (s) => BomReportKind.wiringReports.contains(s.report?.kind),
-    );
+    final routedMaterials = project.hasRoutedHarnessMaterials;
+    bool readsWiring(Sheet s) =>
+        s.report != null &&
+        (routedMaterials ||
+            BomReportKind.wiringReports.contains(s.report?.kind));
+    final firstWiring = project.pages.indexWhere(readsWiring);
     for (final (i, s) in project.pages.indexed) {
       _track(s, true);
       _known.addAll(s.blocks.map((b) => b.id));
@@ -88,13 +91,14 @@ class SchematicIndex {
             i == project.pages.length - 1 && bindings.contains('sheet.next')) {
           appendReaders.add(s);
         }
+        if (s.harnessId != null) _wiringReaders.add(s);
         if (s.report != null) _lockedTables.add(s);
         if (page.listsOccurrences) _lockedReports.add(s);
         if (s.mountingView case final view? when !view.projection.holesOnly) {
           _wiringReaders.add(s);
         }
         if (firstWiring >= 0 &&
-            (BomReportKind.wiringReports.contains(s.report?.kind) ||
+            (readsWiring(s) ||
                 page.readsCount ||
                 i > firstWiring && page.readsPosition)) {
           _wiringReaders.add(s);
@@ -137,6 +141,9 @@ class SchematicIndex {
     }
     for (final link in project.continuationLinks) {
       _known.add(link.id);
+    }
+    for (final h in project.harnesses) {
+      _known.addAll(h.ids);
     }
     for (final strip in project.terminalStrips) {
       _known.add(strip.id);

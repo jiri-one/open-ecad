@@ -66,11 +66,23 @@ final class _Amount {
       if (group) return Msg.purchaseNoPrice.render(language);
       return '${Msg.purchaseUnpriced.render(language)} · $known';
     }
+    const lengths = {
+      ReportField.branchLength,
+      ReportField.sumBranches,
+      ReportField.cableMm,
+      ReportField.coreMm,
+      ReportField.wireMm,
+    };
     final suffix =
         unit.currency ??
-        (quantity == QuantityUnit.piece ? Msg.pcs.render(language) : 'm');
+        (quantity == QuantityUnit.piece
+            ? Msg.pcs.render(language)
+            : lengths.contains(field)
+            ? 'mm'
+            : 'm');
     final value = switch (quantity) {
       QuantityUnit.piece => '$known',
+      QuantityUnit.metre when lengths.contains(field) => '$known',
       QuantityUnit.metre => Quantity.formatBaseUnits(
         QuantityUnit.metre,
         known.toInt(),
@@ -89,15 +101,36 @@ final class _Amount {
 }
 
 class _Totals {
+  _Totals(this.resolver);
+  final ProjectResolver resolver;
+  late final _countedCables = <String>{};
   final amounts = <ReportField, Map<_Unit, _Amount>>{};
   int count = 0;
 
   void add(ReportRow row) {
     count++;
     for (final amount in row._amounts) {
-      final sums = amounts[amount.field] ??= {};
-      sums[amount.unit] = sums[amount.unit]?.plus(amount) ?? amount;
+      if (amount.field == ReportField.cableMm && row.componentIds.isNotEmpty) {
+        for (final id in row.componentIds) {
+          if (_countedCables.add(id)) {
+            _add(
+              _Amount.units(
+                amount.field,
+                resolver.components[id]!.quantity.baseUnits,
+                QuantityUnit.metre,
+              ),
+            );
+          }
+        }
+      } else {
+        _add(amount);
+      }
     }
+  }
+
+  void _add(_Amount amount) {
+    final sums = amounts[amount.field] ??= {};
+    sums[amount.unit] = sums[amount.unit]?.plus(amount) ?? amount;
   }
 
   ReportRow row(List<ReportColumn> columns, String language, {int? group}) {
@@ -254,8 +287,9 @@ Iterable<ReportData?> _projectRows(
   }
 
   final rows = <ReportRow>[];
-  final total = _Totals();
-  var subtotal = _Totals();
+  final resolver = ProjectResolver(project);
+  final total = _Totals(resolver);
+  var subtotal = _Totals(resolver);
   var number = 0;
   String? previous;
   void finishGroup() {
@@ -269,7 +303,7 @@ Iterable<ReportData?> _projectRows(
     final row = raw.rows[i];
     if (group != null && groups[i] != previous) {
       finishGroup();
-      subtotal = _Totals();
+      subtotal = _Totals(resolver);
       final value = previous = groups[i]!;
       final name =
           columns

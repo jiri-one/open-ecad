@@ -42,9 +42,11 @@ class DocumentPage {
     required ({PreparedFrameLayout frame, LocalizedText? error}) Function()
     prepareFrame,
     this.report,
+    this.pending = false,
   }) : _resolver = resolver,
        _prepareFrame = prepareFrame;
   final PrintedSheet printed;
+  final bool pending;
   Sheet get sheet => printed.sheet;
   final ProjectResolver _resolver;
   final double minimumWidthMm;
@@ -424,6 +426,9 @@ Iterable<DocumentLayout?> _layoutDocument(
           mode: mode,
         ),
       );
+      if (sheet.harnessId != null && data != null) {
+        yield* pages.last._prepareReadability().map((_) => null);
+      }
       yield null;
     }
   }
@@ -451,6 +456,7 @@ DocumentPage _documentPage(
   bool pending = false,
 }) => DocumentPage._(
   printed: PrintedDocument(project).sheet(sheet),
+  pending: pending,
   resolver: ProjectResolver(project),
   minimumWidthMm: 0,
   mode: PrintMode.colour,
@@ -579,6 +585,7 @@ class _TableJob {
 
   Future<_Tables> _run() async {
     try {
+      if (!project.pages.any((s) => s.report != null)) return {};
       if (!kIsWeb) return await _nativeTables();
       final data = <String, ReportData>{};
       for (final sheet in project.pages) {
@@ -644,7 +651,8 @@ bool needsMountingBatches(EcadProject project) => _needsBatches(
 
 bool needsReportBatches(EcadProject project) =>
     _batchReports[project] ??=
-        project.pages.any((s) => s.report != null) && _needsBatches(project);
+        project.pages.any((s) => s.report != null || s.harnessId != null) &&
+        _needsBatches(project);
 
 ReportData _csvData((EcadProject, String) source) =>
     buildReport(source.$1, source.$1.sheetById(source.$2)!, forCsv: true);

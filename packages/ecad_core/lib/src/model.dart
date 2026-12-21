@@ -28,6 +28,7 @@ export 'drawing_frames.dart';
 export 'structure.dart';
 
 part 'project_size.dart';
+part 'harness_model.dart';
 part 'wire_number_data.dart';
 
 typedef JsonRecords =
@@ -566,7 +567,8 @@ enum SheetType {
   singleLine(Msg.singleLineSchematic),
   cabinetLayout(Msg.cabinetLayout),
   form(Msg.form),
-  billOfMaterials(Msg.billOfMaterials);
+  billOfMaterials(Msg.billOfMaterials),
+  nailboard(Msg.nailboard);
 
   const SheetType(this.title);
   final CoreText title;
@@ -635,6 +637,7 @@ String defaultSheetName(SheetType type, [String? language]) => switch (type) {
   SheetType.singleLine => Msg.newSingleLineSchematic,
   SheetType.cabinetLayout => Msg.newCabinetLayout,
   SheetType.form => Msg.newForm,
+  SheetType.nailboard => Msg.nailboard,
   SheetType.billOfMaterials => Msg.billOfMaterials,
 }.render(language);
 
@@ -658,6 +661,7 @@ class Sheet {
     Map<String, String> documentFields = const {},
     this.document,
     this.sourcePage,
+    this.harnessId,
     this.lineSourceId,
     this.paperSizeMm = SizeMm.a3Landscape,
     this.mountingView,
@@ -716,6 +720,7 @@ class Sheet {
   bool get showFrame => frame.mode != FrameMode.none;
   final SheetDocument? document;
   final int? sourcePage;
+  final String? harnessId;
   final String? lineSourceId;
   bool acceptsLineSource(Sheet source) =>
       type.electrical && source.type.electrical && type != source.type;
@@ -839,6 +844,7 @@ class Sheet {
     Map<String, String>? documentFields,
     SheetDocument? document,
     Object? sourcePage = _unchangedSourcePage,
+    Object? harnessId = unchanged,
     Object? lineSourceId = unchanged,
     SizeMm? paperSizeMm,
     Object? mountingView = unchanged,
@@ -882,6 +888,8 @@ class Sheet {
         identical(sourcePage, _unchangedSourcePage)
             ? this.sourcePage
             : sourcePage as int?,
+    harnessId:
+        identical(harnessId, unchanged) ? this.harnessId : harnessId as String?,
     lineSourceId:
         identical(lineSourceId, unchanged)
             ? this.lineSourceId
@@ -972,6 +980,7 @@ class Sheet {
     if (includeFrameAndReport) 'documentFields': documentFields,
     if (document != null) 'document': expand ? document!.toJson() : document,
     if (sourcePage != null) 'sourcePage': sourcePage,
+    if (harnessId != null) 'harnessId': harnessId,
     if (lineSourceId != null) 'lineSourceId': lineSourceId,
     'paperSizeMm': expand ? paperSizeMm.toJson() : paperSizeMm,
     if (mountingView != null)
@@ -1028,6 +1037,7 @@ class Sheet {
         'documentFields',
         'document',
         'sourcePage',
+        'harnessId',
         'lineSourceId',
         'paperSizeMm',
         'mountingView',
@@ -1088,6 +1098,10 @@ class Sheet {
               ? SheetDocument.fromJson(map['document'])
               : null,
       type: jsonSheetType(map, 'type'),
+      harnessId:
+          map.containsKey('harnessId')
+              ? jsonString(map, 'harnessId', max: 128)
+              : null,
       lineSourceId:
           map.containsKey('lineSourceId')
               ? jsonString(map, 'lineSourceId', max: 128)
@@ -1281,6 +1295,7 @@ class EcadProject {
     List<ContinuationLink> continuationLinks = const [],
     this.electricalLinks = const ElectricalLinks.empty(),
     this.wireNumbers,
+    List<WireHarness> harnesses = const [],
     List<TerminalStrip> terminalStrips = const [],
     List<MountingLayout> mountingLayouts = const [],
   }) : drawingKey = Object(),
@@ -1295,6 +1310,7 @@ class EcadProject {
          frameTemplates ?? [FrameTemplates.builtin],
        ),
        documentFields = Map.unmodifiable(documentFields),
+       harnesses = List.unmodifiable(harnesses),
        terminalStrips = List.unmodifiable(terminalStrips),
        articles = articles is _ArticleList ? articles : _ArticleList(articles),
        components = List.unmodifiable(components),
@@ -1395,6 +1411,7 @@ class EcadProject {
            identical(wireNumbers, unchanged)
                ? source.wireNumbers
                : wireNumbers as WireNumberBook?,
+       harnesses = source.harnesses,
        terminalStrips = source.terminalStrips,
        mountingLayouts = source.mountingLayouts,
        pages =
@@ -1469,6 +1486,17 @@ class EcadProject {
   final List<ContinuationLink> continuationLinks;
   final ElectricalLinks electricalLinks;
   final WireNumberBook? wireNumbers;
+  final List<WireHarness> harnesses;
+  bool get hasRoutedHarnessMaterials =>
+      mountingLayouts.isNotEmpty &&
+      harnesses.any(
+        (h) => h.branches.any(
+          (b) =>
+              b.useRoute &&
+              b.parts.any((p) => p.kind.unit == QuantityUnit.metre),
+        ),
+      );
+  WireHarness? harnessById(String id) => findById(harnesses, id, (h) => h.id);
   final List<TerminalStrip> terminalStrips;
   TerminalStrip? terminalStripById(String id) =>
       findById(terminalStrips, id, (s) => s.id);
@@ -1513,6 +1541,7 @@ class EcadProject {
     List<ContinuationLink>? continuationLinks,
     ElectricalLinks? electricalLinks,
     Object? wireNumbers = unchanged,
+    List<WireHarness>? harnesses,
     List<TerminalStrip>? terminalStrips,
     List<MountingLayout>? mountingLayouts,
   }) => EcadProject(
@@ -1545,6 +1574,7 @@ class EcadProject {
         identical(wireNumbers, unchanged)
             ? this.wireNumbers
             : wireNumbers as WireNumberBook?,
+    harnesses: harnesses ?? this.harnesses,
     terminalStrips: terminalStrips ?? this.terminalStrips,
     mountingLayouts: mountingLayouts ?? this.mountingLayouts,
   );
@@ -1589,6 +1619,7 @@ class EcadProject {
           other.electricalLinks.pairs,
           (p) => p.toJson(),
         ) &&
+        _sameItems(harnesses, other.harnesses, (h) => h.toJson()) &&
         _sameItems(terminalStrips, other.terminalStrips, (s) => s.toJson()) &&
         _sameItems(mountingLayouts, other.mountingLayouts, (l) => l.toJson());
   }
@@ -1630,6 +1661,7 @@ class EcadProject {
       'electricalLinks': electricalLinks.toJson(records: items),
     if (wireNumbers case final book?)
       'wireNumbers': book.toJson(records: items),
+    if (harnesses.isNotEmpty) 'harnesses': items(harnesses, (h) => h.toJson()),
     if (terminalStrips.isNotEmpty)
       'terminalStrips': items(terminalStrips, (v) => v.toJson()),
     'mountingLayouts': items(mountingLayouts, (v) => v.toJson(records: nested)),
@@ -1683,6 +1715,7 @@ class EcadProject {
         'continuationLinks',
         'electricalLinks',
         'wireNumbers',
+        'harnesses',
         'terminalStrips',
         'mountingLayouts',
       },
@@ -1989,6 +2022,13 @@ class EcadProject {
           map.containsKey('electricalLinks')
               ? ElectricalLinks.fromJson(map['electricalLinks'])
               : const ElectricalLinks.empty(),
+      harnesses:
+          jsonList(
+            map,
+            'harnesses',
+            max: ProjectLimits.maxComponents,
+            optional: true,
+          ).map(WireHarness.fromJson).toList(),
       terminalStrips:
           jsonList(
             map,

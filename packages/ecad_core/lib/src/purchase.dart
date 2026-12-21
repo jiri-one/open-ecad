@@ -15,7 +15,8 @@ final class PurchaseSummary {
     var unpriced = 0;
     for (final row in articles) {
       yield null;
-      if (row.purchaseComponentIds.isEmpty) continue;
+      if (row.toPurchase.isKnown && row.toPurchase.knownBaseUnits == 0)
+        continue;
       final price = row.article?.unitPrice;
       String? knownCost;
       if (price == null) {

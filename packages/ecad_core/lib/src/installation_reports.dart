@@ -40,14 +40,14 @@ final class InstallationReports {
   late final List<BomArticleRow> materials = List.unmodifiable(
     _groupArticles(
       _resolver,
-      _project.components.where((c) => c.kind == ComponentKind.material),
+      _billItems(_project).where((c) => c.kind == ComponentKind.material),
     ),
   );
 
   // Accessories may already have their own material rows. Never add the two totals.
   late final List<ArticleRequirement> installedParts = List.unmodifiable(
     ArticleRelations(_project).requirements(
-      _project.components.where((c) => c.usage == ComponentUsage.installed),
+      _billItems(_project).where((c) => c.usage == ComponentUsage.installed),
     )..sort(_compareRequirements),
   );
 

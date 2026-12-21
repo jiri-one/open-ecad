@@ -22,7 +22,7 @@ String _label(Article a) => [
 String _template(ArticleFunctionTemplate f) =>
     '${definitionFor(f.kind).label} · ${f.terminals.join(' / ')}';
 
-Future<Article?> _chooseArticle(
+Future<Article?> chooseArticle(
   BuildContext context,
   EcadProject project,
   QuantityUnit unit, {
@@ -233,7 +233,7 @@ class ArticleCompositionEditor extends StatelessWidget {
                             : _label(article!),
                       ),
                       onPressed: () async {
-                        final selected = await _chooseArticle(
+                        final selected = await chooseArticle(
                           ctx,
                           project,
                           QuantityUnit.piece,
@@ -376,7 +376,7 @@ Future<void> replaceArticle(
   Component component,
 ) async {
   final project = app.project;
-  final selected = await _chooseArticle(
+  final selected = await chooseArticle(
     context,
     project,
     component.quantity.unit,

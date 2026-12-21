@@ -551,6 +551,10 @@ class AssistantService {
         for (final op in plan.operations)
           if (plan.standalone == null)
             () => switch (op) {
+              'set_harness' ||
+              'set_harness_branch' ||
+              'delete_harness' => Msg.harnesses.render(),
+              'add_nailboard' => Msg.nailboard.render(),
               'set_cable_cores' => l10n.cableSchedule,
               'mark_cable' => l10n.cableMark,
               'set_duct' => l10n.ductEdit,

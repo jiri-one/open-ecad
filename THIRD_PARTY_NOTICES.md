@@ -85,6 +85,9 @@ of the row.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `lib/src/nailboard.dart` | `crates/openecraft-core/src/nailboard/tests.rs` | Scaled assembly drawing, alternating branches and terminal legend |
+| `test/harness_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/harness.rs`, `crates/openecraft-api/src/builtin/harnesses/tests.rs` | Explicit membership, topology, materials and undo |
+| `lib/src/harness.dart` | `crates/openecraft-analysis/tests/it/design_crate/harness_topology.rs` | Star branches, connector pins and conductor lengths |
 | `lib/src/wiring_reports.dart` | `crates/openecraft-analysis/src/reports.rs` · `connection_list`, `connection_cells`, `potential_list`, `potential_cells` | Keep each physical path, its effective properties, network and source sheet distinct |
 | `lib/src/wiring_reports.dart` | `crates/openecraft-core/src/marking.rs` · `markers` | Expose opposite endpoints individually without assuming quantities |
 | `test/wiring_reports_test.dart` | `crates/openecraft-analysis/src/report_def/tests.rs` · `a_further_placement_adds_no_function_and_no_connection_points`, `the_connection_reports_have_the_unused_points_and_leave_the_pages_outside_the_analysis_out`, `the_data_at_connection_points_and_cores_is_the_same_in_every_language` | Include idle contacts, exclude drafts and ignore additional views |

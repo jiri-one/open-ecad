@@ -3,6 +3,7 @@ import 'action_placement.dart';
 import 'assistant_actions.dart';
 import 'catalog.dart';
 import 'cable_assignments.dart';
+import 'harness.dart';
 import 'sheet_routing.dart';
 import 'commands.dart';
 import 'linked_blocks.dart';
@@ -10,6 +11,7 @@ import 'model.dart';
 import 'resolver.dart';
 import 'property_table.dart';
 import 'single_line.dart';
+import 'wire_numbering.dart';
 
 class ActionPlan {
   ActionPlan._(this.operations, this.commands, this.netChanges);
@@ -48,6 +50,75 @@ class ActionPlan {
     ActionPlacement placement = const ActionPlacement(),
   }) sync* {
     final sheet = project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
+    if (actions.singleOrNull case final action?
+        when AssistantActions.harnessEdits.contains(action['op'])) {
+      final op = action['op'] as String;
+      final index = HarnessIndex(project);
+      final id = action['harnessId'] as String?;
+      final h = id == null ? null : project.harnessById(id);
+      if (id != null && h == null)
+        throw const EcadException(Msg.harnessMissing, code: 'missing_harness');
+      final EcadCommand command;
+      if (op == 'set_harness') {
+        for (final _ in index.prepare()) {
+          yield null;
+        }
+        final rows = action['wires'] as List<Map<String, Object>>;
+        final selected = index.select(
+          action['name'] as String,
+          rows.map((r) => r['wireId'] as String),
+          previous: h,
+        );
+        final minima = <WireNumberTarget, int?>{};
+        for (final row in rows) {
+          for (final target in index.targetsFor(row['wireId'] as String)) {
+            if (minima.containsKey(target)) throw harnessWireTaken;
+            minima[target] = row['minimumMm'] as int?;
+          }
+        }
+        final result = selected.copyWith(
+          wires: [
+            for (final w in selected.wires)
+              HarnessWire(
+                w.connection,
+                minimumMm: minima[index.resolve(w)] ?? w.minimumMm,
+              ),
+          ],
+        );
+        command = h == null ? AddHarness(result) : UpdateHarness(result);
+      } else if (op == 'set_harness_branch') {
+        final b =
+            h!.branches.where((b) => b.id == action['branchId']).singleOrNull;
+        if (b == null)
+          throw const EcadException(
+            Msg.invalidHarnessBranch,
+            code: 'invalid_harness_branch',
+          );
+        final changed = b.copyWith(
+          name: action['name'] as String?,
+          lengthMm: action['lengthMm'] as int?,
+          useRoute:
+              action['useRoute'] as bool? ??
+              (action.containsKey('lengthMm') ? false : null),
+          parts: (action['parts'] as List<Map<String, Object>>?)?.map(
+            HarnessPart.fromJson,
+          ),
+        );
+        command = UpdateHarness(
+          h.copyWith(
+            branches: [
+              for (final entry in h.branches) entry == b ? changed : entry,
+            ],
+          ),
+        );
+      } else if (op == 'add_nailboard') {
+        command = index.nailboard(h!, sheet);
+      } else {
+        command = DeleteHarness(h!.id);
+      }
+      yield ActionPlan._([op], [command], const []);
+      return;
+    }
     if (actions.singleOrNull case final action?
         when AssistantActions.ductEdits.contains(action['op'])) {
       final op = action['op'] as String;

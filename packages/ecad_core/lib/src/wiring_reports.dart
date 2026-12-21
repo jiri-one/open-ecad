@@ -134,11 +134,12 @@ final class WiringConnection {
   final NetPotential? potential;
   final WiringAddress? from, to;
   final List<WireSection> sections;
+  static String poleId(String wireId, String from, String to) =>
+      Uri.encodeComponent('$wireId\u0000$from\u0000$to');
+
   late final String id =
       expanded
-          ? Uri.encodeComponent(
-            '${_drawing.firstWireId}\u0000${from!.node.id}\u0000${to!.node.id}',
-          )
+          ? poleId(_drawing.firstWireId, from!.node.id, to!.node.id)
           : sections
               .map((s) => s.step.wire.id)
               .reduce((a, b) => a.compareTo(b) <= 0 ? a : b);

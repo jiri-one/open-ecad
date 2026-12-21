@@ -93,6 +93,11 @@ class ReportPrint {
 
   String _summary() {
     final kind = data.spec.kind;
+    if (BomReportKind.harnessReports.contains(kind))
+      return (kind == BomReportKind.harnessParts
+              ? Msg.harnessPartsHint
+              : Msg.harnessReportHint)
+          .render(_project.documentLanguage);
     if (kind == BomReportKind.cables)
       return Msg.cablesHint.render(_project.documentLanguage);
     if (kind == BomReportKind.cableCores)
@@ -122,6 +127,13 @@ class ReportPrint {
               c.procurement.source == ProcurementSource.purchase),
     );
     final used = components.map((c) => c.articleId).toSet();
+    if (kind == BomReportKind.articles || kind == BomReportKind.purchase) {
+      for (final h in _project.harnesses) {
+        for (final b in h.branches) {
+          used.addAll(b.parts.map((p) => p.articleId));
+        }
+      }
+    }
     final summary = Msg.reportSummary(
       _project.articles.where((a) => used.contains(a.id) && !a.complete).length,
       components.where((c) => c.articleId == null).length,

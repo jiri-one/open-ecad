@@ -9,6 +9,7 @@ Iterable<String> projectIds(EcadProject project) sync* {
   yield* project.sheetProfiles.map((item) => item.id);
   yield* project.sheetTemplates.map((item) => item.id);
   yield* project.articles.map((item) => item.id);
+  for (final h in project.harnesses) yield* h.ids;
   yield* project.terminalStrips.map((item) => item.id);
   yield* project.continuationLinks.map((item) => item.id);
   for (final component in project.components) {

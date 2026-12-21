@@ -560,7 +560,8 @@ Pro změnu použijte samostatnou akci `set_report_template` s klíči z
 
 Ve vlastnostech listu kusovníku zvolte **Zapojení**, **Svorky**,
 **Připojovací místa**, **Potenciály**, **Štítky**, **Montážní materiál**,
-**Seznam kabelů** nebo **Plán žil**.
+**Seznam kabelů**, **Plán žil**, **Svazky**, **Větve svazků** nebo
+**Příslušenství svazků**.
 Výkaz zapojení používá stejné trasy a pořadí jako náhled čísel vodičů.
 Výkaz svorek uvádí každé patro v pořadí svorkovnice a za nimi piny konektorů.
 Připojovací místa zahrnují i vývody instalovaných přístrojů bez značky a spojují
@@ -590,7 +591,8 @@ dart run ecad_core:open_ecad report projekt.ecad.json wiring --csv > zapojeni.cs
 ```
 
 Obě rozhraní podporují `wiring`, `terminals`, `connectionPoints`, `potentials`,
-`labels`, `mountingMaterials`, `cables` a `cableCores`. Každý řádek obsahuje
+`labels`, `mountingMaterials`, `cables`, `cableCores`, `harnesses`,
+`harnessBranches` a `harnessParts`. Každý řádek obsahuje
 klíč zdroje, ID komponent a buňky v pořadí sloupců. Jazyk výkazu určuje
 projekt. U dlouhého řádku zachovejte `offset` a předejte `nextPartOffset` jako
 `partOffset`. Připojte další ID a spojte text v každém sloupci. Až odpověď
@@ -663,6 +665,37 @@ vývody, listy a vlastnosti vodiče. V šabloně plánu žil můžete seskupit
 Asistent může v náhledu přiřadit žíly
 pomocí `set_cable_cores` nebo použít úsečku z `get_sheet` pomocí `mark_cable`.
 Každý návrh zadejte samostatně.
+
+## Svazky
+
+Vyberte vodiče na schématu a na kartě **Přístroje** zvolte **Nový svazek**.
+V seznamu můžete doplnit další spoje i z jiných listů. Každý fyzický spoj
+může být v jednom svazku. U vodiče můžete zadat nejmenší potřebnou délku
+mezi oběma piny v milimetrech.
+
+Na kartě **Větve a příslušenství** upravte označení a délku od středu
+k jednotlivým přístrojům. Vodič prochází dvěma větvemi. Například větve
+400 a 250 mm dají vodič délky 650 mm. Výkaz uvádí délky jednotlivých žil
+odděleně od délky celého kabelu. Do kusovníku se započítá délka trubky
+nebo opletu, počet upevnění a zakončení zvolených pinů.
+
+Je-li pro spoj dostupná trasa rozváděče, její délka se převezme automaticky.
+Na jedné ploše se rozdělí napůl, u dveří v pantu. Rezerva a smyčka se
+rozdělí rovnoměrně. Společná větev použije nejdelší potřebný úsek.
+Po zrušení volby **Použít délku z trasy rozváděče** nebo při ztrátě trasy
+se použije uložená ruční délka. Kontrola i při ručním zadání porovná délku
+vodiče s dostupnou trasou.
+
+Volba **Přidat list rozvinutí** vytvoří výkres s měřítkem podle velikosti
+listu. Po změně zapojení spusťte kontrolu projektu. Ztracený spoj ve svazku
+odeberte a vyberte jeho náhradu. Před odstraněním svazku smažte jeho rozvinutí.
+
+Přes MCP získáte přehled pomocí `list_harnesses` a jednotlivé piny, větve
+a příslušenství pomocí `list_harness_topology`. Akce `set_harness` nahradí
+výběr spojů, `set_harness_branch` upraví větev, `add_nailboard` přidá list
+a `delete_harness` odstraní svazek. Zadáním `lengthMm` u větve zapnete ruční
+délku, pomocí `useRoute: true` obnovíte převzetí trasy. Každou změnu
+předložte samostatně k náhledu.
 
 ## Osazení rozváděče
 

@@ -16,6 +16,7 @@ import 'catalog.dart';
 import 'device_numbering.dart';
 import 'edit_history.dart';
 import 'graphics.dart';
+import 'harness.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'potentials.dart';
@@ -416,6 +417,7 @@ bool _emptySheet(AddSheet command) {
       s.continuations.isEmpty &&
       s.graphics.isEmpty &&
       s.blocks.isEmpty &&
+      s.harnessId == null &&
       s.report == null &&
       s.mountingView == null &&
       s.document == null;
@@ -678,6 +680,34 @@ class ProjectEngine {
         append: append ? _index() : null,
       );
     }
+    for (final edit in commands) {
+      final id = switch (edit) {
+        AddHarness(:final harness) ||
+        UpdateHarness(:final harness) => harness.id,
+        _ => null,
+      };
+      if (id == null) continue;
+      final h = candidate.harnessById(id);
+      if (h == null) continue;
+      final index = HarnessIndex(candidate);
+      final previous = _project.harnessById(id);
+      for (final w in h.wires) {
+        final link = w.connection;
+        if (index.resolve(w) == null &&
+            previous?.wires.any(
+                  (old) =>
+                      old.wireId == w.wireId &&
+                      old.connection.joins(link.from, link.to),
+                ) !=
+                true) {
+          throw EcadException(
+            Msg.staleHarnessWire(h.name, w.wireId),
+            code: 'stale_harness_wire',
+          );
+        }
+      }
+      yield null;
+    }
     if (sameEnds && candidate.wireNumbers != null) {
       WireNumbering(candidate).reuseWireProperties(_project);
     }
@@ -714,6 +744,11 @@ class ProjectEngine {
           PrintedDocument(candidate).sheet(page).requireIssuable();
         }
       }
+    }
+    if (cooperative &&
+        _project.pages.any((s) => s.locked && s.harnessId != null)) {
+      yield* HarnessIndex(_project).prepare();
+      yield* HarnessIndex(candidate).prepare();
     }
     final captions =
         propertyOnly ? CaptionChanges(_project, candidate, commands) : null;
@@ -957,6 +992,7 @@ class _Draft {
   late final _links = _Items(_project.continuationLinks, (v) => v.id);
   late final _bridges = _project.electricalLinks.bridges.toList();
   late final _pairs = _project.electricalLinks.pairs.toList();
+  late final _harnesses = _Items(_project.harnesses, (h) => h.id);
   late final _strips = _Items(_project.terminalStrips, (v) => v.id);
   late final _layouts = _Items(_project.mountingLayouts, (v) => v.id);
   late final _blocks = _project.blockDefinitions.toList();
@@ -1056,6 +1092,7 @@ class _Draft {
           _bridges.isEmpty && _pairs.isEmpty
               ? const ElectricalLinks.empty()
               : ElectricalLinks(bridges: _bridges, pairs: _pairs),
+      harnesses: _harnesses.toList(),
       terminalStrips: _strips.toList(),
       mountingLayouts: _layouts.toList(),
       revision: revision,
@@ -1310,6 +1347,17 @@ class _Draft {
             code: 'invalid_connector',
           );
         _pairs.removeWhere((p) => p.other(command.componentId) != null);
+      case AddHarness():
+        _add(_harnesses, command.harness, command.harness.id);
+      case UpdateHarness():
+        _replace(_harnesses, command.harness, command.harness.id);
+      case DeleteHarness():
+        if (_pages.any((p) => p.harnessId == command.harnessId))
+          throw const EcadException(
+            Msg.harnessRemoveBoard,
+            code: 'harness_in_use',
+          );
+        _remove(_harnesses, command.harnessId);
       case AddTerminalStrip():
         _add(_strips, command.strip, command.strip.id);
       case UpdateTerminalStrip():

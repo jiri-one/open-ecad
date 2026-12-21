@@ -33,7 +33,20 @@ EcadProject _project(String language) {
     number: '7',
     position: const Vec2(700, 300),
   );
+  final harness = HarnessIndex(demo).select('H1', ['wire_coil']);
   return demo.copyWith(
+    harnesses: [
+      harness.copyWith(
+        branches: [
+          harness.branches.first.copyWith(
+            parts: const [
+              HarnessPart(HarnessPartKind.braid, 'article_material'),
+            ],
+          ),
+          harness.branches.last,
+        ],
+      ),
+    ],
     terminalStrips: [
       TerminalStrip(
         id: 'strip',

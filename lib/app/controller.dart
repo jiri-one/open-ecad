@@ -1835,7 +1835,11 @@ class EditorController extends ChangeNotifier {
   }
 
   void setSheetType(SheetType type) {
-    if (sheet.type == type) return;
+    if (sheet.type == type ||
+        sheet.harnessId != null ||
+        type == SheetType.nailboard) {
+      return;
+    }
     executeEdit([
       UpdateSheet(
         sheet.copyWith(
@@ -1856,6 +1860,7 @@ class EditorController extends ChangeNotifier {
     bool subpage = false,
     String? sectionId,
   }) {
+    if (type == SheetType.nailboard) type = SheetType.multiLine;
     final template =
         sectionId == null ? sheet : sheet.copyWith(sectionId: sectionId);
     String number;
@@ -2525,7 +2530,7 @@ class EditorController extends ChangeNotifier {
 
   bool saveSheetTemplate(String id, String name) {
     final source = project.sheetById(id);
-    if (source == null) return false;
+    if (source == null || source.harnessId != null) return false;
     return confirmBlockEdit([
       AddSheetTemplate(SheetTemplates.capture(project, source, name)),
     ], () => l10n.sheetTemplateSaved);
@@ -2551,6 +2556,7 @@ class EditorController extends ChangeNotifier {
     final source = origin.sheetById(sheetId);
     if (source == null ||
         source.type == SheetType.cabinetLayout ||
+        source.harnessId != null ||
         !canReceiveSheet) {
       return false;
     }

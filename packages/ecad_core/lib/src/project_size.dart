@@ -80,6 +80,10 @@ class _FileSize {
       _bytes[component] ??= _size(component.toJson());
       yield null;
     }
+    for (final h in project.harnesses) {
+      _bytes[h] ??= _size(h.toJson());
+      yield null;
+    }
     if (project.wireNumbers case final book?) {
       for (final b in book.bindings) {
         _bytes[b] ??= _size(b.toJson());

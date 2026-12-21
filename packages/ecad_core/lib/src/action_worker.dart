@@ -43,6 +43,7 @@ Iterable<Object> _chunks(EcadProject project, bool includeGraphics) sync* {
     pages: const [],
     components: const [],
     articles: const [],
+    harnesses: const [],
   );
   Iterable<List<T>> split<T>(List<T> items) sync* {
     for (var i = 0; i < items.length; i += 128) {
@@ -52,6 +53,7 @@ Iterable<Object> _chunks(EcadProject project, bool includeGraphics) sync* {
 
   yield* split(project.articles);
   yield* split(project.components);
+  yield* split(project.harnesses);
   for (final page in project.pages) {
     yield* split(page.devices);
     yield* split(page.wires);
@@ -78,6 +80,7 @@ Future<R> _start<A, R>(
   ready.send(inbox.sendPort);
   late EcadProject header;
   final articles = <Article>[], components = <Component>[], pages = <Sheet>[];
+  final harnesses = <WireHarness>[];
   final devices = <Device>[], wires = <Wire>[], graphics = <DrawingElement>[];
   try {
     await for (final chunk in inbox) {
@@ -89,6 +92,8 @@ Future<R> _start<A, R>(
           articles.addAll(items);
         case final List<Component> items:
           components.addAll(items);
+        case final List<WireHarness> items:
+          harnesses.addAll(items);
         case final List<Device> items:
           devices.addAll(items);
         case final List<Wire> items:
@@ -110,6 +115,7 @@ Future<R> _start<A, R>(
   final project = header.copyWith(
     articles: articles,
     components: components,
+    harnesses: harnesses,
     pages: pages,
   );
   return evaluate(project, input);

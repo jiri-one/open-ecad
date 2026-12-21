@@ -4286,7 +4286,9 @@ class _SchematicPainter extends CustomPainter {
         ..strokeWidth = 0.8
         ..style = PaintingStyle.stroke,
     );
-    if (showGrid) _drawGrid(canvas, visible.intersect(page));
+    if (showGrid && scene.sheet.harnessId == null) {
+      _drawGrid(canvas, visible.intersect(page));
+    }
     for (final area in scene.sheet.structureAreas) {
       final rect = Rect.fromPoints(_offset(area.start), _offset(area.end));
       if (!visible.overlaps(rect)) continue;
@@ -4313,6 +4315,10 @@ class _SchematicPainter extends CustomPainter {
     canvas.translate(bounds.x, bounds.y);
     canvas.scale(1 / transform.mmPerUnit);
     paintFrameLayout(canvas, scene.frame, color: palette.ink);
+    if (scene.documentPage case final page?
+        when !page.pending && scene.sheet.harnessId != null) {
+      page.drawing.paintNailboard(canvas, palette.ink);
+    }
     canvas.restore();
   }
 

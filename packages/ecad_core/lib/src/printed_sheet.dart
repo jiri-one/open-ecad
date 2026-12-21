@@ -11,6 +11,7 @@ import 'continuation_text.dart';
 import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
+import 'nailboard.dart';
 import 'print_geometry.dart' show LayoutRect, segmentIntersects;
 import 'printed_annotations.dart';
 import 'report_pagination.dart';
@@ -226,6 +227,7 @@ final class PrintedSheet {
       _drawing.fields.graphic(element);
   Map<String, PrintedMarker> get markers => _drawing.markers;
   Map<String, PrintedTerminal> get terminals => _drawing.terminals;
+  Nailboard? get nailboard => _drawing.nailboard;
   PrintedMounting get mounting => _drawing.mounting;
   PrintedMounting withPlacements(List<MountingPlacement> placements) =>
       PrintedMounting._(_drawing, placements);
@@ -437,6 +439,10 @@ class _Drawing {
     for (final marker in sheet.continuations)
       marker.id: PrintedMarker._(this, marker),
   });
+  late final Nailboard? nailboard =
+      sheet.harnessId == null
+          ? null
+          : Nailboard(document.project, sheet, geometry.contentRectMm);
   late final PrintedMounting mounting = PrintedMounting._(this, null);
   late final Map<String, PrintedTerminal> terminals = Map.unmodifiable(
     _terminals(),
@@ -514,6 +520,7 @@ class _Drawing {
                     (reference.topLeft, reference.bottomRight, _target(target)),
           ],
     ] else ...[
+      if (nailboard case final board?) board.printedParts,
       if (sheet.mountingView != null) mounting._parts,
       for (final symbol in symbols.values) symbol._parts,
       for (final marker in markers.values) marker._parts,

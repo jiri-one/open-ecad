@@ -6,12 +6,19 @@ abstract final class AssistantActions {
   static const maxActions = 20;
   static const maxCommands = 100;
   static const editorOnly = {'undo', 'redo', 'validate'};
+  static const harnessEdits = {
+    'set_harness',
+    'set_harness_branch',
+    'add_nailboard',
+    'delete_harness',
+  };
   static const cableEdits = {'set_cable_cores', 'mark_cable'};
   static const ductEdits = {'set_duct', 'delete_duct', 'set_cabinet_wiring'};
   static const standalone = {
     ...editorOnly,
     'refresh_line_view',
     ...cableEdits,
+    ...harnessEdits,
     ...ductEdits,
     'set_report_template',
   };
@@ -132,6 +139,39 @@ abstract final class AssistantActions {
     },
   }, (_, v) => blockValues(v));
 
+  static InputField _harnessRows(InputObject item, int maximum) => InputField(
+    {'type': 'array', 'items': item.schema, 'maxItems': maximum},
+    (key, value) {
+      if (value is! List || value.length > maximum)
+        throw const EcadException(Msg.invalidHarness, code: 'invalid_schema');
+      return [for (final row in value) item.decode(row, Msg.harness)];
+    },
+  );
+  static final _harnessWire = InputObject(
+    required: {'wireId': _text(1024)},
+    optional: {'minimumMm': InputField.integer(0, WireHarness.maxLengthMm)},
+  );
+  static final _harnessPart = InputObject(
+    required: {
+      'kind': InputField(
+        {
+          'enum': [for (final k in HarnessPartKind.values) k.name],
+        },
+        (key, value) {
+          if (value is! String ||
+              !HarnessPartKind.values.any((k) => k.name == value))
+            throw const EcadException(
+              Msg.invalidHarnessPart,
+              code: 'invalid_schema',
+            );
+          return value;
+        },
+      ),
+      'articleId': _text(128),
+    },
+    optional: {'wireId': _text(1024), 'count': InputField.integer(1, 10000)},
+  );
+
   static final _coreEdit = InputObject(
     required: {'position': InputField.integer(1, CableSpec.maxCores)},
     optional: {'wireId': _text(1024, allowEmpty: true), 'name': _text(64)},
@@ -196,6 +236,28 @@ abstract final class AssistantActions {
   };
 
   static final _operations = Map.fromEntries([
+    _operation(
+      'set_harness',
+      required: {
+        'name': _text(64),
+        'wires': _harnessRows(_harnessWire, WireHarness.maxWires),
+      },
+      optional: {'harnessId': _text(128)},
+    ),
+    _operation(
+      'set_harness_branch',
+      required: {'harnessId': _text(128), 'branchId': _text(128)},
+      optional: {
+        'name': _text(64),
+        'lengthMm': InputField.integer(1, WireHarness.maxLengthMm),
+        'useRoute': InputField({
+          'type': 'boolean',
+        }, (key, value) => jsonBool({key: value}, key)),
+        'parts': _harnessRows(_harnessPart, WireHarness.maxWires + 3),
+      },
+    ),
+    for (final op in ['add_nailboard', 'delete_harness'])
+      _operation(op, required: {'harnessId': _text(128)}),
     _operation(
       'set_duct',
       required: {
@@ -355,6 +417,10 @@ abstract final class AssistantActions {
     final actions = raw.map(decode).toList();
     if (actions.length > 1 && actions.any((a) => ductEdits.contains(a['op']))) {
       throw const EcadException(Msg.ductEditAlone, code: 'invalid_schema');
+    }
+    if (actions.length > 1 &&
+        actions.any((a) => harnessEdits.contains(a['op']))) {
+      throw const EcadException(Msg.harnessEditAlone, code: 'invalid_schema');
     }
     if (actions.length > 1 &&
         actions.any((fields) => cableEdits.contains(fields['op']))) {
