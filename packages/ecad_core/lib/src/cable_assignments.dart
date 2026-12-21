@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'autoconnect.dart';
 import 'commands.dart';
 import 'graphics.dart';
 import 'model.dart';
@@ -9,6 +10,87 @@ import 'wire_numbering.dart';
 
 typedef CoreOwner = ({Component cable, CableCore core});
 typedef CableCrossing = ({Vec2 point, String wireId, double fraction});
+
+final class CopiedCableWires {
+  CopiedCableWires(Sheet source, this._commands) {
+    final attached = <String>{};
+    for (final edit in _commands) {
+      final cable = switch (edit) {
+        AddComponent() => edit.component.cable,
+        UpdateComponent() => edit.component.cable,
+        _ => null,
+      };
+      if (cable == null) continue;
+      for (final row in cable.rows) {
+        if (row.connection case final link?) attached.add(link.wireId);
+      }
+    }
+    if (attached.isEmpty) return;
+    for (final wire in AutoConnect.wires(source)) {
+      if (attached.contains(wire.id)) _contacts[wire.id] = wire.orderedEnds;
+    }
+  }
+
+  final List<EcadCommand> _commands;
+  final _contacts = <String, (WireEndpoint, WireEndpoint)>{};
+
+  List<EcadCommand> commandsOn(Sheet Function() placed) =>
+      _contacts.isEmpty ? _commands : rebindCommands(changesOn(placed()));
+
+  Map<String, String> changesOn(Sheet placed) {
+    if (_contacts.isEmpty) return const {};
+    final ids = <(WireEndpoint, WireEndpoint), String?>{};
+    for (final wire in AutoConnect.wires(placed)) {
+      final pair = wire.orderedEnds;
+      ids[pair] = ids.containsKey(pair) ? null : wire.id;
+    }
+    final changed = <String, String>{};
+    for (final entry in _contacts.entries) {
+      final id = ids[entry.value];
+      if (id == null) throw CableAssignments._stale;
+      if (id != entry.key) changed[entry.key] = id;
+    }
+    return changed;
+  }
+
+  static Component rebind(Component component, Map<String, String> changes) {
+    final cable = component.cable;
+    if (cable == null ||
+        !cable.rows.any((row) => changes.containsKey(row.connection?.wireId))) {
+      return component;
+    }
+    return component.copyWith(
+      cable: cable.copyWith(
+        cores: CableCores([
+          for (final row in cable.rows)
+            if (row.connection case final link?
+                when changes.containsKey(link.wireId))
+              row.assign(
+                CoreConnection(changes[link.wireId]!, link.from, link.to),
+              )
+            else
+              row,
+        ]),
+      ),
+    );
+  }
+
+  List<EcadCommand> rebindCommands(Map<String, String> changes) =>
+      changes.isEmpty
+          ? _commands
+          : [
+            for (final command in _commands)
+              switch (command) {
+                AddComponent() => AddComponent(
+                  rebind(command.component, changes),
+                ),
+                UpdateComponent() => UpdateComponent(
+                  rebind(command.component, changes),
+                ),
+                _ => command,
+              },
+          ];
+}
 
 final class CableAssignments {
   factory CableAssignments(EcadProject project) =>

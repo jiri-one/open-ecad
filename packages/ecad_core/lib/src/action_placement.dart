@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'assistant_actions.dart';
 import 'autoconnect.dart';
+import 'cable_assignments.dart';
 import 'commands.dart';
 import 'model.dart';
 import 'resolver.dart';
@@ -124,9 +125,17 @@ class ActionPlacement {
     if (delta == null) {
       throw const EcadException(Msg.noFreeSpaceToTheRightOf, code: 'no_space');
     }
+    final placed = shiftSchematicObjects(incoming, delta);
+    final wires = CopiedCableWires(incoming, copy.dependencies);
     return [
-      ...copy.dependencies,
-      ...insertSchematicObjects(incoming, delta, copy: true),
+      ...wires.commandsOn(
+        () =>
+            SchematicSelection.withIncoming(
+              copy.destination,
+              placed,
+            ).sheetById(sheet.id)!,
+      ),
+      ...insertSchematicObjects(placed, Vec2.zero, copy: true),
     ];
   }
 }

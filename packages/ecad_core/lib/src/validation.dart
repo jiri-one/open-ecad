@@ -290,7 +290,7 @@ class _Validation {
   bool rect(RectUnits r) =>
       point(r.topLeft) && positive(r.width) && positive(r.height);
 
-  Iterable<void> structure() sync* {
+  Iterable<void> structure({bool beforePlacement = false}) sync* {
     id(project.id);
     try {
       checkLibrary(project.customSymbols);
@@ -677,7 +677,8 @@ class _Validation {
         }
       }
     }
-    if (_coreCount > 0 &&
+    if (!beforePlacement &&
+        _coreCount > 0 &&
         !diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
       try {
         yield* CableAssignments(project).prepare();
@@ -1965,19 +1966,23 @@ void requireValidEdit(
   requireValidProject(project);
 }
 
-void requireValidProject(EcadProject project) {
-  for (final _ in validateProjectStructure(project)) {}
+void requireValidProject(EcadProject project, {bool beforePlacement = false}) {
+  for (final _ in validateProjectStructure(
+    project,
+    beforePlacement: beforePlacement,
+  )) {}
 }
 
 Iterable<void> validateProjectStructure(
   EcadProject project, {
   bool forPrinting = false,
+  bool beforePlacement = false,
 }) sync* {
   if (_validEdits[project] == true || _validated[project] != null) return;
   var diagnostics = _checks[project]?.diagnostics;
   if (diagnostics == null) {
     final check = _Validation(project);
-    yield* check.structure();
+    yield* check.structure(beforePlacement: beforePlacement);
     diagnostics = check.diagnostics;
   }
   final errors =
@@ -1993,5 +1998,5 @@ Iterable<void> validateProjectStructure(
       code: errors.first.code,
     );
   }
-  _validated[project] = diagnostics;
+  if (!beforePlacement) _validated[project] = diagnostics;
 }

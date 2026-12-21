@@ -1654,7 +1654,13 @@ class EditorController extends ChangeNotifier {
                       sheet.selectedBlocks(selectedIds).isNotEmpty));
 
   void _transformPaste(ClipboardPlacement paste, SymbolTransform transform) {
-    final next = _pastePreview = paste.transformed(transform);
+    final ClipboardPlacement next;
+    try {
+      next = _pastePreview = paste.transformed(transform);
+    } on EcadException catch (error) {
+      reportLocalized(() => error.message);
+      return;
+    }
     if (next.isBlock) {
       _setStatus(
         () =>
