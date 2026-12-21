@@ -532,12 +532,12 @@ class SchematicSelection {
         if (sameDocument && sourceIds.contains(strip.id)) {
           targetStrips[strip.id] = strip;
         } else {
-          byName[referenceKey(strip.reference.localDesignation)] = strip;
+          byName[designationKey(strip.reference.localDesignation)] = strip;
         }
       }
       for (final source in data.terminalStrips) {
         if (targetStrips.containsKey(source.id)) continue;
-        final name = referenceKey(source.reference.localDesignation);
+        final name = designationKey(source.reference.localDesignation);
         var strip = byName.remove(name);
         if (strip == null) {
           strip = TerminalStrip(

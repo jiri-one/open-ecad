@@ -203,13 +203,12 @@ abstract final class SymbolCatalog {
     DeviceKind kind,
   ) {
     final prefix = definitionFor(kind).prefix.toUpperCase();
-    final used =
-        components
-            .map((device) => (device.designation ?? '').trim().toUpperCase())
-            .toSet();
+    final used = {
+      for (final c in components) designationKey(c.designation ?? ''),
+    };
     var number = 1;
-    while (used.contains('$prefix$number') ||
-        used.contains('-$prefix$number')) {
+    final key = referenceKey(prefix);
+    while (used.contains('$key$number') || used.contains('-$key$number')) {
       number++;
     }
     return '-$prefix$number';

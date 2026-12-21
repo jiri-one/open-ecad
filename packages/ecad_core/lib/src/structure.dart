@@ -212,9 +212,15 @@ String referenceKey(String value) => value.trim().toLowerCase();
 
 // Only the device counter is numeric. Structure paths and terminal labels are literal.
 final _paddedCounter = RegExp(r'(^|-)([a-z]*)0+([0-9]+)(?=:|$)');
-String designationKey(String value) => referenceKey(
-  value,
-).replaceFirstMapped(_paddedCounter, (m) => '${m[1]}${m[2]}${m[3]}');
+String designationKey(String value) {
+  final key = referenceKey(value);
+  final separator = key.indexOf(':');
+  return key.replaceFirstMapped(
+    _paddedCounter,
+    (m) =>
+        separator >= 0 && m.start > separator ? m[0]! : '${m[1]}${m[2]}${m[3]}',
+  );
+}
 
 bool validReferenceSegment(String value) =>
     value.isNotEmpty &&
