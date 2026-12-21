@@ -114,6 +114,34 @@ void main() {
     },
   );
 
+  test('conflicts keep their order regardless of the first wire read', () {
+    final project = EcadProject(
+      id: 'project',
+      name: 'Conflicts',
+      pages: [
+        _feed('1', 'first'),
+        _feed('2', 'first'),
+        _feed('3', 'second'),
+        _feed('4', 'second'),
+      ],
+      continuationLinks: [
+        for (var i = 1; i <= 4; i++)
+          ContinuationLink(id: 'link$i', label: 'Supply $i'),
+        ContinuationLink(id: 'first', label: 'First'),
+        ContinuationLink(id: 'second', label: 'Second'),
+      ],
+    );
+    final expected = _conflicts(project).map((d) => d.toJson()).toList();
+    expect(expected, hasLength(2));
+    final next = project.copyWith();
+    PotentialIndex(next).ofWire(next.pages.last.wires.single);
+    expect(_conflicts(next).map((d) => d.toJson()), expected);
+    expect(
+      PotentialIndex(next).conflicts,
+      orderedEquals(PotentialIndex(project).conflicts),
+    );
+  });
+
   test(
     'a reused page sees added and removed remote sources, renames and draft changes',
     () {

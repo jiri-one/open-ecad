@@ -198,6 +198,13 @@ final class PotentialIndex {
       _resolve(id);
       yield null;
     }
+    if (_complete) return;
+    _conflicts.sort((a, b) {
+      final sheet = a.sheetId.compareTo(b.sheetId);
+      return sheet != 0
+          ? sheet
+          : (a.markerId ?? a.wireId!).compareTo(b.markerId ?? b.wireId!);
+    });
     _complete = true;
   }
 
