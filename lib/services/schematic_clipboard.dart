@@ -267,11 +267,7 @@ class SchematicFragment extends SchematicSelection {
         sheet.wires.length;
     final layout = data.mountingLayouts.firstOrNull;
     if (layout != null &&
-        (cut ||
-            schematic != 0 ||
-            layout.surfaceComponentId != null ||
-            layout.enclosureComponentId != null ||
-            layout.keepoutsMm.isNotEmpty)) {
+        (cut || schematic != 0 || layout.keepoutsMm.isNotEmpty)) {
       throw LocalizedFormatException(
         () => l10n.clipboardContainsUnrelatedDependenciesOrPrivateNotes,
       );
@@ -406,11 +402,11 @@ class SchematicFragment extends SchematicSelection {
       if (destination == null || move) {
         throw LocalizedFormatException(() => l10n.copyMountingOnly);
       }
-      final copy = prepareCopy(
+      final copy = prepareMountingCopy(
         project,
         target,
+        destination,
         sameDocument: local,
-        wholeSheet: true,
       );
       final items = copy.preview.mountingLayouts.single;
       final merged = destination.copyWith(
@@ -615,8 +611,21 @@ SchematicSelection _captureMounting(
         if (!ids.contains(b.id)) b.materialComponentId,
     ],
   };
+  final suppliers = data.components.map((c) => c.id).toSet();
   return SchematicSelection(
     data.copyWith(
+      mountingLayouts: [
+        layout.copyWith(
+          enclosureComponentId:
+              suppliers.contains(source.enclosureComponentId)
+                  ? source.enclosureComponentId
+                  : null,
+          surfaceComponentId:
+              suppliers.contains(source.surfaceComponentId)
+                  ? source.surfaceComponentId
+                  : null,
+        ),
+      ],
       articles: [
         for (final a in data.articles)
           a.copyWith(

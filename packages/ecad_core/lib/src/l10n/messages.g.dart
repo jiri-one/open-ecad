@@ -1326,6 +1326,7 @@ abstract final class Msg {
   static const mountEntryUnknown = CoreText._('mountEntryUnknown');
   static const mountEntryDistance = CoreText._('mountEntryDistance');
   static const mountHeatRises = CoreText._('mountHeatRises');
+  static const mountingSupplyConflict = CoreText._('mountingSupplyConflict');
   static const railDetachRequired = CoreText._('railDetachRequired');
   static const railMoveConflict = CoreText._('railMoveConflict');
   static CoreText railStockExcess(double cut, int installed) =>
@@ -2356,6 +2357,8 @@ const _messages = {
         "Přístroj leží blíž opačné hraně. Ověřte umístění vůči vstupu kabelu.",
     'mountHeatRises':
         "Citlivý přístroj je přímo nad zdrojem tepla. Ověřte proudění vzduchu a požadavky výrobce.",
+    'mountingSupplyConflict':
+        "Cílová skříň nebo deska nemá doloženou dodávku pro vkládané kusy. Zkontrolujte sestavu a počet dodávaných kusů.",
     'railDetachRequired':
         "Před odebráním osazené lišty potvrďte odpojení přístrojů.",
     'railMoveConflict':
@@ -3392,6 +3395,8 @@ const _messages = {
         "The component is nearer the opposite edge. Check its position relative to the cable entry.",
     'mountHeatRises':
         "A sensitive component is directly above a heat source. Check airflow and manufacturer requirements.",
+    'mountingSupplyConflict':
+        "The target enclosure or plate does not cover the pasted parts. Check the assembly and the quantities supplied.",
     'railDetachRequired':
         "Confirm that the components may be detached before removing an occupied rail.",
     'railMoveConflict':

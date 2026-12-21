@@ -62,6 +62,7 @@ class SchematicSelection {
     List<Device> devices, {
     bool includeSuppliers = false,
     Set<String> requiredComponents = const {},
+    Set<String> existingSuppliers = const {},
   }) {
     if (devices.isEmpty && requiredComponents.isEmpty) return const [];
     final resolver = ProjectResolver(project);
@@ -88,7 +89,8 @@ class SchematicSelection {
       final id = pending[i];
       final c = resolver.components[id];
       if (c == null) continue;
-      if (c.procurement.includedInComponentId case final owner?) {
+      if (c.procurement.includedInComponentId case final owner?
+          when !existingSuppliers.contains(owner)) {
         if (cableItems.contains(id) ||
             c.cable != null ||
             resolver.components[owner]?.cable != null) {
@@ -413,12 +415,102 @@ class SchematicSelection {
     );
   }
 
+  SchematicCopy prepareMountingCopy(
+    EcadProject project,
+    Sheet target,
+    MountingLayout destination, {
+    required bool sameDocument,
+  }) {
+    final source = data.mountingLayouts.single;
+    final supports = {
+      if (source.enclosureComponentId case final id?)
+        id: destination.enclosureComponentId,
+      if (source.surfaceComponentId case final id?)
+        id: destination.surfaceComponentId,
+    };
+    if (supports.isEmpty)
+      return prepareCopy(
+        project,
+        target,
+        sameDocument: sameDocument,
+        wholeSheet: true,
+      );
+
+    final items = SchematicSelection.selectedComponents(
+      data,
+      const [],
+      includeSuppliers: true,
+      requiredComponents: {
+        ...source.stockIds,
+        for (final p in source.placements) p.componentId,
+      },
+      existingSuppliers: supports.keys.toSet(),
+    );
+    final used = ArticleRelations(data).usedBy(items);
+    final stripped = data.copyWith(
+      components: items,
+      articles: [
+        for (final a in data.articles)
+          if (used.contains(a.id)) a,
+      ],
+    );
+    const conflict = EcadException(
+      Msg.mountingSupplyConflict,
+      code: 'mounting_supply_conflict',
+    );
+    final remap = <String, String>{};
+    for (final item in items) {
+      final owner = item.procurement.includedInComponentId;
+      if (owner == null || !supports.containsKey(owner)) continue;
+      remap[owner] = supports[owner] ?? (throw conflict);
+    }
+    final copy = SchematicSelection(stripped, anchor).prepareCopy(
+      project,
+      target,
+      wholeSheet: true,
+      sameDocument: sameDocument,
+      existingSuppliers: remap,
+    );
+    final merged = project.copyWith(
+      components: [...project.components, ...copy.preview.components],
+      articles: [
+        ...project.articles,
+        for (final command in copy.dependencies.whereType<AddArticles>())
+          ...command.articles,
+      ],
+    );
+    final included = ArticleRelations(merged).includedPieces(merged.components);
+    for (final item in copy.preview.components) {
+      final owner = item.procurement.includedInComponentId;
+      if (owner == null || !remap.containsValue(owner)) continue;
+      final same = sameDocument && remap[owner] == owner;
+      final parent = project.componentById(owner);
+      final parts =
+          parent?.articleId == null
+              ? null
+              : project.articleById(parent!.articleId!)?.composition.parts;
+      final declared =
+          parts?.any(
+            (p) =>
+                p.articleId == item.articleId &&
+                p.role == ArticlePartRole.assemblyMember,
+          ) ??
+          false;
+      if ((!same || declared) &&
+          (included[item.id] == null ||
+              included[item.id] != item.quantity.baseUnits))
+        throw conflict;
+    }
+    return copy;
+  }
+
   SchematicCopy prepareCopy(
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
     bool wholeSheet = false,
     bool independentLinks = false,
+    Map<String, String> existingSuppliers = const {},
   }) {
     final view = wholeSheet ? sheet.mountingView : null;
     _requireTarget(target, view: view);
@@ -598,6 +690,7 @@ class SchematicSelection {
         procurement: Procurement(
           source: c.procurement.source,
           includedInComponentId:
+              existingSuppliers[c.procurement.includedInComponentId] ??
               componentIds[c.procurement.includedInComponentId] ??
               c.procurement.includedInComponentId,
         ),
