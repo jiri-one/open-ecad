@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:collection';
 import 'dart:math' as math;
 
 import 'catalog.dart';
@@ -651,8 +652,11 @@ class ConnectivityIndex {
   final Set<ElectricalNode> wiredNodes;
 
   // Union roots depend on wire order. Public net IDs must survive reordering.
-  late final _netIds = () {
+  Map<ElectricalNode, String>? _netIds;
+  Iterable<void> _prepareNetIds() sync* {
+    if (_netIds != null) return;
     final ids = <ElectricalNode, String>{};
+    var work = 0;
     for (final node in wiredNodes) {
       final root = _roots[node]!;
       final candidate = node.id;
@@ -660,11 +664,17 @@ class ConnectivityIndex {
       if (previous == null || candidate.compareTo(previous) < 0) {
         ids[root] = candidate;
       }
+      if (++work % 128 == 0) yield null;
     }
-    return ids;
-  }();
+    _netIds ??= ids;
+  }
 
-  String? netId(ElectricalNode? node) => _netIds[_roots[node]];
+  String? netId(ElectricalNode? node) {
+    if (_netIds == null) {
+      for (final _ in _prepareNetIds()) {}
+    }
+    return _netIds![_roots[node]];
+  }
 
   double? crossSectionMm2(Wire wire) =>
       WirePropertyIndex(
@@ -693,15 +703,17 @@ class ConnectivityIndex {
           );
 
   static Iterable<void> prepare(EcadProject project) sync* {
-    if (_cache[project] != null) return;
-    for (final graph in _collect(project)) {
-      if (_cache[project] != null) return;
-      if (graph != null) {
-        _cache[project] = graph;
-        return;
+    if (_cache[project] == null) {
+      for (final graph in _collect(project)) {
+        if (_cache[project] != null) break;
+        if (graph != null) {
+          _cache[project] = graph;
+          break;
+        }
+        yield null;
       }
-      yield null;
     }
+    yield* _cache[project]!._prepareNetIds();
   }
 
   factory ConnectivityIndex._build(
@@ -759,7 +771,7 @@ class ConnectivityIndex {
     ProjectResolver resolver,
     Map<WireEndpoint, ElectricalNode> nodes,
     List<Wire> wires,
-  ) => _join(resolver, nodes, wires).last!;
+  ) => _join(resolver, Map.of(nodes), wires).last!;
 
   static Iterable<ConnectivityIndex?> _join(
     ProjectResolver resolver,
@@ -796,10 +808,10 @@ class ConnectivityIndex {
     }
     yield ConnectivityIndex._(
       resolver,
-      Map.unmodifiable(nodes),
+      UnmodifiableMapView(nodes),
       List.unmodifiable(wires),
       roots,
-      Set.unmodifiable(wired),
+      UnmodifiableSetView(wired),
     );
   }
 

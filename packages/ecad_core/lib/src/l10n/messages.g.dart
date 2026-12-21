@@ -3,6 +3,8 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const reportSideUnknown = CoreText._('reportSideUnknown');
+  static const reportOtherSource = CoreText._('reportOtherSource');
   static const reportUnknownSection = CoreText._('reportUnknownSection');
   static const reportPartInvalid = CoreText._('reportPartInvalid');
   static const reportOpenEnd = CoreText._('reportOpenEnd');
@@ -1350,6 +1352,8 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'reportSideUnknown': "Neurčeno",
+    'reportOtherSource': "Jiný zdroj uvádí",
     'reportUnknownSection': "Chybí údaj u úseku",
     'reportPartInvalid': "Pokračování neodpovídá tomuto řádku výkazu.",
     'reportOpenEnd': "Volný konec",
@@ -2308,6 +2312,8 @@ const _messages = {
     'pc': "ks",
   },
   'en': {
+    'reportSideUnknown': "Undetermined",
+    'reportOtherSource': "Another source reports",
     'reportUnknownSection': "Missing section value",
     'reportPartInvalid': "The cursor does not match this report row.",
     'reportOpenEnd': "Open end",

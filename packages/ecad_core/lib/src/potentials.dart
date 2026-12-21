@@ -163,16 +163,35 @@ final class PotentialIndex {
   _Region _resolve(String id) {
     final known = _known[id];
     if (known != null) return known;
+    for (final _ in _prepareRegion(id, wholeProject: false)) {}
+    return _known[id]!;
+  }
+
+  Iterable<void> _prepareRegion(String id, {required bool wholeProject}) sync* {
     final previous = _points(id).firstOrNull?.last;
-    final result =
-        previous != null && previous.matches(this)
-            ? previous
-            : _Region.build(this, id);
+    _Region? result;
+    if (previous != null) {
+      for (final cached in previous.reuse(this)) {
+        if (cached != null) {
+          result = cached;
+          break;
+        }
+        yield null;
+        if (_known.containsKey(id)) return;
+      }
+    }
+    if (result == null) {
+      result = _Region(_contacts);
+      for (final _ in result.build(this, id, wholeProject: wholeProject)) {
+        yield null;
+        // A synchronous reader can finish this region between batches.
+        if (_known.containsKey(id)) return;
+      }
+    }
     for (final member in result.ids) {
       _known[member] = result;
     }
     _conflicts.addAll(result.conflicts);
-    return result;
   }
 
   NetPotential? forNet(String id) {
@@ -216,7 +235,7 @@ final class PotentialIndex {
     yield* _register();
     for (final id in _seeds) {
       if (_known.containsKey(id)) continue;
-      _resolve(id);
+      yield* _prepareRegion(id, wholeProject: true);
       yield null;
     }
     if (_complete) return;
@@ -296,26 +315,34 @@ class _Region {
 
   final mixedProtection = <String, (PotentialSource, PotentialSource)>{};
   final ContactGraph contacts;
-  bool matches(PotentialIndex index) {
+  _Region(this.contacts);
+
+  Iterable<_Region?> reuse(PotentialIndex index) sync* {
     // A shared terminal or link can acquire or lose a remote occurrence.
     var count = 0;
     for (final id in ids) {
-      if (!contacts.sameAt(index._contacts, id)) return false;
+      if (!contacts.sameAt(index._contacts, id)) return;
       for (final point in index._points(id)) {
-        if (!identical(point.last, this)) return false;
-        count++;
+        if (!identical(point.last, this)) return;
+        if (++count % 64 == 0) yield null;
       }
     }
-    if (count != _pointCount) return false;
+    if (count != _pointCount) return;
     for (final s in sources.values) {
       final link = index._resolver.links[s.linkId];
-      if (link?.label.trim() != s.name || link?.scope != s.scope) return false;
+      if (link?.label.trim() != s.name || link?.scope != s.scope) return;
+      if (++count % 64 == 0) yield null;
     }
-    return true;
+    yield this;
   }
 
-  _Region.build(PotentialIndex index, String start)
-    : contacts = index._contacts {
+  Iterable<void> build(
+    PotentialIndex index,
+    String start, {
+    required bool wholeProject,
+  }) sync* {
+    var work = 0;
+    var hasSources = false;
     final pending = [start];
     final points = <_Point>[];
     while (pending.isNotEmpty) {
@@ -327,27 +354,38 @@ class _Region {
         points.add(p);
         pending.addAll(p.neighbors);
         pending.addAll(p.poles);
+        hasSources |= p.sources.isNotEmpty;
+        if (++work % 32 == 0) yield null;
       }
     }
     _pointCount = points.length;
     final resolver = index._resolver;
-    if (points.any((p) => p.sources.isNotEmpty)) {
-      final graph = ConnectivityIndex.fromWiring(
-        resolver,
-        {
-          for (final p in points)
-            for (final end in p.ends) end: p.node,
-        },
-        [for (final p in points) ...p.outgoing],
-      );
+    if (hasSources) {
+      final ConnectivityIndex graph;
+      if (wholeProject && points.length >= 64) {
+        // Full validation and the reports can share the same wiring graph.
+        yield* ConnectivityIndex.prepare(resolver.project);
+        graph = ConnectivityIndex.build(resolver.project);
+      } else {
+        graph = ConnectivityIndex.fromWiring(
+          resolver,
+          {
+            for (final p in points)
+              for (final end in p.ends) end: p.node,
+          },
+          [for (final p in points) ...p.outgoing],
+        );
+      }
       for (final p in points) {
         if (graph.netId(p.node) case final id?) netOf[p.node.id] = id;
+        if (++work % 64 == 0) yield null;
       }
       final physical = <String, String>{};
       if (!identical(contacts, ContactGraph.empty)) {
         // Contacts conduct without a pole, but do not merge wiring runs.
         final groups = contacts.groups(netOf, ids);
         for (final id in ids) {
+          if (++work % 64 == 0) yield null;
           if (!netOf.containsKey(id) && contacts.neighbors(id).isEmpty)
             continue;
           final wire = netOf[id] ?? id;
@@ -358,6 +396,7 @@ class _Region {
       final layer = <String, NetPotential>{};
       final neighbors = <String, Set<String>>{};
       for (final p in points) {
+        if (++work % 64 == 0) yield null;
         final net = netOf[p.node.id];
         if (net == null) continue;
         for (final peer in p.poles) {
@@ -385,8 +424,8 @@ class _Region {
           _offer(layer, net, source, 0);
         }
       }
-      _propagate(layer, neighbors);
-      _locateConflicts(points);
+      yield* _propagate(layer, neighbors);
+      yield* _locateConflicts(points);
       for (final entry in physical.entries) {
         if (byNet[netOf[entry.key]] case final value?)
           byNet[entry.value] = value;
@@ -398,10 +437,12 @@ class _Region {
     }
   }
 
-  void _locateConflicts(List<_Point> points) {
+  Iterable<void> _locateConflicts(List<_Point> points) sync* {
+    var work = 0;
     if (!byNet.values.any((p) => p.conflict != null)) return;
     final anchors = <String, ({String sheetId, String wireId})>{};
     for (final p in points) {
+      if (++work % 64 == 0) yield null;
       final id = netOf[p.node.id];
       if (id == null || byNet[id]?.conflict == null) continue;
       for (final wire in p.outgoing) {
@@ -422,15 +463,17 @@ class _Region {
     }
   }
 
-  void _propagate(
+  Iterable<void> _propagate(
     Map<String, NetPotential> layer,
     Map<String, Set<String>> neighbors,
-  ) {
+  ) sync* {
+    var work = 0;
     while (layer.isNotEmpty) {
       // Settle all equal-distance proposals before any one can travel farther.
       byNet.addAll(layer);
       final next = <String, NetPotential>{};
       for (final MapEntry(key: net, value: value) in layer.entries) {
+        if (++work % 64 == 0) yield null;
         if (value.conflict != null || value.source.protective) continue;
         for (final other in neighbors[net] ?? const <String>{}) {
           if (!byNet.containsKey(other)) {

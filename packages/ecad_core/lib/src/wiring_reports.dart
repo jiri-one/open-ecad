@@ -41,7 +41,7 @@ final class MarkingSource {
 
   final MarkingKind kind;
   final String sourceId;
-  (MarkingKind, String, WireSide?) get key => (kind, sourceId, end?.side);
+  (MarkingKind, String, String?) get key => (kind, sourceId, end?.key);
   final String? text;
   final ComponentRow? source;
   final TerminalTier? tier;
@@ -102,7 +102,9 @@ final class WiringConnection {
   final NetPotential? potential;
   final WiringAddress? from, to;
   final List<WireSection> sections;
-  String get id => target.firstWireId;
+  late final String id = sections
+      .map((s) => s.step.wire.id)
+      .reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
   Sheet get sheet => target.sheet;
   bool get drawn => sections.any((s) => !s.step.wire.isAutomatic);
   bool get automatic => sections.any((s) => s.step.wire.isAutomatic);
@@ -143,6 +145,13 @@ final class WiringEnd {
   final WireSide side;
   final WiringAddress point, opposite;
   final WireSection section;
+
+  String get key {
+    final ref = point.ref.orderKey;
+    return Uri.encodeComponent(
+      point.ref == opposite.ref ? '$ref\u0000${section.step.wire.id}' : ref,
+    );
+  }
 }
 
 final class WiringNet {
@@ -160,7 +169,7 @@ final class WiringNet {
   late final List<Sheet> sheets = List.unmodifiable({
     for (final row in connections) ...row.target.sheets,
     for (final contact in linkedContacts)
-      for (final o in contact.occurrences) o.sheet,
+      for (final o in contact.placements) o.sheet,
   });
   late final List<WiringAddress> points = List.unmodifiable({
     for (final row in connections)
@@ -178,6 +187,7 @@ final class _ContactSide {
 
 final class _PhysicalContacts {
   final byTerminal = <String, Map<String, _ContactSide>>{};
+  final pinOnly = <String, _ContactSide>{};
   final byRef = <TerminalRef, ({Device device, _ContactSide side})>{};
 
   void declare(Component c, ComponentTerminal terminal, DeviceKind? kind) {
@@ -200,11 +210,18 @@ final class _PhysicalContacts {
     final terminal = component.electrical!.terminalById(port.node.terminalId!)!;
     declare(component, terminal, occurrence.device.kind);
     final sides = byTerminal[terminal.id]!;
-    final id =
-        component.terminal != null || sides.containsKey(port.ref.portId)
-            ? port.ref.portId
-            : '';
-    final side = sides.putIfAbsent(id, () => _ContactSide(id, port.label));
+    final _ContactSide side;
+    if (occurrence.device.symbol is PortBlockSpec &&
+        sides.keys.any((id) => id.isNotEmpty)) {
+      // Block port IDs identify drawing ports, even if they match a catalogue side.
+      side = pinOnly[terminal.id] ??= _ContactSide('', terminal.designation);
+    } else {
+      final id =
+          component.terminal != null || sides.containsKey(port.ref.portId)
+              ? port.ref.portId
+              : '';
+      side = sides.putIfAbsent(id, () => _ContactSide(id, port.label));
+    }
     side.occurrences.add(occurrence);
     byRef[port.ref] = (device: occurrence.device, side: side);
   }
@@ -222,6 +239,8 @@ final class _PhysicalContacts {
   }
 }
 
+enum WiringContactState { connected, free, undetermined }
+
 final class WiringContact {
   WiringContact._(
     this.component,
@@ -233,6 +252,8 @@ final class WiringContact {
     this.potential,
     List<ContactOccurrence> occurrences,
     Iterable<WiringEnd> ends,
+    this.pinOccurrences,
+    this.pinEnds,
   ) : occurrences = List.unmodifiable(occurrences),
       ends = List.unmodifiable(ends);
 
@@ -242,6 +263,17 @@ final class WiringContact {
   final NetPotential? potential;
   final List<ContactOccurrence> occurrences;
   final List<WiringEnd> ends;
+  final List<ContactOccurrence> pinOccurrences;
+  final List<WiringEnd> pinEnds;
+  Iterable<ContactOccurrence> get placements =>
+      occurrences.followedBy(pinOccurrences);
+  bool get placed => occurrences.isNotEmpty || pinOccurrences.isNotEmpty;
+  WiringContactState get state =>
+      ends.isNotEmpty
+          ? WiringContactState.connected
+          : pinEnds.isNotEmpty
+          ? WiringContactState.undetermined
+          : WiringContactState.free;
   final ComponentTerminal terminal;
   final String portId;
   String get terminalId => terminal.id;
@@ -454,7 +486,7 @@ final class WiringReports {
         end.opposite.text,
         source: _bom.componentsById[end.point.node.componentId],
         end: end,
-        number: numbers[id],
+        number: numbers[end.connection.target.firstWireId],
       );
     }
     for (final row in _bom.installation.cables) {
@@ -539,6 +571,18 @@ final class WiringReports {
           component,
           functionId: functions[terminal.id],
         );
+        final pin = _physical!.pinOnly[terminal.id];
+        final pinOccurrences =
+            pin == null
+                ? const <ContactOccurrence>[]
+                : List<ContactOccurrence>.unmodifiable(pin.occurrences);
+        final pinEnds =
+            pin == null
+                ? const <WiringEnd>[]
+                : List<WiringEnd>.unmodifiable([
+                  for (final occurrence in pinOccurrences)
+                    ...?byRef[occurrence.port.ref],
+                ]);
         for (final side in _physical!.sides(component, terminal)) {
           rows.add(
             WiringContact._(
@@ -554,6 +598,8 @@ final class WiringReports {
                 for (final occurrence in side.occurrences)
                   ...?byRef[occurrence.port.ref],
               ],
+              pinOccurrences,
+              pinEnds,
             ),
           );
         }

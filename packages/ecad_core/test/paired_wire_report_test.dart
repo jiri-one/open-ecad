@@ -40,6 +40,41 @@ EcadProject _paired({
 }
 
 void main() {
+  test('moving a sheet preserves the wire key and both end keys', () {
+    final base = _paired();
+    final first = base.pages.first.copyWith(number: '9.01', sectionId: 'old');
+    final p = base.copyWith(
+      sections: const [
+        SheetSection(id: 'target', name: 'Target', number: '1'),
+        SheetSection(id: 'old', name: 'Original', number: '9'),
+        SheetSection(id: 'other', name: 'Other', number: '2'),
+      ],
+      pages: [
+        first,
+        base.pages.last.copyWith(number: '2.02', sectionId: 'other'),
+      ],
+    );
+    Map<String, String> keys(EcadProject project) => {
+      'wire':
+          buildWiringTable(project, BomReportKind.wiring).rows.single.sourceKey,
+      for (final row in buildWiringTable(project, BomReportKind.labels).rows)
+        if (row.sourceKey.startsWith('label:wireEnd:'))
+          row.cells[2]: row.sourceKey,
+    };
+    final before = keys(p);
+    expect(before.values.toSet(), hasLength(3));
+    final engine = ProjectEngine(p);
+    engine.execute([SheetOrganizer(p).movePage(first.id, 'target')]);
+    final after = WiringReports(engine.project).connections.single;
+    expect(
+      after.target.firstWireId,
+      isNot(WiringReports(p).connections.single.target.firstWireId),
+    );
+    expect(keys(engine.project), before);
+    expect(engine.undo(), isTrue);
+    expect(keys(engine.project), before);
+  });
+
   test(
     'each local value survives evidence of a conflicting value on a different conductor',
     () {
@@ -68,6 +103,31 @@ void main() {
       );
       expect(rows.first.sectionSizes.complete, isTrue);
       expect(rows.first.sectionSizes.conflict, isTrue);
+      final paired = _paired();
+      final joined = paired.copyWith(
+        pages: [
+          for (final (i, sheet) in paired.pages.indexed)
+            sheet.copyWith(wires: p.pages[i].wires),
+        ],
+      );
+      for (final language in ['cs', 'en']) {
+        List<ReportRow> table(EcadProject model) =>
+            buildWiringTable(
+              model.copyWith(documentLanguage: language),
+              BomReportKind.wiring,
+            ).rows;
+        final local = table(p).first.cells.skip(4).take(3);
+        expect(
+          local,
+          everyElement(contains(Msg.reportOtherSource.render(language))),
+        );
+        expect(local.first, startsWith(language == 'cs' ? '2,5' : '2.5'));
+        final conflict = table(joined).single.cells.skip(4).take(3);
+        expect(
+          conflict,
+          everyElement(startsWith(Msg.reportConflict.render(language))),
+        );
+      }
       final partial = p.copyWith(pages: [p.pages.first, demo.pages[1]]);
       expect(WiringReports(partial).connections.last.crossSectionMm2, isNull);
       expect(
@@ -293,7 +353,8 @@ void main() {
         final row = (data['items'] as List).single;
         expect(row['sheetId'], 'page1');
         expect(row['firstWireId'], 'w1');
-        expect(route.id, 'w1');
+        expect(route.target.firstWireId, 'w1');
+        expect(route.id, 'w0');
         expect(route.target.path.closed, closed);
         expect(
           route.ends.map((e) => e.point.link!.label),

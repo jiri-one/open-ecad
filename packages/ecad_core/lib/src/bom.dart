@@ -223,13 +223,18 @@ final _projections = Expando<BomProjection>();
 BomProjection buildBom(EcadProject project) =>
     _projections[project] ??= _buildBom(project);
 
-BomProjection _buildBom(EcadProject project) {
+List<Diagnostic> _reportDiagnostics(EcadProject project) {
   final diagnostics = validateProject(project);
   final errors = diagnostics.where(
     (d) => d.severity == DiagnosticSeverity.error,
   );
   if (errors.isNotEmpty)
     throw EcadException(errors.first.text, code: errors.first.code);
+  return diagnostics;
+}
+
+BomProjection _buildBom(EcadProject project) {
+  final diagnostics = _reportDiagnostics(project);
   final resolver = ProjectResolver(project);
   final articles = resolver.articles;
   final components = resolver.components;
@@ -487,8 +492,8 @@ ReportData _buildReport(
 }) {
   final language = project.documentLanguage;
   final spec = sheet.report!;
-  final bom = buildBom(project);
   if (BomReportKind.wiringReports.contains(spec.kind)) {
+    final diagnostics = _reportDiagnostics(project);
     final table = buildWiringTable(project, spec.kind);
     return ReportData(
       sourceRevision: project.revision,
@@ -496,9 +501,10 @@ ReportData _buildReport(
       spec: spec,
       columns: table.columns,
       rows: table.rows,
-      diagnostics: bom.diagnostics,
+      diagnostics: diagnostics,
     );
   }
+  final bom = buildBom(project);
   final resolver = ProjectResolver(project);
   final articleReport = spec.kind == BomReportKind.articles;
   String total(QuantityTotal value, QuantityUnit unit) {

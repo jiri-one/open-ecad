@@ -368,8 +368,12 @@ void main() {
         expect(path.sections, hasLength(2));
         expect(path.ends.map((e) => e.side), WireSide.values);
         expect(path.ends.first.point, path.ends.last.opposite);
-        expect(path.ends.first.section.step.wire.id, path.id);
-        expect(path.ends.last.section.step.wire.id, isNot(path.id));
+        expect(path.id, endsWith('_in'));
+        expect(path.ends.first.section.step.wire.id, path.target.firstWireId);
+        expect(
+          path.ends.last.section.step.wire.id,
+          isNot(path.target.firstWireId),
+        );
         expect(path.drawn, isTrue);
         expect(path.automatic, isFalse);
       }

@@ -49,7 +49,7 @@ Iterable<WiringTable?> prepareWiringTable(
   final (columns, rows) = builder.build(kind);
   final prepared = <ReportRow>[];
   for (final row in rows) {
-    prepared.add(row);
+    if (row != null) prepared.add(row);
     yield null;
   }
   yield tables[kind] ??= WiringTable._(
@@ -92,7 +92,7 @@ final class _WiringTableBuilder {
 
   String _cell(_WiringValue value) => _text(value.label);
 
-  (Iterable<String>, Iterable<ReportRow>) build(BomReportKind kind) {
+  (Iterable<String>, Iterable<ReportRow?>) build(BomReportKind kind) {
     final (columns, rows) = switch (kind) {
       BomReportKind.wiring => (
         [
@@ -229,6 +229,10 @@ final class _WiringTableBuilder {
             ? Languages.decimal(value.toString(), language)
             : value.toString();
     if (property.conflict) {
+      if (property.value case final local?) {
+        final other = property.values.where((v) => v != local).map(format);
+        return '${format(local)} · ${_text(Msg.reportOtherSource)} ${other.join(' / ')}';
+      }
       return [
         _cell(_WiringValue.conflict),
         property.values.map(format).join(' / '),
@@ -264,15 +268,24 @@ final class _WiringTableBuilder {
     }
   }
 
-  String _targets(WiringContact contact) =>
-      contact.ends.isEmpty
-          ? _cell(_WiringValue.free)
-          : contact.ends.map((e) => _address(e.opposite)).join(', ');
+  String _targets(List<WiringEnd> ends) =>
+      ends.map((e) => _address(e.opposite)).join(', ');
 
-  String _contacts(List<WiringContact> contacts) => contacts
-      .where((c) => c.label.isNotEmpty)
-      .map((c) => '${c.label} → ${_targets(c)}')
-      .join('\n');
+  String _side(WiringContact contact) => switch (contact.state) {
+    WiringContactState.connected => _targets(contact.ends),
+    WiringContactState.free => _cell(_WiringValue.free),
+    WiringContactState.undetermined => _text(Msg.reportSideUnknown),
+  };
+
+  String _pin(WiringContact contact) =>
+      '${_cell(_WiringValue.pin)} ${contact.terminal.designation} → ${_targets(contact.pinEnds)}';
+
+  String _contacts(List<WiringContact> contacts) => [
+    for (final c in contacts)
+      if (c.label.isNotEmpty) '${c.label} → ${_side(c)}',
+    if (contacts.isNotEmpty && contacts.first.pinEnds.isNotEmpty)
+      _pin(contacts.first),
+  ].join('\n');
 
   String _bridge(WiringBridge bridge) {
     final kind = switch (bridge.kind) {
@@ -288,8 +301,7 @@ final class _WiringTableBuilder {
     for (final t in reports.terminals) {
       final status = [
         if (t.body.assignment.installedReserve) _cell(_WiringValue.reserve),
-        if (t.contacts.every((c) => c.occurrences.isEmpty))
-          _cell(_WiringValue.unplaced),
+        if (t.contacts.every((c) => !c.placed)) _cell(_WiringValue.unplaced),
         if (t.protective) _cell(_WiringValue.protective),
         if (t.incompatible) _cell(_WiringValue.incompatible),
       ];
@@ -314,8 +326,7 @@ final class _WiringTableBuilder {
       final mate = p.mate;
       final status = [
         _cell(_WiringValue.pin),
-        if (p.contacts.every((c) => c.occurrences.isEmpty))
-          _cell(_WiringValue.unplaced),
+        if (p.contacts.every((c) => !c.placed)) _cell(_WiringValue.unplaced),
         if (p.protective) _cell(_WiringValue.protective),
         if (p.incompatible) _cell(_WiringValue.incompatible),
       ];
@@ -349,37 +360,54 @@ final class _WiringTableBuilder {
         [
           point.address,
           point.signal,
-          _targets(point),
+          [_side(point), if (point.pinEnds.isNotEmpty) _pin(point)].join('\n'),
           _potential(point.potential),
-          _sheets(point.occurrences.map((o) => o.sheet)),
+          _sheets(point.placements.map((o) => o.sheet)),
         ],
       );
     }
   }
 
-  Iterable<ReportRow> _potentials() sync* {
+  Iterable<ReportRow?> _potentials() sync* {
     for (final net in reports.nets) {
+      final addresses = <String>{};
+      final components = <String>{};
+      final sheets = <Sheet>{};
+      var work = 0;
+      void include(String? id) {
+        if (id != null && resolver.components[id]?.auxiliaryOnly == false) {
+          components.add(id);
+        }
+      }
+
+      for (final connection in net.connections) {
+        sheets.addAll(connection.target.sheets);
+        for (final end in connection.ends) {
+          addresses.add(_address(end.point));
+          include(end.point.node.componentId);
+        }
+        if (++work % 64 == 0) yield null;
+      }
+      for (final c in net.linkedContacts) {
+        addresses.add(c.component.terminal == null ? c.address : c.designation);
+        include(c.component.id);
+        sheets.addAll(c.placements.map((o) => o.sheet));
+        if (++work % 64 == 0) yield null;
+      }
       final p = net.potential;
       final sources = [
         if (p != null) p.source,
         if (p?.conflict case final other?) other,
       ];
-      yield _row(
-        'net:${net.netId}',
-        [
-          for (final p in net.points) p.node.componentId,
-          for (final c in net.linkedContacts) c.component.id,
-        ],
-        [
+      yield ReportRow(
+        sourceKey: 'net:${net.netId}',
+        componentIds: components.toList(),
+        cells: [
           _potential(p, scope: false),
           sources.map((s) => s.scope).toSet().join(' / '),
           _sheets(sources.map((s) => resolver.sheets[s.sheetId]!)),
-          {
-            ...net.points.map(_address),
-            for (final c in net.linkedContacts)
-              c.component.terminal == null ? c.address : c.designation,
-          }.join(', '),
-          _sheets(net.sheets),
+          addresses.join(', '),
+          _sheets(sheets),
         ],
       );
     }
@@ -408,7 +436,7 @@ final class _WiringTableBuilder {
               )
               : part?.component.description ?? '';
       yield _row(
-        'label:${row.kind.name}:${end?.side.name ?? ''}:${row.sourceId}',
+        'label:${row.kind.name}:${end?.key ?? ''}:${row.sourceId}',
         [part?.component.id],
         [
           _text(type),

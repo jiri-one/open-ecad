@@ -1,5 +1,7 @@
 {
   "@@locale": "cs",
+  "reportSideUnknown": "Neurčeno",
+  "reportOtherSource": "Jiný zdroj uvádí",
   "reportUnknownSection": "Chybí údaj u úseku",
   "reportPartInvalid": "Pokračování neodpovídá tomuto řádku výkazu.",
   "reportOpenEnd": "Volný konec",

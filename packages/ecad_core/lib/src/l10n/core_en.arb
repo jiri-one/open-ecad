@@ -1,5 +1,7 @@
 {
   "@@locale": "en",
+  "reportSideUnknown": "Undetermined",
+  "reportOtherSource": "Another source reports",
   "reportUnknownSection": "Missing section value",
   "reportPartInvalid": "The cursor does not match this report row.",
   "reportOpenEnd": "Open end",
