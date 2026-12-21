@@ -119,13 +119,16 @@ void main() {
           'signals',
           device.copyWith(position: const Vec2(600, 350)),
         ),
-        if (form == ContactImageForm.mirror) swap,
       ]) {
         expect(() => engine.execute([command]), failsWith('locked_sheet'));
         expect(engine.project, same(locked));
         expect(engine.undoHistory, hasLength(1));
       }
-      if (form == ContactImageForm.cross) engine.execute([swap]);
+      engine.execute([swap]);
+      final row = ProjectResolver(engine.project)
+          .contactRows(p.pages.first.devices.single)
+          .singleWhere((r) => r.functionId == 'open');
+      expect((row.left, row.right), ('13', '14'));
       engine.execute([
         UpdateDevice(
           'signals',

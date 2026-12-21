@@ -162,11 +162,8 @@ extension ContactImages on ProjectResolver {
       if (function == null) continue;
       final kind = function.symbolKind ?? device.kind;
       if (kind == null || !_contact(kind)) continue;
-      // Block ports can be reordered or omitted without changing pole sides.
-      final labels =
-          device.symbol is PortBlockSpec
-              ? designations(function, boundTerminals(device).toSet())
-              : [for (final p in ports(device)) p.label];
+      // A replacement symbol can permute or omit physical poles.
+      final labels = designations(function, boundTerminals(device).toSet());
       rows.add(_row(id, kind, labels, target));
     }
     for (final f in model.functions) {

@@ -291,6 +291,55 @@ void main() {
     },
   );
 
+  test('a preferred view cannot reorder or promote physical poles', () {
+    final p = contactProject();
+    final model = p.components.single.electrical!;
+    for (final (id, kind, order, left, right) in [
+      ('change', DeviceKind.potentiometer, [1, 0, 2], '31', '32 34'),
+      ('change', DeviceKind.coil, [2, 1], '', '32 34'),
+      ('power', DeviceKind.main3, [5, 2, 4, 1, 3, 0], '1 3 5', '2 4 6'),
+      ('power', DeviceKind.coil, [4, 2], '5', '4'),
+    ]) {
+      final pins = model.functionById(id)!.terminalIds;
+      final ports = definitionFor(kind).ports;
+      final original = p.pages.last.deviceById('dev_$id')!;
+      for (final symbol in [
+        BuiltinSymbolSpec(
+          kind: kind,
+          bindings: {for (final (i, n) in order.indexed) ports[i].id: pins[n]},
+        ),
+        PortBlockSpec(
+          width: 60,
+          height: 100,
+          ports: [
+            for (final (i, n) in order.indexed)
+              BlockPort(
+                id: 'p$i',
+                terminalId: pins[n],
+                side: PortSide.left,
+                fraction: (i + 1) / (order.length + 1),
+              ),
+          ],
+        ),
+      ]) {
+        final view = original.copyWith(
+          id: 'other_view',
+          mode: OccurrenceMode.reference,
+          position: const Vec2(500, 300),
+          symbol: symbol,
+        );
+        final engine = ProjectEngine(p)..execute([
+          AddDevice('signals', view),
+          SetPreferredOccurrence('signals', view.id),
+        ]);
+        final row = ProjectQueries(engine.project)
+            .referenceRows('dev_coil')
+            .singleWhere((r) => r['deviceId'] == view.id);
+        expect((row['left'], row['right']), (left, right));
+      }
+    }
+  });
+
   test('rebinding a main view transfers preference in one reversible edit', () {
     final p = contactProject(image: null);
     final coil = p.pages.first.devices.single;
