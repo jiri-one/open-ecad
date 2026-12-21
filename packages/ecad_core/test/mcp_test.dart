@@ -987,16 +987,29 @@ void main() {
   });
 
   test(
-    'stdio and worker localize property help without changing tool schemas',
+    'stdio and worker localize tool descriptions without changing schemas',
     () async {
       Object? tools;
+      final czech = <String, String>{};
       for (final language in [null, 'en']) {
         final client = await start(language: language);
         final list = await client.send('tools/list');
         final entries = (list['tools'] as List<Object?>).cast<Json>();
-        final help = entries.singleWhere((e) => e['name'] == 'list_properties');
+        final help = {
+          for (final entry in entries)
+            entry['name'] as String: entry.remove('description') as String,
+        };
+        if (language == null) {
+          czech.addAll(help);
+          expect(help['list_single_line'], contains('jednočarovém'));
+          expect(help['list_cabinet_items'], contains('rozváděče'));
+        } else {
+          for (final name in help.keys) {
+            expect(help[name], isNot(czech[name]), reason: name);
+          }
+        }
         expect(
-          help.remove('description'),
+          help['list_properties'],
           Msg.listPropertiesHelp.render(language ?? 'cs'),
         );
         tools ??= entries;

@@ -223,8 +223,9 @@ read the current state and submit a fresh proposal with a new ID.
 To serve one saved project over stdio, run `.\open_ecad_cli.exe mcp project.oecad`
 from the portable Windows folder. From source, run `dart pub get` once in
 `packages/ecad_core` and replace both absolute paths in this client configuration.
-Tool descriptions and schemas are in English. Error messages follow the CLI
-language setting (environment or `--lang cs|en`). Error codes stay the same.
+Tool descriptions and error messages follow the CLI language setting
+(environment or `--lang cs|en`). Tool names, input and output schemas and
+error codes stay the same in both languages.
 
 ```json
 {
@@ -248,7 +249,7 @@ For a structurally valid project, use these additional tools.
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For all other occurrences, including drafts and hidden targets, call `list_cross_references` with the symbol’s `deviceId`. |
 | Which references appear on the drawing? | Call `list_reference_rows` with `deviceId`. Text targets come first, followed by contact rows (`mirror` or `cross`). Each linked row gives the exact `sheetId`, `deviceId` and `reference` in the document language. Unused contacts have no destination. |
 | Which holes, dimensions and bars are on a surface? | Pass its `layoutId` to `list_drilling`, `list_mounting_dimensions` or `list_busbars`. |
-| How much does an enclosure weigh and how much heat does it release? | Check `cabinetTotals` in `list_mounting_layouts`. Use `list_cabinet_items` with the same `layoutId` to identify missing values. |
+| How much does the switchgear assembly weigh and how much heat does it release? | Check `cabinetTotals` in `list_mounting_layouts`. Use `list_cabinet_items` with the same `layoutId` to identify missing values. |
 | How much rail space is free? | Get the `layoutId` from `list_mounting_layouts` and pass it to `list_din_rails`. Each cut reports the total free length, longest span and its start offset in mm. Omit `layoutId` to include all surfaces. |
 | Which areas must stay clear? | Pass the surface’s `layoutId` to `list_mounting_zones` for the positions and dimensions of its restricted areas in mm. |
 | Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |

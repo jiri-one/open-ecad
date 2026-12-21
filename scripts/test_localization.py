@@ -122,8 +122,6 @@ def technical(path, value, prefix, suffix, raw, visible):
         if raw and re.search(r'(?:RegExp\(|DeviceKind\.\w+:)\s*$', prefix):
             return not ACCENT.search(re.sub(r'\[(?:ií|zž|rř|cč)\]', '', value))
         return value == 'do vodice' and prefix.endswith('normalized.contains(')
-    if path == CORE + 'mcp/schemas.dart':
-        return re.search(r"Tool\(\s*'[a-z_]+',\s*$", prefix)
     if path == CORE + 'drawing_frames.dart':
         return ((value == 'Generic' and prefix.rstrip().endswith('id: builtinId,\n    name:'))
                 or (prefix.rstrip().endswith('text:') and
@@ -197,6 +195,8 @@ def check_translation(name, key, en, cs, parameters):
     if name == 'core' and key == 'cliUsage':
         czech = re.sub(r'\b[Aa]pply\b', '', czech)
         czech = czech.replace('ecad_core:open_ecad report ', '')
+    if name == 'core' and key == 'previewWireNumberingHelp':
+        czech = czech.replace('„sheet“', '')
     if ENGLISH.search(czech):
         raise ValueError('English text in Czech message')
     if ACCENT.search(en) or CZECH_ASCII.search(re.sub(r'\{\w+\}', '', en)):
@@ -321,8 +321,8 @@ def literals(path, source):
 
 class LocalizationTest(unittest.TestCase):
     def test_czech_documentation_terms(self):
-        for path in ('README.cs.md', 'docs/architecture.md', 'docs/cabinet-layout.md',
-                     'docs/pdf-import.md', 'docs/testing.md', 'docs/windows-native-build.md'):
+        documents = runpy.run_path(str(ROOT / 'scripts/check_publication.py'))['DOCUMENTS']
+        for path in sorted(documents):
             with self.subTest(path=path):
                 text = (ROOT / path).read_text(encoding='utf-8')
                 self.assertEqual(OBSOLETE_CS.findall(text), [])

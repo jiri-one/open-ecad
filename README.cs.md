@@ -228,8 +228,9 @@ V rozbaleném balíku pro Windows příkaz `.\open_ecad_cli.exe mcp projekt.oeca
 zpřístupní jeden uložený projekt přes stdio. Pro spuštění ze zdrojů jednou
 spusťte `dart pub get` v adresáři `packages/ecad_core` a upravte obě absolutní
 cesty v této konfiguraci klienta.
-Popisy nástrojů a schémata jsou anglicky. Jazyk chybových hlášení se řídí
-nastavením CLI (prostředí nebo `--lang cs|en`). Kódy chyb zůstávají stejné.
+Popisy nástrojů i chybová hlášení se řídí jazykem CLI (prostředí nebo
+`--lang cs|en`). Názvy nástrojů, schémata parametrů a výsledků i kódy chyb
+zůstávají v obou jazycích stejné.
 
 ```json
 {
@@ -253,7 +254,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Všechny ostatní výskyty včetně konceptů a skrytých cílů najde `list_cross_references` podle `deviceId` značky. |
 | Které odkazy jsou na výkresu? | Zavolejte `list_reference_rows` s `deviceId`. Za textovými odkazy následují řádky obrazu kontaktů (`mirror` nebo `cross`). Řádky s cílem obsahují přesné `sheetId`, `deviceId` a text `reference` v jazyce dokumentu. Nepoužité kontakty nemají cíl. |
 | Které otvory, kóty a přípojnice jsou na ploše? | Předejte její `layoutId` nástroji `list_drilling`, `list_mounting_dimensions` nebo `list_busbars`. |
-| Kolik váží skříň a jaké má vnitřní ztráty? | Součty jsou v `cabinetTotals` u `list_mounting_layouts`. Chybějící údaje dohledáte v `list_cabinet_items` se stejným `layoutId`. |
+| Kolik váží rozváděč a jaké má vnitřní ztráty? | Součty jsou v `cabinetTotals` u `list_mounting_layouts`. Chybějící údaje dohledáte v `list_cabinet_items` se stejným `layoutId`. |
 | Kolik místa zbývá na liště? | Z `list_mounting_layouts` získejte `layoutId` a předejte ho nástroji `list_din_rails`. Pro každý řez zjistíte celkovou volnou délku, nejdelší úsek i jeho začátek v mm. Bez `layoutId` dostanete lišty všech ploch. |
 | Které části plochy musejí zůstat volné? | Předejte `layoutId` nástroji `list_mounting_zones`. Vrátí souřadnice a rozměry nepřístupných zón v mm. |
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |

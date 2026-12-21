@@ -523,11 +523,8 @@ class Tool {
        );
 
   final String name;
-  final Object _description;
-  String get description => switch (_description) {
-    CoreText text => text.render(),
-    final value => value as String,
-  };
+  final CoreText _description;
+  String get description => _description.render();
   final InputObject input;
   final bool live;
   final Json result;
@@ -612,7 +609,7 @@ final tools = {
   for (final tool in [
     Tool(
       'project_info',
-      'Identify the read-only snapshot and count stored objects.',
+      Msg.projectInfoHelp,
       result: {
         'name': _string,
         'counts': _object({
@@ -624,7 +621,7 @@ final tools = {
     ),
     Tool(
       'list_sheets',
-      'List sheets in drawing order with dimensions in sheet units, lineSourceId for linked overviews and projection settings for mounting views.',
+      Msg.listSheetsHelp,
       item: _object(
         {
           'id': _id,
@@ -648,20 +645,20 @@ final tools = {
     ),
     Tool(
       'get_sheet',
-      'Read devices, continuation markers, corners and wires in that order. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Wire fields give local values, effective values and their sources. Coordinates are in sheet units.',
+      Msg.getSheetHelp,
       required: {'sheetId': _lookupId},
       result: {'sheetId': _id},
       item: _sheetItem,
     ),
     Tool(
       'list_ports',
-      'List device, continuation and corner ports, optionally on one sheet. Ports sort by full designation and then endpoint ID, with unnamed corners last. Use a connectable endpoint or designation with get_net.',
+      Msg.listPortsHelp,
       optional: {'sheetId': _lookupId},
       item: _port,
     ),
     Tool(
       'get_net',
-      'List all ports on the same electrical net across sheets. Select by endpoint, designation or wireNumber. A designation can match a port, continuation or printed wire number. Use wireNumber for numbers only, optionally with sheetId or series (project ID, sheet ID, structure prefix or potential group). The wireMatch result includes local wireIds. A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. Use sheetId to scope a local port or stripId for a tier number. Ambiguous designations return endpoints in candidates and wire matches in wireCandidates. Sort by full designation, then endpoint ID, with unnamed corners last.',
+      Msg.getNetHelp,
       optional: {
         'sheetId': _lookupId,
         'stripId': _lookupId,
@@ -676,7 +673,7 @@ final tools = {
     ),
     Tool(
       'list_findings',
-      'List current findings on a structurally valid project. Project-wide findings come first, then sheets in drawing order. Each group sorts by code, stable key IDs and current IDs. When wires compete for the only available route, the later wire in document order gets no_route. Filters combine before paging. Compare the structured key across revisions, preserving duplicates. Location fields may change independently. Use validate for structural errors.',
+      Msg.listFindingsHelp,
       optional: {
         'sheetId': _lookupId,
         'code': _lookupId,
@@ -686,7 +683,7 @@ final tools = {
     ),
     Tool(
       'list_terminal_bridges',
-      'List actual bridge edges in chain order with their two isolated levels. Protective contacts require a manual check.',
+      Msg.listTerminalBridgesHelp,
       optional: {'stripId': _lookupId},
       item: _object(
         {
@@ -703,7 +700,7 @@ final tools = {
     ),
     Tool(
       'list_connector_pins',
-      'List connector contacts in physical order, including unplaced contacts. A counterpart without a matching pin has no counterpartTerminalId.',
+      Msg.listConnectorPinsHelp,
       optional: {'componentId': _lookupId},
       item: _object(
         {
@@ -729,7 +726,7 @@ final tools = {
     ),
     Tool(
       'list_terminal_strips',
-      'List physical terminal strips including empty strips. Width sums known body widths only. Contact counts use wiring symbols on analysed sheets.',
+      Msg.listTerminalStripsHelp,
       item: _object({
         'stripId': _id,
         'designation': _string,
@@ -745,7 +742,7 @@ final tools = {
     ),
     Tool(
       'list_terminal_levels',
-      'List isolated levels in strip order. Each componentId represents one physical body, even if its width or article appears on several levels. Contacts count physical wire ends.',
+      Msg.listTerminalLevelsHelp,
       optional: {'stripId': _lookupId},
       item: _object(
         {
@@ -776,7 +773,7 @@ final tools = {
     ),
     Tool(
       'list_report_rows',
-      'Read a wiring, terminal, connection point, potential, label or mounting material report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.',
+      Msg.listReportRowsHelp,
       optional: {'partOffset': _offset},
       required: {
         'kind': InputField(
@@ -830,7 +827,7 @@ final tools = {
     ),
     Tool(
       'list_components',
-      'Find components by full designation, strip and terminal number, article or BOM row. Set cable to true to list cables with their type, core count and ends. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.',
+      Msg.listComponentsHelp,
       optional: {
         'componentId': _lookupId,
         'designation': _designation,
@@ -845,7 +842,7 @@ final tools = {
     ),
     Tool(
       'list_bom_items',
-      'List bill of materials rows in pieces or millimetres. Purchase quantities exclude stock and included items. Order and surplus include whole packs and are omitted for unknown demand. Filter on whether any component is represented. Pass rowKey to list_components.',
+      Msg.listBomItemsHelp,
       optional: {'represented': _flag},
       item: _object(
         {
@@ -868,7 +865,7 @@ final tools = {
     ),
     Tool(
       'list_bom_parts',
-      'List project-wide assembly members and required accessories, separate from procurement. knownPieces is an exact decimal integer string. An incomplete row has additional unknown demand.',
+      Msg.listBomPartsHelp,
       item: _object({
         'articleId': _id,
         'role': _enum(ArticlePartRole.values),
@@ -878,7 +875,7 @@ final tools = {
     ),
     Tool(
       'list_articles',
-      'List catalogue articles by part number. Combine query words or whole-field masks (* and ?) with exact case-insensitive manufacturer and partNumber filters. Set assigned to false for unused articles. packBaseUnits counts pieces or millimetres. massKg is the declared mass of a complete piece or one metre. attachments is a count.',
+      Msg.listArticlesHelp,
       optional: {
         'assigned': _flag,
         'query': InputField.text(256, forbidden: RegExp(r'\u0000')),
@@ -910,7 +907,7 @@ final tools = {
     ),
     Tool(
       'list_article_parts',
-      'Expand one piece of the article into required accessories and assembly members. Counts include nested requirements, grouped by article ID and role. These are separate from procurement totals.',
+      Msg.listArticlePartsHelp,
       required: {'articleId': _lookupId},
       item: _object({
         'articleId': _id,
@@ -920,7 +917,7 @@ final tools = {
     ),
     Tool(
       'list_functions',
-      'List the electrical functions of a component in definition order with their terminal IDs and counts of wiring and reference occurrences across all sheets, including drafts. Set represented to false to find functions with no occurrence. To continue a long terminal list, keep offset and pass nextTerminalOffset as terminalOffset for that function.',
+      Msg.listFunctionsHelp,
       required: {'componentId': _lookupId},
       optional: {
         'represented': _flag,
@@ -944,20 +941,20 @@ final tools = {
     ),
     Tool(
       'list_occurrences',
-      'List schematic occurrences of a component, including reference symbols. Optionally omit one device.',
+      Msg.listOccurrencesHelp,
       required: {'componentId': _lookupId},
       optional: {'exceptDeviceId': _lookupId},
       item: _occurrence,
     ),
     Tool(
       'list_cross_references',
-      'List every other occurrence of this component, including drafts and hidden references. Main first, then the project order. isPreferred identifies the preferred occurrence of its function. For visible text and contact images use list_reference_rows.',
+      Msg.listCrossReferencesHelp,
       required: {'deviceId': _lookupId},
       item: _occurrence,
     ),
     Tool(
       'list_reference_rows',
-      'Read the visible references at a device in document language. Text targets precede contact image rows. Mirror rows include terminal labels. Unused contacts have no deviceId, sheetId or reference. A changeover in a cross has one row shared by both columns.',
+      Msg.listReferenceRowsHelp,
       required: {'deviceId': _lookupId},
       item: _object(
         {
@@ -981,7 +978,7 @@ final tools = {
     ),
     Tool(
       'list_mounting_layouts',
-      'List physical mounting surfaces once, with enclosure and plate IDs, margins and usable depth in millimetres.',
+      Msg.listMountingLayoutsHelp,
       item: _object(
         {
           'layoutId': _id,
@@ -1015,7 +1012,7 @@ final tools = {
     ),
     Tool(
       'list_mounting_zones',
-      'List the restricted rectangles on a mounting surface in mm, from the top left.',
+      Msg.listMountingZonesHelp,
       required: {'layoutId': _lookupId},
       item: _object({
         'x': _number,
@@ -1026,7 +1023,7 @@ final tools = {
     ),
     Tool(
       'list_drilling',
-      'List physical openings once, by centre in mm from the lower left of the front face. A round opening has its diameter in widthMm.',
+      Msg.listDrillingHelp,
       required: {'layoutId': _lookupId},
       item: _object(
         {
@@ -1042,7 +1039,7 @@ final tools = {
     ),
     Tool(
       'list_busbars',
-      'List busbar cuts in mm from the top left. Stock totals include all cuts of the same inventory item across all surfaces. Mechanical placement does not imply electrical connectivity.',
+      Msg.listBusbarsHelp,
       required: {'layoutId': _lookupId},
       item: _object(
         {
@@ -1066,7 +1063,7 @@ final tools = {
     ),
     Tool(
       'list_mounting_dimensions',
-      'List measured lengths and dimension endpoints in physical mm from the top left of the surface.',
+      Msg.listMountingDimensionsHelp,
       required: {'layoutId': _lookupId},
       item: _object({
         'id': _id,
@@ -1079,7 +1076,7 @@ final tools = {
     ),
     Tool(
       'list_cabinet_items',
-      'List components and cuts contributing to the enclosure totals of this layout, across all shared surfaces. Missing mass or internal device and bar losses are unknown.',
+      Msg.listCabinetItemsHelp,
       required: {'layoutId': _lookupId},
       item: _object(
         {'id': _id, 'kind': _enum(CabinetItemKind.values), 'layoutId': _id},
@@ -1094,7 +1091,7 @@ final tools = {
     ),
     Tool(
       'list_din_rails',
-      'List DIN rail cuts in mm. Free length excludes end reserves and occupied profile spans. longestStartMm is an offset along the rail. Stock totals refer to all cuts of the same inventory item.',
+      Msg.listDinRailsHelp,
       optional: {'layoutId': _lookupId},
       item: _object(
         {
@@ -1123,7 +1120,7 @@ final tools = {
     ),
     Tool(
       'list_mounting',
-      'List placements even outside visible views. Centers and unrotated dimensions use millimetres, rotation uses degrees. Entry includes unresolved external cables.',
+      Msg.listMountingHelp,
       required: {'componentId': _lookupId},
       item: _object(
         {'componentId': _id, 'layoutId': _id, 'designation': _string},
@@ -1153,13 +1150,13 @@ final tools = {
     ),
     Tool(
       'list_terminals',
-      'List physical terminals of a component. Wired terminals have a netId for list_net_terminals and list_net_wires in this snapshot.',
+      Msg.listTerminalsHelp,
       required: {'componentId': _lookupId},
       item: _terminal,
     ),
     Tool(
       'list_wiring_ports',
-      'List connectable symbol ports for a component or one of its terminals. wired describes the individual port. Pass endpoint to get_net.',
+      Msg.listWiringPortsHelp,
       required: {'componentId': _lookupId},
       optional: {'terminalId': _lookupId},
       item: _object({
@@ -1173,14 +1170,14 @@ final tools = {
     ),
     Tool(
       'list_net_terminals',
-      'List physical terminals on a net across sheets. Use exceptTerminalId to omit the starting terminal.',
+      Msg.listNetTerminalsHelp,
       required: {'netId': _lookupId},
       optional: {'exceptTerminalId': _lookupId},
       item: _terminal,
     ),
     Tool(
       'list_net_wires',
-      'List manual and automatic wires on a net with endpoints, nodes and property sources. Local values override connected values per field. Unresolved conflicts omit the effective value. Potential distance counts pole pairs from the source. Conflicts report two sources and omit the resolved name. terminalId restricts the result to wires directly touching that terminal.',
+      Msg.listNetWiresHelp,
       required: {'netId': _lookupId},
       optional: {'terminalId': _lookupId},
       item: _object(
@@ -1199,7 +1196,7 @@ final tools = {
     ),
     Tool(
       'list_physical_connections',
-      'List physical connections on analysed sheets, one row per wire. A wireId selects its whole path. A terminalId selects paths ending at that contact, without crossing a bridge or connector pair. Group by firstWireId and order by zero-based stepIndex. A closed ring has no outer endpoints. Each row includes available wire properties and their source IDs.',
+      Msg.listPhysicalConnectionsHelp,
       optional: {
         'sheetId': _lookupId,
         'netId': _lookupId,
@@ -1233,7 +1230,7 @@ final tools = {
     ),
     Tool(
       'list_connection_targets',
-      'Follow both sides of a wire through local branches to each first device pin or continuation marker. Side refers to the stored wire direction. Use a wireId from list_net_wires or list_physical_connections.',
+      Msg.listConnectionTargetsHelp,
       required: {'wireId': _wireId},
       item: _object({
         'netId': _id,
@@ -1246,7 +1243,7 @@ final tools = {
     ),
     Tool(
       'list_continuations',
-      'List continuation markers, optionally for one link. fromMarkerId finds the configured counterparts in the same scope. wired is local to the marker. Only connected potential or earth markers on analysed sheets supply a source.',
+      Msg.listContinuationsHelp,
       optional: {'linkId': _lookupId, 'fromMarkerId': _lookupId},
       item: _object(
         {
@@ -1265,7 +1262,7 @@ final tools = {
     ),
     Tool(
       'preview_wire_numbering',
-      'Preview physical wire numbers without saving. Omitted options retain the project settings and fixed numbers. A fixed list replaces all fixed assignments. Fields must include one counter, sheet for sheet scope, and group only and always for structure or potentialKind. Changing scope resets omitted fields. Numbers are unique project-wide except explicit fixed sharing in one net. Ranges reserve inclusive counter values. Case and leading zeroes do not distinguish numbers. A sheetId filters results only. Only explicit pairs without branches join sheets. firstWireId belongs to sheetId. A locked wire without a number returns an empty number.',
+      Msg.previewWireNumberingHelp,
       optional: {
         'sheetId': _lookupId,
         'start': InputField.integer(1, 1000000),
@@ -1325,7 +1322,7 @@ final tools = {
     ),
     Tool(
       'list_single_line',
-      'Compare feeder functions on analysed single-line and multi-line sheets. Paired means both views exist. Reference symbols contribute no wires.',
+      Msg.listSingleLineHelp,
       item: _object(
         {
           'componentId': _id,
@@ -1343,14 +1340,14 @@ final tools = {
     ),
     Tool(
       'list_line_differences',
-      'Compare electrical connections across diagrams. With a linked overview sheetId, list function and line changes against its source and mapping warnings. Before endpoints refer to the overview, after endpoints to the source. Preview refresh_line_view alone in preview_actions to update derived lines.',
+      Msg.listLineDifferencesHelp,
       optional: {'sheetId': _lookupId},
       result: {'canRefresh': _bool, 'refreshCount': _integer},
       item: _lineIssue,
     ),
     Tool(
       'preview_line_view',
-      'Preview the opposite diagram for a sheet. Count reference symbols and non-electrical drawing lines and list skipped or incomplete connections. No changes are saved.',
+      Msg.previewLineViewHelp,
       required: {'sheetId': _lookupId},
       result: {
         'sheetType': _enum(SheetType.values),
@@ -1361,7 +1358,7 @@ final tools = {
     ),
     Tool(
       'preview_device_numbering',
-      'Preview changed designations in drawing order by structure and letters. Select componentIds explicitly for reference-only mains. Protected and locked components are excluded. convertProfile applies saved class overrides. aboveMaximum defaults to the project preference.',
+      Msg.previewDeviceNumberingHelp,
       optional: {
         'sheetId': _lookupId,
         'componentIds': _distinctIds(
@@ -1386,7 +1383,7 @@ final tools = {
     ),
     Tool(
       'list_blocks',
-      'List current block variants, revision IDs and typed parameters. Use the revision ID with insert_block in preview_actions.',
+      Msg.listBlocksHelp,
       item: _object({
         'familyId': _id,
         'variantId': _id,
@@ -1410,7 +1407,7 @@ final tools = {
     ),
     Tool(
       'list_block_instances',
-      'List linked instances and their interface pins. Pass instanceId and sheetId to a single update_block, save_block or detach_block preview.',
+      Msg.listBlockInstancesHelp,
       optional: {'sheetId': _lookupId},
       item: _object({
         'instanceId': _id,
@@ -1426,13 +1423,13 @@ final tools = {
     ),
     Tool(
       'list_symbols',
-      'List IEC symbols in library order with usage counts. Filter by library key or set usedOnly for placed symbols. kind is the command value.',
+      Msg.listSymbolsHelp,
       optional: {'key': _lookupId, 'usedOnly': _flag},
       item: _symbol,
     ),
     Tool(
       'list_symbol_replacements',
-      'List compatible symbols for all selected devices on a sheet. Placement and routing checks run when the edit is applied.',
+      Msg.listSymbolReplacementsHelp,
       required: {
         'sheetId': _lookupId,
         'deviceIds': _distinctIds(
@@ -1444,13 +1441,13 @@ final tools = {
     ),
     Tool(
       'validate',
-      'Check document integrity and connectivity. Electrical safety, compliance and print layout are outside this check.',
+      Msg.validateHelp,
       result: {'valid': _bool},
       item: _diagnostic,
     ),
     Tool(
       'describe_actions',
-      'Read the editor assistant’s action schemas. Standalone actions must be supplied alone. Use preview_actions to simulate a batch without saving.',
+      Msg.describeActionsHelp,
       result: {'maxActions': _integer, 'maxCommands': _integer},
       item: _object({
         'op': _string,
@@ -1460,7 +1457,7 @@ final tools = {
     ),
     Tool(
       'preview_actions',
-      'Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. When requiresConfirmation is true, wireNumberReview lists bindings, possible targets and choices for the editor. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.',
+      Msg.previewActionsHelp,
       required: {'baseRevision': _revision, 'actions': _actions},
       optional: {'sheetId': _lookupId, 'selectedDeviceIds': _selected},
       result: {
@@ -1545,7 +1542,7 @@ final liveTools = {
   for (final tool in [
     Tool(
       'editor_status',
-      'Request pairing and check editor confirmation. Once connected, read documentId, sessionId, revision and now (Unix milliseconds).',
+      Msg.editorStatusHelp,
       live: true,
       result: {
         'status': {'const': 'connected'},
@@ -1554,7 +1551,7 @@ final liveTools = {
     ),
     Tool(
       'propose_actions',
-      'Submit one batch for user review in the editor. Supply refresh_line_view alone. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.',
+      Msg.proposeActionsHelp,
       live: true,
       result: _proposalStatus,
       optionalResult: _proposalDetails,
@@ -1578,7 +1575,7 @@ final liveTools = {
     ),
     Tool(
       'proposal_status',
-      'Check the outcome of an earlier proposal in this document and session.',
+      Msg.proposalStatusHelp,
       live: true,
       result: _proposalStatus,
       optionalResult: _proposalDetails,
