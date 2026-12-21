@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:async';
+
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
+import '../editor/layout_diagnostics.dart';
 import '../l10n/language.dart';
+import '../services/document_layout.dart';
 import '../services/export_options.dart';
 import 'sheet_organization.dart' show sectionTitle;
 
@@ -41,7 +45,7 @@ class ExportDialog extends StatefulWidget {
 }
 
 class _ExportDialogState extends State<ExportDialog> {
-  late final _sections = _sectionGroups(widget.project);
+  late var _sections = _sectionGroups(widget.project);
 
   List<({String title, List<String> ids})> _sectionGroups(EcadProject project) {
     if (project.sections.isEmpty) return const [];
@@ -67,6 +71,77 @@ class _ExportDialogState extends State<ExportDialog> {
   final range = TextEditingController();
   var selected = <String>{};
   String? error;
+  var _request = 0;
+  List<ReadabilityIssue>? _warnings = const [];
+  String? _failure;
+
+  ExportOptions get _options => ExportOptions(
+    sheetIds: switch (scope) {
+      _Scope.all => null,
+      _Scope.current => {widget.current.id},
+      _Scope.selection => Set.unmodifiable(selected),
+    },
+    mode: mode,
+    minimumWidthMm: width,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  @override
+  void didUpdateWidget(ExportDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.project, oldWidget.project) ||
+        widget.current.id != oldWidget.current.id ||
+        widget.pdf != oldWidget.pdf) {
+      _sections = _sectionGroups(widget.project);
+      scope = widget.pdf ? _Scope.all : _Scope.current;
+      selected.clear();
+      range.clear();
+      error = null;
+      _prepare();
+    }
+  }
+
+  void _change(VoidCallback update) {
+    setState(() {
+      update();
+      _prepare();
+    });
+  }
+
+  void _prepare() {
+    final request = ++_request;
+    _failure = null;
+    _warnings = const [];
+    if (widget.project.wireNumbers?.visible != true ||
+        _options.sheetIds?.isEmpty == true) {
+      return;
+    }
+    _warnings = null;
+    unawaited(_inspect(request, _options));
+  }
+
+  Future<void> _inspect(int request, ExportOptions options) async {
+    bool cancelled() => !mounted || request != _request;
+    try {
+      final issues = await prepareWireNumberIssues(
+        widget.project,
+        options,
+        cancelled,
+      );
+      if (!cancelled()) setState(() => _warnings = issues);
+    } catch (e) {
+      if (cancelled()) return;
+      setState(() {
+        _warnings = const [];
+        _failure = l10n.exportFailed(errorText(e));
+      });
+    }
+  }
 
   Widget _check(String title, List<String> ids, {bool section = false}) {
     final all = selected.containsAll(ids);
@@ -79,7 +154,7 @@ class _ExportDialogState extends State<ExportDialog> {
       value: partial ? null : all,
       tristate: section,
       onChanged:
-          (_) => setState(() {
+          (_) => _change(() {
             range.clear();
             error = null;
             if (all) {
@@ -98,7 +173,7 @@ class _ExportDialogState extends State<ExportDialog> {
   }
 
   void _selectRange(String expression) {
-    setState(() {
+    _change(() {
       error = null;
       selected = {};
       if (expression.trim().isEmpty) return;
@@ -113,11 +188,11 @@ class _ExportDialogState extends State<ExportDialog> {
   @override
   Widget build(BuildContext context) {
     final sheets = widget.project.pages;
-    final ids = switch (scope) {
-      _Scope.all => null,
-      _Scope.current => {widget.current.id},
-      _Scope.selection => selected,
-    };
+    final options = _options;
+    final warnings = [
+      for (final issue in _warnings ?? const <ReadabilityIssue>[])
+        issue.message,
+    ];
     return AlertDialog(
       title: Text(widget.pdf ? l10n.exportPdf : l10n.exportSvg),
       content: SizedBox(
@@ -186,22 +261,25 @@ class _ExportDialogState extends State<ExportDialog> {
         ),
       ),
       actions: [
+        if (_warnings == null) Text(l10n.checkingProject),
+        if (_failure case final message?) Text(message),
+        if (warnings.isNotEmpty)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LayoutDiagnostics(warnings),
+              Text('${l10n.layoutWarnings} (${warnings.length})'),
+            ],
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: Text(l10n.cancel),
         ),
         FilledButton(
           onPressed:
-              ids != null && ids.isEmpty
+              _warnings == null || options.sheetIds?.isEmpty == true
                   ? null
-                  : () => Navigator.pop(
-                    context,
-                    ExportOptions(
-                      sheetIds: ids,
-                      mode: mode,
-                      minimumWidthMm: width,
-                    ),
-                  ),
+                  : () => Navigator.pop(context, options),
           child: Text(l10n.exportConfirm),
         ),
       ],
@@ -227,7 +305,7 @@ class _ExportDialogState extends State<ExportDialog> {
           ),
       ],
       onChanged: (next) {
-        if (next != null) setState(() => change(next));
+        if (next != null) _change(() => change(next));
       },
     ),
   );

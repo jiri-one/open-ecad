@@ -29,9 +29,7 @@ class _PrintResources {
   String fill(String colour, {bool background = false, bool outlined = false}) {
     if (!monochrome) return ink(colour);
     // Keep dark labels legible against pale panels without losing solid marks.
-    if (background ||
-        colour.toLowerCase() == '#ffffff' ||
-        outlined && _tone(colour) >= 224) {
+    if (background || monochromeBackground(colour, outlined: outlined)) {
       return '#ffffff';
     }
     return '#000000';

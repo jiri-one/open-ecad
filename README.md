@@ -507,9 +507,10 @@ Each part of a paired path has its own position. Use **Show wire numbers
 in this project** in Settings to control the drawing and printout, even
 with locked sheets. Manual positions follow the midpoint of the longest
 wire segment. Only printable layers affect automatic placement in SVG
-and PDF. A number that overlaps the drawing or extends beyond the drawing
-area is omitted from print. The warning identifies the sheet, wire and
-reason. Wiring reports keep the numbers and distinguish fixed and assigned values.
+and PDF. If any character overlaps the drawing or extends beyond the paper
+edge, the export omits the entire number. Open the warning in the export
+dialog to see the sheet, wire and reason. Wiring reports keep the numbers
+and distinguish fixed and assigned values.
 
 The same example in the built-in assistant uses the MCP tool and its
 arguments. Replace `wire_contact` with any wire ID on the connection in

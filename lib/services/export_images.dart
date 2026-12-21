@@ -13,6 +13,12 @@ import 'export_pdf_objects.dart';
 int printLuma(int red, int green, int blue) =>
     (299 * red + 587 * green + 114 * blue + 500) ~/ 1000;
 
+bool monochromeBackground(String colour, {required bool outlined}) {
+  final rgb = int.parse(colour.substring(1), radix: 16);
+  return rgb == 0xffffff ||
+      outlined && printLuma(rgb >> 16, (rgb >> 8) & 255, rgb & 255) >= 224;
+}
+
 raster.Image _decode(String data) {
   try {
     final decoded = raster.decodePng(validatedPngBytes(data), frame: 0);
@@ -33,6 +39,8 @@ raster.Image _rgba(raster.Image decoded) =>
           numChannels: 4,
           noAnimation: true,
         );
+
+raster.Image printPixels(String data) => _rgba(_decode(data));
 
 int _grey(Uint8List bytes, int i, PrintMode mode) {
   final grey = printLuma(bytes[i], bytes[i + 1], bytes[i + 2]);

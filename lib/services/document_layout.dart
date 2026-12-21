@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart'
     show compute, kIsWeb, visibleForTesting;
 import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart' show Matrix4;
 
 import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
 import 'export_fonts.dart';
+import 'export_images.dart';
+import 'export_options.dart';
+import 'graphic_text.dart';
+import 'wire_strokes.dart';
 import 'frame_layout.dart';
 import 'mounting_annotations.dart';
 import 'report_batch_native.dart'
@@ -18,6 +24,8 @@ import 'report_layout.dart';
 import 'schematic_annotations.dart';
 
 part 'schematic_readability.dart';
+part 'schematic_print.dart';
+part 'wire_number_print.dart';
 
 class DocumentPage {
   DocumentPage._({
@@ -26,16 +34,29 @@ class DocumentPage {
     required ({PreparedFrameLayout frame, LocalizedText? error}) Function()
     prepareFrame,
     this.report,
-    required List<ReadabilityIssue> Function() inspect,
+    required ProjectResolver resolver,
+    required ExportOptions options,
   }) : _prepareFrame = prepareFrame,
-       _inspect = inspect;
+       _options = options,
+       _resolver = resolver;
   final Sheet sheet;
   final int index;
   final ReportPage? report;
   final ({PreparedFrameLayout frame, LocalizedText? error}) Function()
   _prepareFrame;
-  final List<ReadabilityIssue> Function() _inspect;
-  late final readability = _inspect();
+  final ProjectResolver _resolver;
+  final ExportOptions _options;
+  late final drawing = SchematicPrint._(_resolver, sheet);
+  late final _numbers = _printWireNumbers(drawing, frame, _options);
+  List<ReadabilityIssue> get wireNumberIssues => _numbers.issues;
+  Iterable<MapEntry<String, SchematicTextLine>> get printableWireNumbers =>
+      _numbers.lines;
+  late final readability = checkReadability(
+    _resolver,
+    sheet,
+    frame.source.geometry,
+    wireIssues: _numbers.issues,
+  );
   late final _outside =
       readability
           .where((issue) => issue.kind == ReadabilityKind.outside)
@@ -89,11 +110,17 @@ class DocumentLayout {
   }
 }
 
-final _cache = Expando<({ExportFonts? fonts, DocumentLayout layout})>();
+typedef _CachedLayout =
+    ({ExportFonts? fonts, PrintMode mode, double width, DocumentLayout layout});
+final _cache = Expando<_CachedLayout>();
+final _printCache = Expando<_CachedLayout>();
 
-DocumentLayout layoutDocument(EcadProject project) {
+DocumentLayout layoutDocument(
+  EcadProject project, {
+  ExportOptions options = const ExportOptions(),
+}) {
   requireValidProject(project);
-  return _layoutDocument(project).last!;
+  return _layoutDocument(project, options: options).last!;
 }
 
 // Frame dialogs change only frame definitions, choices and document fields.
@@ -108,6 +135,7 @@ DocumentLayout previewDocumentFrames(
 Iterable<DocumentLayout?> prepareExportLayout(
   EcadProject project, {
   Set<String>? sheetIds,
+  ExportOptions options = const ExportOptions(),
 }) sync* {
   yield* validateProjectStructure(project).map((_) => null);
   if (project.pages.any(
@@ -117,7 +145,7 @@ Iterable<DocumentLayout?> prepareExportLayout(
   )) {
     yield* ProjectResolver(project).prepareDrawing().map((_) => null);
   }
-  for (final layout in _layoutDocument(project)) {
+  for (final layout in _layoutDocument(project, options: options)) {
     if (layout != null) {
       yield* layout._prepareFrames(sheetIds).map((_) => null);
     }
@@ -129,9 +157,17 @@ Iterable<DocumentLayout?> _layoutDocument(
   EcadProject project, {
   EcadProject? reportSource,
   Map<String, ReportData>? data,
+  ExportOptions options = const ExportOptions(),
 }) sync* {
-  final cached = reportSource == null ? _cache[project] : null;
-  if (cached != null && identical(cached.fonts, ExportFonts.loaded)) {
+  final cache =
+      options.minimumWidthMm == 0 && options.mode == PrintMode.colour
+          ? _cache
+          : _printCache;
+  final cached = reportSource == null ? cache[project] : null;
+  if (cached != null &&
+      cached.mode == options.mode &&
+      cached.width == options.minimumWidthMm &&
+      identical(cached.fonts, ExportFonts.loaded)) {
     yield cached.layout;
     return;
   }
@@ -175,7 +211,6 @@ Iterable<DocumentLayout?> _layoutDocument(
     yield null;
   }
   final resolver = ProjectResolver(project);
-  final checks = <String, List<ReadabilityIssue>>{};
   final pages = <DocumentPage>[];
   for (final (index, draft) in drafts.indexed) {
     final sheet = draft.sheet, report = draft.report;
@@ -190,18 +225,20 @@ Iterable<DocumentLayout?> _layoutDocument(
         report: report,
         sheetCount: reports[sheet.id]?.pages.length ?? 1,
         error: draft.error,
-        inspect:
-            () => checks.putIfAbsent(
-              sheet.id,
-              () => checkReadability(resolver, sheet, geometry),
-            ),
+        resolver: resolver,
+        options: options,
       ),
     );
     yield null;
   }
   final result = DocumentLayout(project.revision, pages, reports);
   if (reportSource == null) {
-    _cache[project] = (fonts: ExportFonts.loaded, layout: result);
+    cache[project] = (
+      fonts: ExportFonts.loaded,
+      mode: options.mode,
+      width: options.minimumWidthMm,
+      layout: result,
+    );
   }
   yield result;
 }
@@ -212,7 +249,8 @@ DocumentPage _documentPage(
   FrameGeometry geometry, {
   required int index,
   required int count,
-  required List<ReadabilityIssue> Function() inspect,
+  required ProjectResolver resolver,
+  ExportOptions options = const ExportOptions(),
   int sheetCount = 1,
   ReportPage? report,
   LocalizedText? error,
@@ -250,7 +288,8 @@ DocumentPage _documentPage(
       );
     }
   },
-  inspect: inspect,
+  resolver: resolver,
+  options: options,
 );
 
 const _batchMicros = 5000;
@@ -499,8 +538,7 @@ class EditorDocument {
       index: project.pages.indexWhere((s) => s.id == sheet.id),
       count: project.pages.length,
       pending: true,
-      inspect:
-          () => checkReadability(ProjectResolver(project), sheet, geometry),
+      resolver: ProjectResolver(project),
     );
   }
 

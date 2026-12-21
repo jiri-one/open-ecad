@@ -2,9 +2,25 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/painting.dart';
+import 'package:pdf/pdf.dart' show TtfParser, PdfFontMetrics;
+
+const printFeatures = [
+  FontFeature.disable('kern'),
+  FontFeature.disable('liga'),
+  FontFeature.disable('clig'),
+];
 
 class ExportFonts {
-  ExportFonts._(this.regular, this.bold);
+  ExportFonts._(this.regular, this.bold, this._base, this._strong);
+
+  final TtfParser _base, _strong;
+  PdfFontMetrics metrics(int rune, bool bold) {
+    final font = bold ? _strong : _base;
+    return font.glyphInfoMap[font.charToGlyphIndexMap[rune] ?? 0]!;
+  }
+
   final ByteData regular, bold;
   static Future<ExportFonts>? _pending;
   static ExportFonts? _loaded;
@@ -24,7 +40,28 @@ class ExportFonts {
             ..addFont(Future.value(regular))
             ..addFont(Future.value(bold));
       await loader.load();
-      return _loaded = ExportFonts._(regular, bold);
+      final base = TtfParser(regular);
+      if (kIsWeb) await Future<void>.delayed(Duration.zero);
+      final fonts = ExportFonts._(regular, bold, base, TtfParser(bold));
+      if (kIsWeb) {
+        for (final weight in [FontWeight.w400, FontWeight.w600]) {
+          await Future<void>.delayed(Duration.zero);
+          final painter = TextPainter(
+            text: TextSpan(
+              text: '0123456789',
+              style: TextStyle(
+                fontFamily: 'NotoSans',
+                fontSize: 10,
+                fontWeight: weight,
+                fontFeatures: printFeatures,
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          painter.dispose();
+        }
+      }
+      return _loaded = fonts;
     } catch (_) {
       _pending = null;
       rethrow;
@@ -35,6 +72,34 @@ class ExportFonts {
     String face(ByteData data, int weight) =>
         '@font-face{font-family:"Noto Sans";font-weight:$weight;'
         'src:url(data:font/ttf;base64,${base64Encode(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes))}) format("truetype");}';
-    return '<style>${face(regular, 400)}${face(bold, 600)}</style>';
+    return '<style>text{font-kerning:none;font-variant-ligatures:none;font-feature-settings:"kern" 0,"liga" 0,"clig" 0;}${face(regular, 400)}${face(bold, 600)}</style>';
   }
+}
+
+class PrintRun {
+  PrintRun.fallback(this.width, Rect ink) {
+    boxes.add(ink);
+  }
+
+  PrintRun(String value, bool bold, double size) {
+    final fonts = ExportFonts.loaded!;
+
+    for (final rune in value.runes) {
+      final info = fonts.metrics(rune, bold);
+      if (info.right > info.left && info.bottom > info.top) {
+        boxes.add(
+          Rect.fromLTRB(
+            width + info.left * size,
+            -info.bottom * size,
+            width + info.right * size,
+            -info.top * size,
+          ),
+        );
+      }
+      width += info.advanceWidth * size;
+    }
+  }
+
+  double width = 0;
+  final boxes = <Rect>[];
 }

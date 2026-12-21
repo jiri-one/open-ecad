@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter/painting.dart';
 
+import 'export_fonts.dart';
+
 class PreparedFrameLayout {
   PreparedFrameLayout(
     this.source,
@@ -110,6 +112,7 @@ TextPainter _painterFor(String text, double size, bool bold, Color color) =>
         text: text,
         style: TextStyle(
           fontFamily: 'NotoSans',
+          fontFeatures: printFeatures,
           fontSize: size,
           fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
           color: color,

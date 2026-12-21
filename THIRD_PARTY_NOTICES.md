@@ -278,6 +278,7 @@ of the row.
 | `lib/src/continuations.dart`, app `lib/widgets/continuation_editor.dart` | `crates/openecraft-api/src/builtin/drawing.rs` | Selection edits and placement validation from `place_interruption_texts` |
 | App `lib/services/continuation_layout.dart`, `lib/services/schematic_annotations.dart` | `crates/openecraft-core/src/render/interruption.rs` | Side and vertical placement from `side_places`, `turned_places` and `interruption_places` |
 | App `lib/editor/schematic_canvas.dart`, `lib/services/project_export.dart` | `crates/openecraft-core/src/render/interruption.rs` | Per-target links, rotated text and hit areas from `draw_xref`, `put_text` and `interruption_text_bounds` |
+| App `lib/services/wire_number_print.dart` | `crates/openecraft-core/src/render/interruption.rs` | Rotated continuation names and references from `put_text` and `interruption_text_bounds` in the wire label check |
 | `test/continuations_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs`, `crates/openecraft-analysis/tests/it/design_crate/index.rs` | Chain ends, direction overrides, missing and multiple arrivals |
 | `test/continuations_test.dart` | `crates/openecraft-analysis/tests/it/index.rs`, `crates/openecraft-analysis/tests/it/design_crate/netlist.rs` | Drawing order, unmatched pairs and equal labels in different scopes |
 | `test/continuations_test.dart` | `crates/openecraft-design/src/references/tests.rs` | Landing pins, format defaults and frame columns |

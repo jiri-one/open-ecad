@@ -229,9 +229,6 @@ class SchematicLayout {
   final captionLines = <String, List<SchematicTextLine>>{};
   final wireNumbers = <String, SchematicTextLine>{};
   final unplacedWireNumbers = <String>{};
-  final outsideWireNumbers = <String>{};
-  Iterable<MapEntry<String, SchematicTextLine>> get printableWireNumbers =>
-      wireNumbers.entries.where((e) => !unplacedWireNumbers.contains(e.key));
   final references = <String, List<DeviceCrossReference>>{};
   final contactImages = <String, ContactImageLayout>{};
   final markerLabels = <String, ContinuationCrossReference>{};
@@ -662,11 +659,6 @@ class SchematicLayout {
             width: line.bounds.width,
             height: line.bounds.height,
           );
-          if (occupied.query(bounds).isNotEmpty) unplacedWireNumbers.add(id);
-        }
-        if (paper.inflate(1e-7).intersect(bounds) != bounds) {
-          outsideWireNumbers.add(id);
-          unplacedWireNumbers.add(id);
         }
         if (!unplacedWireNumbers.contains(id)) occupied.insert(bounds, bounds);
         wireNumbers[id] = measure.line(

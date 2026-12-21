@@ -493,10 +493,12 @@ Pokud ho sdílí více vodičů, rezervace se uplatní po uvolnění posledního
 
 Číslo posunete přetažením. Pravým tlačítkem obnovíte automatickou polohu.
 Na každé části párové trasy lze polohu upravit zvlášť. V nastavení volbou
-**Zobrazovat čísla vodičů v projektu** ovládáte výkres i tisk. Pokud pro číslo
-není volné místo, výkres zobrazí upozornění a export zachová číslo na stránce.
-Polohu v SVG a PDF ovlivňují jen tisknutelné vrstvy. Výkaz
-zapojení čísla zachová a rozliší pevné a přidělené hodnoty.
+**Zobrazovat čísla vodičů v projektu** ovládáte výkres i tisk. Ruční poloha
+se měří od středu nejdelšího úseku vodiče. Automatické umístění v SVG a PDF
+ovlivňují jen tisknutelné vrstvy. Pokud by některý znak překryl kresbu nebo
+přesáhl okraj papíru, export celé číslo vynechá. V dialogu exportu otevřete
+upozornění s číslem listu, vodičem a důvodem. Výkaz zapojení čísla zachová
+a rozliší pevné a přidělené hodnoty.
 
 Ve vestavěném asistentovi použijte pro stejný příklad název nástroje MCP
 a jeho parametry. Místo `wire_contact` zadejte ID libovolného úseku spoje

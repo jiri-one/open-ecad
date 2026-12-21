@@ -68,6 +68,7 @@ List<ReadabilityIssue> checkReadability(
   ProjectResolver resolver,
   Sheet sheet,
   FrameGeometry frame, {
+  List<ReadabilityIssue>? wireIssues,
   double clearance = 1,
   double minimum = 8,
   double floor = 5,
@@ -130,10 +131,6 @@ List<ReadabilityIssue> checkReadability(
         obstacle(entry.key, rect, ReadabilityKind.symbol);
       }
     }
-  }
-  for (final entry in layout.printableWireNumbers) {
-    final line = entry.value;
-    text(entry.key, 'number', line.bounds, line.size);
   }
   for (final entry in layout.captionLines.entries) {
     for (final line in entry.value) {
@@ -239,15 +236,11 @@ List<ReadabilityIssue> checkReadability(
     visual.dispose();
   }
   return List.unmodifiable([
-    for (final id in layout.unplacedWireNumbers)
-      ReadabilityIssue(
-        layout.outsideWireNumbers.contains(id)
-            ? ReadabilityKind.wireNumberOutside
-            : ReadabilityKind.wireNumber,
-        id,
-        sheetNumber: fullPageDesignation(sheet),
-        other: layout.wireNumbers[id]!.text,
-      ),
+    if (layout.wireNumbers.isNotEmpty)
+      ...wireIssues ??
+          layoutDocument(
+            resolver.project,
+          ).firstPageFor(sheet.id)._numbers.issues,
     for (final id in outside.difference(inTitle))
       ReadabilityIssue(ReadabilityKind.outside, id),
     for (final id in inTitle) ReadabilityIssue(ReadabilityKind.titleBlock, id),

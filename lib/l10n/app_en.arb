@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "wireNumberOutside": "On sheet {sheet}, number {number} on wire {wire} falls outside the drawing and is omitted from print.",
+  "wireNumberOutside": "On sheet {sheet}, number {number} on wire {wire} extends beyond the paper edge and is omitted from print.",
   "wireNumberSearch": "Wire number",
   "wireNumberSettings": "Numbering settings",
   "wireScope": "Numbering scope",
