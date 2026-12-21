@@ -525,7 +525,18 @@ void main() {
             ContinuationLink(id: 'line', label: 'Line'),
           ],
         );
-        final move = MoveDevices(sheet.id, const {'b': Vec2(300, 300)});
+        const positions = {'b': Vec2(300, 300)};
+        final drag = MovePreview(sheet, positions);
+        for (final remote in [via, via.copyWith(profileId: _draft.id)]) {
+          final source = project.copyWith(
+            sheetProfiles: const [_draft],
+            pages: [sheet, remote, end],
+          );
+          final local = PreviewNets.forSheet(ProjectResolver(source), sheet);
+          expect(local.accepts(drag), connected);
+          expect(local.accepts(drag), PreviewNets(source).accepts(drag));
+        }
+        final move = MoveDevices(sheet.id, positions);
         for (final full in [true, false]) {
           expect(
             _attempt(ProjectEngine(project), [

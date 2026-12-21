@@ -154,20 +154,60 @@ class SchematicIndex {
     }
   }
 
-  ConnectivityIndex networkOn(EcadProject project, Sheet sheet) {
-    final resolver = ProjectResolver(project);
+  Iterable<Sheet> _sheetsFor(ElectricalNode node) =>
+      _occurrences[node.componentId ?? node.linkId] ?? const <Sheet>[];
+
+  ConnectivityIndex networkOn(EcadProject project, Sheet sheet) => _network(
+    ProjectResolver(project),
+    sheet,
+    _sheetsFor,
+    includeDrafts: false,
+  );
+
+  static ConnectivityIndex previewNetwork(
+    ProjectResolver resolver,
+    Sheet sheet,
+  ) {
+    final cache = <String, Set<Sheet>>{};
+    Iterable<Sheet> sources(ElectricalNode node) {
+      final id = node.componentId ?? node.linkId!;
+      return cache[id] ??= {
+        if (node.linkId != null)
+          for (final o in resolver.continuations.occurrences(id)) o.sheet
+        else
+          for (final o in resolver.occurrencesOf(id))
+            if (o.device.mode == OccurrenceMode.wiring) o.sheet,
+      };
+    }
+
+    return _network(resolver, sheet, sources, includeDrafts: true);
+  }
+
+  static ConnectivityIndex _network(
+    ProjectResolver resolver,
+    Sheet sheet,
+    Iterable<Sheet> Function(ElectricalNode) sources, {
+    required bool includeDrafts,
+  }) {
     final wiring = _Wiring();
-    if (project.analyses(sheet)) {
+    if (includeDrafts || resolver.project.analyses(sheet)) {
       wiring.add(resolver, sheet);
-      _includeRemote(resolver, {sheet}, wiring, includeDrafts: false);
+      _includeRemote(
+        resolver,
+        {sheet},
+        wiring,
+        sources,
+        includeDrafts: includeDrafts,
+      );
     }
     return ConnectivityIndex.fromWiring(resolver, wiring.nodes, wiring.wires);
   }
 
-  void _includeRemote(
+  static void _includeRemote(
     ProjectResolver old,
     Set<Sheet> previous,
-    _Wiring wiring, {
+    _Wiring wiring,
+    Iterable<Sheet> Function(ElectricalNode) sources, {
     _Wiring? other,
     bool includeDrafts = true,
     List<EcadCommand> commands = const [],
@@ -203,9 +243,7 @@ class SchematicIndex {
     final external = <Wire>{};
     while (pending.isNotEmpty) {
       final node = pending.removeLast();
-      final pages = _occurrences[node.componentId ?? node.linkId];
-      if (pages == null) continue;
-      for (final s in pages) {
+      for (final s in sources(node)) {
         if (previous.contains(s) ||
             (!includeDrafts && !old.project.analyses(s)))
           continue;
@@ -379,7 +417,14 @@ class SchematicDelta {
     for (final s in changed) {
       b.add(next, s);
     }
-    _index._includeRemote(old, previous, a, other: b, commands: commands);
+    SchematicIndex._includeRemote(
+      old,
+      previous,
+      a,
+      _index._sheetsFor,
+      other: b,
+      commands: commands,
+    );
     return (
       ConnectivityIndex.fromWiring(old, a.nodes, a.wires),
       ConnectivityIndex.fromWiring(next, b.nodes, b.wires),

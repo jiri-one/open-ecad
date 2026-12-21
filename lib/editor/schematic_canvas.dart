@@ -3468,6 +3468,10 @@ class _Scene {
         }
       }
     }
+    nets =
+        symbolsOnly || resolver == null || paste != null
+            ? null
+            : PreviewNets.forSheet(resolver!, sheet);
     if (symbolsOnly) return;
     final routeSheet = paste?.sheet ?? sheet;
     final jumps = WireJumps.forSheet(routeSheet);
@@ -3509,10 +3513,7 @@ class _Scene {
   bool get symbolsOnly => baseline != null;
   final Sheet sheet;
   final EcadProject? project;
-  late final nets =
-      symbolsOnly || project == null || paste != null
-          ? null
-          : PreviewNets(project!);
+  late final PreviewNets? nets;
   late final snap = PinSnap(sheet, grid: SchematicCanvas.gridSpacing);
   final Map<String, ContinuationMarker> markers = {};
   final _movementLabels = Expando<Map<String, ContinuationCrossReference>>();
