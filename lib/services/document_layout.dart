@@ -266,10 +266,10 @@ Future<void>? prepareDrawing(
   final batched = _needsBatches(project);
   bool advance() {
     final clock = Stopwatch()..start();
-    while (steps.moveNext()) {
-      if (batched && clock.elapsedMicroseconds >= _batchMicros) return false;
+    while (!batched || clock.elapsedMicroseconds < _batchMicros) {
+      if (!steps.moveNext() || steps.current != null) return true;
     }
-    return true;
+    return false;
   }
 
   if (advance()) return null;

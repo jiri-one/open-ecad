@@ -78,6 +78,31 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
 
+  test('an interrupted multiline reference keeps partial geometry private', () {
+    final p = _drawing(_marker, peers: 12, format: 'Line {page}');
+    final resolver = ProjectResolver(p);
+    for (final _ in resolver.prepareDrawing()) {}
+    final source = p.pages.first;
+    final interrupted = SchematicLayout.prepare(resolver, source).iterator;
+    for (var i = 0; i < 12; i++) {
+      expect(interrupted.moveNext(), isTrue);
+      expect(interrupted.current, isNull);
+    }
+    final fresh = SchematicLayout(resolver, source).markerLabels[_marker.id]!;
+    expect(fresh.references.map((run) => run.target!.marker.id), [
+      for (var i = 1; i <= 12; i++) 'm$i',
+    ]);
+    expect(fresh.references.map((run) => run.text), [
+      for (var i = 2; i <= 13; i++) 'Line $i',
+    ]);
+    while (interrupted.moveNext()) {}
+    final resumed = SchematicLayout(resolver, source).markerLabels[_marker.id]!;
+    expect(
+      resumed.references.map((r) => r.bounds),
+      fresh.references.map((r) => r.bounds),
+    );
+  });
+
   test('a moving peer updates its target within a zone and across columns', () {
     final peer = _marker.copyWith(id: 'peer', position: const Vec2(100, 350));
     final drawing = _drawing(_marker, peers: 0, format: '{column}');
@@ -233,6 +258,10 @@ void main() {
       for (final run in label.names.followedBy(label.references)) {
         final painter = reportTextPainter(run.text, 10);
         expect(run.size, painter.size);
+        expect(
+          run.baseline,
+          painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+        );
         painter.dispose();
         final hit =
             layout.labels

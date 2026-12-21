@@ -15,18 +15,21 @@ const reportMuted = Color(0xff526276);
 const reportGrid = Color(0xffbdc7d3);
 const reportHeader = Color(0xffedf1f5);
 
+TextSpan reportTextSpan(String text, double size, {bool bold = false}) =>
+    TextSpan(
+      text: text,
+      style: TextStyle(
+        fontFamily: 'NotoSans',
+        fontSize: size,
+        fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+        color: reportInk,
+        height: 1.25,
+      ),
+    );
+
 TextPainter reportTextPainter(String text, double size, {bool bold = false}) =>
     TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          fontFamily: 'NotoSans',
-          fontSize: size,
-          fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-          color: reportInk,
-          height: 1.25,
-        ),
-      ),
+      text: reportTextSpan(text, size, bold: bold),
       textDirection: TextDirection.ltr,
       textScaler: TextScaler.noScaling,
     )..layout();

@@ -58,35 +58,46 @@ class ContinuationCrossReference {
 }
 
 class _BlockGeometry {
-  static final _blocks = <(ExportFonts?, String), _BlockGeometry>{};
   static final _metrics = <(ExportFonts?, String), (Size, double)>{};
 
-  factory _BlockGeometry(List<String> labels) {
-    final key = (ExportFonts.loaded, labels.join('\u0000'));
-    if (key.$2.length > 4096) return _BlockGeometry._(labels);
-    if (_blocks[key] case final known?) return known;
-    if (_blocks.length >= 1024) _blocks.remove(_blocks.keys.first);
-    return _blocks[key] = _BlockGeometry._(labels);
-  }
-
-  static (Size, double) _measure(String line) {
-    final key = (ExportFonts.loaded, line);
-    if (_metrics[key] case final known?) return known;
-    final painter = reportTextPainter(line, 10);
-    final metrics = (
-      painter.size,
-      painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
-    );
-    painter.dispose();
-    if (_metrics.length >= 2048) _metrics.remove(_metrics.keys.first);
-    return _metrics[key] = metrics;
-  }
-
-  _BlockGeometry._(List<String> labels) {
+  Iterable<void> measure(List<String> labels, ExportFonts? fonts) sync* {
     double x = 0, y = 0, width = 0, height = 0;
     for (final (index, text) in labels.indexed) {
+      yield null;
       for (final line in wrapSchematicText(text, 48)) {
-        final (size, baseline) = _measure(line);
+        final key = (fonts, line);
+        var metrics = _metrics[key];
+        if (metrics == null) {
+          yield null;
+          final span = reportTextSpan(line, 10);
+          final style = span.style!.getParagraphStyle(
+            textAlign: TextAlign.start,
+            textDirection: TextDirection.ltr,
+            textScaler: TextScaler.noScaling,
+          );
+          yield null;
+          final builder = ui.ParagraphBuilder(style);
+          yield null;
+          span.build(builder, textScaler: TextScaler.noScaling);
+          yield null;
+          final paragraph = builder.build();
+          yield null;
+          try {
+            paragraph.layout(
+              const ui.ParagraphConstraints(width: double.infinity),
+            );
+            metrics = (
+              Size(paragraph.maxIntrinsicWidth, paragraph.height),
+              paragraph.alphabeticBaseline,
+            );
+          } finally {
+            paragraph.dispose();
+          }
+          if (_metrics.length >= 2048) _metrics.remove(_metrics.keys.first);
+          _metrics[key] = metrics;
+          yield null;
+        }
+        final (size, baseline) = metrics;
         if (x > 0 && x + size.width > 280) {
           x = 0;
           y = height + 3;
@@ -162,9 +173,7 @@ class ContinuationPreview {
 }
 
 class _TextBlock {
-  _TextBlock(this.entries, this.angle)
-    : geometry = _BlockGeometry([for (final e in entries) e.$1]),
-      _current = null;
+  _TextBlock(this.entries, this.angle) : _current = null;
 
   _TextBlock.preview(_TextBlock template, this.angle, this._current)
     : entries = template.entries,
@@ -172,7 +181,25 @@ class _TextBlock {
 
   final List<(String, ContinuationTarget?)> entries;
   final int angle;
-  final _BlockGeometry geometry;
+  late final _BlockGeometry geometry;
+  static final _blocks = <(ExportFonts?, String), _BlockGeometry>{};
+
+  Iterable<void> prepare() sync* {
+    final labels = [for (final e in entries) e.$1];
+    final key = (ExportFonts.loaded, labels.join('\u0000'));
+    if (_blocks[key] case final known?) {
+      geometry = known;
+      return;
+    }
+    geometry = _BlockGeometry();
+    yield* geometry.measure(labels, key.$1);
+    // An abandoned layout must never publish an incomplete block.
+    if (key.$2.length <= 4096) {
+      if (_blocks.length >= 1024) _blocks.remove(_blocks.keys.first);
+      _blocks[key] = geometry;
+    }
+  }
+
   final ContinuationTarget Function(ContinuationTarget)? _current;
   late Rect bounds = _turnedBounds(Offset.zero, geometry.size, angle);
 

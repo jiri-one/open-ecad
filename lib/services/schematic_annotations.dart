@@ -2,6 +2,7 @@
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import '../l10n/language.dart';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
@@ -272,6 +273,7 @@ class SchematicLayout {
       yield null;
     }
     for (final marker in markers.values) {
+      yield null;
       bodies[marker.id] = [
         continuationBounds(marker).expandToInclude(
           Rect.fromCircle(
@@ -410,6 +412,7 @@ class SchematicLayout {
     final pinned = <TerminalRef, PortAnnotation>{};
     final automaticImages = <Device>[];
     for (final d in devices.values) {
+      yield null;
       if (d.labels.contactImage case final settings?) {
         if (settings.anchor == null) {
           automaticImages.add(d);
@@ -463,28 +466,35 @@ class SchematicLayout {
     final placements = <_MarkerPlacement>[];
     for (final marker in markers.values) {
       yield null;
-      _TextBlock references() {
+      final name = resolver.addresses.continuation(marker.linkId) ?? '';
+      final title = _TextBlock([(name, null)], marker.nameAngle);
+      yield* title.prepare();
+      var references = preview?._references[marker.id];
+      if (references == null) {
         final links = preview?._links ?? resolver.continuations;
         final targets = links.drawingTargets(marker);
-        return _TextBlock([
+        final entries = <(String, ContinuationTarget?)>[
           if (targets.isEmpty) (translations(language).noTargetLabel, null),
-          for (final target in targets)
-            (formatter.reference(sheet, marker, current(target)), target),
-        ], marker.referenceAngle);
+        ];
+        for (final target in targets) {
+          yield null;
+          entries.add((
+            formatter.reference(sheet, marker, current(target)),
+            target,
+          ));
+        }
+        references = _TextBlock(entries, marker.referenceAngle);
+        yield* references.prepare();
+        preview?._references[marker.id] = references;
       }
-
-      final name = resolver.addresses.continuation(marker.linkId) ?? '';
+      yield null;
       placements.add(
         _MarkerPlacement(
           marker,
-          _TextBlock([(name, null)], marker.nameAngle),
+          title,
           preview == null
-              ? references()
-              : _TextBlock.preview(
-                preview._references.putIfAbsent(marker.id, references),
-                marker.referenceAngle,
-                current,
-              ),
+              ? references
+              : _TextBlock.preview(references, marker.referenceAngle, current),
           bodies[marker.id]!.single,
           paper,
           occupied,
