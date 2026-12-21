@@ -28,7 +28,7 @@ RETURN = re.compile(r'\breturn\b')
 BINDING = re.compile(
     r'\b(?:const|final|var|String\??)(?:\s+\w+(?:<[\w<>?, ]+>)?\??)?\s+(\w+)\s*=(?![=>])|[{}]')
 EXPRESSION = re.compile(
-    r'\b(?:json(?:Bool|Enum|Integer|List|Number|Object|SheetType|String|StringMap)|'
+    r'\b(?:json(?:Bool|Decode|Enum|Integer|List|Number|Object|SheetType|String|StringMap)|'
     r'newId|_terminalJson|Process\.run|File)\s*(?P<call>\()|'
     r'(?<=\w)(?P<index>\[)|(?P<argument>(?<=[(,])\s*\w+:)|'
     r'(?P<string>#)|(?P<ref>(?<![\w.])\w+\b)')
@@ -73,6 +73,10 @@ def technical(path, value, prefix, suffix, raw, visible):
         return True
     if path == CORE + 'search_text.dart':
         return value in CZECH and re.match(r"\s*:\s*'[a-z]'", suffix)
+    if path == 'lib/services/ollama_provider.dart':
+        return (not visible and not ACCENT.search(value)
+                and prefix.rstrip().endswith('_instructions(String language) =>')
+                and 'Use language code $language' in value)
     if path == 'lib/services/assistant_service.dart':
         if raw and re.search(r'(?:RegExp\(|DeviceKind\.\w+:)\s*$', prefix):
             return not ACCENT.search(re.sub(r'\[(?:ií|zž|rř|cč)\]', '', value))
@@ -287,7 +291,7 @@ class LocalizationTest(unittest.TestCase):
         for path in paths:
             relative = path.relative_to(ROOT).as_posix()
             if (relative.startswith('lib/l10n/generated/')
-                    or relative in (CORE + 'l10n/messages.g.dart', 'lib/services/ollama_provider.dart')):
+                    or relative == CORE + 'l10n/messages.g.dart'):
                 continue
             for line, value in literals(relative, path.read_text(encoding='utf-8')):
                 violations.append(f'{relative}:{line} {value!r}')

@@ -1607,5 +1607,15 @@
   "articlePriceHint": "Neznáte-li cenu, nechte obě pole prázdná.",
   "partsBreakdownHint": "Rozpis vychází ze složení zapsaných artiklů. Do nákupního seznamu žádné položky nepřidává.",
   "purchaseIncomplete": "Neúplné množství",
-  "purchasePackHint": "Zobrazeny jsou jen položky k nákupu. Počet celých balení vychází ze součtu za artikl."
+  "purchasePackHint": "Zobrazeny jsou jen položky k nákupu. Počet celých balení vychází ze součtu za artikl.",
+  "ollamaSelectionLimit": "Pro model vyberte nejvýše 200 přístrojů najednou.",
+  "ollamaInvalidResponse": "Ollama vrátila neplatnou odpověď.",
+  "ollamaMissingProposal": "V odpovědi modelu chybí návrh.",
+  "ollamaInvalidProposal": "Návrh neodpovídá požadovanému schématu.",
+  "ollamaNoChanges": "Model pro tento požadavek nenavrhl žádnou podporovanou změnu.",
+  "ollamaTimeout": "Ollama neodpověděla do 45 sekund.",
+  "ollamaHttpError": "Ollama vrátila HTTP {status}. Zkontrolujte adresu serveru a název modelu.",
+  "ollamaConnectionFailed": "K serveru Ollama se nepodařilo připojit. Zkontrolujte adresu serveru a připojení.",
+  "ollamaResponseLimit": "Odpověď modelu překročila limit 64 KiB.",
+  "ollamaInvalidText": "Model vrátil neplatný text návrhu."
 }

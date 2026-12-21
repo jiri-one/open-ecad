@@ -3271,5 +3271,22 @@
   "articlePriceHint": "Leave both fields empty if the price is unknown.",
   "partsBreakdownHint": "These quantities describe the contents of recorded articles. They do not add items to the purchase list.",
   "purchaseIncomplete": "Incomplete quantity",
-  "purchasePackHint": "Only purchases are shown. Whole packs are calculated from the total for each article."
+  "purchasePackHint": "Only purchases are shown. Whole packs are calculated from the total for each article.",
+  "ollamaSelectionLimit": "Select at most 200 devices at a time for the model.",
+  "ollamaInvalidResponse": "Ollama returned an invalid response.",
+  "ollamaMissingProposal": "The response does not contain a proposal.",
+  "ollamaInvalidProposal": "The proposal does not match the required schema.",
+  "ollamaNoChanges": "The model suggested no supported changes for this request.",
+  "ollamaTimeout": "Ollama did not respond within 45 seconds.",
+  "ollamaHttpError": "Ollama returned HTTP {status}. Check the server address and model name.",
+  "@ollamaHttpError": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "ollamaConnectionFailed": "Could not connect to Ollama. Check the server address and connection.",
+  "ollamaResponseLimit": "The model response exceeded the 64 KiB limit.",
+  "ollamaInvalidText": "The model returned invalid proposal text."
 }

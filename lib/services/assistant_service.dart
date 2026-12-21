@@ -172,7 +172,7 @@ class AssistantService {
     if (rawRead) {
       if (prompt.length > ProjectReadTools.maxRequestBytes ||
           utf8.encode(prompt).length > ProjectReadTools.maxRequestBytes) {
-        yield _localError(
+        yield _unsupported(
           project,
           Msg.requestSizeLimit.render,
           code: 'limit_exceeded',
@@ -180,7 +180,7 @@ class AssistantService {
         return;
       }
     } else if (request.isEmpty || prompt.length > maxPromptLength) {
-      yield _localError(project, () => l10n.enterACommandOf1To4);
+      yield _unsupported(project, () => l10n.enterACommandOf1To4);
       return;
     }
     if (rawRead ||
@@ -220,16 +220,20 @@ class AssistantService {
           renderMessage: _read(verb, argument, project, selectedDeviceIds),
         );
       } on LocalizedFormatException catch (error) {
-        yield _localError(project, () => error.message, code: 'invalid_schema');
+        yield _unsupported(
+          project,
+          () => error.message,
+          code: 'invalid_schema',
+        );
       } on FormatException {
-        yield _localError(
+        yield _unsupported(
           project,
           Msg.invalidJson.render,
           code: 'invalid_json',
         );
       } on EcadException catch (error) {
         final text = error.text;
-        yield _localError(project, () {
+        yield _unsupported(project, () {
           final message = text.render();
           return utf8.encode(message).length <= _pageBytes
               ? message
@@ -267,7 +271,7 @@ class AssistantService {
     ).firstMatch(request);
     if (insertion != null) {
       final kind = _kindFromText(_normalize('${insertion[1]} ${insertion[2]}'));
-      if (kind == null) return _localError(project, _help);
+      if (kind == null) return _unsupported(project, _help);
       actions.add({
         'op': 'insert_into_wire',
         'kind': kind.name,
@@ -294,7 +298,7 @@ class AssistantService {
       actions.add({'op': 'validate'});
     } else if (RegExp(r'^(?:rename|prejmenuj|oznac)\b').hasMatch(normalized)) {
       if (_hasOtherScope(normalized.split(RegExp(r'\b(?:na|to)\b')).first)) {
-        return _localError(
+        return _unsupported(
           project,
           () => l10n.localRenamingWorksOnTheSelectedDevice,
         );
@@ -304,7 +308,7 @@ class AssistantService {
         caseSensitive: false,
       ).firstMatch(request);
       if (match == null) {
-        return _localError(project, () => l10n.tryRenameSelectionToKm2);
+        return _unsupported(project, () => l10n.tryRenameSelectionToKm2);
       }
       final designation = match
           .group(1)!
@@ -314,26 +318,26 @@ class AssistantService {
     } else if (RegExp(
       r'^(?:duplicate|copy|duplikuj|zkopiruj|kopiruj)\b',
     ).hasMatch(normalized)) {
-      if (_hasOtherScope(normalized)) return _localError(project, _help);
+      if (_hasOtherScope(normalized)) return _unsupported(project, _help);
       final match = RegExp(
         r'\b(\d+)\s*(?:x|times|krat)?\b',
       ).firstMatch(normalized);
       final count = match == null ? 1 : int.tryParse(match.group(1)!);
       if (count == null) {
-        return _localError(project, () => l10n.choose1To20Copies);
+        return _unsupported(project, () => l10n.choose1To20Copies);
       }
       actions.add({'op': 'duplicate_selected', 'count': count});
     } else if (RegExp(
       r'^(?:delete|remove|smaz|odstran|vymaz)\b',
     ).hasMatch(normalized)) {
-      if (_hasOtherScope(normalized)) return _localError(project, _help);
+      if (_hasOtherScope(normalized)) return _unsupported(project, _help);
       actions.add({'op': 'delete_selected'});
     } else if (RegExp(
       r'^(?:add|insert|create|build|draw|pridej|vloz|vytvor|navrhni|nakresli)\b',
     ).hasMatch(normalized)) {
       if (normalized.contains('do vodice') ||
           RegExp(r'into (?:the )?wire').hasMatch(normalized)) {
-        return _localError(
+        return _unsupported(
           project,
           () => l10n.specifyBothEndpointsForExampleInsertFuse,
         );
@@ -356,7 +360,7 @@ class AssistantService {
         });
       } else {
         final kind = _kindFromText(normalized);
-        if (kind == null) return _localError(project, _help);
+        if (kind == null) return _unsupported(project, _help);
         final designation =
             _designationPattern.firstMatch(request)?.group(0)?.toUpperCase();
         actions.add({
@@ -366,7 +370,7 @@ class AssistantService {
         });
       }
     } else {
-      return _localError(project, _help);
+      return _unsupported(project, _help);
     }
     return fromActions(
       actions,
@@ -490,7 +494,7 @@ class AssistantService {
     if (prompt.trim().isEmpty || prompt.length > maxPromptLength) {
       return _unsupported(
         project,
-        l10n.enterACommandOf1To4,
+        () => l10n.enterACommandOf1To4,
         source: AssistantSource.ollama,
       );
     }
@@ -516,7 +520,7 @@ class AssistantService {
     } on Object catch (error) {
       return _unsupported(
         project,
-        l10n.theModelReturnedNoUsableProposal(_errorText(error)),
+        () => l10n.theModelReturnedNoUsableProposal(_errorText(error)),
         source: AssistantSource.ollama,
       );
     }
@@ -571,42 +575,23 @@ class AssistantService {
       proposal.preview(project);
       return proposal;
     } on Object catch (error) {
-      if (source == AssistantSource.localParser) {
-        return _localError(
-          project,
-          () => _errorText(error),
-          code: error is EcadException ? error.code : null,
-        );
-      }
       return _unsupported(
         project,
-        _errorText(error),
+        () => _errorText(error),
         source: source,
         code: error is EcadException ? error.code : null,
       );
     }
   }
 
-  static AssistantProposal _localError(
-    EcadProject project,
-    LocalizedText message, {
-    String? code,
-  }) => AssistantProposal(
-    code: code,
-    renderMessage: message,
-    commands: const [],
-    baseRevision: project.revision,
-    supported: false,
-  );
-
   static AssistantProposal _unsupported(
     EcadProject project,
-    String message, {
+    LocalizedText message, {
     AssistantSource source = AssistantSource.localParser,
     String? code,
   }) => AssistantProposal(
     code: code,
-    message: message,
+    renderMessage: message,
     commands: const [],
     baseRevision: project.revision,
     supported: false,
