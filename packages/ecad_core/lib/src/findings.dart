@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'cabinet_analysis.dart';
 import 'model.dart';
 import 'potentials.dart';
 import 'resolver.dart';
@@ -270,7 +271,11 @@ class _Keys {
         articleId: d.articleId,
         graphicId: d.graphicId,
         layoutId: d.layoutId,
-        relatedId: relatedId ?? d.functionId ?? d.potential?.conflict?.markerId,
+        relatedId:
+            relatedId ??
+            d.railId ??
+            d.functionId ??
+            d.potential?.conflict?.markerId,
         sheetId: duplicate || !anchored ? sheetId : null,
         position: anchored ? null : d.position,
       ),
@@ -289,7 +294,6 @@ class _Keys {
     Diagnostic d,
     MountingLayout layout,
   ) sync* {
-    const tolerance = 1e-8;
     final boxes = <({String id, RectUnits box})>[];
     for (final (index, p) in layout.placements.indexed) {
       if (resolver.mountingBounds(p) case final box?) {
@@ -305,10 +309,8 @@ class _Keys {
       for (var j = i + 1; j < boxes.length; j++) {
         if (++comparisons % 256 == 0) yield null;
         final b = boxes[j];
-        if (b.box.x >= a.box.x + a.box.width - tolerance) break;
-        if (a.box.x < b.box.x + b.box.width - tolerance &&
-            a.box.y < b.box.y + b.box.height - tolerance &&
-            b.box.y < a.box.y + a.box.height - tolerance) {
+        if (b.box.x >= a.box.x + a.box.width - mountingTolerance) break;
+        if (mountingOverlap(a.box, b.box)) {
           if (++_pairCount > ProjectFindings.maxOverlapPairs) {
             throw OverlapLimitExceeded(layout.id);
           }

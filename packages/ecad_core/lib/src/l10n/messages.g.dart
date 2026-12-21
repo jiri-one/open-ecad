@@ -1298,6 +1298,33 @@ abstract final class Msg {
   static CoreText invalidCableGland(String id) =>
       CoreText._('invalidCableGland', {'id': id});
   static const pc = CoreText._('pc');
+  static const schemaDinRail = CoreText._('schemaDinRail');
+  static const schemaMountingMargins = CoreText._('schemaMountingMargins');
+  static const schemaMountingRequirements = CoreText._(
+    'schemaMountingRequirements',
+  );
+  static const invalidCabinetArea = CoreText._('invalidCabinetArea');
+  static const invalidCabinetPart = CoreText._('invalidCabinetPart');
+  static const cabinetSizeExceeded = CoreText._('cabinetSizeExceeded');
+  static const invalidDinRail = CoreText._('invalidDinRail');
+  static CoreText railOutside(String rail) =>
+      CoreText._('railOutside', {'rail': rail});
+  static const railOverlap = CoreText._('railOverlap');
+  static const railStockInvalid = CoreText._('railStockInvalid');
+  static CoreText railStockMissing(String rail) =>
+      CoreText._('railStockMissing', {'rail': rail});
+  static const railStockUnknown = CoreText._('railStockUnknown');
+  static const railStockShort = CoreText._('railStockShort');
+  static const mountingNeedsInvalid = CoreText._('mountingNeedsInvalid');
+  static const railNotOnSurface = CoreText._('railNotOnSurface');
+  static const railPositionInvalid = CoreText._('railPositionInvalid');
+  static const railSpaceInsufficient = CoreText._('railSpaceInsufficient');
+  static const mountingGapConflict = CoreText._('mountingGapConflict');
+  static const mountDepthMissing = CoreText._('mountDepthMissing');
+  static const mountDepthExceeded = CoreText._('mountDepthExceeded');
+  static const mountEntryUnknown = CoreText._('mountEntryUnknown');
+  static const mountEntryDistance = CoreText._('mountEntryDistance');
+  static const mountHeatRises = CoreText._('mountHeatRises');
 }
 
 const _messages = {
@@ -1600,7 +1627,7 @@ const _messages = {
         "Nepodporovaný formát nebo verze projektu.",
     'tooManyElectricalTerminalsOrReferences':
         "Příliš mnoho vývodů nebo odkazů.",
-    'tooManyMountingPlacements': "Příliš mnoho montážních umístění.",
+    'tooManyMountingPlacements': "Příliš mnoho montážních umístění a lišt.",
     'tooManySymbolBindings': "Příliš mnoho vazeb značek.",
     'tooManySymbolPortsOrContinuationMarkers':
         "Příliš mnoho portů značek nebo pokračovacích odkazů.",
@@ -2210,6 +2237,42 @@ const _messages = {
     'invalidCableGland':
         "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“.",
     'pc': "ks",
+    'schemaDinRail': "DIN lišta",
+    'schemaMountingMargins': "okrajové odstupy",
+    'schemaMountingRequirements': "požadavky na osazení",
+    'invalidCabinetArea':
+        "Zadejte kladnou využitelnou hloubku a nezáporné rezervy, po kterých zbude místo na ploše.",
+    'invalidCabinetPart': "Vyberte skříň z instalovaných fyzických přístrojů.",
+    'cabinetSizeExceeded':
+        "Porovnejte rozměry plochy s rozměry desky nebo skříně.",
+    'invalidDinRail':
+        "Zadejte název, počátek a kladné rozměry lišty. Součet rezerv nesmí překročit délku.",
+    'railOutside': "Lišta „{rail}“ přesahuje využitelnou část plochy.",
+    'railOverlap': "Lišty na jedné ploše se překrývají.",
+    'railStockInvalid':
+        "Pro lištu vyberte instalovanou metráž určenou pro profil.",
+    'railStockMissing': "Lišta „{rail}“ nemá přiřazený materiál v kusovníku.",
+    'railStockUnknown': "Délka materiálu pro DIN lišty není zadaná.",
+    'railStockShort':
+        "Celková délka DIN lišt překračuje zadanou délku materiálu.",
+    'mountingNeedsInvalid':
+        "Odstupy a vnitřní ztrátový výkon musí být nezáporné.",
+    'railNotOnSurface':
+        "Osazený kus musí odkazovat na lištu na stejné ploše. Před odebráním lišty jej odpojte.",
+    'railPositionInvalid': "Střed přístroje musí ležet na ose vybrané lišty.",
+    'railSpaceInsufficient':
+        "Nedostatek místa na liště. Zkontrolujte rozměry, odstupy, hloubku a rezervy.",
+    'mountingGapConflict':
+        "Zkontrolujte odstup od sousedního přístroje nebo okraje využitelné plochy.",
+    'mountDepthMissing':
+        "Pro ověření hloubky doplňte rozměry přístroje a případné lišty.",
+    'mountDepthExceeded':
+        "Hloubka sestavy s předním odstupem přesahuje využitelnou hloubku.",
+    'mountEntryUnknown': "Potvrďte, odkud k tomuto přístroji vstupuje kabel.",
+    'mountEntryDistance':
+        "Přístroj leží blíž opačné hraně. Ověřte umístění vůči vstupu kabelu.",
+    'mountHeatRises':
+        "Citlivý přístroj je přímo nad zdrojem tepla. Ověřte proudění vzduchu a požadavky výrobce.",
   },
   'en': {
     'linkSupplyConflict':
@@ -2516,7 +2579,7 @@ const _messages = {
         "Unsupported project format or formatVersion.",
     'tooManyElectricalTerminalsOrReferences':
         "Too many electrical terminals or references.",
-    'tooManyMountingPlacements': "Too many mounting placements.",
+    'tooManyMountingPlacements': "Too many mounting placements and rails.",
     'tooManySymbolBindings': "Too many symbol bindings.",
     'tooManySymbolPortsOrContinuationMarkers':
         "Too many symbol ports or continuation markers.",
@@ -3120,6 +3183,45 @@ const _messages = {
     'invalidCableGland':
         "The gland must refer to one installed piece of material. Check item “{id}”.",
     'pc': "pc",
+    'schemaDinRail': "DIN rail",
+    'schemaMountingMargins': "edge clearances",
+    'schemaMountingRequirements': "mounting requirements",
+    'invalidCabinetArea':
+        "Enter a positive usable depth and non-negative margins that leave room on the surface.",
+    'invalidCabinetPart':
+        "Choose an installed physical component for the enclosure.",
+    'cabinetSizeExceeded':
+        "Check the surface dimensions against the plate or enclosure.",
+    'invalidDinRail':
+        "Enter a name, start point and positive rail dimensions. The combined reserves cannot exceed the length.",
+    'railOutside': "Rail “{rail}” extends beyond the usable surface.",
+    'railOverlap': "Rails on the same mounting surface overlap.",
+    'railStockInvalid':
+        "Choose installed material measured in metres for the rail profile.",
+    'railStockMissing':
+        "Rail “{rail}” has no material assigned in the bill of materials.",
+    'railStockUnknown': "No stock length is specified for the DIN rails.",
+    'railStockShort':
+        "The total length of the DIN rails exceeds the specified material length.",
+    'mountingNeedsInvalid':
+        "Clearances and internal power loss must be non-negative.",
+    'railNotOnSurface':
+        "The assigned rail must be on the same surface. Detach the component before removing its rail.",
+    'railPositionInvalid':
+        "The component centre must be on the selected rail axis.",
+    'railSpaceInsufficient':
+        "Not enough rail space. Check dimensions, clearances, depth and reserves.",
+    'mountingGapConflict':
+        "Check the clearance from the next component or the edge of the usable surface.",
+    'mountDepthMissing':
+        "Enter the depth of the component and its rail, if any, to check the available depth.",
+    'mountDepthExceeded':
+        "The assembly depth including front clearance exceeds the usable depth.",
+    'mountEntryUnknown': "Confirm where the cable enters for this component.",
+    'mountEntryDistance':
+        "The component is nearer the opposite edge. Check its position relative to the cable entry.",
+    'mountHeatRises':
+        "A sensitive component is directly above a heat source. Check airflow and manufacturer requirements.",
   },
 };
 const _symbols = {

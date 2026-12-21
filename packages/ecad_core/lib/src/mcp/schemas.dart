@@ -117,6 +117,13 @@ final _bridgeEnd = _object({
   'terminalId': _id,
   'designation': _string,
 });
+
+final _margins = _object({
+  'left': _number,
+  'top': _number,
+  'right': _number,
+  'bottom': _number,
+});
 final _point = _object({'x': _number, 'y': _number});
 final _points = {'type': 'array', 'items': _point};
 final _endpoint = {
@@ -298,6 +305,7 @@ final _diagnostic = _object(
     'markerId': _string,
     'potential': _potential,
     'layoutId': _string,
+    'railId': _string,
   },
 );
 
@@ -793,6 +801,53 @@ final tools = {
       item: _occurrence,
     ),
     Tool(
+      'list_mounting_layouts',
+      'List physical mounting surfaces once, with enclosure and plate IDs, margins and usable depth in millimetres.',
+      item: _object(
+        {
+          'layoutId': _id,
+          'name': _string,
+          'widthMm': _number,
+          'heightMm': _number,
+          'marginsMm': _margins,
+          'rails': _integer,
+          'placements': _integer,
+        },
+        {
+          'surfaceComponentId': _id,
+          'enclosureComponentId': _id,
+          'usableDepthMm': _number,
+        },
+      ),
+    ),
+    Tool(
+      'list_din_rails',
+      'List DIN rail cuts in mm. Free length excludes end reserves and occupied profile spans. longestStartMm is an offset along the rail. Stock totals refer to all cuts of the same inventory item.',
+      optional: {'layoutId': _lookupId},
+      item: _object(
+        {
+          'layoutId': _id,
+          'railId': _id,
+          'name': _string,
+          'axis': _enum(RailAxis.values),
+          'startMm': _point,
+          'lengthMm': _number,
+          'widthMm': _number,
+          'reserveStartMm': _number,
+          'reserveEndMm': _number,
+          'freeMm': _number,
+          'longestMm': _number,
+        },
+        {
+          'depthMm': _number,
+          'materialComponentId': _id,
+          'requiredStockMm': _number,
+          'stockMm': _integer,
+          'longestStartMm': _number,
+        },
+      ),
+    ),
+    Tool(
       'list_mounting',
       'List mounting layouts and views for a component. A placement may have no visible sheet. Centers are in millimetres and rotations in degrees.',
       required: {'componentId': _lookupId},
@@ -800,6 +855,14 @@ final tools = {
         {'componentId': _id, 'layoutId': _id},
         {
           'placementId': _id,
+          'railId': _id,
+          'requirements': _object({}, {
+            'clearanceMm': _margins,
+            'frontMm': _number,
+            'lossWatts': _number,
+            'heatSensitive': _bool,
+            'entry': _enum(CableEntry.values),
+          }),
           'centerMm': _point,
           'rotation': _number,
           'sheetId': _id,

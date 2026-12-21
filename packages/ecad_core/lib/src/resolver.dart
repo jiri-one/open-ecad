@@ -78,7 +78,7 @@ Iterable<String> lockedComponentIds(EcadProject project) sync* {
   }
   for (final layout in project.mountingLayouts) {
     if (!layouts.contains(layout.id)) continue;
-    if (layout.surfaceComponentId case final id?) yield id;
+    yield* layout.supportIds;
     for (final placement in layout.placements) {
       yield placement.componentId;
     }
@@ -474,7 +474,7 @@ class ProjectResolver {
       ) ||
       layouts.values.any(
         (layout) =>
-            layout.surfaceComponentId == componentId ||
+            layout.supportIds.contains(componentId) ||
             layout.placements.any((p) => p.componentId == componentId),
       ) ||
       components.values.any(

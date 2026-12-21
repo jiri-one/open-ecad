@@ -674,7 +674,7 @@
   "specifyFrameOrShowframeNotBoth": "Specify frame or showFrame, not both.",
   "unsupportedProjectFormatOrFormatversion": "Unsupported project format or formatVersion.",
   "tooManyElectricalTerminalsOrReferences": "Too many electrical terminals or references.",
-  "tooManyMountingPlacements": "Too many mounting placements.",
+  "tooManyMountingPlacements": "Too many mounting placements and rails.",
   "tooManySymbolBindings": "Too many symbol bindings.",
   "tooManySymbolPortsOrContinuationMarkers": "Too many symbol ports or continuation markers.",
   "projectExceedsTheDeviceWireOrDrawing": "Project exceeds the device, wire, or drawing element limit.",
@@ -1778,5 +1778,42 @@
       }
     }
   },
-  "pc": "pc"
+  "pc": "pc",
+  "schemaDinRail": "DIN rail",
+  "schemaMountingMargins": "edge clearances",
+  "schemaMountingRequirements": "mounting requirements",
+  "invalidCabinetArea": "Enter a positive usable depth and non-negative margins that leave room on the surface.",
+  "invalidCabinetPart": "Choose an installed physical component for the enclosure.",
+  "cabinetSizeExceeded": "Check the surface dimensions against the plate or enclosure.",
+  "invalidDinRail": "Enter a name, start point and positive rail dimensions. The combined reserves cannot exceed the length.",
+  "railOutside": "Rail “{rail}” extends beyond the usable surface.",
+  "@railOutside": {
+    "placeholders": {
+      "rail": {
+        "type": "String"
+      }
+    }
+  },
+  "railOverlap": "Rails on the same mounting surface overlap.",
+  "railStockInvalid": "Choose installed material measured in metres for the rail profile.",
+  "railStockMissing": "Rail “{rail}” has no material assigned in the bill of materials.",
+  "@railStockMissing": {
+    "placeholders": {
+      "rail": {
+        "type": "String"
+      }
+    }
+  },
+  "railStockUnknown": "No stock length is specified for the DIN rails.",
+  "railStockShort": "The total length of the DIN rails exceeds the specified material length.",
+  "mountingNeedsInvalid": "Clearances and internal power loss must be non-negative.",
+  "railNotOnSurface": "The assigned rail must be on the same surface. Detach the component before removing its rail.",
+  "railPositionInvalid": "The component centre must be on the selected rail axis.",
+  "railSpaceInsufficient": "Not enough rail space. Check dimensions, clearances, depth and reserves.",
+  "mountingGapConflict": "Check the clearance from the next component or the edge of the usable surface.",
+  "mountDepthMissing": "Enter the depth of the component and its rail, if any, to check the available depth.",
+  "mountDepthExceeded": "The assembly depth including front clearance exceeds the usable depth.",
+  "mountEntryUnknown": "Confirm where the cable enters for this component.",
+  "mountEntryDistance": "The component is nearer the opposite edge. Check its position relative to the cable entry.",
+  "mountHeatRises": "A sensitive component is directly above a heat source. Check airflow and manufacturer requirements."
 }

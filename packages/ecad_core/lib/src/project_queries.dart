@@ -3,6 +3,7 @@
 import 'article_catalog.dart';
 import 'article_relations.dart';
 import 'bom.dart';
+import 'cabinet_analysis.dart';
 import 'findings.dart';
 import 'model.dart';
 import 'physical_connections.dart';
@@ -116,10 +117,22 @@ typedef MountingOccurrence =
       String componentId,
       String layoutId,
       String? placementId,
+      String? railId,
+      MountingRequirements? requirements,
       Vec2? centerMm,
       double? rotation,
       String? sheetId,
     });
+
+final class RailUse {
+  RailUse._(this._analysis, this.rail, this.requiredStockMm, this.stockMm);
+  final CabinetAnalysis _analysis;
+  String get layoutId => _analysis.layout.id;
+  final DinRail rail;
+  final double? requiredStockMm;
+  final int? stockMm;
+  late final space = _analysis.space(rail);
+}
 
 typedef TerminalConnection =
     ({
@@ -462,6 +475,35 @@ class ProjectQueries {
     );
   }
 
+  QueryPage<MountingLayout> mountingLayouts({
+    QueryWindow window = const QueryWindow(),
+  }) => QueryPage.fromRows(_project, window, _project.mountingLayouts);
+
+  late final _cuts = CabinetAnalysis.cutLengths(_project);
+
+  QueryPage<RailUse> dinRails({
+    String? layoutId,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    Iterable<RailUse> rows() sync* {
+      for (final layout in _project.mountingLayouts) {
+        if (layoutId != null && layout.id != layoutId) continue;
+        final analysis = CabinetAnalysis(_resolver, layout);
+        for (final rail in layout.rails) {
+          final id = rail.materialComponentId;
+          yield RailUse._(
+            analysis,
+            rail,
+            _cuts[id],
+            _resolver.components[id]?.quantity.baseUnits,
+          );
+        }
+      }
+    }
+
+    return QueryPage.fromRows(_project, window, rows());
+  }
+
   QueryPage<MountingOccurrence> mounting(
     String componentId, {
     QueryWindow window = const QueryWindow(),
@@ -476,8 +518,7 @@ class ProjectQueries {
     final layouts =
         _project.mountingLayouts
             .where(
-              (l) =>
-                  l.surfaceComponentId == componentId || l.id == row.layoutId,
+              (l) => l.supportIds.contains(componentId) || l.id == row.layoutId,
             )
             .toList()
           ..sort((a, b) => a.id.compareTo(b.id));
@@ -494,6 +535,8 @@ class ProjectQueries {
             componentId: componentId,
             layoutId: layout.id,
             placementId: placement?.id,
+            railId: placement?.railId,
+            requirements: placement?.requirements,
             centerMm: placement?.centerMm,
             rotation: placement?.rotation,
             sheetId: id,

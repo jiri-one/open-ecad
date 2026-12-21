@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'cabinet_fixture.dart';
 import 'cable_fixture.dart';
 import 'cli_support.dart';
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
@@ -40,6 +41,8 @@ const _reads = <String, Json>{
   'list_functions': _component,
   'list_occurrences': _component,
   'list_cross_references': {'deviceId': 'dev_coil'},
+  'list_mounting_layouts': {},
+  'list_din_rails': {},
   'list_mounting': _component,
   'list_terminals': _component,
   'list_wiring_ports': _component,
@@ -184,6 +187,36 @@ void main() {
     });
     return _Client(process);
   }
+
+  test(
+    'cabinet reads share cut lengths and keep the snapshot intact',
+    () async {
+      final snapshot = cabinetProject().copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start();
+      final surface = (await client.pages('list_mounting_layouts')).single;
+      expect(surface['enclosureComponentId'], 'box');
+      expect(surface['surfaceComponentId'], 'plate');
+      final rails = await client.pages('list_din_rails', {
+        'layoutId': surface['layoutId'],
+      });
+      expect(rails, hasLength(2));
+      expect(rails.first['freeMm'], 180);
+      expect(rails.first['longestMm'], 148);
+      expect(rails.first['longestStartMm'], 74);
+      expect(rails.first['requiredStockMm'], 480);
+      expect(rails.first['stockMm'], 480);
+      final views = await client.pages('list_mounting', {'componentId': 'one'});
+      expect(views, hasLength(2));
+      expect(views.first['railId'], rails.first['railId']);
+      expect(views.first['requirements'], benchItem.requirements.toJson());
+      await client.call('list_din_rails', {
+        'layoutId': 'other',
+      }, 'missing_layout');
+      await client.close();
+      expect(await file.readAsString(), jsonEncode(snapshot));
+    },
+  );
 
   test(
     'cable reads distinguish a namesake and return both end references',
@@ -452,6 +485,7 @@ void main() {
                 'list_terminal_levels',
                 'list_terminal_bridges',
                 'list_connector_pins',
+                'list_din_rails',
               }.contains(name)
               ? isEmpty
               : isNotEmpty,

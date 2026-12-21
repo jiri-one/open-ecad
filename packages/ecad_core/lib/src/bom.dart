@@ -245,20 +245,26 @@ BomProjection _buildBom(EcadProject project) {
   }
   final surfaceViews = <String, List<String>>{};
   for (final layout in project.mountingLayouts) {
-    if (layout.surfaceComponentId case final id?)
+    void include(String id, RectUnits bounds) {
       surfaceViews.putIfAbsent(id, () => []).addAll([
         for (final sheet in views[layout.id] ?? <Sheet>[])
-          if (visibleInMountingView(
-            RectUnits(
-              x: 0,
-              y: 0,
-              width: layout.widthMm,
-              height: layout.heightMm,
-            ),
-            sheet,
-          ))
-            sheet.id,
+          if (visibleInMountingView(bounds, sheet)) sheet.id,
       ]);
+    }
+
+    for (final id
+        in {
+          layout.surfaceComponentId,
+          layout.enclosureComponentId,
+        }.whereType<String>()) {
+      include(
+        id,
+        RectUnits(x: 0, y: 0, width: layout.widthMm, height: layout.heightMm),
+      );
+    }
+    for (final r in layout.rails) {
+      if (r.materialComponentId case final id?) include(id, r.bounds);
+    }
   }
   final grouped = <String, _ArticleRow>{};
   final rows = <ComponentRow>[];

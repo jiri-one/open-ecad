@@ -628,13 +628,22 @@ class SchematicSelection {
     MountingLayout? layout;
     if (view != null) {
       final original = data.mountingLayoutById(view.layoutId)!;
+      final railIds = {
+        for (final rail in original.rails) rail.id: newId('rail'),
+      };
       layout = original.copyWith(
         id: newId('layout'),
         surfaceComponentId: componentIds[original.surfaceComponentId],
+        enclosureComponentId: componentIds[original.enclosureComponentId],
+        rails: [
+          for (final rail in original.rails)
+            rail.remap(railIds[rail.id]!, componentIds),
+        ],
         placements: [
           for (final placement in original.placements)
             placement.copyWith(
               id: newId('placement'),
+              railId: railIds[placement.railId],
               componentId: componentIds[placement.componentId]!,
             ),
         ],

@@ -46,7 +46,7 @@ abstract final class SheetTemplates {
       includeSuppliers: true,
       requiredComponents: {
         if (layout != null) ...[
-          if (layout.surfaceComponentId case final id?) id,
+          ...layout.supportIds,
           for (final item in layout.placements) item.componentId,
         ],
       },
