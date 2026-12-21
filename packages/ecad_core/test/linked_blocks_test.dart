@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3, see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
-import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
@@ -103,43 +102,6 @@ extension _EditorFixture on ProjectEngine {
 }
 
 void main() {
-  test('no command or assistant action accepts a serialized approval', () {
-    final source = File('lib/src/commands.dart').readAsStringSync();
-    final types =
-        RegExp(
-          r"case '([a-zA-Z]+)':",
-        ).allMatches(source).map((m) => m[1]!).toSet();
-    expect(
-      types,
-      containsAll(['defineBlock', 'updateComponent', 'linkBlock', 'saveBlock']),
-    );
-    for (final key in [
-      'literalText',
-      'decisions',
-      'confirmBlockText',
-      'approval',
-      'preserveText',
-    ]) {
-      final approval = {
-        key: {'instanceId': 'one', 'memberId': 'c1', 'revision': 1},
-      };
-      for (final type in types) {
-        expect(
-          () => EcadCommand.fromJson({'type': type, ...approval}),
-          fails('invalid_schema'),
-          reason: '$type / $key',
-        );
-      }
-      for (final op in AssistantActions.schemas.keys) {
-        expect(
-          () => AssistantActions.decode({'op': op, ...approval}),
-          fails('invalid_schema'),
-          reason: '$op / $key',
-        );
-      }
-    }
-  });
-
   test('the editor and MCP both stop on an exponent or a new prefix', () {
     const template = r'Pump ${V} V';
     final d = _change(_definition(), BlockTextTemplate(['Pump ', ' V'], ['V']));

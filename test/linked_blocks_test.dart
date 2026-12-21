@@ -14,6 +14,7 @@ import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/block_review.dart';
+import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:open_ecad/services/schematic_placement.dart';
 import 'package:open_ecad/widgets/inventory.dart' show InventoryPanel;
@@ -1052,6 +1053,13 @@ void main() {
   test(
     'capturing a linked selection preserves the rendered text for every field',
     () {
+      final exporter = ProjectExportService();
+      String printSheet(EcadProject project) => exporter
+          .svg(project)
+          .replaceAll(
+            'data-device="${project.pages.single.devices.single.id}"',
+            'data-device="member"',
+          );
       const texts = [null, r'Local ${V}', '22e-9', '', 'Žárovka Ω'];
       for (final description in texts) {
         for (final label in texts) {
@@ -1092,9 +1100,10 @@ void main() {
             InsertBlock(
               's',
               d.revisionId,
-              const SymbolTransform(origin: Vec2(200, 200)),
+              SymbolTransform(origin: d.source.anchor),
             ),
           ]);
+          expect(printSheet(target.project), printSheet(source));
           final b = target.project.pages.single.blocks.single;
           Map<String, String> printed() {
             final fields = BlockDefinition.textFields(target.project);

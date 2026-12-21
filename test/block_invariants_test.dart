@@ -258,6 +258,69 @@ void main() {
     },
   );
 
+  test(
+    'unbound local text stays literal through capture and needs approval to publish',
+    () {
+      final library = blockLibrary();
+      final d = library.blockDefinitions.single.revise(templates: const {});
+      final placed = ProjectEngine(library.copyWith(blockDefinitions: [d]))
+        ..execute([
+          InsertBlock(
+            's',
+            d.revisionId,
+            const SymbolTransform(origin: Vec2(200, 200)),
+          ),
+        ]);
+      final source = placed.project;
+      final id = source.pages.single.blocks.single.id;
+      final component = source.components.single;
+      const text = r'Local ${V}';
+      final edit = UpdateComponent(component.copyWith(description: text));
+      _denied(source, [edit]);
+      _step(placed, [edit]);
+      final project = placed.project;
+      final page = project.pages.single;
+      final capture = BlockDefinition.capture(
+        project,
+        page,
+        {page.devices.single.id},
+        name: 'Local',
+        variant: 'Copy',
+      );
+      expect(capture.templates, isEmpty);
+      expect(capture.initialOverrides, {component.id: text});
+      expect(capture.render({}, 'en').data.components.single.description, text);
+      expect(
+        capture
+            .render({}, 'en', initial: false)
+            .data
+            .components
+            .single
+            .description,
+        component.description,
+      );
+      _denied(project, [SaveBlock('s', id)]);
+      _denied(project, expandBlock(project, SaveBlock('s', id)));
+      _denied(project, [DefineBlock(BlockDefinition.decode(capture.encode()))]);
+      final replay = ProjectEngine(source);
+      expect(
+        () => replay.execute(
+          [edit],
+          confirmBlockText: (effect) {
+            replay.execute([const RenameProject('Changed')]);
+            return effect.confirm();
+          },
+        ),
+        throwsA(same(staleBlock)),
+      );
+      expect(replay.project.name, 'Changed');
+      expect(
+        replay.project.components.single.description,
+        component.description,
+      );
+    },
+  );
+
   final badNumber = throwsA(
     isA<EcadException>().having((e) => e.code, 'code', 'block_decimal'),
   );

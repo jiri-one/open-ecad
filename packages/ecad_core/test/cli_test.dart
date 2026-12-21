@@ -36,16 +36,16 @@ void main() {
     final guide = File('README.md').readAsStringSync();
     final examples = [
       for (final match in RegExp(r'```json\s+([\s\S]*?)```').allMatches(guide))
-        jsonDecode(match[1]!),
+        jsonDecode(match[1]!) as Map<String, Object?>,
       for (final match in RegExp(r'`(\{"[^`]+\})`').allMatches(guide))
-        jsonDecode(match[1]!),
+        jsonDecode(match[1]!) as Map<String, Object?>,
     ];
     expect(examples, hasLength(greaterThanOrEqualTo(4)));
     final template = examples.singleWhere((e) => e.containsKey('literals'));
     expect(BlockTextTemplate.fromJson(template).original, r'Pump ${V} V');
     for (final example in examples) {
-      if (example.containsKey('commands')) {
-        for (final operation in example['commands']) {
+      if (example['commands'] case final List<Object?> commands) {
+        for (final operation in commands) {
           EcadCommand.fromJson(operation);
         }
       } else if (example.containsKey('type')) {
@@ -54,7 +54,7 @@ void main() {
     }
   });
 
-  test('apply can report a local block edit but cannot approve it', () async {
+  (EcadProject, BlockDefinition) fixture() {
     final seed = createBuiltinComponent(
       componentId: 'coil',
       deviceId: 'pin',
@@ -81,6 +81,68 @@ void main() {
         'coil': BlockTextTemplate(['Pump ', ' V'], ['V']),
       },
     );
+    return (source, d);
+  }
+
+  test(
+    'historical imports are idempotent and reject a different payload under the same ID',
+    () async {
+      final (source, d) = fixture();
+      final commands = File('${directory.path}/commands.json');
+      final output = File('${directory.path}/output.json');
+      final history = d.revise();
+      final historical = DefineBlock(
+        d,
+        historical: true,
+        basedOn: history.revisionId,
+      );
+      await commands.writeAsString(jsonEncode([historical]));
+      var active = source.copyWith(blockDefinitions: [history]);
+      for (var attempt = 0; attempt < 2; attempt++) {
+        await projectFile.writeAsString(jsonEncode(active));
+        final result = await run([
+          'apply',
+          projectFile.path,
+          commands.path,
+          output.path,
+          '--expected-revision',
+          '${active.revision}',
+        ]);
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+        active = EcadProject.fromJson(jsonDecode(await output.readAsString()));
+        await output.delete();
+        expect(active.revision, 1);
+        expect(active.blockDefinitions.map((v) => v.revisionId), [
+          d.revisionId,
+          history.revisionId,
+        ]);
+      }
+      await projectFile.writeAsString(jsonEncode(active));
+      await commands.writeAsString(
+        jsonEncode([
+          DefineBlock(
+            d.revise(name: 'Changed', revisionId: d.revisionId),
+            historical: true,
+            basedOn: history.revisionId,
+          ),
+        ]),
+      );
+      final conflict = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${active.revision}',
+      ]);
+      expect(conflict.exitCode, 2);
+      expect(conflict.stderr, contains('block_name_conflict'));
+      expect(output.existsSync(), isFalse);
+    },
+  );
+
+  test('apply can report a local block edit but cannot approve it', () async {
+    final (source, d) = fixture();
     final engine = ProjectEngine(source.copyWith(blockDefinitions: [d]));
     engine.execute([
       InsertBlock(
@@ -97,7 +159,6 @@ void main() {
       ),
     ], confirmBlockText: (effect) => effect.confirm());
     final original = jsonEncode(engine.project);
-    await projectFile.writeAsString(original);
     final commands = File('${directory.path}/commands.json');
     final output = File('${directory.path}/output.json');
     final save = SaveBlock('s', b.id);
@@ -111,12 +172,6 @@ void main() {
     );
     final unbound = d.revise(templates: {});
     final literal = source.copyWith(blockDefinitions: [unbound]);
-    final history = d.revise();
-    final historical = DefineBlock(
-      d,
-      historical: true,
-      basedOn: history.revisionId,
-    );
     for (final (project, command) in <(EcadProject, EcadCommand)>[
       (edited, UpdateComponent(local.copyWith(description: r'Local ${V}'))),
       (edited, DefineBlock(published, basedOn: d.revisionId)),
@@ -137,27 +192,6 @@ void main() {
       expect(result.stderr, contains('block_editor_required'));
       expect(output.existsSync(), isFalse);
       expect(await projectFile.readAsString(), jsonEncode(project));
-    }
-    await commands.writeAsString(jsonEncode([historical]));
-    var active = source.copyWith(blockDefinitions: [history]);
-    for (var attempt = 0; attempt < 2; attempt++) {
-      await projectFile.writeAsString(jsonEncode(active));
-      final result = await run([
-        'apply',
-        projectFile.path,
-        commands.path,
-        output.path,
-        '--expected-revision',
-        '${active.revision}',
-      ]);
-      expect(result.exitCode, 0, reason: result.stderr.toString());
-      active = EcadProject.fromJson(jsonDecode(await output.readAsString()));
-      await output.delete();
-      expect(active.revision, 1);
-      expect(active.blockDefinitions.map((v) => v.revisionId), [
-        d.revisionId,
-        history.revisionId,
-      ]);
     }
     await projectFile.writeAsString(original);
     for (final input in [

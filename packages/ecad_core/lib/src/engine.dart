@@ -289,6 +289,7 @@ class ProjectEngine {
   }) sync* {
     if (readOnly) requireValidProject(_project);
     requireRevision(_project, expectedRevision);
+    final source = _project;
     final requested = commands.singleOrNull;
     if (commands.any((c) => c is BlockOperation)) {
       if (commands.length != 1) throw invalidBlock;
@@ -312,6 +313,7 @@ class ProjectEngine {
       if (!identical(prepared.source, _project)) throw staleBlock;
       final candidate = prepared.result;
       validateCandidate?.call(candidate);
+      if (!identical(source, _project)) throw staleBlock;
       if (candidate.revision == _project.revision) return;
       _commit(
         candidate,
@@ -480,7 +482,7 @@ class ProjectEngine {
       delta: delta,
       cooperative: cooperative,
     );
-    final source = _project;
+    if (!identical(source, _project)) throw staleBlock;
     yield* _checkBlockEffects(
       source,
       candidate,
