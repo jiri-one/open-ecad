@@ -6,20 +6,36 @@ import 'package:ecad_core/ecad_core.dart';
 import '../l10n/language.dart';
 
 final class BlockReview {
-  BlockReview(EcadProject before, EcadProject after)
+  BlockReview._(EcadProject before, EcadProject after)
     : changed = !identical(before, after),
-      materials = bomChanges(before, after).toList(),
-      members = _members(before, after).toList(),
-      drawing = _drawing(before, after).toList();
+      materials = bomChanges(before, after).toList();
+
+  factory BlockReview(EcadProject before, EcadProject after) {
+    final result = BlockReview._(before, after);
+    for (final _ in result._compare(before, after)) {}
+    return result;
+  }
+
+  static Future<BlockReview> prepare(
+    EcadProject before,
+    EcadProject after,
+  ) async {
+    final watch = Stopwatch()..start();
+    final result = BlockReview._(before, after);
+    for (final _ in result._compare(before, after)) {
+      if (watch.elapsedMicroseconds >= 10000) {
+        await Future<void>.delayed(Duration.zero);
+        watch.reset();
+      }
+    }
+    return result;
+  }
 
   final bool changed;
   final List<BomChange> materials;
-  final List<String> members, drawing;
+  final members = <String>[], drawing = <String>[];
 
-  static Iterable<String> _members(
-    EcadProject before,
-    EcadProject after,
-  ) sync* {
+  Iterable<void> _compare(EcadProject before, EcadProject after) sync* {
     final a = ProjectResolver(before), b = ProjectResolver(after);
     String member(Component? c, ProjectResolver resolver) =>
         c == null
@@ -35,16 +51,13 @@ final class BlockReview {
             ].join(' · ');
     for (final id in {...a.components.keys, ...b.components.keys}) {
       final old = a.components[id], next = b.components[id];
-      if (!_same(old, next)) yield '${member(old, a)} → ${member(next, b)}';
+      if (!_same(old, next)) {
+        members.add('${member(old, a)} → ${member(next, b)}');
+      }
+      yield null;
     }
-  }
-
-  static Iterable<String> _drawing(
-    EcadProject before,
-    EcadProject after,
-  ) sync* {
-    final a = ProjectResolver(before), b = ProjectResolver(after);
     for (final page in after.pages) {
+      yield null;
       final previous = a.sheets[page.id];
       if (previous == null || identical(previous, page)) continue;
       final old = _Drawing(previous, a), next = _Drawing(page, b);
@@ -109,11 +122,13 @@ final class BlockReview {
         if (changes.isEmpty && left == right) {
           changes.add(l10n.blockDrawingChanged);
         }
-        yield [
-          page.number,
-          left == right ? left : '$left → $right',
-          ...changes,
-        ].join(' · ');
+        drawing.add(
+          [
+            page.number,
+            left == right ? left : '$left → $right',
+            ...changes,
+          ].join(' · '),
+        );
       }
     }
   }

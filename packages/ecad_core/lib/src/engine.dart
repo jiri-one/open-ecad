@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:async';
 import 'dart:isolate';
 
+import 'bom.dart';
 import 'commands.dart';
 import 'contact_image.dart';
 import 'continuation_text.dart';
@@ -79,10 +81,12 @@ final _blockPreviews = Expando<({EcadProject source, EcadProject result})>();
 Future<({List<EcadCommand> commands, T changes})> prepareBlockUpdate<T>(
   EcadProject source,
   UpdateBlock operation,
-  T Function(EcadProject, EcadProject) describe,
-) async {
+  FutureOr<T> Function(EcadProject, EcadProject) describe, {
+  bool Function()? cancelled,
+}) async {
   final language = Languages.current;
-  ({List<EcadCommand> commands, EcadProject result, T changes}) prepare() {
+  Future<({List<EcadCommand> commands, EcadProject result, T changes})>
+  prepare() async {
     Languages.current = language;
     final commands = List<EcadCommand>.unmodifiable(
       expandBlock(source, operation),
@@ -92,17 +96,66 @@ Future<({List<EcadCommand> commands, T changes})> prepareBlockUpdate<T>(
     return (
       commands: commands,
       result: engine.project,
-      changes: describe(source, engine.project),
+      changes: await describe(source, engine.project),
     );
   }
 
   final review =
       const bool.fromEnvironment('dart.library.io')
           ? await Isolate.run(prepare)
-          : prepare();
+          : await _webBlockUpdate(source, operation, describe, cancelled);
   // Only this immutable command list and this exact source can reuse the validation.
   _blockPreviews[review.commands] = (source: source, result: review.result);
   return (commands: review.commands, changes: review.changes);
+}
+
+Future<({List<EcadCommand> commands, EcadProject result, T changes})>
+_webBlockUpdate<T>(
+  EcadProject source,
+  UpdateBlock operation,
+  FutureOr<T> Function(EcadProject, EcadProject) describe,
+  bool Function()? cancelled,
+) async {
+  final watch = Stopwatch();
+  Future<void> pause() async {
+    await Future<void>.delayed(Duration.zero);
+    if (cancelled?.call() == true) throw staleBlock;
+    watch
+      ..reset()
+      ..start();
+  }
+
+  Future<void> run(Iterable<void> steps) async {
+    for (final _ in steps) {
+      if (watch.elapsedMicroseconds >= 10000) await pause();
+    }
+  }
+
+  await pause();
+  await run(validateProjectStructure(source));
+  final batch = <EcadCommand>[];
+  for (final part in blockUpdateBatches(source, operation)) {
+    batch.addAll(part);
+    if (watch.elapsedMicroseconds >= 10000) await pause();
+  }
+  final commands = List<EcadCommand>.unmodifiable(batch);
+  final engine = ProjectEngine(source, prepareIndex: false, historyLimit: 1);
+  await run(
+    engine._executeSteps(
+      commands,
+      expectedRevision: source.revision,
+      cooperative: true,
+    ),
+  );
+  await pause();
+  await run(prepareBom(source));
+  await run(prepareBom(engine.project));
+  await pause();
+  return (
+    commands: commands,
+    result: engine.project,
+    changes: await describe(source, engine.project),
+  );
 }
 
 final class BlockUpdateDraft {
@@ -196,6 +249,23 @@ class ProjectEngine {
     int? expectedRevision,
     void Function(EcadProject)? validateCandidate,
   }) {
+    for (final _ in _executeSteps(
+      commands,
+      label: label,
+      renderLabel: renderLabel,
+      expectedRevision: expectedRevision,
+      validateCandidate: validateCandidate,
+    )) {}
+  }
+
+  Iterable<void> _executeSteps(
+    List<EcadCommand> commands, {
+    String label = '',
+    String Function()? renderLabel,
+    int? expectedRevision,
+    void Function(EcadProject)? validateCandidate,
+    bool cooperative = false,
+  }) sync* {
     if (readOnly) requireValidProject(_project);
     requireRevision(_project, expectedRevision);
     if (commands.any((c) => c is BlockOperation)) {
@@ -240,6 +310,7 @@ class ProjectEngine {
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command, _index);
+      if (cooperative) yield null;
     }
     final candidate =
         draft.renumbered ??
@@ -333,7 +404,11 @@ class ProjectEngine {
       }
     }
     final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
-    requireValidEdit(candidate, delta);
+    if (cooperative && delta == null) {
+      yield* validateProjectStructure(candidate);
+    } else {
+      requireValidEdit(candidate, delta);
+    }
     if (!local &&
         (!_project.electricalLinks.isEmpty ||
             !candidate.electricalLinks.isEmpty)) {
@@ -364,10 +439,14 @@ class ProjectEngine {
         throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
       }
     }
-    requireProjectFileSize(candidate);
+    if (cooperative) {
+      yield* prepareProjectFileSize(candidate);
+    } else {
+      requireProjectFileSize(candidate);
+    }
     SchematicConnections.validateCopies(candidate, commands);
     validateCandidate?.call(candidate);
-    checkSchematicChanges(
+    yield* checkSchematicChanges(
       _project,
       candidate,
       commands,

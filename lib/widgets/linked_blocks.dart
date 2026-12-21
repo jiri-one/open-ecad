@@ -95,6 +95,7 @@ class _BlocksState extends State<_Blocks> {
   LinkedPlacement? placement;
   BlockReview? preview;
   bool checking = false;
+  int _previewGeneration = 0;
   List<String> details = [];
   String title(BlockDefinition d) => '${d.name} · ${d.variant}';
   String tag(EcadProject data, String id) =>
@@ -130,7 +131,9 @@ class _BlocksState extends State<_Blocks> {
   }
 
   void reset() {
+    ++_previewGeneration;
     setState(() {
+      checking = false;
       error = null;
       if (label != null) {
         pending = null;
@@ -153,12 +156,14 @@ class _BlocksState extends State<_Blocks> {
     LocalizedText action, {
     List<String> info = const [],
   }) {
+    final generation = ++_previewGeneration;
+    checking = false;
     final op = commands.single;
     if (op is UpdateBlock &&
         (op.instances.length > 1 ||
             project.pages.length > 20 ||
             project.components.length > 200)) {
-      checkBatch(op, action, info);
+      checkBatch(op, action, info, generation);
       return;
     }
     final List<EcadCommand> batch;
@@ -184,11 +189,18 @@ class _BlocksState extends State<_Blocks> {
     UpdateBlock op,
     LocalizedText action,
     List<String> info,
+    int generation,
   ) async {
+    bool active() => mounted && generation == _previewGeneration;
     setState(() => checking = true);
     try {
-      final result = await prepareBlockUpdate(project, op, BlockReview.new);
-      if (!mounted) return;
+      final result = await prepareBlockUpdate(
+        project,
+        op,
+        BlockReview.prepare,
+        cancelled: () => !active() || !current,
+      );
+      if (!active()) return;
       attempt(
         () => setState(() {
           preview = result.changes;
@@ -198,9 +210,9 @@ class _BlocksState extends State<_Blocks> {
         }),
       );
     } catch (e) {
-      if (mounted) showError(e);
+      if (active()) attempt(() => showError(e));
     } finally {
-      if (mounted) setState(() => checking = false);
+      if (active()) setState(() => checking = false);
     }
   }
 
@@ -853,7 +865,10 @@ class _BlocksState extends State<_Blocks> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () {
+              ++_previewGeneration;
+              Navigator.pop(context);
+            },
             child: Text(l10n.cancel),
           ),
         ],

@@ -14,7 +14,7 @@ import 'sheet_routing.dart';
 import 'symbol_replacement.dart';
 import 'wire_insertion.dart';
 
-void checkSchematicChanges(
+Iterable<void> checkSchematicChanges(
   EcadProject before,
   EcadProject after,
   List<EcadCommand> commands,
@@ -24,7 +24,7 @@ void checkSchematicChanges(
   Map<String, Wire> connections,
   JunctionResult? junction, {
   SchematicDelta? delta,
-}) {
+}) sync* {
   if (junction != null) {
     if (cuts.isNotEmpty) throw _split;
     junction.check(after.sheetById(junction.sheet.id));
@@ -77,9 +77,10 @@ void checkSchematicChanges(
       connections,
       requested,
     );
+    yield null;
   }
   if (changed && !commands.every(_preservesWiring))
-    _checkNets(
+    yield* _checkNets(
       before,
       after,
       commands,
@@ -234,7 +235,7 @@ bool _changedAnchors(Wire a, Wire b) {
 
 bool _sameEnds(Wire a, Wire b) => a.joins(b.from, b.to);
 
-void _checkNets(
+Iterable<void> _checkNets(
   EcadProject before,
   EcadProject after,
   List<EcadCommand> commands,
@@ -244,8 +245,10 @@ void _checkNets(
   Map<String, Wire> connections,
   Wire? freeLead,
   SchematicDelta? delta,
-) {
+) sync* {
   final local = delta?.networks(commands);
+  if (local == null)
+    yield* ConnectivityIndex.prepare(before, includeDrafts: true);
   final original = local?.$1 ?? ConnectivityIndex.forEditing(before);
   // A symbol can give the same physical terminal a different port name.
   WireEndpoint rename(WireEndpoint ref) => remapPort(ref, renamedPorts);
@@ -264,13 +267,18 @@ void _checkNets(
             ],
           );
   if (old.portNodes.isEmpty && splits.isEmpty) return;
+  yield null;
+  if (local == null)
+    yield* ConnectivityIndex.prepare(after, includeDrafts: true);
   final current = local?.$2 ?? ConnectivityIndex.forEditing(after);
+  yield null;
   final originalPorts = old.portNodes.keys;
-  if (splits.isEmpty &&
-      originalPorts.every(current.portNodes.containsKey) &&
-      old.disconnectedBy(current, originalPorts).isEmpty &&
-      current.disconnectedBy(old, originalPorts).isEmpty) {
-    return;
+  if (splits.isEmpty && originalPorts.every(current.portNodes.containsKey)) {
+    yield null;
+    if (old.disconnectedBy(current, originalPorts).isEmpty) {
+      yield null;
+      if (current.disconnectedBy(old, originalPorts).isEmpty) return;
+    }
   }
   final deleted = <String>{};
   final disconnected = <String>{};

@@ -215,15 +215,29 @@ Iterable<BomChange> bomChanges(EcadProject before, EcadProject after) sync* {
   String amount(BomArticleRow? row) =>
       row == null ? '0' : row.requiredTotal.display(row.unit);
   for (final key in {...old.keys, ...next.keys}) {
-    final a = amount(old[key]), b = amount(next[key]);
+    final previous = old[key], current = next[key];
+    if (previous != null &&
+        current != null &&
+        previous.unit == current.unit &&
+        previous.requiredTotal.knownBaseUnits ==
+            current.requiredTotal.knownBaseUnits &&
+        previous.requiredTotal.isKnown == current.requiredTotal.isKnown)
+      continue;
+    final a = amount(previous), b = amount(current);
     if (a != b) yield (row: next[key] ?? old[key]!, before: a, after: b);
   }
 }
 
-BomProjection buildBom(EcadProject project) =>
-    _projections[project] ??= _buildBom(project);
+BomProjection buildBom(EcadProject project) {
+  if (_projections[project] == null) {
+    for (final _ in prepareBom(project)) {}
+  }
+  return _projections[project]!;
+}
 
-BomProjection _buildBom(EcadProject project) {
+Iterable<void> prepareBom(EcadProject project) sync* {
+  if (_projections[project] != null) return;
+  yield* prepareProjectValidation(project);
   final diagnostics = validateProject(project);
   final errors = diagnostics.where(
     (d) => d.severity == DiagnosticSeverity.error,
@@ -246,6 +260,7 @@ BomProjection _buildBom(EcadProject project) {
     }
     if (sheet.mountingView case final view?)
       views.putIfAbsent(view.layoutId, () => []).add(sheet);
+    yield null;
   }
   for (final layout in project.mountingLayouts) {
     for (final p in layout.placements) {
@@ -307,6 +322,7 @@ BomProjection _buildBom(EcadProject project) {
                 ),
       ),
     );
+    yield null;
   }
   rows.sort((a, b) {
     final order = naturalCompare(
@@ -315,20 +331,26 @@ BomProjection _buildBom(EcadProject project) {
     );
     return order != 0 ? order : a.component.id.compareTo(b.component.id);
   });
-  final result =
-      grouped.values.map((r) => r.build()).toList()..sort((a, b) {
-        if (a.article == null && b.article != null) return 1;
-        if (a.article != null && b.article == null) return -1;
-        final item = _compareArticles(a.article, b.article);
-        if (item != 0) return item;
-        final order = naturalCompare(
-          a.designations.join(','),
-          b.designations.join(','),
-        );
-        if (order != 0) return order;
-        return a.rowKey.compareTo(b.rowKey);
-      });
-  return BomProjection._(
+  yield null;
+  final result = <BomArticleRow>[];
+  for (final row in grouped.values) {
+    result.add(row.build());
+    yield null;
+  }
+  result.sort((a, b) {
+    if (a.article == null && b.article != null) return 1;
+    if (a.article != null && b.article == null) return -1;
+    final item = _compareArticles(a.article, b.article);
+    if (item != 0) return item;
+    final order = naturalCompare(
+      a.designations.join(','),
+      b.designations.join(','),
+    );
+    if (order != 0) return order;
+    return a.rowKey.compareTo(b.rowKey);
+  });
+  yield null;
+  _projections[project] ??= BomProjection._(
     project,
     articles: result,
     components: rows,

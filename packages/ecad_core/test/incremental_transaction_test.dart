@@ -114,7 +114,7 @@ class _UnrelatedSheet extends Sheet {
 }
 
 void main() {
-  test('an unused block keeps device edits and history local', () {
+  test('unused and placed blocks keep device edits and history local', () {
     final other = _UnrelatedSheet();
     final coil = createBuiltinComponent(
       componentId: 'c',
@@ -153,6 +153,28 @@ void main() {
     engine.undoSteps(2);
     engine.redoSteps(2);
     expect(other.reads, 0);
+    final original = engine.project;
+    final instance = BlockInstance(
+      id: 'group',
+      revisionId: d.revisionId,
+      transform: const SymbolTransform(origin: Vec2(240, 100)),
+      ids: {for (final key in d.members) key: key},
+      values: {},
+    );
+    final linked = original.pages.first.copyWith(blocks: [instance]);
+    final editor = ProjectEngine(original.copyWith(pages: [linked, other]));
+    other.reads = 0;
+    editor.execute([
+      UpdateSheet(moveSchematicSelection(linked, const {'d': Vec2(260, 100)})),
+    ]);
+    expect(
+      editor.project.pages.first.blocks.single.transform.origin,
+      const Vec2(260, 100),
+    );
+    editor.undo();
+    editor.redo();
+    expect(other.reads, 0);
+
     for (final id in [d.variantId, d.familyId, d.revisionId]) {
       expect(
         _attempt(engine, [

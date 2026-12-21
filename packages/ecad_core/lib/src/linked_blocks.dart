@@ -226,36 +226,45 @@ List<EcadCommand> expandBlock(EcadProject project, BlockOperation command) {
         LinkBlock(page.id, updated),
       ];
     case UpdateBlock():
-      if (command.instances.isEmpty ||
-          command.instances.length > ProjectLimits.maxCommands ||
-          command.instances.toSet().length != command.instances.length)
-        throw invalidBlock;
-      final result = <EcadCommand>[];
-      final selected = command.instances.toSet();
-      final index = {
-        for (final page in project.pages)
-          for (final b in page.blocks)
-            if (selected.contains(b.id)) b.id: (page.id, b),
-      };
-      final staging = BlockUpdateDraft(project);
-      for (final id in command.instances) {
-        final (pageId, instance) = index[id] ?? (throw invalidBlock);
-        final batch = _refresh(
-          staging.project,
-          staging.sheet(pageId),
-          instance,
-          command,
-        );
-        result.addAll(batch);
-        if (result.length > ProjectLimits.maxCommands) {
-          throw const EcadException(
-            Msg.aTransactionRequires11000Commands,
-            code: 'invalid_command',
-          );
-        }
-        if (id != command.instances.last) staging.append(batch);
-      }
-      return result;
+      return [
+        for (final batch in blockUpdateBatches(project, command)) ...batch,
+      ];
+  }
+}
+
+Iterable<List<EcadCommand>> blockUpdateBatches(
+  EcadProject project,
+  UpdateBlock command,
+) sync* {
+  if (command.instances.isEmpty ||
+      command.instances.length > ProjectLimits.maxCommands ||
+      command.instances.toSet().length != command.instances.length)
+    throw invalidBlock;
+  var count = 0;
+  final selected = command.instances.toSet();
+  final index = {
+    for (final page in project.pages)
+      for (final b in page.blocks)
+        if (selected.contains(b.id)) b.id: (page.id, b),
+  };
+  final staging = BlockUpdateDraft(project);
+  for (final id in command.instances) {
+    final (pageId, instance) = index[id] ?? (throw invalidBlock);
+    final batch = _refresh(
+      staging.project,
+      staging.sheet(pageId),
+      instance,
+      command,
+    );
+    count += batch.length;
+    if (count > ProjectLimits.maxCommands) {
+      throw const EcadException(
+        Msg.aTransactionRequires11000Commands,
+        code: 'invalid_command',
+      );
+    }
+    if (id != command.instances.last) staging.append(batch);
+    yield batch;
   }
 }
 

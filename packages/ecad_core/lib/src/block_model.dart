@@ -738,7 +738,7 @@ Map<String, (Type, String?)> _members(EcadProject project) => {
   },
 };
 
-void validateBlocks(EcadProject project) {
+Iterable<void> validateBlockSteps(EcadProject project) sync* {
   if (project.blockDefinitions.length > ProjectLimits.maxDevices)
     throw invalidBlock;
   if (project.blockDefinitions.isEmpty &&
@@ -752,24 +752,33 @@ void validateBlocks(EcadProject project) {
         !revisions.add(d.revisionId))
       throw invalidBlock;
   }
-  final allIds = projectIds(project).toSet();
+  final allIds = <String>{};
+  var count = 0;
+  for (final id in projectIds(project)) {
+    allIds.add(id);
+    if (++count % 128 == 0) yield null;
+  }
   final groups = families.values.toSet();
   if (families.keys.any(groups.contains) ||
       groups.any(allIds.contains) ||
       families.keys.any(allIds.contains))
     throw invalidBlock;
+  yield null;
   final members = _members(project);
+  yield null;
   for (final d in project.latestBlocks.values) {
     if (!names.add((d.name.toLowerCase(), d.variant.toLowerCase())))
       throw invalidBlock;
   }
-  final index = BlockEditIndex(project);
+  final index = BlockEditIndex._();
+  yield* index._read(project);
   // Local deletion must survive until the next merge or save.
   for (final e in index.slots.entries) {
     if (allIds.contains(e.key) && members[e.key] != e.value) throw invalidBlock;
   }
   for (final page in project.pages) {
     index.checkWires(page);
+    yield null;
   }
 }
 
@@ -778,7 +787,13 @@ final class BlockEditIndex {
   final _owner = <String, String>{};
   final _exposed = <TerminalRef>{};
 
+  BlockEditIndex._();
+
   BlockEditIndex(EcadProject project) {
+    for (final _ in _read(project)) {}
+  }
+
+  Iterable<void> _read(EcadProject project) sync* {
     if (project.blockDefinitions.isEmpty &&
         project.pages.every((page) => page.blocks.isEmpty))
       return;
@@ -818,6 +833,7 @@ final class BlockEditIndex {
           if (onSheet) _owner[value] = instance.id;
         }
         _exposed.addAll(instance.interface(d).values);
+        yield null;
       }
     }
   }

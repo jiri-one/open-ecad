@@ -12,66 +12,13 @@ import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/block_review.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:open_ecad/services/schematic_placement.dart';
+import 'package:open_ecad/widgets/inventory.dart' show InventoryPanel;
 import 'package:shared_preferences/shared_preferences.dart';
 
-EcadProject _blank() => EcadProject(
-  id: 'target',
-  name: 'Target',
-  pages: [Sheet(id: 's', name: 'Sheet', number: '1')],
-);
-
-EcadProject _library() {
-  final seed = createBuiltinComponent(
-    componentId: 'coil',
-    deviceId: 'pin',
-    kind: DeviceKind.coil,
-    designation: '-K1',
-    position: const Vec2(200, 200),
-    description: r'Pump ${V} V',
-  );
-  final symbol = CustomSymbol(
-    key: 'library-coil',
-    name: 'Coil',
-    library: 'Motors',
-    revision: 1,
-    drawing: definitionFor(DeviceKind.coil),
-  );
-  final original = ProjectEngine(
-    _blank().copyWith(
-      components: [seed.component],
-      articles: const [
-        Article(id: 'catalog-article', name: 'Pilot', unit: QuantityUnit.piece),
-      ],
-      pages: [
-        _blank().pages.single.copyWith(devices: [seed.device]),
-      ],
-    ),
-  );
-  original.execute(
-    symbolUpdate(original.project, symbol, copyFrom: DeviceKind.coil),
-    expectedRevision: 0,
-  );
-  final definition = BlockDefinition.capture(
-    original.project,
-    original.project.pages.single,
-    {'pin'},
-    name: 'Pump',
-    variant: 'A',
-    parameters: const [
-      BlockParameter('V', BlockValue.number, initial: 24),
-      BlockParameter(
-        'PART',
-        BlockValue.article,
-        initial: 'catalog-article',
-        target: 'coil',
-      ),
-    ],
-  );
-  return _blank().copyWith(blockDefinitions: [definition]);
-}
+import 'linked_block_fixture.dart';
 
 EcadProject _placed() {
-  final engine = ProjectEngine(_library());
+  final engine = ProjectEngine(blockLibrary());
   engine.execute([
     InsertBlock(
       's',
@@ -81,52 +28,6 @@ EcadProject _placed() {
     ),
   ], expectedRevision: 0);
   return engine.project;
-}
-
-EcadProject _manySheets(int count) {
-  final base = _library();
-  final d = base.blockDefinitions.single;
-  final pages = <Sheet>[], components = <Component>[];
-  for (var i = 0; i < count; i++) {
-    final sheet = Sheet(id: 's$i', number: '${i + 1}', name: 'Pump');
-    final copy = prepareLinkedBlock(base, sheet, d, values: {'PART': ''});
-    final devices = [...copy.sheet.devices];
-    components.add(
-      copy.preview.components.single.copyWith(
-        reference: null,
-        designation: '-K${6 * i + 1}',
-      ),
-    );
-    for (var j = 2; j <= 6; j++) {
-      final seed = createBuiltinComponent(
-        componentId: 'coil-$i-$j',
-        deviceId: 'dev-$i-$j',
-        kind: DeviceKind.coil,
-        designation: '-K${6 * i + j}',
-        position: Vec2(100.0 * j + 100, 200),
-      );
-      components.add(seed.component);
-      devices.add(seed.device);
-    }
-    pages.add(copy.sheet.copyWith(devices: devices, blocks: [copy.instance]));
-  }
-  final data = d.source.data;
-  final next = d.revise(
-    source: SchematicSelection(
-      data.copyWith(
-        components: [
-          data.components.single.copyWith(description: r'Main pump ${V} V'),
-        ],
-      ),
-      d.source.anchor,
-    ),
-  );
-  return base.copyWith(
-    pages: pages,
-    components: components,
-    customSymbols: d.source.data.customSymbols,
-    blockDefinitions: [d, next],
-  );
 }
 
 SchematicFragment _fragment(EcadProject project, Sheet page) =>
@@ -141,7 +42,163 @@ SchematicFragment _fragment(EcadProject project, Sheet page) =>
       ).encode(),
     );
 
+Future<EditorController> _openLibrary(
+  WidgetTester tester,
+  EcadProject original,
+) async {
+  SharedPreferences.setMockInitialValues({});
+  tester.view.physicalSize = const Size(1440, 1000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final app = EditorController(
+    initialProject: original,
+    autosaveEnabled: false,
+  );
+  addTearDown(app.dispose);
+  await tester.pumpWidget(OpenEcadApp(controller: app));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(Tab, 'Značky'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip(l10n.linkedBlocks));
+  await tester.pumpAndSettle();
+  return app;
+}
+
+Future<void> _waitForReview(WidgetTester tester) async {
+  await tester.pump();
+  for (
+    var n = 0;
+    n < 100 && find.text(l10n.blockUpdating).evaluate().isNotEmpty;
+    n++
+  ) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+  }
+
+  expect(find.text(l10n.blockUpdating), findsNothing);
+}
+
 void main() {
+  testWidgets(
+    'article deletion previews affected block parameters and supports cancellation',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final source = _placed();
+      final initial = source.copyWith(
+        components: [source.components.single.copyWith(articleId: null)],
+      );
+      final app = EditorController(
+        initialProject: initial,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListenableBuilder(
+              listenable: app,
+              builder: (_, _) => InventoryPanel(app: app, articles: true),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder f) async {
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      for (final confirm in [false, true]) {
+        await tap(find.byType(PopupMenuButton<String>));
+        await tap(find.text(l10n.deleteUnusedArticle));
+        expect(
+          find.textContaining('PART · Pilot → ${l10n.blockUnassigned}'),
+          findsOneWidget,
+        );
+        expect(app.project, same(initial));
+        await tap(find.text(confirm ? l10n.apply : l10n.cancel));
+      }
+      expect(app.sheet.blocks.single.values['PART'], '');
+      expect(app.project.articles, isEmpty);
+      app.undo();
+      expect(app.project.sameContent(initial), isTrue);
+    },
+  );
+
+  testWidgets('only the latest request can show or dismiss a block preview', (
+    tester,
+  ) async {
+    final base = manyBlockSheets(90);
+    final first = base.pages.first;
+    final small = base.blockDefinitions.first.revise(
+      name: 'Backup',
+      familyId: 'alt-family',
+      variantId: 'alt-variant',
+    );
+    final source = base.copyWith(
+      blockDefinitions: [small, small.revise(), ...base.blockDefinitions],
+      pages: [
+        first.copyWith(
+          blocks: [first.blocks.single.copyWith(revisionId: small.revisionId)],
+        ),
+        ...base.pages.skip(1),
+      ],
+    );
+    final app = await _openLibrary(tester, source);
+    final buttons = find.byWidgetPredicate(
+      (w) => w is IconButton && w.tooltip == l10n.blockRefreshAll,
+    );
+    for (final latestSmall in [false, true]) {
+      final fast = tester.widget<IconButton>(buttons.first).onPressed!;
+      final slow = tester.widget<IconButton>(buttons.last).onPressed!;
+      (latestSmall ? slow : fast)();
+      (latestSmall ? fast : slow)();
+      await _waitForReview(tester);
+      expect(find.text(l10n.apply), findsOneWidget);
+      expect(
+        find.textContaining(latestSmall ? 'Backup' : 'Main pump 24 V'),
+        findsWidgets,
+      );
+      await tester.tap(find.widgetWithText(TextButton, l10n.cancel));
+      await tester.pumpAndSettle();
+      if (latestSmall) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 800)),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(find.text(l10n.apply), findsNothing);
+      expect(buttons, findsNWidgets(2));
+    }
+    expect(app.project, same(source));
+    expect(app.canUndo, isFalse);
+  });
+
+  testWidgets('a failed preview cannot show a conflict from an older project', (
+    tester,
+  ) async {
+    final base = manyBlockSheets(45);
+    final local = base.components.first;
+    final source = base.copyWith(
+      components: [
+        local.copyWith(description: 'Local edit'),
+        ...base.components.skip(1),
+      ],
+    );
+    final app = await _openLibrary(tester, source);
+    await tester.tap(find.byTooltip(l10n.blockRefreshAll));
+    app.renameProject('Changed');
+    final edited = app.project;
+    await _waitForReview(tester);
+    expect(find.text(Msg.blockLocalConflict(local.id).render()), findsNothing);
+    expect(find.text(l10n.replacementStale), findsOneWidget);
+    expect(find.text(l10n.apply), findsNothing);
+    expect(app.project, same(edited));
+  });
+
   test(
     'deleting an unassigned article clears optional block references in one step',
     () {
@@ -158,13 +215,13 @@ void main() {
       expect(clean.pages.single.blocks.single.values['PART'], '');
       requireValidProject(clean);
       final app = EditorController(
-        initialProject: _blank(),
+        initialProject: emptyBlockProject(),
         autosaveEnabled: false,
       );
       addTearDown(app.dispose);
       expect(app.copySheetFrom(clean, 's'), isTrue, reason: app.status);
       expect(app.sheet.blocks.single.values['PART'], '');
-      final target = ProjectEngine(_blank());
+      final target = ProjectEngine(emptyBlockProject());
       final copy = _fragment(clean, clean.pages.single).prepare(
         project: target.project,
         target: target.project.pages.single,
@@ -252,11 +309,11 @@ void main() {
       final source = engine.project;
       for (final order in [source.pages, source.pages.reversed]) {
         final app = EditorController(
-          initialProject: _blank(),
+          initialProject: emptyBlockProject(),
           autosaveEnabled: false,
         );
         addTearDown(app.dispose);
-        final clip = ProjectEngine(_blank());
+        final clip = ProjectEngine(emptyBlockProject());
         final active = order.first.blocks.single.revisionId;
         for (final (i, sheet) in order.indexed) {
           expect(
@@ -296,7 +353,7 @@ void main() {
     () {
       final original = _placed();
       final id = original.blockDefinitions.single.revisionId;
-      final target = _blank().copyWith(
+      final target = emptyBlockProject().copyWith(
         articles: [Article(id: id, name: 'Other', unit: QuantityUnit.piece)],
       );
       final app = EditorController(
@@ -322,8 +379,9 @@ void main() {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData')
+        if (call.method == 'Clipboard.setData') {
           text = (call.arguments as Map)['text'] as String;
+        }
         if (call.method == 'Clipboard.getData') return {'text': text};
         return null;
       });
@@ -423,7 +481,7 @@ void main() {
   test(
     '300 linked instances on 300 sheets preview off the event loop and commit as one checked batch',
     () async {
-      final source = _manySheets(300);
+      final source = manyBlockSheets(300);
       final engine = ProjectEngine(source);
       final update = UpdateBlock(source.pages.map((p) => p.blocks.single.id));
       var ticks = 0;
@@ -502,10 +560,10 @@ void main() {
       ];
       EcadProject version(int scale, double via) {
         final ports = symbol.definition.ports;
-        return _blank().copyWith(
+        return emptyBlockProject().copyWith(
           components: [for (final v in pair) v.component],
           pages: [
-            _blank().pages.single.copyWith(
+            emptyBlockProject().pages.single.copyWith(
               devices: [
                 for (final v in pair)
                   v.device.copyWith(
@@ -545,36 +603,12 @@ void main() {
   testWidgets(
     'large block dialogs show progress and review changes before one undoable edit',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      tester.view.physicalSize = const Size(1440, 1000);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final original = _manySheets(45);
-      final app = EditorController(
-        initialProject: original,
-        autosaveEnabled: false,
-      );
-      addTearDown(app.dispose);
-      await tester.pumpWidget(OpenEcadApp(controller: app));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(Tab, 'Značky'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(l10n.linkedBlocks));
-      await tester.pumpAndSettle();
+      final original = manyBlockSheets(45);
+      final app = await _openLibrary(tester, original);
       await tester.tap(find.byTooltip(l10n.blockRefreshAll));
       await tester.pump();
       expect(find.text(l10n.blockUpdating), findsOneWidget);
-      for (
-        var n = 0;
-        n < 100 && find.text(l10n.blockUpdating).evaluate().isNotEmpty;
-        n++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
-        );
-        await tester.pump();
-      }
+      await _waitForReview(tester);
       expect(find.textContaining('Main pump 24 V'), findsWidgets);
       expect(app.project, same(original));
       await tester.tap(find.text(l10n.apply));
@@ -596,7 +630,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final base = _blank();
+      final base = emptyBlockProject();
       final text = DrawingElement(
         id: 'g',
         kind: DrawingKind.text,
@@ -669,7 +703,7 @@ void main() {
   test(
     'mirroring a complete mixed selection moves its label and keeps the instance pose',
     () {
-      final library = _library();
+      final library = blockLibrary();
       final d = library.blockDefinitions.single;
       final text = DrawingElement(
         id: 'caption',
@@ -750,7 +784,7 @@ void main() {
         generation: 0,
       );
       for (final local in [true, false]) {
-        final engine = ProjectEngine(local ? original : _blank());
+        final engine = ProjectEngine(local ? original : emptyBlockProject());
         final copy = SchematicFragment.decode(fragment.encode()).prepare(
           project: engine.project,
           target: engine.project.pages.single,
@@ -780,7 +814,7 @@ void main() {
       app.undo();
       expect(app.project.pages, hasLength(1));
       final imported = EditorController(
-        initialProject: _blank().copyWith(
+        initialProject: emptyBlockProject().copyWith(
           articles: [
             Article(
               id: initial.values['PART']! as String,
@@ -808,7 +842,7 @@ void main() {
       final template = SheetTemplates.capture(original, page, 'Pump');
       requireValidProject(SheetTemplate.fromJson(template.toJson()).content);
       final d = original.blockDefinitions.single;
-      final conflict = _blank().copyWith(
+      final conflict = emptyBlockProject().copyWith(
         blockDefinitions: [d.revise(name: 'Other', revisionId: d.revisionId)],
       );
       expect(
@@ -838,7 +872,9 @@ void main() {
       final active = pinned.copyWith(scale: 2, revision: 2);
       final origin = original.copyWith(customSymbols: [active]);
       for (final local in [false, true]) {
-        final target = _blank().copyWith(customSymbols: [if (local) pinned]);
+        final target = emptyBlockProject().copyWith(
+          customSymbols: [if (local) pinned],
+        );
         final app = EditorController(
           initialProject: target,
           autosaveEnabled: false,
@@ -864,7 +900,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final app = EditorController(
-        initialProject: _library(),
+        initialProject: blockLibrary(),
         autosaveEnabled: false,
       );
       addTearDown(app.dispose);

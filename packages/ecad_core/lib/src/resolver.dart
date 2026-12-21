@@ -678,32 +678,41 @@ class ConnectivityIndex {
 
   static final _cache = Expando<ConnectivityIndex>();
 
-  factory ConnectivityIndex.build(EcadProject project) =>
-      _cache[project] ??= ConnectivityIndex._build(project);
+  factory ConnectivityIndex.build(EcadProject project) {
+    if (_cache[project] == null) {
+      for (final _ in prepare(project)) {}
+    }
+    return _cache[project]!;
+  }
 
   static final _drawings = Expando<ConnectivityIndex>();
 
   // Switching a sheet to draft must not bypass connection checks during edits.
-  factory ConnectivityIndex.forEditing(EcadProject project) =>
-      project.sheetProfiles.isEmpty
-          ? ConnectivityIndex.build(project)
-          : _drawings[project] ??= ConnectivityIndex._build(
-            project,
-            includeDrafts: true,
-          );
+  factory ConnectivityIndex.forEditing(EcadProject project) {
+    if (project.sheetProfiles.isEmpty) return ConnectivityIndex.build(project);
+    if (_drawings[project] == null) {
+      for (final _ in prepare(project, includeDrafts: true)) {}
+    }
+    return _drawings[project]!;
+  }
 
-  factory ConnectivityIndex._build(
+  static Iterable<void> prepare(
     EcadProject project, {
     bool includeDrafts = false,
-  }) {
+  }) sync* {
+    includeDrafts = includeDrafts && project.sheetProfiles.isNotEmpty;
+    final cache = includeDrafts ? _drawings : _cache;
+    if (cache[project] != null) return;
     final resolver = ProjectResolver(project);
     final nodes = <WireEndpoint, ElectricalNode>{};
     final wires = <Wire>[];
     for (final sheet in project.pages) {
       if (!includeDrafts && !project.analyses(sheet)) continue;
       collectSheet(resolver, sheet, nodes, wires);
+      yield null;
     }
-    return ConnectivityIndex.fromWiring(resolver, nodes, wires);
+    cache[project] ??= ConnectivityIndex.fromWiring(resolver, nodes, wires);
+    yield null;
   }
 
   static void collectSheet(

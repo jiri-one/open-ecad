@@ -253,7 +253,7 @@ class _Validation {
           id(b.id);
         }
       }
-      validateBlocks(project);
+      yield* validateBlockSteps(project);
       yield* validateFrameSteps(project);
       if (project.sheetTemplates.length > ProjectLimits.maxPages) {
         add('limit_exceeded', Msg.invalidSheetTemplate);
