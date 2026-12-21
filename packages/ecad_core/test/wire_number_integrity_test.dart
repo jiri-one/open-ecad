@@ -19,6 +19,186 @@ WireNumberReview _review(ProjectEngine engine, List<EcadCommand> commands) {
 }
 
 void main() {
+  test(
+    'every issued path needs approval before it gains a different outer pin',
+    () {
+      for (final scope in WireNumberScope.values) {
+        for (var flags = 0; flags < 16; flags++) {
+          final anchor = flags & 1;
+          final side = (flags >> 1) & 1;
+          final fixed = flags & 4 != 0;
+          final locked = flags & 8 != 0;
+          final base = pairedBook();
+          final p =
+              anchor == 0
+                  ? base
+                  : base.copyWith(
+                    pages: [
+                      base.pages.first.copyWith(number: '9'),
+                      ...base.pages.skip(1),
+                    ],
+                  );
+          final engine = ProjectEngine(p)..execute([
+            WireNumbering(p)
+                .preview(
+                  scope: scope,
+                  fixed: [if (fixed) (wireId: 'w$anchor', number: 'PAIR8')],
+                )
+                .command,
+          ]);
+          if (locked) engine.execute([const SetSheetLocked('sheet2', true)]);
+          final old = engine.project;
+          final command = [
+            UpdateContinuationMarker(
+              'sheet$side',
+              p.pages[side].continuations.single.copyWith(pairGroup: 'spare'),
+            ),
+          ];
+          if (locked) {
+            expect(
+              () => engine.execute(command),
+              throwsA(
+                isA<EcadException>().having(
+                  (e) => e.code,
+                  'code',
+                  'locked_sheet',
+                ),
+              ),
+            );
+            expect(engine.project, same(old));
+            continue;
+          }
+          final review = _review(engine, command);
+          expect(
+            review.changes.map((c) => c.kind),
+            contains(WireNumberChangeKind.reconnected),
+          );
+          engine.execute(
+            command,
+            wireApproval: review.approve([for (final _ in review.changes) 0]),
+          );
+          final numbers = WireNumbering(engine.project);
+          expect(numbers.bindingFor('w$side'), same(numbers.bindingFor('w2')));
+          for (final b in old.wireNumbers!.bindings) {
+            final next =
+                engine.project.wireNumbers!.bindings
+                    .where((n) => n.id == b.id)
+                    .firstOrNull;
+            if (next == null) continue;
+            expect(next.number, b.number);
+            if ({b.from, b.to}.containsAll({next.from, next.to})) continue;
+            expect(
+              review.changes.expand((c) => c.previous).map((v) => v.id),
+              contains(b.id),
+            );
+          }
+          engine.undo();
+          expect(engine.project.sameContent(old), isTrue);
+          engine.redo();
+          requireValidProject(engine.project);
+        }
+      }
+    },
+  );
+
+  test(
+    'an occupied destination is rejected before offering to confirm a transfer',
+    () {
+      final p = pairedBook(spareOn: 2);
+      final engine = ProjectEngine(p)..execute([
+        WireNumbering(p)
+            .preview(
+              scope: WireNumberScope.sheet,
+              fixed: [
+                (wireId: 'w1', number: 'FIX77'),
+                (wireId: 'extraWire', number: 'FIX77'),
+              ],
+            )
+            .command,
+      ]);
+      final before = engine.project;
+      expect(
+        () => engine.execute([
+          UpdateContinuationMarker(
+            'sheet1',
+            p.pages[1].continuations.single.copyWith(pairGroup: 'spare'),
+          ),
+        ]),
+        throwsA(
+          isA<EcadException>()
+              .having((e) => e.code, 'code', 'wire_number_in_use')
+              .having(
+                (e) => e.message,
+                'conflict',
+                allOf(contains('FIX77'), contains('extraWire')),
+              ),
+        ),
+      );
+      expect(engine.project, same(before));
+    },
+  );
+
+  test('a draft retains its supply group without issuing new labels there', () {
+    final pair = pairedBook();
+    final source = pair.pages.first;
+    final p = pair.copyWith(
+      pages: [
+        source.copyWith(
+          continuations: [
+            source.continuations.single.copyWith(
+              glyph: ContinuationGlyph.potential,
+              pairGroup: null,
+            ),
+          ],
+        ),
+        pair.pages.last.copyWith(
+          continuations: [
+            pair.pages.last.continuations.single.copyWith(
+              linkId: 'other',
+              pairGroup: null,
+            ),
+          ],
+        ),
+      ],
+      components:
+          pair.components
+              .where((c) => c.id != pair.pages[1].devices.single.componentId)
+              .toList(),
+      continuationLinks: const [
+        ContinuationLink(id: 'pairs', label: 'L1'),
+        ContinuationLink(id: 'other', label: 'Other'),
+      ],
+      sheetProfiles: const [
+        SheetProfile(
+          id: 'draft',
+          name: 'Draft',
+          base: SheetType.multiLine,
+          analysed: false,
+        ),
+      ],
+    );
+    final engine = ProjectEngine(p)..execute([
+      WireNumbering(p).preview(scope: WireNumberScope.potentialKind).command,
+    ]);
+    final before = engine.project.wireNumbers!;
+    expect(before.bindings.map((b) => b.number), ['1', '1']);
+    engine.execute([const AssignSheetProfile('sheet0', 'draft')]);
+    final saved = EcadProject.fromJson(jsonDecode(jsonEncode(engine.project)));
+    requireValidProject(saved);
+    expect(saved.wireNumbers!.toJson(), before.toJson());
+    final draft = WireNumbering(saved);
+    expect(draft.preview().rowsFor(saved).map((r) => r.target.firstWireId), [
+      'w2',
+    ]);
+    expect(draft.labelsForSheet('sheet0').single.binding.number, '1');
+    expect(
+      PotentialIndex(saved).ofWire(saved.pages.first.wires.single),
+      isNull,
+    );
+    engine.execute([const AssignSheetProfile('sheet0', '')]);
+    expect(engine.project.wireNumbers!.toJson(), before.toJson());
+  });
+
   test('a removed parallel path cannot replace an independent binding', () {
     const a = TerminalRef(deviceId: 'a', portId: 'port');
     const b = TerminalRef(deviceId: 'b', portId: 'port');
@@ -124,7 +304,7 @@ void main() {
   test(
     'paired paths occupy every sheet when issuing and validating a series',
     () {
-      final p = pairedBook(spareOnSecond: true);
+      final p = pairedBook(spareOn: 1);
       final engine = ProjectEngine(p)..execute([
         WireNumbering(p).preview(scope: WireNumberScope.sheet).command,
       ]);

@@ -447,9 +447,10 @@ Systémovou schránku nečte ani nemění. Pro ruční duplikaci platí limit j�
 Při vyjmutí smí editor smazat výběr až po potvrzení zápisu do schránky.
 Před smazáním znovu ověří dokument, revizi, list a výběr. Původní ID
 může znovu použít stejná instance dokumentu s nezměněným obsahem schránky.
-Při vyjmutí celých očíslovaných tras se do projektu uloží také čekající
-přesun s ID projektu a otiskem fragmentu včetně jeho jednorázového ID.
-Ten umožní dokončit přesun i po opětovném otevření souboru. Při kopii bez
+Při každém vyjmutí celých očíslovaných tras se do `wireNumbers.pendingMoves`
+uloží přesun s ID projektu a otiskem fragmentu včetně jeho jednorázového ID.
+Vložení spotřebuje jen odpovídající přesun i po opětovném otevření souboru.
+Při kopii bez
 hlavního výskytu označuje `auxiliaryOnly` pomocný výskyt bez nákupního
 požadavku. Přiřazením artiklu příznak zanikne.
 `DesignationAllocator` rezervuje volná označení celé dávky před přečíslováním
@@ -663,6 +664,8 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   viditelnost a vazby vodičů se stálým číselným ID. Každá vazba rozlišuje
   pevné číslo od přiděleného a zná oba konce, úsek kotvy a místní posuny
   popisků. Automatické spoje se nadále odvozují z polohy vývodů.
+  Pro řadu podle druhu potenciálu se vyhodnocují i fyzické trasy na
+  listech vyřazených z analýzy. Nová čísla se na nich nevydávají.
 - Při úpravě projektu `followWireNumbers` sleduje úseky a elektrické konce.
   Při řezu rozhoduje poloha kotvy na původní trase. Nejasný řez, změnu
   vývodu, různé pevné hodnoty při spojení a rezervaci po smazání potvrzuje

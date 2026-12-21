@@ -472,8 +472,8 @@ Set a prefix, first number, increment and minimum digit count. Enter fixed
 numbers beside individual connections and separate reserved numbers with
 commas. With prefix `W`, three digits, start 10 and increment 10, fixing
 `W010` on a later connection and reserving `W020` makes `W030` the first
-automatic number. Case and leading zeroes in numeric parts are ignored
-when checking for conflicts. Only identical fixed labels on the same net
+automatic number. The check ignores case and leading zeroes in numeric
+parts and normalizes accents. Invisible characters are rejected. Only identical fixed labels on the same net
 can share a number within a series.
 
 Open **Numbering settings** to restart the counter per structure, sheet
@@ -483,9 +483,10 @@ frame column, choose a separator and reserve counter ranges such as
 
 **Apply numbers** stores the series and assignments in one undo step.
 Closing without applying leaves them unchanged. New paths and copies get
-free numbers. A cut keeps its numbers for one paste into the same project,
-even after saving and reopening it. Keep the original clipboard contents.
-If you abandon a move, choose **Release numbers of cut wires** in Settings.
+free numbers. Each cut keeps its numbers for one paste into the same project,
+even after saving and reopening it. When making several cuts, keep each
+clipboard entry so you can paste them in any order. **Release numbers of
+cut wires** in Settings ends all pending moves.
 Check the proposed assignment after a pin or continuation partner changes,
 an ambiguous split or a join of different fixed numbers. On deletion you
 can reserve the number. If another wire still uses it, the reservation

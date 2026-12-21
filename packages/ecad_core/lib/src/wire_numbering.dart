@@ -4,6 +4,7 @@ import 'commands.dart';
 import 'model.dart';
 import 'physical_connections.dart';
 import 'potentials.dart';
+import 'printed_text.dart';
 import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
@@ -98,7 +99,10 @@ final class WireNumbering {
   static const maxDigits = 12;
   static const maxPrefix = 32;
   static const maxNumber = 64;
-  static final forbidden = RegExp(r'[,\s\x00-\x1f\x7f-\x9f]');
+  static final forbidden = RegExp(
+    r'[,\s]|' + invisibleCharacters.pattern,
+    unicode: true,
+  );
   final EcadProject project;
   List<WireNumberTarget>? _targets;
   Map<String, WireNumberTarget>? _byWire;
@@ -338,7 +342,10 @@ final class WireNumbering {
           : ConnectivityIndex.build(project);
   String _net(WireNumberTarget t) =>
       _graph.netId(_graph.portNodes[t.path.steps.first.from])!;
-  late final _potentials = PotentialIndex(project);
+  late final _potentials =
+      _includeDrafts
+          ? PotentialIndex.forEditing(project)
+          : PotentialIndex(project);
 
   WireNumberPlan preview({
     int? start,
@@ -409,7 +416,7 @@ final class WireNumbering {
     final pool = _NumberPool(
       physical,
       command.series,
-      move: book?.pendingMove,
+      moves: book?.pendingMoves ?? const [],
       pending: book?.pendingReservations ?? const [],
     );
     if (command.fixed.length > maxInputs)
@@ -500,7 +507,7 @@ final class WireNumbering {
       bindings,
       next,
       book?.visible ?? true,
-      book?.pendingMove,
+      book?.pendingMoves ?? const [],
       book?.pendingReservations ?? const [],
     );
     final candidate = EcadProject.sheetRevision(
@@ -541,7 +548,7 @@ final class WireNumbering {
     final pool = _NumberPool(
       this,
       book.series,
-      move: book.pendingMove,
+      moves: book.pendingMoves,
       pending: book.pendingReservations,
     );
     final ids = <int>{};
@@ -551,12 +558,14 @@ final class WireNumbering {
         book.bindings.length != _assigned.length)
       throw invalidWireBinding;
     final used = <String>{};
-    if (book.pendingMove case final move?) {
+    final fragments = <String>{};
+    final steps = <String>{};
+    for (final move in book.pendingMoves) {
       if (move.projectId != project.id ||
           move.fragmentId.isEmpty ||
+          !fragments.add(move.fragmentId) ||
           move.bindings.isEmpty)
         throw invalidWireBinding;
-      final steps = <String>{};
       for (final b in move.bindings) {
         if (b.id <= 0 ||
             b.id >= book.nextId ||
@@ -598,7 +607,7 @@ final class WireNumbering {
     if (book.pendingReservations.any((n) => !used.contains(wireNumberKey(n))))
       throw invalidWireBinding;
     if (book.bindings.where((b) => b.fixed).length +
-            (book.pendingMove?.bindings.where((b) => b.fixed).length ?? 0) >
+            book.pendingBindings.where((b) => b.fixed).length >
         maxInputs)
       throw invalidWireBinding;
     _drawing = drawing;
@@ -646,13 +655,13 @@ final class WireNumbering {
     final book = project.wireNumbers;
     switch (command) {
       case EndWireMove():
-        if (book == null || book.pendingMove == null) throw invalidWireBinding;
+        if (book == null || book.pendingMoves.isEmpty) throw invalidWireBinding;
         return _issueBook(
           book.series,
           book.bindings,
           book.nextId,
           book.visible,
-          null,
+          const [],
           book.pendingReservations,
         );
       case ClearWireNumbers():

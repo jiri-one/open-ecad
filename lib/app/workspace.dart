@@ -2180,7 +2180,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                 enabled: !app.readOnly,
                 child: Text(l10n.wireShowNumbers),
               ),
-            if (!app.readOnly && app.project.wireNumbers?.pendingMove != null)
+            if (!app.readOnly &&
+                app.project.wireNumbers?.pendingMoves.isNotEmpty == true)
               PopupMenuItem(
                 value: 'endWireMove',
                 child: Text(l10n.wireEndMove),

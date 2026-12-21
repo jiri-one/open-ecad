@@ -3,7 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 
 import 'support.dart';
 
-EcadProject pairedBook({bool spareOnSecond = false}) {
+EcadProject pairedBook({int? spareOn}) {
   const link = ContinuationLink(
     id: 'pairs',
     label: 'Paired',
@@ -13,14 +13,14 @@ EcadProject pairedBook({bool spareOnSecond = false}) {
     id: 'paired',
     name: 'Paired',
     pages: [
-      for (final i in [0, 1, if (!spareOnSecond) 2])
+      for (final i in [0, 1, if (spareOn != 1) 2])
         Sheet(
           id: 'sheet$i',
           number: '${i + 1}',
           name: 'S${i + 1}',
           devices: [
             block('d$i', const Vec2(120, 200), PortSide.right),
-            if (i == 1 && spareOnSecond)
+            if (i == spareOn)
               block('spare', const Vec2(120, 450), PortSide.right),
           ],
           continuations: [
@@ -31,7 +31,7 @@ EcadProject pairedBook({bool spareOnSecond = false}) {
               position: const Vec2(520, 200),
               direction: PortSide.left,
             ),
-            if (i == 1 && spareOnSecond)
+            if (i == spareOn)
               const ContinuationMarker(
                 id: 'extra',
                 linkId: 'extraLink',
@@ -45,7 +45,7 @@ EcadProject pairedBook({bool spareOnSecond = false}) {
               from: TerminalRef(deviceId: 'd$i', portId: 'port'),
               to: ContinuationRef(markerId: 'm$i'),
             ),
-            if (i == 1 && spareOnSecond)
+            if (i == spareOn)
               Wire(
                 id: 'extraWire',
                 from: TerminalRef(deviceId: 'spare', portId: 'port'),
@@ -57,7 +57,7 @@ EcadProject pairedBook({bool spareOnSecond = false}) {
   ).copyWith(
     continuationLinks: [
       link,
-      if (spareOnSecond)
+      if (spareOn != null)
         const ContinuationLink(id: 'extraLink', label: 'Other'),
     ],
   );

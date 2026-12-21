@@ -128,13 +128,10 @@ class _Sequence {
     final after = engine.project;
     final previous = before.wireNumbers!, current = after.wireNumbers!;
     final next = {
-      for (final b in [...current.bindings, ...?current.pendingMove?.bindings])
+      for (final b in [...current.bindings, ...current.pendingBindings])
         b.id: b,
     };
-    for (final b in [
-      ...previous.bindings,
-      ...?previous.pendingMove?.bindings,
-    ]) {
+    for (final b in [...previous.bindings, ...previous.pendingBindings]) {
       final updated = next[b.id];
       if (b.fixed && !approved.contains(b.id)) {
         expect(updated?.number, b.number);

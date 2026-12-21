@@ -4,7 +4,7 @@ part of 'wire_numbering.dart';
 
 final _numericRun = RegExp('[0-9]+');
 String wireNumberKey(String value) =>
-    value.toLowerCase().replaceAllMapped(_numericRun, (m) {
+    printedTextKey(value).replaceAllMapped(_numericRun, (m) {
       final run = m[0]!;
       var i = 0;
       while (i < run.length - 1 && run.codeUnitAt(i) == 48) {
@@ -30,14 +30,14 @@ WireNumberBook _issueBook(
   List<WireNumberBinding> bindings,
   int nextId,
   bool visible,
-  PendingWireMove? move,
+  List<PendingWireMove> moves,
   Iterable<String> pending,
 ) {
   final held = <String>[];
   if (pending.isNotEmpty) {
     final used = {
       for (final b in bindings) wireNumberKey(b.number),
-      if (move != null)
+      for (final move in moves)
         for (final b in move.bindings) wireNumberKey(b.number),
     };
     final reserved = [...series.reserved];
@@ -52,7 +52,7 @@ WireNumberBook _issueBook(
     bindings: bindings,
     nextId: nextId,
     visible: visible,
-    pendingMove: move,
+    pendingMoves: moves,
     pendingReservations: held,
   );
 }
@@ -61,7 +61,7 @@ final class _NumberPool {
   _NumberPool(
     this.owner,
     this.series, {
-    PendingWireMove? move,
+    List<PendingWireMove> moves = const [],
     Iterable<String> pending = const [],
   }) {
     final s = series;
@@ -107,7 +107,7 @@ final class _NumberPool {
       final key = _checkedKey(value);
       if (reserved.contains(key) || !held.add(key)) _inUse(value);
     }
-    if (move != null) {
+    for (final move in moves) {
       for (final b in move.bindings) {
         final key = _checkedKey(b.number);
         if (reserved.contains(key)) _inUse(b.number);
@@ -157,6 +157,7 @@ final class _NumberPool {
     String number,
     bool fixed, {
     bool retained = false,
+    bool checkOnly = false,
   }) {
     final key = _checkedKey(number);
     if (reserved.contains(key) ||
@@ -170,9 +171,18 @@ final class _NumberPool {
           (!fixed ||
               !previous.fixed ||
               previous.number != number ||
-              owner._net(previous.target) != owner._net(t)))
-        _inUse(number);
-      used[slot] = (number: number, target: t, fixed: fixed);
+              owner._net(previous.target) != owner._net(t))) {
+        if (!retained) _inUse(number);
+        throw EcadException(
+          Msg.wireRouteConflict(
+            number,
+            previous.target.firstWireId,
+            t.firstWireId,
+          ),
+          code: 'wire_number_in_use',
+        );
+      }
+      if (!checkOnly) used[slot] = (number: number, target: t, fixed: fixed);
     }
   }
 

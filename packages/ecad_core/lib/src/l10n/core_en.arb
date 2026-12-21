@@ -1791,9 +1791,23 @@
   },
   "articleReserveUnavailable": "Free functions can only be added to installed physical components outside a terminal strip.",
   "articleAssignmentChanged": "The assignment has changed. Open the preview again.",
-  "invalidWireSeries": "Use 1–12 digits and a prefix of up to 32 characters without spaces, commas or control characters.",
+  "invalidWireSeries": "Use 1–12 digits and a prefix of up to 32 characters without spaces, commas, invisible or control characters.",
   "wireNumberLimit": "Use at most 1,000 fixed numbers and 1,000 reserved numbers.",
-  "invalidWireNumber": "Enter a wire number of 1–64 characters without spaces, commas or control characters.",
+  "invalidWireNumber": "Enter a wire number of 1–64 characters without spaces, commas, invisible or control characters.",
+  "wireRouteConflict": "Wire number {number} would be used on both {first} and {second}.",
+  "@wireRouteConflict": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      },
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
   "wireNumberInUse": "Wire number {number} is already in use.",
   "@wireNumberInUse": {
     "placeholders": {

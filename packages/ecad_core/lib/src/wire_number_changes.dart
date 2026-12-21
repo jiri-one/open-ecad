@@ -153,12 +153,14 @@ final class WireNumberTransfer {
   }
 
   static WireNumberTransfer? resume(EcadProject project, String fragmentId) {
-    final move = project.wireNumbers?.pendingMove;
-    if (move == null ||
-        move.projectId != project.id ||
-        move.fragmentId != fragmentId)
-      return null;
-    return WireNumberTransfer._(project, move);
+    final moves =
+        project.wireNumbers?.pendingMoves ?? const <PendingWireMove>[];
+    for (final move in moves) {
+      if (move.projectId == project.id && move.fragmentId == fragmentId) {
+        return WireNumberTransfer._(project, move);
+      }
+    }
+    return null;
   }
 }
 
@@ -188,6 +190,41 @@ final class _WireChanges {
   late final source = ProjectResolver(before.project);
   late final destination = ProjectResolver(after.project);
   final byEnd = <WireEndpoint, List<WireNumberTarget>>{};
+
+  late final _occupied = () {
+    final pool = _NumberPool(after, before.project.wireNumbers!.series);
+    for (final entry in before._assigned.entries) {
+      final b = entry.value;
+      final target = after.targetFor(b.wireId);
+      if (target != null && _sameEnds(entry.key, target)) {
+        pool.claim(target, b.number, b.fixed, retained: true);
+      }
+    }
+    return pool;
+  }();
+
+  List<T> _available<T>(List<T> options, _Origin Function(T) move) {
+    final result = <T>[];
+    EcadException? conflict;
+    for (final option in options) {
+      final (:target, :binding) = move(option);
+      try {
+        _occupied.claim(
+          target,
+          binding.number,
+          binding.fixed,
+          retained: true,
+          checkOnly: true,
+        );
+        result.add(option);
+      } on EcadException catch (e) {
+        if (e.code != 'wire_number_in_use') rethrow;
+        conflict = e;
+      }
+    }
+    if (result.isEmpty) throw conflict!;
+    return result;
+  }
 
   int _choose(WireNumberChange change) {
     final i = changes.length;
@@ -334,11 +371,15 @@ final class _WireChanges {
       } else {
         final options = successors.toList();
         final match = _anchored(origin, options);
-        choice =
-            match ??
-            options[_choose(
-              WireNumberChange._(WireNumberChangeKind.split, [b], options),
-            )];
+        if (match != null) {
+          choice = match;
+        } else {
+          final available = _available(options, (t) => (target: t, binding: b));
+          choice =
+              available[_choose(
+                WireNumberChange._(WireNumberChangeKind.split, [b], available),
+              )];
+        }
         if (match != null && !_through(old, options)) reconnect.add(b.id);
       }
     }
@@ -387,9 +428,13 @@ final class _WireChanges {
     if (cut != null && !identical(cut!._source, before.project) ||
         paste != null &&
             (!identical(paste!._source, before.project) ||
-                !identical(paste!._move, book.pendingMove)))
+                !book.pendingMoves.contains(paste!._move)))
       throw invalidWireBinding;
-    final move = cut?._move ?? (paste == null ? book.pendingMove : null);
+    final moves = [
+      for (final move in book.pendingMoves)
+        if (!identical(move, paste?._move)) move,
+      if (cut != null) cut!._move,
+    ];
     final retained = <WireNumberTarget, WireNumberBinding>{};
     for (final t in after.targets) {
       final old = before.targetFor(t.firstWireId);
@@ -442,23 +487,27 @@ final class _WireChanges {
         if (fixed.isNotEmpty) {
           final labels = fixed.map((o) => o.binding.number).toSet();
           confirmed = labels.length > 1;
-          selected =
-              labels.length == 1
-                  ? fixed.first
-                  : fixed[_choose(
-                    WireNumberChange._(
-                      WireNumberChangeKind.merged,
-                      fixed.map((o) => o.binding),
-                      [t],
-                    ),
-                  )];
+          if (confirmed) {
+            final available = _available(
+              fixed,
+              (o) => (target: t, binding: o.binding),
+            );
+            selected =
+                available[_choose(
+                  WireNumberChange._(
+                    WireNumberChangeKind.merged,
+                    available.map((o) => o.binding),
+                    [t],
+                  ),
+                )];
+          } else {
+            selected = fixed.first;
+          }
         }
       }
       if (!confirmed &&
           reconnect.contains(selected.binding.id) &&
-          (options.length == 1 ||
-              selected.binding.fixed &&
-                  !_through(t, options.map((o) => o.target)))) {
+          !_through(t, options.map((o) => o.target))) {
         _choose(
           WireNumberChange._(
             WireNumberChangeKind.reconnected,
@@ -476,7 +525,7 @@ final class _WireChanges {
     if (removed.isNotEmpty) {
       final inUse = {
         for (final b in retained.values) wireNumberKey(b.number),
-        if (move != null)
+        for (final move in moves)
           for (final b in move.bindings) wireNumberKey(b.number),
       };
       for (final b in removed) {
@@ -493,8 +542,6 @@ final class _WireChanges {
           pending[key] = b.number;
       }
     }
-    if (changes.isNotEmpty && approval == null)
-      throw WireNumberReview._(before.project, after.project, changes);
     if (approval != null && changes.length != approval!._choices.length)
       throw const EcadException(
         Msg.schematicPreviewChanged,
@@ -503,13 +550,15 @@ final class _WireChanges {
     final pool = _NumberPool(
       after,
       book.series,
-      move: move,
+      moves: moves,
       pending: pending.values,
     );
     for (final entry in retained.entries) {
       final b = entry.value;
       pool.claim(entry.key, b.number, b.fixed, retained: true);
     }
+    if (changes.isNotEmpty && approval == null)
+      throw WireNumberReview._(before.project, after.project, changes);
     var next = book.nextId;
     final result = <WireNumberBinding>[];
     for (final t in after.targets) {
@@ -538,7 +587,7 @@ final class _WireChanges {
       result,
       next,
       book.visible,
-      move,
+      moves,
       pending.values,
     );
   }

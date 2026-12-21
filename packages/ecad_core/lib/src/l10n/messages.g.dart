@@ -1331,6 +1331,15 @@ abstract final class Msg {
   static const invalidWireSeries = CoreText._('invalidWireSeries');
   static const wireNumberLimit = CoreText._('wireNumberLimit');
   static const invalidWireNumber = CoreText._('invalidWireNumber');
+  static CoreText wireRouteConflict(
+    String number,
+    String first,
+    String second,
+  ) => CoreText._('wireRouteConflict', {
+    'number': number,
+    'first': first,
+    'second': second,
+  });
   static CoreText wireNumberInUse(String number) =>
       CoreText._('wireNumberInUse', {'number': number});
   static const duplicateWireNumberTarget = CoreText._(
@@ -2396,11 +2405,13 @@ const _messages = {
         "Volné funkce lze doplnit jen k instalovaným fyzickým komponentám mimo svorkovnici.",
     'articleAssignmentChanged': "Přiřazení se změnilo. Otevřete náhled znovu.",
     'invalidWireSeries':
-        "Použijte 1 až 12 číslic a předponu do 32 znaků bez mezer, čárek a řídicích znaků.",
+        "Použijte 1 až 12 číslic a předponu do 32 znaků bez mezer, čárek a neviditelných či řídicích znaků.",
     'wireNumberLimit':
         "Zadejte nejvýše 1 000 pevných a 1 000 rezervovaných čísel.",
     'invalidWireNumber':
-        "Zadejte číslo vodiče o délce 1 až 64 znaků bez mezer, čárek a řídicích znaků.",
+        "Zadejte číslo vodiče o délce 1 až 64 znaků bez mezer, čárek a neviditelných či řídicích znaků.",
+    'wireRouteConflict':
+        "Číslo {number} by se opakovalo na trasách {first} a {second}.",
     'wireNumberInUse': "Číslo vodiče {number} je obsazené.",
     'duplicateWireNumberTarget':
         "Každému fyzickému spoji přiřaďte pouze jedno pevné číslo.",
@@ -3434,11 +3445,13 @@ const _messages = {
     'articleAssignmentChanged':
         "The assignment has changed. Open the preview again.",
     'invalidWireSeries':
-        "Use 1–12 digits and a prefix of up to 32 characters without spaces, commas or control characters.",
+        "Use 1–12 digits and a prefix of up to 32 characters without spaces, commas, invisible or control characters.",
     'wireNumberLimit':
         "Use at most 1,000 fixed numbers and 1,000 reserved numbers.",
     'invalidWireNumber':
-        "Enter a wire number of 1–64 characters without spaces, commas or control characters.",
+        "Enter a wire number of 1–64 characters without spaces, commas, invisible or control characters.",
+    'wireRouteConflict':
+        "Wire number {number} would be used on both {first} and {second}.",
     'wireNumberInUse': "Wire number {number} is already in use.",
     'duplicateWireNumberTarget':
         "Set only one fixed number per physical connection.",

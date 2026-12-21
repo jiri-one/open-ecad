@@ -11,6 +11,55 @@ Matcher _fails(String code) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
 
 void main() {
+  test('printed numbers reject invisible characters throughout a series', () {
+    final p = DemoProject.create();
+    final index = WireNumbering(p);
+    for (final invisible in [
+      '\u200B',
+      '\u200D',
+      '\u2067',
+      '\u00AD',
+      '\uFEFF',
+      '\u034F',
+      '\uFE0F',
+      '\u2800',
+      '\u0000',
+    ]) {
+      final label = '1$invisible';
+      expect(
+        () => index.preview(fixed: [(wireId: 'wire_coil', number: label)]),
+        _fails('invalid_wire_number'),
+      );
+      expect(
+        () => index.preview(reserved: [label]),
+        _fails('invalid_wire_number'),
+      );
+      expect(() => index.preview(prefix: label), _fails('invalid_numbering'));
+      expect(
+        () => index.preview(separator: label),
+        _fails('invalid_numbering'),
+      );
+    }
+    expect(
+      () => index.preview(reserved: ['Č1', 'c\u030C01']),
+      _fails('wire_number_in_use'),
+    );
+    final issued = ProjectEngine(p)..execute([index.preview().command]);
+    for (final field in ['number', 'prefix', 'separator', 'reserved']) {
+      final json = jsonDecode(jsonEncode(issued.project));
+      final book = json['wireNumbers'];
+      if (field == 'number') {
+        book['bindings'][0]['number'] = '1\u200B';
+      } else {
+        book['series'][field] = field == 'reserved' ? ['3\u200B'] : '\u200B';
+      }
+      expect(
+        () => requireValidProject(EcadProject.fromJson(json)),
+        throwsA(isA<EcadException>()),
+      );
+    }
+  });
+
   test(
     'a confirmed preview writes separate records and undo covers the series',
     () {

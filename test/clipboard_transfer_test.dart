@@ -70,6 +70,83 @@ void main() {
   const rail = {'west', 'east', 'rail'};
 
   test(
+    'two cuts survive reopening and consume their own fragment in either order',
+    () async {
+      for (final first in [0, 1]) {
+        final original = junction.scene();
+        final e =
+            ProjectEngine(original)
+              ..execute([
+                WireNumbering(original)
+                    .preview(
+                      fixed: [
+                        (wireId: 'rail', number: 'TW09'),
+                        (wireId: 'drop', number: 'NEXT26'),
+                      ],
+                    )
+                    .command,
+              ])
+              ..execute([const MoveWireNumber('rail', Vec2(12, -4))]);
+        final app = open(e.project);
+        final fragments = <String>[];
+        for (final ids in [
+          rail,
+          {'north', 'south', 'drop'},
+        ]) {
+          app.select(ids);
+          await app.copySelectionToClipboard(cut: true);
+          fragments.add(text);
+        }
+        final saved = EcadProject.fromJson(jsonDecode(jsonEncode(app.project)));
+        requireValidProject(saved);
+        expect(saved.sameContent(app.project), isTrue);
+        final moves = saved.wireNumbers!.pendingMoves;
+        expect(moves.map((m) => m.bindings.single.number), ['TW09', 'NEXT26']);
+        final reopened = open(saved);
+        for (final i in [first, 1 - first]) {
+          final before = reopened.project;
+          text = fragments[i];
+          await reopened.beginClipboardPaste(inPlace: true);
+          final move = moves[i];
+          final b = move.bindings.single;
+          expect(
+            WireNumbering(reopened.project).bindingFor(b.wireId)?.toJson(),
+            b.toJson(),
+            reason: reopened.status,
+          );
+          expect(
+            WireNumberTransfer.resume(reopened.project, move.fragmentId),
+            isNull,
+          );
+          reopened.undo();
+          expect(reopened.project.sameContent(before), isTrue);
+          reopened.redo();
+          requireValidProject(reopened.project);
+        }
+        expect(reopened.project.wireNumbers!.pendingMoves, isEmpty);
+        expect(
+          reopened.project.wireNumbers!.bindings.map((b) => b.toJson()),
+          unorderedEquals(
+            e.project.wireNumbers!.bindings.map((b) => b.toJson()),
+          ),
+        );
+        final released = open(saved);
+        released.executeEdit([const EndWireMove()], () => l10n.wireEndMove);
+        expect(released.project.wireNumbers!.pendingMoves, isEmpty);
+        released.undo();
+        expect(released.project.sameContent(saved), isTrue);
+        final json = jsonDecode(jsonEncode(saved));
+        final items = json['wireNumbers']['pendingMoves'];
+        items[0]['fragmentId'] = items[1]['fragmentId'];
+        expect(
+          () => requireValidProject(EcadProject.fromJson(json)),
+          throwsA(isA<EcadException>()),
+        );
+      }
+    },
+  );
+
+  test(
     'a cut keeps its binding across reopening and consumes the move once',
     () async {
       final original = issued();
@@ -79,7 +156,7 @@ void main() {
       final saved = EcadProject.fromJson(jsonDecode(jsonEncode(app.project)));
       expect(saved.sameContent(app.project), isTrue);
       final reopened = open(saved);
-      final move = saved.wireNumbers!.pendingMove!;
+      final move = saved.wireNumbers!.pendingMoves.single;
       expect(move.bindings.single.number, 'TW09');
       await reopened.beginClipboardPaste(inPlace: true);
       final book = reopened.project.wireNumbers!;
@@ -88,7 +165,7 @@ void main() {
         original.wireNumbers!.bindings.single.toJson(),
         reason: reopened.status,
       );
-      expect(book.pendingMove, isNull);
+      expect(book.pendingMoves, isEmpty);
       expect(
         WireNumberTransfer.resume(reopened.project, move.fragmentId),
         isNull,
@@ -97,7 +174,7 @@ void main() {
       expect(reopened.project.sameContent(saved), isTrue);
       reopened.redo();
       expect(reopened.project.wireNumbers!.bindings.single.fixed, isTrue);
-      expect(reopened.project.wireNumbers!.pendingMove, isNull);
+      expect(reopened.project.wireNumbers!.pendingMoves, isEmpty);
     },
   );
 
@@ -110,9 +187,12 @@ void main() {
       await app.copySelectionToClipboard();
       expect(text, isNot(contains('"cut":true')));
       final pending = app.project;
-      expect(pending.wireNumbers!.pendingMove!.bindings.single.number, 'TW09');
+      expect(
+        pending.wireNumbers!.pendingMoves.single.bindings.single.number,
+        'TW09',
+      );
       app.executeEdit([const EndWireMove()], () => l10n.wireEndMove);
-      expect(app.project.wireNumbers!.pendingMove, isNull);
+      expect(app.project.wireNumbers!.pendingMoves, isEmpty);
       expect(app.project.wireNumbers!.series.reserved, isEmpty);
       app.undo();
       expect(app.project.sameContent(pending), isTrue);
@@ -129,7 +209,7 @@ void main() {
       expect(app.project.wireNumbers!.bindings, isEmpty, reason: app.status);
       expect(app.project.wireNumbers!.series.reserved, isEmpty);
       expect(
-        app.project.wireNumbers!.pendingMove!.bindings.single.number,
+        app.project.wireNumbers!.pendingMoves.single.bindings.single.number,
         'TW09',
       );
       expect(text, isNot(contains('TW09')));

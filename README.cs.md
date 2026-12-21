@@ -472,7 +472,8 @@ vyplňte u jednotlivých spojů. Rezervovaná čísla oddělte čárkami. Při
 předponě `W`, třech číslicích, začátku 10 a kroku 10 zadejte u pozdějšího
 spoje pevné číslo `W010` a rezervujte `W020`. První automatické číslo pak
 bude `W030`. Při kontrole shod se nerozlišuje velikost písmen ani úvodní
-nuly v číselných částech. Číslo v jedné řadě mohou sdílet pouze vodiče
+nuly v číselných částech. Kontrola sjednotí zápis diakritiky a odmítne
+neviditelné znaky. Číslo v jedné řadě mohou sdílet pouze vodiče
 stejné sítě se shodně zapsaným pevným číslem.
 
 V **Nastavení číselné řady** můžete začínat znovu podle struktury, listu
@@ -482,9 +483,13 @@ Formát se sloupcem vyžaduje rámovou adresu.
 
 Volba **Použít čísla** uloží řadu i přiřazení v jednom kroku. Zavřením
 bez potvrzení se nic nezmění. Nové vodiče a kopie dostanou volná čísla.
-Vyjmutí a vložení v témže projektu číslo zachová. Po změně vývodu,
-nejednoznačném řezu nebo spojení různých pevných čísel zkontrolujte
-nabídnuté přiřazení. Při smazání můžete číslo rezervovat.
+Každé vyjmutí zachová čísla pro jedno vložení ve stejném projektu i po
+opětovném otevření souboru. Při více vyjmutích si uchovejte jednotlivé
+položky schránky. Lze je vložit v libovolném pořadí. Příkaz **Uvolnit čísla
+vyjmutých vodičů** v nastavení ukončí všechny čekající přesuny. Po změně
+vývodu či protějšku, nejednoznačném řezu nebo spojení různých pevných
+čísel zkontrolujte nabídnuté přiřazení. Při smazání můžete číslo rezervovat.
+Pokud ho sdílí více vodičů, rezervace se uplatní po uvolnění posledního.
 
 Číslo posunete přetažením. Pravým tlačítkem obnovíte automatickou polohu.
 Na každé části párové trasy lze polohu upravit zvlášť. V nastavení volbou

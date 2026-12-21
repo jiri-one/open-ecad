@@ -231,15 +231,18 @@ final class WireNumberBook {
     required this.nextId,
     required List<WireNumberBinding> bindings,
     this.visible = true,
-    this.pendingMove,
+    List<PendingWireMove> pendingMoves = const [],
     List<String> pendingReservations = const [],
   }) : bindings = List.unmodifiable(bindings),
+       pendingMoves = List.unmodifiable(pendingMoves),
        pendingReservations = List.unmodifiable(pendingReservations);
   final WireNumberSeries series;
   final int nextId;
   final bool visible;
   final List<WireNumberBinding> bindings;
-  final PendingWireMove? pendingMove;
+  final List<PendingWireMove> pendingMoves;
+  Iterable<WireNumberBinding> get pendingBindings =>
+      pendingMoves.expand((m) => m.bindings);
   final List<String> pendingReservations;
   bool _sameContent(WireNumberBook? other) =>
       other != null &&
@@ -247,7 +250,7 @@ final class WireNumberBook {
       visible == other.visible &&
       _sameJson(series.toJson(), other.series.toJson()) &&
       _sameJson(pendingReservations, other.pendingReservations) &&
-      _sameJson(pendingMove?.toJson(), other.pendingMove?.toJson()) &&
+      _sameItems(pendingMoves, other.pendingMoves, (m) => m.toJson()) &&
       _sameItems(bindings, other.bindings, (b) => b.toJson());
   WireNumberBook copyWith({bool? visible, List<WireNumberBinding>? bindings}) =>
       WireNumberBook(
@@ -255,7 +258,7 @@ final class WireNumberBook {
         nextId: nextId,
         visible: visible ?? this.visible,
         bindings: bindings ?? this.bindings,
-        pendingMove: pendingMove,
+        pendingMoves: pendingMoves,
         pendingReservations: pendingReservations,
       );
   Map<String, Object> toJson({JsonRecords records = encodeRecords}) => {
@@ -263,7 +266,8 @@ final class WireNumberBook {
     'nextId': nextId,
     'visible': visible,
     'bindings': records(bindings, (v) => v.toJson()),
-    if (pendingMove case final move?) 'pendingMove': move.toJson(),
+    if (pendingMoves.isNotEmpty)
+      'pendingMoves': records(pendingMoves, (m) => m.toJson()),
     if (pendingReservations.isNotEmpty)
       'pendingReservations': pendingReservations,
   };
@@ -276,7 +280,7 @@ final class WireNumberBook {
         'nextId',
         'visible',
         'bindings',
-        'pendingMove',
+        'pendingMoves',
         'pendingReservations',
       },
     );
@@ -284,10 +288,15 @@ final class WireNumberBook {
       series: WireNumberSeries.fromJson(map['series']),
       nextId: jsonInteger(map, 'nextId'),
       visible: jsonBool(map, 'visible'),
-      pendingMove:
-          map.containsKey('pendingMove')
-              ? PendingWireMove.fromJson(map['pendingMove'])
-              : null,
+      pendingMoves: [
+        if (map.containsKey('pendingMoves'))
+          for (final m in jsonList(
+            map,
+            'pendingMoves',
+            max: ProjectLimits.maxWires + ProjectLimits.maxPorts,
+          ))
+            PendingWireMove.fromJson(m),
+      ],
       pendingReservations: [
         if (map.containsKey('pendingReservations'))
           for (final value in jsonList(map, 'pendingReservations', max: 1000))
