@@ -714,14 +714,17 @@ class _ComponentDialogState extends State<_ComponentDialog> {
     }
   }
 
-  Widget _dimensionField(_Field name) {
+  Iterable<Widget> _dimensionFields() sync* {
+    final id = articleId;
+    final size =
+        id == null ? null : widget.app.project.articleById(id)?.dimensionsMm;
+    yield _dimensionField(_Field.widthMmOverride, size?.width);
+    yield _dimensionField(_Field.heightMmOverride, size?.height);
+    yield _dimensionField(_Field.depthMmOverride, size?.depth);
+  }
+
+  Widget _dimensionField(_Field name, double? inherited) {
     final controller = fields[name]!;
-    final size = widget.app.resolver.articles[articleId]?.dimensionsMm;
-    final inherited = switch (name) {
-      _Field.widthMmOverride => size?.width,
-      _Field.heightMmOverride => size?.height,
-      _ => size?.depth,
-    };
     return ListenableBuilder(
       listenable: controller,
       builder:
@@ -943,9 +946,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         ),
       if (kind == ComponentKind.physical) ...[
         formField(l10n.location, fields[_Field.location]!),
-        _dimensionField(_Field.widthMmOverride),
-        _dimensionField(_Field.heightMmOverride),
-        _dimensionField(_Field.depthMmOverride),
+        ..._dimensionFields(),
       ],
       formField(l10n.note, fields[_Field.note]!),
       Text(l10n.allOccurrencesShareTheDesignationAndArticle),

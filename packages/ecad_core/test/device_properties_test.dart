@@ -33,6 +33,7 @@ void main() {
         ProjectResolver(engine.project).properties(key: key).single;
     expect(value(DeviceProperty.width).source, PropertySource.component);
     expect(value(DeviceProperty.height).unit, PropertyUnit.millimetre);
+    expect(value(DeviceProperty.height).type, PropertyType.decimal);
     expect(value(DeviceProperty.height).display('cs'), '72,5 mm');
     expect(value(DeviceProperty.depth).source, PropertySource.article);
     final article = project.articles.first.copyWith(
@@ -83,7 +84,10 @@ void main() {
     );
     final lengths = values.where((v) => v.unit == PropertyUnit.metre);
     expect(lengths.map((v) => v.value), [2.75, 0.5]);
-    expect(values.where((v) => v.unit == PropertyUnit.piece).single.value, 1);
+    expect(lengths.first.type, PropertyType.decimal);
+    final pieces = values.where((v) => v.unit == PropertyUnit.piece).single;
+    expect(pieces.value, 1);
+    expect(pieces.type, PropertyType.integer);
     expect(
       PropertySearch(
         '2,75 m',
@@ -96,6 +100,7 @@ void main() {
       replacement: 'x',
     ).preview(resolver, 'en');
     expect(part.matches.single.property.source, PropertySource.article);
+    expect(part.matches.single.property.type, PropertyType.text);
     expect(part.commandsFor(resolver.project), isEmpty);
     expect(
       PropertySearch('Hidden note').preview(resolver, 'en').matches,

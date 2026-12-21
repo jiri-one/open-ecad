@@ -27,6 +27,8 @@ enum DeviceProperty {
 
 enum PropertyUnit { piece, metre, millimetre, degree }
 
+enum PropertyType { text, integer, decimal }
+
 enum PropertySource { component, article, occurrence }
 
 final class DevicePropertyValue {
@@ -45,6 +47,12 @@ final class DevicePropertyValue {
   final PropertyUnit? unit;
   final Article? article;
   final DeviceOccurrence? occurrence;
+
+  PropertyType get type => switch (unit) {
+    null => PropertyType.text,
+    PropertyUnit.piece => PropertyType.integer,
+    _ => PropertyType.decimal,
+  };
 
   PropertySource get source =>
       occurrence != null
@@ -90,16 +98,20 @@ extension DeviceProperties on ProjectResolver {
             yield DevicePropertyValue._(c, field, text, article: owner);
           }
         }
-        if (include(DeviceProperty.quantity) && c.quantity.amount != null) {
+        final quantity = c.quantity;
+        if (include(DeviceProperty.quantity) && quantity.baseUnits != null) {
+          final pieces = quantity.unit == QuantityUnit.piece;
           yield DevicePropertyValue._(
             c,
             DeviceProperty.quantity,
-            num.parse(c.quantity.amount!),
-            unit:
-                c.quantity.unit == QuantityUnit.piece
-                    ? PropertyUnit.piece
-                    : PropertyUnit.metre,
+            pieces ? quantity.baseUnits! : quantity.baseUnits! / 1000,
+            unit: pieces ? PropertyUnit.piece : PropertyUnit.metre,
           );
+        }
+        if (!include(DeviceProperty.width) &&
+            !include(DeviceProperty.height) &&
+            !include(DeviceProperty.depth)) {
+          continue;
         }
         final own = c.mountingSizeOverrideMm;
         final size = dimensionsFor(c);
@@ -269,7 +281,7 @@ final class PropertySearch {
     );
     if (replacement.length > limit || replacement.contains('\u0000'))
       throw invalid;
-    // Bound the expanded string before allocating it.
+    // Repeated matches could expand a valid input far beyond the field limit.
     var size = original.length;
     return original.replaceAllMapped(pattern, (match) {
       size += replacement.length - (match.end - match.start);
