@@ -631,20 +631,39 @@ void main() {
       expect(engine.project.sameContent(destination), isTrue);
     },
   );
+  test('mapping cannot silently change inherited or printed values', () {
+    final changed = PropertyBook(
+      specs: [
+        PropertySpec.fromJson({...label.toJson(), 'default': 'elsewhere'}),
+        PropertySpec.fromJson({...watts.toJson(), 'unit': 'W'}),
+      ],
+    );
+    for (final local in [false, true]) {
+      final transfer = PropertyTransfer(book, changed, sameDocument: local);
+      expect(transfer.conflicts.map((s) => s.id), ['label', 'watts']);
+      expect(transfer.alternatives(label), isEmpty);
+      expect(transfer.alternatives(watts), isEmpty);
+      final selected = transfer.resolve({'label': '', 'watts': ''});
+      expect(selected.book.specs[selected.ids['label']]!.defaultValue, 'base');
+      expect(selected.book.specs[selected.ids['watts']]!.unit, DisplayUnit.kW);
+    }
+  });
+
   test(
     'selected captions, sources, layers and live permissions survive transfers',
     () {
       final random = Random(72);
       for (var i = 0; i < 32; i++) {
         final base = project();
-        final original = base.pages[1];
+        final main = i % 4 == 0;
+        final original = base.pages[main ? 0 : 1];
         final printable = random.nextBool();
         final visible = random.nextInt(4) != 0;
         final selected = {
           for (final d in original.devices)
             if (random.nextBool()) d.id,
         };
-        if (selected.isEmpty) selected.add('dev_reference');
+        if (selected.isEmpty) selected.add(original.devices.last.id);
         final layout = CaptionLayout([
           CaptionEntry('label'),
           CaptionEntry('checked', layerId: 'layer'),
@@ -673,7 +692,10 @@ void main() {
           ],
         );
         final source = base.copyWith(
-          pages: [base.pages.first, page, ...base.pages.skip(2)],
+          pages: [
+            for (final s in base.pages)
+              if (s.id == page.id) page else s,
+          ],
           propertyBook: book.withScheme(
             'coil',
             CaptionScheme(
@@ -717,6 +739,13 @@ void main() {
                       visible: visible,
                       printable: !printable,
                     ),
+                  if (conflict && i.isEven)
+                    DrawingLayer(
+                      id: 'match',
+                      name: 'Match',
+                      visible: visible,
+                      printable: printable,
+                    ),
                 ],
               ),
             ],
@@ -754,7 +783,10 @@ void main() {
             target,
             destination,
             sameDocument: false,
-            propertyMapping: {'label': 'other', '@layer:layer': ''},
+            propertyMapping: {
+              'label': 'other',
+              '@layer:layer': i.isEven ? 'match' : '',
+            },
           );
           final engine = ProjectEngine(target);
           engine.execute([
@@ -766,12 +798,12 @@ void main() {
             ),
           ], expectedRevision: target.revision);
           final actual = reload(engine.project);
-          expect(actual.components.single.articleId, isNull);
+          expect(actual.components.single.articleId, main ? isNotNull : isNull);
           expect(
             actual.components.single.valueArticleId,
             actual.articles.single.id,
           );
-          expect(buildBom(actual).articles, isEmpty);
+          expect(buildBom(actual).articles, main ? hasLength(1) : isEmpty);
           final pasted = actual.pages.single;
           final fields = table(actual);
           expect(
@@ -838,7 +870,7 @@ void main() {
             result.components.single.valueArticleId,
             result.articles.single.id,
           );
-          expect(buildBom(result).articles, isEmpty);
+          expect(buildBom(result).articles, main ? hasLength(1) : isEmpty);
         }
       }
     },

@@ -14,6 +14,8 @@ import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:open_ecad/services/schematic_placement.dart';
 import 'package:open_ecad/widgets/inventory.dart';
 
+import 'wiring_fixtures.dart' show wiringScene;
+
 EcadProject _project(
   List<CaptionEntry> entries, {
   String value = 'Úroveň <&> 789',
@@ -482,6 +484,43 @@ void main() {
       app.undo();
       expect(app.project.pages.first.devices.single.captionOverride, isNull);
       expect(app.project.pages.first.devices.single.labels.caption, previous);
+    },
+  );
+
+  testWidgets(
+    'the editor previews both generic blocks and assigns one scheme',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1120, 960));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final app = EditorController(
+        initialProject: wiringScene(),
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: InventoryPanel(app: app))),
+      );
+      await _tap(tester, l10n.customProperties);
+      await _tap(tester, l10n.captionSchemes);
+      await _tap(tester, l10n.captionNew);
+      expect(find.text(l10n.genericBlock), findsWidgets);
+      await _input(tester, l10n.name, 'Field');
+      await _tap(tester, l10n.captionPreview);
+      final preview =
+          find.widgetWithText(AlertDialog, l10n.captionAffected).last;
+      expect(
+        find.descendant(of: preview, matching: find.byType(ListTile)),
+        findsNWidgets(2),
+      );
+      await _tap(tester, l10n.applyChanges);
+      final book = app.project.propertyBook;
+      expect(book.schemes.keys.single, CaptionKind.portBlock);
+      for (final d in app.sheet.devices) {
+        expect(d.captionOverride, isNull);
+        expect(book.layoutFor(d), same(book.schemes.values.single.layout));
+      }
+      await _tap(tester, l10n.close);
+      await tester.pump(const Duration(milliseconds: 500));
     },
   );
 

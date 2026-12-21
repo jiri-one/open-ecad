@@ -187,10 +187,17 @@ final class PropertyTransfer {
   final PropertyBook source, target;
   final bool sameDocument;
 
+  bool _preserves(PropertySpec source, PropertySpec target) =>
+      source.compatible(target) &&
+      (!source.local || target.local) &&
+      source.unit == target.unit &&
+      source.precision == target.precision &&
+      source.defaultValue == target.defaultValue;
+
   bool _same(PropertySpec s) {
     final existing = target.specs[s.id];
     return existing != null &&
-        (sameDocument && existing.compatible(s) ||
+        (sameDocument && _preserves(s, existing) ||
             jsonEncode({...existing.toJson(), 'access': s.access.name}) ==
                 jsonEncode(s));
   }
@@ -206,8 +213,8 @@ final class PropertyTransfer {
               target.schemes.values.any((e) => e.id == s.id)),
     ),
   );
-  Iterable<PropertySpec> alternatives(PropertySpec spec) => target.specs.values
-      .where((s) => spec.compatible(s) && (!spec.local || s.local));
+  Iterable<PropertySpec> alternatives(PropertySpec spec) =>
+      target.specs.values.where((s) => _preserves(spec, s));
   ({PropertyBook book, Map<String, String> ids, CaptionLayers layers}) resolve(
     Map<String, String> mapping,
   ) {
