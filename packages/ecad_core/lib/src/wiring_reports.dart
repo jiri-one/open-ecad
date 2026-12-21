@@ -2,6 +2,7 @@
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'batched_sort.dart';
 import 'bom.dart';
+import 'cable_assignments.dart';
 import 'link_index.dart';
 import 'model.dart';
 import 'physical_connections.dart';
@@ -275,7 +276,7 @@ final class WiringReports {
   late final _graph = ConnectivityIndex.build(_project);
   late final _resolver = ProjectResolver(_project);
   late final _potentials = PotentialIndex(_project);
-  late final _numbering = WireNumbering(_project);
+  late final _numbering = CableAssignments(_project).wires;
   late final _properties = WirePropertyIndex.forPaths(
     _project,
     (id) => _numbering.targetFor(id)?.firstWireId,

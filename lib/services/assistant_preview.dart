@@ -80,7 +80,13 @@ class AssistantPreview {
         return await ProjectReadTools(
           project,
           maxPageBytes: maxBytes,
-        ).previewInWorker(input.args, includeGraphics: false);
+        ).previewInWorker(
+          input.args,
+          includeGraphics: switch (input.args) {
+            {'actions': [{'op': 'mark_cable'}]} => true,
+            _ => false,
+          },
+        );
       }
       late _Result result;
       for (final step in _steps(input)) {

@@ -110,6 +110,10 @@ class _PrintComposer {
     }
     if (sheet.mountingView != null) yield* _mounting();
     final schematic = page.schematic;
+    for (final entry in schematic.cableLabels.entries) {
+      yield null;
+      _label((entry.key.$1, 'cable.${entry.key.$2}'), entry.value);
+    }
     for (final marker in sheet.continuations) {
       yield null;
       _continuation(marker, schematic.markerLabels[marker.id]!);

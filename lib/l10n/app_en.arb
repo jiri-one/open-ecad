@@ -4256,5 +4256,23 @@
         "type": "String"
       }
     }
-  }
+  },
+  "alignCableLabels": "Align cable and core labels",
+  "resetCableLabels": "Restore automatic cable and core label positions",
+  "cableSchedule": "Cores and shield",
+  "coreWire": "Physical wire",
+  "coreFree": "Free core",
+  "coreChoose": "Select a wire by its physical ends",
+  "coreRelease": "Release core",
+  "coreMoveUp": "Move core up",
+  "coreMoveDown": "Move core down",
+  "coreNoMatch": "No available wires match the search.",
+  "cableGlandHoles": "Number of gland holes",
+  "cableGlandHole": "Gland hole",
+  "cableMark": "Assign cores across a line",
+  "cableMarkHint": "Select a straight line drawn across the wires, then choose the cable. The order follows the direction of the line.",
+  "cableCrossings": "Crossed wires",
+  "cablePasteTitle": "Cables in the target project",
+  "cablePasteNew": "Copy as a new cable",
+  "cablePasteHint": "Choose an existing cable to use its free cores in order. Its ends and shield stay unchanged."
 }

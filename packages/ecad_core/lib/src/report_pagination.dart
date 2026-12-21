@@ -73,6 +73,10 @@ class ReportPrint {
 
   String _summary() {
     final kind = data.spec.kind;
+    if (kind == BomReportKind.cables)
+      return Msg.cablesHint.render(_project.documentLanguage);
+    if (kind == BomReportKind.cableCores)
+      return Msg.coresHint.render(_project.documentLanguage);
     if (kind == BomReportKind.wiring)
       return Msg.wiringReportHint.render(_project.documentLanguage);
     if (kind == BomReportKind.terminals)
@@ -403,6 +407,8 @@ class _ReportBuilder {
       BomReportKind.articles => [12, 15, 30, 7, 8, 8, 10, 9, 9],
       BomReportKind.components => [19, 17, 8, 7, 9, 11, 11, 10, 9, 19],
       BomReportKind.breakdown => [17, 20, 34, 21, 14],
+      BomReportKind.cables => [14, 15, 8, 9, 10, 14, 14, 13, 13, 12],
+      BomReportKind.cableCores => [15, 9, 20, 20, 10, 12, 10, 14],
       BomReportKind.wiring => [19, 19, 10, 14, 11, 10, 15, 11],
       BomReportKind.terminals => [17, 8, 8, 27, 21, 14, 14, 17],
       BomReportKind.connectionPoints => [20, 15, 34, 17, 14],

@@ -104,7 +104,7 @@ class SchematicPreview {
     return SchematicPreview(
       project,
       sheetId,
-      [UpdateSheet(moveSchematicSelection(sheet, positions))],
+      [UpdateSheet(moveSchematicSelection(sheet, positions, project: project))],
       routeLimit: routeLimit,
       checkPlacement: checkPlacement,
     );

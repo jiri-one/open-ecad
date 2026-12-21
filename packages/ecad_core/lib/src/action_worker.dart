@@ -58,7 +58,8 @@ Iterable<Object> _chunks(EcadProject project, bool includeGraphics) sync* {
     // Block text and single-line connections participate in validation.
     if (includeGraphics ||
         page.blocks.isNotEmpty ||
-        page.lineSourceId != null) {
+        page.lineSourceId != null ||
+        page.graphics.any((g) => g.cableId != null)) {
       yield* split(page.graphics);
     }
     yield page.copyWith(devices: const [], wires: const [], graphics: const []);

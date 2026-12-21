@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
-// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:convert';
+
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/assistant_preview.dart';
+import 'package:open_ecad/services/assistant_service.dart';
+import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
+import 'package:open_ecad/widgets/cable_cores.dart';
 import 'package:open_ecad/widgets/inventory.dart';
 
 import '../packages/ecad_core/test/cable_fixture.dart';
@@ -61,6 +69,313 @@ Future<void> _save(WidgetTester tester) =>
     _tap(tester, find.widgetWithText(FilledButton, l10n.save));
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ExportFonts.load);
+  DrawingElement line() => drawingFromPoints(
+    'line',
+    DrawingGeometry(DrawingShape.line, const [Vec2(240, 110), Vec2(240, 240)]),
+  );
+  Future<void> menu(
+    WidgetTester tester,
+    EditorController app,
+    String item,
+  ) async {
+    final row = find.byKey(PageStorageKey('${app.documentSessionId}-run'));
+    await _tap(
+      tester,
+      find.descendant(of: row, matching: find.byType(PopupMenuButton<String>)),
+    );
+    await _tap(tester, find.widgetWithText(PopupMenuItem<String>, item));
+  }
+
+  for (final lang in ['cs', 'en']) {
+    testWidgets(
+      'a core keeps its wire through a rename and a reorder in $lang',
+      (tester) async {
+        final app = await _show(tester, lang);
+        final original = app.project;
+        await menu(tester, app, l10n.cableSchedule);
+        await _tap(tester, find.byKey(const ValueKey(('core-wire', 0))));
+        await _tap(tester, find.byKey(const ValueKey(('core-target', 'link'))));
+        await tester.enterText(
+          find.byKey(const ValueKey(('core-name', 0))),
+          'BN',
+        );
+        await _tap(tester, find.byTooltip(l10n.coreMoveDown).first);
+        await _tap(tester, find.text(Msg.shieldNone.render()).first);
+        await _tap(tester, find.text(Msg.shieldBoth.render()).last);
+        expect(app.project, same(original));
+        await _save(tester);
+        expect(tester.takeException(), isNull);
+        final spec = app.project.componentById('run')!.cable!;
+        expect(spec.rows[1].name, 'BN');
+        expect(spec.rows[1].connection!.wireId, 'link');
+        expect(spec.shield!.termination, ShieldTermination.both);
+        expect(app.undoHistory, hasLength(1));
+        await menu(tester, app, l10n.cableSchedule);
+        await tester.enterText(
+          find.byKey(const ValueKey(('core-name', 1))),
+          'BK',
+        );
+        await _tap(tester, find.byTooltip(l10n.coreRelease).at(1));
+        await _save(tester);
+        final free = app.project.componentById('run')!.cable!.rows[1];
+        expect(free.name, 'BK');
+        expect(free.id, spec.rows[1].id);
+        expect(free.connection, isNull);
+        app.undo();
+        app.undo();
+        expect(app.project.sameContent(original), isTrue);
+      },
+    );
+
+    testWidgets('a changed revision invalidates the wire picker in $lang', (
+      tester,
+    ) async {
+      final app = await _show(tester, lang);
+      await menu(tester, app, l10n.cableSchedule);
+      await tester.enterText(
+        find.byKey(const ValueKey(('core-name', 0))),
+        'BK',
+      );
+      app.saveComponent(testCable.copyWith(designation: '-W8'));
+      await tester.pumpAndSettle();
+      await _save(tester);
+      expect(find.text(l10n.cableDraftExpired), findsOneWidget);
+      expect(app.undoHistory, hasLength(1));
+      expect(app.project.componentById('run')!.cable!.rows, isEmpty);
+    });
+  }
+
+  for (final existing in [false, true]) {
+    testWidgets(
+      'a selected line and ${existing ? 'existing' : 'new'} cable make one undo step',
+      (tester) async {
+        final app = await _show(tester, 'cs', withCable: existing);
+        expect(
+          app.executeEdit([
+            AddGraphics('s', [line()]),
+          ], () => 'Draw'),
+          isTrue,
+        );
+        app.select({'line'});
+        await tester.pumpAndSettle();
+        final before = app.project;
+        if (existing) {
+          await menu(tester, app, l10n.cableMark);
+          expect(find.text('link'), findsOneWidget);
+        } else {
+          await _tap(tester, find.text(l10n.newCable));
+          await _enter(tester, l10n.cableDesignation, 'W2');
+          await _enter(tester, l10n.cableType, 'Control');
+          await _enter(tester, l10n.cableCoreCount, '4');
+          await _tap(tester, find.text(l10n.cableMark));
+        }
+        await _save(tester);
+        expect(tester.takeException(), isNull);
+        expect(find.byType(AlertDialog), findsNothing);
+        final c = app.project.components.singleWhere((c) => c.cable != null);
+        expect(app.sheet.graphics.single.cableId, c.id);
+        expect(c.cable!.rows.first.connection!.wireId, 'link');
+        app.undo();
+        expect(app.project.sameContent(before), isTrue);
+      },
+    );
+  }
+
+  test(
+    'the editor can preview a mark without sending the drawing elsewhere',
+    () async {
+      final p = cableProject();
+      final source = p.copyWith(
+        pages: [
+          p.pages.single.copyWith(graphics: [line()]),
+        ],
+      );
+      final action = {
+        'op': 'mark_cable',
+        'cableId': 'run',
+        'graphicId': 'line',
+      };
+      final args = jsonEncode({
+        'actions': [action],
+        'baseRevision': source.revision,
+      });
+      final result = await AssistantPreview(
+        args,
+        0,
+        useSelection: true,
+      ).runInEditor(source, 's', {});
+      expect(result['valid'], isTrue, reason: result.toString());
+      final proposal = AssistantService().fromActions(
+        [action],
+        project: source,
+        sheetId: 's',
+        selectedDeviceIds: {},
+      );
+      expect(proposal.canApply, isTrue, reason: proposal.message);
+      final after = proposal.preview(source);
+      expect(after.pages.single.graphics.single.cableId, 'run');
+      expect(CableAssignments(after).owner('link')!.cable.id, 'run');
+      expect(source.pages.single.graphics.single.cableId, isNull);
+      expect(source.componentById('run')!.cable!.rows, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a two-hole gland offers the second hole after the first one is used',
+    (tester) async {
+      final app = await _show(tester, 'cs');
+      app.saveComponent(
+        app.project.componentById('gland')!.copyWith(glandHoles: 2),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text(l10n.newCable));
+      await _enter(tester, l10n.cableDesignation, 'W4');
+      await _enter(tester, l10n.cableType, 'Control');
+      await _enter(tester, l10n.cableCoreCount, '2');
+      await _tap(tester, find.text(l10n.cableGland).first);
+      await _tap(tester, find.byKey(const ValueKey(('cable-item', 'gland'))));
+      await _save(tester);
+      final selected = app.project.components.last.cable!.from;
+      expect(selected.glandComponentId, 'gland');
+      expect(selected.glandHole, 2);
+      expect(app.project.componentById('run')!.cable!.from.glandHole, 1);
+    },
+  );
+
+  testWidgets(
+    'the clipboard dialog can use a destination without importing a second gland',
+    (tester) async {
+      final app = await _show(tester, 'en');
+      final p = cableProject().copyWith(id: 'other');
+      final source = p.copyWith(
+        pages: [
+          p.pages.single.copyWith(graphics: [line()]),
+        ],
+      );
+      final edit = CableAssignments(source).across('run', 's', 'line');
+      final after =
+          (ProjectEngine(source)..execute(edit.commandsFor(source))).project;
+      final fragment = SchematicFragment.capture(
+        project: after,
+        sheet: after.pages.single,
+        selectedIds: {'W1', 'B2', 'line'},
+        sessionId: 'other',
+        instanceId: 'other',
+        generation: 1,
+      );
+      final selection = chooseCableTargets(
+        tester.element(find.byType(InventoryPanel)),
+        fragment.data,
+        app.project,
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text(l10n.cablePasteNew).first);
+      await _tap(tester, find.textContaining('Flexible ·').last);
+      await _tap(tester, find.widgetWithText(FilledButton, l10n.apply));
+      final chosen = await selection;
+      expect(chosen, {'run': 'run'});
+      final copy = fragment.prepare(
+        project: app.project,
+        target: app.sheet,
+        sessionId: 'target',
+        instanceId: 'target',
+        generation: 1,
+        cableTargets: chosen!,
+      );
+      final before = app.project;
+      expect(
+        app.executeEdit(
+          copy.commandsAt(copy.anchor + const Vec2(0, 200)),
+          () => 'Insert',
+        ),
+        isTrue,
+        reason: app.status,
+      );
+      final result = app.project;
+      expect(result.components.where((c) => c.canBeCableGland), hasLength(1));
+      expect(result.components.where((c) => c.cable != null), hasLength(1));
+      expect(app.sheet.graphics.single.cableId, 'run');
+      expect(
+        CableAssignments(result).owner(app.sheet.wires.last.id)!.cable.id,
+        'run',
+      );
+      app.undo();
+      expect(app.project.sameContent(before), isTrue);
+    },
+  );
+
+  test(
+    'a printed core label can move, reset or be omitted as one object',
+    () async {
+      final p = cableProject();
+      final source = p.copyWith(
+        pages: [
+          p.pages.single.copyWith(graphics: [line()]),
+        ],
+      );
+      final edit = CableAssignments(source).across('run', 's', 'line');
+      final engine = ProjectEngine(source)..execute(edit.commandsFor(source));
+      final a = engine.project;
+      final rows = a.componentById('run')!.cable!.rows;
+      engine.execute(
+        CableAssignments(a)
+            .preview('run', [
+              rows.first.rename('Ftw-22'),
+              ...rows.skip(1),
+            ], shield: null)
+            .commandsFor(a),
+      );
+      Sheet sheet() => engine.project.pages.single;
+      SchematicLayout layout() =>
+          SchematicLayout(ProjectResolver(engine.project), sheet());
+      final key = ('line', rows.first.id);
+      final original = layout().cableLabels[key]!;
+      expect(original.text, 'Ftw-22');
+      final label = SchematicLabel(
+        'line',
+        LabelPart.cable,
+        original.bounds,
+        portId: rows.first.id,
+      );
+      expect(label.hasAnchor(sheet()), isFalse);
+      engine.execute([label.move(sheet(), const Offset(400, 270))]);
+      expect(label.hasAnchor(sheet()), isTrue);
+      expect(layout().cableLabels[key]!.bounds.center, const Offset(400, 270));
+      final exporter = ProjectExportService();
+      String svg() => exporter.svg(engine.project, sheetId: 's');
+      expect('Ftw-22'.allMatches(svg()), hasLength(1));
+      expect(await exporter.pdf(engine.project), isNotEmpty);
+      engine.execute([label.move(sheet(), const Offset(-200, -200))]);
+      expect(layout().cableLabels[key], isNull);
+      expect(
+        layout().warnings.any(
+          (d) => d.code == 'cable_label_omitted' && d.graphicId == 'line',
+        ),
+        isTrue,
+      );
+      expect(svg(), isNot(contains('Ftw-22')));
+      expect(
+        sheet().graphics.single.geometry!.toJson(),
+        line().geometry!.toJson(),
+      );
+      final aligned = PrintedDocument(
+        engine.project,
+      ).sheet(sheet()).alignCableLabels('line');
+      expect(
+        aligned.cableAnchors.keys,
+        unorderedEquals(['run', rows.first.id]),
+      );
+      engine.execute([UpdateGraphic('s', aligned)]);
+      expect(layout().cableLabels[key]!.bounds, original.bounds);
+      expect(engine.undo(), isTrue);
+      expect(layout().cableLabels[key], isNull);
+      engine.execute([label.move(sheet(), null)]);
+      expect(layout().cableLabels[key]!.bounds, original.bounds);
+    },
+  );
+
   test(
     'clipboard remaps cable dependencies without copying unrelated inventory',
     () {

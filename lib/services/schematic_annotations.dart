@@ -34,7 +34,7 @@ class PortAnnotation {
   final bool manual;
 }
 
-enum LabelPart { caption, pin, number, name, reference, contactImage }
+enum LabelPart { caption, pin, number, name, reference, contactImage, cable }
 
 class SchematicLabel {
   const SchematicLabel(this.owner, this.part, this.bounds, {this.portId});
@@ -46,6 +46,10 @@ class SchematicLabel {
   bool hasAnchor(Sheet sheet) {
     final device = sheet.deviceById(owner);
     return switch (part) {
+      LabelPart.cable => sheet
+          .graphicById(owner)!
+          .cableAnchors
+          .containsKey(portId),
       LabelPart.caption => device!.labels.caption != null,
       LabelPart.number => device!.labels.number != null,
       LabelPart.contactImage => device!.labels.imageAnchor != null,
@@ -59,6 +63,16 @@ class SchematicLabel {
   EcadCommand move(Sheet sheet, Offset? center) {
     Vec2? local(SymbolTransform transform) =>
         center == null ? null : transform.toLocal(Vec2(center.dx, center.dy));
+    if (part == LabelPart.cable) {
+      final line = sheet.graphicById(owner)!;
+      final anchors = {...line.cableAnchors}..remove(portId);
+      if (center != null) {
+        anchors[portId!] = (Vec2(center.dx, center.dy) - line.position).rotated(
+          -line.rotation,
+        );
+      }
+      return UpdateGraphic(sheet.id, line.copyWith(cableAnchors: anchors));
+    }
     if (part == LabelPart.name || part == LabelPart.reference) {
       final m = sheet.continuations.firstWhere((m) => m.id == owner);
       final anchor = local(m.labelTransform);
@@ -252,6 +266,7 @@ class SchematicLayout {
   final markerLabels = <String, ContinuationCrossReference>{};
   final terminals = <String, List<SchematicTextLine>>{};
   final labels = SpatialIndex<SchematicLabel>();
+  final cableLabels = <(String, String), SchematicTextLine>{};
 
   Iterable<SchematicLabel> editableLabels(String id) sync* {
     if (contactImages[id] case final image?) {
@@ -427,7 +442,10 @@ class SchematicLayout {
         }
       }
     }
-    if (devices.isEmpty && markers.isEmpty) return;
+    final hasCable =
+        !symbolsOnly &&
+        sheet.graphics.any((g) => g.cableId != null && sheet.printsGraphic(g));
+    if (devices.isEmpty && markers.isEmpty && !hasCable) return;
     final page = preview?.sheet ?? sheet;
     final frame =
         preview != null || identical(resolver.sheets[sheet.id], sheet)
@@ -840,6 +858,38 @@ class SchematicLayout {
     for (final entry in contactImages.entries) {
       yield null;
       references[entry.key]!.addAll(entry.value.references);
+    }
+    if (hasCable) {
+      yield* CableAssignments(resolver.project).prepare();
+      yield* resolver.prepareAddresses();
+      final annotations = printed.annotations;
+      for (final entry in annotations.cableLabels.entries) {
+        yield null;
+        final (id, key) = entry.key;
+        final line = _lines([entry.value]).single;
+        cableLabels[entry.key] = line;
+        if (!sheet.protectedGraphics.contains(id)) {
+          final label = SchematicLabel(
+            id,
+            LabelPart.cable,
+            line.bounds,
+            portId: key,
+          );
+          labels.insert(label, label.bounds);
+        }
+      }
+      for (final (id, key) in annotations.omittedCableLabels) {
+        warnings.add(
+          Diagnostic(
+            severity: DiagnosticSeverity.warning,
+            code: 'cable_label_omitted',
+            text: Msg.cableMarkLabelOmitted,
+            sheetId: sheet.id,
+            graphicId: id,
+            sourceKey: key,
+          ),
+        );
+      }
     }
     for (final id in [...devices.keys, ...markers.keys]) {
       yield null;

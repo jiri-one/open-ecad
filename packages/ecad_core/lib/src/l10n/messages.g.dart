@@ -1732,6 +1732,33 @@ abstract final class Msg {
   static const mountBarKeyMissing = CoreText._('mountBarKeyMissing');
   static const mountMeasureAmbiguous = CoreText._('mountMeasureAmbiguous');
   static const mountTightTitle = CoreText._('mountTightTitle');
+  static const cableEditAlone = CoreText._('cableEditAlone');
+  static const cableCore = CoreText._('cableCore');
+  static const cableShield = CoreText._('cableShield');
+  static const shieldOpen = CoreText._('shieldOpen');
+  static const shieldFrom = CoreText._('shieldFrom');
+  static const shieldTo = CoreText._('shieldTo');
+  static const shieldBoth = CoreText._('shieldBoth');
+  static const shieldNone = CoreText._('shieldNone');
+  static const cableCapacity = CoreText._('cableCapacity');
+  static const cableCoreNames = CoreText._('cableCoreNames');
+  static const cableStaleWire = CoreText._('cableStaleWire');
+  static const cableWireTaken = CoreText._('cableWireTaken');
+  static const cableUnknown = CoreText._('cableUnknown');
+  static const cableLineEmpty = CoreText._('cableLineEmpty');
+  static const cableLineConflict = CoreText._('cableLineConflict');
+  static const cableLineInvalid = CoreText._('cableLineInvalid');
+  static const cableGlandSize = CoreText._('cableGlandSize');
+  static const cableGlandTaken = CoreText._('cableGlandTaken');
+  static const cablesReport = CoreText._('cablesReport');
+  static const cableCoresReport = CoreText._('cableCoresReport');
+  static const cablesHint = CoreText._('cablesHint');
+  static const coresHint = CoreText._('coresHint');
+  static const cableUsed = CoreText._('cableUsed');
+  static const cableLengthM = CoreText._('cableLengthM');
+  static const cableGlandFrom = CoreText._('cableGlandFrom');
+  static const cableGlandTo = CoreText._('cableGlandTo');
+  static const cableMarkLabelOmitted = CoreText._('cableMarkLabelOmitted');
 }
 
 const _messages = {
@@ -2782,7 +2809,7 @@ const _messages = {
     'duplicateCableDesignation':
         "Kabel s označením „{designation}“ už existuje.",
     'invalidCableType': "Zadejte typ kabelu v délce 1 až 200 znaků.",
-    'invalidCoreCount': "Zadejte počet žil jako kladné celé číslo.",
+    'invalidCoreCount': "Zadejte počet žil jako celé číslo od 1 do 1024.",
     'invalidCableEnd':
         "Na konci kabelu vyberte přístroj nebo zadejte vnější cíl do 200 znaků.",
     'invalidCableTarget':
@@ -3014,6 +3041,44 @@ const _messages = {
         "Hodnotu nelze jednoznačně přiřadit ke kótovací čáře. Ověřte ji v přehledu kót.",
     'mountTightTitle':
         "Vrtací výkres nemá volné místo pro referenční roh. Ověřte překrytí titulkem.",
+    'cableEditAlone': "Změnu kabelu zadejte samostatně.",
+    'cableCore': "Žíla",
+    'cableShield': "Stínění",
+    'shieldOpen': "Nezakončeno",
+    'shieldFrom': "Na začátku",
+    'shieldTo': "Na konci",
+    'shieldBoth': "Na obou koncích",
+    'shieldNone': "Bez stínění",
+    'cableCapacity':
+        "Nedostatek volných žil. Nejdřív uvolněte přiřazené žíly nebo zvyšte počet žil.",
+    'cableCoreNames':
+        "Každé žíle dejte jedinečné označení o délce 1 až 64 znaků.",
+    'cableStaleWire':
+        "Fyzický vodič nebo jeho konce se změnily. Před změnou spojení uvolněte žílu.",
+    'cableWireTaken':
+        "Jeden fyzický vodič smí obsadit jen jednu žílu. Zkontrolujte přiřazení na všech listech.",
+    'cableUnknown': "Vyberte existující kabel.",
+    'cableLineEmpty':
+        "Veďte čáru přes alespoň jeden fyzický vodič se dvěma různými konci.",
+    'cableLineConflict':
+        "Dva vodiče se setkávají s čárou v témže bodě. Posuňte čáru nebo přiřaďte vodiče v tabulce.",
+    'cableLineInvalid':
+        "Vyberte úsečku na vyhodnocovaném schématu a existující kabel.",
+    'cableGlandSize':
+        "Pro jeden instalovaný kus průchodky nastavte 1 až 1024 otvorů.",
+    'cableGlandTaken':
+        "Otvor průchodky je obsazený nebo mimo rozsah. Vyberte volný otvor.",
+    'cablesReport': "Seznam kabelů",
+    'cableCoresReport': "Plán žil",
+    'cablesHint': "Cíle popisují konce kabelu. Zapojení je v plánu žil.",
+    'coresHint':
+        "U každé přiřazené žíly jsou fyzické konce vodiče. Volné žíly nemají spojení.",
+    'cableUsed': "Přiřazeno",
+    'cableLengthM': "Délka (m)",
+    'cableGlandFrom': "Průchodka a otvor na začátku",
+    'cableGlandTo': "Průchodka a otvor na konci",
+    'cableMarkLabelOmitted':
+        "Označení kabelu nebo žíly se vynechalo kvůli kolizi nebo přesahu mimo tisknutelnou plochu.",
   },
   'en': {
     'reportUnassignedSide': "side undetermined",
@@ -4063,7 +4128,7 @@ const _messages = {
     'duplicateCableDesignation':
         "A cable with designation “{designation}” already exists.",
     'invalidCableType': "Enter a cable type between 1 and 200 characters.",
-    'invalidCoreCount': "Enter a positive whole number of cores.",
+    'invalidCoreCount': "Enter a whole number of cores from 1 to 1024.",
     'invalidCableEnd':
         "Select a device or enter an external destination of up to 200 characters for the cable end.",
     'invalidCableTarget':
@@ -4304,6 +4369,43 @@ const _messages = {
         "The value cannot be matched to a single dimension line. Check the list of dimensions.",
     'mountTightTitle':
         "No space was available for the drilling datum. Check for overlap with the title.",
+    'cableEditAlone': "Submit a cable change on its own.",
+    'cableCore': "Core",
+    'cableShield': "Shield",
+    'shieldOpen': "Unterminated",
+    'shieldFrom': "At start",
+    'shieldTo': "At end",
+    'shieldBoth': "At both ends",
+    'shieldNone': "Unshielded",
+    'cableCapacity':
+        "Not enough free cores. Release the assigned cores first or increase the core count.",
+    'cableCoreNames': "Give each core a unique name of 1 to 64 characters.",
+    'cableStaleWire':
+        "The physical wire or its ends changed. Release the core before changing the connection.",
+    'cableWireTaken':
+        "A physical wire can occupy only one core. Check the assignments on all sheets.",
+    'cableUnknown': "Select an existing cable.",
+    'cableLineEmpty':
+        "Draw a line across at least one physical wire with two distinct ends.",
+    'cableLineConflict':
+        "Two wires meet the line at the same point. Move the line or assign the wires in the table.",
+    'cableLineInvalid':
+        "Select a straight line on an analysed schematic and an existing cable.",
+    'cableGlandSize': "Set 1 to 1024 holes for a single installed gland.",
+    'cableGlandTaken':
+        "The gland hole is occupied or out of range. Select a free hole.",
+    'cablesReport': "Cable list",
+    'cableCoresReport': "Cable core schedule",
+    'cablesHint':
+        "Destinations describe the cable ends. See the core schedule for wiring.",
+    'coresHint':
+        "Each assigned core lists the physical wire ends. Free cores have no connection.",
+    'cableUsed': "Assigned",
+    'cableLengthM': "Length (m)",
+    'cableGlandFrom': "Start gland / hole",
+    'cableGlandTo': "End gland / hole",
+    'cableMarkLabelOmitted':
+        "Cable or core label omitted because it overlaps another object or leaves the printable area.",
   },
 };
 const _symbols = {

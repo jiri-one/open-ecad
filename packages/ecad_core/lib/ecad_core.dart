@@ -10,6 +10,7 @@ export 'src/action_placement.dart' show ActionPlacement;
 export 'src/schematic_selection.dart'
     show
         BlockWiring,
+        CableSelection,
         SchematicSelection,
         SchematicConnections,
         insertSchematicObjects,
@@ -20,6 +21,7 @@ export 'src/catalog.dart';
 export 'src/block_transform.dart';
 export 'src/linked_blocks.dart' hide blockUpdateBatches;
 export 'src/l10n/messages.dart';
+export 'src/cable_assignments.dart';
 export 'src/commands.dart';
 export 'src/component_edits.dart' show ComponentRemoval;
 export 'src/function_placement.dart';

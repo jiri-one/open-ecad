@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'commands.dart';
+import 'cable_assignments.dart';
 import 'model.dart';
 import 'potentials.dart';
 import 'printed_sheet.dart';
@@ -113,6 +114,12 @@ class SchematicIndex {
     _known.addAll(project.sheetTemplates.map((t) => t.id));
     for (final component in project.components) {
       _known.add(component.id);
+      if (component.cable case final cable?) {
+        _known.addAll(cable.ids);
+        for (final row in cable.rows) {
+          if (row.connection case final link?) _assigned[link.wireId] = link;
+        }
+      }
       if (component.electrical case final model?) {
         for (final t in model.terminals) {
           _known.add(t.id);
@@ -142,6 +149,7 @@ class SchematicIndex {
 
   final BlockEditIndex _blocks;
   final _known = <String>{};
+  final _assigned = <String, CoreConnection>{};
   final _numbers = <String>{}, _labels = <String>{};
   final _reports = <Sheet>[];
   bool available(Sheet page) =>
@@ -502,6 +510,12 @@ class SchematicDelta {
   }
 
   void checkBlocks() => changed.forEach(_index._blocks.checkEdit);
+  void checkCores() => CableAssignments.checkChangedPaths(
+    after,
+    _index._assigned,
+    previous,
+    changed,
+  );
 
   bool uniqueIds(Set<String> ids) {
     final replaced = previous.expand(_ids).toSet();

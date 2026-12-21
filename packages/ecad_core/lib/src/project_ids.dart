@@ -13,6 +13,7 @@ Iterable<String> projectIds(EcadProject project) sync* {
   yield* project.continuationLinks.map((item) => item.id);
   for (final component in project.components) {
     yield component.id;
+    if (component.cable case final cable?) yield* cable.ids;
     final electrical = component.electrical;
     if (electrical != null) {
       yield* electrical.terminals.map((item) => item.id);

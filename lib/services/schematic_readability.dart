@@ -284,6 +284,15 @@ Iterable<List<ReadabilityIssue>?> _readabilitySteps(
       }
     }
   }
+  for (final entry in layout.cableLabels.entries) {
+    yield null;
+    text(
+      entry.key.$1,
+      'cable.${entry.key.$2}',
+      entry.value.bounds,
+      entry.value.size,
+    );
+  }
   for (final marker in layout.markerLabels.values) {
     yield null;
     for (final run in marker.names) {

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'catalog.dart';
 import 'continuations.dart';
 import 'drawing_ink.dart';
+import 'graphics.dart';
 import 'model.dart';
 import 'print_geometry.dart';
 import 'print_metrics.dart';
@@ -76,6 +77,8 @@ final class PrintedAnnotations {
   final contactImages = <String, ContactImageLayout>{};
   final markerLabels = <String, ContinuationCrossReference>{};
   final terminals = <String, List<SchematicTextLine>>{};
+  final cableLabels = <(String, String), SchematicTextLine>{};
+  final omittedCableLabels = <(String, String)>[];
 
   Iterable<Vec2> get positions sync* {
     for (final labels in ports.values) {
@@ -107,6 +110,7 @@ final class PrintedAnnotations {
     PrintedSheet printed, {
     bool symbolsOnly = false,
     ContinuationPreview? preview,
+    String? automaticCableLine,
   }) {
     final sheet = printed.sheet;
     final symbols = printed.symbols;
@@ -428,7 +432,11 @@ final class PrintedAnnotations {
     for (final placement in placements) {
       markerLabels[placement.marker.id] = placement.place(occupied, paper);
     }
-    if (automaticImages.isNotEmpty ||
+    final cableMarks =
+        !symbolsOnly &&
+        sheet.graphics.any((g) => g.cableId != null && sheet.printsGraphic(g));
+    if (cableMarks ||
+        automaticImages.isNotEmpty ||
         symbols.values.any((d) => d.references.isNotEmpty)) {
       for (final drawing in sheet.visibleGraphics(printing: true)) {
         final visual = DrawingInk(drawing, language: printed.language);
@@ -461,6 +469,65 @@ final class PrintedAnnotations {
     automaticImages.forEach(placeImage);
     for (final entry in contactImages.entries) {
       references[entry.key]!.addAll(entry.value.references);
+    }
+    if (cableMarks) {
+      if (printed.geometry.titleBlockRectMm case final title?) {
+        final transform = SheetTransform(sheet);
+        final rect = LayoutRect.fromPoints(
+          transform.fromPaperMm(title.topLeft),
+          transform.fromPaperMm(title.bottomRight),
+        );
+        occupied.insert(rect, rect);
+      }
+      for (final label in printed.cableTexts) {
+        final key = (label.line.id, label.id);
+        final size = label.cable ? 11.0 : 9.0;
+        final m = _measure(label.name, size, bold: label.cable);
+        LayoutRect? place() {
+          final manual =
+              label.line.id == automaticCableLine
+                  ? null
+                  : label.line.cableAnchors[label.id];
+          bool fits(LayoutRect r) =>
+              r.left >= paper.left &&
+              r.right <= paper.right &&
+              r.top >= paper.top &&
+              r.bottom <= paper.bottom &&
+              occupied.query(r.inflate(1)).isEmpty;
+          if (manual != null) {
+            final rect = (label.line.toSheet(manual) - m.size.center) & m.size;
+            return fits(rect) ? rect : null;
+          }
+          for (final gap in [4.0, 9.0, 16.0]) {
+            for (final dx in [gap, -gap - m.size.width]) {
+              for (final dy in [-gap - m.size.height, gap]) {
+                final rect = (label.point + Vec2(dx, dy)) & m.size;
+                if (fits(rect)) return rect;
+              }
+            }
+          }
+          return null;
+        }
+
+        final bounds = place();
+        if (bounds == null) {
+          omittedCableLabels.add(key);
+          continue;
+        }
+        occupied.insert(bounds, bounds);
+        cableLabels[key] = (
+          text: label.name,
+          field:
+              label.cable
+                  ? PrintedFieldKind.designation
+                  : PrintedFieldKind.number,
+          captionNumber: null,
+          bounds: bounds,
+          baseline: bounds.top + m.ascent,
+          size: size,
+          bold: label.cable,
+        );
+      }
     }
     // Screen layers cannot affect occupied space or the printed baselines.
     for (final symbol in symbols.values) {

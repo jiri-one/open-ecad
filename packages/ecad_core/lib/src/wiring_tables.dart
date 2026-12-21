@@ -102,6 +102,34 @@ final class _WiringTableBuilder {
 
   (Iterable<String>, Iterable<ReportRow?>) build(BomReportKind kind) {
     final (columns, rows) = switch (kind) {
+      BomReportKind.cables => (
+        [
+          Msg.reportCable,
+          Msg.reportCableType,
+          Msg.reportCores,
+          Msg.cableUsed,
+          Msg.cableLengthM,
+          Msg.reportFrom,
+          Msg.reportTo,
+          Msg.cableGlandFrom,
+          Msg.cableGlandTo,
+          Msg.cableShield,
+        ],
+        _cables(false),
+      ),
+      BomReportKind.cableCores => (
+        [
+          Msg.reportCable,
+          Msg.cableCore,
+          Msg.reportFrom,
+          Msg.reportTo,
+          Msg.sheets,
+          Msg.reportCrossSection,
+          Msg.reportColour,
+          Msg.reportWireClass,
+        ],
+        _cables(true),
+      ),
       BomReportKind.wiring => (
         [
           Msg.reportFrom,
@@ -241,6 +269,93 @@ final class _WiringTableBuilder {
     }
     final value = property.value;
     return value == null ? '' : format(value);
+  }
+
+  Iterable<ReportRow?> _cables(bool cores) sync* {
+    final byWire = <String, WiringConnection>{};
+    if (cores) {
+      for (final row in reports.connections) {
+        for (final section in row.sections) {
+          byWire[section.step.wire.id] = row;
+        }
+        yield null;
+      }
+    }
+    final cables = <Component>[];
+    final labels = <String, String>{};
+    for (final c in project.components) {
+      if (c.cable != null) {
+        cables.add(c);
+        labels[c.id] = resolver.fullDesignation(c);
+      }
+      yield null;
+    }
+    yield* _sortRows(cables, (a, b) => _compareComponents(labels, a, b));
+    String target(CableEnd end) =>
+        end.componentId == null
+            ? end.externalTarget ?? ''
+            : resolver.fullDesignation(resolver.components[end.componentId]!);
+    String gland(CableEnd end) {
+      final c = resolver.components[end.glandComponentId];
+      if (c == null) return '';
+      final label = resolver.fullDesignation(c);
+      return '${label.isEmpty ? c.id : label} / ${end.glandHole}';
+    }
+
+    for (final c in cables) {
+      final spec = c.cable!;
+      final name = labels[c.id]!;
+      if (!cores) {
+        yield _row(
+          'cable:${c.id}',
+          [c.id],
+          [
+            name,
+            spec.type,
+            spec.coreCount.toString(),
+            spec.rows.where((row) => row.connection != null).length.toString(),
+            _quantityCell(c.quantity.amount, language),
+            target(spec.from),
+            target(spec.to),
+            gland(spec.from),
+            gland(spec.to),
+            _text(spec.shield?.termination.label ?? Msg.shieldNone),
+          ],
+        );
+        continue;
+      }
+      for (var i = 0; i < spec.coreCount; i++) {
+        final core = spec.cores?.rows[i];
+        final row = byWire[core?.connection?.wireId];
+        final reverse = row != null && row.from?.ref != core?.connection?.from;
+        yield _row(
+          'core:${c.id}:${core?.id ?? i + 1}',
+          [
+            c.id,
+            if (row != null) ...row.ends.map((e) => e.point.node.componentId),
+          ],
+          [
+            name,
+            core?.name ?? '${i + 1}',
+            if (row == null) ...[
+              _cell(_WiringValue.free),
+              '',
+              '',
+              '',
+              '',
+              '',
+            ] else ...[
+              _address(reverse ? row.to : row.from),
+              _address(reverse ? row.from : row.to),
+              _sheets(row.target.sheets),
+              _property(row.sectionSizes),
+              _property(row.colours),
+              _property(row.classes),
+            ],
+          ],
+        );
+      }
+    }
   }
 
   Iterable<ReportRow> _wiring() sync* {

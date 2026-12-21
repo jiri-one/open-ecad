@@ -177,6 +177,20 @@ BlockUpdatePreview<T> _savePreview<T>(
   return (commands: review.commands, changes: review.changes, effects: effects);
 }
 
+Future<List<EcadCommand>> prepareCableEdit(
+  EcadProject source,
+  List<EcadCommand> commands, {
+  required bool Function() cancelled,
+}) async {
+  final review = await _cooperativeEdit<void>(
+    source,
+    [commands],
+    (_, _) {},
+    cancelled,
+  );
+  return _savePreview(source, review).commands;
+}
+
 Future<({List<EcadCommand> commands, List<BlockTextEffect> effects})>
 prepareDrawingEdit(
   EcadProject source,
@@ -1534,9 +1548,14 @@ class _Draft {
         final positions = command.positions;
         _requireDevices(sheet.devices, positions.keys);
         if (sheet.blocks.isNotEmpty ||
+            !batch && sheet._sheet.graphics.any((g) => g.cableId != null) ||
             sheet.corners.toList().any((c) => c.kind == JunctionKind.tee)) {
           final original = sheet.build();
-          final moved = moveSchematicSelection(original, positions);
+          final moved = moveSchematicSelection(
+            original,
+            positions,
+            project: _project,
+          );
           if (!batch)
             checkCornerCrossings(
               original,

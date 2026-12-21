@@ -1729,7 +1729,16 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         widget.onMirror != null &&
         (mode == CanvasMode.place || _scene.devices.containsKey(id));
     final reset = label?.hasAnchor(widget.sheet) ?? false;
+    final cableLine =
+        id != null &&
+                source != null &&
+                widget.onEditLabel != null &&
+                !widget.sheet.protectedGraphics.contains(id) &&
+                widget.sheet.graphicById(id)?.cableId != null
+            ? widget.sheet.graphicById(id)
+            : null;
     if (!manual &&
+        cableLine == null &&
         straighten == null &&
         !restack &&
         !mirror &&
@@ -1761,6 +1770,17 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         if (hidden)
           PopupMenuItem(value: 'show', child: Text(l10n.showPinLabels)),
         if (reset) PopupMenuItem(value: 'reset', child: Text(l10n.resetLabel)),
+        if (cableLine != null) ...[
+          PopupMenuItem(
+            value: 'alignCores',
+            child: Text(l10n.alignCableLabels),
+          ),
+          if (cableLine.cableAnchors.isNotEmpty)
+            PopupMenuItem(
+              value: 'resetCores',
+              child: Text(l10n.resetCableLabels),
+            ),
+        ],
         if (label?.part == LabelPart.pin) ...[
           PopupMenuItem(value: 'hide', child: Text(l10n.hidePinLabel)),
           const PopupMenuDivider(),
@@ -1812,6 +1832,20 @@ class _SchematicCanvasState extends State<SchematicCanvas>
           ),
         ),
       );
+    } else if (cableLine != null &&
+        (action == 'alignCores' || action == 'resetCores') &&
+        identical(source, widget.project)) {
+      try {
+        final next =
+            action == 'resetCores'
+                ? cableLine.copyWith(cableAnchors: const {})
+                : PrintedDocument(
+                  source!,
+                ).sheet(widget.sheet).alignCableLabels(cableLine.id);
+        widget.onEditLabel?.call(UpdateGraphic(widget.sheet.id, next));
+      } on EcadException catch (e) {
+        widget.onPlacementError?.call(() => e.message);
+      }
     } else if (label != null && action == 'reset') {
       widget.onEditLabel?.call(label.move(widget.sheet, null));
     } else if (label != null && action == 'hide') {
@@ -3820,6 +3854,25 @@ class _SchematicPainter extends CustomPainter {
       _drawDevice(canvas, source.devices[id]!, source);
     }
 
+    if (scene.layout case final layout?) {
+      for (final entry in layout.cableLabels.entries) {
+        final (id, key) = entry.key;
+        final label = entry.value;
+        final position = previewPositions[id];
+        final delta =
+            position == null
+                ? Offset.zero
+                : _offset(position - scene.sheet.graphicById(id)!.position);
+        _label(
+          canvas,
+          label.text,
+          label.bounds.topLeft + delta + _labelShift(id, LabelPart.cable, key),
+          color: selectedIds.contains(id) ? palette.selection : palette.ink,
+          size: label.size,
+          weight: label.bold ? FontWeight.w600 : FontWeight.w400,
+        );
+      }
+    }
     final movedLabels = scene.movedLabels(move, turned);
     for (final id in scene.markers.keys) {
       final marker = turned?.markers[id] ?? scene.markers[id]!;

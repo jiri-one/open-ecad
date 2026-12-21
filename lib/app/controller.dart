@@ -956,12 +956,12 @@ class EditorController extends ChangeNotifier {
           corners.isNotEmpty ||
           quarterTurns != 0 && graphics.isNotEmpty)
         UpdateSheet(
-          moveSchematicSelection(original, {
-            ...devices,
-            ...markers,
-            ...corners,
-            ...graphics,
-          }, quarterTurns: quarterTurns),
+          moveSchematicSelection(
+            original,
+            {...devices, ...markers, ...corners, ...graphics},
+            quarterTurns: quarterTurns,
+            project: project,
+          ),
         )
       else if (graphics.isNotEmpty)
         MoveGraphics(original.id, graphics),
@@ -1027,7 +1027,7 @@ class EditorController extends ChangeNotifier {
     if (moved.isEmpty) return;
     _commitPreview(
       SchematicPreview(project, sheet.id, [
-        UpdateSheet(moveSchematicSelection(sheet, moved)),
+        UpdateSheet(moveSchematicSelection(sheet, moved, project: project)),
       ], checkPlacement: checkSchematicPlacement),
       () => action.label,
     );
@@ -1633,7 +1633,12 @@ class EditorController extends ChangeNotifier {
     final commands = <EcadCommand>[
       if (origins.isNotEmpty)
         UpdateSheet(
-          moveSchematicSelection(sheet, origins, quarterTurns: steps),
+          moveSchematicSelection(
+            sheet,
+            origins,
+            quarterTurns: steps,
+            project: project,
+          ),
         ),
       if (placed.isNotEmpty)
         UpdateMountingLayout(
@@ -1935,6 +1940,7 @@ class EditorController extends ChangeNotifier {
       } else if (confirmBlockEdit(
         [
           for (final b in fragment.sheet.blocks) DetachBlock(sheet.id, b.id),
+          ...fragment.cutConnections(project),
           ..._selectionDeletion(),
         ],
         () => l10n.selectionCut,
@@ -1951,6 +1957,7 @@ class EditorController extends ChangeNotifier {
   }
 
   Future<void> beginClipboardPaste({
+    Future<Map<String, String>?> Function(EcadProject)? resolveCables,
     Future<Map<String, String>?> Function(PropertyTransfer)? resolveProperties,
     bool Function()? isActive,
     bool inPlace = false,
@@ -2029,7 +2036,18 @@ class EditorController extends ChangeNotifier {
                 page.corners.any((c) => originalIds.contains(c.id)) ||
                 page.continuations.any((m) => originalIds.contains(m.id)),
           );
+      var cableTargets = const <String, String>{};
+      if (!local &&
+          !asBlock &&
+          resolveCables != null &&
+          fragment.data.mountingLayouts.isEmpty &&
+          fragment.data.components.any((c) => c.cable != null)) {
+        final chosen = await resolveCables(fragment.data);
+        if (!current() || chosen == null) return;
+        cableTargets = chosen;
+      }
       final placement = fragment.prepare(
+        cableTargets: cableTargets,
         propertyMapping: mapping,
         move: move,
         project: project,
@@ -2407,6 +2425,7 @@ class EditorController extends ChangeNotifier {
   bool copySheetFrom(
     EcadProject origin,
     String sheetId, {
+    Map<String, String> cableTargets = const {},
     Map<String, String> propertyMapping = const {},
   }) {
     final source = origin.sheetById(sheetId);
@@ -2420,6 +2439,7 @@ class EditorController extends ChangeNotifier {
         SheetTemplates.capture(origin, source, source.name),
         propertyMapping: propertyMapping,
         sourceNumber: SheetOrganizer(origin).tree.localNumber(source),
+        cableTargets: cableTargets,
       );
     } on Exception catch (error) {
       reportLocalized(() => errorText(error));
@@ -2434,6 +2454,7 @@ class EditorController extends ChangeNotifier {
 
   bool _insertTemplate(
     SheetTemplate template, {
+    Map<String, String> cableTargets = const {},
     String? sourceNumber,
     Map<String, String> propertyMapping = const {},
   }) {
@@ -2476,6 +2497,7 @@ class EditorController extends ChangeNotifier {
           source,
           target,
           origin: template.content,
+          cableTargets: cableTargets,
           sameDocument: sourceNumber == null,
           propertyMapping: propertyMapping,
         ),

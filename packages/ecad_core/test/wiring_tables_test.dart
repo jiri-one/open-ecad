@@ -25,7 +25,7 @@ ReportData _csv(EcadProject project, BomReportKind kind) {
 }
 
 void main() {
-  test('six sheet kinds use the same rows as a direct read and round trip', () {
+  test('wiring sheet kinds use the same rows as a direct read and round trip', () {
     final p = terminalProject(const {'a': Vec2(200, 150), 'b': Vec2(200, 350)});
     final before = jsonEncode(p);
     for (final kind in BomReportKind.wiringReports) {
@@ -174,7 +174,7 @@ void main() {
     );
   });
 
-  test('CSV uses the document language for all six kinds', () {
+  test('CSV uses the document language for all wiring kinds', () {
     for (final source in [
       contactProject(linked: true),
       propertyRun(otherColor: 'BU'),

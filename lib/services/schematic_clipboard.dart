@@ -430,6 +430,7 @@ class SchematicFragment extends SchematicSelection {
             includeSuppliers: cut || layout != null,
             requiredComponents: {
               ...SchematicSelection.blockComponents(data, sheet.blocks),
+              ...CableSelection(data, sheet).cables,
               if (layout != null) ...[
                 ...layout.stockIds,
                 for (final p in layout.placements) p.componentId,
@@ -507,6 +508,7 @@ class SchematicFragment extends SchematicSelection {
     required String instanceId,
     required int generation,
     bool move = false,
+    Map<String, String> cableTargets = const {},
     Map<String, String> propertyMapping = const {},
   }) {
     final local = belongsTo(sessionId, instanceId, generation);
@@ -553,6 +555,7 @@ class SchematicFragment extends SchematicSelection {
       target,
       sameDocument: local && !cut,
       move: local && move,
+      cableTargets: cableTargets,
       propertyMapping: propertyMapping,
     );
   }
@@ -794,6 +797,7 @@ ClipboardPlacement _prepare(
   Sheet target, {
   required bool sameDocument,
   bool move = false,
+  Map<String, String> cableTargets = const {},
   bool independentLinks = false,
   Map<String, String> propertyMapping = const {},
 }) {
@@ -809,6 +813,7 @@ ClipboardPlacement _prepare(
             target,
             sameDocument: sameDocument,
             independentLinks: independentLinks,
+            cableTargets: cableTargets,
             propertyMapping: propertyMapping,
           );
   return ClipboardPlacement._(

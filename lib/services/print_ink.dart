@@ -110,6 +110,7 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
       ReadabilityIssue(
         ReadabilityKind.omitted,
         d.deviceId ??
+            d.graphicId ??
             d.markerId ??
             d.componentId ??
             d.railId ??

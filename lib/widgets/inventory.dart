@@ -5,6 +5,7 @@ import '../app/controller.dart';
 import 'article_details.dart';
 import 'article_search.dart';
 import 'cable_fields.dart';
+import 'cable_cores.dart';
 export 'article_details.dart' show assignArticle, replaceArticle;
 import 'device_numbering.dart';
 import 'component_operations.dart';
@@ -314,6 +315,14 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                 component: row.component,
                               );
                             }
+                            if (v == 'cores' || v == 'mark') {
+                              showCableCores(
+                                context,
+                                app,
+                                row.component.id,
+                                across: v == 'mark',
+                              );
+                            }
                             if (v == 'copy') {
                               if (row.component.cable != null) {
                                 editComponent(
@@ -383,6 +392,16 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                         : l10n.articleReplace,
                                   ),
                                 ),
+                                if (row.component.cable != null) ...[
+                                  PopupMenuItem(
+                                    value: 'cores',
+                                    child: Text(l10n.cableSchedule),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'mark',
+                                    child: Text(l10n.cableMark),
+                                  ),
+                                ],
                                 if (row.component.kind ==
                                         ComponentKind.physical &&
                                     row.component.usage !=
@@ -1226,6 +1245,7 @@ Future<void> editComponent(
             newCable && spec != null
                 ? CableSpec(type: spec.type, coreCount: spec.coreCount)
                 : spec,
+            cableId: initial?.id,
           )
           : null;
   return showDocumentEditorDialog(
@@ -1268,6 +1288,10 @@ class _ComponentDialog extends StatefulWidget {
 
 class _ComponentDialogState extends State<_ComponentDialog> {
   CableDraft? get cable => widget.cable;
+  bool assignAcross = false;
+  bool preparingMark = false;
+  late final markSheet = widget.app.sheet;
+  late final line = widget.app.selectedGraphics.singleOrNull;
   late ProjectResolver _resolver = widget.resolver;
   EcadProject get _inventory => _resolver.project;
   final _errorKey = GlobalKey();
@@ -1305,6 +1329,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         }.entries)
       e.key: TextEditingController(text: e.value),
   };
+  late String holes = (widget.component?.glandHoles ?? 1).toString();
   late ComponentKind kind =
       widget.isCable
           ? ComponentKind.material
@@ -1393,6 +1418,10 @@ class _ComponentDialogState extends State<_ComponentDialog> {
                     : widget.component?.legacyDesignation
                 : optionalText(value(_Field.designation)),
         cable: cable?.value,
+        glandHoles:
+            kind == ComponentKind.material && unit == QuantityUnit.piece
+                ? (int.tryParse(holes.trim(), radix: 10) ?? 0)
+                : 1,
         reference:
             structured &&
                     stripId == null &&
@@ -1438,7 +1467,48 @@ class _ComponentDialogState extends State<_ComponentDialog> {
                 ? null
                 : dimensions,
       );
-      if (current != null && current.articleId != component.articleId) {
+      if (assignAcross && line != null && current == null) {
+        if (preparingMark) return;
+        preparingMark = true;
+        try {
+          bool stale() =>
+              !mounted ||
+              !identical(widget.app.project, _inventory) ||
+              widget.app.activeSheetId != markSheet.id;
+          final index = CableAssignments(_inventory);
+          final watch = Stopwatch()..start();
+          for (final steps in [
+            index.prepare(),
+            index.wires.prepare(),
+            SheetRouting(markSheet).prepareRoutes(),
+          ]) {
+            for (final _ in steps) {
+              if (watch.elapsedMicroseconds < 4000) continue;
+              await Future<void>.delayed(Duration.zero);
+              if (stale()) throw FormatException(l10n.cableDraftExpired);
+              watch.reset();
+            }
+          }
+          final edit = index.createAcross(component, markSheet.id, line!.id);
+          final prepared = await prepareCableEdit(
+            _inventory,
+            edit.commandsFor(_inventory),
+            cancelled: stale,
+          );
+          if (stale()) throw FormatException(l10n.cableDraftExpired);
+          if (widget.app.confirmBlockEdit(
+            prepared,
+            () => l10n.newCable,
+            expectedRevision: edit.baseRevision,
+          )) {
+            if (mounted) Navigator.pop(context);
+          } else if (mounted) {
+            _showError(widget.app.status);
+          }
+        } finally {
+          preparingMark = false;
+        }
+      } else if (current != null && current.articleId != component.articleId) {
         final article =
             articleId == null
                 ? null
@@ -1709,7 +1779,27 @@ class _ComponentDialogState extends State<_ComponentDialog> {
                 articleId != null ? null : (v) => setState(() => unit = v!),
           ),
       ],
+      if (kind == ComponentKind.material &&
+          unit == QuantityUnit.piece &&
+          usage == ComponentUsage.installed)
+        TextFormField(
+          initialValue: holes,
+          decoration: InputDecoration(labelText: l10n.cableGlandHoles),
+          keyboardType: TextInputType.number,
+          onChanged: (value) => holes = value,
+        ),
       if (cable case final draft?) CableFields(draft),
+      if (widget.isCable &&
+          !widget.wasExisting &&
+          line?.geometry?.shape == DrawingShape.line &&
+          line?.lineEnds == null &&
+          line?.cableId == null &&
+          !markSheet.locked)
+        CheckboxListTile(
+          value: assignAcross,
+          title: Text(l10n.cableMark),
+          onChanged: (v) => setState(() => assignAcross = v ?? false),
+        ),
       if (!widget.isCable)
         DropdownButtonFormField<ComponentUsage>(
           itemHeight: null,

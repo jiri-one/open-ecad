@@ -269,7 +269,19 @@ final _sheetItem = {
         'unverified': _bool,
         'fromLeadLimit': _integer,
         'toLeadLimit': _integer,
+        'cableId': _id,
+        'coreId': _id,
+        'coreName': _string,
       },
+    ),
+    _object(
+      {
+        'type': {'const': 'line'},
+        'id': _id,
+        'from': _point,
+        'to': _point,
+      },
+      {'cableId': _id},
     ),
   ],
 };
@@ -424,6 +436,7 @@ final _cableEnd = _object(const {}, {
   'componentId': _id,
   'externalTarget': _string,
   'glandComponentId': _id,
+  'glandHole': _integer,
 });
 final _component = _object(
   {
@@ -446,12 +459,34 @@ final _component = _object(
   },
   {
     'articleId': _id,
-    'cable': _object({
-      'type': _string,
-      'coreCount': {..._integer, 'minimum': 1},
-      'from': _cableEnd,
-      'to': _cableEnd,
-    }),
+    'glandHoles': _integer,
+    'cable': _object(
+      {
+        'type': _string,
+        'coreCount': {..._integer, 'minimum': 1},
+        'from': _cableEnd,
+        'to': _cableEnd,
+      },
+      {
+        'cores': {
+          'type': 'array',
+          'items': _object(
+            {'id': _id, 'name': _string},
+            {
+              'connection': _object({
+                'wireId': _string,
+                'from': _endpoint,
+                'to': _endpoint,
+              }),
+            },
+          ),
+        },
+        'shield': _object({
+          'id': _id,
+          'termination': _enum(ShieldTermination.values),
+        }),
+      },
+    ),
     'rowKey': _string,
     'auxiliaryOnly': _bool,
     'stripId': _id,
@@ -622,7 +657,7 @@ final tools = {
     ),
     Tool(
       'get_sheet',
-      'Read devices, continuation markers, corners and wires in that order. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Wire fields give local values, effective values and their sources. Coordinates are in sheet units.',
+      'Read devices, continuation markers, corners, wires and straight lines in that order. Lines on analysed sheets appear in drawing order. Use the line id as graphicId in mark_cable. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Wire fields give local values, effective values and their sources. Coordinates are in sheet units.',
       required: {'sheetId': _lookupId},
       result: {'sheetId': _id},
       item: _sheetItem,
@@ -747,7 +782,7 @@ final tools = {
     ),
     Tool(
       'list_report_rows',
-      'Read a wiring, terminal, connection point, potential, label or mounting material report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.',
+      'Read a wiring, terminal, connection point, potential, label, mounting material, cable or cable core report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.',
       optional: {'partOffset': _offset},
       required: {
         'kind': InputField(
@@ -801,7 +836,7 @@ final tools = {
     ),
     Tool(
       'list_components',
-      'Find components by full designation, strip and terminal number, article or BOM row. Set cable to true to list cables with their type, core count and ends. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.',
+      'Find components by full designation, strip and terminal number, article or BOM row. Set cable to true for type, count, ends, core assignments and shield. Without cores, all positions are free and numbered from 1. Gland holes default to 1. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.',
       optional: {
         'componentId': _lookupId,
         'designation': _designation,
@@ -1406,7 +1441,7 @@ final tools = {
     ),
     Tool(
       'describe_actions',
-      'Read the editor assistant’s action schemas. Standalone actions must be supplied alone. Use preview_actions to simulate a batch without saving.',
+      'Read the editor assistant’s action schemas. Supply standalone actions alone. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. Use preview_actions to simulate a batch without saving.',
       result: {'maxActions': _integer, 'maxCommands': _integer},
       item: _object({
         'op': _string,

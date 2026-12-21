@@ -79,7 +79,7 @@ New projects start in the interface language. To change one project, click
 the folder beside its name and choose **Project frames and fields… → Document
 language**. This changes the default project and sheet names, title block
 captions, cross-references, sheet type names, report headings and number
-and date formats in drawings and PDF and SVG exports. The six wiring reports
+and date formats in drawings and PDF and SVG exports. The wiring reports
 also use the document language in CSV. Other CSV reports use translated
 headers, stable codes and decimal points without digit grouping.
 You can undo the change. Device designations, sheet numbers and any names
@@ -513,7 +513,8 @@ open a fresh preview.
 ## Wiring reports
 
 Open the properties of a BOM sheet and select **Wiring**, **Terminals**,
-**Connection points**, **Potentials**, **Labels** or **Mounting materials**.
+**Connection points**, **Potentials**, **Labels**, **Mounting materials**,
+**Cable list** or **Cable core schedule**.
 The wiring list uses the same paths and order as the wire number preview.
 The terminal report lists each level in strip order, followed by connector
 pins. Connection points include installed terminals without a symbol and
@@ -543,8 +544,9 @@ dart run ecad_core:open_ecad report project.ecad.json wiring --csv > wiring.csv
 Read list_report_rows {"kind":"wiring","limit":20}
 ```
 
-Both accept `wiring`, `terminals`, `connectionPoints`, `potentials`, `labels`
-and `mountingMaterials`. Each row includes a source key, component IDs and
+Both accept `wiring`, `terminals`, `connectionPoints`, `potentials`, `labels`,
+`mountingMaterials`, `cables` and `cableCores`. Each row includes a source key,
+component IDs and
 cells in column order. The project sets the report language. For a long row,
 keep the same `offset` and pass `nextPartOffset` as `partOffset`. Append the
 IDs and concatenate each column until the response omits `nextPartOffset`.
@@ -592,6 +594,32 @@ same designation, look for **Cable** before the designation. Renaming or
 replacing the article affects only the selected item. **New cable of this
 type** copies the type, core count and article. Enter the new length and
 ends separately. Recording cable ends leaves the wiring unchanged.
+
+For a multi-hole gland, set the number of holes on the material item and
+select a free hole at each cable end. Deleting the cable frees the hole
+and keeps the gland in stock.
+
+Open **Cores and shield** from the cable menu. Select a wire by its ports
+and sheet in a core row. Renaming or reordering cores keeps their connections.
+Release the core before changing the wire endpoints. You can leave the shield
+open or terminate it at the start, the finish or both ends of the cable.
+
+To assign several wires at once, draw a straight line across them. Select
+the line and choose **Assign cores across a line** from the cable menu or
+in **New cable**. The editor fills free cores in the direction of the line.
+If there are too few cores, the entire edit is rejected. Drag labels to
+reposition them. Right-click the line to align its labels or restore
+automatic placement.
+
+When copying a schematic to another project, create a new cable or choose
+an existing cable to use its free cores. Only complete connections transfer.
+An existing destination retains its own ends and shield.
+
+**Cable list** shows length, core usage, recorded destinations, glands
+and shielding. **Cable core schedule** lists spare cores and shows the
+actual ports, sheets and wire properties for each assigned core. The
+assistant can preview `set_cable_cores` to edit the table or `mark_cable`
+to use a line returned by `get_sheet`. Submit each action on its own.
 
 ## Cabinet layout
 
@@ -1470,7 +1498,7 @@ Open ECAD is an early prototype. The workspace is tested in windows sized
 
 Project symbols use built-in function types. There is no freehand symbol
 editor, extensive manufacturer catalogue, saved wire numbers,
-cable schedule, DXF support or semantic import from other ECAD applications.
+DXF support or semantic import from other ECAD applications.
 
 The open `.oecad` format uses versioned JSON. The editor writes version 6 and
 reads versions 4, 5 and 6. The format may change without backward compatibility.

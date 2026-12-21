@@ -13,6 +13,7 @@ import 'templates.dart';
 import 'sheet_organization.dart';
 import 'frame_settings.dart';
 import 'frame_settings_draft.dart';
+import 'cable_cores.dart';
 
 class SheetContextMenu extends StatelessWidget {
   const SheetContextMenu({
@@ -238,12 +239,12 @@ class SheetContextMenu extends StatelessWidget {
     if (!context.mounted || choice == null) return;
     final target = choice.app;
     var mapping = const <String, String>{};
+    late final captured = SheetTemplates.capture(
+      source.project,
+      sheet,
+      sheet.name,
+    );
     if (!source.project.propertyBook.isEmpty) {
-      final captured = SheetTemplates.capture(
-        source.project,
-        sheet,
-        sheet.name,
-      );
       final transfer = PropertyTransfer(
         captured.content.propertyBook,
         choice.project.propertyBook,
@@ -253,6 +254,18 @@ class SheetContextMenu extends StatelessWidget {
         if (!context.mounted || selected == null) return;
         mapping = selected;
       }
+    }
+    var cableTargets = const <String, String>{};
+    if (sheet.mountingView == null &&
+        choice.project.components.any((c) => c.cable != null) &&
+        source.project.components.any((c) => c.cable != null)) {
+      final selected = await chooseCableTargets(
+        context,
+        captured.content,
+        choice.project,
+      );
+      if (!context.mounted || selected == null) return;
+      cableTargets = selected;
     }
     if (owner.navigationGeneration != navigation ||
         !source.current ||
@@ -269,6 +282,7 @@ class SheetContextMenu extends StatelessWidget {
     if (target.copySheetFrom(
       source.project,
       sheet.id,
+      cableTargets: cableTargets,
       propertyMapping: mapping,
     )) {
       owner.openSheet(target, target.activeSheetId);
