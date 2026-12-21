@@ -327,12 +327,16 @@ void main() {
               reason: '${device.id} overlaps ${existing.id}',
             );
             if (existing.kind == DeviceKind.terminal) {
-              // Reserve the visible terminal symbol and its short label too.
               final labelsSeparate =
                   device.position.x + 64 <= existing.position.x - 14 ||
                   existing.position.x + 64 <= device.position.x - 14 ||
                   (device.position.y - existing.position.y).abs() >= 38;
-              expect(labelsSeparate, isTrue);
+              expect(
+                labelsSeparate,
+                isTrue,
+                reason:
+                    '${device.position} near ${existing.id} at ${existing.position}',
+              );
             }
           }
           current = next;

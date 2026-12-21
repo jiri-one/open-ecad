@@ -109,7 +109,7 @@ void main() {
         final p = project.copyWith(pages: [sheet]);
         final layout = SchematicLayout(ProjectResolver(p), sheet);
         final text = layout.markerLabels[marker.id]!;
-        expect(text.names.single.text, 'Supply');
+        expect(text.names.single.text, 'Supply [A]');
         expect(
           text.nameBounds.overlaps(continuationBounds(marker)),
           isFalse,
@@ -139,7 +139,7 @@ void main() {
           SchematicLayout(ProjectResolver(project), sheet).markerLabels[marker
               .id]!;
       final name = marker.labelTransform.toWorld(marker.nameAnchor!);
-      expect(label.names.single.text, 'Supply');
+      expect(label.names.single.text, 'Supply [A]');
       expect(label.nameBounds.center, Offset(name.x, name.y));
       expect(label.referenceBounds.overlaps(label.nameBounds), isFalse);
     }

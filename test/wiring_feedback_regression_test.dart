@@ -1200,7 +1200,7 @@ void main() {
     expect(app.sheet.wires.single.waypoints, wire.waypoints);
   });
 
-  test('direct hover ignores hidden pages and caches within one snapshot', () {
+  test('direct hover reuses drawn addresses without reading hidden sheets', () {
     final hidden = _CountedSheet();
     final active = Sheet(
       id: 's',
@@ -1217,7 +1217,7 @@ void main() {
       pages: [active, hidden],
     );
     final resolver = ProjectResolver(project);
-    final wire = resolver.wires(active).single;
+    final wire = SchematicLayout(resolver, active).routes.keys.single;
     hidden.reads = 0;
     final info = resolveWireRouteHoverInfo(
       resolver: resolver,
@@ -1225,6 +1225,7 @@ void main() {
       wireId: wire.id,
     );
     expect(info, isNotNull);
+    expect(info!.label, contains('-a:p'));
     expect(hidden.reads, 0);
     for (var i = 0; i < 10; i++) {
       expect(
@@ -1250,7 +1251,7 @@ void main() {
     );
     expect(next, isNot(same(info)));
     expect(next!.label, contains('-RENAMED'));
-    expect(info!.label, isNot(contains('-RENAMED')));
+    expect(info.label, isNot(contains('-RENAMED')));
   });
 
   test(
